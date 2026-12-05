@@ -3,8 +3,11 @@
 #error "The scene capture tool is for debug builds only"
 #endif // NDEBUG
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
+#include <iomanip>
 #include <iostream>
 #include <numbers>
 #include <sstream>
@@ -231,6 +234,8 @@ int main(int argc, char **argv) try {
   add("fov", po::value<double>()->default_value(82), "horizontal field of view");
   add("detail", po::value<double>()->default_value(8), "ground density relative to DOS");
   add("range", po::value<double>()->default_value(8), "ground detail range");
+  add("runway-detail", "draw the optional runway detail mode");
+  add("time-frames", po::value<unsigned int>(), "after capturing, render the same scene N more times and report frame times");
   add("size", po::value<std::string>()->default_value("3840x2160"), "WIDTHxHEIGHT");
   add("seed", po::value<uint32_t>()->default_value(2949243), "deterministic simulation seed");
   po::variables_map args;
@@ -263,6 +268,7 @@ int main(int argc, char **argv) try {
   settings.horizontal_fov = finite("fov", 30, 150);
   settings.ground_points = static_cast<unsigned int>(finite("detail", 0, 250) * 80);
   settings.ground_range = finite("range", .25, 64);
+  settings.runway_detail = args.contains("runway-detail");
   auto size{args["size"].as<std::string>()};
   std::replace(size.begin(), size.end(), 'x', ' ');
   std::istringstream dimensions{size};
@@ -414,6 +420,31 @@ int main(int argc, char **argv) try {
   std::cout << frame.width << 'x' << frame.height << " objects=" << stats.objects << " polygons=" << stats.polygons
             << " explosions=" << game.sounds().explosions << " shots=" << game.sounds().gunshots
             << " missiles=" << game.sounds().missiles << '\n';
+  if(args.contains("time-frames")) {
+    // The captured frame above is the warm-up; time repeated renders of the same simulation state.
+    unsigned int const count{args["time-frames"].as<unsigned int>()};
+    if(count == 0 || count > 100'000) {
+      throw std::runtime_error{"--time-frames must be between 1 and 100000"};
+    }
+    std::vector<double> milliseconds;
+    milliseconds.reserve(count);
+    for(unsigned int i{0}; i != count; ++i) {
+      auto const begin{std::chrono::steady_clock::now()};
+      renderer.render(display, eye, game.frame_number(), static_cast<uint16_t>(game.timer()), game.random_stream(), frame,
+                      eye.cockpit ? &telemetry : nullptr);
+      milliseconds.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count());
+    }
+    double const mean{std::ranges::fold_left(milliseconds, 0.0, std::plus{}) / count};
+    std::ranges::sort(milliseconds);
+    auto percentile{[&](double const fraction){
+      // Nearest-rank percentile of the sorted samples.
+      auto const rank{static_cast<size_t>(std::ceil(fraction * static_cast<double>(milliseconds.size())))};
+      return milliseconds[std::clamp<size_t>(rank, 1, milliseconds.size()) - 1];
+    }};
+    std::cout << std::fixed << std::setprecision(3) << "frames=" << count << " mean_ms=" << mean
+              << " p50_ms=" << percentile(.5) << " p90_ms=" << percentile(.9) << " p99_ms=" << percentile(.99)
+              << " min_ms=" << milliseconds.front() << " max_ms=" << milliseconds.back() << '\n';
+  }
   return EXIT_SUCCESS;
 } catch(std::exception const &error) {
   std::cerr << error.what() << '\n';

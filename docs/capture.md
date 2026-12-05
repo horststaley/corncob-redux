@@ -72,9 +72,23 @@ capture an arrangement without letting normal object behaviour move it again.
 `--list-objects` prints present actor indices, types and positions after the
 simulation. `--track N` shifts the camera and aim with an existing world object,
 useful for following a moving saucer. `--seed N` makes a setup repeatable;
-`--fov`, `--detail` and `--range` adjust the view and ground detail. The final
-line on stdout reports resolution and render/combat counts. The only file
-written is the requested PNG; an existing output file is overwritten.
+`--fov`, `--detail` and `--range` adjust the view and ground detail, and
+`--runway-detail` draws the optional runway detail mode. The first line on
+stdout reports resolution and render/combat counts. The only file written is
+the requested PNG; an existing output file is overwritten.
+
+`--time-frames N` then renders the same scene N more times and prints one line
+of frame times in milliseconds: the mean and the 50th, 90th and 99th
+percentiles, minimum and maximum. The captured frame serves as the warm-up.
+To compare runway detail off and on from the same camera:
+
+```sh
+for mode in off on; do
+  ./build-rel/corncob_capture --world=white_sands --flight --cockpit --hold \
+    --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7 --time-frames=200 \
+    $([ $mode = on ] && echo --runway-detail) --output=runway-$mode.png
+done
+```
 
 `--chase` uses the live F7 camera and player model, both in flight and on foot.
 It needs no `--eye`, `--at` or `--external` setup; use `--flight` for the aircraft.
