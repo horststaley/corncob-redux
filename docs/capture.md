@@ -73,9 +73,9 @@ capture an arrangement without letting normal object behaviour move it again.
 simulation. `--track N` shifts the camera and aim with an existing world object,
 useful for following a moving saucer. `--seed N` makes a setup repeatable;
 `--fov`, `--detail` and `--range` adjust the view and ground detail, and
-`--runway-detail` draws the optional runway detail mode. The first line on
-stdout reports resolution and render/combat counts. The only file written is
-the requested PNG; an existing output file is overwritten.
+`--runway-detail` draws the optional runway detail mode. After any object
+listing, stdout reports resolution and render/combat counts on one line. The
+only file written is the requested PNG; an existing output file is overwritten.
 
 `--time-frames N` then renders the same scene N more times and prints one line
 of frame times in milliseconds: the mean and the 50th, 90th and 99th

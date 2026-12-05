@@ -92,10 +92,10 @@ available in Options and controls and save automatically when changed there.
 
 Runway detail draws pavement joints on nearby runway surfaces, a white side
 stripe just inside each long edge and an edge line just outside it, in black or
-white, whichever contrasts with the ground. Stripes and edge lines stay at
-least a pixel wide at any distance. It changes only what is drawn: runway size,
-landing and collisions are unaffected. Toggle it in Options and controls, where
-it is saved, or with `--runway-detail`.
+white, whichever contrasts with the ground. Stripes and edge lines widen with
+distance to stay at least a pixel wide, unless seen almost edge-on. It changes
+only what is drawn: runway size, landing and collisions are unaffected. Toggle
+it in Options and controls, where it is saved, or with `--runway-detail on`.
 
 Create a named pilot to save your career; the default trainee is temporary.
 Redux uses its own save directory, separate from Corncob C++. Display and binding

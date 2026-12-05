@@ -36,7 +36,7 @@ void artwork_checks() {
       require(!commands.empty(), "runway model has no drawing");
       auto const slab{graphics::runway_surface(geometry.drawing(commands.front().primitive_index))};
       require(slab.has_value(), "runway model's base slab was not recognised");
-      // Model units are half centimetres; the collision box is world centimetres either side of the centre.
+      // Model units are two centimetres; the collision box is world centimetres either side of the centre.
       require(slab->x_min >= -definition.collision_extents.x / 2 && slab->x_max <= definition.collision_extents.x / 2
         && slab->y_min >= -definition.collision_extents.y / 2 && slab->y_max <= definition.collision_extents.y / 2, "runway slab exceeds its collision box");
       auto const artwork{graphics::runway_detail(*slab)};

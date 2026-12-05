@@ -278,6 +278,9 @@ int main(int argc, char **argv) try {
      settings.resolution.height > 4320) {
     throw std::runtime_error{"Invalid resolution"};
   }
+  if(args.contains("time-frames") && (args["time-frames"].as<unsigned int>() == 0 || args["time-frames"].as<unsigned int>() > 100'000)) {
+    throw std::runtime_error{"--time-frames must be between 1 and 100000"};
+  }
   int const speed{args["speed"].as<int>()};
   if(speed < 0 || speed > 32767) {
     throw std::runtime_error{"Invalid speed"};
@@ -423,9 +426,6 @@ int main(int argc, char **argv) try {
   if(args.contains("time-frames")) {
     // The captured frame above is the warm-up; time repeated renders of the same simulation state.
     unsigned int const count{args["time-frames"].as<unsigned int>()};
-    if(count == 0 || count > 100'000) {
-      throw std::runtime_error{"--time-frames must be between 1 and 100000"};
-    }
     std::vector<double> milliseconds;
     milliseconds.reserve(count);
     for(unsigned int i{0}; i != count; ++i) {

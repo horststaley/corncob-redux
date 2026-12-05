@@ -3,7 +3,6 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <limits>
 #include <optional>
 #include <type_traits>
 #include <utility>
@@ -228,43 +227,59 @@ void scene_renderer::draw_runway(resources::model_address const address, unsigne
     return;
   }
   auto const artwork{runway_detail(*slab)};
-  auto const &front{views.front()};
   auto vertex{[&](view_point const &point){return rotate(matrix, point) + origin;}};
-  auto screen_distance{[&](view_point const &from, view_point const &to){
-    auto const first{vertex(from)};
-    auto const second{vertex(to)};
-    if(first.x < 1.0 || second.x < 1.0) return std::numeric_limits<double>::infinity();
-    return std::hypot((first.y / first.x - second.y / second.x) * front.focal_x, (first.z / first.x - second.z / second.x) * front.focal_y);
+  // A model point's depth and screen offset in one view. A rear-view mirror reverses depth, as depth_raster does.
+  auto screen{[&](perspective_view const &view, view_point const &point){
+    auto const camera{vertex(point)};
+    double const distance{view.rear ? -camera.x : camera.x};
+    return view_point{distance, -camera.y * view.focal_x / distance, -camera.z * view.focal_y / distance};
+  }};
+  // Screen offset in pixels between two model points, or nothing where either is behind the view.
+  auto offset{[&](perspective_view const &view, view_point const &from, view_point const &to)->std::optional<std::pair<double, double>> {
+    auto const first{screen(view, from)};
+    auto const second{screen(view, to)};
+    if(first.x < 1.0 || second.x < 1.0) return std::nullopt;
+    return std::pair{second.y - first.y, second.z - first.z};
   }};
   // Strokes are quads in the slab's plane, so they share its exact depth and keep the authored paint order.
-  // Each end widens with distance to stay at least minimum_pixels wide on screen. A stroke is omitted where
-  // the model-space step from its midpoint spans fewer than minimum_spacing pixels: in the distance, joints
-  // would only blur the slab.
+  // In each view, each end widens to keep the stroke at least minimum_pixels thick on screen, measured
+  // square to the stroke as drawn. Seen almost edge-on, widening stops at four times what distance alone
+  // would need. A stroke is omitted from a view where the model-space step from its midpoint spans fewer
+  // than minimum_spacing pixels: in the distance, joints would only blur the slab.
   auto strokes{[&](std::span<runway_stroke const> const lines, double const width, double const minimum_pixels, colour_index const colour,
                    view_point const &step = {}, double const minimum_spacing = 0.0){
-    std::vector<std::array<view_point, 4>> quads;
-    for(auto const &line : lines) {
-      view_point const from{line.from};
-      view_point const to{line.to};
-      auto const along{to - from};
-      double const length{along.length()};
-      if(length == 0.0) continue;
-      auto const middle{(from + to) * 0.5};
-      if(minimum_spacing > 0.0 && screen_distance(middle, middle + step) < minimum_spacing) continue;
-      view_point const left{-along.y / length, along.x / length, 0.0};
-      auto extent{[&](view_point const &point){
-        double const distance{vertex(point).x};
-        double const span{std::max(width, distance > 1.0 ? minimum_pixels * distance / front.focal_x : 0.0)};
-        // Offsets of the stroke's right and left sides along `left`.
-        return line.side == 0 ? std::pair{-span * 0.5, span * 0.5} : std::pair{0.0, span * line.side};
-      }};
-      auto const [first_right, first_left]{extent(from)};
-      auto const [last_right, last_left]{extent(to)};
-      quads.push_back({vertex(from + left * first_right), vertex(to + left * last_right), vertex(to + left * last_left), vertex(from + left * first_left)});
-    }
     for(auto const &view : views) {
       depth_raster draw{indexed, depth, view, random};
-      for(auto const &quad : quads) {
+      for(auto const &line : lines) {
+        view_point const from{line.from};
+        view_point const to{line.to};
+        auto const along{to - from};
+        double const length{along.length()};
+        if(length == 0.0) continue;
+        if(minimum_spacing > 0.0) {
+          auto const middle{(from + to) * 0.5};
+          auto const spacing{offset(view, middle, middle + step)};
+          if(spacing && std::hypot(spacing->first, spacing->second) < minimum_spacing) continue;
+        }
+        auto const forward{along * (1.0 / length)};
+        view_point const left{-forward.y, forward.x, 0.0};
+        auto extent{[&](view_point const &point){
+          double span{width};
+          if(auto const across{offset(view, point, point + left * width)}) {
+            double thickness{std::hypot(across->first, across->second)};
+            if(auto const ahead{offset(view, point, point + forward * width)}) {
+              double const run{std::hypot(ahead->first, ahead->second)};
+              if(run > 0.0) thickness = std::abs(across->first * ahead->second - across->second * ahead->first) / run;
+            }
+            double const limit{4.0 * minimum_pixels * screen(view, point).x / view.focal_x};
+            span = std::max(width, thickness > 0.0 ? std::min(minimum_pixels * width / thickness, limit) : limit);
+          }
+          // Offsets of the stroke's right and left sides along `left`.
+          return line.side == 0 ? std::pair{-span * 0.5, span * 0.5} : std::pair{0.0, span * line.side};
+        }};
+        auto const [first_right, first_left]{extent(from)};
+        auto const [last_right, last_left]{extent(to)};
+        std::array const quad{vertex(from + left * first_right), vertex(to + left * last_right), vertex(to + left * last_left), vertex(from + left * first_left)};
         draw.polygon(quad, colour);
         ++statistics.polygons;
       }

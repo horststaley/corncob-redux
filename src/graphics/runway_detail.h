@@ -9,7 +9,7 @@
 
 namespace corncob::graphics {
 
-// A runway model's flat base slab, in model units (half centimetres).
+// A runway model's flat base slab, in model units (two centimetres).
 struct runway_slab {
   int x_min;
   int x_max;
