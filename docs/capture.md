@@ -73,7 +73,10 @@ capture an arrangement without letting normal object behaviour move it again.
 simulation. `--track N` shifts the camera and aim with an existing world object,
 useful for following a moving saucer. `--seed N` makes a setup repeatable;
 `--fov`, `--detail` and `--range` adjust the view and ground detail, and
-`--runway-detail` draws the optional runway detail mode. After any object
+`--runway-detail` draws the optional runway detail mode and `--haze` the optional
+haze and sky gradient. `--brightness N` fades the palette as the game's fades do,
+`--palette-phase R,G,B` cycles it as the mindbender does, and `--monochrome`
+renders for the monochrome display. After any object
 listing, stdout reports resolution and render/combat counts on one line. The
 only file written is the requested PNG; an existing output file is overwritten.
 
