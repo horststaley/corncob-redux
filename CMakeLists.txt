@@ -174,6 +174,8 @@ add_library(corncob_core STATIC
   src/graphics/runway_detail.h
   src/graphics/map_projection.cpp
   src/graphics/map_projection.h
+  src/graphics/full_colour.cpp
+  src/graphics/full_colour.h
   src/graphics/ground_detail.cpp
   src/graphics/ground_detail.h
   src/graphics/scene.cpp
@@ -302,6 +304,7 @@ if(BUILD_TESTING)
   corncob_check(expansion_checks combined_campaigns "${PROJECT_BINARY_DIR}/expansion-checks")
   corncob_check(session_checks scripted_session)
   corncob_check(runway_detail_checks runway_detail "${PROJECT_BINARY_DIR}/runway-detail-checks")
+  corncob_check(haze_checks haze "${PROJECT_BINARY_DIR}/haze-checks")
   corncob_check(motion_checks native_motion "${PROJECT_SOURCE_DIR}/tests/reference/motion.bin")
   corncob_check(collision_checks native_collisions "${PROJECT_SOURCE_DIR}/tests/reference/collision.bin")
   corncob_check(combat_checks scripted_combat)

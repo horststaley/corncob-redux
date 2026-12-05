@@ -345,6 +345,29 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   geometry.animate(frame);
   if(observer.particles) geometry.animate_particles(*observer.particles);
   set_palette(theatre, observer.position);
+  auto palette_effects{[&observer](colour_table &colours){
+    if(observer.palette_phase != vec3<uint16_t>{0, 0, 0}) {
+      for(auto &colour : colours) {
+        for(unsigned int axis{0}; axis != 3; ++axis) {
+          auto &channel{axis == 0 ? colour.red : axis == 1 ? colour.green : colour.blue};
+          uint8_t const phase{static_cast<uint8_t>((channel >> 2) + (observer.palette_phase[axis] >> 8))};
+          uint8_t const value{static_cast<uint8_t>((phase & 64u) != 0 ? 63u - (phase & 63u) : phase & 63u)};
+          channel = static_cast<uint8_t>((value << 2) | (value >> 4));
+        }
+      }
+    }
+    if(observer.palette_phase == vec3<uint16_t>{0, 0, 0}) render::fade_palette(colours, observer.palette_brightness);
+  }};
+  // The map keeps its indexed look. The full-colour view draws straight into the output, which the end skips for it.
+  bool const full_colour{settings.full_colour() && !observer.map_mode};
+  colour_target view_colour;
+  if(full_colour) view_colour = {output, palette, palette_effect_tables(palette_effects), indexed.monochrome, theatre_haze(theatre, palette)};
+  indexed.colour = full_colour ? &view_colour : nullptr;
+  // The indexed frame outlives this call, and is handed on; it must not keep pointing at view_colour.
+  struct detach {
+    indexed_framebuffer &frame;
+    ~detach() {frame.colour = nullptr;}
+  } const detached{indexed};
   std::ranges::fill(indexed.pixels, 0);
   if(observer.cockpit) {
     for(unsigned int i{0}; i != panel.pixels.size(); ++i) panel.pixels[i] = (cockpit[i / 8] & (0x80u >> (i & 7))) != 0 ? 7 : 0;
@@ -386,7 +409,10 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   }
   std::span<view_parameters const> const views{view_storage.data(), observer.cockpit && observer.rear_view ? 2u : 1u};
   auto const rotation{maths::make_rotation(observer.attitude)};
-  for(auto const &view : views) background(view, rotation);
+  for(auto const &view : views) {
+    background(view, rotation);
+    if(full_colour) view_colour.sky_and_ground(view, rotation, observer.position.z * 0.5, palette[2]);
+  }
 
   draw_ground_and_stars(theatre, observer, rotation, views, random);
   auto sky{theatre.sky};
@@ -395,7 +421,9 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   maths::angle const sun_angle{theatre.sky.sun_angle};
   maths::fixed_vector const sun_relative{0, maths::multiply(maths::negate(maths::sine(sun_angle)), 1000), maths::multiply(maths::cosine(sun_angle), 1000)};
   auto const sun_origin{rotate(rotation, view_point{sun_relative})};
+  view_colour.hazed = false;
   draw_model(resources::geometry_bank::sun_model, 0, rotation, sun_origin, views, random);
+  view_colour.hazed = true;
 
   // The sun is infinitely distant: its billboard must not occlude scenery.
   std::ranges::fill(depth, 0.0f);
@@ -539,20 +567,31 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
       }
     }
   }
-  if(observer.palette_phase != vec3<uint16_t>{0, 0, 0}) {
-    for(auto &colour : palette) {
-      for(unsigned int axis{0}; axis != 3; ++axis) {
-        auto &channel{axis == 0 ? colour.red : axis == 1 ? colour.green : colour.blue};
-        uint8_t const phase{static_cast<uint8_t>((channel >> 2) + (observer.palette_phase[axis] >> 8))};
-        uint8_t const value{static_cast<uint8_t>((phase & 64u) != 0 ? 63u - (phase & 63u) : phase & 63u)};
-        channel = static_cast<uint8_t>((value << 2) | (value >> 4));
-      }
-    }
-  }
-  if(observer.palette_phase == vec3<uint16_t>{0, 0, 0}) render::fade_palette(palette, observer.palette_brightness);
-  for(unsigned int i{0}; i != output.pixels.size(); ++i) {
+  palette_effects(palette);
+  auto show{[&](unsigned int const i){
     output.pixels[i] = indexed.monochrome
       ? (indexed.pixels[i] != 0 ? render::rgba_pixel{255, 255, 255} : render::rgba_pixel{0, 0, 0}) : palette[indexed.pixels[i] & 15u];
+  }};
+  if(!full_colour) {
+    for(unsigned int i{0}; i != output.pixels.size(); ++i) show(i);
+  } else {
+    // The views already hold their full colour; show the rest of each row, left to right, from the indexed frame.
+    for(unsigned int y{0}; y != indexed.height; ++y) {
+      std::array<std::pair<unsigned int, unsigned int>, 2> covered{};
+      size_t count{0};
+      for(auto const &view : views) {
+        if(static_cast<int>(y) >= view.bounds.top && static_cast<int>(y) < view.bounds.bottom) {
+          covered[count++] = {static_cast<unsigned int>(view.bounds.left), static_cast<unsigned int>(view.bounds.right)};
+        }
+      }
+      std::sort(covered.begin(), covered.begin() + static_cast<ptrdiff_t>(count));
+      unsigned int x{0};
+      for(size_t n{0}; n <= count; ++n) {
+        unsigned int const end{n < count ? covered[n].first : indexed.width};
+        for(; x < end; ++x) show(y * indexed.width + x);
+        if(n < count) x = std::max(x, covered[n].second);
+      }
+    }
   }
   return statistics;
 }

@@ -1,6 +1,7 @@
 #include "depth_raster.h"
 #include <algorithm>
 #include <cmath>
+#include "graphics/full_colour.h"
 
 namespace corncob::graphics {
 
@@ -76,6 +77,7 @@ void depth_raster::pixel(int const x, int const y, double const reciprocal_depth
   colour &= 15u;
   target.pixels[index] = target.monochrome ? render::hercules_colour(colour, x) : colour;
   depth[index] = static_cast<float>(reciprocal_depth);
+  if(target.colour) target.colour->write(view, x, y, target.colour->colour(colour), reciprocal_depth);
 }
 void depth_raster::triangle(projected_point a, projected_point b, projected_point c, colour_index const colour) {
   double area{edge(a.x, a.y, b.x, b.y, c.x, c.y)};

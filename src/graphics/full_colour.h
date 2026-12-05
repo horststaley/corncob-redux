@@ -1,0 +1,86 @@
+#pragma once
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include "maths/fixed.h"
+#include "render/framebuffer.h"
+#include "world/world.h"
+
+namespace corncob::graphics {
+
+struct perspective_view;
+
+using colour_table = std::array<render::rgba_pixel, 16>;
+// Per-channel lookups that carry the frame's palette effects (a fade or colour cycling) over to any colour.
+using channel_tables = std::array<std::array<uint8_t, 256>, 3>;
+
+// How a theatre's air looks. The far distance and the foot of the sky fade to the horizon colour; the sky
+// reaches the theatre's own colour part way up and deepens to the zenith colour overhead.
+struct haze_profile {
+  render::rgba_pixel horizon;
+  render::rgba_pixel sky;
+  render::rgba_pixel zenith;
+  double distance;                                                             // Model units over which haze reaches 63%.
+};
+
+haze_profile theatre_haze(world::theatre const &theatre, colour_table const &palette);
+
+// levels[channel][level] is the effect's output for six-bit level `level`, expanded to eight bits as palettes are.
+channel_tables interpolate_effects(std::array<std::array<uint8_t, 64>, 3> const &levels);
+// Exact at palette colours, which are all expanded six-bit levels; colours between them interpolate.
+template<typename effect_type> channel_tables palette_effect_tables(effect_type const &effect) {
+  std::array<std::array<uint8_t, 64>, 3> levels{};
+  for(unsigned int block{0}; block != 4; ++block) {
+    colour_table colours{};
+    for(unsigned int i{0}; i != colours.size(); ++i) {
+      unsigned int const level{block * 16 + i};
+      auto const value{static_cast<uint8_t>((level << 2) | (level >> 4))};
+      colours[i] = {value, value, value};
+    }
+    effect(colours);
+    for(unsigned int i{0}; i != colours.size(); ++i) {
+      levels[0][block * 16 + i] = colours[i].red;
+      levels[1][block * 16 + i] = colours[i].green;
+      levels[2][block * 16 + i] = colours[i].blue;
+    }
+  }
+  return interpolate_effects(levels);
+}
+
+// The modern look's full-colour 3D view, drawn straight into the output frame beside the indexed one.
+// Each pixel is drawn in a colour, hazed by its distance, then shown through the frame's palette effects.
+class colour_target {
+public:
+  static unsigned int constexpr haze_steps{1024};
+  static double constexpr haze_range{8.0};                                     // Haze lookups reach eight haze distances.
+
+  colour_target() = default;
+  colour_target(render::framebuffer &output, colour_table const &palette, channel_tables const &effects, bool monochrome, haze_profile const &air);
+
+  // The colour of a palette index while drawing, before fades and cycling.
+  render::rgba_pixel const &colour(uint8_t const index) const noexcept {return palette[index & 15u];}
+  // Draw a pixel of the 3D world at a reciprocal view depth, as depth_raster measures it in `view`.
+  void write(perspective_view const &view, int x, int y, render::rgba_pixel colour, double reciprocal_depth) noexcept;
+  // A flat overlay such as a star or the gunsight: its palette colour, never hazed.
+  void overlay(size_t const index, uint8_t const colour) noexcept {output->pixels[index] = shown[colour & 15u];}
+  // Fill a view with the sky gradient above the horizon and the hazed ground below it, as the indexed horizon divides them.
+  void sky_and_ground(perspective_view const &view, maths::rotation const &rotation, double altitude, render::rgba_pixel ground);
+
+  bool hazed{true};                                                            // False while drawing what haze must not touch, such as the sun.
+
+private:
+  render::framebuffer *output{nullptr};
+  colour_table palette{};
+  colour_table shown{};
+  channel_tables effects{};
+  bool monochrome{false};
+  haze_profile air{};
+  double steps_per_unit{0};
+
+  render::rgba_pixel show(render::rgba_pixel colour) const noexcept;
+  unsigned int haze_weight(double distance) const noexcept;
+};
+
+} // namespace corncob::graphics
