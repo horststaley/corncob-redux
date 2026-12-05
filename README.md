@@ -76,6 +76,7 @@ Tests are off by default; enable `-DBUILD_TESTING=ON` when developing.
 | `--draw-distance 0` | Unlimited visibility; a positive number sets a limit in kilometres. |
 | `--ground-detail 8` | Ground-point count relative to DOS; default 8, zero disables it. |
 | `--ground-detail-range 8` | Ground-field spread relative to DOS; default 8, use 1 for the original range. |
+| `--runway-detail on\|off` | Add pavement joints, side stripes and edge lines to runways; default off. |
 | `--mouse-sensitivity 24` | Walking mouse sensitivity, from 1 to 200; default 24. |
 | `--joystick auto\|none\|N` | Automatically select a joystick, use keyboard only, or select a device index. |
 | `--skip-intro` | Open the main menu immediately. |
@@ -88,6 +89,13 @@ modes. Command-line options override saved display settings for that run.
 A wider ground-detail range adds more distant coverage while retaining nearby
 dots. Increase `--ground-detail` for a denser field. Both settings are
 available in Options and controls and save automatically when changed there.
+
+Runway detail draws pavement joints on nearby runway surfaces, a white side
+stripe just inside each long edge and an edge line just outside it, in black or
+white, whichever contrasts with the ground. Stripes and edge lines widen with
+distance to stay at least a pixel wide, unless seen almost edge-on. It changes
+only what is drawn: runway size, landing and collisions are unaffected. Toggle
+it in Options and controls, where it is saved, or with `--runway-detail on`.
 
 Create a named pilot to save your career; the default trainee is temporary.
 Redux uses its own save directory, separate from Corncob C++. Display and binding
@@ -114,14 +122,8 @@ For developer-only scene positioning and native-resolution PNG capture, see
 
 ## Development
 
-CI builds and tests Debug and Release on Linux, Windows and macOS. Changes to
-game code, embedded assets or build configuration on `master` publish the three
-Release packages once all six builds pass. The previous published releases and
-their generated tags are removed only after the replacement is complete. Drafts
-and unrelated tags are retained.
-
-Test, tool and workflow changes run the same checks without publishing a release;
-documentation-only changes skip CI. Pull requests never publish. Manual runs can
-optionally publish a release from `master` using the workflow's **release** option.
+CI builds and tests Debug and Release on Linux, Windows and macOS, and uploads
+the packages as workflow artifacts. This fork publishes no releases.
+Documentation-only changes skip CI.
 Packages contain the game executable with its embedded assets; tests and the
 screenshot tool are excluded.
