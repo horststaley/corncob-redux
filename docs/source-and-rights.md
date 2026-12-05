@@ -11,16 +11,18 @@ those sources, not something a source says.
 As things stand:
 
 - **The original source code is public.** The author posted it in 2001 as `3srcj12.zip`, and an archive of that
-  name is on the Internet Archive and mirrored on GitHub. It comes with no licence file. The only permission on
-  record is second-hand: a fan archivist, TideGear, reports that Kevin Stokes, the main author, gave "his permission
+  name is on the Internet Archive and mirrored on GitHub. It comes with no licence file. Beyond the author's own
+  download page, which says "You are welcome to download anything you see", the only permission on record is
+  second-hand: a fan archivist, TideGear, reports that Kevin Stokes, the main author, gave "his permission
   to do whatever we like with this". Nothing on record comes from George Welch, the
   second programmer, or from MVP Software, the publisher, about the source.
-- **The game itself is freeware, but only for distribution.** The same fan reports that Stokes and Welch allowed both
-  games to be released as freeware. That covers handing out the original game free of charge. No source grants
+- **The game itself is freeware.** The same fan reports that Stokes and Welch allowed both games to be released as
+  freeware. **Inference:** that covers handing out the original game free of charge, and only that. No source grants
   permission to modify the art, sound, missions or maps, or to reuse them in another program.
 - **The music is excluded.** The game's own manual says the music is by James L. Collymore and may not be used
   outside Corncob 3D, nor copied without his permission.
-- **The name is a claimed trademark.** MVP Software's licence calls "CORNCOB 3D" its trademark. MVP has stopped
+- **The name is a claimed trademark.** MVP Software's licence says it distributes the game "under the Trademark "CORNCOB
+  3D"" and reserves "the right to use the Trademark". MVP has stopped
   selling products, and this research did not confirm whether the mark was ever registered.
 
 What a **port** could use today (**Inference**):
@@ -32,8 +34,8 @@ What a **port** could use today (**Inference**):
   some of them, or changing them, would go beyond the "freeware" permission on record;
 - no original music shipped with the port. Whether a port may play music from a player's own copy is not
   settled: the manual forbids using it "for any purposes except for Corncob 3D";
-- the name "Corncob" only with risk: MVP claimed "CORNCOB 3D" as its trademark, and a name built on "Corncob" may
-  be close enough to it to matter.
+- the name "Corncob" only with risk: MVP's licence reserved "the right to use the Trademark "CORNCOB 3D"", and a
+  name built on "Corncob" may be close enough to it to matter.
 
 What an **original game in the same genre** could do instead (**Inference**):
 
@@ -69,7 +71,7 @@ come before any original code or asset goes into a port's repo.
 | Release | What the sources say | Source |
 | --- | --- | --- |
 | Corncob 3D, early shareware (1991–92) | "This shareware program has a projected release date of Dec 91, and has an economy registration fee of $15." Registration came from Pie in the Sky. | [1991 documentation][doc-1991] |
-| Corncob 3D: The Other Worlds Campaign (1992) | The sequel, sold by MVP Software as the paid version: "Please send me Corncob Other Worlds Campaign". | [Other Worlds manual][doc-ow], [1993 manual][doc-1993] |
+| Corncob 3D: The Other Worlds Campaign (1992) | The sequel, sold by MVP Software as the paid version. The 1993 manual's order form reads: "Please send me Corncob Other Worlds Campaign". | [Other Worlds manual][doc-ow] (the sequel), [1993 manual][doc-1993] (the order form) |
 | Corncob 3D v3.42 shareware | "Updated version 3.42". Its files are dated 1991–1996. A fan archivist who collected the releases writes: "As far as I've seen, these are the latest versions." | [v3.42 archive][zip-342], [TideGear 2018][tg-2018] |
 | Corncob Deluxe | "Corncob 3D (a.k.a. Corncob Deluxe, name of the registered version)". A fan archivist who has a Deluxe disk writes: "It seems "Deluxe" is just the shareware v3.42 on a disk?" | [Home of the Underdogs][hotu], [TideGear 2018][tg-2018] |
 
@@ -141,10 +143,11 @@ dedicates it to the public domain.
   "Most of the program is written in assembler for compactness and speed." They name `3.exe`, `srats.exe` and
   `Rimg.exe` as the programs written in assembler, and say of the others: "The rest are written in Power C." Source:
   [1991 documentation][doc-1991].
-- **Build files:** the `MAKEFILE` has two targets, `3r` (registered: `masm /Dshareflag=0 /Dmbflag=1`) and `3s`
+- **Build files:** the `MAKEFILE` has two program targets, `3r` (registered: `masm /Dshareflag=0 /Dmbflag=1`) and `3s`
   (shareware: `masm /Dshareflag=1 /Dmbflag=0`), and links each with a response file (`link @3r.lnk`, `link
-  @3s.lnk`); both response files name the output `3`. It uses a Unix-style `mv` to rename object files. `3S.LNK`
-  links `c:\sa\lib\starts` and `c:\sa\lib\sas.lib`, the Spontaneous Assembly library. Source:
+  @3s.lnk`); both response files name the output `3`. It also has targets for the object files, for `usermac.inc`
+  and for `clean`. It uses a Unix-style `mv` to rename object files. `3S.LNK` links `c:\sa\lib\starts` and
+  `c:\sa\lib\sas.lib`, the Spontaneous Assembly library. Source:
   [`MAKEFILE`][foone-make] and [`3S.LNK`][foone-lnk] as first imported.
 - **Building it today:** foone wrote: "It can be compiled with MASM 6.0b after I've made minor changes. It needs
   Spontaneous Assembly libraries, I believe." Those changes touch `3.ASM`, `HLINE.ASM`, `KLINE.ASM` and `MAKEFILE`.
@@ -162,7 +165,7 @@ library, and would still lack the menus. A port would translate the logic rather
 
 ### Existing fan ports
 
-Two 2026 fan projects ported the game from this source. They are precedents, not permissions:
+Two 2026 fan projects ported the game from this source. **Inference:** they are precedents, not permissions:
 
 - [skortscheff/Corncob3D][sk]: a C++/SDL2 port, MIT-licensed for its own code. It keeps the original assembly
   in the repo, saying "Its author publicly permitted free use of it; it is not relicensed here", and makes players
@@ -211,8 +214,9 @@ music (`*.ROL`, `CCMUSIC.BNK`) and its four theatres, which are its missions and
 - The 2016 freeware permission came from the authors, not from MVP Software, whose old licence claimed the
   exclusive right to distribute.
 - The art is "digitized" from photos whose sources are not named, so third parties may hold rights in some of them.
-- The music needs James L. Collymore's permission for any use outside Corncob 3D. That includes the freeware
-  release, unless he agreed to it; no source says he did.
+- The music needs James L. Collymore's permission for any use outside Corncob 3D. Under the manual's separate
+  clause, "These files cannot be legally copied or distributed without the author's permission", it also needs
+  his permission for the freeware release, unless he agreed to it; no source says he did.
 
 ### Branding: the name and logos
 
@@ -235,7 +239,8 @@ mark is registered or still in force was not settled here: the trademark search 
    statement from Stokes himself, no date and no licence text.
 2. **George Welch's position on the source.** He is on record, through TideGear, only for the freeware release of
    the games.
-3. **MVP Software's position.** Its 1990s licence claimed exclusive distribution rights and the trademark. Nothing
+3. **MVP Software's position.** Its 1990s licence claimed exclusive distribution rights and "the right to use the
+   Trademark "CORNCOB 3D"". Nothing
    public says whether those rights ended or returned to the authors, or whether MVP agreed to the freeware release.
 4. **The music.** No permission from James L. Collymore for the freeware release, or for any other use, is on
    record.
@@ -255,8 +260,8 @@ Written permission, ideally a licence file or a signed statement naming the righ
 - **James L. Collymore:** a licence for the music, if a port wants the original music.
 
 A search of the USPTO's trademark records for "CORNCOB" would show any US federal registration and recorded
-owner. It would not show rights in an unregistered mark, which only MVP Software could confirm. This research
-contacted no one; any request to these people is the owner's.
+owner. It would not show rights in an unregistered mark. **Inference:** only MVP Software could confirm those. This
+research contacted no one; any request to these people is the owner's.
 
 ## Sources
 
