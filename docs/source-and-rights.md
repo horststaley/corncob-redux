@@ -1,7 +1,7 @@
 # Corncob 3D / Corncob Deluxe: source and rights
 
-This file records what public sources say about the original game's makers, source code and reuse terms, so the owner
-can choose between a port and an original game. **It is not legal advice.**
+This file records what public sources say about the original game's makers, source code and reuse terms, as a record
+for the Corncob Redux fork. **It is not legal advice.**
 
 Research date: 2026-12-04. Each claim links its source. Lines marked **Inference** are this document's reading of
 those sources, not something a source says.
@@ -47,10 +47,8 @@ What an **original game in the same genre** could do instead (**Inference**):
   how it works is covered by Stokes's informal permission, but writing new code from scratch is safer than
   translating his code line by line.
 
-For the open tickets: GEN-17 (Godot setup) is the same either way. GEN-19 (gameplay and assets) and GEN-20 (porting
-logic) depend on this choice. For an original game, GEN-19 makes new assets and GEN-20 becomes a design reference
-rather than a translation. For a port, **Inference:** the written permissions listed under
-[What would settle it](#what-would-settle-it) should come before any original code or asset goes into the repo.
+For a port, **Inference:** the written permissions listed under [What would settle it](#what-would-settle-it) should
+come before any original code or asset goes into a port's repo.
 
 ## The game, its makers and releases
 
@@ -160,7 +158,7 @@ dedicates it to the public domain.
   `username.dat` dependency. Sources: [`MAKEFILE`][foone-make], [build fixes][foone-fix].
 
 **Inference:** a faithful rebuild of the DOS game needs MASM, a DOS linker and the commercial Spontaneous Assembly
-library, and would still lack the menus. A port to Godot would translate the logic rather than build this code.
+library, and would still lack the menus. A port would translate the logic rather than build this code.
 
 ### Existing fan ports
 
