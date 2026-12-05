@@ -90,5 +90,8 @@ for mode in off on; do
 done
 ```
 
+[runway-detail](runway-detail) holds this pair as CI captured it, with a pair from
+800 metres up (`--eye=-1500,-80,800 --at=-6400,-80,0`) and enlarged crops.
+
 `--chase` uses the live F7 camera and player model, both in flight and on foot.
 It needs no `--eye`, `--at` or `--external` setup; use `--flight` for the aircraft.
