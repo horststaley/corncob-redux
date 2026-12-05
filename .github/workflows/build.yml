@@ -1,4 +1,4 @@
-name: Build and release
+name: Build
 
 on:
   push:
@@ -16,11 +16,6 @@ on:
   pull_request:
     paths: *build_paths
   workflow_dispatch:
-    inputs:
-      release:
-        description: Publish release packages after all builds and tests pass
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -31,36 +26,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
-  changes:
-    runs-on: ubuntu-24.04
-    outputs:
-      release: ${{ steps.classify.outputs.release }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Identify code changes eligible for release
-        id: classify
-        env:
-          BEFORE: ${{ github.event.before }}
-          EVENT: ${{ github.event_name }}
-        run: |
-          release=false
-          if [[ "$EVENT" == push && "$GITHUB_REF" == refs/heads/master ]]; then
-            base="$BEFORE"
-            if [[ "$base" == 0000000000000000000000000000000000000000 ]]; then
-              base=$(git hash-object -t tree /dev/null)
-            fi
-            git cat-file -e "${base}^{tree}"
-            if ! git diff --quiet "$base" "$GITHUB_SHA" -- src assets CMakeLists.txt cmake ':!cmake/package.cmake'; then
-              release=true
-            fi
-          fi
-          echo "release=$release" >> "$GITHUB_OUTPUT"
-
   build:
-    needs: changes
     name: ${{ matrix.platform }} / ${{ matrix.configuration }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -203,74 +169,3 @@ jobs:
           path: build/tests.xml
           if-no-files-found: ignore
           retention-days: 7
-
-  release:
-    needs: [changes, build]
-    if: github.ref == 'refs/heads/master' && (needs.changes.outputs.release == 'true' || (github.event_name == 'workflow_dispatch' && inputs.release))
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    concurrency:
-      group: publish-release
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: corncob-redux-*-Release
-          path: dist
-          merge-multiple: true
-      - name: Publish the tested packages
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          tag="release-$GITHUB_SHA"
-          # A slower older build must not replace a newer published commit.
-          latest=$(gh api "repos/$GH_REPO/releases" --jq '[.[] | select(.draft == false)][0].tag_name // empty')
-          if [[ "$latest" == release-* && "$latest" != "$tag" ]]; then
-            previous="${latest#release-}"
-            if git merge-base --is-ancestor "$GITHUB_SHA" "$previous"; then
-              echo "A newer commit is already published; keeping $latest."
-              exit 0
-            fi
-          fi
-          shopt -s nullglob
-          packages=(dist/*.tar.gz dist/*.zip)
-          test "${#packages[@]}" -eq 3
-          (cd dist && sha256sum -- *.tar.gz *.zip > SHA256SUMS)
-          if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --draft --target "$GITHUB_SHA" \
-              --title "Corncob Redux ${GITHUB_SHA:0:7}" \
-              --notes 'Automated Release builds for Linux x86-64, Windows x86-64 and macOS Apple Silicon. All six Debug/Release builds passed the automated tests. Includes Corncob 3D and The Other Worlds Campaign, with embedded resources and music; no DOS installation is needed. See the repository README for controls and setup.'
-          fi
-          gh release upload "$tag" "${packages[@]}" dist/SHA256SUMS --clobber
-          gh release edit "$tag" --draft=false --latest
-          # Only prune after publishing the complete replacement. Leave draft releases alone.
-          keep=$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .id)
-          gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
-            --jq ".[] | select(.draft == false and .id != $keep) | .id" > old-releases.txt
-          while read -r release_id; do
-            gh api --method DELETE "repos/$GH_REPO/releases/$release_id"
-          done < old-releases.txt
-          # Remove obsolete generated tags, including those left by earlier releases.
-          # Preserve tags attached to retained releases/drafts and unrelated tag names.
-          gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
-            --jq '.[].tag_name' > retained-release-tags.txt
-          gh api --paginate "repos/$GH_REPO/git/matching-refs/tags/release-?per_page=100" \
-            --jq '.[].ref' > release-tag-refs.txt
-          while read -r tag_ref; do
-            old_tag="${tag_ref#refs/tags/}"
-            [[ "$old_tag" =~ ^release-[0-9a-f]{40}$ ]] || continue
-            [[ "$old_tag" != "$tag" ]] || continue
-            if grep -Fxq -- "$old_tag" retained-release-tags.txt; then
-              continue
-            fi
-            # An unrelated branch or a newer commit is not an older release.
-            if git merge-base --is-ancestor "${old_tag#release-}" "$GITHUB_SHA"; then
-              gh api --method DELETE "repos/$GH_REPO/git/refs/tags/$old_tag"
-            fi
-          done < release-tag-refs.txt

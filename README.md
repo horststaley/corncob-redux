@@ -114,14 +114,8 @@ For developer-only scene positioning and native-resolution PNG capture, see
 
 ## Development
 
-CI builds and tests Debug and Release on Linux, Windows and macOS. Changes to
-game code, embedded assets or build configuration on `master` publish the three
-Release packages once all six builds pass. The previous published releases and
-their generated tags are removed only after the replacement is complete. Drafts
-and unrelated tags are retained.
-
-Test, tool and workflow changes run the same checks without publishing a release;
-documentation-only changes skip CI. Pull requests never publish. Manual runs can
-optionally publish a release from `master` using the workflow's **release** option.
+CI builds and tests Debug and Release on Linux, Windows and macOS, and uploads
+the packages as workflow artifacts. This fork publishes no releases.
+Documentation-only changes skip CI.
 Packages contain the game executable with its embedded assets; tests and the
 screenshot tool are excluded.
