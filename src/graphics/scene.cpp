@@ -3,12 +3,14 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <type_traits>
 #include <utility>
 #include <vector>
 #include "graphics/homing.h"
 #include "graphics/radar.h"
+#include "graphics/runway_detail.h"
 #include "render/palette.h"
 
 namespace corncob::graphics {
@@ -177,7 +179,12 @@ void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera
 
 void scene_renderer::draw_model(resources::model_address const address, unsigned int const octant, maths::rotation const &matrix,
                                 view_point const &origin, std::span<view_parameters const> const views, random_source &random) {
-  for(auto const &command : geometry.commands(address, octant)) {
+  draw_commands(geometry.commands(address, octant), matrix, origin, views, random);
+}
+
+void scene_renderer::draw_commands(std::span<resources::draw_command const> const commands, maths::rotation const &matrix,
+                                   view_point const &origin, std::span<view_parameters const> const views, random_source &random) {
+  for(auto const &command : commands) {
     std::visit([&](auto const &shape){
       using shape_type = std::remove_cvref_t<decltype(shape)>;
       auto vertex{[&](maths::fixed_vector const &point){return rotate(matrix, view_point{point}) + origin;}};
@@ -209,6 +216,73 @@ void scene_renderer::draw_model(resources::model_address const address, unsigned
       }
     }, geometry.drawing(command.primitive_index));
   }
+}
+
+void scene_renderer::draw_runway(resources::model_address const address, unsigned int const octant, maths::rotation const &matrix,
+                                 view_point const &origin, std::span<view_parameters const> const views, random_source &random) {
+  /// Joints go between the authored slab and its markings; side stripes and edge lines go on top
+  auto const commands{geometry.commands(address, octant)};
+  auto const slab{commands.empty() ? std::nullopt : runway_surface(geometry.drawing(commands.front().primitive_index))};
+  if(!slab) {
+    draw_commands(commands, matrix, origin, views, random);
+    return;
+  }
+  auto const artwork{runway_detail(*slab)};
+  auto const &front{views.front()};
+  auto vertex{[&](view_point const &point){return rotate(matrix, point) + origin;}};
+  auto screen_distance{[&](view_point const &from, view_point const &to){
+    auto const first{vertex(from)};
+    auto const second{vertex(to)};
+    if(first.x < 1.0 || second.x < 1.0) return std::numeric_limits<double>::infinity();
+    return std::hypot((first.y / first.x - second.y / second.x) * front.focal_x, (first.z / first.x - second.z / second.x) * front.focal_y);
+  }};
+  // Strokes are quads in the slab's plane, so they share its exact depth and keep the authored paint order.
+  // Each end widens with distance to stay at least minimum_pixels wide on screen. A stroke is omitted where
+  // the model-space step from its midpoint spans fewer than minimum_spacing pixels: in the distance, joints
+  // would only blur the slab.
+  auto strokes{[&](std::span<runway_stroke const> const lines, double const width, double const minimum_pixels, colour_index const colour,
+                   view_point const &step = {}, double const minimum_spacing = 0.0){
+    std::vector<std::array<view_point, 4>> quads;
+    for(auto const &line : lines) {
+      view_point const from{line.from};
+      view_point const to{line.to};
+      auto const along{to - from};
+      double const length{along.length()};
+      if(length == 0.0) continue;
+      auto const middle{(from + to) * 0.5};
+      if(minimum_spacing > 0.0 && screen_distance(middle, middle + step) < minimum_spacing) continue;
+      view_point const left{-along.y / length, along.x / length, 0.0};
+      auto extent{[&](view_point const &point){
+        double const distance{vertex(point).x};
+        double const span{std::max(width, distance > 1.0 ? minimum_pixels * distance / front.focal_x : 0.0)};
+        // Offsets of the stroke's right and left sides along `left`.
+        return line.side == 0 ? std::pair{-span * 0.5, span * 0.5} : std::pair{0.0, span * line.side};
+      }};
+      auto const [first_right, first_left]{extent(from)};
+      auto const [last_right, last_left]{extent(to)};
+      quads.push_back({vertex(from + left * first_right), vertex(to + left * last_right), vertex(to + left * last_left), vertex(from + left * first_left)});
+    }
+    for(auto const &view : views) {
+      depth_raster draw{indexed, depth, view, random};
+      for(auto const &quad : quads) {
+        draw.polygon(quad, colour);
+        ++statistics.polygons;
+      }
+    }
+  }};
+  double constexpr minimum_joint_spacing{6.0};
+  double constexpr minimum_stripe_spacing{4.0};
+  draw_commands(commands.first(1), matrix, origin, views, random);
+  strokes(artwork.transverse_joints, runway_artwork::joint_width, 1.0, runway_artwork::joint_colour,
+          {static_cast<double>(runway_artwork::joint_spacing), 0.0, 0.0}, minimum_joint_spacing);
+  strokes(artwork.longitudinal_joints, runway_artwork::joint_width, 1.0, runway_artwork::joint_colour,
+          {0.0, static_cast<double>(runway_artwork::lane_width), 0.0}, minimum_joint_spacing);
+  draw_commands(commands.subspan(1), matrix, origin, views, random);
+  // Side stripes stay inside the slab and edge lines outside it, so neither hides the other at any distance.
+  // Stripes are omitted only where they would cover most of a distant slab.
+  strokes(artwork.side_stripes, runway_artwork::stripe_width, 1.0, runway_artwork::stripe_colour,
+          {0.0, (slab->y_max - slab->y_min) * 0.5, 0.0}, minimum_stripe_spacing);
+  strokes(artwork.edges, runway_artwork::edge_width, 1.5, runway_edge_colour(palette[2]));
 }
 
 void scene_renderer::configure(scene_settings const &value) {
@@ -349,7 +423,11 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     auto const inverse{maths::make_inverse_rotation(object.attitude)};
     auto const matrix{geometry.definition(object.type).rotate_below_tier != 0 ? maths::compose(rotation, inverse) : rotation};
     auto const origin{rotate(rotation, item.relative)};
-    draw_model(item.model, model_octant(item.relative, inverse), matrix, origin, views, random);
+    if(settings.runway_detail && item.ground_first && !observer.map_mode) {
+      draw_runway(item.model, model_octant(item.relative, inverse), matrix, origin, views, random);
+    } else {
+      draw_model(item.model, model_octant(item.relative, inverse), matrix, origin, views, random);
+    }
     ++statistics.objects;
   }
   if(observer.map_mode && (observer.position.z >> 16) >= 8) {

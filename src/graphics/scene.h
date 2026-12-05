@@ -57,6 +57,7 @@ struct scene_settings {
   static double constexpr maximum_gunsight_size{3.0};
   double gunsight_size{1.0};                                                   // Multiplier after scaling from the original 640x350 display.
   double ground_range{8.0};                                                    // Ground-field spread relative to the original altitude-scaled range.
+  bool runway_detail{false};                                                   // Presentation only: runway joints, side stripes and edge lines.
 };
 using view_parameters = perspective_view;
 
@@ -79,6 +80,10 @@ private:
   void draw_ground_and_stars(world::theatre const &theatre, camera const &observer, maths::rotation const &rotation, std::span<view_parameters const> views, random_source &random);
   void draw_model(resources::model_address address, unsigned int octant, maths::rotation const &matrix,
                   view_point const &origin, std::span<view_parameters const> views, random_source &random);
+  void draw_commands(std::span<resources::draw_command const> commands, maths::rotation const &matrix,
+                     view_point const &origin, std::span<view_parameters const> views, random_source &random);
+  void draw_runway(resources::model_address address, unsigned int octant, maths::rotation const &matrix,
+                   view_point const &origin, std::span<view_parameters const> views, random_source &random);
 
 public:
   scene_renderer(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, render::video_mode video = render::video_mode::ega);
