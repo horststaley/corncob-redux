@@ -184,6 +184,11 @@ void raster_checks() {
   // An edge exactly along a row of pixel centres, which the fill leaves to neither side; its sharp tip fills no centre.
   std::array<point, 3> const on_centres{at(17.6778, 12.4968), at(58, 19.5), at(33, 19.5)};
   beside_check([&](graphics::depth_raster &raster){raster.polygon(on_centres, 4);}, "polygon with an edge through pixel centres", true);
+  // A convex pentagon whose fan diagonal from its first point runs through pixel centres, a few units in the last
+  // place off; rounding leaves the centre at 27,36 to neither triangle beside it, a pinhole in the fill.
+  double const ulp{std::ldexp(1.0, -48)};
+  std::array<point, 5> const diagonal_gap{at(16 - ulp, 48), at(16, 20.705576860606003), at(20.493726392901515, 16), at(48 + 2 * ulp, 16 + ulp), at(48, 48)};
+  beside_check([&](graphics::depth_raster &raster){raster.polygon(diagonal_gap, 4);}, "convex polygon with a pinhole on a fan diagonal");
   // Strokes taper to a pixel wide beyond about 1600 units at this focal length.
   fringe_check([](graphics::depth_raster &raster){raster.line(point{2000, 820, 660}, point{2400, -1104, -408}, 14);}, "thin stroke");
   fringe_check([](graphics::depth_raster &raster){raster.line(point{1.2, 0.5, 0.4}, point{1.3, -0.6, -0.3}, 14);}, "wide stroke");

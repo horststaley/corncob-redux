@@ -333,7 +333,11 @@ void depth_raster::polygon_fringe(std::span<projected_point const> const points,
     turning += std::atan2(turn, (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y));
   }
   if(std::abs(std::abs(turning) - 2 * std::numbers::pi) > std::numbers::pi / 2) convex = false;
-  size_t const edges{convex ? count : 2 * count - 3};
+  // Distance is always measured to the fan's edges, diagonals included: rounding can leave a centre on a diagonal to
+  // neither of the triangles that share it, even in a convex polygon, and that pinhole then takes the fringe. Outside
+  // a convex polygon its outline is nearer than any diagonal, and is measured first, so it is what decides there.
+  size_t const fan_edges{2 * count - 3};
+  size_t const edges{convex ? count : fan_edges};
   auto ends{[&](size_t const k){
     return k < count ? std::pair<projected_point const &, projected_point const &>{points[k], points[(k + 1) % count]}
                      : std::pair<projected_point const &, projected_point const &>{points[0], points[k - count + 2]};
@@ -380,7 +384,7 @@ void depth_raster::polygon_fringe(std::span<projected_point const> const points,
     if(filled(column, line)) return sample{0.0, 0.0};
     double nearest{std::numeric_limits<double>::infinity()};
     double depth{0};
-    for(size_t k{0}; k != edges; ++k) {
+    for(size_t k{0}; k != fan_edges; ++k) {
       auto const [p, q]{ends(k)};
       double const ex{q.x - p.x};
       double const ey{q.y - p.y};
@@ -439,12 +443,22 @@ void depth_raster::polygon_fringe(std::span<projected_point const> const points,
         if(point.coverage > 0) fringe_pixel(x, y, point.reciprocal_depth, colour, point.coverage);
       }
     }};
-    // Centres on a convex polygon's chord, short of its ends, are inside: only its ends need measuring.
+    // Centres on a convex polygon's chord, short of its ends, are inside: only its ends need measuring, and the pixels
+    // where the row crosses a fan diagonal, in case rounding left one to neither triangle.
     bool const chord{convex && enter <= leave};
     int const inner_left{chord ? static_cast<int>(std::ceil(enter + 0.5)) : right};
     int const inner_right{chord ? static_cast<int>(std::floor(leave - 1.5)) : left};
     if(inner_left < inner_right) {
       visit(left, std::min(right, inner_left));
+      // The diagonals fan out from one point, so a row crosses them in order and a pixel two cross is crossed in turn.
+      int previous{inner_left - 1};
+      for(size_t k{count}; k != fan_edges; ++k) {
+        auto const [p, q]{ends(k)};
+        if((p.y <= row) == (q.y <= row)) continue;
+        int const x{static_cast<int>(std::floor(p.x + (q.x - p.x) * (row - p.y) / (q.y - p.y)))};
+        if(inner_left <= x && x < inner_right && x != previous) visit(x, x + 1);
+        previous = x;
+      }
       visit(std::max(left, inner_right), right);
     } else {
       visit(left, right);
