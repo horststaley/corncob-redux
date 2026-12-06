@@ -26,6 +26,11 @@ using graphics::view_point;
 // scene draws objects far to near, so later artwork is mostly nearer anyway.
 double constexpr order_step{1e-6};
 uint32_t constexpr maximum_order{4096};
+// A stroke's depth is its own line's, not the face's under it at the pixel's centre, and on a face seen at a slant,
+// such as a building's outline along the corner of two walls, the two differ by more than a few steps of order. The
+// CPU renderer lets a pixel win up to this much behind what is there already, so a stroke takes the order of what was
+// drawn just before it, typically the face it lies on, raised by this: it beats that face as on the CPU.
+double constexpr stroke_tolerance{1.00001};
 
 struct solid_vertex {
   float position[3];
@@ -552,7 +557,8 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
       painted = 0;
       continue;
     }
-    auto const bias{static_cast<float>(1.0 + std::min(painted, maximum_order) * order_step)};
+    auto const raise{[&](uint32_t const steps){return 1.0 + std::min(steps, maximum_order) * order_step;}};
+    auto const bias{static_cast<float>(raise(painted))};
     // A billboard's artwork shares its reciprocal depth, or none, 0; nothing is drawn of a billboard behind the eye.
     auto anchored{[&](std::optional<double> const &surface_depth)->std::optional<double>{
       if(!surface_depth) return 0.0;
@@ -603,6 +609,7 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
         view_point a{item.from.x * orientation, item.from.y, item.from.z};
         view_point b{item.to.x * orientation, item.to.y, item.to.z};
         draw_as(drawn_shape::line);
+        auto const stroke_bias{static_cast<float>(raise(painted == 0 ? 0 : painted - 1) * stroke_tolerance)};
         if(!graphics::clip_stroke(view, a, b)) return;
         auto first{graphics::project(view, a)};
         auto last{graphics::project(view, b)};
@@ -619,7 +626,7 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
               solid_vertex &added{result.polygons.emplace_back()};
               set(added.position, view_point{2.0 * orientation, (view.centre_x - (x + across)) * 2.0 / view.focal_x, (view.centre_y - (y + down)) * 2.0 / view.focal_y});
               added.anchor = static_cast<float>(reciprocal);
-              added.bias = bias;
+              added.bias = stroke_bias;
               added.colour = item.colour;
             }
           });
@@ -634,7 +641,7 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
           added.corner[0] = end;
           added.corner[1] = side;
           added.anchor = static_cast<float>(*anchor);
-          added.bias = bias;
+          added.bias = stroke_bias;
           added.colour = item.colour;
         }
       } else if constexpr(std::is_same_v<item_type, view_drawing::point>) {
