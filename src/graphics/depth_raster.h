@@ -4,6 +4,7 @@
 #include <span>
 #include <vector>
 #include "vectorstorm/vector/vector3.h"
+#include "graphics/ground_shadow.h"
 #include "graphics/raster.h"
 
 namespace corncob::graphics {
@@ -38,11 +39,14 @@ private:
   double detail_width(double reciprocal_depth, double footprint_scale = 1.0) const;
   void detail_point(projected_point const &point, colour_index colour, double footprint_scale = 1.0);
   void pixel(int x, int y, double reciprocal_depth, colour_index colour);
+  std::vector<view_point> clip(std::span<view_point const> vertices) const;
+  template<typename plot> void scan(projected_point a, projected_point b, projected_point c, plot &&draw);
   void triangle(projected_point a, projected_point b, projected_point c, colour_index colour);
   // Smooth edges: blend a fringe up to a pixel wide around what the 16-colour rasteriser drew, in full colour only.
   bool smooth() const noexcept;
   void fringe_pixel(int x, int y, double reciprocal_depth, colour_index colour, double coverage);
-  void polygon_fringe(std::span<projected_point const> points, colour_index colour);
+  // Calls fringe(x, y, reciprocal depth, coverage) for each pixel of the polygon's fringe.
+  template<typename blend> void polygon_fringe(std::span<projected_point const> points, blend &&fringe);
   void line_fringe(projected_point from, projected_point to, colour_index colour, std::vector<size_t> &stroke);
   void disc_fringe(projected_point const &centre, double radius, colour_index colour, double strength);
 
@@ -53,6 +57,8 @@ public:
   void line(view_point a, view_point b, colour_index colour, std::optional<double> surface_depth = std::nullopt);
   void point(view_point const &position, colour_index colour, double footprint_scale = 1.0);
   void disc(view_point centre, double diameter, colour_index colour, std::optional<double> surface_depth = std::nullopt);
+  // Darkens visible pixels inside the polygon through shades, in a dither of coverage sixteenths; writes no depth.
+  void shadow(std::span<view_point const> vertices, std::array<colour_index, 16> const &shades, unsigned int coverage, shadow_mask &mask);
 };
 
 } // namespace corncob::graphics

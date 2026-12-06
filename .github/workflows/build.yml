@@ -1165,3 +1165,184 @@ jobs:
             build/tests.xml
           if-no-files-found: error
           retention-days: 14
+
+  aircraft-shadows:
+    name: linux-x86_64 / RelWithDebInfo aircraft shadow captures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
+    defaults:
+      run:
+        shell: bash
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_MAXSIZE: 500M
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      # White Sands' sun is 45 degrees up. Each camera is captured with shadows off and on.
+      COMMON: --world=white_sands --seed=7 --hold
+      RUNWAY: --flight --external --pilot=-5600,-80,7.2 --attitude=180,0,0 --eye=-5560,-120,12 --at=-5600,-70,0
+      LOW_PASS: --flight --external --pilot=-6300,-80,15 --attitude=180,0,0 --eye=-6230,-150,22 --at=-6300,-60,0
+      LANDING: --flight --chase --pilot=-5800,-80,10 --attitude=180,-3,0
+      # Open desert east of the airfield, with no other casters in view.
+      HIGH: --flight --external --pilot=-2000,-80,300 --attitude=180,0,0 --eye=-2000,-250,330 --at=-2000,-80,250
+      # In Morning, a parked aircraft behind and to the right of the cockpit; its shadow falls to the left.
+      MIRROR: --flight --cockpit --pilot=-8580,-50,9 --attitude=0,0,0
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check out the pull request's base
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-16 ninja-build ccache libpng-dev \
+            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols
+          echo CC=gcc-16 >> "$GITHUB_ENV"
+          echo CXX=g++-16 >> "$GITHUB_ENV"
+      - name: Restore compiler cache
+        uses: actions/cache@v5
+        with:
+          path: .cache/ccache
+          key: ccache-linux-x86_64-RelWithDebInfo-shadows-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-x86_64-RelWithDebInfo-shadows-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
+            ccache-linux-x86_64-RelWithDebInfo-shadows-
+      - name: Restore Boost
+        id: boost
+        uses: actions/cache@v5
+        with:
+          path: .cache/boost
+          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
+      - name: Build Boost
+        if: steps.boost.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
+            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
+          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
+          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/boost_1_90_0"
+          ./bootstrap.sh --with-libraries=program_options
+          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
+          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
+            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
+      - name: Configure
+        run: |
+          configure() {
+            cmake -S "$1" -B "$2" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+              -DBUILD_TESTING="$3" -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+              "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+          }
+          configure . build ON
+          if [[ -d base ]]; then configure base build-base OFF; fi
+      - name: Build
+        run: |
+          cmake --build build
+          cmake --build build --target corncob_capture
+          if [[ -d base ]]; then cmake --build build-base --target corncob_capture; fi
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --parallel 3 --timeout 180 --output-junit tests.xml
+      - name: Check shadows off matches the base
+        if: github.event_name == 'pull_request'
+        run: |
+          mkdir -p identity
+          count=0
+          # In the indexed view, the full-colour haze view, with sun lighting on as well, with smooth edges and glow on too, and
+          # in full colour without haze.
+          for look in "" "--haze" "--haze --sun-lighting" "--haze --sun-lighting --smooth-edges --glow" "--sun-lighting --smooth-edges"; do
+            for world in white_sands morning dusk wasteland; do
+              for camera in "$RUNWAY" "$LOW_PASS" "$LANDING" "$HIGH" "$MIRROR" "--flight --cockpit --advance=2" "--chase --advance=1" \
+                  "--flight --hold --eye=-5100,-80,50 --at=-9400,-80,0"; do
+                args="--world=$world --seed=7 $camera $look --size=1920x1080"
+                build-base/corncob_capture $args --output=identity/base.png > /dev/null
+                build/corncob_capture $args --output=identity/off.png > /dev/null
+                if ! cmp identity/base.png identity/off.png; then
+                  echo "Shadows off differs from the base: $args" >&2
+                  exit 1
+                fi
+                count=$((count + 1))
+              done
+            done
+          done
+          echo "Shadows off matched the base in $count captures across four theatres, in sixteen colours and in four full-colour looks" | tee identity/summary.txt >> "$GITHUB_STEP_SUMMARY"
+          rm identity/*.png
+      - name: Capture and time aircraft shadows off and on
+        run: |
+          mkdir captures
+          capture=build/corncob_capture
+          # Alternate the modes so drift on the shared runner affects both alike; each run's first frame is its PNG.
+          for round in 1 2 3 4 5; do
+            for mode in off on; do
+              flag=$([[ $mode == on ]] && echo --aircraft-shadows || true)
+              $capture $COMMON $LANDING $flag --time-frames=100 --output="captures/landing-$mode-$round.png" \
+                | tee "captures/landing-$mode-$round.txt"
+            done
+          done
+          for mode in off on; do
+            for round in 2 3 4 5; do
+              cmp "captures/landing-$mode-1.png" "captures/landing-$mode-$round.png"
+            done
+            mv "captures/landing-$mode-1.png" "captures/landing-$mode.png"
+            rm captures/landing-$mode-[2-5].png
+            flag=$([[ $mode == on ]] && echo --aircraft-shadows || true)
+            $capture $COMMON $RUNWAY $flag --output="captures/runway-$mode.png"
+            $capture $COMMON $LOW_PASS $flag --output="captures/low-pass-$mode.png"
+            $capture $COMMON $HIGH $flag --output="captures/high-$mode.png"
+            $capture ${COMMON/white_sands/morning} $MIRROR $flag --output="captures/mirror-$mode.png"
+            # With haze on, shadows darken the ground's own colour.
+            $capture $COMMON $LOW_PASS --haze $flag --output="captures/low-pass-haze-$mode.png"
+            # With sun lighting on as well, a shadow still darkens the lit ground.
+            $capture $COMMON $LOW_PASS --haze --sun-lighting $flag --output="captures/low-pass-lit-$mode.png"
+            # With smooth edges on too, a shadow's edge blends into the ground.
+            $capture $COMMON $LOW_PASS --haze --sun-lighting --smooth-edges $flag --output="captures/low-pass-smooth-$mode.png"
+            # Sun lighting and smooth edges draw in full colour without haze, where shadows darken translucently too.
+            $capture $COMMON $LOW_PASS --sun-lighting --smooth-edges $flag --output="captures/low-pass-no-haze-$mode.png"
+          done
+          for scene in runway low-pass landing mirror low-pass-haze low-pass-lit low-pass-smooth low-pass-no-haze; do
+            if cmp -s "captures/$scene-off.png" "captures/$scene-on.png"; then
+              echo "Aircraft shadows changed nothing in the $scene capture" >&2
+              exit 1
+            fi
+          done
+          if ! cmp captures/high-off.png captures/high-on.png; then
+            echo "An aircraft 300 metres up cast a shadow" >&2
+            exit 1
+          fi
+          python3 - "$COMMON $LANDING" <<'PY' | tee captures/summary.md >> "$GITHUB_STEP_SUMMARY"
+          import pathlib, re, statistics, sys
+          keys = ('mean_ms', 'p50_ms', 'p90_ms', 'p99_ms')
+          results = {}
+          for mode in ('off', 'on'):
+              rounds = []
+              for path in sorted(pathlib.Path('captures').glob(f'landing-{mode}-*.txt')):
+                  fields = dict(re.findall(r'(\w+)=([\d.]+)', path.read_text().splitlines()[-1]))
+                  rounds.append({key: float(fields[key]) for key in keys})
+              results[mode] = {key: statistics.median(r[key] for r in rounds) for key in keys}
+          print('### Aircraft shadow frame times\n')
+          print(f'Camera: `{sys.argv[1]}`, 3840x2160, CPU rendering.')
+          print('Median of five alternating rounds of 100 frames each.\n')
+          print('| | mean | p50 | p90 | p99 |\n| --- | ---: | ---: | ---: | ---: |')
+          for mode in ('off', 'on'):
+              print(f'| Aircraft shadows {mode} | ' + ' | '.join(f'{results[mode][key]:.2f} ms' for key in keys) + ' |')
+          print('| Difference | ' + ' | '.join(f'{results["on"][key] - results["off"][key]:+.2f} ms ({(results["on"][key] / results["off"][key] - 1) * 100:+.1f}%)' for key in keys) + ' |')
+          PY
+          sha256sum captures/*.png | tee -a captures/summary.md
+      - name: Upload captures and timings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: aircraft-shadow-captures
+          path: |
+            captures/
+            identity/
+            build/tests.xml
+          if-no-files-found: error
+          retention-days: 14

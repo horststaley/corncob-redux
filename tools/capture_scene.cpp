@@ -242,6 +242,7 @@ int main(int argc, char **argv) try {
   add("monochrome", "render for the monochrome (Hercules) display");
   add("brightness", po::value<unsigned int>(), "fade the palette to this brightness, 0..255, as the game's fades do");
   add("palette-phase", po::value<std::string>(), "cycle the palette by this red,green,blue phase, as the mindbender does");
+  add("aircraft-shadows", "draw the optional aircraft shadows");
   add("time-frames", po::value<unsigned int>(), "after capturing, render the same scene N more times and report frame times");
   add("size", po::value<std::string>()->default_value("3840x2160"), "WIDTHxHEIGHT");
   add("seed", po::value<uint32_t>()->default_value(2949243), "deterministic simulation seed");
@@ -280,6 +281,7 @@ int main(int argc, char **argv) try {
   settings.sun_lighting = args.contains("sun-lighting");
   settings.smooth_edges = args.contains("smooth-edges");
   settings.glow = args.contains("glow");
+  settings.aircraft_shadows = args.contains("aircraft-shadows");
   auto size{args["size"].as<std::string>()};
   std::replace(size.begin(), size.end(), 'x', ' ');
   std::istringstream dimensions{size};
@@ -412,6 +414,8 @@ int main(int argc, char **argv) try {
   if(!args.contains("chase")) {
     eye.cockpit = args.contains("cockpit");
     eye.gunsight = eye.cockpit || args.contains("gunsight");
+    // An external camera shows the aircraft as an ordinary object, with its own shadow.
+    if(args.contains("external") && eye.body && eye.body->type == w::object_type::aircraft) eye.body.reset();
   }
   if(args.contains("brightness")) {
     if(args["brightness"].as<unsigned int>() > 255) {

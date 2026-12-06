@@ -281,6 +281,22 @@ void colour_target::mark_glow(perspective_view const &view, int const x, int con
   marked.bottom = std::max(marked.bottom, y + 1);
 }
 
+void colour_target::darken(perspective_view const &view, int const x, int const y, double const reciprocal_depth, unsigned int const strength,
+                           uint8_t const floor) noexcept {
+  /// Only the surface's own light dims: the haze between the eye and the shadow stays as it was
+  unsigned int constexpr unlit_darkness{112};
+  auto ambient{[](sun_light const &sun){return 0.299 * sun.ambient[0] + 0.587 * sun.ambient[1] + 0.114 * sun.ambient[2];}};
+  unsigned int const darkness{light ? static_cast<unsigned int>(std::lround((1.0 - ambient(*light)) * 256)) : unlit_darkness};
+  unsigned int const amount{strength * darkness / 256};
+  unsigned int const veil{haze_at(view, x, y, reciprocal_depth)};
+  // Blending the shown pixel towards a hazed, shown target by `amount` blends the surface beneath the haze by `amount`.
+  auto hazed_shown{[&](render::rgba_pixel const &surface){return show(blend(surface, air.horizon, veil));}};
+  auto const lowest{hazed_shown(palette[floor & 15u])};
+  auto brightness{[](render::rgba_pixel const &colour){return 299u * colour.red + 587u * colour.green + 114u * colour.blue;}};
+  auto &pixel{output->pixels[static_cast<size_t>(y) * output->width + static_cast<unsigned int>(x)]};
+  pixel = blend(pixel, 2 * brightness(pixel) < brightness(lowest) ? lowest : hazed_shown({0, 0, 0}), amount);
+}
+
 void colour_target::sky_and_ground(perspective_view const &view, maths::rotation const &rotation, double const altitude, render::rgba_pixel const ground) {
   /// Each pixel's colour depends only on the sine of its ray's elevation: the sky's gradient above, the ground's haze below
   // Colours by that sine, from straight down to straight up; the ground lies at altitude / -sine along the ray.

@@ -238,7 +238,7 @@ void session::find_surfaces() {
       notice = "Captured";
     } else if(has(definition, world::object_property::walkable)) {
       int32_t height{object.position.z};
-      if(has(definition, world::object_property::raised_walking_surface)) height += object.collision_extents.z - flight::landing_state::aircraft_height - 1;
+      if(has(definition, world::object_property::raised_walking_surface)) height = flight::raised_walking_height(object.position.z, object.collision_extents.z);
       if(person.position.z + flight::landing_state::aircraft_height >= height) person.surface_height = height;
     }
   }
@@ -887,7 +887,25 @@ graphics::camera session::camera() const {
     .palette_phase{vec3<uint16_t>{palette_phase}},
     .palette_brightness{vision.intensity()},
     .particles{&particles},
+    .body{body(on_foot)},
   };
+}
+std::optional<world::placed_object> session::body(bool const on_foot) const {
+  /// A presentation-only copy of the walker or the occupied aircraft, never inserted into the simulation or saved world
+  if(on_foot) {
+    return world::placed_object{
+      .position{person.position.x, person.position.y, person.position.z - flight::landing_state::aircraft_height},
+      .attitude{.heading{person.attitude.heading}},
+      .type{world::object_type::ground_crew},
+      .flags{1},
+    };
+  }
+  if(!controlled_aircraft || airframe_destroyed) return std::nullopt;
+  auto result{theatre.objects[*controlled_aircraft]};
+  result.position = aircraft.position;
+  result.attitude = aircraft.attitude;
+  result.flags |= std::to_underlying(world::object_flag::present);
+  return result;
 }
 graphics::camera session::render_camera() const {
   auto observer{camera()};
@@ -931,19 +949,7 @@ graphics::camera session::render_camera() const {
   }
   observer.external = true;
   observer.cockpit = observer.rear_view = false;
-  if(on_foot) {
-    observer.subject = world::placed_object{
-      .position{person.position.x, person.position.y, person.position.z - flight::landing_state::aircraft_height},
-      .attitude{.heading{person.attitude.heading}},
-      .type{world::object_type::ground_crew},
-      .flags{1},
-    };
-  } else if(controlled_aircraft && !airframe_destroyed) {
-    observer.subject = theatre.objects[*controlled_aircraft];
-    observer.subject->position = aircraft.position;
-    observer.subject->attitude = aircraft.attitude;
-    observer.subject->flags |= std::to_underlying(world::object_flag::present);
-  }
+  observer.subject = observer.body;
   // Show the weapon's direction, rather than the elevated camera's centre.
   bool const pistol{on_foot && !remote};
   auto const aim_axes{maths::make_inverse_rotation(pistol ? person.attitude : aircraft.attitude)};

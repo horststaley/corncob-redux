@@ -81,6 +81,7 @@ Tests are off by default; enable `-DBUILD_TESTING=ON` when developing.
 | `--sun-lighting on\|off` | Shade each polygon face by the sun; default off. |
 | `--smooth-edges on\|off` | Smooth the edges of polygons, lines and discs in the 3D view; default off. |
 | `--glow on\|off` | A soft glow around the sun, explosions, flames and lights in the 3D view; default off. |
+| `--aircraft-shadows on\|off` | Cast aircraft, vehicle and walker shadows on the ground; default off. |
 | `--mouse-sensitivity 24` | Walking mouse sensitivity, from 1 to 200; default 24. |
 | `--joystick auto\|none\|N` | Automatically select a joystick, use keyboard only, or select a device index. |
 | `--skip-intro` | Open the main menu immediately. |
@@ -151,6 +152,19 @@ rear-view mirror included, and leaves the cockpit panel, instruments, gunsight,
 map and menus unchanged. It works with haze on or off, as sun lighting and
 smooth edges do, and with both of them. It changes only what is drawn. Toggle
 it in Options and controls, where it is saved, or with `--glow on`.
+
+Aircraft shadows flatten aircraft, ground vehicles and people on foot, you
+among them, onto the ground, runway or platform below, along the theatre's
+sunlight. Scenery in front hides them, and they fade with height, to nothing
+150 metres up, so they show how high you are and when you will touch down.
+In sixteen colours they are dark grey, or black on dark ground. In full colour,
+with haze, sun lighting, smooth edges or glow on, they darken the ground's own
+colour, translucently; with haze they fade into it far off, with sun lighting
+shadowed ground keeps only the ambient light, as a face turned away from the
+sun does, and with smooth edges their outlines blend into the ground over
+about a pixel. There are none at night or with the sun on the horizon. They
+change only what is drawn. Toggle them in Options and controls, where they are
+saved, or with `--aircraft-shadows on`.
 
 Create a named pilot to save your career; the default trainee is temporary.
 Redux uses its own save directory, separate from Corncob C++. Display and binding

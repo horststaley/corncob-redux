@@ -161,6 +161,7 @@ auto main(int const argc, char const *const argv[])->int {
     ("sun-lighting", boost::program_options::value<std::string>(), "polygon faces shaded by the sun: on or off (default off)")
     ("smooth-edges", boost::program_options::value<std::string>(), "anti-aliased polygon, line and disc edges: on or off (default off)")
     ("glow", boost::program_options::value<std::string>(), "a soft glow around the sun, explosions, flames and lights: on or off (default off)")
+    ("aircraft-shadows", boost::program_options::value<std::string>(), "aircraft, vehicle and walker shadows on the ground: on or off (default off)")
     ("mouse-sensitivity", boost::program_options::value<double>(), "walking mouse sensitivity, 1..200 (default 24)")
     ("slalom", "launch the recovered source-only slalom course with player weapons disabled")
     ("skip-intro", "open the main menu without the title and story")
@@ -331,6 +332,11 @@ auto main(int const argc, char const *const argv[])->int {
     auto const &value{arguments["glow"].as<std::string>()};
     if(value != "on" && value != "off") return startup_failure("--glow must be on or off");
     preferences.scene.glow = value == "on";
+  }
+  if(arguments.contains("aircraft-shadows")) {
+    auto const &value{arguments["aircraft-shadows"].as<std::string>()};
+    if(value != "on" && value != "off") return startup_failure("--aircraft-shadows must be on or off");
+    preferences.scene.aircraft_shadows = value == "on";
   }
   renderer->configure(preferences.scene);
   game->set_experimental_clearance(game->world().expansion || (campaign->active_pilot() && campaign->active_pilot()->awards(corncob::game::medal::combat_master) != 0));
