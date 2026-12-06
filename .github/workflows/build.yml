@@ -2030,6 +2030,17 @@ jobs:
               differing = int((a != b).any(axis=2).sum())
               print(f'| {cpu.name[:-8]} | {differing} | {differing / (a.shape[0] * a.shape[1]) * 100:.4f}% |')
           PY
+      - name: Fly GEN-49's landing with each renderer
+        run: |
+          # A frame sequence asked of the GPU fails rather than finishing on the CPU, and the renderer changes only the
+          # picture: both fly the same track, with the same object and shape counts.
+          mkdir -p landing/cpu landing/gpu
+          for mode in cpu gpu; do
+            build/corncob_capture --scene=white-sands-landing --frames=60 --size=640x350 --renderer=$mode \
+              --output="landing/$mode/%04d.png" > "captures/landing-track-$mode.txt"
+          done
+          cmp captures/landing-track-cpu.txt captures/landing-track-gpu.txt
+          rm -r landing
       - name: Time the CPU and GPU renderers
         run: |
           capture=build/corncob_capture

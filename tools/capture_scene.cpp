@@ -702,6 +702,8 @@ int main(int argc, char **argv) try {
       auto const telemetry{panel()};
       auto const stats{renderer.render(display, eye, game.frame_number(), static_cast<uint16_t>(game.timer()),
                                        game.random_stream(), frame, eye.cockpit ? &telemetry : nullptr)};
+      // Each frame of a sequence asked of the GPU must be the GPU's, or the sequence stops.
+      confirm_gpu();
       png(output(index), frame);
       auto const &craft{game.craft()};
       std::cout << std::format("frame={} position={:.2f},{:.2f},{:.2f} attitude={:.3f},{:.3f},{:.3f} speed={:.2f} "
