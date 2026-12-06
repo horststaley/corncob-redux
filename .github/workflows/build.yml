@@ -2032,8 +2032,8 @@ jobs:
           PY
       - name: Fly GEN-49's landing with each renderer
         run: |
-          # A frame sequence asked of the GPU fails rather than finishing on the CPU, and the renderer changes only the
-          # picture: both fly the same track, with the same object and shape counts.
+          # A frame sequence draws with the GPU renderer, and the renderer changes only the picture: both fly the same
+          # track, with the same object and shape counts.
           mkdir -p landing/cpu landing/gpu
           for mode in cpu gpu; do
             build/corncob_capture --scene=white-sands-landing --frames=60 --size=640x350 --renderer=$mode \
