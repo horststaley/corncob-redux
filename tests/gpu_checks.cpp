@@ -264,6 +264,27 @@ void batch_checks(corncob::gpu::world_renderer &gpu) {
   batch.add(graphics::batch_shape::polygon, 1, 1, square(1000.05, 100));
   require(same_colour(at(draw(batch), 100, 50), colour(4)), "drawing for another view or off the edge let a farther marking through");
 
+  // Nor do points and discs that light no pixel, though they lie within a pixel or two of the view: a one-pixel point
+  // a pixel and a half off the left edge, a disc of radius 2 centred 2.3 pixels off it, and a disc of radius 1.5 off
+  // the top left corner, whose square reaches into the view but whose circle reaches no pixel centre.
+  batch.clear();
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::polygon, 4, 1, square(1000, 100));
+  for(unsigned int i{0}; i != 64; ++i) {
+    batch.add(graphics::batch_shape::point, 2, 1, std::array{graphics::view_point{1000, 1015, 0}});
+    batch.add(graphics::batch_shape::disc, 2, 1, std::array{graphics::view_point{1000, 1023, 0}}, 40);
+    batch.add(graphics::batch_shape::disc, 2, 1, std::array{graphics::view_point{1000, 1012, 512}}, 30);
+  }
+  batch.add(graphics::batch_shape::polygon, 1, 1, square(1000.05, 100));
+  auto const unlit{draw(batch)};
+  require(same_colour(at(unlit, 100, 50), colour(4)), "points or discs that lit no pixel let a farther marking through");
+  require(!same_colour(at(unlit, 0, 50), colour(2)) && !same_colour(at(unlit, 0, 0), colour(2)), "a point or disc off the edge lit a pixel");
+  // A disc of radius 1.5 centred 0.9 pixels off the left edge still lights the pixel beside it.
+  batch.clear();
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::disc, 1, 1, std::array{graphics::view_point{1000, 1009, -5}}, 30);
+  require(same_colour(at(draw(batch), 0, 50), colour(1)), "a disc reaching just into the view lost its pixel");
+
   // Paint order starts again with each pass, whose depth starts cleared: however many ground dots came first, a marking
   // half a part in a million behind its wall still shows.
   batch.clear();

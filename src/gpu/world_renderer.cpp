@@ -25,6 +25,8 @@ using graphics::view_point;
 // scene draws objects far to near, so later artwork is mostly nearer anyway.
 double constexpr order_step{1e-6};
 uint32_t constexpr maximum_order{4096};
+// A detail point's footprint across, in world units, as the CPU renderer's and the point shader's.
+double constexpr detail_diameter{50.0};
 
 struct solid_vertex {
   float position[3];
@@ -396,16 +398,36 @@ std::array<float, 3> depth_plane(std::span<view_point const> const outline, grap
 
 view_geometry gather(graphics::world_batch const &batch, unsigned int const view_index, graphics::perspective_view const &view) {
   /// Polygons and strokes are clipped here as the CPU renderer clips them, so that they fill the same pixels; points and
-  /// discs wholly outside the view are left out. Paint order counts only what the view draws.
+  /// discs that light no pixel of the view are left out. Paint order counts only what the view draws.
   view_geometry result;
   double const orientation{view.rear ? -1.0 : 1.0};
   std::vector<view_point> oriented;
-  // Whether a mark this far either side of a point at camera-space p, oriented, can reach into the view.
-  auto in_view{[&](view_point const &p, double const reach){
+  // Whether a point or disc at camera-space p, oriented, lights any pixel of the view, by the rules its shader and the
+  // CPU renderer use: something that lights none must not raise later artwork.
+  auto screen{[&](view_point const &p){
+    return std::pair{view.centre_x - p.y * view.focal_x / p.x, view.centre_y - p.z * view.focal_y / p.x};
+  }};
+  auto inside{[&](double const x, double const y){
+    return x >= view.bounds.left && x < view.bounds.right && y >= view.bounds.top && y < view.bounds.bottom;
+  }};
+  auto point_shows{[&](view_point const &p, double const footprint){
     if(p.x < 1.0) return false;
-    double const sx{view.centre_x - p.y * view.focal_x / p.x};
-    double const sy{view.centre_y - p.z * view.focal_y / p.x};
-    return sx + reach >= view.bounds.left && sx - reach <= view.bounds.right && sy + reach >= view.bounds.top && sy - reach <= view.bounds.bottom;
+    auto const [sx, sy]{screen(p)};
+    double const size{std::floor(std::clamp(detail_diameter * footprint * view.focal_x / p.x, 1.0, std::max(1.0, view.pixel_scale)) + 0.5)};
+    double const left{std::floor(sx) - std::floor(size * 0.5)};
+    double const top{std::floor(sy) - std::floor(size * 0.5)};
+    return left < view.bounds.right && left + size > view.bounds.left && top < view.bounds.bottom && top + size > view.bounds.top;
+  }};
+  auto disc_shows{[&](view_point const &p, double const diameter){
+    if(p.x < 1.0) return false;
+    auto const [sx, sy]{screen(p)};
+    double const radius{std::max(0.5, diameter * view.focal_x / p.x * 0.5)};
+    if(radius <= 0.5) return inside(std::trunc(sx), std::trunc(sy));
+    if(view.bounds.left >= view.bounds.right || view.bounds.top >= view.bounds.bottom) return false;
+    // The view's pixel centre nearest the disc's centre.
+    double const x{std::clamp(std::floor(sx) + 0.5, view.bounds.left + 0.5, view.bounds.right - 0.5)};
+    double const y{std::clamp(std::floor(sy) + 0.5, view.bounds.top + 0.5, view.bounds.bottom - 0.5)};
+    return (x - sx) * (x - sx) + (y - sy) * (y - sy) <= radius * radius;
   }};
   for(unsigned int pass{0}; pass != batch.passes.size(); ++pass) {
     // Each pass starts with a cleared depth buffer, and so with no raise.
@@ -464,7 +486,7 @@ view_geometry gather(graphics::world_batch const &batch, unsigned int const view
       }
       case batch_shape::point:
         for(auto const &vertex : vertices) {
-          if(!in_view({vertex.x * orientation, vertex.y, vertex.z}, std::max(1.0, view.pixel_scale) + 1.0)) continue;
+          if(!point_shows({vertex.x * orientation, vertex.y, vertex.z}, item.size)) continue;
           for(auto const &[x, y] : std::array<std::pair<float, float>, 6>{{{0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1}}}) {
             point_vertex &added{result.points.emplace_back()};
             set(added.position, vertex);
@@ -478,7 +500,7 @@ view_geometry gather(graphics::world_batch const &batch, unsigned int const view
         break;
       case batch_shape::disc: {
         view_point const centre{vertices[0].x * orientation, vertices[0].y, vertices[0].z};
-        if(!in_view(centre, centre.x < 1.0 ? 0.0 : item.size * view.focal_x / centre.x * 0.5 + 1.0)) break;
+        if(!disc_shows(centre, item.size)) break;
         for(auto const &[x, y] : std::array<std::pair<float, float>, 6>{{{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}}}) {
           disc_vertex &added{result.discs.emplace_back()};
           set(added.position, vertices[0]);
