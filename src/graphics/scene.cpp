@@ -362,7 +362,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   // The map keeps its indexed look. The full-colour view draws straight into the output, which the end skips for it.
   bool const full_colour{settings.full_colour() && !observer.map_mode};
   colour_target view_colour;
-  if(full_colour) view_colour = {output, palette, palette_effect_tables(palette_effects), indexed.monochrome, theatre_haze(theatre, palette)};
+  if(full_colour) view_colour = {output, palette, palette_effect_tables(palette_effects), indexed.monochrome, theatre_haze(theatre, palette), settings.smooth_edges};
   indexed.colour = full_colour ? &view_colour : nullptr;
   // The indexed frame outlives this call, and is handed on; it must not keep pointing at view_colour.
   struct detach {

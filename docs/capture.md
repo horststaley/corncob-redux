@@ -74,8 +74,9 @@ simulation. `--track N` shifts the camera and aim with an existing world object,
 useful for following a moving saucer. `--seed N` makes a setup repeatable;
 `--fov`, `--detail` and `--range` adjust the view and ground detail, and
 `--runway-detail` draws the optional runway detail mode, `--haze` the optional
-haze and sky gradient and `--sun-lighting` the optional sun lighting, which
-needs `--haze`. `--brightness N` fades the palette as the game's fades do,
+haze and sky gradient, `--sun-lighting` the optional sun lighting and
+`--smooth-edges` the optional smooth edges, both of which need `--haze`.
+`--brightness N` fades the palette as the game's fades do,
 `--palette-phase R,G,B` cycles it as the mindbender does, and `--monochrome`
 renders for the monochrome display. After any object
 listing, stdout reports resolution and render/combat counts on one line. The

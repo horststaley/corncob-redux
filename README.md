@@ -79,6 +79,7 @@ Tests are off by default; enable `-DBUILD_TESTING=ON` when developing.
 | `--runway-detail on\|off` | Add pavement joints, side stripes and edge lines to runways; default off. |
 | `--haze on\|off` | Draw the 3D view in full colour with distance haze and a sky gradient; default off. |
 | `--sun-lighting on\|off` | Shade each polygon face by the sun, with haze on; default off. |
+| `--smooth-edges on\|off` | With haze on, smooth the edges of polygons, lines and discs in the 3D view; default off. |
 | `--mouse-sensitivity 24` | Walking mouse sensitivity, from 1 to 200; default 24. |
 | `--joystick auto\|none\|N` | Automatically select a joystick, use keyboard only, or select a device index. |
 | `--skip-intro` | Open the main menu immediately. |
@@ -122,6 +123,16 @@ faces are not lit. It draws into the full-colour view, so it needs haze on:
 Options shows "On (needs haze)" while haze is off. It changes only what is
 drawn. Toggle it in Options and controls, where it is saved, or with
 `--sun-lighting on`.
+
+Smooth edges anti-aliases the 3D view drawn with haze: polygon, line and disc
+edges blend into what lies behind them over about a pixel, instead of showing
+stair-steps, and thin distant geometry stays continuous rather than breaking up
+as the view moves. It only adds that blend around each shape: the pixels the
+sixteen-colour renderer gives a shape keep their colour, so small distant
+aircraft stay at least as visible as before, and ground dots, model points,
+stars, the gunsight, the cockpit panel, the map and the menus stay crisp. It
+needs haze on and does nothing without it. It changes only what is drawn. Toggle
+it in Options and controls, where it is saved, or with `--smooth-edges on`.
 
 Create a named pilot to save your career; the default trainee is temporary.
 Redux uses its own save directory, separate from Corncob C++. Display and binding

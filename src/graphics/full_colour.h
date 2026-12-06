@@ -69,12 +69,15 @@ public:
   static double constexpr haze_range{3.0};                                     // Haze lookups reach three haze distances, where it is whole.
 
   colour_target() = default;
-  colour_target(render::framebuffer &output, colour_table const &palette, channel_tables const &effects, bool monochrome, haze_profile const &air);
+  colour_target(render::framebuffer &output, colour_table const &palette, channel_tables const &effects, bool monochrome, haze_profile const &air,
+                bool smooth_edges = false);
 
   // The colour of a palette index while drawing, before fades and cycling.
   render::rgba_pixel const &colour(uint8_t const index) const noexcept {return palette[index & 15u];}
   // Draw a pixel of the 3D world at a reciprocal view depth, as depth_raster measures it in `view`.
   void write(perspective_view const &view, int x, int y, render::rgba_pixel colour, double reciprocal_depth) noexcept;
+  // Blend such a pixel over what the output already shows there, in linear light, by its coverage out of 256.
+  void cover(perspective_view const &view, int x, int y, render::rgba_pixel colour, double reciprocal_depth, unsigned int coverage) noexcept;
   // A flat overlay such as a star or the gunsight: its palette colour, never hazed.
   void overlay(size_t const index, uint8_t const colour) noexcept {output->pixels[index] = shown[colour & 15u];}
   // Light the pixels written next as a face with this unit normal, in camera space, turned towards the eye.
@@ -85,6 +88,7 @@ public:
 
   bool hazed{true};                                                            // False while drawing what haze must not touch, such as the sun.
   std::optional<sun_light> light;                                              // Sun lighting, when it is on.
+  bool smooth_edges{false};                                                    // Blend a coverage fringe around polygon, line and disc edges.
 
 private:
   render::framebuffer *output{nullptr};
@@ -98,6 +102,7 @@ private:
 
   render::rgba_pixel show(render::rgba_pixel colour) const noexcept;
   unsigned int haze_weight(double distance) const noexcept;
+  render::rgba_pixel shade(perspective_view const &view, int x, int y, render::rgba_pixel colour, double reciprocal_depth) const noexcept;
 };
 
 } // namespace corncob::graphics
