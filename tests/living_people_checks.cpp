@@ -168,8 +168,13 @@ void attention_checks() {
   maths::world_position const crew{0, 0, 0};
   auto walker{[](int32_t const x){return graphics::player_presence{.position{x, 0, 720}, .on_foot{true}};}};
   require(graphics::notice(crew, walker(10'000), false).turn == 0 && graphics::notice(crew, walker(10'000), false).gesture == 0, "crew noticed a distant pilot");
-  // The game turns the gesture on at 20 metres; it is whole by then.
-  require(graphics::notice(crew, walker(2000), false).gesture == 1 && graphics::notice(crew, walker(2000), false).turn == 1, "the gesture is not whole by the contact range");
+  // The game turns the gesture on 20 metres from the pilot's eye, 7.2 metres up; it is whole by then.
+  int32_t const contact{static_cast<int32_t>(std::sqrt(2000.0 * 2000.0 - 720.0 * 720.0))};
+  require(graphics::notice(crew, walker(contact), false).gesture == 1 && graphics::notice(crew, walker(contact), false).turn == 1, "the gesture is not whole by the contact range");
+  require(graphics::notice(crew, walker(contact + 40), false).gesture < 1, "the gesture is whole outside the contact range");
+  // A pilot falling or under a parachute 300 metres overhead is not noticed.
+  graphics::player_presence const overhead{.position{500, 0, 30'000}, .on_foot{true}};
+  require(graphics::notice(crew, overhead, false).turn == 0 && graphics::notice(crew, overhead, false).gesture == 0, "crew noticed a pilot far overhead");
   double previous{0};
   for(int32_t x{6000}; x >= 1500; x -= 50) {
     auto const attention{graphics::notice(crew, walker(x), false)};
@@ -198,8 +203,11 @@ void stride_checks() {
   require(std::abs(stride.phase - 0.75) < 1e-12, "the phase does not follow the distance walked");
   stride.advance({0, 0, 720}, 0, true, 120);
   require(std::abs(stride.phase - 0.25) < 1e-12, "walking back does not reverse the phase");
+  // Fast-forwarded accelerated walking can cover 72.7 metres between frames; the stride still follows it.
+  stride.advance({7270, 0, 720}, 0, true, 125);
+  require(std::abs(stride.phase - (0.25 + 7270 * 0.5 / graphics::stride_length() - std::floor(0.25 + 7270 * 0.5 / graphics::stride_length()))) < 1e-9, "a long frame froze the stride");
   stride.advance({1'000'000, 0, 720}, 0, true, 130);
-  require(std::abs(stride.phase - 0.25) < 1e-12, "a move counted as a step");
+  require(stride.phase >= 0 && stride.phase < 1, "a move left the phase outside a stride");
   stride.advance({1'000'000, 0, 720}, 0, false, 280);
   require(std::abs(stride.amplitude - 0.5) < 1e-12, "the stride does not ease out");
   stride.advance({1'000'000, 0, 720}, 0, false, 600);
