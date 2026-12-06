@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include "maths/fixed.h"
 #include "render/framebuffer.h"
 #include "world/world.h"
@@ -25,6 +26,18 @@ struct haze_profile {
 };
 
 haze_profile theatre_haze(world::theatre const &theatre, colour_table const &palette);
+
+// Sun lighting on polygon faces. A face's colour is scaled per channel by ambient + diffuse * (n . direction + 1) / 2,
+// n being its unit normal turned towards the eye, so that faces turned away from the light keep shading by angle.
+struct sun_light {
+  vec3<double> direction{0, 0, 1};                                             // Unit vector towards the light, in camera space.
+  std::array<double, 3> ambient{1, 1, 1};
+  std::array<double, 3> diffuse{0, 0, 0};
+  double brightest{2};                                                         // No face is scaled beyond this.
+};
+
+// The theatre's sun, or by night a dimmer moonlight, chosen so that level faces such as the ground keep their colour.
+sun_light theatre_light(world::theatre const &theatre, colour_table const &palette, vec3<double> const &direction);
 
 // levels[channel][level] is the effect's output for six-bit level `level`, expanded to eight bits as palettes are.
 channel_tables interpolate_effects(std::array<std::array<uint8_t, 64>, 3> const &levels);
@@ -64,10 +77,14 @@ public:
   void write(perspective_view const &view, int x, int y, render::rgba_pixel colour, double reciprocal_depth) noexcept;
   // A flat overlay such as a star or the gunsight: its palette colour, never hazed.
   void overlay(size_t const index, uint8_t const colour) noexcept {output->pixels[index] = shown[colour & 15u];}
+  // Light the pixels written next as a face with this unit normal, in camera space, turned towards the eye.
+  void light_face(vec3<double> const &normal) noexcept;
+  void unlit_face() noexcept {face = {256, 256, 256};}
   // Fill a view with the sky gradient above the horizon and the hazed ground below it, as the indexed horizon divides them.
   void sky_and_ground(perspective_view const &view, maths::rotation const &rotation, double altitude, render::rgba_pixel ground);
 
   bool hazed{true};                                                            // False while drawing what haze must not touch, such as the sun.
+  std::optional<sun_light> light;                                              // Sun lighting, when it is on.
 
 private:
   render::framebuffer *output{nullptr};
@@ -77,6 +94,7 @@ private:
   bool monochrome{false};
   haze_profile air{};
   double steps_per_unit{0};
+  std::array<uint16_t, 3> face{256, 256, 256};                                // The lit face's per-channel scale, out of 256.
 
   render::rgba_pixel show(render::rgba_pixel colour) const noexcept;
   unsigned int haze_weight(double distance) const noexcept;

@@ -48,11 +48,13 @@ void preference_checks(std::filesystem::path const &scratch) {
   front.command(game::interface_command::end);
   front.command(game::interface_command::up);
   front.command(game::interface_command::up);
+  front.command(game::interface_command::up);
   front.command(game::interface_command::next);
   require(front.options().scene.haze && game::preferences::load(scratch / "redux.cfg").scene.haze, "Options did not turn haze on and save it");
   require(!front.options().scene.runway_detail, "the haze option changed runway detail");
   front.command(game::interface_command::accept);
   require(!front.options().scene.haze && !game::preferences::load(scratch / "redux.cfg").scene.haze, "Options did not turn haze off again");
+  front.command(game::interface_command::down);
   front.command(game::interface_command::down);
   front.command(game::interface_command::down);
   front.command(game::interface_command::accept);

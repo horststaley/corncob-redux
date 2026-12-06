@@ -434,3 +434,155 @@ jobs:
             build/tests.xml
           if-no-files-found: error
           retention-days: 14
+
+  sun-lighting:
+    name: linux-x86_64 / RelWithDebInfo sun lighting captures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
+    defaults:
+      run:
+        shell: bash
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_MAXSIZE: 500M
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      # 14 m up beside the home airfield's parked aircraft, looking east past them to the control tower.
+      AIRFIELD: --flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7
+      # Climbing and banked to the right over the Dusk airfield, with the rear-view mirror.
+      BANKED: --world=dusk --flight --cockpit --hold --eye=-4600,-80,600 --at=-9400,-2000,900 --bank=35 --seed=7
+      # GEN-21's White Sands short-final camera, for frame times.
+      TIMING: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-16 ninja-build ccache libpng-dev \
+            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols
+          echo CC=gcc-16 >> "$GITHUB_ENV"
+          echo CXX=g++-16 >> "$GITHUB_ENV"
+      - name: Restore compiler cache
+        uses: actions/cache@v5
+        with:
+          path: .cache/ccache
+          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
+            ccache-linux-x86_64-RelWithDebInfo-capture-
+      - name: Restore Boost
+        id: boost
+        uses: actions/cache@v5
+        with:
+          path: .cache/boost
+          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
+      - name: Build Boost
+        if: steps.boost.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
+            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
+          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
+          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/boost_1_90_0"
+          ./bootstrap.sh --with-libraries=program_options
+          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
+          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
+            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+      - name: Build
+        run: |
+          cmake --build build
+          cmake --build build --target corncob_capture
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --parallel 3 --timeout 180 --output-junit tests.xml
+      - name: Capture sun lighting off and on in each kind of theatre
+        run: |
+          mkdir captures
+          capture=build/corncob_capture
+          # Sun lighting needs haze, so both captures of each pair have haze on. Day, dusk, night and an Other Worlds
+          # theatre beside the airfield's aircraft and tower, and close to each theatre's enemies and their sites;
+          # then a banked view with the mirror, and a fade, colour cycling and the monochrome display by day.
+          scenes=(
+            "day|--world=morning $AIRFIELD"
+            "dusk|--world=dusk $AIRFIELD"
+            "night|--world=other_worlds/midnight $AIRFIELD"
+            "other-worlds|--world=other_worlds/exp $AIRFIELD"
+            "day-enemies|--world=morning --flight --cockpit --hold --eye=-1150,-22350,180 --at=-650,-21580,170 --seed=7"
+            "dusk-enemies|--world=dusk --flight --cockpit --hold --eye=-3700,-25300,300 --at=-3000,-23900,300 --seed=7"
+            "night-enemies|--world=other_worlds/midnight --flight --cockpit --hold --eye=-13500,450,950 --at=-13947,300,800 --seed=7"
+            "other-worlds-enemies|--world=other_worlds/exp --flight --cockpit --hold --eye=43700,-300,300 --at=44400,-100,150 --seed=7"
+            "banked|$BANKED"
+            "fade|--world=morning $AIRFIELD --brightness=100"
+            "cycling|--world=morning $AIRFIELD --palette-phase=9000,20000,40000"
+            "monochrome|--world=morning $AIRFIELD --monochrome"
+          )
+          for scene in "${scenes[@]}"; do
+            name=${scene%%|*}
+            arguments=${scene#*|}
+            $capture $arguments --haze --output="captures/$name-off.png"
+            $capture $arguments --haze --sun-lighting --output="captures/$name-on.png"
+            if cmp -s "captures/$name-off.png" "captures/$name-on.png"; then
+              echo "Sun lighting changed nothing in the $name capture" >&2
+              exit 1
+            fi
+          done
+          # Without haze, sun lighting draws nothing.
+          $capture --world=morning $AIRFIELD --output=captures/without-haze-off.png
+          $capture --world=morning $AIRFIELD --sun-lighting --output=captures/without-haze-on.png
+          cmp captures/without-haze-off.png captures/without-haze-on.png
+      - name: Time sun lighting off and on
+        run: |
+          capture=build/corncob_capture
+          # Alternate the modes so drift on the shared runner affects both alike; each run's first frame is its PNG.
+          for round in 1 2 3 4 5; do
+            for mode in off on; do
+              flag=$([[ $mode == on ]] && echo --sun-lighting || true)
+              $capture $TIMING --haze $flag --time-frames=100 --output="captures/timing-$mode-$round.png" \
+                | tee "captures/timing-$mode-$round.txt"
+            done
+          done
+          for mode in off on; do
+            for round in 2 3 4 5; do
+              cmp "captures/timing-$mode-1.png" "captures/timing-$mode-$round.png"
+            done
+            mv "captures/timing-$mode-1.png" "captures/timing-$mode.png"
+            rm captures/timing-$mode-[2-5].png
+          done
+          python3 - "$TIMING" <<'PY' | tee captures/summary.md >> "$GITHUB_STEP_SUMMARY"
+          import pathlib, re, statistics, sys
+          keys = ('mean_ms', 'p50_ms', 'p90_ms', 'p99_ms')
+          results = {}
+          for mode in ('off', 'on'):
+              rounds = []
+              for path in sorted(pathlib.Path('captures').glob(f'timing-{mode}-*.txt')):
+                  fields = dict(re.findall(r'(\w+)=([\d.]+)', path.read_text().splitlines()[-1]))
+                  rounds.append({key: float(fields[key]) for key in keys})
+              results[mode] = {key: statistics.median(r[key] for r in rounds) for key in keys}
+          print('### Sun lighting frame times\n')
+          print(f'Camera: `{sys.argv[1]} --haze`, 3840x2160, CPU rendering.')
+          print('Median of five alternating rounds of 100 frames each.\n')
+          print('| | mean | p50 | p90 | p99 |\n| --- | ---: | ---: | ---: | ---: |')
+          for mode in ('off', 'on'):
+              print(f'| Sun lighting {mode} | ' + ' | '.join(f'{results[mode][key]:.2f} ms' for key in keys) + ' |')
+          print('| Difference | ' + ' | '.join(f'{results["on"][key] - results["off"][key]:+.2f} ms ({(results["on"][key] / results["off"][key] - 1) * 100:+.1f}%)' for key in keys) + ' |')
+          PY
+          sha256sum captures/*.png | tee -a captures/summary.md
+      - name: Upload captures and timings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sun-lighting-captures
+          path: |
+            captures/
+            build/tests.xml
+          if-no-files-found: error
+          retention-days: 14

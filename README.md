@@ -78,6 +78,7 @@ Tests are off by default; enable `-DBUILD_TESTING=ON` when developing.
 | `--ground-detail-range 8` | Ground-field spread relative to DOS; default 8, use 1 for the original range. |
 | `--runway-detail on\|off` | Add pavement joints, side stripes and edge lines to runways; default off. |
 | `--haze on\|off` | Draw the 3D view in full colour with distance haze and a sky gradient; default off. |
+| `--sun-lighting on\|off` | Shade each polygon face by the sun, with haze on; default off. |
 | `--mouse-sensitivity 24` | Walking mouse sensitivity, from 1 to 200; default 24. |
 | `--joystick auto\|none\|N` | Automatically select a joystick, use keyboard only, or select a device index. |
 | `--skip-intro` | Open the main menu immediately. |
@@ -108,6 +109,19 @@ deeper atmosphere. Fades, colour cycling and the monochrome display still apply;
 the cockpit panel, the map and the menus are unchanged. It changes only what is
 drawn. Toggle it in Options and controls, where it is saved, or with `--haze
 on`.
+
+Sun lighting shades each face of the aircraft, buildings and other models by
+how it turns towards the world's sun, so that models show their shape instead
+of a flat silhouette. Each face is one shade, for a low-poly look. Level
+surfaces such as runways and the ground keep their colour, faces turned to the
+sun brighten and faces turned away darken without going black, and markings
+painted on a surface are lit as that surface. A low sun warms the lit faces; at
+night a weaker moonlight only darkens faces turned away, so night stays night.
+Lines, dots, discs and billboards such as the sun, stars and the ground crew's
+faces are not lit. It draws into the full-colour view, so it needs haze on:
+Options shows "On (needs haze)" while haze is off. It changes only what is
+drawn. Toggle it in Options and controls, where it is saved, or with
+`--sun-lighting on`.
 
 Create a named pilot to save your career; the default trainee is temporary.
 Redux uses its own save directory, separate from Corncob C++. Display and binding

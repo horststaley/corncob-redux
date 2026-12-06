@@ -236,6 +236,7 @@ int main(int argc, char **argv) try {
   add("range", po::value<double>()->default_value(8), "ground detail range");
   add("runway-detail", "draw the optional runway detail mode");
   add("haze", "draw the 3D view in full colour with distance haze and a sky gradient");
+  add("sun-lighting", "shade polygon faces by the sun; needs --haze");
   add("monochrome", "render for the monochrome (Hercules) display");
   add("brightness", po::value<unsigned int>(), "fade the palette to this brightness, 0..255, as the game's fades do");
   add("palette-phase", po::value<std::string>(), "cycle the palette by this red,green,blue phase, as the mindbender does");
@@ -274,6 +275,7 @@ int main(int argc, char **argv) try {
   settings.ground_range = finite("range", .25, 64);
   settings.runway_detail = args.contains("runway-detail");
   settings.haze = args.contains("haze");
+  settings.sun_lighting = args.contains("sun-lighting");
   auto size{args["size"].as<std::string>()};
   std::replace(size.begin(), size.end(), 'x', ' ');
   std::istringstream dimensions{size};

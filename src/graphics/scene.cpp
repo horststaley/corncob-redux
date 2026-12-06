@@ -425,6 +425,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   view_colour.hazed = false;
   draw_model(resources::geometry_bank::sun_model, 0, rotation, sun_origin, views, random);
   view_colour.hazed = true;
+  if(full_colour && settings.sun_lighting) view_colour.light = theatre_light(theatre, palette, sun_origin);
 
   // The sun is infinitely distant: its billboard must not occlude scenery.
   std::ranges::fill(depth, 0.0f);

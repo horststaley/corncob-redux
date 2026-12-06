@@ -139,6 +139,9 @@ preferences preferences::load(std::filesystem::path const &path) {
     } else if(name == "haze") {
       int value{0};
       if(row >> value) result.scene.haze = value != 0;
+    } else if(name == "sun_lighting") {
+      int value{0};
+      if(row >> value) result.scene.sun_lighting = value != 0;
     } else if(name == "mouse_sensitivity") {
       double value{0.0};
       if(row >> value && std::isfinite(value)) result.mouse_sensitivity = std::clamp(value, minimum_mouse_sensitivity, maximum_mouse_sensitivity);
@@ -165,7 +168,7 @@ void preferences::save(std::filesystem::path const &path) const {
   text << "# Corncob Redux settings; key codes follow GLFW.\nresolution " << scene.resolution.width << ' ' << scene.resolution.height
     << "\nfullscreen " << fullscreen << "\ngunsight_size " << scene.gunsight_size << "\nmusic_volume " << music_volume << "\neffects_volume " << effects_volume
     << "\nwindow_resolution " << window_resolution << "\nfov " << scene.horizontal_fov << "\ndraw_distance " << scene.draw_distance
-    << "\nground_points " << scene.ground_points << "\nground_range " << scene.ground_range << "\nrunway_detail " << scene.runway_detail << "\nhaze " << scene.haze << "\nmouse_sensitivity " << mouse_sensitivity << "\ninvert_mouse " << invert_mouse << '\n';
+    << "\nground_points " << scene.ground_points << "\nground_range " << scene.ground_range << "\nrunway_detail " << scene.runway_detail << "\nhaze " << scene.haze << "\nsun_lighting " << scene.sun_lighting << "\nmouse_sensitivity " << mouse_sensitivity << "\ninvert_mouse " << invert_mouse << '\n';
   for(size_t i{0}; i < bindings.size(); ++i) {
     auto const &b{bindings[i]};
     text << "bind " << i << ' ' << b.key << ' ' << b.alternate << ' ' << b.mouse << '\n';

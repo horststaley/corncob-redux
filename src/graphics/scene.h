@@ -59,6 +59,7 @@ struct scene_settings {
   double ground_range{8.0};                                                    // Ground-field spread relative to the original altitude-scaled range.
   bool runway_detail{false};                                                   // Presentation only: runway joints, side stripes and edge lines.
   bool haze{false};                                                            // Presentation only: full-colour 3D view with distance haze and a sky gradient.
+  bool sun_lighting{false};                                                    // Presentation only: polygon faces shaded by the sun; needs haze.
   // Whether the 3D view is drawn in full colour; modern looks that draw into it turn it on.
   bool full_colour() const noexcept {return haze;}
 };

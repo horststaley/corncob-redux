@@ -73,8 +73,9 @@ capture an arrangement without letting normal object behaviour move it again.
 simulation. `--track N` shifts the camera and aim with an existing world object,
 useful for following a moving saucer. `--seed N` makes a setup repeatable;
 `--fov`, `--detail` and `--range` adjust the view and ground detail, and
-`--runway-detail` draws the optional runway detail mode and `--haze` the optional
-haze and sky gradient. `--brightness N` fades the palette as the game's fades do,
+`--runway-detail` draws the optional runway detail mode, `--haze` the optional
+haze and sky gradient and `--sun-lighting` the optional sun lighting, which
+needs `--haze`. `--brightness N` fades the palette as the game's fades do,
 `--palette-phase R,G,B` cycles it as the mindbender does, and `--monochrome`
 renders for the monochrome display. After any object
 listing, stdout reports resolution and render/combat counts on one line. The
@@ -101,6 +102,12 @@ east of the home airfield (`--flight --cockpit --hold --eye=-4600,-80,120
 --at=-9400,-80,0 --seed=7`) in Atkinsville, Dusk, Midnight and Arrakis, with
 the full frames of those four, and a banked view, a fade, colour cycling and the
 monochrome display.
+
+[sun-lighting](sun-lighting) holds CI's sun lighting captures, off beside on,
+both with haze, 14 metres up beside the home airfield's parked aircraft
+(`--flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7`) and
+close to each theatre's enemies, in Atkinsville, Dusk, Midnight and Arrakis,
+with enlarged aircraft by day and at dusk and the monochrome display.
 
 `--chase` uses the live F7 camera and player model, both in flight and on foot.
 It needs no `--eye`, `--at` or `--external` setup; use `--flight` for the aircraft.

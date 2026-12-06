@@ -158,6 +158,7 @@ auto main(int const argc, char const *const argv[])->int {
     ("ground-detail-range", boost::program_options::value<double>(), "ground field range multiplier: 0.25..64; 1 = DOS range (default 8)")
     ("runway-detail", boost::program_options::value<std::string>(), "runway surface joints, side stripes and edge lines: on or off (default off)")
     ("haze", boost::program_options::value<std::string>(), "full-colour 3D view with distance haze and a sky gradient: on or off (default off)")
+    ("sun-lighting", boost::program_options::value<std::string>(), "polygon faces shaded by the sun, with haze on: on or off (default off)")
     ("mouse-sensitivity", boost::program_options::value<double>(), "walking mouse sensitivity, 1..200 (default 24)")
     ("slalom", "launch the recovered source-only slalom course with player weapons disabled")
     ("skip-intro", "open the main menu without the title and story")
@@ -313,6 +314,11 @@ auto main(int const argc, char const *const argv[])->int {
     auto const &value{arguments["haze"].as<std::string>()};
     if(value != "on" && value != "off") return startup_failure("--haze must be on or off");
     preferences.scene.haze = value == "on";
+  }
+  if(arguments.contains("sun-lighting")) {
+    auto const &value{arguments["sun-lighting"].as<std::string>()};
+    if(value != "on" && value != "off") return startup_failure("--sun-lighting must be on or off");
+    preferences.scene.sun_lighting = value == "on";
   }
   renderer->configure(preferences.scene);
   game->set_experimental_clearance(game->world().expansion || (campaign->active_pilot() && campaign->active_pilot()->awards(corncob::game::medal::combat_master) != 0));
