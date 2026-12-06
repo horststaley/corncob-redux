@@ -53,7 +53,7 @@ template<typename effect_type> channel_tables palette_effect_tables(effect_type 
 class colour_target {
 public:
   static unsigned int constexpr haze_steps{1024};
-  static double constexpr haze_range{8.0};                                     // Haze lookups reach eight haze distances.
+  static double constexpr haze_range{3.0};                                     // Haze lookups reach three haze distances, where it is whole.
 
   colour_target() = default;
   colour_target(render::framebuffer &output, colour_table const &palette, channel_tables const &effects, bool monochrome, haze_profile const &air);

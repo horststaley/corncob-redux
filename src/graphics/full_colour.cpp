@@ -30,12 +30,13 @@ render::rgba_pixel blend(render::rgba_pixel const &from, render::rgba_pixel cons
   }};
   return {channel(from.red, to.red), channel(from.green, to.green), channel(from.blue, to.blue)};
 }
-// Haze blend weights out of 256 for each step of distance, in haze distances.
+// Haze blend weights out of 256 for each step of distance, in haze distances. Haze grows with the square of
+// distance, so that the near scene stays clear and haze gathers towards the horizon.
 std::array<uint16_t, colour_target::haze_steps> const haze_weights{[]{
   std::array<uint16_t, colour_target::haze_steps> result{};
   for(unsigned int i{0}; i != result.size(); ++i) {
     double const distance{(i + 0.5) * colour_target::haze_range / result.size()};
-    result[i] = static_cast<uint16_t>(std::lround((1.0 - std::exp(-distance)) * 256));
+    result[i] = static_cast<uint16_t>(std::lround((1.0 - std::exp(-distance * distance)) * 256));
   }
   return result;
 }()};
@@ -56,16 +57,16 @@ haze_profile theatre_haze(world::theatre const &theatre, colour_table const &pal
   };
   double kilometres{0};
   if(dark) {
-    // Night: a faint airglow at the horizon, a deeper sky overhead, and distant things fading into the dark.
-    result.horizon = mix(sky, {56, 64, 88}, 0.5);
+    // Night: a trace of airglow at the horizon, a deeper sky overhead, and distant things fading into the dark.
+    result.horizon = mix(sky, {56, 64, 88}, 0.15);
     result.zenith = mix({0, 0, 0}, sky, 0.6);
-    kilometres = 8;
+    kilometres = 35;
   } else {
     // Day: pale air at the horizon, warmed towards the sun's colour while the sun is low, and a deeper sky overhead.
     double const glow{0.6 * std::clamp(1.0 - sun_elevation / 20.0, 0.0, 1.0)};
     result.horizon = mix(mix(sky, {255, 255, 255}, 0.45), palette[theatre.sky.sun_colour & 15u], glow);
     result.zenith = mix({0, 0, 0}, sky, 0.8);
-    kilometres = theatre.sky.stars ? 11 : 16;
+    kilometres = theatre.sky.stars ? 45 : 60;
   }
   // A deeper atmosphere hazes sooner, a thinner one later.
   double const depth{std::clamp(5957.0 / std::max<double>(theatre.environment.atmosphere_height, 1), 0.5, 3.0)};

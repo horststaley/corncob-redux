@@ -99,14 +99,15 @@ only what is drawn: runway size, landing and collisions are unaffected. Toggle
 it in Options and controls, where it is saved, or with `--runway-detail on`.
 
 Haze and sky gradient draws the 3D view in full colour instead of sixteen
-colours. Distant scenery and ground fade into the colour of the air at the
-horizon, and the sky shades from that colour up to a deeper one overhead,
-following the aircraft's bank and pitch and the rear-view mirror. Each world's
-air comes from its own sky, sun and atmosphere: pale by day, warmed by a low sun
-at dusk and dark at night, and it thickens nearer in a deeper atmosphere. Fades,
-colour cycling and the monochrome display still apply; the cockpit panel, the
-map and the menus are unchanged. It changes only what is drawn. Toggle it in
-Options and controls, where it is saved, or with `--haze on`.
+colours. Scenery stays clear nearby; further off, it and the ground fade into
+the colour of the air at the horizon, and the sky shades from that colour up to
+a deeper one overhead, following the aircraft's bank and pitch and the rear-view
+mirror. Each world's air comes from its own sky, sun and atmosphere: pale by
+day, warmed by a low sun at dusk and dark at night, and it thickens nearer in a
+deeper atmosphere. Fades, colour cycling and the monochrome display still apply;
+the cockpit panel, the map and the menus are unchanged. It changes only what is
+drawn. Toggle it in Options and controls, where it is saved, or with `--haze
+on`.
 
 Create a named pilot to save your career; the default trainee is temporary.
 Redux uses its own save directory, separate from Corncob C++. Display and binding
