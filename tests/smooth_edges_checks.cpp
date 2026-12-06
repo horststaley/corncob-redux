@@ -1,11 +1,13 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <numbers>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -128,6 +130,26 @@ template<typename draw_type> void fringe_check(draw_type const &draw, char const
   if(!expect_fringe && blended != 0) throw std::runtime_error{std::string{"smooth edges changed a "} + what};
 }
 
+template<typename draw_type> void beside_check(draw_type const &draw, char const *what) {
+  /// Every pixel beside a shape's fill, the pixels the 16-colour rasteriser drew, takes some of its fringe
+  fringe_check(draw, what);
+  auto const hard{draw_alone(false, draw)};
+  auto const smooth{draw_alone(true, draw)};
+  unsigned int beside{0};
+  for(unsigned int y{1}; y != 63; ++y) {
+    for(unsigned int x{1}; x != 63; ++x) {
+      auto const i{y * 64 + x};
+      auto const &d{hard.depth};
+      if(d[i] != 0.0f || (d[i - 1] == 0.0f && d[i + 1] == 0.0f && d[i - 64] == 0.0f && d[i + 64] == 0.0f)) continue;
+      ++beside;
+      if(same_colour(hard.output.pixels[i], smooth.output.pixels[i])) {
+        throw std::runtime_error{std::string{"a pixel beside a "} + what + "'s fill kept a hard edge at " + std::to_string(x) + "," + std::to_string(y)};
+      }
+    }
+  }
+  if(beside < 4) throw std::runtime_error{std::string{"the "} + what + " drew too little to check"};
+}
+
 void raster_checks() {
   /// Polygons, strokes and discs gain a fringe; ground dots and model points keep their square pixel footprints
   using point = graphics::view_point;
@@ -135,29 +157,43 @@ void raster_checks() {
   fringe_check([&](graphics::depth_raster &raster){raster.polygon(quad, 4);}, "polygon");
   auto const solid{draw_alone(false, [&](graphics::depth_raster &raster){raster.polygon(quad, 4);})};
   fringe_check([&](graphics::depth_raster &raster){raster.polygon(quad, 4 | 16);}, "stippled polygon", true, &solid.depth);
-  // A concave polygon fills as the union of its fan of triangles; every pixel beside that fill, in its notch too, takes a
-  // fringe, though rows cross the notch as two separate spans.
+  // A polygon fills as the union of its fan of triangles; every pixel beside that fill takes a fringe, whether the
+  // outline is concave (rows cross its notch as two spans), crosses itself with no area left over, or winds twice.
   std::array<point, 8> const notched{point{10, -3, -3}, point{10, 3, -3}, point{10, 3, 3}, point{10, 1, 3},
                                      point{10, 1, -1}, point{10, -1, -1}, point{10, -1, 3}, point{10, -3, 3}};
-  auto const notch{[&](graphics::depth_raster &raster){raster.polygon(notched, 4);}};
-  fringe_check(notch, "concave polygon");
-  auto const hard_notch{draw_alone(false, notch)};
-  auto const smooth_notch{draw_alone(true, notch)};
-  unsigned int beside{0};
-  for(unsigned int y{1}; y != 63; ++y) {
-    for(unsigned int x{1}; x != 63; ++x) {
-      auto const i{y * 64 + x};
-      auto const &d{hard_notch.depth};
-      if(d[i] != 0.0f || (d[i - 1] == 0.0f && d[i + 1] == 0.0f && d[i - 64] == 0.0f && d[i + 64] == 0.0f)) continue;
-      ++beside;
-      require(!same_colour(hard_notch.output.pixels[i], smooth_notch.output.pixels[i]), "a pixel beside a concave polygon's fill kept a hard edge");
-    }
+  beside_check([&](graphics::depth_raster &raster){raster.polygon(notched, 4);}, "concave polygon");
+  // Not flat: it projects to a bow tie whose two halves cancel, though its fan fills both.
+  std::array<point, 4> const twisted{point{32, 12, 12}, point{40, -15, -15}, point{28, 10.5, -10.5}, point{36, -13.5, 13.5}};
+  beside_check([&](graphics::depth_raster &raster){raster.polygon(twisted, 4);}, "polygon with no outline area");
+  std::array<point, 5> star;
+  for(unsigned int i{0}; i != star.size(); ++i) {
+    double const angle{std::numbers::pi / 2 + i * 4 * std::numbers::pi / 5};
+    star[i] = point{10, 3 * std::cos(angle), 3 * std::sin(angle)};
   }
-  require(beside > 40, "the concave polygon drew too little to check");
+  beside_check([&](graphics::depth_raster &raster){raster.polygon(star, 4);}, "star polygon");
   // Strokes taper to a pixel wide beyond about 1600 units at this focal length.
   fringe_check([](graphics::depth_raster &raster){raster.line(point{2000, 820, 660}, point{2400, -1104, -408}, 14);}, "thin stroke");
   fringe_check([](graphics::depth_raster &raster){raster.line(point{1.2, 0.5, 0.4}, point{1.3, -0.6, -0.3}, 14);}, "wide stroke");
   fringe_check([](graphics::depth_raster &raster){raster.disc(point{10, 0.3, -0.2}, 3.7, 12);}, "disc");
+  // A disc a pixel across or less stays a one-pixel dot; just over that size its ring is faint, and it grows with the disc.
+  fringe_check([](graphics::depth_raster &raster){raster.disc(point{100, 0.25, -0.125}, 2.5, 12);}, "one-pixel disc", false);
+  auto const ring{[&](double const radius){
+    // Centred on a pixel's centre, so that the smallest of them still draws that pixel.
+    auto const draw{[&](graphics::depth_raster &raster){raster.disc(point{100, 1.5625, 1.5625}, radius * 2 * 100 / 32, 12);}};
+    fringe_check(draw, "small disc");
+    auto const hard{draw_alone(false, draw)};
+    auto const smooth{draw_alone(true, draw)};
+    int strongest{0};
+    for(unsigned int i{0}; i != hard.output.pixels.size(); ++i) {
+      auto const &a{hard.output.pixels[i]};
+      auto const &b{smooth.output.pixels[i]};
+      strongest = std::max({strongest, std::abs(a.red - b.red), std::abs(a.green - b.green), std::abs(a.blue - b.blue)});
+    }
+    return strongest;
+  }};
+  int const faint{ring(0.51)};
+  int const stronger{ring(0.75)};
+  require(faint < 24 && faint < stronger && stronger < ring(1.5), "a small disc's ring did not grow from faint with the disc");
   fringe_check([](graphics::depth_raster &raster){raster.point(point{4, 0.3, -0.2}, 15);}, "model point", false);
   fringe_check([](graphics::depth_raster &raster){raster.point(point{400, 0.3, -0.2}, 15, 0.5);}, "ground dot", false);
   // A fringe blends between the background and the polygon's colour, a little of it at least half way.

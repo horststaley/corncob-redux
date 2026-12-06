@@ -44,7 +44,7 @@ private:
   void fringe_pixel(int x, int y, double reciprocal_depth, colour_index colour, double coverage);
   void polygon_fringe(std::span<projected_point const> points, colour_index colour);
   void line_fringe(projected_point from, projected_point to, colour_index colour, std::vector<size_t> &stroke);
-  void disc_fringe(projected_point const &centre, double radius, colour_index colour);
+  void disc_fringe(projected_point const &centre, double radius, colour_index colour, double strength);
 
 public:
   depth_raster(indexed_framebuffer &target, std::vector<float> &depth, perspective_view view, random_source &random);

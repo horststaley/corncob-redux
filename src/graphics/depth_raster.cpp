@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <utility>
 #include "graphics/full_colour.h"
 
@@ -283,7 +284,8 @@ void depth_raster::disc(view_point centre, double const diameter, colour_index c
       if(dx * dx + dy * dy <= radius * radius) pixel(x, y, p.depth, colour);
     }
   }
-  if(smooth()) disc_fringe(p, radius, colour);
+  // A one-pixel disc stays a crisp dot, like a model point; the ring fades in as the disc grows to a pixel's radius.
+  if(smooth()) disc_fringe(p, radius, colour, std::min(1.0, (radius - 0.5) * 2));
 }
 bool depth_raster::smooth() const noexcept {
   return target.colour && target.colour->smooth_edges;
@@ -300,19 +302,29 @@ void depth_raster::fringe_pixel(int const x, int const y, double const reciproca
 void depth_raster::polygon_fringe(std::span<projected_point const> const points, colour_index const colour) {
   /// Pixels whose centres lie outside the filled polygon but within a pixel of it take coverage by their distance
   size_t const count{points.size()};
+  // The polygon fills as a fan of triangles from its first point, skipping those too thin to fill, as triangle() does.
+  bool fills{false};
+  for(size_t i{1}; i + 1 < count; ++i) {
+    fills = fills || std::abs(edge(points[0].x, points[0].y, points[i].x, points[i].y, points[i + 1].x, points[i + 1].y)) >= 1e-12;
+  }
+  if(!fills) return;
   double twice_area{0};
   for(size_t i{0}; i != count; ++i) twice_area += points[i].x * points[(i + 1) % count].y - points[(i + 1) % count].x * points[i].y;
-  if(std::abs(twice_area) < 1e-9) return;
   double const winding{twice_area > 0 ? 1.0 : -1.0};
-  // The polygon fills as a fan of triangles from its first point. A concave polygon's fill is that fan's union, which
-  // need not be its outline: its edges are the outline's and the fan's diagonals, and a row may cross it more than once.
-  bool convex{true};
+  // Any other outline, concave, crossing itself or with no area, fills as that fan's union, which need not be its
+  // outline: its edges are the outline's and the fan's diagonals, and a row may cross it more than once. A convex
+  // outline turns the same way at every corner, and only once round.
+  bool convex{std::abs(twice_area) >= 1e-9};
+  double turning{0};
   for(size_t i{0}; i != count; ++i) {
     auto const &a{points[i]};
     auto const &b{points[(i + 1) % count]};
     auto const &c{points[(i + 2) % count]};
-    if(edge(a.x, a.y, b.x, b.y, c.x, c.y) * winding < 0) convex = false;
+    double const turn{edge(a.x, a.y, b.x, b.y, c.x, c.y)};
+    if(turn * winding < 0) convex = false;
+    turning += std::atan2(turn, (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y));
   }
+  if(std::abs(turning) > 3 * std::numbers::pi) convex = false;
   size_t const edges{convex ? count : 2 * count - 3};
   auto ends{[&](size_t const k){
     return k < count ? std::pair<projected_point const &, projected_point const &>{points[k], points[(k + 1) % count]}
@@ -463,8 +475,8 @@ void depth_raster::line_fringe(projected_point const from, projected_point const
     }
   }
 }
-void depth_raster::disc_fringe(projected_point const &centre, double const radius, colour_index const colour) {
-  /// A ring up to a pixel wide outside the pixels whose centres the disc covers
+void depth_raster::disc_fringe(projected_point const &centre, double const radius, colour_index const colour, double const strength) {
+  /// A ring up to a pixel wide outside the pixels whose centres the disc covers, at `strength` times its coverage
   double const outer{radius + 1.0};
   int const top{std::max(view.bounds.top, static_cast<int>(std::floor(centre.y - outer)))};
   int const bottom{std::min(view.bounds.bottom, static_cast<int>(std::ceil(centre.y + outer)))};
@@ -479,7 +491,7 @@ void depth_raster::disc_fringe(projected_point const &centre, double const radiu
       double const squared{dx * dx + dy * dy};
       if(squared <= radius * radius) continue;
       double const outside{std::sqrt(squared) - radius};
-      if(outside < 1.0) fringe_pixel(x, y, centre.depth, colour, 1.0 - outside);
+      if(outside < 1.0) fringe_pixel(x, y, centre.depth, colour, (1.0 - outside) * strength);
     }
   }
 }
