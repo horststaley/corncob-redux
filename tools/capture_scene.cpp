@@ -451,6 +451,7 @@ int main(int argc, char **argv) try {
     gpu_renderer = std::make_unique<corncob::gpu::world_renderer>(*gpu_context);
     std::cerr << "GPU renderer: " << gpu_renderer->device() << '\n';
     renderer.attach(gpu_renderer.get());
+    if(!renderer.gpu_active(eye)) throw std::runtime_error{"the GPU renderer does not draw the monochrome display, which keeps the CPU renderer"};
   }
   // The scene redraws a frame on the CPU when the GPU renderer fails while drawing it, which a capture must not do.
   auto const confirm_gpu{[&]{

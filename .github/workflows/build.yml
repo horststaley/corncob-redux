@@ -1291,7 +1291,8 @@ jobs:
         run: |
           mkdir captures
           capture=build/corncob_capture
-          # From the runway on the horizon to the rollout, then banked with the mirror, a fade and colour cycling.
+          # From the runway on the horizon to the rollout, then banked, a fade and colour cycling. The capture tool draws no
+          # rear-view mirror; the gpu_renderer test draws both views.
           scenes=(
             "horizon|$WHITE_SANDS --eye=6000,-80,600 --at=-6400,-80,0"
             "altitude|$WHITE_SANDS --eye=-1500,-80,800 --at=-6400,-80,0"
