@@ -13,6 +13,7 @@
 #include <GLFW/glfw3.h>
 #include "platform/audio_output.h"
 #include "platform/framebuffer_presenter.h"
+#include "platform/gpu_context.h"
 #include "platform/joystick.h"
 #include "platform/key_codes.h"
 #include "platform/storage.h"
@@ -23,6 +24,7 @@
 #include "game/session.h"
 #include "game/timing.h"
 #include "graphics/scene.h"
+#include "gpu/world_renderer.h"
 #include "render/framebuffer.h"
 #include "resources/assets.h"
 #include "resources/cockpit_mask.h"
@@ -161,6 +163,7 @@ auto main(int const argc, char const *const argv[])->int {
     ("sun-lighting", boost::program_options::value<std::string>(), "polygon faces shaded by the sun: on or off (default off)")
     ("smooth-edges", boost::program_options::value<std::string>(), "anti-aliased polygon, line and disc edges: on or off (default off)")
     ("glow", boost::program_options::value<std::string>(), "a soft glow around the sun, explosions, flames and lights: on or off (default off)")
+    ("renderer", boost::program_options::value<std::string>(), "3D views: cpu, or gpu to draw them with OpenGL 3.3, falling back to cpu if it cannot (default cpu)")
     ("mouse-sensitivity", boost::program_options::value<double>(), "walking mouse sensitivity, 1..200 (default 24)")
     ("slalom", "launch the recovered source-only slalom course with player weapons disabled")
     ("skip-intro", "open the main menu without the title and story")
@@ -332,6 +335,16 @@ auto main(int const argc, char const *const argv[])->int {
     if(value != "on" && value != "off") return startup_failure("--glow must be on or off");
     preferences.scene.glow = value == "on";
   }
+  if(arguments.contains("renderer")) {
+    auto const &value{arguments["renderer"].as<std::string>()};
+    if(value != "cpu" && value != "gpu") return startup_failure("--renderer must be cpu or gpu");
+    preferences.scene.renderer = value == "gpu" ? corncob::graphics::renderer_kind::gpu : corncob::graphics::renderer_kind::cpu;
+  }
+#ifndef NDEBUG
+  if(arguments.contains("screenshot") && preferences.scene.renderer == corncob::graphics::renderer_kind::gpu) {
+    return startup_failure("--screenshot draws without a window, so only with --renderer cpu; corncob_capture --renderer=gpu draws with the GPU");
+  }
+#endif // NDEBUG
   renderer->configure(preferences.scene);
   game->set_experimental_clearance(game->world().expansion || (campaign->active_pilot() && campaign->active_pilot()->awards(corncob::game::medal::combat_master) != 0));
   game->set_beginner_flight(front.flight_controls().beginner_flight);
@@ -758,6 +771,30 @@ auto main(int const argc, char const *const argv[])->int {
   bool audio_unavailable{false};
   std::unique_ptr<corncob::platform::audio_output> audio_output;
   corncob::platform::framebuffer_presenter presenter{*window, aspect};
+  // The GPU renderer is made when first chosen, in its own context; once it fails, the CPU renderer draws instead.
+  std::unique_ptr<corncob::gpu::gl_context> gpu_context;
+  std::unique_ptr<corncob::gpu::world_renderer> gpu_renderer;
+  std::string gpu_problem;
+  auto choose_renderer{[&]{
+    if(preferences.scene.renderer == corncob::graphics::renderer_kind::gpu && !gpu_renderer && gpu_problem.empty()) {
+      try {
+        gpu_context = corncob::platform::make_gpu_context(*window);
+        gpu_renderer = std::make_unique<corncob::gpu::world_renderer>(*gpu_context);
+        std::cout << "GPU renderer: " << gpu_renderer->device() << '\n';
+      } catch(std::exception const &error) {
+        gpu_renderer.reset();
+        gpu_context.reset();
+        gpu_problem = error.what();
+        std::cerr << "The GPU renderer is unavailable, so the CPU renderer draws instead: " << gpu_problem << '\n';
+      }
+    }
+    if(gpu_renderer && gpu_problem.empty() && !gpu_renderer->failure().empty()) {
+      gpu_problem = gpu_renderer->failure();
+      std::cerr << "The GPU renderer failed, so the CPU renderer draws instead: " << gpu_problem << '\n';
+    }
+    front.set_renderer_problem(preferences.scene.renderer == corncob::graphics::renderer_kind::gpu ? gpu_problem : std::string{});
+    renderer->attach(gpu_renderer.get());
+  }};
   corncob::render::framebuffer flight_frame;
   bool flight_frame_valid{false};
   unsigned int frame_number{0};
@@ -873,6 +910,7 @@ auto main(int const argc, char const *const argv[])->int {
         settings.resolution = {static_cast<unsigned int>(std::clamp(width, static_cast<int>(resolution_limits::minimum_width), static_cast<int>(resolution_limits::maximum_width))), static_cast<unsigned int>(std::clamp(height, static_cast<int>(resolution_limits::minimum_height), static_cast<int>(resolution_limits::maximum_height)))};
       }
       renderer->configure(settings);
+      choose_renderer();
     }};
     configure_renderer();
     bool const capture{!inspect && front.in_flight() && !game->in_builder() && !game->in_map() && game->player() == corncob::game::player_mode::on_foot && !game->remote_control() && glfwGetWindowAttrib(window.get(), GLFW_FOCUSED)};
@@ -1034,7 +1072,15 @@ auto main(int const argc, char const *const argv[])->int {
       } else {
         front.finish_sortie(result, previous ? &*previous : nullptr, previous_theatre ? &*previous_theatre : nullptr);
       }
-      if(result.has(corncob::game::sortie_status::earth_saved)) front.begin_ending(renderer->indexed_frame(), renderer->colours());
+      if(result.has(corncob::game::sortie_status::earth_saved)) {
+        // The ending starts from the last indexed flight page, which only the CPU renderer draws in full.
+        if(renderer->gpu_active(observer)) {
+          renderer->attach(nullptr);
+          draw_flight(false);
+          renderer->attach(gpu_renderer.get());
+        }
+        front.begin_ending(renderer->indexed_frame(), renderer->colours());
+      }
     }
     if(front.in_flight() && !inspect && game->take_tower()) front.show_intelligence(game->world(), corncob::world::nearest_airfield(game->world(), game->camera().position));
     if(front.in_flight() && !inspect) {

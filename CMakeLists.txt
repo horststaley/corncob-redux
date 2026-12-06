@@ -20,6 +20,12 @@ endif()
 
 find_package(Boost 1.85 CONFIG REQUIRED COMPONENTS program_options)
 find_package(OpenGL REQUIRED)
+# EGL, for headless GPU captures and tests, is looked for on its own: asking FindOpenGL for it would make the GLVND
+# libOpenGL a requirement of every Linux build.
+if(NOT APPLE AND NOT WIN32)
+  find_path(CORNCOB_EGL_INCLUDE_DIR EGL/egl.h)
+  find_library(CORNCOB_EGL_LIBRARY EGL)
+endif()
 
 set(GLFW_BUILD_DOCS OFF CACHE BOOL "Build GLFW documentation")
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "Build GLFW examples")
@@ -180,6 +186,7 @@ add_library(corncob_core STATIC
   src/graphics/ground_detail.h
   src/graphics/scene.cpp
   src/graphics/scene.h
+  src/graphics/world_batch.h
   src/graphics/title_sequence.cpp
   src/graphics/title_sequence.h
   src/graphics/space_sequence.cpp
@@ -242,6 +249,23 @@ embed_resource(dusk_briefing dusk.twr)
 embed_resource(wasteland_briefing wasteland.twr)
 
 
+# The optional GPU world renderer loads OpenGL from whichever context it is given, so it links no GL library.
+add_library(corncob_gpu STATIC
+  src/gpu/gl_api.cpp
+  src/gpu/gl_api.h
+  src/gpu/world_renderer.cpp
+  src/gpu/world_renderer.h
+)
+configure_first_party(corncob_gpu)
+target_link_libraries(corncob_gpu PUBLIC corncob_core)
+# Headless contexts for captures and tests, where EGL is available.
+if(CORNCOB_EGL_INCLUDE_DIR AND CORNCOB_EGL_LIBRARY)
+  add_library(corncob_gpu_headless STATIC src/gpu/egl_context.cpp src/gpu/egl_context.h)
+  configure_first_party(corncob_gpu_headless)
+  target_include_directories(corncob_gpu_headless SYSTEM PRIVATE "${CORNCOB_EGL_INCLUDE_DIR}")
+  target_link_libraries(corncob_gpu_headless PUBLIC corncob_gpu PRIVATE "${CORNCOB_EGL_LIBRARY}")
+endif()
+
 add_library(corncob_vorbis STATIC src/audio/vorbis.c)
 target_include_directories(corncob_vorbis SYSTEM PUBLIC "${miniaudio_SOURCE_DIR}")
 target_compile_options(corncob_vorbis PRIVATE $<$<C_COMPILER_ID:GNU,Clang,AppleClang>:-O2>)
@@ -258,9 +282,12 @@ add_library(corncob_platform STATIC
   src/platform/audio_output.h
   src/platform/framebuffer_presenter.cpp
   src/platform/framebuffer_presenter.h
+  src/platform/gpu_context.cpp
+  src/platform/gpu_context.h
 )
 target_link_libraries(corncob_platform
   PUBLIC corncob_core
+  PUBLIC corncob_gpu
   PRIVATE glfw
   PRIVATE OpenGL::GL
   PRIVATE corncob_pcm
@@ -308,6 +335,15 @@ if(BUILD_TESTING)
   corncob_check(sun_lighting_checks sun_lighting "${PROJECT_BINARY_DIR}/sun-lighting-checks")
   corncob_check(smooth_edges_checks smooth_edges "${PROJECT_BINARY_DIR}/smooth-edges-checks")
   corncob_check(glow_checks glow "${PROJECT_BINARY_DIR}/glow-checks")
+  corncob_check(gpu_checks gpu_renderer_settings settings "${PROJECT_BINARY_DIR}/gpu-checks")
+  target_link_libraries(gpu_checks PRIVATE corncob_gpu)
+  if(TARGET corncob_gpu_headless)
+    target_link_libraries(gpu_checks PRIVATE corncob_gpu_headless)
+    target_compile_definitions(gpu_checks PRIVATE CORNCOB_HEADLESS_GPU)
+  endif()
+  # Skipped where no headless OpenGL 3.3 context can be made.
+  add_test(NAME gpu_renderer COMMAND gpu_checks rendering "${PROJECT_BINARY_DIR}/gpu-checks")
+  set_tests_properties(gpu_renderer PROPERTIES SKIP_RETURN_CODE 77)
   corncob_check(motion_checks native_motion "${PROJECT_SOURCE_DIR}/tests/reference/motion.bin")
   corncob_check(collision_checks native_collisions "${PROJECT_SOURCE_DIR}/tests/reference/collision.bin")
   corncob_check(combat_checks scripted_combat)
@@ -375,4 +411,8 @@ if(CORNCOB_BUILD_CAPTURE)
   add_executable(corncob_capture EXCLUDE_FROM_ALL tools/capture_scene.cpp)
   configure_first_party(corncob_capture)
   target_link_libraries(corncob_capture PRIVATE corncob_core Boost::program_options PNG::PNG)
+  if(TARGET corncob_gpu_headless)
+    target_link_libraries(corncob_capture PRIVATE corncob_gpu_headless)
+    target_compile_definitions(corncob_capture PRIVATE CORNCOB_HEADLESS_GPU)
+  endif()
 endif()

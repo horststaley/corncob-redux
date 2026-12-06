@@ -77,6 +77,12 @@ useful for following a moving saucer. `--seed N` makes a setup repeatable;
 haze and sky gradient, `--sun-lighting` the optional sun lighting,
 `--smooth-edges` the optional smooth edges and `--glow` the optional glow
 around lights, each with or without `--haze`.
+`--renderer=gpu` draws the 3D views with the GPU renderer, through a headless
+EGL context that needs no display; on Linux, Mesa's software OpenGL
+(llvmpipe) serves where there is no graphics card. It fails, rather than
+falling back, if it cannot make one or the GPU renderer fails while drawing,
+refuses `--monochrome`, whose display keeps the CPU renderer, and is only
+built where EGL is found.
 `--brightness N` fades the palette as the game's fades do,
 `--palette-phase R,G,B` cycles it as the mindbender does, and `--monochrome`
 renders for the monochrome display. After any object

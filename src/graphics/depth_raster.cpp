@@ -35,22 +35,7 @@ double edge(double ax, double ay, double bx, double by, double x, double y) {
   return (bx - ax) * (y - ay) - (by - ay) * (x - ax);
 }
 
-} // anonymous namespace
-
-depth_raster::depth_raster(indexed_framebuffer &target, std::vector<float> &depth, perspective_view view, random_source &random)
-  :
-  target{target},
-    depth{depth},
-    view{view},
-    random{random} {
-}
-view_point depth_raster::orient(view_point const &source) const {
-  view_point point{source};
-  // A rear-view mirror reverses depth while keeping aircraft-left on screen-left.
-  if(view.rear) point.x = -point.x;
-  return point;
-}
-double depth_raster::plane(view_point const &p, unsigned int const index) const {
+double clip_distance(perspective_view const &view, view_point const &p, unsigned int const index) {
   // Clip in camera space before dividing, including objects straddling the eye.
   switch(index) {
   case 0:
@@ -65,11 +50,97 @@ double depth_raster::plane(view_point const &p, unsigned int const index) const 
     return (view.bounds.bottom - view.centre_y) * p.x + view.focal_y * p.z;
   }
 }
-auto depth_raster::project(view_point const &p) const->projected_point {
+
+} // anonymous namespace
+
+std::vector<view_point> clip_polygon(perspective_view const &view, std::span<view_point const> const oriented) {
+  std::vector<view_point> clipped(oriented.begin(), oriented.end());
+  for(unsigned int i{0}; i != 5 && !clipped.empty(); ++i) {
+    std::vector<view_point> next;
+    for(size_t n{0}; n < clipped.size(); ++n) {
+      auto const &a{clipped[n]};
+      auto const &b{clipped[(n + 1) % clipped.size()]};
+      double const da{clip_distance(view, a, i)};
+      double const db{clip_distance(view, b, i)};
+      if(da >= 0) next.push_back(a);
+      if((da >= 0) != (db >= 0)) next.push_back(a + (b - a) * (da / (da - db)));
+    }
+    clipped = std::move(next);
+  }
+  return clipped;
+}
+
+bool clip_stroke(perspective_view const &view, view_point &a, view_point &b) {
+  double const margin{std::max(1.0, view.pixel_scale) * 0.5};
+  for(unsigned int i{0}; i != 5; ++i) {
+    // Include the stroke's width when clipping at the viewport edges.
+    auto distance{[&](view_point const &p){return clip_distance(view, p, i) + (i == 0 ? 0.0 : margin * p.x);}};
+    double const da{distance(a)};
+    double const db{distance(b)};
+    if(da < 0 && db < 0) return false;
+    if(da < 0) {
+      a += (b - a) * (da / (da - db));
+    } else if(db < 0) b = a + (b - a) * (da / (da - db));
+  }
+  return true;
+}
+
+projected_point project(perspective_view const &view, view_point const &p) {
   return {view.centre_x - p.y * view.focal_x / p.x, view.centre_y - p.z * view.focal_y / p.x, 1.0 / p.x};
 }
-double depth_raster::detail_width(double const reciprocal_depth, double const footprint_scale) const {
+double detail_width(perspective_view const &view, double const reciprocal_depth, double const footprint_scale) {
   return std::clamp(detail_diameter * footprint_scale * view.focal_x * reciprocal_depth, 1.0, std::max(1.0, view.pixel_scale));
+}
+double disc_radius(perspective_view const &view, double const depth, double const diameter) {
+  return std::max(0.5, diameter * view.focal_x / depth * 0.5);
+}
+double triangle_area(projected_point const &a, projected_point const &b, projected_point const &c) {
+  return edge(a.x, a.y, b.x, b.y, c.x, c.y);
+}
+std::pair<int, int> triangle_rows(perspective_view const &view, projected_point const &a, projected_point const &b, projected_point const &c) {
+  return {
+    std::max(view.bounds.top, static_cast<int>(std::floor(std::min({a.y, b.y, c.y})))),
+    std::min(view.bounds.bottom, static_cast<int>(std::ceil(std::max({a.y, b.y, c.y})))),
+  };
+}
+std::pair<int, int> triangle_row(perspective_view const &view, projected_point const &a, projected_point const &b, projected_point const &c, int const y) {
+  double left{static_cast<double>(view.bounds.right)};
+  double right{static_cast<double>(view.bounds.left)};
+  auto intersect{[&](projected_point const &first, projected_point const &last){
+    double const row{y + 0.5};
+    if((first.y <= row && last.y > row) || (last.y <= row && first.y > row)) {
+      double const x{first.x + (last.x - first.x) * (row - first.y) / (last.y - first.y)};
+      left = std::min(left, x);
+      right = std::max(right, x);
+    }
+  }};
+  intersect(a, b);
+  intersect(b, c);
+  intersect(c, a);
+  return {
+    static_cast<int>(std::ceil(std::clamp(left - 0.5, static_cast<double>(view.bounds.left), static_cast<double>(view.bounds.right)))),
+    static_cast<int>(std::floor(std::clamp(right - 0.5, static_cast<double>(view.bounds.left - 1), static_cast<double>(view.bounds.right - 1)))),
+  };
+}
+
+depth_raster::depth_raster(indexed_framebuffer &target, std::vector<float> &depth, perspective_view view, random_source &random)
+  :
+  target{target},
+    depth{depth},
+    view{view},
+    random{random} {
+}
+view_point depth_raster::orient(view_point const &source) const {
+  view_point point{source};
+  // A rear-view mirror reverses depth while keeping aircraft-left on screen-left.
+  if(view.rear) point.x = -point.x;
+  return point;
+}
+projected_point depth_raster::project(view_point const &p) const {
+  return graphics::project(view, p);
+}
+double depth_raster::detail_width(double const reciprocal_depth, double const footprint_scale) const {
+  return graphics::detail_width(view, reciprocal_depth, footprint_scale);
 }
 void depth_raster::detail_point(projected_point const &point, colour_index const colour, double const footprint_scale) {
   int const size{static_cast<int>(std::lround(detail_width(point.depth, footprint_scale)))};
@@ -101,31 +172,16 @@ void depth_raster::pixel(int const x, int const y, double const reciprocal_depth
   if(drawn) drawn->push_back(index);
 }
 void depth_raster::triangle(projected_point a, projected_point b, projected_point c, colour_index const colour) {
-  double area{edge(a.x, a.y, b.x, b.y, c.x, c.y)};
+  double area{triangle_area(a, b, c)};
   if(std::abs(area) < 1e-12) return;
   if(area < 0) {
     std::swap(b, c);
     area = -area;
   }
-  int const top{std::max(view.bounds.top, static_cast<int>(std::floor(std::min({a.y, b.y, c.y}))))};
-  int const bottom{std::min(view.bounds.bottom, static_cast<int>(std::ceil(std::max({a.y, b.y, c.y}))))};
+  auto const [top, bottom]{triangle_rows(view, a, b, c)};
   double const gradient{(-(c.y - b.y) * a.depth - (a.y - c.y) * b.depth - (b.y - a.y) * c.depth) / area};
   for(int y{top}; y < bottom; ++y) {
-    double left{static_cast<double>(view.bounds.right)};
-    double right{static_cast<double>(view.bounds.left)};
-    auto intersect{[&](projected_point const &first, projected_point const &last){
-      double const row{y + 0.5};
-      if((first.y <= row && last.y > row) || (last.y <= row && first.y > row)) {
-        double const x{first.x + (last.x - first.x) * (row - first.y) / (last.y - first.y)};
-        left = std::min(left, x);
-        right = std::max(right, x);
-      }
-    }};
-    intersect(a, b);
-    intersect(b, c);
-    intersect(c, a);
-    int const first{static_cast<int>(std::ceil(std::clamp(left - 0.5, static_cast<double>(view.bounds.left), static_cast<double>(view.bounds.right))))};
-    int const last{static_cast<int>(std::floor(std::clamp(right - 0.5, static_cast<double>(view.bounds.left - 1), static_cast<double>(view.bounds.right - 1))))};
+    auto const [first, last]{triangle_row(view, a, b, c, y)};
     double reciprocal{(edge(b.x, b.y, c.x, c.y, first + 0.5, y + 0.5) * a.depth
       + edge(c.x, c.y, a.x, a.y, first + 0.5, y + 0.5) * b.depth
       + edge(a.x, a.y, b.x, b.y, first + 0.5, y + 0.5) * c.depth) / area};
@@ -138,20 +194,9 @@ void depth_raster::triangle(projected_point a, projected_point b, projected_poin
 void depth_raster::polygon(std::span<view_point const> const vertices, colour_index const colour, std::optional<double> const surface_depth) {
   double const anchor_depth{surface_depth ? (view.rear ? -*surface_depth : *surface_depth) : 0.0};
   if(surface_depth && anchor_depth < 1.0) return;
-  std::vector<view_point> clipped;
-  for(auto const &point : vertices) clipped.push_back(orient(point));
-  for(unsigned int i{0}; i != 5 && !clipped.empty(); ++i) {
-    std::vector<view_point> next;
-    for(size_t n{0}; n < clipped.size(); ++n) {
-      auto const &a{clipped[n]};
-      auto const &b{clipped[(n + 1) % clipped.size()]};
-      double const da{plane(a, i)};
-      double const db{plane(b, i)};
-      if(da >= 0) next.push_back(a);
-      if((da >= 0) != (db >= 0)) next.push_back(a + (b - a) * (da / (da - db)));
-    }
-    clipped = std::move(next);
-  }
+  std::vector<view_point> oriented;
+  for(auto const &point : vertices) oriented.push_back(orient(point));
+  auto const clipped{clip_polygon(view, oriented)};
   if(clipped.size() < 3) return;
   // Billboard artwork stays unlit; every other face is lit by its own plane, so coplanar markings match their surface.
   auto const normal{target.colour && !surface_depth ? facing_normal(vertices) : std::nullopt};
@@ -176,17 +221,7 @@ void depth_raster::line(view_point a, view_point b, colour_index const colour, s
   if(surface_depth && anchor_depth < 1.0) return;
   a = orient(a);
   b = orient(b);
-  double const margin{std::max(1.0, view.pixel_scale) * 0.5};
-  for(unsigned int i{0}; i != 5; ++i) {
-    // Include the stroke's width when clipping at the viewport edges.
-    auto distance{[&](view_point const &p){return plane(p, i) + (i == 0 ? 0.0 : margin * p.x);}};
-    double const da{distance(a)};
-    double const db{distance(b)};
-    if(da < 0 && db < 0) return;
-    if(da < 0) {
-      a += (b - a) * (da / (da - db));
-    } else if(db < 0) b = a + (b - a) * (da / (da - db));
-  }
+  if(!clip_stroke(view, a, b)) return;
   // A stroke's fringe must leave the pixels its own walk drew, whose depth it samples differently.
   std::vector<size_t> stroke;
   if(smooth()) drawn = &stroke;
@@ -199,11 +234,7 @@ void depth_raster::line(view_point a, view_point b, colour_index const colour, s
   if(surface_depth) first.depth = last.depth = 1.0 / anchor_depth;
   double const maximum_width{std::max(detail_width(first.depth), detail_width(last.depth))};
   if(maximum_width <= 1.0) {
-    int const steps{std::max(1, static_cast<int>(std::ceil(std::max(std::abs(last.x - first.x), std::abs(last.y - first.y)))))};
-    for(int i{0}; i <= steps; ++i) {
-      double const t{static_cast<double>(i) / steps};
-      pixel(static_cast<int>(std::floor(first.x + (last.x - first.x) * t)), static_cast<int>(std::floor(first.y + (last.y - first.y) * t)), first.depth + (last.depth - first.depth) * t, colour);
-    }
+    walk_thin_stroke(first, last, [&](int const x, int const y, double const reciprocal){pixel(x, y, reciprocal, colour);});
     if(smooth()) line_fringe(first, last, colour, stroke);
     return;
   }
@@ -267,7 +298,7 @@ void depth_raster::disc(view_point centre, double const diameter, colour_index c
   if(centre.x < 1.0) return;
   auto p{project(centre)};
   if(surface_depth) p.depth = 1.0 / anchor_depth;
-  double const radius{std::max(0.5, diameter * view.focal_x / centre.x * 0.5)};
+  double const radius{disc_radius(view, centre.x, diameter)};
   if(p.x + radius < view.bounds.left || p.x - radius >= view.bounds.right || p.y + radius < view.bounds.top || p.y - radius >= view.bounds.bottom) return;
   int const left{static_cast<int>(std::floor(std::max<double>(view.bounds.left, p.x - radius)))};
   int const right{static_cast<int>(std::ceil(std::min<double>(view.bounds.right, p.x + radius)))};

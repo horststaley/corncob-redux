@@ -9,6 +9,7 @@
 #include "graphics/ground_detail.h"
 #include "graphics/instruments.h"
 #include "graphics/raster.h"
+#include "graphics/world_batch.h"
 #include "render/framebuffer.h"
 #include "resources/cockpit_mask.h"
 #include "resources/geometry_bank.h"
@@ -42,6 +43,11 @@ struct render_statistics {
   unsigned int discs{0};
 };
 
+enum class renderer_kind : uint8_t {
+  cpu,
+  gpu,
+};
+
 struct scene_settings {
   static double constexpr minimum_fov{30};
   static double constexpr maximum_fov{150};
@@ -63,6 +69,7 @@ struct scene_settings {
   bool sun_lighting{false};                                                    // Presentation only: polygon faces shaded by the sun.
   bool smooth_edges{false};                                                    // Presentation only: anti-aliased polygon, line and disc edges.
   bool glow{false};                                                            // Presentation only: a soft glow around the sun, fire and lights.
+  renderer_kind renderer{renderer_kind::cpu};                                  // Presentation only: gpu draws the 3D views through an attached world_backend.
   // Whether the 3D view is drawn in full colour; modern looks that draw into it turn it on.
   bool full_colour() const noexcept {return haze || sun_lighting || smooth_edges || glow;}
 };
@@ -90,6 +97,9 @@ private:
   render_statistics statistics;
   instrument_panel instruments;
   ground_field detail;
+  world_backend *backend{nullptr};
+  world_batch batch;
+  bool recording{false};                                                       // While set, the 3D views are recorded in batch instead of drawn.
 
   void set_palette(world::theatre const &theatre, maths::world_position const &position);
   void background(view_parameters const &view, maths::rotation const &rotation);
@@ -98,12 +108,18 @@ private:
                   view_point const &origin, std::span<view_parameters const> views, random_source &random, glow_rule const &glows = {});
   void draw_commands(std::span<resources::draw_command const> commands, maths::rotation const &matrix,
                      view_point const &origin, std::span<view_parameters const> views, random_source &random, glow_rule const &glows = {});
+  void record_commands(std::span<resources::draw_command const> commands, maths::rotation const &matrix,
+                       view_point const &origin, std::span<view_parameters const> views);
   void draw_runway(resources::model_address address, unsigned int octant, maths::rotation const &matrix,
                    view_point const &origin, std::span<view_parameters const> views, random_source &random);
 
 public:
   scene_renderer(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, render::video_mode video = render::video_mode::ega);
   void configure(scene_settings const &value);
+  // The GPU renderer's backend, or none. It must outlive this renderer and its previews.
+  void attach(world_backend *value) noexcept;
+  // Whether the next frame's 3D views will be drawn by the attached backend.
+  bool gpu_active(camera const &observer) const noexcept;
   void initialise(maths::world_position const &observer, random_source &random);
   indexed_framebuffer const &indexed_frame() const noexcept;
   std::array<render::rgba_pixel, 16> const &colours() const noexcept;

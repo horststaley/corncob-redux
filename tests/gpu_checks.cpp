@@ -1,0 +1,592 @@
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iostream>
+#include <memory>
+#include <ranges>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+#include "game/front_end.h"
+#include "game/preferences.h"
+#include "game/session.h"
+#include "graphics/depth_raster.h"
+#include "graphics/scene.h"
+#include "graphics/world_batch.h"
+#include "render/palette.h"
+#include "resources/assets.h"
+#include "world/theatre_catalog.h"
+#ifdef CORNCOB_HEADLESS_GPU
+#include "gpu/egl_context.h"
+#include "gpu/world_renderer.h"
+#endif // CORNCOB_HEADLESS_GPU
+
+namespace {
+
+namespace game = corncob::game;
+namespace graphics = corncob::graphics;
+namespace maths = corncob::maths;
+namespace render = corncob::render;
+namespace resources = corncob::resources;
+namespace world = corncob::world;
+
+void require(bool const value, char const *message) {
+  if(!value) throw std::runtime_error{message};
+}
+
+bool same_colour(render::rgba_pixel const &a, render::rgba_pixel const &b) {
+  return a.red == b.red && a.green == b.green && a.blue == b.blue;
+}
+
+// Counts the frames it is asked to draw, drawing nothing, or fails on the first.
+class test_backend final : public graphics::world_backend {
+public:
+  unsigned int frames{0};
+  bool fail{false};
+
+protected:
+  void render(graphics::world_frame const &, graphics::world_batch const &, render::framebuffer &) override {
+    ++frames;
+    if(fail) throw std::runtime_error{"test backend failure"};
+  }
+};
+
+// White Sands on short final, from the cockpit with its rear-view mirror.
+graphics::camera const final_approach{
+  .position{-510'000, -8'000, 5'000},
+  .attitude{.heading{32'768}, .pitch{0}, .roll{0}},
+};
+
+struct drawn {
+  render::framebuffer output;
+  graphics::render_statistics statistics;
+};
+
+drawn render_with(world::theatre const &theatre, graphics::camera const &eye, graphics::world_backend *const backend,
+                  graphics::renderer_kind const kind, render::video_mode const video = render::video_mode::ega, bool const runway_detail = false) {
+  resources::geometry_bank geometry{resources::engine_data_asset()};
+  auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
+  graphics::scene_renderer renderer{geometry, cockpit, video};
+  graphics::scene_settings settings;
+  settings.resolution = {1280, 700};
+  settings.renderer = kind;
+  settings.runway_detail = runway_detail;
+  renderer.configure(settings);
+  renderer.attach(backend);
+  maths::random_source random{7};
+  renderer.initialise(eye.position, random);
+  drawn result;
+  game::session session{geometry, world::load_theatre("white_sands")};
+  graphics::instrument_telemetry const telemetry{
+    .aircraft{session.craft()},
+    .controls{},
+  };
+  result.statistics = renderer.render(theatre, eye, 0, 0, random, result.output, eye.cockpit ? &telemetry : nullptr);
+  return result;
+}
+
+void settings_checks(std::filesystem::path const &scratch) {
+  /// The renderer is cpu by default, saves with the other display settings and switches from Options
+  require(game::preferences{}.scene.renderer == graphics::renderer_kind::cpu, "the renderer is not cpu by default");
+  {
+    std::ofstream legacy{scratch / "legacy.cfg"};
+    legacy << "ground_points 640\nhaze 1\n";
+  }
+  require(game::preferences::load(scratch / "legacy.cfg").scene.renderer == graphics::renderer_kind::cpu, "an older settings file chose the gpu");
+  {
+    std::ofstream unknown{scratch / "unknown.cfg"};
+    unknown << "renderer vulkan\n";
+  }
+  require(game::preferences::load(scratch / "unknown.cfg").scene.renderer == graphics::renderer_kind::cpu, "an unknown renderer was accepted");
+  resources::collection assets{resources::front_end_asset()};
+  game::campaign_store career{scratch};
+  game::front_end front{assets, career, true};
+  front.character('o');
+  require(front.current_page() == game::interface_page::control_setup, "options shortcut did not open the options");
+  front.command(game::interface_command::end);
+  front.command(game::interface_command::up);
+  front.command(game::interface_command::next);
+  require(front.options().scene.renderer == graphics::renderer_kind::gpu && game::preferences::load(scratch / "redux.cfg").scene.renderer == graphics::renderer_kind::gpu,
+          "Options did not choose the gpu and save it");
+  require(!front.options().scene.haze && !front.options().scene.runway_detail && !front.options().scene.smooth_edges, "the renderer option changed another setting");
+  front.command(game::interface_command::accept);
+  require(front.options().scene.renderer == graphics::renderer_kind::cpu && game::preferences::load(scratch / "redux.cfg").scene.renderer == graphics::renderer_kind::cpu,
+          "Options did not choose the cpu again");
+  front.command(game::interface_command::down);
+  front.command(game::interface_command::accept);
+  require(front.current_page() == game::interface_page::menu, "options Back item moved");
+}
+
+void fallback_checks() {
+  /// The CPU renderer draws whenever the backend is not chosen, not able, or not meant for the view
+  auto const theatre{world::load_theatre("white_sands")};
+  auto const cpu{render_with(theatre, final_approach, nullptr, graphics::renderer_kind::cpu)};
+  test_backend unused;
+  require(std::ranges::equal(render_with(theatre, final_approach, &unused, graphics::renderer_kind::cpu).output.pixels, cpu.output.pixels, same_colour),
+          "an attached backend changed the cpu renderer");
+  require(unused.frames == 0, "the cpu renderer used the backend");
+  require(std::ranges::equal(render_with(theatre, final_approach, nullptr, graphics::renderer_kind::gpu).output.pixels, cpu.output.pixels, same_colour),
+          "choosing the gpu without a backend changed the picture");
+
+  test_backend failing;
+  failing.fail = true;
+  auto const fallen{render_with(theatre, final_approach, &failing, graphics::renderer_kind::gpu)};
+  require(failing.frames == 1 && failing.failure() == "test backend failure", "a failing backend was not noted");
+  require(std::ranges::equal(fallen.output.pixels, cpu.output.pixels, same_colour), "a failing backend's frame was not drawn by the cpu");
+  require(fallen.statistics.polygons == cpu.statistics.polygons && fallen.statistics.objects == cpu.statistics.objects, "a failing backend's frame miscounted");
+
+  test_backend counting;
+  auto const recorded{render_with(theatre, final_approach, &counting, graphics::renderer_kind::gpu)};
+  require(counting.frames == 1, "the gpu renderer did not use the backend");
+  require(recorded.statistics.polygons == cpu.statistics.polygons && recorded.statistics.lines == cpu.statistics.lines
+            && recorded.statistics.discs == cpu.statistics.discs && recorded.statistics.objects == cpu.statistics.objects,
+          "the gpu renderer counted what it drew differently");
+
+  graphics::camera map{final_approach};
+  map.map_mode = true;
+  map.cockpit = false;
+  map.position.z = 3'000'000;
+  map.attitude.pitch = 16'384;
+  test_backend mapping;
+  require(std::ranges::equal(render_with(theatre, map, &mapping, graphics::renderer_kind::gpu).output.pixels,
+                             render_with(theatre, map, nullptr, graphics::renderer_kind::cpu).output.pixels, same_colour) && mapping.frames == 0,
+          "the map did not keep the cpu renderer");
+  test_backend monochrome;
+  require(std::ranges::equal(render_with(theatre, final_approach, &monochrome, graphics::renderer_kind::gpu, render::video_mode::hercules).output.pixels,
+                             render_with(theatre, final_approach, nullptr, graphics::renderer_kind::cpu, render::video_mode::hercules).output.pixels, same_colour)
+            && monochrome.frames == 0,
+          "the monochrome display did not keep the cpu renderer");
+}
+
+#ifdef CORNCOB_HEADLESS_GPU
+
+// At 1280x700 the panel is drawn at double size below row 400; the mirror spans x 336..944, rows 508..690.
+bool in_view(unsigned int const x, unsigned int const y) {
+  return y < 400 || (x >= 336 && x < 944 && y >= 508 && y < 690);
+}
+
+void scene_checks(corncob::gpu::world_renderer &gpu) {
+  /// The GPU's views match the CPU's but for a few edge pixels, and the overlay around them is the CPU's exactly
+  auto const theatre{world::load_theatre("white_sands")};
+  for(bool const runway_detail : {false, true}) {
+    for(auto eye : {final_approach, graphics::camera{.position{-150'000, -8'000, 80'000}, .attitude{.heading{32'768}, .pitch{2'000}, .roll{3'000}}}}) {
+      auto const cpu{render_with(theatre, eye, nullptr, graphics::renderer_kind::cpu, render::video_mode::ega, runway_detail)};
+      auto const drawn{render_with(theatre, eye, &gpu, graphics::renderer_kind::gpu, render::video_mode::ega, runway_detail)};
+      require(gpu.failure().empty(), "the gpu renderer failed on White Sands");
+      unsigned int view_changes{0};
+      unsigned int panel_changes{0};
+      for(unsigned int y{0}; y != 700; ++y) {
+        for(unsigned int x{0}; x != 1280; ++x) {
+          if(!same_colour(cpu.output.pixels[y * 1280 + x], drawn.output.pixels[y * 1280 + x])) ++(in_view(x, y) ? view_changes : panel_changes);
+        }
+      }
+      std::cout << "White Sands" << (runway_detail ? " with runway detail" : "") << ": " << view_changes << " view pixels differ from the cpu's\n";
+      require(panel_changes == 0, "the gpu renderer changed the cockpit panel");
+      require(view_changes < 1280 * 700 / 1000, "the gpu renderer's views differ from the cpu's in more than 0.1% of pixels");
+    }
+  }
+  graphics::camera dark{final_approach};
+  dark.palette_brightness = 0;
+  require(std::ranges::all_of(render_with(theatre, dark, &gpu, graphics::renderer_kind::gpu).output.pixels, [](auto const &p){return p.red == 0 && p.green == 0 && p.blue == 0;}),
+          "a fade to black left the gpu's views showing");
+}
+
+void batch_checks(corncob::gpu::world_renderer &gpu) {
+  /// Depth, paint order, stippling and stars, on shapes drawn straight from a batch
+  unsigned int constexpr width{200};
+  unsigned int constexpr height{100};
+  std::array<graphics::perspective_view, 1> const views{{{
+    .bounds{0, 0, static_cast<int>(width), static_cast<int>(height)},
+    .focal_x{100},
+    .focal_y{100},
+    .centre_x{100},
+    .centre_y{50},
+    .rear{false},
+  }}};
+  graphics::shown_colours const colours{render::ega_palette};
+  graphics::world_frame const frame{{width, height}, views, maths::make_rotation({}), colours, 0};
+  // A square facing the eye at depth x, centred on the view, `half` model units across each way.
+  auto square{[](double const x, double const half){
+    return std::array{graphics::view_point{x, half, half}, graphics::view_point{x, -half, half}, graphics::view_point{x, -half, -half}, graphics::view_point{x, half, -half}};
+  }};
+  auto draw{[&](graphics::world_batch const &batch){
+    render::framebuffer output;
+    output.width = width;
+    output.height = height;
+    output.pixels.assign(width * height, {});
+    require(gpu.draw(frame, batch, output), "the gpu renderer could not draw a batch");
+    return output;
+  }};
+  auto at{[&](render::framebuffer const &output, unsigned int const x, unsigned int const y){return output.pixels[y * width + x];}};
+  auto colour{[&](unsigned int const index){return render::ega_palette[index];}};
+
+  graphics::world_batch batch;
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::polygon, 4, 1, square(1000, 100));
+  batch.add(graphics::batch_shape::polygon, 1, 1, square(1000, 100));
+  require(same_colour(at(draw(batch), 100, 50), colour(1)), "later coplanar artwork did not win");
+
+  batch.clear();
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::polygon, 4, 1, square(500, 100));
+  batch.add(graphics::batch_shape::polygon, 1, 1, square(10'000'000, 20'000'000));
+  auto const occluded{draw(batch)};
+  require(same_colour(at(occluded, 100, 50), colour(4)), "a farther shape drawn later covered a nearer one");
+  require(same_colour(at(occluded, 100, 5), colour(1)), "a shape 10 million units away was clipped by a far plane");
+
+  // A door on a wall seen almost edge on, as White Sands' tower has one: the wall is an earlier object's fourth face,
+  // and the door, a later object's first, lies in front of it by three parts in a million.
+  auto wall_side{[](double const y, double const near, double const far, double const bottom, double const top){
+    return std::array{graphics::view_point{near, y, bottom}, graphics::view_point{near, y, top}, graphics::view_point{far, y, top}, graphics::view_point{far, y, bottom}};
+  }};
+  batch.clear();
+  batch.pass = 1;
+  for(unsigned int i{0}; i != 3; ++i) batch.add(graphics::batch_shape::polygon, 4, 1, square(10'000, 1));
+  batch.add(graphics::batch_shape::polygon, 4, 1, wall_side(-1000.003, 1500, 5000, -200, 200));
+  batch.add(graphics::batch_shape::polygon, 1, 1, wall_side(-1000, 2000, 4000, -50, 50));
+  require(same_colour(at(draw(batch), 137, 50), colour(1)), "a door just in front of its wall was hidden by the wall");
+
+  // Paint order counts only what a view draws: a marking a part in twenty thousand behind its surface stays hidden, as
+  // on the CPU, however much drawn for the other view or off the edge came between them.
+  batch.clear();
+  batch.pass = 1;
+  auto off_edge{square(1000, 100)};
+  for(auto &corner : off_edge) corner.y += 100'000;
+  batch.add(graphics::batch_shape::polygon, 4, 1, square(1000, 100));
+  for(unsigned int i{0}; i != 64; ++i) {
+    batch.add(graphics::batch_shape::polygon, 2, 2, square(1000, 100));
+    batch.add(graphics::batch_shape::polygon, 2, 1, off_edge);
+  }
+  batch.add(graphics::batch_shape::polygon, 1, 1, square(1000.05, 100));
+  require(same_colour(at(draw(batch), 100, 50), colour(4)), "drawing for another view or off the edge let a farther marking through");
+
+  // Nor do points and discs that light no pixel, though they lie within a pixel or two of the view: a one-pixel point
+  // a pixel and a half off the left edge, a disc of radius 2 centred 2.3 pixels off it, and a disc of radius 1.5 off
+  // the top left corner, whose square reaches into the view but whose circle reaches no pixel centre.
+  batch.clear();
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::polygon, 4, 1, square(1000, 100));
+  for(unsigned int i{0}; i != 64; ++i) {
+    batch.add(graphics::batch_shape::point, 2, 1, std::array{graphics::view_point{1000, 1015, 0}});
+    batch.add(graphics::batch_shape::disc, 2, 1, std::array{graphics::view_point{1000, 1023, 0}}, 40);
+    batch.add(graphics::batch_shape::disc, 2, 1, std::array{graphics::view_point{1000, 1012, 512}}, 30);
+  }
+  batch.add(graphics::batch_shape::polygon, 1, 1, square(1000.05, 100));
+  auto const unlit{draw(batch)};
+  require(same_colour(at(unlit, 100, 50), colour(4)), "points or discs that lit no pixel let a farther marking through");
+  require(!same_colour(at(unlit, 0, 50), colour(2)) && !same_colour(at(unlit, 0, 0), colour(2)), "a point or disc off the edge lit a pixel");
+  // Nor do polygons that light no pixel, by the CPU renderer's fill: a face seen exactly edge on, and a triangle a fifth
+  // of a pixel across that misses the centre of the pixel it lies in.
+  batch.clear();
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::polygon, 4, 1, square(1000, 100));
+  for(unsigned int i{0}; i != 64; ++i) {
+    batch.add(graphics::batch_shape::polygon, 2, 1, std::array{graphics::view_point{900, 0, 0}, graphics::view_point{900, 10, 0}, graphics::view_point{900, 20, 0}});
+    batch.add(graphics::batch_shape::polygon, 2, 1, std::array{graphics::view_point{900, -0.9, -0.9}, graphics::view_point{900, -2.7, -0.9}, graphics::view_point{900, -0.9, -2.7}});
+  }
+  batch.add(graphics::batch_shape::polygon, 1, 1, square(1000.05, 100));
+  require(same_colour(at(draw(batch), 100, 50), colour(4)), "polygons that lit no pixel let a farther marking through");
+  // A triangle as small that covers its pixel's centre still lights it.
+  batch.clear();
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::polygon, 2, 1, std::array{graphics::view_point{900, -1.8, -1.8}, graphics::view_point{900, -9, -1.8}, graphics::view_point{900, -1.8, -9}});
+  require(same_colour(at(draw(batch), 100, 50), colour(2)), "a small triangle over a pixel's centre lost its pixel");
+  // A disc of radius 1.5 centred 0.9 pixels off the left edge still lights the pixel beside it.
+  batch.clear();
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::disc, 1, 1, std::array{graphics::view_point{1000, 1009, -5}}, 30);
+  require(same_colour(at(draw(batch), 0, 50), colour(1)), "a disc reaching just into the view lost its pixel");
+
+  // Paint order starts again with each pass, whose depth starts cleared: however many ground dots came first, a marking
+  // half a part in a million behind its wall still shows.
+  batch.clear();
+  for(unsigned int i{0}; i != 4096; ++i) {
+    batch.add(graphics::batch_shape::point, 0, 1, std::array{graphics::view_point{5000, (static_cast<double>(i % 64) - 32) * 150, -(static_cast<double>(i / 64) - 32) * 70}});
+  }
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::polygon, 4, 1, square(1000, 100));
+  batch.add(graphics::batch_shape::polygon, 1, 1, square(1000.0005, 100));
+  require(same_colour(at(draw(batch), 100, 50), colour(1)), "the ground's dots used up the objects' paint order");
+
+  // A face that animation has bent is filled triangle by triangle, as the CPU fills it: a quad with one corner pushed
+  // back lies behind a backdrop at (135, 80) that a single plane through all four corners would put it in front of.
+  batch.clear();
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::polygon, 4, 1, std::array{
+    graphics::view_point{100, 40, 40}, graphics::view_point{100, -40, 40}, graphics::view_point{200, -80, -80}, graphics::view_point{100, 40, -40},
+  });
+  batch.add(graphics::batch_shape::polygon, 1, 1, square(170, 200));
+  require(same_colour(at(draw(batch), 135, 80), colour(1)), "a bent face was given one plane");
+
+  // A disc smaller than a pixel takes the pixel the CPU renderer truncates its centre to, even a quarter pixel off the
+  // view's left edge.
+  batch.clear();
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::disc, 1, 1, std::array{graphics::view_point{1000, 1002.5, -5}}, 0.1);
+  require(same_colour(at(draw(batch), 0, 50), colour(1)), "a small disc just off the edge lost its pixel");
+  // But one 0.6 pixels off the edge, whose radius doesn't reach the view, is left out, as the CPU renderer leaves it out,
+  // though its centre truncates to the same pixel.
+  batch.clear();
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::disc, 1, 1, std::array{graphics::view_point{1000, 1006, 0}}, 0.1);
+  require(!same_colour(at(draw(batch), 0, 50), colour(1)), "a small disc whose radius stops short of the view lit a pixel");
+
+  // A stroke drawn along a face after it shows, as the CPU renderer's tolerance lets it.
+  batch.clear();
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::polygon, 4, 1, square(1000, 100));
+  batch.add(graphics::batch_shape::line, 1, 1, std::array{graphics::view_point{1000, 500, -5}, graphics::view_point{1000, -500, -5}});
+  require(same_colour(at(draw(batch), 100, 50), colour(1)), "a stroke along a face was hidden by the face");
+
+  // A concave outline whose first corner is off the view's left edge fills the fan from its clipped outline's first
+  // corner, as the CPU renderer fills it: a C opening right, which that fan overfills into its mouth at (100, 52).
+  auto on_screen{[](double const x, double const y){return graphics::view_point{100, 100 - x, 50 - y};}};
+  batch.clear();
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::polygon, 4, 1, std::array{
+    on_screen(-40, 10), on_screen(150, 10), on_screen(150, 30), on_screen(40, 30),
+    on_screen(40, 70), on_screen(150, 70), on_screen(150, 90), on_screen(-40, 90),
+  });
+  require(same_colour(at(draw(batch), 100, 52), colour(4)), "a concave outline was not clipped before its fan was filled");
+
+  batch.clear();
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::polygon, 4, 1, square(500, 100));
+  batch.add(graphics::batch_shape::polygon, 1, 1, square(1000, 100), 1.0, 500.0);
+  require(same_colour(at(draw(batch), 100, 50), colour(1)), "billboard artwork did not take its anchor's depth");
+
+  batch.clear();
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::polygon, 16 + 4, 1, square(1000, 1000));
+  auto const stippled{draw(batch)};
+  unsigned int covered{0};
+  for(auto const &pixel : stippled.pixels) covered += same_colour(pixel, colour(4));
+  require(covered > width * height / 3 && covered < width * height * 2 / 3, "a stippled colour did not cover about half its pixels");
+
+  batch.clear();
+  batch.add(graphics::batch_shape::star, 15, 1, std::array{graphics::view_point{20, 10, 0}});
+  batch.add(graphics::batch_shape::star, 15, 1, std::array{graphics::view_point{100, 50, 0}});
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::polygon, 4, 1, square(1000, 10));
+  auto const stars{draw(batch)};
+  require(same_colour(at(stars, 20, 10), colour(15)) && same_colour(at(stars, 21, 10), colour(11)), "a star was not drawn on its pixel");
+  require(same_colour(at(stars, 100, 50), colour(4)), "a star showed through a shape");
+
+  batch.clear();
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::line, 4, 1, std::array{graphics::view_point{100, 50, -10}, graphics::view_point{100, -50, -10}});
+  batch.add(graphics::batch_shape::disc, 1, 1, std::array{graphics::view_point{100, 0, 30}}, 20.0);
+  auto const shapes{draw(batch)};
+  unsigned int line{0};
+  unsigned int disc{0};
+  for(auto const &pixel : shapes.pixels) {
+    line += same_colour(pixel, colour(4));
+    disc += same_colour(pixel, colour(1));
+  }
+  // At depth 100 the stroke is 100 pixels long and clamped to a pixel thick; the disc is 20 pixels across.
+  require(line >= 100 && line <= 104, "a stroke was not drawn a pixel thick along its length");
+  require(disc > 280 && disc < 350, "a disc did not cover its area");
+}
+
+bool same_angles(maths::angles const &a, maths::angles const &b) {
+  return a.heading == b.heading && a.pitch == b.pitch && a.roll == b.roll;
+}
+
+bool same_simulation(game::session &a, game::session &b) {
+  auto const &x{a.craft()};
+  auto const &y{b.craft()};
+  bool const aircraft{x.position == y.position && same_angles(x.attitude, y.attitude) && x.velocity == y.velocity && x.body_velocity == y.body_velocity
+    && x.acceleration == y.acceleration && x.throttle == y.throttle && x.angle_of_attack == y.angle_of_attack && x.on_ground == y.on_ground && x.stalled == y.stalled};
+  bool const objects{std::ranges::equal(a.world().objects, b.world().objects, [](world::placed_object const &p, world::placed_object const &q){
+    return p.position == q.position && same_angles(p.attitude, q.attitude) && p.velocity == q.velocity && p.type == q.type && p.flags == q.flags
+      && p.timer == q.timer && p.health == q.health && p.pose == q.pose && p.collision_extents == q.collision_extents;
+  })};
+  return aircraft && objects && a.player() == b.player() && a.pilot().position == b.pilot().position && a.random_stream().seed() == b.random_stream().seed()
+    && a.timer() == b.timer() && a.frame_number() == b.frame_number() && a.results().encode() == b.results().encode()
+    && a.aircraft_damage().total == b.aircraft_damage().total && a.finished() == b.finished();
+}
+
+void stroke_checks(corncob::gpu::world_renderer &gpu) {
+  /// Strokes light exactly the pixels the CPU renderer's strokes light, thin or wide, tapering with depth, steep, with
+  /// a thin stretch, or with no length at all, at the pixel scale of a 4K screen
+  unsigned int constexpr width{200};
+  unsigned int constexpr height{100};
+  graphics::perspective_view const view{
+    .bounds{0, 0, static_cast<int>(width), static_cast<int>(height)},
+    .focal_x{100},
+    .focal_y{100},
+    .centre_x{100},
+    .centre_y{50},
+    .rear{false},
+    .pixel_scale{6},
+  };
+  std::array<graphics::perspective_view, 1> const views{view};
+  graphics::shown_colours const colours{render::ega_palette};
+  graphics::world_frame const frame{{width, height}, views, maths::make_rotation({}), colours, 0};
+  graphics::colour_index constexpr ink{4};
+  // Thin strokes include walks landing exactly on whole pixels: one in round numbers, and one clipped at the top and
+  // bottom of the view, whose every point falls on a pixel's edge.
+  std::array<std::array<graphics::view_point, 2>, 9> const strokes{{
+    {{{500, 30, 5}, {500, -30, 5}}},
+    {{{500, 30, 20}, {500, -25, -15}}},
+    {{{400, 20, -10}, {3000, -600, -300}}},
+    {{{6100, 1003.7, 517.3}, {6100, -2011.9, -893.1}}},
+    {{{6000, 1000, 500}, {6000, -2000, -900}}},
+    {{{16299.9, 65546.6, 83259.2}, {10009.8, -24831.2, -37688.2}}},
+    {{{2000, 300, 100}, {5000, -800, -100}}},
+    {{{500, -4, -5.4}, {500, -4, -5.4}}},
+    {{{500, 3, 40}, {500, -2, -40}}},
+  }};
+  for(auto const &stroke : strokes) {
+    graphics::indexed_framebuffer cpu;
+    cpu.width = width;
+    cpu.height = height;
+    cpu.pixels.assign(width * height, 0);
+    std::vector<float> depth(width * height, 0.0f);
+    graphics::random_source random;
+    graphics::depth_raster{cpu, depth, view, random}.line({stroke[0].x, stroke[0].y, stroke[0].z}, {stroke[1].x, stroke[1].y, stroke[1].z}, ink);
+    graphics::world_batch batch;
+    batch.pass = 1;
+    batch.add(graphics::batch_shape::line, ink, 1, stroke);
+    render::framebuffer output;
+    output.width = width;
+    output.height = height;
+    output.pixels.assign(width * height, {});
+    require(gpu.draw(frame, batch, output), "the gpu renderer could not draw a stroke");
+    unsigned int lit{0};
+    for(unsigned int i{0}; i != width * height; ++i) {
+      bool const on_cpu{cpu.pixels[i] == ink};
+      if(on_cpu) ++lit;
+      require(on_cpu == same_colour(output.pixels[i], render::ega_palette[ink]), "a stroke lit other pixels than the CPU renderer's");
+    }
+    require(lit != 0, "a stroke check drew nothing");
+  }
+}
+
+void simulation_checks(corncob::gpu::world_renderer &gpu) {
+  /// Drawing every step with the GPU leaves a White Sands approach and landing exactly as the CPU renderer does
+  resources::geometry_bank geometry{resources::engine_data_asset()};
+  auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
+  auto theatre{[]{
+    auto result{world::load_theatre("white_sands")};
+    auto const plane{std::ranges::find_if(result.objects, [](auto const &object){return object.type == world::object_type::aircraft && object.position.z < 1000;})};
+    require(plane != result.objects.end(), "White Sands has no parked aircraft");
+    result.start = maths::world_position{plane->position};
+    result.start.y += 3000;
+    return result;
+  }};
+  game::session cpu{geometry, theatre()};
+  game::session drawn{geometry, theatre()};
+  graphics::scene_settings settings;
+  settings.resolution = {640, 350};
+  graphics::scene_renderer cpu_renderer{geometry, cockpit};
+  cpu_renderer.configure(settings);
+  settings.renderer = graphics::renderer_kind::gpu;
+  graphics::scene_renderer gpu_renderer{geometry, cockpit};
+  gpu_renderer.configure(settings);
+  gpu_renderer.attach(&gpu);
+  cpu_renderer.initialise(cpu.camera().position, cpu.random_stream());
+  gpu_renderer.initialise(drawn.camera().position, drawn.random_stream());
+  render::framebuffer cpu_frame;
+  render::framebuffer gpu_frame;
+  auto draw{[](game::session &session, graphics::scene_renderer &renderer, render::framebuffer &frame){
+    graphics::instrument_telemetry const telemetry{
+      .aircraft{session.craft()},
+      .controls{},
+    };
+    renderer.render(session.world(), session.render_camera(), session.frame_number(), static_cast<uint16_t>(session.timer()), session.random_stream(), frame,
+                    session.player() == game::player_mode::in_aircraft ? &telemetry : nullptr);
+  }};
+  auto draw_cpu{[&]{draw(cpu, cpu_renderer, cpu_frame);}};
+  auto draw_gpu{[&]{draw(drawn, gpu_renderer, gpu_frame);}};
+  unsigned int frames{0};
+  unsigned int changed{0};
+  auto step{[&](game::input_state const &input){
+    cpu.advance(input, std::function_ref<void()>{draw_cpu});
+    drawn.advance(input, std::function_ref<void()>{draw_gpu});
+    require(same_simulation(cpu, drawn), "the gpu renderer changed the simulation");
+    ++frames;
+    changed += static_cast<unsigned int>(std::ranges::count_if(std::views::iota(size_t{0}, cpu_frame.pixels.size()), [&](size_t const i){
+      return !same_colour(cpu_frame.pixels[i], gpu_frame.pixels[i]);
+    }));
+  }};
+  for(unsigned int ready{0}; ready != 8 && cpu.player() == game::player_mode::on_foot; ++ready) step({});
+  require(cpu.player() == game::player_mode::in_aircraft, "the gpu fixture pilot could not board");
+  world::mission_start const approach{
+    .title{"White Sands approach"},
+    .position{maths::world_position{-500'000, -8'000, 20'000}},
+    .heading{32'768},
+  };
+  cpu.relocate(approach);
+  drawn.relocate(approach);
+  for(unsigned int n{0}; n != 6; ++n) {
+    cpu.press(game::action::throttle_down);
+    drawn.press(game::action::throttle_down);
+  }
+  unsigned int grounded{0};
+  for(unsigned int n{0}; n != 900 && !cpu.finished(); ++n) {
+    int16_t const pitch{std::bit_cast<int16_t>(cpu.craft().attitude.pitch)};
+    step({
+      .stick{
+        .pitch{static_cast<int16_t>(std::clamp((pitch + 600) / 8, -256, 256))},
+        .brakes{cpu.craft().on_ground},
+      },
+    });
+    if(cpu.craft().on_ground) ++grounded;
+  }
+  require(gpu.failure().empty(), "the gpu renderer failed during the approach");
+  std::cout << "White Sands approach: " << frames << " frames, " << grounded << " steps on the ground, "
+            << changed / static_cast<double>(frames) << " pixels a frame differ from the cpu's\n";
+  require(grounded != 0, "the gpu fixture never reached the ground");
+  require(changed < frames * 640 * 350 / 500, "the gpu renderer's frames differ from the cpu's in more than 0.2% of pixels");
+}
+
+#endif // CORNCOB_HEADLESS_GPU
+
+} // anonymous namespace
+
+int main(int argc, char const *const argv[]) try {
+  if(argc != 3) throw std::invalid_argument{"usage: gpu_checks settings|rendering SCRATCH"};
+  std::string_view const mode{argv[1]};
+  if(mode == "settings") {
+    std::filesystem::path const scratch{argv[2]};
+    std::filesystem::remove_all(scratch);
+    std::filesystem::create_directories(scratch);
+    settings_checks(scratch);
+    fallback_checks();
+    std::filesystem::remove_all(scratch);
+    std::cout << "GPU renderer settings and fallback checks passed\n";
+    return EXIT_SUCCESS;
+  }
+  if(mode != "rendering") throw std::invalid_argument{"unknown mode"};
+#ifdef CORNCOB_HEADLESS_GPU
+  std::unique_ptr<corncob::gpu::gl_context> context;
+  // Only a missing context skips the test; once there is one, a renderer that can't be built, a shader that won't
+  // compile say, fails it.
+  try {
+    context = corncob::gpu::make_headless_context();
+  } catch(std::exception const &error) {
+    std::cout << "Skipped: no headless OpenGL 3.3 context: " << error.what() << '\n';
+    return 77;
+  }
+  auto const gpu{std::make_unique<corncob::gpu::world_renderer>(*context)};
+  std::cout << "GPU renderer: " << gpu->device() << '\n';
+  scene_checks(*gpu);
+  batch_checks(*gpu);
+  stroke_checks(*gpu);
+  simulation_checks(*gpu);
+  std::cout << "GPU renderer scene, batch, stroke and unchanged simulation checks passed\n";
+  return EXIT_SUCCESS;
+#else
+  std::cout << "Skipped: built without EGL\n";
+  return 77;
+#endif // CORNCOB_HEADLESS_GPU
+} catch(std::exception const &error) {
+  std::cerr << error.what() << '\n';
+  return EXIT_FAILURE;
+}
