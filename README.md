@@ -78,8 +78,8 @@ Tests are off by default; enable `-DBUILD_TESTING=ON` when developing.
 | `--ground-detail-range 8` | Ground-field spread relative to DOS; default 8, use 1 for the original range. |
 | `--runway-detail on\|off` | Add pavement joints, side stripes and edge lines to runways; default off. |
 | `--haze on\|off` | Draw the 3D view in full colour with distance haze and a sky gradient; default off. |
-| `--sun-lighting on\|off` | Shade each polygon face by the sun, with haze on; default off. |
-| `--smooth-edges on\|off` | With haze on, smooth the edges of polygons, lines and discs in the 3D view; default off. |
+| `--sun-lighting on\|off` | Shade each polygon face by the sun; default off. |
+| `--smooth-edges on\|off` | Smooth the edges of polygons, lines and discs in the 3D view; default off. |
 | `--mouse-sensitivity 24` | Walking mouse sensitivity, from 1 to 200; default 24. |
 | `--joystick auto\|none\|N` | Automatically select a joystick, use keyboard only, or select a device index. |
 | `--skip-intro` | Open the main menu immediately. |
@@ -119,21 +119,22 @@ sun brighten and faces turned away darken without going black, and markings
 painted on a surface are lit as that surface. A low sun warms the lit faces; at
 night a weaker moonlight only darkens faces turned away, so night stays night.
 Lines, dots, discs and billboards such as the sun, stars and the ground crew's
-faces are not lit. It draws into the full-colour view, so it needs haze on:
-Options shows "On (needs haze)" while haze is off. It changes only what is
+faces are not lit. It works with haze on or off: with haze off, the sky and
+ground keep their flat colours and only the faces change, while the monochrome
+display shows shades of grey, as it does with haze. It changes only what is
 drawn. Toggle it in Options and controls, where it is saved, or with
 `--sun-lighting on`.
 
-Smooth edges anti-aliases the 3D view drawn with haze: polygon, line and disc
-edges blend into what lies behind them over about a pixel, instead of showing
-stair-steps, and thin distant geometry stays continuous rather than breaking up
-as the view moves. It only adds that blend around each shape: the pixels the
-sixteen-colour renderer gives a shape keep their colour, so small distant
-aircraft stay at least as visible as before, and ground dots, model points,
-stars, the gunsight, the cockpit panel, the map and the menus stay crisp. With
-sun lighting on, each face's edge blends its lit colour. It needs haze on and
-does nothing without it. It changes only what is drawn. Toggle
-it in Options and controls, where it is saved, or with `--smooth-edges on`.
+Smooth edges anti-aliases the 3D view: polygon, line and disc edges blend into
+what lies behind them over about a pixel, instead of showing stair-steps, and
+thin distant geometry stays continuous rather than breaking up as the view
+moves. It only adds that blend around each shape: the pixels the sixteen-colour
+renderer gives a shape keep their colour, so small distant aircraft stay at
+least as visible as before, and ground dots, model points, stars, the gunsight,
+the cockpit panel, the map and the menus stay crisp. With sun lighting on, each
+face's edge blends its lit colour. It works with haze on or off, as sun
+lighting does. It changes only what is drawn. Toggle it in Options and
+controls, where it is saved, or with `--smooth-edges on`.
 
 Create a named pilot to save your career; the default trainee is temporary.
 Redux uses its own save directory, separate from Corncob C++. Display and binding

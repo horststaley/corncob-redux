@@ -36,7 +36,7 @@ bool same_colour(render::rgba_pixel const &a, render::rgba_pixel const &b) {
 }
 
 void preference_checks(std::filesystem::path const &scratch) {
-  /// The setting is off by default, saves with the other display settings, toggles from Options and needs haze
+  /// The setting is off by default, saves with the other display settings, toggles from Options
   require(!game::preferences{}.scene.sun_lighting, "sun lighting is not off by default");
   {
     std::ofstream legacy{scratch / "legacy.cfg"};
@@ -157,13 +157,14 @@ struct frame_set {
 };
 
 frame_set render_with(world::theatre const &theatre, graphics::camera const &eye, bool const haze, bool const lighting,
-                      render::video_mode const video = render::video_mode::ega) {
+                      render::video_mode const video = render::video_mode::ega, double const draw_distance = 0) {
   resources::geometry_bank geometry{resources::engine_data_asset()};
   auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
   graphics::scene_settings settings;
   settings.resolution = {1280, 700};
   settings.haze = haze;
   settings.sun_lighting = lighting;
+  settings.draw_distance = draw_distance;
   graphics::scene_renderer renderer{geometry, cockpit, video};
   renderer.configure(settings);
   maths::random_source random{7};
@@ -176,36 +177,53 @@ frame_set render_with(world::theatre const &theatre, graphics::camera const &eye
 }
 
 void rendering_checks() {
-  /// Lighting changes only the views' faces, needs haze, and leaves the indexed frame, panel and map alone
+  /// Lighting changes only the views' faces, with haze or without, and leaves the indexed frame, panel and map alone
   auto const theatre{world::load_theatre("morning")};
   // West of the home airfield's parked aircraft, looking east past them to its control tower.
   graphics::camera eye{
     .position{-880'000, -4'000, 1'400},
     .attitude{.heading{0}, .pitch{0}, .roll{0}},
   };
-  auto const plain{render_with(theatre, eye, false, false)};
-  auto const without_haze{render_with(theatre, eye, false, true)};
-  require(std::ranges::equal(plain.frame.pixels, without_haze.frame.pixels, same_colour), "sun lighting drew without haze");
-  auto const hazed{render_with(theatre, eye, true, false)};
-  auto const lit{render_with(theatre, eye, true, true)};
-  require(hazed.indexed.pixels == lit.indexed.pixels, "sun lighting changed the indexed frame");
-  unsigned int panel_changes{0};
-  unsigned int view_changes{0};
-  for(unsigned int y{0}; y != 700; ++y) {
+  for(bool const haze : {false, true}) {
+    auto const unlit{render_with(theatre, eye, haze, false)};
+    auto const lit{render_with(theatre, eye, haze, true)};
+    require(unlit.indexed.pixels == lit.indexed.pixels, "sun lighting changed the indexed frame");
+    unsigned int panel_changes{0};
+    unsigned int view_changes{0};
+    for(unsigned int y{0}; y != 700; ++y) {
+      for(unsigned int x{0}; x != 1280; ++x) {
+        auto const i{y * 1280 + x};
+        bool const view{y < 400 || (x >= 336 && x < 944 && y >= 508 && y < 690)};
+        if(!same_colour(unlit.frame.pixels[i], lit.frame.pixels[i])) ++(view ? view_changes : panel_changes);
+      }
+    }
+    std::cout << "Airfield " << (haze ? "with" : "without") << " haze: " << view_changes << " lit pixels\n";
+    require(panel_changes == 0, "sun lighting changed the cockpit panel");
+    require(view_changes > 500, "sun lighting barely changed the airfield");
+    // The sky and the ground are not faces: the top row and the bottom of the view keep their colour.
     for(unsigned int x{0}; x != 1280; ++x) {
-      auto const i{y * 1280 + x};
-      bool const view{y < 400 || (x >= 336 && x < 944 && y >= 508 && y < 690)};
-      if(!same_colour(hazed.frame.pixels[i], lit.frame.pixels[i])) ++(view ? view_changes : panel_changes);
+      require(same_colour(unlit.frame.pixels[x], lit.frame.pixels[x]), "sun lighting changed the sky");
+      require(same_colour(unlit.frame.pixels[399 * 1280 + x], lit.frame.pixels[399 * 1280 + x]) || unlit.indexed.pixels[399 * 1280 + x] != 2,
+              "sun lighting changed the ground");
     }
   }
-  std::cout << "Airfield: " << view_changes << " lit pixels\n";
-  require(panel_changes == 0, "sun lighting changed the cockpit panel");
-  require(view_changes > 500, "sun lighting barely changed the airfield");
-  // The sky and the ground are not faces: the top row and the bottom of the view keep their colour.
-  for(unsigned int x{0}; x != 1280; ++x) {
-    require(same_colour(hazed.frame.pixels[x], lit.frame.pixels[x]), "sun lighting changed the sky");
-    require(same_colour(hazed.frame.pixels[399 * 1280 + x], lit.frame.pixels[399 * 1280 + x]) || hazed.indexed.pixels[399 * 1280 + x] != 2,
-            "sun lighting changed the ground");
+
+  // Without haze, whatever is not a lit face looks exactly as with lighting off: with every object beyond the draw
+  // distance, the views (mirror included) hold the sky, ground, ground dots, sun and stars alone, by day and by night,
+  // faded and colour-cycled.
+  for(auto const name : {"morning", "other_worlds/midnight"}) {
+    auto const sky_theatre{world::load_theatre(name)};
+    graphics::camera faded{eye};
+    faded.palette_brightness = 100;
+    graphics::camera cycled{eye};
+    cycled.palette_phase = {9000, 20000, 40000};
+    graphics::camera climbing{eye};
+    climbing.attitude = {.heading{8'000}, .pitch{static_cast<maths::angle>(-1'500)}, .roll{3'000}};
+    for(auto const &view : {eye, faded, cycled, climbing}) {
+      auto const unlit{render_with(sky_theatre, view, false, false, render::video_mode::ega, 1e-6)};
+      auto const lit{render_with(sky_theatre, view, false, true, render::video_mode::ega, 1e-6)};
+      require(std::ranges::equal(unlit.frame.pixels, lit.frame.pixels, same_colour), "sun lighting without haze changed something other than a face");
+    }
   }
 
   graphics::camera map{eye};
@@ -213,16 +231,18 @@ void rendering_checks() {
   map.cockpit = false;
   map.position.z = 3'000'000;
   map.attitude.pitch = 16'384;
-  require(std::ranges::equal(render_with(theatre, map, true, false).frame.pixels, render_with(theatre, map, true, true).frame.pixels, same_colour),
-          "sun lighting changed the map");
+  for(bool const haze : {false, true}) {
+    require(std::ranges::equal(render_with(theatre, map, haze, false).frame.pixels, render_with(theatre, map, haze, true).frame.pixels, same_colour),
+            "sun lighting changed the map");
 
-  auto const mono{render_with(theatre, eye, true, true, render::video_mode::hercules)};
-  require(std::ranges::all_of(mono.frame.pixels, [](auto const &p){return p.red == p.green && p.green == p.blue;}), "the monochrome display showed colour");
+    auto const mono{render_with(theatre, eye, haze, true, render::video_mode::hercules)};
+    require(std::ranges::all_of(mono.frame.pixels, [](auto const &p){return p.red == p.green && p.green == p.blue;}), "the monochrome display showed colour");
 
-  graphics::camera dark{eye};
-  dark.palette_brightness = 0;
-  require(std::ranges::all_of(render_with(theatre, dark, true, true).frame.pixels, [](auto const &p){return p.red == 0 && p.green == 0 && p.blue == 0;}),
-          "a fade to black left lit faces showing");
+    graphics::camera dark{eye};
+    dark.palette_brightness = 0;
+    require(std::ranges::all_of(render_with(theatre, dark, haze, true).frame.pixels, [](auto const &p){return p.red == 0 && p.green == 0 && p.blue == 0;}),
+            "a fade to black left lit faces showing");
+  }
 }
 
 bool same_angles(maths::angles const &a, maths::angles const &b) {

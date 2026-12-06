@@ -363,6 +363,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   bool const full_colour{settings.full_colour() && !observer.map_mode};
   colour_target view_colour;
   if(full_colour) view_colour = {output, palette, palette_effect_tables(palette_effects), indexed.monochrome, theatre_haze(theatre, palette), settings.smooth_edges};
+  view_colour.haze = settings.haze;
   indexed.colour = full_colour ? &view_colour : nullptr;
   // The indexed frame outlives this call, and is handed on; it must not keep pointing at view_colour.
   struct detach {

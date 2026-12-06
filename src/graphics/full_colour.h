@@ -62,7 +62,7 @@ template<typename effect_type> channel_tables palette_effect_tables(effect_type 
 }
 
 // The modern look's full-colour 3D view, drawn straight into the output frame beside the indexed one.
-// Each pixel is drawn in a colour, hazed by its distance, then shown through the frame's palette effects.
+// Each pixel is drawn in a colour, hazed by its distance when haze is on, then shown through the frame's palette effects.
 class colour_target {
 public:
   static unsigned int constexpr haze_steps{1024};
@@ -83,9 +83,11 @@ public:
   // Light the pixels written next as a face with this unit normal, in camera space, turned towards the eye.
   void light_face(vec3<double> const &normal) noexcept;
   void unlit_face() noexcept {face = {256, 256, 256};}
-  // Fill a view with the sky gradient above the horizon and the hazed ground below it, as the indexed horizon divides them.
+  // Fill a view with the sky gradient above the horizon and the hazed ground below it, as the indexed horizon divides them;
+  // without haze, with the indexed view's flat sky and ground.
   void sky_and_ground(perspective_view const &view, maths::rotation const &rotation, double altitude, render::rgba_pixel ground);
 
+  bool haze{true};                                                             // Distance haze and the sky gradient, when haze is on.
   bool hazed{true};                                                            // False while drawing what haze must not touch, such as the sun.
   std::optional<sun_light> light;                                              // Sun lighting, when it is on.
   bool smooth_edges{false};                                                    // Blend a coverage fringe around polygon, line and disc edges.
