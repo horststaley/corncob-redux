@@ -285,7 +285,7 @@ void depth_raster::disc(view_point centre, double const diameter, colour_index c
   if(centre.x < 1.0) return;
   auto p{project(centre)};
   if(surface_depth) p.depth = 1.0 / anchor_depth;
-  double const radius{std::max(0.5, diameter * view.focal_x / centre.x * 0.5)};
+  double const radius{disc_radius(centre, diameter)};
   if(p.x + radius < frustum.left || p.x - radius >= frustum.right || p.y + radius < frustum.top || p.y - radius >= frustum.bottom) return;
   int const left{static_cast<int>(std::floor(std::max<double>(view.bounds.left, p.x - radius)))};
   int const right{static_cast<int>(std::ceil(std::min<double>(view.bounds.right, p.x + radius)))};
@@ -548,6 +548,9 @@ void depth_raster::disc_fringe(projected_point const &centre, double const radiu
   }
 }
 
+double depth_raster::disc_radius(view_point const &centre, double const diameter) const {
+  return std::max(0.5, diameter * view.focal_x / centre.x * 0.5);
+}
 std::pair<int, int> depth_raster::rows_around(double const low, double const high, double const margin) const {
   /// Whole rows from `margin` above `low` to `margin` below `high`, within the view
   auto row{[&](double const y){return static_cast<int>(std::clamp(y, static_cast<double>(frustum.top), static_cast<double>(frustum.bottom)));}};
@@ -583,7 +586,7 @@ std::pair<int, int> depth_raster::disc_rows(view_point centre, double const diam
   centre = orient(centre);
   if(centre.x < 1.0) return {0, 0};
   double const y{project(centre).y};
-  return rows_around(y, y, std::max(0.5, diameter * view.focal_x / centre.x * 0.5) + 2.0);
+  return rows_around(y, y, disc_radius(centre, diameter) + 2.0);
 }
 
 } // namespace corncob::graphics

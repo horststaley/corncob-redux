@@ -46,7 +46,7 @@ void thread_count_checks() {
   for(auto const &[size, useful] : std::array<std::pair<corncob::render::video_size, unsigned int>, 5>{{
         {{160, 100}, 1}, {{640, 350}, 1}, {{960, 540}, 3}, {{1280, 700}, 6}, {{3840, 2160}, 8}}}) {
     settings.resolution = size;
-    require(settings.drawing_threads() == std::clamp(std::min(cores, useful), 1u, graphics::scene_settings::automatic_render_threads),
+    require(settings.drawing_threads() == std::max(1u, std::min(cores, useful)),
             "automatic render threads did not follow the machine's cores and the frame's size");
   }
   for(unsigned int const threads : {1u, 2u, 3u, 8u, 13u, 64u}) {

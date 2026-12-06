@@ -5,6 +5,13 @@
 
 namespace corncob::graphics {
 
+namespace {
+// The commands depth_raster draws, each in one view
+template<class command_type>
+bool constexpr is_shape{std::is_same_v<command_type, view_drawing::polygon> || std::is_same_v<command_type, view_drawing::line>
+                        || std::is_same_v<command_type, view_drawing::point> || std::is_same_v<command_type, view_drawing::disc>};
+} // namespace
+
 void view_drawing::recorder::polygon(std::span<view_point const> const points, colour_index const colour, std::optional<double> const surface_depth) {
   list.commands.emplace_back(view_drawing::polygon{view, list.vertices.size(), points.size(), colour, surface_depth});
   list.vertices.insert(list.vertices.end(), points.begin(), points.end());
@@ -55,8 +62,7 @@ void view_drawing::clear_depth_buffer() {
 bool view_drawing::stippled(size_t const index) const noexcept {
   return std::visit([](auto const &command){
     using command_type = std::remove_cvref_t<decltype(command)>;
-    if constexpr(std::is_same_v<command_type, polygon> || std::is_same_v<command_type, line> || std::is_same_v<command_type, point>
-                 || std::is_same_v<command_type, disc>) {
+    if constexpr(is_shape<command_type>) {
       return command.colour > 15;
     } else {
       return false;
@@ -70,8 +76,7 @@ bool view_drawing::setting(size_t const index) const noexcept {
 unsigned int view_drawing::shape_view(size_t const index) const noexcept {
   return std::visit([](auto const &command){
     using command_type = std::remove_cvref_t<decltype(command)>;
-    if constexpr(std::is_same_v<command_type, polygon> || std::is_same_v<command_type, line> || std::is_same_v<command_type, point>
-                 || std::is_same_v<command_type, disc>) {
+    if constexpr(is_shape<command_type>) {
       return command.view;
     } else {
       return no_view;

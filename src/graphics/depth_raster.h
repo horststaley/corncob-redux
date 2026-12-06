@@ -49,6 +49,8 @@ private:
   projected_point project(view_point const &point) const;
   double detail_width(double reciprocal_depth, double footprint_scale = 1.0) const;
   std::pair<int, int> rows_around(double low, double high, double margin) const;
+  // A disc's radius in pixels, its centre oriented, as it is drawn and as its rows are bounded
+  double disc_radius(view_point const &centre, double diameter) const;
   void detail_point(projected_point const &point, colour_index colour, double footprint_scale = 1.0);
   void pixel(int x, int y, double reciprocal_depth, colour_index colour);
   void triangle(projected_point a, projected_point b, projected_point c, colour_index colour);

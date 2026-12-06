@@ -169,7 +169,7 @@ unsigned int scene_settings::drawing_threads() const noexcept {
   // A small frame draws faster on one thread than shared out, since handing each thread its share costs more than drawing it.
   uint64_t const pixels{uint64_t{resolution.width} * resolution.height};
   auto const useful{static_cast<unsigned int>(std::min<uint64_t>(pixels / pixels_per_automatic_thread, automatic_render_threads))};
-  return std::clamp(std::min(std::thread::hardware_concurrency(), useful), 1u, automatic_render_threads);
+  return std::max(1u, std::min(std::thread::hardware_concurrency(), useful));
 }
 
 void scene_renderer::set_palette(world::theatre const &theatre, maths::world_position const &position) {
