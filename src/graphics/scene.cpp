@@ -101,8 +101,9 @@ glow_rule object_glow(world::object_type const type, resources::model_address co
   // Explosions and their burning fragments, in every pose, and a missile's distant dot.
   if(type == explosion || type == incendiary_fragment || type == shard || type == shard_2) return {.whole{true}};
   if(model == 0x3d64 || model == 0x3d3c || (type == missile && model == 0x3913)) return {.whole{true}};
-  // Wrecks that burn: a fuel dump, a generator orb and a damaged aircraft.
-  if(model == 0x3521 || model == 0x3569 || model == 0x3227 || model == 0x47a1) return {.fires{true}};
+  // Wrecks that burn: a fuel dump, a generator orb, a damaged aircraft, and the wreck a destroyed aircraft, radar dish
+  // or control tower leaves.
+  if(model == 0x3521 || model == 0x3569 || model == 0x3227 || model == 0x47a1 || model == 0x406a || model == 0x4132) return {.fires{true}};
   return {};
 }
 

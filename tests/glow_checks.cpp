@@ -104,6 +104,21 @@ void choice_checks() {
   // The renderer also draws the experimental aircraft and the pilot on foot in their own models; neither glows.
   require(!glows(aircraft, resources::geometry_bank::experimental_model), "the experimental aircraft glowed");
   require(!glows(ground_crew, resources::geometry_bank::player_model), "the pilot on foot glowed");
+  // Poses draw other models: every wreck's fire glows, whichever object left it, and the other poses don't glow.
+  auto posed{[&](world::object_type const type, world::model_pose const pose, uint16_t const flags = 0){
+    world::placed_object object{};
+    object.type = type;
+    object.pose = pose;
+    object.flags = flags;
+    auto const models{geometry.appearance(object)};
+    return glows(type, models.near) || glows(type, models.middle) || glows(type, models.far);
+  }};
+  using enum world::model_pose;
+  require(posed(destroyed_fuel_dump, radar_wreck) && posed(destroyed_fuel_dump, fuel_wreck) && posed(radar_dish, damaged) && posed(fuel_dump, damaged)
+            && posed(generator_orb, damaged) && posed(aircraft, damaged) && posed(aircraft, normal, 0x100),
+          "a burning wreck's fire did not glow");
+  require(!posed(ground_crew, gesture) && !posed(ground_crew, shot) && !posed(runway_piece, paved) && !posed(crater, blast_crater),
+          "a crew member, paved runway or crater glowed");
   std::set<world::object_type> const expected{generator_orb, radar_dish, shard_2, shard, incendiary_fragment, explosion, missile, flotsam_1, flotsam_2,
                                               destroyed_fuel_dump, destroyed_generator_orb};
   require(glowing == expected, "glow chose other objects than the sun's, fires', flames' and lamps'");
