@@ -209,7 +209,7 @@ void colour_target::light_face(vec3<double> const &normal) noexcept {
 
 unsigned int colour_target::haze_at(perspective_view const &view, int const x, int const y, double const reciprocal_depth) const noexcept {
   /// Haze by distance along the pixel's ray, so that turning the view leaves a fixed point's haze unchanged
-  if(!hazed) return 0;
+  if(!haze || !hazed) return 0;
   double const across{(x + 0.5 - view.centre_x) / view.focal_x};
   double const down{(y + 0.5 - view.centre_y) / view.focal_y};
   return haze_weight(std::sqrt(1.0 + across * across + down * down) / reciprocal_depth);

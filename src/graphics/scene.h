@@ -64,7 +64,7 @@ struct scene_settings {
   bool smooth_edges{false};                                                    // Presentation only: anti-aliased polygon, line and disc edges.
   bool glow{false};                                                            // Presentation only: a soft glow around the sun, fire and lights.
   // Whether the 3D view is drawn in full colour; modern looks that draw into it turn it on.
-  bool full_colour() const noexcept {return haze || sun_lighting || smooth_edges;}
+  bool full_colour() const noexcept {return haze || sun_lighting || smooth_edges || glow;}
 };
 using view_parameters = perspective_view;
 

@@ -143,15 +143,14 @@ the radar dish's and the generator orbs' blinking lamps, and the countryside's
 yellow ground lights at night. What glows is chosen by what it is, not by how
 bright it looks, so white aircraft, runway markings and buildings never glow.
 The glow is subtle by day, stronger as the sun sets and strongest at night;
-anything in front of a light hides its glow at the source, distant lights fade
-into the haze, and the glow only ever brightens, so aircraft and enemies stay
-in view and night stays dark. The original airfields have no lights of their
-own, so none glow there. It stays within each view, the rear-view mirror
-included, and leaves the cockpit panel, instruments, gunsight, map and menus
-unchanged. It draws into the full-colour view, so it needs haze on: Options
-shows "On (needs haze)" while haze is off. It works with sun lighting and
-smooth edges, and changes only what is drawn. Toggle it in Options and
-controls, where it is saved, or with `--glow on`.
+anything in front of a light hides its glow at the source, with haze on
+distant lights fade into it, and the glow only ever brightens, so aircraft and
+enemies stay in view and night stays dark. The original airfields have no
+lights of their own, so none glow there. It stays within each view, the
+rear-view mirror included, and leaves the cockpit panel, instruments, gunsight,
+map and menus unchanged. It works with haze on or off, as sun lighting and
+smooth edges do, and with both of them. It changes only what is drawn. Toggle
+it in Options and controls, where it is saved, or with `--glow on`.
 
 Create a named pilot to save your career; the default trainee is temporary.
 Redux uses its own save directory, separate from Corncob C++. Display and binding

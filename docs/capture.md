@@ -135,4 +135,5 @@ It needs no `--eye`, `--at` or `--external` setup; use `--flight` for the aircra
 Atkinsville and at Dusk, the Dusk sun in the rear-view mirror, an aircraft and
 a KLA in front of the Dusk sun, cannon and missiles hitting an anti-aircraft
 site in Atkinsville, and the Midnight countryside's lights and airfield at
-night.
+night. `dusk-sun-without-haze.png` and `night-without-haze.png` show glow alone,
+without haze, beside everything off.

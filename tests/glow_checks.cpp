@@ -164,7 +164,7 @@ struct drawing {
 };
 
 template<typename draw_type> drawing draw_views(bool const glow, draw_type const &draw, double const haze_distance = 1e9, double const strength = 0.6,
-                                                graphics::glow_sources *const reused = nullptr) {
+                                                graphics::glow_sources *const reused = nullptr, bool const haze = true) {
   /// Primitives drawn into a forward view and a mirror over a plain background, as the scene renderer draws them
   drawing result;
   result.indexed.width = frame_width;
@@ -177,6 +177,7 @@ template<typename draw_type> drawing draw_views(bool const glow, draw_type const
   graphics::colour_table palette{render::ega_palette};
   graphics::haze_profile const air{.horizon{background}, .sky{background}, .zenith{background}, .distance{haze_distance}};
   graphics::colour_target colour{result.output, palette, graphics::palette_effect_tables([](graphics::colour_table &){}), false, air};
+  colour.haze = haze;
   graphics::glow_sources fresh;
   if(glow) colour.record_glow(reused ? *reused : fresh);
   result.indexed.colour = &colour;
@@ -288,6 +289,10 @@ void bloom_checks() {
           "a lamp's glow outlasted its frame");
   require(std::ranges::equal(glowing.output.pixels, draw_views(true, lamp, 1e9, 0.6, &record).output.pixels, same_colour), "a reused record glowed differently");
 
+  // Without haze, the same far-off source keeps its glow.
+  require(!std::ranges::equal(draw_views(false, lamp, 1.0, 0.6, nullptr, false).output.pixels, draw_views(true, lamp, 1.0, 0.6, nullptr, false).output.pixels, same_colour),
+          "a source lost its glow to haze that was off");
+
   // A stronger glow brightens more.
   auto const faint{draw_views(true, lamp, 1e9, 0.25)};
   auto const centre{[](drawing const &d, unsigned int const x){return d.output.pixels[32 * frame_width + x].blue;}};
@@ -393,23 +398,22 @@ rendered render_with(world::theatre const &theatre, graphics::camera const &eye,
 }
 
 void rendering_checks() {
-  /// Glow changes only the full-colour 3D views, and nothing at all without haze
+  /// Glow changes only the full-colour 3D views, with haze or without, and only brightens them
   auto const theatre{world::load_theatre("other_worlds/midnight")};
   graphics::camera eye{
     .position{-460'000, -8'000, 12'000},
     .attitude{.heading{32'768}, .pitch{0}, .roll{0}},
   };
-  graphics::scene_settings off;
-  graphics::scene_settings on;
-  on.glow = true;
-  require(std::ranges::equal(render_with(theatre, eye, off).output.pixels, render_with(theatre, eye, on).output.pixels, same_colour), "glow changed the view without haze");
-  // With haze alone, and with sun lighting and smooth edges too.
-  for(bool const others : {false, true}) {
-    off.haze = on.haze = true;
-    off.sun_lighting = on.sun_lighting = off.smooth_edges = on.smooth_edges = others;
-    auto const hazed{render_with(theatre, eye, off)};
+  // Without haze and with it, alone and with sun lighting and smooth edges too.
+  for(auto const &[haze, others] : {std::pair{false, false}, std::pair{false, true}, std::pair{true, false}, std::pair{true, true}}) {
+    graphics::scene_settings off;
+    off.haze = haze;
+    off.sun_lighting = off.smooth_edges = others;
+    auto on{off};
+    on.glow = true;
+    auto const plain{render_with(theatre, eye, off)};
     auto const glowing{render_with(theatre, eye, on)};
-    require(hazed.indexed.pixels == glowing.indexed.pixels, "glow changed the indexed frame");
+    require(plain.indexed.pixels == glowing.indexed.pixels, "glow changed the indexed frame");
     // At 1280x700 the panel is drawn at double size below row 400; the mirror spans x 336..944, rows 508..690.
     unsigned int panel_changes{0};
     unsigned int view_changes{0};
@@ -417,31 +421,38 @@ void rendering_checks() {
       for(unsigned int x{0}; x != 1280; ++x) {
         auto const i{y * 1280 + x};
         bool const view{y < 400 || (x >= 336 && x < 944 && y >= 508 && y < 690)};
-        auto const &before{hazed.output.pixels[i]};
+        auto const &before{plain.output.pixels[i]};
         auto const &after{glowing.output.pixels[i]};
         if(same_colour(before, after)) continue;
         require(after.red >= before.red && after.green >= before.green && after.blue >= before.blue, "glow darkened the view");
         ++(view ? view_changes : panel_changes);
       }
     }
+    std::cout << "Midnight " << (haze ? "with" : "without") << " haze" << (others ? ", sun lighting and smooth edges" : "") << ": " << view_changes << " glowing pixels\n";
     require(panel_changes == 0, "glow changed the cockpit panel");
     require(view_changes > 100, "the night's lights barely glowed");
   }
 
-  graphics::camera map{eye};
-  map.map_mode = true;
-  map.cockpit = false;
-  map.position.z = 3'000'000;
-  map.attitude.pitch = 16'384;
-  require(std::ranges::equal(render_with(theatre, map, off).output.pixels, render_with(theatre, map, on).output.pixels, same_colour), "glow changed the map");
+  for(bool const haze : {false, true}) {
+    graphics::scene_settings off;
+    off.haze = haze;
+    auto on{off};
+    on.glow = true;
+    graphics::camera map{eye};
+    map.map_mode = true;
+    map.cockpit = false;
+    map.position.z = 3'000'000;
+    map.attitude.pitch = 16'384;
+    require(std::ranges::equal(render_with(theatre, map, off).output.pixels, render_with(theatre, map, on).output.pixels, same_colour), "glow changed the map");
 
-  auto const mono{render_with(theatre, eye, on, render::video_mode::hercules)};
-  require(std::ranges::all_of(mono.output.pixels, [](auto const &p){return p.red == p.green && p.green == p.blue;}), "the monochrome display showed colour");
+    auto const mono{render_with(theatre, eye, on, render::video_mode::hercules)};
+    require(std::ranges::all_of(mono.output.pixels, [](auto const &p){return p.red == p.green && p.green == p.blue;}), "the monochrome display showed colour");
 
-  graphics::camera dark{eye};
-  dark.palette_brightness = 0;
-  require(std::ranges::all_of(render_with(theatre, dark, on).output.pixels, [](auto const &p){return p.red == 0 && p.green == 0 && p.blue == 0;}),
-          "a fade to black left a glow showing");
+    graphics::camera dark{eye};
+    dark.palette_brightness = 0;
+    require(std::ranges::all_of(render_with(theatre, dark, on).output.pixels, [](auto const &p){return p.red == 0 && p.green == 0 && p.blue == 0;}),
+            "a fade to black left a glow showing");
+  }
 }
 
 bool same_angles(maths::angles const &a, maths::angles const &b) {
@@ -476,8 +487,8 @@ void simulation_checks() {
   }};
   game::session plain{geometry, theatre()};
   game::session glowing{geometry, theatre()};
+  // One drawn in sixteen colours, the other with glow alone, which draws in full colour without haze.
   graphics::scene_settings settings;
-  settings.haze = true;
   graphics::scene_renderer plain_renderer{geometry, cockpit};
   plain_renderer.configure(settings);
   settings.glow = true;

@@ -1027,16 +1027,15 @@ jobs:
         run: |
           mkdir captures
           capture=build/corncob_capture
-          # Without haze the setting must change nothing.
-          $capture --world=morning $VIEW --output=captures/no-haze.png
-          $capture --world=morning $VIEW --glow --output=captures/no-haze-glow.png
-          cmp captures/no-haze.png captures/no-haze-glow.png
-          rm captures/no-haze-glow.png
-          # By day with no sun, fire or lamp in view, as on White Sands' short final, it changes nothing either.
-          $capture $RUNWAY --haze --output=captures/runway.png
-          $capture $RUNWAY --haze --glow --output=captures/runway-glow.png
+          # By day with no sun, fire or lamp in view, as on White Sands' short final, it changes nothing, with haze or
+          # without (without haze, glow alone draws in full colour, which must match the sixteen-colour frame).
+          $capture $RUNWAY --output=captures/runway.png
+          $capture $RUNWAY --glow --output=captures/runway-glow.png
           cmp captures/runway.png captures/runway-glow.png
-          rm captures/runway-glow.png
+          $capture $RUNWAY --haze --output=captures/runway-haze.png
+          $capture $RUNWAY --haze --glow --output=captures/runway-haze-glow.png
+          cmp captures/runway-haze.png captures/runway-haze-glow.png
+          rm captures/runway-glow.png captures/runway-haze-glow.png
           # The sun by day and at dusk, the Dusk sun in the mirror, an explosion, aircraft in front of the sun, the
           # Midnight countryside's lights and airfield at night; then with sun
           # lighting and smooth edges on as well.
@@ -1062,6 +1061,22 @@ jobs:
               exit 1
             fi
           done
+          # Glow alone, without haze, beside everything off: the sun at dusk, an explosion and the Midnight lights.
+          bare_scenes=(
+            "bare-dusk-sun|$DUSK_SUN"
+            "bare-explosion|$EXPLOSION"
+            "bare-night|--world=other_worlds/midnight $VIEW"
+          )
+          for scene in "${bare_scenes[@]}"; do
+            name=${scene%%|*}
+            arguments=${scene#*|}
+            $capture $arguments --output="captures/$name-off.png"
+            $capture $arguments --glow --output="captures/$name-on.png"
+            if cmp -s "captures/$name-off.png" "captures/$name-on.png"; then
+              echo "Glow without haze changed nothing in the $name capture" >&2
+              exit 1
+            fi
+          done
       - name: Time glow off and on
         run: |
           capture=build/corncob_capture
@@ -1077,8 +1092,10 @@ jobs:
             [on]="--haze --glow"
             [all-off]="--haze --sun-lighting --smooth-edges"
             [all-on]="--haze --sun-lighting --smooth-edges --glow"
+            [bare-off]=""
+            [bare-on]="--glow"
           )
-          runs=(night:off night:on night:all-off night:all-on dusk-sun:off dusk-sun:on runway:off runway:on)
+          runs=(night:off night:on night:all-off night:all-on night:bare-off night:bare-on dusk-sun:off dusk-sun:on runway:off runway:on)
           for round in 1 2 3 4 5; do
             for run in "${runs[@]}"; do
               camera=${run%%:*}
@@ -1107,6 +1124,8 @@ jobs:
               'on': 'Haze on, glow on',
               'all-off': 'Haze, sun lighting and smooth edges on, glow off',
               'all-on': 'Haze, sun lighting and smooth edges on, glow on',
+              'bare-off': 'Everything off',
+              'bare-on': 'Glow alone, without haze',
           }
           def median(name):
               rounds = []
