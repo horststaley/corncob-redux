@@ -81,10 +81,12 @@ void preference_checks(std::filesystem::path const &scratch) {
   require(front.current_page() == game::interface_page::control_setup, "options shortcut did not open the options");
   front.command(game::interface_command::end);
   front.command(game::interface_command::up);
+  front.command(game::interface_command::up);
   front.command(game::interface_command::next);
   require(front.options().scene.runway_detail && game::preferences::load(scratch / "redux.cfg").scene.runway_detail, "Options did not turn runway detail on and save it");
   front.command(game::interface_command::accept);
   require(!front.options().scene.runway_detail && !game::preferences::load(scratch / "redux.cfg").scene.runway_detail, "Options did not turn runway detail off again");
+  front.command(game::interface_command::down);
   front.command(game::interface_command::down);
   front.command(game::interface_command::accept);
   require(front.current_page() == game::interface_page::menu, "options Back item moved");

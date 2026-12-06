@@ -33,6 +33,7 @@ struct camera {
   bool external{false};
   std::optional<world::placed_object> subject{};
   std::optional<maths::world_position> aim_point{};
+  std::optional<world::placed_object> body{};                                  // The player's walker or aircraft: in first person it casts a shadow, but is not drawn.
 };
 
 struct render_statistics {
@@ -63,6 +64,7 @@ struct scene_settings {
   bool sun_lighting{false};                                                    // Presentation only: polygon faces shaded by the sun.
   bool smooth_edges{false};                                                    // Presentation only: anti-aliased polygon, line and disc edges.
   bool glow{false};                                                            // Presentation only: a soft glow around the sun, fire and lights.
+  bool aircraft_shadows{false};                                                // Presentation only: aircraft, vehicle and walker shadows on the ground.
   // Whether the 3D view is drawn in full colour; modern looks that draw into it turn it on.
   bool full_colour() const noexcept {return haze || sun_lighting || smooth_edges || glow;}
 };
@@ -90,6 +92,7 @@ private:
   render_statistics statistics;
   instrument_panel instruments;
   ground_field detail;
+  shadow_mask shadows;
 
   void set_palette(world::theatre const &theatre, maths::world_position const &position);
   void background(view_parameters const &view, maths::rotation const &rotation);
@@ -100,6 +103,14 @@ private:
                      view_point const &origin, std::span<view_parameters const> views, random_source &random, glow_rule const &glows = {});
   void draw_runway(resources::model_address address, unsigned int octant, maths::rotation const &matrix,
                    view_point const &origin, std::span<view_parameters const> views, random_source &random);
+  struct shadow_caster {
+    world::placed_object object;
+    resources::model_address model;
+  };
+  bool dark_sky() const noexcept;
+  bool beyond_draw_distance(world::placed_object const &object, camera const &observer) const noexcept;
+  void draw_shadows(world::theatre const &theatre, camera const &observer, maths::rotation const &rotation,
+                    std::span<shadow_caster const> casters, std::span<view_parameters const> views);
 
 public:
   scene_renderer(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, render::video_mode video = render::video_mode::ega);

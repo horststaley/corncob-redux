@@ -1,0 +1,565 @@
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <numbers>
+#include <optional>
+#include <ranges>
+#include <stdexcept>
+#include <utility>
+#include "flight/landing.h"
+#include "game/front_end.h"
+#include "game/preferences.h"
+#include "game/session.h"
+#include "graphics/depth_raster.h"
+#include "graphics/full_colour.h"
+#include "graphics/ground_shadow.h"
+#include "graphics/scene.h"
+#include "render/palette.h"
+#include "resources/assets.h"
+
+namespace {
+
+namespace flight = corncob::flight;
+namespace game = corncob::game;
+namespace graphics = corncob::graphics;
+namespace maths = corncob::maths;
+namespace render = corncob::render;
+namespace resources = corncob::resources;
+namespace world = corncob::world;
+
+void require(bool const value, char const *message) {
+  if(!value) throw std::runtime_error{message};
+}
+
+bool near(double const a, double const b) {
+  return std::abs(a - b) < 1e-9;
+}
+
+int luminance(render::rgba_pixel const &colour) {
+  return 299 * colour.red + 587 * colour.green + 114 * colour.blue;
+}
+
+void helper_checks() {
+  /// Casters, sunlight, flattening, fading, dithering, shades, ellipses, clipping and the per-frame mask
+  using enum world::object_type;
+  for(auto const type : {aircraft, ground_vehicle, rescue_van, ground_crew}) require(graphics::casts_shadow(type), "a shadow caster was left out");
+  for(auto const type : {runway_piece, control_tower, saucer, puff, bullets, internal_aircraft}) require(!graphics::casts_shadow(type), "a non-caster casts a shadow");
+
+  world::sky_parameters sky{};
+  auto const noon{graphics::shadow_direction(sky, false)};
+  require(noon && near(noon->x, 0.0) && near(noon->y, std::sqrt(0.5)) && near(noon->z, -std::sqrt(0.5)) && near(noon->length(), 1.0),
+    "a 45 degree sun did not shine away from its billboard");
+  require(!graphics::shadow_direction(sky, true), "a dark sky cast shadows");
+  for(int const angle : {14'000, -15'000}) {
+    sky.sun_angle = static_cast<maths::angle>(angle);
+    auto const low{graphics::shadow_direction(sky, false)};
+    require(low && low->z < 0 && (low->y > 0) == (angle > 0) && near(low->length(), 1.0), "the Morning or Dusk sun cast no shadow");
+  }
+  for(int const angle : {16'000, -16'000, 20'000, 32'768}) {
+    sky.sun_angle = static_cast<maths::angle>(angle);
+    require(!graphics::shadow_direction(sky, false), "a sun on or below the horizon cast shadows");
+  }
+
+  vec3<double> const point{300.0, -40.0, 1000.0};
+  auto const flat{graphics::flatten(point, *noon, 200.0)};
+  require(near(flat.z, 200.0) && near(flat.x, 300.0) && near(flat.y, -40.0 + 800.0), "flattening missed the surface or the sunlight");
+  require(near(graphics::flatten(flat, *noon, 200.0).y, flat.y), "a point on the surface moved");
+
+  require(graphics::shadow_strength(-5.0) == 1.0 && graphics::shadow_strength(0.0) == 1.0 && graphics::shadow_strength(graphics::ground_shadow::full_height) == 1.0,
+    "low shadows are not at full strength");
+  require(graphics::shadow_strength(graphics::ground_shadow::fade_height) == 0.0 && graphics::shadow_strength(5000.0) == 0.0 && graphics::shadow_strength(std::nan("")) == 0.0,
+    "high shadows did not vanish");
+  for(double height{0.0}, last{1.0}; height < 200.0; height += 0.5) {
+    double const strength{graphics::shadow_strength(height)};
+    require(strength >= 0.0 && strength <= last, "shadow strength rose with height");
+    last = strength;
+  }
+  require(graphics::shadow_coverage(0.0) == 0 && graphics::shadow_coverage(1.0) == graphics::ground_shadow::full_coverage
+    && graphics::shadow_coverage(2.0) == graphics::ground_shadow::full_coverage && graphics::shadow_coverage(std::nan("")) == 0, "coverage is out of range");
+  for(unsigned int coverage{0}; coverage <= 16; ++coverage) {
+    for(unsigned int block{0}; block != 3; ++block) {
+      unsigned int shaded{0};
+      for(unsigned int y{block * 4}; y != block * 4 + 4; ++y) {
+        for(unsigned int x{block * 8}; x != block * 8 + 4; ++x) shaded += graphics::shadow_dithered(x, y, coverage) ? 1 : 0;
+      }
+      require(shaded == coverage, "a dither block shaded the wrong number of pixels");
+    }
+  }
+
+  auto const shades{graphics::shadow_shades(render::ega_palette, false)};
+  require(shades[0] == graphics::ground_shadow::shade && shades[graphics::ground_shadow::shade] == 0 && shades[15] == graphics::ground_shadow::shade,
+    "shades are not dark grey, or black on dark grey");
+  for(unsigned int i{1}; i != 16; ++i) require(luminance(render::ega_palette[shades[i]]) < luminance(render::ega_palette[i]), "a shade brightened its colour");
+  require(std::ranges::all_of(graphics::shadow_shades(render::ega_palette, true), [](auto const shade){return shade == 0;}), "monochrome shadows are not black");
+
+  auto const ellipse{graphics::disc_shadow({0.0, 0.0, 5.0}, 10.0, *noon)};
+  require(ellipse.size() == 8 && std::ranges::all_of(ellipse, [](auto const &p){return near(p.z, 5.0);}), "a disc's shadow left its plane");
+  auto const [low_y, high_y]{std::ranges::minmax(ellipse | std::views::transform([](auto const &p){return p.y;}))};
+  auto const [low_x, high_x]{std::ranges::minmax(ellipse | std::views::transform([](auto const &p){return p.x;}))};
+  require(near(high_y, 10.0 * std::sqrt(2.0)) && near(low_y, -high_y) && near(high_x, 10.0) && near(low_x, -10.0), "a disc's shadow is not drawn out along the sunlight");
+
+  std::array const square{vec3<double>{-2.0, -2.0, 0.0}, vec3<double>{2.0, -2.0, 0.0}, vec3<double>{2.0, 2.0, 0.0}, vec3<double>{-2.0, 2.0, 0.0}};
+  auto const clipped{graphics::clip_to_rectangle(square, -1.0, 3.0, 0.0, 5.0)};
+  require(clipped.size() >= 4 && std::ranges::all_of(clipped, [](auto const &p){return p.x >= -1.0 && p.x <= 2.0 && p.y >= 0.0 && p.y <= 2.0;}), "clipping left the rectangle");
+  require(graphics::clip_to_rectangle(square, 5.0, 6.0, 5.0, 6.0).empty(), "a polygon outside the rectangle survived clipping");
+
+  graphics::shadow_mask mask;
+  mask.resize(16, 8, true);
+  require(mask.claim(3, 2) && !mask.claim(3, 2) && mask.claim(15, 7), "a pixel was shaded twice in one frame");
+  // In full colour a caster's coverage adds up across its polygons, and the strongest caster on a pixel decides it.
+  mask.cover(5, 100, 0.5);
+  mask.cover(5, 200, 0.25);
+  mask.cover(6, 64, 0.5);
+  mask.finish_caster(256);
+  mask.cover(5, 255, 0.5);
+  mask.cover(6, 255, 0.5);
+  mask.finish_caster(128);
+  auto const shaded{mask.shaded_pixels()};
+  require(shaded.size() == 2 && shaded[0].index == 5 && shaded[0].strength == 256 && shaded[0].reciprocal_depth == 0.5f
+          && shaded[1].index == 6 && shaded[1].strength == 128, "full-colour shadow coverage did not add up per caster");
+  mask.clear();
+  require(mask.claim(3, 2) && mask.claim(15, 7) && mask.shaded_pixels().empty(), "clearing kept shaded pixels");
+}
+
+void shade_checks() {
+  /// A full-colour shadow dims the surface beneath the haze and leaves the haze in front of it as it was
+  render::framebuffer output;
+  output.width = 2;
+  output.height = 1;
+  output.pixels.assign(2, {});
+  graphics::colour_table const palette{render::ega_palette};
+  graphics::colour_target colour{output, palette, graphics::palette_effect_tables([](graphics::colour_table &){}), false,
+                                 {.horizon{100, 120, 140}, .sky{}, .zenith{}, .distance{1000}}};
+  // Both pixels lie the same distance along their rays.
+  graphics::perspective_view const view{.bounds{0, 0, 2, 1}, .focal_x{1}, .focal_y{1}, .centre_x{1}, .centre_y{0.5}, .rear{false}};
+  render::rgba_pixel const surface{200, 100, 50};
+  // Unlit, a full shadow keeps 144/256 of the surface's light.
+  auto darker{[](uint8_t const value){return static_cast<uint8_t>((value * 144u + 128u) / 256u);}};
+  render::rgba_pixel const shadowed{darker(surface.red), darker(surface.green), darker(surface.blue)};
+  // Without haze, as sun lighting and smooth edges draw, nothing is hazed, shadows included.
+  for(auto const [hazy, distance] : {std::pair{true, 1.0}, {true, 700.0}, {true, 2000.0}, {false, 700.0}, {false, 2000.0}}) {
+    colour.haze = hazy;
+    colour.write(view, 0, 0, surface, 1 / distance);
+    colour.darken(view, 0, 0, 1 / distance, 256, graphics::ground_shadow::shade);
+    colour.write(view, 1, 0, shadowed, 1 / distance);
+    auto const &shaded{output.pixels[0]};
+    auto const &expected{output.pixels[1]};
+    auto near{[](uint8_t const a, uint8_t const b){return std::abs(a - b) <= 2;}};
+    require(near(shaded.red, expected.red) && near(shaded.green, expected.green) && near(shaded.blue, expected.blue),
+            "a full-colour shadow dimmed the haze in front of it");
+  }
+}
+
+void preference_checks(std::filesystem::path const &scratch) {
+  /// The setting is off by default, saves with the other display settings and toggles from Options
+  require(!game::preferences{}.scene.aircraft_shadows, "aircraft shadows are not off by default");
+  {
+    std::ofstream legacy{scratch / "legacy.cfg"};
+    legacy << "ground_points 640\nrunway_detail 1\n";
+  }
+  require(!game::preferences::load(scratch / "legacy.cfg").scene.aircraft_shadows, "an older settings file enabled aircraft shadows");
+  resources::collection assets{resources::front_end_asset()};
+  game::campaign_store career{scratch};
+  game::front_end front{assets, career, true};
+  front.character('o');
+  require(front.current_page() == game::interface_page::control_setup, "options shortcut did not open the options");
+  front.command(game::interface_command::end);
+  front.command(game::interface_command::up);
+  front.command(game::interface_command::next);
+  require(front.options().scene.aircraft_shadows && !front.options().scene.runway_detail && game::preferences::load(scratch / "redux.cfg").scene.aircraft_shadows,
+    "Options did not turn aircraft shadows on and save them");
+  front.command(game::interface_command::accept);
+  require(!front.options().scene.aircraft_shadows && !game::preferences::load(scratch / "redux.cfg").scene.aircraft_shadows, "Options did not turn aircraft shadows off again");
+  front.command(game::interface_command::down);
+  front.command(game::interface_command::accept);
+  require(front.current_page() == game::interface_page::menu, "options Back item moved");
+}
+
+maths::angle binary_angle(double const radians) {
+  return static_cast<maths::angle>(static_cast<int32_t>(std::lround(radians * 32768.0 / std::numbers::pi)));
+}
+
+struct frame_pair {
+  graphics::indexed_framebuffer off;
+  graphics::indexed_framebuffer on;
+  std::array<render::rgba_pixel, 16> colours;
+  render::framebuffer shown_off;
+  render::framebuffer shown_on;
+};
+
+frame_pair render_pair(resources::geometry_bank &geometry, world::theatre const &theatre, graphics::camera const &eye, bool const haze = false, bool const lit = false,
+                       bool const smooth = false) {
+  /// The same frame drawn with shadows off and on, in 1280x700 so the cockpit panel's scale is exactly two
+  auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
+  frame_pair result;
+  for(bool const shadows : {false, true}) {
+    graphics::scene_settings settings;
+    settings.resolution = {1280, 700};
+    settings.aircraft_shadows = shadows;
+    settings.haze = haze;
+    settings.sun_lighting = lit;
+    settings.smooth_edges = smooth;
+    graphics::scene_renderer renderer{geometry, cockpit};
+    renderer.configure(settings);
+    maths::random_source random{7};
+    renderer.initialise(eye.position, random);
+    render::framebuffer frame;
+    renderer.render(theatre, eye, 0, 0, random, frame);
+    (shadows ? result.on : result.off) = renderer.indexed_frame();
+    (shadows ? result.shown_on : result.shown_off) = frame;
+    result.colours = renderer.colours();
+  }
+  return result;
+}
+
+graphics::camera looking(maths::world_position const &from, maths::world_position const &to, bool const cockpit = false) {
+  auto const delta{vec3<double>{to} - vec3<double>{from}};
+  return {
+    .position{maths::world_position{from}},
+    .attitude{
+      .heading{binary_angle(std::atan2(delta.y, delta.x))},
+      .pitch{binary_angle(-std::atan2(delta.z, std::hypot(delta.x, delta.y)))},
+    },
+    .cockpit{cockpit},
+  };
+}
+
+void render_checks() {
+  /// Shadows only darken the ground under low casters, vanish high up or with a low sun, and stay mirrored correctly
+  resources::geometry_bank geometry{resources::engine_data_asset()};
+  auto const base{world::decode_theatre(resources::white_sands_asset())};
+  auto const parked{std::ranges::find_if(base.objects, [](auto const &object){return object.type == world::object_type::aircraft && object.position.z < 1000;})};
+  require(parked != base.objects.end(), "White Sands has no parked aircraft");
+  auto with_aircraft{[&](maths::world_position const &position){
+    auto theatre{base};
+    auto plane{*parked};
+    plane.position = position;
+    plane.attitude = {};
+    theatre.objects.push_back(plane);
+    return theatre;
+  }};
+  // Open desert north of the runway; White Sands' 45 degree sun throws shadows towards +y.
+  maths::world_position const low{-300'000, 2'000, 1'500};
+  auto const pair{render_pair(geometry, with_aircraft(low), looking({-300'000, -4'000, 2'000}, {-300'000, 4'000, 0}))};
+  unsigned int darkened{0};
+  for(size_t i{0}; i != pair.off.pixels.size(); ++i) {
+    auto const before{pair.off.pixels[i]};
+    auto const after{pair.on.pixels[i]};
+    if(before == after) continue;
+    ++darkened;
+    require(after == graphics::ground_shadow::shade || after == 0, "a shadow drew something other than its shades");
+    require(before == 0 || luminance(pair.colours[after]) < luminance(pair.colours[before]), "a shadow brightened a coloured pixel");
+  }
+  std::cout << "Low aircraft: " << darkened << " pixels in shadow\n";
+  require(darkened > 1000, "a low aircraft cast no visible shadow");
+
+  // With haze, the full-colour view darkens the ground's own colour, translucently and without a dither.
+  auto const hazed{render_pair(geometry, with_aircraft(low), looking({-300'000, -4'000, 2'000}, {-300'000, 4'000, 0}), true)};
+  unsigned int dimmed{0};
+  for(size_t i{0}; i != hazed.shown_off.pixels.size(); ++i) {
+    auto const before{hazed.shown_off.pixels[i]};
+    auto const after{hazed.shown_on.pixels[i]};
+    if(before.red == after.red && before.green == after.green && before.blue == after.blue) continue;
+    ++dimmed;
+    // As in the indexed view, what is nearly black lifts towards dark grey, so that shadows show on black runways.
+    if(after.red <= before.red && after.green <= before.green && after.blue <= before.blue) {
+      require(2 * (after.red + after.green + after.blue) >= before.red + before.green + before.blue, "a full-colour shadow was not translucent");
+    } else {
+      require(before.red + before.green + before.blue < 3 * 64 && after.red + after.green + after.blue < 3 * 128, "a full-colour shadow brightened a coloured pixel");
+    }
+  }
+  std::cout << "Low aircraft in full colour: " << dimmed << " pixels in shadow\n";
+  require(dimmed > 1000, "a low aircraft cast no full-colour shadow");
+  // With sun lighting as well, the lit ground still darkens under a shadow, and more: it keeps only the ambient light.
+  auto const lit{render_pair(geometry, with_aircraft(low), looking({-300'000, -4'000, 2'000}, {-300'000, 4'000, 0}), true, true)};
+  unsigned int lit_dimmed{0};
+  int hazed_loss{0};
+  int lit_loss{0};
+  for(size_t i{0}; i != lit.shown_off.pixels.size(); ++i) {
+    auto const before{lit.shown_off.pixels[i]};
+    auto const after{lit.shown_on.pixels[i]};
+    if(before.red == after.red && before.green == after.green && before.blue == after.blue) continue;
+    ++lit_dimmed;
+    if(after.red > before.red || after.green > before.green || after.blue > before.blue) {
+      require(before.red + before.green + before.blue < 3 * 64 && after.red + after.green + after.blue < 3 * 128, "a lit shadow brightened a coloured pixel");
+      continue;
+    }
+    auto const &unlit_before{hazed.shown_off.pixels[i]};
+    auto const &unlit_after{hazed.shown_on.pixels[i]};
+    if(unlit_before.red != before.red || unlit_before.green != before.green || unlit_before.blue != before.blue) continue;
+    auto sum{[](render::rgba_pixel const &colour){return colour.red + colour.green + colour.blue;}};
+    hazed_loss += sum(unlit_before) - sum(unlit_after);
+    lit_loss += sum(before) - sum(after);
+  }
+  std::cout << "Low aircraft with sun lighting: " << lit_dimmed << " pixels in shadow, darkened by " << lit_loss << " against " << hazed_loss << " unlit\n";
+  require(lit_dimmed > 1000 && hazed_loss > 0 && lit_loss > hazed_loss, "a lit shadow did not darken the lit ground more than an unlit one");
+  // Sun lighting draws in full colour without haze, and there too the shadow darkens the ground translucently.
+  auto const unhazed{render_pair(geometry, with_aircraft(low), looking({-300'000, -4'000, 2'000}, {-300'000, 4'000, 0}), false, true)};
+  unsigned int translucent{0};
+  for(size_t i{0}; i != unhazed.shown_off.pixels.size(); ++i) {
+    auto const before{unhazed.shown_off.pixels[i]};
+    auto const after{unhazed.shown_on.pixels[i]};
+    if(before.red == after.red && before.green == after.green && before.blue == after.blue) continue;
+    if(after.red <= before.red && after.green <= before.green && after.blue <= before.blue) {
+      require(3 * (after.red + after.green + after.blue) >= before.red + before.green + before.blue, "a shadow without haze was not translucent");
+      ++translucent;
+    } else {
+      require(before.red + before.green + before.blue < 3 * 64 && after.red + after.green + after.blue < 3 * 128, "a shadow without haze brightened a coloured pixel");
+    }
+  }
+  std::cout << "Low aircraft in full colour without haze: " << translucent << " pixels darkened translucently\n";
+  require(translucent > 1000, "a shadow without haze did not darken the full-colour view");
+  // With smooth edges too, the shadow's inside darkens as before, with no seams where its polygons meet, and its
+  // outline blends over a pixel.
+  auto const smooth{render_pair(geometry, with_aircraft(low), looking({-300'000, -4'000, 2'000}, {-300'000, 4'000, 0}), true, true, true)};
+  auto same{[](render::rgba_pixel const &a, render::rgba_pixel const &b, int const tolerance){
+    return std::abs(a.red - b.red) <= tolerance && std::abs(a.green - b.green) <= tolerance && std::abs(a.blue - b.blue) <= tolerance;
+  }};
+  auto sum{[](render::rgba_pixel const &colour){return colour.red + colour.green + colour.blue;}};
+  unsigned int inside{0};
+  unsigned int outline{0};
+  double inside_kept{0};
+  double outline_kept{0};
+  for(size_t i{0}; i != smooth.shown_off.pixels.size(); ++i) {
+    auto const before{smooth.shown_off.pixels[i]};
+    auto const after{smooth.shown_on.pixels[i]};
+    if(same(before, after, 0)) continue;
+    if(after.red > before.red || after.green > before.green || after.blue > before.blue) {
+      require(sum(before) < 3 * 64 && sum(after) < 3 * 128, "a smooth shadow brightened a coloured pixel");
+      continue;
+    }
+    bool const covered{!same(lit.shown_off.pixels[i], lit.shown_on.pixels[i], 0)};
+    if(covered && same(lit.shown_off.pixels[i], before, 0)) {
+      ++inside;
+      inside_kept += static_cast<double>(sum(after)) / sum(before);
+      require(same(after, lit.shown_on.pixels[i], 2), "a smooth shadow's inside darkened differently");
+    } else if(!covered && sum(before) > 3 * 64) {
+      ++outline;
+      outline_kept += static_cast<double>(sum(after)) / sum(before);
+    }
+  }
+  std::cout << "Low aircraft with smooth edges: " << inside << " pixels inside the shadow, " << outline << " blended around it\n";
+  require(inside > 1000 && outline > 100 && outline_kept / outline > inside_kept / inside + 0.1, "a smooth shadow's edge did not blend");
+  // Halfway up the fade, the indexed view dithers about half the shadow, while full colour dims all of it more lightly.
+  auto const fading{render_pair(geometry, with_aircraft({-300'000, -6'000, 9'000}), looking({-300'000, -4'000, 2'000}, {-300'000, 4'000, 0}), true)};
+  unsigned int dithered{0};
+  unsigned int faded{0};
+  for(size_t i{0}; i != fading.off.pixels.size(); ++i) dithered += fading.off.pixels[i] != fading.on.pixels[i];
+  for(size_t i{0}; i != fading.shown_off.pixels.size(); ++i) {
+    auto const before{fading.shown_off.pixels[i]};
+    auto const after{fading.shown_on.pixels[i]};
+    faded += before.red != after.red || before.green != after.green || before.blue != after.blue;
+  }
+  std::cout << "Aircraft 90 metres up: " << dithered << " indexed and " << faded << " full-colour pixels in shadow\n";
+  require(dithered > 100 && faded > dithered * 3 / 2, "the full-colour shadow was dithered");
+
+  auto const high{render_pair(geometry, with_aircraft({-300'000, 20'000, 30'000}), looking({-300'000, -6'000, 2'500}, {-300'000, 50'000, 0}))};
+  require(high.off.pixels == high.on.pixels, "an aircraft 300 metres up cast a shadow");
+  auto const high_hazed{render_pair(geometry, with_aircraft({-300'000, 20'000, 30'000}), looking({-300'000, -6'000, 2'500}, {-300'000, 50'000, 0}), true)};
+  require(std::ranges::equal(high_hazed.shown_off.pixels, high_hazed.shown_on.pixels, [](auto const &a, auto const &b){
+    return a.red == b.red && a.green == b.green && a.blue == b.blue;
+  }), "an aircraft 300 metres up cast a full-colour shadow");
+  auto sunset{with_aircraft(low)};
+  sunset.sky.sun_angle = 16'200;
+  auto const dark{render_pair(geometry, sunset, looking({-300'000, -4'000, 2'000}, {-300'000, 4'000, 0}))};
+  require(dark.off.pixels == dark.on.pixels, "a sun on the horizon cast shadows");
+
+  // Walking in first person with the sun behind: the walker is not drawn, but their shadow lies ahead.
+  graphics::camera walking{.position{maths::world_position{-300'000, 0, 720}}, .attitude{.heading{16'384}, .pitch{4'000}}, .cockpit{false}};
+  auto const alone{render_pair(geometry, base, walking)};
+  require(alone.off.pixels == alone.on.pixels, "nothing cast a shadow, yet one was drawn");
+  walking.body = world::placed_object{.position{-300'000, 0, 0}, .attitude{.heading{16'384}}, .type{world::object_type::ground_crew}, .flags{1}};
+  auto const walker{render_pair(geometry, base, walking)};
+  require(walker.off.pixels != walker.on.pixels, "the first-person walker cast no shadow");
+
+  // The same walker on the control tower's walkable roof: the shadow lies on the roof, not on the desert far below.
+  auto towered{base};
+  auto const tower{std::ranges::find_if(towered.objects, [](auto const &object){return object.type == world::object_type::control_tower;})};
+  require(tower != towered.objects.end(), "White Sands has no control tower");
+  tower->collision_extents = maths::fixed_vector{geometry.definition(tower->type).collision_extents};
+  int32_t const roof{flight::raised_walking_height(tower->position.z, tower->collision_extents.z)};
+  graphics::camera on_roof{.position{maths::world_position{tower->position.x, tower->position.y, roof + flight::landing_state::aircraft_height}},
+                           .attitude{.heading{16'384}, .pitch{4'000}}};
+  on_roof.body = world::placed_object{.position{tower->position.x, tower->position.y, roof}, .attitude{.heading{16'384}}, .type{world::object_type::ground_crew}, .flags{1}};
+  auto const rooftop{render_pair(geometry, towered, on_roof)};
+  require(rooftop.off.pixels != rooftop.on.pixels, "a walker on the tower roof cast no shadow there");
+
+  // Two runway pieces end to end, raised 30 metres: an aircraft's shadow carries on across their seam as over one piece.
+  auto const piece{std::ranges::find_if(base.objects, [](auto const &object){return object.type == world::object_type::runway_piece;})};
+  require(piece != base.objects.end(), "White Sands has no runway piece");
+  maths::fixed_vector const extents{geometry.definition(piece->type).collision_extents};
+  auto over_raised{[&](int32_t const along, std::optional<graphics::camera> const &from = std::nullopt){
+    auto theatre{with_aircraft({-300'000 + along, 0, 4'000})};
+    for(int32_t const centre : {-300'000, -300'000 + 2 * extents.x}) {
+      auto top{*piece};
+      top.position = {centre, 0, 3'000};
+      top.collision_extents = extents;
+      theatre.objects.push_back(top);
+    }
+    auto const pair{render_pair(geometry, theatre, from.value_or(looking({-300'000 + along, -6'000, 7'000}, {-300'000 + along, 3'000, 3'000})))};
+    unsigned int changed{0};
+    for(size_t i{0}; i != pair.off.pixels.size(); ++i) changed += pair.off.pixels[i] != pair.on.pixels[i];
+    return changed;
+  }};
+  unsigned int const centred{over_raised(0)};
+  unsigned int const seam{over_raised(extents.x)};
+  std::cout << "Raised runway: " << centred << " shadow pixels over one piece, " << seam << " across a seam\n";
+  require(centred > 1000 && seam * 10 > centred * 9, "a shadow was cut at the seam between raised runway pieces");
+  // From beneath the raised runway its top cannot be seen, and the sunlight it catches must not reach the ground below.
+  unsigned int const beneath{over_raised(0, looking({-300'000, -6'000, 720}, {-300'000, 6'000, 0}))};
+  std::cout << "Beneath a raised runway: " << beneath << " shadow pixels\n";
+  require(beneath == 0, "a shadow fell through a raised runway above the eye");
+
+  // In first person the player's own aircraft is not drawn, whatever the view, but still casts its shadow.
+  graphics::camera seated{.position{maths::world_position{-300'000, 0, 1'500}}, .attitude{.heading{16'384}, .pitch{4'000}}};
+  seated.body = *parked;
+  seated.body->position = seated.position;
+  seated.body->attitude = {.heading{16'384}};
+  auto const own{render_pair(geometry, base, seated)};
+  require(own.off.pixels != own.on.pixels, "the player's own aircraft cast no shadow in first person");
+  seated.external = true;
+  require(render_pair(geometry, base, seated).on.pixels == own.off.pixels, "an external camera cast the hidden body's shadow");
+
+  // Cockpit facing +x with an aircraft behind and to the right: its shadow falls to the left, and the mirror keeps left on the left.
+  maths::world_position const eye{-300'000, 0, 1'200};
+  maths::world_position const behind{-308'000, -1'500, 3'000};
+  auto const mirror{render_pair(geometry, with_aircraft(behind), {.position{maths::world_position{eye}}, .attitude{}})};
+  auto const empty{render_pair(geometry, base, {.position{maths::world_position{eye}}, .attitude{}})};
+  unsigned int const width{mirror.off.width};
+  double shadow_x{0.0};
+  double aircraft_x{0.0};
+  unsigned int shadow_pixels{0};
+  unsigned int aircraft_pixels{0};
+  for(size_t i{0}; i != mirror.off.pixels.size(); ++i) {
+    unsigned int const x{static_cast<unsigned int>(i % width)};
+    unsigned int const y{static_cast<unsigned int>(i / width)};
+    if(mirror.on.pixels[i] != mirror.off.pixels[i]) {
+      // The mirror's view is 336 <= x < 944, 508 <= y < 690 at this size; the forward view looks away from the shadow.
+      require(x >= 336 && x < 944 && y >= 508 && y < 690, "a shadow behind the aircraft showed outside the mirror");
+      shadow_x += x;
+      ++shadow_pixels;
+    }
+    if(mirror.off.pixels[i] != empty.off.pixels[i] && y >= 508) {
+      aircraft_x += x;
+      ++aircraft_pixels;
+    }
+  }
+  std::cout << "Mirror: " << shadow_pixels << " shadow and " << aircraft_pixels << " aircraft pixels\n";
+  require(shadow_pixels > 100 && aircraft_pixels > 100, "the mirror showed no aircraft or no shadow");
+  require(shadow_x / shadow_pixels < 640.0 && aircraft_x / aircraft_pixels > 640.0, "the mirror reversed the shadow's side");
+}
+
+bool same_angles(maths::angles const &a, maths::angles const &b) {
+  return a.heading == b.heading && a.pitch == b.pitch && a.roll == b.roll;
+}
+
+bool same_simulation(game::session &a, game::session &b) {
+  auto const &x{a.craft()};
+  auto const &y{b.craft()};
+  bool const aircraft{x.position == y.position && same_angles(x.attitude, y.attitude) && x.velocity == y.velocity && x.body_velocity == y.body_velocity
+    && x.acceleration == y.acceleration && x.throttle == y.throttle && x.angle_of_attack == y.angle_of_attack && x.on_ground == y.on_ground && x.stalled == y.stalled};
+  bool const objects{std::ranges::equal(a.world().objects, b.world().objects, [](world::placed_object const &p, world::placed_object const &q){
+    return p.position == q.position && same_angles(p.attitude, q.attitude) && p.velocity == q.velocity && p.type == q.type && p.flags == q.flags
+      && p.timer == q.timer && p.health == q.health && p.pose == q.pose && p.collision_extents == q.collision_extents;
+  })};
+  return aircraft && objects && a.player() == b.player() && a.pilot().position == b.pilot().position && a.random_stream().seed() == b.random_stream().seed()
+    && a.timer() == b.timer() && a.frame_number() == b.frame_number() && a.results().encode() == b.results().encode()
+    && a.aircraft_damage().total == b.aircraft_damage().total && a.finished() == b.finished();
+}
+
+void simulation_checks() {
+  /// Drawing every step of an approach, touchdown and rollout in the chase view with shadows on leaves the simulation exactly as with them off
+  resources::geometry_bank geometry{resources::engine_data_asset()};
+  auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
+  auto theatre{[]{
+    auto result{world::decode_theatre(resources::white_sands_asset())};
+    auto const plane{std::ranges::find_if(result.objects, [](auto const &object){return object.type == world::object_type::aircraft && object.position.z < 1000;})};
+    require(plane != result.objects.end(), "White Sands has no parked aircraft");
+    result.start = maths::world_position{plane->position};
+    result.start.y += 3000;
+    return result;
+  }};
+  game::session plain{geometry, theatre()};
+  game::session shadowed{geometry, theatre()};
+  graphics::scene_settings settings;
+  graphics::scene_renderer plain_renderer{geometry, cockpit};
+  plain_renderer.configure(settings);
+  settings.aircraft_shadows = true;
+  graphics::scene_renderer shadowed_renderer{geometry, cockpit};
+  shadowed_renderer.configure(settings);
+  plain_renderer.initialise(plain.render_camera().position, plain.random_stream());
+  shadowed_renderer.initialise(shadowed.render_camera().position, shadowed.random_stream());
+  render::framebuffer plain_frame;
+  render::framebuffer shadowed_frame;
+  auto draw{[](game::session &session, graphics::scene_renderer &renderer, render::framebuffer &frame){
+    graphics::instrument_telemetry const telemetry{
+      .aircraft{session.craft()},
+      .controls{},
+    };
+    renderer.render(session.world(), session.render_camera(), session.frame_number(), static_cast<uint16_t>(session.timer()), session.random_stream(), frame,
+                    session.player() == game::player_mode::in_aircraft ? &telemetry : nullptr);
+  }};
+  auto draw_plain{[&]{draw(plain, plain_renderer, plain_frame);}};
+  auto draw_shadowed{[&]{draw(shadowed, shadowed_renderer, shadowed_frame);}};
+  auto step{[&](game::input_state const &input){
+    plain.advance(input, std::function_ref<void()>{draw_plain});
+    shadowed.advance(input, std::function_ref<void()>{draw_shadowed});
+    require(same_simulation(plain, shadowed), "aircraft shadows changed the simulation");
+  }};
+  for(unsigned int ready{0}; ready != 8 && plain.player() == game::player_mode::on_foot; ++ready) step({});
+  require(plain.player() == game::player_mode::in_aircraft, "shadow fixture pilot could not board");
+  // Short final to the White Sands runway, which runs west from x = -5734 m along y = -80 m, seen from the chase camera.
+  world::mission_start const approach{
+    .title{"Runway approach"},
+    .position{maths::world_position{-520'000, -8'000, 3'000}},
+    .heading{32'768},
+  };
+  plain.relocate(approach);
+  shadowed.relocate(approach);
+  plain.press(game::action::third_person);
+  shadowed.press(game::action::third_person);
+  require(same_simulation(plain, shadowed), "relocation diverged");
+  for(unsigned int n{0}; n != 6; ++n) {
+    plain.press(game::action::throttle_down);
+    shadowed.press(game::action::throttle_down);
+  }
+  unsigned int differing_frames{0};
+  unsigned int runway_contacts{0};
+  for(unsigned int n{0}; n != 900 && !plain.finished(); ++n) {
+    int16_t const pitch{std::bit_cast<int16_t>(plain.craft().attitude.pitch)};
+    step({
+      .stick{
+        .pitch{static_cast<int16_t>(std::clamp((pitch + 600) / 8, -256, 256))},
+        .brakes{plain.craft().on_ground},
+      },
+    });
+    if(!std::ranges::equal(plain_frame.pixels, shadowed_frame.pixels, [](auto const &a, auto const &b){
+      return a.red == b.red && a.green == b.green && a.blue == b.blue;
+    })) ++differing_frames;
+    if(plain.craft().on_ground) ++runway_contacts;
+  }
+  std::cout << "Chase approach: " << differing_frames << " frames with shadows, " << runway_contacts << " steps on the ground, final z=" << plain.craft().position.z << '\n';
+  require(differing_frames != 0, "aircraft shadows drew nothing on the approach");
+  require(runway_contacts != 0, "shadow fixture never touched down");
+}
+
+} // anonymous namespace
+
+int main(int argc, char const *const argv[]) {
+  if(argc != 2) throw std::invalid_argument{"scratch directory required"};
+  std::filesystem::path const scratch{argv[1]};
+  std::filesystem::remove_all(scratch);
+  std::filesystem::create_directories(scratch);
+  helper_checks();
+  shade_checks();
+  preference_checks(scratch);
+  render_checks();
+  simulation_checks();
+  std::filesystem::remove_all(scratch);
+  std::cout << "Aircraft shadow helpers, settings, rendering and unchanged simulation checks passed\n";
+  return EXIT_SUCCESS;
+}
