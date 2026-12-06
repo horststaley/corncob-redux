@@ -3,16 +3,21 @@
 #error "The scene capture tool is for debug builds only"
 #endif // NDEBUG
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <format>
 #include <functional>
 #include <iomanip>
 #include <iostream>
 #include <numbers>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 #include <boost/program_options.hpp>
@@ -26,7 +31,7 @@
 namespace corncob::game {
 struct capture_access {
   static void setup(session &g, maths::world_position const &position, maths::angles attitude, bool flying,
-                    bool experimental, int16_t speed, uint32_t seed) {
+                    bool experimental, int16_t speed, uint32_t seed, uint16_t throttle = 160, bool flaps = false) {
     g.random = maths::random_source{seed};
     g.messages = false;
     g.set_invincible(true);
@@ -49,7 +54,8 @@ struct capture_access {
       g.aircraft.body_velocity = {speed, 0, 0};
       g.aircraft.scaled_body_velocity = {static_cast<int16_t>(speed / 16), 0, 0};
       g.aircraft.velocity = maths::transform(g.aircraft.body_to_world, g.aircraft.body_velocity);
-      g.aircraft.throttle = 160;
+      g.aircraft.throttle = throttle;
+      g.aircraft.flaps = flaps;
       g.aircraft.on_ground = position.z <= flight::landing_state::aircraft_height;
       g.landing.stopped = false;
       g.left_ground = !g.aircraft.on_ground;
@@ -124,8 +130,7 @@ vec3<double> triple(std::string text) {
   }
   return result;
 }
-m::world_position position(std::string const &text) {
-  auto const value{triple(text)};
+m::world_position position(vec3<double> const &value) {
   m::world_position result{};
   for(unsigned int i{0}; i < 3; ++i) {
     if(std::abs(value[i]) > 1e6) {
@@ -135,19 +140,24 @@ m::world_position position(std::string const &text) {
   }
   return result;
 }
+m::world_position position(std::string const &text) {
+  return position(triple(text));
+}
 m::angle angle(double degrees) {
   if(!std::isfinite(degrees)) {
     throw std::runtime_error{"Angle must be finite"};
   }
   return static_cast<m::angle>(std::lround(std::remainder(degrees, 360.0) * 65536.0 / 360));
 }
-m::angles attitude(std::string const &text) {
-  auto const v{triple(text)};
+m::angles attitude(vec3<double> const &v) {
   return {
     .heading{angle(v.x)},
     .pitch{angle(v.y)},
     .roll{angle(v.z)}
   };
+}
+m::angles attitude(std::string const &text) {
+  return attitude(triple(text));
 }
 m::angles towards(m::world_position const &eye, m::world_position const &target, double bank) {
   auto const delta{vec3<double>{target} - vec3<double>{eye}};
@@ -156,6 +166,27 @@ m::angles towards(m::world_position const &eye, m::world_position const &target,
     .heading{angle(std::atan2(delta.y, delta.x) * degrees)},
           .pitch{angle(-std::atan2(delta.z, std::hypot(delta.x, delta.y)) * degrees)},
           .roll{angle(bank)}
+  };
+}
+double degrees(m::angle const value) {
+  return static_cast<int16_t>(value) * 360.0 / 65536;
+}
+double heading_degrees(m::angle const value) {
+  return value * 360.0 / 65536;
+}
+// A sequence's file names: a pattern with one %d or %0Nd for the frame.
+std::function<std::string(unsigned int)> output_pattern(std::string const &text) {
+  auto const start{text.find('%')};
+  auto const end{start == std::string::npos ? start : text.find('d', start)};
+  std::string const width{end == std::string::npos ? "" : text.substr(start + 1, end - start - 1)};
+  if(end == std::string::npos || text.find('%', end) != std::string::npos ||
+     !std::ranges::all_of(width, [](char c){ return c >= '0' && c <= '9'; }) ||
+     (!width.empty() && (width.front() != '0' || width.size() > 3))) {
+    throw std::runtime_error{"--frames needs --output with one %d or %0Nd for the frame number, such as frames/%04d.png"};
+  }
+  unsigned int const digits{width.empty() ? 0u : static_cast<unsigned int>(std::stoul(width))};
+  return [prefix = text.substr(0, start), suffix = text.substr(end + 1), digits](unsigned int const index){
+    return std::format("{}{:0{}}{}", prefix, index, digits, suffix);
   };
 }
 void place_object(w::theatre &theatre, std::string const &text, bool copy) {
@@ -192,6 +223,90 @@ void png(std::string const &file, corncob::render::framebuffer const &frame) {
   }
   png_image_free(&image);
 }
+// Metres per second for one unit of an aircraft's velocity: a unit moves 1/16 cm per native step, or 1/4 cm in the
+// experimental aircraft.
+double metres_per_second(corncob::flight::aircraft_state const &craft) {
+  double const divisor{craft.variant == corncob::flight::aircraft_variant::experimental ? 4.0 : 16.0};
+  return 1 / divisor / 100 / g::timing::seconds_per_step;
+}
+
+// A named flight for repeatable sequences: theatre, start, seed and scripted pilot. Frame 0 comes lead_in
+// updates after the start, once the pilot has settled onto its path.
+struct flight_scene {
+  std::string_view name;
+  std::string_view world;
+  vec3<double> start;                                                          // metres
+  vec3<double> attitude;                                                       // heading, pitch, bank in degrees
+  int16_t speed;
+  uint16_t throttle;
+  bool flaps;
+  uint32_t seed;
+  unsigned int lead_in;                                                        // updates at 60 per second
+  double aim_x, slope, flare_height, flare_time;
+};
+
+// Flies the live flight model down a straight glide path, flares and lands, with stick and throttle alone.
+// Its inputs depend only on the aircraft's state, so the flight repeats exactly from the same start.
+class approach_pilot {
+private:
+  flight_scene const &scene;
+  double previous_climb{0};
+  bool flaring{false};
+
+public:
+  explicit approach_pilot(flight_scene const &scene) : scene{scene} {}
+  corncob::flight::control_input operator()(g::session &game) {
+    auto const &craft{game.craft()};
+    double const climb{craft.velocity.z * metres_per_second(craft)};
+    double const climb_rate{(climb - previous_climb) * 60};
+    previous_climb = climb;
+    corncob::flight::control_input stick{};
+    // Once the player has left the aircraft, as after --eject-at, the pilot leaves the stick alone.
+    if(craft.on_ground || game.player() != g::player_mode::in_aircraft) return stick;
+    double const height{(craft.position.z - corncob::flight::landing_state::aircraft_height) / 100.0};
+    if(!flaring && height <= scene.flare_height) {
+      flaring = true;
+      // Close the throttle; stop if a press changes nothing, as when the session has finished.
+      for(auto throttle{game.craft().throttle}; throttle > 20; throttle = game.craft().throttle) {
+        game.press(g::action::throttle_down);
+        if(game.craft().throttle == throttle) break;
+      }
+    }
+    double target;
+    if(flaring) {
+      // Close the height exponentially, keeping a gentle sink so the wheels do touch.
+      target = -std::max(height, 0.0) / scene.flare_time - .4;
+    } else {
+      double const ground_speed{std::hypot(craft.velocity.x, craft.velocity.y) * metres_per_second(craft)};
+      double const path{scene.flare_height + scene.slope * (craft.position.x / 100.0 - scene.aim_x)};
+      target = -ground_speed * scene.slope + .15 * (path - height);
+    }
+    // The stick sets a pitch rate; steer the climb rate towards its target, damped by its own change.
+    stick.pitch = static_cast<int16_t>(std::lround(std::clamp(25 * (target - climb) - 12 * climb_rate, -512.0, 512.0)));
+    return stick;
+  }
+};
+
+std::array constexpr scenes{
+  // Westward onto White Sands' runway (centre line Y -80, threshold X -5898), starting 2 km out at 175 m; frame 0,
+  // after the lead-in, is 1.5 km out at about 157 m. The runway on the horizon, the tower passing on the right, a
+  // flare and touchdown just past the tower.
+  flight_scene{
+    .name{"white-sands-landing"},
+    .world{"white_sands"},
+    .start{-3925, -80, 175},
+    .attitude{180, -2.6, 0},
+    .speed{5200},
+    .throttle{60},
+    .flaps{true},
+    .seed{7},
+    .lead_in{300},
+    .aim_x{-6900},
+    .slope{.0565},
+    .flare_height{12},
+    .flare_time{2.5},
+  },
+};
 } // namespace
 int main(int argc, char **argv) try {
   po::options_description options{
@@ -199,7 +314,10 @@ int main(int argc, char **argv) try {
   auto add{options.add_options()};
   add("help,h", "show options");
   add("list-theatres", "list embedded world identifiers");
-  add("output", po::value<std::string>(), "write a PNG using the live Redux renderer");
+  add("output", po::value<std::string>(), "write a PNG using the live Redux renderer; with --frames, a pattern such as frames/%04d.png");
+  add("scene", po::value<std::string>(), "fly a named scene from the cockpit: white-sands-landing");
+  add("frames", po::value<unsigned int>(), "render N frames along the flight, at --fps, from the capture time on");
+  add("fps", po::value<unsigned int>()->default_value(30), "frames per simulated second for --frames; divides 60");
   add("world", po::value<std::string>()->default_value("morning"), "embedded theatre identifier");
   add("slalom", "use the source-only slalom course");
   add("mission", po::value<unsigned int>(), "start at a zero-based mission index");
@@ -297,13 +415,43 @@ int main(int argc, char **argv) try {
   if(args.contains("time-frames") && (args["time-frames"].as<unsigned int>() == 0 || args["time-frames"].as<unsigned int>() > 100'000)) {
     throw std::runtime_error{"--time-frames must be between 1 and 100000"};
   }
+  flight_scene const *scene{nullptr};
+  if(args.contains("scene")) {
+    auto const name{args["scene"].as<std::string>()};
+    auto const found{std::ranges::find(scenes, std::string_view{name}, &flight_scene::name)};
+    if(found == scenes.end()) {
+      throw std::runtime_error{"Unknown scene: " + name};
+    }
+    scene = &*found;
+    for(auto const *key : {"world", "slalom", "mission", "pilot", "attitude", "speed", "seed", "experimental", "hold"}) {
+      if(args.contains(key) && !args[key].defaulted()) {
+        throw std::runtime_error{std::string{"--scene sets its own flight; remove --"} + key};
+      }
+    }
+  }
+  std::optional<unsigned int> frames;
+  unsigned int const fps{args["fps"].as<unsigned int>()};
+  if(fps == 0 || 60 % fps != 0) {
+    throw std::runtime_error{"--fps must divide 60"};
+  }
+  if(args.contains("frames")) {
+    frames = args["frames"].as<unsigned int>();
+    if(*frames == 0 || *frames > 100'000) {
+      throw std::runtime_error{"--frames must be between 1 and 100000"};
+    }
+    if(args.contains("time-frames")) {
+      throw std::runtime_error{"--frames and --time-frames cannot be combined"};
+    }
+  }
+  auto const output{frames ? output_pattern(args["output"].as<std::string>()) : nullptr};
   int const speed{args["speed"].as<int>()};
   if(speed < 0 || speed > 32767) {
     throw std::runtime_error{"Invalid speed"};
   }
   bool const slalom{args.contains("slalom")};
   corncob::resources::geometry_bank geometry{corncob::resources::engine_data_asset(), slalom};
-  auto theatre{slalom ? w::generate_slalom(geometry) : w::load_theatre(args["world"].as<std::string>())};
+  auto theatre{slalom ? w::generate_slalom(geometry)
+                      : w::load_theatre(scene ? std::string{scene->world} : args["world"].as<std::string>())};
   for(auto const &[name, copy] : {std::pair{"place-object", false}, {"copy-object", true}}) {
     if(args.contains(name)) {
       for(auto const &placement : args[name].as<std::vector<std::string>>()) {
@@ -329,12 +477,23 @@ int main(int argc, char **argv) try {
   if(args.contains("at") && !args.contains("pilot")) {
     pose = towards(start, position(args["at"].as<std::string>()), args["bank"].as<double>());
   }
+  if(scene) {
+    // The scene's aircraft starts where the scene says; --eye and --at only move the camera.
+    start = position(scene->start);
+    pose = attitude(scene->attitude);
+  }
   auto const tracked_start{args.contains("track")
                                ? m::world_position{theatre.objects.at(args["track"].as<unsigned int>()).position}
                                : m::world_position{0, 0, 0}};
   g::session game{geometry, std::move(theatre)};
-  g::capture_access::setup(game, start, pose, args.contains("flight"), args.contains("experimental"),
-                           static_cast<int16_t>(speed), args["seed"].as<uint32_t>());
+  std::optional<approach_pilot> pilot;
+  if(scene) {
+    g::capture_access::setup(game, start, pose, true, false, scene->speed, scene->seed, scene->throttle, scene->flaps);
+    pilot.emplace(*scene);
+  } else {
+    g::capture_access::setup(game, start, pose, args.contains("flight"), args.contains("experimental"),
+                             static_cast<int16_t>(speed), args["seed"].as<uint32_t>());
+  }
   auto const fire{args["fire"].as<std::string>()};
   if(fire != "none" && fire != "pistol" && fire != "cannon" && fire != "missile" && fire != "both") {
     throw std::runtime_error{"Invalid --fire"};
@@ -357,7 +516,10 @@ int main(int argc, char **argv) try {
       throw std::runtime_error{"Invalid object indices"};
     }
   }
-  double const damage_time{finite("destroy-at", 0, 600)};
+  // Scheduled actions fall within the capture: by the capture time, or by the last frame of a sequence, which
+  // bounds the destruction time too.
+  double const last_time{frames ? duration + (*frames - 1.0) / fps : duration};
+  double const damage_time{finite("destroy-at", 0, frames ? last_time : 600)};
   std::vector<std::pair<double, g::action>> actions;
   for(auto const &[name, command] : {std::pair{"bomb-at", g::action::drop_bomb},
                                      {"eject-at", g::action::eject},
@@ -366,14 +528,36 @@ int main(int argc, char **argv) try {
                                      {"charge-at", g::action::plant_charge},
                                      {"detonate-at", g::action::arm_charges}}) {
     if(args.contains(name)) {
-      actions.emplace_back(finite(name, 0, duration), command);
+      actions.emplace_back(finite(name, 0, last_time), command);
     }
   }
   std::ranges::sort(actions, {}, &std::pair<double, g::action>::first);
+  bool const hold{args.contains("hold")};
+  corncob::flight::control_input stick{};
+  // One update of 1/60 s or less; a scene's pilot sets the stick from the aircraft's state before each one.
+  auto update{[&](g::input_state controls, double const seconds){
+    if(pilot) {
+      stick = (*pilot)(game);
+      controls.stick = stick;
+    }
+    g::capture_access::advance(game, controls, seconds, hold);
+  }};
+  // One update of the capture itself, with the weapons and rocket the options ask for.
+  auto step{[&](double const seconds){
+    if(args.contains("rocket")) {
+      game.press(g::action::rocket);
+    }
+    update(input, seconds);
+  }};
+  if(scene) {
+    for(unsigned int i{0}; i != scene->lead_in; ++i) {
+      update({}, 1.0 / 60);
+    }
+  }
   unsigned int action_index{0};
   bool hit{false};
-  for(unsigned int frame{0}; frame <= static_cast<unsigned int>(std::ceil(duration * 60)); ++frame) {
-    double const time{frame / 60.0};
+  // The destruction and scheduled actions due by this time on the capture clock.
+  auto dispatch{[&](double const time){
     if(!hit && time >= damage_time) {
       for(auto const id : destroyed) {
         g::capture_access::destroy(game, id);
@@ -383,17 +567,21 @@ int main(int argc, char **argv) try {
     while(action_index < actions.size() && time >= actions[action_index].first) {
       game.press(actions[action_index++].second);
     }
+  }};
+  for(unsigned int frame{0}; frame <= static_cast<unsigned int>(std::ceil(duration * 60)); ++frame) {
+    double const time{frame / 60.0};
+    // A sequence's frame 0 is at the capture time, so its later events wait for the frames even when the last
+    // tick here passes a fractional --advance; a single capture keeps master's timing.
+    dispatch(frames ? std::min(time, duration) : time);
     if(time >= duration) {
       break;
     }
-    if(args.contains("rocket")) {
-      game.press(g::action::rocket);
-    }
-    g::capture_access::advance(game, input, std::min(1.0 / 60, duration - time), args.contains("hold"));
+    step(std::min(1.0 / 60, duration - time));
   }
   if(args.contains("chase")) game.press(g::action::third_person);
-  auto display{g::capture_access::display(game, args.contains("external") && !args.contains("chase"))};
+  bool const external{args.contains("external") && !args.contains("chase")};
   if(args.contains("list-objects")) {
+    auto const display{g::capture_access::display(game, external)};
     for(unsigned int i{0}; i < display.objects.size(); ++i) {
       auto const &o{display.objects[i]};
       if(o.has(w::object_flag::present)) {
@@ -402,52 +590,93 @@ int main(int argc, char **argv) try {
       }
     }
   }
-  auto const tracked_delta{args.contains("track")
-                               ? display.objects.at(args["track"].as<unsigned int>()).position - tracked_start
-                               : m::world_position{0, 0, 0}};
-  auto eye{game.render_camera()};
-  if(args.contains("eye")) {
-    eye.position = position(args["eye"].as<std::string>());
-  }
-  eye.position += tracked_delta;
-  if(args.contains("at")) {
-    eye.attitude =
-        towards(eye.position, position(args["at"].as<std::string>()) + tracked_delta, args["bank"].as<double>());
-  }
-  if(!args.contains("chase")) {
-    eye.cockpit = args.contains("cockpit");
-    eye.gunsight = eye.cockpit || args.contains("gunsight");
-  }
-  if(args.contains("brightness")) {
-    if(args["brightness"].as<unsigned int>() > 255) {
-      throw std::runtime_error{"--brightness must be between 0 and 255"};
+  // The world and camera to draw for the session's current state.
+  auto view{[&]{
+    auto display{g::capture_access::display(game, external)};
+    auto const tracked_delta{args.contains("track")
+                                 ? display.objects.at(args["track"].as<unsigned int>()).position - tracked_start
+                                 : m::world_position{0, 0, 0}};
+    auto eye{game.render_camera()};
+    if(args.contains("eye")) {
+      eye.position = position(args["eye"].as<std::string>());
     }
-    eye.palette_brightness = static_cast<uint8_t>(args["brightness"].as<unsigned int>());
-  }
-  if(args.contains("palette-phase")) {
-    auto const phase{triple(args["palette-phase"].as<std::string>())};
-    for(unsigned int i{0}; i < 3; ++i) {
-      if(phase[i] < 0 || phase[i] > 65535 || phase[i] != std::floor(phase[i])) {
-        throw std::runtime_error{"--palette-phase needs three whole numbers from 0 to 65535"};
+    eye.position += tracked_delta;
+    if(args.contains("at")) {
+      eye.attitude =
+          towards(eye.position, position(args["at"].as<std::string>()) + tracked_delta, args["bank"].as<double>());
+    }
+    if(!args.contains("chase")) {
+      // A scene views from the cockpit while the player is in the aircraft, and from the player after ejecting.
+      eye.cockpit = args.contains("cockpit") || (scene && game.player() == g::player_mode::in_aircraft);
+      eye.gunsight = eye.cockpit || args.contains("gunsight");
+    }
+    if(args.contains("brightness")) {
+      if(args["brightness"].as<unsigned int>() > 255) {
+        throw std::runtime_error{"--brightness must be between 0 and 255"};
       }
-      eye.palette_phase[i] = static_cast<uint16_t>(phase[i]);
+      eye.palette_brightness = static_cast<uint8_t>(args["brightness"].as<unsigned int>());
     }
-  }
+    if(args.contains("palette-phase")) {
+      auto const phase{triple(args["palette-phase"].as<std::string>())};
+      for(unsigned int i{0}; i < 3; ++i) {
+        if(phase[i] < 0 || phase[i] > 65535 || phase[i] != std::floor(phase[i])) {
+          throw std::runtime_error{"--palette-phase needs three whole numbers from 0 to 65535"};
+        }
+        eye.palette_phase[i] = static_cast<uint16_t>(phase[i]);
+      }
+    }
+    return std::pair{std::move(display), eye};
+  }};
+  auto [display, eye]{view()};
   auto const mask{corncob::resources::decode_cockpit_mask(corncob::resources::cockpit_asset())};
   gr::scene_renderer renderer{geometry, mask, args.contains("monochrome") ? corncob::render::video_mode::hercules : corncob::render::video_mode::ega};
   renderer.configure(settings);
   renderer.initialise(eye.position, game.random_stream());
   corncob::render::framebuffer frame;
-  gr::instrument_telemetry const telemetry{
-    .aircraft{game.craft()},
-                                           .controls{},
-                                           .completed{game.statistics().objectives_completed != 0},
-                                           .timer{static_cast<uint16_t>(game.timer())},
-                                           .bombs{game.bomb_supply()},
-                                           .rocket_colour{game.rocket_indicator_colour()},
-                                           .damage{&game.aircraft_damage()},
-                                           .slalom{slalom}
-  };
+  // Scenes and sequences show the panel as the game does, with the stick position and the warning lights.
+  bool const live_panel{scene || frames};
+  auto panel{[&]{
+    return gr::instrument_telemetry{
+      .aircraft{game.craft()},
+      .controls{stick},
+      .completed{game.statistics().objectives_completed != 0},
+      .autopilot{live_panel && game.autopilot_engaged()},
+      .low_altitude{live_panel && game.low_altitude_warning()},
+      .timer{static_cast<uint16_t>(game.timer())},
+      .bombs{game.bomb_supply()},
+      .rocket_colour{game.rocket_indicator_colour()},
+      .damage{&game.aircraft_damage()},
+      .slalom{slalom}
+    };
+  }};
+  if(frames) {
+    // Frame N shows the session N/fps seconds after the capture time; every frame steps the simulation alike.
+    unsigned int const updates{60 / fps};
+    unsigned int tick{0};
+    for(unsigned int index{0}; index != *frames; ++index) {
+      if(index != 0) {
+        for(unsigned int i{0}; i != updates; ++i) {
+          step(1.0 / 60);
+          dispatch(duration + ++tick / 60.0);
+        }
+        std::tie(display, eye) = view();
+      }
+      auto const telemetry{panel()};
+      auto const stats{renderer.render(display, eye, game.frame_number(), static_cast<uint16_t>(game.timer()),
+                                       game.random_stream(), frame, eye.cockpit ? &telemetry : nullptr)};
+      png(output(index), frame);
+      auto const &craft{game.craft()};
+      std::cout << std::format("frame={} position={:.2f},{:.2f},{:.2f} attitude={:.3f},{:.3f},{:.3f} speed={:.2f} "
+                               "climb={:.2f} ground={:d} objects={} polygons={}\n",
+                               index, eye.position.x / 100.0, eye.position.y / 100.0, eye.position.z / 100.0,
+                               heading_degrees(eye.attitude.heading), degrees(eye.attitude.pitch),
+                               degrees(eye.attitude.roll),
+                               std::hypot(craft.velocity.x, craft.velocity.y, craft.velocity.z) * metres_per_second(craft),
+                               craft.velocity.z * metres_per_second(craft), craft.on_ground, stats.objects, stats.polygons);
+    }
+    return EXIT_SUCCESS;
+  }
+  auto const telemetry{panel()};
   auto stats{renderer.render(display, eye, game.frame_number(), static_cast<uint16_t>(game.timer()),
                              game.random_stream(), frame, eye.cockpit ? &telemetry : nullptr)};
   png(args["output"].as<std::string>(), frame);
