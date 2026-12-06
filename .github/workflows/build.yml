@@ -1165,3 +1165,159 @@ jobs:
             build/tests.xml
           if-no-files-found: error
           retention-days: 14
+
+  landing:
+    name: linux-x86_64 / RelWithDebInfo landing videos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
+    defaults:
+      run:
+        shell: bash
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_MAXSIZE: 500M
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      # The named White Sands landing from the cockpit at 1920x1080: FRAMES frames at FPS per second, 32 s.
+      LANDING: --scene=white-sands-landing --size=1920x1080
+      FPS: 30
+      FRAMES: 960
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-16 ninja-build ccache libpng-dev ffmpeg \
+            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols
+          echo CC=gcc-16 >> "$GITHUB_ENV"
+          echo CXX=g++-16 >> "$GITHUB_ENV"
+      - name: Restore compiler cache
+        uses: actions/cache@v5
+        with:
+          path: .cache/ccache
+          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
+            ccache-linux-x86_64-RelWithDebInfo-capture-
+      - name: Restore Boost
+        id: boost
+        uses: actions/cache@v5
+        with:
+          path: .cache/boost
+          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
+      - name: Build Boost
+        if: steps.boost.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
+            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
+          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
+          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/boost_1_90_0"
+          ./bootstrap.sh --with-libraries=program_options
+          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
+          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
+            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+      - name: Build
+        run: |
+          cmake --build build
+          cmake --build build --target corncob_capture
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --parallel 3 --timeout 180 --output-junit tests.xml
+      - name: Render the landing in stock Redux and with the modern looks, twice each
+        run: |
+          capture=build/corncob_capture
+          modern="--haze --sun-lighting --smooth-edges --glow"
+          # GEN-43's aircraft shadows join the modern looks once the capture tool has them.
+          if $capture --help | grep -- '--aircraft-shadows' > /dev/null; then
+            modern+=" --aircraft-shadows"
+          fi
+          echo "$modern" > modern-flags.txt
+          mkdir -p videos
+          for look in stock modern; do
+            flags=$([[ $look == modern ]] && echo "$modern" || true)
+            for run in 1 2; do
+              mkdir -p "frames/$look-$run"
+              $capture $LANDING --frames=$FRAMES --fps=$FPS $flags --output="frames/$look-$run/%04d.png" > "videos/track-$look-$run.txt"
+            done
+            # Two runs must give byte-identical frames and the same flight.
+            diff -r -q "frames/$look-1" "frames/$look-2"
+            cmp "videos/track-$look-1.txt" "videos/track-$look-2.txt"
+            mv "videos/track-$look-1.txt" "videos/track-$look.txt"
+            rm -r "frames/$look-2" "videos/track-$look-2.txt"
+            mv "frames/$look-1" "frames/$look"
+            (cd "frames/$look" && sha256sum *.png) > "videos/frames-$look.sha256"
+          done
+          # The looks change only the picture: both fly the same path, and the wheels touch down.
+          strip_counts() { sed 's/ objects=.*//' "$1"; }
+          cmp <(strip_counts videos/track-stock.txt) <(strip_counts videos/track-modern.txt)
+          touchdown=$(grep -m1 ' ground=1' videos/track-stock.txt | sed 's/^frame=\([0-9]*\) .*/\1/' || true)
+          if [[ -z $touchdown ]]; then
+            echo "The aircraft never touched down" >&2
+            exit 1
+          fi
+          if cmp -s frames/stock/0000.png frames/modern/0000.png; then
+            echo "The modern looks changed nothing in the first frame" >&2
+            exit 1
+          fi
+          echo "$touchdown" > videos/touchdown.txt
+      - name: Encode videos and the key-frame strip
+        run: |
+          # encode OUTPUT INPUTS...: the encoder options must come before the output file.
+          encode() {
+            local output=$1
+            shift
+            ffmpeg -hide_banner -loglevel error -y "$@" -c:v libx264 -preset slow -crf 16 -movflags +faststart "$output"
+          }
+          # sRGB frames as BT.709 video, tagged in the filter so every output, the side-by-side too, carries it.
+          yuv='scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1'
+          for look in stock modern; do
+            encode "videos/landing-$look.mp4" -framerate $FPS -i "frames/$look/%04d.png" -vf "$yuv"
+          done
+          # Stock on the left, the modern looks on the right, from the same flight.
+          encode videos/landing-side-by-side.mp4 -framerate $FPS -i frames/stock/%04d.png \
+            -framerate $FPS -i frames/modern/%04d.png -filter_complex "[0][1]hstack,$yuv"
+          # Key frames: runway on the horizon, the tower beside the runway at 20 s, low over it at 28 s, touchdown, the
+          # roll-out at the last frame; each look's strip shows them left to right.
+          touchdown=$(cat videos/touchdown.txt)
+          keys=$(printf '%s\n' 0 $((20 * FPS)) $((28 * FPS)) "$touchdown" $((FRAMES - 1)) | sort -n -u | xargs)
+          for look in stock modern; do
+            mkdir -p "videos/key-frames-$look"
+            for key in $keys; do
+              cp "frames/$look/$(printf %04d "$key").png" "videos/key-frames-$look/"
+            done
+            ffmpeg -hide_banner -loglevel error -y -pattern_type glob -i "videos/key-frames-$look/*.png" \
+              -vf "scale=480:-1:flags=area,tile=$(wc -w <<< "$keys")x1" -frames:v 1 -update 1 "videos/strip-$look.png"
+          done
+          ffmpeg -hide_banner -loglevel error -y -i videos/strip-stock.png -i videos/strip-modern.png \
+            -filter_complex vstack -frames:v 1 -update 1 videos/key-frames.png
+          {
+            echo '### White Sands landing'
+            echo
+            echo "Scene: \`$LANDING --frames=$FRAMES --fps=$FPS\`; modern looks: \`$(cat modern-flags.txt)\`."
+            echo "Touchdown at frame $touchdown ($(awk "BEGIN { printf \"%.2f\", $touchdown / $FPS }") s); key frames $keys."
+            echo "Two runs of each look gave byte-identical frames, and both looks flew the same path."
+            echo
+            for look in stock modern; do
+              sed -n "$((touchdown + 1))p" "videos/track-$look.txt" | sed "s/^/$look: /"
+            done
+          } | tee videos/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload videos, key frames and tracks
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: landing-videos
+          path: |
+            videos/
+            build/tests.xml
+          if-no-files-found: error
+          retention-days: 14
