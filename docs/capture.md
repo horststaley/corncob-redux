@@ -75,7 +75,7 @@ useful for following a moving saucer. `--seed N` makes a setup repeatable;
 `--fov`, `--detail` and `--range` adjust the view and ground detail, and
 `--runway-detail` draws the optional runway detail mode, `--haze` the optional
 haze and sky gradient, `--sun-lighting` the optional sun lighting and
-`--smooth-edges` the optional smooth edges, both of which need `--haze`.
+`--smooth-edges` the optional smooth edges, each with or without `--haze`.
 `--brightness N` fades the palette as the game's fades do,
 `--palette-phase R,G,B` cycles it as the mindbender does, and `--monochrome`
 renders for the monochrome display. After any object
@@ -118,6 +118,12 @@ the chase camera's aircraft, and the Midnight airfield. `lit-airfield.png` and
 `lit-night.png` add sun lighting to both sides, with the parked aircraft from
 the sun lighting camera above in Atkinsville and Midnight, so that each fringe
 blends its face's lit colour.
+
+[without-haze](without-haze) holds crops from CI's captures of each look
+without haze, three to a strip: everything off, the look alone, and the look
+with haze. `day.png` and `night.png` show `--sun-lighting` from the sun lighting
+camera above in Atkinsville and Midnight; `runway.png` shows `--smooth-edges` on
+the White Sands runway from GEN-21's short-final camera, at full size.
 
 `--chase` uses the live F7 camera and player model, both in flight and on foot.
 It needs no `--eye`, `--at` or `--external` setup; use `--flight` for the aircraft.
