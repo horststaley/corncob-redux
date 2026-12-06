@@ -39,10 +39,20 @@ double edge(double ax, double ay, double bx, double by, double x, double y) {
 
 depth_raster::depth_raster(indexed_framebuffer &target, std::vector<float> &depth, perspective_view view, random_source &random)
   :
+  depth_raster{target, depth, view, random, {view.bounds.top, view.bounds.bottom, target.colour}} {
+}
+depth_raster::depth_raster(indexed_framebuffer &target, std::vector<float> &depth, perspective_view const view, random_source &random,
+                           row_band const band)
+  :
   target{target},
     depth{depth},
     view{view},
-    random{random} {
+    frustum{view.bounds},
+    random{random},
+    view_colour{band.colour} {
+  /// Rows outside the band are skipped wherever they would be visited; every other step is as for the whole view
+  this->view.bounds.top = std::max(view.bounds.top, band.top);
+  this->view.bounds.bottom = std::min(view.bounds.bottom, band.bottom);
 }
 view_point depth_raster::orient(view_point const &source) const {
   view_point point{source};
@@ -56,14 +66,47 @@ double depth_raster::plane(view_point const &p, unsigned int const index) const 
   case 0:
     return p.x - 1.0;
   case 1:
-    return (view.centre_x - view.bounds.left) * p.x - view.focal_x * p.y;
+    return (view.centre_x - frustum.left) * p.x - view.focal_x * p.y;
   case 2:
-    return (view.bounds.right - view.centre_x) * p.x + view.focal_x * p.y;
+    return (frustum.right - view.centre_x) * p.x + view.focal_x * p.y;
   case 3:
-    return (view.centre_y - view.bounds.top) * p.x - view.focal_y * p.z;
+    return (view.centre_y - frustum.top) * p.x - view.focal_y * p.z;
   default:
-    return (view.bounds.bottom - view.centre_y) * p.x + view.focal_y * p.z;
+    return (frustum.bottom - view.centre_y) * p.x + view.focal_y * p.z;
   }
+}
+std::vector<view_point> depth_raster::clip(std::span<view_point const> const vertices) const {
+  std::vector<view_point> clipped;
+  for(auto const &point : vertices) clipped.push_back(orient(point));
+  for(unsigned int i{0}; i != 5 && !clipped.empty(); ++i) {
+    std::vector<view_point> next;
+    for(size_t n{0}; n < clipped.size(); ++n) {
+      auto const &a{clipped[n]};
+      auto const &b{clipped[(n + 1) % clipped.size()]};
+      double const da{plane(a, i)};
+      double const db{plane(b, i)};
+      if(da >= 0) next.push_back(a);
+      if((da >= 0) != (db >= 0)) next.push_back(a + (b - a) * (da / (da - db)));
+    }
+    clipped = std::move(next);
+  }
+  return clipped;
+}
+bool depth_raster::clip(view_point &a, view_point &b) const {
+  a = orient(a);
+  b = orient(b);
+  double const margin{std::max(1.0, view.pixel_scale) * 0.5};
+  for(unsigned int i{0}; i != 5; ++i) {
+    // Include the stroke's width when clipping at the viewport edges.
+    auto distance{[&](view_point const &p){return plane(p, i) + (i == 0 ? 0.0 : margin * p.x);}};
+    double const da{distance(a)};
+    double const db{distance(b)};
+    if(da < 0 && db < 0) return false;
+    if(da < 0) {
+      a += (b - a) * (da / (da - db));
+    } else if(db < 0) b = a + (b - a) * (da / (da - db));
+  }
+  return true;
 }
 auto depth_raster::project(view_point const &p) const->projected_point {
   return {view.centre_x - p.y * view.focal_x / p.x, view.centre_y - p.z * view.focal_y / p.x, 1.0 / p.x};
@@ -85,7 +128,7 @@ void depth_raster::point(view_point const &position, colour_index const colour, 
   if(centre.x < 1.0) return;
   auto const p{project(centre)};
   double const margin{std::max(1.0, view.pixel_scale)};
-  if(p.x + margin < view.bounds.left || p.x - margin >= view.bounds.right || p.y + margin < view.bounds.top || p.y - margin >= view.bounds.bottom) return;
+  if(p.x + margin < frustum.left || p.x - margin >= frustum.right || p.y + margin < frustum.top || p.y - margin >= frustum.bottom) return;
   detail_point(p, colour, footprint_scale);
 }
 void depth_raster::pixel(int const x, int const y, double const reciprocal_depth, colour_index colour) {
@@ -97,7 +140,7 @@ void depth_raster::pixel(int const x, int const y, double const reciprocal_depth
   colour &= 15u;
   target.pixels[index] = target.monochrome ? render::hercules_colour(colour, x) : colour;
   depth[index] = static_cast<float>(reciprocal_depth);
-  if(target.colour) target.colour->write(view, x, y, target.colour->colour(colour), reciprocal_depth);
+  if(view_colour) view_colour->write(view, x, y, view_colour->colour(colour), reciprocal_depth);
   if(drawn) drawn->push_back(index);
 }
 void depth_raster::triangle(projected_point a, projected_point b, projected_point c, colour_index const colour) {
@@ -138,24 +181,11 @@ void depth_raster::triangle(projected_point a, projected_point b, projected_poin
 void depth_raster::polygon(std::span<view_point const> const vertices, colour_index const colour, std::optional<double> const surface_depth) {
   double const anchor_depth{surface_depth ? (view.rear ? -*surface_depth : *surface_depth) : 0.0};
   if(surface_depth && anchor_depth < 1.0) return;
-  std::vector<view_point> clipped;
-  for(auto const &point : vertices) clipped.push_back(orient(point));
-  for(unsigned int i{0}; i != 5 && !clipped.empty(); ++i) {
-    std::vector<view_point> next;
-    for(size_t n{0}; n < clipped.size(); ++n) {
-      auto const &a{clipped[n]};
-      auto const &b{clipped[(n + 1) % clipped.size()]};
-      double const da{plane(a, i)};
-      double const db{plane(b, i)};
-      if(da >= 0) next.push_back(a);
-      if((da >= 0) != (db >= 0)) next.push_back(a + (b - a) * (da / (da - db)));
-    }
-    clipped = std::move(next);
-  }
+  auto const clipped{clip(vertices)};
   if(clipped.size() < 3) return;
   // Billboard artwork stays unlit; every other face is lit by its own plane, so coplanar markings match their surface.
-  auto const normal{target.colour && !surface_depth ? facing_normal(vertices) : std::nullopt};
-  if(normal) target.colour->light_face(*normal);
+  auto const normal{view_colour && !surface_depth ? facing_normal(vertices) : std::nullopt};
+  if(normal) view_colour->light_face(*normal);
   auto vertex{[&](view_point const &point){
     auto result{project(point)};
     if(surface_depth) result.depth = 1.0 / anchor_depth;
@@ -168,25 +198,13 @@ void depth_raster::polygon(std::span<view_point const> const vertices, colour_in
     for(auto const &point : clipped) points.push_back(vertex(point));
     polygon_fringe(points, colour);
   }
-  if(normal) target.colour->unlit_face();
+  if(normal) view_colour->unlit_face();
 }
 void depth_raster::line(view_point a, view_point b, colour_index const colour, std::optional<double> const surface_depth) {
   // attached artwork keeps its projection but shares the parent billboard's depth
   double const anchor_depth{surface_depth ? (view.rear ? -*surface_depth : *surface_depth) : 0.0};
   if(surface_depth && anchor_depth < 1.0) return;
-  a = orient(a);
-  b = orient(b);
-  double const margin{std::max(1.0, view.pixel_scale) * 0.5};
-  for(unsigned int i{0}; i != 5; ++i) {
-    // Include the stroke's width when clipping at the viewport edges.
-    auto distance{[&](view_point const &p){return plane(p, i) + (i == 0 ? 0.0 : margin * p.x);}};
-    double const da{distance(a)};
-    double const db{distance(b)};
-    if(da < 0 && db < 0) return;
-    if(da < 0) {
-      a += (b - a) * (da / (da - db));
-    } else if(db < 0) b = a + (b - a) * (da / (da - db));
-  }
+  if(!clip(a, b)) return;
   // A stroke's fringe must leave the pixels its own walk drew, whose depth it samples differently.
   std::vector<size_t> stroke;
   if(smooth()) drawn = &stroke;
@@ -267,8 +285,8 @@ void depth_raster::disc(view_point centre, double const diameter, colour_index c
   if(centre.x < 1.0) return;
   auto p{project(centre)};
   if(surface_depth) p.depth = 1.0 / anchor_depth;
-  double const radius{std::max(0.5, diameter * view.focal_x / centre.x * 0.5)};
-  if(p.x + radius < view.bounds.left || p.x - radius >= view.bounds.right || p.y + radius < view.bounds.top || p.y - radius >= view.bounds.bottom) return;
+  double const radius{disc_radius(centre, diameter)};
+  if(p.x + radius < frustum.left || p.x - radius >= frustum.right || p.y + radius < frustum.top || p.y - radius >= frustum.bottom) return;
   int const left{static_cast<int>(std::floor(std::max<double>(view.bounds.left, p.x - radius)))};
   int const right{static_cast<int>(std::ceil(std::min<double>(view.bounds.right, p.x + radius)))};
   int const top{static_cast<int>(std::floor(std::max<double>(view.bounds.top, p.y - radius)))};
@@ -288,7 +306,7 @@ void depth_raster::disc(view_point centre, double const diameter, colour_index c
   if(smooth()) disc_fringe(p, radius, colour, std::min(1.0, (radius - 0.5) * 2));
 }
 bool depth_raster::smooth() const noexcept {
-  return target.colour && target.colour->smooth_edges;
+  return view_colour && view_colour->smooth_edges;
 }
 void depth_raster::fringe_pixel(int const x, int const y, double const reciprocal_depth, colour_index const colour, double coverage) {
   /// Blend without touching the indexed frame, depth or the random stream, so that only the full-colour view changes
@@ -297,7 +315,7 @@ void depth_raster::fringe_pixel(int const x, int const y, double const reciproca
   // Stippled colours cover half their pixels.
   if(colour > 15) coverage *= 0.5;
   auto const weight{static_cast<unsigned int>(std::lround(std::clamp(coverage, 0.0, 1.0) * 256))};
-  if(weight != 0) target.colour->cover(view, x, y, target.colour->colour(colour), reciprocal_depth, weight);
+  if(weight != 0) view_colour->cover(view, x, y, view_colour->colour(colour), reciprocal_depth, weight);
 }
 void depth_raster::polygon_fringe(std::span<projected_point const> const points, colour_index const colour) {
   /// Pixels whose centres lie outside the filled polygon but within a pixel of it take coverage by their distance
@@ -528,6 +546,47 @@ void depth_raster::disc_fringe(projected_point const &centre, double const radiu
       if(outside < 1.0) fringe_pixel(x, y, centre.depth, colour, (1.0 - outside) * strength);
     }
   }
+}
+
+double depth_raster::disc_radius(view_point const &centre, double const diameter) const {
+  return std::max(0.5, diameter * view.focal_x / centre.x * 0.5);
+}
+std::pair<int, int> depth_raster::rows_around(double const low, double const high, double const margin) const {
+  /// Whole rows from `margin` above `low` to `margin` below `high`, within the view
+  auto row{[&](double const y){return static_cast<int>(std::clamp(y, static_cast<double>(frustum.top), static_cast<double>(frustum.bottom)));}};
+  if(!(low <= high)) return {frustum.top, frustum.bottom};
+  return {row(std::floor(low - margin)), row(std::ceil(high + margin) + 1.0)};
+}
+std::pair<int, int> depth_raster::polygon_rows(std::span<view_point const> const vertices) const {
+  /// The fill keeps to the clipped corners' rows, and the fringe to a pixel and a half beyond them
+  auto const clipped{clip(vertices)};
+  if(clipped.size() < 3) return {0, 0};
+  double low{std::numeric_limits<double>::infinity()};
+  double high{-low};
+  for(auto const &point : clipped) {
+    low = std::min(low, project(point).y);
+    high = std::max(high, project(point).y);
+  }
+  return rows_around(low, high, 2.0);
+}
+std::pair<int, int> depth_raster::line_rows(view_point a, view_point b) const {
+  /// A stroke and its fringe reach less than its widest width and two pixels beyond its clipped ends' rows
+  if(!clip(a, b)) return {0, 0};
+  double const first{project(a).y};
+  double const last{project(b).y};
+  return rows_around(std::min(first, last), std::max(first, last), std::max(1.0, view.pixel_scale) + 4.0);
+}
+std::pair<int, int> depth_raster::point_rows(view_point const &position) const {
+  auto const centre{orient(position)};
+  if(centre.x < 1.0) return {0, 0};
+  double const y{project(centre).y};
+  return rows_around(y, y, std::max(1.0, view.pixel_scale) + 2.0);
+}
+std::pair<int, int> depth_raster::disc_rows(view_point centre, double const diameter) const {
+  centre = orient(centre);
+  if(centre.x < 1.0) return {0, 0};
+  double const y{project(centre).y};
+  return rows_around(y, y, disc_radius(centre, diameter) + 2.0);
 }
 
 } // namespace corncob::graphics
