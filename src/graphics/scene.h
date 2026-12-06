@@ -5,7 +5,6 @@
 #include <span>
 #include "maths/fixed.h"
 #include "graphics/depth_raster.h"
-#include "graphics/full_colour.h"
 #include "graphics/ground_detail.h"
 #include "graphics/instruments.h"
 #include "graphics/raster.h"

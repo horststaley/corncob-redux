@@ -1,5 +1,6 @@
 #include "full_colour.h"
 #include <algorithm>
+#include <cmath>
 #include <vector>
 #include "graphics/depth_raster.h"
 
