@@ -188,7 +188,15 @@ void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera
       double const x{view.centre_x - point.y * view.focal_x / point.x};
       double const y{view.centre_y - point.z * view.focal_y / point.x};
       if(x < view.bounds.left || x >= view.bounds.right || y < view.bounds.top || y >= view.bounds.bottom) continue;
-      if(star) {
+      if(recording) {
+        auto const bit{static_cast<uint8_t>(1u << (&view - views.data()))};
+        if(star) {
+          std::array const pixel{view_point{static_cast<double>(static_cast<int>(x)), static_cast<double>(static_cast<int>(y)), 0.0}};
+          batch.add(batch_shape::star, 15, bit, pixel);
+        } else {
+          batch.add(batch_shape::point, dark ? 14 : 0, bit, std::array{view_point{transformed}}, ground_footprint);
+        }
+      } else if(star) {
         raster{indexed, view.bounds, random}.point({static_cast<int>(x), static_cast<int>(y)}, 15);
       } else {
         // At night the ground's points are lights.
@@ -211,6 +219,10 @@ void scene_renderer::draw_model(resources::model_address const address, unsigned
 
 void scene_renderer::draw_commands(std::span<resources::draw_command const> const commands, maths::rotation const &matrix,
                                    view_point const &origin, std::span<view_parameters const> const views, random_source &random, glow_rule const &glows) {
+  if(recording) {
+    record_commands(commands, matrix, origin, views);
+    return;
+  }
   // Only the full-colour view records what glows. A lamp blinks between white and black, and black is a lamp that's off.
   auto glow{[&](resources::colour_reference const reference, bool const disc){
     if(indexed.colour) indexed.colour->glow = geometry.colour(reference) == 0 ? 0 : glows.colour(reference, disc);
@@ -254,6 +266,41 @@ void scene_renderer::draw_commands(std::span<resources::draw_command const> cons
     }, geometry.drawing(command.primitive_index));
   }
   if(indexed.colour) indexed.colour->glow = 0;
+}
+
+void scene_renderer::record_commands(std::span<resources::draw_command const> const commands, maths::rotation const &matrix,
+                                     view_point const &origin, std::span<view_parameters const> const views) {
+  /// The shapes draw_commands would draw, in camera space; counted once per view, as it counts them
+  auto const bits{static_cast<uint8_t>((1u << views.size()) - 1u)};
+  auto const count{static_cast<unsigned int>(views.size())};
+  for(auto const &command : commands) {
+    std::visit([&](auto const &shape){
+      using shape_type = std::remove_cvref_t<decltype(shape)>;
+      auto vertex{[&](maths::fixed_vector const &point){return rotate(matrix, view_point{point}) + origin;}};
+      auto anchor{[&](auto const &item){return item.surface_anchor ? std::optional{vertex(*item.surface_anchor).x} : std::nullopt;}};
+      if constexpr(std::is_same_v<shape_type, resources::polygon>) {
+        std::vector<view_point> points;
+        for(auto const &point : shape.vertices) points.push_back(vertex(point));
+        batch.add(batch_shape::polygon, geometry.colour(shape.colour), bits, points, 1.0, anchor(shape));
+        statistics.polygons += count;
+      } else if constexpr(std::is_same_v<shape_type, resources::wireframe>) {
+        for(auto const &line : shape.lines) {
+          for(size_t i{1}; i < line.vertices.size(); ++i) {
+            std::array const ends{vertex(line.vertices[i - 1]), vertex(line.vertices[i])};
+            batch.add(batch_shape::line, geometry.colour(line.colour), bits, ends, 1.0, anchor(line));
+            statistics.lines += count;
+          }
+        }
+      } else if constexpr(std::is_same_v<shape_type, resources::point_cloud>) {
+        for(auto const &point : shape.points) batch.add(batch_shape::point, geometry.colour(point.colour), bits, std::array{vertex(point.position)});
+      } else if constexpr(std::is_same_v<shape_type, resources::disc_cloud>) {
+        for(auto const &disc : shape.discs) {
+          batch.add(batch_shape::disc, geometry.colour(disc.colour), bits, std::array{vertex(disc.position)}, disc.diameter, anchor(disc));
+          statistics.discs += count;
+        }
+      }
+    }, geometry.drawing(command.primitive_index));
+  }
 }
 
 void scene_renderer::draw_runway(resources::model_address const address, unsigned int const octant, maths::rotation const &matrix,
@@ -319,7 +366,11 @@ void scene_renderer::draw_runway(resources::model_address const address, unsigne
         auto const [first_right, first_left]{extent(from)};
         auto const [last_right, last_left]{extent(to)};
         std::array const quad{vertex(from + left * first_right), vertex(to + left * last_right), vertex(to + left * last_left), vertex(from + left * first_left)};
-        draw.polygon(quad, colour);
+        if(recording) {
+          batch.add(batch_shape::polygon, colour, static_cast<uint8_t>(1u << (&view - views.data())), quad);
+        } else {
+          draw.polygon(quad, colour);
+        }
         ++statistics.polygons;
       }
     }
@@ -337,6 +388,15 @@ void scene_renderer::draw_runway(resources::model_address const address, unsigne
   strokes(artwork.side_stripes, runway_artwork::stripe_width, 1.0, runway_artwork::stripe_colour,
           {0.0, (slab->y_max - slab->y_min) * 0.5, 0.0}, minimum_stripe_spacing);
   strokes(artwork.edges, runway_artwork::edge_width, 1.5, runway_edge_colour(palette[2]));
+}
+
+void scene_renderer::attach(world_backend *const value) noexcept {
+  backend = value;
+}
+
+bool scene_renderer::gpu_active(camera const &observer) const noexcept {
+  /// The map and the monochrome display keep the CPU renderer's indexed look
+  return backend && backend->failure().empty() && settings.renderer == renderer_kind::gpu && !observer.map_mode && video != render::video_mode::hercules;
 }
 
 void scene_renderer::configure(scene_settings const &value) {
@@ -368,7 +428,7 @@ std::array<render::rgba_pixel, 16> const &scene_renderer::colours() const noexce
   return palette;
 }
 render_statistics scene_renderer::render(world::theatre const &theatre, camera const &observer, unsigned int const frame,
-                                        uint16_t const timer, random_source &/*simulation_random*/, render::framebuffer &output, instrument_telemetry const *const telemetry) {
+                                        uint16_t const timer, random_source &simulation_random, render::framebuffer &output, instrument_telemetry const *const telemetry) {
   /// Keep authored indexed artwork separate from the configurable 3D rendering surface.
   auto &random{visual_random};
   auto const size{settings.resolution};
@@ -376,7 +436,9 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   indexed.height = output.height = size.height;
   indexed.monochrome = video == render::video_mode::hercules;
   indexed.pixels.resize(size.width * size.height);
-  depth.assign(indexed.pixels.size(), 0.0f);
+  bool const gpu{gpu_active(observer)};
+  // The GPU keeps its own depth buffer.
+  depth.assign(gpu ? 0 : indexed.pixels.size(), 0.0f);
   output.pixels.resize(indexed.pixels.size());
   // Alternative cockpit bitmaps were not preserved: adapt the normal panel while rendering the world at its real selected resolution.
   indexed_framebuffer panel;
@@ -398,18 +460,24 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     if(observer.palette_phase == vec3<uint16_t>{0, 0, 0}) render::fade_palette(colours, observer.palette_brightness);
   }};
   // The map keeps its indexed look. The full-colour view draws straight into the output, which the end skips for it.
-  bool const full_colour{settings.full_colour() && !observer.map_mode};
+  // The GPU draws the original colours for now, and its views reach the output first, as the full-colour view's do.
+  bool const full_colour{settings.full_colour() && !observer.map_mode && !gpu};
+  bool const composite{full_colour || gpu};
   colour_target view_colour;
-  if(full_colour) view_colour = {output, palette, palette_effect_tables(palette_effects), indexed.monochrome, theatre_haze(theatre, palette), settings.smooth_edges};
+  if(composite) view_colour = {output, palette, palette_effect_tables(palette_effects), indexed.monochrome, theatre_haze(theatre, palette), settings.smooth_edges};
   view_colour.haze = settings.haze;
-  indexed.colour = full_colour ? &view_colour : nullptr;
+  indexed.colour = composite ? &view_colour : nullptr;
   bool const glowing{full_colour && settings.glow};
   if(glowing) view_colour.record_glow(glow_record);
   // The indexed frame outlives this call, and is handed on; it must not keep pointing at view_colour.
   struct detach {
     indexed_framebuffer &frame;
-    ~detach() {frame.colour = nullptr;}
-  } const detached{indexed};
+    bool &recording;
+    ~detach() {
+      frame.colour = nullptr;
+      recording = false;
+    }
+  } const detached{indexed, recording};
   std::ranges::fill(indexed.pixels, 0);
   if(observer.cockpit) {
     for(unsigned int i{0}; i != panel.pixels.size(); ++i) panel.pixels[i] = (cockpit[i / 8] & (0x80u >> (i & 7))) != 0 ? 7 : 0;
@@ -451,9 +519,14 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   }
   std::span<view_parameters const> const views{view_storage.data(), observer.cockpit && observer.rear_view ? 2u : 1u};
   auto const rotation{maths::make_rotation(observer.attitude)};
-  for(auto const &view : views) {
-    background(view, rotation);
-    if(full_colour) view_colour.sky_and_ground(view, rotation, observer.position.z * 0.5, palette[2]);
+  if(gpu) {
+    batch.clear();
+    recording = true;
+  } else {
+    for(auto const &view : views) {
+      background(view, rotation);
+      if(full_colour) view_colour.sky_and_ground(view, rotation, observer.position.z * 0.5, palette[2]);
+    }
   }
 
   draw_ground_and_stars(theatre, observer, rotation, views, random);
@@ -470,6 +543,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
 
   // The sun is infinitely distant: its billboard must not occlude scenery.
   std::ranges::fill(depth, 0.0f);
+  if(recording) batch.pass = 1;
   std::vector<visible_object> visible;
   for(auto const &object : theatre.objects) {
     if(!object.has(world::object_flag::present)) continue;
@@ -505,6 +579,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   })};
   for(auto const &item : visible) {
     auto const &object{*item.object};
+    if(recording) batch.begin_object();
     geometry.prepare_colours(object, frame, timer, shared_random, radar_active);
     auto const inverse{maths::make_inverse_rotation(object.attitude)};
     auto const matrix{geometry.definition(object.type).rotate_below_tier != 0 ? maths::compose(rotation, inverse) : rotation};
@@ -545,11 +620,19 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     };
     auto const &definition{geometry.definition(propeller.type)};
     if(auto const item{visibility(propeller, definition, observer.position, geometry.appearance(propeller))}) {
+      if(recording) batch.begin_object();
       auto const inverse{maths::make_inverse_rotation(propeller.attitude)};
       auto const matrix{maths::compose(rotation, inverse)};
       auto const origin{rotate(rotation, item->relative)};
       draw_model(item->model, model_octant(item->relative, inverse), matrix, origin, views.first(1), random);
     }
+  }
+  if(recording) {
+    recording = false;
+    auto shown{palette};
+    palette_effects(shown);
+    // Should the GPU fail, this frame and the rest are drawn as the CPU draws them; only presentation state differs.
+    if(!backend->draw({size, views, rotation, shown, frame}, batch, output)) return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
   }
   // Glow spreads within each view, under the gunsight and the cockpit panel.
   if(glowing) {
@@ -620,7 +703,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     output.pixels[i] = indexed.monochrome
       ? (indexed.pixels[i] != 0 ? render::rgba_pixel{255, 255, 255} : render::rgba_pixel{0, 0, 0}) : palette[indexed.pixels[i] & 15u];
   }};
-  if(!full_colour) {
+  if(!composite) {
     for(unsigned int i{0}; i != output.pixels.size(); ++i) show(i);
   } else {
     // The views already hold their full colour; show the rest of each row, left to right, from the indexed frame.

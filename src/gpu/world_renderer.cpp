@@ -1,0 +1,670 @@
+#include "world_renderer.h"
+#include <algorithm>
+#include <cstddef>
+#include <format>
+#include <stdexcept>
+#include <string_view>
+#include <vector>
+
+namespace corncob::gpu {
+
+namespace {
+
+using graphics::batch_item;
+using graphics::batch_shape;
+using graphics::perspective_view;
+using graphics::view_point;
+
+// Each step of an object's paint order raises its depth this much, so that later coplanar artwork wins, as the CPU
+// renderer's depth test lets it within the same tolerance.
+double constexpr order_step{1e-5};
+uint32_t constexpr maximum_order{4096};
+
+struct solid_vertex {
+  float position[3];
+  float anchor;                                                                // Reciprocal depth shared by billboard artwork; 0 for none.
+  float bias;
+  uint32_t colour;
+};
+struct line_vertex {
+  float position[3];
+  float other[3];
+  float corner[2];                                                             // Which end (-1 first, 1 last) and which side.
+  float anchor;
+  float bias;
+  uint32_t colour;
+};
+struct point_vertex {
+  float position[3];
+  float footprint;
+  float bias;
+  uint32_t colour;
+};
+struct disc_vertex {
+  float position[3];
+  float corner[2];
+  float diameter;
+  float anchor;
+  float bias;
+  uint32_t colour;
+};
+struct star_vertex {
+  float pixel[2];
+  uint32_t colour;
+};
+
+std::string_view constexpr common_source{R"(#version 330 core
+uniform vec2 frame_size;
+uniform vec4 lens;
+uniform float rear;
+uniform float pixel_scale;
+// Camera space has x ahead, y left and z up; the mirror reverses depth only.
+vec3 orient(vec3 p) {return vec3(p.x * rear, p.y, p.z);}
+vec2 screen(vec3 p) {return vec2(lens.x - p.y * lens.z / p.x, lens.y - p.z * lens.w / p.x);}
+// A pixel position at depth x, as clip coordinates whose w is that depth. Rows run downwards from the first in memory.
+vec4 place(vec2 s, float x) {return vec4((2.0 * s.x / frame_size.x - 1.0) * x, (2.0 * s.y / frame_size.y - 1.0) * x, 2.0 - x, x);}
+// The CPU renderer's width for a detail point or stroke at a reciprocal depth.
+float detail_width(float reciprocal, float footprint) {return clamp(50.0 * footprint * lens.z * reciprocal, 1.0, max(1.0, pixel_scale));}
+)"};
+
+std::string_view constexpr fragment_common{R"(#version 330 core
+uniform vec4 palette[16];
+uniform uint frame;
+out vec4 result;
+// Stippled colours cover about half their pixels, as the CPU renderer's random test does.
+bool stippled(uint colour) {
+  if(colour < 16u) return false;
+  uvec2 p = uvec2(gl_FragCoord.xy);
+  uint h = p.x * 0x8da6b343u ^ p.y * 0xd8163841u ^ frame * 0xcb1ab31fu;
+  h ^= h >> 15u;
+  h *= 0x2c1b3c6du;
+  h ^= h >> 12u;
+  return (h & 1u) == 0u;
+}
+void shade(uint colour, float reciprocal, float bias) {
+  if(stippled(colour)) discard;
+  gl_FragDepth = min(reciprocal * bias, 1.0);
+  result = palette[colour & 15u];
+}
+)"};
+
+struct shader_source {
+  std::string_view vertex;
+  std::string_view fragment;
+  std::array<char const *, 6> attributes;
+};
+
+std::array<shader_source, 6> constexpr sources{{
+  {
+    // The horizon divides the view as the CPU renderer's background() divides each row.
+    R"(
+void main() {
+  vec2 corner = vec2((gl_VertexID & 1) * 4 - 1, (gl_VertexID & 2) * 2 - 1);
+  gl_Position = vec4(corner, 0.0, 1.0);
+}
+)",
+    R"(
+uniform vec3 horizon;
+uniform vec4 lens;
+uniform float rear;
+void main() {
+  vec2 p = floor(gl_FragCoord.xy);
+  float height = horizon.x * rear - horizon.z * (p.y - lens.y) / lens.w - horizon.y * (p.x - lens.x) / lens.z;
+  result = palette[height >= 0.0 ? 11 : 2];
+}
+)",
+    {},
+  },
+  {
+    R"(
+in vec3 position;
+in float anchor;
+in float bias;
+in uint colour;
+flat out float face_anchor;
+flat out float face_bias;
+flat out uint face_colour;
+void main() {
+  vec3 p = orient(position);
+  gl_Position = vec4((2.0 * (lens.x * p.x - p.y * lens.z) / frame_size.x - p.x), (2.0 * (lens.y * p.x - p.z * lens.w) / frame_size.y - p.x), 2.0 - p.x, p.x);
+  face_anchor = anchor;
+  face_bias = bias;
+  face_colour = colour;
+}
+)",
+    R"(
+flat in float face_anchor;
+flat in float face_bias;
+flat in uint face_colour;
+void main() {shade(face_colour, face_anchor > 0.0 ? face_anchor : gl_FragCoord.w, face_bias);}
+)",
+    {"position", "anchor", "bias", "colour"},
+  },
+  {
+    // A stroke is a quad around its centre line, as wide as the CPU renderer's tapered stroke, and at least a pixel
+    // across its minor axis, as its pixel walk is.
+    R"(
+in vec3 position;
+in vec3 other;
+in vec2 corner;
+in float anchor;
+in float bias;
+in uint colour;
+flat out float stroke_anchor;
+flat out float stroke_bias;
+flat out uint stroke_colour;
+void main() {
+  vec3 p = orient(position);
+  vec2 a = screen(p);
+  vec2 d = screen(orient(other)) - a;
+  float radius = detail_width(anchor > 0.0 ? anchor : 1.0 / p.x, 1.0) * 0.5;
+  bool steep = abs(d.y) > abs(d.x);
+  float major = steep ? d.y : d.x;
+  float minor = steep ? d.x : d.y;
+  float slope = major != 0.0 ? minor / major : 0.0;
+  float ribbon = max(0.5, radius * sqrt(1.0 + slope * slope));
+  float reach = max(0.5, radius);
+  vec2 along = major != 0.0 ? -d * (reach / abs(major)) : vec2(corner.x * reach, 0.0);
+  vec2 across = steep ? vec2(corner.y * ribbon, 0.0) : vec2(0.0, corner.y * ribbon);
+  gl_Position = place(a + along + across, p.x);
+  stroke_anchor = anchor;
+  stroke_bias = bias;
+  stroke_colour = colour;
+}
+)",
+    R"(
+flat in float stroke_anchor;
+flat in float stroke_bias;
+flat in uint stroke_colour;
+void main() {shade(stroke_colour, stroke_anchor > 0.0 ? stroke_anchor : gl_FragCoord.w, stroke_bias);}
+)",
+    {"position", "other", "corner", "anchor", "bias", "colour"},
+  },
+  {
+    // A square footprint placed on whole pixels, as the CPU renderer's detail_point places it.
+    R"(
+in vec3 position;
+in float footprint;
+in float bias;
+in uint colour;
+flat out float point_bias;
+flat out uint point_colour;
+void main() {
+  vec3 p = orient(position);
+  if(p.x < 1.0) {
+    gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+    gl_PointSize = 1.0;
+  } else {
+    vec2 s = screen(p);
+    float size = floor(detail_width(1.0 / p.x, footprint) + 0.5);
+    vec2 first = floor(s) - floor(size * 0.5);
+    gl_Position = place(first + size * 0.5, p.x);
+    gl_PointSize = size;
+  }
+  point_bias = bias;
+  point_colour = colour;
+}
+)",
+    R"(
+flat in float point_bias;
+flat in uint point_colour;
+void main() {shade(point_colour, gl_FragCoord.w, point_bias);}
+)",
+    {"position", "footprint", "bias", "colour"},
+  },
+  {
+    // The pixels whose centres the disc covers, or the one under its centre while it is smaller than a pixel.
+    R"(
+in vec3 position;
+in vec2 corner;
+in float diameter;
+in float anchor;
+in float bias;
+in uint colour;
+flat out vec2 disc_centre;
+flat out float disc_radius;
+flat out float disc_depth;
+flat out float disc_bias;
+flat out uint disc_colour;
+void main() {
+  vec3 p = orient(position);
+  if(p.x < 1.0) {
+    gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+  } else {
+    disc_centre = screen(p);
+    disc_radius = max(0.5, diameter * lens.z / p.x * 0.5);
+    gl_Position = place(disc_centre + corner * (disc_radius + 1.0), p.x);
+  }
+  disc_depth = anchor > 0.0 ? anchor : 1.0 / p.x;
+  disc_bias = bias;
+  disc_colour = colour;
+}
+)",
+    R"(
+flat in vec2 disc_centre;
+flat in float disc_radius;
+flat in float disc_depth;
+flat in float disc_bias;
+flat in uint disc_colour;
+void main() {
+  vec2 offset = gl_FragCoord.xy - disc_centre;
+  if(disc_radius <= 0.5 ? floor(gl_FragCoord.xy) != floor(disc_centre) : dot(offset, offset) > disc_radius * disc_radius) discard;
+  shade(disc_colour, disc_depth, disc_bias);
+}
+)",
+    {"position", "corner", "diameter", "anchor", "bias", "colour"},
+  },
+  {
+    R"(
+in vec2 pixel;
+in uint colour;
+flat out uint star_colour;
+void main() {
+  gl_Position = vec4(2.0 * (pixel + 0.5) / frame_size - 1.0, 0.0, 1.0);
+  gl_PointSize = 1.0;
+  star_colour = colour;
+}
+)",
+    R"(
+flat in uint star_colour;
+void main() {result = palette[star_colour & 15u];}
+)",
+    {"pixel", "colour"},
+  },
+}};
+
+GLuint compile(gl_api const &api, GLenum const kind, std::string_view const prelude, std::string_view const body) {
+  GLuint const shader{api.CreateShader(kind)};
+  std::array<GLchar const *, 2> const parts{prelude.data(), body.data()};
+  std::array<GLint, 2> const lengths{static_cast<GLint>(prelude.size()), static_cast<GLint>(body.size())};
+  api.ShaderSource(shader, 2, parts.data(), lengths.data());
+  api.CompileShader(shader);
+  GLint status{0};
+  api.GetShaderiv(shader, gl::compile_status, &status);
+  if(status == 0) {
+    GLint length{0};
+    api.GetShaderiv(shader, gl::info_log_length, &length);
+    std::string log(static_cast<size_t>(std::max(length, 1)), '\0');
+    api.GetShaderInfoLog(shader, length, nullptr, log.data());
+    api.DeleteShader(shader);
+    throw std::runtime_error{"a GPU renderer shader did not compile: " + log};
+  }
+  return shader;
+}
+
+template<typename vertex_type> void attribute(gl_api const &api, GLuint const index, GLint const size, std::size_t const offset, bool const integer = false) {
+  api.EnableVertexAttribArray(index);
+  auto const *const pointer{reinterpret_cast<void const *>(offset)};
+  if(integer) {
+    api.VertexAttribIPointer(index, size, gl::unsigned_int_type, sizeof(vertex_type), pointer);
+  } else {
+    api.VertexAttribPointer(index, size, gl::float_type, 0, sizeof(vertex_type), pointer);
+  }
+}
+
+void set(float (&target)[3], view_point const &source) {
+  target[0] = static_cast<float>(source.x);
+  target[1] = static_cast<float>(source.y);
+  target[2] = static_cast<float>(source.z);
+}
+
+// What one view draws, in paint order: each run is a range of one shape's vertices.
+struct view_geometry {
+  struct run {
+    batch_shape shape;
+    unsigned int pass;
+    GLint first;
+    GLsizei count;
+  };
+  std::vector<solid_vertex> polygons;
+  std::vector<line_vertex> lines;
+  std::vector<point_vertex> points;
+  std::vector<disc_vertex> discs;
+  std::vector<star_vertex> stars;
+  std::vector<run> runs;
+
+  std::size_t size(batch_shape const shape) const noexcept {
+    switch(shape) {
+    case batch_shape::polygon:
+      return polygons.size();
+    case batch_shape::line:
+      return lines.size();
+    case batch_shape::point:
+      return points.size();
+    case batch_shape::disc:
+      return discs.size();
+    default:
+      return stars.size();
+    }
+  }
+  void extend(batch_shape const shape, unsigned int const pass, std::size_t const before) {
+    auto const added{static_cast<GLsizei>(size(shape) - before)};
+    if(added == 0) return;
+    if(!runs.empty() && runs.back().shape == shape && runs.back().pass == pass) {
+      runs.back().count += added;
+    } else {
+      runs.push_back({shape, pass, static_cast<GLint>(before), added});
+    }
+  }
+};
+
+view_geometry gather(graphics::world_batch const &batch, unsigned int const view_index, bool const rear) {
+  /// Lines are clipped to the near plane here; the GPU clips polygons there itself
+  view_geometry result;
+  double const orientation{rear ? -1.0 : 1.0};
+  for(unsigned int pass{0}; pass != batch.passes.size(); ++pass) {
+    for(auto const &item : batch.passes[pass]) {
+      if((item.views & (1u << view_index)) == 0) continue;
+      float anchor{0};
+      if(item.anchor) {
+        double const anchor_depth{*item.anchor * orientation};
+        if(anchor_depth < 1.0) continue;
+        anchor = static_cast<float>(1.0 / anchor_depth);
+      }
+      auto const bias{static_cast<float>(1.0 + std::min(item.order, maximum_order) * order_step)};
+      std::span const vertices{batch.vertices.data() + item.first, item.count};
+      std::size_t const before{result.size(item.shape)};
+      switch(item.shape) {
+      case batch_shape::polygon:
+        for(std::size_t i{1}; i + 1 < vertices.size(); ++i) {
+          for(std::size_t const corner : {std::size_t{0}, i, i + 1}) {
+            solid_vertex &added{result.polygons.emplace_back()};
+            set(added.position, vertices[corner]);
+            added.anchor = anchor;
+            added.bias = bias;
+            added.colour = item.colour;
+          }
+        }
+        break;
+      case batch_shape::line: {
+        view_point a{vertices[0]};
+        view_point b{vertices[1]};
+        double const da{a.x * orientation - 1.0};
+        double const db{b.x * orientation - 1.0};
+        if(da < 0 && db < 0) break;
+        if(da < 0) {
+          a += (b - a) * (da / (da - db));
+        } else if(db < 0) {
+          b = a + (b - a) * (da / (da - db));
+        }
+        for(auto const &[end, side] : std::array<std::pair<float, float>, 6>{{{-1, -1}, {-1, 1}, {1, 1}, {-1, -1}, {1, 1}, {1, -1}}}) {
+          line_vertex &added{result.lines.emplace_back()};
+          set(added.position, end < 0 ? a : b);
+          set(added.other, end < 0 ? b : a);
+          added.corner[0] = end;
+          added.corner[1] = side;
+          added.anchor = anchor;
+          added.bias = bias;
+          added.colour = item.colour;
+        }
+        break;
+      }
+      case batch_shape::point:
+        for(auto const &vertex : vertices) {
+          point_vertex &added{result.points.emplace_back()};
+          set(added.position, vertex);
+          added.footprint = static_cast<float>(item.size);
+          added.bias = bias;
+          added.colour = item.colour;
+        }
+        break;
+      case batch_shape::disc:
+        for(auto const &[x, y] : std::array<std::pair<float, float>, 6>{{{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}}}) {
+          disc_vertex &added{result.discs.emplace_back()};
+          set(added.position, vertices[0]);
+          added.corner[0] = x;
+          added.corner[1] = y;
+          added.diameter = static_cast<float>(item.size);
+          added.anchor = anchor;
+          added.bias = bias;
+          added.colour = item.colour;
+        }
+        break;
+      case batch_shape::star:
+        for(auto const &vertex : vertices) result.stars.push_back({{static_cast<float>(vertex.x), static_cast<float>(vertex.y)}, item.colour});
+        break;
+      }
+      result.extend(item.shape, pass, before);
+    }
+  }
+  return result;
+}
+
+} // anonymous namespace
+
+world_renderer::world_renderer(gl_context &context) :
+  context{context} {
+  context.make_current();
+  struct restore {
+    gl_context &context;
+    ~restore() {context.release();}
+  } const restored{context};
+  api = load_gl(context.loader());
+  GLint major{0};
+  GLint minor{0};
+  api.GetIntegerv(gl::major_version, &major);
+  api.GetIntegerv(gl::minor_version, &minor);
+  auto text{[this](GLenum const name){
+    auto const *const value{reinterpret_cast<char const *>(api.GetString(name))};
+    return std::string{value ? value : "unknown"};
+  }};
+  description = text(gl::renderer) + ", OpenGL " + text(gl::version);
+  if(major < 3 || (major == 3 && minor < 3)) throw std::runtime_error{"the GPU renderer needs OpenGL 3.3, but " + description + " is older"};
+  try {
+    for(unsigned int kind{0}; kind != shader_count; ++kind) {
+      auto const &source{sources[kind]};
+      GLuint const vertex{compile(api, gl::vertex_shader, common_source, source.vertex)};
+      GLuint const fragment{compile(api, gl::fragment_shader, fragment_common, source.fragment)};
+      GLuint const id{api.CreateProgram()};
+      programs[kind].id = id;
+      api.AttachShader(id, vertex);
+      api.AttachShader(id, fragment);
+      for(unsigned int index{0}; index != source.attributes.size() && source.attributes[index]; ++index) api.BindAttribLocation(id, index, source.attributes[index]);
+      api.BindFragDataLocation(id, 0, "result");
+      api.LinkProgram(id);
+      api.DeleteShader(vertex);
+      api.DeleteShader(fragment);
+      GLint status{0};
+      api.GetProgramiv(id, gl::link_status, &status);
+      if(status == 0) {
+        GLint length{0};
+        api.GetProgramiv(id, gl::info_log_length, &length);
+        std::string log(static_cast<size_t>(std::max(length, 1)), '\0');
+        api.GetProgramInfoLog(id, length, nullptr, log.data());
+        throw std::runtime_error{"a GPU renderer shader did not link: " + log};
+      }
+      auto &uniforms{programs[kind]};
+      uniforms.frame_size = api.GetUniformLocation(id, "frame_size");
+      uniforms.lens = api.GetUniformLocation(id, "lens");
+      uniforms.rear = api.GetUniformLocation(id, "rear");
+      uniforms.pixel_scale = api.GetUniformLocation(id, "pixel_scale");
+      uniforms.palette = api.GetUniformLocation(id, "palette");
+      uniforms.frame = api.GetUniformLocation(id, "frame");
+      uniforms.horizon = api.GetUniformLocation(id, "horizon");
+    }
+    api.GenVertexArrays(static_cast<GLsizei>(arrays.size()), arrays.data());
+    api.GenBuffers(static_cast<GLsizei>(buffers.size()), buffers.data());
+    auto layout{[&](shader_kind const kind, auto &&describe){
+      api.BindVertexArray(arrays[kind]);
+      api.BindBuffer(gl::array_buffer, buffers[kind]);
+      describe();
+    }};
+    layout(polygon_shader, [&]{
+      attribute<solid_vertex>(api, 0, 3, offsetof(solid_vertex, position));
+      attribute<solid_vertex>(api, 1, 1, offsetof(solid_vertex, anchor));
+      attribute<solid_vertex>(api, 2, 1, offsetof(solid_vertex, bias));
+      attribute<solid_vertex>(api, 3, 1, offsetof(solid_vertex, colour), true);
+    });
+    layout(line_shader, [&]{
+      attribute<line_vertex>(api, 0, 3, offsetof(line_vertex, position));
+      attribute<line_vertex>(api, 1, 3, offsetof(line_vertex, other));
+      attribute<line_vertex>(api, 2, 2, offsetof(line_vertex, corner));
+      attribute<line_vertex>(api, 3, 1, offsetof(line_vertex, anchor));
+      attribute<line_vertex>(api, 4, 1, offsetof(line_vertex, bias));
+      attribute<line_vertex>(api, 5, 1, offsetof(line_vertex, colour), true);
+    });
+    layout(point_shader, [&]{
+      attribute<point_vertex>(api, 0, 3, offsetof(point_vertex, position));
+      attribute<point_vertex>(api, 1, 1, offsetof(point_vertex, footprint));
+      attribute<point_vertex>(api, 2, 1, offsetof(point_vertex, bias));
+      attribute<point_vertex>(api, 3, 1, offsetof(point_vertex, colour), true);
+    });
+    layout(disc_shader, [&]{
+      attribute<disc_vertex>(api, 0, 3, offsetof(disc_vertex, position));
+      attribute<disc_vertex>(api, 1, 2, offsetof(disc_vertex, corner));
+      attribute<disc_vertex>(api, 2, 1, offsetof(disc_vertex, diameter));
+      attribute<disc_vertex>(api, 3, 1, offsetof(disc_vertex, anchor));
+      attribute<disc_vertex>(api, 4, 1, offsetof(disc_vertex, bias));
+      attribute<disc_vertex>(api, 5, 1, offsetof(disc_vertex, colour), true);
+    });
+    layout(star_shader, [&]{
+      attribute<star_vertex>(api, 0, 2, offsetof(star_vertex, pixel));
+      attribute<star_vertex>(api, 1, 1, offsetof(star_vertex, colour), true);
+    });
+    api.BindVertexArray(0);
+    api.BindBuffer(gl::array_buffer, 0);
+    api.GenFramebuffers(1, &framebuffer);
+    api.GenRenderbuffers(1, &colour);
+    api.GenRenderbuffers(1, &depth);
+    check_gl(api, "preparing the GPU renderer");
+  } catch(...) {
+    release();
+    throw;
+  }
+}
+
+world_renderer::~world_renderer() {
+  context.make_current();
+  release();
+  context.release();
+}
+
+void world_renderer::release() noexcept {
+  /// Delete what was made; zero names are ignored
+  for(auto &program : programs) {
+    if(program.id != 0) api.DeleteProgram(program.id);
+    program.id = 0;
+  }
+  if(api.DeleteVertexArrays) api.DeleteVertexArrays(static_cast<GLsizei>(arrays.size()), arrays.data());
+  if(api.DeleteBuffers) api.DeleteBuffers(static_cast<GLsizei>(buffers.size()), buffers.data());
+  if(api.DeleteFramebuffers) api.DeleteFramebuffers(1, &framebuffer);
+  if(api.DeleteRenderbuffers) {
+    api.DeleteRenderbuffers(1, &colour);
+    api.DeleteRenderbuffers(1, &depth);
+  }
+  arrays = {};
+  buffers = {};
+  framebuffer = colour = depth = 0;
+}
+
+void world_renderer::resize(render::video_size const size) {
+  if(size.width == target.width && size.height == target.height) return;
+  GLint limit{0};
+  api.GetIntegerv(gl::max_renderbuffer_size, &limit);
+  if(static_cast<GLint>(std::max(size.width, size.height)) > limit) {
+    throw std::runtime_error{std::format("the GPU renderer cannot draw {}x{}: {} allows at most {} pixels across", size.width, size.height, description, limit)};
+  }
+  auto const width{static_cast<GLsizei>(size.width)};
+  auto const height{static_cast<GLsizei>(size.height)};
+  api.BindRenderbuffer(gl::renderbuffer, colour);
+  api.RenderbufferStorage(gl::renderbuffer, gl::rgba8, width, height);
+  api.BindRenderbuffer(gl::renderbuffer, depth);
+  api.RenderbufferStorage(gl::renderbuffer, gl::depth_component32f, width, height);
+  api.BindRenderbuffer(gl::renderbuffer, 0);
+  api.BindFramebuffer(gl::framebuffer, framebuffer);
+  api.FramebufferRenderbuffer(gl::framebuffer, gl::colour_attachment0, gl::renderbuffer, colour);
+  api.FramebufferRenderbuffer(gl::framebuffer, gl::depth_attachment, gl::renderbuffer, depth);
+  if(api.CheckFramebufferStatus(gl::framebuffer) != gl::framebuffer_complete) throw std::runtime_error{"the GPU renderer's offscreen target is incomplete on " + description};
+  check_gl(api, "sizing the GPU renderer's target");
+  target = size;
+}
+
+void world_renderer::render(graphics::world_frame const &frame, graphics::world_batch const &batch, render::framebuffer &output) {
+  context.make_current();
+  struct restore {
+    gl_context &context;
+    ~restore() {context.release();}
+  } const restored{context};
+  resize(frame.size);
+  api.BindFramebuffer(gl::framebuffer, framebuffer);
+  api.Viewport(0, 0, static_cast<GLsizei>(frame.size.width), static_cast<GLsizei>(frame.size.height));
+  api.Disable(gl::dither);
+  api.Enable(gl::scissor_test);
+  api.Enable(gl::program_point_size);
+  api.ClearDepth(0.0);
+  api.DepthFunc(gl::gequal);
+  std::array<GLfloat, 64> palette{};
+  for(unsigned int i{0}; i != frame.colours.size(); ++i) {
+    auto const &colour{frame.colours[i]};
+    palette[i * 4] = colour.red / 255.0f;
+    palette[i * 4 + 1] = colour.green / 255.0f;
+    palette[i * 4 + 2] = colour.blue / 255.0f;
+    palette[i * 4 + 3] = 1.0f;
+  }
+  for(unsigned int index{0}; index != frame.views.size(); ++index) {
+    auto const &view{frame.views[index]};
+    auto const &bounds{view.bounds};
+    if(bounds.right <= bounds.left || bounds.bottom <= bounds.top) continue;
+    auto const geometry{gather(batch, index, view.rear)};
+    auto upload{[&](shader_kind const kind, auto const &vertices){
+      api.BindBuffer(gl::array_buffer, buffers[kind]);
+      api.BufferData(gl::array_buffer, static_cast<GLsizeiptr>(vertices.size() * sizeof(vertices[0])), vertices.empty() ? nullptr : vertices.data(), gl::stream_draw);
+    }};
+    upload(polygon_shader, geometry.polygons);
+    upload(line_shader, geometry.lines);
+    upload(point_shader, geometry.points);
+    upload(disc_shader, geometry.discs);
+    upload(star_shader, geometry.stars);
+    for(unsigned int kind{0}; kind != shader_count; ++kind) {
+      auto const &uniforms{programs[kind]};
+      api.UseProgram(uniforms.id);
+      api.Uniform2f(uniforms.frame_size, static_cast<GLfloat>(frame.size.width), static_cast<GLfloat>(frame.size.height));
+      api.Uniform4fv(uniforms.lens, 1, std::array{static_cast<GLfloat>(view.centre_x), static_cast<GLfloat>(view.centre_y),
+                                                  static_cast<GLfloat>(view.focal_x), static_cast<GLfloat>(view.focal_y)}.data());
+      api.Uniform1f(uniforms.rear, view.rear ? -1.0f : 1.0f);
+      api.Uniform1f(uniforms.pixel_scale, static_cast<GLfloat>(view.pixel_scale));
+      api.Uniform4fv(uniforms.palette, 16, palette.data());
+      api.Uniform1ui(uniforms.frame, frame.frame);
+      api.Uniform3f(uniforms.horizon, frame.rotation.rows[0].z / 32768.0f, frame.rotation.rows[1].z / 32768.0f, frame.rotation.rows[2].z / 32768.0f);
+    }
+    // Rows are stored top first, so a view's top row is its lowest in OpenGL's terms.
+    api.Scissor(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top);
+    api.Disable(gl::depth_test);
+    api.UseProgram(programs[background_shader].id);
+    api.BindVertexArray(arrays[background_shader]);
+    api.DrawArrays(gl::triangles, 0, 3);
+    for(unsigned int pass{0}; pass != batch.passes.size(); ++pass) {
+      api.Clear(gl::depth_buffer_bit);
+      for(auto const &run : geometry.runs) {
+        if(run.pass != pass) continue;
+        auto const kind{run.shape == batch_shape::polygon ? polygon_shader
+          : run.shape == batch_shape::line ? line_shader
+          : run.shape == batch_shape::point ? point_shader
+          : run.shape == batch_shape::disc ? disc_shader : star_shader};
+        if(kind == star_shader) {
+          api.Disable(gl::depth_test);
+        } else {
+          api.Enable(gl::depth_test);
+        }
+        api.UseProgram(programs[kind].id);
+        api.BindVertexArray(arrays[kind]);
+        api.DrawArrays(kind == point_shader || kind == star_shader ? gl::points : gl::triangles, run.first, run.count);
+      }
+    }
+  }
+  api.BindVertexArray(0);
+  api.UseProgram(0);
+  api.PixelStorei(gl::pack_alignment, 4);
+  api.PixelStorei(gl::pack_row_length, static_cast<GLint>(frame.size.width));
+  for(auto const &view : frame.views) {
+    auto const &bounds{view.bounds};
+    if(bounds.right <= bounds.left || bounds.bottom <= bounds.top) continue;
+    auto *const first{output.pixels.data() + static_cast<std::size_t>(bounds.top) * frame.size.width + static_cast<unsigned int>(bounds.left)};
+    api.ReadPixels(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, gl::rgba, gl::unsigned_byte_type, first);
+  }
+  api.PixelStorei(gl::pack_row_length, 0);
+  api.BindFramebuffer(gl::framebuffer, 0);
+  check_gl(api, "drawing the 3D views");
+}
+
+} // namespace corncob::gpu

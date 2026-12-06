@@ -9,6 +9,7 @@
 #include <functional>
 #include <iomanip>
 #include <iostream>
+#include <memory>
 #include <numbers>
 #include <sstream>
 #include <stdexcept>
@@ -18,6 +19,10 @@
 #include <boost/program_options.hpp>
 #include <png.h>
 #include "game/session.h"
+#ifdef CORNCOB_HEADLESS_GPU
+#include "gpu/egl_context.h"
+#include "gpu/world_renderer.h"
+#endif // CORNCOB_HEADLESS_GPU
 #include "resources/assets.h"
 #include "resources/cockpit_mask.h"
 #include "world/theatre_catalog.h"
@@ -240,6 +245,7 @@ int main(int argc, char **argv) try {
   add("smooth-edges", "anti-alias polygon, line and disc edges");
   add("glow", "a soft glow around the sun, explosions, flames and lights");
   add("monochrome", "render for the monochrome (Hercules) display");
+  add("renderer", po::value<std::string>()->default_value("cpu"), "cpu, or gpu to draw the 3D views with OpenGL in a headless EGL context");
   add("brightness", po::value<unsigned int>(), "fade the palette to this brightness, 0..255, as the game's fades do");
   add("palette-phase", po::value<std::string>(), "cycle the palette by this red,green,blue phase, as the mindbender does");
   add("time-frames", po::value<unsigned int>(), "after capturing, render the same scene N more times and report frame times");
@@ -280,6 +286,11 @@ int main(int argc, char **argv) try {
   settings.sun_lighting = args.contains("sun-lighting");
   settings.smooth_edges = args.contains("smooth-edges");
   settings.glow = args.contains("glow");
+  auto const &renderer_name{args["renderer"].as<std::string>()};
+  if(renderer_name != "cpu" && renderer_name != "gpu") {
+    throw std::runtime_error{"--renderer must be cpu or gpu"};
+  }
+  settings.renderer = renderer_name == "gpu" ? gr::renderer_kind::gpu : gr::renderer_kind::cpu;
   auto size{args["size"].as<std::string>()};
   std::replace(size.begin(), size.end(), 'x', ' ');
   std::istringstream dimensions{size};
@@ -431,6 +442,21 @@ int main(int argc, char **argv) try {
   auto const mask{corncob::resources::decode_cockpit_mask(corncob::resources::cockpit_asset())};
   gr::scene_renderer renderer{geometry, mask, args.contains("monochrome") ? corncob::render::video_mode::hercules : corncob::render::video_mode::ega};
   renderer.configure(settings);
+  // A capture asked for the GPU renderer fails rather than falling back, so that its pictures are what they say.
+#ifdef CORNCOB_HEADLESS_GPU
+  std::unique_ptr<corncob::gpu::gl_context> gpu_context;
+  std::unique_ptr<corncob::gpu::world_renderer> gpu_renderer;
+  if(settings.renderer == gr::renderer_kind::gpu) {
+    gpu_context = corncob::gpu::make_headless_context();
+    gpu_renderer = std::make_unique<corncob::gpu::world_renderer>(*gpu_context);
+    std::cerr << "GPU renderer: " << gpu_renderer->device() << '\n';
+    renderer.attach(gpu_renderer.get());
+  }
+#else
+  if(settings.renderer == gr::renderer_kind::gpu) {
+    throw std::runtime_error{"this capture tool was built without EGL, so it has no GPU renderer"};
+  }
+#endif // CORNCOB_HEADLESS_GPU
   renderer.initialise(eye.position, game.random_stream());
   corncob::render::framebuffer frame;
   gr::instrument_telemetry const telemetry{
