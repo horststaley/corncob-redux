@@ -135,6 +135,25 @@ void raster_checks() {
   fringe_check([&](graphics::depth_raster &raster){raster.polygon(quad, 4);}, "polygon");
   auto const solid{draw_alone(false, [&](graphics::depth_raster &raster){raster.polygon(quad, 4);})};
   fringe_check([&](graphics::depth_raster &raster){raster.polygon(quad, 4 | 16);}, "stippled polygon", true, &solid.depth);
+  // A concave polygon fills as the union of its fan of triangles; every pixel beside that fill, in its notch too, takes a
+  // fringe, though rows cross the notch as two separate spans.
+  std::array<point, 8> const notched{point{10, -3, -3}, point{10, 3, -3}, point{10, 3, 3}, point{10, 1, 3},
+                                     point{10, 1, -1}, point{10, -1, -1}, point{10, -1, 3}, point{10, -3, 3}};
+  auto const notch{[&](graphics::depth_raster &raster){raster.polygon(notched, 4);}};
+  fringe_check(notch, "concave polygon");
+  auto const hard_notch{draw_alone(false, notch)};
+  auto const smooth_notch{draw_alone(true, notch)};
+  unsigned int beside{0};
+  for(unsigned int y{1}; y != 63; ++y) {
+    for(unsigned int x{1}; x != 63; ++x) {
+      auto const i{y * 64 + x};
+      auto const &d{hard_notch.depth};
+      if(d[i] != 0.0f || (d[i - 1] == 0.0f && d[i + 1] == 0.0f && d[i - 64] == 0.0f && d[i + 64] == 0.0f)) continue;
+      ++beside;
+      require(!same_colour(hard_notch.output.pixels[i], smooth_notch.output.pixels[i]), "a pixel beside a concave polygon's fill kept a hard edge");
+    }
+  }
+  require(beside > 40, "the concave polygon drew too little to check");
   // Strokes taper to a pixel wide beyond about 1600 units at this focal length.
   fringe_check([](graphics::depth_raster &raster){raster.line(point{2000, 820, 660}, point{2400, -1104, -408}, 14);}, "thin stroke");
   fringe_check([](graphics::depth_raster &raster){raster.line(point{1.2, 0.5, 0.4}, point{1.3, -0.6, -0.3}, 14);}, "wide stroke");

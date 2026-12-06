@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 #include "graphics/full_colour.h"
 
 namespace corncob::graphics {
@@ -297,26 +298,59 @@ void depth_raster::fringe_pixel(int const x, int const y, double const reciproca
   if(weight != 0) target.colour->cover(view, x, y, target.colour->colour(colour), reciprocal_depth, weight);
 }
 void depth_raster::polygon_fringe(std::span<projected_point const> const points, colour_index const colour) {
-  /// Pixels whose centres lie outside the convex polygon but within a pixel of it take coverage by their distance
+  /// Pixels whose centres lie outside the filled polygon but within a pixel of it take coverage by their distance
   size_t const count{points.size()};
   double twice_area{0};
   for(size_t i{0}; i != count; ++i) twice_area += points[i].x * points[(i + 1) % count].y - points[(i + 1) % count].x * points[i].y;
   if(std::abs(twice_area) < 1e-9) return;
   double const winding{twice_area > 0 ? 1.0 : -1.0};
+  // The polygon fills as a fan of triangles from its first point. A concave polygon's fill is that fan's union, which
+  // need not be its outline: its edges are the outline's and the fan's diagonals, and a row may cross it more than once.
+  bool convex{true};
+  for(size_t i{0}; i != count; ++i) {
+    auto const &a{points[i]};
+    auto const &b{points[(i + 1) % count]};
+    auto const &c{points[(i + 2) % count]};
+    if(edge(a.x, a.y, b.x, b.y, c.x, c.y) * winding < 0) convex = false;
+  }
+  size_t const edges{convex ? count : 2 * count - 3};
+  auto ends{[&](size_t const k){
+    return k < count ? std::pair<projected_point const &, projected_point const &>{points[k], points[(k + 1) % count]}
+                     : std::pair<projected_point const &, projected_point const &>{points[0], points[k - count + 2]};
+  }};
+  auto filled{[&](double const x, double const y){
+    if(convex) {
+      for(size_t i{0}; i != count; ++i) {
+        auto const &p{points[i]};
+        auto const &q{points[(i + 1) % count]};
+        if(edge(p.x, p.y, q.x, q.y, x, y) * winding < 0) return false;
+      }
+      return true;
+    }
+    for(size_t i{1}; i + 1 < count; ++i) {
+      auto const &a{points[0]};
+      auto const &b{points[i]};
+      auto const &c{points[i + 1]};
+      double const area{edge(a.x, a.y, b.x, b.y, c.x, c.y)};
+      if(std::abs(area) < 1e-12) continue;
+      double const side{area > 0 ? 1.0 : -1.0};
+      if(edge(a.x, a.y, b.x, b.y, x, y) * side >= 0 && edge(b.x, b.y, c.x, c.y, x, y) * side >= 0 && edge(c.x, c.y, a.x, a.y, x, y) * side >= 0) return true;
+    }
+    return false;
+  }};
   struct sample {
     double coverage;
     double reciprocal_depth;
   };
   auto measure{[&](double const x, double const y){
-    // Exact distance to a convex polygon from outside: the nearest of its edges. The fringe takes the depth of that
-    // nearest point, which reciprocal depth reaches linearly along the edge, rather than extending the polygon's plane.
-    bool inside{true};
+    // Exact distance to the fill from outside: the nearest of its edges, or of its triangles' edges, whose union it is.
+    // The fringe takes the depth of that nearest point, which reciprocal depth reaches linearly along the edge, rather
+    // than extending the polygon's plane.
+    if(filled(x, y)) return sample{0.0, 0.0};
     double nearest{std::numeric_limits<double>::infinity()};
     double depth{0};
-    for(size_t i{0}; i != count; ++i) {
-      auto const &p{points[i]};
-      auto const &q{points[(i + 1) % count]};
-      if(edge(p.x, p.y, q.x, q.y, x, y) * winding < 0) inside = false;
+    for(size_t k{0}; k != edges; ++k) {
+      auto const [p, q]{ends(k)};
       double const ex{q.x - p.x};
       double const ey{q.y - p.y};
       double const length_squared{ex * ex + ey * ey};
@@ -328,7 +362,7 @@ void depth_raster::polygon_fringe(std::span<projected_point const> const points,
         depth = p.depth + (q.depth - p.depth) * t;
       }
     }
-    return sample{inside ? 0.0 : 1.0 - std::sqrt(nearest), depth};
+    return sample{1.0 - std::sqrt(nearest), depth};
   }};
   double top{std::numeric_limits<double>::infinity()};
   double bottom{-top};
@@ -345,9 +379,8 @@ void depth_raster::polygon_fringe(std::span<projected_point const> const points,
     double high{-low};
     double enter{low};
     double leave{-low};
-    for(size_t i{0}; i != count; ++i) {
-      auto const &p{points[i]};
-      auto const &q{points[(i + 1) % count]};
+    for(size_t k{0}; k != edges; ++k) {
+      auto const [p, q]{ends(k)};
       auto x_at{[&](double const y_value){return p.x + (q.x - p.x) * (y_value - p.y) / (q.y - p.y);}};
       double const upper{std::min(p.y, q.y)};
       double const lower{std::max(p.y, q.y)};
@@ -375,9 +408,10 @@ void depth_raster::polygon_fringe(std::span<projected_point const> const points,
         if(point.coverage > 0) fringe_pixel(x, y, point.reciprocal_depth, colour, point.coverage);
       }
     }};
-    // Centres on the row's chord, short of its ends, are inside: only its ends need measuring.
-    int const inner_left{enter <= leave ? static_cast<int>(std::ceil(enter + 0.5)) : right};
-    int const inner_right{enter <= leave ? static_cast<int>(std::floor(leave - 1.5)) : left};
+    // Centres on a convex polygon's chord, short of its ends, are inside: only its ends need measuring.
+    bool const chord{convex && enter <= leave};
+    int const inner_left{chord ? static_cast<int>(std::ceil(enter + 0.5)) : right};
+    int const inner_right{chord ? static_cast<int>(std::floor(leave - 1.5)) : left};
     if(inner_left < inner_right) {
       visit(left, std::min(right, inner_left));
       visit(std::max(left, inner_right), right);
