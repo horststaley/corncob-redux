@@ -177,6 +177,10 @@ void raster_checks() {
   // a sliver too thin to draw a pixel.
   std::array<point, 5> const crossing{point{41, -2.82, 2.80}, point{18, 14, -2.88}, point{41, -3.58, -1.13}, point{39, 18, 2.70}, point{36, -4.33, -5.07}};
   beside_check([&](graphics::depth_raster &raster){raster.polygon(crossing, 4);}, "self-crossing polygon", true);
+  // Flat, winding twice, with a corner exactly on the view's lower edge, which clipping repeats.
+  auto const at{[](double const x, double const y){return point{10, (32 - x) * 10 / 32, (32 - y) * 10 / 32};}};
+  std::array<point, 7> const clipped_twice{at(73, 60), at(48, 0), at(-10, 58), at(14, 69), at(54, 64), at(-9, 19), at(-6, 50)};
+  beside_check([&](graphics::depth_raster &raster){raster.polygon(clipped_twice, 4);}, "clipped polygon winding twice", true);
   // Strokes taper to a pixel wide beyond about 1600 units at this focal length.
   fringe_check([](graphics::depth_raster &raster){raster.line(point{2000, 820, 660}, point{2400, -1104, -408}, 14);}, "thin stroke");
   fringe_check([](graphics::depth_raster &raster){raster.line(point{1.2, 0.5, 0.4}, point{1.3, -0.6, -0.3}, 14);}, "wide stroke");

@@ -315,12 +315,19 @@ void depth_raster::polygon_fringe(std::span<projected_point const> const points,
   // outline: its edges are the outline's and the fan's diagonals, and a row may cross it more than once. An outline
   // that turns the same way at every corner, and once round in all, is convex and simple, and so fills as itself;
   // one that crosses itself turns further, and one that doubles back turns half a turn more or less.
-  bool convex{std::abs(twice_area) >= 1e-9};
-  double turning{0};
+  // Turns are measured between the outline's distinct corners: clipping repeats a point that lies on a clip plane, and
+  // an edge of no length has no direction to turn from.
+  std::vector<size_t> corners;
   for(size_t i{0}; i != count; ++i) {
-    auto const &a{points[i]};
-    auto const &b{points[(i + 1) % count]};
-    auto const &c{points[(i + 2) % count]};
+    if(corners.empty() || points[i].x != points[corners.back()].x || points[i].y != points[corners.back()].y) corners.push_back(i);
+  }
+  while(corners.size() > 1 && points[corners.back()].x == points[corners.front()].x && points[corners.back()].y == points[corners.front()].y) corners.pop_back();
+  bool convex{std::abs(twice_area) >= 1e-9 && corners.size() >= 3};
+  double turning{0};
+  for(size_t i{0}; i != corners.size(); ++i) {
+    auto const &a{points[corners[i]]};
+    auto const &b{points[corners[(i + 1) % corners.size()]]};
+    auto const &c{points[corners[(i + 2) % corners.size()]]};
     double const turn{edge(a.x, a.y, b.x, b.y, c.x, c.y)};
     if(turn * winding < 0) convex = false;
     turning += std::atan2(turn, (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y));
