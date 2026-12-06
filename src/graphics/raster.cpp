@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include "maths/fixed.h"
 #include "graphics/disc_tables.h"
+#include "graphics/full_colour.h"
 
 namespace corncob::graphics {
 
@@ -45,11 +46,14 @@ bool clip_wire_line(screen_point &start, screen_point &end, clip_rectangle const
 }
 
 void raster::raw_pixel(int const x, int const y, colour_index colour, bool const patterned) noexcept {
+  colour_index const drawn{colour};
   if(target.monochrome) colour = render::hercules_colour(colour, x, patterned);
   /// Hardware disc masks can extend beyond their centre-tested view, but never beyond our framebuffer
   if(x < 0 || y < 0 || x >= static_cast<int>(target.width) || y >= static_cast<int>(target.height)) return;
-  auto &pixel{target.pixels[static_cast<unsigned int>(y) * target.width + static_cast<unsigned int>(x)]};
+  auto const index{static_cast<unsigned int>(y) * target.width + static_cast<unsigned int>(x)};
+  auto &pixel{target.pixels[index]};
   pixel = !target.monochrome && operation == pixel_operation::high_plane ? static_cast<uint8_t>((pixel & 7u) | (colour & 8u)) : static_cast<uint8_t>(colour & 15u);
+  if(target.colour) target.colour->overlay(index, target.monochrome ? drawn : pixel);
 }
 void raster::span(int const y, int const left, int const right, colour_index const colour, uint8_t const mask) noexcept {
   /// Native horizontal spans include the left pixel and exclude the right pixel and bottom border
@@ -59,7 +63,7 @@ void raster::span(int const y, int const left, int const right, colour_index con
   int const last{std::min(right, bounds.right)};
   if(first >= last) return;
   auto *const pixels{target.pixels.data() + static_cast<unsigned int>(y) * target.width};
-  if(!target.monochrome && mask == 0xff && operation == pixel_operation::replace) {
+  if(!target.monochrome && !target.colour && mask == 0xff && operation == pixel_operation::replace) {
     std::fill(pixels + first, pixels + last, colour & 15u);
     return;
   }

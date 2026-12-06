@@ -77,6 +77,7 @@ Tests are off by default; enable `-DBUILD_TESTING=ON` when developing.
 | `--ground-detail 8` | Ground-point count relative to DOS; default 8, zero disables it. |
 | `--ground-detail-range 8` | Ground-field spread relative to DOS; default 8, use 1 for the original range. |
 | `--runway-detail on\|off` | Add pavement joints, side stripes and edge lines to runways; default off. |
+| `--haze on\|off` | Draw the 3D view in full colour with distance haze and a sky gradient; default off. |
 | `--mouse-sensitivity 24` | Walking mouse sensitivity, from 1 to 200; default 24. |
 | `--joystick auto\|none\|N` | Automatically select a joystick, use keyboard only, or select a device index. |
 | `--skip-intro` | Open the main menu immediately. |
@@ -96,6 +97,17 @@ white, whichever contrasts with the ground. Stripes and edge lines widen with
 distance to stay at least a pixel wide, unless seen almost edge-on. It changes
 only what is drawn: runway size, landing and collisions are unaffected. Toggle
 it in Options and controls, where it is saved, or with `--runway-detail on`.
+
+Haze and sky gradient draws the 3D view in full colour instead of sixteen
+colours. Scenery stays clear nearby; further off, it and the ground fade into
+the colour of the air at the horizon, and the sky shades from that colour up to
+a deeper one overhead, following the aircraft's bank and pitch and the rear-view
+mirror. Each world's air comes from its own sky, sun and atmosphere: pale by
+day, warmed by a low sun at dusk and dark at night, and it thickens nearer in a
+deeper atmosphere. Fades, colour cycling and the monochrome display still apply;
+the cockpit panel, the map and the menus are unchanged. It changes only what is
+drawn. Toggle it in Options and controls, where it is saved, or with `--haze
+on`.
 
 Create a named pilot to save your career; the default trainee is temporary.
 Redux uses its own save directory, separate from Corncob C++. Display and binding

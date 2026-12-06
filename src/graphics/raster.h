@@ -22,11 +22,14 @@ struct clip_rectangle {
 
 bool clip_wire_line(screen_point &start, screen_point &end, clip_rectangle const &bounds) noexcept;
 
+class colour_target;
+
 struct indexed_framebuffer {
   unsigned int width{render::screen_layout::width};
   unsigned int height{render::screen_layout::height};
   bool monochrome{false};
   std::vector<colour_index> pixels = std::vector<colour_index>(render::screen_layout::pixel_count);
+  colour_target *colour{nullptr};                                              // Modern look: drawing also writes full colour here.
 };
 
 using random_source = maths::random_source;

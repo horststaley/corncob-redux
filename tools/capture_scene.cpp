@@ -235,6 +235,10 @@ int main(int argc, char **argv) try {
   add("detail", po::value<double>()->default_value(8), "ground density relative to DOS");
   add("range", po::value<double>()->default_value(8), "ground detail range");
   add("runway-detail", "draw the optional runway detail mode");
+  add("haze", "draw the 3D view in full colour with distance haze and a sky gradient");
+  add("monochrome", "render for the monochrome (Hercules) display");
+  add("brightness", po::value<unsigned int>(), "fade the palette to this brightness, 0..255, as the game's fades do");
+  add("palette-phase", po::value<std::string>(), "cycle the palette by this red,green,blue phase, as the mindbender does");
   add("time-frames", po::value<unsigned int>(), "after capturing, render the same scene N more times and report frame times");
   add("size", po::value<std::string>()->default_value("3840x2160"), "WIDTHxHEIGHT");
   add("seed", po::value<uint32_t>()->default_value(2949243), "deterministic simulation seed");
@@ -269,6 +273,7 @@ int main(int argc, char **argv) try {
   settings.ground_points = static_cast<unsigned int>(finite("detail", 0, 250) * 80);
   settings.ground_range = finite("range", .25, 64);
   settings.runway_detail = args.contains("runway-detail");
+  settings.haze = args.contains("haze");
   auto size{args["size"].as<std::string>()};
   std::replace(size.begin(), size.end(), 'x', ' ');
   std::istringstream dimensions{size};
@@ -402,8 +407,23 @@ int main(int argc, char **argv) try {
     eye.cockpit = args.contains("cockpit");
     eye.gunsight = eye.cockpit || args.contains("gunsight");
   }
+  if(args.contains("brightness")) {
+    if(args["brightness"].as<unsigned int>() > 255) {
+      throw std::runtime_error{"--brightness must be between 0 and 255"};
+    }
+    eye.palette_brightness = static_cast<uint8_t>(args["brightness"].as<unsigned int>());
+  }
+  if(args.contains("palette-phase")) {
+    auto const phase{triple(args["palette-phase"].as<std::string>())};
+    for(unsigned int i{0}; i < 3; ++i) {
+      if(phase[i] < 0 || phase[i] > 65535 || phase[i] != std::floor(phase[i])) {
+        throw std::runtime_error{"--palette-phase needs three whole numbers from 0 to 65535"};
+      }
+      eye.palette_phase[i] = static_cast<uint16_t>(phase[i]);
+    }
+  }
   auto const mask{corncob::resources::decode_cockpit_mask(corncob::resources::cockpit_asset())};
-  gr::scene_renderer renderer{geometry, mask};
+  gr::scene_renderer renderer{geometry, mask, args.contains("monochrome") ? corncob::render::video_mode::hercules : corncob::render::video_mode::ega};
   renderer.configure(settings);
   renderer.initialise(eye.position, game.random_stream());
   corncob::render::framebuffer frame;

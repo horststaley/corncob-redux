@@ -58,6 +58,9 @@ struct scene_settings {
   double gunsight_size{1.0};                                                   // Multiplier after scaling from the original 640x350 display.
   double ground_range{8.0};                                                    // Ground-field spread relative to the original altitude-scaled range.
   bool runway_detail{false};                                                   // Presentation only: runway joints, side stripes and edge lines.
+  bool haze{false};                                                            // Presentation only: full-colour 3D view with distance haze and a sky gradient.
+  // Whether the 3D view is drawn in full colour; modern looks that draw into it turn it on.
+  bool full_colour() const noexcept {return haze;}
 };
 using view_parameters = perspective_view;
 
