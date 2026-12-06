@@ -145,7 +145,8 @@ of 60) apart in simulated time, starting at the capture time (`--advance`).
 `--output` then takes a pattern with one `%d` or `%04d`-style field for the
 frame number. Between frames the session runs its usual 60 updates per
 second, so a sequence follows the live flight, weapons, enemies and particles.
-Each frame prints one line to stdout: the camera's position and attitude, the
+Each frame prints one line to stdout: the camera's position and attitude
+(heading 0 to 360, pitch and bank -180 to 180 degrees), the
 aircraft's speed and climb in metres per second, whether its wheels are on the
 ground, and the object and polygon counts. The PNGs are the only files written.
 
@@ -171,9 +172,8 @@ for look in stock modern; do
     $([ $look = modern ] && echo --haze --sun-lighting --smooth-edges) \
     --output=frames/$look/%04d.png > track-$look.txt
   ffmpeg -framerate 30 -i frames/$look/%04d.png \
-    -vf scale=out_color_matrix=bt709:out_range=tv,format=yuv420p \
-    -c:v libx264 -preset slow -crf 16 -colorspace bt709 -color_primaries bt709 \
-    -movflags +faststart landing-$look.mp4
+    -vf scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1 \
+    -c:v libx264 -preset slow -crf 16 -movflags +faststart landing-$look.mp4
 done
 ```
 

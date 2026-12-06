@@ -165,6 +165,9 @@ m::angles towards(m::world_position const &eye, m::world_position const &target,
 double degrees(m::angle const value) {
   return static_cast<int16_t>(value) * 360.0 / 65536;
 }
+double heading_degrees(m::angle const value) {
+  return value * 360.0 / 65536;
+}
 // File names for the captures: the path itself, or for a sequence a pattern with one %d or %0Nd for the frame.
 std::function<std::string(unsigned int)> output_pattern(std::string const &text, bool const sequence) {
   if(!sequence) {
@@ -527,20 +530,6 @@ int main(int argc, char **argv) try {
     }
   }
   std::ranges::sort(actions, {}, &std::pair<double, g::action>::first);
-  if(args.contains("brightness") && args["brightness"].as<unsigned int>() > 255) {
-    throw std::runtime_error{"--brightness must be between 0 and 255"};
-  }
-  std::optional<vec3<uint16_t>> palette_phase;
-  if(args.contains("palette-phase")) {
-    auto const phase{triple(args["palette-phase"].as<std::string>())};
-    palette_phase.emplace(0, 0, 0);
-    for(unsigned int i{0}; i < 3; ++i) {
-      if(phase[i] < 0 || phase[i] > 65535 || phase[i] != std::floor(phase[i])) {
-        throw std::runtime_error{"--palette-phase needs three whole numbers from 0 to 65535"};
-      }
-      (*palette_phase)[i] = static_cast<uint16_t>(phase[i]);
-    }
-  }
   bool const hold{args.contains("hold")};
   corncob::flight::control_input stick{};
   // One update of 1/60 s or less; a scene's pilot sets the stick from the aircraft's state before each one.
@@ -587,6 +576,20 @@ int main(int argc, char **argv) try {
         std::cout << i << " type=" << std::to_underlying(o.type) << " position=" << o.position.x / 100.0 << ','
                   << o.position.y / 100.0 << ',' << o.position.z / 100.0 << '\n';
       }
+    }
+  }
+  if(args.contains("brightness") && args["brightness"].as<unsigned int>() > 255) {
+    throw std::runtime_error{"--brightness must be between 0 and 255"};
+  }
+  std::optional<vec3<uint16_t>> palette_phase;
+  if(args.contains("palette-phase")) {
+    auto const phase{triple(args["palette-phase"].as<std::string>())};
+    palette_phase.emplace(0, 0, 0);
+    for(unsigned int i{0}; i < 3; ++i) {
+      if(phase[i] < 0 || phase[i] > 65535 || phase[i] != std::floor(phase[i])) {
+        throw std::runtime_error{"--palette-phase needs three whole numbers from 0 to 65535"};
+      }
+      (*palette_phase)[i] = static_cast<uint16_t>(phase[i]);
     }
   }
   // The world and camera to draw for the session's current state.
@@ -658,7 +661,7 @@ int main(int argc, char **argv) try {
       auto const &craft{game.craft()};
       std::cout << "frame=" << index << std::fixed << std::setprecision(2) << " position=" << eye.position.x / 100.0 << ','
                 << eye.position.y / 100.0 << ',' << eye.position.z / 100.0 << std::setprecision(3)
-                << " attitude=" << degrees(eye.attitude.heading) << ',' << degrees(eye.attitude.pitch) << ','
+                << " attitude=" << heading_degrees(eye.attitude.heading) << ',' << degrees(eye.attitude.pitch) << ','
                 << degrees(eye.attitude.roll) << std::setprecision(2)
                 << " speed=" << std::hypot(craft.velocity.x, craft.velocity.y, craft.velocity.z) * metres_per_second
                 << " climb=" << craft.velocity.z * metres_per_second << " ground=" << craft.on_ground
