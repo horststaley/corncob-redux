@@ -47,10 +47,14 @@ class test_backend final : public graphics::world_backend {
 public:
   unsigned int frames{0};
   bool fail{false};
+  bool ordered{true};                                                          // Whether paint order rose through every pass.
 
 protected:
-  void render(graphics::world_frame const &, graphics::world_batch const &, render::framebuffer &) override {
+  void render(graphics::world_frame const &, graphics::world_batch const &batch, render::framebuffer &) override {
     ++frames;
+    for(auto const &items : batch.passes) {
+      ordered = ordered && std::ranges::adjacent_find(items, std::ranges::greater_equal{}, &graphics::batch_item::order) == items.end();
+    }
     if(fail) throw std::runtime_error{"test backend failure"};
   }
 };
@@ -142,6 +146,9 @@ void fallback_checks() {
   test_backend counting;
   auto const recorded{render_with(theatre, final_approach, &counting, graphics::renderer_kind::gpu)};
   require(counting.frames == 1, "the gpu renderer did not use the backend");
+  // Artwork in one plane is ordered by paint order across objects as well as within them: a door that is the tower's
+  // neighbour, not its part, must still beat the tower's wall.
+  require(counting.ordered, "paint order started again within a pass");
   require(recorded.statistics.polygons == cpu.statistics.polygons && recorded.statistics.lines == cpu.statistics.lines
             && recorded.statistics.discs == cpu.statistics.discs && recorded.statistics.objects == cpu.statistics.objects,
           "the gpu renderer counted what it drew differently");
@@ -226,37 +233,42 @@ void batch_checks(corncob::gpu::world_renderer &gpu) {
 
   graphics::world_batch batch;
   batch.pass = 1;
-  batch.begin_object();
   batch.add(graphics::batch_shape::polygon, 4, 1, square(1000, 100));
   batch.add(graphics::batch_shape::polygon, 1, 1, square(1000, 100));
   require(same_colour(at(draw(batch), 100, 50), colour(1)), "later coplanar artwork did not win");
 
   batch.clear();
   batch.pass = 1;
-  batch.begin_object();
   batch.add(graphics::batch_shape::polygon, 4, 1, square(500, 100));
-  batch.begin_object();
   batch.add(graphics::batch_shape::polygon, 1, 1, square(10'000'000, 20'000'000));
   auto const occluded{draw(batch)};
   require(same_colour(at(occluded, 100, 50), colour(4)), "a farther shape drawn later covered a nearer one");
   require(same_colour(at(occluded, 100, 5), colour(1)), "a shape 10 million units away was clipped by a far plane");
 
-  // Paint order raises an object's later artwork only so far: a later object 0.08% nearer still covers the last of an
-  // earlier object's hundred faces.
+  // A door on a wall seen almost edge on, as White Sands' tower has one: the wall is an earlier object's fourth face,
+  // and the door, a later object's first, lies in front of it by three parts in a million.
+  auto wall_side{[](double const y, double const near, double const far, double const bottom, double const top){
+    return std::array{graphics::view_point{near, y, bottom}, graphics::view_point{near, y, top}, graphics::view_point{far, y, top}, graphics::view_point{far, y, bottom}};
+  }};
   batch.clear();
   batch.pass = 1;
-  batch.begin_object();
-  for(unsigned int i{0}; i != 100; ++i) batch.add(graphics::batch_shape::polygon, 4, 1, square(1000, 100));
-  batch.begin_object();
-  batch.add(graphics::batch_shape::polygon, 1, 1, square(999.2, 100));
-  require(same_colour(at(draw(batch), 100, 50), colour(1)), "an earlier object's paint order hid a nearer later one");
+  for(unsigned int i{0}; i != 3; ++i) batch.add(graphics::batch_shape::polygon, 4, 1, square(10'000, 1));
+  batch.add(graphics::batch_shape::polygon, 4, 1, wall_side(-1000.003, 1500, 5000, -200, 200));
+  batch.add(graphics::batch_shape::polygon, 1, 1, wall_side(-1000, 2000, 4000, -50, 50));
+  require(same_colour(at(draw(batch), 137, 50), colour(1)), "a door just in front of its wall was hidden by the wall");
+
+  // A stroke drawn along a face after it shows, as the CPU renderer's tolerance lets it.
+  batch.clear();
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::polygon, 4, 1, square(1000, 100));
+  batch.add(graphics::batch_shape::line, 1, 1, std::array{graphics::view_point{1000, 500, -5}, graphics::view_point{1000, -500, -5}});
+  require(same_colour(at(draw(batch), 100, 50), colour(1)), "a stroke along a face was hidden by the face");
 
   // A concave outline whose first corner is off the view's left edge fills the fan from its clipped outline's first
   // corner, as the CPU renderer fills it: a C opening right, which that fan overfills into its mouth at (100, 52).
   auto on_screen{[](double const x, double const y){return graphics::view_point{100, 100 - x, 50 - y};}};
   batch.clear();
   batch.pass = 1;
-  batch.begin_object();
   batch.add(graphics::batch_shape::polygon, 4, 1, std::array{
     on_screen(-40, 10), on_screen(150, 10), on_screen(150, 30), on_screen(40, 30),
     on_screen(40, 70), on_screen(150, 70), on_screen(150, 90), on_screen(-40, 90),
@@ -265,14 +277,12 @@ void batch_checks(corncob::gpu::world_renderer &gpu) {
 
   batch.clear();
   batch.pass = 1;
-  batch.begin_object();
   batch.add(graphics::batch_shape::polygon, 4, 1, square(500, 100));
   batch.add(graphics::batch_shape::polygon, 1, 1, square(1000, 100), 1.0, 500.0);
   require(same_colour(at(draw(batch), 100, 50), colour(1)), "billboard artwork did not take its anchor's depth");
 
   batch.clear();
   batch.pass = 1;
-  batch.begin_object();
   batch.add(graphics::batch_shape::polygon, 16 + 4, 1, square(1000, 1000));
   auto const stippled{draw(batch)};
   unsigned int covered{0};
@@ -283,7 +293,6 @@ void batch_checks(corncob::gpu::world_renderer &gpu) {
   batch.add(graphics::batch_shape::star, 15, 1, std::array{graphics::view_point{20, 10, 0}});
   batch.add(graphics::batch_shape::star, 15, 1, std::array{graphics::view_point{100, 50, 0}});
   batch.pass = 1;
-  batch.begin_object();
   batch.add(graphics::batch_shape::polygon, 4, 1, square(1000, 10));
   auto const stars{draw(batch)};
   require(same_colour(at(stars, 20, 10), colour(15)) && same_colour(at(stars, 21, 10), colour(11)), "a star was not drawn on its pixel");
@@ -291,7 +300,6 @@ void batch_checks(corncob::gpu::world_renderer &gpu) {
 
   batch.clear();
   batch.pass = 1;
-  batch.begin_object();
   batch.add(graphics::batch_shape::line, 4, 1, std::array{graphics::view_point{100, 50, -10}, graphics::view_point{100, -50, -10}});
   batch.add(graphics::batch_shape::disc, 1, 1, std::array{graphics::view_point{100, 0, 30}}, 20.0);
   auto const shapes{draw(batch)};

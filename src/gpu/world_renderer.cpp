@@ -1,7 +1,10 @@
 #include "world_renderer.h"
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <format>
+#include <span>
 #include <stdexcept>
 #include <string_view>
 #include <vector>
@@ -15,15 +18,17 @@ using graphics::batch_shape;
 using graphics::perspective_view;
 using graphics::view_point;
 
-// Each step of an object's paint order raises its depth this much, so that later coplanar artwork wins, as the CPU
-// renderer's depth test lets it within the same tolerance. The raise is capped, because it also stays with the pixel:
-// a later object's first faces, unraised, must beat an earlier object's last ones whenever they are more than 0.064%
-// nearer. Artwork further along an object than the cap ties with what it lies on, and the later wins as GEQUAL lets it.
-double constexpr order_step{1e-5};
-uint32_t constexpr maximum_order{64};
+// Each step of paint order raises depth this much, so that later artwork in the same plane wins, as the CPU
+// renderer's depth test lets it, whether it is the same object's or the next one's. A face's depth comes from its
+// plane, so faces in one plane agree closely and a small step suffices; strokes, interpolated by the hardware, need
+// it too. The raise also stays with the pixel, letting later artwork win up to 0.4% behind earlier, at the cap; the
+// scene draws objects far to near, so later artwork is mostly nearer anyway.
+double constexpr order_step{1e-6};
+uint32_t constexpr maximum_order{4096};
 
 struct solid_vertex {
   float position[3];
+  float plane[3];                                                              // Reciprocal depth across the screen; all 0 for none.
   float anchor;                                                                // Reciprocal depth shared by billboard artwork; 0 for none.
   float bias;
   uint32_t colour;
@@ -121,14 +126,17 @@ void main() {
   {
     R"(
 in vec3 position;
+in vec3 plane;
 in float anchor;
 in float bias;
 in uint colour;
+flat out vec3 face_plane;
 flat out float face_anchor;
 flat out float face_bias;
 flat out uint face_colour;
 void main() {
   vec3 p = orient(position);
+  face_plane = plane;
   gl_Position = vec4((2.0 * (lens.x * p.x - p.y * lens.z) / frame_size.x - p.x), (2.0 * (lens.y * p.x - p.z * lens.w) / frame_size.y - p.x), 2.0 - p.x, p.x);
   face_anchor = anchor;
   face_bias = bias;
@@ -136,12 +144,20 @@ void main() {
 }
 )",
     R"(
+uniform vec4 lens;
+flat in vec3 face_plane;
 flat in float face_anchor;
 flat in float face_bias;
 flat in uint face_colour;
-void main() {shade(face_colour, face_anchor > 0.0 ? face_anchor : gl_FragCoord.w, face_bias);}
+// A face's reciprocal depth from its plane, at the pixel's centre, rather than interpolated from its triangle's
+// corners: faces in one plane then agree to the last bit or nearly, wherever they were split.
+float face_depth() {
+  if(face_plane == vec3(0.0)) return gl_FragCoord.w;
+  return face_plane.x + face_plane.y * (lens.x - gl_FragCoord.x) + face_plane.z * (lens.y - gl_FragCoord.y);
+}
+void main() {shade(face_colour, face_anchor > 0.0 ? face_anchor : face_depth(), face_bias);}
 )",
-    {"position", "anchor", "bias", "colour"},
+    {"position", "plane", "anchor", "bias", "colour"},
   },
   {
     // A stroke is a quad around its centre line, as wide as the CPU renderer's tapered stroke, and at least a pixel
@@ -351,6 +367,33 @@ struct view_geometry {
   }
 };
 
+// A face's reciprocal depth as a function of its pixel, in its view's oriented camera space. On the face's plane
+// n.p = h, the ray through screen point (sx, sy) is p = x (1, (cx - sx) / fx, (cy - sy) / fy), so
+// 1 / x = n.x / h + n.y / (fx h) (cx - sx) + n.z / (fy h) (cy - sy). None for a face edge on to the eye.
+std::array<float, 3> depth_plane(std::span<view_point const> const outline, graphics::perspective_view const &view) {
+  double nx{0};
+  double ny{0};
+  double nz{0};
+  double cx{0};
+  double cy{0};
+  double cz{0};
+  for(std::size_t i{0}; i != outline.size(); ++i) {
+    auto const &a{outline[i]};
+    auto const &b{outline[(i + 1) % outline.size()]};
+    nx += (a.y - b.y) * (a.z + b.z);
+    ny += (a.z - b.z) * (a.x + b.x);
+    nz += (a.x - b.x) * (a.y + b.y);
+    cx += a.x;
+    cy += a.y;
+    cz += a.z;
+  }
+  auto const count{static_cast<double>(outline.size())};
+  double const h{(nx * cx + ny * cy + nz * cz) / count};
+  double const scale{std::hypot(nx, ny, nz) * std::hypot(cx, cy, cz) / count};
+  if(!(std::abs(h) > 1e-9 * scale)) return {};
+  return {static_cast<float>(nx / h), static_cast<float>(ny / (view.focal_x * h)), static_cast<float>(nz / (view.focal_y * h))};
+}
+
 view_geometry gather(graphics::world_batch const &batch, unsigned int const view_index, graphics::perspective_view const &view) {
   /// Polygons are clipped here as the CPU renderer clips them, so that a concave outline fills the same fan; lines are
   /// clipped to the near plane
@@ -374,12 +417,15 @@ view_geometry gather(graphics::world_batch const &batch, unsigned int const view
         oriented.clear();
         for(auto const &vertex : vertices) oriented.emplace_back(vertex.x * orientation, vertex.y, vertex.z);
         auto clipped{graphics::clip_polygon(view, oriented)};
+        if(clipped.size() < 3) break;
+        auto const plane{depth_plane(clipped, view)};
         // Back into camera space, which the shader orients again.
         for(auto &vertex : clipped) vertex.x *= orientation;
         for(std::size_t i{1}; i + 1 < clipped.size(); ++i) {
           for(std::size_t const corner : {std::size_t{0}, i, i + 1}) {
             solid_vertex &added{result.polygons.emplace_back()};
             set(added.position, clipped[corner]);
+            std::ranges::copy(plane, added.plane);
             added.anchor = anchor;
             added.bias = bias;
             added.colour = item.colour;
@@ -506,9 +552,10 @@ world_renderer::world_renderer(gl_context &context) :
     }};
     layout(polygon_shader, [&]{
       attribute<solid_vertex>(api, 0, 3, offsetof(solid_vertex, position));
-      attribute<solid_vertex>(api, 1, 1, offsetof(solid_vertex, anchor));
-      attribute<solid_vertex>(api, 2, 1, offsetof(solid_vertex, bias));
-      attribute<solid_vertex>(api, 3, 1, offsetof(solid_vertex, colour), true);
+      attribute<solid_vertex>(api, 1, 3, offsetof(solid_vertex, plane));
+      attribute<solid_vertex>(api, 2, 1, offsetof(solid_vertex, anchor));
+      attribute<solid_vertex>(api, 3, 1, offsetof(solid_vertex, bias));
+      attribute<solid_vertex>(api, 4, 1, offsetof(solid_vertex, colour), true);
     });
     layout(line_shader, [&]{
       attribute<line_vertex>(api, 0, 3, offsetof(line_vertex, position));

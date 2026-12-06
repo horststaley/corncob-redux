@@ -579,7 +579,6 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   })};
   for(auto const &item : visible) {
     auto const &object{*item.object};
-    if(recording) batch.begin_object();
     geometry.prepare_colours(object, frame, timer, shared_random, radar_active);
     auto const inverse{maths::make_inverse_rotation(object.attitude)};
     auto const matrix{geometry.definition(object.type).rotate_below_tier != 0 ? maths::compose(rotation, inverse) : rotation};
@@ -620,7 +619,6 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     };
     auto const &definition{geometry.definition(propeller.type)};
     if(auto const item{visibility(propeller, definition, observer.position, geometry.appearance(propeller))}) {
-      if(recording) batch.begin_object();
       auto const inverse{maths::make_inverse_rotation(propeller.attitude)};
       auto const matrix{maths::compose(rotation, inverse)};
       auto const origin{rotate(rotation, item->relative)};
