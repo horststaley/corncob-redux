@@ -583,6 +583,35 @@ void stroke_checks(corncob::gpu::world_renderer &gpu) {
                    recorder.polygon(facing, wall);
                    recorder.line({low.x, low.y, low.z}, {high.x, high.y, high.z}, ink);
                  }, "the tower's outline");
+  // What is drawn after a stroke wins over it as over anything else, though the stroke stands above what was drawn
+  // before it: a face in its plane over a thin and over a wide stroke, and a second stroke a part in twenty million
+  // farther than the first, along part of it, both drawn first in their pass. Wherever the later artwork lies, the
+  // stroke must not show.
+  graphics::colour_index constexpr later{7};
+  for(double const distance : {10000.0, 1000.0}) {
+    double const reach{distance * 0.4};
+    std::array<graphics::view_point, 4> const cover{{
+      {distance, -0.2 * distance, -0.3 * distance}, {distance, 0.2 * distance, -0.3 * distance},
+      {distance, 0.2 * distance, 0.3 * distance}, {distance, -0.2 * distance, 0.3 * distance},
+    }};
+    same_pixels([&](graphics::depth_raster &raster){
+                  raster.line({distance, 0, -reach}, {distance, 0, reach}, ink);
+                  raster.polygon(cover, later);
+                },
+                [&](graphics::view_drawing::recorder recorder){
+                  recorder.line({distance, 0, -reach}, {distance, 0, reach}, ink);
+                  recorder.polygon(cover, later);
+                }, distance > 5000 ? "a thin stroke under a later face" : "a wide stroke under a later face");
+  }
+  double constexpr farther{10000.005};
+  same_pixels([&](graphics::depth_raster &raster){
+                raster.line({10000, 0, -3456.7}, {10000, 0, 2876.3}, ink);
+                raster.line({farther, 0, -1456.7 * farther / 10000}, {farther, 0, 2876.3 * farther / 10000}, later);
+              },
+              [&](graphics::view_drawing::recorder recorder){
+                recorder.line({10000, 0, -3456.7}, {10000, 0, 2876.3}, ink);
+                recorder.line({farther, 0, -1456.7 * farther / 10000}, {farther, 0, 2876.3 * farther / 10000}, later);
+              }, "a stroke under a later stroke");
   // A face whose fan has a triangle of no area by the CPU renderer's measure, though not in single precision: the CPU
   // draws only its other triangle. Its long edge runs through a pixel centre, which the CPU's inclusive span takes and
   // OpenGL's edge rule may not, so the GPU must light only pixels within the CPU's.
