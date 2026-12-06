@@ -490,7 +490,8 @@ bool same_simulation(game::session &a, game::session &b) {
 
 void simulation_checks(unsigned int const half) {
   /// Drawing every step with glow leaves a night approach, turn and arrival exactly as without it
-  // Each half flies the whole approach and draws every other step, so that between them every step is drawn.
+  // Each half flies the whole approach and draws every other block of ten consecutive steps, so that between them
+  // every step is drawn, most of them straight after a drawn step as in the game.
   resources::geometry_bank geometry{resources::engine_data_asset()};
   auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
   auto theatre{[]{
@@ -530,7 +531,7 @@ void simulation_checks(unsigned int const half) {
   unsigned int steps{0};
   bool drawn{false};
   auto step{[&](game::input_state const &input){
-    drawn = steps++ % 2 == half;
+    drawn = steps++ / 10 % 2 == half;
     if(drawn) {
       plain.advance(input, std::function_ref<void()>{draw_plain});
       glowing.advance(input, std::function_ref<void()>{draw_glowing});
@@ -595,7 +596,7 @@ int main(int argc, char const *const argv[]) {
     std::cout << "Glow rendering checks passed\n";
   } else if(part == "simulation" && argc == 3 && (argv[2] == std::string{"even"} || argv[2] == std::string{"odd"})) {
     simulation_checks(argv[2] == std::string{"odd"});
-    std::cout << "Glow unchanged simulation checks passed on " << argv[2] << " steps\n";
+    std::cout << "Glow unchanged simulation checks passed on " << argv[2] << " blocks of steps\n";
   } else {
     throw std::invalid_argument{"usage: glow_checks settings <scratch directory> | rendering | simulation even|odd"};
   }
