@@ -578,7 +578,10 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
         for(auto const &vertex : drawing.outline(item)) oriented.emplace_back(vertex.x * orientation, vertex.y, vertex.z);
         auto clipped{graphics::clip_polygon(view, oriented)};
         if(clipped.size() < 3 || !polygon_shows(clipped)) return;
+        auto const apex{graphics::project(view, clipped[0])};
         for(std::size_t i{1}; i + 1 < clipped.size(); ++i) {
+          // The CPU leaves out a triangle of the fan with no area, which single precision may not see as having none.
+          if(std::abs(graphics::triangle_area(apex, graphics::project(view, clipped[i]), graphics::project(view, clipped[i + 1]))) < 1e-12) continue;
           // Each triangle of the fan takes its own plane, as the CPU interpolates each across its own corners: a face
           // that animation has bent is not one plane.
           std::array<view_point, 3> const triangle{view_point{clipped[0]}, view_point{clipped[i]}, view_point{clipped[i + 1]}};

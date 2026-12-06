@@ -485,6 +485,34 @@ void stroke_checks(corncob::gpu::world_renderer &gpu) {
   graphics::shown_colours const colours{render::ega_palette};
   graphics::world_frame const frame{{width, height}, views, maths::make_rotation({}), colours, 0};
   graphics::colour_index constexpr ink{4};
+  // Draws one shape with each renderer, in a fresh frame, and requires the same pixels, or, `within` the CPU's, that the
+  // GPU light none the CPU leaves.
+  auto const same_pixels{[&](auto const &on_cpu, auto const &recorded, std::string const &what, bool const within = false){
+    graphics::indexed_framebuffer cpu;
+    cpu.width = width;
+    cpu.height = height;
+    cpu.pixels.assign(width * height, 0);
+    std::vector<float> depth(width * height, 0.0f);
+    graphics::random_source random;
+    graphics::depth_raster raster{cpu, depth, view, random};
+    on_cpu(raster);
+    recording batch{views};
+    batch.next_pass();
+    recorded(batch.drawing.in(views[0]));
+    render::framebuffer output;
+    output.width = width;
+    output.height = height;
+    output.pixels.assign(width * height, {});
+    require(gpu.draw(frame, batch.drawing, output), ("the gpu renderer could not draw " + what).c_str());
+    unsigned int lit{0};
+    for(unsigned int i{0}; i != width * height; ++i) {
+      bool const on{cpu.pixels[i] == ink};
+      if(on) ++lit;
+      bool const on_gpu{same_colour(output.pixels[i], render::ega_palette[ink])};
+      require(within ? on || !on_gpu : on == on_gpu, (what + " lit other pixels than the CPU renderer's").c_str());
+    }
+    require(lit != 0, (what + " check drew nothing").c_str());
+  }};
   // Thin strokes include walks landing exactly on whole pixels: one in round numbers, and one clipped at the top and
   // bottom of the view, whose every point falls on a pixel's edge.
   std::array<std::array<graphics::view_point, 2>, 9> const strokes{{
@@ -498,29 +526,9 @@ void stroke_checks(corncob::gpu::world_renderer &gpu) {
     {{{500, -4, -5.4}, {500, -4, -5.4}}},
     {{{500, 3, 40}, {500, -2, -40}}},
   }};
-  for(auto const &stroke : strokes) {
-    graphics::indexed_framebuffer cpu;
-    cpu.width = width;
-    cpu.height = height;
-    cpu.pixels.assign(width * height, 0);
-    std::vector<float> depth(width * height, 0.0f);
-    graphics::random_source random;
-    graphics::depth_raster{cpu, depth, view, random}.line({stroke[0].x, stroke[0].y, stroke[0].z}, {stroke[1].x, stroke[1].y, stroke[1].z}, ink);
-    recording batch{views};
-    batch.next_pass();
-    batch.add(shape::line, ink, 1, stroke);
-    render::framebuffer output;
-    output.width = width;
-    output.height = height;
-    output.pixels.assign(width * height, {});
-    require(gpu.draw(frame, batch.drawing, output), "the gpu renderer could not draw a stroke");
-    unsigned int lit{0};
-    for(unsigned int i{0}; i != width * height; ++i) {
-      bool const on_cpu{cpu.pixels[i] == ink};
-      if(on_cpu) ++lit;
-      require(on_cpu == same_colour(output.pixels[i], render::ega_palette[ink]), "a stroke lit other pixels than the CPU renderer's");
-    }
-    require(lit != 0, "a stroke check drew nothing");
+  for(auto const &[a, b] : strokes) {
+    same_pixels([&](graphics::depth_raster &raster){raster.line({a.x, a.y, a.z}, {b.x, b.y, b.z}, ink);},
+                [&](graphics::view_drawing::recorder recorder){recorder.line({a.x, a.y, a.z}, {b.x, b.y, b.z}, ink);}, "a stroke");
   }
   // GEN-52's heads are balls, which without sun lighting light a disc's pixels: under half a pixel across, wide, and
   // just off the view's left edge.
@@ -531,29 +539,17 @@ void stroke_checks(corncob::gpu::world_renderer &gpu) {
     {800, 801.6, 6.5, 12.5},
   }};
   for(auto const &[x, y, z, diameter] : balls) {
-    graphics::indexed_framebuffer cpu;
-    cpu.width = width;
-    cpu.height = height;
-    cpu.pixels.assign(width * height, 0);
-    std::vector<float> depth(width * height, 0.0f);
-    graphics::random_source random;
-    graphics::depth_raster{cpu, depth, view, random}.ball({x, y, z}, diameter, ink);
-    recording batch{views};
-    batch.next_pass();
-    batch.drawing.in(views[0]).ball({x, y, z}, diameter, ink);
-    render::framebuffer output;
-    output.width = width;
-    output.height = height;
-    output.pixels.assign(width * height, {});
-    require(gpu.draw(frame, batch.drawing, output), "the gpu renderer could not draw a ball");
-    unsigned int lit{0};
-    for(unsigned int i{0}; i != width * height; ++i) {
-      bool const on_cpu{cpu.pixels[i] == ink};
-      if(on_cpu) ++lit;
-      require(on_cpu == same_colour(output.pixels[i], render::ega_palette[ink]), "a ball lit other pixels than the CPU renderer's");
-    }
-    require(lit != 0, "a ball check drew nothing");
+    same_pixels([&](graphics::depth_raster &raster){raster.ball({x, y, z}, diameter, ink);},
+                [&](graphics::view_drawing::recorder recorder){recorder.ball({x, y, z}, diameter, ink);}, "a ball");
   }
+  // A face whose fan has a triangle of no area by the CPU renderer's measure, though not in single precision: the CPU
+  // draws only its other triangle. Its long edge runs through a pixel centre, which the CPU's inclusive span takes and
+  // OpenGL's edge rule may not, so the GPU must light only pixels within the CPU's.
+  std::array<graphics::view_point, 4> const face{{
+    {100, 55.52756, 15.47370}, {100, -26.27136, -16.54194}, {100, -20.78852, 15.51570}, {100, 17.36952, 15.49470},
+  }};
+  same_pixels([&](graphics::depth_raster &raster){raster.polygon(face, ink);},
+              [&](graphics::view_drawing::recorder recorder){recorder.polygon(face, ink);}, "a face", true);
 }
 
 void simulation_checks(corncob::gpu::world_renderer &gpu) {
