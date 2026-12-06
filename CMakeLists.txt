@@ -178,6 +178,8 @@ add_library(corncob_core STATIC
   src/graphics/full_colour.h
   src/graphics/ground_detail.cpp
   src/graphics/ground_detail.h
+  src/graphics/living_people.cpp
+  src/graphics/living_people.h
   src/graphics/scene.cpp
   src/graphics/scene.h
   src/graphics/title_sequence.cpp
@@ -308,6 +310,7 @@ if(BUILD_TESTING)
   corncob_check(sun_lighting_checks sun_lighting "${PROJECT_BINARY_DIR}/sun-lighting-checks")
   corncob_check(smooth_edges_checks smooth_edges "${PROJECT_BINARY_DIR}/smooth-edges-checks")
   corncob_check(glow_checks glow "${PROJECT_BINARY_DIR}/glow-checks")
+  corncob_check(living_people_checks living_people "${PROJECT_BINARY_DIR}/living-people-checks")
   corncob_check(motion_checks native_motion "${PROJECT_SOURCE_DIR}/tests/reference/motion.bin")
   corncob_check(collision_checks native_collisions "${PROJECT_SOURCE_DIR}/tests/reference/collision.bin")
   corncob_check(combat_checks scripted_combat)

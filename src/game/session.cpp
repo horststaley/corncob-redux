@@ -887,6 +887,16 @@ graphics::camera session::camera() const {
     .palette_phase{vec3<uint16_t>{palette_phase}},
     .palette_brightness{vision.intensity()},
     .particles{&particles},
+    .player{graphics::player_presence{
+      .position{maths::world_position{on_foot ? person.position : aircraft.position}},
+      .on_foot{on_foot},
+      .walking{on_foot && walking},
+      .standing{person.standing},
+      .parachute{person.parachute},
+      .climb{person.velocity.z},
+      // While the parachute swings, the pilot's pitch is that swing.
+      .swing{person.swing_frames != 0 ? std::bit_cast<int16_t>(person.attitude.pitch) : int16_t{0}},
+    }},
   };
 }
 graphics::camera session::render_camera() const {

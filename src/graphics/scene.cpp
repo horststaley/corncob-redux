@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 #include <type_traits>
 #include <utility>
@@ -339,6 +340,48 @@ void scene_renderer::draw_runway(resources::model_address const address, unsigne
   strokes(artwork.edges, runway_artwork::edge_width, 1.5, runway_edge_colour(palette[2]));
 }
 
+void scene_renderer::draw_figure(figure_shapes const &shapes, maths::rotation const &rotation, view_point const &origin,
+                                 std::span<view_parameters const> const views, random_source &random) {
+  /// A box shows only its faces turned towards the eye, and the face only the side of the head turned towards it
+  auto place{[&](view_point const &point){return rotate(rotation, point) + origin;}};
+  struct placed_face {
+    std::array<view_point, 4> corners;
+    colour_index colour;
+  };
+  std::vector<placed_face> faces;
+  faces.reserve(shapes.boxes.size() + shapes.panels.size());
+  for(auto const *list : {&shapes.boxes, &shapes.panels}) {
+    for(auto const &face : *list) {
+      placed_face placed{.corners{}, .colour{geometry.colour(face.colour)}};
+      for(size_t i{0}; i != placed.corners.size(); ++i) placed.corners[i] = place(face.corners[i]);
+      if(list == &shapes.boxes && rotate(rotation, face.normal).dot(placed.corners[0]) >= 0) continue;
+      faces.push_back(placed);
+    }
+  }
+  auto const head{place(shapes.head.centre)};
+  bool const face_shown{rotate(rotation, shapes.facing).dot(head) < 0};
+  for(auto const &view : views) {
+    depth_raster draw{indexed, depth, view, random};
+    for(auto const &face : faces) {
+      draw.polygon(face.corners, face.colour);
+      ++statistics.polygons;
+    }
+    draw.ball(view_point{head}, shapes.head.diameter, geometry.colour(shapes.head.colour));
+    ++statistics.discs;
+    if(face_shown) {
+      for(auto const &mark : shapes.marks) {
+        draw.disc(place(mark.position), mark.diameter, geometry.colour(mark.colour), head.x);
+        ++statistics.discs;
+      }
+    }
+    for(auto const &stroke : shapes.strokes) {
+      if(stroke.on_head && !face_shown) continue;
+      draw.line(place(stroke.from), place(stroke.to), geometry.colour(stroke.colour), stroke.on_head ? std::optional{head.x} : std::nullopt);
+      ++statistics.lines;
+    }
+  }
+}
+
 void scene_renderer::configure(scene_settings const &value) {
   settings = value;
   detail.density(settings.ground_points);
@@ -503,13 +546,53 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     if(std::max({std::abs(delta.x), std::abs(delta.y), std::abs(delta.z)}) >= 1'048'576) return false;
     return maths::magnitude({maths::word(static_cast<int32_t>(delta.x >> 6)), maths::word(static_cast<int32_t>(delta.y >> 6)), maths::word(static_cast<int32_t>(delta.z >> 6))}) <= 5200;
   })};
+  // Living people: crew and the pilot on foot as jointed figures, posed from what this frame shows.
+  bool const living{settings.living_people && !observer.map_mode};
+  std::vector<maths::world_position> runways;
+  if(living) {
+    for(auto const &object : theatre.objects) {
+      if(object.has(world::object_flag::present) && (geometry.definition(object.type).properties & std::to_underlying(world::object_property::runway)) != 0) runways.push_back(object.position);
+    }
+    auto const &player{observer.player};
+    if(observer.subject && observer.subject->type == world::object_type::ground_crew && player && player->on_foot) {
+      stride.advance(observer.subject->position, observer.subject->attitude.heading * 2 * std::numbers::pi / 65536,
+                     player->walking && player->standing, timer);
+    } else {
+      stride.reset();
+    }
+  }
+  auto person{[&](world::placed_object const &object){
+    double const heading{object.attitude.heading * 2 * std::numbers::pi / 65536};
+    auto const &player{observer.player};
+    if(observer.subject && &object == &*observer.subject) {
+      if(player && !player->standing) {
+        std::optional<double> canopy;
+        if(player->parachute) canopy = std::clamp(player->swing * 2 * std::numbers::pi / 65536, -0.5, 0.5);
+        return build_figure(pose(airborne(player->climb, player->parachute)), heading, {.shirt{12}, .trousers{0x6d13}}, canopy);
+      }
+      return build_figure(pose(walking(stride.phase, stride.amplitude)), heading, {.shirt{12}, .trousers{0x6d13}});
+    }
+    uint32_t const seed{(static_cast<uint32_t>(object.position.x) * 73'856'093u) ^ (static_cast<uint32_t>(object.position.y) * 19'349'663u)};
+    // Crew within 500 metres of a runway wave aircraft in.
+    bool const near_runway{std::ranges::any_of(runways, [&](maths::world_position const &runway){
+      return std::hypot(static_cast<double>(runway.x) - object.position.x, static_cast<double>(runway.y) - object.position.y) < 50'000;
+    })};
+    auto const attention{player ? notice(object.position, *player, near_runway) : crew_attention{}};
+    auto angles{crew_standing()};
+    if(attention.wave > 0) angles = blend(angles, crew_waving(timer / 1024.0 + (seed & 1023u) / 1024.0), attention.wave);
+    angles = blend(angles, crew_gesture(), object.pose == world::model_pose::gesture ? 1.0 : attention.gesture);
+    angles = idle(angles, timer, seed);
+    return build_figure(pose(angles), turn_towards(heading, attention.heading, attention.turn), {.shirt{0x6d15}, .trousers{0x6d13}});
+  }};
   for(auto const &item : visible) {
     auto const &object{*item.object};
     geometry.prepare_colours(object, frame, timer, shared_random, radar_active);
     auto const inverse{maths::make_inverse_rotation(object.attitude)};
     auto const matrix{geometry.definition(object.type).rotate_below_tier != 0 ? maths::compose(rotation, inverse) : rotation};
     auto const origin{rotate(rotation, item.relative)};
-    if(settings.runway_detail && item.ground_first && !observer.map_mode) {
+    if(living && object.type == world::object_type::ground_crew && (object.pose == world::model_pose::normal || object.pose == world::model_pose::gesture)) {
+      draw_figure(person(object), rotation, origin, views, random);
+    } else if(settings.runway_detail && item.ground_first && !observer.map_mode) {
       draw_runway(item.model, model_octant(item.relative, inverse), matrix, origin, views, random);
     } else {
       draw_model(item.model, model_octant(item.relative, inverse), matrix, origin, views, random, object_glow(object.type, item.model));
