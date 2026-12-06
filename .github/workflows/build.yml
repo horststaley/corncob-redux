@@ -1710,8 +1710,9 @@ jobs:
           capture=build/corncob_capture
           base="$RUNNER_TEMP/base-build/corncob_capture"
           mkdir "$RUNNER_TEMP/compare"
-          # Every camera of the other looks' capture jobs, and this job's that the base can stage (it cannot walk), with
-          # each combination of looks those jobs use.
+          # Every camera of the other looks' capture jobs, stills from the landing job's scripted White Sands landing (on
+          # the approach and at touchdown), and this job's cameras that the base can stage (it cannot walk), with each
+          # combination of looks those jobs use.
           VIEW="--flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
           AIRFIELD="--flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7"
           BANKED="--world=dusk --flight --cockpit --hold --eye=-4600,-80,600 --at=-9400,-2000,900 --bank=35 --seed=7"
@@ -1743,6 +1744,8 @@ jobs:
             "fall|$FALL"
             "parachute|$PARACHUTE"
             "close|$CLOSE"
+            "landing|--scene=white-sands-landing --advance=12"
+            "landing-touchdown|--scene=white-sands-landing --advance=29.5"
           )
           looks=(
             "none|"
