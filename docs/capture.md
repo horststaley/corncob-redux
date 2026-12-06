@@ -110,5 +110,11 @@ both with haze, 14 metres up beside the home airfield's parked aircraft
 close to each theatre's enemies, in Atkinsville, Dusk, Midnight and Arrakis,
 with enlarged aircraft by day and at dusk and the monochrome display.
 
+[smooth-edges](smooth-edges) holds enlarged crops from CI's smooth edges captures,
+haze alone beside haze with `--smooth-edges`: the White Sands runway and the
+lines beside it from GEN-21's short-final camera, the Atkinsville airfield and
+its parked aircraft and an aircraft high over Arrakis from the haze view above,
+the chase camera's aircraft, and the Midnight airfield.
+
 `--chase` uses the live F7 camera and player model, both in flight and on foot.
 It needs no `--eye`, `--at` or `--external` setup; use `--flight` for the aircraft.
