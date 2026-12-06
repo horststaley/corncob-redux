@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <format>
 #include <functional>
 #include <iomanip>
 #include <iostream>
@@ -131,8 +132,7 @@ vec3<double> triple(std::string text) {
   }
   return result;
 }
-m::world_position position(std::string const &text) {
-  auto const value{triple(text)};
+m::world_position position(vec3<double> const &value) {
   m::world_position result{};
   for(unsigned int i{0}; i < 3; ++i) {
     if(std::abs(value[i]) > 1e6) {
@@ -142,19 +142,24 @@ m::world_position position(std::string const &text) {
   }
   return result;
 }
+m::world_position position(std::string const &text) {
+  return position(triple(text));
+}
 m::angle angle(double degrees) {
   if(!std::isfinite(degrees)) {
     throw std::runtime_error{"Angle must be finite"};
   }
   return static_cast<m::angle>(std::lround(std::remainder(degrees, 360.0) * 65536.0 / 360));
 }
-m::angles attitude(std::string const &text) {
-  auto const v{triple(text)};
+m::angles attitude(vec3<double> const &v) {
   return {
     .heading{angle(v.x)},
     .pitch{angle(v.y)},
     .roll{angle(v.z)}
   };
+}
+m::angles attitude(std::string const &text) {
+  return attitude(triple(text));
 }
 m::angles towards(m::world_position const &eye, m::world_position const &target, double bank) {
   auto const delta{vec3<double>{target} - vec3<double>{eye}};
@@ -186,11 +191,7 @@ std::function<std::string(unsigned int)> output_pattern(std::string const &text,
   }
   unsigned int const digits{width.empty() ? 0u : static_cast<unsigned int>(std::stoul(width))};
   return [prefix = text.substr(0, start), suffix = text.substr(end + 1), digits](unsigned int const index){
-    auto number{std::to_string(index)};
-    if(number.size() < digits) {
-      number.insert(0, digits - number.size(), '0');
-    }
-    return prefix + number + suffix;
+    return std::format("{}{:0{}}{}", prefix, index, digits, suffix);
   };
 }
 void place_object(w::theatre &theatre, std::string const &text, bool copy) {
@@ -234,52 +235,6 @@ double metres_per_second(corncob::flight::aircraft_state const &craft) {
   return 1 / divisor / 100 / g::timing::seconds_per_step;
 }
 
-// Flies the live flight model down a straight glide path, flares and lands, with stick and throttle alone.
-// Its inputs depend only on the aircraft's state, so the flight repeats exactly from the same start.
-class approach_pilot {
-private:
-  double aim{0};                                                               // X at which the glide path meets flare height
-  double slope{0};                                                             // height lost per metre flown west
-  double flare_height{0};                                                      // wheel height that starts the flare, metres
-  double flare_time{0};                                                        // seconds to close the remaining height
-  double previous_climb{0};
-  bool flaring{false};
-
-public:
-  approach_pilot(double aim_x, double slope, double flare_height, double flare_time)
-      : aim{aim_x}, slope{slope}, flare_height{flare_height}, flare_time{flare_time} {}
-  corncob::flight::control_input operator()(g::session &game) {
-    auto const &craft{game.craft()};
-    double const climb{craft.velocity.z * metres_per_second(craft)};
-    double const climb_rate{(climb - previous_climb) * 60};
-    previous_climb = climb;
-    corncob::flight::control_input stick{};
-    // Once the player has left the aircraft, as after --eject-at, the pilot leaves the stick alone.
-    if(craft.on_ground || !g::capture_access::in_aircraft(game)) return stick;
-    double const height{(craft.position.z - corncob::flight::landing_state::aircraft_height) / 100.0};
-    if(!flaring && height <= flare_height) {
-      flaring = true;
-      // Close the throttle; stop if a press changes nothing, as when the session has finished.
-      for(auto throttle{game.craft().throttle}; throttle > 20; throttle = game.craft().throttle) {
-        game.press(g::action::throttle_down);
-        if(game.craft().throttle == throttle) break;
-      }
-    }
-    double target;
-    if(flaring) {
-      // Close the height exponentially, keeping a gentle sink so the wheels do touch.
-      target = -std::max(height, 0.0) / flare_time - .4;
-    } else {
-      double const ground_speed{std::hypot(craft.velocity.x, craft.velocity.y) * metres_per_second(craft)};
-      double const path{flare_height + slope * (craft.position.x / 100.0 - aim)};
-      target = -ground_speed * slope + .15 * (path - height);
-    }
-    // The stick sets a pitch rate; steer the climb rate towards its target, damped by its own change.
-    stick.pitch = static_cast<int16_t>(std::lround(std::clamp(25 * (target - climb) - 12 * climb_rate, -512.0, 512.0)));
-    return stick;
-  }
-};
-
 // A named flight for repeatable sequences: theatre, start, seed and scripted pilot. Frame 0 comes lead_in
 // updates after the start, once the pilot has settled onto its path.
 struct flight_scene {
@@ -293,6 +248,48 @@ struct flight_scene {
   uint32_t seed;
   unsigned int lead_in;                                                        // updates at 60 per second
   double aim_x, slope, flare_height, flare_time;
+};
+
+// Flies the live flight model down a straight glide path, flares and lands, with stick and throttle alone.
+// Its inputs depend only on the aircraft's state, so the flight repeats exactly from the same start.
+class approach_pilot {
+private:
+  flight_scene const &scene;
+  double previous_climb{0};
+  bool flaring{false};
+
+public:
+  explicit approach_pilot(flight_scene const &scene) : scene{scene} {}
+  corncob::flight::control_input operator()(g::session &game) {
+    auto const &craft{game.craft()};
+    double const climb{craft.velocity.z * metres_per_second(craft)};
+    double const climb_rate{(climb - previous_climb) * 60};
+    previous_climb = climb;
+    corncob::flight::control_input stick{};
+    // Once the player has left the aircraft, as after --eject-at, the pilot leaves the stick alone.
+    if(craft.on_ground || !g::capture_access::in_aircraft(game)) return stick;
+    double const height{(craft.position.z - corncob::flight::landing_state::aircraft_height) / 100.0};
+    if(!flaring && height <= scene.flare_height) {
+      flaring = true;
+      // Close the throttle; stop if a press changes nothing, as when the session has finished.
+      for(auto throttle{game.craft().throttle}; throttle > 20; throttle = game.craft().throttle) {
+        game.press(g::action::throttle_down);
+        if(game.craft().throttle == throttle) break;
+      }
+    }
+    double target;
+    if(flaring) {
+      // Close the height exponentially, keeping a gentle sink so the wheels do touch.
+      target = -std::max(height, 0.0) / scene.flare_time - .4;
+    } else {
+      double const ground_speed{std::hypot(craft.velocity.x, craft.velocity.y) * metres_per_second(craft)};
+      double const path{scene.flare_height + scene.slope * (craft.position.x / 100.0 - scene.aim_x)};
+      target = -ground_speed * scene.slope + .15 * (path - height);
+    }
+    // The stick sets a pitch rate; steer the climb rate towards its target, damped by its own change.
+    stick.pitch = static_cast<int16_t>(std::lround(std::clamp(25 * (target - climb) - 12 * climb_rate, -512.0, 512.0)));
+    return stick;
+  }
 };
 
 std::array constexpr scenes{
@@ -471,25 +468,19 @@ int main(int argc, char **argv) try {
       pose.heading = mission.heading;
     }
   }
-  if(scene) {
-    // The scene's aircraft starts where the scene says; --eye and --at only move the camera.
-    for(unsigned int i{0}; i < 3; ++i) {
-      start[i] = static_cast<int32_t>(std::lround(scene->start[i] * 100));
-    }
-    pose = {
-      .heading{angle(scene->attitude.x)},
-      .pitch{angle(scene->attitude.y)},
-      .roll{angle(scene->attitude.z)}
-    };
-  }
-  if(args.contains("eye") && !scene) {
+  if(args.contains("eye")) {
     start = position(args["eye"].as<std::string>());
   }
   if(args.contains("pilot")) {
     start = position(args["pilot"].as<std::string>());
   }
-  if(args.contains("at") && !args.contains("pilot") && !scene) {
+  if(args.contains("at") && !args.contains("pilot")) {
     pose = towards(start, position(args["at"].as<std::string>()), args["bank"].as<double>());
+  }
+  if(scene) {
+    // The scene's aircraft starts where the scene says; --eye and --at only move the camera.
+    start = position(scene->start);
+    pose = attitude(scene->attitude);
   }
   auto const tracked_start{args.contains("track")
                                ? m::world_position{theatre.objects.at(args["track"].as<unsigned int>()).position}
@@ -498,7 +489,7 @@ int main(int argc, char **argv) try {
   std::optional<approach_pilot> pilot;
   if(scene) {
     g::capture_access::setup(game, start, pose, true, false, scene->speed, scene->seed, scene->throttle, scene->flaps);
-    pilot.emplace(scene->aim_x, scene->slope, scene->flare_height, scene->flare_time);
+    pilot.emplace(*scene);
   } else {
     g::capture_access::setup(game, start, pose, args.contains("flight"), args.contains("experimental"),
                              static_cast<int16_t>(speed), args["seed"].as<uint32_t>());
@@ -548,6 +539,13 @@ int main(int argc, char **argv) try {
     }
     g::capture_access::advance(game, controls, seconds, hold);
   }};
+  // One update of the capture itself, with the weapons and rocket the options ask for.
+  auto step{[&](double const seconds){
+    if(args.contains("rocket")) {
+      game.press(g::action::rocket);
+    }
+    update(input, seconds);
+  }};
   if(scene) {
     for(unsigned int i{0}; i != scene->lead_in; ++i) {
       update({}, 1.0 / 60);
@@ -569,10 +567,7 @@ int main(int argc, char **argv) try {
     if(time >= duration) {
       break;
     }
-    if(args.contains("rocket")) {
-      game.press(g::action::rocket);
-    }
-    update(input, std::min(1.0 / 60, duration - time));
+    step(std::min(1.0 / 60, duration - time));
   }
   if(args.contains("chase")) game.press(g::action::third_person);
   bool const external{args.contains("external") && !args.contains("chase")};
@@ -633,7 +628,7 @@ int main(int argc, char **argv) try {
   auto panel{[&]{
     return gr::instrument_telemetry{
       .aircraft{game.craft()},
-      .controls{live_panel ? stick : corncob::flight::control_input{}},
+      .controls{stick},
       .completed{game.statistics().objectives_completed != 0},
       .autopilot{live_panel && game.autopilot_engaged()},
       .low_altitude{live_panel && game.low_altitude_warning()},
@@ -650,10 +645,7 @@ int main(int argc, char **argv) try {
     for(unsigned int index{0}; index != *frames; ++index) {
       if(index != 0) {
         for(unsigned int i{0}; i != updates; ++i) {
-          if(args.contains("rocket")) {
-            game.press(g::action::rocket);
-          }
-          update(input, 1.0 / 60);
+          step(1.0 / 60);
         }
         std::tie(display, eye) = view();
       }
