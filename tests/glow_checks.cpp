@@ -503,9 +503,10 @@ void simulation_checks() {
   game::session plain{geometry, theatre()};
   game::session glowing{geometry, theatre()};
   // One drawn in sixteen colours, the other with glow alone, which draws in full colour without haze, both at the
-  // original 640x350 to keep the test fast on Debug builds.
+  // original 640x350 to keep the test fast on Debug builds, and on two threads as larger frames are.
   graphics::scene_settings settings;
   settings.resolution = {640, 350};
+  settings.render_threads = 2;
   graphics::scene_renderer plain_renderer{geometry, cockpit};
   plain_renderer.configure(settings);
   settings.glow = true;
