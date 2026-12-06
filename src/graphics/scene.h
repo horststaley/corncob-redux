@@ -13,6 +13,7 @@
 #include "graphics/living_people.h"
 #include "graphics/raster.h"
 #include "graphics/view_drawing.h"
+#include "graphics/world_backend.h"
 #include "render/framebuffer.h"
 #include "resources/cockpit_mask.h"
 #include "resources/geometry_bank.h"
@@ -47,6 +48,11 @@ struct render_statistics {
   unsigned int discs{0};
 };
 
+enum class renderer_kind : uint8_t {
+  cpu,
+  gpu,
+};
+
 struct scene_settings {
   static double constexpr minimum_fov{30};
   static double constexpr maximum_fov{150};
@@ -69,6 +75,7 @@ struct scene_settings {
   bool smooth_edges{false};                                                    // Presentation only: anti-aliased polygon, line and disc edges.
   bool glow{false};                                                            // Presentation only: a soft glow around the sun, fire and lights.
   bool living_people{false};                                                   // Presentation only: crew and the pilot as jointed, moving figures.
+  renderer_kind renderer{renderer_kind::cpu};                                  // Presentation only: gpu draws the 3D views through an attached world_backend.
   static unsigned int constexpr maximum_render_threads{64};
   static unsigned int constexpr automatic_render_threads{8};                  // The most that 0 picks, however many cores there are.
   static unsigned int constexpr pixels_per_automatic_thread{131072};          // 0 picks a thread for at most each this many pixels.
@@ -104,6 +111,7 @@ private:
   ground_field detail;
   view_drawing drawing;
   std::shared_ptr<band_workers> workers;                                        // Shared by copies, which draw on the same thread.
+  world_backend *backend{nullptr};
 
   void draw_views(std::span<view_parameters const> views, maths::rotation const &rotation, colour_target *view_colour, double altitude);
   stride_state stride;
@@ -123,6 +131,10 @@ private:
 public:
   scene_renderer(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, render::video_mode video = render::video_mode::ega);
   void configure(scene_settings const &value);
+  // The GPU renderer's backend, or none. It must outlive this renderer and its previews.
+  void attach(world_backend *value) noexcept;
+  // Whether the next frame's 3D views will be drawn by the attached backend.
+  bool gpu_active(camera const &observer) const noexcept;
   void initialise(maths::world_position const &observer, random_source &random);
   indexed_framebuffer const &indexed_frame() const noexcept;
   std::array<render::rgba_pixel, 16> const &colours() const noexcept;

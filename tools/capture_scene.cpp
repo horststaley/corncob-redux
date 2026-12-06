@@ -11,6 +11,7 @@
 #include <functional>
 #include <iomanip>
 #include <iostream>
+#include <memory>
 #include <numbers>
 #include <optional>
 #include <sstream>
@@ -23,6 +24,10 @@
 #include <boost/program_options.hpp>
 #include <png.h>
 #include "game/session.h"
+#ifdef CORNCOB_HEADLESS_GPU
+#include "gpu/egl_context.h"
+#include "gpu/world_renderer.h"
+#endif // CORNCOB_HEADLESS_GPU
 #include "resources/assets.h"
 #include "resources/cockpit_mask.h"
 #include "world/theatre_catalog.h"
@@ -361,6 +366,7 @@ int main(int argc, char **argv) try {
   add("glow", "a soft glow around the sun, explosions, flames and lights");
   add("living-people", "draw ground crew and the pilot on foot as moving, jointed figures");
   add("monochrome", "render for the monochrome (Hercules) display");
+  add("renderer", po::value<std::string>()->default_value("cpu"), "cpu, or gpu to draw the 3D views with OpenGL in a headless EGL context");
   add("brightness", po::value<unsigned int>(), "fade the palette to this brightness, 0..255, as the game's fades do");
   add("palette-phase", po::value<std::string>(), "cycle the palette by this red,green,blue phase, as the mindbender does");
   add("time-frames", po::value<unsigned int>(), "after capturing, render the same scene N more times and report frame times");
@@ -407,6 +413,11 @@ int main(int argc, char **argv) try {
     throw std::runtime_error{"--render-threads must be between 0 and 64"};
   }
   settings.living_people = args.contains("living-people");
+  auto const &renderer_name{args["renderer"].as<std::string>()};
+  if(renderer_name != "cpu" && renderer_name != "gpu") {
+    throw std::runtime_error{"--renderer must be cpu or gpu"};
+  }
+  settings.renderer = renderer_name == "gpu" ? gr::renderer_kind::gpu : gr::renderer_kind::cpu;
   auto size{args["size"].as<std::string>()};
   std::replace(size.begin(), size.end(), 'x', ' ');
   std::istringstream dimensions{size};
@@ -637,6 +648,27 @@ int main(int argc, char **argv) try {
   auto const mask{corncob::resources::decode_cockpit_mask(corncob::resources::cockpit_asset())};
   gr::scene_renderer renderer{geometry, mask, args.contains("monochrome") ? corncob::render::video_mode::hercules : corncob::render::video_mode::ega};
   renderer.configure(settings);
+  // A capture asked for the GPU renderer fails rather than falling back, so that its pictures are what they say.
+#ifdef CORNCOB_HEADLESS_GPU
+  std::unique_ptr<corncob::gpu::gl_context> gpu_context;
+  std::unique_ptr<corncob::gpu::world_renderer> gpu_renderer;
+  if(settings.renderer == gr::renderer_kind::gpu) {
+    gpu_context = corncob::gpu::make_headless_context();
+    gpu_renderer = std::make_unique<corncob::gpu::world_renderer>(*gpu_context);
+    std::cerr << "GPU renderer: " << gpu_renderer->device() << '\n';
+    renderer.attach(gpu_renderer.get());
+    if(!renderer.gpu_active(eye)) throw std::runtime_error{"the GPU renderer does not draw the monochrome display, which keeps the CPU renderer"};
+  }
+  // The scene redraws a frame on the CPU when the GPU renderer fails while drawing it, which a capture must not do.
+  auto const confirm_gpu{[&]{
+    if(gpu_renderer && !gpu_renderer->failure().empty()) throw std::runtime_error{"the GPU renderer failed: " + gpu_renderer->failure()};
+  }};
+#else
+  if(settings.renderer == gr::renderer_kind::gpu) {
+    throw std::runtime_error{"this capture tool was built without EGL, so it has no GPU renderer"};
+  }
+  auto const confirm_gpu{[]{}};
+#endif // CORNCOB_HEADLESS_GPU
   renderer.initialise(eye.position, game.random_stream());
   corncob::render::framebuffer frame;
   // Scenes and sequences show the panel as the game does, with the stick position and the warning lights.
@@ -670,6 +702,8 @@ int main(int argc, char **argv) try {
       auto const telemetry{panel()};
       auto const stats{renderer.render(display, eye, game.frame_number(), static_cast<uint16_t>(game.timer()),
                                        game.random_stream(), frame, eye.cockpit ? &telemetry : nullptr)};
+      // Each frame of a sequence asked of the GPU must be the GPU's, or the sequence stops.
+      confirm_gpu();
       png(output(index), frame);
       auto const &craft{game.craft()};
       std::cout << std::format("frame={} position={:.2f},{:.2f},{:.2f} attitude={:.3f},{:.3f},{:.3f} speed={:.2f} "
@@ -685,6 +719,7 @@ int main(int argc, char **argv) try {
   auto const telemetry{panel()};
   auto stats{renderer.render(display, eye, game.frame_number(), static_cast<uint16_t>(game.timer()),
                              game.random_stream(), frame, eye.cockpit ? &telemetry : nullptr)};
+  confirm_gpu();
   png(args["output"].as<std::string>(), frame);
   std::cout << frame.width << 'x' << frame.height << " objects=" << stats.objects << " polygons=" << stats.polygons
             << " explosions=" << game.sounds().explosions << " shots=" << game.sounds().gunshots
@@ -700,6 +735,7 @@ int main(int argc, char **argv) try {
                       eye.cockpit ? &telemetry : nullptr);
       milliseconds.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count());
     }
+    confirm_gpu();
     double const mean{std::ranges::fold_left(milliseconds, 0.0, std::plus{}) / count};
     std::ranges::sort(milliseconds);
     auto percentile{[&](double const fraction){

@@ -1,0 +1,53 @@
+#pragma once
+
+#include <array>
+#include <exception>
+#include <span>
+#include <string>
+#include "graphics/depth_raster.h"
+#include "graphics/view_drawing.h"
+#include "maths/fixed.h"
+#include "render/framebuffer.h"
+#include "render/video_mode.h"
+
+namespace corncob::graphics {
+
+using shown_colours = std::array<render::rgba_pixel, 16>;
+
+// One frame's views and how they are shown.
+struct world_frame {
+  render::video_size size;
+  std::span<perspective_view const> views;
+  maths::rotation rotation;                                                    // The camera's, which places the horizon.
+  shown_colours colours;                                                       // The palette after the frame's fades and cycling.
+  unsigned int frame;                                                          // Varies the stipple from frame to frame.
+};
+
+// Draws a frame's views from their recording into the output's view rectangles, leaving every other pixel as it was.
+class world_backend {
+private:
+  std::string reason;
+
+protected:
+  // Throws std::exception saying why it could not draw.
+  virtual void render(world_frame const &frame, view_drawing const &drawing, render::framebuffer &output) = 0;
+
+public:
+  virtual ~world_backend() = default;
+  // False, having noted why, if it cannot draw this frame; it then draws no more, and the caller draws instead.
+  bool draw(world_frame const &frame, view_drawing const &drawing, render::framebuffer &output) noexcept {
+    if(!reason.empty()) return false;
+    try {
+      render(frame, drawing, output);
+      return true;
+    } catch(std::exception const &error) {
+      reason = error.what();
+      if(reason.empty()) reason = "unknown failure";
+      return false;
+    }
+  }
+  // Why it stopped drawing, or nothing while it works.
+  std::string const &failure() const noexcept {return reason;}
+};
+
+} // namespace corncob::graphics

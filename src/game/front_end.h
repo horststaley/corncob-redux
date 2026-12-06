@@ -141,6 +141,7 @@ private:
   world::training_setup training;
   control_setup controls;
   preferences settings;
+  std::string renderer_problem;
   bool binding_capture{false};
   void adjust_setting(int direction);
   void save_settings();
@@ -207,6 +208,8 @@ private:
 public:
   front_end(resources::collection const &assets, campaign_store &campaign, bool skip_intro = false, bool start_in_flight = false, std::optional<control_setup> controls = std::nullopt, std::optional<bool> music_enabled = std::nullopt);
   preferences &options() noexcept;
+  // Why the GPU renderer is not drawing although chosen, for Options; empty while it draws or is not chosen.
+  void set_renderer_problem(std::string reason);
   void set_fullscreen(bool enabled);
   bool capturing_binding() const noexcept;
   bool bind_input(int key, int mouse = -1);
