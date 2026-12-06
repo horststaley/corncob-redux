@@ -184,7 +184,7 @@ render::rgba_pixel colour_target::shade(perspective_view const &view, int const 
   /// Light the face, then haze by distance along the pixel's ray, so that turning the view leaves a fixed point's haze unchanged
   auto lit{[](uint8_t const value, uint16_t const scale){return static_cast<uint8_t>(std::min((value * scale + 128u) >> 8, 255u));}};
   colour = {lit(colour.red, face[0]), lit(colour.green, face[1]), lit(colour.blue, face[2])};
-  if(hazed) {
+  if(haze && hazed) {
     double const across{(x + 0.5 - view.centre_x) / view.focal_x};
     double const down{(y + 0.5 - view.centre_y) / view.focal_y};
     colour = blend(colour, air.horizon, haze_weight(std::sqrt(1.0 + across * across + down * down) / reciprocal_depth));
@@ -209,7 +209,9 @@ void colour_target::sky_and_ground(perspective_view const &view, maths::rotation
   double const eye_height{std::max(1.0, altitude)};
   for(unsigned int i{0}; i != colours.size(); ++i) {
     double const rise{(static_cast<double>(i) - elevation_steps) / elevation_steps};
-    if(rise < 0) {
+    if(!haze) {
+      colours[i] = show(rise < 0 ? ground : palette[11]);
+    } else if(rise < 0) {
       colours[i] = show(blend(ground, air.horizon, haze_weight(eye_height / -rise)));
     } else if(rise < sky_elevation) {
       double const rest{1.0 - rise / sky_elevation};

@@ -594,9 +594,9 @@ void front_end::render_menus(render::framebuffer &target) const {
       "Music volume: " + volume(settings.music_volume),
       "Effects volume: " + volume(settings.effects_volume),
       std::string{"Fullscreen (Alt+Enter): "} + (settings.fullscreen ? "Yes" : "No"),
-      std::string{"Smooth edges: "} + (s.smooth_edges ? (s.haze ? "On" : "On (needs haze)") : "Off"),
+      std::string{"Smooth edges: "} + (s.smooth_edges ? "On" : "Off"),
       std::string{"Haze and sky gradient: "} + (s.haze ? "On" : "Off"),
-      std::string{"Sun lighting: "} + (s.sun_lighting ? (s.haze ? "On" : "On (needs haze)") : "Off"),
+      std::string{"Sun lighting: "} + (s.sun_lighting ? "On" : "Off"),
       std::string{"Runway detail: "} + (s.runway_detail ? "On" : "Off"),
       "Back",
     };

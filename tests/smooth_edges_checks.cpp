@@ -10,6 +10,7 @@
 #include <numbers>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 #include "game/front_end.h"
 #include "game/preferences.h"
@@ -308,19 +309,17 @@ rendered render_with(world::theatre const &theatre, graphics::camera const &eye,
 }
 
 void rendering_checks() {
-  /// Smooth edges change only the full-colour 3D views, and nothing at all without haze
+  /// Smooth edges change only the full-colour 3D views, with haze or without
   auto const theatre{world::load_theatre("white_sands")};
   graphics::camera eye{
     .position{-510'000, -8'000, 5'000},
     .attitude{.heading{32'768}, .pitch{0}, .roll{0}},
   };
-  auto const plain{render_with(theatre, eye, false, false)};
-  require(std::ranges::equal(plain.output.pixels, render_with(theatre, eye, false, true).output.pixels, same_colour), "smooth edges changed the view without haze");
-  // With haze alone and with sun lighting too.
-  for(bool const sun : {false, true}) {
-    auto const hazed{render_with(theatre, eye, true, false, render::video_mode::ega, sun)};
-    auto const smooth{render_with(theatre, eye, true, true, render::video_mode::ega, sun)};
-    require(hazed.indexed.pixels == smooth.indexed.pixels, "smooth edges changed the indexed frame");
+  // Without haze and with it, each alone and with sun lighting too.
+  for(auto const &[haze, sun] : {std::pair{false, false}, std::pair{false, true}, std::pair{true, false}, std::pair{true, true}}) {
+    auto const sharp{render_with(theatre, eye, haze, false, render::video_mode::ega, sun)};
+    auto const smooth{render_with(theatre, eye, haze, true, render::video_mode::ega, sun)};
+    require(sharp.indexed.pixels == smooth.indexed.pixels, "smooth edges changed the indexed frame");
     // At 1280x700 the panel is drawn at double size below row 400; the mirror spans x 336..944, rows 508..690.
     unsigned int panel_changes{0};
     unsigned int view_changes{0};
@@ -328,7 +327,7 @@ void rendering_checks() {
       for(unsigned int x{0}; x != 1280; ++x) {
         auto const i{y * 1280 + x};
         bool const view{y < 400 || (x >= 336 && x < 944 && y >= 508 && y < 690)};
-        if(!same_colour(hazed.output.pixels[i], smooth.output.pixels[i])) ++(view ? view_changes : panel_changes);
+        if(!same_colour(sharp.output.pixels[i], smooth.output.pixels[i])) ++(view ? view_changes : panel_changes);
       }
     }
     require(panel_changes == 0, "smooth edges changed the cockpit panel");
@@ -340,16 +339,18 @@ void rendering_checks() {
   map.cockpit = false;
   map.position.z = 3'000'000;
   map.attitude.pitch = 16'384;
-  require(std::ranges::equal(render_with(theatre, map, true, false).output.pixels, render_with(theatre, map, true, true).output.pixels, same_colour),
-          "smooth edges changed the map");
+  for(bool const haze : {false, true}) {
+    require(std::ranges::equal(render_with(theatre, map, haze, false).output.pixels, render_with(theatre, map, haze, true).output.pixels, same_colour),
+            "smooth edges changed the map");
 
-  auto const mono{render_with(theatre, eye, true, true, render::video_mode::hercules)};
-  require(std::ranges::all_of(mono.output.pixels, [](auto const &p){return p.red == p.green && p.green == p.blue;}), "the monochrome display showed colour");
+    auto const mono{render_with(theatre, eye, haze, true, render::video_mode::hercules)};
+    require(std::ranges::all_of(mono.output.pixels, [](auto const &p){return p.red == p.green && p.green == p.blue;}), "the monochrome display showed colour");
 
-  graphics::camera dark{eye};
-  dark.palette_brightness = 0;
-  require(std::ranges::all_of(render_with(theatre, dark, true, true).output.pixels, [](auto const &p){return p.red == 0 && p.green == 0 && p.blue == 0;}),
-          "a fade to black left edges showing");
+    graphics::camera dark{eye};
+    dark.palette_brightness = 0;
+    require(std::ranges::all_of(render_with(theatre, dark, haze, true).output.pixels, [](auto const &p){return p.red == 0 && p.green == 0 && p.blue == 0;}),
+            "a fade to black left edges showing");
+  }
 }
 
 bool same_angles(maths::angles const &a, maths::angles const &b) {
