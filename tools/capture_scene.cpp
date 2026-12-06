@@ -223,6 +223,8 @@ int main(int argc, char **argv) try {
   add("hold", "hold player position/attitude while enemies and weapons advance");
   add("fire", po::value<std::string>()->default_value("none"), "none, pistol, cannon, missile, or both");
   add("rocket", "hold rocket boost during simulation");
+  add("walk", "walk forward on foot during simulation");
+  add("walk-fast", "walk forward with accelerated walking during simulation");
   add("destroy", po::value<std::string>(), "comma-separated object indices hit by the original damage handler");
   add("destroy-at", po::value<double>()->default_value(0), "time to apply --destroy");
   add("bomb-at", po::value<double>(), "time to drop a bomb");
@@ -239,6 +241,7 @@ int main(int argc, char **argv) try {
   add("sun-lighting", "shade polygon faces by the sun");
   add("smooth-edges", "anti-alias polygon, line and disc edges");
   add("glow", "a soft glow around the sun, explosions, flames and lights");
+  add("living-people", "draw ground crew and the pilot on foot as moving, jointed figures");
   add("monochrome", "render for the monochrome (Hercules) display");
   add("brightness", po::value<unsigned int>(), "fade the palette to this brightness, 0..255, as the game's fades do");
   add("palette-phase", po::value<std::string>(), "cycle the palette by this red,green,blue phase, as the mindbender does");
@@ -280,6 +283,7 @@ int main(int argc, char **argv) try {
   settings.sun_lighting = args.contains("sun-lighting");
   settings.smooth_edges = args.contains("smooth-edges");
   settings.glow = args.contains("glow");
+  settings.living_people = args.contains("living-people");
   auto size{args["size"].as<std::string>()};
   std::replace(size.begin(), size.end(), 'x', ' ');
   std::istringstream dimensions{size};
@@ -334,7 +338,9 @@ int main(int argc, char **argv) try {
   if(fire != "none" && fire != "pistol" && fire != "cannon" && fire != "missile" && fire != "both") {
     throw std::runtime_error{"Invalid --fire"};
   }
-  g::input_state const input{.weapons{
+  g::input_state const input{.walk_forward{args.contains("walk") || args.contains("walk-fast")},
+                             .accelerated_walking{args.contains("walk-fast")},
+                             .weapons{
     .gun{fire == "pistol"},
                                       .cannon{fire == "cannon" || fire == "both"},
                                       .missile{fire == "missile" || fire == "both"}

@@ -76,7 +76,10 @@ useful for following a moving saucer. `--seed N` makes a setup repeatable;
 `--runway-detail` draws the optional runway detail mode, `--haze` the optional
 haze and sky gradient, `--sun-lighting` the optional sun lighting,
 `--smooth-edges` the optional smooth edges and `--glow` the optional glow
-around lights, each with or without `--haze`.
+around lights, each with or without `--haze`, and `--living-people` the
+optional living people. `--walk` holds the walk-forward control throughout the
+simulation and `--walk-fast` holds it with accelerated walking, for the pilot
+on foot.
 `--brightness N` fades the palette as the game's fades do,
 `--palette-phase R,G,B` cycles it as the mindbender does, and `--monochrome`
 renders for the monochrome display. After any object
@@ -137,3 +140,13 @@ a KLA in front of the Dusk sun, cannon and missiles hitting an anti-aircraft
 site in Atkinsville, and the Midnight countryside's lights and airfield at
 night. `dusk-sun-without-haze.png` and `night-without-haze.png` show glow alone,
 without haze, beside everything off.
+
+[living-people](living-people) holds crops from the living people captures,
+with haze, sun lighting and smooth edges, without and with `--living-people`,
+from the cameras in the `living-people` job of
+[the build workflow](../.github/workflows/build.yml): the pilot running along
+the White Sands runway in the chase view (`walk.png`) and up to a crew member
+who turns and gestures (`walk-up.png`), falling after ejecting over Atkinsville
+(`fall.png`) and under the parachute (`parachute.png`), crew turning to the
+aircraft on GEN-21's short final and waving it in (`approach.png`), and a crew
+member 30 metres away facing the aircraft (`close.png`).

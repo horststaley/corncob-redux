@@ -53,6 +53,8 @@ public:
   void line(view_point a, view_point b, colour_index colour, std::optional<double> surface_depth = std::nullopt);
   void point(view_point const &position, colour_index colour, double footprint_scale = 1.0);
   void disc(view_point centre, double diameter, colour_index colour, std::optional<double> surface_depth = std::nullopt);
+  // A disc drawn as a ball: with sun lighting, each pixel is lit as the sphere's surface there.
+  void ball(view_point centre, double diameter, colour_index colour);
 };
 
 } // namespace corncob::graphics

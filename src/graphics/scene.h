@@ -8,6 +8,7 @@
 #include "graphics/full_colour.h"
 #include "graphics/ground_detail.h"
 #include "graphics/instruments.h"
+#include "graphics/living_people.h"
 #include "graphics/raster.h"
 #include "render/framebuffer.h"
 #include "resources/cockpit_mask.h"
@@ -33,6 +34,7 @@ struct camera {
   bool external{false};
   std::optional<world::placed_object> subject{};
   std::optional<maths::world_position> aim_point{};
+  std::optional<player_presence> player{};
 };
 
 struct render_statistics {
@@ -63,6 +65,7 @@ struct scene_settings {
   bool sun_lighting{false};                                                    // Presentation only: polygon faces shaded by the sun.
   bool smooth_edges{false};                                                    // Presentation only: anti-aliased polygon, line and disc edges.
   bool glow{false};                                                            // Presentation only: a soft glow around the sun, fire and lights.
+  bool living_people{false};                                                   // Presentation only: crew and the pilot as jointed, moving figures.
   // Whether the 3D view is drawn in full colour; modern looks that draw into it turn it on.
   bool full_colour() const noexcept {return haze || sun_lighting || smooth_edges || glow;}
 };
@@ -90,6 +93,7 @@ private:
   render_statistics statistics;
   instrument_panel instruments;
   ground_field detail;
+  stride_state stride;
 
   void set_palette(world::theatre const &theatre, maths::world_position const &position);
   void background(view_parameters const &view, maths::rotation const &rotation);
@@ -100,6 +104,8 @@ private:
                      view_point const &origin, std::span<view_parameters const> views, random_source &random, glow_rule const &glows = {});
   void draw_runway(resources::model_address address, unsigned int octant, maths::rotation const &matrix,
                    view_point const &origin, std::span<view_parameters const> views, random_source &random);
+  void draw_figure(figure_shapes const &shapes, maths::rotation const &rotation, view_point const &origin,
+                   std::span<view_parameters const> views, random_source &random);
 
 public:
   scene_renderer(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, render::video_mode video = render::video_mode::ega);
