@@ -26,4 +26,10 @@ std::span<uint8_t const> morning_briefing_asset() noexcept;
 std::span<uint8_t const> dusk_briefing_asset() noexcept;
 std::span<uint8_t const> wasteland_briefing_asset() noexcept;
 
+// Replacement models made for the fork, as text: see docs/replacement-models.md.
+std::span<uint8_t const> control_tower_model_asset() noexcept;
+std::span<uint8_t const> aircraft_model_asset() noexcept;
+std::span<uint8_t const> runway_end_model_asset() noexcept;
+std::span<uint8_t const> runway_end_1_model_asset() noexcept;
+
 } // namespace corncob::resources

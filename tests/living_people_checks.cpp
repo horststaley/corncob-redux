@@ -59,7 +59,7 @@ void preference_checks(std::filesystem::path const &scratch) {
   front.character('o');
   require(front.current_page() == game::interface_page::control_setup, "options shortcut did not open the options");
   front.command(game::interface_command::end);
-  for(unsigned int n{0}; n != 8; ++n) front.command(game::interface_command::up);
+  for(unsigned int n{0}; n != 9; ++n) front.command(game::interface_command::up);
   front.command(game::interface_command::next);
   require(front.options().scene.living_people && game::preferences::load(scratch / "redux.cfg").scene.living_people,
           "Options did not turn living people on and save it");
@@ -67,7 +67,7 @@ void preference_checks(std::filesystem::path const &scratch) {
   require(!scene.haze && !scene.sun_lighting && !scene.smooth_edges && !scene.runway_detail && !scene.glow, "the living people option changed another setting");
   front.command(game::interface_command::accept);
   require(!front.options().scene.living_people && !game::preferences::load(scratch / "redux.cfg").scene.living_people, "Options did not turn living people off again");
-  for(unsigned int n{0}; n != 8; ++n) front.command(game::interface_command::down);
+  for(unsigned int n{0}; n != 9; ++n) front.command(game::interface_command::down);
   front.command(game::interface_command::accept);
   require(front.current_page() == game::interface_page::menu, "options Back item moved");
 }

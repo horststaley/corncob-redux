@@ -1470,7 +1470,8 @@ jobs:
           for look in stock modern gpu; do
             case $look in
               modern) flags=$modern ;;
-              gpu) flags=--renderer=gpu ;;
+              # With the original models, so that it draws the same shapes as stock; the replacement-models job shows those.
+              gpu) flags="--renderer=gpu --replacement-models=off" ;;
               *) flags= ;;
             esac
             for run in 1 2; do
@@ -1534,7 +1535,7 @@ jobs:
           touchdown=$(cat videos/touchdown.txt)
           for at in 0 20 28 "$(awk "BEGIN { printf \"%.4f\", $touchdown / $FPS }")"; do
             for renderer in cpu gpu; do
-              build/corncob_capture $LANDING --advance="$at" --renderer=$renderer --time-frames=100 \
+              build/corncob_capture $LANDING --advance="$at" --renderer=$renderer --replacement-models=off --time-frames=100 \
                 --output="videos/timing-$renderer.png" | tail -n 1 | sed "s/^/at=$at renderer=$renderer /" >> videos/timing.txt
             done
           done
@@ -2071,7 +2072,8 @@ jobs:
             name=${scene%%|*}
             arguments=${scene#*|}
             $capture $arguments --output="captures/$name-cpu.png" | tee "captures/$name-cpu.txt"
-            $capture $arguments --renderer=gpu --output="captures/$name-gpu.png" | tee "captures/$name-gpu.txt"
+            # The GPU against the CPU with the original models; GEN-51's replacement models are the replacement-models job's.
+            $capture $arguments --renderer=gpu --replacement-models=off --output="captures/$name-gpu.png" | tee "captures/$name-gpu.txt"
             # The renderers draw the same objects and shapes.
             cmp "captures/$name-cpu.txt" "captures/$name-gpu.txt"
           done
@@ -2091,13 +2093,17 @@ jobs:
       - name: Fly GEN-49's landing with each renderer
         run: |
           # A frame sequence draws with the GPU renderer, and the renderer changes only the picture: both fly the same
-          # track, with the same object and shape counts.
-          mkdir -p landing/cpu landing/gpu
-          for mode in cpu gpu; do
-            build/corncob_capture --scene=white-sands-landing --frames=60 --size=640x350 --renderer=$mode \
-              --output="landing/$mode/%04d.png" > "captures/landing-track-$mode.txt"
+          # track, with the same object and shape counts with the original models, and the same track with replacements.
+          mkdir -p landing/cpu landing/gpu landing/models
+          for mode in cpu gpu models; do
+            renderer=$([[ $mode == cpu ]] && echo cpu || echo gpu)
+            replacements=$([[ $mode == models ]] && echo on || echo off)
+            build/corncob_capture --scene=white-sands-landing --frames=60 --size=640x350 --renderer=$renderer \
+              --replacement-models=$replacements --output="landing/$mode/%04d.png" > "captures/landing-track-$mode.txt"
           done
           cmp captures/landing-track-cpu.txt captures/landing-track-gpu.txt
+          strip_counts() { sed 's/ objects=.*//' "$1"; }
+          cmp <(strip_counts captures/landing-track-gpu.txt) <(strip_counts captures/landing-track-models.txt)
           rm -r landing
       - name: Time the CPU and GPU renderers
         run: |
@@ -2105,7 +2111,7 @@ jobs:
           # Alternate the renderers so drift on the shared runner affects both alike; each run's first frame is its PNG.
           for round in 1 2 3 4 5; do
             for mode in cpu gpu; do
-              $capture $TIMING --renderer=$mode --time-frames=100 --output="captures/timing-$mode-$round.png" \
+              $capture $TIMING --renderer=$mode --replacement-models=off --time-frames=100 --output="captures/timing-$mode-$round.png" \
                 | tee "captures/timing-$mode-$round.txt"
             done
           done
@@ -2357,5 +2363,162 @@ jobs:
             identity/
             threads/
             build/tests.xml
+          if-no-files-found: error
+          retention-days: 14
+
+  replacement-models:
+    name: linux-x86_64 / RelWithDebInfo GPU replacement models
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
+    defaults:
+      run:
+        shell: bash
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_MAXSIZE: 500M
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
+      LIBGL_ALWAYS_SOFTWARE: 'true'
+      # GEN-49's White Sands landing from the cockpit at 1920x1080: FRAMES frames at FPS per second, 32 s.
+      LANDING: --scene=white-sands-landing --size=1920x1080 --renderer=gpu
+      FPS: 30
+      FRAMES: 960
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-16 ninja-build ccache libpng-dev ffmpeg \
+            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-numpy python3-pil
+          echo CC=gcc-16 >> "$GITHUB_ENV"
+          echo CXX=g++-16 >> "$GITHUB_ENV"
+      - name: Restore compiler cache
+        uses: actions/cache@v5
+        with:
+          path: .cache/ccache
+          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
+            ccache-linux-x86_64-RelWithDebInfo-capture-
+      - name: Restore Boost
+        id: boost
+        uses: actions/cache@v5
+        with:
+          path: .cache/boost
+          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
+      - name: Build Boost
+        if: steps.boost.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
+            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
+          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
+          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/boost_1_90_0"
+          ./bootstrap.sh --with-libraries=program_options
+          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
+          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
+            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+      - name: Build
+        run: cmake --build build --target corncob_capture
+      - name: Render the landing with the GPU renderer, replacement models off and on
+        run: |
+          capture=build/corncob_capture
+          mkdir -p videos
+          for models in off on; do
+            mkdir -p "frames/$models"
+            $capture $LANDING --replacement-models=$models --frames=$FRAMES --fps=$FPS --output="frames/$models/%04d.png" \
+              > "videos/track-$models.txt"
+          done
+          # Replacement models change only the picture: both fly the same path, and the wheels touch down.
+          strip_counts() { sed 's/ objects=.*//' "$1"; }
+          cmp <(strip_counts videos/track-off.txt) <(strip_counts videos/track-on.txt)
+          touchdown=$(grep -m1 ' ground=1' videos/track-off.txt | sed 's/^frame=\([0-9]*\) .*/\1/' || true)
+          if [[ -z $touchdown ]]; then
+            echo "The aircraft never touched down" >&2
+            exit 1
+          fi
+          if cmp -s frames/off/0000.png frames/on/0000.png; then
+            echo "The replacement models changed nothing in the first frame" >&2
+            exit 1
+          fi
+          echo "$touchdown" > videos/touchdown.txt
+      - name: Encode the side-by-side video and the key-frame strip
+        run: |
+          # sRGB frames as BT.709 video, tagged in the filter, as the landing job does.
+          yuv='scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1'
+          # Original models on the left, replacement models on the right, from the same flight.
+          ffmpeg -hide_banner -loglevel error -y -framerate $FPS -i frames/off/%04d.png -framerate $FPS -i frames/on/%04d.png \
+            -filter_complex "[0][1]hstack,$yuv" -c:v libx264 -preset slow -crf 16 -movflags +faststart videos/landing-replacement-models.mp4
+          # Key frames: the runway on the horizon, the tower beside the runway at 20 s, low over it at 28 s, touchdown and the
+          # roll-out; each row shows one with the original models on the left and the replacements on the right.
+          touchdown=$(cat videos/touchdown.txt)
+          keys=$(printf '%s\n' 0 $((20 * FPS)) $((28 * FPS)) "$touchdown" $((FRAMES - 1)) | sort -n -u | xargs)
+          for key in $keys; do
+            frame=$(printf %04d "$key")
+            ffmpeg -hide_banner -loglevel error -y -i "frames/off/$frame.png" -i "frames/on/$frame.png" \
+              -filter_complex "[0][1]hstack,scale=1920:-1:flags=area" -frames:v 1 -update 1 "videos/key-$frame.png"
+          done
+          ffmpeg -hide_banner -loglevel error -y -pattern_type glob -i 'videos/key-*.png' \
+            -vf "tile=1x$(wc -w <<< "$keys")" -frames:v 1 -update 1 videos/key-frames.png
+          {
+            echo '### White Sands landing with the GPU renderer, replacement models off and on'
+            echo
+            echo "Scene: \`$LANDING --frames=$FRAMES --fps=$FPS\`, \`--replacement-models=off\` on the left and \`on\` on the right."
+            echo "Touchdown at frame $touchdown; key frames $keys. Both flew the same path."
+            echo
+            for models in off on; do
+              sed -n "$((touchdown + 1))p" "videos/track-$models.txt" | sed "s/^/$models: /"
+            done
+          } | tee videos/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Capture each model beside its original
+        run: |
+          capture=build/corncob_capture
+          mkdir -p stills
+          clear="--world=white_sands --flight --hold --seed=7 --size=1920x1080 --renderer=gpu"
+          # The tower, whole and its top; the player's aircraft from outside and from the chase camera, and Atkinsville's
+          # parked aircraft; the east runway end from the approach, and the short west end.
+          views=(
+            "tower|$clear --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
+            "tower-top|$clear --eye=-7060,-60,360 --at=-7209,160,300 --fov=50"
+            "aircraft|--world=white_sands --flight --hold --seed=7 --size=1920x1080 --renderer=gpu --pilot=-7700,-80,40 --attitude=180,0,0 --external --eye=-7655,-125,52 --at=-7700,-80,40 --fov=60"
+            "aircraft-chase|--world=white_sands --flight --chase --advance=1 --seed=7 --size=1920x1080 --renderer=gpu"
+            "aircraft-parked|--world=morning --flight --hold --seed=7 --size=1920x1080 --renderer=gpu --eye=-8790,-130,14 --at=-8600,-20,9"
+            "runway-end|$clear --eye=-5560,-80,25 --at=-5900,-80,0 --fov=60"
+            "runway-end-short|$clear --eye=-9690,-80,25 --at=-9400,-80,0 --fov=60"
+          )
+          for view in "${views[@]}"; do
+            name=${view%%|*}
+            arguments=${view#*|}
+            for models in off on; do
+              $capture $arguments --replacement-models=$models --output="stills/$name-$models.png" | tee "stills/$name-$models.txt"
+            done
+            if cmp -s "stills/$name-off.png" "stills/$name-on.png"; then
+              echo "The replacement models changed nothing in $name" >&2
+              exit 1
+            fi
+            # The original on the left, the replacement on the right.
+            ffmpeg -hide_banner -loglevel error -y -i "stills/$name-off.png" -i "stills/$name-on.png" \
+              -filter_complex hstack -frames:v 1 -update 1 "stills/$name.png"
+          done
+          sha256sum stills/*.png | tee stills/summary.txt
+      - name: Upload the video, key frames and stills
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: replacement-models
+          path: |
+            videos/
+            stills/
           if-no-files-found: error
           retention-days: 14

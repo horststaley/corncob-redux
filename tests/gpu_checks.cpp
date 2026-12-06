@@ -116,7 +116,8 @@ struct drawn {
 };
 
 drawn render_with(world::theatre const &theatre, graphics::camera const &eye, graphics::world_backend *const backend,
-                  graphics::renderer_kind const kind, render::video_mode const video = render::video_mode::ega, bool const runway_detail = false) {
+                  graphics::renderer_kind const kind, render::video_mode const video = render::video_mode::ega, bool const runway_detail = false,
+                  bool const replacements = false) {
   resources::geometry_bank geometry{resources::engine_data_asset()};
   auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
   graphics::scene_renderer renderer{geometry, cockpit, video};
@@ -124,6 +125,7 @@ drawn render_with(world::theatre const &theatre, graphics::camera const &eye, gr
   settings.resolution = {1280, 700};
   settings.renderer = kind;
   settings.runway_detail = runway_detail;
+  settings.replacement_models = replacements;
   renderer.configure(settings);
   renderer.attach(backend);
   maths::random_source random{7};
@@ -158,6 +160,7 @@ void settings_checks(std::filesystem::path const &scratch) {
   require(front.current_page() == game::interface_page::control_setup, "options shortcut did not open the options");
   front.command(game::interface_command::end);
   front.command(game::interface_command::up);
+  front.command(game::interface_command::up);
   front.command(game::interface_command::next);
   require(front.options().scene.renderer == graphics::renderer_kind::gpu && game::preferences::load(scratch / "redux.cfg").scene.renderer == graphics::renderer_kind::gpu,
           "Options did not choose the gpu and save it");
@@ -165,6 +168,7 @@ void settings_checks(std::filesystem::path const &scratch) {
   front.command(game::interface_command::accept);
   require(front.options().scene.renderer == graphics::renderer_kind::cpu && game::preferences::load(scratch / "redux.cfg").scene.renderer == graphics::renderer_kind::cpu,
           "Options did not choose the cpu again");
+  front.command(game::interface_command::down);
   front.command(game::interface_command::down);
   front.command(game::interface_command::accept);
   require(front.current_page() == game::interface_page::menu, "options Back item moved");
@@ -211,6 +215,137 @@ void fallback_checks() {
           "the monochrome display did not keep the cpu renderer");
 }
 
+void replacement_settings_checks(std::filesystem::path const &scratch) {
+  /// Replacement models are on by default, save with the other display settings and switch from Options
+  require(game::preferences{}.scene.replacement_models, "replacement models are not on by default");
+  {
+    std::ofstream legacy{scratch / "legacy.cfg"};
+    legacy << "ground_points 640\nrenderer gpu\n";
+  }
+  require(game::preferences::load(scratch / "legacy.cfg").scene.replacement_models, "an older settings file turned replacement models off");
+  {
+    std::ofstream off{scratch / "off.cfg"};
+    off << "renderer gpu\nreplacement_models 0\n";
+  }
+  auto const saved{game::preferences::load(scratch / "off.cfg")};
+  require(!saved.scene.replacement_models && saved.scene.renderer == graphics::renderer_kind::gpu, "a settings file did not turn replacement models off");
+  resources::collection assets{resources::front_end_asset()};
+  game::campaign_store career{scratch};
+  game::front_end front{assets, career, true};
+  front.character('o');
+  require(front.current_page() == game::interface_page::control_setup, "options shortcut did not open the options");
+  front.command(game::interface_command::end);
+  front.command(game::interface_command::up);
+  front.command(game::interface_command::next);
+  require(!front.options().scene.replacement_models && !game::preferences::load(scratch / "redux.cfg").scene.replacement_models,
+          "Options did not turn replacement models off and save it");
+  require(front.options().scene.renderer == graphics::renderer_kind::cpu && !front.options().scene.runway_detail, "the replacement models option changed another setting");
+  front.command(game::interface_command::accept);
+  require(front.options().scene.replacement_models && game::preferences::load(scratch / "redux.cfg").scene.replacement_models,
+          "Options did not turn replacement models on again");
+  front.command(game::interface_command::down);
+  front.command(game::interface_command::accept);
+  require(front.current_page() == game::interface_page::menu, "options Back item moved");
+}
+
+// Everything the scene drew, counted.
+bool same_counts(graphics::render_statistics const &a, graphics::render_statistics const &b) {
+  return a.objects == b.objects && a.polygons == b.polygons && a.lines == b.lines && a.discs == b.discs;
+}
+
+void replacement_drawing_checks() {
+  /// Only the GPU renderer draws replacement models, each in place of its type's normal look; every other stage, and a
+  /// frame the GPU fails to draw, keeps the original models
+  auto const theatre{world::load_theatre("white_sands")};
+  auto const cpu{render_with(theatre, final_approach, nullptr, graphics::renderer_kind::cpu)};
+  auto const cpu_with_setting{render_with(theatre, final_approach, nullptr, graphics::renderer_kind::cpu, render::video_mode::ega, false, true)};
+  require(std::ranges::equal(cpu_with_setting.output.pixels, cpu.output.pixels, same_colour) && same_counts(cpu_with_setting.statistics, cpu.statistics),
+          "the cpu renderer drew replacement models");
+  for(bool const runway_detail : {false, true}) {
+    test_backend plain;
+    test_backend replaced;
+    auto const original{render_with(theatre, final_approach, &plain, graphics::renderer_kind::gpu, render::video_mode::ega, runway_detail, false)};
+    auto const models{render_with(theatre, final_approach, &replaced, graphics::renderer_kind::gpu, render::video_mode::ega, runway_detail, true)};
+    require(plain.frames == 1 && replaced.frames == 1, "the gpu renderer did not draw");
+    require(same_counts(original.statistics, render_with(theatre, final_approach, nullptr, graphics::renderer_kind::cpu, render::video_mode::ega, runway_detail).statistics),
+            "the gpu renderer without replacement models drew other shapes than the cpu");
+    require(models.statistics.objects == original.statistics.objects, "replacement models changed which objects are drawn");
+    require(models.statistics.polygons > original.statistics.polygons + 200, "the gpu renderer drew no replacement models on White Sands' final approach");
+  }
+  test_backend failing;
+  failing.fail = true;
+  auto const fallen{render_with(theatre, final_approach, &failing, graphics::renderer_kind::gpu, render::video_mode::ega, false, true)};
+  require(std::ranges::equal(fallen.output.pixels, cpu.output.pixels, same_colour) && same_counts(fallen.statistics, cpu.statistics),
+          "a frame the gpu failed to draw kept replacement models");
+
+  // One object alone in front of the camera, in each stage it can be in.
+  auto alone{[&](world::placed_object object, auto const &change){
+    auto result{theatre};
+    change(object);
+    result.objects = {object};
+    return result;
+  }};
+  auto counts{[&](world::theatre const &scene, graphics::camera const &eye, bool const replacements){
+    test_backend backend;
+    auto const statistics{render_with(scene, eye, &backend, graphics::renderer_kind::gpu, render::video_mode::ega, false, replacements).statistics};
+    require(backend.frames == 1, "the gpu renderer did not draw");
+    return statistics;
+  }};
+  using enum world::object_type;
+  auto const plane{*std::ranges::find_if(theatre.objects, [](auto const &object){return object.type == aircraft && object.position.z < 1000;})};
+  graphics::camera const beside_plane{
+    .position{plane.position.x + 4'000, plane.position.y, plane.position.z + 300},
+    .attitude{.heading{32'768}, .pitch{0}, .roll{0}},
+    .cockpit{false},
+  };
+  struct stage {
+    char const *name;
+    world::object_type type;
+    world::model_pose pose;
+    uint16_t flags;
+    bool replaced;
+  };
+  // White Sands' parked aircraft is the experimental one, whose model has no replacement.
+  std::array const stages{
+    stage{"the aircraft", aircraft, world::model_pose::normal, 0x00f9, true},
+    stage{"an internal aircraft", internal_aircraft, world::model_pose::normal, 0x00e1, true},
+    stage{"a damaged aircraft", aircraft, world::model_pose::damaged, 0x00f9, false},
+    stage{"a burning aircraft", aircraft, world::model_pose::normal, 0x01f9, false},
+    stage{"the experimental aircraft", aircraft, world::model_pose::normal, 0x20f9, false},
+  };
+  for(auto const &[name, type, pose, flags, replaced] : stages) {
+    auto const scene{alone(plane, [&](world::placed_object &object){
+      object.type = type;
+      object.pose = pose;
+      object.flags = flags;
+    })};
+    auto const original{counts(scene, beside_plane, false)};
+    auto const models{counts(scene, beside_plane, true)};
+    require(original.objects == 1 && models.objects == 1, "the aircraft stage fixture is out of view");
+    if(replaced) {
+      require(models.polygons > original.polygons, (std::string{"no replacement model was drawn for "} + name).c_str());
+    } else {
+      require(same_counts(models, original), (std::string{"a replacement model was drawn for "} + name).c_str());
+    }
+  }
+  auto const tower{*std::ranges::find(theatre.objects, control_tower, &world::placed_object::type)};
+  graphics::camera const before_tower{
+    .position{tower.position.x + 40'000, tower.position.y, 8'000},
+    .attitude{.heading{32'768}, .pitch{0}, .roll{0}},
+    .cockpit{false},
+  };
+  auto const standing{alone(tower, [](world::placed_object &){})};
+  require(counts(standing, before_tower, true).polygons > counts(standing, before_tower, false).polygons, "no replacement model was drawn for the tower");
+  // A destroyed tower becomes a wreck of another type, as the game's combat leaves it.
+  auto const wrecked{alone(tower, [](world::placed_object &object){
+    object.type = destroyed_fuel_dump;
+    object.pose = world::model_pose::radar_wreck;
+    object.position.z = 3100;
+  })};
+  auto const wreck{counts(wrecked, before_tower, true)};
+  require(wreck.objects == 1 && same_counts(wreck, counts(wrecked, before_tower, false)), "a replacement model was drawn for the tower's wreck");
+}
+
 #ifdef CORNCOB_HEADLESS_GPU
 
 // At 1280x700 the panel is drawn at double size below row 400; the mirror spans x 336..944, rows 508..690.
@@ -242,6 +377,26 @@ void scene_checks(corncob::gpu::world_renderer &gpu) {
   dark.palette_brightness = 0;
   require(std::ranges::all_of(render_with(theatre, dark, &gpu, graphics::renderer_kind::gpu).output.pixels, [](auto const &p){return p.red == 0 && p.green == 0 && p.blue == 0;}),
           "a fade to black left the gpu's views showing");
+}
+
+void replacement_rendering_checks(corncob::gpu::world_renderer &gpu) {
+  /// Replacement models change the GPU's views of White Sands, and nothing around them
+  auto const theatre{world::load_theatre("white_sands")};
+  for(bool const runway_detail : {false, true}) {
+    auto const original{render_with(theatre, final_approach, &gpu, graphics::renderer_kind::gpu, render::video_mode::ega, runway_detail, false)};
+    auto const models{render_with(theatre, final_approach, &gpu, graphics::renderer_kind::gpu, render::video_mode::ega, runway_detail, true)};
+    require(gpu.failure().empty(), "the gpu renderer failed to draw replacement models");
+    unsigned int view_changes{0};
+    unsigned int panel_changes{0};
+    for(unsigned int y{0}; y != 700; ++y) {
+      for(unsigned int x{0}; x != 1280; ++x) {
+        if(!same_colour(original.output.pixels[y * 1280 + x], models.output.pixels[y * 1280 + x])) ++(in_view(x, y) ? view_changes : panel_changes);
+      }
+    }
+    std::cout << "White Sands" << (runway_detail ? " with runway detail" : "") << ": replacement models change " << view_changes << " view pixels\n";
+    require(panel_changes == 0, "replacement models changed the cockpit panel");
+    require(view_changes > 100, "replacement models changed nothing in the gpu's views");
+  }
 }
 
 void batch_checks(corncob::gpu::world_renderer &gpu) {
@@ -623,7 +778,8 @@ void stroke_checks(corncob::gpu::world_renderer &gpu) {
 }
 
 void simulation_checks(corncob::gpu::world_renderer &gpu) {
-  /// Drawing every step with the GPU leaves a White Sands approach and landing exactly as the CPU renderer does
+  /// Drawing every step with the GPU, with or without replacement models, leaves a White Sands approach and landing exactly
+  /// as the CPU renderer does
   resources::geometry_bank geometry{resources::engine_data_asset()};
   auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
   auto theatre{[]{
@@ -636,18 +792,26 @@ void simulation_checks(corncob::gpu::world_renderer &gpu) {
   }};
   game::session cpu{geometry, theatre()};
   game::session drawn{geometry, theatre()};
+  game::session replaced{geometry, theatre()};
   graphics::scene_settings settings;
   settings.resolution = {640, 350};
   graphics::scene_renderer cpu_renderer{geometry, cockpit};
   cpu_renderer.configure(settings);
   settings.renderer = graphics::renderer_kind::gpu;
+  settings.replacement_models = false;
   graphics::scene_renderer gpu_renderer{geometry, cockpit};
   gpu_renderer.configure(settings);
   gpu_renderer.attach(&gpu);
+  settings.replacement_models = true;
+  graphics::scene_renderer replacement_renderer{geometry, cockpit};
+  replacement_renderer.configure(settings);
+  replacement_renderer.attach(&gpu);
   cpu_renderer.initialise(cpu.camera().position, cpu.random_stream());
   gpu_renderer.initialise(drawn.camera().position, drawn.random_stream());
+  replacement_renderer.initialise(replaced.camera().position, replaced.random_stream());
   render::framebuffer cpu_frame;
   render::framebuffer gpu_frame;
+  render::framebuffer replacement_frame;
   auto draw{[](game::session &session, graphics::scene_renderer &renderer, render::framebuffer &frame){
     graphics::instrument_telemetry const telemetry{
       .aircraft{session.craft()},
@@ -658,16 +822,21 @@ void simulation_checks(corncob::gpu::world_renderer &gpu) {
   }};
   auto draw_cpu{[&]{draw(cpu, cpu_renderer, cpu_frame);}};
   auto draw_gpu{[&]{draw(drawn, gpu_renderer, gpu_frame);}};
+  auto draw_replacements{[&]{draw(replaced, replacement_renderer, replacement_frame);}};
   unsigned int frames{0};
   unsigned int changed{0};
+  unsigned int remodelled{0};
   auto step{[&](game::input_state const &input){
     cpu.advance(input, std::function_ref<void()>{draw_cpu});
     drawn.advance(input, std::function_ref<void()>{draw_gpu});
+    replaced.advance(input, std::function_ref<void()>{draw_replacements});
     require(same_simulation(cpu, drawn), "the gpu renderer changed the simulation");
+    require(same_simulation(cpu, replaced), "replacement models changed the simulation");
     ++frames;
     changed += static_cast<unsigned int>(std::ranges::count_if(std::views::iota(size_t{0}, cpu_frame.pixels.size()), [&](size_t const i){
       return !same_colour(cpu_frame.pixels[i], gpu_frame.pixels[i]);
     }));
+    remodelled += std::ranges::equal(gpu_frame.pixels, replacement_frame.pixels, same_colour) ? 0u : 1u;
   }};
   for(unsigned int ready{0}; ready != 8 && cpu.player() == game::player_mode::on_foot; ++ready) step({});
   require(cpu.player() == game::player_mode::in_aircraft, "the gpu fixture pilot could not board");
@@ -678,9 +847,11 @@ void simulation_checks(corncob::gpu::world_renderer &gpu) {
   };
   cpu.relocate(approach);
   drawn.relocate(approach);
+  replaced.relocate(approach);
   for(unsigned int n{0}; n != 6; ++n) {
     cpu.press(game::action::throttle_down);
     drawn.press(game::action::throttle_down);
+    replaced.press(game::action::throttle_down);
   }
   unsigned int grounded{0};
   for(unsigned int n{0}; n != 900 && !cpu.finished(); ++n) {
@@ -695,8 +866,9 @@ void simulation_checks(corncob::gpu::world_renderer &gpu) {
   }
   require(gpu.failure().empty(), "the gpu renderer failed during the approach");
   std::cout << "White Sands approach: " << frames << " frames, " << grounded << " steps on the ground, "
-            << changed / static_cast<double>(frames) << " pixels a frame differ from the cpu's\n";
+            << changed / static_cast<double>(frames) << " pixels a frame differ from the cpu's; replacement models changed " << remodelled << " frames\n";
   require(grounded != 0, "the gpu fixture never reached the ground");
+  require(remodelled != 0, "replacement models drew nothing on the approach");
   require(changed < frames * 640 * 350 / 500, "the gpu renderer's frames differ from the cpu's in more than 0.2% of pixels");
 }
 
@@ -713,8 +885,10 @@ int main(int argc, char const *const argv[]) try {
     std::filesystem::create_directories(scratch);
     settings_checks(scratch);
     fallback_checks();
+    replacement_settings_checks(scratch);
+    replacement_drawing_checks();
     std::filesystem::remove_all(scratch);
-    std::cout << "GPU renderer settings and fallback checks passed\n";
+    std::cout << "GPU renderer settings, fallback and replacement model checks passed\n";
     return EXIT_SUCCESS;
   }
   if(mode != "rendering") throw std::invalid_argument{"unknown mode"};
@@ -731,10 +905,11 @@ int main(int argc, char const *const argv[]) try {
   auto const gpu{std::make_unique<corncob::gpu::world_renderer>(*context)};
   std::cout << "GPU renderer: " << gpu->device() << '\n';
   scene_checks(*gpu);
+  replacement_rendering_checks(*gpu);
   batch_checks(*gpu);
   stroke_checks(*gpu);
   simulation_checks(*gpu);
-  std::cout << "GPU renderer scene, batch, stroke, ball and unchanged simulation checks passed\n";
+  std::cout << "GPU renderer scene, replacement model, batch, stroke, ball and unchanged simulation checks passed\n";
   return EXIT_SUCCESS;
 #else
   std::cout << "Skipped: built without EGL\n";
