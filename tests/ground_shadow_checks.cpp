@@ -262,8 +262,9 @@ render::framebuffer render_gpu(resources::geometry_bank &geometry, world::theatr
 }
 
 bool same_pixels(render::framebuffer const &a, render::framebuffer const &b) {
+  /// The same colours, pixel for pixel
   return std::ranges::equal(a.pixels, b.pixels, [](render::rgba_pixel const &x, render::rgba_pixel const &y){
-    return x.red == y.red && x.green == y.green && x.blue == y.blue && x.alpha == y.alpha;
+    return x.red == y.red && x.green == y.green && x.blue == y.blue;
   });
 }
 
@@ -403,9 +404,7 @@ void render_checks() {
   for(bool const colour : {false, true}) {
     auto const shared{render_pair(geometry, with_aircraft(low), looking({-300'000, -4'000, 2'000}, {-300'000, 4'000, 0}), colour, colour, colour, 4)};
     auto const &alone{colour ? smooth : pair};
-    require(shared.on.pixels == alone.on.pixels && std::ranges::equal(shared.shown_on.pixels, alone.shown_on.pixels, [](auto const &a, auto const &b){
-      return a.red == b.red && a.green == b.green && a.blue == b.blue;
-    }), "shadows differed when four threads drew the frame");
+    require(shared.on.pixels == alone.on.pixels && same_pixels(shared.shown_on, alone.shown_on), "shadows differed when four threads drew the frame");
   }
   std::cout << "Low aircraft with smooth edges: " << inside << " pixels inside the shadow, " << outline << " blended around it\n";
   require(inside > 1000 && outline > 100 && outline_kept / outline > inside_kept / inside + 0.1, "a smooth shadow's edge did not blend");
@@ -425,9 +424,7 @@ void render_checks() {
   auto const high{render_pair(geometry, with_aircraft({-300'000, 20'000, 30'000}), looking({-300'000, -6'000, 2'500}, {-300'000, 50'000, 0}))};
   require(high.off.pixels == high.on.pixels, "an aircraft 300 metres up cast a shadow");
   auto const high_hazed{render_pair(geometry, with_aircraft({-300'000, 20'000, 30'000}), looking({-300'000, -6'000, 2'500}, {-300'000, 50'000, 0}), true)};
-  require(std::ranges::equal(high_hazed.shown_off.pixels, high_hazed.shown_on.pixels, [](auto const &a, auto const &b){
-    return a.red == b.red && a.green == b.green && a.blue == b.blue;
-  }), "an aircraft 300 metres up cast a full-colour shadow");
+  require(same_pixels(high_hazed.shown_off, high_hazed.shown_on), "an aircraft 300 metres up cast a full-colour shadow");
   auto sunset{with_aircraft(low)};
   sunset.sky.sun_angle = 16'200;
   auto const dark{render_pair(geometry, sunset, looking({-300'000, -4'000, 2'000}, {-300'000, 4'000, 0}))};
@@ -664,9 +661,7 @@ void simulation_checks() {
         .brakes{plain.craft().on_ground},
       },
     });
-    if(!std::ranges::equal(plain_frame.pixels, shadowed_frame.pixels, [](auto const &a, auto const &b){
-      return a.red == b.red && a.green == b.green && a.blue == b.blue;
-    })) ++differing_frames;
+    if(!same_pixels(plain_frame, shadowed_frame)) ++differing_frames;
     if(plain.craft().on_ground) ++runway_contacts;
   }
   std::cout << "Chase approach: " << differing_frames << " frames with shadows, " << runway_contacts << " steps on the ground, final z=" << plain.craft().position.z << '\n';
