@@ -426,13 +426,13 @@ int main(int argc, char **argv) try {
   }
   std::optional<unsigned int> frames;
   unsigned int const fps{args["fps"].as<unsigned int>()};
+  if(fps == 0 || 60 % fps != 0) {
+    throw std::runtime_error{"--fps must divide 60"};
+  }
   if(args.contains("frames")) {
     frames = args["frames"].as<unsigned int>();
     if(*frames == 0 || *frames > 100'000) {
       throw std::runtime_error{"--frames must be between 1 and 100000"};
-    }
-    if(fps == 0 || 60 % fps != 0) {
-      throw std::runtime_error{"--fps must divide 60"};
     }
     if(args.contains("time-frames")) {
       throw std::runtime_error{"--frames and --time-frames cannot be combined"};
