@@ -345,14 +345,15 @@ crew_attention notice(maths::world_position const &crew, player_presence const &
   double const dy{static_cast<double>(player.position.y) - crew.y};
   double const height{static_cast<double>(player.position.z) - crew.z};
   double const across{std::hypot(dx, dy)};
+  double const distance{std::hypot(across, height)};
   crew_attention result{.heading{std::atan2(dy, dx)}};
   if(player.on_foot) {
-    // The gesture is whole by the 20-metre contact range, where the game turns it on, so nothing snaps.
-    result.turn = smoothstep(6000, 2500, across);
-    result.gesture = smoothstep(4000, 2000, across);
+    // Measured from the pilot's eye, as the game measures contact: the gesture is whole by the 20-metre contact range,
+    // where the game turns it on, so nothing snaps, and a pilot falling or hanging overhead is not noticed.
+    result.turn = smoothstep(6000, 2500, distance);
+    result.gesture = smoothstep(4000, 2000, distance);
     return result;
   }
-  double const distance{std::hypot(across, height)};
   result.turn = smoothstep(80'000, 30'000, distance);
   if(near_runway) result.wave = smoothstep(150'000, 90'000, distance) * smoothstep(25'000, 12'000, height);
   return result;
@@ -372,12 +373,10 @@ void stride_state::advance(maths::world_position const &position, double const h
     double const dx{static_cast<double>(position.x) - last->x};
     double const dy{static_cast<double>(position.y) - last->y};
     double const distance{std::hypot(dx, dy)};
-    // A jump of more than 40 metres between frames is a move, not a step.
-    if(distance <= 4000) {
-      double const direction{dx * std::cos(heading) + dy * std::sin(heading) < 0 ? -1.0 : 1.0};
-      phase += direction * distance * 0.5 / stride_length();
-      phase -= std::floor(phase);
-    }
+    // However far a frame moves the pilot, fast-forwarded or slow: a move that is not a step only shifts the phase once.
+    double const direction{dx * std::cos(heading) + dy * std::sin(heading) < 0 ? -1.0 : 1.0};
+    phase += direction * distance * 0.5 / stride_length();
+    phase -= std::floor(phase);
     double const ease{static_cast<uint16_t>(now - timer) / 300.0};
     amplitude = amplitude < target ? std::min(target, amplitude + ease) : std::max(target, amplitude - ease);
   }
