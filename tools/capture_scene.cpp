@@ -522,6 +522,8 @@ int main(int argc, char **argv) try {
     }
   }
   double const damage_time{finite("destroy-at", 0, 600)};
+  // Scheduled actions fall within the capture: by the capture time, or by the last frame of a sequence.
+  double const last_time{frames ? duration + (*frames - 1.0) / fps : duration};
   std::vector<std::pair<double, g::action>> actions;
   for(auto const &[name, command] : {std::pair{"bomb-at", g::action::drop_bomb},
                                      {"eject-at", g::action::eject},
@@ -530,7 +532,7 @@ int main(int argc, char **argv) try {
                                      {"charge-at", g::action::plant_charge},
                                      {"detonate-at", g::action::arm_charges}}) {
     if(args.contains(name)) {
-      actions.emplace_back(finite(name, 0, duration), command);
+      actions.emplace_back(finite(name, 0, last_time), command);
     }
   }
   std::ranges::sort(actions, {}, &std::pair<double, g::action>::first);
@@ -558,8 +560,8 @@ int main(int argc, char **argv) try {
   }
   unsigned int action_index{0};
   bool hit{false};
-  for(unsigned int frame{0}; frame <= static_cast<unsigned int>(std::ceil(duration * 60)); ++frame) {
-    double const time{frame / 60.0};
+  // The destruction and scheduled actions due by this time on the capture clock.
+  auto dispatch{[&](double const time){
     if(!hit && time >= damage_time) {
       for(auto const id : destroyed) {
         g::capture_access::destroy(game, id);
@@ -569,6 +571,10 @@ int main(int argc, char **argv) try {
     while(action_index < actions.size() && time >= actions[action_index].first) {
       game.press(actions[action_index++].second);
     }
+  }};
+  for(unsigned int frame{0}; frame <= static_cast<unsigned int>(std::ceil(duration * 60)); ++frame) {
+    double const time{frame / 60.0};
+    dispatch(time);
     if(time >= duration) {
       break;
     }
@@ -651,6 +657,7 @@ int main(int argc, char **argv) try {
       if(index != 0) {
         for(unsigned int i{0}; i != updates; ++i) {
           step(1.0 / 60);
+          dispatch(duration + ((index - 1) * updates + i + 1) / 60.0);
         }
         std::tie(display, eye) = view();
       }
