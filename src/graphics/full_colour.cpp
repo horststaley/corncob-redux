@@ -20,17 +20,33 @@ int constexpr glow_tight_radius{2};
 int constexpr glow_wide_radius{8};
 double constexpr glow_tight_share{0.5};
 double constexpr glow_gain{6.0};
-// How much of the way to its strength a glow reaches, 1 - exp(-light), by steps of the square root of light, which are
-// finest close to no light, where the encoded glow grows fastest.
+// How much of the way to its strength a glow reaches, 1 - exp(-light), encoded as pixels are, by steps of the square
+// root of light, which are finest close to no light, where the encoded glow grows fastest.
 unsigned int constexpr glow_curve_steps_per_root{1024};
-std::array<float, 4 * glow_curve_steps_per_root + 1> const glow_curve{[]{
-  std::array<float, 4 * glow_curve_steps_per_root + 1> result{};
+std::array<double, 4 * glow_curve_steps_per_root + 1> const glow_curve{[]{
+  std::array<double, 4 * glow_curve_steps_per_root + 1> result{};
   for(unsigned int i{0}; i != result.size(); ++i) {
     double const root{static_cast<double>(i) / glow_curve_steps_per_root};
-    result[i] = static_cast<float>(1.0 - std::exp(-root * root));
+    double const amount{static_cast<float>(1.0 - std::exp(-root * root))};
+    result[i] = amount <= 0.0031308 ? amount * 12.92 : 1.055 * std::pow(amount, 1 / 2.4) - 0.055;
   }
   return result;
 }()};
+
+// The first source at or after x and before end, or end if there is none.
+int next_source(uint8_t const *const strengths, int x, int const end) noexcept {
+  while(x < end) {
+    // Most pixels are no source: pass over them eight at a time.
+    if(uint64_t eight{0}; x + 8 <= end && (std::memcpy(&eight, strengths + x, sizeof eight), eight == 0)) {
+      x += 8;
+    } else if(strengths[x] == 0) {
+      ++x;
+    } else {
+      return x;
+    }
+  }
+  return end;
+}
 // Rays are measured exactly every interpolation_span pixels along a row.
 int constexpr interpolation_span{16};
 // The sky reaches the theatre's colour this far up, as the sine of its elevation.
@@ -257,8 +273,7 @@ void colour_target::mark_glow(perspective_view const &view, int const x, int con
   if(glow == 0 && (x < marked.left || x >= marked.right || y < marked.top || y >= marked.bottom)) return;
   unsigned int const light{glow == 0 ? 0u : glow * (256u - haze_at(view, x, y, reciprocal_depth)) >> 8};
   auto &source{sources->strengths[static_cast<size_t>(y) * output->width + static_cast<unsigned int>(x)]};
-  unsigned int const covered{std::min(coverage, 256u)};
-  source = static_cast<uint8_t>((source * (256u - covered) + light * covered + 128u) >> 8);
+  source = static_cast<uint8_t>((source * (256u - coverage) + light * coverage + 128u) >> 8);
   if(source == 0) return;
   marked.left = std::min(marked.left, x);
   marked.top = std::min(marked.top, y);
@@ -360,13 +375,7 @@ void colour_target::bloom(perspective_view const &view, glow_profile const &prof
   for(int y{std::max(view.bounds.top, marked.top)}; y < std::min(view.bounds.bottom, marked.bottom); ++y) {
     auto const *const strengths{sources->strengths.data() + static_cast<size_t>(y) * output->width};
     int const end{std::min(view.bounds.right, marked.right)};
-    for(int x{std::max(view.bounds.left, marked.left)}; x < end; ++x) {
-      // Most pixels are no source: pass over them eight at a time.
-      if(uint64_t eight{0}; x + 8 <= end && (std::memcpy(&eight, strengths + x, sizeof eight), eight == 0)) {
-        x += 7;
-        continue;
-      }
-      if(strengths[x] == 0) continue;
+    for(int x{next_source(strengths, std::max(view.bounds.left, marked.left), end)}; x < end; x = next_source(strengths, x + 1, end)) {
       left = std::min(left, x);
       right = std::max(right, x + 1);
       top = std::min(top, y);
@@ -396,12 +405,7 @@ void colour_target::bloom(perspective_view const &view, glow_profile const &prof
     auto const *const strengths{sources->strengths.data() + static_cast<size_t>(y) * output->width};
     auto const *const pixels{output->pixels.data() + static_cast<size_t>(y) * output->width};
     size_t const cell_row{static_cast<size_t>((y - grid_top) / cell) * columns};
-    for(int x{left}; x < right; ++x) {
-      if(uint64_t eight{0}; x + 8 <= right && (std::memcpy(&eight, strengths + x, sizeof eight), eight == 0)) {
-        x += 7;
-        continue;
-      }
-      if(strengths[x] == 0) continue;
+    for(int x{next_source(strengths, left, right)}; x < right; x = next_source(strengths, x + 1, right)) {
       auto const &pixel{pixels[x]};
       size_t const index{cell_row + static_cast<size_t>((x - grid_left) / cell)};
       float const weight{static_cast<float>(strengths[x]) * per_pixel};
@@ -442,15 +446,11 @@ void colour_target::bloom(perspective_view const &view, glow_profile const &prof
   for(size_t x{0}; x != columns; ++x) {
     double const u{std::clamp((static_cast<double>(x) + 0.5) / 2 - 0.5, 0.0, static_cast<double>(half_columns - 1))};
     half_before[x] = static_cast<uint32_t>(u);
-    half_along[x] = half_before[x] + 1 < half_columns ? static_cast<float>(u - half_before[x]) : 0.0f;
+    half_along[x] = static_cast<float>(u - half_before[x]);
   }
-  // How far a glow brightens towards white, out of 256 and encoded as pixels are, by the steps of glow_curve.
+  // How far a glow brightens towards white, out of 256, by the steps of glow_curve.
   std::vector<float> curve(glow_curve.size());
-  for(size_t i{0}; i != curve.size(); ++i) {
-    double const amount{glow_curve[i]};
-    double const encoded{amount <= 0.0031308 ? amount * 12.92 : 1.055 * std::pow(amount, 1 / 2.4) - 0.055};
-    curve[i] = static_cast<float>(std::min(255.0, profile.strength * encoded * 256));
-  }
+  for(size_t i{0}; i != curve.size(); ++i) curve[i] = static_cast<float>(std::min(255.0, profile.strength * glow_curve[i] * 256));
   // A tight glow close to each source and a wide one around it, the light of both saturating smoothly.
   std::array<std::vector<uint32_t>, 3> added;
   float const steps{static_cast<float>(glow_curve_steps_per_root)};
@@ -490,20 +490,20 @@ void colour_target::bloom(perspective_view const &view, glow_profile const &prof
   if(!any) return;
   // Brighten towards white by the glow, so that nothing saturates and darker shapes stay darker: each pixel takes
   // the glow interpolated between the centres of the cells around it.
-  // Pixels between the centres of two neighbouring cells, along a row: the first pixel, its fraction of the way, out of
-  // 65536, and the step of that fraction from one pixel to the next.
+  // Pixels between the centres of two neighbouring cells, along a row: the first pixel and its fraction of the way, out
+  // of 65536, which grows by step from one pixel to the next.
   struct span {
     int first;
     int last;
     uint32_t start;
-    uint32_t step;
   };
+  uint32_t const step{static_cast<uint32_t>(65536 / cell)};
   std::vector<span> spans;
   for(size_t k{0}; k + 1 < columns; ++k) {
     double const from{grid_left + (static_cast<double>(k) + 0.5) * cell};
     int const first{std::max(grid_left, static_cast<int>(std::ceil(from - 0.5)))};
     int const last{std::min(grid_right, static_cast<int>(std::ceil(from + cell - 0.5)))};
-    spans.push_back({first, last, static_cast<uint32_t>(std::lround((first + 0.5 - from) / cell * 65536)), static_cast<uint32_t>(65536 / cell)});
+    spans.push_back({first, last, static_cast<uint32_t>(std::lround((first + 0.5 - from) / cell * 65536))});
   }
   std::array<std::vector<uint32_t>, 3> across;
   for(auto &channel : across) channel.resize(columns);
@@ -543,7 +543,7 @@ void colour_target::bloom(perspective_view const &view, glow_profile const &prof
     } else {
       flat(grid_left, spans.front().first, 0);
       for(size_t k{0}; k != spans.size(); ++k) {
-        auto const &[first, last, start, step]{spans[k]};
+        auto const &[first, last, start]{spans[k]};
         for(unsigned int channel{0}; channel != 3; ++channel) {
           auto const *const glow{across[channel].data()};
           // In 1/65536ths, which the glow, less than 256, times a fraction out of 65536 fits.

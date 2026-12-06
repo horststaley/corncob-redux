@@ -215,10 +215,6 @@ void scene_renderer::draw_commands(std::span<resources::draw_command const> cons
   auto glow{[&](resources::colour_reference const reference, bool const disc){
     if(indexed.colour) indexed.colour->glow = geometry.colour(reference) == 0 ? 0 : glows.colour(reference, disc);
   }};
-  struct stop_glowing {
-    colour_target *target;
-    ~stop_glowing() {if(target) target->glow = 0;}
-  } const stopped{indexed.colour};
   for(auto const &command : commands) {
     std::visit([&](auto const &shape){
       using shape_type = std::remove_cvref_t<decltype(shape)>;
@@ -257,6 +253,7 @@ void scene_renderer::draw_commands(std::span<resources::draw_command const> cons
       }
     }, geometry.drawing(command.primitive_index));
   }
+  if(indexed.colour) indexed.colour->glow = 0;
 }
 
 void scene_renderer::draw_runway(resources::model_address const address, unsigned int const octant, maths::rotation const &matrix,
