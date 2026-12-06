@@ -421,7 +421,8 @@ void depth_raster::line_fringe(projected_point const from, projected_point const
       // so that the fringe does not double its weight. A wider stroke's fringe lies outside its tapered width.
       double const width{detail_width(depth)};
       double const outside{std::sqrt(ox * ox + oy * oy) - (width < 1.5 ? 0.0 : width * 0.5)};
-      // Inside the capsule, cover what the stroke's own pixel walk missed, except for stippled strokes, whose gaps stay open.
+      // Inside a wide stroke, cover what its own pixel walk missed, except for stippled strokes, whose gaps stay open. A thin
+      // stippled stroke's gaps lie beside its centre line, so they take only a faint fringe, at half strength.
       if(outside >= 1.0 || (outside <= 0.0 && colour > 15)) continue;
       if(std::ranges::binary_search(stroke, static_cast<size_t>(y) * target.width + static_cast<unsigned int>(x))) continue;
       fringe_pixel(x, y, depth, colour, 1.0 - std::max(0.0, outside));
