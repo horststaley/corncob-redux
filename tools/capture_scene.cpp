@@ -516,9 +516,10 @@ int main(int argc, char **argv) try {
       throw std::runtime_error{"Invalid object indices"};
     }
   }
-  double const damage_time{finite("destroy-at", 0, 600)};
-  // Scheduled actions fall within the capture: by the capture time, or by the last frame of a sequence.
+  // Scheduled actions fall within the capture: by the capture time, or by the last frame of a sequence, which
+  // bounds the destruction time too.
   double const last_time{frames ? duration + (*frames - 1.0) / fps : duration};
+  double const damage_time{finite("destroy-at", 0, frames ? last_time : 600)};
   std::vector<std::pair<double, g::action>> actions;
   for(auto const &[name, command] : {std::pair{"bomb-at", g::action::drop_bomb},
                                      {"eject-at", g::action::eject},
@@ -569,7 +570,9 @@ int main(int argc, char **argv) try {
   }};
   for(unsigned int frame{0}; frame <= static_cast<unsigned int>(std::ceil(duration * 60)); ++frame) {
     double const time{frame / 60.0};
-    dispatch(time);
+    // A sequence's frame 0 is at the capture time, so its later events wait for the frames even when the last
+    // tick here passes a fractional --advance; a single capture keeps master's timing.
+    dispatch(frames ? std::min(time, duration) : time);
     if(time >= duration) {
       break;
     }
