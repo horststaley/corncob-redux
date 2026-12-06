@@ -1236,8 +1236,8 @@ jobs:
           capture=build/corncob_capture
           modern="--haze --sun-lighting --smooth-edges"
           # GEN-43's aircraft shadows join the modern looks once the capture tool has them.
-          if $capture --help | grep -- '--shadows' > /dev/null; then
-            modern+=" --shadows"
+          if $capture --help | grep -- '--aircraft-shadows' > /dev/null; then
+            modern+=" --aircraft-shadows"
           fi
           echo "$modern" > modern-flags.txt
           mkdir -p videos
@@ -1270,17 +1270,20 @@ jobs:
           echo "$touchdown" > videos/touchdown.txt
       - name: Encode videos and the key-frame strip
         run: |
+          # encode OUTPUT INPUTS...: the encoder options must come before the output file.
           encode() {
-            ffmpeg -hide_banner -loglevel error -y "$@" \
-              -c:v libx264 -preset slow -crf 16 -colorspace bt709 -color_primaries bt709 -movflags +faststart
+            local output=$1
+            shift
+            ffmpeg -hide_banner -loglevel error -y "$@" -c:v libx264 -preset slow -crf 16 -movflags +faststart "$output"
           }
-          yuv='scale=out_color_matrix=bt709:out_range=tv,format=yuv420p'
+          # sRGB frames as BT.709 video, tagged in the filter so every output, the side-by-side too, carries it.
+          yuv='scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1'
           for look in stock modern; do
-            encode -framerate 30 -i "frames/$look/%04d.png" -vf "$yuv" "videos/landing-$look.mp4"
+            encode "videos/landing-$look.mp4" -framerate 30 -i "frames/$look/%04d.png" -vf "$yuv"
           done
           # Stock on the left, the modern looks on the right, from the same flight.
-          encode -framerate 30 -i frames/stock/%04d.png -framerate 30 -i frames/modern/%04d.png \
-            -filter_complex "[0][1]hstack,$yuv" videos/landing-side-by-side.mp4
+          encode videos/landing-side-by-side.mp4 -framerate 30 -i frames/stock/%04d.png \
+            -framerate 30 -i frames/modern/%04d.png -filter_complex "[0][1]hstack,$yuv"
           # Key frames: runway on the horizon, the tower beside the runway, low over it, touchdown, the roll-out.
           touchdown=$(cat videos/touchdown.txt)
           keys="0 600 840 $touchdown 959"
