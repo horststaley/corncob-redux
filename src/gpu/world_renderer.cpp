@@ -492,6 +492,9 @@ void gather(graphics::world_batch const &batch, unsigned int const view_index, g
   auto point_shows{[&](view_point const &p, double const footprint){
     if(p.x < 1.0) return false;
     auto const centre{graphics::project(view, p)};
+    // The CPU renderer's own first test, which also keeps what follows within int's range.
+    double const margin{std::max(1.0, view.pixel_scale)};
+    if(centre.x + margin < view.bounds.left || centre.x - margin >= view.bounds.right || centre.y + margin < view.bounds.top || centre.y - margin >= view.bounds.bottom) return false;
     int const size{static_cast<int>(std::lround(graphics::detail_width(view, centre.depth, footprint)))};
     int const left{static_cast<int>(std::floor(centre.x)) - size / 2};
     int const top{static_cast<int>(std::floor(centre.y)) - size / 2};
