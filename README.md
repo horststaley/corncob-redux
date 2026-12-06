@@ -80,6 +80,7 @@ Tests are off by default; enable `-DBUILD_TESTING=ON` when developing.
 | `--haze on\|off` | Draw the 3D view in full colour with distance haze and a sky gradient; default off. |
 | `--sun-lighting on\|off` | Shade each polygon face by the sun; default off. |
 | `--smooth-edges on\|off` | Smooth the edges of polygons, lines and discs in the 3D view; default off. |
+| `--glow on\|off` | A soft glow around the sun, explosions, flames and lights in the 3D view; default off. |
 | `--mouse-sensitivity 24` | Walking mouse sensitivity, from 1 to 200; default 24. |
 | `--joystick auto\|none\|N` | Automatically select a joystick, use keyboard only, or select a device index. |
 | `--skip-intro` | Open the main menu immediately. |
@@ -135,6 +136,22 @@ the cockpit panel, the map and the menus stay crisp. With sun lighting on, each
 face's edge blends its lit colour. It works with haze on or off, as sun
 lighting does. It changes only what is drawn. Toggle it in Options and
 controls, where it is saved, or with `--smooth-edges on`.
+
+Glow around lights adds a soft glow around the sun and moon, explosions and
+their burning fragments, burning wrecks, missile exhaust and burning debris,
+the radar dish's and the generator orbs' blinking lamps, and the countryside's
+yellow ground lights at night. What glows is chosen by what it is, not by how
+bright it looks, so white aircraft, runway markings and buildings never glow.
+The glow is subtle by day, stronger as the sun sets and strongest at night;
+anything in front of a light hides its glow at the source, distant lights fade
+into the haze, and the glow only ever brightens, so aircraft and enemies stay
+in view and night stays dark. The original airfields have no lights of their
+own, so none glow there. It stays within each view, the rear-view mirror
+included, and leaves the cockpit panel, instruments, gunsight, map and menus
+unchanged. It draws into the full-colour view, so it needs haze on: Options
+shows "On (needs haze)" while haze is off. It works with sun lighting and
+smooth edges, and changes only what is drawn. Toggle it in Options and
+controls, where it is saved, or with `--glow on`.
 
 Create a named pilot to save your career; the default trainee is temporary.
 Redux uses its own save directory, separate from Corncob C++. Display and binding

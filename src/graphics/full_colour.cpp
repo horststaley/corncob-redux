@@ -1,6 +1,7 @@
 #include "full_colour.h"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <vector>
 #include "graphics/depth_raster.h"
 
@@ -13,6 +14,23 @@ double constexpr pi{3.141592653589793};
 double constexpr model_units_per_km{50'000};
 // Sky and ground colours by the sine of a ray's elevation, in steps of 1 / elevation_steps.
 unsigned int constexpr elevation_steps{4096};
+// Glow spreads over cells about a pixel of the original display wide: a tight glow close to its source and a wide
+// one around it, blurred by these radii in cells. Light from sources is multiplied by the gain before it saturates.
+int constexpr glow_tight_radius{2};
+int constexpr glow_wide_radius{8};
+double constexpr glow_tight_share{0.5};
+double constexpr glow_gain{6.0};
+// How much of the way to its strength a glow reaches, 1 - exp(-light), by steps of the square root of light, which are
+// finest close to no light, where the encoded glow grows fastest.
+unsigned int constexpr glow_curve_steps_per_root{1024};
+std::array<float, 4 * glow_curve_steps_per_root + 1> const glow_curve{[]{
+  std::array<float, 4 * glow_curve_steps_per_root + 1> result{};
+  for(unsigned int i{0}; i != result.size(); ++i) {
+    double const root{static_cast<double>(i) / glow_curve_steps_per_root};
+    result[i] = static_cast<float>(1.0 - std::exp(-root * root));
+  }
+  return result;
+}()};
 // Rays are measured exactly every interpolation_span pixels along a row.
 int constexpr interpolation_span{16};
 // The sky reaches the theatre's colour this far up, as the sine of its elevation.
@@ -127,6 +145,15 @@ sun_light theatre_light(world::theatre const &theatre, colour_table const &palet
   return result;
 }
 
+glow_profile theatre_glow(world::theatre const &theatre, colour_table const &palette) {
+  /// Glows show most against a dark sky: subtle by day, growing as the sun sets, and strongest at night
+  auto const &sky{palette[11]};
+  bool const dark{(sky.red >> 2) + (sky.green >> 2) + (sky.blue >> 2) <= 48};
+  double const sun_elevation{std::asin(std::cos(theatre.sky.sun_angle * 2 * pi / 65536)) * 180 / pi};
+  if(dark) return {.strength{0.6}};
+  return {.strength{0.25 + 0.2 * std::clamp(1.0 - sun_elevation / 20.0, 0.0, 1.0)}};
+}
+
 channel_tables interpolate_effects(std::array<std::array<uint8_t, 64>, 3> const &levels) {
   /// Palette colours expand six-bit levels as (level << 2) | (level >> 4)
   auto expanded{[](unsigned int const level){return (level << 2) | (level >> 4);}};
@@ -180,26 +207,63 @@ void colour_target::light_face(vec3<double> const &normal) noexcept {
   }
 }
 
+unsigned int colour_target::haze_at(perspective_view const &view, int const x, int const y, double const reciprocal_depth) const noexcept {
+  /// Haze by distance along the pixel's ray, so that turning the view leaves a fixed point's haze unchanged
+  if(!hazed) return 0;
+  double const across{(x + 0.5 - view.centre_x) / view.focal_x};
+  double const down{(y + 0.5 - view.centre_y) / view.focal_y};
+  return haze_weight(std::sqrt(1.0 + across * across + down * down) / reciprocal_depth);
+}
+
 render::rgba_pixel colour_target::shade(perspective_view const &view, int const x, int const y, render::rgba_pixel colour, double const reciprocal_depth) const noexcept {
-  /// Light the face, then haze by distance along the pixel's ray, so that turning the view leaves a fixed point's haze unchanged
+  /// Light the face, then haze it
   auto lit{[](uint8_t const value, uint16_t const scale){return static_cast<uint8_t>(std::min((value * scale + 128u) >> 8, 255u));}};
   colour = {lit(colour.red, face[0]), lit(colour.green, face[1]), lit(colour.blue, face[2])};
-  if(haze && hazed) {
-    double const across{(x + 0.5 - view.centre_x) / view.focal_x};
-    double const down{(y + 0.5 - view.centre_y) / view.focal_y};
-    colour = blend(colour, air.horizon, haze_weight(std::sqrt(1.0 + across * across + down * down) / reciprocal_depth));
-  }
+  if(haze && hazed) colour = blend(colour, air.horizon, haze_at(view, x, y, reciprocal_depth));
   return show(colour);
 }
 
 void colour_target::write(perspective_view const &view, int const x, int const y, render::rgba_pixel const colour, double const reciprocal_depth) noexcept {
   output->pixels[static_cast<size_t>(y) * output->width + static_cast<unsigned int>(x)] = shade(view, x, y, colour, reciprocal_depth);
+  if(sources) mark_glow(view, x, y, reciprocal_depth);
 }
 
 void colour_target::cover(perspective_view const &view, int const x, int const y, render::rgba_pixel const colour, double const reciprocal_depth,
                           unsigned int const coverage) noexcept {
   auto &pixel{output->pixels[static_cast<size_t>(y) * output->width + static_cast<unsigned int>(x)]};
   pixel = blend_linear(pixel, shade(view, x, y, colour, reciprocal_depth), coverage);
+  if(sources) mark_glow(view, x, y, reciprocal_depth, coverage);
+}
+
+void colour_target::record_glow(glow_sources &buffer) {
+  /// Begin recording a frame's glow, clearing what the last frame marked
+  auto &marked{buffer.marked};
+  if(buffer.width != output->width || buffer.strengths.size() != output->pixels.size()) {
+    buffer.strengths.assign(output->pixels.size(), 0);
+    buffer.width = output->width;
+  } else {
+    for(int y{marked.top}; y < marked.bottom; ++y) {
+      std::fill_n(buffer.strengths.begin() + static_cast<ptrdiff_t>(y) * output->width + marked.left, marked.right - marked.left, uint8_t{0});
+    }
+  }
+  marked = {static_cast<int>(output->width), static_cast<int>(output->height), 0, 0};
+  sources = &buffer;
+}
+
+void colour_target::mark_glow(perspective_view const &view, int const x, int const y, double const reciprocal_depth, unsigned int const coverage) noexcept {
+  /// A glow fades with its source into the haze; whatever is drawn over a source hides its glow
+  auto &marked{sources->marked};
+  // Beyond the bounds marked so far nothing glows yet, and a pixel that doesn't glow leaves it so.
+  if(glow == 0 && (x < marked.left || x >= marked.right || y < marked.top || y >= marked.bottom)) return;
+  unsigned int const light{glow == 0 ? 0u : glow * (256u - haze_at(view, x, y, reciprocal_depth)) >> 8};
+  auto &source{sources->strengths[static_cast<size_t>(y) * output->width + static_cast<unsigned int>(x)]};
+  unsigned int const covered{std::min(coverage, 256u)};
+  source = static_cast<uint8_t>((source * (256u - covered) + light * covered + 128u) >> 8);
+  if(source == 0) return;
+  marked.left = std::min(marked.left, x);
+  marked.top = std::min(marked.top, y);
+  marked.right = std::max(marked.right, x + 1);
+  marked.bottom = std::max(marked.bottom, y + 1);
 }
 
 void colour_target::sky_and_ground(perspective_view const &view, maths::rotation const &rotation, double const altitude, render::rgba_pixel const ground) {
@@ -280,6 +344,229 @@ void colour_target::sky_and_ground(perspective_view const &view, maths::rotation
     } else {
       fill(view.bounds.left, boundary, level, up);
       fill(boundary, view.bounds.right, 0, below);
+    }
+  }
+}
+
+void colour_target::bloom(perspective_view const &view, glow_profile const &profile) {
+  /// Spread each source's light over a coarse grid, a pixel of the original display to a cell, and brighten the view by it
+  if(!sources) return;
+  // The sources still showing: those drawn over since, such as a sun behind scenery, no longer glow.
+  auto const &marked{sources->marked};
+  int left{view.bounds.right};
+  int top{view.bounds.bottom};
+  int right{view.bounds.left};
+  int bottom{view.bounds.top};
+  for(int y{std::max(view.bounds.top, marked.top)}; y < std::min(view.bounds.bottom, marked.bottom); ++y) {
+    auto const *const strengths{sources->strengths.data() + static_cast<size_t>(y) * output->width};
+    int const end{std::min(view.bounds.right, marked.right)};
+    for(int x{std::max(view.bounds.left, marked.left)}; x < end; ++x) {
+      // Most pixels are no source: pass over them eight at a time.
+      if(uint64_t eight{0}; x + 8 <= end && (std::memcpy(&eight, strengths + x, sizeof eight), eight == 0)) {
+        x += 7;
+        continue;
+      }
+      if(strengths[x] == 0) continue;
+      left = std::min(left, x);
+      right = std::max(right, x + 1);
+      top = std::min(top, y);
+      bottom = y + 1;
+    }
+  }
+  if(left >= right || top >= bottom) return;
+  int const cell{std::max(1, static_cast<int>(std::lround(view.pixel_scale)))};
+  // Three box blurs of a radius reach three radii, and the wide glow's coarser grid up to two cells more, so the grid
+  // takes in that margin around the sources, beyond which no glow reaches.
+  int const margin{(3 * glow_wide_radius + 4) * cell};
+  // Its cells, and the wide glow's pairs of them, lie on a lattice fixed to the view, so that a source's glow looks
+  // the same wherever other sources are.
+  auto lattice{[step = 2 * cell](int const origin, int const at){return at <= origin ? origin : origin + (at - origin) / step * step;}};
+  int const grid_left{lattice(view.bounds.left, left - margin)};
+  int const grid_top{lattice(view.bounds.top, top - margin)};
+  int const grid_right{std::min(view.bounds.right, right + margin)};
+  int const grid_bottom{std::min(view.bounds.bottom, bottom + margin)};
+  auto const columns{static_cast<size_t>((grid_right - grid_left + cell - 1) / cell)};
+  auto const rows{static_cast<size_t>((grid_bottom - grid_top + cell - 1) / cell)};
+  size_t const cells{columns * rows};
+  // Each cell's mean light from its sources, in linear light, per channel.
+  std::array<std::vector<float>, 3> light;
+  for(auto &channel : light) channel.assign(cells, 0.0f);
+  float const per_pixel{1.0f / (255.0f * 65535.0f * static_cast<float>(cell * cell))};
+  for(int y{top}; y < bottom; ++y) {
+    auto const *const strengths{sources->strengths.data() + static_cast<size_t>(y) * output->width};
+    auto const *const pixels{output->pixels.data() + static_cast<size_t>(y) * output->width};
+    size_t const cell_row{static_cast<size_t>((y - grid_top) / cell) * columns};
+    for(int x{left}; x < right; ++x) {
+      if(uint64_t eight{0}; x + 8 <= right && (std::memcpy(&eight, strengths + x, sizeof eight), eight == 0)) {
+        x += 7;
+        continue;
+      }
+      if(strengths[x] == 0) continue;
+      auto const &pixel{pixels[x]};
+      size_t const index{cell_row + static_cast<size_t>((x - grid_left) / cell)};
+      float const weight{static_cast<float>(strengths[x]) * per_pixel};
+      light[0][index] += static_cast<float>(linear_levels[pixel.red]) * weight;
+      light[1][index] += static_cast<float>(linear_levels[pixel.green]) * weight;
+      light[2][index] += static_cast<float>(linear_levels[pixel.blue]) * weight;
+    }
+  }
+  // Three box blurs, which approach a Gaussian, each a running sum along the rows and then down the columns.
+  std::vector<float> sums((rows + 1) * columns);
+  std::vector<float> line(columns + 1);
+  auto blur{[&](std::vector<float> &values, size_t const width, size_t const height, int const radius){
+    auto const reach{static_cast<size_t>(radius)};
+    float const scale{1.0f / static_cast<float>(2 * radius + 1)};
+    for(unsigned int repeat{0}; repeat != 3; ++repeat) {
+      for(size_t y{0}; y != height; ++y) {
+        float *const row{values.data() + y * width};
+        for(size_t x{0}; x != width; ++x) line[x + 1] = line[x] + row[x];
+        for(size_t x{0}; x != width; ++x) row[x] = (line[std::min(width, x + reach + 1)] - line[x > reach ? x - reach : 0]) * scale;
+      }
+      for(size_t y{0}; y != height; ++y) {
+        for(size_t x{0}; x != width; ++x) sums[(y + 1) * width + x] = sums[y * width + x] + values[y * width + x];
+      }
+      for(size_t y{0}; y != height; ++y) {
+        float const *const high{sums.data() + std::min(height, y + reach + 1) * width};
+        float const *const low{sums.data() + (y > reach ? y - reach : 0) * width};
+        float *const row{values.data() + y * width};
+        for(size_t x{0}; x != width; ++x) row[x] = (high[x] - low[x]) * scale;
+      }
+    }
+  }};
+  // The wide glow is smooth, so it is blurred on a grid of half the cells' size each way.
+  size_t const half_columns{(columns + 1) / 2};
+  size_t const half_rows{(rows + 1) / 2};
+  std::vector<float> wide(half_columns * half_rows);
+  std::vector<uint32_t> half_before(columns);
+  std::vector<float> half_along(columns);
+  for(size_t x{0}; x != columns; ++x) {
+    double const u{std::clamp((static_cast<double>(x) + 0.5) / 2 - 0.5, 0.0, static_cast<double>(half_columns - 1))};
+    half_before[x] = static_cast<uint32_t>(u);
+    half_along[x] = half_before[x] + 1 < half_columns ? static_cast<float>(u - half_before[x]) : 0.0f;
+  }
+  // How far a glow brightens towards white, out of 256 and encoded as pixels are, by the steps of glow_curve.
+  std::vector<float> curve(glow_curve.size());
+  for(size_t i{0}; i != curve.size(); ++i) {
+    double const amount{glow_curve[i]};
+    double const encoded{amount <= 0.0031308 ? amount * 12.92 : 1.055 * std::pow(amount, 1 / 2.4) - 0.055};
+    curve[i] = static_cast<float>(std::min(255.0, profile.strength * encoded * 256));
+  }
+  // A tight glow close to each source and a wide one around it, the light of both saturating smoothly.
+  std::array<std::vector<uint32_t>, 3> added;
+  float const steps{static_cast<float>(glow_curve_steps_per_root)};
+  bool any{false};
+  for(unsigned int channel{0}; channel != 3; ++channel) {
+    auto &tight{light[channel]};
+    std::ranges::fill(wide, 0.0f);
+    for(size_t y{0}; y != rows; ++y) {
+      for(size_t x{0}; x != columns; ++x) wide[(y / 2) * half_columns + x / 2] += tight[y * columns + x] * 0.25f;
+    }
+    blur(tight, columns, rows, glow_tight_radius);
+    blur(wide, half_columns, half_rows, glow_wide_radius / 2);
+    added[channel].resize(cells);
+    for(size_t y{0}; y != rows; ++y) {
+      double const v{std::clamp((static_cast<double>(y) + 0.5) / 2 - 0.5, 0.0, static_cast<double>(half_rows - 1))};
+      auto const above{static_cast<size_t>(v)};
+      size_t const below{std::min(above + 1, half_rows - 1)};
+      auto const down{static_cast<float>(v - static_cast<double>(above))};
+      float const *const upper{wide.data() + above * half_columns};
+      float const *const lower{wide.data() + below * half_columns};
+      for(size_t x{0}; x != columns; ++x) {
+        size_t const h{half_before[x]};
+        size_t const next{std::min(h + 1, half_columns - 1)};
+        float const top_value{upper[h] + (upper[next] - upper[h]) * half_along[x]};
+        float const bottom_value{lower[h] + (lower[next] - lower[h]) * half_along[x]};
+        float const spread{top_value + (bottom_value - top_value) * down};
+        float const amount{static_cast<float>(glow_gain) * (static_cast<float>(glow_tight_share) * tight[y * columns + x] + static_cast<float>(1.0 - glow_tight_share) * spread)};
+        float const step{std::sqrt(amount) * steps};
+        auto const index{static_cast<size_t>(step)};
+        float const encoded{index + 1 < curve.size() ? curve[index] + (curve[index + 1] - curve[index]) * (step - static_cast<float>(index)) : curve.back()};
+        auto const glow{static_cast<uint32_t>(encoded + 0.5f)};
+        added[channel][y * columns + x] = glow;
+        any = any || glow != 0;
+      }
+    }
+  }
+  if(!any) return;
+  // Brighten towards white by the glow, so that nothing saturates and darker shapes stay darker: each pixel takes
+  // the glow interpolated between the centres of the cells around it.
+  // Pixels between the centres of two neighbouring cells, along a row: the first pixel, its fraction of the way, out of
+  // 65536, and the step of that fraction from one pixel to the next.
+  struct span {
+    int first;
+    int last;
+    uint32_t start;
+    uint32_t step;
+  };
+  std::vector<span> spans;
+  for(size_t k{0}; k + 1 < columns; ++k) {
+    double const from{grid_left + (static_cast<double>(k) + 0.5) * cell};
+    int const first{std::max(grid_left, static_cast<int>(std::ceil(from - 0.5)))};
+    int const last{std::min(grid_right, static_cast<int>(std::ceil(from + cell - 0.5)))};
+    spans.push_back({first, last, static_cast<uint32_t>(std::lround((first + 0.5 - from) / cell * 65536)), static_cast<uint32_t>(65536 / cell)});
+  }
+  std::array<std::vector<uint32_t>, 3> across;
+  for(auto &channel : across) channel.resize(columns);
+  auto const width{static_cast<size_t>(grid_right - grid_left)};
+  std::vector<uint8_t> amounts(width * 4, 0);
+  for(int y{grid_top}; y < grid_bottom; ++y) {
+    double const v{std::clamp((y + 0.5 - grid_top) / cell - 0.5, 0.0, static_cast<double>(rows - 1))};
+    auto const above{static_cast<size_t>(v)};
+    size_t const below{std::min(above + 1, rows - 1)};
+    auto const down{static_cast<uint32_t>(std::lround((v - static_cast<double>(above)) * 256))};
+    uint32_t lit{0};
+    for(unsigned int channel{0}; channel != 3; ++channel) {
+      auto const *const first{added[channel].data() + above * columns};
+      auto const *const second{added[channel].data() + below * columns};
+      auto *const target{across[channel].data()};
+      for(size_t x{0}; x != columns; ++x) {
+        target[x] = (first[x] * (256u - down) + second[x] * down) >> 8;
+        lit |= target[x];
+      }
+    }
+    if(lit == 0) continue;
+    // Each byte of the row's pixels takes its own glow, alpha none, so that brightening them is one simple loop.
+    auto const *const red{across[0].data()};
+    auto const *const green{across[1].data()};
+    auto const *const blue{across[2].data()};
+    auto *const amount{amounts.data()};
+    auto flat{[&](int const first, int const last, size_t const k){
+      for(int x{first}; x < last; ++x) {
+        auto *const target{amount + static_cast<size_t>(x - grid_left) * 4};
+        target[0] = static_cast<uint8_t>(red[k]);
+        target[1] = static_cast<uint8_t>(green[k]);
+        target[2] = static_cast<uint8_t>(blue[k]);
+      }
+    }};
+    if(spans.empty()) {
+      flat(grid_left, grid_right, 0);
+    } else {
+      flat(grid_left, spans.front().first, 0);
+      for(size_t k{0}; k != spans.size(); ++k) {
+        auto const &[first, last, start, step]{spans[k]};
+        for(unsigned int channel{0}; channel != 3; ++channel) {
+          auto const *const glow{across[channel].data()};
+          // In 1/65536ths, which the glow, less than 256, times a fraction out of 65536 fits.
+          auto const change{static_cast<int32_t>(glow[k + 1]) - static_cast<int32_t>(glow[k])};
+          int32_t value{static_cast<int32_t>(glow[k] << 16) + change * static_cast<int32_t>(start)};
+          int32_t const stride{change * static_cast<int32_t>(step)};
+          for(int x{first}; x < last; ++x, value += stride) amount[static_cast<size_t>(x - grid_left) * 4 + channel] = static_cast<uint8_t>(value >> 16);
+        }
+      }
+      flat(spans.back().last, grid_right, columns - 1);
+    }
+    // In chunks copied to local arrays, which nothing else can alias, so that the compiler may vectorise the loop.
+    auto *const bytes{reinterpret_cast<uint8_t *>(output->pixels.data() + static_cast<size_t>(y) * output->width + static_cast<unsigned int>(grid_left))};
+    size_t constexpr chunk{64};
+    for(size_t start{0}; start < width * 4; start += chunk) {
+      size_t const count{std::min(chunk, width * 4 - start)};
+      std::array<uint8_t, chunk> values{};
+      std::array<uint8_t, chunk> glows{};
+      std::memcpy(values.data(), bytes + start, count);
+      std::memcpy(glows.data(), amount + start, count);
+      // Sixteen bits hold (255 - value) * glow + 128, so that the compiler may use narrow lanes.
+      for(size_t i{0}; i != chunk; ++i) values[i] = static_cast<uint8_t>(values[i] + (static_cast<uint16_t>(static_cast<uint16_t>((255u - values[i]) * glows[i]) + 128u) >> 8));
+      std::memcpy(bytes + start, values.data(), count);
     }
   }
 }
