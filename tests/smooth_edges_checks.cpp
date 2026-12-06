@@ -181,6 +181,9 @@ void raster_checks() {
   auto const at{[](double const x, double const y){return point{10, (32 - x) * 10 / 32, (32 - y) * 10 / 32};}};
   std::array<point, 7> const clipped_twice{at(73, 60), at(48, 0), at(-10, 58), at(14, 69), at(54, 64), at(-9, 19), at(-6, 50)};
   beside_check([&](graphics::depth_raster &raster){raster.polygon(clipped_twice, 4);}, "clipped polygon winding twice", true);
+  // An edge exactly along a row of pixel centres, which the fill leaves to neither side; its sharp tip fills no centre.
+  std::array<point, 3> const on_centres{at(17.6778, 12.4968), at(58, 19.5), at(33, 19.5)};
+  beside_check([&](graphics::depth_raster &raster){raster.polygon(on_centres, 4);}, "polygon with an edge through pixel centres", true);
   // Strokes taper to a pixel wide beyond about 1600 units at this focal length.
   fringe_check([](graphics::depth_raster &raster){raster.line(point{2000, 820, 660}, point{2400, -1104, -408}, 14);}, "thin stroke");
   fringe_check([](graphics::depth_raster &raster){raster.line(point{1.2, 0.5, 0.4}, point{1.3, -0.6, -0.3}, 14);}, "wide stroke");

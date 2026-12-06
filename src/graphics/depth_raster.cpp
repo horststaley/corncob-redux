@@ -338,23 +338,32 @@ void depth_raster::polygon_fringe(std::span<projected_point const> const points,
     return k < count ? std::pair<projected_point const &, projected_point const &>{points[k], points[(k + 1) % count]}
                      : std::pair<projected_point const &, projected_point const &>{points[0], points[k - count + 2]};
   }};
-  auto filled{[&](double const x, double const y){
-    if(convex) {
-      for(size_t i{0}; i != count; ++i) {
-        auto const &p{points[i]};
-        auto const &q{points[(i + 1) % count]};
-        if(edge(p.x, p.y, q.x, q.y, x, y) * winding < 0) return false;
-      }
-      return true;
-    }
+  // Whether the fan filled a pixel, decided as triangle() decides it, row crossings and all: a centre exactly on an
+  // edge may be left to neither side, and must then take the fringe.
+  auto filled{[&](int const x, int const y){
+    double const row{y + 0.5};
     for(size_t i{1}; i + 1 < count; ++i) {
       auto const &a{points[0]};
-      auto const &b{points[i]};
-      auto const &c{points[i + 1]};
+      auto b{points[i]};
+      auto c{points[i + 1]};
       double const area{edge(a.x, a.y, b.x, b.y, c.x, c.y)};
       if(std::abs(area) < 1e-12) continue;
-      double const side{area > 0 ? 1.0 : -1.0};
-      if(edge(a.x, a.y, b.x, b.y, x, y) * side >= 0 && edge(b.x, b.y, c.x, c.y, x, y) * side >= 0 && edge(c.x, c.y, a.x, a.y, x, y) * side >= 0) return true;
+      if(area < 0) std::swap(b, c);
+      double left{static_cast<double>(view.bounds.right)};
+      double right{static_cast<double>(view.bounds.left)};
+      auto intersect{[&](projected_point const &first, projected_point const &last){
+        if((first.y <= row && last.y > row) || (last.y <= row && first.y > row)) {
+          double const crossing{first.x + (last.x - first.x) * (row - first.y) / (last.y - first.y)};
+          left = std::min(left, crossing);
+          right = std::max(right, crossing);
+        }
+      }};
+      intersect(a, b);
+      intersect(b, c);
+      intersect(c, a);
+      int const first{static_cast<int>(std::ceil(std::clamp(left - 0.5, static_cast<double>(view.bounds.left), static_cast<double>(view.bounds.right))))};
+      int const last{static_cast<int>(std::floor(std::clamp(right - 0.5, static_cast<double>(view.bounds.left - 1), static_cast<double>(view.bounds.right - 1))))};
+      if(first <= x && x <= last) return true;
     }
     return false;
   }};
@@ -362,11 +371,13 @@ void depth_raster::polygon_fringe(std::span<projected_point const> const points,
     double coverage;
     double reciprocal_depth;
   };
-  auto measure{[&](double const x, double const y){
+  auto measure{[&](int const column, int const line){
+    double const x{column + 0.5};
+    double const y{line + 0.5};
     // Exact distance to the fill from outside: the nearest of its edges, or of its triangles' edges, whose union it is.
     // The fringe takes the depth of that nearest point, which reciprocal depth reaches linearly along the edge, rather
     // than extending the polygon's plane.
-    if(filled(x, y)) return sample{0.0, 0.0};
+    if(filled(column, line)) return sample{0.0, 0.0};
     double nearest{std::numeric_limits<double>::infinity()};
     double depth{0};
     for(size_t k{0}; k != edges; ++k) {
@@ -424,7 +435,7 @@ void depth_raster::polygon_fringe(std::span<projected_point const> const points,
     int const right{std::min(view.bounds.right, static_cast<int>(std::ceil(high + 1.0)))};
     auto visit{[&](int const from, int const to){
       for(int x{from}; x < to; ++x) {
-        auto const point{measure(x + 0.5, row)};
+        auto const point{measure(x, y)};
         if(point.coverage > 0) fringe_pixel(x, y, point.reciprocal_depth, colour, point.coverage);
       }
     }};
