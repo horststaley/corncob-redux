@@ -24,7 +24,7 @@ public:
   window_context(window_context const &) = delete;
   window_context &operator=(window_context const &) = delete;
   void make_current() override {glfwMakeContextCurrent(hidden);}
-  void release() override {glfwMakeContextCurrent(&presenting);}
+  void release() noexcept override {glfwMakeContextCurrent(&presenting);}
   gpu::gl_loader loader() const noexcept override {
     return [](char const *const name){return reinterpret_cast<gpu::gl_procedure>(glfwGetProcAddress(name));};
   }

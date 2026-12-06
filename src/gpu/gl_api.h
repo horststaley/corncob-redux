@@ -143,7 +143,7 @@ public:
   virtual ~gl_context() = default;
   virtual void make_current() = 0;
   // Restore whatever context was current before make_current.
-  virtual void release() = 0;
+  virtual void release() noexcept = 0;
   virtual gl_loader loader() const noexcept = 0;
 };
 

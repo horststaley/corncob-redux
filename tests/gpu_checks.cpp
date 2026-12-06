@@ -264,6 +264,34 @@ void batch_checks(corncob::gpu::world_renderer &gpu) {
   batch.add(graphics::batch_shape::polygon, 1, 1, square(1000.05, 100));
   require(same_colour(at(draw(batch), 100, 50), colour(4)), "drawing for another view or off the edge let a farther marking through");
 
+  // Paint order starts again with each pass, whose depth starts cleared: however many ground dots came first, a marking
+  // half a part in a million behind its wall still shows.
+  batch.clear();
+  for(unsigned int i{0}; i != 4096; ++i) {
+    batch.add(graphics::batch_shape::point, 0, 1, std::array{graphics::view_point{5000, (static_cast<double>(i % 64) - 32) * 150, -(static_cast<double>(i / 64) - 32) * 70}});
+  }
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::polygon, 4, 1, square(1000, 100));
+  batch.add(graphics::batch_shape::polygon, 1, 1, square(1000.0005, 100));
+  require(same_colour(at(draw(batch), 100, 50), colour(1)), "the ground's dots used up the objects' paint order");
+
+  // A face that animation has bent is filled triangle by triangle, as the CPU fills it: a quad with one corner pushed
+  // back lies behind a backdrop at (135, 80) that a single plane through all four corners would put it in front of.
+  batch.clear();
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::polygon, 4, 1, std::array{
+    graphics::view_point{100, 40, 40}, graphics::view_point{100, -40, 40}, graphics::view_point{200, -80, -80}, graphics::view_point{100, 40, -40},
+  });
+  batch.add(graphics::batch_shape::polygon, 1, 1, square(170, 200));
+  require(same_colour(at(draw(batch), 135, 80), colour(1)), "a bent face was given one plane");
+
+  // A disc smaller than a pixel takes the pixel the CPU renderer truncates its centre to, even a quarter pixel off the
+  // view's left edge.
+  batch.clear();
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::disc, 1, 1, std::array{graphics::view_point{1000, 1002.5, -5}}, 0.1);
+  require(same_colour(at(draw(batch), 0, 50), colour(1)), "a small disc just off the edge lost its pixel");
+
   // A stroke drawn along a face after it shows, as the CPU renderer's tolerance lets it.
   batch.clear();
   batch.pass = 1;

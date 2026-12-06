@@ -57,7 +57,7 @@ public:
       throw std::runtime_error{std::format("EGL cannot make its context current (error 0x{:04x})", eglGetError())};
     }
   }
-  void release() override {}
+  void release() noexcept override {}
   gl_loader loader() const noexcept override {
     return [](char const *const name){return reinterpret_cast<gl_procedure>(eglGetProcAddress(name));};
   }

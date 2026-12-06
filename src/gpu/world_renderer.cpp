@@ -149,8 +149,8 @@ flat in vec3 face_plane;
 flat in float face_anchor;
 flat in float face_bias;
 flat in uint face_colour;
-// A face's reciprocal depth from its plane, at the pixel's centre, rather than interpolated from its triangle's
-// corners: faces in one plane then agree to the last bit or nearly, wherever they were split.
+// A triangle's reciprocal depth from its plane, at the pixel's centre, rather than interpolated by the hardware from
+// its corners: triangles in one plane then agree to the last bit or nearly, wherever a face was split.
 float face_depth() {
   if(face_plane == vec3(0.0)) return gl_FragCoord.w;
   return face_plane.x + face_plane.y * (lens.x - gl_FragCoord.x) + face_plane.z * (lens.y - gl_FragCoord.y);
@@ -267,7 +267,7 @@ flat in float disc_bias;
 flat in uint disc_colour;
 void main() {
   vec2 offset = gl_FragCoord.xy - disc_centre;
-  if(disc_radius <= 0.5 ? floor(gl_FragCoord.xy) != floor(disc_centre) : dot(offset, offset) > disc_radius * disc_radius) discard;
+  if(disc_radius <= 0.5 ? floor(gl_FragCoord.xy) != trunc(disc_centre) : dot(offset, offset) > disc_radius * disc_radius) discard;
   shade(disc_colour, disc_depth, disc_bias);
 }
 )",
@@ -407,8 +407,9 @@ view_geometry gather(graphics::world_batch const &batch, unsigned int const view
     double const sy{view.centre_y - p.z * view.focal_y / p.x};
     return sx + reach >= view.bounds.left && sx - reach <= view.bounds.right && sy + reach >= view.bounds.top && sy - reach <= view.bounds.bottom;
   }};
-  uint32_t painted{0};
   for(unsigned int pass{0}; pass != batch.passes.size(); ++pass) {
+    // Each pass starts with a cleared depth buffer, and so with no raise.
+    uint32_t painted{0};
     for(auto const &item : batch.passes[pass]) {
       if((item.views & (1u << view_index)) == 0) continue;
       float anchor{0};
@@ -426,13 +427,15 @@ view_geometry gather(graphics::world_batch const &batch, unsigned int const view
         for(auto const &vertex : vertices) oriented.emplace_back(vertex.x * orientation, vertex.y, vertex.z);
         auto clipped{graphics::clip_polygon(view, oriented)};
         if(clipped.size() < 3) break;
-        auto const plane{depth_plane(clipped, view)};
-        // Back into camera space, which the shader orients again.
-        for(auto &vertex : clipped) vertex.x *= orientation;
         for(std::size_t i{1}; i + 1 < clipped.size(); ++i) {
-          for(std::size_t const corner : {std::size_t{0}, i, i + 1}) {
+          // Each triangle of the fan takes its own plane, as the CPU interpolates each across its own corners: a face
+          // that animation has bent is not one plane.
+          std::array<view_point, 3> const triangle{view_point{clipped[0]}, view_point{clipped[i]}, view_point{clipped[i + 1]}};
+          auto const plane{depth_plane(triangle, view)};
+          for(auto const &corner : triangle) {
             solid_vertex &added{result.polygons.emplace_back()};
-            set(added.position, clipped[corner]);
+            // Back into camera space, which the shader orients again.
+            set(added.position, view_point{corner.x * orientation, corner.y, corner.z});
             std::ranges::copy(plane, added.plane);
             added.anchor = anchor;
             added.bias = bias;
@@ -606,7 +609,12 @@ world_renderer::world_renderer(gl_context &context) :
 }
 
 world_renderer::~world_renderer() {
-  context.make_current();
+  /// Should the context be lost, destroying it frees what was made in it
+  try {
+    context.make_current();
+  } catch(...) {
+    return;
+  }
   release();
   context.release();
 }
