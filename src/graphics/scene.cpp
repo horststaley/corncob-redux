@@ -522,6 +522,15 @@ void scene_renderer::draw_figure(figure_shapes const &shapes, maths::rotation co
   }
 }
 
+void scene_renderer::attach(world_backend *const value) noexcept {
+  backend = value;
+}
+
+bool scene_renderer::gpu_active(camera const &observer) const noexcept {
+  /// The map and the monochrome display keep the CPU renderer's indexed look
+  return backend && backend->failure().empty() && settings.renderer == renderer_kind::gpu && !observer.map_mode && video != render::video_mode::hercules;
+}
+
 void scene_renderer::configure(scene_settings const &value) {
   settings = value;
   detail.density(settings.ground_points);
@@ -557,7 +566,7 @@ std::array<render::rgba_pixel, 16> const &scene_renderer::colours() const noexce
   return palette;
 }
 render_statistics scene_renderer::render(world::theatre const &theatre, camera const &observer, unsigned int const frame,
-                                        uint16_t const timer, random_source &/*simulation_random*/, render::framebuffer &output, instrument_telemetry const *const telemetry) {
+                                        uint16_t const timer, random_source &simulation_random, render::framebuffer &output, instrument_telemetry const *const telemetry) {
   /// Keep authored indexed artwork separate from the configurable 3D rendering surface.
   auto &random{visual_random};
   auto const size{settings.resolution};
@@ -587,12 +596,15 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     }
     if(observer.palette_phase == vec3<uint16_t>{0, 0, 0}) render::fade_palette(colours, observer.palette_brightness);
   }};
+  bool const gpu{gpu_active(observer)};
   // The map keeps its indexed look. The full-colour view draws straight into the output, which the end skips for it.
-  bool const full_colour{settings.full_colour() && !observer.map_mode};
+  // The GPU draws the original colours for now, and its views reach the output first, as the full-colour view's do.
+  bool const full_colour{settings.full_colour() && !observer.map_mode && !gpu};
+  bool const composite{full_colour || gpu};
   colour_target view_colour;
-  if(full_colour) view_colour = {output, palette, palette_effect_tables(palette_effects), indexed.monochrome, theatre_haze(theatre, palette), settings.smooth_edges};
+  if(composite) view_colour = {output, palette, palette_effect_tables(palette_effects), indexed.monochrome, theatre_haze(theatre, palette), settings.smooth_edges};
   view_colour.haze = settings.haze;
-  indexed.colour = full_colour ? &view_colour : nullptr;
+  indexed.colour = composite ? &view_colour : nullptr;
   bool const glowing{full_colour && settings.glow};
   if(glowing) view_colour.record_glow(glow_record);
   // The indexed frame outlives this call, and is handed on; it must not keep pointing at view_colour.
@@ -779,7 +791,16 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
       draw_model(item->model, model_octant(item->relative, inverse), matrix, origin, views.first(1));
     }
   }
-  draw_views(views, rotation, full_colour ? &view_colour : nullptr, observer.position.z * 0.5);
+  if(gpu) {
+    // The backend draws the views from the recording; the cockpit panel and gunsight go around and over them as ever.
+    std::ranges::fill(indexed.pixels, 0);
+    auto shown{palette};
+    palette_effects(shown);
+    // Should the GPU fail, this frame and the rest are drawn as the CPU draws them; only presentation state differs.
+    if(!backend->draw({size, views, rotation, shown, frame}, drawing, output)) return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
+  } else {
+    draw_views(views, rotation, full_colour ? &view_colour : nullptr, observer.position.z * 0.5);
+  }
   // Glow spreads within each view, under the gunsight and the cockpit panel.
   if(glowing) {
     auto const profile{theatre_glow(theatre, palette)};
@@ -865,7 +886,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
         row[x] = indexed.monochrome ? static_cast<uint8_t>(colour == 0 ? 0 : 15) : colour;
       });
     }
-    if(!full_colour) {
+    if(!composite) {
       for(unsigned int x{0}; x != indexed.width; ++x) show(y * indexed.width + x);
     } else {
       outside([&](unsigned int const x){show(y * indexed.width + x);});

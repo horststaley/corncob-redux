@@ -376,7 +376,7 @@ void front_end::accept() {
       if(selection == 0) {
         return_page = interface_page::control_setup;
         navigate(interface_page::bindings);
-      } else if(selection == 20) {
+      } else if(selection == 21) {
         save_settings();
         navigate(interface_page::menu);
       } else {
@@ -1108,7 +1108,7 @@ unsigned int front_end::choice_count() const {
   case interface_page::training:
     return 7;
   case interface_page::control_setup:
-    return 21;
+    return 22;
   case interface_page::bindings:
     return static_cast<unsigned int>(settings.bindings.size()) + 2;
   case interface_page::training_counts:
@@ -1149,6 +1149,9 @@ audio::music_cue front_end::music() const noexcept {
 }
 preferences &front_end::options() noexcept {
   return settings;
+}
+void front_end::set_renderer_problem(std::string reason) {
+  renderer_problem = std::move(reason);
 }
 void front_end::set_fullscreen(bool const enabled) {
   settings.fullscreen = enabled;
@@ -1272,6 +1275,9 @@ void front_end::adjust_setting(int const direction) {
     break;
   case 19:
     settings.scene.runway_detail = !settings.scene.runway_detail;
+    break;
+  case 20:
+    settings.scene.renderer = settings.scene.renderer == graphics::renderer_kind::gpu ? graphics::renderer_kind::cpu : graphics::renderer_kind::gpu;
     break;
   default:
     return;

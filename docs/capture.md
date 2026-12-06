@@ -80,6 +80,12 @@ around lights, each with or without `--haze`, and `--living-people` the
 optional living people. `--walk` holds the walk-forward control throughout the
 simulation and `--walk-fast` holds it with accelerated walking, for the pilot
 on foot.
+`--renderer=gpu` draws the 3D views with the GPU renderer, through a headless
+EGL context that needs no display; on Linux, Mesa's software OpenGL
+(llvmpipe) serves where there is no graphics card. It fails, rather than
+falling back, if it cannot make one or the GPU renderer fails while drawing,
+refuses `--monochrome`, whose display keeps the CPU renderer, and is only
+built where EGL is found.
 `--brightness N` fades the palette as the game's fades do,
 `--palette-phase R,G,B` cycles it as the mindbender does, and `--monochrome`
 renders for the monochrome display. After any object

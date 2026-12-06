@@ -96,6 +96,9 @@ public:
   void clear_depth_buffer();
 
   size_t size() const noexcept {return commands.size();}
+  // The recording, in order, for a renderer other than depth_raster, and a polygon's vertices in it.
+  std::span<command const> recorded() const noexcept {return commands;}
+  std::span<view_point const> outline(polygon const &shape) const noexcept {return {vertices.data() + shape.first, shape.count};}
   // Whether drawing the command takes numbers from the random stream: only stippled colours do, a pixel at a time.
   bool stippled(size_t index) const noexcept;
   // Whether the command changes how later ones draw in full colour (haze, lighting or glow), rather than drawing.

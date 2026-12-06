@@ -580,7 +580,7 @@ void front_end::render_menus(render::framebuffer &target) const {
       unsigned int const filled{static_cast<unsigned int>(std::lround(percent / 10))};
       return "[" + std::string(filled, '=') + std::string(10 - filled, '-') + std::format("] {:.0f}%", percent);
     }};
-    std::array<std::string, 21> const labels{
+    std::array<std::string, 22> const labels{
       "Configure key and mouse bindings",
       std::string{"Flight input: "} + (controls.joystick_device == -2 ? "Keyboard" : "Joystick (automatic)"),
       std::string{"Flight model: "} + (controls.beginner_flight ? "Beginner" : "Advanced"),
@@ -601,6 +601,8 @@ void front_end::render_menus(render::framebuffer &target) const {
       std::string{"Haze and sky gradient: "} + (s.haze ? "On" : "Off"),
       std::string{"Sun lighting: "} + (s.sun_lighting ? "On" : "Off"),
       std::string{"Runway detail: "} + (s.runway_detail ? "On" : "Off"),
+      s.renderer == graphics::renderer_kind::cpu ? "Renderer: CPU"
+        : renderer_problem.empty() ? "Renderer: GPU (original look only)" : "Renderer: GPU unavailable, using CPU",
       "Back",
     };
     // The panel shows nineteen rows, so the list scrolls to keep the selection in view; arrows mark rows out of view.

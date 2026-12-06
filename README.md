@@ -83,6 +83,7 @@ Tests are off by default; enable `-DBUILD_TESTING=ON` when developing.
 | `--glow on\|off` | A soft glow around the sun, explosions, flames and lights in the 3D view; default off. |
 | `--living-people on\|off` | Draw the ground crew and the pilot on foot as solid figures that walk, turn and wave; default off. |
 | `--render-threads auto\|N` | Threads drawing each 3D frame, from 1 to 64; default auto, the machine's cores up to 8, fewer at small resolutions. |
+| `--renderer cpu\|gpu` | Draw the 3D views on the processor or with OpenGL 3.3 on the graphics card; default cpu. |
 | `--mouse-sensitivity 24` | Walking mouse sensitivity, from 1 to 200; default 24. |
 | `--joystick auto\|none\|N` | Automatically select a joystick, use keyboard only, or select a device index. |
 | `--skip-intro` | Open the main menu immediately. |
@@ -177,6 +178,20 @@ simulation is untouched. `--render-threads auto` uses the machine's cores, up to
 eight, and fewer at small resolutions, where one thread draws a frame faster
 than several can share it; `--render-threads 1` draws on the main thread alone,
 as before. The setting lasts for that run and is not saved.
+
+The GPU renderer is the first step of an optional renderer that draws the 3D
+views, ahead and in the rear-view mirror, with OpenGL 3.3 (4.1 on macOS) on the
+graphics card, from the same world, models and camera as the original
+renderer, with a real depth buffer and no far plane. It draws the original
+sixteen colours, fades and colour cycling, and the runway detail; the cockpit
+panel, instruments and gunsight are drawn over it exactly as before. It draws
+in a hidden window of its own and hands each finished frame to the game's
+window, which is unchanged. If no OpenGL 3.3 context can be made, or drawing
+fails, the original renderer draws instead and the game says why: Options shows
+"GPU unavailable, using CPU". The map and the monochrome display keep the
+original renderer, and haze, sun lighting, smooth edges and glow are not drawn
+by it yet. It changes only what is drawn. Choose it in Options and controls,
+where it is saved and takes effect at once, or with `--renderer gpu`.
 
 Create a named pilot to save your career; the default trainee is temporary.
 Redux uses its own save directory, separate from Corncob C++. Display and binding
