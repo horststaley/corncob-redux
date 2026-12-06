@@ -303,6 +303,22 @@ void rendering_checks() {
     for(size_t i{0}; i != plain.output.pixels.size(); ++i) changed += same_colour(plain.output.pixels[i], living.output.pixels[i]) ? 0u : 1u;
     std::cout << "White Sands short final" << (haze ? " with haze, sun lighting and smooth edges" : "") << ": " << changed << " pixels changed\n";
     require(changed > 50, "living people drew no crew");
+    // The figures are recorded and drawn in bands like every model: one thread and several draw the same frame, close up too.
+    graphics::camera close{
+      .position{-569'000, -6000, 800},
+      .attitude{.heading{static_cast<maths::angle>(39'151)}, .pitch{static_cast<maths::angle>(1438)}, .roll{0}},
+      .player{graphics::player_presence{.position{-569'000, -6000, 800}}},
+    };
+    for(auto const &camera : {eye, close}) {
+      auto single{on};
+      single.render_threads = 1;
+      auto several{on};
+      several.render_threads = 5;
+      auto const one{render_with(theatre, camera, single)};
+      auto const five{render_with(theatre, camera, several)};
+      require(std::ranges::equal(one.output.pixels, five.output.pixels, same_colour) && one.indexed.pixels == five.indexed.pixels,
+              "living people drew differently on several threads");
+    }
     graphics::camera map{eye};
     map.map_mode = true;
     map.cockpit = false;

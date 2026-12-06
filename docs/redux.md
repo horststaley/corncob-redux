@@ -58,7 +58,10 @@ by distance, with a seeded sway from the render timer; the game's own
 `ground_crew` pose still decides when they gesture. Nothing in `session` or the
 world reads any of it, so positions, contact range, collisions, captures, the
 spy's contact, randomness and recordings are as without it, and with it off the
-renderer draws exactly what it drew before.
+renderer draws exactly what it drew before. The figures are recorded into the
+frame's drawing list like every model, their heads as `ball` commands lit per
+pixel by the band drawing them, so they come out the same on any number of
+render threads.
 
 `session::camera()` remains the logical observer for weapons, interactions,
 audio and mission rules. Only `render_camera()` offsets the display and supplies

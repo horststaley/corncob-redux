@@ -1668,6 +1668,42 @@ jobs:
             echo "Living people changed nothing on the monochrome display" >&2
             exit 1
           fi
+      - name: Draw living people on any number of threads
+        run: |
+          capture=build/corncob_capture
+          mkdir threads
+          # The figures are recorded and drawn in bands like everything else: one thread, a few and many give the same frames.
+          scenes=(
+            "walk|$WALK"
+            "walk-fast|$WALK_FAST"
+            "walk-up|$WALK_UP"
+            "fall|$FALL"
+            "parachute|$PARACHUTE"
+            "approach|$APPROACH"
+            "close|$CLOSE"
+          )
+          for scene in "${scenes[@]}"; do
+            name=${scene%%|*}
+            arguments=${scene#*|}
+            for threads in 1 3 8; do
+              $capture $arguments --living-people --render-threads=$threads --output="threads/$name-on-$threads.png"
+              $capture $arguments --haze --sun-lighting --smooth-edges --living-people --render-threads=$threads --output="threads/lit-$name-on-$threads.png"
+              for prefix in "" lit-; do
+                if ! cmp -s "captures/$prefix$name-on.png" "threads/$prefix$name-on-$threads.png"; then
+                  echo "The $prefix$name capture with living people differs on $threads threads" >&2
+                  exit 1
+                fi
+              done
+            done
+          done
+          for threads in 1 3 8; do
+            $capture $CLOSE --monochrome --sun-lighting --living-people --render-threads=$threads --output="threads/monochrome-close-on-$threads.png"
+            if ! cmp -s captures/monochrome-close-on.png "threads/monochrome-close-on-$threads.png"; then
+              echo "The monochrome capture with living people differs on $threads threads" >&2
+              exit 1
+            fi
+          done
+          echo "Every capture with living people is identical on 1, 3 and 8 threads and on the default."
       - name: Compare every existing capture with the base, the look off
         if: env.BASE_SHA != ''
         run: |

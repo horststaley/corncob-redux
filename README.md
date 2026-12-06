@@ -168,6 +168,7 @@ everything else are drawn as before. It changes only how people look, never
 what they do: where they are, what they touch, and missions and recordings are
 unchanged. It works with every other look, in colour or monochrome. Toggle it
 in Options and controls, where it is saved, or with `--living-people on`.
+
 The 3D view is drawn on several of the computer's cores at once, which keeps
 high resolutions such as 4K smooth. Each core draws its own strips of the
 frame's rows. Every frame is exactly the same picture, pixel for pixel, however
