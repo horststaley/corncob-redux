@@ -95,8 +95,12 @@ public:
   void write(perspective_view const &view, int x, int y, render::rgba_pixel colour, double reciprocal_depth) noexcept;
   // Blend such a pixel over what the output already shows there, in linear light, by its coverage out of 256.
   void cover(perspective_view const &view, int x, int y, render::rgba_pixel colour, double reciprocal_depth, unsigned int coverage) noexcept;
-  // A flat overlay such as a star or the gunsight: its palette colour, never hazed.
-  void overlay(size_t const index, uint8_t const colour) noexcept {output->pixels[index] = shown[colour & 15u];}
+  // A flat overlay such as a star or the gunsight: its palette colour, never hazed. It never glows, and hides any light
+  // drawn there before it.
+  void overlay(size_t const index, uint8_t const colour) noexcept {
+    output->pixels[index] = shown[colour & 15u];
+    if(sources) sources->strengths[index] = 0;
+  }
   // Light the pixels written next as a face with this unit normal, in camera space, turned towards the eye.
   void light_face(vec3<double> const &normal) noexcept;
   void unlit_face() noexcept {face = {256, 256, 256};}

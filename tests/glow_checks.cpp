@@ -274,6 +274,21 @@ void bloom_checks() {
   }};
   require(std::ranges::equal(draw_views(false, covered).output.pixels, draw_views(true, covered).output.pixels, same_colour), "a hidden source still glowed");
 
+  // A star drawn over a light, as stars are over the ground's lights, hides it too.
+  auto starred{[&](graphics::colour_target &colour, graphics::indexed_framebuffer &indexed, std::vector<float> &depth, maths::random_source &random){
+    graphics::depth_raster forward{indexed, depth, main_view, random};
+    colour.glow = 255;
+    forward.point(point{20, 0, 0}, 14, 2.0);
+    colour.glow = 0;
+    graphics::raster flat{indexed, main_view.bounds, random};
+    for(unsigned int y{0}; y != frame_height; ++y) {
+      for(unsigned int x{0}; x != frame_width; ++x) {
+        if(depth[y * frame_width + x] != 0.0f) flat.point({static_cast<int>(x), static_cast<int>(y)}, 15);
+      }
+    }
+  }};
+  require(std::ranges::equal(draw_views(false, starred).output.pixels, draw_views(true, starred).output.pixels, same_colour), "a star over a light glowed");
+
   // A source lost in the haze has no glow left.
   require(std::ranges::equal(draw_views(false, lamp, 1.0).output.pixels, draw_views(true, lamp, 1.0).output.pixels, same_colour), "a source hazed away still glowed");
 
