@@ -580,7 +580,7 @@ void front_end::render_menus(render::framebuffer &target) const {
       unsigned int const filled{static_cast<unsigned int>(std::lround(percent / 10))};
       return "[" + std::string(filled, '=') + std::string(10 - filled, '-') + std::format("] {:.0f}%", percent);
     }};
-    std::array<std::string, 20> const labels{
+    std::array<std::string, 21> const labels{
       "Configure key and mouse bindings",
       std::string{"Flight input: "} + (controls.joystick_device == -2 ? "Keyboard" : "Joystick (automatic)"),
       std::string{"Flight model: "} + (controls.beginner_flight ? "Beginner" : "Advanced"),
@@ -595,6 +595,7 @@ void front_end::render_menus(render::framebuffer &target) const {
       "Music volume: " + volume(settings.music_volume),
       "Effects volume: " + volume(settings.effects_volume),
       std::string{"Fullscreen (Alt+Enter): "} + (settings.fullscreen ? "Yes" : "No"),
+      std::string{"Living people: "} + (s.living_people ? "On" : "Off"),
       std::string{"Glow around lights: "} + (s.glow ? "On" : "Off"),
       std::string{"Smooth edges: "} + (s.smooth_edges ? "On" : "Off"),
       std::string{"Haze and sky gradient: "} + (s.haze ? "On" : "Off"),

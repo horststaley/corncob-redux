@@ -305,6 +305,45 @@ void depth_raster::disc(view_point centre, double const diameter, colour_index c
   // A one-pixel disc stays a crisp dot, like a model point; the ring fades in as the disc grows to a pixel's radius.
   if(smooth()) disc_fringe(p, radius, colour, std::min(1.0, (radius - 0.5) * 2));
 }
+void depth_raster::ball(view_point centre, double const diameter, colour_index const colour) {
+  /// A disc whose pixels, with sun lighting, are each lit as the sphere's surface under them
+  centre = orient(centre);
+  if(centre.x < 1.0) return;
+  auto const p{project(centre)};
+  double const radius{disc_radius(centre, diameter)};
+  if(p.x + radius < frustum.left || p.x - radius >= frustum.right || p.y + radius < frustum.top || p.y - radius >= frustum.bottom) return;
+  bool const lit{view_colour && view_colour->light};
+  // The sphere's unit normal under a pixel, turned towards the eye, in the unmirrored camera space lights use.
+  auto light{[&](double const across, double const down){
+    double const toward{std::sqrt(std::max(0.0, 1.0 - across * across - down * down))};
+    view_colour->light_face(view_point{view.rear ? toward : -toward, -across, -down});
+  }};
+  if(radius <= 0.5) {
+    if(lit) light(0, 0);
+    pixel(static_cast<int>(p.x), static_cast<int>(p.y), p.depth, colour);
+    if(lit) view_colour->unlit_face();
+    return;
+  }
+  int const left{static_cast<int>(std::floor(std::max<double>(view.bounds.left, p.x - radius)))};
+  int const right{static_cast<int>(std::ceil(std::min<double>(view.bounds.right, p.x + radius)))};
+  int const top{static_cast<int>(std::floor(std::max<double>(view.bounds.top, p.y - radius)))};
+  int const bottom{static_cast<int>(std::ceil(std::min<double>(view.bounds.bottom, p.y + radius)))};
+  for(int y{top}; y < bottom; ++y) {
+    for(int x{left}; x < right; ++x) {
+      double const dx{x + 0.5 - p.x};
+      double const dy{y + 0.5 - p.y};
+      if(dx * dx + dy * dy > radius * radius) continue;
+      if(lit) light(dx / radius, dy / radius);
+      pixel(x, y, p.depth, colour);
+    }
+  }
+  // The fringe takes the light at the ball's centre.
+  if(smooth()) {
+    if(lit) light(0, 0);
+    disc_fringe(p, radius, colour, std::min(1.0, (radius - 0.5) * 2));
+  }
+  if(lit) view_colour->unlit_face();
+}
 bool depth_raster::smooth() const noexcept {
   return view_colour && view_colour->smooth_edges;
 }

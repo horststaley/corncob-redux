@@ -9,7 +9,8 @@ namespace {
 // The commands depth_raster draws, each in one view
 template<class command_type>
 bool constexpr is_shape{std::is_same_v<command_type, view_drawing::polygon> || std::is_same_v<command_type, view_drawing::line>
-                        || std::is_same_v<command_type, view_drawing::point> || std::is_same_v<command_type, view_drawing::disc>};
+                        || std::is_same_v<command_type, view_drawing::point> || std::is_same_v<command_type, view_drawing::disc>
+                        || std::is_same_v<command_type, view_drawing::ball>};
 } // namespace
 
 void view_drawing::recorder::polygon(std::span<view_point const> const points, colour_index const colour, std::optional<double> const surface_depth) {
@@ -24,6 +25,9 @@ void view_drawing::recorder::point(view_point const &position, colour_index cons
 }
 void view_drawing::recorder::disc(view_point const centre, double const diameter, colour_index const colour, std::optional<double> const surface_depth) {
   list.commands.emplace_back(view_drawing::disc{view, view_point{centre}, diameter, colour, surface_depth});
+}
+void view_drawing::recorder::ball(view_point const centre, double const diameter, colour_index const colour) {
+  list.commands.emplace_back(view_drawing::ball{view, view_point{centre}, diameter, colour});
 }
 
 void view_drawing::begin(std::span<perspective_view const> const views) {
@@ -94,6 +98,8 @@ void view_drawing::draw_shape(size_t const index, depth_raster &raster) const {
       raster.point(command.position, command.colour, command.footprint_scale);
     } else if constexpr(std::is_same_v<command_type, disc>) {
       raster.disc(view_point{command.centre}, command.diameter, command.colour, command.surface_depth);
+    } else if constexpr(std::is_same_v<command_type, ball>) {
+      raster.ball(view_point{command.centre}, command.diameter, command.colour);
     }
   }, commands[index]);
 }
@@ -113,7 +119,8 @@ std::pair<int, int> view_drawing::rows(size_t const index, indexed_framebuffer &
       return raster.line_rows(view_point{command.from}, view_point{command.to});
     } else if constexpr(std::is_same_v<command_type, point>) {
       return raster.point_rows(command.position);
-    } else if constexpr(std::is_same_v<command_type, disc>) {
+    } else if constexpr(std::is_same_v<command_type, disc> || std::is_same_v<command_type, ball>) {
+      // A ball covers the rows of a disc of its size, fringe and all.
       return raster.disc_rows(view_point{command.centre}, command.diameter);
     } else {
       return {0, static_cast<int>(target.height)};

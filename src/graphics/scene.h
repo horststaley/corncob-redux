@@ -10,6 +10,7 @@
 #include "graphics/full_colour.h"
 #include "graphics/ground_detail.h"
 #include "graphics/instruments.h"
+#include "graphics/living_people.h"
 #include "graphics/raster.h"
 #include "graphics/view_drawing.h"
 #include "render/framebuffer.h"
@@ -36,6 +37,7 @@ struct camera {
   bool external{false};
   std::optional<world::placed_object> subject{};
   std::optional<maths::world_position> aim_point{};
+  std::optional<player_presence> player{};
 };
 
 struct render_statistics {
@@ -66,6 +68,7 @@ struct scene_settings {
   bool sun_lighting{false};                                                    // Presentation only: polygon faces shaded by the sun.
   bool smooth_edges{false};                                                    // Presentation only: anti-aliased polygon, line and disc edges.
   bool glow{false};                                                            // Presentation only: a soft glow around the sun, fire and lights.
+  bool living_people{false};                                                   // Presentation only: crew and the pilot as jointed, moving figures.
   static unsigned int constexpr maximum_render_threads{64};
   static unsigned int constexpr automatic_render_threads{8};                  // The most that 0 picks, however many cores there are.
   static unsigned int constexpr pixels_per_automatic_thread{131072};          // 0 picks a thread for at most each this many pixels.
@@ -103,6 +106,7 @@ private:
   std::shared_ptr<band_workers> workers;                                        // Shared by copies, which draw on the same thread.
 
   void draw_views(std::span<view_parameters const> views, maths::rotation const &rotation, colour_target *view_colour, double altitude);
+  stride_state stride;
 
   void set_palette(world::theatre const &theatre, maths::world_position const &position);
   void background(view_parameters const &view, maths::rotation const &rotation);
@@ -113,6 +117,8 @@ private:
                      view_point const &origin, std::span<view_parameters const> views, glow_rule const &glows = {});
   void draw_runway(resources::model_address address, unsigned int octant, maths::rotation const &matrix,
                    view_point const &origin, std::span<view_parameters const> views);
+  void draw_figure(figure_shapes const &shapes, maths::rotation const &rotation, view_point const &origin,
+                   std::span<view_parameters const> views);
 
 public:
   scene_renderer(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, render::video_mode video = render::video_mode::ega);
