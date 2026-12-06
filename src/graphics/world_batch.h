@@ -29,23 +29,21 @@ struct batch_item {
   uint8_t views;                                                               // Bit n: drawn in view n.
   uint32_t first;                                                              // Its vertices in world_batch::vertices.
   uint32_t count;
-  uint32_t order;                                                              // Paint order within the frame: on equal depth, later wins.
   double size{1.0};
   std::optional<double> anchor{};                                              // A billboard's camera-space depth, before rear-view orientation.
 };
 
-// Each pass starts with a cleared depth buffer: the sky's (ground dots, stars and the sun), then the objects'.
+// Each pass starts with a cleared depth buffer: the sky's (ground dots, stars and the sun), then the objects'. Its items
+// are in paint order: on equal depth, the later wins.
 struct world_batch {
   std::vector<view_point> vertices;
   std::array<std::vector<batch_item>, 2> passes;
   unsigned int pass{0};
-  uint32_t order{0};
 
   void clear() {
     vertices.clear();
     for(auto &items : passes) items.clear();
     pass = 0;
-    order = 0;
   }
   void add(batch_shape const shape, colour_index const colour, uint8_t const views, std::span<view_point const> const points,
            double const size = 1.0, std::optional<double> const anchor = std::nullopt) {
@@ -55,7 +53,6 @@ struct world_batch {
       .views{views},
       .first{static_cast<uint32_t>(vertices.size())},
       .count{static_cast<uint32_t>(points.size())},
-      .order{order++},
       .size{size},
       .anchor{anchor},
     });

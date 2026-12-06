@@ -47,14 +47,10 @@ class test_backend final : public graphics::world_backend {
 public:
   unsigned int frames{0};
   bool fail{false};
-  bool ordered{true};                                                          // Whether paint order rose through every pass.
 
 protected:
-  void render(graphics::world_frame const &, graphics::world_batch const &batch, render::framebuffer &) override {
+  void render(graphics::world_frame const &, graphics::world_batch const &, render::framebuffer &) override {
     ++frames;
-    for(auto const &items : batch.passes) {
-      ordered = ordered && std::ranges::adjacent_find(items, std::ranges::greater_equal{}, &graphics::batch_item::order) == items.end();
-    }
     if(fail) throw std::runtime_error{"test backend failure"};
   }
 };
@@ -146,9 +142,6 @@ void fallback_checks() {
   test_backend counting;
   auto const recorded{render_with(theatre, final_approach, &counting, graphics::renderer_kind::gpu)};
   require(counting.frames == 1, "the gpu renderer did not use the backend");
-  // Artwork in one plane is ordered by paint order across objects as well as within them: a door that is the tower's
-  // neighbour, not its part, must still beat the tower's wall.
-  require(counting.ordered, "paint order started again within a pass");
   require(recorded.statistics.polygons == cpu.statistics.polygons && recorded.statistics.lines == cpu.statistics.lines
             && recorded.statistics.discs == cpu.statistics.discs && recorded.statistics.objects == cpu.statistics.objects,
           "the gpu renderer counted what it drew differently");
@@ -256,6 +249,20 @@ void batch_checks(corncob::gpu::world_renderer &gpu) {
   batch.add(graphics::batch_shape::polygon, 4, 1, wall_side(-1000.003, 1500, 5000, -200, 200));
   batch.add(graphics::batch_shape::polygon, 1, 1, wall_side(-1000, 2000, 4000, -50, 50));
   require(same_colour(at(draw(batch), 137, 50), colour(1)), "a door just in front of its wall was hidden by the wall");
+
+  // Paint order counts only what a view draws: a marking a part in twenty thousand behind its surface stays hidden, as
+  // on the CPU, however much drawn for the other view or off the edge came between them.
+  batch.clear();
+  batch.pass = 1;
+  auto off_edge{square(1000, 100)};
+  for(auto &corner : off_edge) corner.y += 100'000;
+  batch.add(graphics::batch_shape::polygon, 4, 1, square(1000, 100));
+  for(unsigned int i{0}; i != 64; ++i) {
+    batch.add(graphics::batch_shape::polygon, 2, 2, square(1000, 100));
+    batch.add(graphics::batch_shape::polygon, 2, 1, off_edge);
+  }
+  batch.add(graphics::batch_shape::polygon, 1, 1, square(1000.05, 100));
+  require(same_colour(at(draw(batch), 100, 50), colour(4)), "drawing for another view or off the edge let a farther marking through");
 
   // A stroke drawn along a face after it shows, as the CPU renderer's tolerance lets it.
   batch.clear();

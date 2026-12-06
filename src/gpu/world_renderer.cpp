@@ -395,11 +395,19 @@ std::array<float, 3> depth_plane(std::span<view_point const> const outline, grap
 }
 
 view_geometry gather(graphics::world_batch const &batch, unsigned int const view_index, graphics::perspective_view const &view) {
-  /// Polygons are clipped here as the CPU renderer clips them, so that a concave outline fills the same fan; lines are
-  /// clipped to the near plane
+  /// Polygons and strokes are clipped here as the CPU renderer clips them, so that they fill the same pixels; points and
+  /// discs wholly outside the view are left out. Paint order counts only what the view draws.
   view_geometry result;
   double const orientation{view.rear ? -1.0 : 1.0};
   std::vector<view_point> oriented;
+  // Whether a mark this far either side of a point at camera-space p, oriented, can reach into the view.
+  auto in_view{[&](view_point const &p, double const reach){
+    if(p.x < 1.0) return false;
+    double const sx{view.centre_x - p.y * view.focal_x / p.x};
+    double const sy{view.centre_y - p.z * view.focal_y / p.x};
+    return sx + reach >= view.bounds.left && sx - reach <= view.bounds.right && sy + reach >= view.bounds.top && sy - reach <= view.bounds.bottom;
+  }};
+  uint32_t painted{0};
   for(unsigned int pass{0}; pass != batch.passes.size(); ++pass) {
     for(auto const &item : batch.passes[pass]) {
       if((item.views & (1u << view_index)) == 0) continue;
@@ -409,7 +417,7 @@ view_geometry gather(graphics::world_batch const &batch, unsigned int const view
         if(anchor_depth < 1.0) continue;
         anchor = static_cast<float>(1.0 / anchor_depth);
       }
-      auto const bias{static_cast<float>(1.0 + std::min(item.order, maximum_order) * order_step)};
+      auto const bias{static_cast<float>(1.0 + std::min(painted, maximum_order) * order_step)};
       std::span const vertices{batch.vertices.data() + item.first, item.count};
       std::size_t const before{result.size(item.shape)};
       switch(item.shape) {
@@ -434,16 +442,11 @@ view_geometry gather(graphics::world_batch const &batch, unsigned int const view
         break;
       }
       case batch_shape::line: {
-        view_point a{vertices[0]};
-        view_point b{vertices[1]};
-        double const da{a.x * orientation - 1.0};
-        double const db{b.x * orientation - 1.0};
-        if(da < 0 && db < 0) break;
-        if(da < 0) {
-          a += (b - a) * (da / (da - db));
-        } else if(db < 0) {
-          b = a + (b - a) * (da / (da - db));
-        }
+        view_point a{vertices[0].x * orientation, vertices[0].y, vertices[0].z};
+        view_point b{vertices[1].x * orientation, vertices[1].y, vertices[1].z};
+        if(!graphics::clip_stroke(view, a, b)) break;
+        a.x *= orientation;
+        b.x *= orientation;
         for(auto const &[end, side] : std::array<std::pair<float, float>, 6>{{{-1, -1}, {-1, 1}, {1, 1}, {-1, -1}, {1, 1}, {1, -1}}}) {
           line_vertex &added{result.lines.emplace_back()};
           set(added.position, end < 0 ? a : b);
@@ -458,6 +461,7 @@ view_geometry gather(graphics::world_batch const &batch, unsigned int const view
       }
       case batch_shape::point:
         for(auto const &vertex : vertices) {
+          if(!in_view({vertex.x * orientation, vertex.y, vertex.z}, std::max(1.0, view.pixel_scale) + 1.0)) continue;
           for(auto const &[x, y] : std::array<std::pair<float, float>, 6>{{{0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1}}}) {
             point_vertex &added{result.points.emplace_back()};
             set(added.position, vertex);
@@ -469,7 +473,9 @@ view_geometry gather(graphics::world_batch const &batch, unsigned int const view
           }
         }
         break;
-      case batch_shape::disc:
+      case batch_shape::disc: {
+        view_point const centre{vertices[0].x * orientation, vertices[0].y, vertices[0].z};
+        if(!in_view(centre, centre.x < 1.0 ? 0.0 : item.size * view.focal_x / centre.x * 0.5 + 1.0)) break;
         for(auto const &[x, y] : std::array<std::pair<float, float>, 6>{{{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}}}) {
           disc_vertex &added{result.discs.emplace_back()};
           set(added.position, vertices[0]);
@@ -481,10 +487,13 @@ view_geometry gather(graphics::world_batch const &batch, unsigned int const view
           added.colour = item.colour;
         }
         break;
+      }
       case batch_shape::star:
         for(auto const &vertex : vertices) result.stars.push_back({{static_cast<float>(vertex.x), static_cast<float>(vertex.y)}, item.colour});
         break;
       }
+      // Stars are drawn without depth, so take no part in paint order.
+      if(item.shape != batch_shape::star && result.size(item.shape) != before) ++painted;
       result.extend(item.shape, pass, before);
     }
   }

@@ -22,6 +22,9 @@ struct perspective_view {
 // A polygon outline, already oriented for its view, clipped to the near plane and the view's edges, as the
 // rasteriser fills it: a fan from the clipped outline's first point.
 std::vector<view_point> clip_polygon(perspective_view const &view, std::span<view_point const> oriented);
+// A stroke's ends, already oriented, clipped to the near plane and to the view's edges widened by half a stroke, as the
+// rasteriser clips them. False when nothing of it is left.
+bool clip_stroke(perspective_view const &view, view_point &a, view_point &b);
 
 // Reciprocal depth keeps precision at the horizon without imposing a far plane.
 class depth_raster {
@@ -37,7 +40,6 @@ private:
     double depth;
   };
   view_point orient(view_point const &source) const;
-  double plane(view_point const &point, unsigned int index) const;
   projected_point project(view_point const &point) const;
   double detail_width(double reciprocal_depth, double footprint_scale = 1.0) const;
   void detail_point(projected_point const &point, colour_index colour, double footprint_scale = 1.0);

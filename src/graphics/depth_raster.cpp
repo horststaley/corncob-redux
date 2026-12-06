@@ -70,6 +70,21 @@ std::vector<view_point> clip_polygon(perspective_view const &view, std::span<vie
   return clipped;
 }
 
+bool clip_stroke(perspective_view const &view, view_point &a, view_point &b) {
+  double const margin{std::max(1.0, view.pixel_scale) * 0.5};
+  for(unsigned int i{0}; i != 5; ++i) {
+    // Include the stroke's width when clipping at the viewport edges.
+    auto distance{[&](view_point const &p){return clip_distance(view, p, i) + (i == 0 ? 0.0 : margin * p.x);}};
+    double const da{distance(a)};
+    double const db{distance(b)};
+    if(da < 0 && db < 0) return false;
+    if(da < 0) {
+      a += (b - a) * (da / (da - db));
+    } else if(db < 0) b = a + (b - a) * (da / (da - db));
+  }
+  return true;
+}
+
 depth_raster::depth_raster(indexed_framebuffer &target, std::vector<float> &depth, perspective_view view, random_source &random)
   :
   target{target},
@@ -83,7 +98,6 @@ view_point depth_raster::orient(view_point const &source) const {
   if(view.rear) point.x = -point.x;
   return point;
 }
-double depth_raster::plane(view_point const &p, unsigned int const index) const {return clip_distance(view, p, index);}
 auto depth_raster::project(view_point const &p) const->projected_point {
   return {view.centre_x - p.y * view.focal_x / p.x, view.centre_y - p.z * view.focal_y / p.x, 1.0 / p.x};
 }
@@ -184,17 +198,7 @@ void depth_raster::line(view_point a, view_point b, colour_index const colour, s
   if(surface_depth && anchor_depth < 1.0) return;
   a = orient(a);
   b = orient(b);
-  double const margin{std::max(1.0, view.pixel_scale) * 0.5};
-  for(unsigned int i{0}; i != 5; ++i) {
-    // Include the stroke's width when clipping at the viewport edges.
-    auto distance{[&](view_point const &p){return plane(p, i) + (i == 0 ? 0.0 : margin * p.x);}};
-    double const da{distance(a)};
-    double const db{distance(b)};
-    if(da < 0 && db < 0) return;
-    if(da < 0) {
-      a += (b - a) * (da / (da - db));
-    } else if(db < 0) b = a + (b - a) * (da / (da - db));
-  }
+  if(!clip_stroke(view, a, b)) return;
   // A stroke's fringe must leave the pixels its own walk drew, whose depth it samples differently.
   std::vector<size_t> stroke;
   if(smooth()) drawn = &stroke;
