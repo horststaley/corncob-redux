@@ -72,7 +72,6 @@ double stride_length() noexcept;
 struct figure_colours {
   resources::colour_reference shirt;
   resources::colour_reference trousers;
-  bool face{true};                                                             // Eyes and mouth on the front of the head.
 };
 
 // Solid shapes in the figure's world-aligned axes: x and y turned to the figure's heading, z up, model units.

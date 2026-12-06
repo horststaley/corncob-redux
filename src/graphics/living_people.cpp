@@ -1,6 +1,7 @@
 #include "living_people.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <utility>
 
@@ -161,14 +162,13 @@ body_angles blend(body_angles const &from, body_angles const &to, double const w
 }
 
 figure_pose pose(body_angles const &angles) noexcept {
-  figure_pose result{
+  return {
     .legs{limb(angles.legs[0], 1, false), limb(angles.legs[1], -1, false)},
     .arms{limb(angles.arms[0], 1, true), limb(angles.arms[1], -1, true)},
     .lean{angles.lean},
     .tilt{angles.tilt},
     .head_turn{angles.head_turn},
   };
-  return result;
 }
 
 body_angles crew_standing() noexcept {
@@ -283,15 +283,13 @@ figure_shapes build_figure(figure_pose const &pose, double const heading, figure
   view_point const left{-facing.y, facing.x, 0};
   view_point const centre{0, 0, head_height};
   build.shapes.facing = facing;
-  if(colours.face) {
-    // The authored face: eyes 10 to each side and 6 up, and a mouth 10 down, on the front of the head.
-    double const radius{head_diameter * 0.5};
-    for(double const side : {1.0, -1.0}) {
-      build.shapes.marks.push_back({.position{centre + facing * std::sqrt(radius * radius - 136) + left * (side * 10) + view_point{0, 0, 6}}, .diameter{5}, .colour{eyes}});
-    }
-    double const lips{std::sqrt(radius * radius - 200)};
-    build.shapes.strokes.push_back({.from{centre + facing * lips + left * 10 - view_point{0, 0, 10}}, .to{centre + facing * lips - left * 10 - view_point{0, 0, 10}}, .colour{black}, .on_head{true}});
+  // The authored face: eyes 10 to each side and 6 up, and a mouth 10 down, on the front of the head.
+  double const radius{head_diameter * 0.5};
+  for(double const side : {1.0, -1.0}) {
+    build.shapes.marks.push_back({.position{centre + facing * std::sqrt(radius * radius - 136) + left * (side * 10) + view_point{0, 0, 6}}, .diameter{5}, .colour{eyes}});
   }
+  double const lips{std::sqrt(radius * radius - 200)};
+  build.shapes.strokes.push_back({.from{centre + facing * lips + left * 10 - view_point{0, 0, 10}}, .to{centre + facing * lips - left * 10 - view_point{0, 0, 10}}, .colour{black}, .on_head{true}});
   if(canopy_swing) {
     // A dome of twelve gores over the pilot, its cords running down to the shoulders.
     unsigned int constexpr gores{12};
@@ -323,13 +321,9 @@ figure_shapes build_figure(figure_pose const &pose, double const heading, figure
   });
   if(!canopy_swing) {
     // Standing, the lowest corner rests on the ground, so the body bobs as the legs swing and knees bend.
-    double lowest{0};
-    bool first{true};
+    double lowest{std::numeric_limits<double>::infinity()};
     for(auto const &face : build.shapes.boxes) {
-      for(auto const &corner : face.corners) {
-        lowest = first ? corner.z : std::min(lowest, corner.z);
-        first = false;
-      }
+      for(auto const &corner : face.corners) lowest = std::min(lowest, corner.z);
     }
     build.move([&](view_point const &point){return point - view_point{0, 0, lowest};});
   }
