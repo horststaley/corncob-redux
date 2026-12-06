@@ -60,6 +60,7 @@ struct scene_settings {
   bool runway_detail{false};                                                   // Presentation only: runway joints, side stripes and edge lines.
   bool haze{false};                                                            // Presentation only: full-colour 3D view with distance haze and a sky gradient.
   bool sun_lighting{false};                                                    // Presentation only: polygon faces shaded by the sun; needs haze.
+  bool smooth_edges{false};                                                    // Presentation only, with haze: anti-aliased polygon, line and disc edges.
   // Whether the 3D view is drawn in full colour; modern looks that draw into it turn it on.
   bool full_colour() const noexcept {return haze;}
 };

@@ -74,8 +74,9 @@ simulation. `--track N` shifts the camera and aim with an existing world object,
 useful for following a moving saucer. `--seed N` makes a setup repeatable;
 `--fov`, `--detail` and `--range` adjust the view and ground detail, and
 `--runway-detail` draws the optional runway detail mode, `--haze` the optional
-haze and sky gradient and `--sun-lighting` the optional sun lighting, which
-needs `--haze`. `--brightness N` fades the palette as the game's fades do,
+haze and sky gradient, `--sun-lighting` the optional sun lighting and
+`--smooth-edges` the optional smooth edges, both of which need `--haze`.
+`--brightness N` fades the palette as the game's fades do,
 `--palette-phase R,G,B` cycles it as the mindbender does, and `--monochrome`
 renders for the monochrome display. After any object
 listing, stdout reports resolution and render/combat counts on one line. The
@@ -108,6 +109,15 @@ both with haze, 14 metres up beside the home airfield's parked aircraft
 (`--flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7`) and
 close to each theatre's enemies, in Atkinsville, Dusk, Midnight and Arrakis,
 with enlarged aircraft by day and at dusk and the monochrome display.
+
+[smooth-edges](smooth-edges) holds enlarged crops from CI's smooth edges captures,
+haze alone beside haze with `--smooth-edges`: the White Sands runway and the
+lines beside it from GEN-21's short-final camera, the Atkinsville airfield and
+its parked aircraft and an aircraft high over Arrakis from the haze view above,
+the chase camera's aircraft, and the Midnight airfield. `lit-airfield.png` and
+`lit-night.png` add sun lighting to both sides, with the parked aircraft from
+the sun lighting camera above in Atkinsville and Midnight, so that each fringe
+blends its face's lit colour.
 
 `--chase` uses the live F7 camera and player model, both in flight and on foot.
 It needs no `--eye`, `--at` or `--external` setup; use `--flight` for the aircraft.

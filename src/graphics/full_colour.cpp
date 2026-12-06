@@ -41,6 +41,33 @@ std::array<uint16_t, colour_target::haze_steps> const haze_weights{[]{
   return result;
 }()};
 
+// sRGB levels in linear light, out of 65535, and back.
+std::array<uint16_t, 256> const linear_levels{[]{
+  std::array<uint16_t, 256> result{};
+  for(unsigned int i{0}; i != result.size(); ++i) {
+    double const value{i / 255.0};
+    result[i] = static_cast<uint16_t>(std::lround((value <= 0.04045 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4)) * 65535));
+  }
+  return result;
+}()};
+std::array<uint8_t, 65536> const srgb_levels{[]{
+  std::array<uint8_t, 65536> result{};
+  for(unsigned int i{0}; i != result.size(); ++i) {
+    double const value{i / 65535.0};
+    result[i] = static_cast<uint8_t>(std::lround((value <= 0.0031308 ? value * 12.92 : 1.055 * std::pow(value, 1 / 2.4) - 0.055) * 255));
+  }
+  return result;
+}()};
+render::rgba_pixel blend_linear(render::rgba_pixel const &from, render::rgba_pixel const &to, unsigned int const weight) {
+  /// Exact at either end, so that full coverage draws the colour itself
+  if(weight >= 256) return to;
+  auto channel{[weight](uint8_t const a, uint8_t const b){
+    if(a == b) return a;
+    return srgb_levels[(linear_levels[a] * (256u - weight) + linear_levels[b] * weight) >> 8];
+  }};
+  return {channel(from.red, to.red), channel(from.green, to.green), channel(from.blue, to.blue)};
+}
+
 } // anonymous namespace
 
 haze_profile theatre_haze(world::theatre const &theatre, colour_table const &palette) {
@@ -120,7 +147,8 @@ channel_tables interpolate_effects(std::array<std::array<uint8_t, 64>, 3> const 
 }
 
 colour_target::colour_target(render::framebuffer &output, colour_table const &palette, channel_tables const &effects, bool const monochrome,
-                             haze_profile const &air) :
+                             haze_profile const &air, bool const smooth_edges) :
+  smooth_edges{smooth_edges},
   output{&output},
   palette{palette},
   effects{effects},
@@ -152,7 +180,7 @@ void colour_target::light_face(vec3<double> const &normal) noexcept {
   }
 }
 
-void colour_target::write(perspective_view const &view, int const x, int const y, render::rgba_pixel colour, double const reciprocal_depth) noexcept {
+render::rgba_pixel colour_target::shade(perspective_view const &view, int const x, int const y, render::rgba_pixel colour, double const reciprocal_depth) const noexcept {
   /// Light the face, then haze by distance along the pixel's ray, so that turning the view leaves a fixed point's haze unchanged
   auto lit{[](uint8_t const value, uint16_t const scale){return static_cast<uint8_t>(std::min((value * scale + 128u) >> 8, 255u));}};
   colour = {lit(colour.red, face[0]), lit(colour.green, face[1]), lit(colour.blue, face[2])};
@@ -161,7 +189,17 @@ void colour_target::write(perspective_view const &view, int const x, int const y
     double const down{(y + 0.5 - view.centre_y) / view.focal_y};
     colour = blend(colour, air.horizon, haze_weight(std::sqrt(1.0 + across * across + down * down) / reciprocal_depth));
   }
-  output->pixels[static_cast<size_t>(y) * output->width + static_cast<unsigned int>(x)] = show(colour);
+  return show(colour);
+}
+
+void colour_target::write(perspective_view const &view, int const x, int const y, render::rgba_pixel const colour, double const reciprocal_depth) noexcept {
+  output->pixels[static_cast<size_t>(y) * output->width + static_cast<unsigned int>(x)] = shade(view, x, y, colour, reciprocal_depth);
+}
+
+void colour_target::cover(perspective_view const &view, int const x, int const y, render::rgba_pixel const colour, double const reciprocal_depth,
+                          unsigned int const coverage) noexcept {
+  auto &pixel{output->pixels[static_cast<size_t>(y) * output->width + static_cast<unsigned int>(x)]};
+  pixel = blend_linear(pixel, shade(view, x, y, colour, reciprocal_depth), coverage);
 }
 
 void colour_target::sky_and_ground(perspective_view const &view, maths::rotation const &rotation, double const altitude, render::rgba_pixel const ground) {

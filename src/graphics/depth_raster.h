@@ -26,6 +26,7 @@ private:
   std::vector<float> &depth;
   perspective_view view;
   random_source &random;
+  std::vector<size_t> *drawn{nullptr};                                         // While set, pixel() records the pixels it draws here.
   struct projected_point {
     double x;
     double y;
@@ -38,6 +39,12 @@ private:
   void detail_point(projected_point const &point, colour_index colour, double footprint_scale = 1.0);
   void pixel(int x, int y, double reciprocal_depth, colour_index colour);
   void triangle(projected_point a, projected_point b, projected_point c, colour_index colour);
+  // Smooth edges: blend a fringe up to a pixel wide around what the 16-colour rasteriser drew, in full colour only.
+  bool smooth() const noexcept;
+  void fringe_pixel(int x, int y, double reciprocal_depth, colour_index colour, double coverage);
+  void polygon_fringe(std::span<projected_point const> points, colour_index colour);
+  void line_fringe(projected_point from, projected_point to, colour_index colour, std::vector<size_t> &stroke);
+  void disc_fringe(projected_point const &centre, double radius, colour_index colour, double strength);
 
 public:
   depth_raster(indexed_framebuffer &target, std::vector<float> &depth, perspective_view view, random_source &random);
