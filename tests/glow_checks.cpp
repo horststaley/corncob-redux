@@ -488,8 +488,9 @@ bool same_simulation(game::session &a, game::session &b) {
     && a.aircraft_damage().total == b.aircraft_damage().total && a.finished() == b.finished();
 }
 
-void simulation_checks() {
+void simulation_checks(unsigned int const half) {
   /// Drawing every step with glow leaves a night approach, turn and arrival exactly as without it
+  // Each half flies the whole approach and draws every other step, so that between them every step is drawn.
   resources::geometry_bank geometry{resources::engine_data_asset()};
   auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
   auto theatre{[]{
@@ -526,9 +527,17 @@ void simulation_checks() {
   }};
   auto draw_plain{[&]{draw(plain, plain_renderer, plain_frame);}};
   auto draw_glowing{[&]{draw(glowing, glow_renderer, glow_frame);}};
+  unsigned int steps{0};
+  bool drawn{false};
   auto step{[&](game::input_state const &input){
-    plain.advance(input, std::function_ref<void()>{draw_plain});
-    glowing.advance(input, std::function_ref<void()>{draw_glowing});
+    drawn = steps++ % 2 == half;
+    if(drawn) {
+      plain.advance(input, std::function_ref<void()>{draw_plain});
+      glowing.advance(input, std::function_ref<void()>{draw_glowing});
+    } else {
+      plain.advance(input);
+      glowing.advance(input);
+    }
     require(same_simulation(plain, glowing), "glow changed the simulation");
   }};
   for(unsigned int ready{0}; ready != 8 && plain.player() == game::player_mode::on_foot; ++ready) step({});
@@ -558,7 +567,7 @@ void simulation_checks() {
       },
     });
     if(plain.craft().on_ground) ++grounded;
-    if(!std::ranges::equal(plain_frame.pixels, glow_frame.pixels, same_colour)) ++differing_frames;
+    if(drawn && !std::ranges::equal(plain_frame.pixels, glow_frame.pixels, same_colour)) ++differing_frames;
   }
   std::cout << "Midnight approach: " << differing_frames << " glowing frames, " << grounded << " steps on the ground, final z=" << plain.craft().position.z << '\n';
   require(differing_frames != 0, "glow drew nothing on the approach");
@@ -568,7 +577,7 @@ void simulation_checks() {
 } // anonymous namespace
 
 int main(int argc, char const *const argv[]) {
-  // Three parts, each its own ctest entry so that none runs long on slow Debug builds.
+  // Four parts, each its own ctest entry so that none runs long on slow Debug builds.
   std::string const part{argc > 1 ? argv[1] : ""};
   if(part == "settings" && argc == 3) {
     std::filesystem::path const scratch{argv[2]};
@@ -584,11 +593,11 @@ int main(int argc, char const *const argv[]) {
   } else if(part == "rendering" && argc == 2) {
     rendering_checks();
     std::cout << "Glow rendering checks passed\n";
-  } else if(part == "simulation" && argc == 2) {
-    simulation_checks();
-    std::cout << "Glow unchanged simulation checks passed\n";
+  } else if(part == "simulation" && argc == 3 && (argv[2] == std::string{"even"} || argv[2] == std::string{"odd"})) {
+    simulation_checks(argv[2] == std::string{"odd"});
+    std::cout << "Glow unchanged simulation checks passed on " << argv[2] << " steps\n";
   } else {
-    throw std::invalid_argument{"usage: glow_checks settings <scratch directory> | rendering | simulation"};
+    throw std::invalid_argument{"usage: glow_checks settings <scratch directory> | rendering | simulation even|odd"};
   }
   return EXIT_SUCCESS;
 }
