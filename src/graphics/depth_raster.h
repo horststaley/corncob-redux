@@ -1,7 +1,10 @@
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 #include "vectorstorm/vector/vector3.h"
 #include "graphics/raster.h"
@@ -26,6 +29,32 @@ std::vector<view_point> clip_polygon(perspective_view const &view, std::span<vie
 // rasteriser clips them. False when nothing of it is left.
 bool clip_stroke(perspective_view const &view, view_point &a, view_point &b);
 
+// The rasteriser's rules, shared with the GPU renderer, which must light the pixels these light.
+struct projected_point {
+  double x;
+  double y;
+  double depth;                                                                // Reciprocal depth.
+};
+// A point already oriented, on screen, with its reciprocal depth.
+projected_point project(perspective_view const &view, view_point const &point);
+// How many pixels across a detail point or stroke is at a reciprocal depth.
+double detail_width(perspective_view const &view, double reciprocal_depth, double footprint_scale = 1.0);
+// The rows a triangle on screen may fill, top to bottom, and the pixels it fills on one of them, first to last; none
+// when first is past last.
+std::pair<int, int> triangle_rows(perspective_view const &view, projected_point const &a, projected_point const &b, projected_point const &c);
+std::pair<int, int> triangle_row(perspective_view const &view, projected_point const &a, projected_point const &b, projected_point const &c, int y);
+// Twice a triangle's area on screen, signed by its winding; a triangle with less than 1e-12 fills nothing.
+double triangle_area(projected_point const &a, projected_point const &b, projected_point const &c);
+// A stroke under a pixel wide is a walk of evenly spaced points from first to last, each lighting the pixel it falls in
+// at its own depth; lit(x, y, reciprocal_depth) is called for each, in order, whether or not it lies in the view.
+template<typename visit> void walk_thin_stroke(projected_point const &first, projected_point const &last, visit &&lit) {
+  int const steps{std::max(1, static_cast<int>(std::ceil(std::max(std::abs(last.x - first.x), std::abs(last.y - first.y)))))};
+  for(int i{0}; i <= steps; ++i) {
+    double const t{static_cast<double>(i) / steps};
+    lit(static_cast<int>(std::floor(first.x + (last.x - first.x) * t)), static_cast<int>(std::floor(first.y + (last.y - first.y) * t)), first.depth + (last.depth - first.depth) * t);
+  }
+}
+
 // Reciprocal depth keeps precision at the horizon without imposing a far plane.
 class depth_raster {
 private:
@@ -34,11 +63,6 @@ private:
   perspective_view view;
   random_source &random;
   std::vector<size_t> *drawn{nullptr};                                         // While set, pixel() records the pixels it draws here.
-  struct projected_point {
-    double x;
-    double y;
-    double depth;
-  };
   view_point orient(view_point const &source) const;
   projected_point project(view_point const &point) const;
   double detail_width(double reciprocal_depth, double footprint_scale = 1.0) const;

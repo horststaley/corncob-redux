@@ -13,7 +13,6 @@ namespace corncob::gpu {
 
 namespace {
 
-using graphics::batch_item;
 using graphics::batch_shape;
 using graphics::perspective_view;
 using graphics::view_point;
@@ -25,8 +24,6 @@ using graphics::view_point;
 // scene draws objects far to near, so later artwork is mostly nearer anyway.
 double constexpr order_step{1e-6};
 uint32_t constexpr maximum_order{4096};
-// A detail point's footprint across, in world units, as the CPU renderer's and the point shader's.
-double constexpr detail_diameter{50.0};
 
 struct solid_vertex {
   float position[3];
@@ -193,8 +190,9 @@ void main() {
     float major = steep ? d.y : d.x;
     float minor = steep ? d.x : d.y;
     float slope = major != 0.0 ? minor / major : 0.0;
-    float ribbon = max(0.5, radius * sqrt(1.0 + slope * slope)) + 1.0;
-    float reach = max(0.5, radius) + 1.0;
+    // A stroke's width is at least a pixel, so its radius is at least half of one.
+    float ribbon = radius * sqrt(1.0 + slope * slope) + 1.0;
+    float reach = radius + 1.0;
     vec2 along = major != 0.0 ? -d * (reach / abs(major)) : vec2(corner.x * reach, 0.0);
     vec2 across = steep ? vec2(corner.y * ribbon, 0.0) : vec2(0.0, corner.y * ribbon);
     gl_Position = place(a + along + across, p.x);
@@ -350,7 +348,6 @@ in uint colour;
 flat out uint star_colour;
 void main() {
   gl_Position = vec4(2.0 * (pixel + 0.5) / frame_size - 1.0, 0.0, 1.0);
-  gl_PointSize = 1.0;
   star_colour = colour;
 }
 )",
@@ -397,6 +394,15 @@ void set(float (&target)[3], view_point const &source) {
   target[2] = static_cast<float>(source.z);
 }
 
+// Makes a context current for its lifetime.
+struct current {
+  gl_context &context;
+  explicit current(gl_context &context) : context{context} {context.make_current();}
+  ~current() {context.release();}
+  current(current const &) = delete;
+  current &operator=(current const &) = delete;
+};
+
 // What one view draws, in paint order: each run is a range of one shape's vertices.
 struct view_geometry {
   struct run {
@@ -412,6 +418,14 @@ struct view_geometry {
   std::vector<star_vertex> stars;
   std::vector<run> runs;
 
+  void clear() noexcept {
+    polygons.clear();
+    lines.clear();
+    points.clear();
+    discs.clear();
+    stars.clear();
+    runs.clear();
+  }
   std::size_t size(batch_shape const shape) const noexcept {
     switch(shape) {
     case batch_shape::polygon:
@@ -464,67 +478,48 @@ std::array<float, 3> depth_plane(std::span<view_point const> const outline, grap
   return {static_cast<float>(nx / h), static_cast<float>(ny / (view.focal_x * h)), static_cast<float>(nz / (view.focal_y * h))};
 }
 
-view_geometry gather(graphics::world_batch const &batch, unsigned int const view_index, graphics::perspective_view const &view) {
+void gather(graphics::world_batch const &batch, unsigned int const view_index, graphics::perspective_view const &view, view_geometry &result) {
   /// Polygons and strokes are clipped here as the CPU renderer clips them, so that they fill the same pixels; points and
-  /// discs, and polygons, that light no pixel of the view are left out. Paint order counts only what the view draws.
-  view_geometry result;
+  /// discs, and polygons, that light no pixel of the view are left out, by the CPU renderer's own pixel rules, since
+  /// something that lights none must not raise later artwork. Paint order counts only what the view draws.
+  result.clear();
   double const orientation{view.rear ? -1.0 : 1.0};
   std::vector<view_point> oriented;
-  // Whether a point or disc at camera-space p, oriented, lights any pixel of the view, by the rules its shader and the
-  // CPU renderer use: something that lights none must not raise later artwork.
-  auto screen{[&](view_point const &p){
-    return std::pair{view.centre_x - p.y * view.focal_x / p.x, view.centre_y - p.z * view.focal_y / p.x};
-  }};
   auto inside{[&](double const x, double const y){
     return x >= view.bounds.left && x < view.bounds.right && y >= view.bounds.top && y < view.bounds.bottom;
   }};
+  // A point's square of whole pixels, as the CPU's detail point and the point shader place it.
   auto point_shows{[&](view_point const &p, double const footprint){
     if(p.x < 1.0) return false;
-    auto const [sx, sy]{screen(p)};
-    double const size{std::floor(std::clamp(detail_diameter * footprint * view.focal_x / p.x, 1.0, std::max(1.0, view.pixel_scale)) + 0.5)};
-    double const left{std::floor(sx) - std::floor(size * 0.5)};
-    double const top{std::floor(sy) - std::floor(size * 0.5)};
+    auto const centre{graphics::project(view, p)};
+    int const size{static_cast<int>(std::lround(graphics::detail_width(view, centre.depth, footprint)))};
+    int const left{static_cast<int>(std::floor(centre.x)) - size / 2};
+    int const top{static_cast<int>(std::floor(centre.y)) - size / 2};
     return left < view.bounds.right && left + size > view.bounds.left && top < view.bounds.bottom && top + size > view.bounds.top;
   }};
   auto disc_shows{[&](view_point const &p, double const diameter){
     if(p.x < 1.0) return false;
-    auto const [sx, sy]{screen(p)};
-    double const radius{std::max(0.5, diameter * view.focal_x / p.x * 0.5)};
+    auto const centre{graphics::project(view, p)};
+    double const radius{std::max(0.5, diameter * view.focal_x * centre.depth * 0.5)};
     // The CPU renderer first leaves out a disc whose radius doesn't reach the view, even one whose centre truncates into it.
-    if(sx + radius < view.bounds.left || sx - radius >= view.bounds.right || sy + radius < view.bounds.top || sy - radius >= view.bounds.bottom) return false;
-    if(radius <= 0.5) return inside(std::trunc(sx), std::trunc(sy));
+    if(centre.x + radius < view.bounds.left || centre.x - radius >= view.bounds.right || centre.y + radius < view.bounds.top || centre.y - radius >= view.bounds.bottom) return false;
+    if(radius <= 0.5) return inside(std::trunc(centre.x), std::trunc(centre.y));
     if(view.bounds.left >= view.bounds.right || view.bounds.top >= view.bounds.bottom) return false;
     // The view's pixel centre nearest the disc's centre.
-    double const x{std::clamp(std::floor(sx) + 0.5, view.bounds.left + 0.5, view.bounds.right - 0.5)};
-    double const y{std::clamp(std::floor(sy) + 0.5, view.bounds.top + 0.5, view.bounds.bottom - 0.5)};
-    return (x - sx) * (x - sx) + (y - sy) * (y - sy) <= radius * radius;
+    double const x{std::clamp(std::floor(centre.x) + 0.5, view.bounds.left + 0.5, view.bounds.right - 0.5)};
+    double const y{std::clamp(std::floor(centre.y) + 0.5, view.bounds.top + 0.5, view.bounds.bottom - 0.5)};
+    return (x - centre.x) * (x - centre.x) + (y - centre.y) * (y - centre.y) <= radius * radius;
   }};
-  // Whether a polygon's fan, clipped and oriented, lights a pixel, by the CPU renderer's triangle fill: no area, no
-  // pixels; otherwise a pixel whose centre lies in a row's span between the triangle's edges.
+  // Whether a polygon's fan, clipped and oriented, fills a pixel by the CPU renderer's triangle rows.
   auto polygon_shows{[&](std::span<view_point const> const clipped){
-    auto const [ax, ay]{screen(clipped[0])};
+    auto const a{graphics::project(view, clipped[0])};
     for(std::size_t i{1}; i + 1 < clipped.size(); ++i) {
-      auto const [bx, by]{screen(clipped[i])};
-      auto const [cx, cy]{screen(clipped[i + 1])};
-      if(std::abs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)) < 1e-12) continue;
-      std::array<std::pair<double, double>, 3> const corners{{{ax, ay}, {bx, by}, {cx, cy}}};
-      int const top{std::max(view.bounds.top, static_cast<int>(std::floor(std::min({ay, by, cy}))))};
-      int const bottom{std::min(view.bounds.bottom, static_cast<int>(std::ceil(std::max({ay, by, cy}))))};
+      auto const b{graphics::project(view, clipped[i])};
+      auto const c{graphics::project(view, clipped[i + 1])};
+      if(std::abs(graphics::triangle_area(a, b, c)) < 1e-12) continue;
+      auto const [top, bottom]{graphics::triangle_rows(view, a, b, c)};
       for(int y{top}; y < bottom; ++y) {
-        double const row{y + 0.5};
-        double left{static_cast<double>(view.bounds.right)};
-        double right{static_cast<double>(view.bounds.left)};
-        for(std::size_t edge{0}; edge != 3; ++edge) {
-          auto const [x0, y0]{corners[edge]};
-          auto const [x1, y1]{corners[(edge + 1) % 3]};
-          if((y0 <= row && y1 > row) || (y1 <= row && y0 > row)) {
-            double const x{x0 + (x1 - x0) * (row - y0) / (y1 - y0)};
-            left = std::min(left, x);
-            right = std::max(right, x);
-          }
-        }
-        double const first{std::ceil(std::clamp(left - 0.5, static_cast<double>(view.bounds.left), static_cast<double>(view.bounds.right)))};
-        double const last{std::floor(std::clamp(right - 0.5, view.bounds.left - 1.0, view.bounds.right - 1.0))};
+        auto const [first, last]{graphics::triangle_row(view, a, b, c, y)};
         if(first <= last) return true;
       }
     }
@@ -535,15 +530,17 @@ view_geometry gather(graphics::world_batch const &batch, unsigned int const view
     uint32_t painted{0};
     for(auto const &item : batch.passes[pass]) {
       if((item.views & (1u << view_index)) == 0) continue;
-      float anchor{0};
+      double anchor{0};
       if(item.anchor) {
         double const anchor_depth{*item.anchor * orientation};
         if(anchor_depth < 1.0) continue;
-        anchor = static_cast<float>(1.0 / anchor_depth);
+        anchor = 1.0 / anchor_depth;
       }
       auto const bias{static_cast<float>(1.0 + std::min(painted, maximum_order) * order_step)};
       std::span const vertices{batch.vertices.data() + item.first, item.count};
-      std::size_t const before{result.size(item.shape)};
+      // What the item is drawn as: a thin stroke is drawn as pixels.
+      batch_shape drawn{item.shape};
+      std::size_t before{result.size(drawn)};
       switch(item.shape) {
       case batch_shape::polygon: {
         oriented.clear();
@@ -560,7 +557,7 @@ view_geometry gather(graphics::world_batch const &batch, unsigned int const view
             // Back into camera space, which the shader orients again.
             set(added.position, view_point{corner.x * orientation, corner.y, corner.z});
             std::ranges::copy(plane, added.plane);
-            added.anchor = anchor;
+            added.anchor = static_cast<float>(anchor);
             added.bias = bias;
             added.colour = item.colour;
           }
@@ -571,34 +568,26 @@ view_geometry gather(graphics::world_batch const &batch, unsigned int const view
         view_point a{vertices[0].x * orientation, vertices[0].y, vertices[0].z};
         view_point b{vertices[1].x * orientation, vertices[1].y, vertices[1].z};
         if(!graphics::clip_stroke(view, a, b)) break;
-        // A thin stroke is the CPU renderer's walk of evenly spaced points, each lighting the pixel it falls in. It is
-        // walked here in double precision, as the CPU walks it: a stroke clipped at two opposite edges of the view spans
-        // a whole number of pixels, so every point of its walk falls on a pixel's edge, where single precision would
-        // round the whole walk a step along.
-        auto const [first_x, first_y]{screen(a)};
-        auto const [last_x, last_y]{screen(b)};
-        double const first_depth{item.anchor ? 1.0 / (*item.anchor * orientation) : 1.0 / a.x};
-        double const last_depth{item.anchor ? first_depth : 1.0 / b.x};
-        auto width{[&](double const reciprocal){return std::clamp(detail_diameter * 1.0 * view.focal_x * reciprocal, 1.0, std::max(1.0, view.pixel_scale));}};
-        if(std::max(width(first_depth), width(last_depth)) <= 1.0) {
-          std::size_t const walked{result.polygons.size()};
-          int const steps{std::max(1, static_cast<int>(std::ceil(std::max(std::abs(last_x - first_x), std::abs(last_y - first_y)))))};
-          for(int i{0}; i <= steps; ++i) {
-            double const t{static_cast<double>(i) / steps};
-            int const x{static_cast<int>(std::floor(first_x + (last_x - first_x) * t))};
-            int const y{static_cast<int>(std::floor(first_y + (last_y - first_y) * t))};
-            if(x < view.bounds.left || x >= view.bounds.right || y < view.bounds.top || y >= view.bounds.bottom) continue;
+        auto first{graphics::project(view, a)};
+        auto last{graphics::project(view, b)};
+        if(item.anchor) first.depth = last.depth = anchor;
+        if(std::max(graphics::detail_width(view, first.depth), graphics::detail_width(view, last.depth)) <= 1.0) {
+          // A thin stroke is the CPU renderer's walk, made here in double precision as the CPU makes it: a stroke clipped
+          // at two opposite edges of the view spans a whole number of pixels, so every point of its walk falls on a
+          // pixel's edge, where single precision would round the whole walk a step along.
+          drawn = batch_shape::polygon;
+          before = result.size(drawn);
+          graphics::walk_thin_stroke(first, last, [&](int const x, int const y, double const reciprocal){
+            if(!inside(x, y)) return;
             // The pixel as a square face at oriented depth 2, inside the clip volume, drawn at the walk's depth.
             for(auto const &[across, down] : std::array<std::pair<int, int>, 6>{{{0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1}}}) {
               solid_vertex &added{result.polygons.emplace_back()};
               set(added.position, view_point{2.0 * orientation, (view.centre_x - (x + across)) * 2.0 / view.focal_x, (view.centre_y - (y + down)) * 2.0 / view.focal_y});
-              added.anchor = static_cast<float>(first_depth + (last_depth - first_depth) * t);
+              added.anchor = static_cast<float>(reciprocal);
               added.bias = bias;
               added.colour = item.colour;
             }
-          }
-          if(result.polygons.size() != walked) ++painted;
-          result.extend(batch_shape::polygon, pass, walked);
+          });
           break;
         }
         a.x *= orientation;
@@ -609,7 +598,7 @@ view_geometry gather(graphics::world_batch const &batch, unsigned int const view
           set(added.other, end < 0 ? b : a);
           added.corner[0] = end;
           added.corner[1] = side;
-          added.anchor = anchor;
+          added.anchor = static_cast<float>(anchor);
           added.bias = bias;
           added.colour = item.colour;
         }
@@ -630,15 +619,14 @@ view_geometry gather(graphics::world_batch const &batch, unsigned int const view
         }
         break;
       case batch_shape::disc: {
-        view_point const centre{vertices[0].x * orientation, vertices[0].y, vertices[0].z};
-        if(!disc_shows(centre, item.size)) break;
+        if(!disc_shows({vertices[0].x * orientation, vertices[0].y, vertices[0].z}, item.size)) break;
         for(auto const &[x, y] : std::array<std::pair<float, float>, 6>{{{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}}}) {
           disc_vertex &added{result.discs.emplace_back()};
           set(added.position, vertices[0]);
           added.corner[0] = x;
           added.corner[1] = y;
           added.diameter = static_cast<float>(item.size);
-          added.anchor = anchor;
+          added.anchor = static_cast<float>(anchor);
           added.bias = bias;
           added.colour = item.colour;
         }
@@ -649,22 +637,17 @@ view_geometry gather(graphics::world_batch const &batch, unsigned int const view
         break;
       }
       // Stars are drawn without depth, so take no part in paint order.
-      if(item.shape != batch_shape::star && result.size(item.shape) != before) ++painted;
-      result.extend(item.shape, pass, before);
+      if(drawn != batch_shape::star && result.size(drawn) != before) ++painted;
+      result.extend(drawn, pass, before);
     }
   }
-  return result;
 }
 
 } // anonymous namespace
 
 world_renderer::world_renderer(gl_context &context) :
   context{context} {
-  context.make_current();
-  struct restore {
-    gl_context &context;
-    ~restore() {context.release();}
-  } const restored{context};
+  current const made_current{context};
   api = load_gl(context.loader());
   GLint major{0};
   GLint minor{0};
@@ -813,17 +796,12 @@ void world_renderer::resize(render::video_size const size) {
 }
 
 void world_renderer::render(graphics::world_frame const &frame, graphics::world_batch const &batch, render::framebuffer &output) {
-  context.make_current();
-  struct restore {
-    gl_context &context;
-    ~restore() {context.release();}
-  } const restored{context};
+  current const made_current{context};
   resize(frame.size);
   api.BindFramebuffer(gl::framebuffer, framebuffer);
   api.Viewport(0, 0, static_cast<GLsizei>(frame.size.width), static_cast<GLsizei>(frame.size.height));
   api.Disable(gl::dither);
   api.Enable(gl::scissor_test);
-  api.Enable(gl::program_point_size);
   api.ClearDepth(0.0);
   api.DepthFunc(gl::gequal);
   std::array<GLfloat, 64> palette{};
@@ -834,11 +812,12 @@ void world_renderer::render(graphics::world_frame const &frame, graphics::world_
     palette[i * 4 + 2] = colour.blue / 255.0f;
     palette[i * 4 + 3] = 1.0f;
   }
+  view_geometry geometry;
   for(unsigned int index{0}; index != frame.views.size(); ++index) {
     auto const &view{frame.views[index]};
     auto const &bounds{view.bounds};
     if(bounds.right <= bounds.left || bounds.bottom <= bounds.top) continue;
-    auto const geometry{gather(batch, index, view)};
+    gather(batch, index, view, geometry);
     auto upload{[&](shader_kind const kind, auto const &vertices){
       api.BindBuffer(gl::array_buffer, buffers[kind]);
       api.BufferData(gl::array_buffer, static_cast<GLsizeiptr>(vertices.size() * sizeof(vertices[0])), vertices.empty() ? nullptr : vertices.data(), gl::stream_draw);

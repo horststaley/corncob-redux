@@ -35,7 +35,6 @@ inline GLenum constexpr major_version{0x821B};
 inline GLenum constexpr minor_version{0x821C};
 inline GLenum constexpr depth_test{0x0B71};
 inline GLenum constexpr scissor_test{0x0C11};
-inline GLenum constexpr program_point_size{0x8642};
 inline GLenum constexpr dither{0x0BD0};
 inline GLenum constexpr gequal{0x0206};
 inline GLenum constexpr always{0x0207};
