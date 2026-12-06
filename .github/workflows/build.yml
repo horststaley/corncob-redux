@@ -1272,7 +1272,7 @@ jobs:
             "--world=morning $view --monochrome" "--world=morning --flight --chase --advance=1 --seed=7"
             "--world=morning $airfield" "--world=other_worlds/midnight $airfield"
           )
-          looks=("" "--sun-lighting" "--smooth-edges" "--haze" "--haze --sun-lighting" "--haze --smooth-edges" "--haze --sun-lighting --smooth-edges")
+          looks=("" "--sun-lighting" "--smooth-edges" "--glow" "--haze" "--haze --sun-lighting" "--haze --smooth-edges" "--haze --glow" "--haze --sun-lighting --smooth-edges" "--haze --sun-lighting --smooth-edges --glow")
           count=0
           for scene in "${scenes[@]}"; do
             for look in "${looks[@]}"; do
