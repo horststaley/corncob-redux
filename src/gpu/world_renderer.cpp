@@ -162,9 +162,9 @@ void main() {shade(face_colour, face_anchor > 0.0 ? face_anchor : face_depth(), 
     {"position", "plane", "anchor", "bias", "colour"},
   },
   {
-    // A stroke is a quad around its centre line, a pixel wider all round than the CPU renderer's stroke; its fragments
-    // keep only the pixels that stroke lights, at the depths it gives them. A wide stroke with no length is a detail
-    // point, placed on whole pixels.
+    // A wide stroke is a quad around its centre line, a pixel wider all round than the CPU renderer's stroke; its
+    // fragments keep only the pixels that stroke lights, at the depths it gives them. A wide stroke with no length is a
+    // detail point, placed on whole pixels. Thin strokes are walked on the CPU, as gather() says.
     R"(
 in vec3 position;
 in vec3 other;
@@ -220,22 +220,6 @@ bool covers(out float depth) {
   vec2 a = stroke_ends.xy;
   vec2 d = stroke_ends.zw - a;
   float widest = max(detail_width(stroke_depths.x), detail_width(stroke_depths.y));
-  if(widest <= 1.0) {
-    // A thin stroke is a walk of evenly spaced points, each lighting the pixel it falls in.
-    float steps = max(1.0, ceil(max(abs(d.x), abs(d.y))));
-    bool steep = abs(d.y) > abs(d.x);
-    float span = steep ? d.y : d.x;
-    float guess = span != 0.0 ? floor(((steep ? p.y - a.y : p.x - a.x) / span) * steps + 0.5) : 0.0;
-    for(float i = guess - 2.0; i <= guess + 2.0; i += 1.0) {
-      if(i < 0.0 || i > steps) continue;
-      float t = i / steps;
-      if(floor(a + d * t) == floor(p)) {
-        depth = mix(stroke_depths.x, stroke_depths.y, t);
-        return true;
-      }
-    }
-    return false;
-  }
   if(abs(d.x) + abs(d.y) < 1e-8) {
     depth = max(stroke_depths.x, stroke_depths.y);
     return true;
@@ -587,6 +571,36 @@ view_geometry gather(graphics::world_batch const &batch, unsigned int const view
         view_point a{vertices[0].x * orientation, vertices[0].y, vertices[0].z};
         view_point b{vertices[1].x * orientation, vertices[1].y, vertices[1].z};
         if(!graphics::clip_stroke(view, a, b)) break;
+        // A thin stroke is the CPU renderer's walk of evenly spaced points, each lighting the pixel it falls in. It is
+        // walked here in double precision, as the CPU walks it: a stroke clipped at two opposite edges of the view spans
+        // a whole number of pixels, so every point of its walk falls on a pixel's edge, where single precision would
+        // round the whole walk a step along.
+        auto const [first_x, first_y]{screen(a)};
+        auto const [last_x, last_y]{screen(b)};
+        double const first_depth{item.anchor ? 1.0 / (*item.anchor * orientation) : 1.0 / a.x};
+        double const last_depth{item.anchor ? first_depth : 1.0 / b.x};
+        auto width{[&](double const reciprocal){return std::clamp(detail_diameter * 1.0 * view.focal_x * reciprocal, 1.0, std::max(1.0, view.pixel_scale));}};
+        if(std::max(width(first_depth), width(last_depth)) <= 1.0) {
+          std::size_t const walked{result.polygons.size()};
+          int const steps{std::max(1, static_cast<int>(std::ceil(std::max(std::abs(last_x - first_x), std::abs(last_y - first_y)))))};
+          for(int i{0}; i <= steps; ++i) {
+            double const t{static_cast<double>(i) / steps};
+            int const x{static_cast<int>(std::floor(first_x + (last_x - first_x) * t))};
+            int const y{static_cast<int>(std::floor(first_y + (last_y - first_y) * t))};
+            if(x < view.bounds.left || x >= view.bounds.right || y < view.bounds.top || y >= view.bounds.bottom) continue;
+            // The pixel as a square face at oriented depth 2, inside the clip volume, drawn at the walk's depth.
+            for(auto const &[across, down] : std::array<std::pair<int, int>, 6>{{{0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1}}}) {
+              solid_vertex &added{result.polygons.emplace_back()};
+              set(added.position, view_point{2.0 * orientation, (view.centre_x - (x + across)) * 2.0 / view.focal_x, (view.centre_y - (y + down)) * 2.0 / view.focal_y});
+              added.anchor = static_cast<float>(first_depth + (last_depth - first_depth) * t);
+              added.bias = bias;
+              added.colour = item.colour;
+            }
+          }
+          if(result.polygons.size() != walked) ++painted;
+          result.extend(batch_shape::polygon, pass, walked);
+          break;
+        }
         a.x *= orientation;
         b.x *= orientation;
         for(auto const &[end, side] : std::array<std::pair<float, float>, 6>{{{-1, -1}, {-1, 1}, {1, 1}, {-1, -1}, {1, 1}, {1, -1}}}) {

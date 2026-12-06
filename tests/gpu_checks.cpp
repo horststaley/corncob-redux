@@ -429,13 +429,15 @@ void stroke_checks(corncob::gpu::world_renderer &gpu) {
   graphics::shown_colours const colours{render::ega_palette};
   graphics::world_frame const frame{{width, height}, views, maths::make_rotation({}), colours, 0};
   graphics::colour_index constexpr ink{4};
-  // The thin stroke's walk avoids landing exactly on whole pixels, where the GPU's single precision and the CPU's double
-  // precision may round apart.
-  std::array<std::array<graphics::view_point, 2>, 7> const strokes{{
+  // Thin strokes include walks landing exactly on whole pixels: one in round numbers, and one clipped at the top and
+  // bottom of the view, whose every point falls on a pixel's edge.
+  std::array<std::array<graphics::view_point, 2>, 9> const strokes{{
     {{{500, 30, 5}, {500, -30, 5}}},
     {{{500, 30, 20}, {500, -25, -15}}},
     {{{400, 20, -10}, {3000, -600, -300}}},
     {{{6100, 1003.7, 517.3}, {6100, -2011.9, -893.1}}},
+    {{{6000, 1000, 500}, {6000, -2000, -900}}},
+    {{{16299.9, 65546.6, 83259.2}, {10009.8, -24831.2, -37688.2}}},
     {{{2000, 300, 100}, {5000, -800, -100}}},
     {{{500, -4, -5.4}, {500, -4, -5.4}}},
     {{{500, 3, 40}, {500, -2, -40}}},
