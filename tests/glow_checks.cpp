@@ -54,14 +54,14 @@ void preference_checks(std::filesystem::path const &scratch) {
   front.character('o');
   require(front.current_page() == game::interface_page::control_setup, "options shortcut did not open the options");
   front.command(game::interface_command::end);
-  for(unsigned int n{0}; n != 5; ++n) front.command(game::interface_command::up);
+  for(unsigned int n{0}; n != 6; ++n) front.command(game::interface_command::up);
   front.command(game::interface_command::next);
   require(front.options().scene.glow && game::preferences::load(scratch / "redux.cfg").scene.glow, "Options did not turn glow on and save it");
   auto const &scene{front.options().scene};
   require(!scene.haze && !scene.sun_lighting && !scene.smooth_edges && !scene.runway_detail, "the glow option changed another setting");
   front.command(game::interface_command::accept);
   require(!front.options().scene.glow && !game::preferences::load(scratch / "redux.cfg").scene.glow, "Options did not turn glow off again");
-  for(unsigned int n{0}; n != 5; ++n) front.command(game::interface_command::down);
+  for(unsigned int n{0}; n != 6; ++n) front.command(game::interface_command::down);
   front.command(game::interface_command::accept);
   require(front.current_page() == game::interface_page::menu, "options Back item moved");
 }
