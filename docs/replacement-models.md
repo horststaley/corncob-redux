@@ -32,9 +32,21 @@ The GPU renderer draws flat colours without the sun lighting look, so the models
 show their shape with colour. For example, the fuselage is light grey above and
 dark grey below, as if lit from above.
 
+[replacement-models](replacement-models) holds stills from CI's
+`replacement-models` job, drawn by the GPU renderer at 1920×1080 with the
+original models on the left and the replacements on the right: the tower
+(`tower.png`, `tower-top.png`), the player's aircraft from outside
+(`aircraft.png`) and from the chase camera (`aircraft-chase.png`), Atkinsville's
+parked aircraft (`aircraft-parked.png`), and the east and west runway ends
+(`runway-end.png`, `runway-end-short.png`). `landing-key-frames.png` shows
+GEN-49's landing at its key frames (frame 0, 20 s, 28 s, touchdown and the last
+frame), the same way. The job also renders the whole landing side by side as
+a video, in its artifact.
+
 ## File format
 
-A model is a UTF-8 or ASCII text file with one statement on each line. `#`
+A model is a plain text file, ASCII or UTF-8 without a byte-order mark, with
+one statement on each line. `#`
 starts a comment that runs to the end of the line. Blank lines are ignored, and
 words are separated by spaces or tabs. Numbers are whole numbers, in decimal or
 in hexadecimal after `0x`, and may be negative.
