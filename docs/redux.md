@@ -108,6 +108,10 @@ mission censuses and force-field checks remain local to each installation.
 Weapon targeting ranges remain gameplay rules. Map and menu screens pause the
 sortie. Visual drawing has its own random stream, so resolution, FOV, ground
 point density and display frame rate cannot consume gameplay randomness.
+Drawing the 3D view on several threads takes that visual stream in the same
+order as one thread does: shapes in stippled colours, the only ones that use
+it, are drawn whole, one at a time and in turn, so the render thread count
+cannot change a frame.
 
 Walking retains the ten-unit reference gait as a rate, with fractional
 centimetres carried between elapsed-time updates. This gives a steady pace of about

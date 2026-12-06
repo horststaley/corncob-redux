@@ -1,9 +1,13 @@
 #include "scene.h"
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
+#include <condition_variable>
 #include <cstdint>
+#include <mutex>
 #include <optional>
+#include <thread>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -93,6 +97,50 @@ std::optional<visible_object> visibility(world::placed_object const &object, res
   };
 }
 
+// Bands of rows per drawing thread: more bands than threads keeps every thread busy where some rows take longer.
+unsigned int constexpr bands_per_thread{4};
+unsigned int band_count(band_workers const *const workers, unsigned int const height) {
+  return workers ? std::max(1u, std::min(workers->threads() * bands_per_thread, height)) : 1u;
+}
+// Band `band` of `bands`: rows [first, second) of a frame `height` rows high.
+std::pair<int, int> band_rows(unsigned int const band, unsigned int const bands, unsigned int const height) {
+  auto row{[&](unsigned int const index){return static_cast<int>(uint64_t{height} * index / bands);}};
+  return {row(band), row(band + 1)};
+}
+// A count that threads drawing a frame wait on. Waits between them are usually short, so a waiter spins a while before
+// it sleeps; it sleeps on a condition variable, under whose lock the count is checked, so that no wake-up is lost.
+class progress {
+private:
+  std::atomic<unsigned int> count{0};
+  std::mutex mutex;
+  std::condition_variable changed;
+
+public:
+  void advance(unsigned int const value) {
+    count.store(value, std::memory_order_release);
+    {
+      // A waiter between checking the count and sleeping holds the lock, so it will be asleep, and woken, after this.
+      std::lock_guard const lock{mutex};
+    }
+    changed.notify_all();
+  }
+  // Waits until the count is past `value`.
+  void wait_past(unsigned int const value) {
+    for(unsigned int spin{0}; spin != 1u << 14; ++spin) {
+      if(count.load(std::memory_order_acquire) > value) return;
+    }
+    std::unique_lock lock{mutex};
+    changed.wait(lock, [&]{return count.load(std::memory_order_acquire) > value;});
+  }
+};
+void run_bands(band_workers *const workers, unsigned int const bands, std::function_ref<void(unsigned int)> const work) {
+  if(workers) {
+    workers->run(bands, work);
+  } else {
+    for(unsigned int band{0}; band != bands; ++band) work(band);
+  }
+}
+
 } // anonymous namespace
 
 glow_rule object_glow(world::object_type const type, resources::model_address const model) noexcept {
@@ -114,6 +162,14 @@ uint8_t glow_rule::colour(resources::colour_reference const reference, bool cons
   bool const lamp{reference == 0x2dc2 || reference == 0x31b8};
   bool const fire{fires && disc && (reference == 12 || reference == 14)};
   return whole || flame || lamp || fire ? 255 : 0;
+}
+
+unsigned int scene_settings::drawing_threads() const noexcept {
+  if(render_threads != 0) return std::min(render_threads, maximum_render_threads);
+  // A small frame draws faster on one thread than shared out, since handing each thread its share costs more than drawing it.
+  uint64_t const pixels{uint64_t{resolution.width} * resolution.height};
+  auto const useful{static_cast<unsigned int>(std::min<uint64_t>(pixels / pixels_per_automatic_thread, automatic_render_threads))};
+  return std::max(1u, std::min(std::thread::hardware_concurrency(), useful));
 }
 
 void scene_renderer::set_palette(world::theatre const &theatre, maths::world_position const &position) {
@@ -189,12 +245,12 @@ void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera
       double const y{view.centre_y - point.z * view.focal_y / point.x};
       if(x < view.bounds.left || x >= view.bounds.right || y < view.bounds.top || y >= view.bounds.bottom) continue;
       if(star) {
-        raster{indexed, view.bounds, random}.point({static_cast<int>(x), static_cast<int>(y)}, 15);
+        drawing.star(view, {static_cast<int>(x), static_cast<int>(y)}, 15);
       } else {
         // At night the ground's points are lights.
-        if(indexed.colour) indexed.colour->glow = dark ? night_light_glow : 0;
-        depth_raster{indexed, depth, view, random}.point(transformed, dark ? 14 : 0, ground_footprint);
-        if(indexed.colour) indexed.colour->glow = 0;
+        if(indexed.colour) drawing.set_glow(dark ? night_light_glow : 0);
+        drawing.in(view).point(transformed, dark ? 14 : 0, ground_footprint);
+        if(indexed.colour) drawing.set_glow(0);
       }
     }
   }};
@@ -205,22 +261,22 @@ void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera
 }
 
 void scene_renderer::draw_model(resources::model_address const address, unsigned int const octant, maths::rotation const &matrix,
-                                view_point const &origin, std::span<view_parameters const> const views, random_source &random, glow_rule const &glows) {
-  draw_commands(geometry.commands(address, octant), matrix, origin, views, random, glows);
+                                view_point const &origin, std::span<view_parameters const> const views, glow_rule const &glows) {
+  draw_commands(geometry.commands(address, octant), matrix, origin, views, glows);
 }
 
 void scene_renderer::draw_commands(std::span<resources::draw_command const> const commands, maths::rotation const &matrix,
-                                   view_point const &origin, std::span<view_parameters const> const views, random_source &random, glow_rule const &glows) {
+                                   view_point const &origin, std::span<view_parameters const> const views, glow_rule const &glows) {
   // Only the full-colour view records what glows. A lamp blinks between white and black, and black is a lamp that's off.
   auto glow{[&](resources::colour_reference const reference, bool const disc){
-    if(indexed.colour) indexed.colour->glow = geometry.colour(reference) == 0 ? 0 : glows.colour(reference, disc);
+    if(indexed.colour) drawing.set_glow(geometry.colour(reference) == 0 ? 0 : glows.colour(reference, disc));
   }};
   for(auto const &command : commands) {
     std::visit([&](auto const &shape){
       using shape_type = std::remove_cvref_t<decltype(shape)>;
       auto vertex{[&](maths::fixed_vector const &point){return rotate(matrix, view_point{point}) + origin;}};
       for(auto const &view : views) {
-        depth_raster draw{indexed, depth, view, random};
+        auto draw{drawing.in(view)};
         if constexpr(std::is_same_v<shape_type, resources::polygon>) {
           std::vector<view_point> points;
           for(auto const &point : shape.vertices) points.push_back(vertex(point));
@@ -253,16 +309,16 @@ void scene_renderer::draw_commands(std::span<resources::draw_command const> cons
       }
     }, geometry.drawing(command.primitive_index));
   }
-  if(indexed.colour) indexed.colour->glow = 0;
+  if(indexed.colour) drawing.set_glow(0);
 }
 
 void scene_renderer::draw_runway(resources::model_address const address, unsigned int const octant, maths::rotation const &matrix,
-                                 view_point const &origin, std::span<view_parameters const> const views, random_source &random) {
+                                 view_point const &origin, std::span<view_parameters const> const views) {
   /// Joints go between the authored slab and its markings; side stripes and edge lines go on top
   auto const commands{geometry.commands(address, octant)};
   auto const slab{commands.empty() ? std::nullopt : runway_surface(geometry.drawing(commands.front().primitive_index))};
   if(!slab) {
-    draw_commands(commands, matrix, origin, views, random);
+    draw_commands(commands, matrix, origin, views);
     return;
   }
   auto const artwork{runway_detail(*slab)};
@@ -288,7 +344,7 @@ void scene_renderer::draw_runway(resources::model_address const address, unsigne
   auto strokes{[&](std::span<runway_stroke const> const lines, double const width, double const minimum_pixels, colour_index const colour,
                    view_point const &step = {}, double const minimum_spacing = 0.0){
     for(auto const &view : views) {
-      depth_raster draw{indexed, depth, view, random};
+      auto draw{drawing.in(view)};
       for(auto const &line : lines) {
         view_point const from{line.from};
         view_point const to{line.to};
@@ -326,12 +382,12 @@ void scene_renderer::draw_runway(resources::model_address const address, unsigne
   }};
   double constexpr minimum_joint_spacing{6.0};
   double constexpr minimum_stripe_spacing{4.0};
-  draw_commands(commands.first(1), matrix, origin, views, random);
+  draw_commands(commands.first(1), matrix, origin, views);
   strokes(artwork.transverse_joints, runway_artwork::joint_width, 1.0, runway_artwork::joint_colour,
           {static_cast<double>(runway_artwork::joint_spacing), 0.0, 0.0}, minimum_joint_spacing);
   strokes(artwork.longitudinal_joints, runway_artwork::joint_width, 1.0, runway_artwork::joint_colour,
           {0.0, static_cast<double>(runway_artwork::lane_width), 0.0}, minimum_joint_spacing);
-  draw_commands(commands.subspan(1), matrix, origin, views, random);
+  draw_commands(commands.subspan(1), matrix, origin, views);
   // Side stripes stay inside the slab and edge lines outside it, so neither hides the other at any distance.
   // Stripes are omitted only where they would cover most of a distant slab.
   strokes(artwork.side_stripes, runway_artwork::stripe_width, 1.0, runway_artwork::stripe_colour,
@@ -339,10 +395,100 @@ void scene_renderer::draw_runway(resources::model_address const address, unsigne
   strokes(artwork.edges, runway_artwork::edge_width, 1.5, runway_edge_colour(palette[2]));
 }
 
+void scene_renderer::draw_views(std::span<view_parameters const> const views, maths::rotation const &rotation, colour_target *const view_colour,
+                                double const altitude) {
+  /// Every thread draws the whole recording into its own bands of rows. Stippled colours take a random number for each pixel
+  /// they reach, so each is drawn whole, in turn, by this thread, once the threads whose rows it reaches have drawn up to it
+  int const height{static_cast<int>(indexed.height)};
+  auto const sky{view_colour ? view_colour->sky_colours(altitude, palette[2]) : std::vector<render::rgba_pixel>{}};
+  auto start{[&](row_band const &band){
+    auto const first{static_cast<ptrdiff_t>(band.top) * indexed.width};
+    auto const count{static_cast<ptrdiff_t>(band.bottom - band.top) * indexed.width};
+    std::fill_n(indexed.pixels.begin() + first, count, uint8_t{0});
+    std::fill_n(depth.begin() + first, count, 0.0f);
+    for(auto view : views) {
+      view.bounds.top = std::max(view.bounds.top, band.top);
+      view.bounds.bottom = std::min(view.bounds.bottom, band.bottom);
+      if(view.bounds.top >= view.bounds.bottom) continue;
+      background(view, rotation);
+      if(band.colour) band.colour->sky_and_ground(view, rotation, sky);
+    }
+  }};
+  std::array<row_band, 1> const whole{row_band{0, height, view_colour}};
+  if(!workers) {
+    start(whole[0]);
+    drawing.draw(0, drawing.size(), indexed, depth, whole, visual_random);
+    return;
+  }
+  unsigned int const jobs{workers->threads()};
+  unsigned int const bands{band_count(workers.get(), indexed.height)};
+  // Each band draws through its own copy of the full-colour target, whose haze, lighting and glow the recording sets as
+  // it goes, and keeps the bounds of the glowing pixels it marks apart from the others'.
+  std::vector<colour_target> colours(view_colour ? bands : 0, view_colour ? *view_colour : colour_target{});
+  std::vector<clip_rectangle> glow_marks(colours.size());
+  for(size_t band{0}; band != colours.size(); ++band) colours[band].mark_glow_in(glow_marks[band]);
+  // Job `job` draws bands job, job + jobs, ...: thin bands spread down the frame share out its busy rows.
+  std::vector<std::vector<row_band>> job_bands(jobs);
+  for(unsigned int band{0}; band != bands; ++band) {
+    auto const [top, bottom]{band_rows(band, bands, indexed.height)};
+    job_bands[band % jobs].push_back({top, bottom, view_colour ? &colours[band] : nullptr});
+  }
+  auto reaches{[](std::span<row_band const> const rows, std::pair<int, int> const &reach){
+    return std::ranges::any_of(rows, [&](row_band const &band){return reach.first < band.bottom && band.top < reach.second;});
+  }};
+  // Nothing drawn in bands takes random numbers.
+  std::vector<random_source> unused(jobs, visual_random);
+  // Each job starts its bands, and works out the rows a share of the commands can reach.
+  std::vector<std::pair<int, int>> reach(drawing.size());
+  workers->run(jobs, [&](unsigned int const job){
+    for(auto const &band : job_bands[job]) start(band);
+    for(size_t i{drawing.size() * job / jobs}; i != drawing.size() * (job + 1) / jobs; ++i) reach[i] = drawing.rows(i, indexed, depth, unused[job]);
+  });
+  std::vector<size_t> turns;
+  for(size_t i{0}; i != drawing.size(); ++i) {
+    if(drawing.stippled(i)) turns.push_back(i);
+  }
+  std::vector<progress> arrived(jobs);                                         // How many turns each job has come to.
+  progress taken;                                                              // How many turns have been drawn.
+  workers->run(jobs, [&](unsigned int const job){
+    auto const &mine{job_bands[job]};
+    size_t first{0};
+    for(unsigned int t{0}; t != turns.size(); ++t) {
+      drawing.draw(first, turns[t], indexed, depth, mine, unused[job], reach);
+      first = turns[t] + 1;
+      if(!reaches(mine, reach[turns[t]])) continue;
+      arrived[job].advance(t + 1);
+      taken.wait_past(t);
+    }
+    drawing.draw(first, drawing.size(), indexed, depth, mine, unused[job], reach);
+  }, [&]{
+    size_t next{0};
+    for(unsigned int t{0}; t != turns.size(); ++t) {
+      // view_colour follows the recording's haze and lighting too.
+      for(; next != turns[t]; ++next) {
+        if(drawing.setting(next)) drawing.draw(next, next + 1, indexed, depth, whole, visual_random);
+      }
+      ++next;
+      for(unsigned int job{0}; job != jobs; ++job) {
+        if(reaches(job_bands[job], reach[turns[t]])) arrived[job].wait_past(t);
+      }
+      drawing.draw(turns[t], turns[t] + 1, indexed, depth, whole, visual_random);
+      taken.advance(t + 1);
+    }
+  });
+  for(auto const &marks : glow_marks) view_colour->add_glow_marks(marks);
+}
+
 void scene_renderer::configure(scene_settings const &value) {
   settings = value;
   detail.density(settings.ground_points);
   detail.range(settings.ground_range);
+  unsigned int const threads{settings.drawing_threads()};
+  if(threads == 1) {
+    workers.reset();
+  } else if(!workers || workers->threads() != threads) {
+    workers = std::make_shared<band_workers>(threads);
+  }
 }
 
 scene_renderer::scene_renderer(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, render::video_mode const video) :
@@ -376,7 +522,8 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   indexed.height = output.height = size.height;
   indexed.monochrome = video == render::video_mode::hercules;
   indexed.pixels.resize(size.width * size.height);
-  depth.assign(indexed.pixels.size(), 0.0f);
+  // Each band of rows clears its own part of both.
+  depth.resize(indexed.pixels.size());
   output.pixels.resize(indexed.pixels.size());
   // Alternative cockpit bitmaps were not preserved: adapt the normal panel while rendering the world at its real selected resolution.
   indexed_framebuffer panel;
@@ -410,7 +557,6 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     indexed_framebuffer &frame;
     ~detach() {frame.colour = nullptr;}
   } const detached{indexed};
-  std::ranges::fill(indexed.pixels, 0);
   if(observer.cockpit) {
     for(unsigned int i{0}; i != panel.pixels.size(); ++i) panel.pixels[i] = (cockpit[i / 8] & (0x80u >> (i & 7))) != 0 ? 7 : 0;
     // The original scene overwrites the raw mask's diagonal construction line; adapt only the actual lower panel.
@@ -451,10 +597,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   }
   std::span<view_parameters const> const views{view_storage.data(), observer.cockpit && observer.rear_view ? 2u : 1u};
   auto const rotation{maths::make_rotation(observer.attitude)};
-  for(auto const &view : views) {
-    background(view, rotation);
-    if(full_colour) view_colour.sky_and_ground(view, rotation, observer.position.z * 0.5, palette[2]);
-  }
+  drawing.begin(views);
 
   draw_ground_and_stars(theatre, observer, rotation, views, random);
   auto sky{theatre.sky};
@@ -463,13 +606,13 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   maths::angle const sun_angle{theatre.sky.sun_angle};
   maths::fixed_vector const sun_relative{0, maths::multiply(maths::negate(maths::sine(sun_angle)), 1000), maths::multiply(maths::cosine(sun_angle), 1000)};
   auto const sun_origin{rotate(rotation, view_point{sun_relative})};
-  view_colour.hazed = false;
-  draw_model(resources::geometry_bank::sun_model, 0, rotation, sun_origin, views, random, {.whole{true}});
-  view_colour.hazed = true;
-  if(full_colour && settings.sun_lighting) view_colour.light = theatre_light(theatre, palette, sun_origin);
+  drawing.set_haze(false);
+  draw_model(resources::geometry_bank::sun_model, 0, rotation, sun_origin, views, {.whole{true}});
+  drawing.set_haze(true);
+  if(full_colour && settings.sun_lighting) drawing.set_light(theatre_light(theatre, palette, sun_origin));
 
   // The sun is infinitely distant: its billboard must not occlude scenery.
-  std::ranges::fill(depth, 0.0f);
+  drawing.clear_depth_buffer();
   std::vector<visible_object> visible;
   for(auto const &object : theatre.objects) {
     if(!object.has(world::object_flag::present)) continue;
@@ -510,9 +653,9 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     auto const matrix{geometry.definition(object.type).rotate_below_tier != 0 ? maths::compose(rotation, inverse) : rotation};
     auto const origin{rotate(rotation, item.relative)};
     if(settings.runway_detail && item.ground_first && !observer.map_mode) {
-      draw_runway(item.model, model_octant(item.relative, inverse), matrix, origin, views, random);
+      draw_runway(item.model, model_octant(item.relative, inverse), matrix, origin, views);
     } else {
-      draw_model(item.model, model_octant(item.relative, inverse), matrix, origin, views, random, object_glow(object.type, item.model));
+      draw_model(item.model, model_octant(item.relative, inverse), matrix, origin, views, object_glow(object.type, item.model));
     }
     ++statistics.objects;
   }
@@ -527,7 +670,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     auto constexpr address{resources::geometry_bank::map_marker_model};
     definition.models = {address, address, address};
     if(auto const item{visibility(marker, definition, observer.position, definition.models)}) {
-      draw_model(address, 0, rotation, rotate(rotation, item->relative), views.first(1), random);
+      draw_model(address, 0, rotation, rotate(rotation, item->relative), views.first(1));
     }
   }
   if(telemetry && !observer.external && telemetry->aircraft.throttle <= 50) {
@@ -548,9 +691,10 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
       auto const inverse{maths::make_inverse_rotation(propeller.attitude)};
       auto const matrix{maths::compose(rotation, inverse)};
       auto const origin{rotate(rotation, item->relative)};
-      draw_model(item->model, model_octant(item->relative, inverse), matrix, origin, views.first(1), random);
+      draw_model(item->model, model_octant(item->relative, inverse), matrix, origin, views.first(1));
     }
   }
+  draw_views(views, rotation, full_colour ? &view_colour : nullptr, observer.position.z * 0.5);
   // Glow spreads within each view, under the gunsight and the cockpit panel.
   if(glowing) {
     auto const profile{theatre_glow(theatre, palette)};
@@ -599,48 +743,54 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
       }
     }
   }
-  if(observer.cockpit) {
-    for(unsigned int y{0}; y != indexed.height; ++y) {
-      for(unsigned int x{0}; x != indexed.width; ++x) {
-        bool in_view{false};
-        for(auto const &view : views) {
-          if(static_cast<int>(x) >= view.bounds.left && static_cast<int>(x) < view.bounds.right
-            && static_cast<int>(y) >= view.bounds.top && static_cast<int>(y) < view.bounds.bottom) in_view = true;
-        }
-        if(in_view) continue;
-        int const px{static_cast<int>(std::floor((x - panel_left) / scale))};
-        int const py{static_cast<int>(std::floor((y - panel_top) / scale))};
-        uint8_t const colour{px >= 0 && px < 640 && py >= 200 && py < 350 ? panel.pixels[static_cast<unsigned int>(py) * 640 + static_cast<unsigned int>(px)] : uint8_t{0}};
-        indexed.pixels[y * indexed.width + x] = indexed.monochrome ? static_cast<uint8_t>(colour == 0 ? 0 : 15) : colour;
-      }
-    }
-  }
   palette_effects(palette);
   auto show{[&](unsigned int const i){
     output.pixels[i] = indexed.monochrome
       ? (indexed.pixels[i] != 0 ? render::rgba_pixel{255, 255, 255} : render::rgba_pixel{0, 0, 0}) : palette[indexed.pixels[i] & 15u];
   }};
-  if(!full_colour) {
-    for(unsigned int i{0}; i != output.pixels.size(); ++i) show(i);
-  } else {
-    // The views already hold their full colour; show the rest of each row, left to right, from the indexed frame.
-    for(unsigned int y{0}; y != indexed.height; ++y) {
-      std::array<std::pair<unsigned int, unsigned int>, 2> covered{};
-      size_t count{0};
-      for(auto const &view : views) {
-        if(static_cast<int>(y) >= view.bounds.top && static_cast<int>(y) < view.bounds.bottom) {
-          covered[count++] = {static_cast<unsigned int>(view.bounds.left), static_cast<unsigned int>(view.bounds.right)};
-        }
+  // The panel's column under each column of the frame.
+  std::vector<int> panel_columns(observer.cockpit ? indexed.width : 0);
+  for(unsigned int x{0}; x != panel_columns.size(); ++x) panel_columns[x] = static_cast<int>(std::floor((x - panel_left) / scale));
+  // Rows are finished independently: the cockpit panel goes around the views, then the indexed frame is shown, but for
+  // the views in full colour, which already hold their colours.
+  auto finish{[&](unsigned int const y){
+    std::array<std::pair<unsigned int, unsigned int>, 2> covered{};
+    size_t count{0};
+    for(auto const &view : views) {
+      if(static_cast<int>(y) >= view.bounds.top && static_cast<int>(y) < view.bounds.bottom) {
+        covered[count++] = {static_cast<unsigned int>(view.bounds.left), static_cast<unsigned int>(view.bounds.right)};
       }
-      std::sort(covered.begin(), covered.begin() + static_cast<ptrdiff_t>(count));
+    }
+    std::sort(covered.begin(), covered.begin() + static_cast<ptrdiff_t>(count));
+    // Calls visit(x) for each column of the row outside the views, left to right.
+    auto outside{[&](auto const &visit){
       unsigned int x{0};
       for(size_t n{0}; n <= count; ++n) {
         unsigned int const end{n < count ? covered[n].first : indexed.width};
-        for(; x < end; ++x) show(y * indexed.width + x);
+        for(; x < end; ++x) visit(x);
         if(n < count) x = std::max(x, covered[n].second);
       }
+    }};
+    auto *const row{indexed.pixels.data() + static_cast<size_t>(y) * indexed.width};
+    if(observer.cockpit) {
+      int const py{static_cast<int>(std::floor((y - panel_top) / scale))};
+      outside([&](unsigned int const x){
+        int const px{panel_columns[x]};
+        uint8_t const colour{px >= 0 && px < 640 && py >= 200 && py < 350 ? panel.pixels[static_cast<unsigned int>(py) * 640 + static_cast<unsigned int>(px)] : uint8_t{0}};
+        row[x] = indexed.monochrome ? static_cast<uint8_t>(colour == 0 ? 0 : 15) : colour;
+      });
     }
-  }
+    if(!full_colour) {
+      for(unsigned int x{0}; x != indexed.width; ++x) show(y * indexed.width + x);
+    } else {
+      outside([&](unsigned int const x){show(y * indexed.width + x);});
+    }
+  }};
+  unsigned int const bands{band_count(workers.get(), indexed.height)};
+  run_bands(workers.get(), bands, [&](unsigned int const band){
+    auto const [top, bottom]{band_rows(band, bands, indexed.height)};
+    for(auto y{static_cast<unsigned int>(top)}; y != static_cast<unsigned int>(bottom); ++y) finish(y);
+  });
   return statistics;
 }
 

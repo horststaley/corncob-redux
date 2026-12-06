@@ -102,6 +102,8 @@ function(embed_resource resource_name asset_file)
 endfunction()
 
 add_library(corncob_core STATIC
+  src/graphics/band_workers.cpp
+  src/graphics/band_workers.h
   src/graphics/depth_raster.cpp
   src/resources/documentation.cpp
   src/game/preferences.cpp
@@ -180,6 +182,8 @@ add_library(corncob_core STATIC
   src/graphics/ground_detail.h
   src/graphics/scene.cpp
   src/graphics/scene.h
+  src/graphics/view_drawing.cpp
+  src/graphics/view_drawing.h
   src/graphics/title_sequence.cpp
   src/graphics/title_sequence.h
   src/graphics/space_sequence.cpp
@@ -219,6 +223,8 @@ add_library(corncob_core STATIC
   src/resources/cockpit_mask.h
 )
 configure_first_party(corncob_core)
+# The 3D view draws bands of rows on several threads.
+target_link_libraries(corncob_core PUBLIC Threads::Threads)
 target_include_directories(corncob_core SYSTEM PUBLIC "${PROJECT_SOURCE_DIR}")
 target_compile_definitions(corncob_core PUBLIC VECTORSTORM_NO_BOOST)
 embed_resource(documentation "documentation.dat")
@@ -308,6 +314,7 @@ if(BUILD_TESTING)
   corncob_check(sun_lighting_checks sun_lighting "${PROJECT_BINARY_DIR}/sun-lighting-checks")
   corncob_check(smooth_edges_checks smooth_edges "${PROJECT_BINARY_DIR}/smooth-edges-checks")
   corncob_check(glow_checks glow "${PROJECT_BINARY_DIR}/glow-checks")
+  corncob_check(render_thread_checks render_threads)
   corncob_check(motion_checks native_motion "${PROJECT_SOURCE_DIR}/tests/reference/motion.bin")
   corncob_check(collision_checks native_collisions "${PROJECT_SOURCE_DIR}/tests/reference/collision.bin")
   corncob_check(combat_checks scripted_combat)

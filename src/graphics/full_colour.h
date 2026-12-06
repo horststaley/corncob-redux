@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 #include "graphics/raster.h"
 #include "maths/fixed.h"
@@ -104,12 +105,19 @@ public:
   // Light the pixels written next as a face with this unit normal, in camera space, turned towards the eye.
   void light_face(vec3<double> const &normal) noexcept;
   void unlit_face() noexcept {face = {256, 256, 256};}
+  // The sky and ground colours that sky_and_ground() draws from, seen from this altitude: hazed, or without haze the
+  // indexed view's flat sky and ground.
+  std::vector<render::rgba_pixel> sky_colours(double altitude, render::rgba_pixel ground) const;
   // Fill a view with the sky gradient above the horizon and the hazed ground below it, as the indexed horizon divides them;
   // without haze, with the indexed view's flat sky and ground.
-  void sky_and_ground(perspective_view const &view, maths::rotation const &rotation, double altitude, render::rgba_pixel ground);
+  void sky_and_ground(perspective_view const &view, maths::rotation const &rotation, std::span<render::rgba_pixel const> colours);
   // Glow: record which pixels are light sources in `sources`, one byte each, then spread their light over each view.
   void record_glow(glow_sources &sources);
   void bloom(perspective_view const &view, glow_profile const &profile);
+  // While this copy draws a band of rows beside others on other threads, keep the bounds of the sources it marks in
+  // `band` rather than with the frame's; add_glow_marks() adds them back once every band is drawn.
+  void mark_glow_in(clip_rectangle &band) noexcept;
+  void add_glow_marks(clip_rectangle const &band) noexcept;
 
   bool haze{true};                                                             // Distance haze and the sky gradient, when haze is on.
   bool hazed{true};                                                            // False while drawing what haze must not touch, such as the sun.
@@ -127,6 +135,7 @@ private:
   double steps_per_unit{0};
   std::array<uint16_t, 3> face{256, 256, 256};                                // The lit face's per-channel scale, out of 256.
   glow_sources *sources{nullptr};                                              // Each output pixel's glow, while recording.
+  clip_rectangle *marks{nullptr};                                              // The bounds of the sources marked, the frame's own or a band's.
 
   render::rgba_pixel show(render::rgba_pixel colour) const noexcept;
   unsigned int haze_weight(double distance) const noexcept;

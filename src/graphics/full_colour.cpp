@@ -1,5 +1,6 @@
 #include "full_colour.h"
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <cstring>
 #include <vector>
@@ -264,15 +265,27 @@ void colour_target::record_glow(glow_sources &buffer) {
   }
   marked = {static_cast<int>(output->width), static_cast<int>(output->height), 0, 0};
   sources = &buffer;
+  marks = &marked;
+}
+
+void colour_target::mark_glow_in(clip_rectangle &band) noexcept {
+  band = {static_cast<int>(output->width), static_cast<int>(output->height), 0, 0};
+  marks = &band;
+}
+
+void colour_target::add_glow_marks(clip_rectangle const &band) noexcept {
+  if(!sources || band.left >= band.right) return;
+  auto &marked{sources->marked};
+  marked = {std::min(marked.left, band.left), std::min(marked.top, band.top), std::max(marked.right, band.right), std::max(marked.bottom, band.bottom)};
 }
 
 void colour_target::mark_glow(perspective_view const &view, int const x, int const y, double const reciprocal_depth, unsigned int const coverage) noexcept {
   /// A glow fades with its source into the haze; whatever is drawn over a source hides its glow
-  auto &marked{sources->marked};
-  // Beyond the bounds marked so far nothing glows yet, and a pixel that doesn't glow leaves it so.
-  if(glow == 0 && (x < marked.left || x >= marked.right || y < marked.top || y >= marked.bottom)) return;
-  unsigned int const light{glow == 0 ? 0u : glow * (256u - haze_at(view, x, y, reciprocal_depth)) >> 8};
   auto &source{sources->strengths[static_cast<size_t>(y) * output->width + static_cast<unsigned int>(x)]};
+  // A pixel that doesn't glow leaves one that isn't glowing so.
+  if(glow == 0 && source == 0) return;
+  auto &marked{*marks};
+  unsigned int const light{glow == 0 ? 0u : glow * (256u - haze_at(view, x, y, reciprocal_depth)) >> 8};
   source = static_cast<uint8_t>((source * (256u - coverage) + light * coverage + 128u) >> 8);
   if(source == 0) return;
   marked.left = std::min(marked.left, x);
@@ -281,9 +294,8 @@ void colour_target::mark_glow(perspective_view const &view, int const x, int con
   marked.bottom = std::max(marked.bottom, y + 1);
 }
 
-void colour_target::sky_and_ground(perspective_view const &view, maths::rotation const &rotation, double const altitude, render::rgba_pixel const ground) {
-  /// Each pixel's colour depends only on the sine of its ray's elevation: the sky's gradient above, the ground's haze below
-  // Colours by that sine, from straight down to straight up; the ground lies at altitude / -sine along the ray.
+std::vector<render::rgba_pixel> colour_target::sky_colours(double const altitude, render::rgba_pixel const ground) const {
+  /// Colours by the sine of a ray's elevation, from straight down to straight up; the ground lies at altitude / -sine along the ray
   std::vector<render::rgba_pixel> colours(2 * elevation_steps + 1);
   double const eye_height{std::max(1.0, altitude)};
   for(unsigned int i{0}; i != colours.size(); ++i) {
@@ -299,6 +311,12 @@ void colour_target::sky_and_ground(perspective_view const &view, maths::rotation
       colours[i] = show(mix(air.sky, air.zenith, (rise - sky_elevation) / (1.0 - sky_elevation)));
     }
   }
+  return colours;
+}
+
+void colour_target::sky_and_ground(perspective_view const &view, maths::rotation const &rotation, std::span<render::rgba_pixel const> const colours) {
+  /// Each pixel's colour depends only on the sine of its ray's elevation: the sky's gradient above, the ground's haze below
+  assert(colours.size() == 2 * elevation_steps + 1);
   double const direction{view.rear ? -1.0 : 1.0};
   double const horizontal{-rotation.rows[1].z * view.focal_y};
   double const forward{view.focal_x * view.focal_y};
