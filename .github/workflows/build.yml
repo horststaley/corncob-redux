@@ -1508,11 +1508,11 @@ jobs:
             -framerate 30 -i frames/modern/%04d.png -filter_complex "[0][1]hstack,$yuv"
           # Key frames: runway on the horizon, the tower beside the runway, low over it, touchdown, the roll-out.
           touchdown=$(cat videos/touchdown.txt)
-          keys="0 600 840 $touchdown 959"
+          keys=$(printf '%s\n' 0 600 840 "$touchdown" 959 | sort -n -u | xargs)
           select=$(printf "eq(n\\\\,%s)+" $keys)
           for look in stock modern; do
             ffmpeg -hide_banner -loglevel error -y -framerate 30 -i "frames/$look/%04d.png" \
-              -vf "select='${select%+}',scale=480:-1:flags=area,tile=5x1" -frames:v 1 -update 1 "videos/strip-$look.png"
+              -vf "select='${select%+}',scale=480:-1:flags=area,tile=$(wc -w <<< "$keys")x1" -frames:v 1 -update 1 "videos/strip-$look.png"
           done
           ffmpeg -hide_banner -loglevel error -y -i videos/strip-stock.png -i videos/strip-modern.png \
             -filter_complex vstack -frames:v 1 -update 1 videos/key-frames.png

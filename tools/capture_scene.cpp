@@ -66,6 +66,9 @@ struct capture_access {
     }
     g.enemies.refresh_census(position);
   }
+  static bool in_aircraft(session const &g) {
+    return g.mode == player_mode::in_aircraft;
+  }
   static void advance(session &g, input_state const &input, double seconds, bool hold) {
     auto const mode{g.mode};
     auto const position{g.aircraft.position};
@@ -224,8 +227,12 @@ void png(std::string const &file, corncob::render::framebuffer const &frame) {
   }
   png_image_free(&image);
 }
-// Metres per second for one original velocity unit: a unit moves 1/16 cm per native step.
-double constexpr metres_per_second{1.0 / 16 / 100 / g::timing::seconds_per_step};
+// Metres per second for one unit of an aircraft's velocity: a unit moves 1/16 cm per native step, or 1/4 cm in the
+// experimental aircraft.
+double metres_per_second(corncob::flight::aircraft_state const &craft) {
+  double const divisor{craft.variant == corncob::flight::aircraft_variant::experimental ? 4.0 : 16.0};
+  return 1 / divisor / 100 / g::timing::seconds_per_step;
+}
 
 // Flies the live flight model down a straight glide path, flares and lands, with stick and throttle alone.
 // Its inputs depend only on the aircraft's state, so the flight repeats exactly from the same start.
@@ -243,22 +250,27 @@ public:
       : aim{aim_x}, slope{slope}, flare_height{flare_height}, flare_time{flare_time} {}
   corncob::flight::control_input operator()(g::session &game) {
     auto const &craft{game.craft()};
-    double const climb{craft.velocity.z * metres_per_second};
+    double const climb{craft.velocity.z * metres_per_second(craft)};
     double const climb_rate{(climb - previous_climb) * 60};
     previous_climb = climb;
     corncob::flight::control_input stick{};
-    if(craft.on_ground) return stick;
+    // Once the player has left the aircraft, as after --eject-at, the pilot leaves the stick alone.
+    if(craft.on_ground || !g::capture_access::in_aircraft(game)) return stick;
     double const height{(craft.position.z - corncob::flight::landing_state::aircraft_height) / 100.0};
     if(!flaring && height <= flare_height) {
       flaring = true;
-      while(game.craft().throttle > 20) game.press(g::action::throttle_down);
+      // Close the throttle; stop if a press changes nothing, as when the session has finished.
+      for(auto throttle{game.craft().throttle}; throttle > 20; throttle = game.craft().throttle) {
+        game.press(g::action::throttle_down);
+        if(game.craft().throttle == throttle) break;
+      }
     }
     double target;
     if(flaring) {
       // Close the height exponentially, keeping a gentle sink so the wheels do touch.
       target = -std::max(height, 0.0) / flare_time - .4;
     } else {
-      double const ground_speed{std::hypot(craft.velocity.x, craft.velocity.y) * metres_per_second};
+      double const ground_speed{std::hypot(craft.velocity.x, craft.velocity.y) * metres_per_second(craft)};
       double const path{flare_height + slope * (craft.position.x / 100.0 - aim)};
       target = -ground_speed * slope + .15 * (path - height);
     }
@@ -658,8 +670,8 @@ int main(int argc, char **argv) try {
                 << eye.position.y / 100.0 << ',' << eye.position.z / 100.0 << std::setprecision(3)
                 << " attitude=" << heading_degrees(eye.attitude.heading) << ',' << degrees(eye.attitude.pitch) << ','
                 << degrees(eye.attitude.roll) << std::setprecision(2)
-                << " speed=" << std::hypot(craft.velocity.x, craft.velocity.y, craft.velocity.z) * metres_per_second
-                << " climb=" << craft.velocity.z * metres_per_second << " ground=" << craft.on_ground
+                << " speed=" << std::hypot(craft.velocity.x, craft.velocity.y, craft.velocity.z) * metres_per_second(craft)
+                << " climb=" << craft.velocity.z * metres_per_second(craft) << " ground=" << craft.on_ground
                 << " objects=" << stats.objects << " polygons=" << stats.polygons << '\n'
                 << std::defaultfloat;
     }

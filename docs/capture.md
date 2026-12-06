@@ -162,7 +162,8 @@ warning lights as the game does. `--world`, `--slalom`, `--mission`, `--pilot`,
 `--attitude`, `--speed`, `--seed`, `--experimental` and `--hold` are refused
 with it; the look options, `--eye`, `--at` and `--chase` apply as usual.
 Weapons, `--rocket`, scheduled actions and object placement apply too, but
-they change the flight, so the named landing is the scene without them. With
+they change the flight, so the named landing is the scene without them; after
+`--eject-at` the scripted pilot lets go and the aircraft flies on alone. With
 a scene, the times for `--advance` and scheduled actions count from the end of
 its lead-in, so frame 0 is at the `--advance` time on that clock.
 
