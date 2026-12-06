@@ -35,22 +35,7 @@ double edge(double ax, double ay, double bx, double by, double x, double y) {
   return (bx - ax) * (y - ay) - (by - ay) * (x - ax);
 }
 
-} // anonymous namespace
-
-depth_raster::depth_raster(indexed_framebuffer &target, std::vector<float> &depth, perspective_view view, random_source &random)
-  :
-  target{target},
-    depth{depth},
-    view{view},
-    random{random} {
-}
-view_point depth_raster::orient(view_point const &source) const {
-  view_point point{source};
-  // A rear-view mirror reverses depth while keeping aircraft-left on screen-left.
-  if(view.rear) point.x = -point.x;
-  return point;
-}
-double depth_raster::plane(view_point const &p, unsigned int const index) const {
+double clip_distance(perspective_view const &view, view_point const &p, unsigned int const index) {
   // Clip in camera space before dividing, including objects straddling the eye.
   switch(index) {
   case 0:
@@ -65,6 +50,40 @@ double depth_raster::plane(view_point const &p, unsigned int const index) const 
     return (view.bounds.bottom - view.centre_y) * p.x + view.focal_y * p.z;
   }
 }
+
+} // anonymous namespace
+
+std::vector<view_point> clip_polygon(perspective_view const &view, std::span<view_point const> const oriented) {
+  std::vector<view_point> clipped(oriented.begin(), oriented.end());
+  for(unsigned int i{0}; i != 5 && !clipped.empty(); ++i) {
+    std::vector<view_point> next;
+    for(size_t n{0}; n < clipped.size(); ++n) {
+      auto const &a{clipped[n]};
+      auto const &b{clipped[(n + 1) % clipped.size()]};
+      double const da{clip_distance(view, a, i)};
+      double const db{clip_distance(view, b, i)};
+      if(da >= 0) next.push_back(a);
+      if((da >= 0) != (db >= 0)) next.push_back(a + (b - a) * (da / (da - db)));
+    }
+    clipped = std::move(next);
+  }
+  return clipped;
+}
+
+depth_raster::depth_raster(indexed_framebuffer &target, std::vector<float> &depth, perspective_view view, random_source &random)
+  :
+  target{target},
+    depth{depth},
+    view{view},
+    random{random} {
+}
+view_point depth_raster::orient(view_point const &source) const {
+  view_point point{source};
+  // A rear-view mirror reverses depth while keeping aircraft-left on screen-left.
+  if(view.rear) point.x = -point.x;
+  return point;
+}
+double depth_raster::plane(view_point const &p, unsigned int const index) const {return clip_distance(view, p, index);}
 auto depth_raster::project(view_point const &p) const->projected_point {
   return {view.centre_x - p.y * view.focal_x / p.x, view.centre_y - p.z * view.focal_y / p.x, 1.0 / p.x};
 }
@@ -138,20 +157,9 @@ void depth_raster::triangle(projected_point a, projected_point b, projected_poin
 void depth_raster::polygon(std::span<view_point const> const vertices, colour_index const colour, std::optional<double> const surface_depth) {
   double const anchor_depth{surface_depth ? (view.rear ? -*surface_depth : *surface_depth) : 0.0};
   if(surface_depth && anchor_depth < 1.0) return;
-  std::vector<view_point> clipped;
-  for(auto const &point : vertices) clipped.push_back(orient(point));
-  for(unsigned int i{0}; i != 5 && !clipped.empty(); ++i) {
-    std::vector<view_point> next;
-    for(size_t n{0}; n < clipped.size(); ++n) {
-      auto const &a{clipped[n]};
-      auto const &b{clipped[(n + 1) % clipped.size()]};
-      double const da{plane(a, i)};
-      double const db{plane(b, i)};
-      if(da >= 0) next.push_back(a);
-      if((da >= 0) != (db >= 0)) next.push_back(a + (b - a) * (da / (da - db)));
-    }
-    clipped = std::move(next);
-  }
+  std::vector<view_point> oriented;
+  for(auto const &point : vertices) oriented.push_back(orient(point));
+  auto const clipped{clip_polygon(view, oriented)};
   if(clipped.size() < 3) return;
   // Billboard artwork stays unlit; every other face is lit by its own plane, so coplanar markings match their surface.
   auto const normal{target.colour && !surface_depth ? facing_normal(vertices) : std::nullopt};

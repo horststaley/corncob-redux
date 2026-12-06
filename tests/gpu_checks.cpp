@@ -241,6 +241,28 @@ void batch_checks(corncob::gpu::world_renderer &gpu) {
   require(same_colour(at(occluded, 100, 50), colour(4)), "a farther shape drawn later covered a nearer one");
   require(same_colour(at(occluded, 100, 5), colour(1)), "a shape 10 million units away was clipped by a far plane");
 
+  // Paint order raises an object's later artwork only so far: a later object 0.08% nearer still covers the last of an
+  // earlier object's hundred faces.
+  batch.clear();
+  batch.pass = 1;
+  batch.begin_object();
+  for(unsigned int i{0}; i != 100; ++i) batch.add(graphics::batch_shape::polygon, 4, 1, square(1000, 100));
+  batch.begin_object();
+  batch.add(graphics::batch_shape::polygon, 1, 1, square(999.2, 100));
+  require(same_colour(at(draw(batch), 100, 50), colour(1)), "an earlier object's paint order hid a nearer later one");
+
+  // A concave outline whose first corner is off the view's left edge fills the fan from its clipped outline's first
+  // corner, as the CPU renderer fills it: a C opening right, which that fan overfills into its mouth at (100, 52).
+  auto on_screen{[](double const x, double const y){return graphics::view_point{100, 100 - x, 50 - y};}};
+  batch.clear();
+  batch.pass = 1;
+  batch.begin_object();
+  batch.add(graphics::batch_shape::polygon, 4, 1, std::array{
+    on_screen(-40, 10), on_screen(150, 10), on_screen(150, 30), on_screen(40, 30),
+    on_screen(40, 70), on_screen(150, 70), on_screen(150, 90), on_screen(-40, 90),
+  });
+  require(same_colour(at(draw(batch), 100, 52), colour(4)), "a concave outline was not clipped before its fan was filled");
+
   batch.clear();
   batch.pass = 1;
   batch.begin_object();

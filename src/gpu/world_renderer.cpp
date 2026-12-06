@@ -16,9 +16,11 @@ using graphics::perspective_view;
 using graphics::view_point;
 
 // Each step of an object's paint order raises its depth this much, so that later coplanar artwork wins, as the CPU
-// renderer's depth test lets it within the same tolerance.
+// renderer's depth test lets it within the same tolerance. The raise is capped, because it also stays with the pixel:
+// a later object's first faces, unraised, must beat an earlier object's last ones whenever they are more than 0.064%
+// nearer. Artwork further along an object than the cap ties with what it lies on, and the later wins as GEQUAL lets it.
 double constexpr order_step{1e-5};
-uint32_t constexpr maximum_order{4096};
+uint32_t constexpr maximum_order{64};
 
 struct solid_vertex {
   float position[3];
@@ -349,10 +351,12 @@ struct view_geometry {
   }
 };
 
-view_geometry gather(graphics::world_batch const &batch, unsigned int const view_index, bool const rear) {
-  /// Lines are clipped to the near plane here; the GPU clips polygons there itself
+view_geometry gather(graphics::world_batch const &batch, unsigned int const view_index, graphics::perspective_view const &view) {
+  /// Polygons are clipped here as the CPU renderer clips them, so that a concave outline fills the same fan; lines are
+  /// clipped to the near plane
   view_geometry result;
-  double const orientation{rear ? -1.0 : 1.0};
+  double const orientation{view.rear ? -1.0 : 1.0};
+  std::vector<view_point> oriented;
   for(unsigned int pass{0}; pass != batch.passes.size(); ++pass) {
     for(auto const &item : batch.passes[pass]) {
       if((item.views & (1u << view_index)) == 0) continue;
@@ -366,17 +370,23 @@ view_geometry gather(graphics::world_batch const &batch, unsigned int const view
       std::span const vertices{batch.vertices.data() + item.first, item.count};
       std::size_t const before{result.size(item.shape)};
       switch(item.shape) {
-      case batch_shape::polygon:
-        for(std::size_t i{1}; i + 1 < vertices.size(); ++i) {
+      case batch_shape::polygon: {
+        oriented.clear();
+        for(auto const &vertex : vertices) oriented.emplace_back(vertex.x * orientation, vertex.y, vertex.z);
+        auto clipped{graphics::clip_polygon(view, oriented)};
+        // Back into camera space, which the shader orients again.
+        for(auto &vertex : clipped) vertex.x *= orientation;
+        for(std::size_t i{1}; i + 1 < clipped.size(); ++i) {
           for(std::size_t const corner : {std::size_t{0}, i, i + 1}) {
             solid_vertex &added{result.polygons.emplace_back()};
-            set(added.position, vertices[corner]);
+            set(added.position, clipped[corner]);
             added.anchor = anchor;
             added.bias = bias;
             added.colour = item.colour;
           }
         }
         break;
+      }
       case batch_shape::line: {
         view_point a{vertices[0]};
         view_point b{vertices[1]};
@@ -611,7 +621,7 @@ void world_renderer::render(graphics::world_frame const &frame, graphics::world_
     auto const &view{frame.views[index]};
     auto const &bounds{view.bounds};
     if(bounds.right <= bounds.left || bounds.bottom <= bounds.top) continue;
-    auto const geometry{gather(batch, index, view.rear)};
+    auto const geometry{gather(batch, index, view)};
     auto upload{[&](shader_kind const kind, auto const &vertices){
       api.BindBuffer(gl::array_buffer, buffers[kind]);
       api.BufferData(gl::array_buffer, static_cast<GLsizeiptr>(vertices.size() * sizeof(vertices[0])), vertices.empty() ? nullptr : vertices.data(), gl::stream_draw);

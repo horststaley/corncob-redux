@@ -19,6 +19,10 @@ struct perspective_view {
   double pixel_scale{1.0};                                                     // Screen size of one pixel in the original graphics mode.
 };
 
+// A polygon outline, already oriented for its view, clipped to the near plane and the view's edges, as the
+// rasteriser fills it: a fan from the clipped outline's first point.
+std::vector<view_point> clip_polygon(perspective_view const &view, std::span<view_point const> oriented);
+
 // Reciprocal depth keeps precision at the horizon without imposing a far plane.
 class depth_raster {
 private:
