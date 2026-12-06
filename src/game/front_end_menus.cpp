@@ -579,7 +579,7 @@ void front_end::render_menus(render::framebuffer &target) const {
       unsigned int const filled{static_cast<unsigned int>(std::lround(percent / 10))};
       return "[" + std::string(filled, '=') + std::string(10 - filled, '-') + std::format("] {:.0f}%", percent);
     }};
-    std::array<std::string, 17> const labels{
+    std::array<std::string, 18> const labels{
       "Configure key and mouse bindings",
       std::string{"Flight input: "} + (controls.joystick_device == -2 ? "Keyboard" : "Joystick (automatic)"),
       std::string{"Flight model: "} + (controls.beginner_flight ? "Beginner" : "Advanced"),
@@ -593,14 +593,14 @@ void front_end::render_menus(render::framebuffer &target) const {
       std::format("Gunsight size: {:.0f}%", s.gunsight_size * 100),
       "Music volume: " + volume(settings.music_volume),
       "Effects volume: " + volume(settings.effects_volume),
-      std::string{"Fullscreen: "} + (settings.fullscreen ? "Yes" : "No"),
+      std::string{"Fullscreen (Alt+Enter): "} + (settings.fullscreen ? "Yes" : "No"),
       std::string{"Haze and sky gradient: "} + (s.haze ? "On" : "Off"),
+      std::string{"Sun lighting: "} + (s.sun_lighting ? (s.haze ? "On" : "On (needs haze)") : "Off"),
       std::string{"Runway detail: "} + (s.runway_detail ? "On" : "Off"),
       "Back",
     };
     options(10, 5, labels, selection);
-    screen.text(9, 22, "Left/Right changes values; Enter selects; Escape returns.", 15);
-    screen.text(9, 23, "Alt+Enter: fullscreen. Settings save automatically.", 14);
+    screen.text(9, 23, "Left/Right changes; Enter selects; Esc returns; settings save.", 15);
   } else if(view == interface_page::bindings) {
     screen.colours(1, 3, 6);
     screen.heading("Control Bindings");

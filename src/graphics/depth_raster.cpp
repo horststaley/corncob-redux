@@ -11,6 +11,23 @@ namespace {
 // At the original 300-pixel focal length it is one pixel wide at 300 metres.
 double constexpr detail_diameter{50.0};
 
+// A face's unit normal by Newell's method, turned towards the eye at the origin; none for a face without area.
+std::optional<view_point> facing_normal(std::span<view_point const> const vertices) {
+  view_point normal{0, 0, 0};
+  view_point centre{0, 0, 0};
+  for(size_t i{0}; i != vertices.size(); ++i) {
+    auto const &a{vertices[i]};
+    auto const &b{vertices[(i + 1) % vertices.size()]};
+    normal += view_point{(a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)};
+    centre += a;
+  }
+  double const length{normal.length()};
+  if(!(length > 0)) return std::nullopt;
+  normal /= length;
+  if(normal.x * centre.x + normal.y * centre.y + normal.z * centre.z > 0) normal = -normal;
+  return normal;
+}
+
 double edge(double ax, double ay, double bx, double by, double x, double y) {
   return (bx - ax) * (y - ay) - (by - ay) * (x - ax);
 }
@@ -132,6 +149,9 @@ void depth_raster::polygon(std::span<view_point const> const vertices, colour_in
     clipped = std::move(next);
   }
   if(clipped.size() < 3) return;
+  // Billboard artwork stays unlit; every other face is lit by its own plane, so coplanar markings match their surface.
+  auto const normal{target.colour && !surface_depth ? facing_normal(vertices) : std::nullopt};
+  if(normal) target.colour->light_face(*normal);
   auto vertex{[&](view_point const &point){
     auto result{project(point)};
     if(surface_depth) result.depth = 1.0 / anchor_depth;
@@ -139,6 +159,7 @@ void depth_raster::polygon(std::span<view_point const> const vertices, colour_in
   }};
   auto const a{vertex(clipped.front())};
   for(size_t i{1}; i + 1 < clipped.size(); ++i) triangle(a, vertex(clipped[i]), vertex(clipped[i + 1]), colour);
+  if(normal) target.colour->unlit_face();
 }
 void depth_raster::line(view_point a, view_point b, colour_index const colour, std::optional<double> const surface_depth) {
   // attached artwork keeps its projection but shares the parent billboard's depth

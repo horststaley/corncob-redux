@@ -74,6 +74,32 @@ haze_profile theatre_haze(world::theatre const &theatre, colour_table const &pal
   return result;
 }
 
+sun_light theatre_light(world::theatre const &theatre, colour_table const &palette, vec3<double> const &direction) {
+  /// Level faces keep their colour; faces turned towards the light brighten and faces turned away darken
+  auto const &sky{palette[11]};
+  bool const dark{(sky.red >> 2) + (sky.green >> 2) + (sky.blue >> 2) <= 48};
+  // scene_renderer places the sun at (0, -sin a, cos a), so its height above the horizon is cos a.
+  double const rise{std::cos(theatre.sky.sun_angle * 2 * pi / 65536)};
+  double const sun_elevation{std::asin(rise) * 180 / pi};
+  sun_light result{
+    .direction{direction / direction.length()},
+    .ambient{},
+    .diffuse{},
+    .brightest{dark ? 1.0 : 2.0},
+  };
+  // By night a weaker, white moonlight that brightens no face, so that night stays night. By day the light
+  // warms towards the sun's colour while the sun is low, so that sunlit faces glow and shaded ones cool.
+  double const strength{dark ? 0.3 : 0.6};
+  double const glow{dark ? 0.0 : 0.5 * std::clamp(1.0 - sun_elevation / 20.0, 0.0, 1.0)};
+  auto const &sun{palette[theatre.sky.sun_colour & 15u]};
+  std::array const tint{sun.red, sun.green, sun.blue};
+  for(unsigned int channel{0}; channel != 3; ++channel) {
+    result.diffuse[channel] = strength * (1.0 + (tint[channel] / 255.0 - 1.0) * glow);
+    result.ambient[channel] = 1.0 - result.diffuse[channel] * (1.0 + rise) / 2;
+  }
+  return result;
+}
+
 channel_tables interpolate_effects(std::array<std::array<uint8_t, 64>, 3> const &levels) {
   /// Palette colours expand six-bit levels as (level << 2) | (level >> 4)
   auto expanded{[](unsigned int const level){return (level << 2) | (level >> 4);}};
@@ -118,8 +144,18 @@ unsigned int colour_target::haze_weight(double const distance) const noexcept {
   return step < haze_steps ? haze_weights[static_cast<unsigned int>(step)] : 256u;
 }
 
+void colour_target::light_face(vec3<double> const &normal) noexcept {
+  if(!light) return;
+  double const facing{(normal.x * light->direction.x + normal.y * light->direction.y + normal.z * light->direction.z + 1.0) / 2};
+  for(unsigned int channel{0}; channel != 3; ++channel) {
+    face[channel] = static_cast<uint16_t>(std::clamp(std::lround((light->ambient[channel] + light->diffuse[channel] * facing) * 256), 0l, std::lround(light->brightest * 256)));
+  }
+}
+
 void colour_target::write(perspective_view const &view, int const x, int const y, render::rgba_pixel colour, double const reciprocal_depth) noexcept {
-  /// Haze by distance along the pixel's ray, so that turning the view leaves a fixed point's haze unchanged
+  /// Light the face, then haze by distance along the pixel's ray, so that turning the view leaves a fixed point's haze unchanged
+  auto lit{[](uint8_t const value, uint16_t const scale){return static_cast<uint8_t>(std::min((value * scale + 128u) >> 8, 255u));}};
+  colour = {lit(colour.red, face[0]), lit(colour.green, face[1]), lit(colour.blue, face[2])};
   if(hazed) {
     double const across{(x + 0.5 - view.centre_x) / view.focal_x};
     double const down{(y + 0.5 - view.centre_y) / view.focal_y};

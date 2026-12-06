@@ -376,7 +376,7 @@ void front_end::accept() {
       if(selection == 0) {
         return_page = interface_page::control_setup;
         navigate(interface_page::bindings);
-      } else if(selection == 16) {
+      } else if(selection == 17) {
         save_settings();
         navigate(interface_page::menu);
       } else {
@@ -1108,7 +1108,7 @@ unsigned int front_end::choice_count() const {
   case interface_page::training:
     return 7;
   case interface_page::control_setup:
-    return 17;
+    return 18;
   case interface_page::bindings:
     return static_cast<unsigned int>(settings.bindings.size()) + 2;
   case interface_page::training_counts:
@@ -1259,6 +1259,9 @@ void front_end::adjust_setting(int const direction) {
     settings.scene.haze = !settings.scene.haze;
     break;
   case 15:
+    settings.scene.sun_lighting = !settings.scene.sun_lighting;
+    break;
+  case 16:
     settings.scene.runway_detail = !settings.scene.runway_detail;
     break;
   default:
