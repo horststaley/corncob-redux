@@ -68,7 +68,7 @@ struct drawing {
   uint16_t random_after{0};
 };
 
-template<typename draw_type> drawing draw_alone(bool const smooth, draw_type const &draw) {
+template<typename draw_type> drawing draw_alone(bool const smooth, draw_type const &draw, std::optional<graphics::sun_light> const &light = {}) {
   /// One primitive over a plain background, drawn as the scene renderer draws a view
   unsigned int constexpr size{64};
   render::rgba_pixel constexpr background{40, 90, 200};
@@ -82,6 +82,7 @@ template<typename draw_type> drawing draw_alone(bool const smooth, draw_type con
   // Haze into the background over the depths drawn here, so that a fringe hazed at the wrong depth shows.
   graphics::haze_profile const air{.horizon{background}, .sky{background}, .zenith{background}, .distance{1500}};
   graphics::colour_target colour{result.output, palette, graphics::palette_effect_tables([](graphics::colour_table &){}), false, air, smooth};
+  colour.light = light;
   result.indexed.colour = &colour;
   graphics::perspective_view const view{
     .bounds{0, 0, static_cast<int>(size), static_cast<int>(size)},
@@ -169,6 +170,37 @@ void raster_checks() {
     require(same_colour(alone.output.pixels[i], behind.output.pixels[i]), "a farther polygon's fringe showed over a nearer disc");
   }
   require(covered > 10, "the nearer disc drew too little to check");
+
+  // With sun lighting, a polygon's fringe blends its lit colour: here a third of red, so an unlit fringe would show
+  // brighter red than the face itself. Lines and discs stay unlit, fringes included, even drawn after a lit face.
+  graphics::sun_light const dim{.ambient{0.3, 0.3, 0.3}};
+  auto const lit{draw_alone(true, [&](graphics::depth_raster &raster){raster.polygon(quad, 4);}, dim)};
+  auto const face{lit.output.pixels[32 * 64 + 32]};
+  require(lit.depth[32 * 64 + 32] != 0.0f && face.red < 70 && face.red > 40, "the lit polygon's face was not dimmed");
+  unsigned int lit_fringe{0};
+  for(unsigned int i{0}; i != lit.output.pixels.size(); ++i) {
+    if(lit.depth[i] != 0.0f || same_colour(lit.output.pixels[i], render::rgba_pixel{40, 90, 200})) continue;
+    ++lit_fringe;
+    auto const &p{lit.output.pixels[i]};
+    require(p.red >= 40 && p.red <= face.red && p.blue <= 200 && p.blue >= face.blue, "a lit polygon's fringe was not between background and its lit face");
+  }
+  require(lit_fringe > 20, "the lit polygon drew too little fringe to check");
+  std::array<point, 4> const side{point{5, 3.0, 3.0}, point{5, 0.5, 3.0}, point{5, 0.5, -3.0}, point{5, 3.0, -3.0}};
+  auto const face_only{draw_alone(true, [&](graphics::depth_raster &raster){raster.polygon(side, 4);}, dim)};
+  auto const strokes{[&](graphics::depth_raster &raster){
+    raster.polygon(side, 4);
+    raster.line(point{5, -1.5, 2.5}, point{5, -2.5, -2.5}, 14);
+    raster.disc(point{5, -3.6, 2.4}, 1.0, 12);
+  }};
+  auto const unlit{draw_alone(true, strokes)};
+  auto const sunlit{draw_alone(true, strokes, dim)};
+  unsigned int right{0};
+  for(unsigned int i{0}; i != sunlit.output.pixels.size(); ++i) {
+    if(!same_colour(face_only.output.pixels[i], render::rgba_pixel{40, 90, 200})) continue;
+    right += !same_colour(unlit.output.pixels[i], render::rgba_pixel{40, 90, 200});
+    require(same_colour(unlit.output.pixels[i], sunlit.output.pixels[i]), "sun lighting changed a line or disc, or its fringe");
+  }
+  require(right > 30, "the line and disc drew too little to check");
 }
 
 struct rendered {
@@ -177,13 +209,14 @@ struct rendered {
 };
 
 rendered render_with(world::theatre const &theatre, graphics::camera const &eye, bool const haze, bool const smooth,
-                     render::video_mode const video = render::video_mode::ega) {
+                     render::video_mode const video = render::video_mode::ega, bool const sun = false) {
   resources::geometry_bank geometry{resources::engine_data_asset()};
   auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
   graphics::scene_settings settings;
   settings.resolution = {1280, 700};
   settings.haze = haze;
   settings.smooth_edges = smooth;
+  settings.sun_lighting = sun;
   graphics::scene_renderer renderer{geometry, cockpit, video};
   renderer.configure(settings);
   maths::random_source random{7};
@@ -205,21 +238,24 @@ void rendering_checks() {
   };
   auto const plain{render_with(theatre, eye, false, false)};
   require(std::ranges::equal(plain.output.pixels, render_with(theatre, eye, false, true).output.pixels, same_colour), "smooth edges changed the view without haze");
-  auto const hazed{render_with(theatre, eye, true, false)};
-  auto const smooth{render_with(theatre, eye, true, true)};
-  require(hazed.indexed.pixels == smooth.indexed.pixels, "smooth edges changed the indexed frame");
-  // At 1280x700 the panel is drawn at double size below row 400; the mirror spans x 336..944, rows 508..690.
-  unsigned int panel_changes{0};
-  unsigned int view_changes{0};
-  for(unsigned int y{0}; y != 700; ++y) {
-    for(unsigned int x{0}; x != 1280; ++x) {
-      auto const i{y * 1280 + x};
-      bool const view{y < 400 || (x >= 336 && x < 944 && y >= 508 && y < 690)};
-      if(!same_colour(hazed.output.pixels[i], smooth.output.pixels[i])) ++(view ? view_changes : panel_changes);
+  // With haze alone and with sun lighting too.
+  for(bool const sun : {false, true}) {
+    auto const hazed{render_with(theatre, eye, true, false, render::video_mode::ega, sun)};
+    auto const smooth{render_with(theatre, eye, true, true, render::video_mode::ega, sun)};
+    require(hazed.indexed.pixels == smooth.indexed.pixels, "smooth edges changed the indexed frame");
+    // At 1280x700 the panel is drawn at double size below row 400; the mirror spans x 336..944, rows 508..690.
+    unsigned int panel_changes{0};
+    unsigned int view_changes{0};
+    for(unsigned int y{0}; y != 700; ++y) {
+      for(unsigned int x{0}; x != 1280; ++x) {
+        auto const i{y * 1280 + x};
+        bool const view{y < 400 || (x >= 336 && x < 944 && y >= 508 && y < 690)};
+        if(!same_colour(hazed.output.pixels[i], smooth.output.pixels[i])) ++(view ? view_changes : panel_changes);
+      }
     }
+    require(panel_changes == 0, "smooth edges changed the cockpit panel");
+    require(view_changes > 100, "smooth edges barely changed the 3D views");
   }
-  require(panel_changes == 0, "smooth edges changed the cockpit panel");
-  require(view_changes > 100, "smooth edges barely changed the 3D views");
 
   graphics::camera map{eye};
   map.map_mode = true;

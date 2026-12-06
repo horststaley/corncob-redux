@@ -114,7 +114,10 @@ with enlarged aircraft by day and at dusk and the monochrome display.
 haze alone beside haze with `--smooth-edges`: the White Sands runway and the
 lines beside it from GEN-21's short-final camera, the Atkinsville airfield and
 its parked aircraft and an aircraft high over Arrakis from the haze view above,
-the chase camera's aircraft, and the Midnight airfield.
+the chase camera's aircraft, and the Midnight airfield. `lit-airfield.png` and
+`lit-night.png` add sun lighting to both sides, with the parked aircraft from
+the sun lighting camera above in Atkinsville and Midnight, so that each fringe
+blends its face's lit colour.
 
 `--chase` uses the live F7 camera and player model, both in flight and on foot.
 It needs no `--eye`, `--at` or `--external` setup; use `--flight` for the aircraft.

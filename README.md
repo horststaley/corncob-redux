@@ -130,8 +130,9 @@ stair-steps, and thin distant geometry stays continuous rather than breaking up
 as the view moves. It only adds that blend around each shape: the pixels the
 sixteen-colour renderer gives a shape keep their colour, so small distant
 aircraft stay at least as visible as before, and ground dots, model points,
-stars, the gunsight, the cockpit panel, the map and the menus stay crisp. It
-needs haze on and does nothing without it. It changes only what is drawn. Toggle
+stars, the gunsight, the cockpit panel, the map and the menus stay crisp. With
+sun lighting on, each face's edge blends its lit colour. It needs haze on and
+does nothing without it. It changes only what is drawn. Toggle
 it in Options and controls, where it is saved, or with `--smooth-edges on`.
 
 Create a named pilot to save your career; the default trainee is temporary.
