@@ -1400,8 +1400,10 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
       CCACHE_MAXSIZE: 500M
       CMAKE_BUILD_PARALLEL_LEVEL: 3
-      # The named White Sands landing: 32 s from the cockpit at 30 frames per second, 1920x1080.
-      LANDING: --scene=white-sands-landing --frames=960 --fps=30 --size=1920x1080
+      # The named White Sands landing from the cockpit at 1920x1080: FRAMES frames at FPS per second, 32 s.
+      LANDING: --scene=white-sands-landing --size=1920x1080
+      FPS: 30
+      FRAMES: 960
     steps:
       - uses: actions/checkout@v6
         with:
@@ -1467,7 +1469,7 @@ jobs:
             flags=$([[ $look == modern ]] && echo "$modern" || true)
             for run in 1 2; do
               mkdir -p "frames/$look-$run"
-              $capture $LANDING $flags --output="frames/$look-$run/%04d.png" > "videos/track-$look-$run.txt"
+              $capture $LANDING --frames=$FRAMES --fps=$FPS $flags --output="frames/$look-$run/%04d.png" > "videos/track-$look-$run.txt"
             done
             # Two runs must give byte-identical frames and the same flight.
             diff -r -q "frames/$look-1" "frames/$look-2"
@@ -1501,32 +1503,30 @@ jobs:
           # sRGB frames as BT.709 video, tagged in the filter so every output, the side-by-side too, carries it.
           yuv='scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1'
           for look in stock modern; do
-            encode "videos/landing-$look.mp4" -framerate 30 -i "frames/$look/%04d.png" -vf "$yuv"
+            encode "videos/landing-$look.mp4" -framerate $FPS -i "frames/$look/%04d.png" -vf "$yuv"
           done
           # Stock on the left, the modern looks on the right, from the same flight.
-          encode videos/landing-side-by-side.mp4 -framerate 30 -i frames/stock/%04d.png \
-            -framerate 30 -i frames/modern/%04d.png -filter_complex "[0][1]hstack,$yuv"
-          # Key frames: runway on the horizon, the tower beside the runway, low over it, touchdown, the roll-out.
+          encode videos/landing-side-by-side.mp4 -framerate $FPS -i frames/stock/%04d.png \
+            -framerate $FPS -i frames/modern/%04d.png -filter_complex "[0][1]hstack,$yuv"
+          # Key frames: runway on the horizon, the tower beside the runway at 20 s, low over it at 28 s, touchdown, the
+          # roll-out at the last frame; each look's strip shows them left to right.
           touchdown=$(cat videos/touchdown.txt)
-          keys=$(printf '%s\n' 0 600 840 "$touchdown" 959 | sort -n -u | xargs)
-          select=$(printf "eq(n\\\\,%s)+" $keys)
-          for look in stock modern; do
-            ffmpeg -hide_banner -loglevel error -y -framerate 30 -i "frames/$look/%04d.png" \
-              -vf "select='${select%+}',scale=480:-1:flags=area,tile=$(wc -w <<< "$keys")x1" -frames:v 1 -update 1 "videos/strip-$look.png"
-          done
-          ffmpeg -hide_banner -loglevel error -y -i videos/strip-stock.png -i videos/strip-modern.png \
-            -filter_complex vstack -frames:v 1 -update 1 videos/key-frames.png
+          keys=$(printf '%s\n' 0 $((20 * FPS)) $((28 * FPS)) "$touchdown" $((FRAMES - 1)) | sort -n -u | xargs)
           for look in stock modern; do
             mkdir -p "videos/key-frames-$look"
             for key in $keys; do
               cp "frames/$look/$(printf %04d "$key").png" "videos/key-frames-$look/"
             done
+            ffmpeg -hide_banner -loglevel error -y -pattern_type glob -i "videos/key-frames-$look/*.png" \
+              -vf "scale=480:-1:flags=area,tile=$(wc -w <<< "$keys")x1" -frames:v 1 -update 1 "videos/strip-$look.png"
           done
+          ffmpeg -hide_banner -loglevel error -y -i videos/strip-stock.png -i videos/strip-modern.png \
+            -filter_complex vstack -frames:v 1 -update 1 videos/key-frames.png
           {
             echo '### White Sands landing'
             echo
-            echo "Scene: \`$LANDING\`; modern looks: \`$(cat modern-flags.txt)\`."
-            echo "Touchdown at frame $touchdown ($(awk "BEGIN { printf \"%.2f\", $touchdown / 30 }") s); key frames $keys."
+            echo "Scene: \`$LANDING --frames=$FRAMES --fps=$FPS\`; modern looks: \`$(cat modern-flags.txt)\`."
+            echo "Touchdown at frame $touchdown ($(awk "BEGIN { printf \"%.2f\", $touchdown / $FPS }") s); key frames $keys."
             echo "Two runs of each look gave byte-identical frames, and both looks flew the same path."
             echo
             for look in stock modern; do
