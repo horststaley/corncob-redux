@@ -16,13 +16,16 @@ private:
 public:
   egl_context() {
     /// Prefer Mesa's surfaceless platform, which needs no display server; fall back to the default display
+    auto initialise{[](EGLDisplay const candidate){
+      EGLint major{0};
+      EGLint minor{0};
+      return candidate != EGL_NO_DISPLAY && eglInitialize(candidate, &major, &minor) == EGL_TRUE;
+    }};
     auto const platform_display{reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(eglGetProcAddress("eglGetPlatformDisplayEXT"))};
     if(platform_display) display = platform_display(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr);
-    if(display == EGL_NO_DISPLAY) display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
-    EGLint major{0};
-    EGLint minor{0};
-    if(display == EGL_NO_DISPLAY || !eglInitialize(display, &major, &minor)) {
-      throw std::runtime_error{std::format("EGL has no display (error 0x{:04x})", eglGetError())};
+    if(!initialise(display)) {
+      display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+      if(!initialise(display)) throw std::runtime_error{std::format("EGL has no display (error 0x{:04x})", eglGetError())};
     }
     if(!eglBindAPI(EGL_OPENGL_API)) {
       eglTerminate(display);

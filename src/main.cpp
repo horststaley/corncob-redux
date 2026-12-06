@@ -340,6 +340,11 @@ auto main(int const argc, char const *const argv[])->int {
     if(value != "cpu" && value != "gpu") return startup_failure("--renderer must be cpu or gpu");
     preferences.scene.renderer = value == "gpu" ? corncob::graphics::renderer_kind::gpu : corncob::graphics::renderer_kind::cpu;
   }
+#ifndef NDEBUG
+  if(arguments.contains("screenshot") && preferences.scene.renderer == corncob::graphics::renderer_kind::gpu) {
+    return startup_failure("--screenshot draws without a window, so only with --renderer cpu; corncob_capture --renderer=gpu draws with the GPU");
+  }
+#endif // NDEBUG
   renderer->configure(preferences.scene);
   game->set_experimental_clearance(game->world().expansion || (campaign->active_pilot() && campaign->active_pilot()->awards(corncob::game::medal::combat_master) != 0));
   game->set_beginner_flight(front.flight_controls().beginner_flight);
