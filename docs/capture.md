@@ -96,5 +96,11 @@ done
 [runway-detail](runway-detail) holds this pair as CI captured it, with a pair from
 800 metres up (`--eye=-1500,-80,800 --at=-6400,-80,0`) and enlarged crops.
 
+[haze](haze) holds CI's haze captures, off beside on, from 120 metres up 4.8 km
+east of the home airfield (`--flight --cockpit --hold --eye=-4600,-80,120
+--at=-9400,-80,0 --seed=7`) in Atkinsville, Dusk, Midnight and Arrakis, with
+the full frames of those four, and a banked view, a fade, colour cycling and the
+monochrome display.
+
 `--chase` uses the live F7 camera and player model, both in flight and on foot.
 It needs no `--eye`, `--at` or `--external` setup; use `--flight` for the aircraft.
