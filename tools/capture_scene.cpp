@@ -296,8 +296,9 @@ struct flight_scene {
 };
 
 std::array constexpr scenes{
-  // Westward onto White Sands' runway (centre line Y -80, threshold X -5898), from about 2.9 km and 150 m:
-  // the runway on the horizon, the tower passing on the right, a flare and touchdown just past the tower.
+  // Westward onto White Sands' runway (centre line Y -80, threshold X -5898), starting 2 km out at 175 m; frame 0,
+  // after the lead-in, is 1.5 km out at about 157 m. The runway on the horizon, the tower passing on the right, a
+  // flare and touchdown just past the tower.
   flight_scene{
     .name{"white-sands-landing"},
     .world{"white_sands"},
