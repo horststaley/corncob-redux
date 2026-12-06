@@ -81,6 +81,7 @@ Tests are off by default; enable `-DBUILD_TESTING=ON` when developing.
 | `--sun-lighting on\|off` | Shade each polygon face by the sun; default off. |
 | `--smooth-edges on\|off` | Smooth the edges of polygons, lines and discs in the 3D view; default off. |
 | `--glow on\|off` | A soft glow around the sun, explosions, flames and lights in the 3D view; default off. |
+| `--render-threads auto\|N` | Threads drawing each 3D frame, from 1 to 64; default auto, the machine's cores up to 8. |
 | `--mouse-sensitivity 24` | Walking mouse sensitivity, from 1 to 200; default 24. |
 | `--joystick auto\|none\|N` | Automatically select a joystick, use keyboard only, or select a device index. |
 | `--skip-intro` | Open the main menu immediately. |
@@ -151,6 +152,14 @@ rear-view mirror included, and leaves the cockpit panel, instruments, gunsight,
 map and menus unchanged. It works with haze on or off, as sun lighting and
 smooth edges do, and with both of them. It changes only what is drawn. Toggle
 it in Options and controls, where it is saved, or with `--glow on`.
+
+The 3D view is drawn on several of the computer's cores at once, which keeps
+high resolutions such as 4K smooth. Each core draws its own strips of the
+frame's rows. Every frame is exactly the same picture, pixel for pixel, however
+many threads draw it, including the stippled colours' pattern, and the
+simulation is untouched. `--render-threads auto` uses the machine's cores, up to
+eight; `--render-threads 1` draws on the main thread alone, as before. The
+setting lasts for that run and is not saved.
 
 Create a named pilot to save your career; the default trainee is temporary.
 Redux uses its own save directory, separate from Corncob C++. Display and binding

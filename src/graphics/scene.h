@@ -1,14 +1,17 @@
 #pragma once
 
 #include <array>
+#include <memory>
 #include <optional>
 #include <span>
 #include "maths/fixed.h"
+#include "graphics/band_workers.h"
 #include "graphics/depth_raster.h"
 #include "graphics/full_colour.h"
 #include "graphics/ground_detail.h"
 #include "graphics/instruments.h"
 #include "graphics/raster.h"
+#include "graphics/view_drawing.h"
 #include "render/framebuffer.h"
 #include "resources/cockpit_mask.h"
 #include "resources/geometry_bank.h"
@@ -63,6 +66,11 @@ struct scene_settings {
   bool sun_lighting{false};                                                    // Presentation only: polygon faces shaded by the sun.
   bool smooth_edges{false};                                                    // Presentation only: anti-aliased polygon, line and disc edges.
   bool glow{false};                                                            // Presentation only: a soft glow around the sun, fire and lights.
+  static unsigned int constexpr maximum_render_threads{64};
+  static unsigned int constexpr automatic_render_threads{8};                  // The most that 0 picks, however many cores there are.
+  unsigned int render_threads{0};                                              // Threads drawing each 3D frame; 0 picks the machine's cores. Not saved.
+  // The number of threads that draw each frame.
+  unsigned int drawing_threads() const noexcept;
   // Whether the 3D view is drawn in full colour; modern looks that draw into it turn it on.
   bool full_colour() const noexcept {return haze || sun_lighting || smooth_edges || glow;}
 };
@@ -90,16 +98,20 @@ private:
   render_statistics statistics;
   instrument_panel instruments;
   ground_field detail;
+  view_drawing drawing;
+  std::shared_ptr<band_workers> workers;                                        // Shared by copies, which draw on the same thread.
+
+  void draw_views(std::span<view_parameters const> views, maths::rotation const &rotation, colour_target *view_colour, double altitude);
 
   void set_palette(world::theatre const &theatre, maths::world_position const &position);
   void background(view_parameters const &view, maths::rotation const &rotation);
   void draw_ground_and_stars(world::theatre const &theatre, camera const &observer, maths::rotation const &rotation, std::span<view_parameters const> views, random_source &random);
   void draw_model(resources::model_address address, unsigned int octant, maths::rotation const &matrix,
-                  view_point const &origin, std::span<view_parameters const> views, random_source &random, glow_rule const &glows = {});
+                  view_point const &origin, std::span<view_parameters const> views, glow_rule const &glows = {});
   void draw_commands(std::span<resources::draw_command const> commands, maths::rotation const &matrix,
-                     view_point const &origin, std::span<view_parameters const> views, random_source &random, glow_rule const &glows = {});
+                     view_point const &origin, std::span<view_parameters const> views, glow_rule const &glows = {});
   void draw_runway(resources::model_address address, unsigned int octant, maths::rotation const &matrix,
-                   view_point const &origin, std::span<view_parameters const> views, random_source &random);
+                   view_point const &origin, std::span<view_parameters const> views);
 
 public:
   scene_renderer(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, render::video_mode video = render::video_mode::ega);

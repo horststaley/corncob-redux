@@ -1165,3 +1165,217 @@ jobs:
             build/tests.xml
           if-no-files-found: error
           retention-days: 14
+
+  render-threads:
+    name: linux-x86_64 / RelWithDebInfo render threads captures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
+    defaults:
+      run:
+        shell: bash
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_MAXSIZE: 500M
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      # The cameras of the modern-look jobs above.
+      VIEW: --flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7
+      BANKED: --world=dusk --flight --cockpit --hold --eye=-4600,-80,600 --at=-9400,-2000,900 --bank=35 --seed=7
+      AIRFIELD: --flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7
+      TIMING: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      # The commit this one is compared with: a pull request's base, the master commit before a push, or master.
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          path: base-tree
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000' && github.event.before || 'master' }}
+      - name: Install dependencies
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-16 ninja-build ccache libpng-dev \
+            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols
+          echo CC=gcc-16 >> "$GITHUB_ENV"
+          echo CXX=g++-16 >> "$GITHUB_ENV"
+      - name: Restore compiler cache
+        uses: actions/cache@v5
+        with:
+          path: .cache/ccache
+          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
+            ccache-linux-x86_64-RelWithDebInfo-capture-
+      - name: Restore Boost
+        id: boost
+        uses: actions/cache@v5
+        with:
+          path: .cache/boost
+          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
+      - name: Build Boost
+        if: steps.boost.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
+            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
+          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
+          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/boost_1_90_0"
+          ./bootstrap.sh --with-libraries=program_options
+          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
+          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
+            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
+      - name: Configure
+        run: |
+          for tree in . base-tree; do
+            cmake -S "$tree" -B "$tree/build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+              -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+              "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+          done
+      - name: Build
+        run: |
+          cmake --build build --target corncob_capture render_thread_checks scene_checks
+          cmake --build base-tree/build --target corncob_capture
+          echo "Comparing $(git rev-parse HEAD) with base $(git -C base-tree rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Test
+        # Several runs of each, side by side, so that the threads drawing each frame wait on each other often and
+        # under load: a lost wake-up would hang a run past its timeout.
+        run: |
+          ctest --test-dir build --output-on-failure --timeout 300 --output-junit tests.xml -R '^render_threads$'
+          ctest --test-dir build --output-on-failure --timeout 120 --parallel 3 --repeat until-fail:10 \
+            -R '^(render_threads|redux_theatre_rendering)$'
+      - name: Compare captures with the base at each thread count
+        run: |
+          mkdir -p captures identity
+          base=base-tree/build/corncob_capture
+          capture=build/corncob_capture
+          # Scenes from the modern-look jobs, plus on foot, a clear view with the gunsight, palette effects, the
+          # monochrome display and a combat sortie with weapons fired, each in every look: sun lighting, smooth edges and
+          # glow with haze and without, and everything together. Every frame must match the
+          # base exactly, whatever the thread count; 0 picks the runner's cores.
+          scenes=(
+            "day|--world=morning $VIEW"
+            "banked|$BANKED"
+            "night|--world=other_worlds/midnight $VIEW"
+            "other-worlds|--world=other_worlds/exp $VIEW"
+            "iceworld|--world=other_worlds/iceworld $VIEW"
+            "wasteland|--world=wasteland $VIEW"
+            "runway|$TIMING"
+            "airfield|--world=morning $AIRFIELD"
+            "chase|--world=morning --flight --chase --advance=1 --seed=7"
+            "foot|--world=morning --hold --gunsight --eye=-8790,-130,2 --at=-8600,-20,2 --seed=7"
+            "clear|--world=dusk --flight --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
+            "fade|--world=morning $VIEW --brightness=100"
+            "cycling|--world=morning $VIEW --palette-phase=9000,20000,40000"
+            "mono|--world=morning $VIEW --monochrome"
+            "combat|--world=morning --flight --cockpit --advance=6 --fire=both --seed=7"
+          )
+          looks=(
+            "plain|"
+            "runway-detail|--runway-detail"
+            "haze|--haze"
+            "sun-lighting|--sun-lighting"
+            "smooth-edges|--smooth-edges"
+            "lit-smooth|--sun-lighting --smooth-edges"
+            "haze-sun-lighting|--haze --sun-lighting"
+            "haze-smooth-edges|--haze --smooth-edges"
+            "glow|--glow"
+            "haze-glow|--haze --glow"
+            "all|--haze --sun-lighting --smooth-edges --glow --runway-detail"
+          )
+          declare -A sizes=([3840x2160]="1 2 3 4 8 0" [1366x768]="1 3 4 7")
+          compared=0
+          failed=0
+          for size in 3840x2160 1366x768; do
+            for scene in "${scenes[@]}"; do
+              name=${scene%%|*}
+              arguments=${scene#*|}
+              for look in "${looks[@]}"; do
+                look_name=${look%%|*}
+                flags=${look#*|}
+                id="$size-$name-$look_name"
+                $base $arguments $flags --size=$size --output="identity/$id-base.png" > /dev/null
+                sha256sum "identity/$id-base.png" >> captures/identity.txt
+                for threads in ${sizes[$size]}; do
+                  $capture $arguments $flags --size=$size --render-threads=$threads --output="identity/$id-$threads.png" > /dev/null
+                  compared=$((compared + 1))
+                  if cmp -s "identity/$id-base.png" "identity/$id-$threads.png"; then
+                    rm "identity/$id-$threads.png"
+                  else
+                    echo "$id differs from the base at $threads threads" >&2
+                    cp "identity/$id-base.png" "identity/$id-$threads.png" captures/
+                    failed=$((failed + 1))
+                  fi
+                done
+              done
+            done
+          done
+          # Examples, each the same picture from the base as from every thread count: every look by day, glow at night
+          # and glow around a combat sortie's explosions.
+          cp identity/3840x2160-day-all-base.png captures/day-all-looks.png
+          cp identity/1366x768-night-glow-base.png captures/night-glow.png
+          cp identity/1366x768-combat-haze-glow-base.png captures/combat-haze-glow.png
+          echo "$compared captures compared with the base, $failed differing" | tee -a captures/summary.md "$GITHUB_STEP_SUMMARY"
+          test "$failed" -eq 0
+      - name: Time 4K frames at 1, 2 and 4 threads
+        run: |
+          base=base-tree/build/corncob_capture
+          capture=build/corncob_capture
+          # Alternate the runs so drift on the shared runner affects them alike; each run's first frame is its PNG.
+          declare -A tools=([base]="$base" [t1]="$capture --render-threads=1" [t2]="$capture --render-threads=2" [t4]="$capture --render-threads=4")
+          declare -A looks=([plain]="" [all]="--haze --sun-lighting --smooth-edges --glow --runway-detail")
+          runs=(base t1 t2 t4)
+          for round in 1 2 3 4 5; do
+            for look in plain all; do
+              for run in "${runs[@]}"; do
+                ${tools[$run]} $TIMING ${looks[$look]} --time-frames=100 --output="captures/timing-$look-$run-$round.png" \
+                  > "captures/timing-$look-$run-$round.txt"
+              done
+            done
+          done
+          for look in plain all; do
+            for run in "${runs[@]}"; do
+              for round in 1 2 3 4 5; do
+                cmp "captures/timing-$look-base-1.png" "captures/timing-$look-$run-$round.png"
+              done
+            done
+            rm captures/timing-$look-*.png
+          done
+          python3 - "$TIMING" "$(nproc)" <<'PY' | tee -a captures/summary.md >> "$GITHUB_STEP_SUMMARY"
+          import pathlib, re, statistics, sys
+          keys = ('mean_ms', 'p50_ms', 'p90_ms')
+          runs = {'base': 'Base commit', 't1': '1 thread', 't2': '2 threads', 't4': '4 threads'}
+          looks = {'plain': 'Original look', 'all': 'Haze, sun lighting, smooth edges, glow and runway detail'}
+          print('\n### 4K frame times by render threads\n')
+          print(f'Camera: `{sys.argv[1]}`, 3840x2160, CPU rendering on a {sys.argv[2]}-core runner.')
+          print('Median of five alternating rounds of 100 frames each; the speed-up is over this commit on one thread.\n')
+          for look, title in looks.items():
+              results = {}
+              for run in runs:
+                  rounds = []
+                  for path in sorted(pathlib.Path('captures').glob(f'timing-{look}-{run}-*.txt')):
+                      fields = dict(re.findall(r'(\w+)=([\d.]+)', path.read_text().splitlines()[-1]))
+                      rounds.append({key: float(fields[key]) for key in keys})
+                  results[run] = {key: statistics.median(r[key] for r in rounds) for key in keys}
+              print(f'**{title}**\n')
+              print('| | mean | p50 | p90 | p50 speed-up |\n| --- | ---: | ---: | ---: | ---: |')
+              for run, name in runs.items():
+                  cells = [f'{results[run][key]:.2f} ms' for key in keys]
+                  cells.append(f'{results["t1"]["p50_ms"] / results[run]["p50_ms"]:.2f}x')
+                  print(f'| {name} | ' + ' | '.join(cells) + ' |')
+              print()
+          PY
+      - name: Upload captures and timings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: render-threads-captures
+          path: |
+            captures/
+            build/tests.xml
+          if-no-files-found: error
+          retention-days: 14

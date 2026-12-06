@@ -161,6 +161,7 @@ auto main(int const argc, char const *const argv[])->int {
     ("sun-lighting", boost::program_options::value<std::string>(), "polygon faces shaded by the sun: on or off (default off)")
     ("smooth-edges", boost::program_options::value<std::string>(), "anti-aliased polygon, line and disc edges: on or off (default off)")
     ("glow", boost::program_options::value<std::string>(), "a soft glow around the sun, explosions, flames and lights: on or off (default off)")
+    ("render-threads", boost::program_options::value<std::string>(), "threads drawing each 3D frame: auto (the machine's cores, up to 8) or 1..64; 1 draws on the main thread alone (default auto)")
     ("mouse-sensitivity", boost::program_options::value<double>(), "walking mouse sensitivity, 1..200 (default 24)")
     ("slalom", "launch the recovered source-only slalom course with player weapons disabled")
     ("skip-intro", "open the main menu without the title and story")
@@ -331,6 +332,15 @@ auto main(int const argc, char const *const argv[])->int {
     auto const &value{arguments["glow"].as<std::string>()};
     if(value != "on" && value != "off") return startup_failure("--glow must be on or off");
     preferences.scene.glow = value == "on";
+  }
+  if(arguments.contains("render-threads")) {
+    auto const &value{arguments["render-threads"].as<std::string>()};
+    unsigned int threads{0};
+    if(value != "auto") {
+      auto const [end, error]{std::from_chars(value.data(), value.data() + value.size(), threads)};
+      if(error != std::errc{} || end != value.data() + value.size() || threads == 0 || threads > scene_settings::maximum_render_threads) return startup_failure("--render-threads must be auto or between 1 and 64");
+    }
+    preferences.scene.render_threads = threads;
   }
   renderer->configure(preferences.scene);
   game->set_experimental_clearance(game->world().expansion || (campaign->active_pilot() && campaign->active_pilot()->awards(corncob::game::medal::combat_master) != 0));
