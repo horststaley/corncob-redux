@@ -312,8 +312,9 @@ void depth_raster::polygon_fringe(std::span<projected_point const> const points,
   for(size_t i{0}; i != count; ++i) twice_area += points[i].x * points[(i + 1) % count].y - points[(i + 1) % count].x * points[i].y;
   double const winding{twice_area > 0 ? 1.0 : -1.0};
   // Any other outline, concave, crossing itself or with no area, fills as that fan's union, which need not be its
-  // outline: its edges are the outline's and the fan's diagonals, and a row may cross it more than once. A convex
-  // outline turns the same way at every corner, and only once round.
+  // outline: its edges are the outline's and the fan's diagonals, and a row may cross it more than once. An outline
+  // that turns the same way at every corner, and once round in all, is convex and simple, and so fills as itself;
+  // one that crosses itself turns further, and one that doubles back turns half a turn more or less.
   bool convex{std::abs(twice_area) >= 1e-9};
   double turning{0};
   for(size_t i{0}; i != count; ++i) {
@@ -324,7 +325,7 @@ void depth_raster::polygon_fringe(std::span<projected_point const> const points,
     if(turn * winding < 0) convex = false;
     turning += std::atan2(turn, (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y));
   }
-  if(std::abs(turning) > 3 * std::numbers::pi) convex = false;
+  if(std::abs(std::abs(turning) - 2 * std::numbers::pi) > std::numbers::pi / 2) convex = false;
   size_t const edges{convex ? count : 2 * count - 3};
   auto ends{[&](size_t const k){
     return k < count ? std::pair<projected_point const &, projected_point const &>{points[k], points[(k + 1) % count]}

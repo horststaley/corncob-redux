@@ -130,9 +130,11 @@ template<typename draw_type> void fringe_check(draw_type const &draw, char const
   if(!expect_fringe && blended != 0) throw std::runtime_error{std::string{"smooth edges changed a "} + what};
 }
 
-template<typename draw_type> void beside_check(draw_type const &draw, char const *what) {
-  /// Every pixel beside a shape's fill, the pixels the 16-colour rasteriser drew, takes some of its fringe
-  fringe_check(draw, what);
+template<typename draw_type> void beside_check(draw_type const &draw, char const *what, bool const slivers = false) {
+  /// Every pixel beside a shape's fill, the pixels the 16-colour rasteriser drew, takes some of its fringe. With
+  /// `slivers`, the shape has parts too thin to draw any pixel, whose faint fringe may lie away from what it drew.
+  std::vector<float> const anywhere(64 * 64, 1.0f);
+  fringe_check(draw, what, true, slivers ? &anywhere : nullptr);
   auto const hard{draw_alone(false, draw)};
   auto const smooth{draw_alone(true, draw)};
   unsigned int beside{0};
@@ -171,6 +173,10 @@ void raster_checks() {
     star[i] = point{10, 3 * std::cos(angle), 3 * std::sin(angle)};
   }
   beside_check([&](graphics::depth_raster &raster){raster.polygon(star, 4);}, "star polygon");
+  // Not flat either: its outline crosses itself on screen, though every corner turns the same way, and its fan has
+  // a sliver too thin to draw a pixel.
+  std::array<point, 5> const crossing{point{41, -2.82, 2.80}, point{18, 14, -2.88}, point{41, -3.58, -1.13}, point{39, 18, 2.70}, point{36, -4.33, -5.07}};
+  beside_check([&](graphics::depth_raster &raster){raster.polygon(crossing, 4);}, "self-crossing polygon", true);
   // Strokes taper to a pixel wide beyond about 1600 units at this focal length.
   fringe_check([](graphics::depth_raster &raster){raster.line(point{2000, 820, 660}, point{2400, -1104, -408}, 14);}, "thin stroke");
   fringe_check([](graphics::depth_raster &raster){raster.line(point{1.2, 0.5, 0.4}, point{1.3, -0.6, -0.3}, 14);}, "wide stroke");
