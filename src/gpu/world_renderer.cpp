@@ -162,8 +162,9 @@ void main() {shade(face_colour, face_anchor > 0.0 ? face_anchor : face_depth(), 
     {"position", "plane", "anchor", "bias", "colour"},
   },
   {
-    // A stroke is a quad around its centre line, as wide as the CPU renderer's tapered stroke, and at least a pixel
-    // across its minor axis, as its pixel walk is.
+    // A stroke is a quad around its centre line, a pixel wider all round than the CPU renderer's stroke; its fragments
+    // keep only the pixels that stroke lights, at the depths it gives them. A wide stroke with no length is a detail
+    // point, placed on whole pixels.
     R"(
 in vec3 position;
 in vec3 other;
@@ -171,33 +172,116 @@ in vec2 corner;
 in float anchor;
 in float bias;
 in uint colour;
-flat out float stroke_anchor;
+flat out vec4 stroke_ends;
+flat out vec2 stroke_depths;
 flat out float stroke_bias;
 flat out uint stroke_colour;
 void main() {
   vec3 p = orient(position);
+  vec3 o = orient(other);
   vec2 a = screen(p);
-  vec2 d = screen(orient(other)) - a;
-  float radius = detail_width(anchor > 0.0 ? anchor : 1.0 / p.x, 1.0) * 0.5;
-  bool steep = abs(d.y) > abs(d.x);
-  float major = steep ? d.y : d.x;
-  float minor = steep ? d.x : d.y;
-  float slope = major != 0.0 ? minor / major : 0.0;
-  float ribbon = max(0.5, radius * sqrt(1.0 + slope * slope));
-  float reach = max(0.5, radius);
-  vec2 along = major != 0.0 ? -d * (reach / abs(major)) : vec2(corner.x * reach, 0.0);
-  vec2 across = steep ? vec2(corner.y * ribbon, 0.0) : vec2(0.0, corner.y * ribbon);
-  gl_Position = place(a + along + across, p.x);
-  stroke_anchor = anchor;
+  vec2 d = screen(o) - a;
+  float near = anchor > 0.0 ? anchor : 1.0 / p.x;
+  float far = anchor > 0.0 ? anchor : 1.0 / o.x;
+  float widest = max(detail_width(near, 1.0), detail_width(far, 1.0));
+  if(widest > 1.0 && abs(d.x) + abs(d.y) < 1e-8) {
+    float size = floor(detail_width(max(near, far), 1.0) + 0.5);
+    gl_Position = place(floor(a) - floor(size * 0.5) + (corner * 0.5 + 0.5) * size, p.x);
+  } else {
+    float radius = widest * 0.5;
+    bool steep = abs(d.y) > abs(d.x);
+    float major = steep ? d.y : d.x;
+    float minor = steep ? d.x : d.y;
+    float slope = major != 0.0 ? minor / major : 0.0;
+    float ribbon = max(0.5, radius * sqrt(1.0 + slope * slope)) + 1.0;
+    float reach = max(0.5, radius) + 1.0;
+    vec2 along = major != 0.0 ? -d * (reach / abs(major)) : vec2(corner.x * reach, 0.0);
+    vec2 across = steep ? vec2(corner.y * ribbon, 0.0) : vec2(0.0, corner.y * ribbon);
+    gl_Position = place(a + along + across, p.x);
+  }
+  // Each end of the quad has its own end first; the fragments treat both orders alike.
+  stroke_ends = vec4(a, a + d);
+  stroke_depths = vec2(near, far);
   stroke_bias = bias;
   stroke_colour = colour;
 }
 )",
     R"(
-flat in float stroke_anchor;
+uniform vec4 lens;
+uniform float pixel_scale;
+flat in vec4 stroke_ends;
+flat in vec2 stroke_depths;
 flat in float stroke_bias;
 flat in uint stroke_colour;
-void main() {shade(stroke_colour, stroke_anchor > 0.0 ? stroke_anchor : gl_FragCoord.w, stroke_bias);}
+float detail_width(float reciprocal) {return clamp(50.0 * lens.z * reciprocal, 1.0, max(1.0, pixel_scale));}
+// Whether the CPU renderer's stroke lights this pixel, and the depth it gives it.
+bool covers(out float depth) {
+  vec2 p = gl_FragCoord.xy;
+  vec2 a = stroke_ends.xy;
+  vec2 d = stroke_ends.zw - a;
+  float widest = max(detail_width(stroke_depths.x), detail_width(stroke_depths.y));
+  if(widest <= 1.0) {
+    // A thin stroke is a walk of evenly spaced points, each lighting the pixel it falls in.
+    float steps = max(1.0, ceil(max(abs(d.x), abs(d.y))));
+    bool steep = abs(d.y) > abs(d.x);
+    float span = steep ? d.y : d.x;
+    float guess = span != 0.0 ? floor(((steep ? p.y - a.y : p.x - a.x) / span) * steps + 0.5) : 0.0;
+    for(float i = guess - 2.0; i <= guess + 2.0; i += 1.0) {
+      if(i < 0.0 || i > steps) continue;
+      float t = i / steps;
+      if(floor(a + d * t) == floor(p)) {
+        depth = mix(stroke_depths.x, stroke_depths.y, t);
+        return true;
+      }
+    }
+    return false;
+  }
+  if(abs(d.x) + abs(d.y) < 1e-8) {
+    depth = max(stroke_depths.x, stroke_depths.y);
+    return true;
+  }
+  // A wide stroke runs along its major axis, first end first.
+  bool steep = abs(d.y) > abs(d.x);
+  vec2 first = steep ? a.yx : a;
+  vec2 last = steep ? stroke_ends.wz : stroke_ends.zw;
+  vec2 depths = stroke_depths;
+  if(first.x > last.x) {
+    vec2 swapped = first;
+    first = last;
+    last = swapped;
+    depths = depths.yx;
+  }
+  vec2 q = steep ? p.yx : p;
+  float dx = last.x - first.x;
+  float dy = last.y - first.y;
+  float radius = widest * 0.5;
+  float major = q.x - 0.5;
+  if(major < floor(first.x - radius) || major >= ceil(last.x + radius)) return false;
+  float t = clamp((q.x - first.x) / dx, 0.0, 1.0);
+  float centre = first.y + dy * t;
+  float reciprocal = mix(depths.x, depths.y, t);
+  // Where it is under a pixel and a half wide, one pixel a column.
+  if(detail_width(reciprocal) < 1.5) {
+    if(major + 1.0 < first.x || major > last.x || q.y - 0.5 != floor(centre)) return false;
+    depth = reciprocal;
+    return true;
+  }
+  float ribbon = radius * sqrt(1.0 + dy * dy / (dx * dx));
+  if(q.y - 0.5 < floor(centre - ribbon) || q.y - 0.5 >= ceil(centre + ribbon)) return false;
+  float along = clamp(((q.x - first.x) * dx + (q.y - first.y) * dy) / (dx * dx + dy * dy), 0.0, 1.0);
+  depth = mix(depths.x, depths.y, along);
+  float width = detail_width(depth);
+  float x = q.x - first.x - dx * along;
+  float y = q.y - first.y - dy * along;
+  float distance = x * x + y * y;
+  float limit = width * width * 0.25;
+  return distance < limit || (distance == limit && y < 0.0);
+}
+void main() {
+  float depth;
+  if(!covers(depth)) discard;
+  shade(stroke_colour, depth, stroke_bias);
+}
 )",
     {"position", "other", "corner", "anchor", "bias", "colour"},
   },

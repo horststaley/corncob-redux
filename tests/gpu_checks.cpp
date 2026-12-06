@@ -15,6 +15,7 @@
 #include "game/front_end.h"
 #include "game/preferences.h"
 #include "game/session.h"
+#include "graphics/depth_raster.h"
 #include "graphics/scene.h"
 #include "graphics/world_batch.h"
 #include "render/palette.h"
@@ -410,6 +411,61 @@ bool same_simulation(game::session &a, game::session &b) {
     && a.aircraft_damage().total == b.aircraft_damage().total && a.finished() == b.finished();
 }
 
+void stroke_checks(corncob::gpu::world_renderer &gpu) {
+  /// Strokes light exactly the pixels the CPU renderer's strokes light, thin or wide, tapering with depth, steep, with
+  /// a thin stretch, or with no length at all, at the pixel scale of a 4K screen
+  unsigned int constexpr width{200};
+  unsigned int constexpr height{100};
+  graphics::perspective_view const view{
+    .bounds{0, 0, static_cast<int>(width), static_cast<int>(height)},
+    .focal_x{100},
+    .focal_y{100},
+    .centre_x{100},
+    .centre_y{50},
+    .rear{false},
+    .pixel_scale{6},
+  };
+  std::array<graphics::perspective_view, 1> const views{view};
+  graphics::shown_colours const colours{render::ega_palette};
+  graphics::world_frame const frame{{width, height}, views, maths::make_rotation({}), colours, 0};
+  graphics::colour_index constexpr ink{4};
+  // The thin stroke's walk avoids landing exactly on whole pixels, where the GPU's single precision and the CPU's double
+  // precision may round apart.
+  std::array<std::array<graphics::view_point, 2>, 7> const strokes{{
+    {{{500, 30, 5}, {500, -30, 5}}},
+    {{{500, 30, 20}, {500, -25, -15}}},
+    {{{400, 20, -10}, {3000, -600, -300}}},
+    {{{6100, 1003.7, 517.3}, {6100, -2011.9, -893.1}}},
+    {{{2000, 300, 100}, {5000, -800, -100}}},
+    {{{500, -4, -5.4}, {500, -4, -5.4}}},
+    {{{500, 3, 40}, {500, -2, -40}}},
+  }};
+  for(auto const &stroke : strokes) {
+    graphics::indexed_framebuffer cpu;
+    cpu.width = width;
+    cpu.height = height;
+    cpu.pixels.assign(width * height, 0);
+    std::vector<float> depth(width * height, 0.0f);
+    graphics::random_source random;
+    graphics::depth_raster{cpu, depth, view, random}.line({stroke[0].x, stroke[0].y, stroke[0].z}, {stroke[1].x, stroke[1].y, stroke[1].z}, ink);
+    graphics::world_batch batch;
+    batch.pass = 1;
+    batch.add(graphics::batch_shape::line, ink, 1, stroke);
+    render::framebuffer output;
+    output.width = width;
+    output.height = height;
+    output.pixels.assign(width * height, {});
+    require(gpu.draw(frame, batch, output), "the gpu renderer could not draw a stroke");
+    unsigned int lit{0};
+    for(unsigned int i{0}; i != width * height; ++i) {
+      bool const on_cpu{cpu.pixels[i] == ink};
+      if(on_cpu) ++lit;
+      require(on_cpu == same_colour(output.pixels[i], render::ega_palette[ink]), "a stroke lit other pixels than the CPU renderer's");
+    }
+    require(lit != 0, "a stroke check drew nothing");
+  }
+}
+
 void simulation_checks(corncob::gpu::world_renderer &gpu) {
   /// Drawing every step with the GPU leaves a White Sands approach and landing exactly as the CPU renderer does
   resources::geometry_bank geometry{resources::engine_data_asset()};
@@ -520,8 +576,9 @@ int main(int argc, char const *const argv[]) try {
   std::cout << "GPU renderer: " << gpu->device() << '\n';
   scene_checks(*gpu);
   batch_checks(*gpu);
+  stroke_checks(*gpu);
   simulation_checks(*gpu);
-  std::cout << "GPU renderer scene, batch and unchanged simulation checks passed\n";
+  std::cout << "GPU renderer scene, batch, stroke and unchanged simulation checks passed\n";
   return EXIT_SUCCESS;
 #else
   std::cout << "Skipped: built without EGL\n";
