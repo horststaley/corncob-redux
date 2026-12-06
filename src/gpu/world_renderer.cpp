@@ -422,6 +422,8 @@ view_geometry gather(graphics::world_batch const &batch, unsigned int const view
     if(p.x < 1.0) return false;
     auto const [sx, sy]{screen(p)};
     double const radius{std::max(0.5, diameter * view.focal_x / p.x * 0.5)};
+    // The CPU renderer first leaves out a disc whose radius doesn't reach the view, even one whose centre truncates into it.
+    if(sx + radius < view.bounds.left || sx - radius >= view.bounds.right || sy + radius < view.bounds.top || sy - radius >= view.bounds.bottom) return false;
     if(radius <= 0.5) return inside(std::trunc(sx), std::trunc(sy));
     if(view.bounds.left >= view.bounds.right || view.bounds.top >= view.bounds.bottom) return false;
     // The view's pixel centre nearest the disc's centre.

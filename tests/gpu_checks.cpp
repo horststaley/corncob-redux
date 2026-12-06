@@ -328,6 +328,12 @@ void batch_checks(corncob::gpu::world_renderer &gpu) {
   batch.pass = 1;
   batch.add(graphics::batch_shape::disc, 1, 1, std::array{graphics::view_point{1000, 1002.5, -5}}, 0.1);
   require(same_colour(at(draw(batch), 0, 50), colour(1)), "a small disc just off the edge lost its pixel");
+  // But one 0.6 pixels off the edge, whose radius doesn't reach the view, is left out, as the CPU renderer leaves it out,
+  // though its centre truncates to the same pixel.
+  batch.clear();
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::disc, 1, 1, std::array{graphics::view_point{1000, 1006, 0}}, 0.1);
+  require(!same_colour(at(draw(batch), 0, 50), colour(1)), "a small disc whose radius stops short of the view lit a pixel");
 
   // A stroke drawn along a face after it shows, as the CPU renderer's tolerance lets it.
   batch.clear();
