@@ -508,14 +508,15 @@ int main(int argc, char const *const argv[]) try {
   if(mode != "rendering") throw std::invalid_argument{"unknown mode"};
 #ifdef CORNCOB_HEADLESS_GPU
   std::unique_ptr<corncob::gpu::gl_context> context;
-  std::unique_ptr<corncob::gpu::world_renderer> gpu;
+  // Only a missing context skips the test; once there is one, a renderer that can't be built, a shader that won't
+  // compile say, fails it.
   try {
     context = corncob::gpu::make_headless_context();
-    gpu = std::make_unique<corncob::gpu::world_renderer>(*context);
   } catch(std::exception const &error) {
     std::cout << "Skipped: no headless OpenGL 3.3 context: " << error.what() << '\n';
     return 77;
   }
+  auto const gpu{std::make_unique<corncob::gpu::world_renderer>(*context)};
   std::cout << "GPU renderer: " << gpu->device() << '\n';
   scene_checks(*gpu);
   batch_checks(*gpu);
