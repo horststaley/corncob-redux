@@ -68,9 +68,6 @@ struct capture_access {
     }
     g.enemies.refresh_census(position);
   }
-  static bool in_aircraft(session const &g) {
-    return g.mode == player_mode::in_aircraft;
-  }
   static void advance(session &g, input_state const &input, double seconds, bool hold) {
     auto const mode{g.mode};
     auto const position{g.aircraft.position};
@@ -177,11 +174,8 @@ double degrees(m::angle const value) {
 double heading_degrees(m::angle const value) {
   return value * 360.0 / 65536;
 }
-// File names for the captures: the path itself, or for a sequence a pattern with one %d or %0Nd for the frame.
-std::function<std::string(unsigned int)> output_pattern(std::string const &text, bool const sequence) {
-  if(!sequence) {
-    return [text](unsigned int){ return text; };
-  }
+// A sequence's file names: a pattern with one %d or %0Nd for the frame.
+std::function<std::string(unsigned int)> output_pattern(std::string const &text) {
   auto const start{text.find('%')};
   auto const end{start == std::string::npos ? start : text.find('d', start)};
   std::string const width{end == std::string::npos ? "" : text.substr(start + 1, end - start - 1)};
@@ -268,7 +262,7 @@ public:
     previous_climb = climb;
     corncob::flight::control_input stick{};
     // Once the player has left the aircraft, as after --eject-at, the pilot leaves the stick alone.
-    if(craft.on_ground || !g::capture_access::in_aircraft(game)) return stick;
+    if(craft.on_ground || game.player() != g::player_mode::in_aircraft) return stick;
     double const height{(craft.position.z - corncob::flight::landing_state::aircraft_height) / 100.0};
     if(!flaring && height <= scene.flare_height) {
       flaring = true;
@@ -449,7 +443,7 @@ int main(int argc, char **argv) try {
       throw std::runtime_error{"--frames and --time-frames cannot be combined"};
     }
   }
-  auto const output{output_pattern(args["output"].as<std::string>(), frames.has_value())};
+  auto const output{frames ? output_pattern(args["output"].as<std::string>()) : nullptr};
   int const speed{args["speed"].as<int>()};
   if(speed < 0 || speed > 32767) {
     throw std::runtime_error{"Invalid speed"};
@@ -613,7 +607,7 @@ int main(int argc, char **argv) try {
     }
     if(!args.contains("chase")) {
       // A scene views from the cockpit while the player is in the aircraft, and from the player after ejecting.
-      eye.cockpit = args.contains("cockpit") || (scene && g::capture_access::in_aircraft(game));
+      eye.cockpit = args.contains("cockpit") || (scene && game.player() == g::player_mode::in_aircraft);
       eye.gunsight = eye.cockpit || args.contains("gunsight");
     }
     if(args.contains("brightness")) {
@@ -658,11 +652,12 @@ int main(int argc, char **argv) try {
   if(frames) {
     // Frame N shows the session N/fps seconds after the capture time; every frame steps the simulation alike.
     unsigned int const updates{60 / fps};
+    unsigned int tick{0};
     for(unsigned int index{0}; index != *frames; ++index) {
       if(index != 0) {
         for(unsigned int i{0}; i != updates; ++i) {
           step(1.0 / 60);
-          dispatch(duration + ((index - 1) * updates + i + 1) / 60.0);
+          dispatch(duration + ++tick / 60.0);
         }
         std::tie(display, eye) = view();
       }
@@ -671,21 +666,20 @@ int main(int argc, char **argv) try {
                                        game.random_stream(), frame, eye.cockpit ? &telemetry : nullptr)};
       png(output(index), frame);
       auto const &craft{game.craft()};
-      std::cout << "frame=" << index << std::fixed << std::setprecision(2) << " position=" << eye.position.x / 100.0 << ','
-                << eye.position.y / 100.0 << ',' << eye.position.z / 100.0 << std::setprecision(3)
-                << " attitude=" << heading_degrees(eye.attitude.heading) << ',' << degrees(eye.attitude.pitch) << ','
-                << degrees(eye.attitude.roll) << std::setprecision(2)
-                << " speed=" << std::hypot(craft.velocity.x, craft.velocity.y, craft.velocity.z) * metres_per_second(craft)
-                << " climb=" << craft.velocity.z * metres_per_second(craft) << " ground=" << craft.on_ground
-                << " objects=" << stats.objects << " polygons=" << stats.polygons << '\n'
-                << std::defaultfloat;
+      std::cout << std::format("frame={} position={:.2f},{:.2f},{:.2f} attitude={:.3f},{:.3f},{:.3f} speed={:.2f} "
+                               "climb={:.2f} ground={:d} objects={} polygons={}\n",
+                               index, eye.position.x / 100.0, eye.position.y / 100.0, eye.position.z / 100.0,
+                               heading_degrees(eye.attitude.heading), degrees(eye.attitude.pitch),
+                               degrees(eye.attitude.roll),
+                               std::hypot(craft.velocity.x, craft.velocity.y, craft.velocity.z) * metres_per_second(craft),
+                               craft.velocity.z * metres_per_second(craft), craft.on_ground, stats.objects, stats.polygons);
     }
     return EXIT_SUCCESS;
   }
   auto const telemetry{panel()};
   auto stats{renderer.render(display, eye, game.frame_number(), static_cast<uint16_t>(game.timer()),
                              game.random_stream(), frame, eye.cockpit ? &telemetry : nullptr)};
-  png(output(0), frame);
+  png(args["output"].as<std::string>(), frame);
   std::cout << frame.width << 'x' << frame.height << " objects=" << stats.objects << " polygons=" << stats.polygons
             << " explosions=" << game.sounds().explosions << " shots=" << game.sounds().gunshots
             << " missiles=" << game.sounds().missiles << '\n';
