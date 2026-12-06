@@ -369,6 +369,7 @@ int main(int argc, char **argv) try {
   add("renderer", po::value<std::string>()->default_value("cpu"), "cpu, or gpu to draw the 3D views with OpenGL in a headless EGL context");
   add("brightness", po::value<unsigned int>(), "fade the palette to this brightness, 0..255, as the game's fades do");
   add("palette-phase", po::value<std::string>(), "cycle the palette by this red,green,blue phase, as the mindbender does");
+  add("aircraft-shadows", "draw the optional aircraft shadows");
   add("time-frames", po::value<unsigned int>(), "after capturing, render the same scene N more times and report frame times");
   add("render-threads", po::value<unsigned int>()->default_value(0), "threads drawing each frame; 0 picks by the machine's cores and the frame's size");
   add("size", po::value<std::string>()->default_value("3840x2160"), "WIDTHxHEIGHT");
@@ -418,6 +419,7 @@ int main(int argc, char **argv) try {
     throw std::runtime_error{"--renderer must be cpu or gpu"};
   }
   settings.renderer = renderer_name == "gpu" ? gr::renderer_kind::gpu : gr::renderer_kind::cpu;
+  settings.aircraft_shadows = args.contains("aircraft-shadows");
   auto size{args["size"].as<std::string>()};
   std::replace(size.begin(), size.end(), 'x', ' ');
   std::istringstream dimensions{size};
@@ -626,6 +628,8 @@ int main(int argc, char **argv) try {
       // A scene views from the cockpit while the player is in the aircraft, and from the player after ejecting.
       eye.cockpit = args.contains("cockpit") || (scene && game.player() == g::player_mode::in_aircraft);
       eye.gunsight = eye.cockpit || args.contains("gunsight");
+      // An external camera shows the aircraft as an ordinary object, with its own shadow.
+      if(args.contains("external") && eye.body && eye.body->type == w::object_type::aircraft) eye.body.reset();
     }
     if(args.contains("brightness")) {
       if(args["brightness"].as<unsigned int>() > 255) {

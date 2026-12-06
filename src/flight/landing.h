@@ -27,6 +27,11 @@ struct landing_state {
   bool crash_landing{false};
 };
 
+// The height a person stands at on a raised walking surface, from its centre and world-aligned half-height.
+constexpr int32_t raised_walking_height(int32_t const centre, int32_t const half_height) noexcept {
+  return centre + half_height - landing_state::aircraft_height - 1;
+}
+
 void recover_invulnerable_aircraft(aircraft_state &aircraft, landing_state &landing) noexcept;
 
 bool find_wheel_height(aircraft_state const &aircraft, landing_state &landing) noexcept;

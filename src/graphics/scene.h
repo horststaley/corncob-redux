@@ -8,6 +8,7 @@
 #include "graphics/band_workers.h"
 #include "graphics/depth_raster.h"
 #include "graphics/full_colour.h"
+#include "graphics/ground_shadow.h"
 #include "graphics/ground_detail.h"
 #include "graphics/instruments.h"
 #include "graphics/living_people.h"
@@ -39,6 +40,7 @@ struct camera {
   std::optional<world::placed_object> subject{};
   std::optional<maths::world_position> aim_point{};
   std::optional<player_presence> player{};
+  std::optional<world::placed_object> body{};                                  // The player's walker or aircraft: in first person it casts a shadow, but is not drawn.
 };
 
 struct render_statistics {
@@ -82,6 +84,7 @@ struct scene_settings {
   unsigned int render_threads{0};                                              // Threads drawing each 3D frame; 0 picks by cores and resolution. Not saved.
   // The number of threads that draw each frame.
   unsigned int drawing_threads() const noexcept;
+  bool aircraft_shadows{false};                                                // Presentation only: aircraft, vehicle and walker shadows on the ground.
   // Whether the 3D view is drawn in full colour; modern looks that draw into it turn it on.
   bool full_colour() const noexcept {return haze || sun_lighting || smooth_edges || glow;}
 };
@@ -115,6 +118,7 @@ private:
 
   void draw_views(std::span<view_parameters const> views, maths::rotation const &rotation, colour_target *view_colour, double altitude);
   stride_state stride;
+  shadow_mask shadows;
 
   void set_palette(world::theatre const &theatre, maths::world_position const &position);
   void background(view_parameters const &view, maths::rotation const &rotation);
@@ -127,6 +131,15 @@ private:
                    view_point const &origin, std::span<view_parameters const> views);
   void draw_figure(figure_shapes const &shapes, maths::rotation const &rotation, view_point const &origin,
                    std::span<view_parameters const> views);
+  struct shadow_caster {
+    world::placed_object object;
+    resources::model_address model;
+    std::optional<figure_shapes> figure;                                       // A living person casts their posed figure instead.
+  };
+  bool dark_sky() const noexcept;
+  bool beyond_draw_distance(world::placed_object const &object, camera const &observer) const noexcept;
+  void draw_shadows(world::theatre const &theatre, camera const &observer, maths::rotation const &rotation,
+                    std::span<shadow_caster const> casters, std::span<view_parameters const> views);
 
 public:
   scene_renderer(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, render::video_mode video = render::video_mode::ega);

@@ -188,6 +188,8 @@ add_library(corncob_core STATIC
   src/graphics/ground_detail.h
   src/graphics/living_people.cpp
   src/graphics/living_people.h
+  src/graphics/ground_shadow.cpp
+  src/graphics/ground_shadow.h
   src/graphics/scene.cpp
   src/graphics/scene.h
   src/graphics/view_drawing.cpp
@@ -357,6 +359,7 @@ if(BUILD_TESTING)
   # Skipped where no headless OpenGL 3.3 context can be made.
   add_test(NAME gpu_renderer COMMAND gpu_checks rendering "${PROJECT_BINARY_DIR}/gpu-checks")
   set_tests_properties(gpu_renderer PROPERTIES SKIP_RETURN_CODE 77)
+  corncob_check(ground_shadow_checks aircraft_shadows "${PROJECT_BINARY_DIR}/aircraft-shadow-checks")
   corncob_check(motion_checks native_motion "${PROJECT_SOURCE_DIR}/tests/reference/motion.bin")
   corncob_check(collision_checks native_collisions "${PROJECT_SOURCE_DIR}/tests/reference/collision.bin")
   corncob_check(combat_checks scripted_combat)

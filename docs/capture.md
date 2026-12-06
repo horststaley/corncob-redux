@@ -76,10 +76,10 @@ useful for following a moving saucer. `--seed N` makes a setup repeatable;
 `--runway-detail` draws the optional runway detail mode, `--haze` the optional
 haze and sky gradient, `--sun-lighting` the optional sun lighting,
 `--smooth-edges` the optional smooth edges and `--glow` the optional glow
-around lights, each with or without `--haze`, and `--living-people` the
-optional living people. `--walk` holds the walk-forward control throughout the
-simulation and `--walk-fast` holds it with accelerated walking, for the pilot
-on foot.
+around lights, each with or without `--haze`, `--living-people` the optional
+living people and `--aircraft-shadows` the optional aircraft shadows. `--walk`
+holds the walk-forward control throughout the simulation and `--walk-fast`
+holds it with accelerated walking, for the pilot on foot.
 `--renderer=gpu` draws the 3D views with the GPU renderer, through a headless
 EGL context that needs no display; on Linux, Mesa's software OpenGL
 (llvmpipe) serves where there is no graphics card. It fails, rather than
@@ -134,6 +134,9 @@ without haze, three to a strip: everything off, the look alone, and the look
 with haze. `day.png` and `night.png` show `--sun-lighting` from the sun lighting
 camera above in Atkinsville and Midnight; `runway.png` shows `--smooth-edges` on
 the White Sands runway from GEN-21's short-final camera, at full size.
+
+[aircraft-shadows](aircraft-shadows) holds CI's captures of aircraft shadows off
+and on, with the cameras that took them.
 
 `--chase` uses the live F7 camera and player model, both in flight and on foot.
 It needs no `--eye`, `--at` or `--external` setup; use `--flight` for the aircraft.

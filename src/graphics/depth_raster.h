@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <array>
 #include <optional>
 #include <span>
 #include <utility>
@@ -10,6 +11,8 @@
 #include "graphics/raster.h"
 
 namespace corncob::graphics {
+
+class shadow_mask;
 
 using view_point = vec3<double>;
 struct perspective_view {
@@ -84,11 +87,13 @@ private:
   double disc_radius(view_point const &centre, double diameter) const;
   void detail_point(projected_point const &point, colour_index colour, double footprint_scale = 1.0);
   void pixel(int x, int y, double reciprocal_depth, colour_index colour);
+  template<typename plot> void scan(projected_point a, projected_point b, projected_point c, plot &&draw);
   void triangle(projected_point a, projected_point b, projected_point c, colour_index colour);
   // Smooth edges: blend a fringe up to a pixel wide around what the 16-colour rasteriser drew, in full colour only.
   bool smooth() const noexcept;
   void fringe_pixel(int x, int y, double reciprocal_depth, colour_index colour, double coverage);
-  void polygon_fringe(std::span<projected_point const> points, colour_index colour);
+  // Calls fringe(x, y, reciprocal depth, coverage) for each pixel of the polygon's fringe.
+  template<typename blend> void polygon_fringe(std::span<projected_point const> points, blend &&fringe);
   void line_fringe(projected_point from, projected_point to, colour_index colour, std::vector<size_t> &stroke);
   void disc_fringe(projected_point const &centre, double radius, colour_index colour, double strength);
 
@@ -108,6 +113,8 @@ public:
   std::pair<int, int> line_rows(view_point a, view_point b) const;
   std::pair<int, int> point_rows(view_point const &position) const;
   std::pair<int, int> disc_rows(view_point centre, double diameter) const;
+  // Darkens visible pixels inside the polygon through shades, in a dither of coverage sixteenths; writes no depth.
+  void shadow(std::span<view_point const> vertices, std::array<colour_index, 16> const &shades, unsigned int coverage, shadow_mask &mask);
 };
 
 } // namespace corncob::graphics
