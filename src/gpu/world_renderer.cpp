@@ -398,7 +398,7 @@ std::array<float, 3> depth_plane(std::span<view_point const> const outline, grap
 
 view_geometry gather(graphics::world_batch const &batch, unsigned int const view_index, graphics::perspective_view const &view) {
   /// Polygons and strokes are clipped here as the CPU renderer clips them, so that they fill the same pixels; points and
-  /// discs that light no pixel of the view are left out. Paint order counts only what the view draws.
+  /// discs, and polygons, that light no pixel of the view are left out. Paint order counts only what the view draws.
   view_geometry result;
   double const orientation{view.rear ? -1.0 : 1.0};
   std::vector<view_point> oriented;
@@ -429,6 +429,37 @@ view_geometry gather(graphics::world_batch const &batch, unsigned int const view
     double const y{std::clamp(std::floor(sy) + 0.5, view.bounds.top + 0.5, view.bounds.bottom - 0.5)};
     return (x - sx) * (x - sx) + (y - sy) * (y - sy) <= radius * radius;
   }};
+  // Whether a polygon's fan, clipped and oriented, lights a pixel, by the CPU renderer's triangle fill: no area, no
+  // pixels; otherwise a pixel whose centre lies in a row's span between the triangle's edges.
+  auto polygon_shows{[&](std::span<view_point const> const clipped){
+    auto const [ax, ay]{screen(clipped[0])};
+    for(std::size_t i{1}; i + 1 < clipped.size(); ++i) {
+      auto const [bx, by]{screen(clipped[i])};
+      auto const [cx, cy]{screen(clipped[i + 1])};
+      if(std::abs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)) < 1e-12) continue;
+      std::array<std::pair<double, double>, 3> const corners{{{ax, ay}, {bx, by}, {cx, cy}}};
+      int const top{std::max(view.bounds.top, static_cast<int>(std::floor(std::min({ay, by, cy}))))};
+      int const bottom{std::min(view.bounds.bottom, static_cast<int>(std::ceil(std::max({ay, by, cy}))))};
+      for(int y{top}; y < bottom; ++y) {
+        double const row{y + 0.5};
+        double left{static_cast<double>(view.bounds.right)};
+        double right{static_cast<double>(view.bounds.left)};
+        for(std::size_t edge{0}; edge != 3; ++edge) {
+          auto const [x0, y0]{corners[edge]};
+          auto const [x1, y1]{corners[(edge + 1) % 3]};
+          if((y0 <= row && y1 > row) || (y1 <= row && y0 > row)) {
+            double const x{x0 + (x1 - x0) * (row - y0) / (y1 - y0)};
+            left = std::min(left, x);
+            right = std::max(right, x);
+          }
+        }
+        double const first{std::ceil(std::clamp(left - 0.5, static_cast<double>(view.bounds.left), static_cast<double>(view.bounds.right)))};
+        double const last{std::floor(std::clamp(right - 0.5, view.bounds.left - 1.0, view.bounds.right - 1.0))};
+        if(first <= last) return true;
+      }
+    }
+    return false;
+  }};
   for(unsigned int pass{0}; pass != batch.passes.size(); ++pass) {
     // Each pass starts with a cleared depth buffer, and so with no raise.
     uint32_t painted{0};
@@ -448,7 +479,7 @@ view_geometry gather(graphics::world_batch const &batch, unsigned int const view
         oriented.clear();
         for(auto const &vertex : vertices) oriented.emplace_back(vertex.x * orientation, vertex.y, vertex.z);
         auto clipped{graphics::clip_polygon(view, oriented)};
-        if(clipped.size() < 3) break;
+        if(clipped.size() < 3 || !polygon_shows(clipped)) break;
         for(std::size_t i{1}; i + 1 < clipped.size(); ++i) {
           // Each triangle of the fan takes its own plane, as the CPU interpolates each across its own corners: a face
           // that animation has bent is not one plane.

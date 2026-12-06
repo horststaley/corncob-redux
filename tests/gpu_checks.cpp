@@ -279,6 +279,22 @@ void batch_checks(corncob::gpu::world_renderer &gpu) {
   auto const unlit{draw(batch)};
   require(same_colour(at(unlit, 100, 50), colour(4)), "points or discs that lit no pixel let a farther marking through");
   require(!same_colour(at(unlit, 0, 50), colour(2)) && !same_colour(at(unlit, 0, 0), colour(2)), "a point or disc off the edge lit a pixel");
+  // Nor do polygons that light no pixel, by the CPU renderer's fill: a face seen exactly edge on, and a triangle a fifth
+  // of a pixel across that misses the centre of the pixel it lies in.
+  batch.clear();
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::polygon, 4, 1, square(1000, 100));
+  for(unsigned int i{0}; i != 64; ++i) {
+    batch.add(graphics::batch_shape::polygon, 2, 1, std::array{graphics::view_point{900, 0, 0}, graphics::view_point{900, 10, 0}, graphics::view_point{900, 20, 0}});
+    batch.add(graphics::batch_shape::polygon, 2, 1, std::array{graphics::view_point{900, -0.9, -0.9}, graphics::view_point{900, -2.7, -0.9}, graphics::view_point{900, -0.9, -2.7}});
+  }
+  batch.add(graphics::batch_shape::polygon, 1, 1, square(1000.05, 100));
+  require(same_colour(at(draw(batch), 100, 50), colour(4)), "polygons that lit no pixel let a farther marking through");
+  // A triangle as small that covers its pixel's centre still lights it.
+  batch.clear();
+  batch.pass = 1;
+  batch.add(graphics::batch_shape::polygon, 2, 1, std::array{graphics::view_point{900, -1.8, -1.8}, graphics::view_point{900, -9, -1.8}, graphics::view_point{900, -1.8, -9}});
+  require(same_colour(at(draw(batch), 100, 50), colour(2)), "a small triangle over a pixel's centre lost its pixel");
   // A disc of radius 1.5 centred 0.9 pixels off the left edge still lights the pixel beside it.
   batch.clear();
   batch.pass = 1;
