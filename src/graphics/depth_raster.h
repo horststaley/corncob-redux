@@ -39,6 +39,8 @@ struct projected_point {
 projected_point project(perspective_view const &view, view_point const &point);
 // How many pixels across a detail point or stroke is at a reciprocal depth.
 double detail_width(perspective_view const &view, double reciprocal_depth, double footprint_scale = 1.0);
+// A disc's radius in pixels, at least half of one, for its diameter at an oriented depth.
+double disc_radius(perspective_view const &view, double depth, double diameter);
 // The rows a triangle on screen may fill, top to bottom, and the pixels it fills on one of them, first to last; none
 // when first is past last.
 std::pair<int, int> triangle_rows(perspective_view const &view, projected_point const &a, projected_point const &b, projected_point const &c);

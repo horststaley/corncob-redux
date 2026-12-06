@@ -503,7 +503,7 @@ void gather(graphics::world_batch const &batch, unsigned int const view_index, g
   auto disc_shows{[&](view_point const &p, double const diameter){
     if(p.x < 1.0) return false;
     auto const centre{graphics::project(view, p)};
-    double const radius{std::max(0.5, diameter * view.focal_x * centre.depth * 0.5)};
+    double const radius{graphics::disc_radius(view, p.x, diameter)};
     // The CPU renderer first leaves out a disc whose radius doesn't reach the view, even one whose centre truncates into it.
     if(centre.x + radius < view.bounds.left || centre.x - radius >= view.bounds.right || centre.y + radius < view.bounds.top || centre.y - radius >= view.bounds.bottom) return false;
     if(radius <= 0.5) return inside(std::trunc(centre.x), std::trunc(centre.y));

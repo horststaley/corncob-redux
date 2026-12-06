@@ -91,6 +91,9 @@ projected_point project(perspective_view const &view, view_point const &p) {
 double detail_width(perspective_view const &view, double const reciprocal_depth, double const footprint_scale) {
   return std::clamp(detail_diameter * footprint_scale * view.focal_x * reciprocal_depth, 1.0, std::max(1.0, view.pixel_scale));
 }
+double disc_radius(perspective_view const &view, double const depth, double const diameter) {
+  return std::max(0.5, diameter * view.focal_x / depth * 0.5);
+}
 double triangle_area(projected_point const &a, projected_point const &b, projected_point const &c) {
   return edge(a.x, a.y, b.x, b.y, c.x, c.y);
 }
@@ -295,7 +298,7 @@ void depth_raster::disc(view_point centre, double const diameter, colour_index c
   if(centre.x < 1.0) return;
   auto p{project(centre)};
   if(surface_depth) p.depth = 1.0 / anchor_depth;
-  double const radius{std::max(0.5, diameter * view.focal_x / centre.x * 0.5)};
+  double const radius{disc_radius(view, centre.x, diameter)};
   if(p.x + radius < view.bounds.left || p.x - radius >= view.bounds.right || p.y + radius < view.bounds.top || p.y - radius >= view.bounds.bottom) return;
   int const left{static_cast<int>(std::floor(std::max<double>(view.bounds.left, p.x - radius)))};
   int const right{static_cast<int>(std::ceil(std::min<double>(view.bounds.right, p.x + radius)))};
