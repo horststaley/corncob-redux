@@ -5,6 +5,7 @@
 #include <span>
 #include "maths/fixed.h"
 #include "graphics/depth_raster.h"
+#include "graphics/full_colour.h"
 #include "graphics/ground_detail.h"
 #include "graphics/instruments.h"
 #include "graphics/raster.h"
@@ -61,10 +62,19 @@ struct scene_settings {
   bool haze{false};                                                            // Presentation only: full-colour 3D view with distance haze and a sky gradient.
   bool sun_lighting{false};                                                    // Presentation only: polygon faces shaded by the sun.
   bool smooth_edges{false};                                                    // Presentation only: anti-aliased polygon, line and disc edges.
+  bool glow{false};                                                            // Presentation only: a soft glow around the sun, fire and lights.
   // Whether the 3D view is drawn in full colour; modern looks that draw into it turn it on.
-  bool full_colour() const noexcept {return haze || sun_lighting || smooth_edges;}
+  bool full_colour() const noexcept {return haze || sun_lighting || smooth_edges || glow;}
 };
 using view_parameters = perspective_view;
+
+// What glows, chosen by what it is rather than by how bright it is, so that white aircraft and runway paint never glow.
+struct glow_rule {
+  bool whole{false};                                                           // Everything it draws: the sun, explosions, burning fragments.
+  bool fires{false};                                                           // Its yellow and red discs, which are fires on a wreck.
+  uint8_t colour(resources::colour_reference reference, bool disc) const noexcept;
+};
+glow_rule object_glow(world::object_type type, resources::model_address model) noexcept;
 
 class scene_renderer {
 private:
@@ -73,6 +83,7 @@ private:
   render::video_mode video;
   scene_settings settings;
   std::vector<float> depth;
+  glow_sources glow_record;
   random_source visual_random;
   indexed_framebuffer indexed{};
   std::array<render::rgba_pixel, 16> palette{};
@@ -84,9 +95,9 @@ private:
   void background(view_parameters const &view, maths::rotation const &rotation);
   void draw_ground_and_stars(world::theatre const &theatre, camera const &observer, maths::rotation const &rotation, std::span<view_parameters const> views, random_source &random);
   void draw_model(resources::model_address address, unsigned int octant, maths::rotation const &matrix,
-                  view_point const &origin, std::span<view_parameters const> views, random_source &random);
+                  view_point const &origin, std::span<view_parameters const> views, random_source &random, glow_rule const &glows = {});
   void draw_commands(std::span<resources::draw_command const> commands, maths::rotation const &matrix,
-                     view_point const &origin, std::span<view_parameters const> views, random_source &random);
+                     view_point const &origin, std::span<view_parameters const> views, random_source &random, glow_rule const &glows = {});
   void draw_runway(resources::model_address address, unsigned int octant, maths::rotation const &matrix,
                    view_point const &origin, std::span<view_parameters const> views, random_source &random);
 

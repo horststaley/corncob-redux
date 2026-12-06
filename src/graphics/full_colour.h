@@ -4,6 +4,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <vector>
+#include "graphics/raster.h"
 #include "maths/fixed.h"
 #include "render/framebuffer.h"
 #include "world/world.h"
@@ -38,6 +40,21 @@ struct sun_light {
 
 // The theatre's sun, or by night a dimmer moonlight, chosen so that level faces such as the ground keep their colour.
 sun_light theatre_light(world::theatre const &theatre, colour_table const &palette, vec3<double> const &direction);
+
+// How much light a glow adds around light sources: subtle by day, stronger at dusk and at night.
+struct glow_profile {
+  double strength;                                                             // The most a glow brightens a pixel, as a fraction of the way to white.
+};
+
+glow_profile theatre_glow(world::theatre const &theatre, colour_table const &palette);
+
+// Each output pixel's glow, one byte each, and the bounds of the pixels marked; kept from frame to frame, so that
+// each frame clears only what the last one marked.
+struct glow_sources {
+  std::vector<uint8_t> strengths;
+  unsigned int width{0};
+  clip_rectangle marked{0, 0, 0, 0};
+};
 
 // levels[channel][level] is the effect's output for six-bit level `level`, expanded to eight bits as palettes are.
 channel_tables interpolate_effects(std::array<std::array<uint8_t, 64>, 3> const &levels);
@@ -78,19 +95,27 @@ public:
   void write(perspective_view const &view, int x, int y, render::rgba_pixel colour, double reciprocal_depth) noexcept;
   // Blend such a pixel over what the output already shows there, in linear light, by its coverage out of 256.
   void cover(perspective_view const &view, int x, int y, render::rgba_pixel colour, double reciprocal_depth, unsigned int coverage) noexcept;
-  // A flat overlay such as a star or the gunsight: its palette colour, never hazed.
-  void overlay(size_t const index, uint8_t const colour) noexcept {output->pixels[index] = shown[colour & 15u];}
+  // A flat overlay such as a star or the gunsight: its palette colour, never hazed. It never glows, and hides any light
+  // drawn there before it.
+  void overlay(size_t const index, uint8_t const colour) noexcept {
+    output->pixels[index] = shown[colour & 15u];
+    if(sources) sources->strengths[index] = 0;
+  }
   // Light the pixels written next as a face with this unit normal, in camera space, turned towards the eye.
   void light_face(vec3<double> const &normal) noexcept;
   void unlit_face() noexcept {face = {256, 256, 256};}
   // Fill a view with the sky gradient above the horizon and the hazed ground below it, as the indexed horizon divides them;
   // without haze, with the indexed view's flat sky and ground.
   void sky_and_ground(perspective_view const &view, maths::rotation const &rotation, double altitude, render::rgba_pixel ground);
+  // Glow: record which pixels are light sources in `sources`, one byte each, then spread their light over each view.
+  void record_glow(glow_sources &sources);
+  void bloom(perspective_view const &view, glow_profile const &profile);
 
   bool haze{true};                                                             // Distance haze and the sky gradient, when haze is on.
   bool hazed{true};                                                            // False while drawing what haze must not touch, such as the sun.
   std::optional<sun_light> light;                                              // Sun lighting, when it is on.
   bool smooth_edges{false};                                                    // Blend a coverage fringe around polygon, line and disc edges.
+  uint8_t glow{0};                                                             // How strongly the pixels written next glow, out of 255, while recording.
 
 private:
   render::framebuffer *output{nullptr};
@@ -101,10 +126,13 @@ private:
   haze_profile air{};
   double steps_per_unit{0};
   std::array<uint16_t, 3> face{256, 256, 256};                                // The lit face's per-channel scale, out of 256.
+  glow_sources *sources{nullptr};                                              // Each output pixel's glow, while recording.
 
   render::rgba_pixel show(render::rgba_pixel colour) const noexcept;
   unsigned int haze_weight(double distance) const noexcept;
   render::rgba_pixel shade(perspective_view const &view, int x, int y, render::rgba_pixel colour, double reciprocal_depth) const noexcept;
+  unsigned int haze_at(perspective_view const &view, int x, int y, double reciprocal_depth) const noexcept;
+  void mark_glow(perspective_view const &view, int x, int y, double reciprocal_depth, unsigned int coverage = 256) noexcept;
 };
 
 } // namespace corncob::graphics

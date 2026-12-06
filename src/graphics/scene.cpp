@@ -17,6 +17,9 @@ namespace corncob::graphics {
 
 namespace {
 
+// How strongly the night's ground lights glow, out of 255.
+uint8_t constexpr night_light_glow{160};
+
 view_parameters constexpr cockpit_view{
   .bounds{
     .left{8},
@@ -91,6 +94,27 @@ std::optional<visible_object> visibility(world::placed_object const &object, res
 }
 
 } // anonymous namespace
+
+glow_rule object_glow(world::object_type const type, resources::model_address const model) noexcept {
+  /// The glow of an object's model, by what the object is
+  using enum world::object_type;
+  // Explosions and their burning fragments, in every pose, and a missile's distant dot.
+  if(type == explosion || type == incendiary_fragment || type == shard || type == shard_2) return {.whole{true}};
+  if(model == 0x3d64 || model == 0x3d3c || (type == missile && model == 0x3913)) return {.whole{true}};
+  // Wrecks that burn: a fuel dump, a generator orb, a damaged aircraft, and the wreck a destroyed aircraft, radar dish
+  // or control tower leaves.
+  if(model == 0x3521 || model == 0x3569 || model == 0x3227 || model == 0x47a1 || model == 0x406a || model == 0x4132) return {.fires{true}};
+  return {};
+}
+
+uint8_t glow_rule::colour(resources::colour_reference const reference, bool const disc) const noexcept {
+  // Colours that flicker between yellow and red are flames, such as a missile's exhaust and burning debris; the
+  // radar dish's and the orbs' blinking lamps are lights.
+  bool const flame{reference == 0x2dc3 || reference == 0x2dc4};
+  bool const lamp{reference == 0x2dc2 || reference == 0x31b8};
+  bool const fire{fires && disc && (reference == 12 || reference == 14)};
+  return whole || flame || lamp || fire ? 255 : 0;
+}
 
 void scene_renderer::set_palette(world::theatre const &theatre, maths::world_position const &position) {
   /// Restore EGA colours, then unpack the theatre's native six-bit sky and ground RGB values
@@ -167,7 +191,10 @@ void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera
       if(star) {
         raster{indexed, view.bounds, random}.point({static_cast<int>(x), static_cast<int>(y)}, 15);
       } else {
+        // At night the ground's points are lights.
+        if(indexed.colour) indexed.colour->glow = dark ? night_light_glow : 0;
         depth_raster{indexed, depth, view, random}.point(transformed, dark ? 14 : 0, ground_footprint);
+        if(indexed.colour) indexed.colour->glow = 0;
       }
     }
   }};
@@ -178,12 +205,16 @@ void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera
 }
 
 void scene_renderer::draw_model(resources::model_address const address, unsigned int const octant, maths::rotation const &matrix,
-                                view_point const &origin, std::span<view_parameters const> const views, random_source &random) {
-  draw_commands(geometry.commands(address, octant), matrix, origin, views, random);
+                                view_point const &origin, std::span<view_parameters const> const views, random_source &random, glow_rule const &glows) {
+  draw_commands(geometry.commands(address, octant), matrix, origin, views, random, glows);
 }
 
 void scene_renderer::draw_commands(std::span<resources::draw_command const> const commands, maths::rotation const &matrix,
-                                   view_point const &origin, std::span<view_parameters const> const views, random_source &random) {
+                                   view_point const &origin, std::span<view_parameters const> const views, random_source &random, glow_rule const &glows) {
+  // Only the full-colour view records what glows. A lamp blinks between white and black, and black is a lamp that's off.
+  auto glow{[&](resources::colour_reference const reference, bool const disc){
+    if(indexed.colour) indexed.colour->glow = geometry.colour(reference) == 0 ? 0 : glows.colour(reference, disc);
+  }};
   for(auto const &command : commands) {
     std::visit([&](auto const &shape){
       using shape_type = std::remove_cvref_t<decltype(shape)>;
@@ -194,21 +225,27 @@ void scene_renderer::draw_commands(std::span<resources::draw_command const> cons
           std::vector<view_point> points;
           for(auto const &point : shape.vertices) points.push_back(vertex(point));
           auto const surface_depth{shape.surface_anchor ? std::optional{vertex(*shape.surface_anchor).x} : std::nullopt};
+          glow(shape.colour, false);
           draw.polygon(points, geometry.colour(shape.colour), surface_depth);
           ++statistics.polygons;
         } else if constexpr(std::is_same_v<shape_type, resources::wireframe>) {
           for(auto const &line : shape.lines) {
             auto const surface_depth{line.surface_anchor ? std::optional{vertex(*line.surface_anchor).x} : std::nullopt};
+            glow(line.colour, false);
             for(size_t i{1}; i < line.vertices.size(); ++i) {
               draw.line(vertex(line.vertices[i - 1]), vertex(line.vertices[i]), geometry.colour(line.colour), surface_depth);
               ++statistics.lines;
             }
           }
         } else if constexpr(std::is_same_v<shape_type, resources::point_cloud>) {
-          for(auto const &point : shape.points) draw.point(vertex(point.position), geometry.colour(point.colour));
+          for(auto const &point : shape.points) {
+            glow(point.colour, false);
+            draw.point(vertex(point.position), geometry.colour(point.colour));
+          }
         } else if constexpr(std::is_same_v<shape_type, resources::disc_cloud>) {
           for(auto const &disc : shape.discs) {
             auto const surface_depth{disc.surface_anchor ? std::optional{vertex(*disc.surface_anchor).x} : std::nullopt};
+            glow(disc.colour, true);
             draw.disc(vertex(disc.position), disc.diameter, geometry.colour(disc.colour), surface_depth);
             ++statistics.discs;
           }
@@ -216,6 +253,7 @@ void scene_renderer::draw_commands(std::span<resources::draw_command const> cons
       }
     }, geometry.drawing(command.primitive_index));
   }
+  if(indexed.colour) indexed.colour->glow = 0;
 }
 
 void scene_renderer::draw_runway(resources::model_address const address, unsigned int const octant, maths::rotation const &matrix,
@@ -365,6 +403,8 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   if(full_colour) view_colour = {output, palette, palette_effect_tables(palette_effects), indexed.monochrome, theatre_haze(theatre, palette), settings.smooth_edges};
   view_colour.haze = settings.haze;
   indexed.colour = full_colour ? &view_colour : nullptr;
+  bool const glowing{full_colour && settings.glow};
+  if(glowing) view_colour.record_glow(glow_record);
   // The indexed frame outlives this call, and is handed on; it must not keep pointing at view_colour.
   struct detach {
     indexed_framebuffer &frame;
@@ -424,7 +464,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   maths::fixed_vector const sun_relative{0, maths::multiply(maths::negate(maths::sine(sun_angle)), 1000), maths::multiply(maths::cosine(sun_angle), 1000)};
   auto const sun_origin{rotate(rotation, view_point{sun_relative})};
   view_colour.hazed = false;
-  draw_model(resources::geometry_bank::sun_model, 0, rotation, sun_origin, views, random);
+  draw_model(resources::geometry_bank::sun_model, 0, rotation, sun_origin, views, random, {.whole{true}});
   view_colour.hazed = true;
   if(full_colour && settings.sun_lighting) view_colour.light = theatre_light(theatre, palette, sun_origin);
 
@@ -472,7 +512,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     if(settings.runway_detail && item.ground_first && !observer.map_mode) {
       draw_runway(item.model, model_octant(item.relative, inverse), matrix, origin, views, random);
     } else {
-      draw_model(item.model, model_octant(item.relative, inverse), matrix, origin, views, random);
+      draw_model(item.model, model_octant(item.relative, inverse), matrix, origin, views, random, object_glow(object.type, item.model));
     }
     ++statistics.objects;
   }
@@ -510,6 +550,11 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
       auto const origin{rotate(rotation, item->relative)};
       draw_model(item->model, model_octant(item->relative, inverse), matrix, origin, views.first(1), random);
     }
+  }
+  // Glow spreads within each view, under the gunsight and the cockpit panel.
+  if(glowing) {
+    auto const profile{theatre_glow(theatre, palette)};
+    for(auto const &view : views) view_colour.bloom(view, profile);
   }
   if(observer.gunsight || (telemetry && !observer.external)) {
     auto const &view{views.front()};

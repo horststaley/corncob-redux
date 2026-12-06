@@ -943,3 +943,225 @@ jobs:
             build/tests.xml
           if-no-files-found: error
           retention-days: 14
+
+  glow:
+    name: linux-x86_64 / RelWithDebInfo glow captures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
+    defaults:
+      run:
+        shell: bash
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_MAXSIZE: 500M
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      # From 120 m up, 4.8 km east of the home airfield, looking west along its runway towards the horizon.
+      VIEW: --flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7
+      # From the same place, looking at the sun: south and up in Atkinsville's morning, north and low at Dusk.
+      DAY_SUN: --world=morning --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,-5080,1270 --seed=7
+      DUSK_SUN: --world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7
+      # Facing away from the Dusk sun, which shows in the rear-view mirror.
+      MIRROR: --world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,-5080,420 --seed=7
+      # Banked over an anti-aircraft site among fuel dumps in Atkinsville as cannon and missiles hit it: explosions,
+      # burning fragments and debris, and missile exhaust.
+      EXPLOSION: --world=morning --flight --eye=-4150,-7120,250 --at=-3590,-6740,10 --bank=-35 --fire=both --advance=2 --hold --seed=7
+      # An aircraft and a KLA moved in front of the Dusk sun: the glow must not hide them.
+      FRONT_OF_SUN: --world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7 --place-object=51:-4605,170,150:90,0,0 --place-object=14:-4585,240,172:0,0,0
+      # GEN-44's camera 14 m up beside the home airfield's parked aircraft, looking east past them to the control tower.
+      AIRFIELD: --flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7
+      # GEN-21's White Sands short-final camera: a day scene with nothing to glow, and frame times.
+      RUNWAY: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-16 ninja-build ccache libpng-dev \
+            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols
+          echo CC=gcc-16 >> "$GITHUB_ENV"
+          echo CXX=g++-16 >> "$GITHUB_ENV"
+      - name: Restore compiler cache
+        uses: actions/cache@v5
+        with:
+          path: .cache/ccache
+          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
+            ccache-linux-x86_64-RelWithDebInfo-capture-
+      - name: Restore Boost
+        id: boost
+        uses: actions/cache@v5
+        with:
+          path: .cache/boost
+          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
+      - name: Build Boost
+        if: steps.boost.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
+            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
+          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
+          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/boost_1_90_0"
+          ./bootstrap.sh --with-libraries=program_options
+          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
+          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
+            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+      - name: Build
+        run: |
+          cmake --build build
+          cmake --build build --target corncob_capture
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --parallel 3 --timeout 180 --output-junit tests.xml
+      - name: Capture glow off and on
+        run: |
+          mkdir captures
+          capture=build/corncob_capture
+          # By day with no sun, fire or lamp in view, as on White Sands' short final, it changes nothing, with haze or
+          # without (without haze, glow alone draws in full colour, which must match the sixteen-colour frame).
+          $capture $RUNWAY --output=captures/runway.png
+          $capture $RUNWAY --glow --output=captures/runway-glow.png
+          cmp captures/runway.png captures/runway-glow.png
+          $capture $RUNWAY --haze --output=captures/runway-haze.png
+          $capture $RUNWAY --haze --glow --output=captures/runway-haze-glow.png
+          cmp captures/runway-haze.png captures/runway-haze-glow.png
+          rm captures/runway-glow.png captures/runway-haze-glow.png
+          # The sun by day and at dusk, the Dusk sun in the mirror, an explosion, aircraft in front of the sun, the
+          # Midnight countryside's lights and airfield at night; then with sun
+          # lighting and smooth edges on as well.
+          scenes=(
+            "day-sun|$DAY_SUN"
+            "dusk-sun|$DUSK_SUN"
+            "mirror|$MIRROR"
+            "explosion|$EXPLOSION"
+            "front-of-sun|$FRONT_OF_SUN"
+            "night|--world=other_worlds/midnight $VIEW"
+            "night-airfield|--world=other_worlds/midnight $AIRFIELD"
+            "all-dusk-sun|$DUSK_SUN --sun-lighting --smooth-edges"
+            "all-explosion|$EXPLOSION --sun-lighting --smooth-edges"
+            "all-night|--world=other_worlds/midnight $VIEW --sun-lighting --smooth-edges"
+          )
+          for scene in "${scenes[@]}"; do
+            name=${scene%%|*}
+            arguments=${scene#*|}
+            $capture $arguments --haze --output="captures/$name-off.png"
+            $capture $arguments --haze --glow --output="captures/$name-on.png"
+            if cmp -s "captures/$name-off.png" "captures/$name-on.png"; then
+              echo "Glow changed nothing in the $name capture" >&2
+              exit 1
+            fi
+          done
+          # Glow alone, without haze, beside everything off: the sun at dusk, an explosion and the Midnight lights.
+          bare_scenes=(
+            "bare-dusk-sun|$DUSK_SUN"
+            "bare-explosion|$EXPLOSION"
+            "bare-night|--world=other_worlds/midnight $VIEW"
+          )
+          for scene in "${bare_scenes[@]}"; do
+            name=${scene%%|*}
+            arguments=${scene#*|}
+            $capture $arguments --output="captures/$name-off.png"
+            $capture $arguments --glow --output="captures/$name-on.png"
+            if cmp -s "captures/$name-off.png" "captures/$name-on.png"; then
+              echo "Glow without haze changed nothing in the $name capture" >&2
+              exit 1
+            fi
+          done
+      - name: Time glow off and on
+        run: |
+          capture=build/corncob_capture
+          # Alternate the modes so drift on the shared runner affects both alike; each run's first frame is its PNG.
+          # Midnight's lights are the most glow to draw; the Dusk sun is a day scene with a glow, and White Sands one without.
+          declare -A cameras=(
+            [night]="--world=other_worlds/midnight $VIEW"
+            [dusk-sun]="$DUSK_SUN"
+            [runway]="$RUNWAY"
+          )
+          declare -A flags=(
+            [off]="--haze"
+            [on]="--haze --glow"
+            [all-off]="--haze --sun-lighting --smooth-edges"
+            [all-on]="--haze --sun-lighting --smooth-edges --glow"
+            [bare-off]=""
+            [bare-on]="--glow"
+          )
+          runs=(night:off night:on night:all-off night:all-on night:bare-off night:bare-on dusk-sun:off dusk-sun:on runway:off runway:on)
+          for round in 1 2 3 4 5; do
+            for run in "${runs[@]}"; do
+              camera=${run%%:*}
+              mode=${run#*:}
+              $capture ${cameras[$camera]} ${flags[$mode]} --time-frames=100 --output="captures/timing-$camera-$mode-$round.png" \
+                | tee "captures/timing-$camera-$mode-$round.txt"
+            done
+          done
+          for run in "${runs[@]}"; do
+            name=${run/:/-}
+            for round in 2 3 4 5; do
+              cmp "captures/timing-$name-1.png" "captures/timing-$name-$round.png"
+            done
+            rm captures/timing-$name-[1-5].png
+          done
+          python3 - <<'PY' | tee captures/summary.md >> "$GITHUB_STEP_SUMMARY"
+          import os, pathlib, re, statistics
+          keys = ('mean_ms', 'p50_ms', 'p90_ms', 'p99_ms')
+          cameras = {
+              'night': ('Midnight lights at night', '--world=other_worlds/midnight ' + os.environ['VIEW']),
+              'dusk-sun': ('The Dusk sun', os.environ['DUSK_SUN']),
+              'runway': ('White Sands by day', os.environ['RUNWAY']),
+          }
+          modes = {
+              'off': 'Haze on, glow off',
+              'on': 'Haze on, glow on',
+              'all-off': 'Haze, sun lighting and smooth edges on, glow off',
+              'all-on': 'Haze, sun lighting and smooth edges on, glow on',
+              'bare-off': 'Everything off',
+              'bare-on': 'Glow alone, without haze',
+          }
+          def median(name):
+              rounds = []
+              for path in sorted(pathlib.Path('captures').glob(f'timing-{name}-[1-5].txt')):
+                  fields = dict(re.findall(r'(\w+)=([\d.]+)', path.read_text().splitlines()[-1]))
+                  rounds.append({key: float(fields[key]) for key in keys})
+              return {key: statistics.median(r[key] for r in rounds) for key in keys} if rounds else None
+          print('### Glow frame times\n')
+          print('3840x2160, CPU rendering. Median of five alternating rounds of 100 frames each;')
+          print('differences are from the same camera and settings with glow off.\n')
+          for camera, (title, arguments) in cameras.items():
+              print(f'{title}: `{arguments}`\n')
+              print('| | mean | p50 | p90 | p99 |\n| --- | ---: | ---: | ---: | ---: |')
+              for mode, label in modes.items():
+                  result = median(f'{camera}-{mode}')
+                  if result is None:
+                      continue
+                  base = median(f'{camera}-{mode.replace("on", "off")}') if mode.endswith('on') else None
+                  cells = []
+                  for key in keys:
+                      cell = f'{result[key]:.2f} ms'
+                      if base:
+                          change = result[key] - base[key]
+                          cell += f' ({change:+.2f} ms, {change / base[key] * 100:+.1f}%)'
+                      cells.append(cell)
+                  print(f'| {label} | ' + ' | '.join(cells) + ' |')
+              print()
+          PY
+          sha256sum captures/*.png | tee -a captures/summary.md
+      - name: Upload captures and timings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: glow-captures
+          path: |
+            captures/
+            build/tests.xml
+          if-no-files-found: error
+          retention-days: 14

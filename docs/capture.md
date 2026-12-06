@@ -74,8 +74,9 @@ simulation. `--track N` shifts the camera and aim with an existing world object,
 useful for following a moving saucer. `--seed N` makes a setup repeatable;
 `--fov`, `--detail` and `--range` adjust the view and ground detail, and
 `--runway-detail` draws the optional runway detail mode, `--haze` the optional
-haze and sky gradient, `--sun-lighting` the optional sun lighting and
-`--smooth-edges` the optional smooth edges, each with or without `--haze`.
+haze and sky gradient, `--sun-lighting` the optional sun lighting,
+`--smooth-edges` the optional smooth edges and `--glow` the optional glow
+around lights, each with or without `--haze`.
 `--brightness N` fades the palette as the game's fades do,
 `--palette-phase R,G,B` cycles it as the mindbender does, and `--monochrome`
 renders for the monochrome display. After any object
@@ -127,3 +128,12 @@ the White Sands runway from GEN-21's short-final camera, at full size.
 
 `--chase` uses the live F7 camera and player model, both in flight and on foot.
 It needs no `--eye`, `--at` or `--external` setup; use `--flight` for the aircraft.
+
+[glow](glow) holds crops from the glow captures, haze alone beside haze with
+`--glow`, from the cameras in the `glow` job of
+[the build workflow](../.github/workflows/build.yml): the sun by day in
+Atkinsville and at Dusk, the Dusk sun in the rear-view mirror, an aircraft and
+a KLA in front of the Dusk sun, cannon and missiles hitting an anti-aircraft
+site in Atkinsville, and the Midnight countryside's lights and airfield at
+night. `dusk-sun-without-haze.png` and `night-without-haze.png` show glow alone,
+without haze, beside everything off.
