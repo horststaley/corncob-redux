@@ -70,33 +70,40 @@ void choice_checks() {
   /// What glows is chosen by what it is: no white aircraft, runway paint, buildings or crew glow, and only the
   /// objects that burn or carry a lamp glow at all
   resources::geometry_bank geometry{resources::engine_data_asset()};
+  // Whether any primitive of the model glows when the object draws it.
+  auto glows{[&](world::object_type const type, resources::model_address const model){
+    auto const rule{graphics::object_glow(type, model)};
+    bool result{false};
+    for(unsigned int octant{0}; octant != 8; ++octant) {
+      for(auto const &command : geometry.commands(model, octant)) {
+        std::visit([&](auto const &shape){
+          using shape_type = std::remove_cvref_t<decltype(shape)>;
+          auto check{[&](resources::colour_reference const colour, bool const disc){result = result || rule.colour(colour, disc) != 0;}};
+          if constexpr(std::is_same_v<shape_type, resources::polygon>) {
+            check(shape.colour, false);
+          } else if constexpr(std::is_same_v<shape_type, resources::wireframe>) {
+            for(auto const &line : shape.lines) check(line.colour, false);
+          } else if constexpr(std::is_same_v<shape_type, resources::point_cloud>) {
+            for(auto const &point : shape.points) check(point.colour, false);
+          } else {
+            for(auto const &disc : shape.discs) check(disc.colour, true);
+          }
+        }, geometry.drawing(command.primitive_index));
+      }
+    }
+    return result;
+  }};
   std::set<world::object_type> glowing;
   using enum world::object_type;
   for(auto type{generator_orb}; type != count; type = static_cast<world::object_type>(std::to_underlying(type) + 1)) {
     auto const &models{geometry.definition(type).models};
     for(auto const model : {models.near, models.middle, models.far}) {
-      auto const rule{graphics::object_glow(type, model)};
-      for(unsigned int octant{0}; octant != 8; ++octant) {
-        for(auto const &command : geometry.commands(model, octant)) {
-          std::visit([&](auto const &shape){
-            using shape_type = std::remove_cvref_t<decltype(shape)>;
-            auto check{[&](resources::colour_reference const colour, bool const disc){
-              if(rule.colour(colour, disc) != 0) glowing.insert(type);
-            }};
-            if constexpr(std::is_same_v<shape_type, resources::polygon>) {
-              check(shape.colour, false);
-            } else if constexpr(std::is_same_v<shape_type, resources::wireframe>) {
-              for(auto const &line : shape.lines) check(line.colour, false);
-            } else if constexpr(std::is_same_v<shape_type, resources::point_cloud>) {
-              for(auto const &point : shape.points) check(point.colour, false);
-            } else {
-              for(auto const &disc : shape.discs) check(disc.colour, true);
-            }
-          }, geometry.drawing(command.primitive_index));
-        }
-      }
+      if(glows(type, model)) glowing.insert(type);
     }
   }
+  // The renderer also draws the experimental aircraft and the pilot on foot in their own models; neither glows.
+  require(!glows(aircraft, resources::geometry_bank::experimental_model), "the experimental aircraft glowed");
+  require(!glows(ground_crew, resources::geometry_bank::player_model), "the pilot on foot glowed");
   std::set<world::object_type> const expected{generator_orb, radar_dish, shard_2, shard, incendiary_fragment, explosion, missile, flotsam_1, flotsam_2,
                                               destroyed_fuel_dump, destroyed_generator_orb};
   require(glowing == expected, "glow chose other objects than the sun's, fires', flames' and lamps'");
@@ -199,8 +206,23 @@ void bloom_checks() {
     }
   }
   require(brightened > 200, "the lamp barely glowed");
-  // Its white neighbour, drawn without glow, does not glow of its own: its far side stays as it was.
-  require(same_colour(plain.output.pixels[32 * frame_width + 2], glowing.output.pixels[32 * frame_width + 2]), "a white shape glowed");
+  // Its white neighbour, drawn without glow, adds none of its own: away from the white shape's own pixels, the lamp
+  // glows exactly as it does alone.
+  auto lamp_alone{[](graphics::colour_target &colour, graphics::indexed_framebuffer &indexed, std::vector<float> &depth, maths::random_source &random){
+    graphics::depth_raster forward{indexed, depth, main_view, random};
+    colour.glow = 255;
+    forward.disc(point{20, 0, 0}, 1.0, 14);
+    colour.glow = 0;
+  }};
+  auto const alone_plain{draw_views(false, lamp_alone)};
+  auto const alone_glowing{draw_views(true, lamp_alone)};
+  unsigned int compared{0};
+  for(unsigned int i{0}; i != plain.output.pixels.size(); ++i) {
+    if(!same_colour(plain.output.pixels[i], alone_plain.output.pixels[i])) continue;
+    ++compared;
+    require(same_colour(glowing.output.pixels[i], alone_glowing.output.pixels[i]), "a white shape glowed");
+  }
+  require(compared + 10 < plain.output.pixels.size(), "the white shape drew too little to check");
 
   // The same lamp in the mirror glows there, mirrored, and only there.
   auto mirrored{[](graphics::colour_target &colour, graphics::indexed_framebuffer &indexed, std::vector<float> &depth, maths::random_source &random){
