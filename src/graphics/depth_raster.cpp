@@ -96,6 +96,7 @@ void depth_raster::pixel(int const x, int const y, double const reciprocal_depth
   target.pixels[index] = target.monochrome ? render::hercules_colour(colour, x) : colour;
   depth[index] = static_cast<float>(reciprocal_depth);
   if(target.colour) target.colour->write(view, x, y, target.colour->colour(colour), reciprocal_depth);
+  if(drawn) drawn->push_back(index);
 }
 void depth_raster::triangle(projected_point a, projected_point b, projected_point c, colour_index const colour) {
   double area{edge(a.x, a.y, b.x, b.y, c.x, c.y)};
@@ -184,6 +185,13 @@ void depth_raster::line(view_point a, view_point b, colour_index const colour, s
       a += (b - a) * (da / (da - db));
     } else if(db < 0) b = a + (b - a) * (da / (da - db));
   }
+  // A stroke's fringe must leave the pixels its own walk drew, whose depth it samples differently.
+  std::vector<size_t> stroke;
+  if(smooth()) drawn = &stroke;
+  struct stop_recording {
+    std::vector<size_t> *&drawn;
+    ~stop_recording() {drawn = nullptr;}
+  } const stopped{drawn};
   auto first{project(a)};
   auto last{project(b)};
   if(surface_depth) first.depth = last.depth = 1.0 / anchor_depth;
@@ -194,7 +202,7 @@ void depth_raster::line(view_point a, view_point b, colour_index const colour, s
       double const t{static_cast<double>(i) / steps};
       pixel(static_cast<int>(std::floor(first.x + (last.x - first.x) * t)), static_cast<int>(std::floor(first.y + (last.y - first.y) * t)), first.depth + (last.depth - first.depth) * t, colour);
     }
-    if(smooth()) line_fringe(first, last, colour);
+    if(smooth()) line_fringe(first, last, colour, stroke);
     return;
   }
   if(std::abs(last.x - first.x) + std::abs(last.y - first.y) < 1e-8) {
@@ -248,7 +256,7 @@ void depth_raster::line(view_point a, view_point b, colour_index const colour, s
       }
     }
   }
-  if(smooth()) line_fringe(from, to, colour);
+  if(smooth()) line_fringe(from, to, colour, stroke);
 }
 void depth_raster::disc(view_point centre, double const diameter, colour_index const colour, std::optional<double> const surface_depth) {
   double const anchor_depth{surface_depth ? (view.rear ? -*surface_depth : *surface_depth) : 0.0};
@@ -295,27 +303,16 @@ void depth_raster::polygon_fringe(std::span<projected_point const> const points,
   for(size_t i{0}; i != count; ++i) twice_area += points[i].x * points[(i + 1) % count].y - points[(i + 1) % count].x * points[i].y;
   if(std::abs(twice_area) < 1e-9) return;
   double const winding{twice_area > 0 ? 1.0 : -1.0};
-  // Depth follows the plane through the polygon's widest fan triangle, as the triangles themselves interpolate it.
-  size_t widest{1};
-  double widest_area{0};
-  for(size_t i{1}; i + 1 < count; ++i) {
-    double const area{edge(points[0].x, points[0].y, points[i].x, points[i].y, points[i + 1].x, points[i + 1].y)};
-    if(std::abs(area) > std::abs(widest_area)) {
-      widest = i;
-      widest_area = area;
-    }
-  }
-  if(std::abs(widest_area) < 1e-12) return;
-  auto const &a{points[0]};
-  auto const &b{points[widest]};
-  auto const &c{points[widest + 1]};
-  auto depth_at{[&](double const x, double const y){
-    return (edge(b.x, b.y, c.x, c.y, x, y) * a.depth + edge(c.x, c.y, a.x, a.y, x, y) * b.depth + edge(a.x, a.y, b.x, b.y, x, y) * c.depth) / widest_area;
-  }};
-  auto coverage{[&](double const x, double const y){
-    // Exact distance to a convex polygon from outside: the nearest of its edges.
+  struct sample {
+    double coverage;
+    double reciprocal_depth;
+  };
+  auto measure{[&](double const x, double const y){
+    // Exact distance to a convex polygon from outside: the nearest of its edges. The fringe takes the depth of that
+    // nearest point, which reciprocal depth reaches linearly along the edge, rather than extending the polygon's plane.
     bool inside{true};
     double nearest{std::numeric_limits<double>::infinity()};
+    double depth{0};
     for(size_t i{0}; i != count; ++i) {
       auto const &p{points[i]};
       auto const &q{points[(i + 1) % count]};
@@ -326,9 +323,12 @@ void depth_raster::polygon_fringe(std::span<projected_point const> const points,
       double const t{length_squared > 0 ? std::clamp(((x - p.x) * ex + (y - p.y) * ey) / length_squared, 0.0, 1.0) : 0.0};
       double const ox{x - p.x - ex * t};
       double const oy{y - p.y - ey * t};
-      nearest = std::min(nearest, ox * ox + oy * oy);
+      if(ox * ox + oy * oy < nearest) {
+        nearest = ox * ox + oy * oy;
+        depth = p.depth + (q.depth - p.depth) * t;
+      }
     }
-    return inside ? 0.0 : 1.0 - std::sqrt(nearest);
+    return sample{inside ? 0.0 : 1.0 - std::sqrt(nearest), depth};
   }};
   double top{std::numeric_limits<double>::infinity()};
   double bottom{-top};
@@ -371,8 +371,8 @@ void depth_raster::polygon_fringe(std::span<projected_point const> const points,
     int const right{std::min(view.bounds.right, static_cast<int>(std::ceil(high + 1.0)))};
     auto visit{[&](int const from, int const to){
       for(int x{from}; x < to; ++x) {
-        double const amount{coverage(x + 0.5, row)};
-        if(amount > 0) fringe_pixel(x, y, depth_at(x + 0.5, row), colour, amount);
+        auto const point{measure(x + 0.5, row)};
+        if(point.coverage > 0) fringe_pixel(x, y, point.reciprocal_depth, colour, point.coverage);
       }
     }};
     // Centres on the row's chord, short of its ends, are inside: only its ends need measuring.
@@ -386,8 +386,9 @@ void depth_raster::polygon_fringe(std::span<projected_point const> const points,
     }
   }
 }
-void depth_raster::line_fringe(projected_point const from, projected_point const to, colour_index const colour) {
+void depth_raster::line_fringe(projected_point const from, projected_point const to, colour_index const colour, std::vector<size_t> &stroke) {
   /// Treat the stroke as a capsule of its tapered width: pixels within a pixel of it take coverage by their distance
+  std::ranges::sort(stroke);
   double const dx{to.x - from.x};
   double const dy{to.y - from.y};
   double const length_squared{dx * dx + dy * dy};
@@ -420,8 +421,9 @@ void depth_raster::line_fringe(projected_point const from, projected_point const
       // so that the fringe does not double its weight. A wider stroke's fringe lies outside its tapered width.
       double const width{detail_width(depth)};
       double const outside{std::sqrt(ox * ox + oy * oy) - (width < 1.5 ? 0.0 : width * 0.5)};
-      // Inside the capsule, cover what the stroke's own pixel walk missed; stippling leaves its gaps.
+      // Inside the capsule, cover what the stroke's own pixel walk missed, except for stippled strokes, whose gaps stay open.
       if(outside >= 1.0 || (outside <= 0.0 && colour > 15)) continue;
+      if(std::ranges::binary_search(stroke, static_cast<size_t>(y) * target.width + static_cast<unsigned int>(x))) continue;
       fringe_pixel(x, y, depth, colour, 1.0 - std::max(0.0, outside));
     }
   }

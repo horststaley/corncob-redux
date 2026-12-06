@@ -79,8 +79,8 @@ template<typename draw_type> drawing draw_alone(bool const smooth, draw_type con
   result.output.width = result.output.height = size;
   result.output.pixels.assign(size * size, background);
   graphics::colour_table palette{render::ega_palette};
-  // Haze a million kilometres away, so that colours stay as drawn.
-  graphics::haze_profile const air{.horizon{background}, .sky{background}, .zenith{background}, .distance{5e10}};
+  // Haze into the background over the depths drawn here, so that a fringe hazed at the wrong depth shows.
+  graphics::haze_profile const air{.horizon{background}, .sky{background}, .zenith{background}, .distance{1500}};
   graphics::colour_target colour{result.output, palette, graphics::palette_effect_tables([](graphics::colour_table &){}), false, air, smooth};
   result.indexed.colour = &colour;
   graphics::perspective_view const view{
@@ -154,6 +154,21 @@ void raster_checks() {
   }
   require(between, "a fringe left the range between background and polygon");
   require(strong, "the polygon's fringe is faint everywhere");
+  // A thin receding sliver behind a nearer disc: its fringe takes the depth of its own edge, so it stays behind the disc.
+  std::array<point, 4> const sliver{point{55, -10, -2}, point{55, 10, -2}, point{140, 10, -2}, point{140, -10, -2}};
+  auto const disc{[](graphics::depth_raster &raster){raster.disc(point{45, 0, -2}, 8, 10);}};
+  auto const alone{draw_alone(true, disc)};
+  auto const behind{draw_alone(true, [&](graphics::depth_raster &raster){
+    disc(raster);
+    raster.polygon(sliver, 4);
+  })};
+  unsigned int covered{0};
+  for(unsigned int i{0}; i != alone.output.pixels.size(); ++i) {
+    if(alone.depth[i] == 0.0f) continue;
+    ++covered;
+    require(same_colour(alone.output.pixels[i], behind.output.pixels[i]), "a farther polygon's fringe showed over a nearer disc");
+  }
+  require(covered > 10, "the nearer disc drew too little to check");
 }
 
 struct rendered {
