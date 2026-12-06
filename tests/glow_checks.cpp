@@ -395,10 +395,8 @@ struct rendered {
   graphics::indexed_framebuffer indexed;
 };
 
-rendered render_with(world::theatre const &theatre, graphics::camera const &eye, graphics::scene_settings settings,
-                     render::video_mode const video = render::video_mode::ega) {
-  resources::geometry_bank geometry{resources::engine_data_asset()};
-  auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
+rendered render_with(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, world::theatre const &theatre, graphics::camera const &eye,
+                     graphics::scene_settings settings, render::video_mode const video = render::video_mode::ega) {
   settings.resolution = {1280, 700};
   graphics::scene_renderer renderer{geometry, cockpit, video};
   renderer.configure(settings);
@@ -414,6 +412,8 @@ rendered render_with(world::theatre const &theatre, graphics::camera const &eye,
 
 void rendering_checks() {
   /// Glow changes only the full-colour 3D views, with haze or without, and only brightens them
+  resources::geometry_bank geometry{resources::engine_data_asset()};
+  auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
   auto const theatre{world::load_theatre("other_worlds/midnight")};
   graphics::camera eye{
     .position{-460'000, -8'000, 12'000},
@@ -426,8 +426,8 @@ void rendering_checks() {
     off.sun_lighting = off.smooth_edges = others;
     auto on{off};
     on.glow = true;
-    auto const plain{render_with(theatre, eye, off)};
-    auto const glowing{render_with(theatre, eye, on)};
+    auto const plain{render_with(geometry, cockpit, theatre, eye, off)};
+    auto const glowing{render_with(geometry, cockpit, theatre, eye, on)};
     require(plain.indexed.pixels == glowing.indexed.pixels, "glow changed the indexed frame");
     // At 1280x700 the panel is drawn at double size below row 400; the mirror spans x 336..944, rows 508..690.
     unsigned int panel_changes{0};
@@ -458,14 +458,14 @@ void rendering_checks() {
     map.cockpit = false;
     map.position.z = 3'000'000;
     map.attitude.pitch = 16'384;
-    require(std::ranges::equal(render_with(theatre, map, off).output.pixels, render_with(theatre, map, on).output.pixels, same_colour), "glow changed the map");
+    require(std::ranges::equal(render_with(geometry, cockpit, theatre, map, off).output.pixels, render_with(geometry, cockpit, theatre, map, on).output.pixels, same_colour), "glow changed the map");
 
-    auto const mono{render_with(theatre, eye, on, render::video_mode::hercules)};
+    auto const mono{render_with(geometry, cockpit, theatre, eye, on, render::video_mode::hercules)};
     require(std::ranges::all_of(mono.output.pixels, [](auto const &p){return p.red == p.green && p.green == p.blue;}), "the monochrome display showed colour");
 
     graphics::camera dark{eye};
     dark.palette_brightness = 0;
-    require(std::ranges::all_of(render_with(theatre, dark, on).output.pixels, [](auto const &p){return p.red == 0 && p.green == 0 && p.blue == 0;}),
+    require(std::ranges::all_of(render_with(geometry, cockpit, theatre, dark, on).output.pixels, [](auto const &p){return p.red == 0 && p.green == 0 && p.blue == 0;}),
             "a fade to black left a glow showing");
   }
 }
@@ -488,8 +488,10 @@ bool same_simulation(game::session &a, game::session &b) {
     && a.aircraft_damage().total == b.aircraft_damage().total && a.finished() == b.finished();
 }
 
-void simulation_checks() {
+void simulation_checks(unsigned int const half) {
   /// Drawing every step with glow leaves a night approach, turn and arrival exactly as without it
+  // Each half flies the whole approach and draws every other block of ten consecutive steps, so that between them
+  // every step is drawn, most of them straight after a drawn step as in the game.
   resources::geometry_bank geometry{resources::engine_data_asset()};
   auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
   auto theatre{[]{
@@ -502,8 +504,11 @@ void simulation_checks() {
   }};
   game::session plain{geometry, theatre()};
   game::session glowing{geometry, theatre()};
-  // One drawn in sixteen colours, the other with glow alone, which draws in full colour without haze.
+  // One drawn in sixteen colours, the other with glow alone, which draws in full colour without haze, both at the
+  // original 640x350 to keep the test fast on Debug builds, and on two threads as larger frames are.
   graphics::scene_settings settings;
+  settings.resolution = {640, 350};
+  settings.render_threads = 2;
   graphics::scene_renderer plain_renderer{geometry, cockpit};
   plain_renderer.configure(settings);
   settings.glow = true;
@@ -523,9 +528,17 @@ void simulation_checks() {
   }};
   auto draw_plain{[&]{draw(plain, plain_renderer, plain_frame);}};
   auto draw_glowing{[&]{draw(glowing, glow_renderer, glow_frame);}};
+  unsigned int steps{0};
+  bool drawn{false};
   auto step{[&](game::input_state const &input){
-    plain.advance(input, std::function_ref<void()>{draw_plain});
-    glowing.advance(input, std::function_ref<void()>{draw_glowing});
+    drawn = steps++ / 10 % 2 == half;
+    if(drawn) {
+      plain.advance(input, std::function_ref<void()>{draw_plain});
+      glowing.advance(input, std::function_ref<void()>{draw_glowing});
+    } else {
+      plain.advance(input);
+      glowing.advance(input);
+    }
     require(same_simulation(plain, glowing), "glow changed the simulation");
   }};
   for(unsigned int ready{0}; ready != 8 && plain.player() == game::player_mode::on_foot; ++ready) step({});
@@ -555,7 +568,7 @@ void simulation_checks() {
       },
     });
     if(plain.craft().on_ground) ++grounded;
-    if(!std::ranges::equal(plain_frame.pixels, glow_frame.pixels, same_colour)) ++differing_frames;
+    if(drawn && !std::ranges::equal(plain_frame.pixels, glow_frame.pixels, same_colour)) ++differing_frames;
   }
   std::cout << "Midnight approach: " << differing_frames << " glowing frames, " << grounded << " steps on the ground, final z=" << plain.craft().position.z << '\n';
   require(differing_frames != 0, "glow drew nothing on the approach");
@@ -565,18 +578,27 @@ void simulation_checks() {
 } // anonymous namespace
 
 int main(int argc, char const *const argv[]) {
-  if(argc != 2) throw std::invalid_argument{"scratch directory required"};
-  std::filesystem::path const scratch{argv[1]};
-  std::filesystem::remove_all(scratch);
-  std::filesystem::create_directories(scratch);
-  preference_checks(scratch);
-  choice_checks();
-  bloom_checks();
-  independence_checks();
-  profile_checks();
-  rendering_checks();
-  simulation_checks();
-  std::filesystem::remove_all(scratch);
-  std::cout << "Glow settings, choice of sources, bloom, rendering and unchanged simulation checks passed\n";
+  // Four parts, each its own ctest entry so that none runs long on slow Debug builds.
+  std::string const part{argc > 1 ? argv[1] : ""};
+  if(part == "settings" && argc == 3) {
+    std::filesystem::path const scratch{argv[2]};
+    std::filesystem::remove_all(scratch);
+    std::filesystem::create_directories(scratch);
+    preference_checks(scratch);
+    choice_checks();
+    bloom_checks();
+    independence_checks();
+    profile_checks();
+    std::filesystem::remove_all(scratch);
+    std::cout << "Glow settings, choice of sources and bloom checks passed\n";
+  } else if(part == "rendering" && argc == 2) {
+    rendering_checks();
+    std::cout << "Glow rendering checks passed\n";
+  } else if(part == "simulation" && argc == 3 && (argv[2] == std::string{"even"} || argv[2] == std::string{"odd"})) {
+    simulation_checks(argv[2] == std::string{"odd"});
+    std::cout << "Glow unchanged simulation checks passed on " << argv[2] << " blocks of steps\n";
+  } else {
+    throw std::invalid_argument{"usage: glow_checks settings <scratch directory> | rendering | simulation even|odd"};
+  }
   return EXIT_SUCCESS;
 }
