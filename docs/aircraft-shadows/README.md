@@ -1,6 +1,6 @@
 # Aircraft shadow captures
 
-CI's `aircraft-shadows` job captured these at 3840×2160, at commit d18ba49, with
+CI's `aircraft-shadows` job captured these at 3840×2160, at commit 857db62 (run 47698878161), with
 `corncob_capture`, once with shadows off and once with `--aircraft-shadows`,
 from exactly the same camera. Each `-pair.png` puts the two side by side, off on
 the left, scaled down; the mirror pair is cropped to the rear-view mirror, and
