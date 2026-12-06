@@ -452,10 +452,15 @@ int main(int argc, char **argv) try {
     std::cerr << "GPU renderer: " << gpu_renderer->device() << '\n';
     renderer.attach(gpu_renderer.get());
   }
+  // The scene redraws a frame on the CPU when the GPU renderer fails while drawing it, which a capture must not do.
+  auto const confirm_gpu{[&]{
+    if(gpu_renderer && !gpu_renderer->failure().empty()) throw std::runtime_error{"the GPU renderer failed: " + gpu_renderer->failure()};
+  }};
 #else
   if(settings.renderer == gr::renderer_kind::gpu) {
     throw std::runtime_error{"this capture tool was built without EGL, so it has no GPU renderer"};
   }
+  auto const confirm_gpu{[]{}};
 #endif // CORNCOB_HEADLESS_GPU
   renderer.initialise(eye.position, game.random_stream());
   corncob::render::framebuffer frame;
@@ -471,6 +476,7 @@ int main(int argc, char **argv) try {
   };
   auto stats{renderer.render(display, eye, game.frame_number(), static_cast<uint16_t>(game.timer()),
                              game.random_stream(), frame, eye.cockpit ? &telemetry : nullptr)};
+  confirm_gpu();
   png(args["output"].as<std::string>(), frame);
   std::cout << frame.width << 'x' << frame.height << " objects=" << stats.objects << " polygons=" << stats.polygons
             << " explosions=" << game.sounds().explosions << " shots=" << game.sounds().gunshots
@@ -486,6 +492,7 @@ int main(int argc, char **argv) try {
                       eye.cockpit ? &telemetry : nullptr);
       milliseconds.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count());
     }
+    confirm_gpu();
     double const mean{std::ranges::fold_left(milliseconds, 0.0, std::plus{}) / count};
     std::ranges::sort(milliseconds);
     auto percentile{[&](double const fraction){

@@ -19,7 +19,13 @@ if(CORNCOB_STATIC_RUNTIME)
 endif()
 
 find_package(Boost 1.85 CONFIG REQUIRED COMPONENTS program_options)
-find_package(OpenGL REQUIRED OPTIONAL_COMPONENTS EGL)
+find_package(OpenGL REQUIRED)
+# EGL, for headless GPU captures and tests, is looked for on its own: asking FindOpenGL for it would make the GLVND
+# libOpenGL a requirement of every Linux build.
+if(NOT APPLE AND NOT WIN32)
+  find_path(CORNCOB_EGL_INCLUDE_DIR EGL/egl.h)
+  find_library(CORNCOB_EGL_LIBRARY EGL)
+endif()
 
 set(GLFW_BUILD_DOCS OFF CACHE BOOL "Build GLFW documentation")
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "Build GLFW examples")
@@ -253,10 +259,11 @@ add_library(corncob_gpu STATIC
 configure_first_party(corncob_gpu)
 target_link_libraries(corncob_gpu PUBLIC corncob_core)
 # Headless contexts for captures and tests, where EGL is available.
-if(OpenGL_EGL_FOUND)
+if(CORNCOB_EGL_INCLUDE_DIR AND CORNCOB_EGL_LIBRARY)
   add_library(corncob_gpu_headless STATIC src/gpu/egl_context.cpp src/gpu/egl_context.h)
   configure_first_party(corncob_gpu_headless)
-  target_link_libraries(corncob_gpu_headless PUBLIC corncob_gpu PRIVATE OpenGL::EGL)
+  target_include_directories(corncob_gpu_headless SYSTEM PRIVATE "${CORNCOB_EGL_INCLUDE_DIR}")
+  target_link_libraries(corncob_gpu_headless PUBLIC corncob_gpu PRIVATE "${CORNCOB_EGL_LIBRARY}")
 endif()
 
 add_library(corncob_vorbis STATIC src/audio/vorbis.c)

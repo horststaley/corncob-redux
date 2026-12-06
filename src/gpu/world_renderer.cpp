@@ -36,6 +36,7 @@ struct line_vertex {
 };
 struct point_vertex {
   float position[3];
+  float corner[2];                                                             // Which corner of the square, 0 or 1 each way.
   float footprint;
   float bias;
   uint32_t colour;
@@ -181,9 +182,11 @@ void main() {shade(stroke_colour, stroke_anchor > 0.0 ? stroke_anchor : gl_FragC
     {"position", "other", "corner", "anchor", "bias", "colour"},
   },
   {
-    // A square footprint placed on whole pixels, as the CPU renderer's detail_point places it.
+    // A square footprint placed on whole pixels, as the CPU renderer's detail_point places it. It is a quad rather than
+    // a sized point, since core profiles need only support points a pixel across.
     R"(
 in vec3 position;
+in vec2 corner;
 in float footprint;
 in float bias;
 in uint colour;
@@ -193,13 +196,11 @@ void main() {
   vec3 p = orient(position);
   if(p.x < 1.0) {
     gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
-    gl_PointSize = 1.0;
   } else {
     vec2 s = screen(p);
     float size = floor(detail_width(1.0 / p.x, footprint) + 0.5);
     vec2 first = floor(s) - floor(size * 0.5);
-    gl_Position = place(first + size * 0.5, p.x);
-    gl_PointSize = size;
+    gl_Position = place(first + corner * size, p.x);
   }
   point_bias = bias;
   point_colour = colour;
@@ -210,7 +211,7 @@ flat in float point_bias;
 flat in uint point_colour;
 void main() {shade(point_colour, gl_FragCoord.w, point_bias);}
 )",
-    {"position", "footprint", "bias", "colour"},
+    {"position", "corner", "footprint", "bias", "colour"},
   },
   {
     // The pixels whose centres the disc covers, or the one under its centre while it is smaller than a pixel.
@@ -401,11 +402,15 @@ view_geometry gather(graphics::world_batch const &batch, unsigned int const view
       }
       case batch_shape::point:
         for(auto const &vertex : vertices) {
-          point_vertex &added{result.points.emplace_back()};
-          set(added.position, vertex);
-          added.footprint = static_cast<float>(item.size);
-          added.bias = bias;
-          added.colour = item.colour;
+          for(auto const &[x, y] : std::array<std::pair<float, float>, 6>{{{0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1}}}) {
+            point_vertex &added{result.points.emplace_back()};
+            set(added.position, vertex);
+            added.corner[0] = x;
+            added.corner[1] = y;
+            added.footprint = static_cast<float>(item.size);
+            added.bias = bias;
+            added.colour = item.colour;
+          }
         }
         break;
       case batch_shape::disc:
@@ -505,9 +510,10 @@ world_renderer::world_renderer(gl_context &context) :
     });
     layout(point_shader, [&]{
       attribute<point_vertex>(api, 0, 3, offsetof(point_vertex, position));
-      attribute<point_vertex>(api, 1, 1, offsetof(point_vertex, footprint));
-      attribute<point_vertex>(api, 2, 1, offsetof(point_vertex, bias));
-      attribute<point_vertex>(api, 3, 1, offsetof(point_vertex, colour), true);
+      attribute<point_vertex>(api, 1, 2, offsetof(point_vertex, corner));
+      attribute<point_vertex>(api, 2, 1, offsetof(point_vertex, footprint));
+      attribute<point_vertex>(api, 3, 1, offsetof(point_vertex, bias));
+      attribute<point_vertex>(api, 4, 1, offsetof(point_vertex, colour), true);
     });
     layout(disc_shader, [&]{
       attribute<disc_vertex>(api, 0, 3, offsetof(disc_vertex, position));
@@ -648,7 +654,7 @@ void world_renderer::render(graphics::world_frame const &frame, graphics::world_
         }
         api.UseProgram(programs[kind].id);
         api.BindVertexArray(arrays[kind]);
-        api.DrawArrays(kind == point_shader || kind == star_shader ? gl::points : gl::triangles, run.first, run.count);
+        api.DrawArrays(kind == star_shader ? gl::points : gl::triangles, run.first, run.count);
       }
     }
   }
