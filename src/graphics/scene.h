@@ -68,7 +68,8 @@ struct scene_settings {
   bool glow{false};                                                            // Presentation only: a soft glow around the sun, fire and lights.
   static unsigned int constexpr maximum_render_threads{64};
   static unsigned int constexpr automatic_render_threads{8};                  // The most that 0 picks, however many cores there are.
-  unsigned int render_threads{0};                                              // Threads drawing each 3D frame; 0 picks the machine's cores. Not saved.
+  static unsigned int constexpr pixels_per_automatic_thread{131072};          // 0 picks a thread for at most each this many pixels.
+  unsigned int render_threads{0};                                              // Threads drawing each 3D frame; 0 picks by cores and resolution. Not saved.
   // The number of threads that draw each frame.
   unsigned int drawing_threads() const noexcept;
   // Whether the 3D view is drawn in full colour; modern looks that draw into it turn it on.

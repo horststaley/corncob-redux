@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 #include "game/session.h"
 #include "graphics/depth_raster.h"
@@ -40,8 +41,14 @@ void thread_count_checks() {
   /// Automatic picks the machine's cores, up to eight; an explicit count is kept, up to 64
   graphics::scene_settings settings;
   require(settings.render_threads == 0, "render threads are not automatic by default");
-  require(settings.drawing_threads() == std::clamp(std::thread::hardware_concurrency(), 1u, graphics::scene_settings::automatic_render_threads),
-          "automatic render threads did not follow the machine's cores");
+  // A thread for each 128k pixels at most: 1 for the original 640x350, 6 for 1280x700, and the most for 4K.
+  auto const cores{std::thread::hardware_concurrency()};
+  for(auto const &[size, useful] : std::array<std::pair<corncob::render::video_size, unsigned int>, 5>{{
+        {{160, 100}, 1}, {{640, 350}, 1}, {{960, 540}, 3}, {{1280, 700}, 6}, {{3840, 2160}, 8}}}) {
+    settings.resolution = size;
+    require(settings.drawing_threads() == std::clamp(std::min(cores, useful), 1u, graphics::scene_settings::automatic_render_threads),
+            "automatic render threads did not follow the machine's cores and the frame's size");
+  }
   for(unsigned int const threads : {1u, 2u, 3u, 8u, 13u, 64u}) {
     settings.render_threads = threads;
     require(settings.drawing_threads() == threads, "an explicit render thread count was not kept");
@@ -413,6 +420,39 @@ bool same_simulation(game::session &a, game::session &b) {
     && a.aircraft_damage().total == b.aircraft_damage().total && a.finished() == b.finished();
 }
 
+void wait_checks() {
+  /// Many small frames, each a few hundred waits between the threads that draw it, under the load of the tests run beside
+  /// this one: a lost wake-up would hang it, and any frame drawn out of turn would differ
+  resources::geometry_bank geometry{resources::engine_data_asset()};
+  auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
+  auto const theatre{world::load_theatre("other_worlds/iceworld")};
+  graphics::scene_settings settings;
+  settings.resolution = {160, 100};
+  settings.haze = settings.glow = true;
+  settings.render_threads = 1;
+  graphics::scene_renderer single{geometry, cockpit};
+  single.configure(settings);
+  settings.render_threads = 4;
+  graphics::scene_renderer several{geometry, cockpit};
+  several.configure(settings);
+  graphics::camera eye{
+    .position{-460'000, -8'000, 12'000},
+    .attitude{.heading{32'768}, .pitch{0}, .roll{0}},
+  };
+  maths::random_source random{7};
+  single.initialise(eye.position, random);
+  several.initialise(eye.position, random);
+  render::framebuffer expected;
+  render::framebuffer drawn;
+  for(unsigned int frame{0}; frame != 300; ++frame) {
+    eye.attitude.heading = static_cast<uint16_t>(eye.attitude.heading + 97);
+    eye.attitude.pitch = static_cast<uint16_t>((frame % 64) * 64);
+    single.render(theatre, eye, frame, static_cast<uint16_t>(frame), random, expected);
+    several.render(theatre, eye, frame, static_cast<uint16_t>(frame), random, drawn);
+    require(same_pixels(expected.pixels, drawn.pixels), "small frame " + std::to_string(frame) + " differed on four threads");
+  }
+}
+
 void simulation_checks() {
   /// A flight drawn every step on one thread and on several stays in lockstep, frame for frame
   resources::geometry_bank geometry{resources::engine_data_asset()};
@@ -486,7 +526,8 @@ int main() {
   thread_count_checks();
   shape_checks();
   rendering_checks();
+  wait_checks();
   simulation_checks();
-  std::cout << "Render thread counts, shape extents, banded drawing, identical frames and unchanged simulation checks passed\n";
+  std::cout << "Render thread counts, shape extents, banded drawing, identical frames, waits and unchanged simulation checks passed\n";
   return EXIT_SUCCESS;
 }

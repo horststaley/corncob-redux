@@ -161,7 +161,7 @@ auto main(int const argc, char const *const argv[])->int {
     ("sun-lighting", boost::program_options::value<std::string>(), "polygon faces shaded by the sun: on or off (default off)")
     ("smooth-edges", boost::program_options::value<std::string>(), "anti-aliased polygon, line and disc edges: on or off (default off)")
     ("glow", boost::program_options::value<std::string>(), "a soft glow around the sun, explosions, flames and lights: on or off (default off)")
-    ("render-threads", boost::program_options::value<std::string>(), "threads drawing each 3D frame: auto (the machine's cores, up to 8) or 1..64; 1 draws on the main thread alone (default auto)")
+    ("render-threads", boost::program_options::value<std::string>(), "threads drawing each 3D frame: auto (the machine's cores, up to 8, fewer at small resolutions) or 1..64; 1 draws on the main thread alone (default auto)")
     ("mouse-sensitivity", boost::program_options::value<double>(), "walking mouse sensitivity, 1..200 (default 24)")
     ("slalom", "launch the recovered source-only slalom course with player weapons disabled")
     ("skip-intro", "open the main menu without the title and story")

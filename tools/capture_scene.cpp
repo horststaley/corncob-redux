@@ -243,7 +243,7 @@ int main(int argc, char **argv) try {
   add("brightness", po::value<unsigned int>(), "fade the palette to this brightness, 0..255, as the game's fades do");
   add("palette-phase", po::value<std::string>(), "cycle the palette by this red,green,blue phase, as the mindbender does");
   add("time-frames", po::value<unsigned int>(), "after capturing, render the same scene N more times and report frame times");
-  add("render-threads", po::value<unsigned int>()->default_value(0), "threads drawing each frame; 0 picks the machine's cores");
+  add("render-threads", po::value<unsigned int>()->default_value(0), "threads drawing each frame; 0 picks by the machine's cores and the frame's size");
   add("size", po::value<std::string>()->default_value("3840x2160"), "WIDTHxHEIGHT");
   add("seed", po::value<uint32_t>()->default_value(2949243), "deterministic simulation seed");
   po::variables_map args;

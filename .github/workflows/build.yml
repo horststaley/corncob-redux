@@ -1238,16 +1238,24 @@ jobs:
           done
       - name: Build
         run: |
-          cmake --build build --target corncob_capture render_thread_checks scene_checks
+          cmake --build build --target corncob_capture render_thread_checks
           cmake --build base-tree/build --target corncob_capture
           echo "Comparing $(git rev-parse HEAD) with base $(git -C base-tree rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Test
-        # Several runs of each, side by side, so that the threads drawing each frame wait on each other often and
-        # under load: a lost wake-up would hang a run past its timeout.
+        # Several runs, side by side, so that the threads drawing each frame wait on each other often and under load:
+        # a lost wake-up would hang a run past its timeout.
         run: |
           ctest --test-dir build --output-on-failure --timeout 300 --output-junit tests.xml -R '^render_threads$'
-          ctest --test-dir build --output-on-failure --timeout 120 --parallel 3 --repeat until-fail:10 \
-            -R '^(render_threads|redux_theatre_rendering)$'
+          for round in 1 2 3 4 5 6 7 8 9 10; do
+            pids=()
+            for copy in 1 2 3; do
+              timeout 300 build/render_thread_checks > "render-threads-$copy.log" 2>&1 &
+              pids+=($!)
+            done
+            for copy in 1 2 3; do
+              wait "${pids[copy - 1]}" || { echo "render_thread_checks failed or hung in round $round" >&2; cat "render-threads-$copy.log" >&2; exit 1; }
+            done
+          done
       - name: Compare captures with the base at each thread count
         run: |
           mkdir -p captures identity

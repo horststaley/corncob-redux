@@ -166,7 +166,10 @@ uint8_t glow_rule::colour(resources::colour_reference const reference, bool cons
 
 unsigned int scene_settings::drawing_threads() const noexcept {
   if(render_threads != 0) return std::min(render_threads, maximum_render_threads);
-  return std::clamp(std::thread::hardware_concurrency(), 1u, automatic_render_threads);
+  // A small frame draws faster on one thread than shared out, since handing each thread its share costs more than drawing it.
+  uint64_t const pixels{uint64_t{resolution.width} * resolution.height};
+  auto const useful{static_cast<unsigned int>(std::min<uint64_t>(pixels / pixels_per_automatic_thread, automatic_render_threads))};
+  return std::clamp(std::min(std::thread::hardware_concurrency(), useful), 1u, automatic_render_threads);
 }
 
 void scene_renderer::set_palette(world::theatre const &theatre, maths::world_position const &position) {
