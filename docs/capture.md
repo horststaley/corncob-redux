@@ -191,6 +191,8 @@ Every run gives byte-identical frames, and the looks change only the picture:
 both tracks match line for line apart from the object and polygon counts.
 A still from `--scene` with `--advance` shows the same flight, but not exactly
 the pixels of the matching sequence frame, since the renderer's own random
-dither carries on from frame to frame. CI's `landing` job renders both looks
+dither carries on from frame to frame. With an `--advance` that is not a whole
+number of 1/60 s updates, the shorter update falls at a different point in the
+two runs, so the flight itself can differ very slightly too. CI's `landing` job renders both looks
 twice, checks that, and uploads the videos, a side-by-side video, the key
 frames and the tracks as the `landing-videos` artifact.
