@@ -137,3 +137,50 @@ a KLA in front of the Dusk sun, cannon and missiles hitting an anti-aircraft
 site in Atkinsville, and the Midnight countryside's lights and airfield at
 night. `dusk-sun-without-haze.png` and `night-without-haze.png` show glow alone,
 without haze, beside everything off.
+
+## Frame sequences and the White Sands landing
+
+`--frames N` renders N frames instead of one, `--fps` (default 30, and a divisor
+of 60) apart in simulated time, starting at the capture time (`--advance`).
+`--output` then takes a pattern with one `%d` or `%04d`-style field for the
+frame number. Between frames the session runs its usual 60 updates per
+second, so a sequence follows the live flight, weapons, enemies and particles.
+Each frame prints one line to stdout: the camera's position and attitude, the
+aircraft's speed and climb in metres per second, whether its wheels are on the
+ground, and the object and polygon counts. The PNGs are the only files written.
+
+`--scene NAME` flies a named scene from the cockpit. `white-sands-landing`
+approaches White Sands' runway from the east: about 150 m up and 1.5 km
+before the threshold at frame 0, it passes the control tower on the right,
+flares and touches down just past the tower at about 29.4 s (frame 883). A
+scripted pilot moves the stick and throttle from the aircraft's state alone,
+through the normal flight model and landing gear, so every run flies the same
+path. The scene sets its theatre, start, seed, flaps and throttle, and the
+camera is the cockpit with its panel, which shows the stick position and
+warning lights as the game does. `--world`, `--slalom`, `--mission`, `--pilot`,
+`--attitude`, `--speed`, `--seed`, `--experimental` and `--hold` are refused
+with it; the look options, `--eye`, `--at` and `--chase` apply as usual.
+
+The landing in stock Redux and with the modern looks, at 1920x1080 and 30 fps,
+32 seconds long, encoded with ffmpeg:
+
+```sh
+for look in stock modern; do
+  mkdir -p frames/$look
+  ./build-rel/corncob_capture --scene=white-sands-landing --frames=960 --size=1920x1080 \
+    $([ $look = modern ] && echo --haze --sun-lighting --smooth-edges) \
+    --output=frames/$look/%04d.png > track-$look.txt
+  ffmpeg -framerate 30 -i frames/$look/%04d.png \
+    -vf scale=out_color_matrix=bt709:out_range=tv,format=yuv420p \
+    -c:v libx264 -preset slow -crf 16 -colorspace bt709 -color_primaries bt709 \
+    -movflags +faststart landing-$look.mp4
+done
+```
+
+Every run gives byte-identical frames, and the looks change only the picture:
+both tracks match line for line apart from the object and polygon counts.
+A still from `--scene` with `--advance` shows the same flight, but not exactly
+the pixels of the matching sequence frame, since the renderer's own random
+dither carries on from frame to frame. CI's `landing` job renders both looks
+twice, checks that, and uploads the videos, a side-by-side video, the key
+frames and the tracks as the `landing-videos` artifact.
