@@ -573,20 +573,6 @@ int main(int argc, char **argv) try {
       }
     }
   }
-  if(args.contains("brightness") && args["brightness"].as<unsigned int>() > 255) {
-    throw std::runtime_error{"--brightness must be between 0 and 255"};
-  }
-  std::optional<vec3<uint16_t>> palette_phase;
-  if(args.contains("palette-phase")) {
-    auto const phase{triple(args["palette-phase"].as<std::string>())};
-    palette_phase.emplace(0, 0, 0);
-    for(unsigned int i{0}; i < 3; ++i) {
-      if(phase[i] < 0 || phase[i] > 65535 || phase[i] != std::floor(phase[i])) {
-        throw std::runtime_error{"--palette-phase needs three whole numbers from 0 to 65535"};
-      }
-      (*palette_phase)[i] = static_cast<uint16_t>(phase[i]);
-    }
-  }
   // The world and camera to draw for the session's current state.
   auto view{[&]{
     auto display{g::capture_access::display(game, external)};
@@ -607,10 +593,19 @@ int main(int argc, char **argv) try {
       eye.gunsight = eye.cockpit || args.contains("gunsight");
     }
     if(args.contains("brightness")) {
+      if(args["brightness"].as<unsigned int>() > 255) {
+        throw std::runtime_error{"--brightness must be between 0 and 255"};
+      }
       eye.palette_brightness = static_cast<uint8_t>(args["brightness"].as<unsigned int>());
     }
-    if(palette_phase) {
-      eye.palette_phase = *palette_phase;
+    if(args.contains("palette-phase")) {
+      auto const phase{triple(args["palette-phase"].as<std::string>())};
+      for(unsigned int i{0}; i < 3; ++i) {
+        if(phase[i] < 0 || phase[i] > 65535 || phase[i] != std::floor(phase[i])) {
+          throw std::runtime_error{"--palette-phase needs three whole numbers from 0 to 65535"};
+        }
+        eye.palette_phase[i] = static_cast<uint16_t>(phase[i]);
+      }
     }
     return std::pair{std::move(display), eye};
   }};

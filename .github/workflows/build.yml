@@ -1258,7 +1258,7 @@ jobs:
           # The looks change only the picture: both fly the same path, and the wheels touch down.
           strip_counts() { sed 's/ objects=.*//' "$1"; }
           cmp <(strip_counts videos/track-stock.txt) <(strip_counts videos/track-modern.txt)
-          touchdown=$(grep -m1 ' ground=1' videos/track-stock.txt | sed 's/^frame=\([0-9]*\) .*/\1/')
+          touchdown=$(grep -m1 ' ground=1' videos/track-stock.txt | sed 's/^frame=\([0-9]*\) .*/\1/' || true)
           if [[ -z $touchdown ]]; then
             echo "The aircraft never touched down" >&2
             exit 1
