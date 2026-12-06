@@ -106,7 +106,8 @@ monochrome display.
 [sun-lighting](sun-lighting) holds CI's sun lighting captures, off beside on,
 both with haze, 14 metres up beside the home airfield's parked aircraft
 (`--flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7`) and
-close to each theatre's enemies, in Atkinsville, Dusk, Midnight and Arrakis.
+close to each theatre's enemies, in Atkinsville, Dusk, Midnight and Arrakis,
+with enlarged aircraft by day and at dusk and the monochrome display.
 
 `--chase` uses the live F7 camera and player model, both in flight and on foot.
 It needs no `--eye`, `--at` or `--external` setup; use `--flight` for the aircraft.
