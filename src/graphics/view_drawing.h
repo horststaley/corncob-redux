@@ -44,6 +44,13 @@ public:
     colour_index colour;
     std::optional<double> surface_depth;
   };
+  // A disc lit as a sphere, the living people's heads.
+  struct ball {
+    unsigned int view;
+    view_point centre;
+    double diameter;
+    colour_index colour;
+  };
   // A flat overlay pixel, such as a star.
   struct flat_point {
     unsigned int view;
@@ -60,7 +67,7 @@ public:
     uint8_t value;
   };
   struct clear_depth {};
-  using command = std::variant<polygon, line, point, disc, flat_point, haze, lighting, glow_level, clear_depth>;
+  using command = std::variant<polygon, line, point, disc, ball, flat_point, haze, lighting, glow_level, clear_depth>;
 
   // Records depth_raster's calls for one view.
   class recorder {
@@ -74,6 +81,7 @@ public:
     void line(view_point a, view_point b, colour_index colour, std::optional<double> surface_depth = std::nullopt);
     void point(view_point const &position, colour_index colour, double footprint_scale = 1.0);
     void disc(view_point centre, double diameter, colour_index colour, std::optional<double> surface_depth = std::nullopt);
+    void ball(view_point centre, double diameter, colour_index colour);
   };
 
   // Starts a frame drawn in these views, which must stay in place until it has been drawn.
@@ -108,7 +116,7 @@ private:
 
   unsigned int index(perspective_view const &view) const noexcept;
   static unsigned int constexpr no_view{~0u};
-  // The view of a polygon, line, point or disc, which depth_raster draws; no_view for any other command.
+  // The view of a polygon, line, point, disc or ball, which depth_raster draws; no_view for any other command.
   unsigned int shape_view(size_t index) const noexcept;
   void draw_shape(size_t index, depth_raster &raster) const;
 };

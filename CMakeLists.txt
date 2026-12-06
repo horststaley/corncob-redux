@@ -180,6 +180,8 @@ add_library(corncob_core STATIC
   src/graphics/full_colour.h
   src/graphics/ground_detail.cpp
   src/graphics/ground_detail.h
+  src/graphics/living_people.cpp
+  src/graphics/living_people.h
   src/graphics/scene.cpp
   src/graphics/scene.h
   src/graphics/view_drawing.cpp
@@ -318,6 +320,7 @@ if(BUILD_TESTING)
   add_test(NAME glow_simulation_even COMMAND glow_checks simulation even)
   add_test(NAME glow_simulation_odd COMMAND glow_checks simulation odd)
   corncob_check(render_thread_checks render_threads)
+  corncob_check(living_people_checks living_people "${PROJECT_BINARY_DIR}/living-people-checks")
   corncob_check(motion_checks native_motion "${PROJECT_SOURCE_DIR}/tests/reference/motion.bin")
   corncob_check(collision_checks native_collisions "${PROJECT_SOURCE_DIR}/tests/reference/collision.bin")
   corncob_check(combat_checks scripted_combat)

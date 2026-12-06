@@ -46,6 +46,23 @@ look controls still work. The camera stays above the ground or the current
 supporting platform. The on-foot figure uses a private copy of the standing
 crew model with a red shirt and no face on the back of its head.
 
+The optional living people look (`--living-people`, off by default) replaces
+that figure, and the standing and gesturing ground crew, with solid jointed
+figures in `graphics/living_people`. Every motion comes from what
+`render_camera()` shows the renderer: the camera carries a `player_presence`
+(the pilot's or aircraft's position, whether a walking control is held, the
+pilot's climb and the parachute's swing), and the renderer keeps the pilot's
+stride from frame to frame, advancing it by the distance actually walked so the
+feet stay planted. Crew turn towards that presence and blend into their gesture
+by distance, with a seeded sway from the render timer; the game's own
+`ground_crew` pose still decides when they gesture. Nothing in `session` or the
+world reads any of it, so positions, contact range, collisions, captures, the
+spy's contact, randomness and recordings are as without it, and with it off the
+renderer draws exactly what it drew before. The figures are recorded into the
+frame's drawing list like every model, their heads as `ball` commands lit per
+pixel by the band drawing them, so they come out the same on any number of
+render threads.
+
 `session::camera()` remains the logical observer for weapons, interactions,
 audio and mission rules. Only `render_camera()` offsets the display and supplies
 a temporary player model; it never changes world objects or saved missions.

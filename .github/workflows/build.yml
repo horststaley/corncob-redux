@@ -1543,3 +1543,322 @@ jobs:
             build/tests.xml
           if-no-files-found: error
           retention-days: 14
+
+  living-people:
+    name: linux-x86_64 / RelWithDebInfo living people captures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
+    defaults:
+      run:
+        shell: bash
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_MAXSIZE: 500M
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      # What the branch is compared with: the base it would merge into, or the commit before a push.
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+      # The pilot on foot in the chase view, 120 m east of a White Sands crew member and running west along the runway
+      # towards them, at the normal and the accelerated walking speed.
+      WALK: --world=white_sands --pilot=-5600,-60,7.2 --attitude=180,0,0 --walk --advance=0.5 --chase --seed=7
+      WALK_FAST: --world=white_sands --pilot=-5600,-60,7.2 --attitude=180,0,0 --walk-fast --advance=0.2 --chase --seed=7
+      # The pilot running up to that crew member from 40 m away, within the 20-metre contact range of their gesture.
+      WALK_UP: --world=white_sands --pilot=-5760,-75,7.2 --attitude=0,0,0 --walk --advance=0.25 --chase --seed=7
+      # Ejecting 600 m above Atkinsville and drifting down under the parachute; ejecting 800 m up and falling, seen from above.
+      PARACHUTE: --world=morning --flight --pilot=-6000,0,600 --attitude=180,0,0 --eject-at=0.2 --parachute-at=1.5 --advance=4 --chase --seed=7
+      FALL: --world=morning --flight --pilot=-6000,0,800 --attitude=180,0,0 --eject-at=0.2 --advance=1.4 --chase --seed=7
+      # GEN-21's White Sands short-final camera: crew along the runway turn to the aircraft and wave it in.
+      APPROACH: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
+      # 8 m up, 30 m from a White Sands crew member: they face the aircraft, and their head takes the sun.
+      CLOSE: --world=white_sands --flight --cockpit --hold --eye=-5690,-60,8 --at=-5719.5,-80.7,3 --seed=7
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install dependencies
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-16 ninja-build ccache libpng-dev \
+            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols
+          echo CC=gcc-16 >> "$GITHUB_ENV"
+          echo CXX=g++-16 >> "$GITHUB_ENV"
+      - name: Restore compiler cache
+        uses: actions/cache@v5
+        with:
+          path: .cache/ccache
+          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
+            ccache-linux-x86_64-RelWithDebInfo-capture-
+      - name: Restore Boost
+        id: boost
+        uses: actions/cache@v5
+        with:
+          path: .cache/boost
+          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
+      - name: Build Boost
+        if: steps.boost.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
+            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
+          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
+          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/boost_1_90_0"
+          ./bootstrap.sh --with-libraries=program_options
+          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
+          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
+            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+      - name: Build
+        run: |
+          cmake --build build
+          cmake --build build --target corncob_capture
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --parallel 3 --timeout 180 --output-junit tests.xml
+      - name: Build the base's capture tool
+        if: env.BASE_SHA != ''
+        run: |
+          mkdir "$RUNNER_TEMP/base"
+          git archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/base"
+          cmake -S "$RUNNER_TEMP/base" -B "$RUNNER_TEMP/base-build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+          cmake --build "$RUNNER_TEMP/base-build" --target corncob_capture
+      - name: Capture living people off and on
+        run: |
+          mkdir captures
+          capture=build/corncob_capture
+          # Each scene with the look off, then on; then on with haze, sun lighting and smooth edges, against those alone.
+          scenes=(
+            "walk|$WALK"
+            "walk-fast|$WALK_FAST"
+            "walk-up|$WALK_UP"
+            "fall|$FALL"
+            "parachute|$PARACHUTE"
+            "approach|$APPROACH"
+            "close|$CLOSE"
+          )
+          for scene in "${scenes[@]}"; do
+            name=${scene%%|*}
+            arguments=${scene#*|}
+            $capture $arguments --output="captures/$name-off.png"
+            $capture $arguments --living-people --output="captures/$name-on.png"
+            $capture $arguments --haze --sun-lighting --smooth-edges --output="captures/lit-$name-off.png"
+            $capture $arguments --haze --sun-lighting --smooth-edges --living-people --output="captures/lit-$name-on.png"
+            for prefix in "" lit-; do
+              if cmp -s "captures/$prefix$name-off.png" "captures/$prefix$name-on.png"; then
+                echo "Living people changed nothing in the $prefix$name capture" >&2
+                exit 1
+              fi
+            done
+          done
+          # The monochrome display, with sun lighting.
+          $capture $CLOSE --monochrome --sun-lighting --output=captures/monochrome-close-off.png
+          $capture $CLOSE --monochrome --sun-lighting --living-people --output=captures/monochrome-close-on.png
+          if cmp -s captures/monochrome-close-off.png captures/monochrome-close-on.png; then
+            echo "Living people changed nothing on the monochrome display" >&2
+            exit 1
+          fi
+      - name: Draw living people on any number of threads
+        run: |
+          capture=build/corncob_capture
+          mkdir threads
+          # The figures are recorded and drawn in bands like everything else: one thread, a few and many give the same frames.
+          scenes=(
+            "walk|$WALK"
+            "walk-fast|$WALK_FAST"
+            "walk-up|$WALK_UP"
+            "fall|$FALL"
+            "parachute|$PARACHUTE"
+            "approach|$APPROACH"
+            "close|$CLOSE"
+          )
+          for scene in "${scenes[@]}"; do
+            name=${scene%%|*}
+            arguments=${scene#*|}
+            for threads in 1 3 8; do
+              $capture $arguments --living-people --render-threads=$threads --output="threads/$name-on-$threads.png"
+              $capture $arguments --haze --sun-lighting --smooth-edges --living-people --render-threads=$threads --output="threads/lit-$name-on-$threads.png"
+              for prefix in "" lit-; do
+                if ! cmp -s "captures/$prefix$name-on.png" "threads/$prefix$name-on-$threads.png"; then
+                  echo "The $prefix$name capture with living people differs on $threads threads" >&2
+                  exit 1
+                fi
+              done
+            done
+          done
+          for threads in 1 3 8; do
+            $capture $CLOSE --monochrome --sun-lighting --living-people --render-threads=$threads --output="threads/monochrome-close-on-$threads.png"
+            if ! cmp -s captures/monochrome-close-on.png "threads/monochrome-close-on-$threads.png"; then
+              echo "The monochrome capture with living people differs on $threads threads" >&2
+              exit 1
+            fi
+          done
+          echo "Every capture with living people is identical on 1, 3 and 8 threads and on the default."
+      - name: Compare every existing capture with the base, the look off
+        if: env.BASE_SHA != ''
+        run: |
+          capture=build/corncob_capture
+          base="$RUNNER_TEMP/base-build/corncob_capture"
+          mkdir "$RUNNER_TEMP/compare"
+          # Every camera of the other looks' capture jobs, stills from the landing job's scripted White Sands landing (on
+          # the approach and at touchdown), and this job's cameras that the base can stage (it cannot walk), with each
+          # combination of looks those jobs use.
+          VIEW="--flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
+          AIRFIELD="--flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7"
+          BANKED="--world=dusk --flight --cockpit --hold --eye=-4600,-80,600 --at=-9400,-2000,900 --bank=35 --seed=7"
+          cameras=(
+            "view-day|--world=morning $VIEW"
+            "view-dusk|--world=dusk $VIEW"
+            "view-night|--world=other_worlds/midnight $VIEW"
+            "view-other-worlds|--world=other_worlds/exp $VIEW"
+            "airfield-day|--world=morning $AIRFIELD"
+            "airfield-dusk|--world=dusk $AIRFIELD"
+            "airfield-night|--world=other_worlds/midnight $AIRFIELD"
+            "airfield-other-worlds|--world=other_worlds/exp $AIRFIELD"
+            "banked|$BANKED"
+            "day-enemies|--world=morning --flight --cockpit --hold --eye=-1150,-22350,180 --at=-650,-21580,170 --seed=7"
+            "dusk-enemies|--world=dusk --flight --cockpit --hold --eye=-3700,-25300,300 --at=-3000,-23900,300 --seed=7"
+            "night-enemies|--world=other_worlds/midnight --flight --cockpit --hold --eye=-13500,450,950 --at=-13947,300,800 --seed=7"
+            "other-worlds-enemies|--world=other_worlds/exp --flight --cockpit --hold --eye=43700,-300,300 --at=44400,-100,150 --seed=7"
+            "approach|$APPROACH"
+            "altitude|--world=white_sands --flight --cockpit --hold --eye=-1500,-80,800 --at=-6400,-80,0 --seed=7"
+            "chase|--world=morning --flight --chase --advance=1 --seed=7"
+            "day-sun|--world=morning --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,-5080,1270 --seed=7"
+            "dusk-sun|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7"
+            "mirror|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,-5080,420 --seed=7"
+            "explosion|--world=morning --flight --eye=-4150,-7120,250 --at=-3590,-6740,10 --bank=-35 --fire=both --advance=2 --hold --seed=7"
+            "front-of-sun|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7 --place-object=51:-4605,170,150:90,0,0 --place-object=14:-4585,240,172:0,0,0"
+            "fade|--world=morning $AIRFIELD --brightness=100"
+            "cycling|--world=morning $AIRFIELD --palette-phase=9000,20000,40000"
+            "monochrome|--world=morning $AIRFIELD --monochrome"
+            "fall|$FALL"
+            "parachute|$PARACHUTE"
+            "close|$CLOSE"
+            "landing|--scene=white-sands-landing --advance=12"
+            "landing-touchdown|--scene=white-sands-landing --advance=29.5"
+          )
+          looks=(
+            "none|"
+            "runway-detail|--runway-detail"
+            "haze|--haze"
+            "sun-lighting|--sun-lighting"
+            "haze-sun-lighting|--haze --sun-lighting"
+            "smooth-edges|--smooth-edges"
+            "haze-smooth-edges|--haze --smooth-edges"
+            "haze-sun-lighting-smooth-edges|--haze --sun-lighting --smooth-edges"
+            "glow|--glow"
+            "haze-glow|--haze --glow"
+            "all|--haze --sun-lighting --smooth-edges --glow"
+          )
+          compared=0
+          for camera in "${cameras[@]}"; do
+            name=${camera%%|*}
+            arguments=${camera#*|}
+            for look in "${looks[@]}"; do
+              flags=${look#*|}
+              $base $arguments $flags --output="$RUNNER_TEMP/compare/base.png" > /dev/null
+              $capture $arguments $flags --output="$RUNNER_TEMP/compare/branch.png" > /dev/null
+              if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png"; then
+                echo "The $name capture with looks '${look%%|*}' differs from the base with living people off" >&2
+                exit 1
+              fi
+              compared=$((compared + 1))
+            done
+          done
+          echo "### Living people off" | tee captures/unchanged.md >> "$GITHUB_STEP_SUMMARY"
+          echo "$compared captures, ${#cameras[@]} cameras with ${#looks[@]} combinations of looks at 3840x2160, are byte-identical to the base ($BASE_SHA) with living people off." \
+            | tee -a captures/unchanged.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Time living people off and on
+        run: |
+          capture=build/corncob_capture
+          # Alternate the modes so drift on the shared runner affects both alike; each run's first frame is its PNG.
+          # The short final has the most crew in view; the walk the pilot close up; the close view one crew member lit.
+          declare -A cameras=(
+            [approach]="$APPROACH"
+            [walk]="$WALK"
+            [close]="$CLOSE"
+          )
+          declare -A flags=(
+            [off]=""
+            [on]="--living-people"
+            [all-off]="--haze --sun-lighting --smooth-edges --glow"
+            [all-on]="--haze --sun-lighting --smooth-edges --glow --living-people"
+          )
+          runs=(approach:off approach:on approach:all-off approach:all-on walk:off walk:on walk:all-off walk:all-on close:all-off close:all-on)
+          for round in 1 2 3 4 5; do
+            for run in "${runs[@]}"; do
+              camera=${run%%:*}
+              mode=${run#*:}
+              $capture ${cameras[$camera]} ${flags[$mode]} --time-frames=100 --output="captures/timing-$camera-$mode-$round.png" \
+                | tee "captures/timing-$camera-$mode-$round.txt"
+            done
+          done
+          for run in "${runs[@]}"; do
+            name=${run/:/-}
+            for round in 2 3 4 5; do
+              cmp "captures/timing-$name-1.png" "captures/timing-$name-$round.png"
+            done
+            rm captures/timing-$name-[1-5].png
+          done
+          python3 - <<'PY' | tee captures/summary.md >> "$GITHUB_STEP_SUMMARY"
+          import os, pathlib, re, statistics
+          keys = ('mean_ms', 'p50_ms', 'p90_ms', 'p99_ms')
+          cameras = {
+              'approach': ('Crew waving in the aircraft on the White Sands short final', os.environ['APPROACH']),
+              'walk': ('The pilot running in the chase view', os.environ['WALK']),
+              'close': ('One crew member close up', os.environ['CLOSE']),
+          }
+          modes = {
+              'off': 'Everything off',
+              'on': 'Living people alone',
+              'all-off': 'Haze, sun lighting, smooth edges and glow on, living people off',
+              'all-on': 'Haze, sun lighting, smooth edges and glow on, living people on',
+          }
+          def median(name):
+              rounds = []
+              for path in sorted(pathlib.Path('captures').glob(f'timing-{name}-[1-5].txt')):
+                  fields = dict(re.findall(r'(\w+)=([\d.]+)', path.read_text().splitlines()[-1]))
+                  rounds.append({key: float(fields[key]) for key in keys})
+              return {key: statistics.median(r[key] for r in rounds) for key in keys} if rounds else None
+          print('### Living people frame times\n')
+          print('3840x2160, CPU rendering. Median of five alternating rounds of 100 frames each;')
+          print('differences are from the same camera and settings with living people off.\n')
+          for camera, (title, arguments) in cameras.items():
+              print(f'{title}: `{arguments}`\n')
+              print('| | mean | p50 | p90 | p99 |\n| --- | ---: | ---: | ---: | ---: |')
+              for mode, label in modes.items():
+                  result = median(f'{camera}-{mode}')
+                  if result is None:
+                      continue
+                  base = median(f'{camera}-{mode.replace("on", "off")}') if mode.endswith('on') else None
+                  cells = []
+                  for key in keys:
+                      cell = f'{result[key]:.2f} ms'
+                      if base:
+                          change = result[key] - base[key]
+                          cell += f' ({change:+.2f} ms, {change / base[key] * 100:+.1f}%)'
+                      cells.append(cell)
+                  print(f'| {label} | ' + ' | '.join(cells) + ' |')
+              print()
+          PY
+          sha256sum captures/*.png | tee -a captures/summary.md
+      - name: Upload captures and timings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: living-people-captures
+          path: |
+            captures/
+            build/tests.xml
+          if-no-files-found: error
+          retention-days: 14
