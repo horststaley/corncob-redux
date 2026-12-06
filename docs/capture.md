@@ -163,7 +163,8 @@ warning lights as the game does. `--world`, `--slalom`, `--mission`, `--pilot`,
 with it; the look options, `--eye`, `--at` and `--chase` apply as usual.
 Weapons, `--rocket`, scheduled actions and object placement apply too, but
 they change the flight, so the named landing is the scene without them. With
-a scene, `--advance` and scheduled actions count from its frame 0.
+a scene, the times for `--advance` and scheduled actions count from the end of
+its lead-in, so frame 0 is at the `--advance` time on that clock.
 
 The landing in stock Redux and with the modern looks, at 1920x1080 and 30 fps,
 32 seconds long, encoded with ffmpeg:
