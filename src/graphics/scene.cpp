@@ -708,12 +708,14 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     double const heading{object.attitude.heading * 2 * std::numbers::pi / 65536};
     auto const &player{observer.player};
     if(observer.subject && &object == &*observer.subject) {
+      // The pilot's red shirt, as the on-foot player model has it.
+      figure_colours const pilot{.shirt{12}, .trousers{0x6d13}};
       if(player && !player->standing) {
         std::optional<double> canopy;
         if(player->parachute) canopy = std::clamp(player->swing * 2 * std::numbers::pi / 65536, -0.5, 0.5);
-        return build_figure(pose(airborne(player->climb, player->parachute)), heading, {.shirt{12}, .trousers{0x6d13}}, canopy);
+        return build_figure(pose(airborne(player->climb, player->parachute)), heading, pilot, canopy);
       }
-      return build_figure(pose(walking(stride.phase, stride.amplitude)), heading, {.shirt{12}, .trousers{0x6d13}});
+      return build_figure(pose(walking(stride.phase, stride.amplitude)), heading, pilot);
     }
     uint32_t const seed{(static_cast<uint32_t>(object.position.x) * 73'856'093u) ^ (static_cast<uint32_t>(object.position.y) * 19'349'663u)};
     // Crew within 500 metres of a runway wave aircraft in.

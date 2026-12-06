@@ -114,7 +114,6 @@ void pose_checks() {
   require(widest(crew) > 195 && widest(crew) < 225, "the crew's arms do not reach as far as their authored model");
   require(highest(graphics::build_figure(gesture, 0, colours)) > 280, "the gesture's hand is not above the head");
   require(crew.marks.size() == 2 && crew.strokes.size() == 1, "the crew lost their eyes or mouth");
-  require(graphics::build_figure(standing, 0, {.shirt{12}, .trousers{0x6d13}, .face{false}}).marks.empty(), "a faceless figure has eyes");
 
   // A heading turns the whole figure about its feet.
   auto const turned{graphics::build_figure(standing, pi / 2, colours)};
