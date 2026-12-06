@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstdlib>
@@ -457,6 +458,52 @@ void render_checks() {
             << " from a living figure; followed, " << std::ranges::count(followed, true) << " and " << std::ranges::count(followed_figure, true) << "\n";
   require(std::ranges::count(figure, true) > 1000 && figure != model && std::ranges::count(followed_figure, true) > 1000 && followed_figure != followed,
           "a living figure cast the player model's shadow");
+  // A walk in the chase view leaves the stride mid-step; back in first person the body stands all the same.
+  {
+    auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
+    graphics::scene_settings settings;
+    settings.resolution = {1280, 700};
+    settings.living_people = true;
+    // What the body's shadow covers in first person, from previews that leave the renderer as it was.
+    auto first_person{[&](graphics::scene_renderer &renderer){
+      maths::random_source const random{7};
+      std::array<render::framebuffer, 2> frames;
+      for(bool const shadows : {false, true}) {
+        settings.aircraft_shadows = shadows;
+        renderer.configure(settings);
+        renderer.preview(base, looking_down, 0, 0, random, frames[shadows ? 1 : 0]);
+      }
+      std::vector<bool> result(frames[0].pixels.size());
+      for(size_t i{0}; i != result.size(); ++i) {
+        auto const &a{frames[0].pixels[i]};
+        auto const &b{frames[1].pixels[i]};
+        result[i] = a.red != b.red || a.green != b.green || a.blue != b.blue;
+      }
+      return result;
+    }};
+    maths::random_source random{7};
+    graphics::scene_renderer fresh{geometry, cockpit};
+    fresh.configure(settings);
+    fresh.initialise(looking_down.position, random);
+    graphics::scene_renderer walked{geometry, cockpit};
+    walked.configure(settings);
+    walked.initialise(looking_down.position, random);
+    auto runner{chase};
+    for(unsigned int step{0}; step != 8; ++step) {
+      runner.subject->position.y += 40;
+      runner.player = graphics::player_presence{.position{runner.subject->position.x, runner.subject->position.y, runner.subject->position.z}, .on_foot{true}, .walking{true}, .standing{true}};
+      render::framebuffer frame;
+      walked.render(base, runner, step, static_cast<uint16_t>(step * 100), random, frame);
+    }
+    auto const standing{first_person(fresh)};
+    auto const after_walk{first_person(walked)};
+    unsigned int differing{0};
+    for(size_t i{0}; i != standing.size(); ++i) differing += standing[i] != after_walk[i] ? 1u : 0u;
+    // The two renderers' ground points differ, which can change a few pixels the shadow covers.
+    std::cout << "First-person body after a chase walk: " << std::ranges::count(after_walk, true) << " shadow pixels, " << differing << " differing from standing\n";
+    require(std::ranges::count(standing, true) > 1000 && differing * 100 < static_cast<unsigned int>(std::ranges::count(standing, true)),
+            "the first-person body kept the chase view's stride");
+  }
 
   // The same walker on the control tower's walkable roof: the shadow lies on the roof, not on the desert far below.
   auto towered{base};

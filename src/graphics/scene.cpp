@@ -863,7 +863,8 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     double const heading{object.attitude.heading * 2 * std::numbers::pi / 65536};
     auto const &player{observer.player};
     // The pilot is the chase camera's subject, or in first person the body that casts only a shadow.
-    if((observer.subject && &object == &*observer.subject) || (observer.body && &object == &*observer.body)) {
+    bool const followed{observer.subject && &object == &*observer.subject};
+    if(followed || (observer.body && &object == &*observer.body)) {
       // The pilot's red shirt, as the on-foot player model has it.
       figure_colours const pilot{.shirt{12}, .trousers{0x6d13}};
       if(player && !player->standing) {
@@ -871,7 +872,10 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
         if(player->parachute) canopy = std::clamp(player->swing * 2 * std::numbers::pi / 65536, -0.5, 0.5);
         return build_figure(pose(airborne(player->climb, player->parachute)), heading, pilot, canopy);
       }
-      return build_figure(pose(walking(stride.phase, stride.amplitude)), heading, pilot);
+      // The stride steps only while the chase view shows the pilot, so in first person the body stands.
+      stride_state const standing;
+      auto const &steps{followed ? stride : standing};
+      return build_figure(pose(walking(steps.phase, steps.amplitude)), heading, pilot);
     }
     uint32_t const seed{(static_cast<uint32_t>(object.position.x) * 73'856'093u) ^ (static_cast<uint32_t>(object.position.y) * 19'349'663u)};
     // Crew within 500 metres of a runway wave aircraft in.
