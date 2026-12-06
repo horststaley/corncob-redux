@@ -189,6 +189,11 @@ void raster_checks() {
   double const ulp{std::ldexp(1.0, -48)};
   std::array<point, 5> const diagonal_gap{at(16 - ulp, 48), at(16, 20.705576860606003), at(20.493726392901515, 16), at(48 + 2 * ulp, 16 + ulp), at(48, 48)};
   beside_check([&](graphics::depth_raster &raster){raster.polygon(diagonal_gap, 4);}, "convex polygon with a pinhole on a fan diagonal");
+  // A convex quad whose first three corners lie along row 44's centres, straddling them by an ulp or two: the fan
+  // triangle between them is too thin to fill, and the next triangle stops just short of the row, which stays empty.
+  std::array<point, 4> const flat_run{point{32, 32 - (39.5 - 2 * ulp), 32 - (44.5 - 2 * ulp)}, point{32, 32 - 27.5, 32 - (44.5 + 2 * ulp)},
+                                      point{32, 32 - 22.5, 32 - (44.5 - 2 * ulp)}, point{32, 32 - 30.25, 32 - 16.25}};
+  beside_check([&](graphics::depth_raster &raster){raster.polygon(flat_run, 4);}, "convex polygon with a row along a straight run of its outline");
   // Strokes taper to a pixel wide beyond about 1600 units at this focal length.
   fringe_check([](graphics::depth_raster &raster){raster.line(point{2000, 820, 660}, point{2400, -1104, -408}, 14);}, "thin stroke");
   fringe_check([](graphics::depth_raster &raster){raster.line(point{1.2, 0.5, 0.4}, point{1.3, -0.6, -0.3}, 14);}, "wide stroke");

@@ -444,11 +444,12 @@ void depth_raster::polygon_fringe(std::span<projected_point const> const points,
       }
     }};
     // Centres on a convex polygon's chord, short of its ends, are inside: only its ends need measuring, and the pixels
-    // where the row crosses a fan diagonal, in case rounding left one to neither triangle.
+    // where the row crosses a fan diagonal, in case rounding left one to neither triangle. A row along a straight run of
+    // the outline through the first point may lie in a fan triangle too thin to fill, so the chord's ends must be filled.
     bool const chord{convex && enter <= leave};
     int const inner_left{chord ? static_cast<int>(std::ceil(enter + 0.5)) : right};
     int const inner_right{chord ? static_cast<int>(std::floor(leave - 1.5)) : left};
-    if(inner_left < inner_right) {
+    if(inner_left < inner_right && filled(inner_left, y) && filled(inner_right - 1, y)) {
       visit(left, std::min(right, inner_left));
       // The diagonals fan out from one point, so a row crosses them in order and a pixel two cross is crossed in turn.
       int previous{inner_left - 1};
