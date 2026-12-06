@@ -17,6 +17,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 #include <boost/program_options.hpp>
@@ -611,7 +612,8 @@ int main(int argc, char **argv) try {
           towards(eye.position, position(args["at"].as<std::string>()) + tracked_delta, args["bank"].as<double>());
     }
     if(!args.contains("chase")) {
-      eye.cockpit = scene || args.contains("cockpit");
+      // A scene views from the cockpit while the player is in the aircraft, and from the player after ejecting.
+      eye.cockpit = args.contains("cockpit") || (scene && g::capture_access::in_aircraft(game));
       eye.gunsight = eye.cockpit || args.contains("gunsight");
     }
     if(args.contains("brightness")) {

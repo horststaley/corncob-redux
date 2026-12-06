@@ -1458,7 +1458,7 @@ jobs:
       - name: Render the landing in stock Redux and with the modern looks, twice each
         run: |
           capture=build/corncob_capture
-          modern="--haze --sun-lighting --smooth-edges"
+          modern="--haze --sun-lighting --smooth-edges --glow"
           # GEN-43's aircraft shadows join the modern looks once the capture tool has them.
           if $capture --help | grep -- '--aircraft-shadows' > /dev/null; then
             modern+=" --aircraft-shadows"

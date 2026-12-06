@@ -150,7 +150,8 @@ last frame.
 Each frame prints one line to stdout: the camera's position and attitude
 (heading 0 to 360, pitch and bank -180 to 180 degrees), the
 aircraft's speed and climb in metres per second, whether its wheels are on the
-ground, and the object and polygon counts. The PNGs are the only files written.
+ground, and the object and polygon counts. The PNGs are the only files written;
+`--list-objects` lists the objects at frame 0.
 
 `--scene NAME` flies a named scene from the cockpit. `white-sands-landing`
 approaches White Sands' runway from the east: about 157 m up and 1.5 km
@@ -165,18 +166,20 @@ warning lights as the game does. `--world`, `--slalom`, `--mission`, `--pilot`,
 with it; the look options, `--eye`, `--at` and `--chase` apply as usual.
 Weapons, `--rocket`, scheduled actions and object placement apply too, but
 they change the flight, so the named landing is the scene without them; after
-`--eject-at` the scripted pilot lets go and the aircraft flies on alone. With
-a scene, the times for `--advance` and scheduled actions count from the end of
-its lead-in, so frame 0 is at the `--advance` time on that clock.
+`--eject-at` the scripted pilot lets go, the aircraft flies on alone and the
+camera follows the player without the cockpit panel. With a scene, the times
+for `--advance` and scheduled actions count from the end of its lead-in, and
+held weapons and `--rocket` start there too, so frame 0 is at the `--advance`
+time on that clock.
 
-The landing in stock Redux and with the modern looks, at 1920x1080 and 30 fps,
-32 seconds long, encoded with ffmpeg:
+The landing in stock Redux and with the modern looks (haze, sun lighting, smooth
+edges and glow), at 1920x1080 and 30 fps, 32 seconds long, encoded with ffmpeg:
 
 ```sh
 for look in stock modern; do
   mkdir -p frames/$look
   ./build-rel/corncob_capture --scene=white-sands-landing --frames=960 --size=1920x1080 \
-    $([ $look = modern ] && echo --haze --sun-lighting --smooth-edges) \
+    $([ $look = modern ] && echo --haze --sun-lighting --smooth-edges --glow) \
     --output=frames/$look/%04d.png > track-$look.txt
   ffmpeg -framerate 30 -i frames/$look/%04d.png \
     -vf scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1 \
