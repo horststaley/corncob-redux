@@ -3,6 +3,7 @@
 #include <format>
 #include <numeric>
 #include <span>
+#include <utility>
 #include "maths/integer.h"
 #include "front_end.h"
 #include "game/report_format.h"
@@ -580,6 +581,11 @@ void front_end::render_menus(render::framebuffer &target) const {
       unsigned int const filled{static_cast<unsigned int>(std::lround(percent / 10))};
       return "[" + std::string(filled, '=') + std::string(10 - filled, '-') + std::format("] {:.0f}%", percent);
     }};
+    // A look the player never chose is marked while the GPU's default turns it on.
+    auto look{[this, &s](std::string label, look_id const id){
+      bool const on{s.*modern_looks[std::to_underlying(id)].value};
+      return label + (on ? "On" : "Off") + (on && settings.gpu_drawing && !settings.chosen(id) ? " (GPU default)" : "");
+    }};
     std::array<std::string, 25> const labels{
       "Configure key and mouse bindings",
       std::string{"Flight input: "} + (controls.joystick_device == -2 ? "Keyboard" : "Joystick (automatic)"),
@@ -595,17 +601,17 @@ void front_end::render_menus(render::framebuffer &target) const {
       "Music volume: " + volume(settings.music_volume),
       "Effects volume: " + volume(settings.effects_volume),
       std::string{"Fullscreen (Alt+Enter): "} + (settings.fullscreen ? "Yes" : "No"),
-      std::string{"Sharp instruments: "} + (s.sharp_instruments ? "On" : "Off"),
-      std::string{"Living people: "} + (s.living_people ? "On" : "Off"),
-      std::string{"Glow around lights: "} + (s.glow ? "On" : "Off"),
-      std::string{"Smooth edges: "} + (s.smooth_edges ? "On" : "Off"),
-      std::string{"Haze and sky gradient: "} + (s.haze ? "On" : "Off"),
-      std::string{"Sun lighting: "} + (s.sun_lighting ? "On" : "Off"),
-      std::string{"Runway detail: "} + (s.runway_detail ? "On" : "Off"),
-      std::string{"Aircraft shadows: "} + (s.aircraft_shadows ? "On" : "Off"),
+      look("Sharp instruments: ", look_id::sharp_instruments),
+      look("Living people: ", look_id::living_people),
+      look("Glow around lights: ", look_id::glow),
+      look("Smooth edges: ", look_id::smooth_edges),
+      look("Haze and sky gradient: ", look_id::haze),
+      look("Sun lighting: ", look_id::sun_lighting),
+      look("Runway detail: ", look_id::runway_detail),
+      look("Aircraft shadows: ", look_id::aircraft_shadows),
       s.renderer == graphics::renderer_kind::cpu ? "Renderer: CPU"
         : renderer_problem.empty() ? "Renderer: GPU" : "Renderer: GPU unavailable, using CPU",
-      std::string{"Replacement models (GPU): "} + (s.replacement_models ? "On" : "Off"),
+      look("Replacement models (GPU): ", look_id::replacement_models),
       "Back",
     };
     // The panel shows nineteen rows, so the list scrolls to keep the selection in view; arrows mark rows out of view.

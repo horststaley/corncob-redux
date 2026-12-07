@@ -6,6 +6,7 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <ranges>
@@ -13,6 +14,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 #include "game/front_end.h"
 #include "game/preferences.h"
@@ -232,6 +234,14 @@ void fallback_checks() {
                              render_with(theatre, final_approach, nullptr, graphics::renderer_kind::cpu, render::video_mode::hercules).output.pixels, same_colour)
             && monochrome.frames == 0,
           "the monochrome display did not keep the cpu renderer");
+
+  // Looks never chosen follow the same test, so they fall back with the renderer.
+  test_backend working;
+  require(graphics::gpu_draws(graphics::renderer_kind::gpu, &working, render::video_mode::ega), "a working gpu does not draw");
+  require(!graphics::gpu_draws(graphics::renderer_kind::cpu, &working, render::video_mode::ega), "the gpu draws with the cpu chosen");
+  require(!graphics::gpu_draws(graphics::renderer_kind::gpu, nullptr, render::video_mode::ega), "the gpu draws without a context");
+  require(!graphics::gpu_draws(graphics::renderer_kind::gpu, &failing, render::video_mode::ega), "the gpu draws after failing");
+  require(!graphics::gpu_draws(graphics::renderer_kind::gpu, &working, render::video_mode::hercules), "the gpu draws the monochrome display");
 }
 
 void replacement_settings_checks(std::filesystem::path const &scratch) {
@@ -265,6 +275,107 @@ void replacement_settings_checks(std::filesystem::path const &scratch) {
   front.command(game::interface_command::down);
   front.command(game::interface_command::accept);
   require(front.current_page() == game::interface_page::menu, "options Back item moved");
+}
+
+// Every modern look as the scene sees it, in look_id order.
+std::array<bool, 9> looks_of(graphics::scene_settings const &s) {
+  return {s.runway_detail, s.haze, s.sun_lighting, s.smooth_edges, s.glow, s.living_people, s.aircraft_shadows, s.replacement_models, s.sharp_instruments};
+}
+
+std::string file_text(std::filesystem::path const &path) {
+  std::ifstream file{path};
+  return {std::istreambuf_iterator<char>{file}, {}};
+}
+
+void default_look_checks(std::filesystem::path const &scratch) {
+  /// Looks never chosen are on while the GPU draws and as before while the CPU does; a choice, saved or flagged, wins
+  using game::look_id;
+  std::array<bool, 9> constexpr all_on{true, true, true, true, true, true, true, true, true};
+  auto const master{looks_of(graphics::scene_settings{})};
+  require(std::ranges::all_of(game::modern_looks, [](game::look_entry const &look){return graphics::scene_settings{}.*look.value == look.cpu_default;}),
+          "a look's cpu default is not the scene's");
+
+  // Fresh settings: the CPU's looks as before, every look on while the GPU draws, and the CPU's again if it falls back.
+  game::preferences fresh;
+  require(looks_of(fresh.scene) == master && looks_of(game::preferences::load(scratch / "missing.cfg").scene) == master, "fresh settings changed the cpu's looks");
+  fresh.scene.renderer = graphics::renderer_kind::gpu;
+  fresh.resolve_looks();
+  require(looks_of(fresh.scene) == master, "choosing the gpu turned looks on before it draws");
+  fresh.gpu_drawing = true;
+  fresh.resolve_looks();
+  require(looks_of(fresh.scene) == all_on, "fresh settings did not turn every look on while the gpu draws");
+  require(std::ranges::none_of(fresh.looks, [](std::optional<bool> const &choice){return choice.has_value();}), "a default became a choice");
+  fresh.gpu_drawing = false;
+  fresh.resolve_looks();
+  require(looks_of(fresh.scene) == master, "falling back to the cpu kept the gpu's defaults");
+
+  // Saved settings tell a look never chosen from one chosen off.
+  fresh.choose(look_id::glow, false);
+  fresh.choose(look_id::haze, true);
+  require(!fresh.scene.glow && fresh.scene.haze, "a choice did not take effect at once");
+  fresh.save(scratch / "choices.cfg");
+  auto const text{file_text(scratch / "choices.cfg")};
+  require(text.contains("\nglow off\n") && text.contains("\nhaze on\n") && text.contains("\nsun_lighting default\n"), "the looks were not saved as on, off or default");
+  auto reloaded{game::preferences::load(scratch / "choices.cfg")};
+  require(reloaded.chosen(look_id::glow) && reloaded.chosen(look_id::haze) && !reloaded.chosen(look_id::sun_lighting), "saved choices were not read back");
+  require(!reloaded.scene.glow && reloaded.scene.haze && !reloaded.scene.sun_lighting, "saved choices did not apply with the cpu");
+  reloaded.gpu_drawing = true;
+  reloaded.resolve_looks();
+  require(!reloaded.scene.glow && reloaded.scene.haze && reloaded.scene.sun_lighting && reloaded.scene.runway_detail, "a look chosen off did not stay off with the gpu");
+
+  // Older settings files saved every look as 1 or 0: each keeps its saved state, and a look not saved yet is never chosen.
+  {
+    std::ofstream legacy{scratch / "legacy.cfg"};
+    legacy << "ground_points 640\nhaze 1\nglow 0\nreplacement_models 0\n";
+  }
+  auto old{game::preferences::load(scratch / "legacy.cfg")};
+  require(old.scene.haze && !old.scene.glow && !old.scene.replacement_models && !old.scene.runway_detail, "an older settings file changed the cpu's looks");
+  old.gpu_drawing = true;
+  old.resolve_looks();
+  require(old.scene.haze && !old.scene.glow && !old.scene.replacement_models && old.scene.runway_detail && old.scene.living_people,
+          "an older settings file's looks were not kept with the gpu");
+
+  // A flag chooses over the saved settings, as --glow on --haze off would.
+  require(game::look_flag(game::modern_looks[std::to_underlying(look_id::smooth_edges)]) == "smooth-edges", "a look's flag is misnamed");
+  auto flagged{game::preferences::load(scratch / "choices.cfg")};
+  flagged.choose(look_id::glow, true);
+  flagged.choose(look_id::haze, false);
+  flagged.gpu_drawing = true;
+  flagged.resolve_looks();
+  require(flagged.scene.glow && !flagged.scene.haze && flagged.scene.smooth_edges, "a flag did not win over the saved settings");
+
+  // In Options: glow turned on and off again, then the GPU chosen, keeps glow off and turns the rest on.
+  auto const career_directory{scratch / "options"};
+  std::filesystem::create_directories(career_directory);
+  resources::collection assets{resources::front_end_asset()};
+  game::campaign_store career{career_directory};
+  game::front_end front{assets, career, true};
+  front.character('o');
+  require(front.current_page() == game::interface_page::control_setup, "options shortcut did not open the options");
+  front.command(game::interface_command::end);
+  for(int step{0}; step < 8; ++step) front.command(game::interface_command::up);
+  front.command(game::interface_command::accept);
+  require(front.options().scene.glow, "Options did not turn glow on");
+  front.command(game::interface_command::accept);
+  require(!front.options().scene.glow && front.options().chosen(look_id::glow), "Options did not turn glow off as a choice");
+  for(int step{0}; step < 6; ++step) front.command(game::interface_command::down);
+  front.command(game::interface_command::accept);
+  require(front.options().scene.renderer == graphics::renderer_kind::gpu, "Options did not choose the gpu");
+  // As the game does each frame once the GPU draws.
+  front.options().gpu_drawing = true;
+  front.options().resolve_looks();
+  auto expected{all_on};
+  expected[std::to_underlying(look_id::glow)] = false;
+  require(looks_of(front.options().scene) == expected, "the gpu did not turn on every look but the one chosen off");
+  auto saved{game::preferences::load(career_directory / "redux.cfg")};
+  saved.gpu_drawing = true;
+  saved.resolve_looks();
+  require(looks_of(saved.scene) == expected && saved.scene.renderer == graphics::renderer_kind::gpu, "the gpu's looks were not saved as chosen");
+  // A look on by the GPU's default turns off as a choice.
+  for(int step{0}; step < 4; ++step) front.command(game::interface_command::up);
+  front.command(game::interface_command::accept);
+  require(!front.options().scene.haze && front.options().chosen(look_id::haze) && !game::preferences::load(career_directory / "redux.cfg").scene.haze,
+          "Options did not turn the gpu's default haze off");
 }
 
 // Everything the scene drew, counted.
@@ -1288,8 +1399,9 @@ int main(int argc, char const *const argv[]) try {
     fallback_checks();
     replacement_settings_checks(scratch);
     replacement_drawing_checks();
+    default_look_checks(scratch);
     std::filesystem::remove_all(scratch);
-    std::cout << "GPU renderer settings, fallback and replacement model checks passed\n";
+    std::cout << "GPU renderer settings, fallback, replacement model and default look checks passed\n";
     return EXIT_SUCCESS;
   }
   if(mode != "rendering") throw std::invalid_argument{"unknown mode"};

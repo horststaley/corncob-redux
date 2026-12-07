@@ -93,6 +93,8 @@ struct scene_settings {
   bool full_colour() const noexcept {return haze || sun_lighting || smooth_edges || glow;}
 };
 using view_parameters = perspective_view;
+// Whether the GPU renderer draws the 3D views, the map aside: chosen, working, and not on the monochrome display.
+bool gpu_draws(renderer_kind chosen, world_backend const *backend, render::video_mode video) noexcept;
 
 // What glows, chosen by what it is rather than by how bright it is, so that white aircraft and runway paint never glow.
 struct glow_rule {

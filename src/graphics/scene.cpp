@@ -535,9 +535,14 @@ void scene_renderer::attach(world_backend *const value) noexcept {
   backend = value;
 }
 
+bool gpu_draws(renderer_kind const chosen, world_backend const *const backend, render::video_mode const video) noexcept {
+  /// The monochrome display keeps the CPU renderer's indexed look
+  return backend && backend->failure().empty() && chosen == renderer_kind::gpu && video != render::video_mode::hercules;
+}
+
 bool scene_renderer::gpu_active(camera const &observer) const noexcept {
-  /// The map and the monochrome display keep the CPU renderer's indexed look
-  return backend && backend->failure().empty() && settings.renderer == renderer_kind::gpu && !observer.map_mode && video != render::video_mode::hercules;
+  /// The map keeps the CPU renderer's indexed look too
+  return gpu_draws(settings.renderer, backend, video) && !observer.map_mode;
 }
 
 bool scene_renderer::dark_sky() const noexcept {

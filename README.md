@@ -76,16 +76,16 @@ Tests are off by default; enable `-DBUILD_TESTING=ON` when developing.
 | `--draw-distance 0` | Unlimited visibility; a positive number sets a limit in kilometres. |
 | `--ground-detail 8` | Ground-point count relative to DOS; default 8, zero disables it. |
 | `--ground-detail-range 8` | Ground-field spread relative to DOS; default 8, use 1 for the original range. |
-| `--runway-detail on\|off` | Add pavement joints, side stripes and edge lines to runways; default off. |
-| `--haze on\|off` | Draw the 3D view in full colour with distance haze and a sky gradient; default off. |
-| `--sun-lighting on\|off` | Shade each polygon face by the sun; default off. |
-| `--smooth-edges on\|off` | Smooth the edges of polygons, lines and discs in the 3D view; default off. |
-| `--glow on\|off` | A soft glow around the sun, explosions, flames and lights in the 3D view; default off. |
-| `--living-people on\|off` | Draw the ground crew and the pilot on foot as solid figures that walk, turn and wave; default off. |
+| `--runway-detail on\|off` | Add pavement joints, side stripes and edge lines to runways; default off, or on while the GPU draws. |
+| `--haze on\|off` | Draw the 3D view in full colour with distance haze and a sky gradient; default off, or on while the GPU draws. |
+| `--sun-lighting on\|off` | Shade each polygon face by the sun; default off, or on while the GPU draws. |
+| `--smooth-edges on\|off` | Smooth the edges of polygons, lines and discs in the 3D view; default off, or on while the GPU draws. |
+| `--glow on\|off` | A soft glow around the sun, explosions, flames and lights in the 3D view; default off, or on while the GPU draws. |
+| `--living-people on\|off` | Draw the ground crew and the pilot on foot as solid figures that walk, turn and wave; default off, or on while the GPU draws. |
 | `--render-threads auto\|N` | Threads drawing each 3D frame, from 1 to 64; default auto, the machine's cores up to 8, fewer at small resolutions. |
-| `--renderer cpu\|gpu` | Draw the 3D views on the processor or with OpenGL 3.3 on the graphics card; default cpu. |
-| `--aircraft-shadows on\|off` | Cast aircraft, vehicle and walker shadows on the ground; default off. |
-| `--sharp-instruments on\|off` | Draw the cockpit's gauges sharp at the window's resolution instead of enlarging their pixels; default off. |
+| `--renderer cpu\|gpu` | Draw the 3D views on the processor or with OpenGL 3.3 on the graphics card, which turns every modern look on unless turned off; default cpu. |
+| `--aircraft-shadows on\|off` | Cast aircraft, vehicle and walker shadows on the ground; default off, or on while the GPU draws. |
+| `--sharp-instruments on\|off` | Draw the cockpit's gauges sharp at the window's resolution instead of enlarging their pixels; default off, or on while the GPU draws. |
 | `--replacement-models on\|off` | Let the GPU renderer draw its more detailed White Sands objects and aircraft; default on. |
 | `--mouse-sensitivity 24` | Walking mouse sensitivity, from 1 to 200; default 24. |
 | `--joystick auto\|none\|N` | Automatically select a joystick, use keyboard only, or select a device index. |
@@ -204,7 +204,17 @@ original renderer. It changes only what is drawn. It has been tested only with M
 (llvmpipe), in CI and in development: none of its looks has been seen on a
 real graphics card, whose rounding may move a few edge pixels, and its frame
 times say nothing about one. Choose it in Options and controls,
-where it is saved and takes effect at once, or with `--renderer gpu`. The
+where it is saved and takes effect at once, or with `--renderer gpu`. While
+it draws, every modern look starts on: runway detail, haze and the sky
+gradient, sun lighting, smooth edges, glow, living people, aircraft shadows,
+sharp instruments and the replacement models. A look you turn off in Options and controls stays off,
+and one you turn on stays on with either renderer, saved as your choice; a flag
+such as `--glow off` chooses for that run. Options shows a look the GPU turns
+on by itself as "On (GPU default)". Settings saved before keep each look saved as on, and a look saved
+as off stays off. With the CPU renderer, looks you never chose stay off, as
+before; so they do when the GPU renderer cannot draw, and on the monochrome
+display, which it never draws, so that falling back is no slower than choosing
+the CPU. The
 White Sands landing flown with each renderer, side by side, is described in
 [docs/capture.md](docs/capture.md#frame-sequences-and-the-white-sands-landing).
 Aircraft shadows flatten aircraft, ground vehicles and people on foot, you

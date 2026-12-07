@@ -4,6 +4,7 @@
 #include <fstream>
 #include <iomanip>
 #include <sstream>
+#include <utility>
 #include "platform/key_codes.h"
 #include "platform/storage.h"
 
@@ -12,6 +13,11 @@ namespace corncob::game {
 namespace {
 
 namespace keys = platform::key;
+
+// Older files saved every look as 1 or 0 whether the player chose it or not.
+std::optional<bool> legacy_choice(bool const saved, bool /*cpu_default*/) noexcept {
+  return saved;
+}
 
 control_binding binding(control_id const id, std::string name, control_context const context, int const key, int const alternate = keys::unbound, int const mouse = -1) {
   return {
@@ -97,6 +103,11 @@ std::string binding_name(control_binding const &binding) {
   if(binding.mouse >= 0) result += (result.empty() ? "" : " / ") + std::string{"Mouse "} + std::to_string(binding.mouse + 1);
   return result.empty() ? "Unbound" : result;
 }
+std::string look_flag(look_entry const &look) {
+  std::string flag{look.name};
+  std::ranges::replace(flag, '_', '-');
+  return flag;
+}
 preferences preferences::load(std::filesystem::path const &path) {
   preferences result;
   std::ifstream input{path};
@@ -105,7 +116,19 @@ preferences preferences::load(std::filesystem::path const &path) {
     std::istringstream row{line};
     std::string name;
     row >> name;
-    if(name == "resolution") {
+    auto const look{std::ranges::find_if(modern_looks, [&name](look_entry const &entry){return name == entry.name;})};
+    if(look != modern_looks.end()) {
+      std::string value;
+      row >> value;
+      auto &choice{result.looks[std::to_underlying(look->id)]};
+      if(value == "on" || value == "off") {
+        choice = value == "on";
+      } else if(value == "default") {
+        choice.reset();
+      } else if(int number{0}; std::istringstream{value} >> number) {
+        choice = legacy_choice(number != 0, look->cpu_default);
+      }
+    } else if(name == "resolution") {
       unsigned int w{0};
       unsigned int h{0};
       if(row >> w >> h && w >= render::resolution_limits::minimum_width && h >= render::resolution_limits::minimum_height && w <= render::resolution_limits::maximum_width && h <= render::resolution_limits::maximum_height) result.scene.resolution = {w, h};
@@ -133,36 +156,9 @@ preferences preferences::load(std::filesystem::path const &path) {
     } else if(name == "ground_range") {
       double value{0.0};
       if(row >> value && std::isfinite(value)) result.scene.ground_range = std::clamp(value, graphics::scene_settings::minimum_ground_range, graphics::scene_settings::maximum_ground_range);
-    } else if(name == "runway_detail") {
-      int value{0};
-      if(row >> value) result.scene.runway_detail = value != 0;
-    } else if(name == "haze") {
-      int value{0};
-      if(row >> value) result.scene.haze = value != 0;
-    } else if(name == "sun_lighting") {
-      int value{0};
-      if(row >> value) result.scene.sun_lighting = value != 0;
-    } else if(name == "smooth_edges") {
-      int value{0};
-      if(row >> value) result.scene.smooth_edges = value != 0;
-    } else if(name == "glow") {
-      int value{0};
-      if(row >> value) result.scene.glow = value != 0;
-    } else if(name == "living_people") {
-      int value{0};
-      if(row >> value) result.scene.living_people = value != 0;
     } else if(name == "renderer") {
       std::string value;
       if(row >> value && (value == "cpu" || value == "gpu")) result.scene.renderer = value == "gpu" ? graphics::renderer_kind::gpu : graphics::renderer_kind::cpu;
-    } else if(name == "aircraft_shadows") {
-      int value{0};
-      if(row >> value) result.scene.aircraft_shadows = value != 0;
-    } else if(name == "sharp_instruments") {
-      int value{0};
-      if(row >> value) result.scene.sharp_instruments = value != 0;
-    } else if(name == "replacement_models") {
-      int value{0};
-      if(row >> value) result.scene.replacement_models = value != 0;
     } else if(name == "mouse_sensitivity") {
       double value{0.0};
       if(row >> value && std::isfinite(value)) result.mouse_sensitivity = std::clamp(value, minimum_mouse_sensitivity, maximum_mouse_sensitivity);
@@ -182,16 +178,30 @@ preferences preferences::load(std::filesystem::path const &path) {
       }
     }
   }
+  result.resolve_looks();
   return result;
+}
+void preferences::resolve_looks() noexcept {
+  for(auto const &look : modern_looks) scene.*look.value = looks[std::to_underlying(look.id)].value_or(gpu_drawing || look.cpu_default);
+}
+void preferences::choose(look_id const look, bool const on) noexcept {
+  looks[std::to_underlying(look)] = on;
+  scene.*modern_looks[std::to_underlying(look)].value = on;
+}
+bool preferences::chosen(look_id const look) const noexcept {
+  return looks[std::to_underlying(look)].has_value();
 }
 void preferences::save(std::filesystem::path const &path) const {
   std::ostringstream text;
   text << "# Corncob Redux settings; key codes follow GLFW.\nresolution " << scene.resolution.width << ' ' << scene.resolution.height
     << "\nfullscreen " << fullscreen << "\ngunsight_size " << scene.gunsight_size << "\nmusic_volume " << music_volume << "\neffects_volume " << effects_volume
     << "\nwindow_resolution " << window_resolution << "\nfov " << scene.horizontal_fov << "\ndraw_distance " << scene.draw_distance
-    << "\nground_points " << scene.ground_points << "\nground_range " << scene.ground_range << "\nrunway_detail " << scene.runway_detail << "\nhaze " << scene.haze << "\nsun_lighting " << scene.sun_lighting << "\nsmooth_edges " << scene.smooth_edges << "\nglow " << scene.glow << "\nliving_people " << scene.living_people
-    << "\naircraft_shadows " << scene.aircraft_shadows << "\nsharp_instruments " << scene.sharp_instruments << "\nrenderer " << (scene.renderer == graphics::renderer_kind::gpu ? "gpu" : "cpu") << "\nreplacement_models " << scene.replacement_models
+    << "\nground_points " << scene.ground_points << "\nground_range " << scene.ground_range << "\nrenderer " << (scene.renderer == graphics::renderer_kind::gpu ? "gpu" : "cpu")
     << "\nmouse_sensitivity " << mouse_sensitivity << "\ninvert_mouse " << invert_mouse << '\n';
+  for(auto const &look : modern_looks) {
+    auto const &choice{looks[std::to_underlying(look.id)]};
+    text << look.name << ' ' << (!choice ? "default" : *choice ? "on" : "off") << '\n';
+  }
   for(size_t i{0}; i < bindings.size(); ++i) {
     auto const &b{bindings[i]};
     text << "bind " << i << ' ' << b.key << ' ' << b.alternate << ' ' << b.mouse << '\n';
