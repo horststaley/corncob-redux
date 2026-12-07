@@ -23,12 +23,12 @@ polygons and detail:
 | [aircraft.model](../assets/models/aircraft.model) | 2 `aircraft`, 28 `internal_aircraft` | `0x4aa9` | A sixteen-sided fuselage, light above and dark below, a canopy, a spinner, exhaust stubs, a cowling panel line, thick wings and tailplane, and a rounded fin with a rudder line. |
 | [runway_end.model](../assets/models/runway_end.model) | 35 `runway_end` | `0x5e52` | The three yellow threshold bars as six piano keys, and a yellow bar across the runway's end. |
 | [runway_end_1.model](../assets/models/runway_end_1.model) | 36 `runway_end_1` | `0x5efa` | The same, on the shorter end piece. |
-| [generator_orb.model](../assets/models/generator_orb.model) | 0 `generator_orb` | `0x55aa` | The orb's three-sided base in three tiers, each set in from the one below, with vents, a door, black panel lines, and three arms holding the orb. |
-| [radar_dish.model](../assets/models/radar_dish.model) | 3 `radar_dish` | `0x57dc` | The dish curved across and up and down, with a black rim, ribs on its back, and a feed on three struts in front. |
+| [generator_orb.model](../assets/models/generator_orb.model) | 0 `generator_orb` | `0x55aa` | The orb's three-sided base in three tiers, each set in from the one below, with vents, a door, dark panel lines, and three arms holding the orb, in dark grey since the base is black at White Sands. |
+| [radar_dish.model](../assets/models/radar_dish.model) | 3 `radar_dish` | `0x57dc` | The dish curved across and up and down, with a rim, ribs on its back, and a feed on three struts in front, in dark grey on the dish, which is black but while the radar sweeps. |
 | [radar_base.model](../assets/models/radar_base.model) | 4 `radar_base` | `0x5884` | The magenta base in two tiers, with a door, vents, black edges, a rail round its top and a turntable for the dish. |
-| [platform.model](../assets/models/platform.model) | 60 `filled_small_step_forcefield` | `0x6753` | Each of the platform's square steps as a slab, with a dark border and its tiles marked in black. |
+| [platform.model](../assets/models/platform.model) | 60 `filled_small_step_forcefield` | `0x6753` | Each square of the platform, the magenta block with a cyan top by the runway, with a dark border and its tiles marked in black. |
 | [survey_marker.model](../assets/models/survey_marker.model) | 31 `survey_marker` | `0x73cb` | A black border, the cross as broad bars with a diamond at its centre, and a red and white post. |
-| [tower_doorway.model](../assets/models/tower_doorway.model) | 34 `tower_doorway` | `0x445c` | Two doors with windows in a light grey frame, a step, and a white canopy above. |
+| [tower_doorway.model](../assets/models/tower_doorway.model) | 34 `tower_doorway` | `0x445c` | Two doors with windows in a white frame, a step, and a white canopy above. |
 | [experimental_aircraft.model](../assets/models/experimental_aircraft.model) | 2 `aircraft`, 28 `internal_aircraft` | `0x6838` | The swept wing with an underside and edges, winglets, elevon and panel lines, exhausts, and a canopy on its spine. |
 | [rescue_van.model](../assets/models/rescue_van.model) | 48 `rescue_van` | `0x304e` | The van on four wheels with hubs, a windscreen in two panes, side and back windows, doors, the white stripe as a band, and a bumper, grille and headlights. |
 

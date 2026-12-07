@@ -273,7 +273,9 @@ def stepped_frustum(m, side, bottom, top, z0, z1, bands, ledge):
 
 
 def generator_orb():
-    """The generator orb: the original's orb on a three-sided base with a lamp on top, the base in tiers with vents and a door."""
+    """The generator orb: the original's orb on a three-sided base with a lamp on top, the base in tiers with vents and a door.
+
+    The base's colour goes by the orb's quality, and is black at White Sands, so its detail is dark grey."""
     m = Model('White Sands generator orb', [(0, 'generator_orb')], [GENERATOR_ORB])
     bottom = [(-5600, -4853), (5600, -4853), (0, 5600)]
     top = [(-4200, -3640), (4200, -3640), (0, 4200)]
@@ -284,14 +286,14 @@ def generator_orb():
     for i in range(3):
         j = (i + 1) % 3
         for u in (0.25, 0.42, 0.58, 0.75):
-            face_panel(m, BLACK, (lower[i], lower[j]), (upper[i], upper[j]), u - 0.05, u + 0.05, 0.3, 0.7)
+            face_panel(m, DARK_GREY, (lower[i], lower[j]), (upper[i], upper[j]), u - 0.05, u + 0.05, 0.3, 0.7)
     lower, upper = tiers[0]
-    face_panel(m, BLACK, (lower[0], lower[1]), (upper[0], upper[1]), 0.44, 0.56, 0, 0.75)
-    m.comment('Black edges at the corners and round each tier, as panel lines.')
+    face_panel(m, DARK_GREY, (lower[0], lower[1]), (upper[0], upper[1]), 0.44, 0.56, 0, 0.75)
+    m.comment('Dark edges at the corners and round each tier, as panel lines.')
     for lower, upper in tiers:
         for i in range(3):
-            m.line(BLACK, [lower[i], upper[i]])
-        m.line(BLACK, lower + [lower[0]])
+            m.line(DARK_GREY, [lower[i], upper[i]])
+        m.line(DARK_GREY, lower + [lower[0]])
     m.comment("The lamp on top, as the original's, and three arms that hold the orb.")
     deck = [(x, y, -2800) for x, y in top]
     m.polygon(ORB_LAMP, deck)
@@ -300,7 +302,7 @@ def generator_orb():
         foot = (*mix(centre, (x, y), 0.7), -2800)
         knee = (*mix((0, 0), (x, y), 0.6), -2100)
         hand = (*mix((0, 0), (x, y), 0.52), -1400)
-        m.line(BLACK, [foot, knee, hand])
+        m.line(DARK_GREY, [foot, knee, hand])
     m.comment("The orb, as the original's.")
     m.disc(ORB_COLOUR, 5600, (0, 0, 0))
     return m
@@ -343,7 +345,9 @@ def radar_base():
 
 
 def radar_dish():
-    """The radar dish: the original's dish, which turns, as a curved reflector with a rim, ribs, a feed and the original's mast."""
+    """The radar dish: the original's dish, which turns, as a curved reflector with a rim, ribs, a feed and the original's mast.
+
+    The dish is black but while the radar sweeps, so its rim, ribs and feed are dark grey."""
     m = Model('White Sands radar dish', [(3, 'radar_dish')], [RADAR_DISH])
     xs = [-2250 + 450 * k for k in range(11)]
     zs = [-450 + 540 * k for k in range(6)]
@@ -360,25 +364,27 @@ def radar_dish():
             m.polygon(RADAR_COLOUR, [surface(a, c), surface(b, d), surface(a, d)])
     m.comment('Its rim, and ribs across its back.')
     rim = [surface(x, zs[0]) for x in xs] + [surface(xs[-1], z) for z in zs[1:]] + [surface(x, zs[-1]) for x in reversed(xs[:-1])] + [surface(xs[0], z) for z in reversed(zs[:-1])]
-    m.line(BLACK, rim)
+    m.line(DARK_GREY, rim)
     for z in zs[1:-1]:
-        m.line(BLACK, [(x, y + 20, zz) for x, y, zz in (surface(x, z) for x in xs)])
-    m.line(BLACK, [(x, y + 20, zz) for x, y, zz in (surface(0, z) for z in zs)])
+        m.line(DARK_GREY, [(x, y + 20, zz) for x, y, zz in (surface(x, z) for x in xs)])
+    m.line(DARK_GREY, [(x, y + 20, zz) for x, y, zz in (surface(0, z) for z in zs)])
     m.comment('The feed in front of the dish, on three struts.')
     feed = (0, -1000, 900)
     for x, z in ((-1600, 600), (1600, 600), (0, 2000)):
-        m.line(BLACK, [surface(x, z), feed])
-    box(m, BLACK, -50, 50, -1050, -950, 850, 950)
+        m.line(DARK_GREY, [surface(x, z), feed])
+    box(m, DARK_GREY, -50, 50, -1050, -950, 850, 950)
     return m
 
 
 def platform():
-    """A piece of the platform: the original's square step as a slab, with a dark border and its tiles marked."""
+    """A piece of the platform, the block by the runway: the original's square, with a dark border and its tiles marked.
+
+    Its pieces stand on edge as walls and lie flat as its top, meeting at their edges, so each stays flat."""
     m = Model('White Sands platform step', [(60, 'filled_small_step_forcefield')], [PLATFORM])
-    half, depth = 1023, 100
-    m.comment("The slab: its top is the original's square, in the original's colour.")
-    box(m, PLATFORM_COLOUR, -half, half, -half, half, -depth, 0)
-    m.comment('A dark border round the top, and its tiles marked in black.')
+    half = 1023
+    m.comment("The original's square, in the original's colour, which goes by the piece's quality.")
+    m.polygon(PLATFORM_COLOUR, [(-half, -half, 0), (half, -half, 0), (half, half, 0), (-half, half, 0)])
+    m.comment('A dark border round it, and its tiles marked in black.')
     edge = 100
     for x0, x1, y0, y1 in ((-half, half, -half, -half + edge), (-half, half, half - edge, half), (-half, -half + edge, -half + edge, half - edge), (half - edge, half, -half + edge, half - edge)):
         m.polygon(DARK_GREY, [(x0, y0, 0), (x1, y0, 0), (x1, y1, 0), (x0, y1, 0)])
@@ -414,7 +420,7 @@ def survey_marker():
 
 
 def tower_doorway():
-    """The tower's door: the original's black doorway, with two doors, a frame, a step and a canopy over it."""
+    """The tower's door: the original's black doorway, with two doors, a white frame, a step and a canopy over it."""
     m = Model('White Sands control tower doorway', [(34, 'tower_doorway')], [TOWER_DOORWAY])
     m.comment("The doorway, as the original's, a little out from the tower's wall so that it never fights it.")
     m.polygon(BLACK, [(200, -4, 0), (200, -4, 600), (-200, -4, 600), (-200, -4, 0)])
@@ -422,12 +428,12 @@ def tower_doorway():
     m.line(DARK_GREY, [(0, -6, 0), (0, -6, 560)])
     for x0, x1 in ((-170, -30), (30, 170)):
         m.polygon(CYAN, [(x0, -6, 380), (x1, -6, 380), (x1, -6, 540), (x0, -6, 540)])
-    m.comment('A light grey frame round it, standing out from the wall.')
+    m.comment('A white frame round it, standing out from the light grey wall.')
     for x0, x1 in ((-250, -200), (200, 250)):
-        m.polygon(LIGHT_GREY, [(x0, -20, 0), (x1, -20, 0), (x1, -20, 650), (x0, -20, 650)])
+        m.polygon(WHITE, [(x0, -20, 0), (x1, -20, 0), (x1, -20, 650), (x0, -20, 650)])
         inner = x1 if x0 < 0 else x0
-        m.polygon(LIGHT_GREY, [(inner, 0, 0), (inner, -20, 0), (inner, -20, 600), (inner, 0, 600)])
-    m.polygon(LIGHT_GREY, [(-250, -20, 600), (250, -20, 600), (250, -20, 650), (-250, -20, 650)])
+        m.polygon(WHITE, [(inner, 0, 0), (inner, -20, 0), (inner, -20, 600), (inner, 0, 600)])
+    m.polygon(WHITE, [(-250, -20, 600), (250, -20, 600), (250, -20, 650), (-250, -20, 650)])
     m.comment('A step in front, and a white canopy above.')
     box(m, LIGHT_GREY, -280, 280, -140, 0, 0, 30)
     box(m, WHITE, -300, 300, -170, 0, 700, 730)
