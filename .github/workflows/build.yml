@@ -2854,3 +2854,336 @@ jobs:
           path: looks/
           if-no-files-found: error
           retention-days: 14
+
+  sharp-instruments:
+    name: linux-x86_64 / RelWithDebInfo sharp instrument captures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
+    defaults:
+      run:
+        shell: bash
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_MAXSIZE: 500M
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
+      LIBGL_ALWAYS_SOFTWARE: 'true'
+      # GEN-21's White Sands short-final camera from the cockpit, for frame times.
+      TIMING: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
+      # GEN-49's landing, 12 s in: descending towards the runway with the stick, throttle and needles moving.
+      APPROACH: --scene=white-sands-landing --advance=12
+      # Banked and climbing over Atkinsville in the morning, for the horizon, pitch and climb needles.
+      BANKED: --world=morning --flight --cockpit --pilot=-4150,-7120,250 --attitude=60,-10,-35 --speed=9000 --advance=1.5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check out the pull request's base
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-16 ninja-build ccache libpng-dev \
+            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-numpy python3-pil
+          echo CC=gcc-16 >> "$GITHUB_ENV"
+          echo CXX=g++-16 >> "$GITHUB_ENV"
+      - name: Restore compiler cache
+        uses: actions/cache@v5
+        with:
+          path: .cache/ccache
+          key: ccache-linux-x86_64-RelWithDebInfo-sharp-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-x86_64-RelWithDebInfo-sharp-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
+            ccache-linux-x86_64-RelWithDebInfo-sharp-
+            ccache-linux-x86_64-RelWithDebInfo-capture-
+      - name: Restore Boost
+        id: boost
+        uses: actions/cache@v5
+        with:
+          path: .cache/boost
+          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
+      - name: Build Boost
+        if: steps.boost.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
+            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
+          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
+          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/boost_1_90_0"
+          ./bootstrap.sh --with-libraries=program_options
+          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
+          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
+            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
+      - name: Configure
+        run: |
+          configure() {
+            cmake -S "$1" -B "$2" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+              -DBUILD_TESTING="$3" -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+              "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+          }
+          configure . build ON
+          if [[ -d base ]]; then configure base build-base OFF; fi
+      - name: Build
+        run: |
+          cmake --build build
+          cmake --build build --target corncob_capture
+          if [[ -d base ]]; then cmake --build build-base --target corncob_capture; fi
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --parallel 3 --timeout 300 --output-junit tests.xml
+      - name: Check sharp instruments off matches the base
+        if: github.event_name == 'pull_request'
+        run: |
+          mkdir -p identity
+          old=build-base/corncob_capture
+          new=build/corncob_capture
+          count=0
+          # From the cockpit in each theatre, in sixteen colours and in the full-colour looks, on the monochrome display,
+          # under a fade and colour cycling, at several sizes, and on foot and from the chase camera without the panel.
+          for world in white_sands morning dusk wasteland other_worlds/midnight; do
+            for camera in "--flight --cockpit --advance=2" "--flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0" \
+                "--flight --cockpit --pilot=-4150,-7120,250 --attitude=60,-10,-35 --speed=9000 --advance=1.5" "--chase --advance=1"; do
+              for look in "" "--haze" "--haze --sun-lighting --smooth-edges --glow" "--aircraft-shadows --living-people" "--monochrome" \
+                  "--brightness=100" "--palette-phase=9000,20000,40000"; do
+                for size in 1920x1080 1366x768 640x350; do
+                  args="--world=$world --seed=7 $camera $look --size=$size"
+                  $old $args --output=identity/base.png > identity/base.txt
+                  $new $args --output=identity/off.png > identity/off.txt
+                  if ! cmp identity/base.png identity/off.png || ! cmp identity/base.txt identity/off.txt; then
+                    echo "Sharp instruments off differs from the base: $args" >&2
+                    exit 1
+                  fi
+                  count=$((count + 1))
+                done
+              done
+            done
+          done
+          # The GPU renderer, with its looks off and on and the original and replacement models.
+          gpu=0
+          for camera in "$TIMING" "$APPROACH" "$BANKED"; do
+            for look in "" "--haze --sun-lighting --smooth-edges --glow"; do
+              for models in on off; do
+                args="$camera $look --renderer=gpu --replacement-models=$models --size=1920x1080"
+                $old $args --output=identity/base.png > identity/base.txt
+                $new $args --output=identity/off.png > identity/off.txt
+                if ! cmp identity/base.png identity/off.png || ! cmp identity/base.txt identity/off.txt; then
+                  echo "Sharp instruments off differs from the base with the GPU renderer: $args" >&2
+                  exit 1
+                fi
+                gpu=$((gpu + 1))
+              done
+            done
+          done
+          # The landing's frames, panel and all.
+          mkdir -p identity/base-landing identity/off-landing
+          $old --scene=white-sands-landing --frames=120 --fps=10 --size=1920x1080 --output=identity/base-landing/%04d.png > identity/base-landing.txt
+          $new --scene=white-sands-landing --frames=120 --fps=10 --size=1920x1080 --output=identity/off-landing/%04d.png > identity/off-landing.txt
+          cmp identity/base-landing.txt identity/off-landing.txt
+          for frame in identity/base-landing/*.png; do cmp "$frame" "identity/off-landing/${frame##*/}"; done
+          echo "Sharp instruments off matched the base in $count CPU captures across five theatres, in sixteen colours, full colour, monochrome, a fade and colour cycling at three sizes, in $gpu GPU captures, and in all 120 frames of the landing at 10 fps" \
+            | tee identity/summary.txt >> "$GITHUB_STEP_SUMMARY"
+          rm -r identity/base-landing identity/off-landing identity/*.png
+      - name: Check sharp instruments match at each thread count
+        run: |
+          mkdir -p threads
+          count=0
+          # The shapes go on each band of rows as it is finished, so every thread count must give the same picture.
+          for camera in "$TIMING" "$APPROACH" "$BANKED"; do
+            for look in "" "--haze --sun-lighting --smooth-edges --glow" "--monochrome"; do
+              for size in 1920x1080 1366x768 3840x2160; do
+                args="$camera $look --sharp-instruments --size=$size"
+                build/corncob_capture $args --render-threads=1 --output=threads/one.png > /dev/null
+                for threads in 2 3 8 0; do
+                  build/corncob_capture $args --render-threads=$threads --output=threads/many.png > /dev/null
+                  if ! cmp threads/one.png threads/many.png; then
+                    echo "Sharp instruments differ between 1 and $threads threads: $args" >&2
+                    exit 1
+                  fi
+                  count=$((count + 1))
+                done
+              done
+            done
+          done
+          echo "Sharp instruments matched one thread's picture in $count captures at 2, 3, 8 and all of the runner's threads" | tee threads/summary.txt >> "$GITHUB_STEP_SUMMARY"
+          rm threads/one.png threads/many.png
+      - name: Check every needle reads the same across the landing
+        run: |
+          mkdir -p readings
+          # GEN-49's landing, every frame at 30 fps, with sharp instruments off and on, on each renderer. The flight's track
+          # must match line for line, and each needle and mark must lie within the half pixel the panel rounds it to (a
+          # pixel for the pitch needle, which hangs off the pitch line's rounded end).
+          for renderer in cpu gpu; do
+            for mode in off on; do
+              flag=$([[ $mode == on ]] && echo --sharp-instruments || true)
+              mkdir -p "readings/frames-$renderer-$mode"
+              build/corncob_capture --scene=white-sands-landing --frames=960 --size=1920x1080 --renderer=$renderer --replacement-models=off \
+                --instrument-readings $flag --output="readings/frames-$renderer-$mode/%04d.png" > "readings/landing-$renderer-$mode.txt"
+            done
+          done
+          python3 - <<'PY' | tee readings/summary.md >> "$GITHUB_STEP_SUMMARY"
+          import pathlib, re
+          import numpy
+          from PIL import Image
+          print('### Needle readings across the landing\n')
+          print('GEN-49\'s White Sands landing at 1920x1080, all 960 frames at 30 fps. Off is where the panel draws each needle and mark,')
+          print('on whole pixels of the 640x350 panel; on is where sharp instruments draw it. Largest difference in panel pixels.\n')
+          print('| Renderer | Frames | Track | Needles and marks | Largest difference | Pitch needle | Panel pixels changed per frame |')
+          print('| --- | ---: | --- | ---: | ---: | ---: | ---: |')
+          failed = False
+          for renderer in ('cpu', 'gpu'):
+              tracks = {}
+              marks = {}
+              for mode in ('off', 'on'):
+                  lines = pathlib.Path(f'readings/landing-{renderer}-{mode}.txt').read_text().splitlines()
+                  tracks[mode] = [line for line in lines if ' instruments' not in line]
+                  marks[mode] = [dict((name, [float(v) for v in value.split(',')]) for name, value in re.findall(r'([\w-]+)=([-\d.]+,[-\d.]+,[-\d.]+,[-\d.]+)', line))
+                                 for line in lines if ' instruments' in line]
+              same_track = tracks['off'] == tracks['on']
+              failed |= not same_track
+              frames = len(marks['off'])
+              failed |= frames != 960 or len(marks['on']) != frames
+              largest = 0.0
+              pitch = 0.0
+              count = 0
+              for off, on in zip(marks['off'], marks['on']):
+                  failed |= off.keys() != on.keys() or len(off) != 16
+                  for name in off:
+                      difference = max(abs(a - b) for a, b in zip(off[name], on[name]))
+                      count += 1
+                      if name == 'pitch-needle':
+                          pitch = max(pitch, difference)
+                      else:
+                          largest = max(largest, difference)
+              failed |= largest > 0.5 + 1e-9 or pitch > 1 + 1e-9
+              # The pictures differ only in the panel's lower part, below the 3D view.
+              changed = []
+              outside = 0
+              for frame in sorted(pathlib.Path(f'readings/frames-{renderer}-off').glob('*.png'))[::30]:
+                  a = numpy.asarray(Image.open(frame).convert('RGB'))
+                  b = numpy.asarray(Image.open(pathlib.Path(f'readings/frames-{renderer}-on') / frame.name).convert('RGB'))
+                  differs = (a != b).any(axis=2)
+                  outside += int(differs[:630].sum())
+                  changed.append(int(differs.sum()))
+              failed |= outside != 0
+              print(f'| {renderer.upper()} | {frames} | {"same" if same_track else "DIFFERENT"} | {count} | {largest:.4f} | {pitch:.4f} | '
+                    f'{min(changed)} to {max(changed)} |')
+          if failed:
+              raise SystemExit('a sharp needle read differently from the panel\'s, the flight changed, or the 3D view changed')
+          PY
+          rm -r readings/frames-*
+      - name: Capture the panel off and on at 1080p and 4K
+        run: |
+          mkdir -p captures
+          capture=build/corncob_capture
+          for scene in "approach|$APPROACH" "banked|$BANKED" "final|$TIMING"; do
+            name=${scene%%|*}
+            arguments=${scene#*|}
+            for size in 1920x1080 3840x2160; do
+              for renderer in cpu gpu; do
+                for mode in off on; do
+                  flag=$([[ $mode == on ]] && echo --sharp-instruments || true)
+                  $capture $arguments --size=$size --renderer=$renderer --replacement-models=off $flag \
+                    --output="captures/$name-$size-$renderer-$mode.png" > /dev/null
+                done
+              done
+            done
+          done
+          # Sharp instruments in sixteen colours on the monochrome display, and under the modern looks.
+          for mode in off on; do
+            flag=$([[ $mode == on ]] && echo --sharp-instruments || true)
+            $capture $APPROACH --size=1920x1080 --monochrome $flag --output="captures/monochrome-1920x1080-cpu-$mode.png" > /dev/null
+            $capture $APPROACH --size=1920x1080 --haze --sun-lighting --smooth-edges --glow $flag --output="captures/modern-1920x1080-cpu-$mode.png" > /dev/null
+          done
+          python3 - <<'PY' | tee captures/summary.md >> "$GITHUB_STEP_SUMMARY"
+          import pathlib
+          import numpy
+          from PIL import Image
+          print('### Sharp instrument captures\n')
+          print('Pixels that differ between sharp instruments off and on, all below the 3D view; the share of the panel\'s gauge')
+          print('pixels on (rows of the panel\'s left gauges) that are exactly one of the sixteen colours shown off, the rest being')
+          print('the blends along edges.\n')
+          print('| Capture | Differing pixels | Outside the panel | Gauge pixels in the panel\'s colours |\n| --- | ---: | ---: | ---: |')
+          failed = False
+          for off in sorted(pathlib.Path('captures').glob('*-off.png')):
+              on = off.with_name(off.name.replace('-off', '-on'))
+              a = numpy.asarray(Image.open(off).convert('RGB'))
+              b = numpy.asarray(Image.open(on).convert('RGB'))
+              height, width = a.shape[:2]
+              scale = min(width // 640, height // 350)
+              top = height - 350 * scale
+              left = (width - 640 * scale) // 2
+              differs = (a != b).any(axis=2)
+              outside = int(differs[:top + 200 * scale].sum())
+              gauges = b[top + 208 * scale:top + 342 * scale, left + 10 * scale:left + 201 * scale].reshape(-1, 3)
+              colours = {tuple(c) for c in numpy.unique(a[top + 200 * scale:].reshape(-1, 3), axis=0)}
+              exact = sum(1 for c in map(tuple, gauges) if c in colours) / len(gauges)
+              failed |= outside != 0 or not differs.any()
+              print(f'| {off.name[:-8]} | {int(differs.sum())} | {outside} | {exact * 100:.1f}% |')
+              # The panel's left gauges, off beside on, as the docs show them.
+              crop = (left + 5 * scale, top + 205 * scale, left + 205 * scale, top + 345 * scale)
+              pair = Image.new('RGB', ((crop[2] - crop[0]) * 2 + 4 * scale, crop[3] - crop[1]))
+              pair.paste(Image.open(off).convert('RGB').crop(crop), (0, 0))
+              pair.paste(Image.open(on).convert('RGB').crop(crop), (crop[2] - crop[0] + 4 * scale, 0))
+              pair.save(off.with_name(off.name.replace('-off', '-gauges-pair')))
+          if failed:
+              raise SystemExit('sharp instruments changed the 3D view, or drew nothing')
+          PY
+          sha256sum captures/*.png | tee -a captures/summary.md
+      - name: Time sharp instruments off and on
+        run: |
+          mkdir -p timing
+          capture=build/corncob_capture
+          # Alternate the modes so drift on the shared runner affects both alike; each run's first frame is its PNG.
+          for round in 1 2 3 4 5; do
+            for size in 1920x1080 3840x2160; do
+              for renderer in cpu gpu; do
+                for mode in off on; do
+                  flag=$([[ $mode == on ]] && echo --sharp-instruments || true)
+                  $capture $TIMING --size=$size --renderer=$renderer --replacement-models=off $flag --time-frames=100 \
+                    --output=timing/frame.png | tail -n 1 > "timing/$size-$renderer-$mode-$round.txt"
+                done
+              done
+            done
+          done
+          rm timing/frame.png
+          python3 - "$TIMING" "$(nproc)" <<'PY' | tee timing/summary.md >> "$GITHUB_STEP_SUMMARY"
+          import pathlib, re, statistics, sys
+          print('### Sharp instrument frame times\n')
+          print(f'Camera: `{sys.argv[1]}`. The CPU renderer draws on the {sys.argv[2]}-core runner with its default threads; the GPU')
+          print('renderer draws with Mesa software OpenGL (llvmpipe) on the same processor, its time including reading the views back,')
+          print('so these say nothing about a graphics card. Sharp instruments draw on the processor with either renderer.')
+          print('Median of five alternating rounds of 100 frames each.\n')
+          print('| Size | Renderer | Off mean / p90 | On mean / p90 | Difference in mean |\n| --- | --- | ---: | ---: | ---: |')
+          for size in ('1920x1080', '3840x2160'):
+              for renderer in ('cpu', 'gpu'):
+                  result = {}
+                  for mode in ('off', 'on'):
+                      rounds = [dict(re.findall(r'(\w+)=([\d.]+)', path.read_text())) for path in
+                                sorted(pathlib.Path('timing').glob(f'{size}-{renderer}-{mode}-*.txt'))]
+                      result[mode] = (statistics.median(float(r['mean_ms']) for r in rounds), statistics.median(float(r['p90_ms']) for r in rounds))
+                  off, on = result['off'], result['on']
+                  print(f'| {size} | {renderer.upper()} | {off[0]:.2f} / {off[1]:.2f} ms | {on[0]:.2f} / {on[1]:.2f} ms | '
+                        f'{on[0] - off[0]:+.2f} ms ({(on[0] / off[0] - 1) * 100:+.1f}%) |')
+          PY
+      - name: Upload captures and timings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sharp-instrument-captures
+          path: |
+            captures/
+            identity/
+            threads/
+            readings/
+            timing/
+            build/tests.xml
+          if-no-files-found: error
+          retention-days: 14

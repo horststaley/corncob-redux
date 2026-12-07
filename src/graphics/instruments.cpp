@@ -16,7 +16,60 @@ screen_point needle(screen_point const &centre, screen_point const &diameter, ma
   return {centre.x + rounded(maths::sine(angle) * diameter.x), centre.y + rounded(maths::negate(maths::cosine(angle)) * diameter.y)};
 }
 
+panel_point exact_needle(panel_point const &centre, screen_point const &diameter, maths::angle const angle) noexcept {
+  /// needle's tables and sizes, without its rounding to whole pixels
+  return {centre.x + maths::sine(angle) * diameter.x / 65'536.0, centre.y + maths::negate(maths::cosine(angle)) * diameter.y / 65'536.0};
+}
+
 } // anonymous namespace
+
+std::vector<instrument_mark> instrument_marks(instrument_readings const &readings, bool const exact) {
+  /// INST's needles, horizon lines and control marks, in its drawing order
+  std::vector<instrument_mark> marks;
+  marks.reserve(16);
+  auto constexpr line{instrument_mark::form::line};
+  auto constexpr high{pixel_operation::high_plane};
+  auto constexpr solid{pixel_operation::replace};
+  auto tip{[exact](panel_point const &centre, screen_point const &diameter, maths::angle const angle){
+    if(exact) return exact_needle(centre, diameter, angle);
+    auto const end{needle({static_cast<int>(centre.x), static_cast<int>(centre.y)}, diameter, angle)};
+    return panel_point{static_cast<double>(end.x), static_cast<double>(end.y)};
+  }};
+  auto gauge{[&](char const *name, panel_point const &centre, screen_point const &diameter, maths::angle const angle, pixel_operation const operation,
+                 colour_index const colour){
+    marks.push_back({name, line, centre, tip(centre, diameter, angle), operation, colour});
+  }};
+  gauge("altitude", {43, 267}, {46, 32}, readings.altitude, high, 8);
+  gauge("airspeed", {116, 267}, {46, 32}, readings.airspeed, high, 8);
+  gauge("climb", {43, 318}, {46, 32}, readings.climb, high, 8);
+  gauge("temperature", {32, 232}, {40, 28}, readings.temperature, high, 8);
+  gauge("compass", {127, 224}, {20, 14}, readings.compass, high, 8);
+  gauge("roll", {116, 318}, {10, 7}, readings.roll, high, 8);
+  auto horizon{[&](char const *name, panel_point const &centre, screen_point const &diameter, maths::angle const angle){
+    auto const end{tip(centre, diameter, static_cast<maths::angle>(angle + 16'384))};
+    marks.push_back({name, line, {centre.x * 2 - end.x, centre.y * 2 - end.y}, end, high, 8});
+  }};
+  horizon("horizon", {116, 318}, {46, 32}, readings.roll);
+  horizon("pitch", {174, 224}, {30, 21}, readings.pitch);
+  auto const pitch_end{marks.back().end};
+  gauge("pitch-needle", pitch_end, {10, 7}, readings.pitch, high, 8);
+  gauge("oil-pressure", {79, 224}, {20, 14}, readings.oil_pressure, solid, readings.oil_colour);
+  gauge("altitude-tenths", {43, 267}, {28, 20}, readings.altitude_tenths, solid, 9);
+  gauge("altitude-hundredths", {43, 267}, {24, 16}, readings.altitude_hundredths, solid, 7);
+  // The panel rounds these down to a pixel, whose middle an exact position lies within half a pixel of.
+  auto across{[exact](int const numerator, int const denominator){
+    return exact ? static_cast<double>(numerator) / denominator - 0.5 : static_cast<double>(numerator / denominator);
+  }};
+  double const throttle{478 + across(readings.throttle * 148, 200)};
+  marks.push_back({"throttle", instrument_mark::form::knob, {throttle, 246}, {throttle, 246}, high, 8});
+  double const roll{385 + across((readings.controls.roll + 512) * 44, 1024)};
+  marks.push_back({"stick-roll", line, {roll, 230}, {roll, 234}, high, 8});
+  double const rudder{385 + across((-readings.controls.rudder + 512) * 44, 1024)};
+  marks.push_back({"rudder", line, {rudder, 214}, {rudder, 218}, high, 8});
+  double const stick_pitch{212 + across((-readings.controls.pitch + 512) * 25, 1024)};
+  marks.push_back({"stick-pitch", line, {365, stick_pitch}, {371, stick_pitch}, high, 8});
+  return marks;
+}
 
 void draw_gunsight(indexed_framebuffer &target, random_source &random, clip_rectangle const &bounds, screen_point const &centre, double const scale) {
   /// DRAWGS uses four double-width grey strokes in both cockpit and on-foot views
@@ -141,7 +194,8 @@ void recolour_button(indexed_framebuffer &target, cockpit_button const button, c
   }
 }
 
-void instrument_panel::draw(indexed_framebuffer &target, random_source &random, instrument_telemetry const &telemetry, unsigned int const frame) {
+instrument_readings instrument_panel::draw(indexed_framebuffer &target, random_source &random, instrument_telemetry const &telemetry, unsigned int const frame,
+                                           bool const marks) {
   /// Recreate INST's gauges and control marks while preserving the lower three planes of the cockpit artwork
   clip_rectangle constexpr screen{
     .left{0},
@@ -152,9 +206,6 @@ void instrument_panel::draw(indexed_framebuffer &target, random_source &random, 
   raster high{target, screen, random, pixel_operation::high_plane};
   raster solid{target, screen, random};
   auto const &aircraft{telemetry.aircraft};
-  auto gauge{[&](screen_point const &centre, screen_point const &diameter, maths::angle const angle){
-    high.line(screen_point{centre}, needle(centre, diameter, angle), 8);
-  }};
   // the original spreads these four instruments over fourteen alternating video-page frames
   switch(frame % 14) {
   case 0:
@@ -183,29 +234,33 @@ void instrument_panel::draw(indexed_framebuffer &target, random_source &random, 
   }
   int32_t const height{std::max(0, aircraft.position.z - 720)};
   uint64_t const altitude_phase{static_cast<uint64_t>(height) * 65'536 / 3050};
-  gauge({43, 267}, {46, 32}, static_cast<maths::angle>(altitude_phase));
-  gauge({116, 267}, {46, 32}, airspeed);
   int const climb{std::clamp(static_cast<int>(aircraft.velocity.z) + 804, 0, 1607)};
-  gauge({43, 318}, {46, 32}, static_cast<maths::angle>(static_cast<unsigned int>(climb) * 65'536 / 2414 + 27'306));
-  gauge({32, 232}, {40, 28}, temperature);
-  gauge({127, 224}, {20, 14}, compass);
-  gauge({116, 318}, {10, 7}, aircraft.attitude.roll);
-  auto horizon{[&](screen_point const &centre, screen_point const &diameter, maths::angle const angle){
-    auto const end{needle(centre, diameter, static_cast<maths::angle>(angle + 16'384))};
-    screen_point const opposite{centre * 2 - end};
-    high.line(screen_point{opposite}, screen_point{end}, 8);
-  }};
-  horizon({116, 318}, {46, 32}, aircraft.attitude.roll);
-  horizon({174, 224}, {30, 21}, pitch);
-  auto const pitch_end{needle({174, 224}, {30, 21}, static_cast<maths::angle>(pitch + 16'384))};
-  gauge(pitch_end, {10, 7}, pitch);
-  solid.line({79, 224}, needle({79, 224}, {20, 14}, static_cast<maths::angle>((aircraft.oil_pressure / 3) * 4 - (32'767 - 5400))), telemetry.rocket_colour);
-  solid.line({43, 267}, needle({43, 267}, {28, 20}, static_cast<maths::angle>(altitude_phase / 10)), 9);
-  solid.line({43, 267}, needle({43, 267}, {24, 16}, static_cast<maths::angle>(altitude_phase / 100)), 7);
-  high.disc({static_cast<int>(aircraft.throttle) * 148 / 200 + 478, 246}, 5, 8);
-  high.line({385 + (telemetry.controls.roll + 512) * 44 / 1024, 230}, {385 + (telemetry.controls.roll + 512) * 44 / 1024, 234}, 8);
-  high.line({385 + (-telemetry.controls.rudder + 512) * 44 / 1024, 214}, {385 + (-telemetry.controls.rudder + 512) * 44 / 1024, 218}, 8);
-  high.line({365, 212 + (-telemetry.controls.pitch + 512) * 25 / 1024}, {371, 212 + (-telemetry.controls.pitch + 512) * 25 / 1024}, 8);
+  instrument_readings const readings{
+    .altitude{static_cast<maths::angle>(altitude_phase)},
+    .altitude_tenths{static_cast<maths::angle>(altitude_phase / 10)},
+    .altitude_hundredths{static_cast<maths::angle>(altitude_phase / 100)},
+    .airspeed{airspeed},
+    .climb{static_cast<maths::angle>(static_cast<unsigned int>(climb) * 65'536 / 2414 + 27'306)},
+    .temperature{temperature},
+    .compass{compass},
+    .roll{aircraft.attitude.roll},
+    .pitch{pitch},
+    .oil_pressure{static_cast<maths::angle>((aircraft.oil_pressure / 3) * 4 - (32'767 - 5400))},
+    .oil_colour{telemetry.rocket_colour},
+    .throttle{static_cast<int>(aircraft.throttle)},
+    .controls{telemetry.controls},
+  };
+  if(marks) {
+    for(auto const &mark : instrument_marks(readings, false)) {
+      auto &pen{mark.operation == pixel_operation::high_plane ? high : solid};
+      screen_point const start{static_cast<int>(mark.start.x), static_cast<int>(mark.start.y)};
+      if(mark.shape == instrument_mark::form::knob) {
+        pen.disc(start, 5, mark.colour);
+      } else {
+        pen.line(screen_point{start}, {static_cast<int>(mark.end.x), static_cast<int>(mark.end.y)}, mark.colour);
+      }
+    }
+  }
   int const flow_pitch{std::clamp(-static_cast<int>(std::bit_cast<int16_t>(maths::arctangent(aircraft.body_velocity.x, aircraft.body_velocity.z))) + 5400, 0, 10'799)};
   int const flow_yaw{std::clamp(static_cast<int>(std::bit_cast<int16_t>(maths::arctangent(aircraft.body_velocity.x, aircraft.body_velocity.y))) + 5400, 0, 10'799)};
   // DRAWMDS shares the radar window; an airflow angle outside it must not draw over neighbouring instruments.
@@ -246,6 +301,7 @@ void instrument_panel::draw(indexed_framebuffer &target, random_source &random, 
   if(aircraft.position.z >= 10'000 * centimetres_per_foot) recolour_button(target, cockpit_button::ten_thousand_feet, 7, 5);
   if(aircraft.position.z >= 20'000 * centimetres_per_foot) recolour_button(target, cockpit_button::twenty_thousand_feet, 7, 5);
   if(telemetry.damage && telemetry.damage->invincible) recolour_button(target, cockpit_button::damage, 0, 7);
+  return readings;
 }
 
 } // namespace corncob::graphics

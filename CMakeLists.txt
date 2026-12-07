@@ -192,6 +192,8 @@ add_library(corncob_core STATIC
   src/graphics/ground_shadow.h
   src/graphics/scene.cpp
   src/graphics/scene.h
+  src/graphics/sharp_instruments.cpp
+  src/graphics/sharp_instruments.h
   src/graphics/view_drawing.cpp
   src/graphics/view_drawing.h
   src/graphics/world_backend.h
@@ -368,6 +370,9 @@ if(BUILD_TESTING)
   add_test(NAME gpu_renderer COMMAND gpu_checks rendering "${PROJECT_BINARY_DIR}/gpu-checks")
   set_tests_properties(gpu_renderer PROPERTIES SKIP_RETURN_CODE 77)
   corncob_check(ground_shadow_checks aircraft_shadows "${PROJECT_BINARY_DIR}/aircraft-shadow-checks")
+  corncob_check(sharp_instruments_checks sharp_instrument_settings settings "${PROJECT_BINARY_DIR}/sharp-instrument-checks")
+  add_test(NAME sharp_instrument_rendering COMMAND sharp_instruments_checks rendering)
+  add_test(NAME sharp_instrument_flight COMMAND sharp_instruments_checks flight)
   corncob_check(motion_checks native_motion "${PROJECT_SOURCE_DIR}/tests/reference/motion.bin")
   corncob_check(collision_checks native_collisions "${PROJECT_SOURCE_DIR}/tests/reference/collision.bin")
   corncob_check(combat_checks scripted_combat)
