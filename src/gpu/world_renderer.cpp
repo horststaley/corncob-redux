@@ -1266,7 +1266,6 @@ void world_renderer::release() noexcept {
   buffers = {};
   framebuffer = colour = depth = 0;
   outputs = {};
-  output_sizes = {};
   work_framebuffer = fringe_framebuffer = work_colour = 0;
   work_size = {0, 0};
 }
@@ -1298,9 +1297,8 @@ void world_renderer::resize(render::video_size const size) {
 }
 
 void world_renderer::prepare_output(output_kind const kind) {
-  /// Made when first needed, and sized with the target, as its output `kind`, and the blending target's; the depth
-  /// output stays bound on its unit, where only the fringe shader reads it
-  if(output_sizes[kind].width == target.width && output_sizes[kind].height == target.height) return;
+  /// Made when first needed, and again at each size of the target, as its output `kind`; the depth output stays bound
+  /// on its unit, where only the fringe shader reads it
   auto &texture{outputs[kind]};
   if(texture == 0) api.GenTextures(1, &texture);
   bool const depths{kind == depth_output};
@@ -1313,14 +1311,18 @@ void world_renderer::prepare_output(output_kind const kind) {
                  gl::red, depths ? gl::float_type : gl::unsigned_byte_type, nullptr);
   api.BindTexture(gl::texture_2d, outputs[depth_output]);
   api.ActiveTexture(gl::texture0);
+  attach_output(kind);
+  check_gl(api, "sizing the GPU renderer's extra outputs");
+}
+
+void world_renderer::attach_output(output_kind const kind) {
+  /// Beside the colour of the target and the blending target, and glow beside the fringe target's too
   for(GLuint const drawn : {framebuffer, work_framebuffer, fringe_framebuffer}) {
     if(drawn == 0 || (drawn == fringe_framebuffer && kind != glow_output)) continue;
     api.BindFramebuffer(gl::framebuffer, drawn);
-    api.FramebufferTexture2D(gl::framebuffer, gl::colour_attachment0 + kind, gl::texture_2d, texture, 0);
+    api.FramebufferTexture2D(gl::framebuffer, gl::colour_attachment0 + kind, gl::texture_2d, outputs[kind], 0);
     if(api.CheckFramebufferStatus(gl::framebuffer) != gl::framebuffer_complete) throw std::runtime_error{"the GPU renderer's extra outputs are incomplete on " + description};
   }
-  check_gl(api, "sizing the GPU renderer's extra outputs");
-  output_sizes[kind] = target;
 }
 
 void world_renderer::prepare_work() {
@@ -1344,15 +1346,14 @@ void world_renderer::prepare_work() {
   api.ActiveTexture(gl::texture0);
   api.BindFramebuffer(gl::framebuffer, work_framebuffer);
   api.FramebufferTexture2D(gl::framebuffer, gl::colour_attachment0, gl::texture_2d, work_colour, 0);
-  for(unsigned int kind{glow_output}; kind != output_count; ++kind) {
-    if(outputs[kind] != 0) api.FramebufferTexture2D(gl::framebuffer, gl::colour_attachment0 + kind, gl::texture_2d, outputs[kind], 0);
-  }
   api.FramebufferRenderbuffer(gl::framebuffer, gl::depth_attachment, gl::renderbuffer, depth);
   if(api.CheckFramebufferStatus(gl::framebuffer) != gl::framebuffer_complete) throw std::runtime_error{"the GPU renderer's blending target is incomplete on " + description};
   api.BindFramebuffer(gl::framebuffer, fringe_framebuffer);
   api.FramebufferTexture2D(gl::framebuffer, gl::colour_attachment0, gl::texture_2d, work_colour, 0);
-  if(outputs[glow_output] != 0) api.FramebufferTexture2D(gl::framebuffer, gl::colour_attachment1, gl::texture_2d, outputs[glow_output], 0);
   if(api.CheckFramebufferStatus(gl::framebuffer) != gl::framebuffer_complete) throw std::runtime_error{"the GPU renderer's fringe target is incomplete on " + description};
+  for(unsigned int kind{glow_output}; kind != output_count; ++kind) {
+    if(outputs[kind] != 0) attach_output(static_cast<output_kind>(kind));
+  }
   check_gl(api, "sizing the GPU renderer's blending target");
   work_size = target;
 }
@@ -1364,9 +1365,10 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
   bool const smooth{look && look->smooth_edges};
   bool const shadows{!frame.surface_depths.empty()};
   bool const depths{smooth || shadows};
-  if(frame.glow) prepare_output(glow_output);
-  if(depths) prepare_output(depth_output);
-  if(shadows) prepare_output(index_output);
+  bool const indices{!frame.surface_colours.empty()};
+  if(frame.glow && outputs[glow_output] == 0) prepare_output(glow_output);
+  if(depths && outputs[depth_output] == 0) prepare_output(depth_output);
+  if(indices && outputs[index_output] == 0) prepare_output(index_output);
   if(smooth) prepare_work();
   // The outputs on go beside the colour into the target drawn: the blending target while smooth edges are on, from which
   // the views' colours alone are then brought back into the target. What draws no depth, a star, draws no depth output
@@ -1375,8 +1377,8 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
     std::array<GLenum, output_count> const attachments{
       gl::colour_attachment0,
       drawn && frame.glow ? gl::colour_attachment1 : gl::none,
-      drawn && depths && surface_depth ? gl::colour_attachment2 : gl::none,
-      drawn && shadows ? gl::colour_attachment3 : gl::none,
+      drawn && depths && surface_depth ? gl::colour_attachment0 + depth_output : gl::none,
+      drawn && indices ? gl::colour_attachment0 + index_output : gl::none,
     };
     api.DrawBuffers(static_cast<GLsizei>(attachments.size()), attachments.data());
   }};
@@ -1550,31 +1552,28 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
   api.PixelStorei(gl::pack_alignment, 4);
   api.PixelStorei(gl::pack_row_length, static_cast<GLint>(frame.size.width));
   api.BindFramebuffer(gl::framebuffer, framebuffer);
-  for(auto const &view : frame.views) {
-    auto const &bounds{view.bounds};
-    if(bounds.right <= bounds.left || bounds.bottom <= bounds.top) continue;
-    auto *const first{output.pixels.data() + static_cast<std::size_t>(bounds.top) * frame.size.width + static_cast<unsigned int>(bounds.left)};
-    api.ReadPixels(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, gl::rgba, gl::unsigned_byte_type, first);
-  }
-  if(shadows) {
-    // Each view's depth and palette indices, where the scene casts the frame's shadows.
-    if(frame.surface_depths.size() != output.pixels.size() || frame.surface_colours.size() != output.pixels.size()) {
-      throw std::runtime_error{"the depth and indexed frames do not match the frame"};
+  // Each view of an output, in a frame of the target's size.
+  auto read{[&](GLenum const attachment, GLenum const format, GLenum const type, auto *const pixels){
+    api.ReadBuffer(attachment);
+    for(auto const &view : frame.views) {
+      auto const &bounds{view.bounds};
+      if(bounds.right <= bounds.left || bounds.bottom <= bounds.top) continue;
+      auto *const first{pixels + static_cast<std::size_t>(bounds.top) * frame.size.width + static_cast<unsigned int>(bounds.left)};
+      api.ReadPixels(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, format, type, first);
     }
-    auto read{[&](output_kind const kind, GLenum const type, auto *const pixels){
-      api.ReadBuffer(gl::colour_attachment0 + kind);
-      for(auto const &view : frame.views) {
-        auto const &bounds{view.bounds};
-        if(bounds.right <= bounds.left || bounds.bottom <= bounds.top) continue;
-        auto *const first{pixels + static_cast<std::size_t>(bounds.top) * frame.size.width + static_cast<unsigned int>(bounds.left)};
-        api.ReadPixels(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, gl::red, type, first);
-      }
-    }};
-    read(depth_output, gl::float_type, frame.surface_depths.data());
-    api.PixelStorei(gl::pack_alignment, 1);
-    read(index_output, gl::unsigned_byte_type, frame.surface_colours.data());
-    api.ReadBuffer(gl::colour_attachment0);
+  }};
+  read(gl::colour_attachment0, gl::rgba, gl::unsigned_byte_type, output.pixels.data());
+  // Each view's depth and palette indices, where the scene casts the frame's shadows.
+  if(shadows) {
+    if(frame.surface_depths.size() != output.pixels.size()) throw std::runtime_error{"the depth buffer does not match the frame"};
+    read(gl::colour_attachment0 + depth_output, gl::red, gl::float_type, frame.surface_depths.data());
   }
+  if(indices) {
+    if(frame.surface_colours.size() != output.pixels.size()) throw std::runtime_error{"the indexed frame does not match the frame"};
+    api.PixelStorei(gl::pack_alignment, 1);
+    read(gl::colour_attachment0 + index_output, gl::red, gl::unsigned_byte_type, frame.surface_colours.data());
+  }
+  api.ReadBuffer(gl::colour_attachment0);
   if(frame.glow) {
     // The glow of the views where anything glows, marked as a whole, as a band's are, for bloom to find the sources in;
     // record_glow cleared the rest.

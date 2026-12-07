@@ -515,54 +515,55 @@ void shadow_checks(corncob::gpu::world_renderer &gpu) {
     return result;
   }};
   for(auto const &[where, position, black] : fixtures) {
-  auto theatre{white_sands};
-  auto plane{*parked};
-  plane.position = position;
-  plane.attitude = {};
-  plane.flags = 0x00f9;
-  theatre.objects.push_back(plane);
-  graphics::camera const eye{.position{position.x, position.y - 6'000, position.z + 500}, .attitude{.heading{16'384}, .pitch{2'500}, .roll{0}}};
-  for(auto const &[name, settings] : looks) {
-    auto shadowed{settings};
-    shadowed.shadows = true;
-    auto const cpu{render_with(theatre, eye, nullptr, graphics::renderer_kind::cpu, ega, false, false, settings)};
-    auto const cpu_shadows{render_with(theatre, eye, nullptr, graphics::renderer_kind::cpu, ega, false, false, shadowed)};
-    std::array<std::vector<bool>, 2> changed;
-    for(bool const replacements : {false, true}) {
-      auto const drawn{render_with(theatre, eye, &gpu, graphics::renderer_kind::gpu, ega, false, replacements, settings)};
-      auto const shadows{render_with(theatre, eye, &gpu, graphics::renderer_kind::gpu, ega, false, replacements, shadowed)};
-      require(gpu.failure().empty(), "the gpu renderer failed to draw shadows");
-      changed[replacements ? 1 : 0] = changes(drawn.output, shadows.output);
-      auto const count{std::ranges::count(changed[replacements ? 1 : 0], true)};
-      auto const panel{compare_frames(drawn.output, shadows.output).panel};
-      require(panel == 0, "shadows on the gpu changed the cockpit panel");
-      if(replacements) {
-        std::cout << "Shadows " << where << " on replacement models, with " << name << ": " << count << " view pixels shadowed\n";
-        require(count > 1000, "a replacement model cast no shadow on the gpu");
-        continue;
+    auto theatre{white_sands};
+    auto plane{*parked};
+    plane.position = position;
+    plane.attitude = {};
+    plane.flags = 0x00f9;
+    theatre.objects.push_back(plane);
+    graphics::camera const eye{.position{position.x, position.y - 6'000, position.z + 500}, .attitude{.heading{16'384}, .pitch{2'500}, .roll{0}}};
+    for(auto const &[name, settings] : looks) {
+      auto shadowed{settings};
+      shadowed.shadows = true;
+      auto const cpu{render_with(theatre, eye, nullptr, graphics::renderer_kind::cpu, ega, false, false, settings)};
+      auto const cpu_shadows{render_with(theatre, eye, nullptr, graphics::renderer_kind::cpu, ega, false, false, shadowed)};
+      std::array<std::vector<bool>, 2> changed;
+      for(bool const replacements : {false, true}) {
+        auto const drawn{render_with(theatre, eye, &gpu, graphics::renderer_kind::gpu, ega, false, replacements, settings)};
+        auto const shadows{render_with(theatre, eye, &gpu, graphics::renderer_kind::gpu, ega, false, replacements, shadowed)};
+        require(gpu.failure().empty(), "the gpu renderer failed to draw shadows");
+        auto &shadowed_pixels{changed[replacements ? 1 : 0]};
+        shadowed_pixels = changes(drawn.output, shadows.output);
+        auto const count{std::ranges::count(shadowed_pixels, true)};
+        auto const panel{compare_frames(drawn.output, shadows.output).panel};
+        require(panel == 0, "shadows on the gpu changed the cockpit panel");
+        if(replacements) {
+          std::cout << "Shadows " << where << " on replacement models, with " << name << ": " << count << " view pixels shadowed\n";
+          require(count > 1000, "a replacement model cast no shadow on the gpu");
+          continue;
+        }
+        auto const cpu_count{std::ranges::count(changes(cpu.output, cpu_shadows.output), true)};
+        auto const difference{compare_frames(cpu_shadows.output, shadows.output)};
+        auto const edges{compare_frames(cpu.output, drawn.output)};
+        std::cout << "Shadows " << where << " with " << name << ": " << count << " view pixels shadowed (" << cpu_count << " on the cpu); " << difference.view
+                  << " view pixels differ from the cpu's, " << difference.beyond << " by more than two levels (" << edges.view << " and " << edges.beyond
+                  << " without shadows)\n";
+        require(cpu_count > 1000, "the shadow fixture casts no shadow");
+        if(black && !settings.haze) {
+          // In the palette's colours, a quarter of the black runway's pixels under the shadow take its shade.
+          auto const faint{std::ranges::count_if(std::views::iota(size_t{0}, cpu.output.pixels.size()), [&](size_t const i){
+            auto const &before{drawn.output.pixels[i]};
+            return before.red == 0 && before.green == 0 && before.blue == 0 && !same_colour(before, shadows.output.pixels[i]);
+          })};
+          require(faint > 100, "the gpu's shadow does not show faintly on the black runway");
+        }
+        require(std::abs(count - cpu_count) <= cpu_count / 100, "the gpu's shadow covers other pixels than the cpu's");
+        require(difference.view <= edges.view + 1280 * 700 / 10'000 && difference.beyond <= edges.beyond + 1280 * 700 / 10'000,
+                "the gpu's shadow differs from the cpu's");
       }
-      auto const cpu_count{std::ranges::count(changes(cpu.output, cpu_shadows.output), true)};
-      auto const difference{compare_frames(cpu_shadows.output, shadows.output)};
-      auto const edges{compare_frames(cpu.output, drawn.output)};
-      std::cout << "Shadows " << where << " with " << name << ": " << count << " view pixels shadowed (" << cpu_count << " on the cpu); " << difference.view
-                << " view pixels differ from the cpu's, " << difference.beyond << " by more than two levels (" << edges.view << " and " << edges.beyond
-                << " without shadows)\n";
-      require(cpu_count > 1000, "the shadow fixture casts no shadow");
-      if(!settings.haze) {
-        // In the palette's colours, a quarter of the black runway's pixels under the shadow take its shade.
-        auto const faint{std::ranges::count_if(std::views::iota(size_t{0}, cpu.output.pixels.size()), [&](size_t const i){
-          auto const &before{drawn.output.pixels[i]};
-          return before.red == 0 && before.green == 0 && before.blue == 0 && !same_colour(before, shadows.output.pixels[i]);
-        })};
-        if(black) require(faint > 100, "the gpu's shadow does not show faintly on the black runway");
-      }
-      require(std::abs(count - cpu_count) <= cpu_count / 100, "the gpu's shadow covers other pixels than the cpu's");
-      require(difference.view <= edges.view + 1280 * 700 / 10'000 && difference.beyond <= edges.beyond + 1280 * 700 / 10'000,
-              "the gpu's shadow differs from the cpu's");
+      auto const moved{std::ranges::count(std::views::iota(size_t{0}, changed[0].size()), true, [&](size_t const i){return changed[0][i] != changed[1][i];})};
+      require(moved > 100, "a replacement model's shadow did not follow its shape on the gpu");
     }
-    auto const moved{std::ranges::count(std::views::iota(size_t{0}, changed[0].size()), true, [&](size_t const i){return changed[0][i] != changed[1][i];})};
-    require(moved > 100, "a replacement model's shadow did not follow its shape on the gpu");
-  }
   }
 }
 

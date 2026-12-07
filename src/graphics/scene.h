@@ -162,10 +162,7 @@ private:
   bool dark_sky() const noexcept;
   bool beyond_draw_distance(world::placed_object const &object, camera const &observer) const noexcept;
   shadow_plan plan_shadows(world::theatre const &theatre, camera const &observer, std::span<shadow_caster const> casters) const;
-  // With `shown`, the views are the GPU's, in the palette's colours, and the pixels the shadows shade in the indexed
-  // frame are shown through it.
-  void draw_shadows(shadow_plan const &plan, camera const &observer, maths::rotation const &rotation, std::span<view_parameters const> views,
-                    colour_target *shown = nullptr);
+  void draw_shadows(shadow_plan const &plan, camera const &observer, maths::rotation const &rotation, std::span<view_parameters const> views);
 
 public:
   scene_renderer(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, render::video_mode video = render::video_mode::ega);

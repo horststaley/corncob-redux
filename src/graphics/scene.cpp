@@ -593,13 +593,14 @@ scene_renderer::shadow_plan scene_renderer::plan_shadows(world::theatre const &t
 }
 
 void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observer, maths::rotation const &rotation,
-                                  std::span<view_parameters const> const views, colour_target *const shown) {
+                                  std::span<view_parameters const> const views) {
   /// Flatten each landing caster's polygons onto the surface below along the sunlight, then darken what they cover
   if(plan.landings.empty()) return;
   auto const shades{shadow_shades(palette, indexed.monochrome)};
-  auto const *const sunlight{&plan.sunlight};
+  auto const &sunlight{plan.sunlight};
   auto const &platforms{plan.platforms};
-  shadows.resize(indexed.width, indexed.height, indexed.colour != nullptr);
+  // The GPU's views in the palette's colours show through indexed.colour, but take the indexed frame's dither.
+  shadows.resize(indexed.width, indexed.height, settings.full_colour());
   view_point const eye{observer.position};
   for(auto const &[caster_pointer, surface, coverage] : plan.landings) {
     auto const &caster{*caster_pointer};
@@ -612,7 +613,7 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
     auto const origin{(position - eye) * 0.5};
     double const plane{(surface_z - eye.z) * 0.5};
     auto on_surface{[&](maths::fixed_vector const &vertex){
-      return flatten((rotates ? rotate(inverse, view_point{vertex}) : view_point{vertex}) + origin, *sunlight, plane);
+      return flatten((rotates ? rotate(inverse, view_point{vertex}) : view_point{vertex}) + origin, sunlight, plane);
     }};
     auto draw{[&](std::vector<view_point> points){
       for(auto &point : points) point = rotate(rotation, point);
@@ -639,7 +640,7 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
     }};
     // A figure is placed along the world's axes; all its faces cast, and its head an ellipse.
     if(caster.figure) {
-      auto on_ground{[&](view_point const &point){return flatten(point + origin, *sunlight, plane);}};
+      auto on_ground{[&](view_point const &point){return flatten(point + origin, sunlight, plane);}};
       for(auto const *list : {&caster.figure->boxes, &caster.figure->panels}) {
         for(auto const &face : *list) {
           std::vector<view_point> points;
@@ -647,7 +648,7 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
           cast(std::move(points));
         }
       }
-      cast(disc_shadow(on_ground(caster.figure->head.centre), caster.figure->head.diameter * 0.5, *sunlight));
+      cast(disc_shadow(on_ground(caster.figure->head.centre), caster.figure->head.diameter * 0.5, sunlight));
       continue;
     }
     // Lines and points cast nothing; discs, such as heads, cast ellipses.
@@ -657,14 +658,14 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
         for(auto const &vertex : shape->vertices) points.push_back(on_surface(vertex));
         cast(std::move(points));
       } else if(auto const *cloud{std::get_if<resources::disc_cloud>(&drawing)}) {
-        for(auto const &disc : cloud->discs) cast(disc_shadow(on_surface(disc.position), disc.diameter * 0.5, *sunlight));
+        for(auto const &disc : cloud->discs) cast(disc_shadow(on_surface(disc.position), disc.diameter * 0.5, sunlight));
       }
     }};
     if(caster.replacement) {
       for(auto const &shape : caster.replacement->shapes) cast_shape(shape);
       continue;
     }
-    for(auto const &command : geometry.commands(caster.model, model_octant(*sunlight, inverse))) cast_shape(geometry.drawing(command.primitive_index));
+    for(auto const &command : geometry.commands(caster.model, model_octant(sunlight, inverse))) cast_shape(geometry.drawing(command.primitive_index));
   }
   // In full colour each shaded pixel darkens once, in the view that drew it; the mirror is drawn after the forward view.
   for(auto const &pixel : shadows.shaded_pixels()) {
@@ -677,7 +678,6 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
     auto const view{std::ranges::find_if(views.rbegin(), views.rend(), in_view)};
     if(view != views.rend()) indexed.colour->darken(*view, x, y, pixel.reciprocal_depth, pixel.strength, ground_shadow::shade);
   }
-  if(shown) shadows.each_claimed([&](size_t const index){shown->overlay(index, indexed.pixels[index]);});
   shadows.clear();
 }
 
@@ -984,11 +984,11 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     auto shown{palette};
     palette_effects(shown);
     // Should the GPU fail, this frame and the rest are drawn as the CPU draws them; only presentation state differs.
-    // With shadows landing, the backend hands back the depth buffer and indexed frame they are cast on; with none,
-    // draw_shadows reads neither.
+    // With shadows landing, the backend hands back the depth buffer they are cast on, and in the palette's colours the
+    // indexed frame they dither; with none, draw_shadows reads neither, and in full colour it shows no dither.
     bool const casting{!plan.landings.empty()};
     world_frame const drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, sky_colours, glowing ? &glow_record : nullptr,
-                            casting ? std::span{depth} : std::span<float>{}, casting ? std::span{indexed.pixels} : std::span<uint8_t>{}};
+                            casting ? std::span{depth} : std::span<float>{}, casting && !gpu_colour ? std::span{indexed.pixels} : std::span<uint8_t>{}};
     if(!backend->draw(drawn, drawing, output)) return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
   } else {
     draw_views(views, rotation, full_colour ? &view_colour : nullptr, sky_colours);
@@ -1004,14 +1004,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
         if(drawing.setting(i)) drawing.draw(i, i + 1, indexed, depth, whole, visual_random);
       }
     }
-    if(gpu && !gpu_colour) {
-      // The GPU's views in the palette's colours take the shadows' dither in the indexed frame, as the CPU renderer's do.
-      indexed.colour = nullptr;
-      draw_shadows(plan, observer, rotation, views, &view_colour);
-      indexed.colour = &view_colour;
-    } else {
-      draw_shadows(plan, observer, rotation, views);
-    }
+    draw_shadows(plan, observer, rotation, views);
   }
   // Glow spreads within each view, under the gunsight and the cockpit panel.
   if(glowing) {
