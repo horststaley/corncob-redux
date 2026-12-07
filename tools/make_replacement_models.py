@@ -233,10 +233,15 @@ def walls(m, colour, lower, upper):
         m.polygon(colour, [lower[i], lower[j], upper[j], upper[i]])
 
 
+def flat(x0, x1, y0, y1, z=0):
+    """A level rectangle with its edges along the axes."""
+    return [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)]
+
+
 def box(m, colour, x0, x1, y0, y1, z0, z1, top=None):
     """A box with its edges along the axes, its top in another colour if given."""
-    lower = [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0)]
-    upper = [(x, y, z1) for x, y, _ in lower]
+    lower = flat(x0, x1, y0, y1, z0)
+    upper = flat(x0, x1, y0, y1, z1)
     m.polygon(colour, lower)
     walls(m, colour, lower, upper)
     m.polygon(colour if top is None else top, upper)
@@ -272,6 +277,14 @@ def stepped_frustum(m, side, bottom, top, z0, z1, bands, ledge):
     return result
 
 
+def tier_edges(m, colour, tiers):
+    """Panel lines up each corner of stepped_frustum's bands, and round the foot of each band."""
+    for lower, upper in tiers:
+        for i in range(len(lower)):
+            m.line(colour, [lower[i], upper[i]])
+        m.line(colour, lower + [lower[0]])
+
+
 def generator_orb():
     """The generator orb: the original's orb on a three-sided base with a lamp on top, the base in tiers with vents and a door.
 
@@ -290,10 +303,7 @@ def generator_orb():
     lower, upper = tiers[0]
     face_panel(m, DARK_GREY, (lower[0], lower[1]), (upper[0], upper[1]), 0.44, 0.56, 0, 0.75)
     m.comment('Dark edges at the corners and round each tier, as panel lines.')
-    for lower, upper in tiers:
-        for i in range(3):
-            m.line(DARK_GREY, [lower[i], upper[i]])
-        m.line(DARK_GREY, lower + [lower[0]])
+    tier_edges(m, DARK_GREY, tiers)
     m.comment("The lamp on top, as the original's, and three arms that hold the orb.")
     deck = [(x, y, -2800) for x, y in top]
     m.polygon(ORB_LAMP, deck)
@@ -323,10 +333,7 @@ def radar_base():
         j = (i + 1) % 3
         for u in (0.3, 0.5, 0.7):
             face_panel(m, BLACK, (lower[i], lower[j]), (upper[i], upper[j]), u - 0.06, u + 0.06, 0.3, 0.7)
-    for lower, upper in tiers:
-        for i in range(3):
-            m.line(BLACK, [lower[i], upper[i]])
-        m.line(BLACK, lower + [lower[0]])
+    tier_edges(m, BLACK, tiers)
     m.comment('The black top, as the original has it, a rail round it and a turntable for the dish.')
     deck = [(x, y, -900) for x, y in top]
     m.polygon(BLACK, deck)
@@ -383,11 +390,11 @@ def platform():
     m = Model('White Sands platform step', [(60, 'filled_small_step_forcefield')], [PLATFORM])
     half = 1023
     m.comment("The original's square, in the original's colour, which goes by the piece's quality.")
-    m.polygon(PLATFORM_COLOUR, [(-half, -half, 0), (half, -half, 0), (half, half, 0), (-half, half, 0)])
+    m.polygon(PLATFORM_COLOUR, flat(-half, half, -half, half))
     m.comment('A dark border round it, and its tiles marked in black.')
     edge = 100
     for x0, x1, y0, y1 in ((-half, half, -half, -half + edge), (-half, half, half - edge, half), (-half, -half + edge, -half + edge, half - edge), (half - edge, half, -half + edge, half - edge)):
-        m.polygon(DARK_GREY, [(x0, y0, 0), (x1, y0, 0), (x1, y1, 0), (x0, y1, 0)])
+        m.polygon(DARK_GREY, flat(x0, x1, y0, y1))
     inner = half - edge
     for k in (-1, 0, 1):
         position = k * inner / 2
@@ -402,12 +409,12 @@ def survey_marker():
     m = Model('White Sands survey marker', [(31, 'survey_marker')], [SURVEY_MARKER])
     half, edge, arm = 1000, 80, 30
     m.comment("The yellow square, as the original's.")
-    m.polygon(YELLOW, [(-half, -half, 0), (half, -half, 0), (half, half, 0), (-half, half, 0)])
+    m.polygon(YELLOW, flat(-half, half, -half, half))
     m.comment('A black border, the cross as broad black bars, and a diamond at its centre.')
     for x0, x1, y0, y1 in ((-half, half, -half, -half + edge), (-half, half, half - edge, half), (-half, -half + edge, -half, half), (half - edge, half, -half, half)):
-        m.polygon(BLACK, [(x0, y0, 0), (x1, y0, 0), (x1, y1, 0), (x0, y1, 0)])
-    m.polygon(BLACK, [(-half, -arm, 0), (half, -arm, 0), (half, arm, 0), (-half, arm, 0)])
-    m.polygon(BLACK, [(-arm, -half, 0), (arm, -half, 0), (arm, half, 0), (-arm, half, 0)])
+        m.polygon(BLACK, flat(x0, x1, y0, y1))
+    m.polygon(BLACK, flat(-half, half, -arm, arm))
+    m.polygon(BLACK, flat(-arm, arm, -half, half))
     m.polygon(BLACK, [(-160, 0, 0), (0, -160, 0), (160, 0, 0), (0, 160, 0)])
     m.comment("The original's cross lines, so that it shows from afar.")
     m.line(BLACK, [(-half, 0, 0), (half, 0, 0)])
@@ -493,12 +500,12 @@ def rescue_van():
         return 750 - z / 2
     side_outline = [(-500, floor), (front(floor), floor), (front(250), 250), (front(roof), roof), (-500, roof)]
     m.comment('The body, as the original: red sides and back, a sloping front, a black roof, and black beneath.')
-    m.polygon(BLACK, [(-500, -250, floor), (front(floor), -250, floor), (front(floor), 250, floor), (-500, 250, floor)])
+    m.polygon(BLACK, flat(-500, front(floor), -250, 250, floor))
     for y in (250, -250):
         m.polygon(LIGHT_RED, [(x, y, z) for x, z in side_outline])
     m.polygon(LIGHT_RED, [(-500, -250, floor), (-500, 250, floor), (-500, 250, roof), (-500, -250, roof)])
     m.polygon(LIGHT_RED, [(front(floor), -250, floor), (front(floor), 250, floor), (front(250), 250, 250), (front(250), -250, 250)])
-    m.polygon(BLACK, [(-500, -250, roof), (front(roof), -250, roof), (front(roof), 250, roof), (-500, 250, roof)])
+    m.polygon(BLACK, flat(-500, front(roof), -250, 250, roof))
     m.comment('The windscreen, as the original, in two panes.')
     m.polygon(LIGHT_GREY, [(front(250), -250, 250), (front(250), 250, 250), (front(roof), 250, roof), (front(roof), -250, roof)])
     m.line(BLACK, [(front(250), 0, 250), (front(roof), 0, roof)])
