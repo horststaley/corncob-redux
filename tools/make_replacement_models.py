@@ -475,7 +475,9 @@ def experimental_aircraft():
         section = [(x, -width * math.cos(t), 100 + height * math.sin(t)) for t in (math.pi * k / 4 for k in range(5))]
         if previous:
             for i in range(4):
-                m.polygon(CYAN, [previous[i], previous[i + 1], section[i + 1], section[i]])
+                # As two triangles, since the sections' corners do not lie four to a plane.
+                m.polygon(CYAN, [previous[i], previous[i + 1], section[i + 1]])
+                m.polygon(CYAN, [previous[i], section[i + 1], section[i]])
         previous = section
     m.line(DARK_GREY, [(320, -60, 100), (320, 0, 165), (320, 60, 100)])
     return m

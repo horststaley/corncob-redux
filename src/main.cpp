@@ -167,7 +167,7 @@ auto main(int const argc, char const *const argv[])->int {
     ("living-people", boost::program_options::value<std::string>(), "ground crew and the pilot on foot as moving, jointed figures: on or off (default off)")
     ("renderer", boost::program_options::value<std::string>(), "3D views: cpu, or gpu to draw them with OpenGL 3.3, falling back to cpu if it cannot (default cpu)")
     ("aircraft-shadows", boost::program_options::value<std::string>(), "aircraft, vehicle and walker shadows on the ground: on or off (default off)")
-    ("replacement-models", boost::program_options::value<std::string>(), "the GPU renderer's higher-detail models of the tower, aircraft and runway ends: on or off (default on)")
+    ("replacement-models", boost::program_options::value<std::string>(), "the GPU renderer's higher-detail models of White Sands' objects and aircraft: on or off (default on)")
     ("mouse-sensitivity", boost::program_options::value<double>(), "walking mouse sensitivity, 1..200 (default 24)")
     ("slalom", "launch the recovered source-only slalom course with player weapons disabled")
     ("skip-intro", "open the main menu without the title and story")
