@@ -249,13 +249,30 @@ void rendering_checks() {
     auto const plain{render_with(geometry, cockpit, theatre, eye, plain_settings, {1280, 700}, render::video_mode::ega, altitude)};
     auto const sharp{render_with(geometry, cockpit, theatre, eye, settings, {1280, 700}, render::video_mode::ega, altitude)};
     auto lit{[&](rendered const &picture){
-      // The altimeter's 1 and 2, in the panel at twice its size.
+      // Pixels at least a third of the way from the dial's black or grey to the lit colour, around the altimeter's 1 and 2
+      // in the panel at twice its size: the sharp lettering blends its edges, so few of its pixels are exactly that colour.
+      auto const channels{[](render::rgba_pixel const &p){return std::array<double, 3>{double(p.red), double(p.green), double(p.blue)};}};
+      auto const target{channels(picture.palette[graphics::lit_lettering])};
       unsigned int count{0};
       for(unsigned int y{2 * 251}; y != 2 * 268; ++y) {
         for(unsigned int x{2 * 52}; x != 2 * 68; ++x) {
-          auto const &p{picture.output.pixels[y * 1280 + x]};
-          auto const &colour{picture.palette[graphics::lit_lettering]};
-          if(p.red == colour.red && p.green == colour.green && p.blue == colour.blue) ++count;
+          auto const p{channels(picture.output.pixels[y * 1280 + x])};
+          bool tinted{false};
+          for(unsigned int const base_index : {0u, 7u}) {
+            auto const base{channels(picture.palette[base_index])};
+            double along{0};
+            double span{0};
+            for(unsigned int c{0}; c != 3; ++c) {
+              along += (p[c] - base[c]) * (target[c] - base[c]);
+              span += (target[c] - base[c]) * (target[c] - base[c]);
+            }
+            if(span == 0) continue;
+            double const t{along / span};
+            double off{0};
+            for(unsigned int c{0}; c != 3; ++c) off = std::max(off, std::abs(p[c] - base[c] - t * (target[c] - base[c])));
+            tinted = tinted || (t > 0.33 && off < 12);
+          }
+          if(tinted) ++count;
         }
       }
       return count;
