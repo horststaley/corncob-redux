@@ -76,6 +76,15 @@ inline GLenum constexpr r16ui{0x8234};
 inline GLenum constexpr red_integer{0x8D94};
 inline GLenum constexpr int_type{0x1404};
 inline GLenum constexpr r32i{0x8235};
+inline GLenum constexpr r8ui{0x8232};
+inline GLenum constexpr r8{0x8229};
+inline GLenum constexpr rgba32f{0x8814};
+inline GLenum constexpr red{0x1903};
+inline GLenum constexpr colour_attachment1{0x8CE1};
+inline GLenum constexpr none{0};
+inline GLenum constexpr blend{0x0BE2};
+inline GLenum constexpr src_alpha{0x0302};
+inline GLenum constexpr one_minus_src_alpha{0x0303};
 } // namespace gl
 
 #define CORNCOB_GL_FUNCTIONS(X) \
@@ -91,6 +100,10 @@ inline GLenum constexpr r32i{0x8235};
   X(void, Clear, GLbitfield) \
   X(void, DepthFunc, GLenum) \
   X(void, DepthMask, GLboolean) \
+  X(void, BlendFunc, GLenum, GLenum) \
+  X(void, DrawBuffers, GLsizei, GLenum const *) \
+  X(void, ReadBuffer, GLenum) \
+  X(void, FramebufferTexture2D, GLenum, GLenum, GLenum, GLuint, GLint) \
   X(void, PixelStorei, GLenum, GLint) \
   X(void, ReadPixels, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *) \
   X(void, GenFramebuffers, GLsizei, GLuint *) \
