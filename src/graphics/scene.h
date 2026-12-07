@@ -115,6 +115,7 @@ private:
   render_statistics statistics;
   instrument_panel instruments;
   std::vector<instrument_mark> panel_marks;                                    // The needles and marks the last frame's panel showed.
+  std::shared_ptr<sharp_instruments const> sharp_dials;                       // Painted for the last frame size; shared by copies.
   ground_field detail;
   view_drawing drawing;
   std::shared_ptr<band_workers> workers;                                        // Shared by copies, which draw on the same thread.

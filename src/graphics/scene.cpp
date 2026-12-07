@@ -731,7 +731,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   output.pixels.resize(indexed.pixels.size());
   // Alternative cockpit bitmaps were not preserved: adapt the normal panel while rendering the world at its real selected resolution.
   indexed_framebuffer panel;
-  std::optional<sharp_instruments> sharp;
+  std::optional<std::vector<sharp_instruments::shape>> sharp_marks;
   panel_marks.clear();
   statistics = {};
   geometry.animate(frame);
@@ -1040,7 +1040,11 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
       // Sharp instruments draw the needles and marks themselves, at the frame's resolution, after the panel is shown.
       bool const shapes{settings.sharp_instruments};
       panel_marks = graphics::instrument_marks(instruments.draw(panel, random, *telemetry, frame, !shapes), shapes);
-      if(shapes) sharp.emplace(panel_placement{panel_left, panel_top, scale}, panel_marks);
+      if(shapes) {
+        panel_placement const where{panel_left, panel_top, scale};
+        if(!sharp_dials || !sharp_dials->fits(where, size.width, size.height)) sharp_dials = std::make_shared<sharp_instruments const>(where, size.width, size.height);
+        sharp_marks = sharp_dials->marks(panel_marks);
+      }
       if(telemetry->slalom) {
         raster progress{panel, {0, 0, 640, 350}, random};
         std::array<screen_point, 6> const positions{
@@ -1102,7 +1106,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   run_bands(workers.get(), bands, [&](unsigned int const band){
     auto const [top, bottom]{band_rows(band, bands, indexed.height)};
     for(auto y{static_cast<unsigned int>(top)}; y != static_cast<unsigned int>(bottom); ++y) finish(y);
-    if(sharp) sharp->draw(output, panel, palette, indexed.monochrome, top, bottom);
+    if(sharp_marks) sharp_dials->draw(output, panel, palette, indexed.monochrome, *sharp_marks, top, bottom);
   });
   return statistics;
 }

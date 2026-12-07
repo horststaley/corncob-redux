@@ -202,11 +202,13 @@ void rendering_checks() {
       auto const plain{render_with(geometry, cockpit, theatre, eye, off, size)};
       auto const sharp{render_with(geometry, cockpit, theatre, eye, on, size)};
       require(plain.marks.size() == 16 && sharp.marks.size() == 16, "the panel did not report its marks");
-      graphics::sharp_instruments const shapes{placement(size), sharp.marks};
+      graphics::sharp_instruments const shapes{placement(size), size.width, size.height};
+      auto reach{shapes.marks(sharp.marks)};
+      reach.insert(reach.end(), shapes.dials().begin(), shapes.dials().end());
       std::set<std::tuple<uint8_t, uint8_t, uint8_t>> palette_colours;
       for(auto const &colour : sharp.palette) palette_colours.insert({colour.red, colour.green, colour.blue});
       std::vector<bool> reachable(size.width * size.height);
-      for(auto const &shape : shapes.drawn()) {
+      for(auto const &shape : reach) {
         for(int y{std::max(shape.top, 0)}; y < std::min(shape.bottom, static_cast<int>(size.height)); ++y) {
           for(int x{std::max(shape.left, 0)}; x < std::min(shape.right, static_cast<int>(size.width)); ++x) reachable[static_cast<size_t>(y) * size.width + static_cast<size_t>(x)] = true;
         }

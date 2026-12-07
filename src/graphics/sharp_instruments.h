@@ -17,7 +17,7 @@ struct panel_placement {
 };
 
 // Sharp instruments: the gauges' dials, needles and control marks drawn as shapes at the frame's own resolution, over
-// the panel the frame already shows.
+// the panel the frame already shows. The dials never move, so they are painted once for a frame size.
 class sharp_instruments {
 public:
   // One shape, in the panel's pixels, drawn as the panel draws: replacing the colour, or lighting the high plane.
@@ -41,19 +41,40 @@ public:
     int bottom{0};
   };
 
+  // How a frame pixel the dials reach is made up: the share still showing the panel under it, and the shares painted
+  // black and grey.
+  struct dial_pixel {
+    float panel;
+    float black;
+    float grey;
+  };
+
 private:
   panel_placement placement;
-  std::vector<shape> shapes;
+  int width;
+  int height;
+  std::vector<shape> dial_shapes;
+  // The frame pixels the dials can reach: columns [left, right) and rows [top, bottom), row by row.
+  int left{0};
+  int top{0};
+  int right{0};
+  int bottom{0};
+  std::vector<dial_pixel> dial_pixels;
+  std::vector<int> columns;                                                    // The panel's column under each frame column.
 
-  void add(shape value);
+  shape placed(shape value) const noexcept;
 
 public:
-  // Lays out the dials and, over them, these marks, which instrument_marks gives exactly.
-  sharp_instruments(panel_placement const &placement, std::span<instrument_mark const> marks);
-  std::span<shape const> drawn() const noexcept;
-  // Draws over frame rows [top, bottom), starting from the panel's own pixels and mixing its colours at shapes' edges.
+  // Lays out the dials for frames of this size with the panel placed there, and paints them once.
+  sharp_instruments(panel_placement const &placement, unsigned int width, unsigned int height);
+  bool fits(panel_placement const &placement, unsigned int width, unsigned int height) const noexcept;
+  std::span<shape const> dials() const noexcept;
+  // A frame's needles and marks, which instrument_marks gives exactly, as shapes.
+  std::vector<shape> marks(std::span<instrument_mark const> marks) const;
+  // Draws the dials and marks over frame rows [top, bottom), starting from the panel's own pixels and mixing its colours
+  // at shapes' edges.
   void draw(render::framebuffer &output, indexed_framebuffer const &panel, std::array<render::rgba_pixel, 16> const &palette, bool monochrome,
-            int top, int bottom) const;
+            std::span<shape const> marks, int top, int bottom) const;
 };
 
 } // namespace corncob::graphics

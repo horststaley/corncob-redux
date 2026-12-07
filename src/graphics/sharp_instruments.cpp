@@ -116,6 +116,11 @@ public:
   explicit colour_mix(colour_index const index) noexcept {
     add(index, 1);
   }
+  colour_mix(colour_index const index, sharp_instruments::dial_pixel const &dial) noexcept {
+    add(index, dial.panel);
+    add(black, dial.black);
+    add(grey, dial.grey);
+  }
   void replace(colour_index const colour, float const cover) noexcept {
     if(cover >= 1) count = 0;
     for(unsigned int i{0}; i != count; ++i) shares[i] *= 1 - cover;
@@ -152,7 +157,7 @@ public:
 
 } // anonymous namespace
 
-void sharp_instruments::add(shape value) {
+sharp_instruments::shape sharp_instruments::placed(shape value) const noexcept {
   /// Record the frame pixels the shape can reach, a pixel beyond its edge for the blend
   double low_x{value.a.x};
   double low_y{value.a.y};
@@ -183,12 +188,17 @@ void sharp_instruments::add(shape value) {
   value.top = static_cast<int>(std::floor(placement.top + low_y * placement.scale)) - 1;
   value.right = static_cast<int>(std::ceil(placement.left + high_x * placement.scale)) + 1;
   value.bottom = static_cast<int>(std::ceil(placement.top + high_y * placement.scale)) + 1;
-  shapes.push_back(value);
+  return value;
 }
 
-sharp_instruments::sharp_instruments(panel_placement const &placement, std::span<instrument_mark const> const marks) :
-  placement{placement} {
-  /// The panel's dials, redrawn in its own colours and places, then its needles and marks as it draws them
+sharp_instruments::sharp_instruments(panel_placement const &placement, unsigned int const width, unsigned int const height) :
+  placement{placement},
+  width{static_cast<int>(width)},
+  height{static_cast<int>(height)} {
+  /// The panel's dials, redrawn in its own colours and places, then painted once into the frame pixels they reach
+  auto add{[this](shape const &value){dial_shapes.push_back(placed(value));}};
+  columns.resize(width);
+  for(unsigned int x{0}; x != width; ++x) columns[x] = static_cast<int>(std::floor((x - placement.left) / placement.scale));
   auto box{[&](double const left, double const top, double const right, double const bottom, double const corner, colour_index const colour){
     add({shape::form::box, {(left + right) * 0.5, (top + bottom) * 0.5}, {(right - left) * 0.5, (bottom - top) * 0.5}, corner, pixel_operation::replace, colour});
   }};
@@ -280,61 +290,123 @@ sharp_instruments::sharp_instruments(panel_placement const &placement, std::span
   box(87, 297, 146, 339, 6, black);
   ring({116.5, 318.5}, {6, 4}, mark_width);
 
-  // The needles and marks, through the middles of the pixels the panel would draw them on.
-  for(auto const &mark : marks) {
-    panel_point const start{mark.start.x + 0.5, mark.start.y + 0.5};
-    if(mark.shape == instrument_mark::form::knob) {
-      // The disc covers five pixels across and four down, centred between its middle two rows.
-      add({shape::form::ellipse, {start.x, mark.start.y}, {2.5, 2}, 0, mark.operation, mark.colour});
-    } else {
-      add({shape::form::segment, start, {mark.end.x + 0.5, mark.end.y + 0.5}, needle_width, mark.operation, mark.colour});
+  left = this->width;
+  top = this->height;
+  for(auto const &item : dial_shapes) {
+    left = std::min(left, std::max(item.left, 0));
+    top = std::min(top, std::max(item.top, 0));
+    right = std::max(right, std::min(item.right, this->width));
+    bottom = std::max(bottom, std::min(item.bottom, this->height));
+  }
+  if(left >= right || top >= bottom) {
+    left = top = right = bottom = 0;
+    return;
+  }
+  dial_pixels.assign(static_cast<size_t>(right - left) * static_cast<size_t>(bottom - top), {1, 0, 0});
+  std::vector<shape const *> row_shapes;
+  for(int y{top}; y != bottom; ++y) {
+    row_shapes.clear();
+    for(auto const &item : dial_shapes) {
+      if(y >= item.top && y < item.bottom) row_shapes.push_back(&item);
+    }
+    double const panel_y{(y + 0.5 - placement.top) / placement.scale};
+    for(int x{left}; x != right; ++x) {
+      auto &pixel{dial_pixels[static_cast<size_t>(y - top) * static_cast<size_t>(right - left) + static_cast<size_t>(x - left)]};
+      panel_point const point{(x + 0.5 - placement.left) / placement.scale, panel_y};
+      for(auto const *item : row_shapes) {
+        if(x < item->left || x >= item->right) continue;
+        auto const cover{static_cast<float>(std::clamp(0.5 - distance(*item, point) * placement.scale, 0.0, 1.0))};
+        if(cover <= 0) continue;
+        pixel.panel *= 1 - cover;
+        pixel.black *= 1 - cover;
+        pixel.grey *= 1 - cover;
+        (item->colour == black ? pixel.black : pixel.grey) += cover;
+      }
     }
   }
 }
 
-std::span<sharp_instruments::shape const> sharp_instruments::drawn() const noexcept {
-  return shapes;
+bool sharp_instruments::fits(panel_placement const &where, unsigned int const frame_width, unsigned int const frame_height) const noexcept {
+  /// Whether the painted dials suit a frame of this size with the panel placed there
+  return where.left == placement.left && where.top == placement.top && where.scale == placement.scale && static_cast<int>(frame_width) == width
+    && static_cast<int>(frame_height) == height;
+}
+
+std::span<sharp_instruments::shape const> sharp_instruments::dials() const noexcept {
+  return dial_shapes;
+}
+
+std::vector<sharp_instruments::shape> sharp_instruments::marks(std::span<instrument_mark const> const marks) const {
+  /// The needles and marks, through the middles of the pixels the panel would draw them on
+  std::vector<shape> result;
+  result.reserve(marks.size());
+  for(auto const &mark : marks) {
+    panel_point const start{mark.start.x + 0.5, mark.start.y + 0.5};
+    if(mark.shape == instrument_mark::form::knob) {
+      // The disc covers five pixels across and four down, centred between its middle two rows.
+      result.push_back(placed({shape::form::ellipse, {start.x, mark.start.y}, {2.5, 2}, 0, mark.operation, mark.colour}));
+    } else {
+      result.push_back(placed({shape::form::segment, start, {mark.end.x + 0.5, mark.end.y + 0.5}, needle_width, mark.operation, mark.colour}));
+    }
+  }
+  return result;
 }
 
 void sharp_instruments::draw(render::framebuffer &output, indexed_framebuffer const &panel, std::array<render::rgba_pixel, 16> const &palette,
-                             bool const monochrome, int const top, int const bottom) const {
-  /// Each pixel starts as the panel's colour under it, then each shape over it moves its share of the colour as the panel would
+                             bool const monochrome, std::span<shape const> const marks, int const first_row, int const last_row) const {
+  /// Each pixel starts as the panel's colour under it with the painted dials over it, then each mark moves its share of the
+  /// colour as the panel's lines would
   auto shown{[&](unsigned int const index){
     return monochrome ? (index != 0 ? render::rgba_pixel{255, 255, 255} : render::rgba_pixel{0, 0, 0}) : palette[index];
   }};
-  int const width{static_cast<int>(output.width)};
-  std::vector<shape const *> row_shapes;
+  std::vector<shape const *> row_marks;
   std::vector<shape const *> nearby;
   std::vector<std::pair<int, int>> spans;
-  for(int y{std::max(top, 0)}; y < std::min(bottom, static_cast<int>(output.height)); ++y) {
-    row_shapes.clear();
-    spans.clear();
-    for(auto const &item : shapes) {
-      if(y < item.top || y >= item.bottom) continue;
-      row_shapes.push_back(&item);
-      spans.emplace_back(std::max(item.left, 0), std::min(item.right, width));
-    }
-    if(row_shapes.empty()) continue;
-    std::ranges::sort(spans);
-    double const panel_y{(y + 0.5 - placement.top) / placement.scale};
+  for(int y{std::max(first_row, 0)}; y < std::min(last_row, height); ++y) {
     int const py{static_cast<int>(std::floor((y - placement.top) / placement.scale))};
     if(py < 0 || py >= static_cast<int>(panel.height)) continue;
+    row_marks.clear();
+    spans.clear();
+    bool const dial_row{y >= top && y < bottom};
+    if(dial_row) spans.emplace_back(left, right);
+    for(auto const &item : marks) {
+      if(y < item.top || y >= item.bottom) continue;
+      row_marks.push_back(&item);
+      spans.emplace_back(std::max(item.left, 0), std::min(item.right, width));
+    }
+    if(spans.empty()) continue;
+    std::ranges::sort(spans);
+    double const panel_y{(y + 0.5 - placement.top) / placement.scale};
+    auto *const row{output.pixels.data() + static_cast<size_t>(y) * output.width};
     int done{0};
     int run_end{0};
     for(auto const &[first, last] : spans) {
       for(int x{std::max(first, done)}; x < last; ++x) {
-        // The row's shapes that reach the next few columns, in drawing order.
+        // The row's marks that reach the next few columns, in drawing order.
         if(x >= run_end) {
           int constexpr run{16};
           run_end = x + run;
           nearby.clear();
-          for(auto const *item : row_shapes) {
+          for(auto const *item : row_marks) {
             if(item->left < run_end && item->right > x) nearby.push_back(item);
           }
         }
-        int const px{static_cast<int>(std::floor((x - placement.left) / placement.scale))};
+        int const px{columns[static_cast<size_t>(x)]};
         if(px < 0 || px >= static_cast<int>(panel.width)) continue;
-        colour_mix mix{static_cast<colour_index>(panel.pixels[static_cast<unsigned int>(py) * panel.width + static_cast<unsigned int>(px)] & 15u)};
+        auto const base{static_cast<colour_index>(panel.pixels[static_cast<unsigned int>(py) * panel.width + static_cast<unsigned int>(px)] & 15u)};
+        bool const dial{dial_row && x >= left && x < right};
+        auto const *const painted{dial ? &dial_pixels[static_cast<size_t>(y - top) * static_cast<size_t>(right - left) + static_cast<size_t>(x - left)] : nullptr};
+        if(nearby.empty()) {
+          // Away from the marks, a pixel the dials leave alone already shows the panel, and one they paint solid needs no mixing,
+          // nor drawing if the panel under it has that colour.
+          if(!painted || painted->panel == 1) continue;
+          if(painted->panel == 0 && (painted->black == 1 || painted->grey == 1)) {
+            colour_index const solid{painted->black == 1 ? black : grey};
+            if(solid != base) row[x] = shown(solid);
+            continue;
+          }
+        }
+        colour_mix mix{painted ? colour_mix{base, *painted} : colour_mix{base}};
         panel_point const point{(x + 0.5 - placement.left) / placement.scale, panel_y};
         for(auto const *item : nearby) {
           if(x < item->left || x >= item->right) continue;
@@ -346,7 +418,7 @@ void sharp_instruments::draw(render::framebuffer &output, indexed_framebuffer co
             mix.replace(item->colour, cover);
           }
         }
-        output.pixels[static_cast<size_t>(y) * output.width + static_cast<size_t>(x)] = mix.shown(shown);
+        row[x] = mix.shown(shown);
       }
       done = std::max(done, last);
     }
