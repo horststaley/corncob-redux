@@ -26,6 +26,14 @@ using graphics::view_point;
 // scene draws objects far to near, so later artwork is mostly nearer anyway.
 double constexpr order_step{1e-6};
 uint32_t constexpr maximum_order{4096};
+// A stroke's depth is its own line's, not the face's under it at the pixel's centre, and on a face seen at a slant,
+// such as a building's outline along the corner of two walls, the two differ by more than a step of order. The CPU
+// renderer lets a pixel win up to a part in 100,000 behind what is there already, so a stroke after anything but a
+// stroke, typically after the faces it lies on, stands that many steps above it. Paint order goes on from there, so
+// what is drawn after the stroke, the next of an outline's strokes among them, wins over it by a step, as over
+// anything else; an outline's strokes take the jump once, so the raise doesn't climb by it with every stroke.
+uint32_t constexpr stroke_steps{10};
+static_assert(stroke_steps * order_step > 0.99e-5 && stroke_steps * order_step < 1.01e-5, "the CPU renderer's depth tolerance");
 
 struct solid_vertex {
   float position[3];
@@ -545,14 +553,17 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
   // Each pass starts with a cleared depth buffer, and so with no raise.
   unsigned int pass{0};
   uint32_t painted{0};
+  bool after_stroke{false};                                                    // Whether the last that drew was a stroke.
   for(auto const &command : drawing.recorded()) {
     if(std::holds_alternative<view_drawing::clear_depth>(command)) {
       ++pass;
       result.passes = pass + 1;
       painted = 0;
+      after_stroke = false;
       continue;
     }
-    auto const bias{static_cast<float>(1.0 + std::min(painted, maximum_order) * order_step)};
+    auto const raise{[&](uint32_t const steps){return 1.0 + std::min(steps, maximum_order) * order_step;}};
+    auto const bias{static_cast<float>(raise(painted))};
     // A billboard's artwork shares its reciprocal depth, or none, 0; nothing is drawn of a billboard behind the eye.
     auto anchored{[&](std::optional<double> const &surface_depth)->std::optional<double>{
       if(!surface_depth) return 0.0;
@@ -563,6 +574,8 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
     // What the command is drawn as, if anything, in this view: a thin stroke is drawn as pixels.
     std::optional<drawn_shape> drawn;
     std::size_t before{0};
+    uint32_t steps{1};                                                         // Of paint order, if it draws.
+    bool stroke{false};
     auto draw_as{[&](drawn_shape const shape){
       drawn = shape;
       before = result.size(shape);
@@ -603,6 +616,9 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
         view_point a{item.from.x * orientation, item.from.y, item.from.z};
         view_point b{item.to.x * orientation, item.to.y, item.to.z};
         draw_as(drawn_shape::line);
+        stroke = true;
+        if(!after_stroke) steps = stroke_steps;
+        auto const stroke_bias{static_cast<float>(raise(painted + steps - 1))};
         if(!graphics::clip_stroke(view, a, b)) return;
         auto first{graphics::project(view, a)};
         auto last{graphics::project(view, b)};
@@ -619,7 +635,7 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
               solid_vertex &added{result.polygons.emplace_back()};
               set(added.position, view_point{2.0 * orientation, (view.centre_x - (x + across)) * 2.0 / view.focal_x, (view.centre_y - (y + down)) * 2.0 / view.focal_y});
               added.anchor = static_cast<float>(reciprocal);
-              added.bias = bias;
+              added.bias = stroke_bias;
               added.colour = item.colour;
             }
           });
@@ -634,7 +650,7 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
           added.corner[0] = end;
           added.corner[1] = side;
           added.anchor = static_cast<float>(*anchor);
-          added.bias = bias;
+          added.bias = stroke_bias;
           added.colour = item.colour;
         }
       } else if constexpr(std::is_same_v<item_type, view_drawing::point>) {
@@ -678,7 +694,10 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
     }, command);
     if(!drawn) continue;
     // Stars are drawn without depth, so take no part in paint order.
-    if(*drawn != drawn_shape::star && result.size(*drawn) != before) ++painted;
+    if(*drawn != drawn_shape::star && result.size(*drawn) != before) {
+      painted += steps;
+      after_stroke = stroke;
+    }
     result.extend(*drawn, pass, before);
   }
 }

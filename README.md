@@ -192,7 +192,9 @@ fails, the original renderer draws instead and the game says why: Options shows
 "GPU unavailable, using CPU". The map and the monochrome display keep the
 original renderer, and haze, sun lighting, smooth edges and glow are not drawn
 by it yet. It changes only what is drawn. Choose it in Options and controls,
-where it is saved and takes effect at once, or with `--renderer gpu`.
+where it is saved and takes effect at once, or with `--renderer gpu`. The
+White Sands landing flown with each renderer, side by side, is described in
+[docs/capture.md](docs/capture.md#frame-sequences-and-the-white-sands-landing).
 Aircraft shadows flatten aircraft, ground vehicles and people on foot, you
 among them, onto the ground, runway or platform below, along the theatre's
 sunlight. Scenery in front hides them, and they fade with height, to nothing

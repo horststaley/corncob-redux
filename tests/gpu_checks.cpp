@@ -481,37 +481,43 @@ void stroke_checks(corncob::gpu::world_renderer &gpu) {
     .rear{false},
     .pixel_scale{6},
   };
-  std::array<graphics::perspective_view, 1> const views{view};
   graphics::shown_colours const colours{render::ega_palette};
-  graphics::world_frame const frame{{width, height}, views, maths::make_rotation({}), colours, 0};
   graphics::colour_index constexpr ink{4};
-  // Draws one shape with each renderer, in a fresh frame, and requires the same pixels, or, `within` the CPU's, that the
+  // Draws shapes with each renderer, in a fresh frame of the view's size, and requires the same pixels, or, `within` the CPU's, that the
   // GPU light none the CPU leaves.
-  auto const same_pixels{[&](auto const &on_cpu, auto const &recorded, std::string const &what, bool const within = false){
+  auto const same_pixels_in{[&](graphics::perspective_view const &in, auto const &on_cpu, auto const &recorded, std::string const &what,
+                                bool const within = false){
+    std::array<graphics::perspective_view, 1> const shown{in};
+    auto const across{static_cast<unsigned int>(in.bounds.right)};
+    auto const down{static_cast<unsigned int>(in.bounds.bottom)};
+    graphics::world_frame const drawn{{across, down}, shown, maths::make_rotation({}), colours, 0};
     graphics::indexed_framebuffer cpu;
-    cpu.width = width;
-    cpu.height = height;
-    cpu.pixels.assign(width * height, 0);
-    std::vector<float> depth(width * height, 0.0f);
+    cpu.width = across;
+    cpu.height = down;
+    cpu.pixels.assign(across * down, 0);
+    std::vector<float> depth(across * down, 0.0f);
     graphics::random_source random;
-    graphics::depth_raster raster{cpu, depth, view, random};
+    graphics::depth_raster raster{cpu, depth, in, random};
     on_cpu(raster);
-    recording batch{views};
+    recording batch{shown};
     batch.next_pass();
-    recorded(batch.drawing.in(views[0]));
+    recorded(batch.drawing.in(shown[0]));
     render::framebuffer output;
-    output.width = width;
-    output.height = height;
-    output.pixels.assign(width * height, {});
-    require(gpu.draw(frame, batch.drawing, output), ("the gpu renderer could not draw " + what).c_str());
+    output.width = across;
+    output.height = down;
+    output.pixels.assign(across * down, {});
+    require(gpu.draw(drawn, batch.drawing, output), ("the gpu renderer could not draw " + what).c_str());
     unsigned int lit{0};
-    for(unsigned int i{0}; i != width * height; ++i) {
+    for(unsigned int i{0}; i != across * down; ++i) {
       bool const on{cpu.pixels[i] == ink};
       if(on) ++lit;
       bool const on_gpu{same_colour(output.pixels[i], render::ega_palette[ink])};
       require(within ? on || !on_gpu : on == on_gpu, (what + " lit other pixels than the CPU renderer's").c_str());
     }
     require(lit != 0, (what + " check drew nothing").c_str());
+  }};
+  auto const same_pixels{[&](auto const &on_cpu, auto const &recorded, std::string const &what, bool const within = false){
+    same_pixels_in(view, on_cpu, recorded, what, within);
   }};
   // Thin strokes include walks landing exactly on whole pixels: one in round numbers, and one clipped at the top and
   // bottom of the view, whose every point falls on a pixel's edge.
@@ -542,6 +548,70 @@ void stroke_checks(corncob::gpu::world_renderer &gpu) {
     same_pixels([&](graphics::depth_raster &raster){raster.ball({x, y, z}, diameter, ink);},
                 [&](graphics::view_drawing::recorder recorder){recorder.ball({x, y, z}, diameter, ink);}, "a ball");
   }
+  // The White Sands tower's outline along the corner of two walls, one facing the eye and one seen at a slant, from
+  // frame 515 of the landing at 1920x1080, in that frame's view: the whole of it, since a thin stroke's walk starts
+  // where the view's edge clips it, and that decides which of its points each pixel takes. The stroke's depth
+  // is its line's, the slanting wall's under it is taken at each pixel's centre, and the CPU renderer's depth
+  // tolerance lets the stroke win.
+  graphics::perspective_view const landing{
+    .bounds{0, 0, 1920, 630},
+    .focal_x{1104.3536709321695},
+    .focal_y{1104.3536709321695},
+    .centre_x{960},
+    .centre_y{315},
+    .rear{false},
+    .pixel_scale{3},
+  };
+  graphics::view_point const low{56546.993209838867, -10999.0234375, -5698.3462219238281};
+  graphics::view_point const high{57194.942428588867, -10999.0234375, 10287.005340576172};
+  std::array<graphics::view_point, 4> const slanting{{
+    {56546.993209838867, -10999.0234375, -5698.3462219238281}, {57194.942428588867, -10999.0234375, 10287.005340576172},
+    {59193.233444213867, -10999.0234375, 10206.133758544922}, {58545.284225463867, -10999.0234375, -5779.2178039550781},
+  }};
+  std::array<graphics::view_point, 4> const facing{{
+    {56546.993209838867, -10999.0234375, -5698.3462219238281}, {57194.942428588867, -10999.0234375, 10287.005340576172},
+    {57194.942428588867, -12998.779296875, 10287.005340576172}, {56546.993209838867, -12998.779296875, -5698.3462219238281},
+  }};
+  graphics::colour_index constexpr wall{7};
+  same_pixels_in(landing, [&](graphics::depth_raster &raster){
+                   raster.polygon(slanting, wall);
+                   raster.polygon(facing, wall);
+                   raster.line({low.x, low.y, low.z}, {high.x, high.y, high.z}, ink);
+                 },
+                 [&](graphics::view_drawing::recorder recorder){
+                   recorder.polygon(slanting, wall);
+                   recorder.polygon(facing, wall);
+                   recorder.line({low.x, low.y, low.z}, {high.x, high.y, high.z}, ink);
+                 }, "the tower's outline");
+  // What is drawn after a stroke wins over it as over anything else, though the stroke stands above what was drawn
+  // before it: a face in its plane over a thin and over a wide stroke, and a second stroke a part in twenty million
+  // farther than the first, along part of it, both drawn first in their pass. Wherever the later artwork lies, the
+  // stroke must not show.
+  graphics::colour_index constexpr later{7};
+  for(double const distance : {10000.0, 1000.0}) {
+    double const reach{distance * 0.4};
+    std::array<graphics::view_point, 4> const cover{{
+      {distance, -0.2 * distance, -0.3 * distance}, {distance, 0.2 * distance, -0.3 * distance},
+      {distance, 0.2 * distance, 0.3 * distance}, {distance, -0.2 * distance, 0.3 * distance},
+    }};
+    same_pixels([&](graphics::depth_raster &raster){
+                  raster.line({distance, 0, -reach}, {distance, 0, reach}, ink);
+                  raster.polygon(cover, later);
+                },
+                [&](graphics::view_drawing::recorder recorder){
+                  recorder.line({distance, 0, -reach}, {distance, 0, reach}, ink);
+                  recorder.polygon(cover, later);
+                }, distance > 5000 ? "a thin stroke under a later face" : "a wide stroke under a later face");
+  }
+  double constexpr farther{10000.005};
+  same_pixels([&](graphics::depth_raster &raster){
+                raster.line({10000, 0, -3456.7}, {10000, 0, 2876.3}, ink);
+                raster.line({farther, 0, -1456.7 * farther / 10000}, {farther, 0, 2876.3 * farther / 10000}, later);
+              },
+              [&](graphics::view_drawing::recorder recorder){
+                recorder.line({10000, 0, -3456.7}, {10000, 0, 2876.3}, ink);
+                recorder.line({farther, 0, -1456.7 * farther / 10000}, {farther, 0, 2876.3 * farther / 10000}, later);
+              }, "a stroke under a later stroke");
   // A face whose fan has a triangle of no area by the CPU renderer's measure, though not in single precision: the CPU
   // draws only its other triangle. Its long edge runs through a pixel centre, which the CPU's inclusive span takes and
   // OpenGL's edge rule may not, so the GPU must light only pixels within the CPU's.

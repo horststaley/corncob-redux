@@ -215,6 +215,30 @@ A still from `--scene` with `--advance` shows the same flight, but not exactly
 the pixels of the matching sequence frame, since the renderer's own random
 dither carries on from frame to frame. With an `--advance` that is not a whole
 number of 1/60 s updates, the shorter update falls at a different point in the
-two runs, so the flight itself can differ very slightly too. CI's `landing` job renders both looks
-twice, checks that, and uploads the videos, a side-by-side video, the key
-frames and the tracks as the `landing-videos` artifact.
+two runs, so the flight itself can differ very slightly too.
+
+The same landing with the GPU renderer, and stock Redux on the left beside it
+on the right, after the stock frames above:
+
+```sh
+mkdir -p frames/gpu
+./build-rel/corncob_capture --scene=white-sands-landing --frames=960 --size=1920x1080 --renderer=gpu \
+  --output=frames/gpu/%04d.png > track-gpu.txt
+ffmpeg -framerate 30 -i frames/stock/%04d.png -framerate 30 -i frames/gpu/%04d.png \
+  -filter_complex "[0][1]hstack,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1" \
+  -c:v libx264 -preset slow -crf 16 -movflags +faststart landing-cpu-gpu.mp4
+```
+
+The GPU renderer changes only the picture: its track matches stock's line for
+line, counts included, and with the same OpenGL driver every run gives
+byte-identical frames. They differ from stock's in a few pixels a frame: single
+pixels at the edges of shapes and, now and then, a row of a face seen almost
+edge on, where an edge passes within a fraction of a pixel of a pixel's centre,
+which the graphics card and the original renderer decide differently.
+
+CI's `landing` job renders the three looks twice each, checks all of that,
+counts the pixels the GPU renderer draws differently in every frame, times both
+renderers at the key moments, and uploads the videos, the two side-by-side
+videos, the key frames, the tracks and those counts and times as the
+`landing-videos` artifact. Its GPU renderer is Mesa's software OpenGL on the
+runner's processor, so its times are not a graphics card's.
