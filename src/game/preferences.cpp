@@ -157,6 +157,9 @@ preferences preferences::load(std::filesystem::path const &path) {
     } else if(name == "aircraft_shadows") {
       int value{0};
       if(row >> value) result.scene.aircraft_shadows = value != 0;
+    } else if(name == "replacement_models") {
+      int value{0};
+      if(row >> value) result.scene.replacement_models = value != 0;
     } else if(name == "mouse_sensitivity") {
       double value{0.0};
       if(row >> value && std::isfinite(value)) result.mouse_sensitivity = std::clamp(value, minimum_mouse_sensitivity, maximum_mouse_sensitivity);
@@ -184,7 +187,8 @@ void preferences::save(std::filesystem::path const &path) const {
     << "\nfullscreen " << fullscreen << "\ngunsight_size " << scene.gunsight_size << "\nmusic_volume " << music_volume << "\neffects_volume " << effects_volume
     << "\nwindow_resolution " << window_resolution << "\nfov " << scene.horizontal_fov << "\ndraw_distance " << scene.draw_distance
     << "\nground_points " << scene.ground_points << "\nground_range " << scene.ground_range << "\nrunway_detail " << scene.runway_detail << "\nhaze " << scene.haze << "\nsun_lighting " << scene.sun_lighting << "\nsmooth_edges " << scene.smooth_edges << "\nglow " << scene.glow << "\nliving_people " << scene.living_people
-    << "\naircraft_shadows " << scene.aircraft_shadows << "\nrenderer " << (scene.renderer == graphics::renderer_kind::gpu ? "gpu" : "cpu") << "\nmouse_sensitivity " << mouse_sensitivity << "\ninvert_mouse " << invert_mouse << '\n';
+    << "\naircraft_shadows " << scene.aircraft_shadows << "\nrenderer " << (scene.renderer == graphics::renderer_kind::gpu ? "gpu" : "cpu") << "\nreplacement_models " << scene.replacement_models
+    << "\nmouse_sensitivity " << mouse_sensitivity << "\ninvert_mouse " << invert_mouse << '\n';
   for(size_t i{0}; i < bindings.size(); ++i) {
     auto const &b{bindings[i]};
     text << "bind " << i << ' ' << b.key << ' ' << b.alternate << ' ' << b.mouse << '\n';

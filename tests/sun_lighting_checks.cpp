@@ -53,11 +53,13 @@ void preference_checks(std::filesystem::path const &scratch) {
   front.command(game::interface_command::up);
   front.command(game::interface_command::up);
   front.command(game::interface_command::up);
+  front.command(game::interface_command::up);
   front.command(game::interface_command::next);
   require(front.options().scene.sun_lighting && game::preferences::load(scratch / "redux.cfg").scene.sun_lighting, "Options did not turn sun lighting on and save it");
   require(!front.options().scene.haze && !front.options().scene.runway_detail, "the sun lighting option changed another setting");
   front.command(game::interface_command::accept);
   require(!front.options().scene.sun_lighting && !game::preferences::load(scratch / "redux.cfg").scene.sun_lighting, "Options did not turn sun lighting off again");
+  front.command(game::interface_command::down);
   front.command(game::interface_command::down);
   front.command(game::interface_command::down);
   front.command(game::interface_command::down);

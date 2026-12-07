@@ -53,13 +53,13 @@ void preference_checks(std::filesystem::path const &scratch) {
   front.character('o');
   require(front.current_page() == game::interface_page::control_setup, "options shortcut did not open the options");
   front.command(game::interface_command::end);
-  for(unsigned int n{0}; n != 6; ++n) front.command(game::interface_command::up);
+  for(unsigned int n{0}; n != 7; ++n) front.command(game::interface_command::up);
   front.command(game::interface_command::next);
   require(front.options().scene.smooth_edges && game::preferences::load(scratch / "redux.cfg").scene.smooth_edges, "Options did not turn smooth edges on and save it");
   require(!front.options().scene.haze && !front.options().scene.sun_lighting && !front.options().scene.runway_detail, "the smooth edges option changed another setting");
   front.command(game::interface_command::accept);
   require(!front.options().scene.smooth_edges && !game::preferences::load(scratch / "redux.cfg").scene.smooth_edges, "Options did not turn smooth edges off again");
-  for(unsigned int n{0}; n != 6; ++n) front.command(game::interface_command::down);
+  for(unsigned int n{0}; n != 7; ++n) front.command(game::interface_command::down);
   front.command(game::interface_command::accept);
   require(front.current_page() == game::interface_page::menu, "options Back item moved");
 }

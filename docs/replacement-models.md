@@ -1,0 +1,124 @@
+# Replacement models
+
+The GPU renderer (`--renderer gpu`) can draw a replacement model in place of
+an original one. A replacement is drawn for one or more object types, and only
+in place of the original models it names. Every other object, and every other
+look of the same object, keeps its original model. Replacements change only
+the picture. Collisions, hit boxes, flight, AI and saved missions use the
+original models, and the CPU renderer never draws a replacement. The setting
+"Replacement models (GPU)" in Options and controls, or
+`--replacement-models on|off`, turns them on or off. They are on by default.
+
+## The models
+
+Redux has four replacement models, made for it in
+[tools/make_replacement_models.py](../tools/make_replacement_models.py) from the
+shapes and colours of the originals. Each one is original work, with more
+polygons and detail:
+
+| File | Object types | Replaces | What it adds |
+| --- | --- | --- | --- |
+| [control_tower.model](../assets/models/control_tower.model) | 6 `control_tower` | `0x4256` | Sixteen floors of windows, a white band below a glazed control room, and a plant room and aerial mast on the roof. |
+| [aircraft.model](../assets/models/aircraft.model) | 2 `aircraft`, 28 `internal_aircraft` | `0x4aa9` | A sixteen-sided fuselage, light above and dark below, a canopy, a spinner, exhaust stubs, a cowling panel line, thick wings and tailplane, and a rounded fin with a rudder line. |
+| [runway_end.model](../assets/models/runway_end.model) | 35 `runway_end` | `0x5e52` | The three yellow threshold bars as six piano keys, and a yellow bar across the runway's end. |
+| [runway_end_1.model](../assets/models/runway_end_1.model) | 36 `runway_end_1` | `0x5efa` | The same, on the shorter end piece. |
+
+The aircraft model is the one the player flies, so it shows in the chase and
+external views. White Sands' parked aircraft is the experimental one, whose
+model has no replacement. Damaged and burning aircraft (`0x47a1`), the tower's
+wreck and the plain runway pieces keep their original models.
+
+The GPU renderer draws flat colours without the sun lighting look, so the models
+show their shape with colour. For example, the fuselage is light grey above and
+dark grey below, as if lit from above.
+
+[replacement-models](replacement-models) holds stills from CI's
+`replacement-models` job, drawn by the GPU renderer at 1920×1080 with the
+original models on the left and the replacements on the right: the tower
+(`tower.png`, `tower-top.png`), the player's aircraft from outside
+(`aircraft.png`) and from the chase camera (`aircraft-chase.png`), Atkinsville's
+parked aircraft (`aircraft-parked.png`), and the east and west runway ends
+(`runway-end.png`, `runway-end-short.png`). `landing-key-frames.png` shows
+GEN-49's landing at its key frames (frame 0, 20 s, 28 s, touchdown and the last
+frame), the same way. The job also renders the whole landing side by side as
+a video, in its artifact.
+
+## File format
+
+A model is a plain text file, ASCII or UTF-8 without a byte-order mark, with
+one statement on each line. `#`
+starts a comment that runs to the end of the line. Blank lines are ignored, and
+words are separated by spaces or tabs. Numbers are whole numbers, in decimal or
+in hexadecimal after `0x`, and may be negative.
+
+```
+# A small example
+model 1
+type 6              # control_tower
+replaces 0x4256     # its normal look
+polygon 7   1000 -1000 -8000   1000 -1000 8000   1000 1000 8000   1000 1000 -8000
+line 0      1000 -1000 -8000   1000 -1000 8000
+point 14    0 0 9000
+disc 12 120 0 0 9200
+```
+
+| Statement | Meaning |
+| --- | --- |
+| `model 1` | The first statement: the format's version. |
+| `type N` | An object type the model is drawn for, numbered as `world::object_type` and `resources::geometry_bank` number them, from 0 to 60. Give one or more. |
+| `replaces ADDRESS` | An original model, by its address in the original data, that the model stands in for. Give one or more. An object drawn with any other model keeps it. |
+| `polygon COLOUR x y z  x y z  x y z ...` | A filled face with three or more corners. |
+| `line COLOUR x y z  x y z ...` | A line through two or more points, at least one pixel wide. |
+| `point COLOUR x y z` | A single point. |
+| `disc COLOUR DIAMETER x y z` | A disc that always faces the camera, `DIAMETER` model units across, from 1 to 65535. |
+
+Coordinates are the original's model units, two centimetres each, from -32768
+to 32767, around the object's position. +x is the object's front, +y its left
+and +z up. The object's attitude turns the model as it turns the original.
+
+A colour is one of the sixteen palette colours, 0 to 15. Colour 2 is the
+theatre's ground colour, and 11 its sky colour. The colours 16 to 255 are drawn
+on half the pixels, in their low four bits, as the original's are. A colour from
+0x100 up is the address of one of the original's colour variables, which the
+game sets for each object as it draws it. For example, `0x44ce` is the
+aircraft's wing colour.
+
+Shapes are drawn in the order they are written, with a depth buffer, so that
+nearer shapes hide farther ones whichever comes first. Where two shapes lie
+in one plane, the later one shows. Write a marking after the face it lies on.
+The GPU renderer fills a polygon as a fan of triangles from its first corner,
+so each polygon should be flat and convex. A runway's model should start with
+its slab, a flat rectangle at z = 0, so that runway detail draws its joints
+between the slab and the markings and its stripes and edge lines on top.
+
+Each statement is checked as the model is read. A model that breaks a rule is
+refused with the line and the reason, as in
+`replacement model line 4: polygon needs at least 3 corners`. A model must name
+at least one type, one original model and one shape, and two models may not
+both stand in for the same original model of the same type.
+
+### Why a text format
+
+The format is plain text rather than a subset of glTF for these reasons:
+
+- Its colours are the game's palette indices and colour variables, which glTF's
+  materials cannot express without an extension of our own.
+- Its shapes are the original engine's: polygons, lines, points and
+  camera-facing discs. glTF has triangles, lines and points, but no discs, and
+  no polygon outline for runway detail to find a slab in.
+- It needs no JSON or binary-buffer parser. The loader is about 150 lines with
+  no new dependency, and every mistake can be reported with its line.
+- The models are a few hundred lines each, so they diff and review like source.
+
+## Adding a model
+
+1. Write the model in `assets/models`, or add it to
+   `tools/make_replacement_models.py` and run that from the repository root.
+2. Embed it with `embed_resource` in `CMakeLists.txt`, declare its
+   `..._asset()` function in `src/resources/assets.h`, and add it to the list in
+   `embedded_replacements()` in `src/resources/replacement_models.cpp`.
+3. Extend the checks in `tests/replacement_model_checks.cpp`, which hold each
+   embedded model to its original's colours and size.
+
+The models are embedded in the executable at build time, like the original
+assets, so the game reads no model files at runtime.

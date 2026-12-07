@@ -182,11 +182,13 @@ void preference_checks(std::filesystem::path const &scratch) {
   front.command(game::interface_command::end);
   front.command(game::interface_command::up);
   front.command(game::interface_command::up);
+  front.command(game::interface_command::up);
   front.command(game::interface_command::next);
   require(front.options().scene.aircraft_shadows && !front.options().scene.runway_detail && game::preferences::load(scratch / "redux.cfg").scene.aircraft_shadows,
     "Options did not turn aircraft shadows on and save them");
   front.command(game::interface_command::accept);
   require(!front.options().scene.aircraft_shadows && !game::preferences::load(scratch / "redux.cfg").scene.aircraft_shadows, "Options did not turn aircraft shadows off again");
+  front.command(game::interface_command::down);
   front.command(game::interface_command::down);
   front.command(game::interface_command::down);
   front.command(game::interface_command::accept);

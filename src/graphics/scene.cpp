@@ -9,6 +9,7 @@
 #include <mutex>
 #include <numbers>
 #include <optional>
+#include <ranges>
 #include <thread>
 #include <type_traits>
 #include <utility>
@@ -20,6 +21,7 @@
 #include "graphics/radar.h"
 #include "graphics/runway_detail.h"
 #include "render/palette.h"
+#include "resources/replacement_models.h"
 
 namespace corncob::graphics {
 
@@ -81,6 +83,12 @@ unsigned int model_octant(view_point const &relative, maths::rotation const &inv
     result = (result << 1) | (sum < 0 ? 1u : 0u);
   }
   return result;
+}
+// An original model's painter list as its shapes.
+auto painter_list(resources::geometry_bank const &geometry, std::span<resources::draw_command const> const commands) {
+  return commands | std::views::transform([&geometry](resources::draw_command const &command)->resources::primitive const & {
+    return geometry.drawing(command.primitive_index);
+  });
 }
 struct visible_object {
   world::placed_object const *object;
@@ -266,16 +274,16 @@ void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera
 
 void scene_renderer::draw_model(resources::model_address const address, unsigned int const octant, maths::rotation const &matrix,
                                 view_point const &origin, std::span<view_parameters const> const views, glow_rule const &glows) {
-  draw_commands(geometry.commands(address, octant), matrix, origin, views, glows);
+  draw_shapes(painter_list(geometry, geometry.commands(address, octant)), matrix, origin, views, glows);
 }
 
-void scene_renderer::draw_commands(std::span<resources::draw_command const> const commands, maths::rotation const &matrix,
-                                   view_point const &origin, std::span<view_parameters const> const views, glow_rule const &glows) {
+void scene_renderer::draw_shapes(auto const &shapes, maths::rotation const &matrix, view_point const &origin,
+                                 std::span<view_parameters const> const views, glow_rule const &glows) {
   // Only the full-colour view records what glows. A lamp blinks between white and black, and black is a lamp that's off.
   auto glow{[&](resources::colour_reference const reference, bool const disc){
     if(indexed.colour) drawing.set_glow(geometry.colour(reference) == 0 ? 0 : glows.colour(reference, disc));
   }};
-  for(auto const &command : commands) {
+  for(resources::primitive const &model_shape : shapes) {
     std::visit([&](auto const &shape){
       using shape_type = std::remove_cvref_t<decltype(shape)>;
       auto vertex{[&](maths::fixed_vector const &point){return rotate(matrix, view_point{point}) + origin;}};
@@ -311,18 +319,17 @@ void scene_renderer::draw_commands(std::span<resources::draw_command const> cons
           }
         }
       }
-    }, geometry.drawing(command.primitive_index));
+    }, model_shape);
   }
   if(indexed.colour) drawing.set_glow(0);
 }
 
-void scene_renderer::draw_runway(resources::model_address const address, unsigned int const octant, maths::rotation const &matrix,
-                                 view_point const &origin, std::span<view_parameters const> const views) {
+void scene_renderer::draw_runway(auto const &shapes, maths::rotation const &matrix, view_point const &origin,
+                                 std::span<view_parameters const> const views) {
   /// Joints go between the authored slab and its markings; side stripes and edge lines go on top
-  auto const commands{geometry.commands(address, octant)};
-  auto const slab{commands.empty() ? std::nullopt : runway_surface(geometry.drawing(commands.front().primitive_index))};
+  auto const slab{std::ranges::empty(shapes) ? std::nullopt : runway_surface(*std::ranges::begin(shapes))};
   if(!slab) {
-    draw_commands(commands, matrix, origin, views);
+    draw_shapes(shapes, matrix, origin, views);
     return;
   }
   auto const artwork{runway_detail(*slab)};
@@ -386,12 +393,12 @@ void scene_renderer::draw_runway(resources::model_address const address, unsigne
   }};
   double constexpr minimum_joint_spacing{6.0};
   double constexpr minimum_stripe_spacing{4.0};
-  draw_commands(commands.first(1), matrix, origin, views);
+  draw_shapes(shapes | std::views::take(1), matrix, origin, views);
   strokes(artwork.transverse_joints, runway_artwork::joint_width, 1.0, runway_artwork::joint_colour,
           {static_cast<double>(runway_artwork::joint_spacing), 0.0, 0.0}, minimum_joint_spacing);
   strokes(artwork.longitudinal_joints, runway_artwork::joint_width, 1.0, runway_artwork::joint_colour,
           {0.0, static_cast<double>(runway_artwork::lane_width), 0.0}, minimum_joint_spacing);
-  draw_commands(commands.subspan(1), matrix, origin, views);
+  draw_shapes(shapes | std::views::drop(1), matrix, origin, views);
   // Side stripes stay inside the slab and edge lines outside it, so neither hides the other at any distance.
   // Stripes are omitted only where they would cover most of a distant slab.
   strokes(artwork.side_stripes, runway_artwork::stripe_width, 1.0, runway_artwork::stripe_colour,
@@ -895,18 +902,28 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   auto figured{[&](world::placed_object const &object){
     return living && object.type == world::object_type::ground_crew && (object.pose == world::model_pose::normal || object.pose == world::model_pose::gesture);
   }};
+  // Replacement models are the GPU renderer's alone: the CPU renderer, collisions and gameplay keep the original models.
+  auto const *const replacements{gpu && settings.replacement_models ? &resources::embedded_replacements() : nullptr};
   for(auto const &item : visible) {
     auto const &object{*item.object};
     geometry.prepare_colours(object, frame, timer, shared_random, radar_active);
     auto const inverse{maths::make_inverse_rotation(object.attitude)};
     auto const matrix{geometry.definition(object.type).rotate_below_tier != 0 ? maths::compose(rotation, inverse) : rotation};
     auto const origin{rotate(rotation, item.relative)};
+    // A stage that no replacement names, such as damage or a wreck, keeps its original model.
+    auto const *const replacement{replacements ? replacements->find(object.type, item.model) : nullptr};
     std::optional<figure_shapes> figure;
     if(figured(object)) {
       figure = person(object);
       draw_figure(*figure, rotation, origin, views);
     } else if(settings.runway_detail && item.ground_first && !observer.map_mode) {
-      draw_runway(item.model, model_octant(item.relative, inverse), matrix, origin, views);
+      if(replacement) {
+        draw_runway(std::span{replacement->shapes}, matrix, origin, views);
+      } else {
+        draw_runway(painter_list(geometry, geometry.commands(item.model, model_octant(item.relative, inverse))), matrix, origin, views);
+      }
+    } else if(replacement) {
+      draw_shapes(std::span{replacement->shapes}, matrix, origin, views, object_glow(object.type, item.model));
     } else {
       draw_model(item.model, model_octant(item.relative, inverse), matrix, origin, views, object_glow(object.type, item.model));
     }

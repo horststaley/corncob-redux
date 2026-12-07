@@ -83,10 +83,12 @@ void preference_checks(std::filesystem::path const &scratch) {
   front.command(game::interface_command::up);
   front.command(game::interface_command::up);
   front.command(game::interface_command::up);
+  front.command(game::interface_command::up);
   front.command(game::interface_command::next);
   require(front.options().scene.runway_detail && game::preferences::load(scratch / "redux.cfg").scene.runway_detail, "Options did not turn runway detail on and save it");
   front.command(game::interface_command::accept);
   require(!front.options().scene.runway_detail && !game::preferences::load(scratch / "redux.cfg").scene.runway_detail, "Options did not turn runway detail off again");
+  front.command(game::interface_command::down);
   front.command(game::interface_command::down);
   front.command(game::interface_command::down);
   front.command(game::interface_command::down);

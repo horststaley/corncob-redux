@@ -78,6 +78,7 @@ struct scene_settings {
   bool glow{false};                                                            // Presentation only: a soft glow around the sun, fire and lights.
   bool living_people{false};                                                   // Presentation only: crew and the pilot as jointed, moving figures.
   renderer_kind renderer{renderer_kind::cpu};                                  // Presentation only: gpu draws the 3D views through an attached world_backend.
+  bool replacement_models{true};                                               // Presentation only: the GPU renderer draws the fork's replacement models.
   static unsigned int constexpr maximum_render_threads{64};
   static unsigned int constexpr automatic_render_threads{8};                  // The most that 0 picks, however many cores there are.
   static unsigned int constexpr pixels_per_automatic_thread{131072};          // 0 picks a thread for at most each this many pixels.
@@ -125,10 +126,10 @@ private:
   void draw_ground_and_stars(world::theatre const &theatre, camera const &observer, maths::rotation const &rotation, std::span<view_parameters const> views, random_source &random);
   void draw_model(resources::model_address address, unsigned int octant, maths::rotation const &matrix,
                   view_point const &origin, std::span<view_parameters const> views, glow_rule const &glows = {});
-  void draw_commands(std::span<resources::draw_command const> commands, maths::rotation const &matrix,
-                     view_point const &origin, std::span<view_parameters const> views, glow_rule const &glows = {});
-  void draw_runway(resources::model_address address, unsigned int octant, maths::rotation const &matrix,
-                   view_point const &origin, std::span<view_parameters const> views);
+  // Draws a model's shapes, resources::primitive, in order: an original model's painter list or a replacement model's.
+  void draw_shapes(auto const &shapes, maths::rotation const &matrix, view_point const &origin,
+                   std::span<view_parameters const> views, glow_rule const &glows = {});
+  void draw_runway(auto const &shapes, maths::rotation const &matrix, view_point const &origin, std::span<view_parameters const> views);
   void draw_figure(figure_shapes const &shapes, maths::rotation const &rotation, view_point const &origin,
                    std::span<view_parameters const> views);
   struct shadow_caster {

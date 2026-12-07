@@ -217,6 +217,8 @@ add_library(corncob_core STATIC
   src/graphics/interface.h
   src/resources/geometry_bank.cpp
   src/resources/geometry_bank.h
+  src/resources/replacement_models.cpp
+  src/resources/replacement_models.h
   src/resources/source_models.h
   src/resources/particle_animation.cpp
   src/resources/particle_animation.h
@@ -257,6 +259,11 @@ embed_resource(white_sands_briefing white_sands.twr)
 embed_resource(morning_briefing morning.twr)
 embed_resource(dusk_briefing dusk.twr)
 embed_resource(wasteland_briefing wasteland.twr)
+# Replacement models made for the fork, drawn by the GPU renderer: see docs/replacement-models.md.
+embed_resource(control_tower_model models/control_tower.model)
+embed_resource(aircraft_model models/aircraft.model)
+embed_resource(runway_end_model models/runway_end.model)
+embed_resource(runway_end_1_model models/runway_end_1.model)
 
 
 # The optional GPU world renderer loads OpenGL from whichever context it is given, so it links no GL library.
@@ -350,6 +357,7 @@ if(BUILD_TESTING)
   add_test(NAME glow_simulation_odd COMMAND glow_checks simulation odd)
   corncob_check(render_thread_checks render_threads)
   corncob_check(living_people_checks living_people "${PROJECT_BINARY_DIR}/living-people-checks")
+  corncob_check(replacement_model_checks replacement_models)
   corncob_check(gpu_checks gpu_renderer_settings settings "${PROJECT_BINARY_DIR}/gpu-checks")
   target_link_libraries(gpu_checks PRIVATE corncob_gpu)
   if(TARGET corncob_gpu_headless)

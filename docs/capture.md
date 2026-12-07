@@ -85,7 +85,9 @@ EGL context that needs no display; on Linux, Mesa's software OpenGL
 (llvmpipe) serves where there is no graphics card. It fails, rather than
 falling back, if it cannot make one or the GPU renderer fails while drawing,
 refuses `--monochrome`, whose display keeps the CPU renderer, and is only
-built where EGL is found.
+built where EGL is found. With it, `--replacement-models=off` draws the
+original models in place of the [replacement models](replacement-models.md),
+which are on by default; the CPU renderer draws no replacement models.
 `--brightness N` fades the palette as the game's fades do,
 `--palette-phase R,G,B` cycles it as the mindbender does, and `--monochrome`
 renders for the monochrome display. After any object
@@ -217,13 +219,13 @@ dither carries on from frame to frame. With an `--advance` that is not a whole
 number of 1/60 s updates, the shorter update falls at a different point in the
 two runs, so the flight itself can differ very slightly too.
 
-The same landing with the GPU renderer, and stock Redux on the left beside it
-on the right, after the stock frames above:
+The same landing with the GPU renderer and the original models, and stock
+Redux on the left beside it on the right, after the stock frames above:
 
 ```sh
 mkdir -p frames/gpu
 ./build-rel/corncob_capture --scene=white-sands-landing --frames=960 --size=1920x1080 --renderer=gpu \
-  --output=frames/gpu/%04d.png > track-gpu.txt
+  --replacement-models=off --output=frames/gpu/%04d.png > track-gpu.txt
 ffmpeg -framerate 30 -i frames/stock/%04d.png -framerate 30 -i frames/gpu/%04d.png \
   -filter_complex "[0][1]hstack,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1" \
   -c:v libx264 -preset slow -crf 16 -movflags +faststart landing-cpu-gpu.mp4
@@ -234,7 +236,10 @@ line, counts included, and with the same OpenGL driver every run gives
 byte-identical frames. They differ from stock's in a few pixels a frame: single
 pixels at the edges of shapes and, now and then, a row of a face seen almost
 edge on, where an edge passes within a fraction of a pixel of a pixel's centre,
-which the graphics card and the original renderer decide differently.
+which the graphics card and the original renderer decide differently. With
+the replacement models on, the track still matches apart from the object and
+polygon counts; CI's `replacement-models` job flies the landing with them off
+and on, side by side.
 
 CI's `landing` job renders the three looks twice each, checks all of that,
 counts the pixels the GPU renderer draws differently in every frame, times both

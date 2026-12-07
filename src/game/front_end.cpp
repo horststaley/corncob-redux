@@ -376,7 +376,7 @@ void front_end::accept() {
       if(selection == 0) {
         return_page = interface_page::control_setup;
         navigate(interface_page::bindings);
-      } else if(selection == 22) {
+      } else if(selection == 23) {
         save_settings();
         navigate(interface_page::menu);
       } else {
@@ -1108,7 +1108,7 @@ unsigned int front_end::choice_count() const {
   case interface_page::training:
     return 7;
   case interface_page::control_setup:
-    return 23;
+    return 24;
   case interface_page::bindings:
     return static_cast<unsigned int>(settings.bindings.size()) + 2;
   case interface_page::training_counts:
@@ -1281,6 +1281,9 @@ void front_end::adjust_setting(int const direction) {
     break;
   case 21:
     settings.scene.renderer = settings.scene.renderer == graphics::renderer_kind::gpu ? graphics::renderer_kind::cpu : graphics::renderer_kind::gpu;
+    break;
+  case 22:
+    settings.scene.replacement_models = !settings.scene.replacement_models;
     break;
   default:
     return;

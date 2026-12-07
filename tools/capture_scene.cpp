@@ -367,6 +367,7 @@ int main(int argc, char **argv) try {
   add("living-people", "draw ground crew and the pilot on foot as moving, jointed figures");
   add("monochrome", "render for the monochrome (Hercules) display");
   add("renderer", po::value<std::string>()->default_value("cpu"), "cpu, or gpu to draw the 3D views with OpenGL in a headless EGL context");
+  add("replacement-models", po::value<std::string>()->default_value("on"), "on or off: the GPU renderer's replacement models; the CPU renderer draws none");
   add("brightness", po::value<unsigned int>(), "fade the palette to this brightness, 0..255, as the game's fades do");
   add("palette-phase", po::value<std::string>(), "cycle the palette by this red,green,blue phase, as the mindbender does");
   add("aircraft-shadows", "draw the optional aircraft shadows");
@@ -420,6 +421,11 @@ int main(int argc, char **argv) try {
   }
   settings.renderer = renderer_name == "gpu" ? gr::renderer_kind::gpu : gr::renderer_kind::cpu;
   settings.aircraft_shadows = args.contains("aircraft-shadows");
+  auto const &replacements{args["replacement-models"].as<std::string>()};
+  if(replacements != "on" && replacements != "off") {
+    throw std::runtime_error{"--replacement-models must be on or off"};
+  }
+  settings.replacement_models = replacements == "on";
   auto size{args["size"].as<std::string>()};
   std::replace(size.begin(), size.end(), 'x', ' ');
   std::istringstream dimensions{size};
