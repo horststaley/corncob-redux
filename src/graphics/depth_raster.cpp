@@ -343,8 +343,7 @@ void depth_raster::disc(view_point centre, double const diameter, colour_index c
       if(dx * dx + dy * dy <= radius * radius) pixel(x, y, p.depth, colour);
     }
   }
-  // A one-pixel disc stays a crisp dot, like a model point; the ring fades in as the disc grows to a pixel's radius.
-  if(smooth()) disc_fringe(p, radius, colour, disc_fringe_strength(radius));
+  if(smooth()) disc_fringe(p, radius, colour);
 }
 void depth_raster::ball(view_point centre, double const diameter, colour_index const colour) {
   /// A disc whose pixels, with sun lighting, are each lit as the sphere's surface under them
@@ -381,7 +380,7 @@ void depth_raster::ball(view_point centre, double const diameter, colour_index c
   // The fringe takes the light at the ball's centre.
   if(smooth()) {
     if(lit) light(0, 0);
-    disc_fringe(p, radius, colour, disc_fringe_strength(radius));
+    disc_fringe(p, radius, colour);
   }
   if(lit) view_colour->unlit_face();
 }
@@ -401,8 +400,8 @@ void depth_raster::line_fringe(projected_point const from, projected_point const
     return std::ranges::binary_search(stroke, static_cast<size_t>(y) * target.width + static_cast<unsigned int>(x));
   }, [&](int const x, int const y, double const reciprocal_depth, double const coverage){fringe_pixel(x, y, reciprocal_depth, colour, coverage);});
 }
-void depth_raster::disc_fringe(projected_point const &centre, double const radius, colour_index const colour, double const strength) {
-  graphics::disc_fringe(view, centre, radius, strength, [&](int const x, int const y, double const reciprocal_depth, double const coverage){
+void depth_raster::disc_fringe(projected_point const &centre, double const radius, colour_index const colour) {
+  graphics::disc_fringe(view, centre, radius, [&](int const x, int const y, double const reciprocal_depth, double const coverage){
     fringe_pixel(x, y, reciprocal_depth, colour, coverage);
   });
 }
@@ -669,8 +668,9 @@ void line_fringe(perspective_view const &view, projected_point const from, proje
     }
   }
 }
-void disc_fringe(perspective_view const &view, projected_point const &centre, double const radius, double const strength, fringe_visit const fringe) {
-  /// A ring up to a pixel wide outside the pixels whose centres the disc covers, at `strength` times its coverage
+void disc_fringe(perspective_view const &view, projected_point const &centre, double const radius, fringe_visit const fringe) {
+  /// A ring up to a pixel wide outside the pixels whose centres the disc covers, fading in with the radius
+  double const strength{std::min(1.0, (radius - 0.5) * 2)};
   double const outer{radius + 1.0};
   int const top{std::max(view.bounds.top, static_cast<int>(std::floor(centre.y - outer)))};
   int const bottom{std::min(view.bounds.bottom, static_cast<int>(std::ceil(centre.y + outer)))};

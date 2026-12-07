@@ -558,20 +558,30 @@ void fringe_checks(corncob::gpu::world_renderer &gpu) {
     std::function<void(graphics::depth_raster &, double ahead)> on_cpu;
     std::function<void(graphics::view_drawing::recorder, double ahead)> recorded;
   };
+  // A shape drawn alike by the CPU renderer and into the GPU's recording.
+  auto const both{[](char const *const name, auto const draw){
+    return sample{name, [draw](graphics::depth_raster &raster, double const ahead){draw(raster, ahead);},
+                  [draw](graphics::view_drawing::recorder in, double const ahead){draw(in, ahead);}};
+  }};
   std::array<graphics::view_point, 3> const face{{{300, -40, -20}, {420, 45, -30}, {340, 5, 38}}};
   auto const turned{[&](double const ahead){
     std::array<graphics::view_point, 3> result{face};
     for(auto &corner : result) corner.x *= ahead;
     return result;
   }};
-  std::array<sample, 5> const samples{{
-    {"a face", [&](auto &raster, double const ahead){raster.polygon(turned(ahead), ink);}, [&](auto in, double const ahead){in.polygon(turned(ahead), ink);}},
-    {"a thin stroke", [&](auto &raster, double const ahead){raster.line({8000 * ahead, -3000, -1500}, {9000 * ahead, 3500, 2000}, ink);},
-     [&](auto in, double const ahead){in.line({8000 * ahead, -3000, -1500}, {9000 * ahead, 3500, 2000}, ink);}},
-    {"a wide stroke", [&](auto &raster, double const ahead){raster.line({700 * ahead, -250, -100}, {1400 * ahead, 600, 300}, ink);},
-     [&](auto in, double const ahead){in.line({700 * ahead, -250, -100}, {1400 * ahead, 600, 300}, ink);}},
-    {"a disc", [&](auto &raster, double const ahead){raster.disc({300 * ahead, 20, 10}, 21, ink);}, [&](auto in, double const ahead){in.disc({300 * ahead, 20, 10}, 21, ink);}},
-    {"a lit ball", [&](auto &raster, double const ahead){raster.ball({300 * ahead, -30, -5}, 25, ink);}, [&](auto in, double const ahead){in.ball({300 * ahead, -30, -5}, 25, ink);}},
+  std::array const samples{
+    both("a face", [&](auto &shape, double const ahead){shape.polygon(turned(ahead), ink);}),
+    both("a thin stroke", [&](auto &shape, double const ahead){shape.line({8000 * ahead, -3000, -1500}, {9000 * ahead, 3500, 2000}, ink);}),
+    both("a wide stroke", [&](auto &shape, double const ahead){shape.line({700 * ahead, -250, -100}, {1400 * ahead, 600, 300}, ink);}),
+    both("a disc", [&](auto &shape, double const ahead){shape.disc({300 * ahead, 20, 10}, 21, ink);}),
+    both("a lit ball", [&](auto &shape, double const ahead){shape.ball({300 * ahead, -30, -5}, 25, ink);}),
+  };
+  auto const blank{[]{
+    render::framebuffer frame;
+    frame.width = width;
+    frame.height = height;
+    frame.pixels.assign(width * height, {});
+    return frame;
   }};
   for(bool const rear : {false, true}) {
     std::array<graphics::perspective_view, 1> const shown{{{
@@ -585,13 +595,6 @@ void fringe_checks(corncob::gpu::world_renderer &gpu) {
     }}};
     double const ahead{rear ? -1.0 : 1.0};
     for(auto const &[name, on_cpu, recorded] : samples) {
-      auto blank{[&]{
-        render::framebuffer frame;
-        frame.width = width;
-        frame.height = height;
-        frame.pixels.assign(width * height, {});
-        return frame;
-      }};
       // The CPU renderer draws over the ground and sky the GPU draws with nothing on them.
       auto cpu_output{blank()};
       graphics::colour_target target{cpu_output, palette, effects, false, air, true};

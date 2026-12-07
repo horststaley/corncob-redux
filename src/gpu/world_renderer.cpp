@@ -762,12 +762,21 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
     int const top{static_cast<int>(std::floor(centre.y)) - size / 2};
     return left < view.bounds.right && left + size > view.bounds.left && top < view.bounds.bottom && top + size > view.bounds.top;
   }};
-  auto disc_shows{[&](view_point const &p, double const diameter){
-    if(p.x < 1.0) return false;
+  struct projected_disc {
+    graphics::projected_point centre;
+    double radius;
+  };
+  // A disc's centre and radius on the view, unless the CPU renderer first leaves it out, as it does a disc whose radius
+  // doesn't reach the view, even one whose centre truncates into it.
+  auto disc_reach{[&](view_point const &p, double const diameter) -> std::optional<projected_disc> {
+    if(p.x < 1.0) return std::nullopt;
     auto const centre{graphics::project(view, p)};
     double const radius{graphics::disc_radius(view, p.x, diameter)};
-    // The CPU renderer first leaves out a disc whose radius doesn't reach the view, even one whose centre truncates into it.
-    if(centre.x + radius < view.bounds.left || centre.x - radius >= view.bounds.right || centre.y + radius < view.bounds.top || centre.y - radius >= view.bounds.bottom) return false;
+    if(centre.x + radius < view.bounds.left || centre.x - radius >= view.bounds.right || centre.y + radius < view.bounds.top || centre.y - radius >= view.bounds.bottom) return std::nullopt;
+    return projected_disc{centre, radius};
+  }};
+  auto disc_shows{[&](projected_disc const &disc){
+    auto const &[centre, radius]{disc};
     if(radius <= 0.5) return inside(std::trunc(centre.x), std::trunc(centre.y));
     if(view.bounds.left >= view.bounds.right || view.bounds.top >= view.bounds.bottom) return false;
     // The view's pixel centre nearest the disc's centre.
@@ -988,18 +997,14 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
         view_point const centre{item.centre.x * orientation, item.centre.y, item.centre.z};
         // A disc's fringe, which a ball takes lit at its centre, follows any disc that reaches the view and is over a
         // pixel's radius, as the CPU renderer's does, even where the disc itself lights no pixel.
-        if(options.smooth && centre.x >= 1.0) {
-          auto projected{graphics::project(view, centre)};
+        auto const reach{disc_reach(centre, item.diameter)};
+        if(options.smooth && reach && reach->radius > 0.5) {
+          auto projected{reach->centre};
           if(*anchor > 0) projected.depth = *anchor;
-          double const radius{graphics::disc_radius(view, centre.x, item.diameter)};
-          auto const &edges{view.bounds};
-          bool const reaches{!(projected.x + radius < edges.left || projected.x - radius >= edges.right || projected.y + radius < edges.top || projected.y - radius >= edges.bottom)};
-          if(reaches && radius > 0.5) {
-            uint32_t const fringe_shading{sphere ? shading(graphics::face_light(*light, view_point{view.rear ? 1.0 : -1.0, 0, 0}), hazed) : plain};
-            graphics::disc_fringe(view, projected, radius, graphics::disc_fringe_strength(radius), fringe_at(item.colour, fringe_shading));
-          }
+          uint32_t const fringe_shading{sphere ? shading(graphics::face_light(*light, view_point{view.rear ? 1.0 : -1.0, 0, 0}), hazed) : plain};
+          graphics::disc_fringe(view, projected, reach->radius, fringe_at(item.colour, fringe_shading));
         }
-        if(!disc_shows(centre, item.diameter)) return;
+        if(!reach || !disc_shows(*reach)) return;
         for(auto const &[x, y] : std::array<std::pair<float, float>, 6>{{{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}}}) {
           disc_vertex &added{result.discs.emplace_back()};
           set(added.position, item.centre);
@@ -1295,8 +1300,6 @@ void world_renderer::prepare_work() {
   api.FramebufferTexture2D(gl::framebuffer, gl::colour_attachment0, gl::texture_2d, work_colour, 0);
   api.FramebufferRenderbuffer(gl::framebuffer, gl::colour_attachment1, gl::renderbuffer, glow_buffer);
   api.FramebufferRenderbuffer(gl::framebuffer, gl::depth_attachment, gl::renderbuffer, depth);
-  std::array<GLenum, 2> constexpr outputs{gl::colour_attachment0, gl::colour_attachment1};
-  api.DrawBuffers(static_cast<GLsizei>(outputs.size()), outputs.data());
   if(api.CheckFramebufferStatus(gl::framebuffer) != gl::framebuffer_complete) throw std::runtime_error{"the GPU renderer's blending target is incomplete on " + description};
   check_gl(api, "sizing the GPU renderer's blending target");
   work_size = target;
@@ -1309,11 +1312,15 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
   bool const smooth{look && look->smooth_edges};
   if(frame.glow) prepare_glow();
   if(smooth) prepare_work();
-  // Glow goes straight into the target beside the colour, except while smooth edges draw into the blending target.
-  api.BindFramebuffer(gl::framebuffer, framebuffer);
-  std::array<GLenum, 2> const outputs{gl::colour_attachment0, frame.glow && !smooth ? gl::colour_attachment1 : gl::none};
-  api.DrawBuffers(static_cast<GLsizei>(outputs.size()), outputs.data());
-  api.BindFramebuffer(gl::framebuffer, smooth ? work_framebuffer : framebuffer);
+  // Glow, while on, goes beside the colour into the target drawn: the blending target while smooth edges are on, from
+  // which the views' colours alone are then brought back into the target.
+  auto outputs{[&](GLuint const drawn, bool const glow){
+    api.BindFramebuffer(gl::framebuffer, drawn);
+    std::array<GLenum, 2> const attachments{gl::colour_attachment0, glow ? gl::colour_attachment1 : gl::none};
+    api.DrawBuffers(static_cast<GLsizei>(attachments.size()), attachments.data());
+  }};
+  outputs(framebuffer, frame.glow && !smooth);
+  if(smooth) outputs(work_framebuffer, frame.glow != nullptr);
   api.BlendFunc(gl::src_alpha, gl::one_minus_src_alpha);
   api.Viewport(0, 0, static_cast<GLsizei>(frame.size.width), static_cast<GLsizei>(frame.size.height));
   api.Disable(gl::dither);
@@ -1473,7 +1480,8 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
     api.ReadPixels(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, gl::rgba, gl::unsigned_byte_type, first);
   }
   if(frame.glow) {
-    // The glow of the views where anything glows, and the bounds of what does; record_glow cleared the rest.
+    // The glow of the views where anything glows, marked as a whole, as a band's are, for bloom to find the sources in;
+    // record_glow cleared the rest.
     auto &sources{*frame.glow};
     if(sources.width != frame.size.width || sources.strengths.size() != output.pixels.size()) throw std::runtime_error{"the glow sources do not match the frame"};
     api.ReadBuffer(gl::colour_attachment1);
@@ -1484,18 +1492,7 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
       auto *const first{sources.strengths.data() + static_cast<std::size_t>(bounds.top) * frame.size.width + static_cast<unsigned int>(bounds.left)};
       api.ReadPixels(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, gl::red, gl::unsigned_byte_type, first);
       auto &marked{sources.marked};
-      for(int y{bounds.top}; y != bounds.bottom; ++y) {
-        auto const row{std::span{sources.strengths}.subspan(static_cast<std::size_t>(y) * frame.size.width + static_cast<unsigned int>(bounds.left),
-                                                              static_cast<std::size_t>(bounds.right - bounds.left))};
-        auto const glowing_pixel{[](uint8_t const strength){return strength != 0;}};
-        auto const left{std::ranges::find_if(row, glowing_pixel)};
-        if(left == row.end()) continue;
-        auto const right{std::ranges::find_if(row.rbegin(), row.rend(), glowing_pixel)};
-        marked.left = std::min(marked.left, bounds.left + static_cast<int>(left - row.begin()));
-        marked.right = std::max(marked.right, bounds.left + static_cast<int>(row.rend() - right));
-        marked.top = std::min(marked.top, y);
-        marked.bottom = std::max(marked.bottom, y + 1);
-      }
+      marked = {std::min(marked.left, bounds.left), std::min(marked.top, bounds.top), std::max(marked.right, bounds.right), std::max(marked.bottom, bounds.bottom)};
     }
     api.ReadBuffer(gl::colour_attachment0);
   }
