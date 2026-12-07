@@ -551,22 +551,14 @@ bool scene_renderer::beyond_draw_distance(world::placed_object const &object, ca
   return settings.draw_distance > 0 && distance > settings.draw_distance * settings.draw_distance * 1e10;
 }
 
-void scene_renderer::draw_shadows(world::theatre const &theatre, camera const &observer, maths::rotation const &rotation,
-                                  std::span<shadow_caster const> const casters, std::span<view_parameters const> const views,
-                                  colour_target *const shown) {
-  /// Flatten each caster's polygons onto the surface below along the sunlight, then darken what they cover
+scene_renderer::shadow_plan scene_renderer::plan_shadows(world::theatre const &theatre, camera const &observer,
+                                                        std::span<shadow_caster const> const casters) const {
+  /// Where each caster's shadow lands, if anywhere
+  shadow_plan plan;
   auto const sunlight{shadow_direction(theatre.sky, dark_sky())};
-  if(!sunlight || casters.empty()) return;
-  auto const shades{shadow_shades(palette, indexed.monochrome)};
+  if(!sunlight || casters.empty()) return plan;
+  plan.sunlight = *sunlight;
   // Raised runways and walkable tops are platforms, with the world-aligned extents and heights that landing and walking use.
-  struct platform {
-    double z;
-    double x_min;
-    double x_max;
-    double y_min;
-    double y_max;
-  };
-  std::vector<platform> platforms;
   for(auto const &object : theatre.objects) {
     if(!object.has(world::object_flag::present) || object.type == world::object_type::crater || beyond_draw_distance(object, observer)) continue;
     auto const &definition{geometry.definition(object.type)};
@@ -579,19 +571,13 @@ void scene_renderer::draw_shadows(world::theatre const &theatre, camera const &o
     if(top <= 0) continue;
     view_point const centre{object.position};
     view_point const extents{object.collision_extents};
-    platforms.push_back({static_cast<double>(top), centre.x - extents.x, centre.x + extents.x, centre.y - extents.y, centre.y + extents.y});
+    plan.platforms.push_back({static_cast<double>(top), centre.x - extents.x, centre.x + extents.x, centre.y - extents.y, centre.y + extents.y});
   }
   // Each caster lands on the highest surface the sunlight through its origin reaches.
-  struct landing {
-    shadow_caster const *caster;
-    std::optional<double> surface;                                             // The platform height it lands on; none for the ground.
-    unsigned int coverage;
-  };
-  std::vector<landing> landings;
   for(auto const &caster : casters) {
     view_point const position{caster.object.position};
     std::optional<double> surface;
-    for(auto const &top : platforms) {
+    for(auto const &top : plan.platforms) {
       if(top.z > position.z || (surface && top.z <= *surface)) continue;
       auto const hit{flatten(position, *sunlight, top.z)};
       if(hit.x >= top.x_min && hit.x <= top.x_max && hit.y >= top.y_min && hit.y <= top.y_max) surface = top.z;
@@ -599,13 +585,23 @@ void scene_renderer::draw_shadows(world::theatre const &theatre, camera const &o
     // A platform at or above the eye catches the shadow on a top that cannot be seen.
     if(surface && *surface >= observer.position.z) continue;
     unsigned int const coverage{shadow_coverage(shadow_strength((position.z - surface.value_or(0.0)) / 100.0))};
-    if(coverage != 0) landings.push_back({&caster, surface, coverage});
+    if(coverage != 0) plan.landings.push_back({&caster, surface, coverage});
   }
   // A pixel darkens once, so the strongest shadow claims it first.
-  std::ranges::stable_sort(landings, std::ranges::greater{}, &landing::coverage);
+  std::ranges::stable_sort(plan.landings, std::ranges::greater{}, &shadow_plan::landing::coverage);
+  return plan;
+}
+
+void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observer, maths::rotation const &rotation,
+                                  std::span<view_parameters const> const views, colour_target *const shown) {
+  /// Flatten each landing caster's polygons onto the surface below along the sunlight, then darken what they cover
+  if(plan.landings.empty()) return;
+  auto const shades{shadow_shades(palette, indexed.monochrome)};
+  auto const *const sunlight{&plan.sunlight};
+  auto const &platforms{plan.platforms};
   shadows.resize(indexed.width, indexed.height, indexed.colour != nullptr);
   view_point const eye{observer.position};
-  for(auto const &[caster_pointer, surface, coverage] : landings) {
+  for(auto const &[caster_pointer, surface, coverage] : plan.landings) {
     auto const &caster{*caster_pointer};
     shadows.begin_caster(256 * coverage / ground_shadow::full_coverage);
     view_point const position{caster.object.position};
@@ -981,15 +977,16 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
       draw_model(item->model, model_octant(item->relative, inverse), matrix, origin, views.first(1));
     }
   }
+  auto const plan{shadowed ? plan_shadows(theatre, observer, casters) : shadow_plan{}};
   if(gpu) {
     // The backend draws the views from the recording; the cockpit panel and gunsight go around and over them as ever.
     std::ranges::fill(indexed.pixels, 0);
     auto shown{palette};
     palette_effects(shown);
     // Should the GPU fail, this frame and the rest are drawn as the CPU draws them; only presentation state differs.
-    // With shadows to cast, the backend hands back the depth buffer and indexed frame they are cast on; with no sunlight
-    // or nothing to cast them, draw_shadows reads neither.
-    bool const casting{shadowed && !casters.empty() && shadow_direction(theatre.sky, dark_sky())};
+    // With shadows landing, the backend hands back the depth buffer and indexed frame they are cast on; with none,
+    // draw_shadows reads neither.
+    bool const casting{!plan.landings.empty()};
     world_frame const drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, sky_colours, glowing ? &glow_record : nullptr,
                             casting ? std::span{depth} : std::span<float>{}, casting ? std::span{indexed.pixels} : std::span<uint8_t>{}};
     if(!backend->draw(drawn, drawing, output)) return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
@@ -1010,10 +1007,10 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     if(gpu && !gpu_colour) {
       // The GPU's views in the palette's colours take the shadows' dither in the indexed frame, as the CPU renderer's do.
       indexed.colour = nullptr;
-      draw_shadows(theatre, observer, rotation, casters, views, &view_colour);
+      draw_shadows(plan, observer, rotation, views, &view_colour);
       indexed.colour = &view_colour;
     } else {
-      draw_shadows(theatre, observer, rotation, casters, views);
+      draw_shadows(plan, observer, rotation, views);
     }
   }
   // Glow spreads within each view, under the gunsight and the cockpit panel.
