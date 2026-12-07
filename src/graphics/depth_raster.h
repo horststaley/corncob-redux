@@ -46,6 +46,9 @@ struct projected_point {
 };
 // A point already oriented, on screen, with its reciprocal depth.
 projected_point project(perspective_view const &view, view_point const &point);
+// A face's unit normal by Newell's method, turned towards the eye at the origin, which sun lighting lights it by; none
+// for a face without area.
+std::optional<view_point> facing_normal(std::span<view_point const> vertices);
 // How many pixels across a detail point or stroke is at a reciprocal depth.
 double detail_width(perspective_view const &view, double reciprocal_depth, double footprint_scale = 1.0);
 // A disc's radius in pixels, at least half of one, for its diameter at an oriented depth.

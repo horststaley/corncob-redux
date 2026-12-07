@@ -407,11 +407,10 @@ void scene_renderer::draw_runway(auto const &shapes, maths::rotation const &matr
 }
 
 void scene_renderer::draw_views(std::span<view_parameters const> const views, maths::rotation const &rotation, colour_target *const view_colour,
-                                double const altitude) {
+                                std::span<render::rgba_pixel const> const sky) {
   /// Every thread draws the whole recording into its own bands of rows. Stippled colours take a random number for each pixel
   /// they reach, so each is drawn whole, in turn, by this thread, once the threads whose rows it reaches have drawn up to it
   int const height{static_cast<int>(indexed.height)};
-  auto const sky{view_colour ? view_colour->sky_colours(altitude, palette[2]) : std::vector<render::rgba_pixel>{}};
   auto start{[&](row_band const &band){
     auto const first{static_cast<ptrdiff_t>(band.top) * indexed.width};
     auto const count{static_cast<ptrdiff_t>(band.bottom - band.top) * indexed.width};
@@ -747,12 +746,16 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   }};
   bool const gpu{gpu_active(observer)};
   // The map keeps its indexed look. The full-colour view draws straight into the output, which the end skips for it.
-  // The GPU draws the original colours for now, and its views reach the output first, as the full-colour view's do.
-  bool const full_colour{settings.full_colour() && !observer.map_mode && !gpu};
+  // The GPU's views reach the output first, as the full-colour view's do, in full colour when a modern look is on.
+  bool const look{settings.full_colour() && !observer.map_mode};
+  bool const full_colour{look && !gpu};
+  bool const gpu_colour{look && gpu};
   bool const composite{full_colour || gpu};
   colour_target view_colour;
   if(composite) view_colour = {output, palette, palette_effect_tables(palette_effects), indexed.monochrome, theatre_haze(theatre, palette), settings.smooth_edges};
   view_colour.haze = settings.haze;
+  // The full-colour views' sky and ground, seen from the eye's height, whichever renderer draws them.
+  auto const sky_colours{look ? view_colour.sky_colours(observer.position.z * 0.5, palette[2]) : std::vector<render::rgba_pixel>{}};
   indexed.colour = composite ? &view_colour : nullptr;
   bool const glowing{full_colour && settings.glow};
   if(glowing) view_colour.record_glow(glow_record);
@@ -813,7 +816,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   drawing.set_haze(false);
   draw_model(resources::geometry_bank::sun_model, 0, rotation, sun_origin, views, {.whole{true}});
   drawing.set_haze(true);
-  if(full_colour && settings.sun_lighting) drawing.set_light(theatre_light(theatre, palette, sun_origin));
+  if(look && settings.sun_lighting) drawing.set_light(theatre_light(theatre, palette, sun_origin));
 
   // The sun is infinitely distant: its billboard must not occlude scenery.
   drawing.clear_depth_buffer();
@@ -896,7 +899,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     angles = idle(angles, timer, seed);
     return build_figure(pose(angles), turn_towards(heading, attention.heading, attention.turn), {.shirt{0x6d15}, .trousers{0x6d13}});
   }};
-  // Shadows go on the CPU's finished frame; the GPU keeps the original look.
+  // Shadows go on the CPU's finished frame; the GPU draws none yet.
   bool const shadowed{settings.aircraft_shadows && !observer.map_mode && !gpu};
   std::vector<shadow_caster> casters;
   auto figured{[&](world::placed_object const &object){
@@ -977,9 +980,10 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     auto shown{palette};
     palette_effects(shown);
     // Should the GPU fail, this frame and the rest are drawn as the CPU draws them; only presentation state differs.
-    if(!backend->draw({size, views, rotation, shown, frame}, drawing, output)) return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
+    world_frame const drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, sky_colours};
+    if(!backend->draw(drawn, drawing, output)) return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
   } else {
-    draw_views(views, rotation, full_colour ? &view_colour : nullptr, observer.position.z * 0.5);
+    draw_views(views, rotation, full_colour ? &view_colour : nullptr, sky_colours);
     // Shadows go on the finished frame, on this thread alone, so that they come out the same however many threads drew it.
     if(shadowed) {
       // Shadows darken with the recording's last haze and lighting, which reach view_colour itself only up to the last
