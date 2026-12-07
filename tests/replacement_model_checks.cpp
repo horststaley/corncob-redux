@@ -145,7 +145,7 @@ struct extent {
 };
 
 void embedded_checks() {
-  /// The fork's models stand in for the normal look of the tower, the aircraft and the runway ends, keeping their shapes and colours
+  /// The fork's models stand in for the normal look of White Sands' objects and aircraft, keeping their shapes and colours
   resources::geometry_bank const geometry{resources::engine_data_asset()};
   auto const &bank{resources::embedded_replacements()};
   using enum world::object_type;
@@ -155,15 +155,25 @@ void embedded_checks() {
     std::pair{internal_aircraft, resources::model_address{0x4aa9}},
     std::pair{runway_end, resources::model_address{0x5e52}},
     std::pair{runway_end_1, resources::model_address{0x5efa}},
+    std::pair{generator_orb, resources::model_address{0x55aa}},
+    std::pair{radar_dish, resources::model_address{0x57dc}},
+    std::pair{radar_base, resources::model_address{0x5884}},
+    std::pair{filled_small_step_forcefield, resources::model_address{0x6753}},
+    std::pair{survey_marker, resources::model_address{0x73cb}},
+    std::pair{tower_doorway, resources::model_address{0x445c}},
+    std::pair{aircraft, resources::geometry_bank::experimental_model},
+    std::pair{internal_aircraft, resources::geometry_bank::experimental_model},
+    std::pair{rescue_van, resources::model_address{0x304e}},
   };
   unsigned int pairs{0};
   for(auto const &model : bank.all()) pairs += static_cast<unsigned int>(model.types.size() * model.replaces.size());
-  require(pairs == expected.size(), "the embedded models stand in for other models than the tower, the aircraft and the runway ends");
+  require(pairs == expected.size(), "the embedded models stand in for other models than White Sands' objects and aircraft");
   for(auto const &[type, address] : expected) {
     auto const *model{bank.find(type, address)};
     require(model != nullptr, "an embedded model is missing");
-    // Each replaces its type's normal model; damage, wrecks and other stages keep their originals.
-    require(geometry.definition(type).models.near == address, "an embedded model replaces another stage than its type's normal look");
+    // Each replaces its type's normal model, or the experimental aircraft's; damage, wrecks and other stages keep their originals.
+    require(geometry.definition(type).models.near == address || address == resources::geometry_bank::experimental_model,
+            "an embedded model replaces another stage than its type's normal look");
     extent original;
     size_t original_shapes{0};
     for(unsigned int octant{0}; octant != 8; ++octant) {
@@ -194,8 +204,12 @@ void embedded_checks() {
       }), "a runway's replacement is not flat on the ground");
     }
   }
-  require(bank.find(aircraft, 0x47a1) == nullptr && bank.find(aircraft, resources::geometry_bank::experimental_model) == nullptr,
-          "a damaged or experimental aircraft has a replacement");
+  // Burning wrecks keep their originals, whose smoke and flames the original animates.
+  require(bank.find(aircraft, 0x47a1) == nullptr && bank.find(internal_aircraft, 0x47a1) == nullptr, "a damaged aircraft has a replacement");
+  require(bank.find(generator_orb, 0x3227) == nullptr && bank.find(destroyed_generator_orb, 0x3227) == nullptr, "a damaged generator orb has a replacement");
+  for(auto const type : {radar_dish, radar_base}) {
+    require(bank.find(type, 0x406a) == nullptr && bank.find(type, 0x4132) == nullptr, "a radar's wreck has a replacement");
+  }
   require(bank.find(runway_piece, geometry.definition(runway_piece).models.near) == nullptr, "a plain runway piece has a replacement");
 }
 

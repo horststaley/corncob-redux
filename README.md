@@ -85,7 +85,7 @@ Tests are off by default; enable `-DBUILD_TESTING=ON` when developing.
 | `--render-threads auto\|N` | Threads drawing each 3D frame, from 1 to 64; default auto, the machine's cores up to 8, fewer at small resolutions. |
 | `--renderer cpu\|gpu` | Draw the 3D views on the processor or with OpenGL 3.3 on the graphics card; default cpu. |
 | `--aircraft-shadows on\|off` | Cast aircraft, vehicle and walker shadows on the ground; default off. |
-| `--replacement-models on\|off` | Let the GPU renderer draw its more detailed tower, aircraft and runway ends; default on. |
+| `--replacement-models on\|off` | Let the GPU renderer draw its more detailed White Sands objects and aircraft; default on. |
 | `--mouse-sensitivity 24` | Walking mouse sensitivity, from 1 to 200; default 24. |
 | `--joystick auto\|none\|N` | Automatically select a joystick, use keyboard only, or select a device index. |
 | `--skip-intro` | Open the main menu immediately. |
@@ -220,14 +220,18 @@ with the sun on the horizon, and the GPU renderer draws none yet. They change
 only what is drawn. Toggle them in Options and controls, where they are
 saved, or with `--aircraft-shadows on`.
 
-The GPU renderer also draws replacement models, made for Redux, in place of a
-few of the original ones: the control tower, with floors of windows, a control
-room and a mast on its roof; the aircraft, with a rounded fuselage, a canopy, a
-spinner and exhausts; and the runway ends, whose yellow bars become piano keys
-behind a bar across the end. Each keeps the original's shape and colours, and
-is drawn only for its object's normal look: damage, wrecks and every other
-model stay the original. Collisions and the rest of the game use the original
-models. Turn them off with "Replacement models (GPU)" in Options and controls,
+The GPU renderer also draws replacement models, made for Redux, in place of
+the original ones of White Sands and its aircraft: the control tower, with
+floors of windows, a control room and a mast on its roof, and its doorway,
+with doors, a frame and a canopy; the aircraft, with a rounded fuselage, a
+canopy, a spinner and exhausts, and the experimental aircraft; the runway
+ends, whose yellow bars become piano keys behind a bar across the end; the
+generator orbs' bases and the radar's base, in tiers with vents and a door;
+the radar dish, curved, with a rim, ribs and a feed; the platform's steps, the
+survey markers and the rescue van. Each keeps the original's shape and colours,
+and is drawn only in place of the original model it names: damaged aircraft,
+burning wrecks and every other model stay the original. Collisions and the rest
+of the game use the original models. Turn them off with "Replacement models (GPU)" in Options and controls,
 or with `--replacement-models off`; the original renderer never draws them.
 [docs/replacement-models.md](docs/replacement-models.md) describes their format.
 
