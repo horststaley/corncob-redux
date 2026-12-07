@@ -5,6 +5,7 @@
 #include <numbers>
 #include <utility>
 #include "graphics/full_colour.h"
+#include "graphics/ground_shadow.h"
 
 namespace corncob::graphics {
 
@@ -199,7 +200,7 @@ void depth_raster::pixel(int const x, int const y, double const reciprocal_depth
   if(view_colour) view_colour->write(view, x, y, view_colour->colour(colour), reciprocal_depth);
   if(drawn) drawn->push_back(index);
 }
-void depth_raster::triangle(projected_point a, projected_point b, projected_point c, colour_index const colour) {
+template<typename plot> void depth_raster::scan(projected_point a, projected_point b, projected_point c, plot &&draw) {
   double area{triangle_area(a, b, c)};
   if(std::abs(area) < 1e-12) return;
   if(area < 0) {
@@ -214,10 +215,13 @@ void depth_raster::triangle(projected_point a, projected_point b, projected_poin
       + edge(c.x, c.y, a.x, a.y, first + 0.5, y + 0.5) * b.depth
       + edge(a.x, a.y, b.x, b.y, first + 0.5, y + 0.5) * c.depth) / area};
     for(int x{first}; x <= last; ++x) {
-      pixel(x, y, reciprocal, colour);
+      draw(x, y, reciprocal);
       reciprocal += gradient;
     }
   }
+}
+void depth_raster::triangle(projected_point a, projected_point b, projected_point c, colour_index const colour) {
+  scan(a, b, c, [&](int const x, int const y, double const reciprocal){pixel(x, y, reciprocal, colour);});
 }
 void depth_raster::polygon(std::span<view_point const> const vertices, colour_index const colour, std::optional<double> const surface_depth) {
   double const anchor_depth{surface_depth ? (view.rear ? -*surface_depth : *surface_depth) : 0.0};
@@ -237,9 +241,55 @@ void depth_raster::polygon(std::span<view_point const> const vertices, colour_in
   if(smooth()) {
     std::vector<projected_point> points;
     for(auto const &point : clipped) points.push_back(vertex(point));
-    polygon_fringe(points, colour);
+    polygon_fringe(points, [&](int const x, int const y, double const reciprocal_depth, double const coverage){
+      fringe_pixel(x, y, reciprocal_depth, colour, coverage);
+    });
   }
   if(normal) view_colour->unlit_face();
+}
+void depth_raster::shadow(std::span<view_point const> const vertices, std::array<colour_index, 16> const &shades, unsigned int const coverage, shadow_mask &mask) {
+  auto const clipped{clip(vertices)};
+  if(clipped.size() < 3 || coverage == 0) return;
+  // Nearer scenery hides the shadow, while the surface it lies on does not. A shadow and a long runway polygon
+  // beneath it can disagree by a few parts in 100,000 of depth, more than pixel()'s tolerance for coplanar artwork.
+  auto visible{[&](int const x, int const y, double const reciprocal){
+    return x >= view.bounds.left && x < view.bounds.right && y >= view.bounds.top && y < view.bounds.bottom && reciprocal > 0
+      && reciprocal * 1.0001 >= depth[static_cast<size_t>(y) * target.width + static_cast<unsigned int>(x)];
+  }};
+  // In full colour every covered pixel takes the shadow's strength, which darkens it when the frame's shadows are done;
+  // the indexed frame keeps its dither.
+  auto shade{[&](int const x, int const y, double const reciprocal){
+    if(!visible(x, y, reciprocal)) return;
+    auto const index{static_cast<size_t>(y) * target.width + static_cast<unsigned int>(x)};
+    if(target.colour) mask.cover(index, 255, reciprocal);
+    auto const colour{target.pixels[index] & 15u};
+    unsigned int const cells{colour == 0 ? (coverage * ground_shadow::black_share + ground_shadow::full_coverage / 2) / ground_shadow::full_coverage : coverage};
+    if(!shadow_dithered(static_cast<unsigned int>(x), static_cast<unsigned int>(y), cells) || !mask.claim(static_cast<unsigned int>(x), static_cast<unsigned int>(y))) return;
+    target.pixels[index] = shades[colour];
+  }};
+  std::vector<projected_point> points;
+  for(auto const &point : clipped) points.push_back(project(point));
+  for(size_t i{1}; i + 1 < points.size(); ++i) scan(points.front(), points[i], points[i + 1], shade);
+  // With smooth edges, the shadow's outline blends over a pixel, as other polygons' do. A shadow lies on its surface, so
+  // its fringe is depth-tested at the shadow's plane carried out to the pixel, not at its nearest edge: seen at a
+  // grazing angle, the surface a pixel nearer the camera than an edge is nearer by more than the test allows.
+  if(smooth()) {
+    size_t widest{1};
+    for(size_t i{2}; i + 1 < points.size(); ++i) {
+      auto area{[&](size_t const n){return std::abs(triangle_area(points[0], points[n], points[n + 1]));}};
+      if(area(i) > area(widest)) widest = i;
+    }
+    auto const &a{points[0]};
+    auto const &b{points[widest]};
+    auto const &c{points[widest + 1]};
+    double const area{triangle_area(a, b, c)};
+    if(std::abs(area) < 1e-12) return;
+    polygon_fringe(points, [&](int const x, int const y, double, double const fringe){
+      double const reciprocal{(edge(b.x, b.y, c.x, c.y, x + 0.5, y + 0.5) * a.depth + edge(c.x, c.y, a.x, a.y, x + 0.5, y + 0.5) * b.depth
+        + edge(a.x, a.y, b.x, b.y, x + 0.5, y + 0.5) * c.depth) / area};
+      if(visible(x, y, reciprocal)) mask.cover(static_cast<size_t>(y) * target.width + static_cast<unsigned int>(x), static_cast<unsigned int>(std::lround(std::clamp(fringe, 0.0, 1.0) * 255)), reciprocal);
+    });
+  }
 }
 void depth_raster::line(view_point a, view_point b, colour_index const colour, std::optional<double> const surface_depth) {
   // attached artwork keeps its projection but shares the parent billboard's depth
@@ -393,7 +443,7 @@ void depth_raster::fringe_pixel(int const x, int const y, double const reciproca
   auto const weight{static_cast<unsigned int>(std::lround(std::clamp(coverage, 0.0, 1.0) * 256))};
   if(weight != 0) view_colour->cover(view, x, y, view_colour->colour(colour), reciprocal_depth, weight);
 }
-void depth_raster::polygon_fringe(std::span<projected_point const> const points, colour_index const colour) {
+template<typename blend> void depth_raster::polygon_fringe(std::span<projected_point const> const points, blend &&fringe) {
   /// Pixels whose centres lie outside the filled polygon but within a pixel of it take coverage by their distance
   size_t const count{points.size()};
   // The polygon fills as a fan of triangles from its first point, skipping those too thin to fill, as triangle() does.
@@ -534,7 +584,7 @@ void depth_raster::polygon_fringe(std::span<projected_point const> const points,
     auto visit{[&](int const from, int const to){
       for(int x{from}; x < to; ++x) {
         auto const point{measure(x, y)};
-        if(point.coverage > 0) fringe_pixel(x, y, point.reciprocal_depth, colour, point.coverage);
+        if(point.coverage > 0) fringe(x, y, point.reciprocal_depth, point.coverage);
       }
     }};
     // Centres on a convex polygon's chord, short of its ends, are inside: only its ends need measuring, and the pixels

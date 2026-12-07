@@ -176,6 +176,7 @@ private:
   void enter_aircraft(unsigned int index);
   void leave_aircraft();
   void retain_aircraft();
+  std::optional<world::placed_object> body(bool on_foot) const;
 
 public:
   session(resources::geometry_bank const &geometry, world::theatre theatre, bool reserve_aircraft = false);

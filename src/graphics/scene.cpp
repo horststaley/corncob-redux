@@ -1,5 +1,6 @@
 #include "scene.h"
 #include <algorithm>
+#include <ranges>
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -12,7 +13,9 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
+#include "flight/landing.h"
 #include "graphics/full_colour.h"
+#include "graphics/ground_shadow.h"
 #include "graphics/homing.h"
 #include "graphics/radar.h"
 #include "graphics/runway_detail.h"
@@ -230,7 +233,7 @@ void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera
                                           std::span<view_parameters const> const views, random_source &random) {
   detail.update(observer.position, random);
   if(!observer.ground_detail) return;
-  bool const dark{(palette[11].red >> 2) + (palette[11].green >> 2) + (palette[11].blue >> 2) <= 48};
+  bool const dark{dark_sky()};
   // These are procedural motion cues: their field already expands with altitude.
   // Grow the ground footprint too, while perspective still reduces the horizon to single pixels.
   double const ground_footprint{std::max(1.0, observer.position.z / 20'000.0)};
@@ -531,6 +534,145 @@ bool scene_renderer::gpu_active(camera const &observer) const noexcept {
   return backend && backend->failure().empty() && settings.renderer == renderer_kind::gpu && !observer.map_mode && video != render::video_mode::hercules;
 }
 
+bool scene_renderer::dark_sky() const noexcept {
+  /// Night: the sky colour is dark enough to show the stars, darken the sun and cast no shadows
+  return (palette[11].red >> 2) + (palette[11].green >> 2) + (palette[11].blue >> 2) <= 48;
+}
+
+bool scene_renderer::beyond_draw_distance(world::placed_object const &object, camera const &observer) const noexcept {
+  /// Objects past the configured draw distance are neither drawn nor shadowed
+  double const distance{(view_point{object.position} - view_point{observer.position}).length_sq()};
+  return settings.draw_distance > 0 && distance > settings.draw_distance * settings.draw_distance * 1e10;
+}
+
+void scene_renderer::draw_shadows(world::theatre const &theatre, camera const &observer, maths::rotation const &rotation,
+                                  std::span<shadow_caster const> const casters, std::span<view_parameters const> const views) {
+  /// Flatten each caster's polygons onto the surface below along the sunlight, then darken what they cover
+  auto const sunlight{shadow_direction(theatre.sky, dark_sky())};
+  if(!sunlight || casters.empty()) return;
+  auto const shades{shadow_shades(palette, indexed.monochrome)};
+  // Raised runways and walkable tops are platforms, with the world-aligned extents and heights that landing and walking use.
+  struct platform {
+    double z;
+    double x_min;
+    double x_max;
+    double y_min;
+    double y_max;
+  };
+  std::vector<platform> platforms;
+  for(auto const &object : theatre.objects) {
+    if(!object.has(world::object_flag::present) || object.type == world::object_type::crater || beyond_draw_distance(object, observer)) continue;
+    auto const &definition{geometry.definition(object.type)};
+    auto const has{[&](world::object_property const property){return (definition.properties & std::to_underlying(property)) != 0;}};
+    if(!has(world::object_property::runway) && !has(world::object_property::walkable)) continue;
+    int32_t top{object.position.z};
+    if(has(world::object_property::walkable) && has(world::object_property::raised_walking_surface)) {
+      top = flight::raised_walking_height(object.position.z, object.collision_extents.z);
+    }
+    if(top <= 0) continue;
+    view_point const centre{object.position};
+    view_point const extents{object.collision_extents};
+    platforms.push_back({static_cast<double>(top), centre.x - extents.x, centre.x + extents.x, centre.y - extents.y, centre.y + extents.y});
+  }
+  // Each caster lands on the highest surface the sunlight through its origin reaches.
+  struct landing {
+    shadow_caster const *caster;
+    std::optional<double> surface;                                             // The platform height it lands on; none for the ground.
+    unsigned int coverage;
+  };
+  std::vector<landing> landings;
+  for(auto const &caster : casters) {
+    view_point const position{caster.object.position};
+    std::optional<double> surface;
+    for(auto const &top : platforms) {
+      if(top.z > position.z || (surface && top.z <= *surface)) continue;
+      auto const hit{flatten(position, *sunlight, top.z)};
+      if(hit.x >= top.x_min && hit.x <= top.x_max && hit.y >= top.y_min && hit.y <= top.y_max) surface = top.z;
+    }
+    // A platform at or above the eye catches the shadow on a top that cannot be seen.
+    if(surface && *surface >= observer.position.z) continue;
+    unsigned int const coverage{shadow_coverage(shadow_strength((position.z - surface.value_or(0.0)) / 100.0))};
+    if(coverage != 0) landings.push_back({&caster, surface, coverage});
+  }
+  // A pixel darkens once, so the strongest shadow claims it first.
+  std::ranges::stable_sort(landings, std::ranges::greater{}, &landing::coverage);
+  shadows.resize(indexed.width, indexed.height, indexed.colour != nullptr);
+  view_point const eye{observer.position};
+  for(auto const &[caster_pointer, surface, coverage] : landings) {
+    auto const &caster{*caster_pointer};
+    shadows.begin_caster(256 * coverage / ground_shadow::full_coverage);
+    view_point const position{caster.object.position};
+    double const surface_z{surface.value_or(0.0)};
+    auto const inverse{maths::make_inverse_rotation(caster.object.attitude)};
+    bool const rotates{geometry.definition(caster.object.type).rotate_below_tier != 0};
+    // Model units are two world centimetres, relative to the eye.
+    auto const origin{(position - eye) * 0.5};
+    double const plane{(surface_z - eye.z) * 0.5};
+    auto on_surface{[&](maths::fixed_vector const &vertex){
+      return flatten((rotates ? rotate(inverse, view_point{vertex}) : view_point{vertex}) + origin, *sunlight, plane);
+    }};
+    auto draw{[&](std::vector<view_point> points){
+      for(auto &point : points) point = rotate(rotation, point);
+      for(auto const &view : views) depth_raster{indexed, depth, view, visual_random}.shadow(points, shades, coverage, shadows);
+    }};
+    // On a platform, the shadow covers every platform top at that height, so it carries on across the seams between
+    // runway pieces; the mask keeps overlapping tops from darkening a pixel twice. Tops wholly clear of it are skipped.
+    auto cast{[&](std::vector<view_point> points){
+      if(!surface) {
+        draw(std::move(points));
+        return;
+      }
+      if(points.empty()) return;
+      auto const [x_low, x_high]{std::ranges::minmax(points | std::views::transform([](view_point const &point){return point.x;}))};
+      auto const [y_low, y_high]{std::ranges::minmax(points | std::views::transform([](view_point const &point){return point.y;}))};
+      for(auto const &top : platforms) {
+        double const left{(top.x_min - eye.x) * 0.5};
+        double const right{(top.x_max - eye.x) * 0.5};
+        double const bottom{(top.y_min - eye.y) * 0.5};
+        double const upper{(top.y_max - eye.y) * 0.5};
+        if(top.z != *surface || x_high < left || x_low > right || y_high < bottom || y_low > upper) continue;
+        draw(clip_to_rectangle(points, left, right, bottom, upper));
+      }
+    }};
+    // A figure is placed along the world's axes; all its faces cast, and its head an ellipse.
+    if(caster.figure) {
+      auto on_ground{[&](view_point const &point){return flatten(point + origin, *sunlight, plane);}};
+      for(auto const *list : {&caster.figure->boxes, &caster.figure->panels}) {
+        for(auto const &face : *list) {
+          std::vector<view_point> points;
+          for(auto const &corner : face.corners) points.push_back(on_ground(corner));
+          cast(std::move(points));
+        }
+      }
+      cast(disc_shadow(on_ground(caster.figure->head.centre), caster.figure->head.diameter * 0.5, *sunlight));
+      continue;
+    }
+    // Lines and points cast nothing; discs, such as heads, cast ellipses.
+    for(auto const &command : geometry.commands(caster.model, model_octant(*sunlight, inverse))) {
+      auto const &drawing{geometry.drawing(command.primitive_index)};
+      if(auto const *shape{std::get_if<resources::polygon>(&drawing)}) {
+        std::vector<view_point> points;
+        for(auto const &vertex : shape->vertices) points.push_back(on_surface(vertex));
+        cast(std::move(points));
+      } else if(auto const *cloud{std::get_if<resources::disc_cloud>(&drawing)}) {
+        for(auto const &disc : cloud->discs) cast(disc_shadow(on_surface(disc.position), disc.diameter * 0.5, *sunlight));
+      }
+    }
+  }
+  // In full colour each shaded pixel darkens once, in the view that drew it; the mirror is drawn after the forward view.
+  for(auto const &pixel : shadows.shaded_pixels()) {
+    if(pixel.strength == 0) continue;
+    int const x{static_cast<int>(pixel.index % indexed.width)};
+    int const y{static_cast<int>(pixel.index / indexed.width)};
+    auto const in_view{[&](view_parameters const &view){
+      return x >= view.bounds.left && x < view.bounds.right && y >= view.bounds.top && y < view.bounds.bottom;
+    }};
+    auto const view{std::ranges::find_if(views.rbegin(), views.rend(), in_view)};
+    if(view != views.rend()) indexed.colour->darken(*view, x, y, pixel.reciprocal_depth, pixel.strength, ground_shadow::shade);
+  }
+  shadows.clear();
+}
+
 void scene_renderer::configure(scene_settings const &value) {
   settings = value;
   detail.density(settings.ground_points);
@@ -656,7 +798,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
 
   draw_ground_and_stars(theatre, observer, rotation, views, random);
   auto sky{theatre.sky};
-  if((palette[11].red >> 2) + (palette[11].green >> 2) + (palette[11].blue >> 2) <= 48) sky.sun_colour = 15;
+  if(dark_sky()) sky.sun_colour = 15;
   geometry.configure_sun(sky);
   maths::angle const sun_angle{theatre.sky.sun_angle};
   maths::fixed_vector const sun_relative{0, maths::multiply(maths::negate(maths::sine(sun_angle)), 1000), maths::multiply(maths::cosine(sun_angle), 1000)};
@@ -670,18 +812,19 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   drawing.clear_depth_buffer();
   std::vector<visible_object> visible;
   for(auto const &object : theatre.objects) {
-    if(!object.has(world::object_flag::present)) continue;
-    double const distance{(view_point{object.position} - view_point{observer.position}).length_sq()};
-    if(settings.draw_distance > 0 && distance > settings.draw_distance * settings.draw_distance * 1e10) continue;
+    if(!object.has(world::object_flag::present) || beyond_draw_distance(object, observer)) continue;
     if(auto item{visibility(object, geometry.definition(object.type), observer.position, geometry.appearance(object))}) visible.push_back(std::move(*item));
   }
-  if(observer.subject) {
-    auto const &subject{*observer.subject};
-    auto appearance{geometry.appearance(subject)};
-    if(subject.type == world::object_type::ground_crew) {
+  // The player on foot is drawn with the player model.
+  auto as_player{[&](world::placed_object const &object){
+    auto appearance{geometry.appearance(object)};
+    if(object.type == world::object_type::ground_crew) {
       appearance = {resources::geometry_bank::player_model, resources::geometry_bank::player_model, resources::geometry_bank::player_model};
     }
-    if(auto item{visibility(subject, geometry.definition(subject.type), observer.position, appearance)}) visible.push_back(*item);
+    return visibility(object, geometry.definition(object.type), observer.position, appearance);
+  }};
+  if(observer.subject) {
+    if(auto item{as_player(*observer.subject)}) visible.push_back(*item);
   }
   if(!observer.map_mode) {
     std::ranges::stable_sort(visible, [](visible_object const &lhs, visible_object const &rhs){
@@ -719,7 +862,9 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   auto person{[&](world::placed_object const &object){
     double const heading{object.attitude.heading * 2 * std::numbers::pi / 65536};
     auto const &player{observer.player};
-    if(observer.subject && &object == &*observer.subject) {
+    // The pilot is the chase camera's subject, or in first person the body that casts only a shadow.
+    bool const followed{observer.subject && &object == &*observer.subject};
+    if(followed || (observer.body && &object == &*observer.body)) {
       // The pilot's red shirt, as the on-foot player model has it.
       figure_colours const pilot{.shirt{12}, .trousers{0x6d13}};
       if(player && !player->standing) {
@@ -727,7 +872,10 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
         if(player->parachute) canopy = std::clamp(player->swing * 2 * std::numbers::pi / 65536, -0.5, 0.5);
         return build_figure(pose(airborne(player->climb, player->parachute)), heading, pilot, canopy);
       }
-      return build_figure(pose(walking(stride.phase, stride.amplitude)), heading, pilot);
+      // The stride steps only while the chase view shows the pilot, so in first person the body stands.
+      stride_state const standing;
+      auto const &steps{followed ? stride : standing};
+      return build_figure(pose(walking(steps.phase, steps.amplitude)), heading, pilot);
     }
     uint32_t const seed{(static_cast<uint32_t>(object.position.x) * 73'856'093u) ^ (static_cast<uint32_t>(object.position.y) * 19'349'663u)};
     // Crew within 500 metres of a runway wave aircraft in.
@@ -741,20 +889,35 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     angles = idle(angles, timer, seed);
     return build_figure(pose(angles), turn_towards(heading, attention.heading, attention.turn), {.shirt{0x6d15}, .trousers{0x6d13}});
   }};
+  // Shadows go on the CPU's finished frame; the GPU keeps the original look.
+  bool const shadowed{settings.aircraft_shadows && !observer.map_mode && !gpu};
+  std::vector<shadow_caster> casters;
+  auto figured{[&](world::placed_object const &object){
+    return living && object.type == world::object_type::ground_crew && (object.pose == world::model_pose::normal || object.pose == world::model_pose::gesture);
+  }};
   for(auto const &item : visible) {
     auto const &object{*item.object};
     geometry.prepare_colours(object, frame, timer, shared_random, radar_active);
     auto const inverse{maths::make_inverse_rotation(object.attitude)};
     auto const matrix{geometry.definition(object.type).rotate_below_tier != 0 ? maths::compose(rotation, inverse) : rotation};
     auto const origin{rotate(rotation, item.relative)};
-    if(living && object.type == world::object_type::ground_crew && (object.pose == world::model_pose::normal || object.pose == world::model_pose::gesture)) {
-      draw_figure(person(object), rotation, origin, views);
+    std::optional<figure_shapes> figure;
+    if(figured(object)) {
+      figure = person(object);
+      draw_figure(*figure, rotation, origin, views);
     } else if(settings.runway_detail && item.ground_first && !observer.map_mode) {
       draw_runway(item.model, model_octant(item.relative, inverse), matrix, origin, views);
     } else {
       draw_model(item.model, model_octant(item.relative, inverse), matrix, origin, views, object_glow(object.type, item.model));
     }
     ++statistics.objects;
+    if(shadowed && casts_shadow(object.type)) casters.push_back({object, item.model, std::move(figure)});
+  }
+  // In first person the player's own walker or aircraft is not drawn, but still casts its shadow.
+  if(shadowed && observer.body && !observer.external) {
+    if(auto const item{as_player(*observer.body)}) {
+      casters.push_back({*observer.body, item->model, figured(*observer.body) ? std::optional{person(*observer.body)} : std::nullopt});
+    }
   }
   if(observer.map_mode && (observer.position.z >> 16) >= 8) {
     world::placed_object const marker{
@@ -800,6 +963,18 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     if(!backend->draw({size, views, rotation, shown, frame}, drawing, output)) return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
   } else {
     draw_views(views, rotation, full_colour ? &view_colour : nullptr, observer.position.z * 0.5);
+    // Shadows go on the finished frame, on this thread alone, so that they come out the same however many threads drew it.
+    if(shadowed) {
+      // Shadows darken with the recording's last haze and lighting, which reach view_colour itself only up to the last
+      // stippled command when several threads draw.
+      if(full_colour) {
+        std::array<row_band, 1> const whole{row_band{0, static_cast<int>(indexed.height), &view_colour}};
+        for(size_t i{0}; i != drawing.size(); ++i) {
+          if(drawing.setting(i)) drawing.draw(i, i + 1, indexed, depth, whole, visual_random);
+        }
+      }
+      draw_shadows(theatre, observer, rotation, casters, views);
+    }
   }
   // Glow spreads within each view, under the gunsight and the cockpit panel.
   if(glowing) {

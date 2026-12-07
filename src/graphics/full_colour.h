@@ -96,6 +96,12 @@ public:
   void write(perspective_view const &view, int x, int y, render::rgba_pixel colour, double reciprocal_depth) noexcept;
   // Blend such a pixel over what the output already shows there, in linear light, by its coverage out of 256.
   void cover(perspective_view const &view, int x, int y, render::rgba_pixel colour, double reciprocal_depth, unsigned int coverage) noexcept;
+  // Darken a drawn pixel of the 3D world, as a shadow of `strength` out of 256 on it does, less where haze, when it is
+  // on, already veils it. Unlit, a full shadow keeps 56% of the light; with sun lighting, it keeps only the ambient light, as a face turned
+  // straight away from the sun does, so that the lit ground darkens under it. It darkens towards black, but lifts what
+  // is nearly black towards palette colour `floor`, so that shadows still show on black runways, as the indexed view's
+  // shades do.
+  void darken(perspective_view const &view, int x, int y, double reciprocal_depth, unsigned int strength, uint8_t floor) noexcept;
   // A flat overlay such as a star or the gunsight: its palette colour, never hazed. It never glows, and hides any light
   // drawn there before it.
   void overlay(size_t const index, uint8_t const colour) noexcept {

@@ -84,6 +84,7 @@ Tests are off by default; enable `-DBUILD_TESTING=ON` when developing.
 | `--living-people on\|off` | Draw the ground crew and the pilot on foot as solid figures that walk, turn and wave; default off. |
 | `--render-threads auto\|N` | Threads drawing each 3D frame, from 1 to 64; default auto, the machine's cores up to 8, fewer at small resolutions. |
 | `--renderer cpu\|gpu` | Draw the 3D views on the processor or with OpenGL 3.3 on the graphics card; default cpu. |
+| `--aircraft-shadows on\|off` | Cast aircraft, vehicle and walker shadows on the ground; default off. |
 | `--mouse-sensitivity 24` | Walking mouse sensitivity, from 1 to 200; default 24. |
 | `--joystick auto\|none\|N` | Automatically select a joystick, use keyboard only, or select a device index. |
 | `--skip-intro` | Open the main menu immediately. |
@@ -192,6 +193,21 @@ fails, the original renderer draws instead and the game says why: Options shows
 original renderer, and haze, sun lighting, smooth edges and glow are not drawn
 by it yet. It changes only what is drawn. Choose it in Options and controls,
 where it is saved and takes effect at once, or with `--renderer gpu`.
+Aircraft shadows flatten aircraft, ground vehicles and people on foot, you
+among them, onto the ground, runway or platform below, along the theatre's
+sunlight. Scenery in front hides them, and they fade with height, to nothing
+150 metres up, so they show how high you are and when you will touch down.
+In sixteen colours they are dark grey, or black on dark ground, and on black
+a sparse dark-grey stipple, so they show only faintly on black runways. In full
+colour, with haze, sun lighting, smooth edges or glow on, they darken the
+ground's own colour, translucently, and lift black only slightly; with haze
+they fade into it far off, with sun lighting shadowed ground keeps only the
+ambient light, as a face turned away from the sun does, and with smooth edges
+their outlines blend into the ground over about a pixel. With living people on,
+people cast the shadows of their moving figures. There are none at night or
+with the sun on the horizon, and the GPU renderer draws none yet. They change
+only what is drawn. Toggle them in Options and controls, where they are
+saved, or with `--aircraft-shadows on`.
 
 Create a named pilot to save your career; the default trainee is temporary.
 Redux uses its own save directory, separate from Corncob C++. Display and binding
