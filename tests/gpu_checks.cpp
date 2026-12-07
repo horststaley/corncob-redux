@@ -543,8 +543,9 @@ void lit_ball_checks(corncob::gpu::world_renderer &gpu) {
 }
 
 void fringe_checks(corncob::gpu::world_renderer &gpu) {
-  /// With smooth edges, a face, thin and wide strokes, a disc and a lit ball, each alone over the view's ground, take the
-  /// CPU renderer's fringe: its pixels, their coverage and their blend in linear light, ahead and in the mirror
+  /// With smooth edges, a face, thin and wide strokes, a disc and a lit ball, each alone over the view's ground, and a
+  /// stroke hidden just behind a face, take the CPU renderer's fringe: its pixels, their coverage and their blend in
+  /// linear light, ahead and in the mirror
   unsigned int constexpr width{200};
   unsigned int constexpr height{100};
   graphics::colour_index constexpr ink{12};
@@ -575,6 +576,11 @@ void fringe_checks(corncob::gpu::world_renderer &gpu) {
     both("a wide stroke", [&](auto &shape, double const ahead){shape.line({700 * ahead, -250, -100}, {1400 * ahead, 600, 300}, ink);}),
     both("a disc", [&](auto &shape, double const ahead){shape.disc({300 * ahead, 20, 10}, 21, ink);}),
     both("a lit ball", [&](auto &shape, double const ahead){shape.ball({300 * ahead, -30, -5}, 25, ink);}),
+    // Fifteen parts in a million behind the face, beyond the CPU's depth tolerance: neither the stroke nor its fringe shows.
+    both("a stroke just behind a face", [&](auto &shape, double const ahead){
+      shape.polygon(std::array<graphics::view_point, 4>{{{1000 * ahead, 100, 100}, {1000 * ahead, -100, 100}, {1000 * ahead, -100, -100}, {1000 * ahead, 100, -100}}}, 4);
+      shape.line({1000.015 * ahead, -50, 0}, {1000.015 * ahead, 50, 0}, ink);
+    }),
   };
   auto const blank{[]{
     render::framebuffer frame;

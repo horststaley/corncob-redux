@@ -854,9 +854,10 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
     }};
     uint32_t const glow_bits{options.glowing ? uint32_t{glow} << 8 : 0u};
     // A fringe pixel passes the depth test as the CPU renderer's does, up to a part in 100,000 behind what is there,
-    // which is that many steps of paint order ahead of the shape's own.
+    // which is that many steps of paint order ahead of the last shape drawn. A stroke after anything but a stroke stands
+    // there already, and its fringe with it, once: not that many steps again above the stroke.
     auto fringe_at{[&](graphics::colour_index const colour, uint32_t const fringe_shading){
-      auto const fringe_bias{static_cast<float>(raise(painted + steps - 1 + stroke_steps))};
+      auto const fringe_bias{static_cast<float>(raise(painted + stroke_steps - 1))};
       return [&result, &inside, colour, fringe_shading, fringe_bias, glow_bits](int const x, int const y, double const reciprocal, double const coverage){
         if(!inside(x, y) || !(reciprocal > 0)) return;
         auto const weight{graphics::fringe_weight(colour, coverage)};
