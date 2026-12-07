@@ -2522,3 +2522,333 @@ jobs:
             stills/
           if-no-files-found: error
           retention-days: 14
+
+  gpu-looks:
+    name: linux-x86_64 / RelWithDebInfo GPU renderer modern looks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
+    defaults:
+      run:
+        shell: bash
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_MAXSIZE: 500M
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
+      LIBGL_ALWAYS_SOFTWARE: 'true'
+      # The modern looks the GPU renderer draws, as NAME|FLAGS separated by semicolons; sun lighting alone is lighting
+      # without haze.
+      LOOKS: haze|--haze;sun-lighting|--sun-lighting;haze-sun-lighting|--haze --sun-lighting
+      # Looks it doesn't draw yet: with only these on, it must draw exactly as the base commit's.
+      NOT_YET: --smooth-edges;--glow;--aircraft-shadows;--smooth-edges --glow --aircraft-shadows
+      WHITE_SANDS: --world=white_sands --flight --cockpit --hold --seed=7
+      # GEN-21's White Sands short-final camera, for frame times.
+      TIMING: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
+      # GEN-52's cameras: ground crew close up from the cockpit, and the pilot under the parachute.
+      PEOPLE: --world=white_sands --flight --cockpit --hold --eye=-5690,-60,8 --at=-5719.5,-80.7,3 --seed=7
+      PARACHUTE: --world=morning --flight --pilot=-6000,0,600 --attitude=180,0,0 --eject-at=0.2 --parachute-at=1.5 --advance=4 --chase --seed=7
+      # GEN-49's White Sands landing from the cockpit at 1920x1080: FRAMES frames at FPS per second, 32 s.
+      LANDING: --scene=white-sands-landing --size=1920x1080
+      FPS: 30
+      FRAMES: 960
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check out the pull request's base
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-16 ninja-build ccache libpng-dev ffmpeg \
+            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-numpy python3-pil
+          echo CC=gcc-16 >> "$GITHUB_ENV"
+          echo CXX=g++-16 >> "$GITHUB_ENV"
+      - name: Restore compiler cache
+        uses: actions/cache@v5
+        with:
+          path: .cache/ccache
+          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
+            ccache-linux-x86_64-RelWithDebInfo-capture-
+      - name: Restore Boost
+        id: boost
+        uses: actions/cache@v5
+        with:
+          path: .cache/boost
+          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
+      - name: Build Boost
+        if: steps.boost.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
+            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
+          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
+          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/boost_1_90_0"
+          ./bootstrap.sh --with-libraries=program_options
+          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
+          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
+            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
+      - name: Configure
+        run: |
+          configure() {
+            cmake -S "$1" -B "$2" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+              -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+              "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+          }
+          configure . build
+          if [[ -d base ]]; then configure base build-base; fi
+      - name: Build
+        run: |
+          cmake --build build --target corncob_capture
+          if [[ -d base ]]; then cmake --build build-base --target corncob_capture; fi
+      - name: Write the comparison script
+        run: |
+          mkdir -p looks
+          cat > "$RUNNER_TEMP/compare.py" <<'PY'
+          """Pixels the GPU renderer draws differently from the CPU renderer: at all, and by more than two levels of a channel."""
+          import pathlib, sys
+          from concurrent.futures import ProcessPoolExecutor
+          import numpy
+          from PIL import Image
+
+          def difference(pair):
+              a = numpy.asarray(Image.open(pair[0]).convert('RGB')).astype(numpy.int16)
+              b = numpy.asarray(Image.open(pair[1]).convert('RGB')).astype(numpy.int16)
+              d = numpy.abs(a - b).max(axis=2)
+              return int((d > 0).sum()), int((d > 2).sum()), float(numpy.abs(a - b).mean()), int(d.max()), d.size
+
+          def scenes(folder, looks):
+              """Each scene's captures, folder/SCENE-LOOK-RENDERER.png, against the look-off baseline's edge pixels."""
+              folder = pathlib.Path(folder)
+              names = sorted({p.name.rsplit('-off-cpu.png', 1)[0] for p in folder.glob('*-off-cpu.png')})
+              print('### GPU renderer against the CPU renderer with each modern look\n')
+              print('3840x2160, panel and mirror included. Each cell: pixels that differ / by more than two levels of a channel.')
+              print('The looks-off column is the edge remainder accepted in GEN-50.\n')
+              print('| Scene | off | ' + ' | '.join(looks) + ' |\n| --- | ---: | ' + ' | '.join('---:' for _ in looks) + ' |')
+              failures = []
+              with ProcessPoolExecutor() as pool:
+                  for name in names:
+                      cells = list(pool.map(difference, [(folder / f'{name}-{look}-cpu.png', folder / f'{name}-{look}-gpu.png') for look in ['off', *looks]]))
+                      print(f'| {name} | ' + ' | '.join(f'{c[0]} / {c[1]}' for c in cells) + ' |')
+                      off = cells[0]
+                      for look, (differing, beyond, _, _, size) in zip(looks, cells[1:]):
+                          if differing > size * 0.001 or beyond > off[1] + size * 0.0001:
+                              failures.append(f'{name} with {look}: {differing} differ, {beyond} by more than two levels')
+              return failures
+
+          def landing(cpu, gpu, look, out):
+              """Every frame of the landing, CPU against GPU."""
+              cpu, gpu = pathlib.Path(cpu), pathlib.Path(gpu)
+              names = sorted(p.name for p in cpu.glob('*.png'))
+              with ProcessPoolExecutor() as pool:
+                  cells = list(pool.map(difference, [(cpu / n, gpu / n) for n in names], chunksize=16))
+              pathlib.Path(out).write_text(''.join(f'{n[:-4]} {c[0]} {c[1]}\n' for n, c in zip(names, cells)))
+              differing = numpy.array([c[0] for c in cells])
+              beyond = numpy.array([c[1] for c in cells])
+              size = cells[0][4]
+              worst = numpy.argsort(-differing, kind='stable')[:3]
+              print(f'| {look} | {differing.mean():.1f} | {numpy.median(differing):.0f} | {numpy.percentile(differing, 90):.0f} | '
+                    f'{differing.max()} ({differing.max() / size * 100:.4f}%) | {beyond.mean():.1f} | {beyond.max()} | '
+                    f'{int((differing == 0).sum())} of {len(cells)} | ' + ', '.join(f'{names[i][:-4]} ({differing[i]})' for i in worst) + ' |')
+              return [f'landing frame {names[i][:-4]} with {look}: {differing[i]} differ, {beyond[i]} by more than two levels'
+                      for i in range(len(cells)) if differing[i] > size * 0.001 or beyond[i] > size * 0.0001]
+
+          if __name__ == '__main__':
+              failures = scenes(sys.argv[2], sys.argv[3:]) if sys.argv[1] == 'scenes' else landing(*sys.argv[2:6])
+              for failure in failures:
+                  print(failure, file=sys.stderr)
+              sys.exit(1 if failures else 0)
+          PY
+      - name: Check that the GPU renderer draws exactly as the base commit's with these looks off
+        if: github.event_name == 'pull_request'
+        run: |
+          mkdir -p identical
+          old=build-base/corncob_capture
+          new=build/corncob_capture
+          scenes=(
+            "$TIMING" "$TIMING --runway-detail" "$WHITE_SANDS --eye=-1500,-80,800 --at=-6400,-80,0"
+            "--world=dusk --flight --cockpit --hold --eye=-4600,-80,600 --at=-9400,-2000,900 --bank=35 --seed=7"
+            "$TIMING --brightness=100" "$TIMING --palette-phase=9000,20000,40000"
+            "--world=morning --flight --chase --advance=1 --seed=7" "$PEOPLE --living-people" "$PARACHUTE --living-people"
+          )
+          IFS=';' read -r -a others <<< "$NOT_YET"
+          count=0
+          for scene in "${scenes[@]}"; do
+            for look in "" "${others[@]}"; do
+              for models in on off; do
+                arguments="$scene $look --renderer=gpu --replacement-models=$models --size=1920x1080"
+                $old $arguments --output=identical/old.png > identical/old.txt
+                $new $arguments --output=identical/new.png > identical/new.txt
+                if ! cmp identical/old.png identical/new.png || ! cmp identical/old.txt identical/new.txt; then
+                  echo "The GPU renderer changed with its looks off: $arguments" >&2
+                  exit 1
+                fi
+                count=$((count + 1))
+              done
+            done
+          done
+          echo "With the looks it draws off, the GPU renderer drew all $count captures exactly as the base commit's." | tee -a "$GITHUB_STEP_SUMMARY"
+          rm -r identical
+      - name: Capture key scenes with each look and each renderer
+        run: |
+          capture=build/corncob_capture
+          mkdir -p looks/scenes
+          scenes=(
+            "horizon|$WHITE_SANDS --eye=6000,-80,600 --at=-6400,-80,0"
+            "altitude|$WHITE_SANDS --eye=-1500,-80,800 --at=-6400,-80,0"
+            "final|$TIMING"
+            "flare|$WHITE_SANDS --eye=-6000,-80,8 --at=-9400,-80,4"
+            "rollout|$WHITE_SANDS --eye=-6600,-80,2.5 --at=-9400,-80,2"
+            "banked|$WHITE_SANDS --eye=-2500,-400,300 --at=-6400,-80,0 --bank=20"
+            "runway-detail|$TIMING --runway-detail"
+            "fade|$TIMING --brightness=100"
+            "cycling|$TIMING --palette-phase=9000,20000,40000"
+            "dusk|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
+            "night|--world=other_worlds/midnight --flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
+            "people|$PEOPLE --living-people"
+            "parachute|$PARACHUTE --living-people"
+          )
+          IFS=';' read -r -a looks <<< "$LOOKS"
+          names=()
+          for look in "${looks[@]}"; do names+=("${look%%|*}"); done
+          for scene in "${scenes[@]}"; do
+            name=${scene%%|*}
+            arguments=${scene#*|}
+            for look in "off|" "${looks[@]}"; do
+              stem="looks/scenes/$name-${look%%|*}"
+              $capture $arguments ${look#*|} --output="$stem-cpu.png" > "$stem-cpu.txt"
+              # Against the CPU with the original models; the stills below show the looks on the replacement models.
+              $capture $arguments ${look#*|} --renderer=gpu --replacement-models=off --output="$stem-gpu.png" > "$stem-gpu.txt"
+              # The renderers draw the same objects and shapes.
+              cmp "$stem-cpu.txt" "$stem-gpu.txt"
+            done
+          done
+          python3 "$RUNNER_TEMP/compare.py" scenes looks/scenes "${names[@]}" | tee looks/scenes.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Fly GEN-49's landing with each look and each renderer
+        run: |
+          capture=build/corncob_capture
+          mkdir -p looks/landing
+          IFS=';' read -r -a looks <<< "$LOOKS"
+          # sRGB frames as BT.709 video, tagged in the filter, as the landing job does.
+          yuv='scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1'
+          {
+            echo '### GEN-49 landing, GPU against CPU with each look'
+            echo
+            echo "Scene: \`$LANDING --frames=$FRAMES --fps=$FPS\`, the original models. Pixels that differ per frame, and those by more"
+            echo 'than two levels of a channel.'
+            echo
+            echo '| Look | mean | median | p90 | most | mean > 2 levels | most > 2 levels | identical frames | most in frames |'
+            echo '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |'
+          } > looks/landing.md
+          failed=0
+          for look in "${looks[@]}"; do
+            name=${look%%|*}
+            for renderer in cpu gpu; do
+              mkdir -p "frames/$renderer"
+              $capture $LANDING --frames=$FRAMES --fps=$FPS ${look#*|} --renderer=$renderer --replacement-models=off \
+                --output="frames/$renderer/%04d.png" > "looks/landing/track-$name-$renderer.txt"
+            done
+            # The renderers fly the same path and draw the same objects and shapes.
+            cmp "looks/landing/track-$name-cpu.txt" "looks/landing/track-$name-gpu.txt"
+            python3 "$RUNNER_TEMP/compare.py" landing frames/cpu frames/gpu "$name" "looks/landing/differences-$name.txt" >> looks/landing.md || failed=1
+            # CPU on the left, GPU on the right.
+            ffmpeg -hide_banner -loglevel error -y -framerate $FPS -i frames/cpu/%04d.png -framerate $FPS -i frames/gpu/%04d.png \
+              -filter_complex "[0][1]hstack,$yuv" -c:v libx264 -preset medium -crf 16 -movflags +faststart "looks/landing/landing-cpu-gpu-$name.mp4"
+            # Key frames: the runway on the horizon, the tower at 20 s, low over the runway at 28 s, touchdown and the roll-out;
+            # the CPU's above, the GPU's below.
+            touchdown=$(grep -m1 ' ground=1' "looks/landing/track-$name-cpu.txt" | sed 's/^frame=\([0-9]*\) .*/\1/' || true)
+            keys=$(printf '%s\n' 0 $((20 * FPS)) $((28 * FPS)) ${touchdown:-0} $((FRAMES - 1)) | sort -n -u | xargs)
+            for renderer in cpu gpu; do
+              mkdir -p "keys/$renderer"
+              for key in $keys; do cp "frames/$renderer/$(printf %04d "$key").png" "keys/$renderer/"; done
+              ffmpeg -hide_banner -loglevel error -y -pattern_type glob -i "keys/$renderer/*.png" \
+                -vf "scale=480:-1:flags=area,tile=$(wc -w <<< "$keys")x1" -frames:v 1 -update 1 "keys/strip-$renderer.png"
+            done
+            ffmpeg -hide_banner -loglevel error -y -i keys/strip-cpu.png -i keys/strip-gpu.png -filter_complex vstack=inputs=2 \
+              -frames:v 1 -update 1 "looks/landing/key-frames-$name.png"
+            rm -r frames keys
+          done
+          cat looks/landing.md >> "$GITHUB_STEP_SUMMARY"
+          exit $failed
+      - name: Capture the looks on the replacement models
+        run: |
+          capture=build/corncob_capture
+          mkdir -p looks/stills
+          IFS=';' read -r -a looks <<< "$LOOKS"
+          clear="--world=white_sands --flight --hold --seed=7 --size=1920x1080 --renderer=gpu --replacement-models=on"
+          # GEN-51's tower, the player's aircraft from outside and from the chase camera, and the east runway end.
+          views=(
+            "tower|$clear --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
+            "aircraft|$clear --pilot=-7700,-80,40 --attitude=180,0,0 --external --eye=-7655,-125,52 --at=-7700,-80,40 --fov=60"
+            "aircraft-chase|--world=white_sands --flight --chase --advance=1 --seed=7 --size=1920x1080 --renderer=gpu --replacement-models=on"
+            "runway-end|$clear --eye=-5560,-80,25 --at=-5900,-80,0 --fov=60"
+          )
+          for view in "${views[@]}"; do
+            name=${view%%|*}
+            arguments=${view#*|}
+            $capture $arguments --output="looks/stills/$name-off.png" > /dev/null
+            for look in "${looks[@]}"; do
+              stem="looks/stills/$name-${look%%|*}"
+              $capture $arguments ${look#*|} --output="$stem.png" > /dev/null
+              if cmp -s "looks/stills/$name-off.png" "$stem.png"; then
+                echo "${look%%|*} changed nothing on the replacement models in $name" >&2
+                exit 1
+              fi
+              # The replacement models without the look on the left, with it on the right.
+              ffmpeg -hide_banner -loglevel error -y -i "looks/stills/$name-off.png" -i "$stem.png" \
+                -filter_complex hstack -frames:v 1 -update 1 "$stem-beside.png"
+            done
+          done
+          sha256sum looks/stills/*.png > looks/stills/summary.txt
+      - name: Time each look with each renderer at 1920x1080 and 3840x2160
+        run: |
+          capture=build/corncob_capture
+          mkdir -p looks/timing
+          IFS=';' read -r -a looks <<< "$LOOKS"
+          # Alternate the renderers so drift on the shared runner affects both alike; each run's first frame is its PNG.
+          for size in 1920x1080 3840x2160; do
+            for look in "off|" "${looks[@]}"; do
+              for round in 1 2 3 4 5; do
+                for renderer in cpu gpu; do
+                  $capture $TIMING ${look#*|} --size=$size --renderer=$renderer --replacement-models=off --time-frames=100 \
+                    --output=looks/timing/frame.png | tail -n 1 > "looks/timing/$size-${look%%|*}-$renderer-$round.txt"
+                done
+              done
+            done
+          done
+          rm looks/timing/frame.png
+          python3 - "$TIMING" "$(nproc)" "off" ${looks[@]%%|*} <<'PY' | tee looks/timing.md >> "$GITHUB_STEP_SUMMARY"
+          import pathlib, re, statistics, sys
+          print('### Frame times with each look\n')
+          print(f'Camera: `{sys.argv[1]}`. The CPU renderer draws on the {sys.argv[2]}-core runner with its default threads; the GPU')
+          print('renderer draws with Mesa software OpenGL (llvmpipe) on the same processor, its time including reading the views')
+          print('back, so these say nothing about a graphics card. Median of five alternating rounds of 100 frames, mean / p90 in ms.\n')
+          print('| Size | Look | CPU | GPU |\n| --- | --- | ---: | ---: |')
+          for size in ('1920x1080', '3840x2160'):
+              for look in sys.argv[3:]:
+                  cells = []
+                  for renderer in ('cpu', 'gpu'):
+                      rounds = [dict(re.findall(r'(\w+)=([\d.]+)', path.read_text())) for path in
+                                sorted(pathlib.Path('looks/timing').glob(f'{size}-{look}-{renderer}-*.txt'))]
+                      cells.append(f'{statistics.median(float(r["mean_ms"]) for r in rounds):.2f} / {statistics.median(float(r["p90_ms"]) for r in rounds):.2f}')
+                  print(f'| {size} | {look} | ' + ' | '.join(cells) + ' |')
+          PY
+      - name: Upload captures, landing videos and timings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gpu-looks
+          path: looks/
+          if-no-files-found: error
+          retention-days: 14

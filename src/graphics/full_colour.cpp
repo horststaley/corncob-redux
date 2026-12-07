@@ -162,6 +162,15 @@ sun_light theatre_light(world::theatre const &theatre, colour_table const &palet
   return result;
 }
 
+std::array<uint16_t, 3> face_light(sun_light const &light, vec3<double> const &normal) noexcept {
+  double const facing{(normal.x * light.direction.x + normal.y * light.direction.y + normal.z * light.direction.z + 1.0) / 2};
+  std::array<uint16_t, 3> result{};
+  for(unsigned int channel{0}; channel != 3; ++channel) {
+    result[channel] = static_cast<uint16_t>(std::clamp(std::lround((light.ambient[channel] + light.diffuse[channel] * facing) * 256), 0l, std::lround(light.brightest * 256)));
+  }
+  return result;
+}
+
 glow_profile theatre_glow(world::theatre const &theatre, colour_table const &palette) {
   /// Glows show most against a dark sky: subtle by day, growing as the sun sets, and strongest at night
   auto const &sky{palette[11]};
@@ -216,12 +225,13 @@ unsigned int colour_target::haze_weight(double const distance) const noexcept {
   return step < haze_steps ? haze_weights[static_cast<unsigned int>(step)] : 256u;
 }
 
+std::span<uint16_t const, colour_target::haze_steps> colour_target::haze_weight_table() noexcept {
+  return haze_weights;
+}
+
 void colour_target::light_face(vec3<double> const &normal) noexcept {
   if(!light) return;
-  double const facing{(normal.x * light->direction.x + normal.y * light->direction.y + normal.z * light->direction.z + 1.0) / 2};
-  for(unsigned int channel{0}; channel != 3; ++channel) {
-    face[channel] = static_cast<uint16_t>(std::clamp(std::lround((light->ambient[channel] + light->diffuse[channel] * facing) * 256), 0l, std::lround(light->brightest * 256)));
-  }
+  face = face_light(*light, normal);
 }
 
 unsigned int colour_target::haze_at(perspective_view const &view, int const x, int const y, double const reciprocal_depth) const noexcept {

@@ -64,6 +64,16 @@ inline GLenum constexpr compile_status{0x8B81};
 inline GLenum constexpr link_status{0x8B82};
 inline GLenum constexpr info_log_length{0x8B84};
 inline GLenum constexpr max_renderbuffer_size{0x84E8};
+inline GLenum constexpr texture_2d{0x0DE1};
+inline GLenum constexpr texture0{0x84C0};
+inline GLenum constexpr texture_min_filter{0x2801};
+inline GLenum constexpr texture_mag_filter{0x2800};
+inline GLenum constexpr texture_max_level{0x813D};
+inline GLenum constexpr nearest{0x2600};
+inline GLenum constexpr unpack_alignment{0x0CF5};
+inline GLenum constexpr unsigned_short_type{0x1403};
+inline GLenum constexpr r16ui{0x8234};
+inline GLenum constexpr red_integer{0x8D94};
 } // namespace gl
 
 #define CORNCOB_GL_FUNCTIONS(X) \
@@ -112,6 +122,12 @@ inline GLenum constexpr max_renderbuffer_size{0x84E8};
   X(void, Uniform2f, GLint, GLfloat, GLfloat) \
   X(void, Uniform3f, GLint, GLfloat, GLfloat, GLfloat) \
   X(void, Uniform4fv, GLint, GLsizei, GLfloat const *) \
+  X(void, GenTextures, GLsizei, GLuint *) \
+  X(void, DeleteTextures, GLsizei, GLuint const *) \
+  X(void, ActiveTexture, GLenum) \
+  X(void, BindTexture, GLenum, GLuint) \
+  X(void, TexParameteri, GLenum, GLenum, GLint) \
+  X(void, TexImage2D, GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, void const *) \
   X(void, GenVertexArrays, GLsizei, GLuint *) \
   X(void, DeleteVertexArrays, GLsizei, GLuint const *) \
   X(void, BindVertexArray, GLuint) \

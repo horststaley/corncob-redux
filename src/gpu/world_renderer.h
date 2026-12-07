@@ -27,6 +27,12 @@ private:
     GLint palette{-1};
     GLint frame{-1};
     GLint horizon{-1};
+    GLint full_colour{-1};
+    GLint base{-1};
+    GLint haze{-1};
+    GLint haze_colour{-1};
+    GLint haze_scale{-1};
+    GLint columns{-1};
   };
   enum shader_kind : unsigned int {
     background_shader,
@@ -40,6 +46,14 @@ private:
   std::array<program, shader_count> programs{};
   std::array<GLuint, shader_count> arrays{};
   std::array<GLuint, shader_count> buffers{};
+  // The full-colour look's tables: the palette effects', haze's weights, and the sky's colours.
+  enum table_kind : unsigned int {
+    effects_table,
+    haze_table,
+    sky_table,
+    table_count,
+  };
+  std::array<GLuint, table_count> tables{};
 
   void resize(render::video_size size);
   void release() noexcept;

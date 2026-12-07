@@ -28,9 +28,11 @@ external views. White Sands' parked aircraft is the experimental one, whose
 model has no replacement. Damaged and burning aircraft (`0x47a1`), the tower's
 wreck and the plain runway pieces keep their original models.
 
-The GPU renderer draws flat colours without the sun lighting look, so the models
-show their shape with colour. For example, the fuselage is light grey above and
-dark grey below, as if lit from above.
+The models show their shape with colour as well, since the original look draws
+flat colours. For example, the fuselage is light grey above and dark grey
+below, as if lit from above. With sun lighting on, the GPU renderer lights each
+of their faces by the sun as it lights the original models' faces, and with
+haze on, hazes them by distance.
 
 [replacement-models](replacement-models) holds stills from CI's
 `replacement-models` job, drawn by the GPU renderer at 1920×1080 with the

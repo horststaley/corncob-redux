@@ -15,23 +15,6 @@ namespace {
 // At the original 300-pixel focal length it is one pixel wide at 300 metres.
 double constexpr detail_diameter{50.0};
 
-// A face's unit normal by Newell's method, turned towards the eye at the origin; none for a face without area.
-std::optional<view_point> facing_normal(std::span<view_point const> const vertices) {
-  view_point normal{0, 0, 0};
-  view_point centre{0, 0, 0};
-  for(size_t i{0}; i != vertices.size(); ++i) {
-    auto const &a{vertices[i]};
-    auto const &b{vertices[(i + 1) % vertices.size()]};
-    normal += view_point{(a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)};
-    centre += a;
-  }
-  double const length{normal.length()};
-  if(!(length > 0)) return std::nullopt;
-  normal /= length;
-  if(normal.x * centre.x + normal.y * centre.y + normal.z * centre.z > 0) normal = -normal;
-  return normal;
-}
-
 double edge(double ax, double ay, double bx, double by, double x, double y) {
   return (bx - ax) * (y - ay) - (by - ay) * (x - ax);
 }
@@ -92,6 +75,22 @@ std::vector<view_point> clip_polygon(perspective_view const &view, std::span<vie
 }
 bool clip_stroke(perspective_view const &view, view_point &a, view_point &b) {
   return clip_stroke(view, view.bounds, a, b);
+}
+
+std::optional<view_point> facing_normal(std::span<view_point const> const vertices) {
+  view_point normal{0, 0, 0};
+  view_point centre{0, 0, 0};
+  for(size_t i{0}; i != vertices.size(); ++i) {
+    auto const &a{vertices[i]};
+    auto const &b{vertices[(i + 1) % vertices.size()]};
+    normal += view_point{(a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)};
+    centre += a;
+  }
+  double const length{normal.length()};
+  if(!(length > 0)) return std::nullopt;
+  normal /= length;
+  if(normal.x * centre.x + normal.y * centre.y + normal.z * centre.z > 0) normal = -normal;
+  return normal;
 }
 
 projected_point project(perspective_view const &view, view_point const &p) {

@@ -747,8 +747,9 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   }};
   bool const gpu{gpu_active(observer)};
   // The map keeps its indexed look. The full-colour view draws straight into the output, which the end skips for it.
-  // The GPU draws the original colours for now, and its views reach the output first, as the full-colour view's do.
+  // The GPU's views reach the output first, as the full-colour view's do, in full colour when a modern look is on.
   bool const full_colour{settings.full_colour() && !observer.map_mode && !gpu};
+  bool const gpu_colour{gpu && settings.full_colour()};
   bool const composite{full_colour || gpu};
   colour_target view_colour;
   if(composite) view_colour = {output, palette, palette_effect_tables(palette_effects), indexed.monochrome, theatre_haze(theatre, palette), settings.smooth_edges};
@@ -813,7 +814,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   drawing.set_haze(false);
   draw_model(resources::geometry_bank::sun_model, 0, rotation, sun_origin, views, {.whole{true}});
   drawing.set_haze(true);
-  if(full_colour && settings.sun_lighting) drawing.set_light(theatre_light(theatre, palette, sun_origin));
+  if((full_colour || gpu_colour) && settings.sun_lighting) drawing.set_light(theatre_light(theatre, palette, sun_origin));
 
   // The sun is infinitely distant: its billboard must not occlude scenery.
   drawing.clear_depth_buffer();
@@ -896,7 +897,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     angles = idle(angles, timer, seed);
     return build_figure(pose(angles), turn_towards(heading, attention.heading, attention.turn), {.shirt{0x6d15}, .trousers{0x6d13}});
   }};
-  // Shadows go on the CPU's finished frame; the GPU keeps the original look.
+  // Shadows go on the CPU's finished frame; the GPU draws none yet.
   bool const shadowed{settings.aircraft_shadows && !observer.map_mode && !gpu};
   std::vector<shadow_caster> casters;
   auto figured{[&](world::placed_object const &object){
@@ -977,7 +978,8 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     auto shown{palette};
     palette_effects(shown);
     // Should the GPU fail, this frame and the rest are drawn as the CPU draws them; only presentation state differs.
-    if(!backend->draw({size, views, rotation, shown, frame}, drawing, output)) return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
+    world_frame const drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, observer.position.z * 0.5};
+    if(!backend->draw(drawn, drawing, output)) return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
   } else {
     draw_views(views, rotation, full_colour ? &view_colour : nullptr, observer.position.z * 0.5);
     // Shadows go on the finished frame, on this thread alone, so that they come out the same however many threads drew it.

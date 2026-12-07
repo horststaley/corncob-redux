@@ -41,6 +41,8 @@ struct sun_light {
 
 // The theatre's sun, or by night a dimmer moonlight, chosen so that level faces such as the ground keep their colour.
 sun_light theatre_light(world::theatre const &theatre, colour_table const &palette, vec3<double> const &direction);
+// How much a face with this unit normal, turned towards the eye, scales each channel of its colour, out of 256.
+std::array<uint16_t, 3> face_light(sun_light const &light, vec3<double> const &normal) noexcept;
 
 // How much light a glow adds around light sources: subtle by day, stronger at dusk and at night.
 struct glow_profile {
@@ -92,6 +94,12 @@ public:
 
   // The colour of a palette index while drawing, before fades and cycling.
   render::rgba_pixel const &colour(uint8_t const index) const noexcept {return palette[index & 15u];}
+  // What a renderer other than depth_raster draws the same view with: the palette effects' tables, the air, and haze's
+  // weights out of 256 for each of haze_steps steps of distance, of which a model unit is haze_scale().
+  channel_tables const &effect_tables() const noexcept {return effects;}
+  haze_profile const &profile() const noexcept {return air;}
+  double haze_scale() const noexcept {return steps_per_unit;}
+  static std::span<uint16_t const, haze_steps> haze_weight_table() noexcept;
   // Draw a pixel of the 3D world at a reciprocal view depth, as depth_raster measures it in `view`.
   void write(perspective_view const &view, int x, int y, render::rgba_pixel colour, double reciprocal_depth) noexcept;
   // Blend such a pixel over what the output already shows there, in linear light, by its coverage out of 256.

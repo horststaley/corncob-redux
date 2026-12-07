@@ -35,12 +35,22 @@ uint32_t constexpr maximum_order{4096};
 uint32_t constexpr stroke_steps{10};
 static_assert(stroke_steps * order_step > 0.99e-5 && stroke_steps * order_step < 1.01e-5, "the CPU renderer's depth tolerance");
 
+// How the full-colour look shades a shape: each channel's sun lighting, out of 256, in ten bits each, and whether haze
+// may veil it, as colour_target's lit face and `hazed` say. Ignored in the original colours.
+uint32_t constexpr hazed_shading{1u << 30};
+uint32_t shading(std::array<uint16_t, 3> const &light, bool const hazed) {
+  auto channel{[](uint16_t const scale){return std::min<uint32_t>(scale, 1023);}};
+  return channel(light[0]) | channel(light[1]) << 10 | channel(light[2]) << 20 | (hazed ? hazed_shading : 0);
+}
+std::array<uint16_t, 3> constexpr unlit{256, 256, 256};
+
 struct solid_vertex {
   float position[3];
   float plane[3];                                                              // Reciprocal depth across the screen; all 0 for none.
   float anchor;                                                                // Reciprocal depth shared by billboard artwork; 0 for none.
   float bias;
   uint32_t colour;
+  uint32_t shading;
 };
 struct line_vertex {
   float position[3];
@@ -49,6 +59,7 @@ struct line_vertex {
   float anchor;
   float bias;
   uint32_t colour;
+  uint32_t shading;
 };
 struct point_vertex {
   float position[3];
@@ -56,6 +67,7 @@ struct point_vertex {
   float footprint;
   float bias;
   uint32_t colour;
+  uint32_t shading;
 };
 struct disc_vertex {
   float position[3];
@@ -64,6 +76,11 @@ struct disc_vertex {
   float anchor;
   float bias;
   uint32_t colour;
+  uint32_t shading;
+  // A ball's sun lighting, lit as a sphere pixel by pixel: the light's direction and brightest scale, 0 for none.
+  float light[4];
+  float ambient[3];
+  float diffuse[3];
 };
 struct star_vertex {
   float pixel[2];
@@ -85,9 +102,20 @@ float detail_width(float reciprocal, float footprint) {return clamp(50.0 * footp
 )"};
 
 std::string_view constexpr fragment_common{R"(#version 330 core
+uniform vec4 lens;
 uniform vec4 palette[16];
 uniform uint frame;
+// The full-colour look, as colour_target draws it: the palette before effects, in levels of 255; the effects' tables,
+// a channel each; haze's weights out of 256 by steps of distance, haze_scale steps a unit; and the air's colour.
+uniform bool full_colour;
+uniform vec4 base[16];
+uniform sampler2D effects;
+uniform usampler2D haze_weights;
+uniform bool haze;
+uniform vec3 haze_colour;
+uniform float haze_scale;
 out vec4 result;
+const uint hazed = 1u << 30;
 // Stippled colours cover about half their pixels, as the CPU renderer's random test does.
 bool stippled(uint colour) {
   if(colour < 16u) return false;
@@ -98,17 +126,32 @@ bool stippled(uint colour) {
   h ^= h >> 12u;
   return (h & 1u) == 0u;
 }
-void shade(uint colour, float reciprocal, float bias) {
+// Lit as `shading` says, then veiled by haze along the pixel's ray, then shown through the palette's effects.
+vec4 coloured(uint colour, float reciprocal, uint shading) {
+  if(!full_colour) return palette[colour & 15u];
+  uvec3 value = uvec3(base[colour & 15u].rgb);
+  uvec3 scale = uvec3(shading, shading >> 10u, shading >> 20u) & 1023u;
+  value = min((value * scale + 128u) >> 8u, uvec3(255u));
+  if(haze && (shading & hazed) != 0u) {
+    vec2 ray = (gl_FragCoord.xy - lens.xy) / lens.zw;
+    float step = sqrt(1.0 + dot(ray, ray)) / reciprocal * haze_scale;
+    uint weight = step < float(textureSize(haze_weights, 0).x) ? texelFetch(haze_weights, ivec2(int(step), 0), 0).r : 256u;
+    value = (value * (256u - weight) + uvec3(haze_colour) * weight + 128u) >> 8u;
+  }
+  ivec3 at = ivec3(value);
+  return vec4(texelFetch(effects, ivec2(at.r, 0), 0).r, texelFetch(effects, ivec2(at.g, 0), 0).g, texelFetch(effects, ivec2(at.b, 0), 0).b, 1.0);
+}
+void shade(uint colour, float reciprocal, float bias, uint shading) {
   if(stippled(colour)) discard;
   gl_FragDepth = min(reciprocal * bias, 1.0);
-  result = palette[colour & 15u];
+  result = coloured(colour, reciprocal, shading);
 }
 )"};
 
 struct shader_source {
   std::string_view vertex;
   std::string_view fragment;
-  std::array<char const *, 6> attributes;
+  std::array<char const *, 10> attributes;
 };
 
 std::array<shader_source, 6> constexpr sources{{
@@ -122,12 +165,46 @@ void main() {
 )",
     R"(
 uniform vec3 horizon;
-uniform vec4 lens;
 uniform float rear;
+// With haze, colour_target's sky and ground colours by the sine of the ray's elevation, in 2 * 4096 + 1 steps, and the
+// view's first column and the one past its last.
+uniform sampler2D sky;
+uniform vec2 columns;
+float height(float x, float y) {return horizon.x * rear - horizon.z * (y - lens.y) / lens.w - horizon.y * (x - lens.x) / lens.z;}
+// The ray's elevation at a pixel's corner, as its step in the sky's colours, in 1/65536ths, within the horizon's side.
+int elevation(float x, float y, ivec2 side) {
+  vec2 ray = (vec2(x, y) - lens.xy) / lens.zw;
+  return clamp(int((height(x, y) / sqrt(1.0 + dot(ray, ray)) + 1.0) * 4096.0 * 65536.0 + 32768.0), side.x, side.y);
+}
 void main() {
   vec2 p = floor(gl_FragCoord.xy);
-  float height = horizon.x * rear - horizon.z * (p.y - lens.y) / lens.w - horizon.y * (p.x - lens.x) / lens.z;
-  result = palette[height >= 0.0 ? 11 : 2];
+  if(!full_colour || !haze) {
+    result = palette[height(p.x, p.y) >= 0.0 ? 11 : 2];
+    return;
+  }
+  // As colour_target::sky_and_ground fills a row: the horizon splits it where the CPU renderer's background() does, and
+  // along each side the elevation is measured every 16 pixels from the side's first and interpolated between.
+  int x = int(p.x);
+  int left = int(columns.x);
+  int right = int(columns.y);
+  float horizontal = -horizon.y / lens.z;
+  int first = left;
+  int last = right;
+  bool above = height(columns.x, p.y) >= 0.0;
+  if(horizontal != 0.0) {
+    float crossing = columns.x - height(columns.x, p.y) / horizontal;
+    int boundary = int(clamp(horizontal > 0.0 ? ceil(crossing) : floor(crossing) + 1.0, columns.x, columns.y));
+    above = (x >= boundary) == (horizontal > 0.0);
+    if(x >= boundary) first = boundary; else last = boundary;
+  }
+  ivec2 side = above ? ivec2(4096 << 16, 8192 << 16) : ivec2(0, (4096 << 16) - 1);
+  int start = first + (x - first) / 16 * 16;
+  int end = min(last, start + 16);
+  int from = elevation(float(start), p.y, side);
+  int change = elevation(float(end), p.y, side) - from;
+  int step = (change < 0 ? -1 : 1) * (abs(change) / (end - start));
+  int at = (from + step * (x - start)) >> 16;
+  result = texelFetch(sky, ivec2(at & 1023, at >> 10), 0);
 }
 )",
     {},
@@ -139,10 +216,12 @@ in vec3 plane;
 in float anchor;
 in float bias;
 in uint colour;
+in uint shading;
 flat out vec3 face_plane;
 flat out float face_anchor;
 flat out float face_bias;
 flat out uint face_colour;
+flat out uint face_shading;
 void main() {
   vec3 p = orient(position);
   face_plane = plane;
@@ -150,23 +229,24 @@ void main() {
   face_anchor = anchor;
   face_bias = bias;
   face_colour = colour;
+  face_shading = shading;
 }
 )",
     R"(
-uniform vec4 lens;
 flat in vec3 face_plane;
 flat in float face_anchor;
 flat in float face_bias;
 flat in uint face_colour;
+flat in uint face_shading;
 // A triangle's reciprocal depth from its plane, at the pixel's centre, rather than interpolated by the hardware from
 // its corners: triangles in one plane then agree to the last bit or nearly, wherever a face was split.
 float face_depth() {
   if(face_plane == vec3(0.0)) return gl_FragCoord.w;
   return face_plane.x + face_plane.y * (lens.x - gl_FragCoord.x) + face_plane.z * (lens.y - gl_FragCoord.y);
 }
-void main() {shade(face_colour, face_anchor > 0.0 ? face_anchor : face_depth(), face_bias);}
+void main() {shade(face_colour, face_anchor > 0.0 ? face_anchor : face_depth(), face_bias, face_shading);}
 )",
-    {"position", "plane", "anchor", "bias", "colour"},
+    {"position", "plane", "anchor", "bias", "colour", "shading"},
   },
   {
     // A wide stroke is a quad around its centre line, a pixel wider all round than the CPU renderer's stroke; its
@@ -179,10 +259,12 @@ in vec2 corner;
 in float anchor;
 in float bias;
 in uint colour;
+in uint shading;
 flat out vec4 stroke_ends;
 flat out vec2 stroke_depths;
 flat out float stroke_bias;
 flat out uint stroke_colour;
+flat out uint stroke_shading;
 void main() {
   vec3 p = orient(position);
   vec3 o = orient(other);
@@ -212,15 +294,16 @@ void main() {
   stroke_depths = vec2(near, far);
   stroke_bias = bias;
   stroke_colour = colour;
+  stroke_shading = shading;
 }
 )",
     R"(
-uniform vec4 lens;
 uniform float pixel_scale;
 flat in vec4 stroke_ends;
 flat in vec2 stroke_depths;
 flat in float stroke_bias;
 flat in uint stroke_colour;
+flat in uint stroke_shading;
 float detail_width(float reciprocal) {return clamp(50.0 * lens.z * reciprocal, 1.0, max(1.0, pixel_scale));}
 // Whether the CPU renderer's stroke lights this pixel, and the depth it gives it.
 bool covers(out float depth) {
@@ -272,10 +355,10 @@ bool covers(out float depth) {
 void main() {
   float depth;
   if(!covers(depth)) discard;
-  shade(stroke_colour, depth, stroke_bias);
+  shade(stroke_colour, depth, stroke_bias, stroke_shading);
 }
 )",
-    {"position", "other", "corner", "anchor", "bias", "colour"},
+    {"position", "other", "corner", "anchor", "bias", "colour", "shading"},
   },
   {
     // A square footprint placed on whole pixels, as the CPU renderer's detail_point places it. It is a quad rather than
@@ -286,8 +369,10 @@ in vec2 corner;
 in float footprint;
 in float bias;
 in uint colour;
+in uint shading;
 flat out float point_bias;
 flat out uint point_colour;
+flat out uint point_shading;
 void main() {
   vec3 p = orient(position);
   if(p.x < 1.0) {
@@ -300,14 +385,16 @@ void main() {
   }
   point_bias = bias;
   point_colour = colour;
+  point_shading = shading;
 }
 )",
     R"(
 flat in float point_bias;
 flat in uint point_colour;
-void main() {shade(point_colour, gl_FragCoord.w, point_bias);}
+flat in uint point_shading;
+void main() {shade(point_colour, gl_FragCoord.w, point_bias, point_shading);}
 )",
-    {"position", "corner", "footprint", "bias", "colour"},
+    {"position", "corner", "footprint", "bias", "colour", "shading"},
   },
   {
     // The pixels whose centres the disc covers, or the one under its centre while it is smaller than a pixel.
@@ -318,11 +405,19 @@ in float diameter;
 in float anchor;
 in float bias;
 in uint colour;
+in uint shading;
+in vec4 light;
+in vec3 ambient;
+in vec3 diffuse;
 flat out vec2 disc_centre;
 flat out float disc_radius;
 flat out float disc_depth;
 flat out float disc_bias;
 flat out uint disc_colour;
+flat out uint disc_shading;
+flat out vec4 disc_light;
+flat out vec3 disc_ambient;
+flat out vec3 disc_diffuse;
 void main() {
   vec3 p = orient(position);
   if(p.x < 1.0) {
@@ -335,21 +430,41 @@ void main() {
   disc_depth = anchor > 0.0 ? anchor : 1.0 / p.x;
   disc_bias = bias;
   disc_colour = colour;
+  disc_shading = shading;
+  disc_light = light;
+  disc_ambient = ambient;
+  disc_diffuse = diffuse;
 }
 )",
     R"(
+uniform float rear;
 flat in vec2 disc_centre;
 flat in float disc_radius;
 flat in float disc_depth;
 flat in float disc_bias;
 flat in uint disc_colour;
+flat in uint disc_shading;
+flat in vec4 disc_light;
+flat in vec3 disc_ambient;
+flat in vec3 disc_diffuse;
 void main() {
   vec2 offset = gl_FragCoord.xy - disc_centre;
-  if(disc_radius <= 0.5 ? floor(gl_FragCoord.xy) != trunc(disc_centre) : dot(offset, offset) > disc_radius * disc_radius) discard;
-  shade(disc_colour, disc_depth, disc_bias);
+  bool tiny = disc_radius <= 0.5;
+  if(tiny ? floor(gl_FragCoord.xy) != trunc(disc_centre) : dot(offset, offset) > disc_radius * disc_radius) discard;
+  uint shading = disc_shading;
+  if(disc_light.w > 0.0) {
+    // A ball is lit as the sphere's surface under the pixel, its normal turned towards the eye in unmirrored camera space.
+    vec2 across = tiny ? vec2(0.0) : offset / disc_radius;
+    float toward = sqrt(max(0.0, 1.0 - dot(across, across)));
+    vec3 normal = vec3(rear < 0.0 ? toward : -toward, -across.x, -across.y);
+    float facing = (dot(normal, disc_light.xyz) + 1.0) * 0.5;
+    uvec3 scale = uvec3(clamp(floor((disc_ambient + disc_diffuse * facing) * 256.0 + 0.5), 0.0, floor(disc_light.w * 256.0 + 0.5)));
+    shading = (shading & hazed) | scale.r | scale.g << 10u | scale.b << 20u;
+  }
+  shade(disc_colour, disc_depth, disc_bias, shading);
 }
 )",
-    {"position", "corner", "diameter", "anchor", "bias", "colour"},
+    {"position", "corner", "diameter", "anchor", "bias", "colour", "shading", "light", "ambient", "diffuse"},
   },
   {
     R"(
@@ -554,7 +669,20 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
   unsigned int pass{0};
   uint32_t painted{0};
   bool after_stroke{false};                                                    // Whether the last that drew was a stroke.
+  // The full-colour look's haze and sun lighting, as the recording sets them, from a new colour_target's.
+  bool hazed{true};
+  std::optional<graphics::sun_light> light;
   for(auto const &command : drawing.recorded()) {
+    if(auto const *const setting{std::get_if<view_drawing::haze>(&command)}) {
+      hazed = setting->on;
+      continue;
+    }
+    if(auto const *const setting{std::get_if<view_drawing::lighting>(&command)}) {
+      light = setting->light;
+      continue;
+    }
+    // Only sun lighting lights a shape, and only a face, so that everything else keeps its colour.
+    uint32_t const plain{shading(unlit, hazed)};
     if(std::holds_alternative<view_drawing::clear_depth>(command)) {
       ++pass;
       result.passes = pass + 1;
@@ -591,6 +719,9 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
         for(auto const &vertex : drawing.outline(item)) oriented.emplace_back(vertex.x * orientation, vertex.y, vertex.z);
         auto clipped{graphics::clip_polygon(view, oriented)};
         if(clipped.size() < 3 || !polygon_shows(clipped)) return;
+        // Billboard artwork stays unlit; every other face is lit by its own plane, as the CPU renderer lights it.
+        auto const normal{light && !item.surface_depth ? graphics::facing_normal(drawing.outline(item)) : std::nullopt};
+        uint32_t const face{normal ? shading(graphics::face_light(*light, *normal), hazed) : plain};
         auto const apex{graphics::project(view, clipped[0])};
         for(std::size_t i{1}; i + 1 < clipped.size(); ++i) {
           // The CPU leaves out a triangle of the fan with no area, which single precision may not see as having none.
@@ -607,6 +738,7 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
             added.anchor = static_cast<float>(*anchor);
             added.bias = bias;
             added.colour = item.colour;
+            added.shading = face;
           }
         }
       } else if constexpr(std::is_same_v<item_type, view_drawing::line>) {
@@ -637,6 +769,7 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
               added.anchor = static_cast<float>(reciprocal);
               added.bias = stroke_bias;
               added.colour = item.colour;
+              added.shading = plain;
             }
           });
           return;
@@ -652,6 +785,7 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
           added.anchor = static_cast<float>(*anchor);
           added.bias = stroke_bias;
           added.colour = item.colour;
+          added.shading = plain;
         }
       } else if constexpr(std::is_same_v<item_type, view_drawing::point>) {
         if(item.view != view_index) return;
@@ -665,14 +799,15 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
           added.footprint = static_cast<float>(item.footprint_scale);
           added.bias = bias;
           added.colour = item.colour;
+          added.shading = plain;
         }
       } else if constexpr(std::is_same_v<item_type, view_drawing::disc> || std::is_same_v<item_type, view_drawing::ball>) {
-        // A ball is a disc lit as a sphere by sun lighting, which the GPU doesn't draw yet: without it, the CPU draws
-        // it as a disc with no billboard depth.
+        // A ball is a disc with no billboard depth, lit as a sphere by sun lighting.
         if(item.view != view_index) return;
         std::optional<double> anchor{0.0};
         if constexpr(std::is_same_v<item_type, view_drawing::disc>) anchor = anchored(item.surface_depth);
         if(!anchor) return;
+        bool const sphere{std::is_same_v<item_type, view_drawing::ball> && light};
         draw_as(drawn_shape::disc);
         if(!disc_shows({item.centre.x * orientation, item.centre.y, item.centre.z}, item.diameter)) return;
         for(auto const &[x, y] : std::array<std::pair<float, float>, 6>{{{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}}}) {
@@ -684,13 +819,25 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
           added.anchor = static_cast<float>(*anchor);
           added.bias = bias;
           added.colour = item.colour;
+          added.shading = plain;
+          added.light[3] = 0;
+          if(sphere) {
+            added.light[0] = static_cast<float>(light->direction.x);
+            added.light[1] = static_cast<float>(light->direction.y);
+            added.light[2] = static_cast<float>(light->direction.z);
+            added.light[3] = static_cast<float>(light->brightest);
+            for(unsigned int channel{0}; channel != 3; ++channel) {
+              added.ambient[channel] = static_cast<float>(light->ambient[channel]);
+              added.diffuse[channel] = static_cast<float>(light->diffuse[channel]);
+            }
+          }
         }
       } else if constexpr(std::is_same_v<item_type, view_drawing::flat_point>) {
         if(item.view != view_index) return;
         draw_as(drawn_shape::star);
         result.stars.push_back({{static_cast<float>(item.position.x), static_cast<float>(item.position.y)}, item.colour});
       }
-      // Haze, lighting and glow belong to the full-colour looks, which the GPU doesn't draw yet.
+      // Glow belongs to a full-colour look the GPU doesn't draw yet.
     }, command);
     if(!drawn) continue;
     // Stars are drawn without depth, so take no part in paint order.
@@ -749,7 +896,19 @@ world_renderer::world_renderer(gl_context &context) :
       uniforms.palette = api.GetUniformLocation(id, "palette");
       uniforms.frame = api.GetUniformLocation(id, "frame");
       uniforms.horizon = api.GetUniformLocation(id, "horizon");
+      uniforms.full_colour = api.GetUniformLocation(id, "full_colour");
+      uniforms.base = api.GetUniformLocation(id, "base");
+      uniforms.haze = api.GetUniformLocation(id, "haze");
+      uniforms.haze_colour = api.GetUniformLocation(id, "haze_colour");
+      uniforms.haze_scale = api.GetUniformLocation(id, "haze_scale");
+      uniforms.columns = api.GetUniformLocation(id, "columns");
+      // Each table has its own texture unit, kept bound while drawing.
+      api.UseProgram(id);
+      api.Uniform1i(api.GetUniformLocation(id, "effects"), static_cast<GLint>(effects_table));
+      api.Uniform1i(api.GetUniformLocation(id, "haze_weights"), static_cast<GLint>(haze_table));
+      api.Uniform1i(api.GetUniformLocation(id, "sky"), static_cast<GLint>(sky_table));
     }
+    api.UseProgram(0);
     api.GenVertexArrays(static_cast<GLsizei>(arrays.size()), arrays.data());
     api.GenBuffers(static_cast<GLsizei>(buffers.size()), buffers.data());
     auto layout{[&](shader_kind const kind, auto &&describe){
@@ -763,6 +922,7 @@ world_renderer::world_renderer(gl_context &context) :
       attribute<solid_vertex>(api, 2, 1, offsetof(solid_vertex, anchor));
       attribute<solid_vertex>(api, 3, 1, offsetof(solid_vertex, bias));
       attribute<solid_vertex>(api, 4, 1, offsetof(solid_vertex, colour), true);
+      attribute<solid_vertex>(api, 5, 1, offsetof(solid_vertex, shading), true);
     });
     layout(line_shader, [&]{
       attribute<line_vertex>(api, 0, 3, offsetof(line_vertex, position));
@@ -771,6 +931,7 @@ world_renderer::world_renderer(gl_context &context) :
       attribute<line_vertex>(api, 3, 1, offsetof(line_vertex, anchor));
       attribute<line_vertex>(api, 4, 1, offsetof(line_vertex, bias));
       attribute<line_vertex>(api, 5, 1, offsetof(line_vertex, colour), true);
+      attribute<line_vertex>(api, 6, 1, offsetof(line_vertex, shading), true);
     });
     layout(point_shader, [&]{
       attribute<point_vertex>(api, 0, 3, offsetof(point_vertex, position));
@@ -778,6 +939,7 @@ world_renderer::world_renderer(gl_context &context) :
       attribute<point_vertex>(api, 2, 1, offsetof(point_vertex, footprint));
       attribute<point_vertex>(api, 3, 1, offsetof(point_vertex, bias));
       attribute<point_vertex>(api, 4, 1, offsetof(point_vertex, colour), true);
+      attribute<point_vertex>(api, 5, 1, offsetof(point_vertex, shading), true);
     });
     layout(disc_shader, [&]{
       attribute<disc_vertex>(api, 0, 3, offsetof(disc_vertex, position));
@@ -786,6 +948,10 @@ world_renderer::world_renderer(gl_context &context) :
       attribute<disc_vertex>(api, 3, 1, offsetof(disc_vertex, anchor));
       attribute<disc_vertex>(api, 4, 1, offsetof(disc_vertex, bias));
       attribute<disc_vertex>(api, 5, 1, offsetof(disc_vertex, colour), true);
+      attribute<disc_vertex>(api, 6, 1, offsetof(disc_vertex, shading), true);
+      attribute<disc_vertex>(api, 7, 4, offsetof(disc_vertex, light));
+      attribute<disc_vertex>(api, 8, 3, offsetof(disc_vertex, ambient));
+      attribute<disc_vertex>(api, 9, 3, offsetof(disc_vertex, diffuse));
     });
     layout(star_shader, [&]{
       attribute<star_vertex>(api, 0, 2, offsetof(star_vertex, pixel));
@@ -796,6 +962,20 @@ world_renderer::world_renderer(gl_context &context) :
     api.GenFramebuffers(1, &framebuffer);
     api.GenRenderbuffers(1, &colour);
     api.GenRenderbuffers(1, &depth);
+    // Tables are read by texel, one level each. Haze's weights never change; the others are filled each frame.
+    api.GenTextures(static_cast<GLsizei>(tables.size()), tables.data());
+    api.PixelStorei(gl::unpack_alignment, 1);
+    for(unsigned int table{0}; table != table_count; ++table) {
+      api.ActiveTexture(gl::texture0 + table);
+      api.BindTexture(gl::texture_2d, tables[table]);
+      api.TexParameteri(gl::texture_2d, gl::texture_min_filter, static_cast<GLint>(gl::nearest));
+      api.TexParameteri(gl::texture_2d, gl::texture_mag_filter, static_cast<GLint>(gl::nearest));
+      api.TexParameteri(gl::texture_2d, gl::texture_max_level, 0);
+    }
+    auto const weights{graphics::colour_target::haze_weight_table()};
+    api.ActiveTexture(gl::texture0 + haze_table);
+    api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::r16ui), static_cast<GLsizei>(weights.size()), 1, 0, gl::red_integer, gl::unsigned_short_type, weights.data());
+    api.ActiveTexture(gl::texture0);
     check_gl(api, "preparing the GPU renderer");
   } catch(...) {
     release();
@@ -822,6 +1002,8 @@ void world_renderer::release() noexcept {
   }
   if(api.DeleteVertexArrays) api.DeleteVertexArrays(static_cast<GLsizei>(arrays.size()), arrays.data());
   if(api.DeleteBuffers) api.DeleteBuffers(static_cast<GLsizei>(buffers.size()), buffers.data());
+  if(api.DeleteTextures) api.DeleteTextures(static_cast<GLsizei>(tables.size()), tables.data());
+  tables = {};
   if(api.DeleteFramebuffers) api.DeleteFramebuffers(1, &framebuffer);
   if(api.DeleteRenderbuffers) {
     api.DeleteRenderbuffers(1, &colour);
@@ -871,6 +1053,40 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
     palette[i * 4 + 2] = colour.blue / 255.0f;
     palette[i * 4 + 3] = 1.0f;
   }
+  for(unsigned int table{0}; table != table_count; ++table) {
+    api.ActiveTexture(gl::texture0 + table);
+    api.BindTexture(gl::texture_2d, tables[table]);
+  }
+  api.ActiveTexture(gl::texture0);
+  // In full colour, the palette before effects, in levels, and the tables the full-colour target draws with.
+  auto const *const look{frame.full_colour};
+  std::array<GLfloat, 64> base{};
+  bool const hazy{look && look->haze};
+  if(look) {
+    for(unsigned int i{0}; i != 16; ++i) {
+      auto const &colour{look->colour(static_cast<uint8_t>(i))};
+      base[i * 4] = colour.red;
+      base[i * 4 + 1] = colour.green;
+      base[i * 4 + 2] = colour.blue;
+      base[i * 4 + 3] = 255.0f;
+    }
+    auto const &effects{look->effect_tables()};
+    std::array<uint8_t, 256 * 4> levels{};
+    for(unsigned int level{0}; level != 256; ++level) {
+      for(unsigned int channel{0}; channel != 3; ++channel) levels[level * 4 + channel] = effects[channel][level];
+      levels[level * 4 + 3] = 255;
+    }
+    api.PixelStorei(gl::unpack_alignment, 1);
+    api.ActiveTexture(gl::texture0 + effects_table);
+    api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::rgba8), 256, 1, 0, gl::rgba, gl::unsigned_byte_type, levels.data());
+    if(hazy) {
+      // The sky's 8193 colours, 1024 to a row.
+      auto sky{look->sky_colours(frame.altitude, look->colour(2))};
+      sky.resize(1024 * ((sky.size() + 1023) / 1024));
+      api.ActiveTexture(gl::texture0 + sky_table);
+      api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::rgba8), 1024, static_cast<GLsizei>(sky.size() / 1024), 0, gl::rgba, gl::unsigned_byte_type, sky.data());
+    }
+  }
   view_geometry geometry;
   for(unsigned int index{0}; index != frame.views.size(); ++index) {
     auto const &view{frame.views[index]};
@@ -897,6 +1113,15 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
       api.Uniform4fv(uniforms.palette, 16, palette.data());
       api.Uniform1ui(uniforms.frame, frame.frame);
       api.Uniform3f(uniforms.horizon, frame.rotation.rows[0].z / 32768.0f, frame.rotation.rows[1].z / 32768.0f, frame.rotation.rows[2].z / 32768.0f);
+      api.Uniform1i(uniforms.full_colour, look ? 1 : 0);
+      if(look) {
+        auto const &air{look->profile()};
+        api.Uniform4fv(uniforms.base, 16, base.data());
+        api.Uniform1i(uniforms.haze, hazy ? 1 : 0);
+        api.Uniform3f(uniforms.haze_colour, air.horizon.red, air.horizon.green, air.horizon.blue);
+        api.Uniform1f(uniforms.haze_scale, static_cast<GLfloat>(look->haze_scale()));
+        api.Uniform2f(uniforms.columns, static_cast<GLfloat>(bounds.left), static_cast<GLfloat>(bounds.right));
+      }
     }
     // Rows are stored top first, so a view's top row is its lowest in OpenGL's terms.
     api.Scissor(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top);
