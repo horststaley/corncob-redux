@@ -13,8 +13,6 @@ namespace {
 double constexpr pi{3.141592653589793};
 // Model units are half world centimetres.
 double constexpr model_units_per_km{50'000};
-// Sky and ground colours by the sine of a ray's elevation, in steps of 1 / elevation_steps.
-unsigned int constexpr elevation_steps{4096};
 // Glow spreads over cells about a pixel of the original display wide: a tight glow close to its source and a wide
 // one around it, blurred by these radii in cells. Light from sources is multiplied by the gain before it saturates.
 int constexpr glow_tight_radius{2};
@@ -48,8 +46,6 @@ int next_source(uint8_t const *const strengths, int x, int const end) noexcept {
   }
   return end;
 }
-// Rays are measured exactly every interpolation_span pixels along a row.
-int constexpr interpolation_span{16};
 // The sky reaches the theatre's colour this far up, as the sine of its elevation.
 double constexpr sky_elevation{0.5};
 

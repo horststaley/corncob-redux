@@ -46,6 +46,11 @@ bool same_colour(render::rgba_pixel const &a, render::rgba_pixel const &b) {
   return a.red == b.red && a.green == b.green && a.blue == b.blue;
 }
 
+// The most any channel differs by.
+int channel_difference(render::rgba_pixel const &a, render::rgba_pixel const &b) {
+  return std::max({std::abs(a.red - b.red), std::abs(a.green - b.green), std::abs(a.blue - b.blue)});
+}
+
 // Shapes recorded for the renderer as the scene records them, each in the views its mask names (bit n: view n).
 enum class shape {
   polygon,
@@ -399,7 +404,7 @@ frame_difference compare_frames(render::framebuffer const &a, render::framebuffe
         continue;
       }
       ++result.view;
-      if(std::max({std::abs(p.red - q.red), std::abs(p.green - q.green), std::abs(p.blue - q.blue)}) > 2) ++result.beyond;
+      if(channel_difference(p, q) > 2) ++result.beyond;
     }
   }
   return result;
@@ -496,7 +501,7 @@ void lit_ball_checks(corncob::gpu::world_renderer &gpu) {
       output.width = width;
       output.height = height;
       output.pixels.assign(width * height, {});
-      graphics::world_frame const frame{{width, height}, shown, maths::make_rotation({}), palette, 0, &target, 0};
+      graphics::world_frame const frame{{width, height}, shown, maths::make_rotation({}), palette, 0, &target};
       require(gpu.draw(frame, batch.drawing, output), "the gpu renderer could not draw a lit ball");
       unsigned int lit{0};
       unsigned int exact{0};
@@ -506,7 +511,7 @@ void lit_ball_checks(corncob::gpu::world_renderer &gpu) {
         auto const &p{cpu_output.pixels[i]};
         auto const &q{output.pixels[i]};
         exact += same_colour(p, q);
-        require(std::max({std::abs(p.red - q.red), std::abs(p.green - q.green), std::abs(p.blue - q.blue)}) <= 1, "the gpu lit a ball's pixel otherwise than the cpu");
+        require(channel_difference(p, q) <= 1, "the gpu lit a ball's pixel otherwise than the cpu");
       }
       require(lit != 0, "a lit ball check drew nothing");
       std::cout << "A lit ball " << (rear ? "in the mirror" : "ahead") << ", " << diameter << " across: " << exact << " of its " << lit << " pixels exactly the cpu's\n";

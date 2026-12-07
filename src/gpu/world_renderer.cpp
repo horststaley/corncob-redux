@@ -26,6 +26,8 @@ using graphics::view_point;
 // scene draws objects far to near, so later artwork is mostly nearer anyway.
 double constexpr order_step{1e-6};
 uint32_t constexpr maximum_order{4096};
+// The background shader's sky writes colour_target's steps of elevation and span of interpolation out as numbers.
+static_assert(graphics::colour_target::elevation_steps == 4096 && graphics::colour_target::interpolation_span == 16);
 // A stroke's depth is its own line's, not the face's under it at the pixel's centre, and on a face seen at a slant,
 // such as a building's outline along the corner of two walls, the two differ by more than a step of order. The CPU
 // renderer lets a pixel win up to a part in 100,000 behind what is there already, so a stroke after anything but a
@@ -1076,13 +1078,12 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
       for(unsigned int channel{0}; channel != 3; ++channel) levels[level * 4 + channel] = effects[channel][level];
       levels[level * 4 + 3] = 255;
     }
-    api.PixelStorei(gl::unpack_alignment, 1);
     api.ActiveTexture(gl::texture0 + effects_table);
     api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::rgba8), 256, 1, 0, gl::rgba, gl::unsigned_byte_type, levels.data());
     if(hazy) {
       // The sky's 8193 colours, 1024 to a row.
-      auto sky{look->sky_colours(frame.altitude, look->colour(2))};
-      sky.resize(1024 * ((sky.size() + 1023) / 1024));
+      std::vector<render::rgba_pixel> sky(1024 * ((frame.sky.size() + 1023) / 1024));
+      std::ranges::copy(frame.sky, sky.begin());
       api.ActiveTexture(gl::texture0 + sky_table);
       api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::rgba8), 1024, static_cast<GLsizei>(sky.size() / 1024), 0, gl::rgba, gl::unsigned_byte_type, sky.data());
     }

@@ -117,7 +117,8 @@ private:
   std::shared_ptr<band_workers> workers;                                        // Shared by copies, which draw on the same thread.
   world_backend *backend{nullptr};
 
-  void draw_views(std::span<view_parameters const> views, maths::rotation const &rotation, colour_target *view_colour, double altitude);
+  void draw_views(std::span<view_parameters const> views, maths::rotation const &rotation, colour_target *view_colour,
+                  std::span<render::rgba_pixel const> sky);
   stride_state stride;
   shadow_mask shadows;
 

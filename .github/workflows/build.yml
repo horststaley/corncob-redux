@@ -1942,6 +1942,8 @@ jobs:
       # GEN-52's cameras: ground crew close up from the cockpit, and the pilot under the parachute.
       PEOPLE: --world=white_sands --flight --cockpit --hold --eye=-5690,-60,8 --at=-5719.5,-80.7,3 --seed=7
       PARACHUTE: --world=morning --flight --pilot=-6000,0,600 --attitude=180,0,0 --eject-at=0.2 --parachute-at=1.5 --advance=4 --chase --seed=7
+      # GEN-55's modern looks the GPU renderer doesn't draw yet: with only these on, it must draw exactly as the base commit's.
+      NOT_YET: --smooth-edges;--glow;--aircraft-shadows;--smooth-edges --glow --aircraft-shadows
     steps:
       - uses: actions/checkout@v6
         with:
@@ -2048,6 +2050,36 @@ jobs:
             done
           done
           echo "The CPU renderer drew all $count captures exactly as the base commit's." | tee -a "$GITHUB_STEP_SUMMARY"
+          rm -r identical
+      - name: Check that the GPU renderer draws exactly as the base commit's with these looks off
+        if: github.event_name == 'pull_request'
+        run: |
+          mkdir -p identical
+          old="$RUNNER_TEMP/base-build/corncob_capture"
+          new=build/corncob_capture
+          scenes=(
+            "$TIMING" "$TIMING --runway-detail" "$WHITE_SANDS --eye=-1500,-80,800 --at=-6400,-80,0"
+            "--world=dusk --flight --cockpit --hold --eye=-4600,-80,600 --at=-9400,-2000,900 --bank=35 --seed=7"
+            "$TIMING --brightness=100" "$TIMING --palette-phase=9000,20000,40000"
+            "--world=morning --flight --chase --advance=1 --seed=7" "$PEOPLE --living-people" "$PARACHUTE --living-people"
+          )
+          IFS=';' read -r -a others <<< "$NOT_YET"
+          count=0
+          for scene in "${scenes[@]}"; do
+            for look in "" "${others[@]}"; do
+              for models in on off; do
+                arguments="$scene $look --renderer=gpu --replacement-models=$models --size=1920x1080"
+                $old $arguments --output=identical/old.png > identical/old.txt
+                $new $arguments --output=identical/new.png > identical/new.txt
+                if ! cmp identical/old.png identical/new.png || ! cmp identical/old.txt identical/new.txt; then
+                  echo "The GPU renderer changed with its looks off: $arguments" >&2
+                  exit 1
+                fi
+                count=$((count + 1))
+              done
+            done
+          done
+          echo "With the looks it draws off, the GPU renderer drew all $count captures exactly as the base commit's." | tee -a "$GITHUB_STEP_SUMMARY"
           rm -r identical
       - name: Capture the White Sands approach with each renderer
         run: |
@@ -2540,8 +2572,6 @@ jobs:
       # The modern looks the GPU renderer draws, as NAME|FLAGS separated by semicolons; sun lighting alone is lighting
       # without haze.
       LOOKS: haze|--haze;sun-lighting|--sun-lighting;haze-sun-lighting|--haze --sun-lighting
-      # Looks it doesn't draw yet: with only these on, it must draw exactly as the base commit's.
-      NOT_YET: --smooth-edges;--glow;--aircraft-shadows;--smooth-edges --glow --aircraft-shadows
       WHITE_SANDS: --world=white_sands --flight --cockpit --hold --seed=7
       # GEN-21's White Sands short-final camera, for frame times.
       TIMING: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
@@ -2555,13 +2585,6 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          persist-credentials: false
-      - name: Check out the pull request's base
-        if: github.event_name == 'pull_request'
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: base
           persist-credentials: false
       - name: Install dependencies
         run: |
@@ -2600,18 +2623,12 @@ jobs:
             --prefix="$GITHUB_WORKSPACE/.cache/boost" install
       - name: Configure
         run: |
-          configure() {
-            cmake -S "$1" -B "$2" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-              -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-              "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-          }
-          configure . build
-          if [[ -d base ]]; then configure base build-base; fi
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
       - name: Build
-        run: |
-          cmake --build build --target corncob_capture
-          if [[ -d base ]]; then cmake --build build-base --target corncob_capture; fi
+        run: cmake --build build --target corncob_capture
       - name: Write the comparison script
         run: |
           mkdir -p looks
@@ -2626,7 +2643,7 @@ jobs:
               a = numpy.asarray(Image.open(pair[0]).convert('RGB')).astype(numpy.int16)
               b = numpy.asarray(Image.open(pair[1]).convert('RGB')).astype(numpy.int16)
               d = numpy.abs(a - b).max(axis=2)
-              return int((d > 0).sum()), int((d > 2).sum()), float(numpy.abs(a - b).mean()), int(d.max()), d.size
+              return int((d > 0).sum()), int((d > 2).sum()), d.size
 
           def scenes(folder, looks):
               """Each scene's captures, folder/SCENE-LOOK-RENDERER.png, against the look-off baseline's edge pixels."""
@@ -2642,7 +2659,7 @@ jobs:
                       cells = list(pool.map(difference, [(folder / f'{name}-{look}-cpu.png', folder / f'{name}-{look}-gpu.png') for look in ['off', *looks]]))
                       print(f'| {name} | ' + ' | '.join(f'{c[0]} / {c[1]}' for c in cells) + ' |')
                       off = cells[0]
-                      for look, (differing, beyond, _, _, size) in zip(looks, cells[1:]):
+                      for look, (differing, beyond, size) in zip(looks, cells[1:]):
                           if differing > size * 0.001 or beyond > off[1] + size * 0.0001:
                               failures.append(f'{name} with {look}: {differing} differ, {beyond} by more than two levels')
               return failures
@@ -2656,7 +2673,7 @@ jobs:
               pathlib.Path(out).write_text(''.join(f'{n[:-4]} {c[0]} {c[1]}\n' for n, c in zip(names, cells)))
               differing = numpy.array([c[0] for c in cells])
               beyond = numpy.array([c[1] for c in cells])
-              size = cells[0][4]
+              size = cells[0][2]
               worst = numpy.argsort(-differing, kind='stable')[:3]
               print(f'| {look} | {differing.mean():.1f} | {numpy.median(differing):.0f} | {numpy.percentile(differing, 90):.0f} | '
                     f'{differing.max()} ({differing.max() / size * 100:.4f}%) | {beyond.mean():.1f} | {beyond.max()} | '
@@ -2670,36 +2687,6 @@ jobs:
                   print(failure, file=sys.stderr)
               sys.exit(1 if failures else 0)
           PY
-      - name: Check that the GPU renderer draws exactly as the base commit's with these looks off
-        if: github.event_name == 'pull_request'
-        run: |
-          mkdir -p identical
-          old=build-base/corncob_capture
-          new=build/corncob_capture
-          scenes=(
-            "$TIMING" "$TIMING --runway-detail" "$WHITE_SANDS --eye=-1500,-80,800 --at=-6400,-80,0"
-            "--world=dusk --flight --cockpit --hold --eye=-4600,-80,600 --at=-9400,-2000,900 --bank=35 --seed=7"
-            "$TIMING --brightness=100" "$TIMING --palette-phase=9000,20000,40000"
-            "--world=morning --flight --chase --advance=1 --seed=7" "$PEOPLE --living-people" "$PARACHUTE --living-people"
-          )
-          IFS=';' read -r -a others <<< "$NOT_YET"
-          count=0
-          for scene in "${scenes[@]}"; do
-            for look in "" "${others[@]}"; do
-              for models in on off; do
-                arguments="$scene $look --renderer=gpu --replacement-models=$models --size=1920x1080"
-                $old $arguments --output=identical/old.png > identical/old.txt
-                $new $arguments --output=identical/new.png > identical/new.txt
-                if ! cmp identical/old.png identical/new.png || ! cmp identical/old.txt identical/new.txt; then
-                  echo "The GPU renderer changed with its looks off: $arguments" >&2
-                  exit 1
-                fi
-                count=$((count + 1))
-              done
-            done
-          done
-          echo "With the looks it draws off, the GPU renderer drew all $count captures exactly as the base commit's." | tee -a "$GITHUB_STEP_SUMMARY"
-          rm -r identical
       - name: Capture key scenes with each look and each renderer
         run: |
           capture=build/corncob_capture

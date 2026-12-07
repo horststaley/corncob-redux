@@ -87,6 +87,8 @@ class colour_target {
 public:
   static unsigned int constexpr haze_steps{1024};
   static double constexpr haze_range{3.0};                                     // Haze lookups reach three haze distances, where it is whole.
+  static unsigned int constexpr elevation_steps{4096};                         // Sky and ground colours by the sine of a ray's elevation, in steps of 1 / elevation_steps.
+  static int constexpr interpolation_span{16};                                 // The sky's rays are measured exactly every interpolation_span pixels along a row.
 
   colour_target() = default;
   colour_target(render::framebuffer &output, colour_table const &palette, channel_tables const &effects, bool monochrome, haze_profile const &air,
