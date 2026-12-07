@@ -603,7 +603,7 @@ void front_end::render_menus(render::framebuffer &target) const {
       std::string{"Runway detail: "} + (s.runway_detail ? "On" : "Off"),
       std::string{"Aircraft shadows: "} + (s.aircraft_shadows ? "On" : "Off"),
       s.renderer == graphics::renderer_kind::cpu ? "Renderer: CPU"
-        : renderer_problem.empty() ? "Renderer: GPU (no shadows)" : "Renderer: GPU unavailable, using CPU",
+        : renderer_problem.empty() ? "Renderer: GPU" : "Renderer: GPU unavailable, using CPU",
       std::string{"Replacement models (GPU): "} + (s.replacement_models ? "On" : "Off"),
       "Back",
     };

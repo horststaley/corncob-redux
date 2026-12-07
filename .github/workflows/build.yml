@@ -1942,8 +1942,6 @@ jobs:
       # GEN-52's cameras: ground crew close up from the cockpit, and the pilot under the parachute.
       PEOPLE: --world=white_sands --flight --cockpit --hold --eye=-5690,-60,8 --at=-5719.5,-80.7,3 --seed=7
       PARACHUTE: --world=morning --flight --pilot=-6000,0,600 --attitude=180,0,0 --eject-at=0.2 --parachute-at=1.5 --advance=4 --chase --seed=7
-      # GEN-55's modern looks the GPU renderer doesn't draw yet: with only these on, it must draw exactly as the base commit's.
-      NOT_YET: --aircraft-shadows
     steps:
       - uses: actions/checkout@v6
         with:
@@ -2036,7 +2034,8 @@ jobs:
             "$PEOPLE" "--world=white_sands --pilot=-5600,-60,7.2 --attitude=180,0,0 --walk --advance=0.5 --chase --seed=7" "$PARACHUTE"
           )
           looks=("" "--sun-lighting" "--smooth-edges" "--glow" "--haze" "--haze --sun-lighting" "--haze --smooth-edges" "--haze --glow" "--haze --sun-lighting --smooth-edges" "--haze --sun-lighting --smooth-edges --glow"
-                 "--living-people" "--haze --sun-lighting --smooth-edges --glow --living-people")
+                 "--living-people" "--haze --sun-lighting --smooth-edges --glow --living-people"
+                 "--aircraft-shadows" "--haze --aircraft-shadows" "--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people")
           count=0
           for scene in "${scenes[@]}"; do
             for look in "${looks[@]}"; do
@@ -2051,7 +2050,7 @@ jobs:
           done
           echo "The CPU renderer drew all $count captures exactly as the base commit's." | tee -a "$GITHUB_STEP_SUMMARY"
           rm -r identical
-      - name: Check that the GPU renderer draws exactly as the base commit's with these looks off
+      - name: Check that the GPU renderer draws exactly as the base commit's with its looks off
         if: github.event_name == 'pull_request'
         run: |
           mkdir -p identical
@@ -2063,23 +2062,20 @@ jobs:
             "$TIMING --brightness=100" "$TIMING --palette-phase=9000,20000,40000"
             "--world=morning --flight --chase --advance=1 --seed=7" "$PEOPLE --living-people" "$PARACHUTE --living-people"
           )
-          IFS=';' read -r -a others <<< "$NOT_YET"
           count=0
           for scene in "${scenes[@]}"; do
-            for look in "" "${others[@]}"; do
-              for models in on off; do
-                arguments="$scene $look --renderer=gpu --replacement-models=$models --size=1920x1080"
-                $old $arguments --output=identical/old.png > identical/old.txt
-                $new $arguments --output=identical/new.png > identical/new.txt
-                if ! cmp identical/old.png identical/new.png || ! cmp identical/old.txt identical/new.txt; then
-                  echo "The GPU renderer changed with its looks off: $arguments" >&2
-                  exit 1
-                fi
-                count=$((count + 1))
-              done
+            for models in on off; do
+              arguments="$scene --renderer=gpu --replacement-models=$models --size=1920x1080"
+              $old $arguments --output=identical/old.png > identical/old.txt
+              $new $arguments --output=identical/new.png > identical/new.txt
+              if ! cmp identical/old.png identical/new.png || ! cmp identical/old.txt identical/new.txt; then
+                echo "The GPU renderer changed with its looks off: $arguments" >&2
+                exit 1
+              fi
+              count=$((count + 1))
             done
           done
-          echo "With the looks it draws off, the GPU renderer drew all $count captures exactly as the base commit's." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "With its looks off, the GPU renderer drew all $count captures exactly as the base commit's." | tee -a "$GITHUB_STEP_SUMMARY"
           rm -r identical
       - name: Capture the White Sands approach with each renderer
         run: |
@@ -2570,14 +2566,16 @@ jobs:
       # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
       LIBGL_ALWAYS_SOFTWARE: 'true'
       # The modern looks the GPU renderer draws, as NAME|FLAGS separated by semicolons; sun lighting alone is lighting
-      # without haze, and the last has every look the GPU renderer draws on together.
-      LOOKS: haze|--haze;sun-lighting|--sun-lighting;haze-sun-lighting|--haze --sun-lighting;smooth-edges|--smooth-edges;glow|--glow;haze-sun-lighting-smooth-edges-glow|--haze --sun-lighting --smooth-edges --glow
+      # without haze, and the last has every look on together.
+      LOOKS: haze|--haze;sun-lighting|--sun-lighting;haze-sun-lighting|--haze --sun-lighting;smooth-edges|--smooth-edges;glow|--glow;aircraft-shadows|--aircraft-shadows;all-looks|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows
       WHITE_SANDS: --world=white_sands --flight --cockpit --hold --seed=7
       # GEN-21's White Sands short-final camera, for frame times.
       TIMING: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
       # GEN-52's cameras: ground crew close up from the cockpit, and the pilot under the parachute.
       PEOPLE: --world=white_sands --flight --cockpit --hold --eye=-5690,-60,8 --at=-5719.5,-80.7,3 --seed=7
       PARACHUTE: --world=morning --flight --pilot=-6000,0,600 --attitude=180,0,0 --eject-at=0.2 --parachute-at=1.5 --advance=4 --chase --seed=7
+      # The aircraft 15 m over the White Sands runway, from outside, with its shadow below.
+      LOW_PASS: --world=white_sands --flight --hold --pilot=-6300,-80,15 --attitude=180,0,0 --external --eye=-6230,-150,22 --at=-6300,-60,0 --seed=7
       # GEN-49's White Sands landing from the cockpit at 1920x1080: FRAMES frames at FPS per second, 32 s.
       LANDING: --scene=white-sands-landing --size=1920x1080
       FPS: 30
@@ -2707,6 +2705,11 @@ jobs:
             "night|--world=other_worlds/midnight --flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
             "people|$PEOPLE --living-people"
             "parachute|$PARACHUTE --living-people"
+            # Aircraft shadows: low over the runway from outside, with and without runway detail, and from the cockpit
+            # with the mirror.
+            "low-pass|$LOW_PASS"
+            "low-pass-runway-detail|$LOW_PASS --runway-detail"
+            "mirror|--world=morning --flight --cockpit --hold --pilot=-8580,-50,9 --attitude=0,0,0 --seed=7"
           )
           IFS=';' read -r -a looks <<< "$LOOKS"
           names=()
@@ -2777,13 +2780,14 @@ jobs:
           IFS=';' read -r -a looks <<< "$LOOKS"
           clear="--world=white_sands --flight --hold --seed=7 --size=1920x1080 --renderer=gpu --replacement-models=on"
           night="--world=other_worlds/midnight --flight --hold --seed=7 --size=1920x1080 --renderer=gpu --replacement-models=on"
-          # GEN-51's tower, the player's aircraft from outside and from the chase camera, and the east runway end; and the
-          # tower and the runway end at midnight, where the lights glow.
+          # GEN-51's tower, the player's aircraft from outside and from the chase camera, and the east runway end; the
+          # aircraft low over the runway, with its shadow; and the tower and the runway end at midnight, where the lights glow.
           views=(
             "tower|$clear --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
             "aircraft|$clear --pilot=-7700,-80,40 --attitude=180,0,0 --external --eye=-7655,-125,52 --at=-7700,-80,40 --fov=60"
             "aircraft-chase|--world=white_sands --flight --chase --advance=1 --seed=7 --size=1920x1080 --renderer=gpu --replacement-models=on"
             "runway-end|$clear --eye=-5560,-80,25 --at=-5900,-80,0 --fov=60"
+            "low-pass|$LOW_PASS --size=1920x1080 --renderer=gpu --replacement-models=on"
             "tower-night|$night --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
             "runway-end-night|$night --eye=-5560,-80,25 --at=-5900,-80,0 --fov=60"
           )

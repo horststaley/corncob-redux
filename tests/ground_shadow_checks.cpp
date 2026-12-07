@@ -234,26 +234,22 @@ frame_pair render_pair(resources::geometry_bank &geometry, world::theatre const 
   return result;
 }
 
-// A GPU that draws nothing, leaving the output as it was, or that fails, so that the CPU draws instead.
-class blank_backend final : public graphics::world_backend {
-public:
-  bool fail{false};
-
+// A GPU that fails, so that the CPU draws instead.
+class failing_backend final : public graphics::world_backend {
 protected:
   void render(graphics::world_frame const &, graphics::view_drawing const &, render::framebuffer &) override {
-    if(fail) throw std::runtime_error{"blank backend failure"};
+    throw std::runtime_error{"failing backend"};
   }
 };
 
-render::framebuffer render_gpu(resources::geometry_bank &geometry, world::theatre const &theatre, graphics::camera const &eye, bool const shadows, bool const fail) {
-  /// A frame the GPU renderer is chosen for, in 1280x700 as render_pair draws
+render::framebuffer render_failing_gpu(resources::geometry_bank &geometry, world::theatre const &theatre, graphics::camera const &eye, bool const shadows) {
+  /// A frame the GPU renderer is chosen for but fails, in 1280x700 as render_pair draws
   auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
   graphics::scene_settings settings;
   settings.resolution = {1280, 700};
   settings.aircraft_shadows = shadows;
   settings.renderer = graphics::renderer_kind::gpu;
-  blank_backend backend;
-  backend.fail = fail;
+  failing_backend backend;
   graphics::scene_renderer renderer{geometry, cockpit};
   renderer.configure(settings);
   renderer.attach(&backend);
@@ -311,11 +307,8 @@ void render_checks() {
   }
   std::cout << "Low aircraft: " << darkened << " pixels in shadow\n";
   require(darkened > 1000, "a low aircraft cast no visible shadow");
-  // The GPU renderer keeps the original look, so it draws no shadows; should it fail, the CPU draws them as ever.
-  auto const gpu_on{render_gpu(geometry, with_aircraft(low), looking({-300'000, -4'000, 2'000}, {-300'000, 4'000, 0}), true, false)};
-  require(same_pixels(gpu_on, render_gpu(geometry, with_aircraft(low), looking({-300'000, -4'000, 2'000}, {-300'000, 4'000, 0}), false, false)),
-          "the gpu renderer drew shadows");
-  require(same_pixels(render_gpu(geometry, with_aircraft(low), looking({-300'000, -4'000, 2'000}, {-300'000, 4'000, 0}), true, true), pair.shown_on),
+  // Should the GPU renderer fail, the CPU draws the shadows as ever; gpu_checks compares the GPU's own with these.
+  require(same_pixels(render_failing_gpu(geometry, with_aircraft(low), looking({-300'000, -4'000, 2'000}, {-300'000, 4'000, 0}), true), pair.shown_on),
           "a failing gpu's frame lost its shadows");
 
   // With haze, the full-colour view darkens the ground's own colour, translucently and without a dither.
