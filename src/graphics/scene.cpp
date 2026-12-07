@@ -987,9 +987,11 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     auto shown{palette};
     palette_effects(shown);
     // Should the GPU fail, this frame and the rest are drawn as the CPU draws them; only presentation state differs.
-    // With shadows on, the backend hands back the depth buffer and indexed frame the shadows are cast on.
+    // With shadows to cast, the backend hands back the depth buffer and indexed frame they are cast on; with no sunlight
+    // or nothing to cast them, draw_shadows reads neither.
+    bool const casting{shadowed && !casters.empty() && shadow_direction(theatre.sky, dark_sky())};
     world_frame const drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, sky_colours, glowing ? &glow_record : nullptr,
-                            shadowed ? std::span{depth} : std::span<float>{}, shadowed ? std::span{indexed.pixels} : std::span<uint8_t>{}};
+                            casting ? std::span{depth} : std::span<float>{}, casting ? std::span{indexed.pixels} : std::span<uint8_t>{}};
     if(!backend->draw(drawn, drawing, output)) return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
   } else {
     draw_views(views, rotation, full_colour ? &view_colour : nullptr, sky_colours);

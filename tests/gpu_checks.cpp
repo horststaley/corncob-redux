@@ -483,10 +483,12 @@ void shadow_checks(corncob::gpu::world_renderer &gpu) {
   /// Aircraft shadows on the GPU's views darken what the CPU's darken, as the CPU's darken it: in the palette's colours,
   /// faintly on black, and in full colour; with replacement models, the shadow follows the model drawn
   auto const white_sands{world::load_theatre("white_sands")};
-  auto const parked{*std::ranges::find_if(white_sands.objects, [](auto const &object){return object.type == world::object_type::aircraft && object.position.z < 1000;})};
+  auto const parked{std::ranges::find_if(white_sands.objects, [](auto const &object){return object.type == world::object_type::aircraft && object.position.z < 1000;})};
+  auto const piece{std::ranges::find(white_sands.objects, world::object_type::runway_piece, &world::placed_object::type)};
+  require(parked != white_sands.objects.end() && piece != white_sands.objects.end(), "White Sands has no parked aircraft or runway piece");
   // The aircraft, which has a replacement model, low over open desert north of the runway and over the black runway,
   // seen from a cockpit above and behind it; White Sands' sun throws its shadow ahead.
-  auto const runway{std::ranges::find(white_sands.objects, world::object_type::runway_piece, &world::placed_object::type)->position};
+  auto const runway{piece->position};
   struct fixture {
     char const *name;
     maths::world_position plane;
@@ -514,7 +516,7 @@ void shadow_checks(corncob::gpu::world_renderer &gpu) {
   }};
   for(auto const &[where, position, black] : fixtures) {
   auto theatre{white_sands};
-  auto plane{parked};
+  auto plane{*parked};
   plane.position = position;
   plane.attitude = {};
   plane.flags = 0x00f9;
