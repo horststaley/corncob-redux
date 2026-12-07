@@ -88,11 +88,12 @@ struct star_vertex {
   float pixel[2];
   uint32_t colour;
 };
-// A pixel of a smooth edge's fringe, blended over what is there by its coverage, without writing depth.
+// A pixel of a smooth edge's fringe, blended over what is there by its coverage, without writing depth; it passes where
+// what is there is no nearer than `nearest`.
 struct fringe_vertex {
   float pixel[2];
   float depth;
-  float bias;
+  float nearest;
   float weight;                                                                // Coverage, out of 1, in 256ths.
   uint32_t colour;
   uint32_t shading;
@@ -131,6 +132,14 @@ uniform bool linear_light;
 uniform usampler2D linear_levels;
 out vec4 result;
 out vec4 glow_result;
+// The pixel's reciprocal depth and palette index, as the CPU renderer's depth buffer and indexed frame keep them: for
+// smooth edges' fringes to be tested against, and for the shadows the scene casts on them.
+out float surface_depth;
+out float surface_colour;
+void surface(float reciprocal, uint colour) {
+  surface_depth = reciprocal;
+  surface_colour = float(colour & 15u) / 255.0;
+}
 const uint hazed = 1u << 30;
 // A shape's colour is its palette index, 16 more when stippled, with its glow out of 255 above them.
 // Stippled colours cover about half their pixels, as the CPU renderer's random test does.
@@ -184,6 +193,7 @@ void shade(uint colour, float reciprocal, float bias, uint shading) {
   if(stippled(colour)) discard;
   gl_FragDepth = min(reciprocal * bias, 1.0);
   present(coloured(colour, reciprocal, shading), glow(colour, reciprocal, shading), 1.0);
+  surface(reciprocal, colour);
 }
 )"};
 
@@ -220,10 +230,13 @@ int elevation(float x, float y, ivec2 side) {
   vec2 ray = (vec2(x, y) - lens.xy) / lens.zw;
   return clamp(int((height(x, y) / sqrt(1.0 + dot(ray, ray)) + 1.0) * 4096.0 * 65536.0 + 32768.0), side.x, side.y);
 }
+// The palette's sky or ground, as the indexed frame keeps it.
+uint side_colour;
 vec4 background() {
   vec2 p = floor(gl_FragCoord.xy);
   if(!full_colour) {
-    return palette[height(p.x, p.y) >= 0.0 ? 11 : 2];
+    side_colour = height(p.x, p.y) >= 0.0 ? 11u : 2u;
+    return palette[side_colour];
   }
   // As colour_target::sky_and_ground fills a row: split at the horizon where the CPU split it, and along each side the
   // elevation measured every 16 pixels from the side's first and interpolated between.
@@ -233,8 +246,9 @@ vec4 background() {
   int boundary = split >> 1;
   bool before = x < boundary;
   bool above = before == ((split & 1) != 0);
+  side_colour = above ? 11u : 2u;
   if(!haze) {
-    return palette[above ? 11 : 2];
+    return palette[side_colour];
   }
   int first = before ? int(extent.x) : boundary;
   int last = before ? boundary : int(extent.y);
@@ -247,8 +261,11 @@ vec4 background() {
   int at = (from + step * (x - start)) >> 16;
   return texelFetch(sky, ivec2(at & 1023, at >> 10), 0);
 }
-// The background never glows.
-void main() {present(background(), 0.0, 1.0);}
+// The background never glows, and lies at no depth.
+void main() {
+  present(background(), 0.0, 1.0);
+  surface(0.0, side_colour);
+}
 )",
     {},
   },
@@ -522,46 +539,50 @@ void main() {
     R"(
 flat in uint star_colour;
 // A star is an overlay, which never glows and hides any light under it.
-void main() {present(palette[star_colour & 15u], 0.0, 1.0);}
+void main() {
+  present(palette[star_colour & 15u], 0.0, 1.0);
+  surface(0.0, star_colour);
+}
 )",
     {"pixel", "colour"},
   },
   {
-    // A fringe pixel, as colour_target::cover blends it: depth tested as the CPU renderer tests it, a few steps of paint
-    // order ahead, as bias gives it, but leaving depth as it was.
+    // A fringe pixel, as colour_target::cover blends it: depth tested as the CPU renderer tests it, against the depth
+    // output, and leaving depth as it was.
     R"(
 in vec2 pixel;
 in float depth;
-in float bias;
+in float nearest;
 in float weight;
 in uint colour;
 in uint shading;
 flat out float fringe_depth;
-flat out float fringe_bias;
+flat out float fringe_nearest;
 flat out float fringe_weight;
 flat out uint fringe_colour;
 flat out uint fringe_shading;
 void main() {
   gl_Position = vec4(2.0 * (pixel + 0.5) / frame_size - 1.0, 0.0, 1.0);
   fringe_depth = depth;
-  fringe_bias = bias;
+  fringe_nearest = nearest;
   fringe_weight = weight;
   fringe_colour = colour;
   fringe_shading = shading;
 }
 )",
     R"(
+uniform sampler2D surface_depths;
 flat in float fringe_depth;
-flat in float fringe_bias;
+flat in float fringe_nearest;
 flat in float fringe_weight;
 flat in uint fringe_colour;
 flat in uint fringe_shading;
 void main() {
-  gl_FragDepth = min(fringe_depth * fringe_bias, 1.0);
+  if(fringe_nearest < texelFetch(surface_depths, ivec2(gl_FragCoord.xy), 0).r) discard;
   present(coloured(fringe_colour, fringe_depth, fringe_shading), glow(fringe_colour, fringe_depth, fringe_shading), fringe_weight);
 }
 )",
-    {"pixel", "depth", "bias", "weight", "colour", "shading"},
+    {"pixel", "depth", "nearest", "weight", "colour", "shading"},
   },
   {
     // The blended view back in sRGB levels: each linear level, rounded down as colour_target's blend rounds it, as the
@@ -853,16 +874,17 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
       before = result.size(shape);
     }};
     uint32_t const glow_bits{options.glowing ? uint32_t{glow} << 8 : 0u};
-    // A fringe pixel passes the depth test as the CPU renderer's does, up to a part in 100,000 behind what is there,
-    // which is that many steps of paint order ahead of the last shape drawn. A stroke after anything but a stroke stands
-    // there already, and its fringe with it, once: not that many steps again above the stroke.
+    // A fringe pixel passes the depth test as the CPU renderer's does, up to a part in 100,000 behind what is there: where
+    // the depth there, a float, is at most the largest float at most that far behind, exactly where it is at most that.
     auto fringe_at{[&](graphics::colour_index const colour, uint32_t const fringe_shading){
-      auto const fringe_bias{static_cast<float>(raise(painted + stroke_steps - 1))};
-      return [&result, &inside, colour, fringe_shading, fringe_bias, glow_bits](int const x, int const y, double const reciprocal, double const coverage){
+      return [&result, &inside, colour, fringe_shading, glow_bits](int const x, int const y, double const reciprocal, double const coverage){
         if(!inside(x, y) || !(reciprocal > 0)) return;
         auto const weight{graphics::fringe_weight(colour, coverage)};
         if(weight == 0) return;
-        result.fringes.push_back({{static_cast<float>(x), static_cast<float>(y)}, static_cast<float>(reciprocal), fringe_bias, static_cast<float>(weight) / 256.0f,
+        double const reach{reciprocal * 1.00001};
+        auto nearest{static_cast<float>(reach)};
+        if(nearest > reach) nearest = std::nextafter(nearest, 0.0f);
+        result.fringes.push_back({{static_cast<float>(x), static_cast<float>(y)}, static_cast<float>(reciprocal), nearest, static_cast<float>(weight) / 256.0f,
                                   colour | glow_bits, fringe_shading});
       };
     }};
@@ -1076,6 +1098,8 @@ world_renderer::world_renderer(gl_context &context) :
       for(unsigned int index{0}; index != source.attributes.size() && source.attributes[index]; ++index) api.BindAttribLocation(id, index, source.attributes[index]);
       api.BindFragDataLocation(id, 0, "result");
       api.BindFragDataLocation(id, 1, "glow_result");
+      api.BindFragDataLocation(id, 2, "surface_depth");
+      api.BindFragDataLocation(id, 3, "surface_colour");
       api.LinkProgram(id);
       api.DeleteShader(vertex);
       api.DeleteShader(fragment);
@@ -1112,6 +1136,7 @@ world_renderer::world_renderer(gl_context &context) :
       api.Uniform1i(api.GetUniformLocation(id, "linear_levels"), static_cast<GLint>(linear_table));
       api.Uniform1i(api.GetUniformLocation(id, "srgb_levels"), static_cast<GLint>(srgb_table));
       api.Uniform1i(api.GetUniformLocation(id, "work_colour"), static_cast<GLint>(work_unit));
+      api.Uniform1i(api.GetUniformLocation(id, "surface_depths"), static_cast<GLint>(depth_unit));
     }
     api.UseProgram(0);
     api.GenVertexArrays(static_cast<GLsizei>(arrays.size()), arrays.data());
@@ -1165,7 +1190,7 @@ world_renderer::world_renderer(gl_context &context) :
     layout(fringe_shader, [&]{
       attribute<fringe_vertex>(api, 0, 2, offsetof(fringe_vertex, pixel));
       attribute<fringe_vertex>(api, 1, 1, offsetof(fringe_vertex, depth));
-      attribute<fringe_vertex>(api, 2, 1, offsetof(fringe_vertex, bias));
+      attribute<fringe_vertex>(api, 2, 1, offsetof(fringe_vertex, nearest));
       attribute<fringe_vertex>(api, 3, 1, offsetof(fringe_vertex, weight));
       attribute<fringe_vertex>(api, 4, 1, offsetof(fringe_vertex, colour), true);
       attribute<fringe_vertex>(api, 5, 1, offsetof(fringe_vertex, shading), true);
@@ -1227,18 +1252,22 @@ void world_renderer::release() noexcept {
   if(api.DeleteFramebuffers) {
     api.DeleteFramebuffers(1, &framebuffer);
     api.DeleteFramebuffers(1, &work_framebuffer);
+    api.DeleteFramebuffers(1, &fringe_framebuffer);
   }
   if(api.DeleteRenderbuffers) {
     api.DeleteRenderbuffers(1, &colour);
     api.DeleteRenderbuffers(1, &depth);
-    api.DeleteRenderbuffers(1, &glow_buffer);
   }
-  if(api.DeleteTextures) api.DeleteTextures(1, &work_colour);
+  if(api.DeleteTextures) {
+    api.DeleteTextures(1, &work_colour);
+    api.DeleteTextures(static_cast<GLsizei>(outputs.size()), outputs.data());
+  }
   arrays = {};
   buffers = {};
-  framebuffer = colour = depth = glow_buffer = 0;
-  work_framebuffer = work_colour = 0;
-  glow_size = work_size = {0, 0};
+  framebuffer = colour = depth = 0;
+  outputs = {};
+  work_framebuffer = fringe_framebuffer = work_colour = 0;
+  work_size = {0, 0};
 }
 
 void world_renderer::resize(render::video_size const size) {
@@ -1261,30 +1290,48 @@ void world_renderer::resize(render::video_size const size) {
   if(api.CheckFramebufferStatus(gl::framebuffer) != gl::framebuffer_complete) throw std::runtime_error{"the GPU renderer's offscreen target is incomplete on " + description};
   check_gl(api, "sizing the GPU renderer's target");
   target = size;
-  // A target whose attachments differ in size draws only where they all reach, so the glow, once made, sizes with it.
-  if(glow_buffer != 0) prepare_glow();
+  // A target whose attachments differ in size draws only where they all reach, so the outputs made size with it.
+  for(unsigned int kind{glow_output}; kind != output_count; ++kind) {
+    if(outputs[kind] != 0) prepare_output(static_cast<output_kind>(kind));
+  }
 }
 
-void world_renderer::prepare_glow() {
-  /// Made when first needed, and sized with the target, as its second output
-  if(glow_size.width == target.width && glow_size.height == target.height) return;
-  if(glow_buffer == 0) api.GenRenderbuffers(1, &glow_buffer);
-  api.BindRenderbuffer(gl::renderbuffer, glow_buffer);
-  api.RenderbufferStorage(gl::renderbuffer, gl::r8, static_cast<GLsizei>(target.width), static_cast<GLsizei>(target.height));
-  api.BindRenderbuffer(gl::renderbuffer, 0);
-  api.BindFramebuffer(gl::framebuffer, framebuffer);
-  api.FramebufferRenderbuffer(gl::framebuffer, gl::colour_attachment1, gl::renderbuffer, glow_buffer);
-  if(api.CheckFramebufferStatus(gl::framebuffer) != gl::framebuffer_complete) throw std::runtime_error{"the GPU renderer's glow target is incomplete on " + description};
-  check_gl(api, "sizing the GPU renderer's glow target");
-  glow_size = target;
+void world_renderer::prepare_output(output_kind const kind) {
+  /// Made when first needed, and again at each size of the target, as its output `kind`; the depth output stays bound
+  /// on its unit, where only the fringe shader reads it
+  auto &texture{outputs[kind]};
+  if(texture == 0) api.GenTextures(1, &texture);
+  bool const depths{kind == depth_output};
+  api.ActiveTexture(gl::texture0 + depth_unit);
+  api.BindTexture(gl::texture_2d, texture);
+  api.TexParameteri(gl::texture_2d, gl::texture_min_filter, static_cast<GLint>(gl::nearest));
+  api.TexParameteri(gl::texture_2d, gl::texture_mag_filter, static_cast<GLint>(gl::nearest));
+  api.TexParameteri(gl::texture_2d, gl::texture_max_level, 0);
+  api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(depths ? gl::r32f : gl::r8), static_cast<GLsizei>(target.width), static_cast<GLsizei>(target.height), 0,
+                 gl::red, depths ? gl::float_type : gl::unsigned_byte_type, nullptr);
+  api.BindTexture(gl::texture_2d, outputs[depth_output]);
+  api.ActiveTexture(gl::texture0);
+  attach_output(kind);
+  check_gl(api, "sizing the GPU renderer's extra outputs");
+}
+
+void world_renderer::attach_output(output_kind const kind) {
+  /// Beside the colour of the target and the blending target, and glow beside the fringe target's too
+  for(GLuint const drawn : {framebuffer, work_framebuffer, fringe_framebuffer}) {
+    if(drawn == 0 || (drawn == fringe_framebuffer && kind != glow_output)) continue;
+    api.BindFramebuffer(gl::framebuffer, drawn);
+    api.FramebufferTexture2D(gl::framebuffer, gl::colour_attachment0 + kind, gl::texture_2d, outputs[kind], 0);
+    if(api.CheckFramebufferStatus(gl::framebuffer) != gl::framebuffer_complete) throw std::runtime_error{"the GPU renderer's extra outputs are incomplete on " + description};
+  }
 }
 
 void world_renderer::prepare_work() {
-  /// Made when first needed, and sized with the target; it shares the target's glow and depth
-  prepare_glow();
+  /// Made when first needed, and sized with the target; it shares the target's depth and the outputs beside its colour,
+  /// and the fringe target its colour and glow
   if(work_size.width == target.width && work_size.height == target.height) return;
   if(work_framebuffer == 0) {
     api.GenFramebuffers(1, &work_framebuffer);
+    api.GenFramebuffers(1, &fringe_framebuffer);
     api.GenTextures(1, &work_colour);
   }
   auto const width{static_cast<GLsizei>(target.width)};
@@ -1299,9 +1346,14 @@ void world_renderer::prepare_work() {
   api.ActiveTexture(gl::texture0);
   api.BindFramebuffer(gl::framebuffer, work_framebuffer);
   api.FramebufferTexture2D(gl::framebuffer, gl::colour_attachment0, gl::texture_2d, work_colour, 0);
-  api.FramebufferRenderbuffer(gl::framebuffer, gl::colour_attachment1, gl::renderbuffer, glow_buffer);
   api.FramebufferRenderbuffer(gl::framebuffer, gl::depth_attachment, gl::renderbuffer, depth);
   if(api.CheckFramebufferStatus(gl::framebuffer) != gl::framebuffer_complete) throw std::runtime_error{"the GPU renderer's blending target is incomplete on " + description};
+  api.BindFramebuffer(gl::framebuffer, fringe_framebuffer);
+  api.FramebufferTexture2D(gl::framebuffer, gl::colour_attachment0, gl::texture_2d, work_colour, 0);
+  if(api.CheckFramebufferStatus(gl::framebuffer) != gl::framebuffer_complete) throw std::runtime_error{"the GPU renderer's fringe target is incomplete on " + description};
+  for(unsigned int kind{glow_output}; kind != output_count; ++kind) {
+    if(outputs[kind] != 0) attach_output(static_cast<output_kind>(kind));
+  }
   check_gl(api, "sizing the GPU renderer's blending target");
   work_size = target;
 }
@@ -1311,17 +1363,35 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
   resize(frame.size);
   auto const *const look{frame.full_colour};
   bool const smooth{look && look->smooth_edges};
-  if(frame.glow) prepare_glow();
+  bool const shadows{!frame.surface_depths.empty()};
+  bool const depths{smooth || shadows};
+  bool const indices{!frame.surface_colours.empty()};
+  if(frame.glow && outputs[glow_output] == 0) prepare_output(glow_output);
+  if(depths && outputs[depth_output] == 0) prepare_output(depth_output);
+  if(indices && outputs[index_output] == 0) prepare_output(index_output);
   if(smooth) prepare_work();
-  // Glow, while on, goes beside the colour into the target drawn: the blending target while smooth edges are on, from
-  // which the views' colours alone are then brought back into the target.
-  auto outputs{[&](GLuint const drawn, bool const glow){
-    api.BindFramebuffer(gl::framebuffer, drawn);
-    std::array<GLenum, 2> const attachments{gl::colour_attachment0, glow ? gl::colour_attachment1 : gl::none};
+  // The outputs on go beside the colour into the target drawn: the blending target while smooth edges are on, from which
+  // the views' colours alone are then brought back into the target. What draws no depth, a star, draws no depth output
+  // either.
+  auto draw_outputs{[&](bool const drawn, bool const surface_depth){
+    std::array<GLenum, output_count> const attachments{
+      gl::colour_attachment0,
+      drawn && frame.glow ? gl::colour_attachment1 : gl::none,
+      drawn && depths && surface_depth ? gl::colour_attachment0 + depth_output : gl::none,
+      drawn && indices ? gl::colour_attachment0 + index_output : gl::none,
+    };
     api.DrawBuffers(static_cast<GLsizei>(attachments.size()), attachments.data());
   }};
-  outputs(framebuffer, frame.glow && !smooth);
-  if(smooth) outputs(work_framebuffer, frame.glow != nullptr);
+  api.BindFramebuffer(gl::framebuffer, framebuffer);
+  draw_outputs(!smooth, true);
+  if(smooth) {
+    // A fringe, which leaves depth and the indexed frame as they were, draws its colour and glow alone.
+    api.BindFramebuffer(gl::framebuffer, fringe_framebuffer);
+    std::array<GLenum, 2> const attachments{gl::colour_attachment0, frame.glow ? gl::colour_attachment1 : gl::none};
+    api.DrawBuffers(static_cast<GLsizei>(attachments.size()), attachments.data());
+    api.BindFramebuffer(gl::framebuffer, work_framebuffer);
+    draw_outputs(true, true);
+  }
   api.BlendFunc(gl::src_alpha, gl::one_minus_src_alpha);
   api.Viewport(0, 0, static_cast<GLsizei>(frame.size.width), static_cast<GLsizei>(frame.size.height));
   api.Disable(gl::dither);
@@ -1423,11 +1493,18 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
     // Rows are stored top first, so a view's top row is its lowest in OpenGL's terms.
     api.Scissor(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top);
     api.Disable(gl::depth_test);
+    if(depths) draw_outputs(true, true);
     api.UseProgram(programs[background_shader].id);
     api.BindVertexArray(arrays[background_shader]);
     api.DrawArrays(gl::triangles, 0, 3);
     for(unsigned int pass{0}; pass != geometry.passes; ++pass) {
       api.Clear(gl::depth_buffer_bit);
+      // The depth output is cleared with depth, as the CPU renderer clears its depth buffer.
+      if(depths) {
+        draw_outputs(true, true);
+        std::array<GLfloat, 4> constexpr none{};
+        api.ClearBufferfv(gl::colour, static_cast<GLint>(depth_output), none.data());
+      }
       for(auto const &run : geometry.runs) {
         if(run.pass != pass) continue;
         auto const kind{run.shape == drawn_shape::polygon ? polygon_shader
@@ -1435,23 +1512,24 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
           : run.shape == drawn_shape::point ? point_shader
           : run.shape == drawn_shape::disc ? disc_shader
           : run.shape == drawn_shape::fringe ? fringe_shader : star_shader};
-        if(kind == star_shader) {
+        // A fringe blends over what is there, tested against the depth output in its shader.
+        bool const fringe{kind == fringe_shader};
+        if(kind == star_shader || fringe) {
           api.Disable(gl::depth_test);
         } else {
           api.Enable(gl::depth_test);
         }
-        // A fringe blends over what is there and leaves depth as it was.
-        bool const fringe{kind == fringe_shader};
+        if(depths && !fringe) draw_outputs(true, kind != star_shader);
         if(fringe) {
+          api.BindFramebuffer(gl::framebuffer, fringe_framebuffer);
           api.Enable(gl::blend);
-          api.DepthMask(0);
         }
         api.UseProgram(programs[kind].id);
         api.BindVertexArray(arrays[kind]);
         api.DrawArrays(kind == star_shader || fringe ? gl::points : gl::triangles, run.first, run.count);
         if(fringe) {
           api.Disable(gl::blend);
-          api.DepthMask(1);
+          api.BindFramebuffer(gl::framebuffer, work_framebuffer);
         }
       }
     }
@@ -1474,12 +1552,28 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
   api.PixelStorei(gl::pack_alignment, 4);
   api.PixelStorei(gl::pack_row_length, static_cast<GLint>(frame.size.width));
   api.BindFramebuffer(gl::framebuffer, framebuffer);
-  for(auto const &view : frame.views) {
-    auto const &bounds{view.bounds};
-    if(bounds.right <= bounds.left || bounds.bottom <= bounds.top) continue;
-    auto *const first{output.pixels.data() + static_cast<std::size_t>(bounds.top) * frame.size.width + static_cast<unsigned int>(bounds.left)};
-    api.ReadPixels(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, gl::rgba, gl::unsigned_byte_type, first);
+  // Each view of an output, in a frame of the target's size.
+  auto read{[&](GLenum const attachment, GLenum const format, GLenum const type, auto *const pixels){
+    api.ReadBuffer(attachment);
+    for(auto const &view : frame.views) {
+      auto const &bounds{view.bounds};
+      if(bounds.right <= bounds.left || bounds.bottom <= bounds.top) continue;
+      auto *const first{pixels + static_cast<std::size_t>(bounds.top) * frame.size.width + static_cast<unsigned int>(bounds.left)};
+      api.ReadPixels(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, format, type, first);
+    }
+  }};
+  read(gl::colour_attachment0, gl::rgba, gl::unsigned_byte_type, output.pixels.data());
+  // Each view's depth and palette indices, where the scene casts the frame's shadows.
+  if(shadows) {
+    if(frame.surface_depths.size() != output.pixels.size()) throw std::runtime_error{"the depth buffer does not match the frame"};
+    read(gl::colour_attachment0 + depth_output, gl::red, gl::float_type, frame.surface_depths.data());
   }
+  if(indices) {
+    if(frame.surface_colours.size() != output.pixels.size()) throw std::runtime_error{"the indexed frame does not match the frame"};
+    api.PixelStorei(gl::pack_alignment, 1);
+    read(gl::colour_attachment0 + index_output, gl::red, gl::unsigned_byte_type, frame.surface_colours.data());
+  }
+  api.ReadBuffer(gl::colour_attachment0);
   if(frame.glow) {
     // The glow of the views where anything glows, marked as a whole, as a band's are, for bloom to find the sources in;
     // record_glow cleared the rest.

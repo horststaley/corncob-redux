@@ -187,17 +187,19 @@ graphics card, from the same world, models and camera as the original
 renderer, with a real depth buffer and no far plane. It draws the original
 sixteen colours, fades and colour cycling, and the runway detail, and, when
 they are on, haze and the sky gradient, sun lighting, with haze or without
-it, smooth edges and glow, as the original renderer draws them; the cockpit
-panel, instruments and gunsight are drawn over it exactly as before. Smooth
-edges blend each edge's fringe, found by the original renderer's own code, in
-linear light, and glow spreads on the processor from the lights the graphics
-card marks, as it does from the original renderer's. It draws
+it, smooth edges, glow, aircraft shadows and living people, as the original
+renderer draws them; the cockpit panel, instruments and gunsight are drawn
+over it exactly as before. Smooth edges blend each edge's fringe, found by the
+original renderer's own code, in linear light, and glow spreads on the
+processor from the lights the graphics card marks, as it does from the
+original renderer's. Aircraft shadows are cast on the processor, by the
+original renderer's own code, onto the depth and colours the graphics card
+hands back with the frame, so they cover the same pixels. It draws
 in a hidden window of its own and hands each finished frame to the game's
 window, which is unchanged. If no OpenGL 3.3 context can be made, or drawing
 fails, the original renderer draws instead and the game says why: Options shows
 "GPU unavailable, using CPU". The map and the monochrome display keep the
-original renderer, and aircraft shadows are not drawn by it yet. It changes
-only what is drawn. It has been tested only with Mesa's software OpenGL
+original renderer. It changes only what is drawn. It has been tested only with Mesa's software OpenGL
 (llvmpipe), in CI and in development: none of its looks has been seen on a
 real graphics card, whose rounding may move a few edge pixels, and its frame
 times say nothing about one. Choose it in Options and controls,
@@ -216,8 +218,8 @@ they fade into it far off, with sun lighting shadowed ground keeps only the
 ambient light, as a face turned away from the sun does, and with smooth edges
 their outlines blend into the ground over about a pixel. With living people on,
 people cast the shadows of their moving figures. There are none at night or
-with the sun on the horizon, and the GPU renderer draws none yet. They change
-only what is drawn. Toggle them in Options and controls, where they are
+with the sun on the horizon. Both renderers draw them, the GPU renderer on
+its replacement models too. They change only what is drawn. Toggle them in Options and controls, where they are
 saved, or with `--aircraft-shadows on`.
 
 The GPU renderer also draws replacement models, made for Redux, in place of

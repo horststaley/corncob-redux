@@ -18,13 +18,25 @@ private:
   GLuint colour{0};
   GLuint depth{0};
   render::video_size target{0, 0};
-  // Each pixel's glow out of 255, beside its colour, while glow is on.
-  GLuint glow_buffer{0};
-  render::video_size glow_size{0, 0};
+  // More of each pixel, beside its colour, in the outputs after it, each a texture made when first needed and sized with
+  // the target: while glow is on, its glow out of 255; while smooth edges or aircraft shadows are on, its reciprocal
+  // depth as the CPU renderer's depth buffer keeps it, which fringes are tested against and the shadows the scene casts
+  // on the CPU read from the last pass; and while shadows are on in the palette's colours, its palette index as the
+  // indexed frame keeps it.
+  enum output_kind : unsigned int {
+    glow_output = 1,
+    depth_output,
+    index_output,
+    output_count,
+  };
+  std::array<GLuint, output_count> outputs{};
   // While smooth edges are on, the views are drawn first into a target that blends in linear light, as colour_target
   // does: each pixel's linear levels out of 65535, with the same glow and depth; then each view is brought back into
   // sRGB levels in the target above.
+  // Fringes are drawn into the blending target's colour and glow alone, through the fringe target, since they read the
+  // depth output.
   GLuint work_framebuffer{0};
+  GLuint fringe_framebuffer{0};
   GLuint work_colour{0};
   render::video_size work_size{0, 0};
   struct program {
@@ -60,7 +72,7 @@ private:
   std::array<GLuint, shader_count> buffers{};
   // The full-colour look's tables: the palette effects', haze's weights, the sky's colours, where the horizon splits
   // each of the view's rows, and each sRGB level in linear light and back. The blending target's colours are read from
-  // the unit after them.
+  // the unit after them, and the depth output from the one after that.
   enum table_kind : unsigned int {
     effects_table,
     haze_table,
@@ -72,9 +84,11 @@ private:
   };
   std::array<GLuint, table_count> tables{};
   static unsigned int constexpr work_unit{table_count};
+  static unsigned int constexpr depth_unit{table_count + 1};
 
   void resize(render::video_size size);
-  void prepare_glow();
+  void prepare_output(output_kind kind);
+  void attach_output(output_kind kind);
   void prepare_work();
   void release() noexcept;
   void render(graphics::world_frame const &frame, graphics::view_drawing const &drawing, render::framebuffer &output) override;

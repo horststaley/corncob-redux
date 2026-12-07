@@ -126,6 +126,7 @@ struct modern_look {
   bool sun_lighting{false};
   bool smooth_edges{false};
   bool glow{false};
+  bool shadows{false};
 };
 
 drawn render_with(world::theatre const &theatre, graphics::camera const &eye, graphics::world_backend *const backend,
@@ -143,6 +144,7 @@ drawn render_with(world::theatre const &theatre, graphics::camera const &eye, gr
   settings.sun_lighting = look.sun_lighting;
   settings.smooth_edges = look.smooth_edges;
   settings.glow = look.glow;
+  settings.aircraft_shadows = look.shadows;
   renderer.configure(settings);
   renderer.attach(backend);
   maths::random_source random{7};
@@ -519,6 +521,94 @@ void look_checks(corncob::gpu::world_renderer &gpu) {
       require(cpu_changed.view <= 100 || changed.view > 100, "a modern look changed nothing in the gpu's views");
       require(difference.view < 1280 * 700 / 1000, "the gpu's look differs from the cpu's in more than 0.1% of view pixels");
       require(difference.beyond <= edges.beyond + 1280 * 700 / 10'000, "the gpu's look differs from the cpu's by more than two levels away from its edges");
+    }
+  }
+}
+
+void shadow_checks(corncob::gpu::world_renderer &gpu) {
+  /// Aircraft shadows on the GPU's views darken what the CPU's darken, as the CPU's darken it: in the palette's colours,
+  /// faintly on black, and in full colour; with replacement models, the shadow follows the model drawn
+  auto const white_sands{world::load_theatre("white_sands")};
+  auto const parked{std::ranges::find_if(white_sands.objects, [](auto const &object){return object.type == world::object_type::aircraft && object.position.z < 1000;})};
+  auto const piece{std::ranges::find(white_sands.objects, world::object_type::runway_piece, &world::placed_object::type)};
+  require(parked != white_sands.objects.end() && piece != white_sands.objects.end(), "White Sands has no parked aircraft or runway piece");
+  // The aircraft, which has a replacement model, low over open desert north of the runway and over the black runway,
+  // seen from a cockpit above and behind it; White Sands' sun throws its shadow ahead.
+  auto const runway{piece->position};
+  struct fixture {
+    char const *name;
+    maths::world_position plane;
+    bool black;
+  };
+  std::array<fixture, 2> const fixtures{{
+    {"over the desert", {-300'000, 2'000, 1'500}, false},
+    {"over the runway", {runway.x, runway.y, runway.z + 1'500}, true},
+  }};
+  struct look {
+    char const *name;
+    modern_look settings;
+  };
+  std::array<look, 3> constexpr looks{{
+    {"the palette's colours", {}},
+    {"haze", {.haze = true}},
+    {"haze, sun lighting, smooth edges and glow", {.haze = true, .sun_lighting = true, .smooth_edges = true, .glow = true}},
+  }};
+  auto const ega{render::video_mode::ega};
+  // The pixels shadows change, between frames drawn without and with them.
+  auto changes{[](render::framebuffer const &off, render::framebuffer const &on){
+    std::vector<bool> result(off.pixels.size());
+    for(size_t i{0}; i != result.size(); ++i) result[i] = !same_colour(off.pixels[i], on.pixels[i]);
+    return result;
+  }};
+  for(auto const &[where, position, black] : fixtures) {
+    auto theatre{white_sands};
+    auto plane{*parked};
+    plane.position = position;
+    plane.attitude = {};
+    plane.flags = 0x00f9;
+    theatre.objects.push_back(plane);
+    graphics::camera const eye{.position{position.x, position.y - 6'000, position.z + 500}, .attitude{.heading{16'384}, .pitch{2'500}, .roll{0}}};
+    for(auto const &[name, settings] : looks) {
+      auto shadowed{settings};
+      shadowed.shadows = true;
+      auto const cpu{render_with(theatre, eye, nullptr, graphics::renderer_kind::cpu, ega, false, false, settings)};
+      auto const cpu_shadows{render_with(theatre, eye, nullptr, graphics::renderer_kind::cpu, ega, false, false, shadowed)};
+      std::array<std::vector<bool>, 2> changed;
+      for(bool const replacements : {false, true}) {
+        auto const drawn{render_with(theatre, eye, &gpu, graphics::renderer_kind::gpu, ega, false, replacements, settings)};
+        auto const shadows{render_with(theatre, eye, &gpu, graphics::renderer_kind::gpu, ega, false, replacements, shadowed)};
+        require(gpu.failure().empty(), "the gpu renderer failed to draw shadows");
+        auto &shadowed_pixels{changed[replacements ? 1 : 0]};
+        shadowed_pixels = changes(drawn.output, shadows.output);
+        auto const count{std::ranges::count(shadowed_pixels, true)};
+        auto const panel{compare_frames(drawn.output, shadows.output).panel};
+        require(panel == 0, "shadows on the gpu changed the cockpit panel");
+        if(replacements) {
+          std::cout << "Shadows " << where << " on replacement models, with " << name << ": " << count << " view pixels shadowed\n";
+          require(count > 1000, "a replacement model cast no shadow on the gpu");
+          continue;
+        }
+        auto const cpu_count{std::ranges::count(changes(cpu.output, cpu_shadows.output), true)};
+        auto const difference{compare_frames(cpu_shadows.output, shadows.output)};
+        auto const edges{compare_frames(cpu.output, drawn.output)};
+        std::cout << "Shadows " << where << " with " << name << ": " << count << " view pixels shadowed (" << cpu_count << " on the cpu); " << difference.view
+                  << " view pixels differ from the cpu's, " << difference.beyond << " by more than two levels (" << edges.view << " and " << edges.beyond
+                  << " without shadows)\n";
+        require(cpu_count > 1000, "the shadow fixture casts no shadow");
+        if(black && !settings.haze) {
+          // In the palette's colours, a quarter of the black runway's pixels under the shadow take its shade.
+          auto const faint{std::ranges::count_if(std::views::iota(size_t{0}, cpu.output.pixels.size()), [&](size_t const i){
+            auto const &before{drawn.output.pixels[i]};
+            return before.red == 0 && before.green == 0 && before.blue == 0 && !same_colour(before, shadows.output.pixels[i]);
+          })};
+          require(faint > 100, "the gpu's shadow does not show faintly on the black runway");
+        }
+        require(std::abs(count - cpu_count) <= cpu_count / 100, "the gpu's shadow covers other pixels than the cpu's");
+        require(difference.view <= edges.view + 1280 * 700 / 10'000 && difference.beyond <= edges.beyond + 1280 * 700 / 10'000,
+                "the gpu's shadow differs from the cpu's");
+      }
+      auto const moved{std::ranges::count(std::views::iota(size_t{0}, changed[0].size()), true, [&](size_t const i){return changed[0][i] != changed[1][i];})};
+      require(moved > 100, "a replacement model's shadow did not follow its shape on the gpu");
     }
   }
 }
@@ -1217,13 +1307,14 @@ int main(int argc, char const *const argv[]) try {
   std::cout << "GPU renderer: " << gpu->device() << '\n';
   scene_checks(*gpu);
   look_checks(*gpu);
+  shadow_checks(*gpu);
   lit_ball_checks(*gpu);
   fringe_checks(*gpu);
   replacement_rendering_checks(*gpu);
   batch_checks(*gpu);
   stroke_checks(*gpu);
   simulation_checks(*gpu);
-  std::cout << "GPU renderer scene, look, lit ball, fringe, replacement model, batch, stroke, ball and unchanged simulation checks passed\n";
+  std::cout << "GPU renderer scene, look, shadow, lit ball, fringe, replacement model, batch, stroke, ball and unchanged simulation checks passed\n";
   return EXIT_SUCCESS;
 #else
   std::cout << "Skipped: built without EGL\n";

@@ -86,8 +86,8 @@ EGL context that needs no display; on Linux, Mesa's software OpenGL
 falling back, if it cannot make one or the GPU renderer fails while drawing,
 refuses `--monochrome`, whose display keeps the CPU renderer, and is only
 built where EGL is found. It draws `--haze`, `--sun-lighting`,
-`--smooth-edges` and `--glow` as the CPU renderer does; `--aircraft-shadows`
-are not drawn by it yet. With it, `--replacement-models=off` draws the
+`--smooth-edges`, `--glow`, `--aircraft-shadows`, `--runway-detail` and
+`--living-people` as the CPU renderer does. With it, `--replacement-models=off` draws the
 original models in place of the [replacement models](replacement-models.md),
 which are on by default; the CPU renderer draws no replacement models.
 `--brightness N` fades the palette as the game's fades do,
@@ -249,3 +249,10 @@ renderers at the key moments, and uploads the videos, the two side-by-side
 videos, the key frames, the tracks and those counts and times as the
 `landing-videos` artifact. Its GPU renderer is Mesa's software OpenGL on the
 runner's processor, so its times are not a graphics card's.
+
+CI's `gpu-looks` job does the same for each modern look the GPU renderer
+draws, alone and all together, aircraft shadows among them: it captures key
+scenes at 3840x2160 and flies the landing with each look and each renderer,
+counts the pixels that differ, shows each look on the replacement models, and
+times both renderers at 1920x1080 and 3840x2160, uploading all of it as the
+`gpu-looks` artifact.

@@ -51,8 +51,9 @@ flat colours. For example, the fuselage is light grey above and dark grey
 below, as if lit from above. With sun lighting on, the GPU renderer lights each
 of their faces by the sun as it lights the original models' faces; with haze
 on, it hazes them by distance; with smooth edges on, it blends their edges into
-what is behind them; and with glow on, their lights glow, as the original
-models' do.
+what is behind them; with glow on, their lights glow; and with aircraft shadows
+on, the aircraft, the experimental aircraft and the rescue van cast their
+replacements' shadows, as the original models do theirs.
 
 [replacement-models](replacement-models) holds stills from CI's
 `replacement-models` job, drawn by the GPU renderer at 1920×1080 with the
