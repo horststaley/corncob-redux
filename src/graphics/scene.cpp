@@ -1039,11 +1039,12 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
       }
       // Sharp instruments draw the needles and marks themselves, at the frame's resolution, after the panel is shown.
       bool const shapes{settings.sharp_instruments};
-      panel_marks = graphics::instrument_marks(instruments.draw(panel, random, *telemetry, frame, !shapes), shapes);
+      auto const readings{instruments.draw(panel, random, *telemetry, frame, !shapes)};
+      panel_marks = graphics::instrument_marks(readings, shapes);
       if(shapes) {
         panel_placement const where{panel_left, panel_top, scale};
         if(!sharp_dials || !sharp_dials->fits(where, size.width, size.height)) sharp_dials = std::make_shared<sharp_instruments const>(where, size.width, size.height);
-        sharp_marks = sharp_dials->marks(panel_marks);
+        sharp_marks = sharp_dials->marks(panel_marks, readings);
       }
       if(telemetry->slalom) {
         raster progress{panel, {0, 0, 640, 350}, random};

@@ -54,6 +54,7 @@ private:
   int width;
   int height;
   std::vector<shape> dial_shapes;
+  std::array<std::vector<shape>, 2> lit_numerals;                              // The altimeter's 1 and 2, drawn with the marks in their lit colour.
   // The frame pixels the dials can reach: columns [left, right) and rows [top, bottom), row by row.
   int left{0};
   int top{0};
@@ -69,8 +70,9 @@ public:
   sharp_instruments(panel_placement const &placement, unsigned int width, unsigned int height);
   bool fits(panel_placement const &placement, unsigned int width, unsigned int height) const noexcept;
   std::span<shape const> dials() const noexcept;
-  // A frame's needles and marks, which instrument_marks gives exactly, as shapes.
-  std::vector<shape> marks(std::span<instrument_mark const> marks) const;
+  // A frame's needles and marks, which instrument_marks gives exactly, as shapes, with the altimeter's 1 and 2 coloured
+  // for the height in the readings.
+  std::vector<shape> marks(std::span<instrument_mark const> marks, instrument_readings const &readings) const;
   // Draws the dials and marks over frame rows [top, bottom), starting from the panel's own pixels and mixing its colours
   // at shapes' edges.
   void draw(render::framebuffer &output, indexed_framebuffer const &panel, std::array<render::rgba_pixel, 16> const &palette, bool monochrome,

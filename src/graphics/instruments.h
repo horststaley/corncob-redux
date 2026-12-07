@@ -27,6 +27,9 @@ enum class cockpit_button : uint8_t {
 
 void recolour_button(indexed_framebuffer &target, cockpit_button button, colour_index source, colour_index destination);
 
+// The colour the altimeter's 1 and 2 turn at ten and twenty thousand feet.
+colour_index constexpr lit_lettering{5};
+
 struct instrument_telemetry {
   flight::aircraft_state const &aircraft;
   flight::control_input controls;
@@ -59,6 +62,8 @@ struct instrument_readings {
   colour_index oil_colour{13};
   int throttle{0};                                                             // 0 to 200.
   flight::control_input controls;
+  bool ten_thousand_feet{false};                                               // The altimeter's 1 and 2 light up at these heights.
+  bool twenty_thousand_feet{false};
 };
 
 // A point on the 640x350 panel, in its pixels: x + 0.5 is the middle of pixel x.

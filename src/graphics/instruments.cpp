@@ -235,6 +235,7 @@ instrument_readings instrument_panel::draw(indexed_framebuffer &target, random_s
   int32_t const height{std::max(0, aircraft.position.z - 720)};
   uint64_t const altitude_phase{static_cast<uint64_t>(height) * 65'536 / 3050};
   int const climb{std::clamp(static_cast<int>(aircraft.velocity.z) + 804, 0, 1607)};
+  int32_t constexpr centimetres_per_foot{30};                                  // original coarse scale for the ten/twenty-thousand-foot annunciators
   instrument_readings const readings{
     .altitude{static_cast<maths::angle>(altitude_phase)},
     .altitude_tenths{static_cast<maths::angle>(altitude_phase / 10)},
@@ -249,6 +250,8 @@ instrument_readings instrument_panel::draw(indexed_framebuffer &target, random_s
     .oil_colour{telemetry.rocket_colour},
     .throttle{static_cast<int>(aircraft.throttle)},
     .controls{telemetry.controls},
+    .ten_thousand_feet{aircraft.position.z >= 10'000 * centimetres_per_foot},
+    .twenty_thousand_feet{aircraft.position.z >= 20'000 * centimetres_per_foot},
   };
   if(marks) {
     for(auto const &mark : instrument_marks(readings, false)) {
@@ -297,9 +300,8 @@ instrument_readings instrument_panel::draw(indexed_framebuffer &target, random_s
   for(unsigned int bomb{0}; bomb != std::min(telemetry.bombs, 3u); ++bomb) {
     recolour_button(target, static_cast<cockpit_button>(std::to_underlying(cockpit_button::first_bomb) + bomb), 7, 8);
   }
-  int32_t constexpr centimetres_per_foot{30};                                  // original coarse scale for the ten/twenty-thousand-foot annunciators
-  if(aircraft.position.z >= 10'000 * centimetres_per_foot) recolour_button(target, cockpit_button::ten_thousand_feet, 7, 5);
-  if(aircraft.position.z >= 20'000 * centimetres_per_foot) recolour_button(target, cockpit_button::twenty_thousand_feet, 7, 5);
+  if(readings.ten_thousand_feet) recolour_button(target, cockpit_button::ten_thousand_feet, 7, lit_lettering);
+  if(readings.twenty_thousand_feet) recolour_button(target, cockpit_button::twenty_thousand_feet, 7, lit_lettering);
   if(telemetry.damage && telemetry.damage->invincible) recolour_button(target, cockpit_button::damage, 0, 7);
   return readings;
 }

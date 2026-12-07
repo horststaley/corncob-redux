@@ -196,7 +196,8 @@ sharp_instruments::sharp_instruments(panel_placement const &placement, unsigned 
   width{static_cast<int>(width)},
   height{static_cast<int>(height)} {
   /// The panel's dials, redrawn in its own colours and places, then painted once into the frame pixels they reach
-  auto add{[this](shape const &value){dial_shapes.push_back(placed(value));}};
+  std::vector<shape> *into{&dial_shapes};
+  auto add{[this, &into](shape const &value){into->push_back(placed(value));}};
   columns.resize(width);
   for(unsigned int x{0}; x != width; ++x) columns[x] = static_cast<int>(std::floor((x - placement.left) / placement.scale));
   auto box{[&](double const left, double const top, double const right, double const bottom, double const corner, colour_index const colour){
@@ -271,7 +272,12 @@ sharp_instruments::sharp_instruments(panel_placement const &placement, unsigned 
   std::array<panel_point, 10> constexpr altitude_numerals{{
     {43, 251.5}, {55.5, 254.5}, {65, 259.5}, {65, 272.5}, {55.5, 278.5}, {44, 282.5}, {31, 278.5}, {22, 272.5}, {22, 259.5}, {32, 253.5},
   }};
-  for(unsigned int i{0}; i != altitude_numerals.size(); ++i) letter(static_cast<char>('0' + i), altitude_numerals[i]);
+  for(unsigned int i{0}; i != altitude_numerals.size(); ++i) {
+    // The 1 and 2 light up at ten and twenty thousand feet, so they are drawn each frame instead.
+    into = i == 1 || i == 2 ? &lit_numerals[i - 1] : &dial_shapes;
+    letter(static_cast<char>('0' + i), altitude_numerals[i]);
+  }
+  into = &dial_shapes;
   // Airspeed.
   box(82, 243, 149, 291, 0, grey);
   ellipse({115.5, 267}, {28.5, 20}, black);
@@ -336,10 +342,16 @@ std::span<sharp_instruments::shape const> sharp_instruments::dials() const noexc
   return dial_shapes;
 }
 
-std::vector<sharp_instruments::shape> sharp_instruments::marks(std::span<instrument_mark const> const marks) const {
-  /// The needles and marks, through the middles of the pixels the panel would draw them on
+std::vector<sharp_instruments::shape> sharp_instruments::marks(std::span<instrument_mark const> const marks, instrument_readings const &readings) const {
+  /// The altimeter's lit numerals, then the needles and marks through the middles of the pixels the panel would draw them on
   std::vector<shape> result;
-  result.reserve(marks.size());
+  result.reserve(marks.size() + lit_numerals[0].size() + lit_numerals[1].size());
+  for(auto const &[numeral, lit] : {std::pair{&lit_numerals[0], readings.ten_thousand_feet}, std::pair{&lit_numerals[1], readings.twenty_thousand_feet}}) {
+    for(auto stroke : *numeral) {
+      stroke.colour = lit ? lit_lettering : grey;
+      result.push_back(stroke);
+    }
+  }
   for(auto const &mark : marks) {
     panel_point const start{mark.start.x + 0.5, mark.start.y + 0.5};
     if(mark.shape == instrument_mark::form::knob) {

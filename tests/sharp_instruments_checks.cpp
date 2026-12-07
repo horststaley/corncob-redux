@@ -151,14 +151,15 @@ struct rendered {
 };
 
 rendered render_with(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, world::theatre const &theatre, graphics::camera const &eye,
-                     graphics::scene_settings settings, render::video_size const size, render::video_mode const video = render::video_mode::ega) {
+                     graphics::scene_settings settings, render::video_size const size, render::video_mode const video = render::video_mode::ega,
+                     int32_t const altitude = 60'000) {
   settings.resolution = size;
   graphics::scene_renderer renderer{geometry, cockpit, video};
   renderer.configure(settings);
   maths::random_source random{7};
   renderer.initialise(eye.position, random);
   flight::aircraft_state aircraft{};
-  aircraft.position.z = 60'000;
+  aircraft.position.z = altitude;
   aircraft.attitude = {.heading{12'000}, .pitch{1500}, .roll{5000}};
   aircraft.throttle = 150;
   aircraft.engine_temperature = 24'000;
@@ -203,7 +204,7 @@ void rendering_checks() {
       auto const sharp{render_with(geometry, cockpit, theatre, eye, on, size)};
       require(plain.marks.size() == 16 && sharp.marks.size() == 16, "the panel did not report its marks");
       graphics::sharp_instruments const shapes{placement(size), size.width, size.height};
-      auto reach{shapes.marks(sharp.marks)};
+      auto reach{shapes.marks(sharp.marks, {})};
       reach.insert(reach.end(), shapes.dials().begin(), shapes.dials().end());
       std::set<std::tuple<uint8_t, uint8_t, uint8_t>> palette_colours;
       for(auto const &colour : sharp.palette) palette_colours.insert({colour.red, colour.green, colour.blue});
@@ -241,6 +242,27 @@ void rendering_checks() {
     settings.render_threads = threads;
     require(std::ranges::equal(one.output.pixels, render_with(geometry, cockpit, theatre, eye, settings, {1280, 700}).output.pixels, same_colour),
             "sharp instruments differ between thread counts");
+  }
+  // At twenty thousand feet the altimeter's 1 and 2 light up, as the panel's do.
+  graphics::scene_settings plain_settings;
+  for(int32_t const altitude : {60'000, 620'000}) {
+    auto const plain{render_with(geometry, cockpit, theatre, eye, plain_settings, {1280, 700}, render::video_mode::ega, altitude)};
+    auto const sharp{render_with(geometry, cockpit, theatre, eye, settings, {1280, 700}, render::video_mode::ega, altitude)};
+    auto lit{[&](rendered const &picture){
+      // The altimeter's 1 and 2, in the panel at twice its size.
+      unsigned int count{0};
+      for(unsigned int y{2 * 251}; y != 2 * 268; ++y) {
+        for(unsigned int x{2 * 52}; x != 2 * 68; ++x) {
+          auto const &p{picture.output.pixels[y * 1280 + x]};
+          auto const &colour{picture.palette[graphics::lit_lettering]};
+          if(p.red == colour.red && p.green == colour.green && p.blue == colour.blue) ++count;
+        }
+      }
+      return count;
+    }};
+    bool const high{altitude >= 20'000 * 30};
+    require((lit(plain) > 20) == high, "the panel's altimeter lettering did not light up as expected");
+    require((lit(sharp) > 20) == high, "the sharp altimeter's lettering did not light up as the panel's does");
   }
   // The monochrome display stays in greys.
   auto const mono{render_with(geometry, cockpit, theatre, eye, settings, {1280, 700}, render::video_mode::hercules)};
