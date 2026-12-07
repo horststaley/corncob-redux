@@ -168,10 +168,12 @@ void main() {
     R"(
 uniform vec3 horizon;
 uniform float rear;
-// With haze, colour_target's sky and ground colours by the sine of the ray's elevation, in 2 * 4096 + 1 steps, and the
-// view's first column and the one past its last.
+// In full colour, colour_target's sky and ground colours by the sine of the ray's elevation, in 2 * 4096 + 1 steps; each
+// of the view's rows from its top, as colour_target::split_row splits it at the horizon: twice the first column of its
+// second part, plus one when its first part is sky; and the view's first column, the one past its last, and its top row.
 uniform sampler2D sky;
-uniform vec2 columns;
+uniform isampler2D splits;
+uniform vec3 extent;
 float height(float x, float y) {return horizon.x * rear - horizon.z * (y - lens.y) / lens.w - horizon.y * (x - lens.x) / lens.z;}
 // The ray's elevation at a pixel's corner, as its step in the sky's colours, in 1/65536ths, within the horizon's side.
 int elevation(float x, float y, ivec2 side) {
@@ -180,25 +182,24 @@ int elevation(float x, float y, ivec2 side) {
 }
 void main() {
   vec2 p = floor(gl_FragCoord.xy);
-  if(!full_colour || !haze) {
+  if(!full_colour) {
     result = palette[height(p.x, p.y) >= 0.0 ? 11 : 2];
     return;
   }
-  // As colour_target::sky_and_ground fills a row: the horizon splits it where the CPU renderer's background() does, and
-  // along each side the elevation is measured every 16 pixels from the side's first and interpolated between.
+  // As colour_target::sky_and_ground fills a row: split at the horizon where the CPU split it, and along each side the
+  // elevation measured every 16 pixels from the side's first and interpolated between.
   int x = int(p.x);
-  int left = int(columns.x);
-  int right = int(columns.y);
-  float horizontal = -horizon.y / lens.z;
-  int first = left;
-  int last = right;
-  bool above = height(columns.x, p.y) >= 0.0;
-  if(horizontal != 0.0) {
-    float crossing = columns.x - height(columns.x, p.y) / horizontal;
-    int boundary = int(clamp(horizontal > 0.0 ? ceil(crossing) : floor(crossing) + 1.0, columns.x, columns.y));
-    above = (x >= boundary) == (horizontal > 0.0);
-    if(x >= boundary) first = boundary; else last = boundary;
+  int row = int(p.y) - int(extent.z);
+  int split = texelFetch(splits, ivec2(row & 1023, row >> 10), 0).r;
+  int boundary = split >> 1;
+  bool before = x < boundary;
+  bool above = before == ((split & 1) != 0);
+  if(!haze) {
+    result = palette[above ? 11 : 2];
+    return;
   }
+  int first = before ? int(extent.x) : boundary;
+  int last = before ? boundary : int(extent.y);
   ivec2 side = above ? ivec2(4096 << 16, 8192 << 16) : ivec2(0, (4096 << 16) - 1);
   int start = first + (x - first) / 16 * 16;
   int end = min(last, start + 16);
@@ -903,12 +904,13 @@ world_renderer::world_renderer(gl_context &context) :
       uniforms.haze = api.GetUniformLocation(id, "haze");
       uniforms.haze_colour = api.GetUniformLocation(id, "haze_colour");
       uniforms.haze_scale = api.GetUniformLocation(id, "haze_scale");
-      uniforms.columns = api.GetUniformLocation(id, "columns");
+      uniforms.extent = api.GetUniformLocation(id, "extent");
       // Each table has its own texture unit, kept bound while drawing.
       api.UseProgram(id);
       api.Uniform1i(api.GetUniformLocation(id, "effects"), static_cast<GLint>(effects_table));
       api.Uniform1i(api.GetUniformLocation(id, "haze_weights"), static_cast<GLint>(haze_table));
       api.Uniform1i(api.GetUniformLocation(id, "sky"), static_cast<GLint>(sky_table));
+      api.Uniform1i(api.GetUniformLocation(id, "splits"), static_cast<GLint>(split_table));
     }
     api.UseProgram(0);
     api.GenVertexArrays(static_cast<GLsizei>(arrays.size()), arrays.data());
@@ -1094,6 +1096,18 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
     auto const &bounds{view.bounds};
     if(bounds.right <= bounds.left || bounds.bottom <= bounds.top) continue;
     gather(drawing, index, view, geometry);
+    if(look) {
+      // Where the horizon splits each row, worked out as the CPU works it out, in doubles: in single precision the
+      // split can fall a column later, moving the end of a whole span of the sky's interpolation.
+      std::vector<int32_t> splits(1024 * ((static_cast<size_t>(bounds.bottom - bounds.top) + 1023) / 1024));
+      for(int y{bounds.top}; y != bounds.bottom; ++y) {
+        auto const [boundary, sky_first]{graphics::colour_target::split_row(view, frame.rotation, y)};
+        splits[static_cast<size_t>(y - bounds.top)] = boundary * 2 + (sky_first ? 1 : 0);
+      }
+      api.ActiveTexture(gl::texture0 + split_table);
+      api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::r32i), 1024, static_cast<GLsizei>(splits.size() / 1024), 0, gl::red_integer, gl::int_type, splits.data());
+      api.ActiveTexture(gl::texture0);
+    }
     auto upload{[&](shader_kind const kind, auto const &vertices){
       api.BindBuffer(gl::array_buffer, buffers[kind]);
       api.BufferData(gl::array_buffer, static_cast<GLsizeiptr>(vertices.size() * sizeof(vertices[0])), vertices.empty() ? nullptr : vertices.data(), gl::stream_draw);
@@ -1121,7 +1135,7 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
         api.Uniform1i(uniforms.haze, hazy ? 1 : 0);
         api.Uniform3f(uniforms.haze_colour, air.horizon.red, air.horizon.green, air.horizon.blue);
         api.Uniform1f(uniforms.haze_scale, static_cast<GLfloat>(look->haze_scale()));
-        api.Uniform2f(uniforms.columns, static_cast<GLfloat>(bounds.left), static_cast<GLfloat>(bounds.right));
+        api.Uniform3f(uniforms.extent, static_cast<GLfloat>(bounds.left), static_cast<GLfloat>(bounds.right), static_cast<GLfloat>(bounds.top));
       }
     }
     // Rows are stored top first, so a view's top row is its lowest in OpenGL's terms.

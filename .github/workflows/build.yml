@@ -2698,6 +2698,8 @@ jobs:
             "flare|$WHITE_SANDS --eye=-6000,-80,8 --at=-9400,-80,4"
             "rollout|$WHITE_SANDS --eye=-6600,-80,2.5 --at=-9400,-80,2"
             "banked|$WHITE_SANDS --eye=-2500,-400,300 --at=-6400,-80,0 --bank=20"
+            # On its side and pitched down: the mirror's horizon crosses rows at whole columns.
+            "on-its-side|$WHITE_SANDS --eye=-4600,-80,600 --attitude=0,-45,-90"
             "runway-detail|$TIMING --runway-detail"
             "fade|$TIMING --brightness=100"
             "cycling|$TIMING --palette-phase=9000,20000,40000"

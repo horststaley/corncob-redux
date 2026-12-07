@@ -74,6 +74,8 @@ inline GLenum constexpr unpack_alignment{0x0CF5};
 inline GLenum constexpr unsigned_short_type{0x1403};
 inline GLenum constexpr r16ui{0x8234};
 inline GLenum constexpr red_integer{0x8D94};
+inline GLenum constexpr int_type{0x1404};
+inline GLenum constexpr r32i{0x8235};
 } // namespace gl
 
 #define CORNCOB_GL_FUNCTIONS(X) \

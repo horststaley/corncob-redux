@@ -420,9 +420,11 @@ void look_checks(corncob::gpu::world_renderer &gpu) {
   };
   graphics::camera faded{final_approach};
   faded.palette_brightness = 160;
-  std::array<scene, 4> const scenes{{
+  std::array<scene, 5> const scenes{{
     {"White Sands", "white_sands", final_approach},
     {"White Sands, high and banked", "white_sands", {.position{-150'000, -8'000, 80'000}, .attitude{.heading{32'768}, .pitch{2'000}, .roll{3'000}}}},
+    // On its side and pitched down, the mirror's horizon crosses rows at whole columns, where the split must not round.
+    {"White Sands, on its side", "white_sands", {.position{-460'000, -8'000, 60'000}, .attitude{.heading{0}, .pitch{57'344}, .roll{49'152}}}},
     {"White Sands, fading", "white_sands", faded},
     {"Dusk", "dusk", final_approach},
   }};

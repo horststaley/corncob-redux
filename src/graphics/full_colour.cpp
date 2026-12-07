@@ -49,6 +49,27 @@ int next_source(uint8_t const *const strengths, int x, int const end) noexcept {
 // The sky reaches the theatre's colour this far up, as the sine of its elevation.
 double constexpr sky_elevation{0.5};
 
+// How a ray's height above the horizon changes from column to column of a view, in sky_and_ground's units.
+double horizon_slope(perspective_view const &view, maths::rotation const &rotation) noexcept {
+  return -rotation.rows[1].z * view.focal_y;
+}
+
+// The height above the horizon of the ray through a view's row y at its first column, as scene_renderer::background
+// computes it, so that both split the row at the same pixel.
+double row_height(perspective_view const &view, maths::rotation const &rotation, int const y, double const horizontal) noexcept {
+  double const direction{view.rear ? -1.0 : 1.0};
+  return rotation.rows[0].z * view.focal_x * view.focal_y * direction
+    - rotation.rows[2].z * (y - view.centre_y) * view.focal_x
+    + horizontal * (view.bounds.left - view.centre_x);
+}
+
+colour_target::horizon_split split_at(perspective_view const &view, double const horizontal, double const left_height) noexcept {
+  if(horizontal == 0) return {view.bounds.right, left_height >= 0};
+  double const crossing{view.bounds.left - left_height / horizontal};
+  int const boundary{static_cast<int>(std::clamp(horizontal > 0 ? std::ceil(crossing) : std::floor(crossing) + 1.0, static_cast<double>(view.bounds.left), static_cast<double>(view.bounds.right)))};
+  return {boundary, horizontal < 0};
+}
+
 render::rgba_pixel mix(render::rgba_pixel const &from, render::rgba_pixel const &to, double const amount) {
   auto channel{[amount](uint8_t const a, uint8_t const b){
     return static_cast<uint8_t>(std::lround(a + (b - a) * std::clamp(amount, 0.0, 1.0)));
@@ -340,17 +361,13 @@ std::vector<render::rgba_pixel> colour_target::sky_colours(double const altitude
 void colour_target::sky_and_ground(perspective_view const &view, maths::rotation const &rotation, std::span<render::rgba_pixel const> const colours) {
   /// Each pixel's colour depends only on the sine of its ray's elevation: the sky's gradient above, the ground's haze below
   assert(colours.size() == 2 * elevation_steps + 1);
-  double const direction{view.rear ? -1.0 : 1.0};
-  double const horizontal{-rotation.rows[1].z * view.focal_y};
+  double const horizontal{horizon_slope(view, rotation)};
   double const forward{view.focal_x * view.focal_y};
   auto *const pixels{output->pixels.data()};
   std::vector<int32_t> marks;
   marks.reserve(static_cast<size_t>(std::max(0, view.bounds.right - view.bounds.left) / interpolation_span + 2));
   for(int y{view.bounds.top}; y < view.bounds.bottom; ++y) {
-    // As scene_renderer::background computes it, so that both split the row at the same pixel.
-    double const left_height{rotation.rows[0].z * view.focal_x * view.focal_y * direction
-      - rotation.rows[2].z * (y - view.centre_y) * view.focal_x
-      + horizontal * (view.bounds.left - view.centre_x)};
+    double const left_height{row_height(view, rotation, y, horizontal)};
     // The camera-space ray through (x, y) is (focal_x * focal_y, (centre_x - x) * focal_y, (centre_y - y) * focal_x),
     // and rises by its height over 32768 in world space.
     double const vertical{(y - view.centre_y) * view.focal_x};
@@ -384,24 +401,22 @@ void colour_target::sky_and_ground(perspective_view const &view, maths::rotation
     int32_t constexpr up{(2 * elevation_steps) << 16};
     int32_t constexpr level{elevation_steps << 16};
     int32_t constexpr below{level - 1};
-    if(horizontal == 0) {
-      if(left_height >= 0) {
-        fill(view.bounds.left, view.bounds.right, level, up);
+    auto const side{[&](int const left, int const right, bool const sky){
+      if(sky) {
+        fill(left, right, level, up);
       } else {
-        fill(view.bounds.left, view.bounds.right, 0, below);
+        fill(left, right, 0, below);
       }
-      continue;
-    }
-    double const crossing{view.bounds.left - left_height / horizontal};
-    int const boundary{static_cast<int>(std::clamp(horizontal > 0 ? std::ceil(crossing) : std::floor(crossing) + 1.0, static_cast<double>(view.bounds.left), static_cast<double>(view.bounds.right)))};
-    if(horizontal > 0) {
-      fill(view.bounds.left, boundary, 0, below);
-      fill(boundary, view.bounds.right, level, up);
-    } else {
-      fill(view.bounds.left, boundary, level, up);
-      fill(boundary, view.bounds.right, 0, below);
-    }
+    }};
+    auto const [boundary, sky_first]{split_at(view, horizontal, left_height)};
+    side(view.bounds.left, boundary, sky_first);
+    if(boundary < view.bounds.right) side(boundary, view.bounds.right, !sky_first);
   }
+}
+
+colour_target::horizon_split colour_target::split_row(perspective_view const &view, maths::rotation const &rotation, int const y) noexcept {
+  double const horizontal{horizon_slope(view, rotation)};
+  return split_at(view, horizontal, row_height(view, rotation, y, horizontal));
 }
 
 void colour_target::bloom(perspective_view const &view, glow_profile const &profile) {

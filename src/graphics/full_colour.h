@@ -127,6 +127,13 @@ public:
   // Fill a view with the sky gradient above the horizon and the hazed ground below it, as the indexed horizon divides them;
   // without haze, with the indexed view's flat sky and ground.
   void sky_and_ground(perspective_view const &view, maths::rotation const &rotation, std::span<render::rgba_pixel const> colours);
+  // Where sky_and_ground() splits a view's row y at the horizon: the first column of the row's second part, which is the
+  // view's right edge when the horizon misses the row, and whether its first part is sky.
+  struct horizon_split {
+    int boundary;
+    bool sky_first;
+  };
+  static horizon_split split_row(perspective_view const &view, maths::rotation const &rotation, int y) noexcept;
   // Glow: record which pixels are light sources in `sources`, one byte each, then spread their light over each view.
   void record_glow(glow_sources &sources);
   void bloom(perspective_view const &view, glow_profile const &profile);

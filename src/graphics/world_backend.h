@@ -24,7 +24,7 @@ struct world_frame {
   // The full-colour view's target, when a modern look draws in full colour: its palette, effects and haze, which the
   // recording's haze and lighting commands then change as they change it. None draws the original colours.
   colour_target const *full_colour{nullptr};
-  std::span<render::rgba_pixel const> sky;                                     // Its sky and ground colours, as colour_target::sky_colours gives them.
+  std::span<render::rgba_pixel const> sky{};                                   // Its sky and ground colours, as colour_target::sky_colours gives them.
 };
 
 // Draws a frame's views from their recording into the output's view rectangles, leaving every other pixel as it was.
