@@ -18,6 +18,7 @@
 #include "render/framebuffer.h"
 #include "resources/cockpit_mask.h"
 #include "resources/geometry_bank.h"
+#include "resources/replacement_models.h"
 #include "world/world.h"
 
 namespace corncob::graphics {
@@ -137,11 +138,14 @@ private:
     world::placed_object object;
     resources::model_address model;
     std::optional<figure_shapes> figure;                                       // A living person casts their posed figure instead.
+    resources::replacement_model const *replacement{nullptr};                  // The GPU's model drawn in its place casts instead.
   };
   bool dark_sky() const noexcept;
   bool beyond_draw_distance(world::placed_object const &object, camera const &observer) const noexcept;
+  // With `shown`, the views are the GPU's, in the palette's colours, and the pixels the shadows shade in the indexed
+  // frame are shown through it.
   void draw_shadows(world::theatre const &theatre, camera const &observer, maths::rotation const &rotation,
-                    std::span<shadow_caster const> casters, std::span<view_parameters const> views);
+                    std::span<shadow_caster const> casters, std::span<view_parameters const> views, colour_target *shown = nullptr);
 
 public:
   scene_renderer(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, render::video_mode video = render::video_mode::ega);

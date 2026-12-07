@@ -81,6 +81,10 @@ inline GLenum constexpr r8{0x8229};
 inline GLenum constexpr rgba32f{0x8814};
 inline GLenum constexpr red{0x1903};
 inline GLenum constexpr colour_attachment1{0x8CE1};
+inline GLenum constexpr colour_attachment2{0x8CE2};
+inline GLenum constexpr colour_attachment3{0x8CE3};
+inline GLenum constexpr r32f{0x822E};
+inline GLenum constexpr colour{0x1800};
 inline GLenum constexpr none{0};
 inline GLenum constexpr blend{0x0BE2};
 inline GLenum constexpr src_alpha{0x0302};
@@ -98,6 +102,7 @@ inline GLenum constexpr one_minus_src_alpha{0x0303};
   X(void, ClearColor, GLfloat, GLfloat, GLfloat, GLfloat) \
   X(void, ClearDepth, GLdouble) \
   X(void, Clear, GLbitfield) \
+  X(void, ClearBufferfv, GLenum, GLint, GLfloat const *) \
   X(void, DepthFunc, GLenum) \
   X(void, DepthMask, GLboolean) \
   X(void, BlendFunc, GLenum, GLenum) \

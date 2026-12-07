@@ -552,7 +552,8 @@ bool scene_renderer::beyond_draw_distance(world::placed_object const &object, ca
 }
 
 void scene_renderer::draw_shadows(world::theatre const &theatre, camera const &observer, maths::rotation const &rotation,
-                                  std::span<shadow_caster const> const casters, std::span<view_parameters const> const views) {
+                                  std::span<shadow_caster const> const casters, std::span<view_parameters const> const views,
+                                  colour_target *const shown) {
   /// Flatten each caster's polygons onto the surface below along the sunlight, then darken what they cover
   auto const sunlight{shadow_direction(theatre.sky, dark_sky())};
   if(!sunlight || casters.empty()) return;
@@ -654,8 +655,7 @@ void scene_renderer::draw_shadows(world::theatre const &theatre, camera const &o
       continue;
     }
     // Lines and points cast nothing; discs, such as heads, cast ellipses.
-    for(auto const &command : geometry.commands(caster.model, model_octant(*sunlight, inverse))) {
-      auto const &drawing{geometry.drawing(command.primitive_index)};
+    auto cast_shape{[&](resources::primitive const &drawing){
       if(auto const *shape{std::get_if<resources::polygon>(&drawing)}) {
         std::vector<view_point> points;
         for(auto const &vertex : shape->vertices) points.push_back(on_surface(vertex));
@@ -663,7 +663,12 @@ void scene_renderer::draw_shadows(world::theatre const &theatre, camera const &o
       } else if(auto const *cloud{std::get_if<resources::disc_cloud>(&drawing)}) {
         for(auto const &disc : cloud->discs) cast(disc_shadow(on_surface(disc.position), disc.diameter * 0.5, *sunlight));
       }
+    }};
+    if(caster.replacement) {
+      for(auto const &shape : caster.replacement->shapes) cast_shape(shape);
+      continue;
     }
+    for(auto const &command : geometry.commands(caster.model, model_octant(*sunlight, inverse))) cast_shape(geometry.drawing(command.primitive_index));
   }
   // In full colour each shaded pixel darkens once, in the view that drew it; the mirror is drawn after the forward view.
   for(auto const &pixel : shadows.shaded_pixels()) {
@@ -676,6 +681,7 @@ void scene_renderer::draw_shadows(world::theatre const &theatre, camera const &o
     auto const view{std::ranges::find_if(views.rbegin(), views.rend(), in_view)};
     if(view != views.rend()) indexed.colour->darken(*view, x, y, pixel.reciprocal_depth, pixel.strength, ground_shadow::shade);
   }
+  if(shown) shadows.each_claimed([&](size_t const index){shown->overlay(index, indexed.pixels[index]);});
   shadows.clear();
 }
 
@@ -900,8 +906,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     angles = idle(angles, timer, seed);
     return build_figure(pose(angles), turn_towards(heading, attention.heading, attention.turn), {.shirt{0x6d15}, .trousers{0x6d13}});
   }};
-  // Shadows go on the CPU's finished frame; the GPU draws none yet.
-  bool const shadowed{settings.aircraft_shadows && !observer.map_mode && !gpu};
+  bool const shadowed{settings.aircraft_shadows && !observer.map_mode};
   std::vector<shadow_caster> casters;
   auto figured{[&](world::placed_object const &object){
     return living && object.type == world::object_type::ground_crew && (object.pose == world::model_pose::normal || object.pose == world::model_pose::gesture);
@@ -932,12 +937,13 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
       draw_model(item.model, model_octant(item.relative, inverse), matrix, origin, views, object_glow(object.type, item.model));
     }
     ++statistics.objects;
-    if(shadowed && casts_shadow(object.type)) casters.push_back({object, item.model, std::move(figure)});
+    if(shadowed && casts_shadow(object.type)) casters.push_back({object, item.model, std::move(figure), replacement});
   }
   // In first person the player's own walker or aircraft is not drawn, but still casts its shadow.
   if(shadowed && observer.body && !observer.external) {
     if(auto const item{as_player(*observer.body)}) {
-      casters.push_back({*observer.body, item->model, figured(*observer.body) ? std::optional{person(*observer.body)} : std::nullopt});
+      auto const *const own{replacements ? replacements->find(observer.body->type, item->model) : nullptr};
+      casters.push_back({*observer.body, item->model, figured(*observer.body) ? std::optional{person(*observer.body)} : std::nullopt, own});
     }
   }
   if(observer.map_mode && (observer.position.z >> 16) >= 8) {
@@ -981,20 +987,30 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     auto shown{palette};
     palette_effects(shown);
     // Should the GPU fail, this frame and the rest are drawn as the CPU draws them; only presentation state differs.
-    world_frame const drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, sky_colours, glowing ? &glow_record : nullptr};
+    // With shadows on, the backend hands back the depth buffer and indexed frame the shadows are cast on.
+    world_frame const drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, sky_colours, glowing ? &glow_record : nullptr,
+                            shadowed ? std::span{depth} : std::span<float>{}, shadowed ? std::span{indexed.pixels} : std::span<uint8_t>{}};
     if(!backend->draw(drawn, drawing, output)) return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
   } else {
     draw_views(views, rotation, full_colour ? &view_colour : nullptr, sky_colours);
-    // Shadows go on the finished frame, on this thread alone, so that they come out the same however many threads drew it.
-    if(shadowed) {
-      // Shadows darken with the recording's last haze and lighting, which reach view_colour itself only up to the last
-      // stippled command when several threads draw.
-      if(full_colour) {
-        std::array<row_band, 1> const whole{row_band{0, static_cast<int>(indexed.height), &view_colour}};
-        for(size_t i{0}; i != drawing.size(); ++i) {
-          if(drawing.setting(i)) drawing.draw(i, i + 1, indexed, depth, whole, visual_random);
-        }
+  }
+  // Shadows go on the finished frame, on this thread alone, so that they come out the same however many threads drew it,
+  // and whichever renderer drew it.
+  if(shadowed) {
+    // Shadows darken with the recording's last haze and lighting, which reach view_colour itself only up to the last
+    // stippled command when several threads draw, and not at all when the GPU draws.
+    if(look) {
+      std::array<row_band, 1> const whole{row_band{0, static_cast<int>(indexed.height), &view_colour}};
+      for(size_t i{0}; i != drawing.size(); ++i) {
+        if(drawing.setting(i)) drawing.draw(i, i + 1, indexed, depth, whole, visual_random);
       }
+    }
+    if(gpu && !gpu_colour) {
+      // The GPU's views in the palette's colours take the shadows' dither in the indexed frame, as the CPU renderer's do.
+      indexed.colour = nullptr;
+      draw_shadows(theatre, observer, rotation, casters, views, &view_colour);
+      indexed.colour = &view_colour;
+    } else {
       draw_shadows(theatre, observer, rotation, casters, views);
     }
   }

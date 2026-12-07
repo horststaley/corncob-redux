@@ -59,6 +59,14 @@ public:
   void cover(size_t index, unsigned int coverage, double reciprocal_depth);
   // The pixels shadows cover in full colour, with the strongest shadow on each.
   std::span<shaded_pixel const> shaded_pixels() const noexcept {return shaded;}
+  // Each pixel shaded in the indexed frame since the last clear, by its index in the frame.
+  template<typename visit> void each_claimed(visit const &visitor) const {
+    for(unsigned int y{first_row}; y <= last_row; ++y) {
+      for(size_t index{static_cast<size_t>(y) * width}; index != static_cast<size_t>(y + 1) * width; ++index) {
+        if(covered[index] != 0) visitor(index);
+      }
+    }
+  }
 
   bool claim(unsigned int const x, unsigned int const y) {
     /// True the first time a pixel is shaded since the last clear
