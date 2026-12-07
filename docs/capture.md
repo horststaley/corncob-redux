@@ -85,9 +85,9 @@ EGL context that needs no display; on Linux, Mesa's software OpenGL
 (llvmpipe) serves where there is no graphics card. It fails, rather than
 falling back, if it cannot make one or the GPU renderer fails while drawing,
 refuses `--monochrome`, whose display keeps the CPU renderer, and is only
-built where EGL is found. It draws `--haze` and `--sun-lighting` as the CPU
-renderer does; `--smooth-edges`, `--glow` and `--aircraft-shadows` are not
-drawn by it yet. With it, `--replacement-models=off` draws the
+built where EGL is found. It draws `--haze`, `--sun-lighting`,
+`--smooth-edges` and `--glow` as the CPU renderer does; `--aircraft-shadows`
+are not drawn by it yet. With it, `--replacement-models=off` draws the
 original models in place of the [replacement models](replacement-models.md),
 which are on by default; the CPU renderer draws no replacement models.
 `--brightness N` fades the palette as the game's fades do,

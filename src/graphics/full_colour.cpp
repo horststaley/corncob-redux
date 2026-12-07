@@ -245,6 +245,8 @@ unsigned int colour_target::haze_weight(double const distance) const noexcept {
 std::span<uint16_t const, colour_target::haze_steps> colour_target::haze_weight_table() noexcept {
   return haze_weights;
 }
+std::span<uint16_t const, 256> colour_target::linear_level_table() noexcept {return linear_levels;}
+std::span<uint8_t const, 65536> colour_target::srgb_level_table() noexcept {return srgb_levels;}
 
 void colour_target::light_face(vec3<double> const &normal) noexcept {
   if(!light) return;

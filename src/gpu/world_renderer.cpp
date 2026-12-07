@@ -88,6 +88,15 @@ struct star_vertex {
   float pixel[2];
   uint32_t colour;
 };
+// A pixel of a smooth edge's fringe, blended over what is there by its coverage, without writing depth.
+struct fringe_vertex {
+  float pixel[2];
+  float depth;
+  float bias;
+  float weight;                                                                // Coverage, out of 1, in 256ths.
+  uint32_t colour;
+  uint32_t shading;
+};
 
 std::string_view constexpr common_source{R"(#version 330 core
 uniform vec2 frame_size;
@@ -116,17 +125,29 @@ uniform usampler2D haze_weights;
 uniform bool haze;
 uniform vec3 haze_colour;
 uniform float haze_scale;
+// While smooth edges are on, each pixel is written in linear light, by these levels for each sRGB level, as
+// colour_target blends, with its coverage as alpha. Its glow, out of 255, goes beside it while glow is on.
+uniform bool linear_light;
+uniform usampler2D linear_levels;
 out vec4 result;
+out vec4 glow_result;
 const uint hazed = 1u << 30;
+// A shape's colour is its palette index, 16 more when stippled, with its glow out of 255 above them.
 // Stippled colours cover about half their pixels, as the CPU renderer's random test does.
 bool stippled(uint colour) {
-  if(colour < 16u) return false;
+  if((colour & 255u) < 16u) return false;
   uvec2 p = uvec2(gl_FragCoord.xy);
   uint h = p.x * 0x8da6b343u ^ p.y * 0xd8163841u ^ frame * 0xcb1ab31fu;
   h ^= h >> 15u;
   h *= 0x2c1b3c6du;
   h ^= h >> 12u;
   return (h & 1u) == 0u;
+}
+// Haze's weight out of 256 along the pixel's ray, as colour_target::haze_at measures it.
+uint haze_weight(float reciprocal) {
+  vec2 ray = (gl_FragCoord.xy - lens.xy) / lens.zw;
+  float step = sqrt(1.0 + dot(ray, ray)) / reciprocal * haze_scale;
+  return step < float(textureSize(haze_weights, 0).x) ? texelFetch(haze_weights, ivec2(int(step), 0), 0).r : 256u;
 }
 // Lit as `shading` says, then veiled by haze along the pixel's ray, then shown through the palette's effects.
 vec4 coloured(uint colour, float reciprocal, uint shading) {
@@ -135,18 +156,42 @@ vec4 coloured(uint colour, float reciprocal, uint shading) {
   uvec3 scale = uvec3(shading, shading >> 10u, shading >> 20u) & 1023u;
   value = min((value * scale + 128u) >> 8u, uvec3(255u));
   if(haze && (shading & hazed) != 0u) {
-    vec2 ray = (gl_FragCoord.xy - lens.xy) / lens.zw;
-    float step = sqrt(1.0 + dot(ray, ray)) / reciprocal * haze_scale;
-    uint weight = step < float(textureSize(haze_weights, 0).x) ? texelFetch(haze_weights, ivec2(int(step), 0), 0).r : 256u;
+    uint weight = haze_weight(reciprocal);
     value = (value * (256u - weight) + uvec3(haze_colour) * weight + 128u) >> 8u;
   }
   ivec3 at = ivec3(value);
   return vec4(texelFetch(effects, ivec2(at.r, 0), 0).r, texelFetch(effects, ivec2(at.g, 0), 0).g, texelFetch(effects, ivec2(at.b, 0), 0).b, 1.0);
 }
+// How strongly the pixel glows, out of 255, as colour_target::mark_glow measures it: its shape's glow, fading into haze.
+float glow(uint colour, float reciprocal, uint shading) {
+  uint strength = (colour >> 8u) & 255u;
+  if(strength == 0u) return 0.0;
+  uint weight = full_colour && haze && (shading & hazed) != 0u ? haze_weight(reciprocal) : 0u;
+  return float((strength * (256u - weight)) >> 8u);
+}
+// Write the pixel's colour and glow, blending by `coverage` where a fringe blends.
+void present(vec4 colour, float strength, float coverage) {
+  glow_result = vec4(strength / 255.0, 0.0, 0.0, coverage);
+  if(!linear_light) {
+    result = colour;
+    return;
+  }
+  ivec3 level = ivec3(colour.rgb * 255.0 + 0.5);
+  result = vec4(float(texelFetch(linear_levels, ivec2(level.r, 0), 0).r), float(texelFetch(linear_levels, ivec2(level.g, 0), 0).r),
+                float(texelFetch(linear_levels, ivec2(level.b, 0), 0).r), coverage);
+}
 void shade(uint colour, float reciprocal, float bias, uint shading) {
   if(stippled(colour)) discard;
   gl_FragDepth = min(reciprocal * bias, 1.0);
-  result = coloured(colour, reciprocal, shading);
+  present(coloured(colour, reciprocal, shading), glow(colour, reciprocal, shading), 1.0);
+}
+)"};
+
+// One triangle over the whole frame, which the scissor limits to a view.
+std::string_view constexpr fullscreen{R"(
+void main() {
+  vec2 corner = vec2((gl_VertexID & 1) * 4 - 1, (gl_VertexID & 2) * 2 - 1);
+  gl_Position = vec4(corner, 0.0, 1.0);
 }
 )"};
 
@@ -156,15 +201,10 @@ struct shader_source {
   std::array<char const *, 10> attributes;
 };
 
-std::array<shader_source, 6> constexpr sources{{
+std::array<shader_source, 8> constexpr sources{{
   {
     // The horizon divides the view as the CPU renderer's background() divides each row.
-    R"(
-void main() {
-  vec2 corner = vec2((gl_VertexID & 1) * 4 - 1, (gl_VertexID & 2) * 2 - 1);
-  gl_Position = vec4(corner, 0.0, 1.0);
-}
-)",
+    fullscreen,
     R"(
 uniform vec3 horizon;
 uniform float rear;
@@ -180,11 +220,10 @@ int elevation(float x, float y, ivec2 side) {
   vec2 ray = (vec2(x, y) - lens.xy) / lens.zw;
   return clamp(int((height(x, y) / sqrt(1.0 + dot(ray, ray)) + 1.0) * 4096.0 * 65536.0 + 32768.0), side.x, side.y);
 }
-void main() {
+vec4 background() {
   vec2 p = floor(gl_FragCoord.xy);
   if(!full_colour) {
-    result = palette[height(p.x, p.y) >= 0.0 ? 11 : 2];
-    return;
+    return palette[height(p.x, p.y) >= 0.0 ? 11 : 2];
   }
   // As colour_target::sky_and_ground fills a row: split at the horizon where the CPU split it, and along each side the
   // elevation measured every 16 pixels from the side's first and interpolated between.
@@ -195,8 +234,7 @@ void main() {
   bool before = x < boundary;
   bool above = before == ((split & 1) != 0);
   if(!haze) {
-    result = palette[above ? 11 : 2];
-    return;
+    return palette[above ? 11 : 2];
   }
   int first = before ? int(extent.x) : boundary;
   int last = before ? boundary : int(extent.y);
@@ -207,8 +245,10 @@ void main() {
   int change = elevation(float(end), p.y, side) - from;
   int step = (change < 0 ? -1 : 1) * (abs(change) / (end - start));
   int at = (from + step * (x - start)) >> 16;
-  result = texelFetch(sky, ivec2(at & 1023, at >> 10), 0);
+  return texelFetch(sky, ivec2(at & 1023, at >> 10), 0);
 }
+// The background never glows.
+void main() {present(background(), 0.0, 1.0);}
 )",
     {},
   },
@@ -481,9 +521,65 @@ void main() {
 )",
     R"(
 flat in uint star_colour;
-void main() {result = palette[star_colour & 15u];}
+// A star is an overlay, which never glows and hides any light under it.
+void main() {present(palette[star_colour & 15u], 0.0, 1.0);}
 )",
     {"pixel", "colour"},
+  },
+  {
+    // A fringe pixel, as colour_target::cover blends it: depth tested as the CPU renderer tests it, a few steps of paint
+    // order ahead, as bias gives it, but leaving depth as it was.
+    R"(
+in vec2 pixel;
+in float depth;
+in float bias;
+in float weight;
+in uint colour;
+in uint shading;
+flat out float fringe_depth;
+flat out float fringe_bias;
+flat out float fringe_weight;
+flat out uint fringe_colour;
+flat out uint fringe_shading;
+void main() {
+  gl_Position = vec4(2.0 * (pixel + 0.5) / frame_size - 1.0, 0.0, 1.0);
+  fringe_depth = depth;
+  fringe_bias = bias;
+  fringe_weight = weight;
+  fringe_colour = colour;
+  fringe_shading = shading;
+}
+)",
+    R"(
+flat in float fringe_depth;
+flat in float fringe_bias;
+flat in float fringe_weight;
+flat in uint fringe_colour;
+flat in uint fringe_shading;
+void main() {
+  gl_FragDepth = min(fringe_depth * fringe_bias, 1.0);
+  present(coloured(fringe_colour, fringe_depth, fringe_shading), glow(fringe_colour, fringe_depth, fringe_shading), fringe_weight);
+}
+)",
+    {"pixel", "depth", "bias", "weight", "colour", "shading"},
+  },
+  {
+    // The blended view back in sRGB levels: each linear level, rounded down as colour_target's blend rounds it, as the
+    // sRGB level nearest it.
+    fullscreen,
+    R"(
+uniform sampler2D work_colour;
+uniform usampler2D srgb_levels;
+float srgb(float linear) {
+  int level = clamp(int(linear), 0, 65535);
+  return float(texelFetch(srgb_levels, ivec2(level & 255, level >> 8), 0).r);
+}
+void main() {
+  vec3 linear = texelFetch(work_colour, ivec2(gl_FragCoord.xy), 0).rgb;
+  result = vec4(srgb(linear.r), srgb(linear.g), srgb(linear.b), 255.0) / 255.0;
+}
+)",
+    {},
   },
 }};
 
@@ -538,7 +634,17 @@ enum class drawn_shape : uint8_t {
   point,
   disc,
   star,
+  fringe,
 };
+
+// Whether the shaders' stipple leaves out this pixel, as stippled() decides it.
+bool stipple_drops(int const x, int const y, uint32_t const frame) {
+  uint32_t h{static_cast<uint32_t>(x) * 0x8da6b343u ^ static_cast<uint32_t>(y) * 0xd8163841u ^ frame * 0xcb1ab31fu};
+  h ^= h >> 15;
+  h *= 0x2c1b3c6du;
+  h ^= h >> 12;
+  return (h & 1u) == 0;
+}
 
 // What one view draws, in paint order: each run is a range of one shape's vertices, in one pass of the recording, each
 // of which starts with a cleared depth buffer.
@@ -554,8 +660,10 @@ struct view_geometry {
   std::vector<point_vertex> points;
   std::vector<disc_vertex> discs;
   std::vector<star_vertex> stars;
+  std::vector<fringe_vertex> fringes;
   std::vector<run> runs;
   unsigned int passes{1};
+  bool glows{false};                                                           // Whether anything drawn glows.
 
   void clear() noexcept {
     polygons.clear();
@@ -563,8 +671,10 @@ struct view_geometry {
     points.clear();
     discs.clear();
     stars.clear();
+    fringes.clear();
     runs.clear();
     passes = 1;
+    glows = false;
   }
   std::size_t size(drawn_shape const shape) const noexcept {
     switch(shape) {
@@ -576,6 +686,8 @@ struct view_geometry {
       return points.size();
     case drawn_shape::disc:
       return discs.size();
+    case drawn_shape::fringe:
+      return fringes.size();
     default:
       return stars.size();
     }
@@ -618,10 +730,20 @@ std::array<float, 3> depth_plane(std::span<view_point const> const outline, grap
   return {static_cast<float>(nx / h), static_cast<float>(ny / (view.focal_x * h)), static_cast<float>(nz / (view.focal_y * h))};
 }
 
-void gather(view_drawing const &drawing, unsigned int const view_index, graphics::perspective_view const &view, view_geometry &result) {
+// How a view is drawn: with smooth edges' fringes, and with each shape's glow, from the recording, packed above its colour;
+// the frame's number varies the stipple, which a stroke's fringe leaves where it leaves out the stroke.
+struct gather_options {
+  bool smooth;
+  bool glowing;
+  uint32_t frame;
+};
+
+void gather(view_drawing const &drawing, unsigned int const view_index, graphics::perspective_view const &view, gather_options const options,
+            view_geometry &result) {
   /// Polygons and strokes are clipped here as the CPU renderer clips them, so that they fill the same pixels; points and
   /// discs, and polygons, that light no pixel of the view are left out, by the CPU renderer's own pixel rules, since
-  /// something that lights none must not raise later artwork. Paint order counts only what the view draws.
+  /// something that lights none must not raise later artwork. Paint order counts only what the view draws. Fringes are
+  /// found here by the CPU renderer's own code, and each follows its shape, as the CPU renderer draws it.
   result.clear();
   double const orientation{view.rear ? -1.0 : 1.0};
   std::vector<view_point> oriented;
@@ -675,9 +797,18 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
   // The full-colour look's haze and sun lighting, as the recording sets them, from a new colour_target's.
   bool hazed{true};
   std::optional<graphics::sun_light> light;
+  uint8_t glow{0};
+  // A polygon's corners for its fringe, and the pixels a stroke's own walk lit, which its fringe leaves alone.
+  std::vector<graphics::projected_point> corners;
+  std::vector<uint64_t> lit;
+  auto key{[](int const x, int const y){return static_cast<uint64_t>(static_cast<uint32_t>(y)) << 32 | static_cast<uint32_t>(x);}};
   for(auto const &command : drawing.recorded()) {
     if(auto const *const setting{std::get_if<view_drawing::haze>(&command)}) {
       hazed = setting->on;
+      continue;
+    }
+    if(auto const *const setting{std::get_if<view_drawing::glow_level>(&command)}) {
+      glow = setting->value;
       continue;
     }
     if(auto const *const setting{std::get_if<view_drawing::lighting>(&command)}) {
@@ -705,11 +836,34 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
     // What the command is drawn as, if anything, in this view: a thin stroke is drawn as pixels.
     std::optional<drawn_shape> drawn;
     std::size_t before{0};
+    std::size_t const fringes_before{result.fringes.size()};
     uint32_t steps{1};                                                         // Of paint order, if it draws.
     bool stroke{false};
     auto draw_as{[&](drawn_shape const shape){
       drawn = shape;
       before = result.size(shape);
+    }};
+    uint32_t const glow_bits{options.glowing ? uint32_t{glow} << 8 : 0u};
+    // A fringe pixel passes the depth test as the CPU renderer's does, up to a part in 100,000 behind what is there,
+    // which is that many steps of paint order ahead of the shape's own.
+    auto fringe_at{[&](graphics::colour_index const colour, uint32_t const fringe_shading){
+      auto const fringe_bias{static_cast<float>(raise(painted + steps - 1 + stroke_steps))};
+      return [&result, &inside, colour, fringe_shading, fringe_bias, glow_bits](int const x, int const y, double const reciprocal, double const coverage){
+        if(!inside(x, y) || !(reciprocal > 0)) return;
+        auto const weight{graphics::fringe_weight(colour, coverage)};
+        if(weight == 0) return;
+        result.fringes.push_back({{static_cast<float>(x), static_cast<float>(y)}, static_cast<float>(reciprocal), fringe_bias, static_cast<float>(weight) / 256.0f,
+                                  colour | glow_bits, fringe_shading});
+      };
+    }};
+    // A stroke's fringe, around the pixels its walk lit: those in the view the stipple keeps.
+    auto stroke_fringe{[&](graphics::projected_point const &first, graphics::projected_point const &last, graphics::colour_index const colour){
+      std::ranges::sort(lit);
+      graphics::line_fringe(view, first, last, colour > 15, [&](int const x, int const y){return std::ranges::binary_search(lit, key(x, y));},
+                            fringe_at(colour, plain));
+    }};
+    auto lights{[&](int const x, int const y, graphics::colour_index const colour){
+      if(inside(x, y) && !(colour > 15 && stipple_drops(x, y, options.frame))) lit.push_back(key(x, y));
     }};
     std::visit([&](auto const &item){
       using item_type = std::remove_cvref_t<decltype(item)>;
@@ -721,10 +875,20 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
         oriented.clear();
         for(auto const &vertex : drawing.outline(item)) oriented.emplace_back(vertex.x * orientation, vertex.y, vertex.z);
         auto clipped{graphics::clip_polygon(view, oriented)};
-        if(clipped.size() < 3 || !polygon_shows(clipped)) return;
+        if(clipped.size() < 3) return;
         // Billboard artwork stays unlit; every other face is lit by its own plane, as the CPU renderer lights it.
         auto const normal{light && !item.surface_depth ? graphics::facing_normal(drawing.outline(item)) : std::nullopt};
         uint32_t const face{normal ? shading(graphics::face_light(*light, *normal), hazed) : plain};
+        // The fringe goes round the polygon even where its fill lights no pixel, as the CPU renderer's does.
+        if(options.smooth) {
+          corners.clear();
+          for(auto const &corner : clipped) {
+            auto &projected{corners.emplace_back(graphics::project(view, corner))};
+            if(item.surface_depth) projected.depth = *anchor;
+          }
+          graphics::polygon_fringe(view, corners, fringe_at(item.colour, face));
+        }
+        if(!polygon_shows(clipped)) return;
         auto const apex{graphics::project(view, clipped[0])};
         for(std::size_t i{1}; i + 1 < clipped.size(); ++i) {
           // The CPU leaves out a triangle of the fan with no area, which single precision may not see as having none.
@@ -740,7 +904,7 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
             std::ranges::copy(plane, added.plane);
             added.anchor = static_cast<float>(*anchor);
             added.bias = bias;
-            added.colour = item.colour;
+            added.colour = item.colour | glow_bits;
             added.shading = face;
           }
         }
@@ -758,24 +922,33 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
         auto first{graphics::project(view, a)};
         auto last{graphics::project(view, b)};
         if(item.surface_depth) first.depth = last.depth = *anchor;
-        if(std::max(graphics::detail_width(view, first.depth), graphics::detail_width(view, last.depth)) <= 1.0) {
+        double const maximum_width{std::max(graphics::detail_width(view, first.depth), graphics::detail_width(view, last.depth))};
+        lit.clear();
+        if(maximum_width <= 1.0) {
           // A thin stroke is the CPU renderer's walk, made here in double precision as the CPU makes it: a stroke clipped
           // at two opposite edges of the view spans a whole number of pixels, so every point of its walk falls on a
           // pixel's edge, where single precision would round the whole walk a step along.
           draw_as(drawn_shape::polygon);
           graphics::walk_thin_stroke(first, last, [&](int const x, int const y, double const reciprocal){
             if(!inside(x, y)) return;
+            if(options.smooth) lights(x, y, item.colour);
             // The pixel as a square face at oriented depth 2, inside the clip volume, drawn at the walk's depth.
             for(auto const &[across, down] : std::array<std::pair<int, int>, 6>{{{0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1}}}) {
               solid_vertex &added{result.polygons.emplace_back()};
               set(added.position, view_point{2.0 * orientation, (view.centre_x - (x + across)) * 2.0 / view.focal_x, (view.centre_y - (y + down)) * 2.0 / view.focal_y});
               added.anchor = static_cast<float>(reciprocal);
               added.bias = stroke_bias;
-              added.colour = item.colour;
+              added.colour = item.colour | glow_bits;
               added.shading = plain;
             }
           });
+          if(options.smooth) stroke_fringe(first, last, item.colour);
           return;
+        }
+        // A wide stroke with no length is a detail point, which has no fringe.
+        if(options.smooth && std::abs(last.x - first.x) + std::abs(last.y - first.y) >= 1e-8) {
+          graphics::wide_stroke(view, first, last, maximum_width, [&](int const x, int const y, double){lights(x, y, item.colour);});
+          stroke_fringe(first, last, item.colour);
         }
         a.x *= orientation;
         b.x *= orientation;
@@ -787,7 +960,7 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
           added.corner[1] = side;
           added.anchor = static_cast<float>(*anchor);
           added.bias = stroke_bias;
-          added.colour = item.colour;
+          added.colour = item.colour | glow_bits;
           added.shading = plain;
         }
       } else if constexpr(std::is_same_v<item_type, view_drawing::point>) {
@@ -801,7 +974,7 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
           added.corner[1] = y;
           added.footprint = static_cast<float>(item.footprint_scale);
           added.bias = bias;
-          added.colour = item.colour;
+          added.colour = item.colour | glow_bits;
           added.shading = plain;
         }
       } else if constexpr(std::is_same_v<item_type, view_drawing::disc> || std::is_same_v<item_type, view_drawing::ball>) {
@@ -812,7 +985,21 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
         if(!anchor) return;
         bool const sphere{std::is_same_v<item_type, view_drawing::ball> && light};
         draw_as(drawn_shape::disc);
-        if(!disc_shows({item.centre.x * orientation, item.centre.y, item.centre.z}, item.diameter)) return;
+        view_point const centre{item.centre.x * orientation, item.centre.y, item.centre.z};
+        // A disc's fringe, which a ball takes lit at its centre, follows any disc that reaches the view and is over a
+        // pixel's radius, as the CPU renderer's does, even where the disc itself lights no pixel.
+        if(options.smooth && centre.x >= 1.0) {
+          auto projected{graphics::project(view, centre)};
+          if(*anchor > 0) projected.depth = *anchor;
+          double const radius{graphics::disc_radius(view, centre.x, item.diameter)};
+          auto const &edges{view.bounds};
+          bool const reaches{!(projected.x + radius < edges.left || projected.x - radius >= edges.right || projected.y + radius < edges.top || projected.y - radius >= edges.bottom)};
+          if(reaches && radius > 0.5) {
+            uint32_t const fringe_shading{sphere ? shading(graphics::face_light(*light, view_point{view.rear ? 1.0 : -1.0, 0, 0}), hazed) : plain};
+            graphics::disc_fringe(view, projected, radius, graphics::disc_fringe_strength(radius), fringe_at(item.colour, fringe_shading));
+          }
+        }
+        if(!disc_shows(centre, item.diameter)) return;
         for(auto const &[x, y] : std::array<std::pair<float, float>, 6>{{{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}}}) {
           disc_vertex &added{result.discs.emplace_back()};
           set(added.position, item.centre);
@@ -821,7 +1008,7 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
           added.diameter = static_cast<float>(item.diameter);
           added.anchor = static_cast<float>(*anchor);
           added.bias = bias;
-          added.colour = item.colour;
+          added.colour = item.colour | glow_bits;
           added.shading = plain;
           added.light[3] = 0;
           if(sphere) {
@@ -840,15 +1027,18 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
         draw_as(drawn_shape::star);
         result.stars.push_back({{static_cast<float>(item.position.x), static_cast<float>(item.position.y)}, item.colour});
       }
-      // Glow belongs to a full-colour look the GPU doesn't draw yet.
     }, command);
     if(!drawn) continue;
-    // Stars are drawn without depth, so take no part in paint order.
-    if(*drawn != drawn_shape::star && result.size(*drawn) != before) {
+    bool const filled{result.size(*drawn) != before};
+    bool const fringed{result.fringes.size() != fringes_before};
+    if(glow_bits != 0 && (filled || fringed)) result.glows = true;
+    // Stars are drawn without depth, so take no part in paint order; nor do fringes, which leave depth as it was.
+    if(*drawn != drawn_shape::star && filled) {
       painted += steps;
       after_stroke = stroke;
     }
     result.extend(*drawn, pass, before);
+    result.extend(drawn_shape::fringe, pass, fringes_before);
   }
 }
 
@@ -879,6 +1069,7 @@ world_renderer::world_renderer(gl_context &context) :
       api.AttachShader(id, fragment);
       for(unsigned int index{0}; index != source.attributes.size() && source.attributes[index]; ++index) api.BindAttribLocation(id, index, source.attributes[index]);
       api.BindFragDataLocation(id, 0, "result");
+      api.BindFragDataLocation(id, 1, "glow_result");
       api.LinkProgram(id);
       api.DeleteShader(vertex);
       api.DeleteShader(fragment);
@@ -905,12 +1096,16 @@ world_renderer::world_renderer(gl_context &context) :
       uniforms.haze_colour = api.GetUniformLocation(id, "haze_colour");
       uniforms.haze_scale = api.GetUniformLocation(id, "haze_scale");
       uniforms.extent = api.GetUniformLocation(id, "extent");
+      uniforms.linear_light = api.GetUniformLocation(id, "linear_light");
       // Each table has its own texture unit, kept bound while drawing.
       api.UseProgram(id);
       api.Uniform1i(api.GetUniformLocation(id, "effects"), static_cast<GLint>(effects_table));
       api.Uniform1i(api.GetUniformLocation(id, "haze_weights"), static_cast<GLint>(haze_table));
       api.Uniform1i(api.GetUniformLocation(id, "sky"), static_cast<GLint>(sky_table));
       api.Uniform1i(api.GetUniformLocation(id, "splits"), static_cast<GLint>(split_table));
+      api.Uniform1i(api.GetUniformLocation(id, "linear_levels"), static_cast<GLint>(linear_table));
+      api.Uniform1i(api.GetUniformLocation(id, "srgb_levels"), static_cast<GLint>(srgb_table));
+      api.Uniform1i(api.GetUniformLocation(id, "work_colour"), static_cast<GLint>(work_unit));
     }
     api.UseProgram(0);
     api.GenVertexArrays(static_cast<GLsizei>(arrays.size()), arrays.data());
@@ -961,12 +1156,20 @@ world_renderer::world_renderer(gl_context &context) :
       attribute<star_vertex>(api, 0, 2, offsetof(star_vertex, pixel));
       attribute<star_vertex>(api, 1, 1, offsetof(star_vertex, colour), true);
     });
+    layout(fringe_shader, [&]{
+      attribute<fringe_vertex>(api, 0, 2, offsetof(fringe_vertex, pixel));
+      attribute<fringe_vertex>(api, 1, 1, offsetof(fringe_vertex, depth));
+      attribute<fringe_vertex>(api, 2, 1, offsetof(fringe_vertex, bias));
+      attribute<fringe_vertex>(api, 3, 1, offsetof(fringe_vertex, weight));
+      attribute<fringe_vertex>(api, 4, 1, offsetof(fringe_vertex, colour), true);
+      attribute<fringe_vertex>(api, 5, 1, offsetof(fringe_vertex, shading), true);
+    });
     api.BindVertexArray(0);
     api.BindBuffer(gl::array_buffer, 0);
     api.GenFramebuffers(1, &framebuffer);
     api.GenRenderbuffers(1, &colour);
     api.GenRenderbuffers(1, &depth);
-    // Tables are read by texel, one level each. Haze's weights never change; the others are filled each frame.
+    // Tables are read by texel, one level each. Haze's weights and the levels never change; the others are filled each frame.
     api.GenTextures(static_cast<GLsizei>(tables.size()), tables.data());
     api.PixelStorei(gl::unpack_alignment, 1);
     for(unsigned int table{0}; table != table_count; ++table) {
@@ -979,6 +1182,13 @@ world_renderer::world_renderer(gl_context &context) :
     auto const weights{graphics::colour_target::haze_weight_table()};
     api.ActiveTexture(gl::texture0 + haze_table);
     api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::r16ui), static_cast<GLsizei>(weights.size()), 1, 0, gl::red_integer, gl::unsigned_short_type, weights.data());
+    auto const linear{graphics::colour_target::linear_level_table()};
+    api.ActiveTexture(gl::texture0 + linear_table);
+    api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::r16ui), static_cast<GLsizei>(linear.size()), 1, 0, gl::red_integer, gl::unsigned_short_type, linear.data());
+    // The 65536 sRGB levels, 256 to a row.
+    auto const srgb{graphics::colour_target::srgb_level_table()};
+    api.ActiveTexture(gl::texture0 + srgb_table);
+    api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::r8ui), 256, 256, 0, gl::red_integer, gl::unsigned_byte_type, srgb.data());
     api.ActiveTexture(gl::texture0);
     check_gl(api, "preparing the GPU renderer");
   } catch(...) {
@@ -1008,14 +1218,21 @@ void world_renderer::release() noexcept {
   if(api.DeleteBuffers) api.DeleteBuffers(static_cast<GLsizei>(buffers.size()), buffers.data());
   if(api.DeleteTextures) api.DeleteTextures(static_cast<GLsizei>(tables.size()), tables.data());
   tables = {};
-  if(api.DeleteFramebuffers) api.DeleteFramebuffers(1, &framebuffer);
+  if(api.DeleteFramebuffers) {
+    api.DeleteFramebuffers(1, &framebuffer);
+    api.DeleteFramebuffers(1, &work_framebuffer);
+  }
   if(api.DeleteRenderbuffers) {
     api.DeleteRenderbuffers(1, &colour);
     api.DeleteRenderbuffers(1, &depth);
+    api.DeleteRenderbuffers(1, &glow_buffer);
   }
+  if(api.DeleteTextures) api.DeleteTextures(1, &work_colour);
   arrays = {};
   buffers = {};
-  framebuffer = colour = depth = 0;
+  framebuffer = colour = depth = glow_buffer = 0;
+  work_framebuffer = work_colour = 0;
+  glow_size = work_size = {0, 0};
 }
 
 void world_renderer::resize(render::video_size const size) {
@@ -1038,12 +1255,66 @@ void world_renderer::resize(render::video_size const size) {
   if(api.CheckFramebufferStatus(gl::framebuffer) != gl::framebuffer_complete) throw std::runtime_error{"the GPU renderer's offscreen target is incomplete on " + description};
   check_gl(api, "sizing the GPU renderer's target");
   target = size;
+  // A target whose attachments differ in size draws only where they all reach, so the glow, once made, sizes with it.
+  if(glow_buffer != 0) prepare_glow();
+}
+
+void world_renderer::prepare_glow() {
+  /// Made when first needed, and sized with the target, as its second output
+  if(glow_size.width == target.width && glow_size.height == target.height) return;
+  if(glow_buffer == 0) api.GenRenderbuffers(1, &glow_buffer);
+  api.BindRenderbuffer(gl::renderbuffer, glow_buffer);
+  api.RenderbufferStorage(gl::renderbuffer, gl::r8, static_cast<GLsizei>(target.width), static_cast<GLsizei>(target.height));
+  api.BindRenderbuffer(gl::renderbuffer, 0);
+  api.BindFramebuffer(gl::framebuffer, framebuffer);
+  api.FramebufferRenderbuffer(gl::framebuffer, gl::colour_attachment1, gl::renderbuffer, glow_buffer);
+  if(api.CheckFramebufferStatus(gl::framebuffer) != gl::framebuffer_complete) throw std::runtime_error{"the GPU renderer's glow target is incomplete on " + description};
+  check_gl(api, "sizing the GPU renderer's glow target");
+  glow_size = target;
+}
+
+void world_renderer::prepare_work() {
+  /// Made when first needed, and sized with the target; it shares the target's glow and depth
+  prepare_glow();
+  if(work_size.width == target.width && work_size.height == target.height) return;
+  if(work_framebuffer == 0) {
+    api.GenFramebuffers(1, &work_framebuffer);
+    api.GenTextures(1, &work_colour);
+  }
+  auto const width{static_cast<GLsizei>(target.width)};
+  auto const height{static_cast<GLsizei>(target.height)};
+  api.ActiveTexture(gl::texture0 + work_unit);
+  api.BindTexture(gl::texture_2d, work_colour);
+  api.TexParameteri(gl::texture_2d, gl::texture_min_filter, static_cast<GLint>(gl::nearest));
+  api.TexParameteri(gl::texture_2d, gl::texture_mag_filter, static_cast<GLint>(gl::nearest));
+  api.TexParameteri(gl::texture_2d, gl::texture_max_level, 0);
+  api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::rgba32f), width, height, 0, gl::rgba, gl::float_type, nullptr);
+  api.BindTexture(gl::texture_2d, 0);
+  api.ActiveTexture(gl::texture0);
+  api.BindFramebuffer(gl::framebuffer, work_framebuffer);
+  api.FramebufferTexture2D(gl::framebuffer, gl::colour_attachment0, gl::texture_2d, work_colour, 0);
+  api.FramebufferRenderbuffer(gl::framebuffer, gl::colour_attachment1, gl::renderbuffer, glow_buffer);
+  api.FramebufferRenderbuffer(gl::framebuffer, gl::depth_attachment, gl::renderbuffer, depth);
+  std::array<GLenum, 2> constexpr outputs{gl::colour_attachment0, gl::colour_attachment1};
+  api.DrawBuffers(static_cast<GLsizei>(outputs.size()), outputs.data());
+  if(api.CheckFramebufferStatus(gl::framebuffer) != gl::framebuffer_complete) throw std::runtime_error{"the GPU renderer's blending target is incomplete on " + description};
+  check_gl(api, "sizing the GPU renderer's blending target");
+  work_size = target;
 }
 
 void world_renderer::render(graphics::world_frame const &frame, view_drawing const &drawing, render::framebuffer &output) {
   current const made_current{context};
   resize(frame.size);
+  auto const *const look{frame.full_colour};
+  bool const smooth{look && look->smooth_edges};
+  if(frame.glow) prepare_glow();
+  if(smooth) prepare_work();
+  // Glow goes straight into the target beside the colour, except while smooth edges draw into the blending target.
   api.BindFramebuffer(gl::framebuffer, framebuffer);
+  std::array<GLenum, 2> const outputs{gl::colour_attachment0, frame.glow && !smooth ? gl::colour_attachment1 : gl::none};
+  api.DrawBuffers(static_cast<GLsizei>(outputs.size()), outputs.data());
+  api.BindFramebuffer(gl::framebuffer, smooth ? work_framebuffer : framebuffer);
+  api.BlendFunc(gl::src_alpha, gl::one_minus_src_alpha);
   api.Viewport(0, 0, static_cast<GLsizei>(frame.size.width), static_cast<GLsizei>(frame.size.height));
   api.Disable(gl::dither);
   api.Enable(gl::scissor_test);
@@ -1063,7 +1334,6 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
   }
   api.ActiveTexture(gl::texture0);
   // In full colour, the palette before effects, in levels, and the tables the full-colour target draws with.
-  auto const *const look{frame.full_colour};
   std::array<GLfloat, 64> base{};
   bool const hazy{look && look->haze};
   if(look) {
@@ -1091,11 +1361,13 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
     }
   }
   view_geometry geometry;
+  std::vector<bool> glowing(frame.views.size());
   for(unsigned int index{0}; index != frame.views.size(); ++index) {
     auto const &view{frame.views[index]};
     auto const &bounds{view.bounds};
     if(bounds.right <= bounds.left || bounds.bottom <= bounds.top) continue;
-    gather(drawing, index, view, geometry);
+    gather(drawing, index, view, {.smooth = smooth, .glowing = frame.glow != nullptr, .frame = frame.frame}, geometry);
+    glowing[index] = geometry.glows;
     if(look) {
       // Where the horizon splits each row, worked out as the CPU works it out, in doubles: in single precision the
       // split can fall a column later, moving the end of a whole span of the sky's interpolation.
@@ -1117,7 +1389,8 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
     upload(point_shader, geometry.points);
     upload(disc_shader, geometry.discs);
     upload(star_shader, geometry.stars);
-    for(unsigned int kind{0}; kind != shader_count; ++kind) {
+    upload(fringe_shader, geometry.fringes);
+    for(unsigned int kind{0}; kind != resolve_shader; ++kind) {
       auto const &uniforms{programs[kind]};
       api.UseProgram(uniforms.id);
       api.Uniform2f(uniforms.frame_size, static_cast<GLfloat>(frame.size.width), static_cast<GLfloat>(frame.size.height));
@@ -1129,6 +1402,7 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
       api.Uniform1ui(uniforms.frame, frame.frame);
       api.Uniform3f(uniforms.horizon, frame.rotation.rows[0].z / 32768.0f, frame.rotation.rows[1].z / 32768.0f, frame.rotation.rows[2].z / 32768.0f);
       api.Uniform1i(uniforms.full_colour, look ? 1 : 0);
+      api.Uniform1i(uniforms.linear_light, smooth ? 1 : 0);
       if(look) {
         auto const &air{look->profile()};
         api.Uniform4fv(uniforms.base, 16, base.data());
@@ -1151,27 +1425,79 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
         auto const kind{run.shape == drawn_shape::polygon ? polygon_shader
           : run.shape == drawn_shape::line ? line_shader
           : run.shape == drawn_shape::point ? point_shader
-          : run.shape == drawn_shape::disc ? disc_shader : star_shader};
+          : run.shape == drawn_shape::disc ? disc_shader
+          : run.shape == drawn_shape::fringe ? fringe_shader : star_shader};
         if(kind == star_shader) {
           api.Disable(gl::depth_test);
         } else {
           api.Enable(gl::depth_test);
         }
+        // A fringe blends over what is there and leaves depth as it was.
+        bool const fringe{kind == fringe_shader};
+        if(fringe) {
+          api.Enable(gl::blend);
+          api.DepthMask(0);
+        }
         api.UseProgram(programs[kind].id);
         api.BindVertexArray(arrays[kind]);
-        api.DrawArrays(kind == star_shader ? gl::points : gl::triangles, run.first, run.count);
+        api.DrawArrays(kind == star_shader || fringe ? gl::points : gl::triangles, run.first, run.count);
+        if(fringe) {
+          api.Disable(gl::blend);
+          api.DepthMask(1);
+        }
       }
+    }
+    if(smooth) {
+      // The view back in sRGB levels, in the target read back below; the blending target is read only meanwhile.
+      api.BindFramebuffer(gl::framebuffer, framebuffer);
+      api.Disable(gl::depth_test);
+      api.ActiveTexture(gl::texture0 + work_unit);
+      api.BindTexture(gl::texture_2d, work_colour);
+      api.UseProgram(programs[resolve_shader].id);
+      api.BindVertexArray(arrays[resolve_shader]);
+      api.DrawArrays(gl::triangles, 0, 3);
+      api.BindTexture(gl::texture_2d, 0);
+      api.ActiveTexture(gl::texture0);
+      api.BindFramebuffer(gl::framebuffer, work_framebuffer);
     }
   }
   api.BindVertexArray(0);
   api.UseProgram(0);
   api.PixelStorei(gl::pack_alignment, 4);
   api.PixelStorei(gl::pack_row_length, static_cast<GLint>(frame.size.width));
+  api.BindFramebuffer(gl::framebuffer, framebuffer);
   for(auto const &view : frame.views) {
     auto const &bounds{view.bounds};
     if(bounds.right <= bounds.left || bounds.bottom <= bounds.top) continue;
     auto *const first{output.pixels.data() + static_cast<std::size_t>(bounds.top) * frame.size.width + static_cast<unsigned int>(bounds.left)};
     api.ReadPixels(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, gl::rgba, gl::unsigned_byte_type, first);
+  }
+  if(frame.glow) {
+    // The glow of the views where anything glows, and the bounds of what does; record_glow cleared the rest.
+    auto &sources{*frame.glow};
+    if(sources.width != frame.size.width || sources.strengths.size() != output.pixels.size()) throw std::runtime_error{"the glow sources do not match the frame"};
+    api.ReadBuffer(gl::colour_attachment1);
+    api.PixelStorei(gl::pack_alignment, 1);
+    for(unsigned int index{0}; index != frame.views.size(); ++index) {
+      if(!glowing[index]) continue;
+      auto const &bounds{frame.views[index].bounds};
+      auto *const first{sources.strengths.data() + static_cast<std::size_t>(bounds.top) * frame.size.width + static_cast<unsigned int>(bounds.left)};
+      api.ReadPixels(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, gl::red, gl::unsigned_byte_type, first);
+      auto &marked{sources.marked};
+      for(int y{bounds.top}; y != bounds.bottom; ++y) {
+        auto const row{std::span{sources.strengths}.subspan(static_cast<std::size_t>(y) * frame.size.width + static_cast<unsigned int>(bounds.left),
+                                                              static_cast<std::size_t>(bounds.right - bounds.left))};
+        auto const glowing_pixel{[](uint8_t const strength){return strength != 0;}};
+        auto const left{std::ranges::find_if(row, glowing_pixel)};
+        if(left == row.end()) continue;
+        auto const right{std::ranges::find_if(row.rbegin(), row.rend(), glowing_pixel)};
+        marked.left = std::min(marked.left, bounds.left + static_cast<int>(left - row.begin()));
+        marked.right = std::max(marked.right, bounds.left + static_cast<int>(row.rend() - right));
+        marked.top = std::min(marked.top, y);
+        marked.bottom = std::max(marked.bottom, y + 1);
+      }
+    }
+    api.ReadBuffer(gl::colour_attachment0);
   }
   api.PixelStorei(gl::pack_row_length, 0);
   api.BindFramebuffer(gl::framebuffer, 0);

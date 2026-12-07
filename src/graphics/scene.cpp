@@ -757,7 +757,8 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   // The full-colour views' sky and ground, seen from the eye's height, whichever renderer draws them.
   auto const sky_colours{look ? view_colour.sky_colours(observer.position.z * 0.5, palette[2]) : std::vector<render::rgba_pixel>{}};
   indexed.colour = composite ? &view_colour : nullptr;
-  bool const glowing{full_colour && settings.glow};
+  // Either renderer marks the glowing pixels, and the frame's glow is spread from them on the CPU.
+  bool const glowing{look && settings.glow};
   if(glowing) view_colour.record_glow(glow_record);
   // The indexed frame outlives this call, and is handed on; it must not keep pointing at view_colour.
   struct detach {
@@ -980,7 +981,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     auto shown{palette};
     palette_effects(shown);
     // Should the GPU fail, this frame and the rest are drawn as the CPU draws them; only presentation state differs.
-    world_frame const drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, sky_colours};
+    world_frame const drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, sky_colours, glowing ? &glow_record : nullptr};
     if(!backend->draw(drawn, drawing, output)) return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
   } else {
     draw_views(views, rotation, full_colour ? &view_colour : nullptr, sky_colours);

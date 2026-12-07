@@ -186,15 +186,21 @@ views, ahead and in the rear-view mirror, with OpenGL 3.3 (4.1 on macOS) on the
 graphics card, from the same world, models and camera as the original
 renderer, with a real depth buffer and no far plane. It draws the original
 sixteen colours, fades and colour cycling, and the runway detail, and, when
-they are on, haze and the sky gradient and sun lighting, with haze or without
-it, as the original renderer draws them; the cockpit panel, instruments and
-gunsight are drawn over it exactly as before. It draws
+they are on, haze and the sky gradient, sun lighting, with haze or without
+it, smooth edges and glow, as the original renderer draws them; the cockpit
+panel, instruments and gunsight are drawn over it exactly as before. Smooth
+edges blend each edge's fringe, found by the original renderer's own code, in
+linear light, and glow spreads on the processor from the lights the graphics
+card marks, as it does from the original renderer's. It draws
 in a hidden window of its own and hands each finished frame to the game's
 window, which is unchanged. If no OpenGL 3.3 context can be made, or drawing
 fails, the original renderer draws instead and the game says why: Options shows
 "GPU unavailable, using CPU". The map and the monochrome display keep the
-original renderer, and smooth edges, glow and aircraft shadows are not drawn
-by it yet. It changes only what is drawn. Choose it in Options and controls,
+original renderer, and aircraft shadows are not drawn by it yet. It changes
+only what is drawn. It has been tested only with Mesa's software OpenGL
+(llvmpipe), in CI and in development: none of its looks has been seen on a
+real graphics card, whose rounding may move a few edge pixels, and its frame
+times say nothing about one. Choose it in Options and controls,
 where it is saved and takes effect at once, or with `--renderer gpu`. The
 White Sands landing flown with each renderer, side by side, is described in
 [docs/capture.md](docs/capture.md#frame-sequences-and-the-white-sands-landing).

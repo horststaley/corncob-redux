@@ -1943,7 +1943,7 @@ jobs:
       PEOPLE: --world=white_sands --flight --cockpit --hold --eye=-5690,-60,8 --at=-5719.5,-80.7,3 --seed=7
       PARACHUTE: --world=morning --flight --pilot=-6000,0,600 --attitude=180,0,0 --eject-at=0.2 --parachute-at=1.5 --advance=4 --chase --seed=7
       # GEN-55's modern looks the GPU renderer doesn't draw yet: with only these on, it must draw exactly as the base commit's.
-      NOT_YET: --smooth-edges;--glow;--aircraft-shadows;--smooth-edges --glow --aircraft-shadows
+      NOT_YET: --aircraft-shadows
     steps:
       - uses: actions/checkout@v6
         with:
@@ -2570,8 +2570,8 @@ jobs:
       # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
       LIBGL_ALWAYS_SOFTWARE: 'true'
       # The modern looks the GPU renderer draws, as NAME|FLAGS separated by semicolons; sun lighting alone is lighting
-      # without haze.
-      LOOKS: haze|--haze;sun-lighting|--sun-lighting;haze-sun-lighting|--haze --sun-lighting
+      # without haze, and the last has every look the GPU renderer draws on together.
+      LOOKS: haze|--haze;sun-lighting|--sun-lighting;haze-sun-lighting|--haze --sun-lighting;smooth-edges|--smooth-edges;glow|--glow;haze-sun-lighting-smooth-edges-glow|--haze --sun-lighting --smooth-edges --glow
       WHITE_SANDS: --world=white_sands --flight --cockpit --hold --seed=7
       # GEN-21's White Sands short-final camera, for frame times.
       TIMING: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
@@ -2776,13 +2776,18 @@ jobs:
           mkdir -p looks/stills
           IFS=';' read -r -a looks <<< "$LOOKS"
           clear="--world=white_sands --flight --hold --seed=7 --size=1920x1080 --renderer=gpu --replacement-models=on"
-          # GEN-51's tower, the player's aircraft from outside and from the chase camera, and the east runway end.
+          night="--world=other_worlds/midnight --flight --hold --seed=7 --size=1920x1080 --renderer=gpu --replacement-models=on"
+          # GEN-51's tower, the player's aircraft from outside and from the chase camera, and the east runway end; and the
+          # tower and the runway end at midnight, where the lights glow.
           views=(
             "tower|$clear --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
             "aircraft|$clear --pilot=-7700,-80,40 --attitude=180,0,0 --external --eye=-7655,-125,52 --at=-7700,-80,40 --fov=60"
             "aircraft-chase|--world=white_sands --flight --chase --advance=1 --seed=7 --size=1920x1080 --renderer=gpu --replacement-models=on"
             "runway-end|$clear --eye=-5560,-80,25 --at=-5900,-80,0 --fov=60"
+            "tower-night|$night --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
+            "runway-end-night|$night --eye=-5560,-80,25 --at=-5900,-80,0 --fov=60"
           )
+          declare -A changed
           for view in "${views[@]}"; do
             name=${view%%|*}
             arguments=${view#*|}
@@ -2791,8 +2796,10 @@ jobs:
               stem="looks/stills/$name-${look%%|*}"
               $capture $arguments ${look#*|} --output="$stem.png" > /dev/null
               if cmp -s "looks/stills/$name-off.png" "$stem.png"; then
-                echo "${look%%|*} changed nothing on the replacement models in $name" >&2
-                exit 1
+                # Glow shows only around lights, which by day may be out of view.
+                echo "${look%%|*} changed nothing on the replacement models in $name" | tee -a looks/stills/unchanged.txt
+              else
+                changed[${look%%|*}]=1
               fi
               # The replacement models without the look on the left, with it on the right.
               ffmpeg -hide_banner -loglevel error -y -i "looks/stills/$name-off.png" -i "$stem.png" \
@@ -2800,6 +2807,12 @@ jobs:
             done
           done
           sha256sum looks/stills/*.png > looks/stills/summary.txt
+          for look in "${looks[@]}"; do
+            if [ -z "${changed[${look%%|*}]:-}" ]; then
+              echo "${look%%|*} changed nothing on the replacement models in any view" >&2
+              exit 1
+            fi
+          done
       - name: Time each look with each renderer at 1920x1080 and 3840x2160
         run: |
           capture=build/corncob_capture

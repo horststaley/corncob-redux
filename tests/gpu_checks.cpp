@@ -120,9 +120,17 @@ struct drawn {
   graphics::render_statistics statistics;
 };
 
+// The modern looks a frame is drawn with.
+struct modern_look {
+  bool haze{false};
+  bool sun_lighting{false};
+  bool smooth_edges{false};
+  bool glow{false};
+};
+
 drawn render_with(world::theatre const &theatre, graphics::camera const &eye, graphics::world_backend *const backend,
                   graphics::renderer_kind const kind, render::video_mode const video = render::video_mode::ega, bool const runway_detail = false,
-                  bool const replacements = false, bool const haze = false, bool const sun_lighting = false) {
+                  bool const replacements = false, modern_look const &look = {}) {
   resources::geometry_bank geometry{resources::engine_data_asset()};
   auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
   graphics::scene_renderer renderer{geometry, cockpit, video};
@@ -131,8 +139,10 @@ drawn render_with(world::theatre const &theatre, graphics::camera const &eye, gr
   settings.renderer = kind;
   settings.runway_detail = runway_detail;
   settings.replacement_models = replacements;
-  settings.haze = haze;
-  settings.sun_lighting = sun_lighting;
+  settings.haze = look.haze;
+  settings.sun_lighting = look.sun_lighting;
+  settings.smooth_edges = look.smooth_edges;
+  settings.glow = look.glow;
   renderer.configure(settings);
   renderer.attach(backend);
   maths::random_source random{7};
@@ -411,8 +421,9 @@ frame_difference compare_frames(render::framebuffer const &a, render::framebuffe
 }
 
 void look_checks(corncob::gpu::world_renderer &gpu) {
-  /// With haze, sun lighting or both, the GPU draws the full-colour view as the CPU does: within two levels of each
-  /// channel but where an edge falls on another pixel, as it does without them, and the panel around it the same
+  /// With each modern look it draws, alone and together, the GPU draws the full-colour view as the CPU does: within two
+  /// levels of each channel but where an edge falls on another pixel, as it does without them, and the panel around it
+  /// the same. Glow shows only around lights, so by day it may change nothing, on either renderer.
   struct scene {
     char const *name;
     char const *theatre;
@@ -420,36 +431,46 @@ void look_checks(corncob::gpu::world_renderer &gpu) {
   };
   graphics::camera faded{final_approach};
   faded.palette_brightness = 160;
-  std::array<scene, 5> const scenes{{
+  std::array<scene, 6> const scenes{{
     {"White Sands", "white_sands", final_approach},
     {"White Sands, high and banked", "white_sands", {.position{-150'000, -8'000, 80'000}, .attitude{.heading{32'768}, .pitch{2'000}, .roll{3'000}}}},
     // On its side and pitched down, the mirror's horizon crosses rows at whole columns, where the split must not round.
     {"White Sands, on its side", "white_sands", {.position{-460'000, -8'000, 60'000}, .attitude{.heading{0}, .pitch{57'344}, .roll{49'152}}}},
     {"White Sands, fading", "white_sands", faded},
     {"Dusk", "dusk", final_approach},
+    {"Midnight", "other_worlds/midnight", final_approach},
   }};
   struct look {
     char const *name;
-    bool haze;
-    bool sun_lighting;
+    modern_look settings;
   };
-  std::array<look, 3> constexpr looks{{{"haze", true, false}, {"sun lighting", false, true}, {"haze and sun lighting", true, true}}};
+  std::array<look, 6> constexpr looks{{
+    {"haze", {.haze = true}},
+    {"sun lighting", {.sun_lighting = true}},
+    {"haze and sun lighting", {.haze = true, .sun_lighting = true}},
+    {"smooth edges", {.smooth_edges = true}},
+    {"glow", {.glow = true}},
+    {"haze, sun lighting, smooth edges and glow", {.haze = true, .sun_lighting = true, .smooth_edges = true, .glow = true}},
+  }};
   auto const ega{render::video_mode::ega};
   for(auto const &[name, theatre_name, eye] : scenes) {
     auto const theatre{world::load_theatre(theatre_name)};
     auto const plain{render_with(theatre, eye, &gpu, graphics::renderer_kind::gpu)};
-    auto const edges{compare_frames(render_with(theatre, eye, nullptr, graphics::renderer_kind::cpu).output, plain.output)};
-    for(auto const &[look_name, haze, sun_lighting] : looks) {
-      auto const cpu{render_with(theatre, eye, nullptr, graphics::renderer_kind::cpu, ega, false, false, haze, sun_lighting)};
-      auto const drawn{render_with(theatre, eye, &gpu, graphics::renderer_kind::gpu, ega, false, false, haze, sun_lighting)};
+    auto const cpu_plain{render_with(theatre, eye, nullptr, graphics::renderer_kind::cpu)};
+    auto const edges{compare_frames(cpu_plain.output, plain.output)};
+    for(auto const &[look_name, settings] : looks) {
+      auto const cpu{render_with(theatre, eye, nullptr, graphics::renderer_kind::cpu, ega, false, false, settings)};
+      auto const drawn{render_with(theatre, eye, &gpu, graphics::renderer_kind::gpu, ega, false, false, settings)};
       require(gpu.failure().empty(), "the gpu renderer failed to draw a modern look");
       require(same_counts(cpu.statistics, drawn.statistics), "the gpu renderer drew other shapes than the cpu's with a modern look");
       auto const difference{compare_frames(cpu.output, drawn.output)};
       auto const changed{compare_frames(plain.output, drawn.output)};
+      auto const cpu_changed{compare_frames(cpu_plain.output, cpu.output)};
       std::cout << name << " with " << look_name << ": " << difference.view << " view pixels differ from the cpu's, " << difference.beyond
-                << " by more than two levels (" << edges.beyond << " without it); the look changes " << changed.view << '\n';
+                << " by more than two levels (" << edges.beyond << " without it); the look changes " << changed.view << " (" << cpu_changed.view
+                << " on the cpu)\n";
       require(difference.panel == 0, "a modern look on the gpu changed the cockpit panel");
-      require(changed.view > 100, "a modern look changed nothing in the gpu's views");
+      require(cpu_changed.view <= 100 || changed.view > 100, "a modern look changed nothing in the gpu's views");
       require(difference.view < 1280 * 700 / 1000, "the gpu's look differs from the cpu's in more than 0.1% of view pixels");
       require(difference.beyond <= edges.beyond + 1280 * 700 / 10'000, "the gpu's look differs from the cpu's by more than two levels away from its edges");
     }
@@ -517,6 +538,99 @@ void lit_ball_checks(corncob::gpu::world_renderer &gpu) {
       }
       require(lit != 0, "a lit ball check drew nothing");
       std::cout << "A lit ball " << (rear ? "in the mirror" : "ahead") << ", " << diameter << " across: " << exact << " of its " << lit << " pixels exactly the cpu's\n";
+    }
+  }
+}
+
+void fringe_checks(corncob::gpu::world_renderer &gpu) {
+  /// With smooth edges, a face, thin and wide strokes, a disc and a lit ball, each alone over the view's ground, take the
+  /// CPU renderer's fringe: its pixels, their coverage and their blend in linear light, ahead and in the mirror
+  unsigned int constexpr width{200};
+  unsigned int constexpr height{100};
+  graphics::colour_index constexpr ink{12};
+  graphics::colour_table const palette{render::ega_palette};
+  auto const effects{graphics::palette_effect_tables([](graphics::colour_table &){})};
+  graphics::haze_profile const air{.horizon{200, 200, 220}, .sky{palette[11]}, .zenith{0, 0, 80}, .distance{100'000}};
+  vec3<double> const towards{-0.3, 0.5, 0.8};
+  graphics::sun_light const light{.direction{towards / towards.length()}, .ambient{0.7, 0.72, 0.76}, .diffuse{0.6, 0.55, 0.45}, .brightest{2}};
+  struct sample {
+    char const *name;
+    std::function<void(graphics::depth_raster &, double ahead)> on_cpu;
+    std::function<void(graphics::view_drawing::recorder, double ahead)> recorded;
+  };
+  std::array<graphics::view_point, 3> const face{{{300, -40, -20}, {420, 45, -30}, {340, 5, 38}}};
+  auto const turned{[&](double const ahead){
+    std::array<graphics::view_point, 3> result{face};
+    for(auto &corner : result) corner.x *= ahead;
+    return result;
+  }};
+  std::array<sample, 5> const samples{{
+    {"a face", [&](auto &raster, double const ahead){raster.polygon(turned(ahead), ink);}, [&](auto in, double const ahead){in.polygon(turned(ahead), ink);}},
+    {"a thin stroke", [&](auto &raster, double const ahead){raster.line({8000 * ahead, -3000, -1500}, {9000 * ahead, 3500, 2000}, ink);},
+     [&](auto in, double const ahead){in.line({8000 * ahead, -3000, -1500}, {9000 * ahead, 3500, 2000}, ink);}},
+    {"a wide stroke", [&](auto &raster, double const ahead){raster.line({700 * ahead, -250, -100}, {1400 * ahead, 600, 300}, ink);},
+     [&](auto in, double const ahead){in.line({700 * ahead, -250, -100}, {1400 * ahead, 600, 300}, ink);}},
+    {"a disc", [&](auto &raster, double const ahead){raster.disc({300 * ahead, 20, 10}, 21, ink);}, [&](auto in, double const ahead){in.disc({300 * ahead, 20, 10}, 21, ink);}},
+    {"a lit ball", [&](auto &raster, double const ahead){raster.ball({300 * ahead, -30, -5}, 25, ink);}, [&](auto in, double const ahead){in.ball({300 * ahead, -30, -5}, 25, ink);}},
+  }};
+  for(bool const rear : {false, true}) {
+    std::array<graphics::perspective_view, 1> const shown{{{
+      .bounds{0, 0, static_cast<int>(width), static_cast<int>(height)},
+      .focal_x{100},
+      .focal_y{100},
+      .centre_x{100},
+      .centre_y{50},
+      .rear{rear},
+      .pixel_scale{6},
+    }}};
+    double const ahead{rear ? -1.0 : 1.0};
+    for(auto const &[name, on_cpu, recorded] : samples) {
+      auto blank{[&]{
+        render::framebuffer frame;
+        frame.width = width;
+        frame.height = height;
+        frame.pixels.assign(width * height, {});
+        return frame;
+      }};
+      // The CPU renderer draws over the ground and sky the GPU draws with nothing on them.
+      auto cpu_output{blank()};
+      graphics::colour_target target{cpu_output, palette, effects, false, air, true};
+      target.haze = false;
+      target.light = light;
+      graphics::world_frame const frame{{width, height}, shown, maths::make_rotation({}), palette, 0, &target};
+      recording empty{shown};
+      require(gpu.draw(frame, empty.drawing, cpu_output), "the gpu renderer could not draw an empty view with smooth edges");
+      auto const ground{cpu_output.pixels};
+      graphics::indexed_framebuffer cpu;
+      cpu.width = width;
+      cpu.height = height;
+      cpu.pixels.assign(width * height, 0);
+      std::vector<float> depth(width * height, 0.0f);
+      graphics::random_source random;
+      graphics::depth_raster raster{cpu, depth, shown[0], random, {0, static_cast<int>(height), &target}};
+      on_cpu(raster, ahead);
+      recording batch{shown};
+      batch.drawing.set_light(light);
+      batch.next_pass();
+      recorded(batch.drawing.in(shown[0]), ahead);
+      auto output{blank()};
+      require(gpu.draw(frame, batch.drawing, output), "the gpu renderer could not draw a shape with smooth edges");
+      unsigned int fringe{0};
+      unsigned int exact{0};
+      unsigned int differing{0};
+      for(unsigned int i{0}; i != width * height; ++i) {
+        auto const &p{cpu_output.pixels[i]};
+        auto const &q{output.pixels[i]};
+        if(cpu.pixels[i] != ink && !same_colour(p, ground[i])) {
+          ++fringe;
+          exact += same_colour(p, q);
+        }
+        if(!same_colour(p, q)) ++differing;
+        require(channel_difference(p, q) <= 1, ("the gpu drew " + std::string{name} + " with smooth edges otherwise than the cpu").c_str());
+      }
+      require(fringe != 0, "a fringe check drew no fringe");
+      std::cout << "Smooth edges on " << name << (rear ? " in the mirror" : " ahead") << ": " << exact << " of its " << fringe
+                << " fringe pixels exactly the cpu's, " << differing << " pixels differ by a level\n";
     }
   }
 }
@@ -1049,11 +1163,12 @@ int main(int argc, char const *const argv[]) try {
   scene_checks(*gpu);
   look_checks(*gpu);
   lit_ball_checks(*gpu);
+  fringe_checks(*gpu);
   replacement_rendering_checks(*gpu);
   batch_checks(*gpu);
   stroke_checks(*gpu);
   simulation_checks(*gpu);
-  std::cout << "GPU renderer scene, look, lit ball, replacement model, batch, stroke, ball and unchanged simulation checks passed\n";
+  std::cout << "GPU renderer scene, look, lit ball, fringe, replacement model, batch, stroke, ball and unchanged simulation checks passed\n";
   return EXIT_SUCCESS;
 #else
   std::cout << "Skipped: built without EGL\n";

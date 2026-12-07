@@ -240,7 +240,7 @@ void depth_raster::polygon(std::span<view_point const> const vertices, colour_in
   if(smooth()) {
     std::vector<projected_point> points;
     for(auto const &point : clipped) points.push_back(vertex(point));
-    polygon_fringe(points, [&](int const x, int const y, double const reciprocal_depth, double const coverage){
+    graphics::polygon_fringe(view, points, [&](int const x, int const y, double const reciprocal_depth, double const coverage){
       fringe_pixel(x, y, reciprocal_depth, colour, coverage);
     });
   }
@@ -283,7 +283,7 @@ void depth_raster::shadow(std::span<view_point const> const vertices, std::array
     auto const &c{points[widest + 1]};
     double const area{triangle_area(a, b, c)};
     if(std::abs(area) < 1e-12) return;
-    polygon_fringe(points, [&](int const x, int const y, double, double const fringe){
+    graphics::polygon_fringe(view, points, [&](int const x, int const y, double, double const fringe){
       double const reciprocal{(edge(b.x, b.y, c.x, c.y, x + 0.5, y + 0.5) * a.depth + edge(c.x, c.y, a.x, a.y, x + 0.5, y + 0.5) * b.depth
         + edge(a.x, a.y, b.x, b.y, x + 0.5, y + 0.5) * c.depth) / area};
       if(visible(x, y, reciprocal)) mask.cover(static_cast<size_t>(y) * target.width + static_cast<unsigned int>(x), static_cast<unsigned int>(std::lround(std::clamp(fringe, 0.0, 1.0) * 255)), reciprocal);
@@ -316,53 +316,8 @@ void depth_raster::line(view_point a, view_point b, colour_index const colour, s
     detail_point(first, colour);
     return;
   }
-  projected_point const from{first};
-  projected_point const to{last};
-  // Walk a narrow ribbon along the major axis, visiting each covered pixel once.
-  // Perspective depth determines both the local thickness and its occlusion.
-  bool const steep{std::abs(last.y - first.y) > std::abs(last.x - first.x)};
-  if(steep) {
-    std::swap(first.x, first.y);
-    std::swap(last.x, last.y);
-  }
-  if(first.x > last.x) std::swap(first, last);
-  double const dx{last.x - first.x};
-  double const dy{last.y - first.y};
-  double const length_squared{dx * dx + dy * dy};
-  double const radius{maximum_width * 0.5};
-  double const ribbon{radius * std::sqrt(1.0 + dy * dy / (dx * dx))};
-  int const major_begin{steep ? view.bounds.top : view.bounds.left};
-  int const major_end{steep ? view.bounds.bottom : view.bounds.right};
-  int const minor_begin{steep ? view.bounds.left : view.bounds.top};
-  int const minor_end{steep ? view.bounds.right : view.bounds.bottom};
-  int const begin{std::max(major_begin, static_cast<int>(std::floor(first.x - radius)))};
-  int const end{std::min(major_end, static_cast<int>(std::ceil(last.x + radius)))};
-  for(int major{begin}; major < end; ++major) {
-    double const t{std::clamp((major + 0.5 - first.x) / dx, 0.0, 1.0)};
-    double const centre{first.y + dy * t};
-    double const reciprocal{first.depth + (last.depth - first.depth) * t};
-    if(detail_width(reciprocal) < 1.5) {
-      if(major + 1.0 < first.x || major > last.x) continue;
-      int const minor{static_cast<int>(std::floor(centre))};
-      pixel(steep ? minor : major, steep ? major : minor, reciprocal, colour);
-      continue;
-    }
-    int const low{std::max(minor_begin, static_cast<int>(std::floor(centre - ribbon)))};
-    int const high{std::min(minor_end, static_cast<int>(std::ceil(centre + ribbon)))};
-    for(int minor{low}; minor < high; ++minor) {
-      double const along{std::clamp(((major + 0.5 - first.x) * dx + (minor + 0.5 - first.y) * dy) / length_squared, 0.0, 1.0)};
-      double const depth{first.depth + (last.depth - first.depth) * along};
-      double const width{detail_width(depth)};
-      double const x{major + 0.5 - first.x - dx * along};
-      double const y{minor + 0.5 - first.y - dy * along};
-      double const squared_distance{x * x + y * y};
-      double const squared_radius{width * width * 0.25};
-      if(squared_distance < squared_radius || (squared_distance == squared_radius && y < 0.0)) {
-        pixel(steep ? minor : major, steep ? major : minor, depth, colour);
-      }
-    }
-  }
-  if(smooth()) line_fringe(from, to, colour, stroke);
+  wide_stroke(view, first, last, maximum_width, [&](int const x, int const y, double const reciprocal){pixel(x, y, reciprocal, colour);});
+  if(smooth()) line_fringe(first, last, colour, stroke);
 }
 void depth_raster::disc(view_point centre, double const diameter, colour_index const colour, std::optional<double> const surface_depth) {
   double const anchor_depth{surface_depth ? (view.rear ? -*surface_depth : *surface_depth) : 0.0};
@@ -389,7 +344,7 @@ void depth_raster::disc(view_point centre, double const diameter, colour_index c
     }
   }
   // A one-pixel disc stays a crisp dot, like a model point; the ring fades in as the disc grows to a pixel's radius.
-  if(smooth()) disc_fringe(p, radius, colour, std::min(1.0, (radius - 0.5) * 2));
+  if(smooth()) disc_fringe(p, radius, colour, disc_fringe_strength(radius));
 }
 void depth_raster::ball(view_point centre, double const diameter, colour_index const colour) {
   /// A disc whose pixels, with sun lighting, are each lit as the sphere's surface under them
@@ -426,7 +381,7 @@ void depth_raster::ball(view_point centre, double const diameter, colour_index c
   // The fringe takes the light at the ball's centre.
   if(smooth()) {
     if(lit) light(0, 0);
-    disc_fringe(p, radius, colour, std::min(1.0, (radius - 0.5) * 2));
+    disc_fringe(p, radius, colour, disc_fringe_strength(radius));
   }
   if(lit) view_colour->unlit_face();
 }
@@ -437,12 +392,74 @@ void depth_raster::fringe_pixel(int const x, int const y, double const reciproca
   /// Blend without touching the indexed frame, depth or the random stream, so that only the full-colour view changes
   if(x < view.bounds.left || x >= view.bounds.right || y < view.bounds.top || y >= view.bounds.bottom || !(reciprocal_depth > 0)) return;
   if(reciprocal_depth * 1.00001 < depth[static_cast<size_t>(y) * target.width + static_cast<unsigned int>(x)]) return;
-  // Stippled colours cover half their pixels.
-  if(colour > 15) coverage *= 0.5;
-  auto const weight{static_cast<unsigned int>(std::lround(std::clamp(coverage, 0.0, 1.0) * 256))};
+  auto const weight{fringe_weight(colour, coverage)};
   if(weight != 0) view_colour->cover(view, x, y, view_colour->colour(colour), reciprocal_depth, weight);
 }
-template<typename blend> void depth_raster::polygon_fringe(std::span<projected_point const> const points, blend &&fringe) {
+void depth_raster::line_fringe(projected_point const from, projected_point const to, colour_index const colour, std::vector<size_t> &stroke) {
+  std::ranges::sort(stroke);
+  graphics::line_fringe(view, from, to, colour > 15, [&](int const x, int const y){
+    return std::ranges::binary_search(stroke, static_cast<size_t>(y) * target.width + static_cast<unsigned int>(x));
+  }, [&](int const x, int const y, double const reciprocal_depth, double const coverage){fringe_pixel(x, y, reciprocal_depth, colour, coverage);});
+}
+void depth_raster::disc_fringe(projected_point const &centre, double const radius, colour_index const colour, double const strength) {
+  graphics::disc_fringe(view, centre, radius, strength, [&](int const x, int const y, double const reciprocal_depth, double const coverage){
+    fringe_pixel(x, y, reciprocal_depth, colour, coverage);
+  });
+}
+
+void wide_stroke(perspective_view const &view, projected_point first, projected_point last, double const maximum_width,
+                 std::function_ref<void(int x, int y, double reciprocal_depth)> const lit) {
+  // Walk a narrow ribbon along the major axis, visiting each covered pixel once.
+  // Perspective depth determines both the local thickness and its occlusion.
+  bool const steep{std::abs(last.y - first.y) > std::abs(last.x - first.x)};
+  if(steep) {
+    std::swap(first.x, first.y);
+    std::swap(last.x, last.y);
+  }
+  if(first.x > last.x) std::swap(first, last);
+  double const dx{last.x - first.x};
+  double const dy{last.y - first.y};
+  double const length_squared{dx * dx + dy * dy};
+  double const radius{maximum_width * 0.5};
+  double const ribbon{radius * std::sqrt(1.0 + dy * dy / (dx * dx))};
+  int const major_begin{steep ? view.bounds.top : view.bounds.left};
+  int const major_end{steep ? view.bounds.bottom : view.bounds.right};
+  int const minor_begin{steep ? view.bounds.left : view.bounds.top};
+  int const minor_end{steep ? view.bounds.right : view.bounds.bottom};
+  int const begin{std::max(major_begin, static_cast<int>(std::floor(first.x - radius)))};
+  int const end{std::min(major_end, static_cast<int>(std::ceil(last.x + radius)))};
+  for(int major{begin}; major < end; ++major) {
+    double const t{std::clamp((major + 0.5 - first.x) / dx, 0.0, 1.0)};
+    double const centre{first.y + dy * t};
+    double const reciprocal{first.depth + (last.depth - first.depth) * t};
+    if(detail_width(view, reciprocal) < 1.5) {
+      if(major + 1.0 < first.x || major > last.x) continue;
+      int const minor{static_cast<int>(std::floor(centre))};
+      lit(steep ? minor : major, steep ? major : minor, reciprocal);
+      continue;
+    }
+    int const low{std::max(minor_begin, static_cast<int>(std::floor(centre - ribbon)))};
+    int const high{std::min(minor_end, static_cast<int>(std::ceil(centre + ribbon)))};
+    for(int minor{low}; minor < high; ++minor) {
+      double const along{std::clamp(((major + 0.5 - first.x) * dx + (minor + 0.5 - first.y) * dy) / length_squared, 0.0, 1.0)};
+      double const depth{first.depth + (last.depth - first.depth) * along};
+      double const width{detail_width(view, depth)};
+      double const x{major + 0.5 - first.x - dx * along};
+      double const y{minor + 0.5 - first.y - dy * along};
+      double const squared_distance{x * x + y * y};
+      double const squared_radius{width * width * 0.25};
+      if(squared_distance < squared_radius || (squared_distance == squared_radius && y < 0.0)) {
+        lit(steep ? minor : major, steep ? major : minor, depth);
+      }
+    }
+  }
+}
+unsigned int fringe_weight(colour_index const colour, double coverage) {
+  // Stippled colours cover half their pixels.
+  if(colour > 15) coverage *= 0.5;
+  return static_cast<unsigned int>(std::lround(std::clamp(coverage, 0.0, 1.0) * 256));
+}
+void polygon_fringe(perspective_view const &view, std::span<projected_point const> const points, fringe_visit const fringe) {
   /// Pixels whose centres lie outside the filled polygon but within a pixel of it take coverage by their distance
   size_t const count{points.size()};
   // The polygon fills as a fan of triangles from its first point, skipping those too thin to fill, as triangle() does.
@@ -609,9 +626,9 @@ template<typename blend> void depth_raster::polygon_fringe(std::span<projected_p
     }
   }
 }
-void depth_raster::line_fringe(projected_point const from, projected_point const to, colour_index const colour, std::vector<size_t> &stroke) {
+void line_fringe(perspective_view const &view, projected_point const from, projected_point const to, bool const stippled,
+                 std::function_ref<bool(int x, int y)> const drew, fringe_visit const fringe) {
   /// Treat the stroke as a capsule of its tapered width: pixels within a pixel of it take coverage by their distance
-  std::ranges::sort(stroke);
   double const dx{to.x - from.x};
   double const dy{to.y - from.y};
   double const length_squared{dx * dx + dy * dy};
@@ -621,7 +638,7 @@ void depth_raster::line_fringe(projected_point const from, projected_point const
   double const major_change{steep ? dy : dx};
   double const minor_from{steep ? from.x : from.y};
   double const minor_change{steep ? dx : dy};
-  double const reach{std::max(detail_width(from.depth), detail_width(to.depth)) * 0.5 + 1.0};
+  double const reach{std::max(detail_width(view, from.depth), detail_width(view, to.depth)) * 0.5 + 1.0};
   double const across{reach * std::sqrt(1.0 + minor_change * minor_change / (major_change * major_change)) + 1.0};
   int const major_begin{steep ? view.bounds.top : view.bounds.left};
   int const major_end{steep ? view.bounds.bottom : view.bounds.right};
@@ -642,17 +659,17 @@ void depth_raster::line_fringe(projected_point const from, projected_point const
       double const depth{from.depth + (to.depth - from.depth) * along};
       // A stroke one pixel wide is walked a pixel per step: fade its neighbours by their distance from its centre line,
       // so that the fringe does not double its weight. A wider stroke's fringe lies outside its tapered width.
-      double const width{detail_width(depth)};
+      double const width{detail_width(view, depth)};
       double const outside{std::sqrt(ox * ox + oy * oy) - (width < 1.5 ? 0.0 : width * 0.5)};
       // Inside a wide stroke, cover what its own pixel walk missed, except for stippled strokes, whose gaps stay open. A thin
       // stippled stroke's gaps lie beside its centre line, so they take only a faint fringe, at half strength.
-      if(outside >= 1.0 || (outside <= 0.0 && colour > 15)) continue;
-      if(std::ranges::binary_search(stroke, static_cast<size_t>(y) * target.width + static_cast<unsigned int>(x))) continue;
-      fringe_pixel(x, y, depth, colour, 1.0 - std::max(0.0, outside));
+      if(outside >= 1.0 || (outside <= 0.0 && stippled)) continue;
+      if(drew(x, y)) continue;
+      fringe(x, y, depth, 1.0 - std::max(0.0, outside));
     }
   }
 }
-void depth_raster::disc_fringe(projected_point const &centre, double const radius, colour_index const colour, double const strength) {
+void disc_fringe(perspective_view const &view, projected_point const &centre, double const radius, double const strength, fringe_visit const fringe) {
   /// A ring up to a pixel wide outside the pixels whose centres the disc covers, at `strength` times its coverage
   double const outer{radius + 1.0};
   int const top{std::max(view.bounds.top, static_cast<int>(std::floor(centre.y - outer)))};
@@ -668,7 +685,7 @@ void depth_raster::disc_fringe(projected_point const &centre, double const radiu
       double const squared{dx * dx + dy * dy};
       if(squared <= radius * radius) continue;
       double const outside{std::sqrt(squared) - radius};
-      if(outside < 1.0) fringe_pixel(x, y, centre.depth, colour, (1.0 - outside) * strength);
+      if(outside < 1.0) fringe(x, y, centre.depth, (1.0 - outside) * strength);
     }
   }
 }

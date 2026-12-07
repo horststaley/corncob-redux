@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <array>
+#include <functional>
 #include <optional>
 #include <span>
 #include <utility>
@@ -69,6 +70,26 @@ template<typename visit> void walk_thin_stroke(projected_point const &first, pro
   }
 }
 
+// A stroke wider than a pixel somewhere along it, walked as a narrow ribbon along its major axis: lit(x, y, reciprocal
+// depth) for each pixel it lights, once each; those outside the view's columns or rows may be among them.
+void wide_stroke(perspective_view const &view, projected_point first, projected_point last, double maximum_width,
+                 std::function_ref<void(int x, int y, double reciprocal_depth)> lit);
+// Smooth edges, shared with the GPU renderer. Each calls fringe(x, y, reciprocal depth, coverage) for the pixels of a
+// shape's fringe within the view's bounds, before any depth test; coverage may exceed 1.
+using fringe_visit = std::function_ref<void(int x, int y, double reciprocal_depth, double coverage)>;
+// Pixels whose centres lie outside a polygon's fill, projected and clipped as it fills, but within a pixel of it.
+void polygon_fringe(perspective_view const &view, std::span<projected_point const> points, fringe_visit fringe);
+// Pixels within a pixel of a stroke, a capsule of its tapered width, but for those its own pixels took, which drew(x, y)
+// says; a stippled stroke's gaps stay open.
+void line_fringe(perspective_view const &view, projected_point from, projected_point to, bool stippled, std::function_ref<bool(int x, int y)> drew,
+                 fringe_visit fringe);
+// A ring up to a pixel wide outside the pixels whose centres a disc covers, at `strength` times its coverage.
+void disc_fringe(perspective_view const &view, projected_point const &centre, double radius, double strength, fringe_visit fringe);
+// How strongly a disc's fringe shows: a one-pixel disc stays a crisp dot, and the ring fades in as it grows to a pixel's radius.
+inline double disc_fringe_strength(double const radius) {return std::min(1.0, (radius - 0.5) * 2);}
+// A fringe pixel's blend out of 256 for its coverage: a stippled colour covers half its pixels.
+unsigned int fringe_weight(colour_index colour, double coverage);
+
 // Reciprocal depth keeps precision at the horizon without imposing a far plane.
 class depth_raster {
 private:
@@ -95,8 +116,6 @@ private:
   // Smooth edges: blend a fringe up to a pixel wide around what the 16-colour rasteriser drew, in full colour only.
   bool smooth() const noexcept;
   void fringe_pixel(int x, int y, double reciprocal_depth, colour_index colour, double coverage);
-  // Calls fringe(x, y, reciprocal depth, coverage) for each pixel of the polygon's fringe.
-  template<typename blend> void polygon_fringe(std::span<projected_point const> points, blend &&fringe);
   void line_fringe(projected_point from, projected_point to, colour_index colour, std::vector<size_t> &stroke);
   void disc_fringe(projected_point const &centre, double radius, colour_index colour, double strength);
 

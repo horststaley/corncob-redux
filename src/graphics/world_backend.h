@@ -25,6 +25,9 @@ struct world_frame {
   // recording's haze and lighting commands then change as they change it. None draws the original colours.
   colour_target const *full_colour{nullptr};
   std::span<render::rgba_pixel const> sky{};                                   // Its sky and ground colours, as colour_target::sky_colours gives them.
+  // With glow on, the frame's sources, which the backend fills over its views, as colour_target::record_glow left them,
+  // for colour_target::bloom to spread.
+  glow_sources *glow{nullptr};
 };
 
 // Draws a frame's views from their recording into the output's view rectangles, leaving every other pixel as it was.

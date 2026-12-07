@@ -102,6 +102,9 @@ public:
   haze_profile const &profile() const noexcept {return air;}
   double haze_scale() const noexcept {return steps_per_unit;}
   static std::span<uint16_t const, haze_steps> haze_weight_table() noexcept;
+  // The levels that coverage blends in: each sRGB level in linear light, out of 65535, and each such linear level back.
+  static std::span<uint16_t const, 256> linear_level_table() noexcept;
+  static std::span<uint8_t const, 65536> srgb_level_table() noexcept;
   // Draw a pixel of the 3D world at a reciprocal view depth, as depth_raster measures it in `view`.
   void write(perspective_view const &view, int x, int y, render::rgba_pixel colour, double reciprocal_depth) noexcept;
   // Blend such a pixel over what the output already shows there, in linear light, by its coverage out of 256.
