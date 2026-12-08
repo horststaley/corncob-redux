@@ -1,0 +1,101 @@
+# Clouds
+
+Clouds are a sparse layer of soft cumulus, 1 to 1.5 kilometres up, with clear
+sky between them, drifting slowly with the wind. Only the GPU renderer draws
+them; the CPU renderer never does, and draws exactly as before with them on.
+Toggle them in Options and controls, on the **Clouds (GPU)** row, where they are
+saved, or with `--clouds on|off`. Like every modern look they start on while
+the GPU renderer draws, unless you turned them off, and stay off with the CPU
+renderer unless you turned them on. They change only what is drawn: flight,
+collisions, enemies, the simulation's random numbers and saved missions are the
+same with them on or off.
+
+Each cloud is a few rounded puffs on a flat grey base, whiter towards its top,
+with soft, broken edges. You see them from below, beside and above them; from
+above they cover the ground below. Flying into one fogs the whole view until
+you come out of it. Distant clouds fade out about 32 to 45 kilometres away.
+
+**Keep targets clear.** A cloud thins to clear in front of any building,
+vehicle or aircraft within about 5 kilometres, fading out between 4 and 5
+kilometres, so that the airfield and nearby targets never disappear behind one.
+The ground itself stays covered. Only flying inside a cloud fogs everything,
+near objects too, and only briefly. The owner chose this on card 747.
+
+**Each theatre's own sky.** The clouds come from the theatre's data, not from
+art: its sky colours decide whether it is day or night, and its air how thick
+the layer is. By day about a third of the sky holds clouds, fewer under a sky
+with stars by day, such as Dusk's. At night only a few hang there, kept dark and
+thin: Midnight, New Atkinsville and Thin. Thin air carries fewer. Each theatre
+has its own layer height and wind, 4 to 8 metres a second. With haze on,
+clouds fade into the haze with distance as faces do; with sun lighting on they
+take the theatre's sunlight, or moonlight, lit on the side facing it.
+
+**The same clouds every time.** Each 3-kilometre cell of a grid that drifts
+with the wind holds a cloud or not by a hash of the cell and the theatre, so the
+same mission at the same moment of its game clock always shows the same clouds,
+on any machine, on any number of threads.
+
+| Theatre | Sky | Cover | Base | Wind |
+| --- | --- | ---: | ---: | ---: |
+| Atkinsville (morning) | day | 0.34 | 1480 m | 4.4 m/s |
+| Dusk | day, stars | 0.20 | 1433 m | 4.2 m/s |
+| Wasteland | day | 0.34 | 1290 m | 7.1 m/s |
+| White Sands | day | 0.34 | 1401 m | 6.5 m/s |
+| Midnight | night | 0.04 | 1147 m | 5.9 m/s |
+| New Atkinsville | night | 0.06 | 1003 m | 7.5 m/s |
+| Thin | night, thin air | 0.01 | 1470 m | 7.3 m/s |
+
+The `cloud_field` test prints the layer of every theatre, Other Worlds included.
+
+## How it is drawn
+
+The scene hands the GPU renderer the puffs within 45 kilometres of the eye, as
+ellipsoids upright in the world. After each view is drawn, every puff that may
+show is ray-traced over the pixels its box covers, farthest first: the ray's
+path through it, cut short by anything drawn nearer, sets how opaque it is,
+with a little value noise breaking up its rims. A puff around the eye covers the
+whole view, which is the fog inside a cloud. The clouds blend over the view in
+its own colours, through haze and the palette's fades and colour cycling as a
+face is, and veil the glow behind them. They are drawn in the rear-view mirror
+too.
+
+Aircraft shadows are cast by the CPU after the GPU has drawn the view, so a
+shadow on ground near a cloud's edge can darken the cloud's pixels in front of
+it; with shadows needing an aircraft within 150 metres of the ground, and the
+clouds' bases 1 kilometre up, this is rare.
+
+## Captures
+
+CI's `clouds` job captures eleven scenes with clouds off and on at 3840×2160 on
+the GPU renderer, with the original colours, haze, sun lighting, both, and every
+look, as `SCENE-LOOK-off.png`, `SCENE-LOOK-on.png` and a half-size
+`SCENE-LOOK-beside.png` with clouds off on the left; flies GEN-49's White Sands
+landing with clouds off and on, side by side, as video and key frames; checks
+that every existing capture is unchanged with clouds off; and times frames at
+1920×1080 and 3840×2160. Its artifact, `clouds`, holds them all.
+
+| Scene | Arguments |
+| --- | --- |
+| `final` | `--world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7` |
+| `horizon` | `--world=white_sands --flight --cockpit --hold --seed=7 --eye=6000,-80,600 --at=-6400,-80,0` |
+| `altitude` | `--world=white_sands --flight --cockpit --hold --seed=7 --eye=-1500,-80,800 --at=-6400,-80,0` |
+| `beside` | `--world=white_sands --flight --cockpit --hold --seed=7 --eye=-8222,700,1874 --at=-8222,1949,1874` |
+| `above` | `--world=white_sands --flight --cockpit --hold --seed=7 --eye=-11222,1949,3500 --at=-8222,1949,1874` |
+| `inside` | `--world=white_sands --flight --cockpit --hold --seed=7 --eye=-8222,1949,1874 --attitude=180,0,0` |
+| `airfield-through-cloud` | `--world=white_sands --flight --cockpit --hold --seed=7 --eye=-8222,2800,2300 --at=-8222,-80,0` |
+| `drifted` | `final`'s arguments with `--advance=30` |
+| `dusk` | `--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7` |
+| `night` | `--world=other_worlds/midnight --flight --cockpit --hold --eye=-4600,-80,900 --at=-9400,-80,700 --seed=7` |
+| `other-worlds` | `--world=other_worlds/exp --flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7` |
+
+`beside`, `above`, `inside` and `airfield-through-cloud` look at a White Sands
+cumulus 1.9 kilometres north of the runway; the last looks through it onto the
+airfield 3.7 kilometres away, whose runway, tower and buildings stay clear while
+the desert around them stays covered.
+
+## Not seen on a graphics card
+
+Like the rest of the GPU renderer, the clouds have been drawn only by Mesa's
+software OpenGL (llvmpipe), in CI and in development. Neither how they look on
+a real graphics card nor what they cost there has been seen; the frame times
+CI records say nothing about one.

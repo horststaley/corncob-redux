@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 #include "flight/landing.h"
+#include "graphics/clouds.h"
 #include "graphics/full_colour.h"
 #include "graphics/ground_shadow.h"
 #include "graphics/homing.h"
@@ -1039,8 +1040,16 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     // With shadows landing, the backend hands back the depth buffer they are cast on, and in the palette's colours the
     // indexed frame they dither; with none, draw_shadows reads neither, and in full colour it shows no dither.
     bool const casting{!plan.landings.empty()};
+    // Clouds are the GPU renderer's alone: the CPU renderer never draws them. In full colour they are coloured, hazed and
+    // shown through the palette's effects as the view is; in the original colours, from the colours already shown.
+    std::optional<cloud_frame> clouds;
+    if(settings.clouds) {
+      clouds = frame_clouds(theatre, palette, gpu_colour ? palette : shown, observer.position, observer.elapsed, rotation, view_point{sun_relative},
+                            look && settings.sun_lighting);
+    }
     world_frame const drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, sky_colours, glowing ? &glow_record : nullptr,
-                            casting ? std::span{depth} : std::span<float>{}, casting && !gpu_colour ? std::span{indexed.pixels} : std::span<uint8_t>{}};
+                            casting ? std::span{depth} : std::span<float>{}, casting && !gpu_colour ? std::span{indexed.pixels} : std::span<uint8_t>{},
+                            clouds ? &*clouds : nullptr};
     if(!backend->draw(drawn, drawing, output)) {
       fall_back();
       return render(theatre, observer, frame, timer, simulation_random, output, telemetry);

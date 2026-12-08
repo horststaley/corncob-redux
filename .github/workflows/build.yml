@@ -3561,6 +3561,314 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  clouds:
+    name: linux-x86_64 / RelWithDebInfo cloud captures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
+    defaults:
+      run:
+        shell: bash
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_MAXSIZE: 500M
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
+      LIBGL_ALWAYS_SOFTWARE: 'true'
+      # What the branch is compared with: the base it would merge into, or the commit before a push.
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+      WHITE_SANDS: --world=white_sands --flight --cockpit --hold --seed=7
+      # GEN-21's White Sands short-final camera, for frame times.
+      TIMING: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
+      # GEN-49's White Sands landing from the cockpit at 1920x1080: FRAMES frames at FPS per second, 32 s.
+      LANDING: --scene=white-sands-landing --size=1920x1080
+      FPS: 30
+      FRAMES: 960
+      # The looks the clouds are captured with, as NAME|FLAGS separated by semicolons: the original colours, haze and sun
+      # lighting alone and together, and every look on.
+      LOOKS: plain|;haze|--haze;sun-lighting|--sun-lighting;haze-sun-lighting|--haze --sun-lighting;all-looks|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install dependencies
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-16 ninja-build ccache libpng-dev ffmpeg \
+            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-numpy python3-pil
+          echo CC=gcc-16 >> "$GITHUB_ENV"
+          echo CXX=g++-16 >> "$GITHUB_ENV"
+      - name: Restore compiler cache
+        uses: actions/cache@v5
+        with:
+          path: .cache/ccache
+          key: ccache-linux-x86_64-RelWithDebInfo-clouds-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-x86_64-RelWithDebInfo-clouds-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
+            ccache-linux-x86_64-RelWithDebInfo-clouds-
+            ccache-linux-x86_64-RelWithDebInfo-capture-
+      - name: Restore Boost
+        id: boost
+        uses: actions/cache@v5
+        with:
+          path: .cache/boost
+          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
+      - name: Build Boost
+        if: steps.boost.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
+            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
+          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
+          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/boost_1_90_0"
+          ./bootstrap.sh --with-libraries=program_options
+          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
+          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
+            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+      - name: Build
+        run: |
+          cmake --build build
+          cmake --build build --target corncob_capture
+      - name: Test
+        run: |
+          mkdir -p clouds
+          ctest --test-dir build --output-on-failure --parallel 3 --timeout 180 --output-junit tests.xml
+          # The cloud checks print each theatre's layer and what the clouds change; the GPU's must have run, not been skipped.
+          ctest --test-dir build -R '^cloud_' --output-on-failure --verbose | tee clouds/tests.txt
+          if grep -q Skipped clouds/tests.txt; then
+            echo "A cloud test was skipped" >&2
+            exit 1
+          fi
+      - name: Build the base's capture tool
+        if: env.BASE_SHA != ''
+        run: |
+          mkdir "$RUNNER_TEMP/base"
+          git archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/base"
+          cmake -S "$RUNNER_TEMP/base" -B "$RUNNER_TEMP/base-build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+          cmake --build "$RUNNER_TEMP/base-build" --target corncob_capture
+      - name: Capture key scenes with clouds off and on
+        run: |
+          capture=build/corncob_capture
+          mkdir -p clouds/scenes "$RUNNER_TEMP/cpu"
+          # A White Sands cumulus 1.9 km north of the runway, its base 1.4 km up: seen from beside it, from above it, from
+          # inside it, and through it onto the airfield 3.7 km away, which card 747 keeps clear.
+          scenes=(
+            "final|$TIMING"
+            "horizon|$WHITE_SANDS --eye=6000,-80,600 --at=-6400,-80,0"
+            "altitude|$WHITE_SANDS --eye=-1500,-80,800 --at=-6400,-80,0"
+            "beside|$WHITE_SANDS --eye=-8222,700,1874 --at=-8222,1949,1874"
+            "above|$WHITE_SANDS --eye=-11222,1949,3500 --at=-8222,1949,1874"
+            "inside|$WHITE_SANDS --eye=-8222,1949,1874 --attitude=180,0,0"
+            "airfield-through-cloud|$WHITE_SANDS --eye=-8222,2800,2300 --at=-8222,-80,0"
+            # The short final 30 s later: the clouds have drifted with the wind.
+            "drifted|$TIMING --advance=30"
+            "dusk|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
+            "night|--world=other_worlds/midnight --flight --cockpit --hold --eye=-4600,-80,900 --at=-9400,-80,700 --seed=7"
+            "other-worlds|--world=other_worlds/exp --flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
+          )
+          IFS=';' read -r -a looks <<< "$LOOKS"
+          for scene in "${scenes[@]}"; do
+            name=${scene%%|*}
+            arguments=${scene#*|}
+            for look in "${looks[@]}"; do
+              stem="clouds/scenes/$name-${look%%|*}"
+              $capture $arguments ${look#*|} --renderer=gpu --output="$stem-off.png" > "$stem-off.txt"
+              $capture $arguments ${look#*|} --renderer=gpu --clouds --output="$stem-on.png" > "$stem-on.txt"
+              # Clouds draw the same objects and shapes, and show.
+              cmp "$stem-off.txt" "$stem-on.txt"
+              rm "$stem-on.txt"
+              if cmp -s "$stem-off.png" "$stem-on.png"; then
+                echo "Clouds changed nothing in the $name capture with ${look%%|*}" >&2
+                exit 1
+              fi
+              # The CPU renderer never draws them.
+              $capture $arguments ${look#*|} --output="$RUNNER_TEMP/cpu/off.png" > /dev/null
+              $capture $arguments ${look#*|} --clouds --output="$RUNNER_TEMP/cpu/on.png" > /dev/null
+              if ! cmp -s "$RUNNER_TEMP/cpu/off.png" "$RUNNER_TEMP/cpu/on.png"; then
+                echo "The CPU renderer drew clouds in the $name capture with ${look%%|*}" >&2
+                exit 1
+              fi
+              # Off on the left, on on the right, at half size.
+              ffmpeg -hide_banner -loglevel error -y -i "$stem-off.png" -i "$stem-on.png" \
+                -filter_complex "[0]scale=1920:-1:flags=area[a];[1]scale=1920:-1:flags=area[b];[a][b]hstack" -frames:v 1 -update 1 "$stem-beside.png"
+            done
+          done
+          # The same time draws the same clouds.
+          $capture $TIMING --renderer=gpu --clouds --output="$RUNNER_TEMP/cpu/again.png" > /dev/null
+          cmp clouds/scenes/final-plain-on.png "$RUNNER_TEMP/cpu/again.png"
+          if cmp -s clouds/scenes/final-plain-on.png clouds/scenes/drifted-plain-on.png; then
+            echo "The clouds did not drift in 30 s" >&2
+            exit 1
+          fi
+          {
+            echo '### Clouds off and on'
+            echo
+            echo "${#scenes[@]} scenes with ${#looks[@]} combinations of looks at 3840x2160 on the GPU renderer: clouds change every one, draw the"
+            echo 'same objects and shapes, and the CPU renderer draws each the same with them on as off. The short final drew the same'
+            echo 'clouds twice, and other clouds 30 s later.'
+          } | tee clouds/scenes.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Fly GEN-49's landing with clouds off and on
+        run: |
+          capture=build/corncob_capture
+          mkdir -p clouds/landing
+          # sRGB frames as BT.709 video, tagged in the filter, as the landing job does.
+          yuv='scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1'
+          for look in "plain|" "all-looks|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows"; do
+            name=${look%%|*}
+            for clouds in "off|" "on|--clouds"; do
+              mkdir -p "frames/${clouds%%|*}"
+              $capture $LANDING --frames=$FRAMES --fps=$FPS ${look#*|} --renderer=gpu ${clouds#*|} \
+                --output="frames/${clouds%%|*}/%04d.png" > "clouds/landing/track-$name-${clouds%%|*}.txt"
+            done
+            # Clouds change neither the flight nor what is drawn.
+            cmp "clouds/landing/track-$name-off.txt" "clouds/landing/track-$name-on.txt"
+            # Clouds off on the left, on on the right.
+            ffmpeg -hide_banner -loglevel error -y -framerate $FPS -i frames/off/%04d.png -framerate $FPS -i frames/on/%04d.png \
+              -filter_complex "[0][1]hstack,$yuv" -c:v libx264 -preset medium -crf 16 -movflags +faststart "clouds/landing/landing-$name.mp4"
+            # Key frames: the runway on the horizon, the tower at 20 s, low over the runway at 28 s, touchdown and the roll-out;
+            # clouds off above, on below.
+            touchdown=$(grep -m1 ' ground=1' "clouds/landing/track-$name-off.txt" | sed 's/^frame=\([0-9]*\) .*/\1/' || true)
+            keys=$(printf '%s\n' 0 $((20 * FPS)) $((28 * FPS)) ${touchdown:-0} $((FRAMES - 1)) | sort -n -u | xargs)
+            for clouds in off on; do
+              mkdir -p "keys/$clouds"
+              for key in $keys; do cp "frames/$clouds/$(printf %04d "$key").png" "keys/$clouds/"; done
+              ffmpeg -hide_banner -loglevel error -y -pattern_type glob -i "keys/$clouds/*.png" \
+                -vf "scale=480:-1:flags=area,tile=$(wc -w <<< "$keys")x1" -frames:v 1 -update 1 "keys/strip-$clouds.png"
+            done
+            ffmpeg -hide_banner -loglevel error -y -i keys/strip-off.png -i keys/strip-on.png -filter_complex vstack=inputs=2 \
+              -frames:v 1 -update 1 "clouds/landing/key-frames-$name.png"
+            rm -r frames keys
+          done
+          echo "GEN-49's landing flew the same path and drew the same objects with clouds off and on, with the original colours and with every look." \
+            | tee clouds/landing.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Compare every existing capture with the base, clouds off
+        if: env.BASE_SHA != ''
+        run: |
+          capture=build/corncob_capture
+          base="$RUNNER_TEMP/base-build/corncob_capture"
+          mkdir "$RUNNER_TEMP/compare"
+          # The cameras of the other looks' capture jobs and stills from GEN-49's landing, with each combination of looks
+          # those jobs use, on both renderers.
+          VIEW="--flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
+          AIRFIELD="--flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7"
+          cameras=(
+            "view-day|--world=morning $VIEW"
+            "view-dusk|--world=dusk $VIEW"
+            "view-night|--world=other_worlds/midnight $VIEW"
+            "view-other-worlds|--world=other_worlds/exp $VIEW"
+            "airfield-day|--world=morning $AIRFIELD"
+            "airfield-night|--world=other_worlds/midnight $AIRFIELD"
+            "banked|--world=dusk --flight --cockpit --hold --eye=-4600,-80,600 --at=-9400,-2000,900 --bank=35 --seed=7"
+            "night-enemies|--world=other_worlds/midnight --flight --cockpit --hold --eye=-13500,450,950 --at=-13947,300,800 --seed=7"
+            "approach|$TIMING"
+            "altitude|$WHITE_SANDS --eye=-1500,-80,800 --at=-6400,-80,0"
+            "horizon|$WHITE_SANDS --eye=6000,-80,600 --at=-6400,-80,0"
+            "on-its-side|$WHITE_SANDS --eye=-4600,-80,600 --attitude=0,-45,-90"
+            "low-pass|--world=white_sands --flight --hold --pilot=-6300,-80,15 --attitude=180,0,0 --external --eye=-6230,-150,22 --at=-6300,-60,0 --seed=7"
+            "chase|--world=morning --flight --chase --advance=1 --seed=7"
+            "mirror|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,-5080,420 --seed=7"
+            "explosion|--world=morning --flight --eye=-4150,-7120,250 --at=-3590,-6740,10 --bank=-35 --fire=both --advance=2 --hold --seed=7"
+            "fade|--world=morning $AIRFIELD --brightness=100"
+            "cycling|--world=morning $AIRFIELD --palette-phase=9000,20000,40000"
+            "monochrome|--world=morning $AIRFIELD --monochrome"
+            "landing|--scene=white-sands-landing --advance=12"
+            "landing-touchdown|--scene=white-sands-landing --advance=29.5"
+          )
+          looks=(
+            "none|"
+            "runway-detail|--runway-detail"
+            "haze|--haze"
+            "sun-lighting|--sun-lighting"
+            "haze-sun-lighting|--haze --sun-lighting"
+            "smooth-edges|--smooth-edges"
+            "glow|--glow"
+            "aircraft-shadows|--aircraft-shadows"
+            "living-people|--living-people"
+            "all|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail"
+          )
+          compared=0
+          for camera in "${cameras[@]}"; do
+            name=${camera%%|*}
+            arguments=${camera#*|}
+            for look in "${looks[@]}"; do
+              for renderer in "cpu|" "gpu|--renderer=gpu" "gpu-replacement-models|--renderer=gpu --replacement-models=on"; do
+                # The replacement models with none of the looks and with all of them.
+                [[ ${renderer%%|*} != gpu-replacement-models || ${look%%|*} == none || ${look%%|*} == all ]] || continue
+                flags="${look#*|} ${renderer#*|}"
+                $base $arguments $flags --output="$RUNNER_TEMP/compare/base.png" > /dev/null
+                $capture $arguments $flags --output="$RUNNER_TEMP/compare/branch.png" > /dev/null
+                if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png"; then
+                  echo "The $name capture with looks '${look%%|*}' on the ${renderer%%|*} renderer differs from the base with clouds off" >&2
+                  cp "$RUNNER_TEMP/compare/base.png" "clouds/differs-$name-${look%%|*}-${renderer%%|*}-base.png"
+                  cp "$RUNNER_TEMP/compare/branch.png" "clouds/differs-$name-${look%%|*}-${renderer%%|*}-branch.png"
+                  exit 1
+                fi
+                compared=$((compared + 1))
+              done
+            done
+          done
+          {
+            echo '### Clouds off'
+            echo
+            echo "$compared captures, ${#cameras[@]} cameras with ${#looks[@]} combinations of looks at 3840x2160 on the CPU renderer and the GPU"
+            echo "renderer, and with the replacement models with none and all of them, are byte-identical to the base ($BASE_SHA) with clouds off."
+          } | tee clouds/unchanged.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Time clouds off and on at 1920x1080 and 3840x2160
+        run: |
+          capture=build/corncob_capture
+          mkdir -p clouds/timing
+          # Alternate the modes so drift on the shared runner affects both alike; each run's first frame is its PNG.
+          modes=("off|" "on|--clouds" "all-looks-off|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows" "all-looks-on|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --clouds")
+          for size in 1920x1080 3840x2160; do
+            for round in 1 2 3 4 5; do
+              for mode in "${modes[@]}"; do
+                $capture $TIMING ${mode#*|} --size=$size --renderer=gpu --replacement-models=off --time-frames=100 \
+                  --output=clouds/timing/frame.png | tail -n 1 > "clouds/timing/$size-${mode%%|*}-$round.txt"
+              done
+            done
+          done
+          rm clouds/timing/frame.png
+          python3 - "$TIMING" "$(nproc)" <<'PY' | tee clouds/timing.md >> "$GITHUB_STEP_SUMMARY"
+          import pathlib, re, statistics, sys
+          keys = ('mean_ms', 'p50_ms', 'p90_ms', 'p99_ms')
+          def median(name):
+              rounds = [dict(re.findall(r'(\w+)=([\d.]+)', path.read_text())) for path in sorted(pathlib.Path('clouds/timing').glob(f'{name}-[1-5].txt'))]
+              return {key: statistics.median(float(r[key]) for r in rounds) for key in keys}
+          print('### Cloud frame times\n')
+          print(f'Camera: `{sys.argv[1]}`, the GPU renderer with the original models. It draws with Mesa software OpenGL (llvmpipe)')
+          print(f'on the {sys.argv[2]}-core runner, its time including reading the views back, so these say nothing about a graphics card.')
+          print('Median of five alternating rounds of 100 frames; differences are from the same settings with clouds off.\n')
+          print('| Size | Looks | Clouds | mean | p50 | p90 | p99 |\n| --- | --- | --- | ---: | ---: | ---: | ---: |')
+          for size in ('1920x1080', '3840x2160'):
+              for looks, prefix in (('none', ''), ('all', 'all-looks-')):
+                  off = median(f'{size}-{prefix}off')
+                  on = median(f'{size}-{prefix}on')
+                  print(f'| {size} | {looks} | off | ' + ' | '.join(f'{off[k]:.2f} ms' for k in keys) + ' |')
+                  print(f'| {size} | {looks} | on | ' + ' | '.join(f'{on[k]:.2f} ms ({on[k] - off[k]:+.2f}, {(on[k] - off[k]) / off[k] * 100:+.0f}%)' for k in keys) + ' |')
+          PY
+      - name: Upload captures, landing videos and timings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: clouds
+          path: |
+            clouds/
+            build/tests.xml
+          if-no-files-found: error
+          retention-days: 14
+
   readme-screenshots:
     name: linux-x86_64 / RelWithDebInfo README screenshots
     runs-on: ubuntu-24.04

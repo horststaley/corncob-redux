@@ -163,6 +163,7 @@ its flag for one run.
 | [Aircraft shadows](docs/aircraft-shadows) | `--aircraft-shadows on\|off` | Aircraft shadows | Aircraft, vehicles and people on foot cast shadows on the ground. |
 | [Building shadows](docs/building-shadows) | `--building-shadows on\|off` | Building shadows | The control tower, radar, platform and other structures cast shadows on the ground and runways. |
 | [Sharp instruments](docs/sharp-instruments) | `--sharp-instruments on\|off` | Sharp instruments | The cockpit's gauges drawn sharp at the window's resolution instead of enlarged pixels. |
+| [Clouds](docs/clouds) | `--clouds on\|off` | Clouds (GPU) | A sparse layer of soft cumulus drifting with the wind, drawn by the GPU renderer only; a cloud thins to clear in front of nearby buildings and aircraft. |
 | [Replacement models](docs/replacement-models) | `--replacement-models on\|off` | Replacement models (GPU) | More detailed White Sands objects and aircraft, drawn by the GPU renderer only. |
 
 **GPU mode.** The [GPU renderer](docs/gpu-renderer) draws the 3D views with
@@ -172,7 +173,8 @@ with `--renderer gpu`. While it draws, every look above starts on, and Options
 shows a look you have not chosen as "On (GPU default)". A look you turn off
 stays off, and one you turn on stays on, with either renderer; a flag such as
 `--glow off` chooses for that run only. With the original CPU renderer, looks
-you never chose stay off, and it never draws the replacement models. If the
+you never chose stay off, and it never draws the clouds or the replacement
+models. If the
 GPU renderer cannot start, the CPU renderer draws instead and Options shows
 "GPU unavailable, using CPU"; the map and the monochrome display always use the
 CPU renderer.

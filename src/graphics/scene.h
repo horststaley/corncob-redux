@@ -43,6 +43,7 @@ struct camera {
   std::optional<maths::world_position> aim_point{};
   std::optional<player_presence> player{};
   std::optional<world::placed_object> body{};                                  // The player's walker or aircraft: in first person it casts a shadow, but is not drawn.
+  double elapsed{0};                                                           // Seconds of the session's game clock, which drift the clouds.
 };
 
 struct render_statistics {
@@ -90,6 +91,7 @@ struct scene_settings {
   bool aircraft_shadows{false};                                                // Presentation only: aircraft, vehicle and walker shadows on the ground.
   bool building_shadows{false};                                                // Presentation only: shadows of buildings and other static objects.
   bool sharp_instruments{false};                                               // Presentation only: the cockpit's gauges drawn as shapes at the frame's resolution.
+  bool clouds{false};                                                          // Presentation only: the GPU renderer draws a sparse layer of drifting cumulus.
   // Whether the 3D view is drawn in full colour; modern looks that draw into it turn it on.
   bool full_colour() const noexcept {return haze || sun_lighting || smooth_edges || glow;}
 };

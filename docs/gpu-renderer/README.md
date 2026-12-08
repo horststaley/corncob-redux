@@ -26,7 +26,8 @@ measure them on yours. Choose it in Options and controls,
 where it is saved and takes effect at once, or with `--renderer gpu`. While
 it draws, every modern look starts on: runway detail, haze and the sky
 gradient, sun lighting, smooth edges, glow, living people, aircraft shadows,
-building shadows, sharp instruments and the replacement models. A look you turn off in Options and controls stays off,
+building shadows, sharp instruments, the [clouds](../clouds), which it alone
+draws, and the replacement models. A look you turn off in Options and controls stays off,
 and one you turn on stays on with either renderer, saved as your choice; a flag
 such as `--glow off` chooses for that run. Options shows a look the GPU turns
 on by itself as "On (GPU default)". Settings saved before this keep each look saved as on, while one

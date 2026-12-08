@@ -87,6 +87,8 @@ inline GLenum constexpr none{0};
 inline GLenum constexpr blend{0x0BE2};
 inline GLenum constexpr src_alpha{0x0302};
 inline GLenum constexpr one_minus_src_alpha{0x0303};
+inline GLenum constexpr zero{0};
+inline GLenum constexpr one{1};
 } // namespace gl
 
 #define CORNCOB_GL_FUNCTIONS(X) \
@@ -103,6 +105,7 @@ inline GLenum constexpr one_minus_src_alpha{0x0303};
   X(void, ClearBufferfv, GLenum, GLint, GLfloat const *) \
   X(void, DepthFunc, GLenum) \
   X(void, BlendFunc, GLenum, GLenum) \
+  X(void, BlendFuncSeparate, GLenum, GLenum, GLenum, GLenum) \
   X(void, DrawBuffers, GLsizei, GLenum const *) \
   X(void, ReadBuffer, GLenum) \
   X(void, FramebufferTexture2D, GLenum, GLenum, GLenum, GLuint, GLint) \
@@ -139,6 +142,7 @@ inline GLenum constexpr one_minus_src_alpha{0x0303};
   X(void, Uniform2f, GLint, GLfloat, GLfloat) \
   X(void, Uniform3f, GLint, GLfloat, GLfloat, GLfloat) \
   X(void, Uniform4fv, GLint, GLsizei, GLfloat const *) \
+  X(void, UniformMatrix3fv, GLint, GLsizei, GLboolean, GLfloat const *) \
   X(void, GenTextures, GLsizei, GLuint *) \
   X(void, DeleteTextures, GLsizei, GLuint const *) \
   X(void, ActiveTexture, GLenum) \

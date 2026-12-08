@@ -1,0 +1,75 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <vector>
+#include "graphics/depth_raster.h"
+#include "graphics/full_colour.h"
+#include "maths/fixed.h"
+#include "render/framebuffer.h"
+#include "world/world.h"
+
+namespace corncob::graphics {
+
+// A theatre's sparse layer of cumulus, from its own sky and air: each cell of a grid that drifts with the wind holds a
+// cloud or not by a hash of the cell, so that a theatre has the same clouds in the same places at the same time.
+struct cloud_layer {
+  static double constexpr cell_size{300'000};                                  // World units, 3 km, a cell's side.
+  double cover{0};                                                             // The share of cells holding a cloud.
+  double base{0};                                                              // The clouds' flat bases, in world units above the ground.
+  double wind_x{0};                                                            // How far the field drifts a second, in world units.
+  double wind_y{0};
+  uint32_t seed{0};
+  bool dark{false};                                                            // Night: few, dark clouds.
+};
+cloud_layer theatre_clouds(world::theatre const &theatre);
+
+// One puff of a cloud: an ellipsoid upright in the world, its height its radius times `squash`.
+struct cloud_puff {
+  vec3<double> centre;                                                         // World units.
+  double radius;
+  double squash;
+  double base;                                                                 // Its cloud's base and top heights, in world units.
+  double top;
+  double density;                                                              // How thick it is, 0 to 1.
+  double seed;                                                                 // Varies its billows, 0 to 256.
+};
+// The puffs of the clouds whose centres lie within `range` world units of the eye across the ground, `seconds` into
+// the session, cloud by cloud and cell by cell.
+std::vector<cloud_puff> cloud_field(cloud_layer const &layer, vec3<double> const &eye, double seconds, double range);
+
+// The clouds a frame shows, which a backend draws over its views: in front of the sky, the sun and the stars, and
+// behind anything nearer, thinning to clear over a building, vehicle or aircraft within clear_distance unless the eye
+// is inside the puff.
+struct cloud_frame {
+  static double constexpr range{4'500'000};                                    // World units, 45 km, which the field reaches.
+  struct puff {
+    view_point offset;                                                         // From the eye, in model units along the world's axes.
+    view_point centre;                                                         // The same in camera space.
+    double radius;                                                             // Model units.
+    double squash;
+    double base;                                                               // Its cloud's base and top above the eye, in model units.
+    double top;
+    double density;
+    double seed;
+  };
+  std::vector<puff> puffs;
+  vec3<double> light{0, 0, 1};                                                 // A unit vector towards the light, along the world's axes.
+  // The light on a cloud's surface facing `light` at `facing` 1, and away at 0: ambient + diffuse * facing for each
+  // channel, at most `brightest`.
+  std::array<double, 3> ambient{1, 1, 1};
+  std::array<double, 3> diffuse{0, 0, 0};
+  double brightest{2};
+  render::rgba_pixel colour{255, 255, 255};                                    // Before light, haze and the palette's effects.
+  double opacity{1};
+  double clear_distance{250'000};                                              // Model units, 5 km.
+  double fade_start{1'600'000};                                                // Model units: distant clouds fade out to the field's edge.
+  double fade_end{2'250'000};
+};
+// A frame's clouds seen from `eye`, `seconds` into the session. Their colour mixes from `colours`, the palette before
+// the frame's effects in full colour, or after them in the original colours; with sun lighting on they take the
+// theatre's sunlight from `palette`, along `sunlight` in the world, and without it a soft light from above.
+cloud_frame frame_clouds(world::theatre const &theatre, colour_table const &palette, colour_table const &colours, maths::world_position const &eye,
+                         double seconds, maths::rotation const &rotation, vec3<double> const &sunlight, bool sun_lighting);
+
+} // namespace corncob::graphics

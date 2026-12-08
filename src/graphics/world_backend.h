@@ -5,6 +5,7 @@
 #include <exception>
 #include <span>
 #include <string>
+#include "graphics/clouds.h"
 #include "graphics/depth_raster.h"
 #include "graphics/view_drawing.h"
 #include "maths/fixed.h"
@@ -35,6 +36,7 @@ struct world_frame {
   // empty, and is then not filled.
   std::span<float> surface_depths{};
   std::span<uint8_t> surface_colours{};
+  cloud_frame const *clouds{nullptr};                                         // With clouds on, the clouds to draw over the views.
 };
 
 // Draws a frame's views from their recording into the output's view rectangles, leaving every other pixel as it was.
