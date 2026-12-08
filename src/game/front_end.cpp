@@ -1259,34 +1259,34 @@ void front_end::adjust_setting(int const direction) {
     settings.fullscreen = !settings.fullscreen;
     break;
   case 14:
-    settings.scene.sharp_instruments = !settings.scene.sharp_instruments;
+    settings.choose(look_id::sharp_instruments, !settings.scene.sharp_instruments);
     break;
   case 15:
-    settings.scene.living_people = !settings.scene.living_people;
+    settings.choose(look_id::living_people, !settings.scene.living_people);
     break;
   case 16:
-    settings.scene.glow = !settings.scene.glow;
+    settings.choose(look_id::glow, !settings.scene.glow);
     break;
   case 17:
-    settings.scene.smooth_edges = !settings.scene.smooth_edges;
+    settings.choose(look_id::smooth_edges, !settings.scene.smooth_edges);
     break;
   case 18:
-    settings.scene.haze = !settings.scene.haze;
+    settings.choose(look_id::haze, !settings.scene.haze);
     break;
   case 19:
-    settings.scene.sun_lighting = !settings.scene.sun_lighting;
+    settings.choose(look_id::sun_lighting, !settings.scene.sun_lighting);
     break;
   case 20:
-    settings.scene.runway_detail = !settings.scene.runway_detail;
+    settings.choose(look_id::runway_detail, !settings.scene.runway_detail);
     break;
   case 21:
-    settings.scene.aircraft_shadows = !settings.scene.aircraft_shadows;
+    settings.choose(look_id::aircraft_shadows, !settings.scene.aircraft_shadows);
     break;
   case 22:
     settings.scene.renderer = settings.scene.renderer == graphics::renderer_kind::gpu ? graphics::renderer_kind::cpu : graphics::renderer_kind::gpu;
     break;
   case 23:
-    settings.scene.replacement_models = !settings.scene.replacement_models;
+    settings.choose(look_id::replacement_models, !settings.scene.replacement_models);
     break;
   default:
     return;

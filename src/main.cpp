@@ -158,16 +158,16 @@ auto main(int const argc, char const *const argv[])->int {
     ("draw-distance", boost::program_options::value<double>(), "maximum visible distance in kilometres; 0 = unlimited (default)")
     ("ground-detail", boost::program_options::value<double>(), "ground point density relative to DOS: 0..250 (default 8)")
     ("ground-detail-range", boost::program_options::value<double>(), "ground field range multiplier: 0.25..64; 1 = DOS range (default 8)")
-    ("runway-detail", boost::program_options::value<std::string>(), "runway surface joints, side stripes and edge lines: on or off (default off)")
-    ("haze", boost::program_options::value<std::string>(), "full-colour 3D view with distance haze and a sky gradient: on or off (default off)")
-    ("sun-lighting", boost::program_options::value<std::string>(), "polygon faces shaded by the sun: on or off (default off)")
-    ("smooth-edges", boost::program_options::value<std::string>(), "anti-aliased polygon, line and disc edges: on or off (default off)")
-    ("glow", boost::program_options::value<std::string>(), "a soft glow around the sun, explosions, flames and lights: on or off (default off)")
+    ("runway-detail", boost::program_options::value<std::string>(), "runway surface joints, side stripes and edge lines: on or off (default off, or on while the GPU draws)")
+    ("haze", boost::program_options::value<std::string>(), "full-colour 3D view with distance haze and a sky gradient: on or off (default off, or on while the GPU draws)")
+    ("sun-lighting", boost::program_options::value<std::string>(), "polygon faces shaded by the sun: on or off (default off, or on while the GPU draws)")
+    ("smooth-edges", boost::program_options::value<std::string>(), "anti-aliased polygon, line and disc edges: on or off (default off, or on while the GPU draws)")
+    ("glow", boost::program_options::value<std::string>(), "a soft glow around the sun, explosions, flames and lights: on or off (default off, or on while the GPU draws)")
     ("render-threads", boost::program_options::value<std::string>(), "threads drawing each 3D frame: auto (the machine's cores, up to 8, fewer at small resolutions) or 1..64; 1 draws on the main thread alone (default auto)")
-    ("living-people", boost::program_options::value<std::string>(), "ground crew and the pilot on foot as moving, jointed figures: on or off (default off)")
-    ("renderer", boost::program_options::value<std::string>(), "3D views: cpu, or gpu to draw them with OpenGL 3.3, falling back to cpu if it cannot (default cpu)")
-    ("aircraft-shadows", boost::program_options::value<std::string>(), "aircraft, vehicle and walker shadows on the ground: on or off (default off)")
-    ("sharp-instruments", boost::program_options::value<std::string>(), "the cockpit's gauges drawn sharp at the window's resolution: on or off (default off)")
+    ("living-people", boost::program_options::value<std::string>(), "ground crew and the pilot on foot as moving, jointed figures: on or off (default off, or on while the GPU draws)")
+    ("renderer", boost::program_options::value<std::string>(), "3D views: cpu, or gpu to draw them with OpenGL 3.3, falling back to cpu if it cannot (default cpu). While the GPU draws, runway detail, haze, sun lighting, smooth edges, glow, living people, aircraft shadows, sharp instruments and replacement models are on unless turned off with their flags or in Options")
+    ("aircraft-shadows", boost::program_options::value<std::string>(), "aircraft, vehicle and walker shadows on the ground: on or off (default off, or on while the GPU draws)")
+    ("sharp-instruments", boost::program_options::value<std::string>(), "the cockpit's gauges drawn sharp at the window's resolution: on or off (default off, or on while the GPU draws)")
     ("replacement-models", boost::program_options::value<std::string>(), "the GPU renderer's higher-detail models of White Sands' objects and aircraft: on or off (default on)")
     ("mouse-sensitivity", boost::program_options::value<double>(), "walking mouse sensitivity, 1..200 (default 24)")
     ("slalom", "launch the recovered source-only slalom course with player weapons disabled")
@@ -185,6 +185,9 @@ auto main(int const argc, char const *const argv[])->int {
     ("screenshot", boost::program_options::value<std::string>(), "developer use: save the initial flight scene as PPM and exit without a window")
     ("seconds", boost::program_options::value<double>()->default_value(0.0), "developer use: close after this many seconds; zero disables the time limit");
 #endif // NDEBUG
+  for(auto const &look : corncob::game::modern_looks) {
+    if(!options.find_nothrow(corncob::game::look_flag(look), false)) return startup_failure("no --" + corncob::game::look_flag(look) + " option");
+  }
   boost::program_options::variables_map arguments;
   try {
     boost::program_options::store(boost::program_options::parse_command_line(argc, argv, options), arguments);
@@ -315,30 +318,12 @@ auto main(int const argc, char const *const argv[])->int {
   if(!number("ground-detail", density, 0, 250)) return startup_failure("--ground-detail must be between 0 and 250");
   preferences.scene.ground_points = static_cast<unsigned int>(std::lround(density * 80));
   if(!number("ground-detail-range", preferences.scene.ground_range, scene_settings::minimum_ground_range, scene_settings::maximum_ground_range)) return startup_failure("--ground-detail-range must be between 0.25 and 64");
-  if(arguments.contains("runway-detail")) {
-    auto const &value{arguments["runway-detail"].as<std::string>()};
-    if(value != "on" && value != "off") return startup_failure("--runway-detail must be on or off");
-    preferences.scene.runway_detail = value == "on";
-  }
-  if(arguments.contains("haze")) {
-    auto const &value{arguments["haze"].as<std::string>()};
-    if(value != "on" && value != "off") return startup_failure("--haze must be on or off");
-    preferences.scene.haze = value == "on";
-  }
-  if(arguments.contains("sun-lighting")) {
-    auto const &value{arguments["sun-lighting"].as<std::string>()};
-    if(value != "on" && value != "off") return startup_failure("--sun-lighting must be on or off");
-    preferences.scene.sun_lighting = value == "on";
-  }
-  if(arguments.contains("smooth-edges")) {
-    auto const &value{arguments["smooth-edges"].as<std::string>()};
-    if(value != "on" && value != "off") return startup_failure("--smooth-edges must be on or off");
-    preferences.scene.smooth_edges = value == "on";
-  }
-  if(arguments.contains("glow")) {
-    auto const &value{arguments["glow"].as<std::string>()};
-    if(value != "on" && value != "off") return startup_failure("--glow must be on or off");
-    preferences.scene.glow = value == "on";
+  for(auto const &look : corncob::game::modern_looks) {
+    auto const flag{corncob::game::look_flag(look)};
+    if(!arguments.contains(flag)) continue;
+    auto const &value{arguments[flag].as<std::string>()};
+    if(value != "on" && value != "off") return startup_failure("--" + flag + " must be on or off");
+    preferences.choose(look.id, value == "on");
   }
   if(arguments.contains("render-threads")) {
     auto const &value{arguments["render-threads"].as<std::string>()};
@@ -349,36 +334,16 @@ auto main(int const argc, char const *const argv[])->int {
     }
     preferences.scene.render_threads = threads;
   }
-  if(arguments.contains("living-people")) {
-    auto const &value{arguments["living-people"].as<std::string>()};
-    if(value != "on" && value != "off") return startup_failure("--living-people must be on or off");
-    preferences.scene.living_people = value == "on";
-  }
   if(arguments.contains("renderer")) {
     auto const &value{arguments["renderer"].as<std::string>()};
     if(value != "cpu" && value != "gpu") return startup_failure("--renderer must be cpu or gpu");
     preferences.scene.renderer = value == "gpu" ? corncob::graphics::renderer_kind::gpu : corncob::graphics::renderer_kind::cpu;
-  }
-  if(arguments.contains("replacement-models")) {
-    auto const &value{arguments["replacement-models"].as<std::string>()};
-    if(value != "on" && value != "off") return startup_failure("--replacement-models must be on or off");
-    preferences.scene.replacement_models = value == "on";
   }
 #ifndef NDEBUG
   if(arguments.contains("screenshot") && preferences.scene.renderer == corncob::graphics::renderer_kind::gpu) {
     return startup_failure("--screenshot draws without a window, so only with --renderer cpu; corncob_capture --renderer=gpu draws with the GPU");
   }
 #endif // NDEBUG
-  if(arguments.contains("aircraft-shadows")) {
-    auto const &value{arguments["aircraft-shadows"].as<std::string>()};
-    if(value != "on" && value != "off") return startup_failure("--aircraft-shadows must be on or off");
-    preferences.scene.aircraft_shadows = value == "on";
-  }
-  if(arguments.contains("sharp-instruments")) {
-    auto const &value{arguments["sharp-instruments"].as<std::string>()};
-    if(value != "on" && value != "off") return startup_failure("--sharp-instruments must be on or off");
-    preferences.scene.sharp_instruments = value == "on";
-  }
   renderer->configure(preferences.scene);
   game->set_experimental_clearance(game->world().expansion || (campaign->active_pilot() && campaign->active_pilot()->awards(corncob::game::medal::combat_master) != 0));
   game->set_beginner_flight(front.flight_controls().beginner_flight);
@@ -936,6 +901,10 @@ auto main(int const argc, char const *const argv[])->int {
     corncob::game::input_state input;
     bool fast_forwarding{false};
     auto configure_renderer{[&]{
+      choose_renderer();
+      // Looks never chosen follow the renderer drawing, so they fall back to the CPU's defaults with it.
+      preferences.gpu_drawing = corncob::graphics::gpu_draws(preferences.scene.renderer, gpu_renderer.get(), video);
+      preferences.resolve_looks();
       auto settings{preferences.scene};
       if(preferences.window_resolution) {
         int width{0};
@@ -944,7 +913,11 @@ auto main(int const argc, char const *const argv[])->int {
         settings.resolution = {static_cast<unsigned int>(std::clamp(width, static_cast<int>(resolution_limits::minimum_width), static_cast<int>(resolution_limits::maximum_width))), static_cast<unsigned int>(std::clamp(height, static_cast<int>(resolution_limits::minimum_height), static_cast<int>(resolution_limits::maximum_height)))};
       }
       renderer->configure(settings);
-      choose_renderer();
+      // A frame the GPU fails to draw is drawn on the CPU, with the looks the CPU's defaults give.
+      if(preferences.gpu_drawing) {
+        preferences.apply_looks(settings, false);
+        renderer->configure_fallback(settings);
+      }
     }};
     configure_renderer();
     bool const capture{!inspect && front.in_flight() && !game->in_builder() && !game->in_map() && game->player() == corncob::game::player_mode::on_foot && !game->remote_control() && glfwGetWindowAttrib(window.get(), GLFW_FOCUSED)};
@@ -1110,6 +1083,7 @@ auto main(int const argc, char const *const argv[])->int {
         // The ending starts from the last indexed flight page, which only the CPU renderer draws in full.
         if(renderer->gpu_active(observer)) {
           renderer->attach(nullptr);
+          renderer->fall_back();
           draw_flight(false);
           renderer->attach(gpu_renderer.get());
         }

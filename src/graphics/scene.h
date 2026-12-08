@@ -93,6 +93,8 @@ struct scene_settings {
   bool full_colour() const noexcept {return haze || sun_lighting || smooth_edges || glow;}
 };
 using view_parameters = perspective_view;
+// Whether the GPU renderer draws the 3D views, the map aside: chosen, working, and not on the monochrome display.
+bool gpu_draws(renderer_kind chosen, world_backend const *backend, render::video_mode video) noexcept;
 
 // What glows, chosen by what it is rather than by how bright it is, so that white aircraft and runway paint never glow.
 struct glow_rule {
@@ -121,6 +123,7 @@ private:
   view_drawing drawing;
   std::shared_ptr<band_workers> workers;                                        // Shared by copies, which draw on the same thread.
   world_backend *backend{nullptr};
+  std::optional<scene_settings> fallback;
 
   void draw_views(std::span<view_parameters const> views, maths::rotation const &rotation, colour_target *view_colour,
                   std::span<render::rgba_pixel const> sky);
@@ -170,7 +173,12 @@ private:
 
 public:
   scene_renderer(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, render::video_mode video = render::video_mode::ega);
+  // Also forgets the fallback settings.
   void configure(scene_settings const &value);
+  // What a frame the backend fails to draw is drawn with on the CPU instead, and every frame after it.
+  void configure_fallback(scene_settings const &value);
+  // Draws with the fallback settings from now on, if there are any: for frames the CPU draws in the backend's place.
+  void fall_back();
   // The GPU renderer's backend, or none. It must outlive this renderer and its previews.
   void attach(world_backend *value) noexcept;
   // Whether the next frame's 3D views will be drawn by the attached backend.

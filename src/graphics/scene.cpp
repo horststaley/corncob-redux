@@ -535,9 +535,14 @@ void scene_renderer::attach(world_backend *const value) noexcept {
   backend = value;
 }
 
+bool gpu_draws(renderer_kind const chosen, world_backend const *const backend, render::video_mode const video) noexcept {
+  /// The monochrome display keeps the CPU renderer's indexed look
+  return backend && backend->failure().empty() && chosen == renderer_kind::gpu && video != render::video_mode::hercules;
+}
+
 bool scene_renderer::gpu_active(camera const &observer) const noexcept {
-  /// The map and the monochrome display keep the CPU renderer's indexed look
-  return backend && backend->failure().empty() && settings.renderer == renderer_kind::gpu && !observer.map_mode && video != render::video_mode::hercules;
+  /// The map keeps the CPU renderer's indexed look too
+  return gpu_draws(settings.renderer, backend, video) && !observer.map_mode;
 }
 
 bool scene_renderer::dark_sky() const noexcept {
@@ -683,6 +688,7 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
 
 void scene_renderer::configure(scene_settings const &value) {
   settings = value;
+  fallback.reset();
   detail.density(settings.ground_points);
   detail.range(settings.ground_range);
   unsigned int const threads{settings.drawing_threads()};
@@ -691,6 +697,14 @@ void scene_renderer::configure(scene_settings const &value) {
   } else if(!workers || workers->threads() != threads) {
     workers = std::make_shared<band_workers>(threads);
   }
+}
+
+void scene_renderer::configure_fallback(scene_settings const &value) {
+  fallback = value;
+}
+
+void scene_renderer::fall_back() {
+  if(fallback) configure(scene_settings{*fallback});
 }
 
 scene_renderer::scene_renderer(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, render::video_mode const video) :
@@ -995,7 +1009,10 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     bool const casting{!plan.landings.empty()};
     world_frame const drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, sky_colours, glowing ? &glow_record : nullptr,
                             casting ? std::span{depth} : std::span<float>{}, casting && !gpu_colour ? std::span{indexed.pixels} : std::span<uint8_t>{}};
-    if(!backend->draw(drawn, drawing, output)) return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
+    if(!backend->draw(drawn, drawing, output)) {
+      fall_back();
+      return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
+    }
   } else {
     draw_views(views, rotation, full_colour ? &view_colour : nullptr, sky_colours);
   }

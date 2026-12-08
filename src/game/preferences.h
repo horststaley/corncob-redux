@@ -1,6 +1,9 @@
 #pragma once
 
+#include <array>
+#include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 #include "graphics/scene.h"
@@ -69,6 +72,44 @@ struct control_binding {
 std::vector<control_binding> default_bindings();
 std::string binding_name(control_binding const &binding);
 
+// The modern looks, each on or off as the player chose it. One never chosen follows the renderer drawing the 3D views:
+// on while the GPU draws them, and its CPU default while the CPU does.
+enum class look_id : uint8_t {
+  runway_detail,
+  haze,
+  sun_lighting,
+  smooth_edges,
+  glow,
+  living_people,
+  aircraft_shadows,
+  replacement_models,
+  sharp_instruments,
+};
+struct look_entry {
+  look_id id;
+  char const *name;                                                            // Its settings-file key; its flag is the same with hyphens.
+  bool graphics::scene_settings::*value;
+  bool cpu_default;
+};
+inline constexpr std::array<look_entry, 9> modern_looks{{
+  {look_id::runway_detail, "runway_detail", &graphics::scene_settings::runway_detail, false},
+  {look_id::haze, "haze", &graphics::scene_settings::haze, false},
+  {look_id::sun_lighting, "sun_lighting", &graphics::scene_settings::sun_lighting, false},
+  {look_id::smooth_edges, "smooth_edges", &graphics::scene_settings::smooth_edges, false},
+  {look_id::glow, "glow", &graphics::scene_settings::glow, false},
+  {look_id::living_people, "living_people", &graphics::scene_settings::living_people, false},
+  {look_id::aircraft_shadows, "aircraft_shadows", &graphics::scene_settings::aircraft_shadows, false},
+  {look_id::replacement_models, "replacement_models", &graphics::scene_settings::replacement_models, true},
+  {look_id::sharp_instruments, "sharp_instruments", &graphics::scene_settings::sharp_instruments, false},
+}};
+static_assert([]{
+  for(size_t i{0}; i < modern_looks.size(); ++i) if(static_cast<size_t>(modern_looks[i].id) != i) return false;
+  return true;
+}(), "modern_looks lists the looks in look_id order");
+
+// A look's command-line flag: its name with hyphens, such as "smooth-edges".
+std::string look_flag(look_entry const &look);
+
 struct preferences {
   static double constexpr minimum_mouse_sensitivity{1};
   static double constexpr maximum_mouse_sensitivity{200};
@@ -80,6 +121,15 @@ struct preferences {
   double mouse_sensitivity{24.0};                                              // Angle units per physical mouse pixel; full turn = 65536.
   bool invert_mouse{false};
   std::vector<control_binding> bindings{default_bindings()};
+  std::array<std::optional<bool>, modern_looks.size()> looks{};                // Each look as chosen, or none if never chosen.
+  bool gpu_drawing{false};                                                     // Whether the GPU renderer draws the 3D views. Not saved.
+  // Sets each look in target as chosen, or else to the default of the renderer drawing: the GPU, or else the CPU.
+  void apply_looks(graphics::scene_settings &target, bool gpu) const noexcept;
+  // Sets each look in scene for the renderer drawing, gpu_drawing.
+  void resolve_looks() noexcept;
+  // Records the player's choice of a look, which then wins over either renderer's default.
+  void choose(look_id look, bool on) noexcept;
+  bool chosen(look_id look) const noexcept;
   static preferences load(std::filesystem::path const &path);
   void save(std::filesystem::path const &path) const;
 };
