@@ -110,11 +110,14 @@ void helper_checks() {
   require(clipped.size() >= 4 && std::ranges::all_of(clipped, [](auto const &p){return p.x >= -1.0 && p.x <= 2.0 && p.y >= 0.0 && p.y <= 2.0;}), "clipping left the rectangle");
   require(graphics::clip_to_rectangle(square, 5.0, 6.0, 5.0, 6.0).empty(), "a polygon outside the rectangle survived clipping");
 
-  for(auto const type : {control_tower, tower_doorway, radar_base, radar_dish, generator_orb, fuel_dump, vehicle_site, fence_1, filled_small_step_forcefield, runway_piece}) {
+  for(auto const type : {control_tower, tower_doorway, radar_base, radar_dish, generator_orb, mindbender, fuel_dump, aaa_site, saucer_site, filled_small_step_forcefield, runway_piece}) {
     require(graphics::casts_static_shadow(type), "a building was left out of the static casters");
   }
   for(auto const type : {aircraft, ground_vehicle, rescue_van, ground_crew, internal_aircraft, puff, explosion, bullets, crater, saucer, barrage_balloon}) {
     require(!graphics::casts_static_shadow(type), "something that moves, or lies flat, is a static caster");
+  }
+  for(auto const type : {kla_site, vehicle_site, fence_1, fence_1a, fence_1b, small_step_forcefield}) {
+    require(!graphics::casts_static_shadow(type), "something drawn only in lines is a static caster");
   }
   require(graphics::static_shadow_reach(0.0) == 1.0 && graphics::static_shadow_reach(graphics::ground_shadow::static_full_reach) == 1.0
           && graphics::static_shadow_reach(graphics::ground_shadow::static_reach) == 0.0 && graphics::static_shadow_reach(std::nan("")) == 0.0,

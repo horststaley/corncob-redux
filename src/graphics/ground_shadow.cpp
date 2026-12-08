@@ -49,11 +49,13 @@ bool casts_shadow(world::object_type const type) noexcept {
 
 bool casts_static_shadow(world::object_type const type) noexcept {
   /// Buildings and other structures that stay where they stand: the tower and its doorway, the radar, the generator orbs,
-  /// the sites, fuel dumps, fences, platforms and steps, survey markers and raised runways
+  /// the mindbender, the AAA and saucer sites, fuel dumps, the platform, survey markers and raised runways. Objects drawn only
+  /// in lines (the KLA and vehicle sites, the fences and the outlined small-step forcefield) are left out, as lines cast no shadow.
   using enum world::object_type;
   switch(type) {
   case generator_orb:
   case destroyed_generator_orb:
+  case mindbender:
   case radar_dish:
   case radar_base:
   case control_tower:
@@ -61,17 +63,11 @@ bool casts_static_shadow(world::object_type const type) noexcept {
   case runway_piece:
   case runway_end:
   case runway_end_1:
-  case kla_site:
-  case vehicle_site:
   case aaa_site:
   case saucer_site:
   case fuel_dump:
   case destroyed_fuel_dump:
-  case fence_1:
-  case fence_1a:
-  case fence_1b:
   case survey_marker:
-  case small_step_forcefield:
   case filled_small_step_forcefield:
     return true;
   default:

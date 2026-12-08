@@ -1,9 +1,9 @@
 # Building shadows
 
 Building shadows let the control tower, the radar's magenta base and dish, the
-generator orbs, the platform and steps, the enemy sites, fuel dumps, fences,
-survey markers' posts, the tower's doorway and runways raised off the ground
-cast shadows from the sun onto the ground and the runways on it, as
+generator orbs, the mindbender, the platform, the AAA and saucer sites, fuel
+dumps, survey markers' posts, the tower's doorway and runways raised off the
+ground cast shadows from the sun onto the ground and the runways on it, as
 [aircraft shadows](../aircraft-shadows) do for aircraft. They look the same: in
 sixteen colours they are dark grey, or black on dark ground, and on black a
 sparse dark-grey stipple, so they show only faintly on black runways; in full
@@ -28,11 +28,13 @@ darkens once.
 Both renderers draw them, the GPU renderer on its replacement models too, so a
 replacement such as the radar's curved dish casts its own shape. (The
 replacement tower keeps the original block's outline: its plant room lies
-within the roof's shadow, and its mast, drawn as lines, casts none.) They
-change only what is drawn. Toggle them in Options and controls, where they are
-saved, or with `--building-shadows on`. With the CPU renderer they start off;
-while the GPU renderer draws, they start on, as every modern look does, unless
-you turn them off.
+within the roof's shadow, and its mast, drawn as lines, casts none.) Lines
+cast nothing, as for aircraft, so the KLA and vehicle sites, the fences and the
+outlined squares of the small-step forcefield, which are drawn only in lines,
+have no shadow. They change only what is drawn. Toggle them in Options and
+controls, where they are saved, or with `--building-shadows on`. With the CPU
+renderer they start off; while the GPU renderer draws, they start on, as every
+modern look does, unless you turn them off.
 
 They have been seen only with Mesa's software OpenGL (llvmpipe) in CI: not on
 a real graphics card, whose rounding may move a few edge pixels, and whose
