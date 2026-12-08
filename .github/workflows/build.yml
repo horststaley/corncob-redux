@@ -2410,7 +2410,8 @@ jobs:
       LIBGL_ALWAYS_SOFTWARE: 'true'
       # What the branch is compared with: the base it would merge into, or the commit before a push.
       BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-      # GPU mode as the game starts it, every other look on: what building shadows are added to there.
+      # GPU mode as the game starts it, every other look on but sharp instruments, which draws only the cockpit panel and
+      # which the identity check below covers: what building shadows are added to there.
       MODERN: --renderer=gpu --replacement-models=on --runway-detail --haze --sun-lighting --smooth-edges --glow --living-people --aircraft-shadows
       # Full colour on the CPU renderer.
       LIT: --haze --sun-lighting --smooth-edges

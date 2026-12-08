@@ -11,9 +11,10 @@ faintly on black runways; in full colour they darken the ground's own colour
 translucently, with sun lighting shadowed ground keeps only the ambient light,
 with haze they fade into it far off, and with smooth edges their outlines blend
 into the ground over about a pixel. A tall building's shadow is long: the White
-Sands tower, 320 metres tall, lays one as long again under its 45 degree sun,
-and much longer under Morning's and Dusk's low suns. They fade out between 8
-and 12 kilometres away. There are none at night or with the sun on the horizon.
+Sands tower, 320 metres tall, lays one as long as itself, 320 metres, under its
+45 degree sun, and much longer under Morning's and Dusk's low suns. They fade
+out between 8 and 12 kilometres away. There are none at night or with the sun
+on the horizon.
 
 They fall only on the ground and the runways lying on it. Flat things, such as
 runways, markings and the parts of a building at its foot, cast none. They do
@@ -54,7 +55,8 @@ once with `--building-shadows`, from exactly the same camera. Each `-pair.png`
 puts the two side by side, off on the left, at half size. `-cpu-` is the
 original renderer in sixteen colours; `-lit-` the original renderer with
 `--haze --sun-lighting --smooth-edges`; `-gpu-` GPU mode as the game starts it,
-every other look and the replacement models on:
+every other look but sharp instruments, which draws only the cockpit panel, and
+the replacement models on:
 `--renderer=gpu --replacement-models=on --runway-detail --haze --sun-lighting --smooth-edges --glow --living-people --aircraft-shadows`.
 Every White Sands camera below starts with
 `--world=white_sands --seed=7 --hold --flight`.

@@ -825,7 +825,8 @@ void building_shadow_checks(corncob::gpu::world_renderer &gpu) {
       shadowed.buildings = true;
       auto const cpu{render_with(theatre, eye, nullptr, graphics::renderer_kind::cpu, ega, false, false, settings)};
       auto const cpu_shadows{render_with(theatre, eye, nullptr, graphics::renderer_kind::cpu, ega, false, false, shadowed)};
-      auto const cpu_count{std::ranges::count(changes(cpu.output, cpu_shadows.output), true)};
+      auto const cpu_changed{changes(cpu.output, cpu_shadows.output)};
+      auto const cpu_count{std::ranges::count(cpu_changed, true)};
       std::array<std::vector<bool>, 2> changed;
       for(bool const replacements : {false, true}) {
         auto const drawn{render_with(theatre, eye, &gpu, graphics::renderer_kind::gpu, ega, false, replacements, settings)};
@@ -837,7 +838,14 @@ void building_shadow_checks(corncob::gpu::world_renderer &gpu) {
         std::cout << "The " << name << "'s shadow on the gpu" << (replacements ? " with replacement models" : "") << (settings.haze ? ", with every look" : "")
                   << ": " << count << " view pixels shadowed (" << cpu_count << " on the cpu)\n";
         require(count > 1000, "a building cast no shadow on the gpu");
-        if(!replacements) require(std::abs(count - cpu_count) <= cpu_count / 100, "the gpu's building shadow covers other pixels than the cpu's");
+        if(replacements) continue;
+        require(std::abs(count - cpu_count) <= cpu_count / 100, "the gpu's building shadow is not the size of the cpu's");
+        // The same pixels, but for the edges, where the two renderers' depths and colours part by a pixel.
+        size_t elsewhere{0};
+        for(size_t i{0}; i != shadowed_pixels.size(); ++i) elsewhere += shadowed_pixels[i] != cpu_changed[i] ? 1u : 0u;
+        std::cout << "The " << name << "'s shadow on the gpu" << (settings.haze ? ", with every look" : "") << ": " << elsewhere
+                  << " pixels shadowed on one renderer only\n";
+        require(elsewhere <= static_cast<size_t>(cpu_count) / 20, "the gpu's building shadow covers other pixels than the cpu's");
       }
       size_t moved{0};
       for(size_t i{0}; i != changed[0].size(); ++i) moved += changed[0][i] != changed[1][i] ? 1u : 0u;
