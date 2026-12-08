@@ -26,8 +26,9 @@ with the aircraft shadows setting; where both fall on the same ground it
 darkens once.
 
 Both renderers draw them, the GPU renderer on its replacement models too, so a
-replacement such as the tower, with its plant room and mast, casts its own
-shape. They change only what is drawn. Toggle them in Options and controls,
+replacement such as the radar's curved dish casts its own shape. (The
+replacement tower keeps the original block's outline: its plant room lies
+within the roof's shadow, and its mast, drawn as lines, casts none.) They change only what is drawn. Toggle them in Options and controls,
 where they are saved, or with `--building-shadows on`. With the CPU renderer
 they start off; while the GPU renderer draws, they start on, as every modern
 look does, unless you turn them off.

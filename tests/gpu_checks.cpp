@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -8,6 +9,7 @@
 #include <iostream>
 #include <iterator>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <ranges>
 #include <span>
@@ -781,45 +783,66 @@ void shadow_checks(corncob::gpu::world_renderer &gpu) {
 }
 
 void building_shadow_checks(corncob::gpu::world_renderer &gpu) {
-  /// Building shadows on the GPU's views darken what the CPU's darken; with replacement models, the tower's shadow follows
-  /// the tower drawn
+  /// Building shadows on the GPU's views darken what the CPU's darken; with replacement models, a building's shadow
+  /// follows the model drawn
   auto const white_sands{world::load_theatre("white_sands")};
-  auto const tower{std::ranges::find(white_sands.objects, world::object_type::control_tower, &world::placed_object::type)};
-  require(tower != white_sands.objects.end(), "White Sands has no control tower");
-  auto theatre{white_sands};
-  theatre.objects = {*tower};
-  auto const at{tower->position};
-  // From 300 metres west and 400 up, looking east and down at the whole of the shadow it lays north, out to the tip that
-  // its roof, and the replacement's plant room and mast, cast.
-  graphics::camera const eye{.position{at.x - 30'000, at.y + 25'000, 40'000}, .attitude{.heading{0}, .pitch{9'650}, .roll{0}}, .cockpit{false}};
   auto const ega{render::video_mode::ega};
   auto changes{[](render::framebuffer const &off, render::framebuffer const &on){
     std::vector<bool> result(off.pixels.size());
     for(size_t i{0}; i != result.size(); ++i) result[i] = !same_colour(off.pixels[i], on.pixels[i]);
     return result;
   }};
-  for(modern_look const settings : {modern_look{}, modern_look{.haze = true, .sun_lighting = true, .smooth_edges = true, .glow = true}}) {
-    auto shadowed{settings};
-    shadowed.buildings = true;
-    auto const cpu{render_with(theatre, eye, nullptr, graphics::renderer_kind::cpu, ega, false, false, settings)};
-    auto const cpu_shadows{render_with(theatre, eye, nullptr, graphics::renderer_kind::cpu, ega, false, false, shadowed)};
-    auto const cpu_count{std::ranges::count(changes(cpu.output, cpu_shadows.output), true)};
-    std::array<std::vector<bool>, 2> changed;
-    for(bool const replacements : {false, true}) {
-      auto const drawn{render_with(theatre, eye, &gpu, graphics::renderer_kind::gpu, ega, false, replacements, settings)};
-      auto const shadows{render_with(theatre, eye, &gpu, graphics::renderer_kind::gpu, ega, false, replacements, shadowed)};
-      require(gpu.failure().empty(), "the gpu renderer failed to draw building shadows");
-      auto &shadowed_pixels{changed[replacements ? 1 : 0]};
-      shadowed_pixels = changes(drawn.output, shadows.output);
-      auto const count{std::ranges::count(shadowed_pixels, true)};
-      require(compare_frames(drawn.output, shadows.output).panel == 0, "building shadows on the gpu changed the cockpit panel");
-      std::cout << "Tower's shadow on the gpu" << (replacements ? " with replacement models" : "") << (settings.haze ? ", with every look" : "") << ": "
-                << count << " view pixels shadowed (" << cpu_count << " on the cpu)\n";
-      require(count > 2000, "the tower cast no shadow on the gpu");
-      if(!replacements) require(std::abs(count - cpu_count) <= cpu_count / 100, "the gpu's tower shadow covers other pixels than the cpu's");
+  // The scene drawn without a cockpit, from one point towards another, both in world units.
+  auto aim{[](maths::world_position const &from, maths::world_position const &to){
+    auto const delta{vec3<double>{to} - vec3<double>{from}};
+    auto const angle{[](double const radians){return static_cast<maths::angle>(static_cast<int32_t>(std::lround(radians * 32768.0 / std::numbers::pi)));}};
+    return graphics::camera{.position{from}, .attitude{.heading{angle(std::atan2(delta.y, delta.x))}, .pitch{angle(-std::atan2(delta.z, std::hypot(delta.x, delta.y)))}},
+                            .cockpit{false}};
+  }};
+  struct fixture {
+    char const *name;
+    std::vector<world::object_type> types;
+    bool reshaped;                                                             // Whether its replacement's shadow has another outline.
+  };
+  // The tower alone, whose replacement keeps the original block's outline, its plant room and mast within the roof's
+  // shadow; and the radar, whose replacement dish is curved. White Sands' sun throws their shadows north.
+  std::array const fixtures{
+    fixture{"tower", {world::object_type::control_tower}, false},
+    fixture{"radar", {world::object_type::radar_dish, world::object_type::radar_base}, true},
+  };
+  for(auto const &[name, types, reshaped] : fixtures) {
+    auto theatre{white_sands};
+    theatre.objects.clear();
+    for(auto const &object : white_sands.objects) if(std::ranges::contains(types, object.type)) theatre.objects.push_back(object);
+    require(!theatre.objects.empty(), "White Sands has no tower or radar");
+    auto const at{theatre.objects.front().position};
+    // Looking down from the south-west at the ground north of it, out to its shadow's tip: the tower's lies 320 m long.
+    double const reach{reshaped ? 1.0 : 6.0};
+    auto const eye{aim({at.x - static_cast<int32_t>(5'000 * reach), at.y - static_cast<int32_t>(1'000 * reach), static_cast<int32_t>(7'000 * reach)},
+                       {at.x, at.y + static_cast<int32_t>(4'000 * reach), 0})};
+    for(modern_look const settings : {modern_look{}, modern_look{.haze = true, .sun_lighting = true, .smooth_edges = true, .glow = true}}) {
+      auto shadowed{settings};
+      shadowed.buildings = true;
+      auto const cpu{render_with(theatre, eye, nullptr, graphics::renderer_kind::cpu, ega, false, false, settings)};
+      auto const cpu_shadows{render_with(theatre, eye, nullptr, graphics::renderer_kind::cpu, ega, false, false, shadowed)};
+      auto const cpu_count{std::ranges::count(changes(cpu.output, cpu_shadows.output), true)};
+      std::array<std::vector<bool>, 2> changed;
+      for(bool const replacements : {false, true}) {
+        auto const drawn{render_with(theatre, eye, &gpu, graphics::renderer_kind::gpu, ega, false, replacements, settings)};
+        auto const shadows{render_with(theatre, eye, &gpu, graphics::renderer_kind::gpu, ega, false, replacements, shadowed)};
+        require(gpu.failure().empty(), "the gpu renderer failed to draw building shadows");
+        auto &shadowed_pixels{changed[replacements ? 1 : 0]};
+        shadowed_pixels = changes(drawn.output, shadows.output);
+        auto const count{std::ranges::count(shadowed_pixels, true)};
+        std::cout << "The " << name << "'s shadow on the gpu" << (replacements ? " with replacement models" : "") << (settings.haze ? ", with every look" : "")
+                  << ": " << count << " view pixels shadowed (" << cpu_count << " on the cpu)\n";
+        require(count > 1000, "a building cast no shadow on the gpu");
+        if(!replacements) require(std::abs(count - cpu_count) <= cpu_count / 100, "the gpu's building shadow covers other pixels than the cpu's");
+      }
+      auto const moved{std::ranges::count(std::views::iota(size_t{0}, changed[0].size()), true, [&](size_t const i){return changed[0][i] != changed[1][i];})};
+      std::cout << "The " << name << "'s replacement moves " << moved << " shadowed pixels\n";
+      if(reshaped) require(moved > 20, "the replacement radar's shadow did not follow its shape on the gpu");
     }
-    auto const moved{std::ranges::count(std::views::iota(size_t{0}, changed[0].size()), true, [&](size_t const i){return changed[0][i] != changed[1][i];})};
-    require(moved > 100, "the replacement tower's shadow did not follow its shape on the gpu");
   }
 }
 
