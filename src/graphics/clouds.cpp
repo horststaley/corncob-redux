@@ -172,7 +172,7 @@ cloud_frame frame_clouds(world::theatre const &theatre, colour_table const &pale
   auto const layer{theatre_clouds(theatre)};
   cloud_frame result;
   view_point const origin{eye};
-  for(auto const &puff : cloud_field(layer, origin, seconds, cloud_frame::range)) {
+  for(auto const &puff : cloud_field(layer, origin, seconds, cloud_frame::range + cloud_frame::reach)) {
     auto const offset{(puff.centre - origin) * 0.5};
     view_point centre;
     for(unsigned int i{0}; i != 3; ++i) centre[i] = (rotation.rows[i].x * offset.x + rotation.rows[i].y * offset.y + rotation.rows[i].z * offset.z) / 32768.0;

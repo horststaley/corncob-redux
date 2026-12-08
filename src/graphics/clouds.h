@@ -43,7 +43,10 @@ std::vector<cloud_puff> cloud_field(cloud_layer const &layer, vec3<double> const
 // behind anything nearer, thinning to clear over a building, vehicle or aircraft within clear_distance unless the eye
 // is inside the puff.
 struct cloud_frame {
-  static double constexpr range{4'500'000};                                    // World units, 45 km, which the field reaches.
+  static double constexpr range{4'500'000};                                    // World units, 45 km, by which the clouds fade out.
+  // World units across the ground: the farthest a puff reaches from its cloud's centre, 1.48 times a cloud's largest
+  // size. Clouds are gathered out to range and this, so that one whose centre crosses that edge has faded out whole.
+  static double constexpr reach{160'000};
   struct puff {
     view_point offset;                                                         // From the eye, in model units along the world's axes.
     view_point centre;                                                         // The same in camera space.

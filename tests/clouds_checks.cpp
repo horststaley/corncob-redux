@@ -165,12 +165,23 @@ void field_checks() {
     require(std::hypot(puff.centre.x - eye.x, puff.centre.y - eye.y) < range + 200'000, "a cloud lies beyond the field's range");
     require(puff.density > 0 && puff.density <= 1 && puff.radius > 0, "a puff is empty");
   }
-  // About the layer's cover of cells hold a cloud: count clouds by their distinct bases over a wide field.
+  // About the layer's cover of cells hold a cloud: count clouds by their distinct bases over a wide field. No puff
+  // reaches further from its cloud's core, at its centre, than the frame allows for, so that a cloud gathered just
+  // beyond the field's edge lies wholly beyond the distance clouds fade out by.
   auto const wide{graphics::cloud_field(layer, {0, 0, 0}, 0, 6'000'000)};
   std::vector<double> bases;
+  double farthest{0};
+  graphics::cloud_puff const *core{nullptr};
   for(auto const &puff : wide) {
-    if(bases.empty() || bases.back() != puff.base) bases.push_back(puff.base);
+    if(bases.empty() || bases.back() != puff.base) {
+      bases.push_back(puff.base);
+      core = &puff;
+    }
+    farthest = std::max(farthest, std::hypot(puff.centre.x - core->centre.x, puff.centre.y - core->centre.y) + puff.radius);
   }
+  std::cout << "White Sands: a puff reaches up to " << std::lround(farthest / 100) << " m from its cloud's centre\n";
+  require(farthest <= graphics::cloud_frame::reach, "a puff reaches further from its cloud's centre than the frame gathers for");
+  require(graphics::cloud_frame{}.fade_end * 2 <= graphics::cloud_frame::range, "clouds fade out beyond the field's range");
   double const cells{std::numbers::pi * 20 * 20};
   double const share{static_cast<double>(bases.size()) / cells};
   std::cout << "White Sands: " << bases.size() << " clouds within 60 km, " << share << " of cells (cover " << layer.cover << ")\n";
@@ -214,8 +225,8 @@ void field_checks() {
     }
     require(hidden, "the big puff hides none of the small one, so the order check above proves nothing");
   }
-  // In model units, half world units, from the eye.
-  require(std::ranges::all_of(one.puffs, [](auto const &puff){return puff.base > 0 && puff.top > puff.base && std::hypot(puff.offset.x, puff.offset.y) < 2'400'000;}),
+  // In model units, half world units, from the eye: a puff of a cloud gathered at the edge reaches beyond it.
+  require(std::ranges::all_of(one.puffs, [](auto const &puff){return puff.base > 0 && puff.top > puff.base && std::hypot(puff.offset.x, puff.offset.y) < (graphics::cloud_frame::range + 2 * graphics::cloud_frame::reach) * 0.5;}),
           "a frame's puffs are not above the eye and within range");
 }
 

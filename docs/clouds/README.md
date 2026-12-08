@@ -49,8 +49,10 @@ The `cloud_field` test prints the layer of every theatre, Other Worlds included.
 
 ## How it is drawn
 
-The scene hands the GPU renderer the puffs within 45 kilometres of the eye, as
-ellipsoids upright in the world. After each view is drawn, every puff that may
+The scene hands the GPU renderer the clouds whose centres lie within 46.6
+kilometres of the eye, as puffs that are ellipsoids upright in the world; a puff
+reaches at most 1.6 kilometres from its cloud's centre, so a cloud crossing that
+edge has already faded out whole. After each view is drawn, every puff that may
 show is ray-traced over the pixels its box covers, farthest first (by the
 distance to its centre squared less its radius squared, which orders spheres
 that do not overlap correctly where the distance to the centre may not): the ray's
@@ -114,8 +116,9 @@ Each picture has clouds off on the left and on on the right, at half the size
 CI captured them, from the `clouds` job's artifact at commit 6dfe936 (run
 48019927904). The commits after it changed only the order puffs overlapping on
 screen are drawn in, which sky sun lighting lights them from (for the shipped
-theatres, whose tiles share one sky, the same one) and, for a cloud whose core
-rises above its top puffs, the height its shading runs up to.
+theatres, whose tiles share one sky, the same one), for a cloud whose core
+rises above its top puffs, the height its shading runs up to, and how far out
+clouds are gathered, which adds faint puffs on the far horizon.
 
 **`final`**, original colours: short final into White Sands.
 
