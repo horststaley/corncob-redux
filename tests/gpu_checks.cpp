@@ -789,8 +789,9 @@ void building_shadow_checks(corncob::gpu::world_renderer &gpu) {
   auto theatre{white_sands};
   theatre.objects = {*tower};
   auto const at{tower->position};
-  // From 100 metres west and 100 up, looking east and down at the ground north of the tower, where its shadow falls.
-  graphics::camera const eye{.position{at.x - 10'000, at.y + 2'500, 10'000}, .attitude{.heading{0}, .pitch{8'192}, .roll{0}}};
+  // From 300 metres west and 400 up, looking east and down at the whole of the shadow it lays north, out to the tip that
+  // its roof, and the replacement's plant room and mast, cast.
+  graphics::camera const eye{.position{at.x - 30'000, at.y + 25'000, 40'000}, .attitude{.heading{0}, .pitch{9'650}, .roll{0}}, .cockpit{false}};
   auto const ega{render::video_mode::ega};
   auto changes{[](render::framebuffer const &off, render::framebuffer const &on){
     std::vector<bool> result(off.pixels.size());
