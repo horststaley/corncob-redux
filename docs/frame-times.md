@@ -47,7 +47,7 @@ Each frame is split into these parts, in this order; they add up to the frame.
 
 ## The log
 
-A log, shortened:
+A log, shortened, with made-up numbers to show the format:
 
 ```
 # corncob-frame-times 1
