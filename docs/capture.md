@@ -77,7 +77,8 @@ useful for following a moving saucer. `--seed N` makes a setup repeatable;
 haze and sky gradient, `--sun-lighting` the optional sun lighting,
 `--smooth-edges` the optional smooth edges and `--glow` the optional glow
 around lights, each with or without `--haze`, `--living-people` the optional
-living people, `--aircraft-shadows` the optional aircraft shadows and
+living people, `--aircraft-shadows` the optional aircraft shadows,
+`--building-shadows` the optional building shadows and
 `--sharp-instruments` the optional sharp instruments in the cockpit panel, with
 either renderer. `--walk`
 holds the walk-forward control throughout the simulation and `--walk-fast`
@@ -93,8 +94,8 @@ EGL context that needs no display; on Linux, Mesa's software OpenGL
 falling back, if it cannot make one or the GPU renderer fails while drawing,
 refuses `--monochrome`, whose display keeps the CPU renderer, and is only
 built where EGL is found. It draws `--haze`, `--sun-lighting`,
-`--smooth-edges`, `--glow`, `--aircraft-shadows`, `--runway-detail` and
-`--living-people` as the CPU renderer does. With it, `--replacement-models=off` draws the
+`--smooth-edges`, `--glow`, `--aircraft-shadows`, `--building-shadows`,
+`--runway-detail` and `--living-people` as the CPU renderer does. With it, `--replacement-models=off` draws the
 original models in place of the [replacement models](replacement-models.md),
 which are on by default; the CPU renderer draws no replacement models.
 `--brightness N` fades the palette as the game's fades do,
@@ -148,6 +149,10 @@ the White Sands runway from GEN-21's short-final camera, at full size.
 
 [aircraft-shadows](aircraft-shadows) holds CI's captures of aircraft shadows off
 and on, with the cameras that took them.
+
+[building-shadows](building-shadows) holds CI's captures of building shadows
+off and on, in sixteen colours, in full colour and in GPU mode, with the
+cameras that took them.
 
 [sharp-instruments](sharp-instruments) holds CI's captures of the cockpit panel
 with sharp instruments off and on, at 1920x1080 and 3840x2160.

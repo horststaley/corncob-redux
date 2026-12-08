@@ -371,6 +371,7 @@ int main(int argc, char **argv) try {
   add("brightness", po::value<unsigned int>(), "fade the palette to this brightness, 0..255, as the game's fades do");
   add("palette-phase", po::value<std::string>(), "cycle the palette by this red,green,blue phase, as the mindbender does");
   add("aircraft-shadows", "draw the optional aircraft shadows");
+  add("building-shadows", "draw the optional shadows of buildings and other static objects");
   add("sharp-instruments", "draw the optional sharp instruments in the cockpit panel");
   add("instrument-readings", "print each frame's needles and control marks as the panel draws them");
   add("time-frames", po::value<unsigned int>(), "after capturing, render the same scene N more times and report frame times");
@@ -423,6 +424,7 @@ int main(int argc, char **argv) try {
   }
   settings.renderer = renderer_name == "gpu" ? gr::renderer_kind::gpu : gr::renderer_kind::cpu;
   settings.aircraft_shadows = args.contains("aircraft-shadows");
+  settings.building_shadows = args.contains("building-shadows");
   settings.sharp_instruments = args.contains("sharp-instruments");
   auto const &replacements{args["replacement-models"].as<std::string>()};
   if(replacements != "on" && replacements != "off") {

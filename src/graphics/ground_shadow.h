@@ -24,6 +24,11 @@ struct ground_shadow {
   // Black, with nothing darker, takes the shade on a quarter as many cells, so that shadows show faintly on black runways
   // rather than as a grey patch lighter than the runway: the owner's choice.
   static unsigned int constexpr black_share{4};
+  // Buildings and other static objects: their shadows fade out with distance from the eye, horizontally, and their faces
+  // lying on the surface they stand on, such as markings and runways, cast nothing.
+  static double constexpr static_full_reach{8000.0};                           // Metres to full strength.
+  static double constexpr static_reach{12000.0};                               // Metres where they vanish.
+  static double constexpr resting_height{0.25};                                // Metres above the surface that a face lies on it within.
 };
 
 // One shading pass per frame: each pixel darkens at most once, however many shadow polygons cover it. The indexed frame
@@ -74,6 +79,10 @@ public:
 };
 
 bool casts_shadow(world::object_type type) noexcept;
+bool casts_static_shadow(world::object_type type, bool slalom) noexcept;
+double static_shadow_reach(double distance) noexcept;
+bool rests_on(std::span<vec3<double> const> points, double surface, double tolerance) noexcept;
+std::vector<vec3<double>> clip_above(std::span<vec3<double> const> polygon, double surface);
 std::optional<vec3<double>> shadow_direction(world::sky_parameters const &sky, bool dark_sky) noexcept;
 vec3<double> flatten(vec3<double> const &point, vec3<double> const &direction, double surface) noexcept;
 double shadow_strength(double height) noexcept;

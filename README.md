@@ -1,6 +1,6 @@
 # Corncob Redux
 
-![An aircraft banking low over the White Sands runway past the control tower, its shadow on the runway and two ground crew waving, drawn in GPU mode with every modern look on](docs/readme/hero.jpg)
+![An aircraft banking low over the White Sands runway past the control tower, its shadow on the runway and two ground crew waving, drawn in GPU mode with every modern look on but building shadows](docs/readme/hero.jpg)
 
 Fly, land anywhere, explore on foot, plant bombs, steal planes and remotely
 control your aircraft in **Corncob 3D** and **The Other Worlds Campaign**, the
@@ -20,7 +20,7 @@ required.
 ## Gallery
 
 The original look on the left; on the right the same moment in GPU mode, with
-every modern look and the replacement models on.
+the replacement models and every modern look on but building shadows.
 
 **Haze and sun lighting.** Full colour fades into the air with distance, the sky
 shades towards the horizon, and every face of the aircraft and buildings takes
@@ -161,6 +161,7 @@ its flag for one run.
 | [Glow around lights](docs/glow) | `--glow on\|off` | Glow around lights | A soft glow around the sun, explosions, flames and lights. |
 | [Living people](docs/living-people) | `--living-people on\|off` | Living people | The ground crew and the pilot on foot as solid figures that walk, turn and wave. |
 | [Aircraft shadows](docs/aircraft-shadows) | `--aircraft-shadows on\|off` | Aircraft shadows | Aircraft, vehicles and people on foot cast shadows on the ground. |
+| [Building shadows](docs/building-shadows) | `--building-shadows on\|off` | Building shadows | The control tower, radar, platform and other structures cast shadows on the ground and runways. |
 | [Sharp instruments](docs/sharp-instruments) | `--sharp-instruments on\|off` | Sharp instruments | The cockpit's gauges drawn sharp at the window's resolution instead of enlarged pixels. |
 | [Replacement models](docs/replacement-models) | `--replacement-models on\|off` | Replacement models (GPU) | More detailed White Sands objects and aircraft, drawn by the GPU renderer only. |
 

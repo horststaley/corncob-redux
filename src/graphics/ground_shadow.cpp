@@ -47,6 +47,56 @@ bool casts_shadow(world::object_type const type) noexcept {
   return type == aircraft || type == ground_vehicle || type == rescue_van || type == ground_crew;
 }
 
+bool casts_static_shadow(world::object_type const type, bool const slalom) noexcept {
+  /// Buildings and other structures that stay where they stand: the tower and its doorway, the radar, the generator orbs,
+  /// the mindbender, the AAA, mortar and saucer sites, fuel dumps, the platform, survey markers and raised runways. Objects
+  /// drawn only in lines (the KLA and vehicle sites, the fences, the outlined small-step forcefield and slalom's Tet
+  /// markers) are left out, as lines cast no shadow.
+  /// Slalom reuses three types: the saucer sites are its flying traffic, drawn as aircraft, which casts nothing here, while
+  /// the saucer and the shell are its barn and trees, which stand still and cast. Portals, rings floating in the air to fly
+  /// through, and the forcefield walls do not. A generator orb's wreck casts while it falls to rest, as the orb did, and
+  /// the burning wreck that a destroyed fuel dump, aircraft, radar dish or tower leaves where it fell casts like a fuel dump.
+  using enum world::object_type;
+  switch(type) {
+  case saucer_site:
+    return !slalom;
+  case saucer:
+  case shell:
+    return slalom;
+  case generator_orb:
+  case destroyed_generator_orb:
+  case mindbender:
+  case radar_dish:
+  case radar_base:
+  case control_tower:
+  case tower_doorway:
+  case runway_piece:
+  case runway_end:
+  case runway_end_1:
+  case aaa_site:
+  case fuel_dump:
+  case mortar:
+  case destroyed_fuel_dump:
+  case survey_marker:
+  case filled_small_step_forcefield:
+    return true;
+  default:
+    return false;
+  }
+}
+
+double static_shadow_reach(double const distance) noexcept {
+  /// Full strength near the eye, fading linearly to nothing at the static reach
+  if(!(distance < ground_shadow::static_reach)) return 0.0;
+  if(distance <= ground_shadow::static_full_reach) return 1.0;
+  return (ground_shadow::static_reach - distance) / (ground_shadow::static_reach - ground_shadow::static_full_reach);
+}
+
+bool rests_on(std::span<vec3<double> const> const points, double const surface, double const tolerance) noexcept {
+  /// Whether every point lies within tolerance of the surface's height, so that a face through them lies on it
+  return std::ranges::all_of(points, [&](vec3<double> const &point){return std::abs(point.z - surface) <= tolerance;});
+}
+
 std::optional<vec3<double>> shadow_direction(world::sky_parameters const &sky, bool const dark_sky) noexcept {
   /// Sunlight's unit direction of travel; none at night or with the sun too low
   if(dark_sky) return std::nullopt;
@@ -99,6 +149,20 @@ std::vector<vec3<double>> disc_shadow(vec3<double> const &centre, double const r
   for(unsigned int n{0}; n != 8; ++n) {
     double const angle{n * std::numbers::pi / 4.0};
     result.push_back(centre + along * (std::cos(angle) * stretch) + side * (std::sin(angle) * radius));
+  }
+  return result;
+}
+
+std::vector<vec3<double>> clip_above(std::span<vec3<double> const> const polygon, double const surface) {
+  /// The part of a polygon at or above the surface's height
+  std::vector<vec3<double>> result;
+  for(size_t n{0}; n != polygon.size(); ++n) {
+    auto const &a{polygon[n]};
+    auto const &b{polygon[(n + 1) % polygon.size()]};
+    double const da{a.z - surface};
+    double const db{b.z - surface};
+    if(da >= 0) result.push_back(a);
+    if((da >= 0) != (db >= 0)) result.push_back(a + (b - a) * (da / (da - db)));
   }
   return result;
 }
