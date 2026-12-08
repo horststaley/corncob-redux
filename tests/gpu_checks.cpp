@@ -393,7 +393,7 @@ void fallback_look_checks() {
   gpu.apply_looks(cpu_looks, false);
   require(looks_of(cpu_looks) == looks_of(graphics::scene_settings{}), "the cpu's looks are not its defaults");
   auto frame_of{[&theatre](graphics::scene_settings const &settings, std::optional<graphics::scene_settings> const &fallback, graphics::world_backend *const backend,
-                           bool const fall_back = false){
+                           bool const fall_back = false, bool const preview = false){
     resources::geometry_bank geometry{resources::engine_data_asset()};
     auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
     graphics::scene_renderer renderer{geometry, cockpit};
@@ -404,7 +404,11 @@ void fallback_look_checks() {
     maths::random_source random{7};
     renderer.initialise(final_approach.position, random);
     render::framebuffer output;
-    renderer.render(theatre, final_approach, 0, 0, random, output);
+    if(preview) {
+      renderer.preview(theatre, final_approach, 0, 0, random, output);
+    } else {
+      renderer.render(theatre, final_approach, 0, 0, random, output);
+    }
     return output;
   }};
   auto const cpu{frame_of(cpu_looks, std::nullopt, nullptr)};
@@ -419,6 +423,12 @@ void fallback_look_checks() {
   // The ending's last flight page, which the CPU draws with the backend detached, falls back the same way.
   require(std::ranges::equal(frame_of(gpu.scene, cpu_looks, nullptr, true).pixels, cpu.pixels, same_colour),
           "a frame the cpu drew in the gpu's place, falling back, was not drawn with the cpu's looks");
+  // Paused and free-camera frames are previews, drawn by a copy of the renderer, which falls back the same way.
+  test_backend previewing;
+  previewing.fail = true;
+  require(std::ranges::equal(frame_of(gpu.scene, cpu_looks, &previewing, false, true).pixels, frame_of(cpu_looks, std::nullopt, nullptr, false, true).pixels, same_colour)
+            && previewing.frames == 1,
+          "a preview the gpu failed was not drawn with the cpu's looks");
 }
 
 // Everything the scene drew, counted.
