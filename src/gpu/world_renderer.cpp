@@ -1780,7 +1780,9 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
     if(clouds) {
       // Over the finished view, in its sRGB levels; they blend their colour and veil the glow. They leave alpha whole, or,
       // veiled, start it whole and leave in it how much of each pixel shows through them.
+      render::mark_frame(render::frame_part::draw);
       gather_clouds(*clouds, view, frame.rotation, puffs);
+      render::mark_frame(render::frame_part::geometry);
       if(veiled || !puffs.empty()) api.BindFramebuffer(gl::framebuffer, cloud_framebuffer);
       if(veiled) {
         api.ColorMask(0, 0, 0, 1);

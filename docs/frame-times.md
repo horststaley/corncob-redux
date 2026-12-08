@@ -32,8 +32,8 @@ Each frame is split into these parts, in this order; they add up to the frame.
 | input | Window events, the menus' bookkeeping, choosing the renderer and reading the controls. |
 | simulation | The game's updates for the time since the last frame. |
 | other | Sound, messages and the rest, up to drawing. |
-| scene | Preparing the 3D views and recording what they draw. |
-| geometry | GPU renderer only: turning that recording into the graphics card's vertices. |
+| scene | Preparing the 3D views and recording what they draw, and the clouds. |
+| geometry | GPU renderer only: turning that recording, and the clouds, into the graphics card's vertices. |
 | draw | Drawing the views: on the processor's threads, or the GPU renderer's commands to the graphics card. |
 | readback | GPU renderer only: waiting for the graphics card to finish the views and reading them back, with depth, colours and glow where the looks need them. |
 | shadows | Aircraft and building shadows, cast on the processor. |

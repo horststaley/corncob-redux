@@ -1031,6 +1031,14 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     }
   }
   auto const plan{shadowed ? plan_shadows(theatre, observer, casters) : shadow_plan{}};
+  // Clouds are the GPU renderer's alone: the CPU renderer never draws them. They are shown through the palette's
+  // effects, a fade or colour cycling, in the original colours as in full colour, where they are hazed as the view is.
+  // They are made ready with the rest of the scene.
+  std::optional<cloud_frame> clouds;
+  if(gpu && settings.clouds) {
+    clouds = frame_clouds(theatre, palette, view_colour.effect_tables(), observer.position, observer.elapsed, rotation, view_point{sun_relative},
+                          look && settings.sun_lighting, settings.draw_distance);
+  }
   render::mark_frame(render::frame_part::scene);
   cloud_clearness.clear();
   if(gpu) {
@@ -1042,16 +1050,9 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     // With shadows landing, the backend hands back the depth buffer they are cast on, and in the palette's colours the
     // indexed frame they dither; with none, draw_shadows reads neither, and in full colour it shows no dither.
     bool const casting{!plan.landings.empty()};
-    // Clouds are the GPU renderer's alone: the CPU renderer never draws them. They are shown through the palette's
-    // effects, a fade or colour cycling, in the original colours as in full colour, where they are hazed as the view is.
-    std::optional<cloud_frame> clouds;
-    if(settings.clouds) {
-      clouds = frame_clouds(theatre, palette, view_colour.effect_tables(), observer.position, observer.elapsed, rotation, view_point{sun_relative},
-                            look && settings.sun_lighting, settings.draw_distance);
-      // Shadows land on the finished frame, after the clouds: the backend says how much of each pixel its clouds let
-      // show through, for the shadows to darken no more of it.
-      if(casting) cloud_clearness.resize(indexed.pixels.size());
-    }
+    // Shadows land on the finished frame, after the clouds: the backend says how much of each pixel its clouds let show
+    // through, for the shadows to darken no more of it.
+    if(clouds && casting) cloud_clearness.resize(indexed.pixels.size());
     world_frame const drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, sky_colours, glowing ? &glow_record : nullptr,
                             casting ? std::span{depth} : std::span<float>{}, casting && !gpu_colour ? std::span{indexed.pixels} : std::span<uint8_t>{},
                             clouds ? &*clouds : nullptr, cloud_clearness};
