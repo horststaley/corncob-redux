@@ -83,6 +83,7 @@ cloud_layer theatre_clouds(world::theatre const &theatre) {
   cloud_layer result;
   result.seed = seed;
   result.dark = dark;
+  result.sky = {static_cast<uint8_t>(red / coloured), static_cast<uint8_t>(green / coloured), static_cast<uint8_t>(blue / coloured)};
   // Day skies are a third covered, alien ones with stars by day less, night skies hold only a few, and thin air fewer.
   double cover{dark ? 0.06 : 0.34};
   if(theatre.sky.stars && !dark) cover *= 0.6;
@@ -144,8 +145,10 @@ std::vector<cloud_puff> cloud_field(cloud_layer const &layer, vec3<double> const
         double const distance{size * random.between(0.45, 0.72)};
         double const radius{size * random.between(0.26, 0.4)};
         double const squash{random.between(0.6, 0.78)};
-        place(distance * std::cos(angle), distance * std::sin(angle), base + radius * squash * random.between(1.0, 1.15), radius, squash,
-              random.between(0.6, 0.95));
+        // Drawn in this order on every compiler, not left to the order of a call's arguments.
+        double const lift{random.between(1.0, 1.15)};
+        double const density{random.between(0.6, 0.95)};
+        place(distance * std::cos(angle), distance * std::sin(angle), base + radius * squash * lift, radius, squash, density);
       }
       auto const tops{3 + static_cast<int>(random.next() * 4)};
       for(int n{0}; n != tops; ++n) {
@@ -160,7 +163,7 @@ std::vector<cloud_puff> cloud_field(cloud_layer const &layer, vec3<double> const
   return result;
 }
 
-cloud_frame frame_clouds(world::theatre const &theatre, colour_table const &palette, colour_table const &colours, maths::world_position const &eye,
+cloud_frame frame_clouds(world::theatre const &theatre, colour_table const &palette, channel_tables const &effects, maths::world_position const &eye,
                          double const seconds, maths::rotation const &rotation, vec3<double> const &sunlight, bool const sun_lighting) {
   /// Puffs from the eye in model units, half world units, as the scene places everything else
   auto const layer{theatre_clouds(theatre)};
@@ -172,7 +175,9 @@ cloud_frame frame_clouds(world::theatre const &theatre, colour_table const &pale
     for(unsigned int i{0}; i != 3; ++i) centre[i] = (rotation.rows[i].x * offset.x + rotation.rows[i].y * offset.y + rotation.rows[i].z * offset.z) / 32768.0;
     result.puffs.push_back({view_point{offset}, view_point{centre}, puff.radius * 0.5, puff.squash, (puff.base - origin.z) * 0.5, (puff.top - origin.z) * 0.5, puff.density, puff.seed});
   }
-  auto const &sky{colours[11]};
+  // The whole theatre's sky, as decides whether it is night, so that the clouds keep their colour from tile to tile.
+  auto const &sky{layer.sky};
+  result.effects = effects;
   if(layer.dark) {
     // Night stays dark: clouds a little paler than the sky, and thinner.
     result.colour = mix(sky, {96, 104, 124}, 0.35);

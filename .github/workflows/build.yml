@@ -3584,9 +3584,11 @@ jobs:
       LANDING: --scene=white-sands-landing --size=1920x1080
       FPS: 30
       FRAMES: 960
+      # Every other modern look; with --renderer=gpu the replacement models are on unless turned off.
+      ALL_LOOKS: --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments
       # The looks the clouds are captured with, as NAME|FLAGS separated by semicolons: the original colours, haze and sun
       # lighting alone and together, and every look on.
-      LOOKS: plain|;haze|--haze;sun-lighting|--sun-lighting;haze-sun-lighting|--haze --sun-lighting;all-looks|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows
+      LOOKS: plain|;haze|--haze;sun-lighting|--sun-lighting;haze-sun-lighting|--haze --sun-lighting;all-looks|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments
     steps:
       - uses: actions/checkout@v6
         with:
@@ -3725,7 +3727,7 @@ jobs:
           mkdir -p clouds/landing
           # sRGB frames as BT.709 video, tagged in the filter, as the landing job does.
           yuv='scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1'
-          for look in "plain|" "all-looks|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows"; do
+          for look in "plain|" "all-looks|$ALL_LOOKS"; do
             name=${look%%|*}
             for clouds in "off|" "on|--clouds"; do
               mkdir -p "frames/${clouds%%|*}"
@@ -3796,7 +3798,8 @@ jobs:
             "glow|--glow"
             "aircraft-shadows|--aircraft-shadows"
             "living-people|--living-people"
-            "all|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail"
+            "sharp-instruments|--sharp-instruments"
+            "all|$ALL_LOOKS"
           )
           compared=0
           for camera in "${cameras[@]}"; do
@@ -3804,8 +3807,10 @@ jobs:
             arguments=${camera#*|}
             for look in "${looks[@]}"; do
               for renderer in "cpu|" "gpu|--renderer=gpu" "gpu-replacement-models|--renderer=gpu --replacement-models=on"; do
-                # The replacement models with none of the looks and with all of them.
+                # The replacement models with none of the looks and with all of them; the monochrome display, which the GPU
+                # renderer never draws, on the CPU alone.
                 [[ ${renderer%%|*} != gpu-replacement-models || ${look%%|*} == none || ${look%%|*} == all ]] || continue
+                [[ ${renderer%%|*} == cpu || $name != monochrome ]] || continue
                 flags="${look#*|} ${renderer#*|}"
                 $base $arguments $flags --output="$RUNNER_TEMP/compare/base.png" > /dev/null
                 $capture $arguments $flags --output="$RUNNER_TEMP/compare/branch.png" > /dev/null
@@ -3830,7 +3835,7 @@ jobs:
           capture=build/corncob_capture
           mkdir -p clouds/timing
           # Alternate the modes so drift on the shared runner affects both alike; each run's first frame is its PNG.
-          modes=("off|" "on|--clouds" "all-looks-off|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows" "all-looks-on|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --clouds")
+          modes=("off|" "on|--clouds" "all-looks-off|$ALL_LOOKS" "all-looks-on|$ALL_LOOKS --clouds")
           for size in 1920x1080 3840x2160; do
             for round in 1 2 3 4 5; do
               for mode in "${modes[@]}"; do

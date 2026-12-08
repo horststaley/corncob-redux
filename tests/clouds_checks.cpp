@@ -60,24 +60,6 @@ graphics::camera const final_approach{
   .attitude{.heading{32'768}, .pitch{0}, .roll{0}},
 };
 
-// The EGA palette with the sky the scene unpacks from the theatre's tile at White Sands' runway.
-std::array<render::rgba_pixel, 16> runway_palette(world::theatre const &theatre) {
-  auto result{render::ega_palette};
-  int const tile_x{std::clamp((final_approach.position.x - world::theatre::origin) / world::theatre::tile_size, 0, 7)};
-  int const tile_y{std::clamp((final_approach.position.y - world::theatre::origin) / world::theatre::tile_size, 0, 7)};
-  uint64_t packed{0};
-  for(auto const byte : theatre.tiles[static_cast<unsigned int>(tile_y) * world::theatre::columns + static_cast<unsigned int>(tile_x)].packed_colours) {
-    packed = (packed << 8) | byte;
-  }
-  if(packed == 0) return result;
-  auto component{[packed](unsigned int const shift){
-    unsigned int const value{static_cast<unsigned int>((packed >> shift) & 63u)};
-    return static_cast<uint8_t>((value << 2) | (value >> 4));
-  }};
-  result[11] = {component(32), component(26), component(20)};
-  return result;
-}
-
 void settings_checks(std::filesystem::path const &scratch) {
   /// Clouds are a modern look of their own: off while the CPU draws, on while the GPU does unless chosen off, saved,
   /// flagged as --clouds, and a row in Options after Sharp instruments
@@ -196,8 +178,8 @@ void field_checks() {
   // A frame's clouds: the same for the same eye and time, dark and thinner at night, white by day.
   auto const rotation{maths::make_rotation(final_approach.attitude)};
   auto frame{[&](world::theatre const &theatre, double const seconds){
-    auto const palette{runway_palette(theatre)};
-    return graphics::frame_clouds(theatre, palette, palette, final_approach.position, seconds, rotation, {0, 0, 1}, false);
+    return graphics::frame_clouds(theatre, render::ega_palette, graphics::palette_effect_tables([](graphics::colour_table &){}), final_approach.position, seconds,
+                                  rotation, {0, 0, 1}, false);
   }};
   auto const one{frame(white_sands, 30)};
   auto const two{frame(white_sands, 30)};
@@ -400,6 +382,17 @@ void scene_checks(corncob::gpu::world_renderer &gpu) {
     auto const night{compare(render_with(midnight, eye, &backend, false), render_with(midnight, eye, &backend, true), backend.views)};
     std::cout << "Midnight: clouds change " << night.view << " view pixels, the brightest adding to " << night.brightest << '\n';
     require(night.panel == 0 && night.brightest < 3 * 150, "night clouds were bright");
+  }
+  // They are shown through the palette's effects: a fade to black hides them with everything else, in the original
+  // colours and in full colour.
+  for(bool const looks : {false, true}) {
+    graphics::camera dark{final_approach};
+    dark.palette_brightness = 0;
+    auto const faded{render_with(white_sands, dark, &backend, true, looks)};
+    require(std::ranges::all_of(std::views::iota(0u, 1280u * 700u), [&](unsigned int const i){
+      auto const &p{faded.output.pixels[i]};
+      return !in_view(i % 1280, i / 1280) || (p.red == 0 && p.green == 0 && p.blue == 0);
+    }), "a fade to black left the clouds showing");
   }
 }
 

@@ -688,17 +688,15 @@ void main() {
   float facing = (dot(normal, light) + 1.0) * 0.5;
   float height = clamp((entry.z - puff_layer.x) / max(puff_layer.y - puff_layer.x, 1.0), 0.0, 1.0);
   vec3 levels = min(cloud_colour * min(ambient * mix(0.78, 1.0, height) + diffuse * facing, vec3(brightest)), vec3(255.0));
-  // In full colour, hazed along the pixel's ray and shown through the palette's effects, as a face is.
-  vec3 colour = levels / 255.0;
-  if(full_colour) {
-    uvec3 value = uvec3(levels + 0.5);
-    if(haze && enter > 0.0) {
-      uint weight = haze_weight(1.0 / enter);
-      value = (value * (256u - weight) + uvec3(haze_colour) * weight + 128u) >> 8u;
-    }
-    ivec3 at = ivec3(value);
-    colour = vec3(texelFetch(effects, ivec2(at.r, 0), 0).r, texelFetch(effects, ivec2(at.g, 0), 0).g, texelFetch(effects, ivec2(at.b, 0), 0).b);
+  // In full colour hazed along the pixel's ray, as a face is; then, in either colours, shown through the palette's
+  // effects, a fade or colour cycling.
+  uvec3 value = uvec3(levels + 0.5);
+  if(full_colour && haze && enter > 0.0) {
+    uint weight = haze_weight(1.0 / enter);
+    value = (value * (256u - weight) + uvec3(haze_colour) * weight + 128u) >> 8u;
   }
+  ivec3 at = ivec3(value);
+  vec3 colour = vec3(texelFetch(effects, ivec2(at.r, 0), 0).r, texelFetch(effects, ivec2(at.g, 0), 0).g, texelFetch(effects, ivec2(at.b, 0), 0).b);
   // It veils the glow of what is behind it as it veils its colour.
   result = vec4(colour, alpha);
   glow_result = vec4(0.0, 0.0, 0.0, alpha);
@@ -1636,9 +1634,20 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
     api.BindTexture(gl::texture_2d, tables[table]);
   }
   api.ActiveTexture(gl::texture0);
-  // In full colour, the palette before effects, in levels, and the tables the full-colour target draws with.
+  // In full colour, the palette before effects, in levels, and the tables the full-colour target draws with; clouds
+  // are shown through the same tables in the original colours too.
   std::array<GLfloat, 64> base{};
   bool const hazy{look && look->haze};
+  if(look || clouds) {
+    auto const &effects{look ? look->effect_tables() : clouds->effects};
+    std::array<uint8_t, 256 * 4> levels{};
+    for(unsigned int level{0}; level != 256; ++level) {
+      for(unsigned int channel{0}; channel != 3; ++channel) levels[level * 4 + channel] = effects[channel][level];
+      levels[level * 4 + 3] = 255;
+    }
+    api.ActiveTexture(gl::texture0 + effects_table);
+    api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::rgba8), 256, 1, 0, gl::rgba, gl::unsigned_byte_type, levels.data());
+  }
   if(look) {
     for(unsigned int i{0}; i != 16; ++i) {
       auto const &colour{look->colour(static_cast<uint8_t>(i))};
@@ -1647,14 +1656,6 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
       base[i * 4 + 2] = colour.blue;
       base[i * 4 + 3] = 255.0f;
     }
-    auto const &effects{look->effect_tables()};
-    std::array<uint8_t, 256 * 4> levels{};
-    for(unsigned int level{0}; level != 256; ++level) {
-      for(unsigned int channel{0}; channel != 3; ++channel) levels[level * 4 + channel] = effects[channel][level];
-      levels[level * 4 + 3] = 255;
-    }
-    api.ActiveTexture(gl::texture0 + effects_table);
-    api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::rgba8), 256, 1, 0, gl::rgba, gl::unsigned_byte_type, levels.data());
     if(hazy) {
       // The sky's 8193 colours, 1024 to a row.
       std::vector<render::rgba_pixel> sky(1024 * ((frame.sky.size() + 1023) / 1024));

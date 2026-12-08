@@ -67,11 +67,14 @@ clouds' bases 1 kilometre up, this is rare.
 ## Captures
 
 CI's `clouds` job captures eleven scenes with clouds off and on at 3840×2160 on
-the GPU renderer, with the original colours, haze, sun lighting, both, and every
-look, as `SCENE-LOOK-off.png`, `SCENE-LOOK-on.png` and a half-size
+the GPU renderer, with the replacement models, in the original colours, with haze,
+sun lighting, both, and every other modern look on together, as `SCENE-LOOK-off.png`, `SCENE-LOOK-on.png` and a half-size
 `SCENE-LOOK-beside.png` with clouds off on the left; flies GEN-49's White Sands
-landing with clouds off and on, side by side, as video and key frames; checks
-that every existing capture is unchanged with clouds off; and times frames at
+landing with clouds off and on, side by side, as video and key frames, in the
+original colours and with every other look; checks that the cameras of the other
+looks' capture jobs, with each look alone and all together, draw byte for byte
+as the base commit's with clouds off, on both renderers (the monochrome display
+on the CPU, which alone draws it); and times frames at
 1920×1080 and 3840×2160. Its artifact, `clouds`, holds them all.
 
 | Scene | Arguments |

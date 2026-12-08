@@ -21,6 +21,7 @@ struct cloud_layer {
   double wind_y{0};
   uint32_t seed{0};
   bool dark{false};                                                            // Night: few, dark clouds.
+  render::rgba_pixel sky{};                                                    // The theatre's sky, averaged over its tiles' own colours.
 };
 cloud_layer theatre_clouds(world::theatre const &theatre);
 
@@ -61,15 +62,18 @@ struct cloud_frame {
   std::array<double, 3> diffuse{0, 0, 0};
   double brightest{2};
   render::rgba_pixel colour{255, 255, 255};                                    // Before light, haze and the palette's effects.
+  // The frame's palette effects, a fade or colour cycling, which show each cloud's colour last, in the original colours
+  // as in full colour; by default none.
+  channel_tables effects{palette_effect_tables([](colour_table &){})};
   double opacity{1};
   double clear_distance{250'000};                                              // Model units, 5 km.
   double fade_start{1'600'000};                                                // Model units: distant clouds fade out to the field's edge.
   double fade_end{2'250'000};
 };
-// A frame's clouds seen from `eye`, `seconds` into the session. Their colour mixes from `colours`, the palette before
-// the frame's effects in full colour, or after them in the original colours; with sun lighting on they take the
-// theatre's sunlight from `palette`, along `sunlight` in the world, and without it a soft light from above.
-cloud_frame frame_clouds(world::theatre const &theatre, colour_table const &palette, colour_table const &colours, maths::world_position const &eye,
+// A frame's clouds seen from `eye`, `seconds` into the session, coloured from the theatre's sky and shown through the
+// frame's palette `effects`; with sun lighting on they take the theatre's sunlight from `palette`, the colours before
+// the frame's effects, along `sunlight` in the world, and without it a soft light from above.
+cloud_frame frame_clouds(world::theatre const &theatre, colour_table const &palette, channel_tables const &effects, maths::world_position const &eye,
                          double seconds, maths::rotation const &rotation, vec3<double> const &sunlight, bool sun_lighting);
 
 } // namespace corncob::graphics

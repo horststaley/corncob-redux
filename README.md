@@ -1,6 +1,6 @@
 # Corncob Redux
 
-![An aircraft banking low over the White Sands runway past the control tower, its shadow on the runway and two ground crew waving, drawn in GPU mode with every modern look on but building shadows](docs/readme/hero.jpg)
+![An aircraft banking low over the White Sands runway past the control tower, its shadow on the runway and two ground crew waving, drawn in GPU mode with every modern look on but building shadows and the clouds](docs/readme/hero.jpg)
 
 Fly, land anywhere, explore on foot, plant bombs, steal planes and remotely
 control your aircraft in **Corncob 3D** and **The Other Worlds Campaign**, the
@@ -20,7 +20,8 @@ required.
 ## Gallery
 
 The original look on the left; on the right the same moment in GPU mode, with
-the replacement models and every modern look on but building shadows.
+the replacement models and every modern look on but building shadows and the
+[clouds](docs/clouds).
 
 **Haze and sun lighting.** Full colour fades into the air with distance, the sky
 shades towards the horizon, and every face of the aircraft and buildings takes
