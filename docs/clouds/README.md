@@ -61,6 +61,14 @@ its own colours, through haze and the palette's fades and colour cycling as a
 face is, and veil the glow behind them. They are drawn in the rear-view mirror
 too.
 
+The puffs of one cloud overlap by design, and no one order of whole puffs is
+right for every pixel of two that overlap: where the eye sees one's front surface
+nearer in some pixels and the other's in others, one of them draws over the other
+there although it lies a little behind. Both are the same cloud, soft-edged and lit alike, so at
+most a patch of one puff's shading shows over its neighbour's; nothing it hides
+or shows changes. Drawing every pixel in the right order would take compositing
+each cloud's puffs together, sorted for each pixel, in one pass.
+
 Aircraft shadows are cast by the CPU after the GPU has drawn the view, so a
 shadow on ground near a cloud's edge can darken the cloud's pixels in front of
 it; with shadows needing an aircraft within 150 metres of the ground, and the
@@ -73,11 +81,13 @@ the GPU renderer, with the replacement models, in the original colours, with haz
 sun lighting, both, and every other modern look on together, as `SCENE-LOOK-off.png`, `SCENE-LOOK-on.png` and a half-size
 `SCENE-LOOK-beside.png` with clouds off on the left; flies GEN-49's White Sands
 landing with clouds off and on, side by side, as video and key frames, in the
-original colours and with every other look; checks that the cameras of the other
-looks' capture jobs, with each look alone and all together, draw byte for byte
-as the base commit's with clouds off, on both renderers (the monochrome display
-on the CPU, which alone draws it); and times frames at
-1920×1080 and 3840×2160. Its artifact, `clouds`, holds them all.
+original colours and with every other look; checks that every camera of the
+other capture jobs, 78 cameras with four stills from the landing among them, draws byte for
+byte as the base commit's with clouds off, with each look alone and all together
+at 3840×2160 and with none and all of them at 1920×1080, 1366×768 and 640×350,
+on the CPU renderer and on the GPU renderer with the original and the replacement
+models (the monochrome display on the CPU, which alone draws it); and times
+frames at 1920×1080 and 3840×2160. Its artifact, `clouds`, holds them all.
 
 | Scene | Arguments |
 | --- | --- |

@@ -122,6 +122,8 @@ std::vector<cloud_puff> cloud_field(cloud_layer const &layer, vec3<double> const
       double const heading{random.between(0, 2 * std::numbers::pi)};
       double const along_x{std::cos(heading)};
       double const along_y{std::sin(heading)};
+      // The height the cloud's lighting runs up to: its top puffs' tops, or its core's if that rises higher.
+      double top{base + height};
       // A puff at (u, v) across the cloud, stretched along its heading.
       auto place{[&](double const u, double const v, double const z, double const radius, double const squash, double const density){
         double const across{u * stretch};
@@ -130,13 +132,14 @@ std::vector<cloud_puff> cloud_field(cloud_layer const &layer, vec3<double> const
           .radius{radius},
           .squash{squash},
           .base{base},
-          .top{base + height},
+          .top{top},
           .density{density},
           .seed{random.between(0, 256)},
         });
       }};
       double const core{size * random.between(0.5, 0.62)};
       double const core_squash{random.between(0.6, 0.72)};
+      top = std::max(top, base + 2 * core * core_squash);
       place(0, 0, base + core * core_squash, core, core_squash, random.between(0.8, 1.0));
       auto const ring{7 + static_cast<int>(random.next() * 5)};
       double const phase{random.between(0, 2 * std::numbers::pi)};

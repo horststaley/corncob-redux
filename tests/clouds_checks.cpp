@@ -161,6 +161,7 @@ void field_checks() {
     require(puff.base >= layer.base - 6'000 && puff.base <= layer.base + 6'000, "a cloud's base is off the layer");
     require(puff.centre.z - puff.radius * puff.squash >= puff.base - 1, "a puff hangs below its cloud's base");
     require(puff.top > puff.base + 20'000, "a cloud is too flat");
+    require(puff.centre.z + puff.radius * puff.squash <= puff.top + 1, "a puff rises above the top its cloud is lit up to");
     require(std::hypot(puff.centre.x - eye.x, puff.centre.y - eye.y) < range + 200'000, "a cloud lies beyond the field's range");
     require(puff.density > 0 && puff.density <= 1 && puff.radius > 0, "a puff is empty");
   }
