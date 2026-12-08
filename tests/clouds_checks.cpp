@@ -401,6 +401,15 @@ void scene_checks(corncob::gpu::world_renderer &gpu) {
   auto const fogged{compare(render_with(white_sands, inside, &backend, false), render_with(white_sands, inside, &backend, true), backend.views)};
   std::cout << "White Sands inside a cloud: " << fogged.view << " view pixels change\n";
   require(fogged.panel == 0 && fogged.view > (1280 * 400 + 608 * 182) * 9 / 10, "flying inside a cloud did not fog the view");
+  // Straight down from 2.8 km over it, above every cloud's top, every ray of the main view reaches the ground within
+  // 3.8 km, nearer than a building, vehicle or aircraft clears a cloud: the ground, which draws no depth, stays covered,
+  // so most of the view changes.
+  graphics::camera overhead{final_approach};
+  overhead.position = {static_cast<int32_t>(biggest->centre.x), static_cast<int32_t>(biggest->centre.y), 280'000};
+  overhead.attitude = {.heading{32'768}, .pitch{16'384}, .roll{0}};
+  auto const covered{compare(render_with(white_sands, overhead, &backend, false), render_with(white_sands, overhead, &backend, true), backend.views)};
+  std::cout << "White Sands straight down from 2.8 km: clouds change " << covered.view << " view pixels\n";
+  require(covered.panel == 0 && covered.view > 1280 * 400 * 3 / 4, "the ground near the eye cleared the clouds over it");
   // Midnight's few clouds stay dark.
   auto const midnight{world::load_theatre("other_worlds/midnight")};
   for(auto const &eye : {final_approach, high_over(final_approach)}) {
