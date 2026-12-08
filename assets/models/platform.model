@@ -1,0 +1,19 @@
+# White Sands platform step
+# Made for Corncob Redux by tools/make_replacement_models.py; see docs/replacement-models.md.
+model 1
+type 60  # filled_small_step_forcefield
+replaces 0x6753
+# The original's square, in the original's colour, which goes by the piece's quality.
+polygon 0x6386  -1023 -1023 0  1023 -1023 0  1023 1023 0  -1023 1023 0
+# A dark border round it, and its tiles marked in black.
+polygon 8  -1023 -1023 0  1023 -1023 0  1023 -923 0  -1023 -923 0
+polygon 8  -1023 923 0  1023 923 0  1023 1023 0  -1023 1023 0
+polygon 8  -1023 -923 0  -923 -923 0  -923 923 0  -1023 923 0
+polygon 8  923 -923 0  1023 -923 0  1023 923 0  923 923 0
+line 0  -462 -923 0  -462 923 0
+line 0  -923 -462 0  923 -462 0
+line 0  0 -923 0  0 923 0
+line 0  -923 0 0  923 0 0
+line 0  462 -923 0  462 923 0
+line 0  -923 462 0  923 462 0
+line 0  -1023 -1023 0  1023 -1023 0  1023 1023 0  -1023 1023 0  -1023 -1023 0

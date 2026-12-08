@@ -264,6 +264,14 @@ embed_resource(control_tower_model models/control_tower.model)
 embed_resource(aircraft_model models/aircraft.model)
 embed_resource(runway_end_model models/runway_end.model)
 embed_resource(runway_end_1_model models/runway_end_1.model)
+embed_resource(generator_orb_model models/generator_orb.model)
+embed_resource(radar_dish_model models/radar_dish.model)
+embed_resource(radar_base_model models/radar_base.model)
+embed_resource(platform_model models/platform.model)
+embed_resource(survey_marker_model models/survey_marker.model)
+embed_resource(tower_doorway_model models/tower_doorway.model)
+embed_resource(experimental_aircraft_model models/experimental_aircraft.model)
+embed_resource(rescue_van_model models/rescue_van.model)
 
 
 # The optional GPU world renderer loads OpenGL from whichever context it is given, so it links no GL library.

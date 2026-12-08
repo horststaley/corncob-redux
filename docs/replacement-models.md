@@ -11,7 +11,8 @@ original models, and the CPU renderer never draws a replacement. The setting
 
 ## The models
 
-Redux has four replacement models, made for it in
+Redux has twelve replacement models, for White Sands' objects and aircraft,
+made for it in
 [tools/make_replacement_models.py](../tools/make_replacement_models.py) from the
 shapes and colours of the originals. Each one is original work, with more
 polygons and detail:
@@ -22,11 +23,28 @@ polygons and detail:
 | [aircraft.model](../assets/models/aircraft.model) | 2 `aircraft`, 28 `internal_aircraft` | `0x4aa9` | A sixteen-sided fuselage, light above and dark below, a canopy, a spinner, exhaust stubs, a cowling panel line, thick wings and tailplane, and a rounded fin with a rudder line. |
 | [runway_end.model](../assets/models/runway_end.model) | 35 `runway_end` | `0x5e52` | The three yellow threshold bars as six piano keys, and a yellow bar across the runway's end. |
 | [runway_end_1.model](../assets/models/runway_end_1.model) | 36 `runway_end_1` | `0x5efa` | The same, on the shorter end piece. |
+| [generator_orb.model](../assets/models/generator_orb.model) | 0 `generator_orb` | `0x55aa` | The orb's three-sided base in three tiers, each set in from the one below, with vents, a door, dark panel lines, and three arms holding the orb, in dark grey since the base is black at White Sands. |
+| [radar_dish.model](../assets/models/radar_dish.model) | 3 `radar_dish` | `0x57dc` | The dish curved across and up and down, with a rim, ribs on its back, and a feed on three struts in front, in dark grey on the dish, which is black but while the radar sweeps. |
+| [radar_base.model](../assets/models/radar_base.model) | 4 `radar_base` | `0x5884` | The magenta base in two tiers, with a door, vents, black edges, a rail round its top and a turntable for the dish. |
+| [platform.model](../assets/models/platform.model) | 60 `filled_small_step_forcefield` | `0x6753` | Each square of the platform, the magenta block with a cyan top by the runway, with a dark border and its tiles marked in black. |
+| [survey_marker.model](../assets/models/survey_marker.model) | 31 `survey_marker` | `0x73cb` | A black border, the cross as broad bars with a diamond at its centre, and a red and white post. |
+| [tower_doorway.model](../assets/models/tower_doorway.model) | 34 `tower_doorway` | `0x445c` | Two doors with windows in a white frame, a step, and a white canopy above. |
+| [experimental_aircraft.model](../assets/models/experimental_aircraft.model) | 2 `aircraft`, 28 `internal_aircraft` | `0x6838` | The swept wing with an underside and edges, winglets, elevon and panel lines, exhausts, and a canopy on its spine. |
+| [rescue_van.model](../assets/models/rescue_van.model) | 48 `rescue_van` | `0x304e` | The van on four wheels with hubs, a windscreen in two panes, side and back windows, doors, the white stripe as a band, and a bumper, grille and headlights. |
 
 The aircraft model is the one the player flies, so it shows in the chase and
-external views. White Sands' parked aircraft is the experimental one, whose
-model has no replacement. Damaged and burning aircraft (`0x47a1`), the tower's
-wreck and the plain runway pieces keep their original models.
+external views. White Sands' parked aircraft is the experimental one. Damaged
+and burning aircraft (`0x47a1`, such as White Sands' crashed one), a damaged
+or destroyed generator orb (`0x3227`), the radar's wreck (`0x406a`, `0x4132`),
+the tower's wreck and the plain runway pieces keep their original models: the
+burning ones' smoke and flames move with the original's animation, which a
+replacement cannot draw. A destroyed rescue van is the same van tipped on its
+side, so its replacement draws it. Shards, the small burning debris round the
+crashed aircraft, keep theirs too.
+
+Replacements go by object type, so a type's replacement is drawn wherever an
+object of that type uses the original model it replaces, in other theatres as
+well as White Sands.
 
 The models show their shape with colour as well, since the original look draws
 flat colours. For example, the fuselage is light grey above and dark grey
@@ -34,19 +52,25 @@ below, as if lit from above. With sun lighting on, the GPU renderer lights each
 of their faces by the sun as it lights the original models' faces; with haze
 on, it hazes them by distance; with smooth edges on, it blends their edges into
 what is behind them; with glow on, their lights glow; and with aircraft shadows
-on, the aircraft casts the replacement's shadow, as the original models do
-theirs.
+on, the aircraft, the experimental aircraft and the rescue van cast their
+replacements' shadows, as the original models do theirs.
 
 [replacement-models](replacement-models) holds stills from CI's
 `replacement-models` job, drawn by the GPU renderer at 1920×1080 with the
 original models on the left and the replacements on the right: the tower
 (`tower.png`, `tower-top.png`), the player's aircraft from outside
 (`aircraft.png`) and from the chase camera (`aircraft-chase.png`), Atkinsville's
-parked aircraft (`aircraft-parked.png`), and the east and west runway ends
-(`runway-end.png`, `runway-end-short.png`). `landing-key-frames.png` shows
+parked aircraft (`aircraft-parked.png`), the east and west runway ends
+(`runway-end.png`, `runway-end-short.png`), a generator orb
+(`generator-orb.png`), the radar dish on its base (`radar.png`), the platform
+(`platform.png`), a survey marker (`survey-marker.png`), the tower's doorway
+(`tower-doorway.png`), the experimental aircraft
+(`experimental-aircraft.png`), and the rescue van whole and wrecked
+(`rescue-van.png`, `rescue-van-wreck.png`). `landing-key-frames.png` shows
 GEN-49's landing at its key frames (frame 0, 20 s, 28 s, touchdown and the last
 frame), the same way. The job also renders the whole landing side by side as
-a video, in its artifact.
+a video, in its artifact, and times the GPU renderer with the replacements off
+and on at 1920×1080 and 3840×2160.
 
 ## File format
 

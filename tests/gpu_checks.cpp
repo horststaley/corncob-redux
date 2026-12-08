@@ -324,13 +324,13 @@ void replacement_drawing_checks() {
     uint16_t flags;
     bool replaced;
   };
-  // White Sands' parked aircraft is the experimental one, whose model has no replacement.
+  // White Sands' parked aircraft is the experimental one, and its crashed one burns.
   std::array const stages{
     stage{"the aircraft", aircraft, world::model_pose::normal, 0x00f9, true},
     stage{"an internal aircraft", internal_aircraft, world::model_pose::normal, 0x00e1, true},
     stage{"a damaged aircraft", aircraft, world::model_pose::damaged, 0x00f9, false},
     stage{"a burning aircraft", aircraft, world::model_pose::normal, 0x01f9, false},
-    stage{"the experimental aircraft", aircraft, world::model_pose::normal, 0x20f9, false},
+    stage{"the experimental aircraft", aircraft, world::model_pose::normal, 0x20f9, true},
   };
   for(auto const &[name, type, pose, flags, replaced] : stages) {
     auto const scene{alone(plane, [&](world::placed_object &object){
@@ -363,6 +363,52 @@ void replacement_drawing_checks() {
   })};
   auto const wreck{counts(wrecked, before_tower, true)};
   require(wreck.objects == 1 && same_counts(wreck, counts(wrecked, before_tower, false)), "a replacement model was drawn for the tower's wreck");
+
+  // White Sands' other objects, each alone and seen from above: a normal look is replaced, and a burning wreck keeps its
+  // original. The rescue van, which comes only when called, is made from the tower, and its wreck is the van tipped over.
+  struct look {
+    char const *name;
+    world::object_type type;
+    world::model_pose pose;
+    bool wrecked_van;
+    bool replaced;
+  };
+  std::array const looks{
+    look{"a generator orb", generator_orb, world::model_pose::normal, false, true},
+    look{"a damaged generator orb", generator_orb, world::model_pose::damaged, false, false},
+    look{"the radar dish", radar_dish, world::model_pose::normal, false, true},
+    look{"the radar dish's wreck", radar_dish, world::model_pose::radar_wreck, false, false},
+    look{"the radar base", radar_base, world::model_pose::normal, false, true},
+    look{"the radar base's wreck", radar_base, world::model_pose::radar_wreck, false, false},
+    look{"a platform step", filled_small_step_forcefield, world::model_pose::normal, false, true},
+    look{"a survey marker", survey_marker, world::model_pose::normal, false, true},
+    look{"the tower's doorway", tower_doorway, world::model_pose::normal, false, true},
+    look{"the rescue van", rescue_van, world::model_pose::normal, false, true},
+    look{"the rescue van's wreck", rescue_van, world::model_pose::normal, true, true},
+  };
+  for(auto const &[name, type, pose, wrecked_van, replaced] : looks) {
+    auto const found{std::ranges::find(theatre.objects, type, &world::placed_object::type)};
+    auto const scene{alone(found == theatre.objects.end() ? tower : *found, [&](world::placed_object &object){
+      object.type = type;
+      object.pose = pose;
+      if(type == rescue_van) object.position.z = wrecked_van ? 428 : 0;
+      if(wrecked_van) object.attitude = {.heading{0}, .pitch{2400}, .roll{20'000}};
+    })};
+    auto const &object{scene.objects.front()};
+    graphics::camera const above{
+      .position{object.position.x + 20'000, object.position.y, object.position.z + 20'000},
+      .attitude{.heading{32'768}, .pitch{8'192}, .roll{0}},
+      .cockpit{false},
+    };
+    auto const original{counts(scene, above, false)};
+    auto const models{counts(scene, above, true)};
+    require(original.objects == 1 && models.objects == 1, (std::string{"the stage fixture is out of view: "} + name).c_str());
+    if(replaced) {
+      require(models.polygons > original.polygons, (std::string{"no replacement model was drawn for "} + name).c_str());
+    } else {
+      require(same_counts(models, original), (std::string{"a replacement model was drawn for "} + name).c_str());
+    }
+  }
 }
 
 #ifdef CORNCOB_HEADLESS_GPU
