@@ -272,6 +272,9 @@ screenshot tool are excluded.
 - [docs/redux.md](docs/redux.md): how Redux departs from the DOS game, and why.
 - [docs/capture.md](docs/capture.md): the developer-only screenshot tool,
   which is off by default and not shipped, and the scripted White Sands landing.
+- [docs/frame-times.md](docs/frame-times.md): measuring frame times in the
+  game, Alt+F's readout and `--frame-times`, and how to compare the renderers
+  on your own computer.
 - [docs/replacement-models.md](docs/replacement-models.md): the replacement
   models' format.
 - [docs/reconstruction.md](docs/reconstruction.md): the original

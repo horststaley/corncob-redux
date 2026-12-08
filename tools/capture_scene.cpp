@@ -23,6 +23,7 @@
 #include <vector>
 #include <boost/program_options.hpp>
 #include <png.h>
+#include "game/flight_scene.h"
 #include "game/session.h"
 #ifdef CORNCOB_HEADLESS_GPU
 #include "gpu/egl_context.h"
@@ -37,40 +38,18 @@ namespace corncob::game {
 struct capture_access {
   static void setup(session &g, maths::world_position const &position, maths::angles attitude, bool flying,
                     bool experimental, int16_t speed, uint32_t seed, uint16_t throttle = 160, bool flaps = false) {
+    if(flying) {
+      g.begin_scripted_flight(position, attitude, speed, throttle, flaps, seed, experimental);
+      return;
+    }
     g.random = maths::random_source{seed};
     g.messages = false;
     g.set_invincible(true);
     g.set_experimental_clearance(true);
-    if(flying) {
-      auto const index{g.weapons.spawn(world::object_type::aircraft, position)};
-      if(!index) {
-        throw std::runtime_error{"No free aircraft slot"};
-      }
-      auto &object{g.theatre.objects[*index]};
-      object.flags &= static_cast<uint16_t>(~0x104u);
-      if(experimental) {
-        object.flags |= 0x2000;
-      }
-      g.enter_aircraft(*index);
-      g.aircraft.position = position;
-      g.aircraft.attitude = attitude;
-      g.aircraft.world_to_body = maths::make_rotation(attitude);
-      g.aircraft.body_to_world = maths::make_inverse_rotation(attitude);
-      g.aircraft.body_velocity = {speed, 0, 0};
-      g.aircraft.scaled_body_velocity = {static_cast<int16_t>(speed / 16), 0, 0};
-      g.aircraft.velocity = maths::transform(g.aircraft.body_to_world, g.aircraft.body_velocity);
-      g.aircraft.throttle = throttle;
-      g.aircraft.flaps = flaps;
-      g.aircraft.on_ground = position.z <= flight::landing_state::aircraft_height;
-      g.landing.stopped = false;
-      g.left_ground = !g.aircraft.on_ground;
-      g.retain_aircraft();
-    } else {
-      g.person.position = position;
-      g.person.attitude = attitude;
-      g.person.surface_height = position.z - flight::landing_state::aircraft_height;
-      g.person.standing = true;
-    }
+    g.person.position = position;
+    g.person.attitude = attitude;
+    g.person.surface_height = position.z - flight::landing_state::aircraft_height;
+    g.person.standing = true;
     g.enemies.refresh_census(position);
   }
   static void advance(session &g, input_state const &input, double seconds, bool hold) {
@@ -228,90 +207,6 @@ void png(std::string const &file, corncob::render::framebuffer const &frame) {
   }
   png_image_free(&image);
 }
-// Metres per second for one unit of an aircraft's velocity: a unit moves 1/16 cm per native step, or 1/4 cm in the
-// experimental aircraft.
-double metres_per_second(corncob::flight::aircraft_state const &craft) {
-  double const divisor{craft.variant == corncob::flight::aircraft_variant::experimental ? 4.0 : 16.0};
-  return 1 / divisor / 100 / g::timing::seconds_per_step;
-}
-
-// A named flight for repeatable sequences: theatre, start, seed and scripted pilot. Frame 0 comes lead_in
-// updates after the start, once the pilot has settled onto its path.
-struct flight_scene {
-  std::string_view name;
-  std::string_view world;
-  vec3<double> start;                                                          // metres
-  vec3<double> attitude;                                                       // heading, pitch, bank in degrees
-  int16_t speed;
-  uint16_t throttle;
-  bool flaps;
-  uint32_t seed;
-  unsigned int lead_in;                                                        // updates at 60 per second
-  double aim_x, slope, flare_height, flare_time;
-};
-
-// Flies the live flight model down a straight glide path, flares and lands, with stick and throttle alone.
-// Its inputs depend only on the aircraft's state, so the flight repeats exactly from the same start.
-class approach_pilot {
-private:
-  flight_scene const &scene;
-  double previous_climb{0};
-  bool flaring{false};
-
-public:
-  explicit approach_pilot(flight_scene const &scene) : scene{scene} {}
-  corncob::flight::control_input operator()(g::session &game) {
-    auto const &craft{game.craft()};
-    double const climb{craft.velocity.z * metres_per_second(craft)};
-    double const climb_rate{(climb - previous_climb) * 60};
-    previous_climb = climb;
-    corncob::flight::control_input stick{};
-    // Once the player has left the aircraft, as after --eject-at, the pilot leaves the stick alone.
-    if(craft.on_ground || game.player() != g::player_mode::in_aircraft) return stick;
-    double const height{(craft.position.z - corncob::flight::landing_state::aircraft_height) / 100.0};
-    if(!flaring && height <= scene.flare_height) {
-      flaring = true;
-      // Close the throttle; stop if a press changes nothing, as when the session has finished.
-      for(auto throttle{game.craft().throttle}; throttle > 20; throttle = game.craft().throttle) {
-        game.press(g::action::throttle_down);
-        if(game.craft().throttle == throttle) break;
-      }
-    }
-    double target;
-    if(flaring) {
-      // Close the height exponentially, keeping a gentle sink so the wheels do touch.
-      target = -std::max(height, 0.0) / scene.flare_time - .4;
-    } else {
-      double const ground_speed{std::hypot(craft.velocity.x, craft.velocity.y) * metres_per_second(craft)};
-      double const path{scene.flare_height + scene.slope * (craft.position.x / 100.0 - scene.aim_x)};
-      target = -ground_speed * scene.slope + .15 * (path - height);
-    }
-    // The stick sets a pitch rate; steer the climb rate towards its target, damped by its own change.
-    stick.pitch = static_cast<int16_t>(std::lround(std::clamp(25 * (target - climb) - 12 * climb_rate, -512.0, 512.0)));
-    return stick;
-  }
-};
-
-std::array constexpr scenes{
-  // Westward onto White Sands' runway (centre line Y -80, threshold X -5898), starting 2 km out at 175 m; frame 0,
-  // after the lead-in, is 1.5 km out at about 157 m. The runway on the horizon, the tower passing on the right, a
-  // flare and touchdown just past the tower.
-  flight_scene{
-    .name{"white-sands-landing"},
-    .world{"white_sands"},
-    .start{-3925, -80, 175},
-    .attitude{180, -2.6, 0},
-    .speed{5200},
-    .throttle{60},
-    .flaps{true},
-    .seed{7},
-    .lead_in{300},
-    .aim_x{-6900},
-    .slope{.0565},
-    .flare_height{12},
-    .flare_time{2.5},
-  },
-};
 } // namespace
 int main(int argc, char **argv) try {
   po::options_description options{
@@ -443,14 +338,13 @@ int main(int argc, char **argv) try {
   if(args.contains("time-frames") && (args["time-frames"].as<unsigned int>() == 0 || args["time-frames"].as<unsigned int>() > 100'000)) {
     throw std::runtime_error{"--time-frames must be between 1 and 100000"};
   }
-  flight_scene const *scene{nullptr};
+  g::flight_scene const *scene{nullptr};
   if(args.contains("scene")) {
     auto const name{args["scene"].as<std::string>()};
-    auto const found{std::ranges::find(scenes, std::string_view{name}, &flight_scene::name)};
-    if(found == scenes.end()) {
+    scene = g::find_flight_scene(name);
+    if(!scene) {
       throw std::runtime_error{"Unknown scene: " + name};
     }
-    scene = &*found;
     for(auto const *key : {"world", "slalom", "mission", "pilot", "attitude", "speed", "seed", "experimental", "hold"}) {
       if(args.contains(key) && !args[key].defaulted()) {
         throw std::runtime_error{std::string{"--scene sets its own flight; remove --"} + key};
@@ -507,14 +401,14 @@ int main(int argc, char **argv) try {
   }
   if(scene) {
     // The scene's aircraft starts where the scene says; --eye and --at only move the camera.
-    start = position(scene->start);
-    pose = attitude(scene->attitude);
+    start = scene->start_position();
+    pose = scene->start_attitude();
   }
   auto const tracked_start{args.contains("track")
                                ? m::world_position{theatre.objects.at(args["track"].as<unsigned int>()).position}
                                : m::world_position{0, 0, 0}};
   g::session game{geometry, std::move(theatre)};
-  std::optional<approach_pilot> pilot;
+  std::optional<g::approach_pilot> pilot;
   if(scene) {
     g::capture_access::setup(game, start, pose, true, false, scene->speed, scene->seed, scene->throttle, scene->flaps);
     pilot.emplace(*scene);
@@ -735,8 +629,8 @@ int main(int argc, char **argv) try {
                                index, eye.position.x / 100.0, eye.position.y / 100.0, eye.position.z / 100.0,
                                heading_degrees(eye.attitude.heading), degrees(eye.attitude.pitch),
                                degrees(eye.attitude.roll),
-                               std::hypot(craft.velocity.x, craft.velocity.y, craft.velocity.z) * metres_per_second(craft),
-                               craft.velocity.z * metres_per_second(craft), craft.on_ground, stats.objects, stats.polygons);
+                               std::hypot(craft.velocity.x, craft.velocity.y, craft.velocity.z) * g::metres_per_second(craft),
+                               craft.velocity.z * g::metres_per_second(craft), craft.on_ground, stats.objects, stats.polygons);
       readings(std::format("frame={} ", index));
     }
     return EXIT_SUCCESS;

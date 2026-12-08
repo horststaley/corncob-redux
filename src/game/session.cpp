@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <numbers>
+#include <stdexcept>
 #include <utility>
 #include "maths/integer.h"
 #include "game/frame_clock.h"
@@ -1251,6 +1252,34 @@ void session::set_beginner_flight(bool const enabled) noexcept {
 void session::set_experimental_clearance(bool const permitted) noexcept {
   /// Campaign rank grants access to the black experimental aircraft's throttle
   experimental_clearance = permitted;
+}
+void session::begin_scripted_flight(maths::world_position const &position, maths::angles const attitude, int16_t const speed,
+                                    uint16_t const throttle, bool const flaps, uint32_t const seed, bool const experimental) {
+  /// A new aircraft flying from here for a scripted flight: seeded, invulnerable and without radio messages
+  random = maths::random_source{seed};
+  messages = false;
+  set_invincible(true);
+  set_experimental_clearance(true);
+  auto const index{weapons.spawn(world::object_type::aircraft, position)};
+  if(!index) throw std::runtime_error{"No free aircraft slot"};
+  auto &object{theatre.objects[*index]};
+  object.flags &= static_cast<uint16_t>(~0x104u);
+  if(experimental) object.flags |= 0x2000;
+  enter_aircraft(*index);
+  aircraft.position = position;
+  aircraft.attitude = attitude;
+  aircraft.world_to_body = maths::make_rotation(attitude);
+  aircraft.body_to_world = maths::make_inverse_rotation(attitude);
+  aircraft.body_velocity = {speed, 0, 0};
+  aircraft.scaled_body_velocity = {static_cast<int16_t>(speed / 16), 0, 0};
+  aircraft.velocity = maths::transform(aircraft.body_to_world, aircraft.body_velocity);
+  aircraft.throttle = throttle;
+  aircraft.flaps = flaps;
+  aircraft.on_ground = position.z <= flight::landing_state::aircraft_height;
+  landing.stopped = false;
+  left_ground = !aircraft.on_ground;
+  retain_aircraft();
+  enemies.refresh_census(position);
 }
 
 } // namespace corncob::game

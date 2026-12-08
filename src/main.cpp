@@ -3,11 +3,14 @@
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
+#include <format>
 #include <fstream>
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 #include <boost/program_options.hpp>
 #include <boost/scope/scope_exit.hpp>
 #include <GLFW/glfw3.h>
@@ -20,11 +23,14 @@
 #include "platform/window_mode.h"
 #include "audio/effects.h"
 #include "audio/music.h"
+#include "game/flight_scene.h"
 #include "game/front_end.h"
 #include "game/session.h"
 #include "game/timing.h"
+#include "graphics/frame_time_overlay.h"
 #include "graphics/scene.h"
 #include "gpu/world_renderer.h"
+#include "render/frame_timing.h"
 #include "render/framebuffer.h"
 #include "resources/assets.h"
 #include "resources/cockpit_mask.h"
@@ -53,6 +59,8 @@ struct window_state {
   bool mouse_primed{false};
   double wheel_remainder{0};
   bool changing_window_mode{false};
+  bool frame_times_shown{false};                                               // Alt+F's frame-time readout.
+  bool scripted{false};                                                        // A scene flies: only Alt+F and Escape, which ends it, reach the game.
 };
 
 void activate_control(window_state &state, corncob::game::control_id const id) {
@@ -177,7 +185,9 @@ auto main(int const argc, char const *const argv[])->int {
     ("list-theatres", "list all embedded worlds and exit")
     ("save-dir", boost::program_options::value<std::string>()->default_value(corncob::platform::default_save_directory().string()), "directory for pilot careers and persistent theatres")
     ("aspect", boost::program_options::value<std::string>()->default_value("square"), "pixel aspect: square (uncorrected pixels, like DOSBox aspect=false) or crt (4:3 display)")
-    ("scale", boost::program_options::value<int>(), "initial enlargement of the active display (default: largest integer scale that fits)");
+    ("scale", boost::program_options::value<int>(), "initial enlargement of the active display (default: largest integer scale that fits)")
+    ("frame-times", boost::program_options::value<std::string>(), "developer use: log each flight frame's time, part by part, to this file, with a summary at exit; Alt+F shows the times on screen")
+    ("scene", boost::program_options::value<std::string>(), "developer use: fly a named scene from the cockpit, by itself, then exit: white-sands-landing");
 #ifndef NDEBUG
   options.add_options()
     ("free-camera", "developer use: inspect scenery with WASD, arrow keys and Page Up/Down; Shift moves faster, Home resets")
@@ -217,6 +227,11 @@ auto main(int const argc, char const *const argv[])->int {
     : graphics_argument == "hercules" ? corncob::render::video_mode::hercules : corncob::render::video_mode::ega};
   bool const slalom_mode{arguments.contains("slalom")};
   if(slalom_mode && !arguments["theatre"].defaulted()) return startup_failure("--slalom and --theatre select different scenarios; use one");
+  corncob::game::flight_scene const *const scene{arguments.contains("scene") ? corncob::game::find_flight_scene(arguments["scene"].as<std::string>()) : nullptr};
+  if(arguments.contains("scene")) {
+    if(!scene) return startup_failure("--scene must be white-sands-landing");
+    if(slalom_mode || !arguments["theatre"].defaulted()) return startup_failure("--scene flies its own theatre; leave out --slalom and --theatre");
+  }
   auto const flight_model{arguments["flight-model"].as<std::string>()};
   if(flight_model != "advanced" && flight_model != "beginner") return startup_failure("--flight-model must be advanced or beginner");
   int joystick_device{-1};
@@ -241,7 +256,7 @@ auto main(int const argc, char const *const argv[])->int {
   double const seconds{arguments["seconds"].as<double>()};
   if(seconds < 0.0 || !std::isfinite(seconds)) return startup_failure("--seconds must be a finite non-negative number");
 #endif // NDEBUG
-  auto theatre_name{arguments["theatre"].as<std::string>()};
+  auto theatre_name{scene ? std::string{scene->world} : arguments["theatre"].as<std::string>()};
   bool reserve_aircraft{false};
   bool editing_session{false};
   bool demonstration_session{false};
@@ -255,7 +270,7 @@ auto main(int const argc, char const *const argv[])->int {
   try {
     campaign->select_campaign(corncob::world::find_theatre(theatre_name).campaign);
     theatre = corncob::world::load_theatre(theatre_name);
-    if(auto saved{slalom_mode ? std::nullopt : campaign->load_world(theatre_name)}) {
+    if(auto saved{slalom_mode || scene ? std::nullopt : campaign->load_world(theatre_name)}) {
       saved->sky = theatre.sky;
       saved->environment = theatre.environment;
       saved->briefing = std::move(theatre.briefing);
@@ -274,9 +289,19 @@ auto main(int const argc, char const *const argv[])->int {
   }
   auto renderer{std::make_unique<corncob::graphics::scene_renderer>(geometry, cockpit, video)};
   auto game{std::make_unique<corncob::game::session>(geometry, std::move(theatre))};
+  // A scene's flight starts at once and flies by itself, leaving the pilot's career and saved theatres as they were.
+  std::optional<corncob::game::scripted_flight> scripted;
+  if(scene) {
+    scripted.emplace(*scene);
+    try {
+      scripted->start(*game);
+    } catch(std::exception const &error) {
+      return startup_failure(error.what());
+    }
+  }
   renderer->initialise(game->camera().position, game->random_stream());
   corncob::resources::collection interface_assets{corncob::resources::front_end_asset()};
-  corncob::game::front_end front{interface_assets, *campaign, arguments.contains("skip-intro"), slalom_mode || !arguments["theatre"].defaulted(), corncob::game::control_setup{
+  corncob::game::front_end front{interface_assets, *campaign, arguments.contains("skip-intro"), slalom_mode || scene || !arguments["theatre"].defaulted(), corncob::game::control_setup{
     .joystick_device{arguments["joystick"].defaulted() ? (campaign->keyboard_control() ? -2 : -1) : joystick_device},
     .beginner_flight{arguments["flight-model"].defaulted() ? (!campaign->active_pilot() || campaign->active_pilot()->beginner_flight()) : flight_model == "beginner"},
   }, arguments.contains("no-music") ? std::optional{false} : std::nullopt};
@@ -347,7 +372,7 @@ auto main(int const argc, char const *const argv[])->int {
 #endif // NDEBUG
   renderer->configure(preferences.scene);
   game->set_experimental_clearance(game->world().expansion || (campaign->active_pilot() && campaign->active_pilot()->awards(corncob::game::medal::combat_master) != 0));
-  game->set_beginner_flight(front.flight_controls().beginner_flight);
+  if(!scripted) game->set_beginner_flight(front.flight_controls().beginner_flight);
   if(slalom_mode) {
     game->set_invincible(true);
     front.begin_flight();
@@ -410,6 +435,12 @@ auto main(int const argc, char const *const argv[])->int {
     if(!found) std::cout << "No joysticks connected" << std::endl;
     return EXIT_SUCCESS;
   }
+  // The log is opened once nothing is left that exits without timing a frame.
+  std::ofstream frame_log;
+  if(arguments.contains("frame-times")) {
+    frame_log.open(arguments["frame-times"].as<std::string>());
+    if(!frame_log) return startup_failure("cannot write the --frame-times file " + arguments["frame-times"].as<std::string>());
+  }
   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
   glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
@@ -455,12 +486,20 @@ auto main(int const argc, char const *const argv[])->int {
   glfwSwapInterval(1);
   bool sound_enabled{!arguments.contains("no-sound")};
   window_state state{game, front, sound_enabled, frame};
+  state.scripted = scripted.has_value();
   corncob::platform::window_mode display_mode{*window};
   glfwSetWindowUserPointer(window.get(), &state);
   glfwSetKeyCallback(window.get(), [](GLFWwindow *const window, int const key, int const /*scancode*/, int const action, int const modifiers){
     // media keys can be unknown; -1 is also our unassigned-binding sentinel
     if(key == GLFW_KEY_UNKNOWN) return;
     auto &state{*static_cast<window_state*>(glfwGetWindowUserPointer(window))};
+    // A scene's flight, settings and saves stay as they are: no menu, control or window shortcut reaches them.
+    if(state.scripted) {
+      if(action != GLFW_RELEASE) return;
+      if(key == GLFW_KEY_F && (modifiers & GLFW_MOD_ALT) != 0) state.frame_times_shown = !state.frame_times_shown;
+      if(key == GLFW_KEY_ESCAPE) glfwSetWindowShouldClose(window, GLFW_TRUE);
+      return;
+    }
     auto &game{state.game};
     auto &front{state.front};
     if(key >= 0 && action == GLFW_RELEASE && state.consumed_key_releases.test(static_cast<unsigned int>(key))) {
@@ -684,6 +723,10 @@ auto main(int const argc, char const *const argv[])->int {
       game->press(corncob::game::action::toggle_invulnerability);
       return;
     }
+    if(key == GLFW_KEY_F && (modifiers & GLFW_MOD_ALT) != 0) {
+      state.frame_times_shown = !state.frame_times_shown;
+      return;
+    }
     if(key == GLFW_KEY_ESCAPE) {
       front.show_menu();
       return;
@@ -711,6 +754,7 @@ auto main(int const argc, char const *const argv[])->int {
   });
   glfwSetMouseButtonCallback(window.get(), [](GLFWwindow *window, int button, int action, int){
     auto &state{*static_cast<window_state*>(glfwGetWindowUserPointer(window))};
+    if(state.scripted) return;
     if(state.front.capturing_binding()) {
       if(action == GLFW_PRESS) state.front.bind_input(-1, button);
       return;
@@ -723,6 +767,7 @@ auto main(int const argc, char const *const argv[])->int {
   });
   glfwSetScrollCallback(window.get(), [](GLFWwindow *window, double, double y){
     auto &state{*static_cast<window_state*>(glfwGetWindowUserPointer(window))};
+    if(state.scripted) return;
     state.wheel_remainder -= y;
     int const steps{static_cast<int>(state.wheel_remainder)};
     state.wheel_remainder -= steps;
@@ -748,11 +793,12 @@ auto main(int const argc, char const *const argv[])->int {
       state.look_x = state.look_y = 0;
       state.mouse_primed = state.mouse_captured = false;
       glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
-      if(state.front.in_flight() && !state.changing_window_mode) state.front.show_menu();
+      if(state.front.in_flight() && !state.changing_window_mode && !state.scripted) state.front.show_menu();
     }
   });
   glfwSetCharCallback(window.get(), [](GLFWwindow *const window, unsigned int const codepoint){
     auto &state{*static_cast<window_state*>(glfwGetWindowUserPointer(window))};
+    if(state.scripted) return;
     /// Keypad navigation is handled once on key release, irrespective of Num Lock's optional character event
     if(state.front.current_page() == corncob::game::interface_page::briefing) {
       for(int const key : {GLFW_KEY_KP_2, GLFW_KEY_KP_4, GLFW_KEY_KP_6, GLFW_KEY_KP_8}) {
@@ -800,7 +846,14 @@ auto main(int const argc, char const *const argv[])->int {
   unsigned int frame_number{0};
   double previous_time{glfwGetTime()};
   bool clock_was_flying{front.in_flight()};
+  // Flight frames are timed while they are logged or shown; a menu's frame is not.
+  corncob::render::frame_timer frame_timer;
+  std::vector<corncob::render::frame_record> frame_records;
+  corncob::graphics::frame_time_overlay frame_overlay;
+  double constexpr frame_warm_up{1.0};
   while(!glfwWindowShouldClose(window.get())) {
+    corncob::render::active_frame_timer = frame_log.is_open() || state.frame_times_shown ? &frame_timer : nullptr;
+    if(corncob::render::active_frame_timer) frame_timer.begin();
     glfwPollEvents();
     display_mode.remember_windowed();
     if(preferences.fullscreen != display_mode.fullscreen()) {
@@ -810,7 +863,11 @@ auto main(int const argc, char const *const argv[])->int {
       state.look_x = state.look_y = 0;
       state.mouse_primed = false;
       game->suspend_clock();
-      if(!changed) front.set_fullscreen(display_mode.fullscreen());
+      if(!changed && scripted) {
+        preferences.fullscreen = display_mode.fullscreen();
+      } else if(!changed) {
+        front.set_fullscreen(display_mode.fullscreen());
+      }
     }
     sound.volume(static_cast<float>(preferences.effects_volume));
     music.volume(static_cast<float>(preferences.music_volume));
@@ -929,7 +986,7 @@ auto main(int const argc, char const *const argv[])->int {
       glfwSetInputMode(window.get(), GLFW_CURSOR, capture ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
       if(glfwRawMouseMotionSupported()) glfwSetInputMode(window.get(), GLFW_RAW_MOUSE_MOTION, capture ? GLFW_TRUE : GLFW_FALSE);
     }
-    game->set_beginner_flight(front.flight_controls().beginner_flight);
+    if(!scripted) game->set_beginner_flight(front.flight_controls().beginner_flight);
     auto draw_flight{[&](bool const preview){
       observer = game->render_camera();
 #ifndef NDEBUG
@@ -1040,7 +1097,16 @@ auto main(int const argc, char const *const argv[])->int {
           corncob::game::apply_joystick(input, *joystick, input.view.modifier || game->looking_around());
         }
       }
-      double const game_seconds{game->update_frame(now, input, fast_forwarding)};
+      corncob::render::mark_frame(corncob::render::frame_part::input);
+      double game_seconds{0};
+      if(scripted) {
+        game_seconds = scripted->advance(*game, elapsed);
+        input = {.stick{scripted->stick()}};
+      } else {
+        game_seconds = game->update_frame(now, input, fast_forwarding);
+      }
+      corncob::render::mark_frame(corncob::render::frame_part::simulation);
+      if(scripted && scripted->finished()) break;
       if(game_seconds > 0) {
         input.look_yaw = input.look_pitch = 0;
         state.look_x = state.look_y = 0;
@@ -1056,7 +1122,7 @@ auto main(int const argc, char const *const argv[])->int {
     }
     update_audio();
     if(!inspect && (front.take_finish() || (front.in_flight() && game->finished()))) {
-      if(slalom_mode) break;                                                   // Source experiments never write into a named pilot's campaign.
+      if(slalom_mode || scripted) break;                                       // Source experiments and scenes never write into a named pilot's campaign.
       auto const result{game->results(front.take_abort())};
       auto const previous{campaign->active_pilot() ? std::optional{*campaign->active_pilot()} : std::nullopt};
       auto const active_theatre{campaign->active_theatre()};
@@ -1105,6 +1171,7 @@ auto main(int const argc, char const *const argv[])->int {
       presenter.present(frame);
       ++frame_number;
       glfwWaitEventsTimeout(1.0 / 60.0);
+      frame_timer.cancel();
       continue;
     }
 #ifndef NDEBUG
@@ -1116,12 +1183,45 @@ auto main(int const argc, char const *const argv[])->int {
     } else
 #endif // NDEBUG
     {
+      corncob::render::mark_frame(corncob::render::frame_part::other);
       draw_flight(game->is_paused());
       frame = flight_frame;
+      corncob::render::mark_frame(corncob::render::frame_part::copy);
+    }
+    if(state.frame_times_shown) {
+      frame_overlay.draw(frame, interface_assets.file("font8.bin"));
+      corncob::render::mark_frame(corncob::render::frame_part::overlay);
     }
     ++frame_number;
     presenter.present(frame);
     glfwWaitEventsTimeout(1.0 / 60.0);
+    if(frame_timer.running()) {
+      auto record{frame_timer.end()};
+      record.width = frame.width;
+      record.height = frame.height;
+      record.gpu = renderer->gpu_active(observer);
+      frame_overlay.add(record);
+      if(frame_log.is_open()) {
+        if(frame_records.empty()) {
+          std::string description{std::format("renderer {}", preferences.scene.renderer == corncob::graphics::renderer_kind::gpu ? "gpu" : "cpu")};
+          if(gpu_renderer) description += " (" + gpu_renderer->device() + ")";
+          if(!gpu_problem.empty()) description += ", the GPU renderer unavailable: " + gpu_problem;
+          if(scene) description += std::format(", scene {}", scene->name);
+          description += std::format(", render threads {}, looks:", preferences.scene.render_threads == 0 ? std::string{"auto"} : std::to_string(preferences.scene.render_threads));
+          for(auto const &look : corncob::game::modern_looks) description += std::format(" {} {}", corncob::game::look_flag(look), preferences.scene.*look.value ? "on" : "off");
+          corncob::render::write_log_header(frame_log, description);
+        }
+        corncob::render::write_log_record(frame_log, frame_records.size(), record);
+        frame_records.push_back(record);
+      }
+    }
+  }
+  corncob::render::active_frame_timer = nullptr;
+  if(frame_log.is_open()) {
+    if(frame_records.empty()) corncob::render::write_log_header(frame_log, "no flight frames were timed");
+    auto const summary{corncob::render::summary_text(corncob::render::summarise(frame_records, frame_warm_up), frame_warm_up)};
+    frame_log << summary;
+    std::cout << summary;
   }
   return EXIT_SUCCESS;
 }
