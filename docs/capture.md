@@ -77,9 +77,16 @@ useful for following a moving saucer. `--seed N` makes a setup repeatable;
 haze and sky gradient, `--sun-lighting` the optional sun lighting,
 `--smooth-edges` the optional smooth edges and `--glow` the optional glow
 around lights, each with or without `--haze`, `--living-people` the optional
-living people and `--aircraft-shadows` the optional aircraft shadows. `--walk`
+living people, `--aircraft-shadows` the optional aircraft shadows and
+`--sharp-instruments` the optional sharp instruments in the cockpit panel, with
+either renderer. `--walk`
 holds the walk-forward control throughout the simulation and `--walk-fast`
 holds it with accelerated walking, for the pilot on foot.
+`--instrument-readings` prints, after the counts line or after each frame's
+line, an `instruments` line naming each needle, horizon line and control mark the
+panel drew, with its ends in the 640x350 panel's pixels: whole pixels as the
+panel draws them, or exactly where the readings fall with
+`--sharp-instruments`.
 `--renderer=gpu` draws the 3D views with the GPU renderer, through a headless
 EGL context that needs no display; on Linux, Mesa's software OpenGL
 (llvmpipe) serves where there is no graphics card. It fails, rather than
@@ -141,6 +148,9 @@ the White Sands runway from GEN-21's short-final camera, at full size.
 
 [aircraft-shadows](aircraft-shadows) holds CI's captures of aircraft shadows off
 and on, with the cameras that took them.
+
+[sharp-instruments](sharp-instruments) holds CI's captures of the cockpit panel
+with sharp instruments off and on, at 1920x1080 and 3840x2160.
 
 `--chase` uses the live F7 camera and player model, both in flight and on foot.
 It needs no `--eye`, `--at` or `--external` setup; use `--flight` for the aircraft.

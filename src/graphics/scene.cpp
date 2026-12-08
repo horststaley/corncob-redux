@@ -715,6 +715,10 @@ std::array<render::rgba_pixel, 16> const &scene_renderer::colours() const noexce
   /// Retain the actual flight palette, including theatre and mindbender changes, when handing off to SRATS
   return palette;
 }
+std::span<instrument_mark const> scene_renderer::instrument_marks() const noexcept {
+  /// The marks as drawn, so that a capture can show what each needle read
+  return panel_marks;
+}
 render_statistics scene_renderer::render(world::theatre const &theatre, camera const &observer, unsigned int const frame,
                                         uint16_t const timer, random_source &simulation_random, render::framebuffer &output, instrument_telemetry const *const telemetry) {
   /// Keep authored indexed artwork separate from the configurable 3D rendering surface.
@@ -729,6 +733,8 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   output.pixels.resize(indexed.pixels.size());
   // Alternative cockpit bitmaps were not preserved: adapt the normal panel while rendering the world at its real selected resolution.
   indexed_framebuffer panel;
+  std::optional<std::vector<sharp_instruments::shape>> sharp_marks;
+  panel_marks.clear();
   statistics = {};
   geometry.animate(frame);
   if(observer.particles) geometry.animate_particles(*observer.particles);
@@ -1039,7 +1045,15 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
           radar_dot(panel, random, *position, kla ? 10 : geometry.colour((timer & 512u) != 0 ? 0x68e0 : 0x68e2));
         }
       }
-      instruments.draw(panel, random, *telemetry, frame);
+      // Sharp instruments draw the needles and marks themselves, at the frame's resolution, after the panel is shown.
+      bool const shapes{settings.sharp_instruments};
+      auto const readings{instruments.draw(panel, random, *telemetry, frame, !shapes)};
+      panel_marks = graphics::instrument_marks(readings, shapes);
+      if(shapes) {
+        panel_placement const where{panel_left, panel_top, scale};
+        if(!sharp_dials || !sharp_dials->fits(where, size.width, size.height)) sharp_dials = std::make_shared<sharp_instruments const>(where, size.width, size.height);
+        sharp_marks = sharp_dials->marks(panel_marks, readings);
+      }
       if(telemetry->slalom) {
         raster progress{panel, {0, 0, 640, 350}, random};
         std::array<screen_point, 6> const positions{
@@ -1101,6 +1115,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   run_bands(workers.get(), bands, [&](unsigned int const band){
     auto const [top, bottom]{band_rows(band, bands, indexed.height)};
     for(auto y{static_cast<unsigned int>(top)}; y != static_cast<unsigned int>(bottom); ++y) finish(y);
+    if(sharp_marks) sharp_dials->draw(output, panel, palette, indexed.monochrome, *sharp_marks, top, bottom);
   });
   return statistics;
 }

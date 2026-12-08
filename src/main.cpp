@@ -167,6 +167,7 @@ auto main(int const argc, char const *const argv[])->int {
     ("living-people", boost::program_options::value<std::string>(), "ground crew and the pilot on foot as moving, jointed figures: on or off (default off)")
     ("renderer", boost::program_options::value<std::string>(), "3D views: cpu, or gpu to draw them with OpenGL 3.3, falling back to cpu if it cannot (default cpu)")
     ("aircraft-shadows", boost::program_options::value<std::string>(), "aircraft, vehicle and walker shadows on the ground: on or off (default off)")
+    ("sharp-instruments", boost::program_options::value<std::string>(), "the cockpit's gauges drawn sharp at the window's resolution: on or off (default off)")
     ("replacement-models", boost::program_options::value<std::string>(), "the GPU renderer's higher-detail models of White Sands' objects and aircraft: on or off (default on)")
     ("mouse-sensitivity", boost::program_options::value<double>(), "walking mouse sensitivity, 1..200 (default 24)")
     ("slalom", "launch the recovered source-only slalom course with player weapons disabled")
@@ -372,6 +373,11 @@ auto main(int const argc, char const *const argv[])->int {
     auto const &value{arguments["aircraft-shadows"].as<std::string>()};
     if(value != "on" && value != "off") return startup_failure("--aircraft-shadows must be on or off");
     preferences.scene.aircraft_shadows = value == "on";
+  }
+  if(arguments.contains("sharp-instruments")) {
+    auto const &value{arguments["sharp-instruments"].as<std::string>()};
+    if(value != "on" && value != "off") return startup_failure("--sharp-instruments must be on or off");
+    preferences.scene.sharp_instruments = value == "on";
   }
   renderer->configure(preferences.scene);
   game->set_experimental_clearance(game->world().expansion || (campaign->active_pilot() && campaign->active_pilot()->awards(corncob::game::medal::combat_master) != 0));

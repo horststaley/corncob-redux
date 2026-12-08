@@ -85,6 +85,7 @@ Tests are off by default; enable `-DBUILD_TESTING=ON` when developing.
 | `--render-threads auto\|N` | Threads drawing each 3D frame, from 1 to 64; default auto, the machine's cores up to 8, fewer at small resolutions. |
 | `--renderer cpu\|gpu` | Draw the 3D views on the processor or with OpenGL 3.3 on the graphics card; default cpu. |
 | `--aircraft-shadows on\|off` | Cast aircraft, vehicle and walker shadows on the ground; default off. |
+| `--sharp-instruments on\|off` | Draw the cockpit's gauges sharp at the window's resolution instead of enlarging their pixels; default off. |
 | `--replacement-models on\|off` | Let the GPU renderer draw its more detailed White Sands objects and aircraft; default on. |
 | `--mouse-sensitivity 24` | Walking mouse sensitivity, from 1 to 200; default 24. |
 | `--joystick auto\|none\|N` | Automatically select a joystick, use keyboard only, or select a device index. |
@@ -236,6 +237,24 @@ burning wrecks and every other model stay the original. Collisions and the rest
 of the game use the original models. Turn them off with "Replacement models (GPU)" in Options and controls,
 or with `--replacement-models off`; the original renderer never draws them.
 [docs/replacement-models.md](docs/replacement-models.md) describes their format.
+
+Sharp instruments redraw the cockpit's gauges at the window's own resolution
+instead of enlarging the panel's 640×350 pixels, so that they stay sharp in a
+large window or at 4K. The dials of the engine temperature, oil pressure,
+compass, pitch, altimeter, airspeed, climb and artificial horizon are drawn as
+smooth shapes, with their marks, numerals and letters in a new lettering made
+for Redux, in the same places and colours as the panel's; the needles, the
+horizon and pitch lines, the throttle and the stick and rudder marks are drawn
+as smooth lines from the same readings, each within half a panel pixel of where
+the panel draws it (the pitch needle, which the panel ends on a rounded pixel,
+within one), and they light the colour under them just as the panel's
+needles do. Their edges blend over about a window pixel. The rest of the panel,
+its buttons, lights, radar and rear-view mirror, keeps its original pixels. They
+draw on the processor over the finished panel, so they look the same with
+either renderer and on the monochrome display. They change only what is drawn.
+Toggle them in Options and controls, where they are saved, or with
+`--sharp-instruments on`. [docs/sharp-instruments](docs/sharp-instruments)
+shows the panel with them off and on.
 
 Create a named pilot to save your career; the default trainee is temporary.
 Redux uses its own save directory, separate from Corncob C++. Display and binding

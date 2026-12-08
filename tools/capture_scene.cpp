@@ -371,6 +371,8 @@ int main(int argc, char **argv) try {
   add("brightness", po::value<unsigned int>(), "fade the palette to this brightness, 0..255, as the game's fades do");
   add("palette-phase", po::value<std::string>(), "cycle the palette by this red,green,blue phase, as the mindbender does");
   add("aircraft-shadows", "draw the optional aircraft shadows");
+  add("sharp-instruments", "draw the optional sharp instruments in the cockpit panel");
+  add("instrument-readings", "print each frame's needles and control marks as the panel draws them");
   add("time-frames", po::value<unsigned int>(), "after capturing, render the same scene N more times and report frame times");
   add("render-threads", po::value<unsigned int>()->default_value(0), "threads drawing each frame; 0 picks by the machine's cores and the frame's size");
   add("size", po::value<std::string>()->default_value("3840x2160"), "WIDTHxHEIGHT");
@@ -421,6 +423,7 @@ int main(int argc, char **argv) try {
   }
   settings.renderer = renderer_name == "gpu" ? gr::renderer_kind::gpu : gr::renderer_kind::cpu;
   settings.aircraft_shadows = args.contains("aircraft-shadows");
+  settings.sharp_instruments = args.contains("sharp-instruments");
   auto const &replacements{args["replacement-models"].as<std::string>()};
   if(replacements != "on" && replacements != "off") {
     throw std::runtime_error{"--replacement-models must be on or off"};
@@ -697,6 +700,15 @@ int main(int argc, char **argv) try {
       .slalom{slalom}
     };
   }};
+  // Each needle and control mark as the panel drew it: on its pixels, or exactly with sharp instruments.
+  auto const readings{[&](std::string_view const prefix){
+    if(!args.contains("instrument-readings")) return;
+    std::cout << prefix << "instruments";
+    for(auto const &mark : renderer.instrument_marks()) {
+      std::cout << std::format(" {}={:.4f},{:.4f},{:.4f},{:.4f}", mark.name, mark.start.x, mark.start.y, mark.end.x, mark.end.y);
+    }
+    std::cout << '\n';
+  }};
   if(frames) {
     // Frame N shows the session N/fps seconds after the capture time; every frame steps the simulation alike.
     unsigned int const updates{60 / fps};
@@ -723,6 +735,7 @@ int main(int argc, char **argv) try {
                                degrees(eye.attitude.roll),
                                std::hypot(craft.velocity.x, craft.velocity.y, craft.velocity.z) * metres_per_second(craft),
                                craft.velocity.z * metres_per_second(craft), craft.on_ground, stats.objects, stats.polygons);
+      readings(std::format("frame={} ", index));
     }
     return EXIT_SUCCESS;
   }
@@ -734,6 +747,7 @@ int main(int argc, char **argv) try {
   std::cout << frame.width << 'x' << frame.height << " objects=" << stats.objects << " polygons=" << stats.polygons
             << " explosions=" << game.sounds().explosions << " shots=" << game.sounds().gunshots
             << " missiles=" << game.sounds().missiles << '\n';
+  readings("");
   if(args.contains("time-frames")) {
     // The captured frame above is the warm-up; time repeated renders of the same simulation state.
     unsigned int const count{args["time-frames"].as<unsigned int>()};

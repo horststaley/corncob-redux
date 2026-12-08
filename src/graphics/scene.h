@@ -13,6 +13,7 @@
 #include "graphics/instruments.h"
 #include "graphics/living_people.h"
 #include "graphics/raster.h"
+#include "graphics/sharp_instruments.h"
 #include "graphics/view_drawing.h"
 #include "graphics/world_backend.h"
 #include "render/framebuffer.h"
@@ -87,6 +88,7 @@ struct scene_settings {
   // The number of threads that draw each frame.
   unsigned int drawing_threads() const noexcept;
   bool aircraft_shadows{false};                                                // Presentation only: aircraft, vehicle and walker shadows on the ground.
+  bool sharp_instruments{false};                                               // Presentation only: the cockpit's gauges drawn as shapes at the frame's resolution.
   // Whether the 3D view is drawn in full colour; modern looks that draw into it turn it on.
   bool full_colour() const noexcept {return haze || sun_lighting || smooth_edges || glow;}
 };
@@ -113,6 +115,8 @@ private:
   std::array<render::rgba_pixel, 16> palette{};
   render_statistics statistics;
   instrument_panel instruments;
+  std::vector<instrument_mark> panel_marks;                                    // The needles and marks the last frame's panel showed.
+  std::shared_ptr<sharp_instruments const> sharp_dials;                       // Painted for the last frame size; shared by copies.
   ground_field detail;
   view_drawing drawing;
   std::shared_ptr<band_workers> workers;                                        // Shared by copies, which draw on the same thread.
@@ -174,6 +178,8 @@ public:
   void initialise(maths::world_position const &observer, random_source &random);
   indexed_framebuffer const &indexed_frame() const noexcept;
   std::array<render::rgba_pixel, 16> const &colours() const noexcept;
+  // The last frame's needles and control marks: on the panel's pixels, or exactly with sharp instruments; none without the panel.
+  std::span<instrument_mark const> instrument_marks() const noexcept;
   render_statistics render(world::theatre const &theatre, camera const &observer, unsigned int frame,
                            uint16_t timer, random_source &random, render::framebuffer &output, instrument_telemetry const *telemetry = nullptr);
   render_statistics preview(world::theatre const &theatre, camera const &observer, unsigned int frame,

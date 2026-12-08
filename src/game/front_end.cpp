@@ -376,7 +376,7 @@ void front_end::accept() {
       if(selection == 0) {
         return_page = interface_page::control_setup;
         navigate(interface_page::bindings);
-      } else if(selection == 23) {
+      } else if(selection == 24) {
         save_settings();
         navigate(interface_page::menu);
       } else {
@@ -1108,7 +1108,7 @@ unsigned int front_end::choice_count() const {
   case interface_page::training:
     return 7;
   case interface_page::control_setup:
-    return 24;
+    return 25;
   case interface_page::bindings:
     return static_cast<unsigned int>(settings.bindings.size()) + 2;
   case interface_page::training_counts:
@@ -1259,30 +1259,33 @@ void front_end::adjust_setting(int const direction) {
     settings.fullscreen = !settings.fullscreen;
     break;
   case 14:
-    settings.scene.living_people = !settings.scene.living_people;
+    settings.scene.sharp_instruments = !settings.scene.sharp_instruments;
     break;
   case 15:
-    settings.scene.glow = !settings.scene.glow;
+    settings.scene.living_people = !settings.scene.living_people;
     break;
   case 16:
-    settings.scene.smooth_edges = !settings.scene.smooth_edges;
+    settings.scene.glow = !settings.scene.glow;
     break;
   case 17:
-    settings.scene.haze = !settings.scene.haze;
+    settings.scene.smooth_edges = !settings.scene.smooth_edges;
     break;
   case 18:
-    settings.scene.sun_lighting = !settings.scene.sun_lighting;
+    settings.scene.haze = !settings.scene.haze;
     break;
   case 19:
-    settings.scene.runway_detail = !settings.scene.runway_detail;
+    settings.scene.sun_lighting = !settings.scene.sun_lighting;
     break;
   case 20:
-    settings.scene.aircraft_shadows = !settings.scene.aircraft_shadows;
+    settings.scene.runway_detail = !settings.scene.runway_detail;
     break;
   case 21:
-    settings.scene.renderer = settings.scene.renderer == graphics::renderer_kind::gpu ? graphics::renderer_kind::cpu : graphics::renderer_kind::gpu;
+    settings.scene.aircraft_shadows = !settings.scene.aircraft_shadows;
     break;
   case 22:
+    settings.scene.renderer = settings.scene.renderer == graphics::renderer_kind::gpu ? graphics::renderer_kind::cpu : graphics::renderer_kind::gpu;
+    break;
+  case 23:
     settings.scene.replacement_models = !settings.scene.replacement_models;
     break;
   default:
