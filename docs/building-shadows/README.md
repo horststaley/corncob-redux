@@ -31,10 +31,11 @@ replacement tower keeps the original block's outline: its plant room lies
 within the roof's shadow, and its mast, drawn as lines, casts none.) Lines
 cast nothing, as for aircraft, so the KLA and vehicle sites, the fences and the
 outlined squares of the small-step forcefield, which are drawn only in lines,
-have no shadow. They change only what is drawn. Toggle them in Options and
-controls, where they are saved, or with `--building-shadows on`. With the CPU
-renderer they start off; while the GPU renderer draws, they start on, as every
-modern look does, unless you turn them off.
+have no shadow, and nor does slalom's flying traffic, which the game keeps as
+saucer sites drawn as aircraft. They change only what is drawn. Toggle them in
+Options and controls, where they are saved, or with `--building-shadows on`.
+With the CPU renderer they start off; while the GPU renderer draws, they start
+on, as every modern look does, unless you turn them off.
 
 They have been seen only with Mesa's software OpenGL (llvmpipe) in CI: not on
 a real graphics card, whose rounding may move a few edge pixels, and whose

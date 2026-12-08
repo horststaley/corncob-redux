@@ -974,7 +974,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     ++statistics.objects;
     if(aircraft_shadowed && casts_shadow(object.type)) {
       casters.push_back({object, item.model, std::move(figure), replacement});
-    } else if(building_shadowed && !item.ground_first && casts_static_shadow(object.type)) {
+    } else if(building_shadowed && !item.ground_first && casts_static_shadow(object.type, theatre.slalom)) {
       // Runways on the ground lie flat and cast nothing.
       casters.push_back({object, item.model, std::nullopt, replacement, true});
     }

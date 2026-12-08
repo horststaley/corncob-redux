@@ -79,7 +79,7 @@ public:
 };
 
 bool casts_shadow(world::object_type type) noexcept;
-bool casts_static_shadow(world::object_type type) noexcept;
+bool casts_static_shadow(world::object_type type, bool slalom) noexcept;
 double static_shadow_reach(double distance) noexcept;
 bool rests_on(std::span<vec3<double> const> points, double surface, double tolerance) noexcept;
 std::vector<vec3<double>> clip_above(std::span<vec3<double> const> polygon, double surface);
