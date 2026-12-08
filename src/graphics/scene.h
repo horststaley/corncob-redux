@@ -123,6 +123,7 @@ private:
   view_drawing drawing;
   std::shared_ptr<band_workers> workers;                                        // Shared by copies, which draw on the same thread.
   world_backend *backend{nullptr};
+  std::optional<scene_settings> fallback;
 
   void draw_views(std::span<view_parameters const> views, maths::rotation const &rotation, colour_target *view_colour,
                   std::span<render::rgba_pixel const> sky);
@@ -172,7 +173,10 @@ private:
 
 public:
   scene_renderer(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, render::video_mode video = render::video_mode::ega);
+  // Also forgets the fallback settings.
   void configure(scene_settings const &value);
+  // What a frame the backend fails to draw is drawn with on the CPU instead, and every frame after it.
+  void configure_fallback(scene_settings const &value);
   // The GPU renderer's backend, or none. It must outlive this renderer and its previews.
   void attach(world_backend *value) noexcept;
   // Whether the next frame's 3D views will be drawn by the attached backend.

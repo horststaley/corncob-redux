@@ -913,6 +913,11 @@ auto main(int const argc, char const *const argv[])->int {
         settings.resolution = {static_cast<unsigned int>(std::clamp(width, static_cast<int>(resolution_limits::minimum_width), static_cast<int>(resolution_limits::maximum_width))), static_cast<unsigned int>(std::clamp(height, static_cast<int>(resolution_limits::minimum_height), static_cast<int>(resolution_limits::maximum_height)))};
       }
       renderer->configure(settings);
+      // A frame the GPU fails to draw is drawn on the CPU, with the looks the CPU's defaults give.
+      if(preferences.gpu_drawing) {
+        preferences.apply_looks(settings, false);
+        renderer->configure_fallback(settings);
+      }
     }};
     configure_renderer();
     bool const capture{!inspect && front.in_flight() && !game->in_builder() && !game->in_map() && game->player() == corncob::game::player_mode::on_foot && !game->remote_control() && glfwGetWindowAttrib(window.get(), GLFW_FOCUSED)};
@@ -944,18 +949,10 @@ auto main(int const argc, char const *const argv[])->int {
         .slalom_progress{game->slalom_progress()},
       };
       auto const *const panel{!game->in_map() && game->player() == corncob::game::player_mode::in_aircraft ? &telemetry : nullptr};
-      auto draw{[&]{
-        if(preview) {
-          renderer->preview(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
-        } else {
-          renderer->render(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
-        }
-      }};
-      draw();
-      // A GPU failing mid-frame leaves the frame drawn on the CPU with the GPU's defaults: draw it again with the CPU's.
-      if(preferences.gpu_drawing && !corncob::graphics::gpu_draws(preferences.scene.renderer, gpu_renderer.get(), video)) {
-        configure_renderer();
-        draw();
+      if(preview) {
+        renderer->preview(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
+      } else {
+        renderer->render(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
       }
       if(game->in_builder()) {
         corncob::render::framebuffer builder_overlay;

@@ -381,6 +381,41 @@ void default_look_checks(std::filesystem::path const &scratch) {
           "Options did not turn the gpu's default haze off");
 }
 
+void fallback_look_checks() {
+  /// A frame the GPU fails to draw is drawn with the CPU's looks, not with the GPU's defaults it was configured for
+  auto const theatre{world::load_theatre("white_sands")};
+  game::preferences gpu;
+  gpu.scene.resolution = {1280, 700};
+  gpu.scene.renderer = graphics::renderer_kind::gpu;
+  gpu.gpu_drawing = true;
+  gpu.resolve_looks();
+  auto cpu_looks{gpu.scene};
+  gpu.apply_looks(cpu_looks, false);
+  require(looks_of(cpu_looks) == looks_of(graphics::scene_settings{}), "the cpu's looks are not its defaults");
+  auto frame_of{[&theatre](graphics::scene_settings const &settings, std::optional<graphics::scene_settings> const &fallback, graphics::world_backend *const backend){
+    resources::geometry_bank geometry{resources::engine_data_asset()};
+    auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
+    graphics::scene_renderer renderer{geometry, cockpit};
+    renderer.configure(settings);
+    if(fallback) renderer.configure_fallback(*fallback);
+    renderer.attach(backend);
+    maths::random_source random{7};
+    renderer.initialise(final_approach.position, random);
+    render::framebuffer output;
+    renderer.render(theatre, final_approach, 0, 0, random, output);
+    return output;
+  }};
+  auto const cpu{frame_of(cpu_looks, std::nullopt, nullptr)};
+  test_backend failing;
+  failing.fail = true;
+  require(std::ranges::equal(frame_of(gpu.scene, cpu_looks, &failing).pixels, cpu.pixels, same_colour) && failing.frames == 1,
+          "a frame the gpu failed was not drawn with the cpu's looks");
+  test_backend unguarded;
+  unguarded.fail = true;
+  require(!std::ranges::equal(frame_of(gpu.scene, std::nullopt, &unguarded).pixels, cpu.pixels, same_colour),
+          "the gpu's default looks drew the cpu's picture, so the check above proves nothing");
+}
+
 // Everything the scene drew, counted.
 bool same_counts(graphics::render_statistics const &a, graphics::render_statistics const &b) {
   return a.objects == b.objects && a.polygons == b.polygons && a.lines == b.lines && a.discs == b.discs;
@@ -1403,6 +1438,7 @@ int main(int argc, char const *const argv[]) try {
     replacement_settings_checks(scratch);
     replacement_drawing_checks();
     default_look_checks(scratch);
+    fallback_look_checks();
     std::filesystem::remove_all(scratch);
     std::cout << "GPU renderer settings, fallback, replacement model and default look checks passed\n";
     return EXIT_SUCCESS;
