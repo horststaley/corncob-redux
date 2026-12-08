@@ -54,7 +54,7 @@ bool casts_static_shadow(world::object_type const type, bool const slalom) noexc
   /// lines cast no shadow.
   /// Slalom reuses three types: the saucer sites are its flying traffic, drawn as aircraft, which casts nothing here, while
   /// the saucer and the shell are its barn and trees, which stand still and cast. Portals, rings floating in the air to fly
-  /// through, do not.
+  /// through, and the forcefield walls do not. A generator orb's wreck casts while it falls to rest, as the orb did.
   using enum world::object_type;
   switch(type) {
   case saucer_site:

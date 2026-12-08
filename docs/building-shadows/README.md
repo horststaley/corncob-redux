@@ -33,12 +33,14 @@ nothing, as for aircraft, so the KLA and vehicle sites, the fences and the
 outlined squares of the small-step forcefield, which are drawn only in lines,
 have no shadow, and the survey markers' flat squares cast none either, nor
 their posts where the original markers draw them as lines. Nor do the portals,
-rings floating in the air to fly through. In the slalom course the barn and the
-trees cast, while its flying traffic, saucer sites drawn as aircraft, does not.
-They change only what is drawn. Toggle them in Options and controls, where they
-are saved, or with `--building-shadows on`. With the CPU renderer they start
-off; while the GPU renderer draws, they start on, as every modern look does,
-unless you turn them off.
+rings floating in the air to fly through, or the forcefield walls, barriers of
+energy rather than buildings. A generator orb's wreck, which drops to rest when
+its objective is won, casts as it falls, as the orb did. In the slalom course
+the barn and the trees cast, while its flying traffic, saucer sites drawn as
+aircraft, does not. They change only what is drawn. Toggle them in Options and
+controls, where they are saved, or with `--building-shadows on`. With the CPU
+renderer they start off; while the GPU renderer draws, they start on, as every
+modern look does, unless you turn them off.
 
 They have been seen only with Mesa's software OpenGL (llvmpipe) in CI: not on
 a real graphics card, whose rounding may move a few edge pixels, and whose
