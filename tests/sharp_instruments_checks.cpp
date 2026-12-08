@@ -53,14 +53,14 @@ void preference_checks(std::filesystem::path const &scratch) {
   front.character('o');
   require(front.current_page() == game::interface_page::control_setup, "options shortcut did not open the options");
   front.command(game::interface_command::home);
-  for(unsigned int n{0}; n != 14; ++n) front.command(game::interface_command::down);
+  for(unsigned int n{0}; n != 15; ++n) front.command(game::interface_command::down);
   front.command(game::interface_command::next);
   require(front.options().scene.sharp_instruments && game::preferences::load(scratch / "redux.cfg").scene.sharp_instruments,
           "Options did not turn sharp instruments on and save them");
   auto const &scene{front.options().scene};
   require(!scene.living_people && !scene.haze && !scene.glow && !scene.aircraft_shadows && !scene.runway_detail && scene.renderer == graphics::renderer_kind::cpu,
           "the sharp instruments option changed another setting");
-  require(front.options().fullscreen == game::preferences{}.fullscreen, "the sharp instruments option changed the row above it");
+  require(front.options().fullscreen == game::preferences{}.fullscreen && !front.options().sustained_fire, "the sharp instruments option changed the rows above it");
   front.command(game::interface_command::accept);
   require(!front.options().scene.sharp_instruments && !game::preferences::load(scratch / "redux.cfg").scene.sharp_instruments,
           "Options did not turn sharp instruments off again");

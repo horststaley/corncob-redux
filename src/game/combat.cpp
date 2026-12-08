@@ -222,7 +222,13 @@ void combat::fire(weapon_controls const &controls, weapon_origin const &origin, 
     gun_ready_tick = (tick / 64 + (controls.cannon ? 1 : 2)) * 64;
     if(gun_average != 0) --gun_average;
     if(missile_average != 0) --missile_average;
-    if((controls.gun || controls.cannon) && gun_average <= 32) shoot(origin, controls.cannon, step);
+    // Each shot adds two to the average and each period takes one away, so after about 32 shots the guns fall to half rate.
+    // Sustained fire keeps the full rate for aircraft guns (never the pistol); the 32-bullet pool still holds a full-rate
+    // stream, since a gun or cannon round expires before the 32nd after it is fired.
+    bool const sustained{controls.sustained && !(origin.on_foot && !origin.remote)};
+    if((controls.gun || controls.cannon) && (sustained || gun_average <= 32)) shoot(origin, controls.cannon, step);
+    // Hold the average at the limit so turning the option off mid-sortie resumes as a hot gun would, not locked out.
+    if(sustained) gun_average = std::min(gun_average, 32u);
   }
   if(tick >= missile_ready_tick) {
     missile_ready_tick = (tick / 64 + 2) * 64;

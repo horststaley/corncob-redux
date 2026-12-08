@@ -75,6 +75,19 @@ The gunsight's four solid strokes, gap and thickness scale together from the
 Its saved size multiplier ranges from 0.5 to 3, with 1 as the default. It remains
 an indexed overlay and retains the original four-stroke artwork.
 
+The original guns keep a firing-rate average (`combat::gun_average`): each
+round adds two, each gun period (two BIOS ticks for the machine gun, one for
+the cannon) takes one away, and a held trigger fires only while it is at most
+32. A held gun therefore halves its rate after about 32 rounds. The separate
+32-slot bullet pool is never the limit: at full rate a gun or cannon round
+expires before the 32nd after it is fired, so at most about 31 are live. The
+saved `sustained_fire` setting (Options row "Sustained gunfire",
+`--sustained-fire on|off`, default off) lets aircraft guns fire every period and
+holds the average at 32, so turning it off mid-sortie resumes as a hot gun
+rather than a locked-out one. The setting travels in `weapon_controls`, which
+recorded playback rebuilds from the recording, so demonstrations keep the
+original cadence; the pistol keeps its own.
+
 Options include independent 0..100 percent music and effects sliders. Zero mutes
 that stream while its playback/synthesis continues, so raising the level does not
 restart music or leave stale effects. Gain requests are atomic; the PCM callback
