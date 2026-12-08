@@ -54,6 +54,8 @@ bool casts_static_shadow(world::object_type const type, bool const slalom) noexc
   /// In slalom the saucer sites are the course's flying traffic, drawn as aircraft, so they do not stand still and cast.
   using enum world::object_type;
   switch(type) {
+  case saucer_site:
+    return !slalom;
   case generator_orb:
   case destroyed_generator_orb:
   case mindbender:
@@ -65,8 +67,6 @@ bool casts_static_shadow(world::object_type const type, bool const slalom) noexc
   case runway_end:
   case runway_end_1:
   case aaa_site:
-  case saucer_site:
-    return !slalom;
   case fuel_dump:
   case destroyed_fuel_dump:
   case survey_marker:
