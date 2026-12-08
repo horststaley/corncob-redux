@@ -1045,7 +1045,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     std::optional<cloud_frame> clouds;
     if(settings.clouds) {
       clouds = frame_clouds(theatre, palette, view_colour.effect_tables(), observer.position, observer.elapsed, rotation, view_point{sun_relative},
-                            look && settings.sun_lighting);
+                            look && settings.sun_lighting, settings.draw_distance);
     }
     world_frame const drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, sky_colours, glowing ? &glow_record : nullptr,
                             casting ? std::span{depth} : std::span<float>{}, casting && !gpu_colour ? std::span{indexed.pixels} : std::span<uint8_t>{},

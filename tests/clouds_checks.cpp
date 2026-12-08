@@ -228,6 +228,14 @@ void field_checks() {
   // In model units, half world units, from the eye: a puff of a cloud gathered at the edge reaches beyond it.
   require(std::ranges::all_of(one.puffs, [](auto const &puff){return puff.base > 0 && puff.top > puff.base && std::hypot(puff.offset.x, puff.offset.y) < (graphics::cloud_frame::range + 2 * graphics::cloud_frame::reach) * 0.5;}),
           "a frame's puffs are not above the eye and within range");
+  require(one.fade_end * 2 == graphics::cloud_frame::range && one.fade_start == graphics::cloud_frame{}.fade_start,
+          "with no draw distance the clouds do not fade out by the field's range");
+  // A draw distance brings the distance they fade out by nearer, and they are gathered only that far.
+  auto const near{graphics::frame_clouds(white_sands, render::ega_palette, graphics::palette_effect_tables([](graphics::colour_table &){}),
+                                         final_approach.position, 30, rotation, {0, 0, 1}, false, 5)};
+  require(near.fade_end == 250'000 && near.fade_start < near.fade_end && near.puffs.size() < one.puffs.size()
+          && std::ranges::all_of(near.puffs, [](auto const &puff){return std::hypot(puff.offset.x, puff.offset.y) < (500'000 + 2 * graphics::cloud_frame::reach) * 0.5;}),
+          "a 5 km draw distance did not bring the clouds' fade and field in to 5 km");
 }
 
 struct drawn {
@@ -236,7 +244,8 @@ struct drawn {
   uint32_t random{0};
 };
 
-drawn render_with(world::theatre const &theatre, graphics::camera const &eye, graphics::world_backend *const backend, bool const clouds, bool const looks = false) {
+drawn render_with(world::theatre const &theatre, graphics::camera const &eye, graphics::world_backend *const backend, bool const clouds, bool const looks = false,
+                  double const draw_distance = 0) {
   resources::geometry_bank geometry{resources::engine_data_asset()};
   auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
   graphics::scene_renderer renderer{geometry, cockpit, render::video_mode::ega};
@@ -246,6 +255,7 @@ drawn render_with(world::theatre const &theatre, graphics::camera const &eye, gr
   settings.clouds = clouds;
   settings.haze = looks;
   settings.sun_lighting = looks;
+  settings.draw_distance = draw_distance;
   renderer.configure(settings);
   renderer.attach(backend);
   maths::random_source random{7};
@@ -421,6 +431,11 @@ void scene_checks(corncob::gpu::world_renderer &gpu) {
   auto const covered{compare(render_with(white_sands, overhead, &backend, false), render_with(white_sands, overhead, &backend, true), backend.views)};
   std::cout << "White Sands straight down from 2.8 km: clouds change " << covered.view << " view pixels\n";
   require(covered.panel == 0 && covered.view > 1280 * 400 * 3 / 4, "the ground near the eye cleared the clouds over it");
+  // With a 1 km draw distance the clouds, every one of them over 1 km away on the short final, are not drawn.
+  auto const short_sight{compare(render_with(white_sands, final_approach, &backend, false, false, 1), render_with(white_sands, final_approach, &backend, true, false, 1),
+                                 backend.views)};
+  std::cout << "White Sands with a 1 km draw distance: clouds change " << short_sight.view << " view pixels\n";
+  require(short_sight.view == 0 && short_sight.panel == 0, "clouds showed beyond the draw distance");
   // Midnight's few clouds stay dark.
   auto const midnight{world::load_theatre("other_worlds/midnight")};
   for(auto const &eye : {final_approach, high_over(final_approach)}) {

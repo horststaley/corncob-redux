@@ -70,7 +70,8 @@ struct cloud_frame {
   channel_tables effects{palette_effect_tables([](colour_table &){})};
   double opacity{1};
   double clear_distance{250'000};                                              // Model units, 5 km.
-  double fade_start{1'600'000};                                                // Model units: distant clouds fade out to the field's edge.
+  // Model units: distant clouds fade out to the field's edge, or to the draw distance where it is nearer.
+  double fade_start{1'600'000};
   double fade_end{2'250'000};
 };
 // Where a puff falls in drawing order, the greatest drawn first: its bounding sphere's power distance from the eye,
@@ -82,8 +83,10 @@ inline double draw_order(cloud_frame::puff const &puff) noexcept {
 
 // A frame's clouds seen from `eye`, `seconds` into the session, coloured from the theatre's sky and shown through the
 // frame's palette `effects`; with sun lighting on they take the theatre's sunlight from `palette`, the colours before
-// the frame's effects, along `sunlight` in the world, and without it a soft light from above.
+// the frame's effects, along `sunlight` in the world, and without it a soft light from above. A `draw_distance` in
+// kilometres, as the scene's settings give it, brings the distance they fade out by nearer; zero leaves it at range.
 cloud_frame frame_clouds(world::theatre const &theatre, colour_table const &palette, channel_tables const &effects, maths::world_position const &eye,
-                         double seconds, maths::rotation const &rotation, vec3<double> const &sunlight, bool sun_lighting);
+                         double seconds, maths::rotation const &rotation, vec3<double> const &sunlight, bool sun_lighting,
+                         double draw_distance = 0);
 
 } // namespace corncob::graphics

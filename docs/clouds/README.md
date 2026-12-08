@@ -13,7 +13,9 @@ same with them on or off.
 Each cloud is a few rounded puffs on a flat grey base, whiter towards its top,
 with soft, broken edges. You see them from below, beside and above them; from
 above they cover the ground below. Flying into one fogs the whole view until
-you come out of it. Distant clouds fade out about 32 to 45 kilometres away.
+you come out of it. Distant clouds fade out about 32 to 45 kilometres away; with
+a draw distance set in Options they fade out by it instead, over the same
+share of it, beginning at about seven tenths of it.
 
 **Keep targets clear.** A cloud thins to clear in front of any building,
 vehicle or aircraft within about 5 kilometres, fading out between 4 and 5
@@ -50,9 +52,10 @@ The `cloud_field` test prints the layer of every theatre, Other Worlds included.
 ## How it is drawn
 
 The scene hands the GPU renderer the clouds whose centres lie within 46.6
-kilometres of the eye, as puffs that are ellipsoids upright in the world; a puff
-reaches at most 1.6 kilometres from its cloud's centre, so a cloud crossing that
-edge has already faded out whole. After each view is drawn, every puff that may
+kilometres of the eye, or 1.6 kilometres beyond a nearer draw distance, as puffs
+that are ellipsoids upright in the world; a puff reaches at most 1.6 kilometres
+from its cloud's centre, so a cloud crossing that edge has already faded out
+whole. After each view is drawn, every puff that may
 show is ray-traced over the pixels its box covers, farthest first (by the
 distance to its centre squared less its radius squared, which orders spheres
 that do not overlap correctly where the distance to the centre may not): the ray's

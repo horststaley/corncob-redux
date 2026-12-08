@@ -167,12 +167,17 @@ std::vector<cloud_puff> cloud_field(cloud_layer const &layer, vec3<double> const
 }
 
 cloud_frame frame_clouds(world::theatre const &theatre, colour_table const &palette, channel_tables const &effects, maths::world_position const &eye,
-                         double const seconds, maths::rotation const &rotation, vec3<double> const &sunlight, bool const sun_lighting) {
+                         double const seconds, maths::rotation const &rotation, vec3<double> const &sunlight, bool const sun_lighting,
+                         double const draw_distance) {
   /// Puffs from the eye in model units, half world units, as the scene places everything else
   auto const layer{theatre_clouds(theatre)};
   cloud_frame result;
+  // They fade out by the field's range, or by the draw distance where that is nearer, over the same share of it.
+  double const visible{draw_distance > 0 ? std::min(cloud_frame::range, draw_distance * 100'000) : cloud_frame::range};
+  result.fade_end = visible * 0.5;
+  result.fade_start = result.fade_end * 32 / 45;
   view_point const origin{eye};
-  for(auto const &puff : cloud_field(layer, origin, seconds, cloud_frame::range + cloud_frame::reach)) {
+  for(auto const &puff : cloud_field(layer, origin, seconds, visible + cloud_frame::reach)) {
     auto const offset{(puff.centre - origin) * 0.5};
     view_point centre;
     for(unsigned int i{0}; i != 3; ++i) centre[i] = (rotation.rows[i].x * offset.x + rotation.rows[i].y * offset.y + rotation.rows[i].z * offset.z) / 32768.0;
