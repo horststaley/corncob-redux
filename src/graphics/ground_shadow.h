@@ -59,6 +59,8 @@ public:
   void cover(size_t index, unsigned int coverage, double reciprocal_depth);
   // The pixels shadows cover in full colour, with the strongest shadow on each.
   std::span<shaded_pixel const> shaded_pixels() const noexcept {return shaded;}
+  // Whether the frame is drawn in full colour, where shadows darken by coverage rather than dither.
+  bool full_colour() const noexcept {return !slot.empty();}
 
   bool claim(unsigned int const x, unsigned int const y) {
     /// True the first time a pixel is shaded since the last clear

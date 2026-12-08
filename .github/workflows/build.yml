@@ -1942,8 +1942,6 @@ jobs:
       # GEN-52's cameras: ground crew close up from the cockpit, and the pilot under the parachute.
       PEOPLE: --world=white_sands --flight --cockpit --hold --eye=-5690,-60,8 --at=-5719.5,-80.7,3 --seed=7
       PARACHUTE: --world=morning --flight --pilot=-6000,0,600 --attitude=180,0,0 --eject-at=0.2 --parachute-at=1.5 --advance=4 --chase --seed=7
-      # GEN-55's modern looks the GPU renderer doesn't draw yet: with only these on, it must draw exactly as the base commit's.
-      NOT_YET: --aircraft-shadows
     steps:
       - uses: actions/checkout@v6
         with:
@@ -2036,7 +2034,8 @@ jobs:
             "$PEOPLE" "--world=white_sands --pilot=-5600,-60,7.2 --attitude=180,0,0 --walk --advance=0.5 --chase --seed=7" "$PARACHUTE"
           )
           looks=("" "--sun-lighting" "--smooth-edges" "--glow" "--haze" "--haze --sun-lighting" "--haze --smooth-edges" "--haze --glow" "--haze --sun-lighting --smooth-edges" "--haze --sun-lighting --smooth-edges --glow"
-                 "--living-people" "--haze --sun-lighting --smooth-edges --glow --living-people")
+                 "--living-people" "--haze --sun-lighting --smooth-edges --glow --living-people"
+                 "--aircraft-shadows" "--haze --aircraft-shadows" "--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people")
           count=0
           for scene in "${scenes[@]}"; do
             for look in "${looks[@]}"; do
@@ -2051,7 +2050,7 @@ jobs:
           done
           echo "The CPU renderer drew all $count captures exactly as the base commit's." | tee -a "$GITHUB_STEP_SUMMARY"
           rm -r identical
-      - name: Check that the GPU renderer draws exactly as the base commit's with these looks off
+      - name: Check that the GPU renderer draws exactly as the base commit's with its looks and replacement models off
         if: github.event_name == 'pull_request'
         run: |
           mkdir -p identical
@@ -2063,23 +2062,20 @@ jobs:
             "$TIMING --brightness=100" "$TIMING --palette-phase=9000,20000,40000"
             "--world=morning --flight --chase --advance=1 --seed=7" "$PEOPLE --living-people" "$PARACHUTE --living-people"
           )
-          IFS=';' read -r -a others <<< "$NOT_YET"
           count=0
+          # GEN-61's replacement models change White Sands and the objects of its types elsewhere, so this compares with
+          # them off; the replacement-models job draws them.
           for scene in "${scenes[@]}"; do
-            for look in "" "${others[@]}"; do
-              for models in on off; do
-                arguments="$scene $look --renderer=gpu --replacement-models=$models --size=1920x1080"
-                $old $arguments --output=identical/old.png > identical/old.txt
-                $new $arguments --output=identical/new.png > identical/new.txt
-                if ! cmp identical/old.png identical/new.png || ! cmp identical/old.txt identical/new.txt; then
-                  echo "The GPU renderer changed with its looks off: $arguments" >&2
-                  exit 1
-                fi
-                count=$((count + 1))
-              done
-            done
+            arguments="$scene --renderer=gpu --replacement-models=off --size=1920x1080"
+            $old $arguments --output=identical/old.png > identical/old.txt
+            $new $arguments --output=identical/new.png > identical/new.txt
+            if ! cmp identical/old.png identical/new.png || ! cmp identical/old.txt identical/new.txt; then
+              echo "The GPU renderer changed with its looks and replacement models off: $arguments" >&2
+              exit 1
+            fi
+            count=$((count + 1))
           done
-          echo "With the looks it draws off, the GPU renderer drew all $count captures exactly as the base commit's." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "With its looks and replacement models off, the GPU renderer drew all $count captures exactly as the base commit's." | tee -a "$GITHUB_STEP_SUMMARY"
           rm -r identical
       - name: Capture the White Sands approach with each renderer
         run: |
@@ -2401,7 +2397,7 @@ jobs:
   replacement-models:
     name: linux-x86_64 / RelWithDebInfo GPU replacement models
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -2416,6 +2412,8 @@ jobs:
       LANDING: --scene=white-sands-landing --size=1920x1080 --renderer=gpu
       FPS: 30
       FRAMES: 960
+      # GEN-21's White Sands short-final camera, for frame times.
+      TIMING: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
     steps:
       - uses: actions/checkout@v6
         with:
@@ -2518,8 +2516,31 @@ jobs:
           capture=build/corncob_capture
           mkdir -p stills
           clear="--world=white_sands --flight --hold --seed=7 --size=1920x1080 --renderer=gpu"
-          # The tower, whole and its top; the player's aircraft from outside and from the chase camera, and Atkinsville's
-          # parked aircraft; the east runway end from the approach, and the short west end.
+          # White Sands' objects by their index in the theatre, as --list-objects numbers them.
+          objects=$($capture $clear --list-objects --output=stills/objects.png)
+          rm stills/objects.png
+          for expected in "33 type=0 " "37 type=3 " "38 type=4 " "42 type=34 " "44 type=2 " "45 type=31 " "47 type=0 " "17 type=60 "; do
+            if ! grep -q "^$expected" <<< "$objects"; then
+              echo "White Sands' object ${expected% type*} is not the one these views expect: $expected" >&2
+              exit 1
+            fi
+          done
+          # The rescue van comes only when the pilot calls it, on foot away from the tower: find where it is after 3 s.
+          rescue="--world=white_sands --pilot=900,600,7.2 --attitude=0,0,0 --hold --rescue-at=0.2 --seed=7 --size=1920x1080 --renderer=gpu --fov=60"
+          van=$($capture $rescue --advance=3 --list-objects --output=stills/van.png | grep -m1 ' type=48 ' || true)
+          rm stills/van.png
+          if [[ -z $van ]]; then
+            echo "The rescue van did not come" >&2
+            exit 1
+          fi
+          van_index=${van%% *}
+          IFS=, read -r van_x van_y van_z <<< "${van##*position=}"
+          van_eye=$(python3 -c "import sys; x, y, z = map(float, sys.argv[1:]); print(f'--eye={x + 22:.2f},{y - 22:.2f},{z + 10:.2f} --at={x:.2f},{y:.2f},{z + 2:.2f}')" "$van_x" "$van_y" "$van_z")
+          echo "The rescue van is object $van_index at $van_x,$van_y,$van_z." | tee stills/van.txt
+          # GEN-51's tower, whole and its top; the player's aircraft from outside and from the chase camera, and
+          # Atkinsville's parked aircraft; the east runway end from the approach, and the short west end. Then GEN-61's: a
+          # generator orb, the radar dish on its base, the platform, a survey marker, the tower's doorway, the experimental
+          # aircraft, and the rescue van, whole and wrecked.
           views=(
             "tower|$clear --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
             "tower-top|$clear --eye=-7060,-60,360 --at=-7209,160,300 --fov=50"
@@ -2528,14 +2549,28 @@ jobs:
             "aircraft-parked|--world=morning --flight --hold --seed=7 --size=1920x1080 --renderer=gpu --eye=-8790,-130,14 --at=-8600,-20,9"
             "runway-end|$clear --eye=-5560,-80,25 --at=-5900,-80,0 --fov=60"
             "runway-end-short|$clear --eye=-9690,-80,25 --at=-9400,-80,0 --fov=60"
+            "generator-orb|$clear --eye=860,-70,120 --at=526.6,264.1,70 --fov=60"
+            "radar|$clear --eye=-5768,30,60 --at=-5898.2,160,40 --fov=60"
+            "platform|$clear --eye=-6700,-291,70 --at=-6770,-221,25 --fov=60"
+            "survey-marker|$clear --eye=45,-45,30 --at=0,0,0 --fov=60"
+            "tower-doorway|$clear --eye=-7194,95,9 --at=-7209,140,6 --fov=50"
+            "experimental-aircraft|$clear --eye=-8575,-35,18 --at=-8609.7,0,5 --fov=60"
+            "rescue-van|$rescue --advance=3 $van_eye"
+            "rescue-van-wreck|$rescue --advance=4 --destroy=$van_index --destroy-at=3 $van_eye"
           )
-          for view in "${views[@]}"; do
+          # Burning wrecks keep their original models, whose smoke and flames the original animates: these show the stage
+          # with replacements off and on, and other replaced objects may be in view.
+          wrecks=(
+            "generator-orb-wreck|$clear --eye=860,-70,120 --at=526.6,264.1,70 --fov=60 --destroy=47 --advance=2"
+            "radar-wreck|$clear --eye=-5768,30,60 --at=-5898.2,160,40 --fov=60 --destroy=37,38 --advance=2"
+          )
+          for view in "${views[@]}" "${wrecks[@]}"; do
             name=${view%%|*}
             arguments=${view#*|}
             for models in off on; do
               $capture $arguments --replacement-models=$models --output="stills/$name-$models.png" | tee "stills/$name-$models.txt"
             done
-            if cmp -s "stills/$name-off.png" "stills/$name-on.png"; then
+            if [[ $name != *-wreck || $name == rescue-van-wreck ]] && cmp -s "stills/$name-off.png" "stills/$name-on.png"; then
               echo "The replacement models changed nothing in $name" >&2
               exit 1
             fi
@@ -2544,7 +2579,47 @@ jobs:
               -filter_complex hstack -frames:v 1 -update 1 "stills/$name.png"
           done
           sha256sum stills/*.png | tee stills/summary.txt
-      - name: Upload the video, key frames and stills
+      - name: Time the GPU renderer with replacement models off and on at 1920x1080 and 3840x2160
+        run: |
+          capture=build/corncob_capture
+          mkdir -p timing
+          # GEN-21's short final, with the radar, tower and runway ends in view; and the airfield from above its east end,
+          # with the radar, platform, tower and its doorway, and the crashed and experimental aircraft.
+          cameras=(
+            "final|$TIMING"
+            "airfield|--world=white_sands --flight --cockpit --hold --eye=-5300,500,120 --at=-6900,-100,20 --seed=7"
+          )
+          # Alternate off and on so drift on the shared runner affects both alike; each run's first frame is its PNG.
+          for size in 1920x1080 3840x2160; do
+            for camera in "${cameras[@]}"; do
+              for round in 1 2 3 4 5; do
+                for models in off on; do
+                  $capture ${camera#*|} --size=$size --renderer=gpu --replacement-models=$models --time-frames=100 \
+                    --output=timing/frame.png | tail -n 1 > "timing/$size-${camera%%|*}-$models-$round.txt"
+                done
+              done
+            done
+          done
+          rm timing/frame.png
+          python3 - "$(nproc)" <<'PY' | tee timing/summary.md >> "$GITHUB_STEP_SUMMARY"
+          import pathlib, re, statistics, sys
+          print('### GPU frame times with replacement models off and on\n')
+          print(f'The GPU renderer draws with Mesa software OpenGL (llvmpipe) on the {sys.argv[1]}-core runner, its time including')
+          print('reading the views back, so these say nothing about a graphics card. Median of five alternating rounds of 100')
+          print('frames, mean / p90 in ms.\n')
+          print('| Size | Camera | off | on | Change in mean |\n| --- | --- | ---: | ---: | ---: |')
+          for size in ('1920x1080', '3840x2160'):
+              for camera in ('final', 'airfield'):
+                  cells = {}
+                  for models in ('off', 'on'):
+                      rounds = [dict(re.findall(r'(\w+)=([\d.]+)', path.read_text())) for path in
+                                sorted(pathlib.Path('timing').glob(f'{size}-{camera}-{models}-*.txt'))]
+                      cells[models] = (statistics.median(float(r['mean_ms']) for r in rounds), statistics.median(float(r['p90_ms']) for r in rounds))
+                  change = cells['on'][0] - cells['off'][0]
+                  print(f'| {size} | {camera} | {cells["off"][0]:.2f} / {cells["off"][1]:.2f} | {cells["on"][0]:.2f} / {cells["on"][1]:.2f} | '
+                        f'{change:+.2f} ms ({change / cells["off"][0] * 100:+.1f}%) |')
+          PY
+      - name: Upload the video, key frames, stills and timings
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -2552,6 +2627,7 @@ jobs:
           path: |
             videos/
             stills/
+            timing/
           if-no-files-found: error
           retention-days: 14
 
@@ -2570,14 +2646,16 @@ jobs:
       # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
       LIBGL_ALWAYS_SOFTWARE: 'true'
       # The modern looks the GPU renderer draws, as NAME|FLAGS separated by semicolons; sun lighting alone is lighting
-      # without haze, and the last has every look the GPU renderer draws on together.
-      LOOKS: haze|--haze;sun-lighting|--sun-lighting;haze-sun-lighting|--haze --sun-lighting;smooth-edges|--smooth-edges;glow|--glow;haze-sun-lighting-smooth-edges-glow|--haze --sun-lighting --smooth-edges --glow
+      # without haze, and the last has every look on together.
+      LOOKS: haze|--haze;sun-lighting|--sun-lighting;haze-sun-lighting|--haze --sun-lighting;smooth-edges|--smooth-edges;glow|--glow;aircraft-shadows|--aircraft-shadows;all-looks|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows
       WHITE_SANDS: --world=white_sands --flight --cockpit --hold --seed=7
       # GEN-21's White Sands short-final camera, for frame times.
       TIMING: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
       # GEN-52's cameras: ground crew close up from the cockpit, and the pilot under the parachute.
       PEOPLE: --world=white_sands --flight --cockpit --hold --eye=-5690,-60,8 --at=-5719.5,-80.7,3 --seed=7
       PARACHUTE: --world=morning --flight --pilot=-6000,0,600 --attitude=180,0,0 --eject-at=0.2 --parachute-at=1.5 --advance=4 --chase --seed=7
+      # The aircraft 15 m over the White Sands runway, from outside, with its shadow below.
+      LOW_PASS: --world=white_sands --flight --hold --pilot=-6300,-80,15 --attitude=180,0,0 --external --eye=-6230,-150,22 --at=-6300,-60,0 --seed=7
       # GEN-49's White Sands landing from the cockpit at 1920x1080: FRAMES frames at FPS per second, 32 s.
       LANDING: --scene=white-sands-landing --size=1920x1080
       FPS: 30
@@ -2707,6 +2785,11 @@ jobs:
             "night|--world=other_worlds/midnight --flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
             "people|$PEOPLE --living-people"
             "parachute|$PARACHUTE --living-people"
+            # Aircraft shadows: low over the runway from outside, with and without runway detail, and from the cockpit
+            # with the mirror.
+            "low-pass|$LOW_PASS"
+            "low-pass-runway-detail|$LOW_PASS --runway-detail"
+            "mirror|--world=morning --flight --cockpit --hold --pilot=-8580,-50,9 --attitude=0,0,0 --seed=7"
           )
           IFS=';' read -r -a looks <<< "$LOOKS"
           names=()
@@ -2777,13 +2860,14 @@ jobs:
           IFS=';' read -r -a looks <<< "$LOOKS"
           clear="--world=white_sands --flight --hold --seed=7 --size=1920x1080 --renderer=gpu --replacement-models=on"
           night="--world=other_worlds/midnight --flight --hold --seed=7 --size=1920x1080 --renderer=gpu --replacement-models=on"
-          # GEN-51's tower, the player's aircraft from outside and from the chase camera, and the east runway end; and the
-          # tower and the runway end at midnight, where the lights glow.
+          # GEN-51's tower, the player's aircraft from outside and from the chase camera, and the east runway end; the
+          # aircraft low over the runway, with its shadow; and the tower and the runway end at midnight, where the lights glow.
           views=(
             "tower|$clear --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
             "aircraft|$clear --pilot=-7700,-80,40 --attitude=180,0,0 --external --eye=-7655,-125,52 --at=-7700,-80,40 --fov=60"
             "aircraft-chase|--world=white_sands --flight --chase --advance=1 --seed=7 --size=1920x1080 --renderer=gpu --replacement-models=on"
             "runway-end|$clear --eye=-5560,-80,25 --at=-5900,-80,0 --fov=60"
+            "low-pass|$LOW_PASS --size=1920x1080 --renderer=gpu --replacement-models=on"
             "tower-night|$night --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
             "runway-end-night|$night --eye=-5560,-80,25 --at=-5900,-80,0 --fov=60"
           )

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <exception>
 #include <span>
 #include <string>
@@ -28,6 +29,12 @@ struct world_frame {
   // With glow on, the frame's sources, which the backend fills over its views, as colour_target::record_glow left them,
   // for colour_target::bloom to spread.
   glow_sources *glow{nullptr};
+  // Where aircraft shadows land, the frame's depth buffer and, in the palette's colours, its indexed frame, a value for
+  // each pixel, which the backend fills over its views as the CPU renderer leaves them, for the scene to cast the
+  // shadows on: each pixel's reciprocal depth from the last pass to draw it, or 0, and its palette index. Either may be
+  // empty, and is then not filled.
+  std::span<float> surface_depths{};
+  std::span<uint8_t> surface_colours{};
 };
 
 // Draws a frame's views from their recording into the output's view rectangles, leaving every other pixel as it was.

@@ -31,5 +31,13 @@ std::span<uint8_t const> control_tower_model_asset() noexcept;
 std::span<uint8_t const> aircraft_model_asset() noexcept;
 std::span<uint8_t const> runway_end_model_asset() noexcept;
 std::span<uint8_t const> runway_end_1_model_asset() noexcept;
+std::span<uint8_t const> generator_orb_model_asset() noexcept;
+std::span<uint8_t const> radar_dish_model_asset() noexcept;
+std::span<uint8_t const> radar_base_model_asset() noexcept;
+std::span<uint8_t const> platform_model_asset() noexcept;
+std::span<uint8_t const> survey_marker_model_asset() noexcept;
+std::span<uint8_t const> tower_doorway_model_asset() noexcept;
+std::span<uint8_t const> experimental_aircraft_model_asset() noexcept;
+std::span<uint8_t const> rescue_van_model_asset() noexcept;
 
 } // namespace corncob::resources

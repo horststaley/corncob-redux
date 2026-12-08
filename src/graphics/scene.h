@@ -19,6 +19,7 @@
 #include "render/framebuffer.h"
 #include "resources/cockpit_mask.h"
 #include "resources/geometry_bank.h"
+#include "resources/replacement_models.h"
 #include "world/world.h"
 
 namespace corncob::graphics {
@@ -141,11 +142,31 @@ private:
     world::placed_object object;
     resources::model_address model;
     std::optional<figure_shapes> figure;                                       // A living person casts their posed figure instead.
+    resources::replacement_model const *replacement{nullptr};                  // The GPU's model drawn in its place casts instead.
+  };
+  // Where a frame's shadows fall: along the sunlight, onto the raised runways and walkable tops or the ground, each
+  // caster's on the highest surface its origin's sunlight reaches, strongest first. None land without sunlight.
+  struct shadow_plan {
+    struct platform {
+      double z;
+      double x_min;
+      double x_max;
+      double y_min;
+      double y_max;
+    };
+    struct landing {
+      shadow_caster const *caster;
+      std::optional<double> surface;                                           // The platform height it lands on; none for the ground.
+      unsigned int coverage;
+    };
+    view_point sunlight;
+    std::vector<platform> platforms;
+    std::vector<landing> landings;
   };
   bool dark_sky() const noexcept;
   bool beyond_draw_distance(world::placed_object const &object, camera const &observer) const noexcept;
-  void draw_shadows(world::theatre const &theatre, camera const &observer, maths::rotation const &rotation,
-                    std::span<shadow_caster const> casters, std::span<view_parameters const> views);
+  shadow_plan plan_shadows(world::theatre const &theatre, camera const &observer, std::span<shadow_caster const> casters) const;
+  void draw_shadows(shadow_plan const &plan, camera const &observer, maths::rotation const &rotation, std::span<view_parameters const> views);
 
 public:
   scene_renderer(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, render::video_mode video = render::video_mode::ega);
