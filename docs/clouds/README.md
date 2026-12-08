@@ -113,8 +113,9 @@ the desert around them stays covered.
 Each picture has clouds off on the left and on on the right, at half the size
 CI captured them, from the `clouds` job's artifact at commit 6dfe936 (run
 48019927904). The commits after it changed only the order puffs overlapping on
-screen are drawn in and which sky sun lighting lights them from; for the
-shipped theatres, whose tiles share one sky, that sky is the same.
+screen are drawn in, which sky sun lighting lights them from (for the shipped
+theatres, whose tiles share one sky, the same one) and, for a cloud whose core
+rises above its top puffs, the height its shading runs up to.
 
 **`final`**, original colours: short final into White Sands.
 
