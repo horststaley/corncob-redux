@@ -944,10 +944,18 @@ auto main(int const argc, char const *const argv[])->int {
         .slalom_progress{game->slalom_progress()},
       };
       auto const *const panel{!game->in_map() && game->player() == corncob::game::player_mode::in_aircraft ? &telemetry : nullptr};
-      if(preview) {
-        renderer->preview(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
-      } else {
-        renderer->render(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
+      auto draw{[&]{
+        if(preview) {
+          renderer->preview(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
+        } else {
+          renderer->render(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
+        }
+      }};
+      draw();
+      // A GPU failing mid-frame leaves the frame drawn on the CPU with the GPU's defaults: draw it again with the CPU's.
+      if(preferences.gpu_drawing && !corncob::graphics::gpu_draws(preferences.scene.renderer, gpu_renderer.get(), video)) {
+        configure_renderer();
+        draw();
       }
       if(game->in_builder()) {
         corncob::render::framebuffer builder_overlay;
