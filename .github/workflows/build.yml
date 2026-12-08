@@ -3655,3 +3655,117 @@ jobs:
           path: screenshots/
           if-no-files-found: error
           retention-days: 14
+
+  frame-times:
+    name: linux-x86_64 / Release frame times
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # An explicit shell runs each step with pipefail, so a failing run fails its pipeline.
+    defaults:
+      run:
+        shell: bash
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_MAXSIZE: 500M
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      # The game's window is Xvfb's, and both renderers draw through Mesa's software OpenGL, so these times are no
+      # graphics card's: the job checks the log, not the speed.
+      LIBGL_ALWAYS_SOFTWARE: 'true'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-16 ninja-build ccache \
+            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols libgl1-mesa-dri xvfb xauth
+          echo CC=gcc-16 >> "$GITHUB_ENV"
+          echo CXX=g++-16 >> "$GITHUB_ENV"
+      - name: Restore compiler cache
+        uses: actions/cache@v5
+        with:
+          path: .cache/ccache
+          key: ccache-linux-x86_64-Release-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-x86_64-Release-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
+            ccache-linux-x86_64-Release-
+      - name: Restore Boost
+        id: boost
+        uses: actions/cache@v5
+        with:
+          path: .cache/boost
+          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
+      - name: Build Boost
+        if: steps.boost.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
+            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
+          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
+          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/boost_1_90_0"
+          ./bootstrap.sh --with-libraries=program_options
+          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
+          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
+            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=OFF \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+      - name: Build
+        run: cmake --build build --target corncob
+      - name: Fly the White Sands landing with each renderer and check the logs
+        run: |
+          # The owner's recipe in docs/frame-times.md: CPU, GPU with every look off, and GPU with every look on.
+          off=(--runway-detail off --haze off --sun-lighting off --smooth-edges off --glow off --living-people off
+            --aircraft-shadows off --building-shadows off --sharp-instruments off --replacement-models off)
+          mkdir -p frame-times saves
+          run() {
+            local name=$1
+            shift
+            xvfb-run -a -s '-screen 0 1920x1080x24' ./build/corncob --save-dir "saves/$name" --no-sound --no-music --scale 2 \
+              --scene white-sands-landing --frame-times "frame-times/$name.csv" "$@" | tee "frame-times/$name.txt"
+            # The game says the summary at exit as the log ends it.
+            diff <(grep '^# ' "frame-times/$name.txt") <(tail -n "$(grep -c '^# ' "frame-times/$name.txt")" "frame-times/$name.csv")
+          }
+          run cpu --renderer cpu
+          run gpu-looks-off --renderer gpu "${off[@]}"
+          run gpu-looks-on --renderer gpu
+          # Every frame timed and summed up; the scene's 32 seconds flown; each renderer's own parts timed.
+          python3 tools/check_frame_times.py frame-times/cpu.csv --renderer cpu --describes 'scene white-sands-landing' \
+            --lasting 31 --timed scene draw cockpit copy upload swap --untimed geometry readback overlay
+          python3 tools/check_frame_times.py frame-times/gpu-looks-off.csv --renderer gpu --describes 'haze off' \
+            --lasting 31 --timed scene geometry draw readback cockpit copy upload swap --untimed overlay
+          python3 tools/check_frame_times.py frame-times/gpu-looks-on.csv --renderer gpu --describes 'haze on' \
+            --lasting 31 --timed scene geometry draw readback shadows glow cockpit copy upload swap --untimed overlay
+          # A scene leaves no career, theatre or settings behind.
+          if [[ -n "$(find saves -type f)" ]]; then
+            echo "A scene wrote to its save directory:" >&2
+            find saves -type f >&2
+            exit 1
+          fi
+          {
+            echo '### Frame times on Mesa software OpenGL'
+            echo
+            echo 'The White Sands landing at 1280x700 under Xvfb; no graphics card, so only the log is checked, not the speed.'
+            for name in cpu gpu-looks-off gpu-looks-on; do
+              echo
+              echo "#### $name"
+              echo
+              echo '```'
+              grep '^# ' "frame-times/$name.txt"
+              echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload frame times
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: frame-times
+          path: frame-times/
+          if-no-files-found: error
+          retention-days: 14

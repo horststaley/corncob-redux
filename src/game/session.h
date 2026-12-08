@@ -229,6 +229,10 @@ public:
   void set_invincible(bool value) noexcept;
   void set_beginner_flight(bool enabled) noexcept;
   void set_experimental_clearance(bool permitted) noexcept;
+  // Puts the player in a new aircraft flying from position at speed, as the capture tool's flights and the game's --scene
+  // start: the random stream seeded, invulnerable and without radio messages. Throws if no aircraft can be placed.
+  void begin_scripted_flight(maths::world_position const &position, maths::angles attitude, int16_t speed, uint16_t throttle,
+                             bool flaps, uint32_t seed, bool experimental = false);
   sortie_statistics results(bool aborted = false) const;
   world::theatre snapshot() const;
   bool finished() const noexcept;

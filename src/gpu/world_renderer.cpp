@@ -10,6 +10,7 @@
 #include <type_traits>
 #include <variant>
 #include <vector>
+#include "render/frame_timing.h"
 
 namespace corncob::gpu {
 
@@ -1444,7 +1445,9 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
     auto const &view{frame.views[index]};
     auto const &bounds{view.bounds};
     if(bounds.right <= bounds.left || bounds.bottom <= bounds.top) continue;
+    render::mark_frame(render::frame_part::draw);
     gather(drawing, index, view, {.smooth = smooth, .glowing = frame.glow != nullptr, .frame = frame.frame}, geometry);
+    render::mark_frame(render::frame_part::geometry);
     glowing[index] = geometry.glows;
     if(look) {
       // Where the horizon splits each row, worked out as the CPU works it out, in doubles: in single precision the
@@ -1549,6 +1552,7 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
   }
   api.BindVertexArray(0);
   api.UseProgram(0);
+  render::mark_frame(render::frame_part::draw);
   api.PixelStorei(gl::pack_alignment, 4);
   api.PixelStorei(gl::pack_row_length, static_cast<GLint>(frame.size.width));
   api.BindFramebuffer(gl::framebuffer, framebuffer);

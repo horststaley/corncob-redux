@@ -20,6 +20,7 @@
 #include "graphics/homing.h"
 #include "graphics/radar.h"
 #include "graphics/runway_detail.h"
+#include "render/frame_timing.h"
 #include "render/palette.h"
 #include "resources/replacement_models.h"
 
@@ -1028,6 +1029,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     }
   }
   auto const plan{shadowed ? plan_shadows(theatre, observer, casters) : shadow_plan{}};
+  render::mark_frame(render::frame_part::scene);
   if(gpu) {
     // The backend draws the views from the recording; the cockpit panel and gunsight go around and over them as ever.
     std::ranges::fill(indexed.pixels, 0);
@@ -1043,8 +1045,10 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
       fall_back();
       return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
     }
+    render::mark_frame(render::frame_part::readback);
   } else {
     draw_views(views, rotation, full_colour ? &view_colour : nullptr, sky_colours);
+    render::mark_frame(render::frame_part::draw);
   }
   // Shadows go on the finished frame, on this thread alone, so that they come out the same however many threads drew it,
   // and whichever renderer drew it.
@@ -1059,11 +1063,13 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     }
     draw_shadows(plan, observer, rotation, views);
   }
+  render::mark_frame(render::frame_part::shadows);
   // Glow spreads within each view, under the gunsight and the cockpit panel.
   if(glowing) {
     auto const profile{theatre_glow(theatre, palette)};
     for(auto const &view : views) view_colour.bloom(view, profile);
   }
+  render::mark_frame(render::frame_part::glow);
   if(observer.gunsight || (telemetry && !observer.external)) {
     auto const &view{views.front()};
     screen_point centre{static_cast<int>(view.centre_x), static_cast<int>(view.centre_y)};
@@ -1164,6 +1170,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     for(auto y{static_cast<unsigned int>(top)}; y != static_cast<unsigned int>(bottom); ++y) finish(y);
     if(sharp_marks) sharp_dials->draw(output, panel, palette, indexed.monochrome, *sharp_marks, top, bottom);
   });
+  render::mark_frame(render::frame_part::cockpit);
   return statistics;
 }
 

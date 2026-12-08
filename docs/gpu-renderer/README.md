@@ -21,7 +21,8 @@ fails, the original renderer draws instead and the game says why: Options shows
 original renderer. It changes only what is drawn. It has been tested only with Mesa's software OpenGL
 (llvmpipe), in CI and in development: none of its looks has been seen on a
 real graphics card, whose rounding may move a few edge pixels, and its frame
-times say nothing about one. Choose it in Options and controls,
+times say nothing about one; [frame times](../frame-times.md) says how to
+measure them on yours. Choose it in Options and controls,
 where it is saved and takes effect at once, or with `--renderer gpu`. While
 it draws, every modern look starts on: runway detail, haze and the sky
 gradient, sun lighting, smooth edges, glow, living people, aircraft shadows,

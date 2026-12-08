@@ -1,6 +1,7 @@
 #include "framebuffer_presenter.h"
 #include <stdexcept>
 #include <GLFW/glfw3.h>
+#include "render/frame_timing.h"
 #ifdef _WIN32
 #include <GL/glext.h>
 #endif // _WIN32
@@ -63,7 +64,9 @@ void framebuffer_presenter::present(render::framebuffer const &source) {
   glVertex2f(1.0f, -1.0f);
   glEnd();
   if(glGetError() != GL_NO_ERROR) throw std::runtime_error{"Corncob framebuffer presentation failed"};
+  render::mark_frame(render::frame_part::upload);
   glfwSwapBuffers(&window);
+  render::mark_frame(render::frame_part::swap);
 }
 
 } // namespace corncob::platform
