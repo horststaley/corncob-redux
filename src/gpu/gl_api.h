@@ -106,6 +106,7 @@ inline GLenum constexpr one{1};
   X(void, DepthFunc, GLenum) \
   X(void, BlendFunc, GLenum, GLenum) \
   X(void, BlendFuncSeparate, GLenum, GLenum, GLenum, GLenum) \
+  X(void, ColorMask, GLboolean, GLboolean, GLboolean, GLboolean) \
   X(void, DrawBuffers, GLsizei, GLenum const *) \
   X(void, ReadBuffer, GLenum) \
   X(void, FramebufferTexture2D, GLenum, GLenum, GLenum, GLuint, GLint) \

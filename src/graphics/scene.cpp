@@ -615,6 +615,7 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
   auto const &platforms{plan.platforms};
   // The GPU's views in the palette's colours show through indexed.colour, but take the indexed frame's dither.
   shadows.resize(indexed.width, indexed.height, settings.full_colour());
+  shadows.veil(cloud_clearness);
   view_point const eye{observer.position};
   for(auto const &[caster_pointer, surface, coverage] : plan.landings) {
     auto const &caster{*caster_pointer};
@@ -698,15 +699,17 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
     for(auto const &command : geometry.commands(caster.model, model_octant(sunlight, inverse))) cast_shape(geometry.drawing(command.primitive_index));
   }
   // In full colour each shaded pixel darkens once, in the view that drew it; the mirror is drawn after the forward view.
+  // Beneath clouds the GPU drew, a shadow darkens a pixel only as much as the clouds let it show through.
   for(auto const &pixel : shadows.shaded_pixels()) {
-    if(pixel.strength == 0) continue;
+    unsigned int const strength{(pixel.strength * shadows.clear_through(pixel.index) + 127) / 255};
+    if(strength == 0) continue;
     int const x{static_cast<int>(pixel.index % indexed.width)};
     int const y{static_cast<int>(pixel.index / indexed.width)};
     auto const in_view{[&](view_parameters const &view){
       return x >= view.bounds.left && x < view.bounds.right && y >= view.bounds.top && y < view.bounds.bottom;
     }};
     auto const view{std::ranges::find_if(views.rbegin(), views.rend(), in_view)};
-    if(view != views.rend()) indexed.colour->darken(*view, x, y, pixel.reciprocal_depth, pixel.strength, ground_shadow::shade);
+    if(view != views.rend()) indexed.colour->darken(*view, x, y, pixel.reciprocal_depth, strength, ground_shadow::shade);
   }
   shadows.clear();
 }
@@ -1031,6 +1034,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   }
   auto const plan{shadowed ? plan_shadows(theatre, observer, casters) : shadow_plan{}};
   render::mark_frame(render::frame_part::scene);
+  cloud_clearness.clear();
   if(gpu) {
     // The backend draws the views from the recording; the cockpit panel and gunsight go around and over them as ever.
     std::ranges::fill(indexed.pixels, 0);
@@ -1046,10 +1050,13 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     if(settings.clouds) {
       clouds = frame_clouds(theatre, palette, view_colour.effect_tables(), observer.position, observer.elapsed, rotation, view_point{sun_relative},
                             look && settings.sun_lighting, settings.draw_distance);
+      // Shadows land on the finished frame, after the clouds: the backend says how much of each pixel its clouds let
+      // show through, for the shadows to darken no more of it.
+      if(casting) cloud_clearness.resize(indexed.pixels.size());
     }
     world_frame const drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, sky_colours, glowing ? &glow_record : nullptr,
                             casting ? std::span{depth} : std::span<float>{}, casting && !gpu_colour ? std::span{indexed.pixels} : std::span<uint8_t>{},
-                            clouds ? &*clouds : nullptr};
+                            clouds ? &*clouds : nullptr, cloud_clearness};
     if(!backend->draw(drawn, drawing, output)) {
       fall_back();
       return render(theatre, observer, frame, timer, simulation_random, output, telemetry);

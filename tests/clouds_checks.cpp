@@ -245,7 +245,7 @@ struct drawn {
 };
 
 drawn render_with(world::theatre const &theatre, graphics::camera const &eye, graphics::world_backend *const backend, bool const clouds, bool const looks = false,
-                  double const draw_distance = 0) {
+                  double const draw_distance = 0, bool const building_shadows = false) {
   resources::geometry_bank geometry{resources::engine_data_asset()};
   auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
   graphics::scene_renderer renderer{geometry, cockpit, render::video_mode::ega};
@@ -256,6 +256,7 @@ drawn render_with(world::theatre const &theatre, graphics::camera const &eye, gr
   settings.haze = looks;
   settings.sun_lighting = looks;
   settings.draw_distance = draw_distance;
+  settings.building_shadows = building_shadows;
   renderer.configure(settings);
   renderer.attach(backend);
   maths::random_source random{7};
@@ -436,6 +437,32 @@ void scene_checks(corncob::gpu::world_renderer &gpu) {
                                  backend.views)};
   std::cout << "White Sands with a 1 km draw distance: clouds change " << short_sight.view << " view pixels\n";
   require(short_sight.view == 0 && short_sight.panel == 0, "clouds showed beyond the draw distance");
+  // Shadows go on the finished frame, after the clouds, but darken a pixel only as much as its clouds let it show
+  // through: from 2.3 km up, through a cloud onto the airfield 3.7 km away, the buildings' shadows, all beneath it,
+  // darken the ground without it and barely darken the cloud.
+  graphics::camera through{final_approach};
+  through.position = {-822'200, 280'000, 230'000};
+  through.attitude = {.heading{49'152}, .pitch{7'029}, .roll{0}};
+  for(bool const looks : {false, true}) {
+    auto const plain{render_with(white_sands, through, &backend, false, looks)};
+    auto const shadowed{render_with(white_sands, through, &backend, false, looks, 0, true)};
+    auto const clouded{render_with(white_sands, through, &backend, true, looks)};
+    auto const both{render_with(white_sands, through, &backend, true, looks, 0, true)};
+    auto brightness{[](render::rgba_pixel const &p){return 299 * p.red + 587 * p.green + 114 * p.blue;}};
+    unsigned int shaded{0};
+    long long clear{0};
+    long long veiled{0};
+    for(unsigned int i{0}; i != 1280u * 700u; ++i) {
+      if(!in_view(i % 1280, i / 1280) || same_colour(plain.output.pixels[i], shadowed.output.pixels[i])) continue;
+      ++shaded;
+      clear += brightness(plain.output.pixels[i]) - brightness(shadowed.output.pixels[i]);
+      veiled += brightness(clouded.output.pixels[i]) - brightness(both.output.pixels[i]);
+    }
+    std::cout << "White Sands through a cloud onto the airfield" << (looks ? " with haze and sun lighting" : "") << ": building shadows shade " << shaded
+              << " view pixels, darkening them by " << clear / 1000 << " without the cloud and " << veiled / 1000 << " through it\n";
+    require(shaded > 100 && clear > 0 && std::abs(veiled) * 10 < clear, "shadows beneath a cloud darkened it");
+    require(std::ranges::all_of(both.output.pixels, [](auto const &p){return p.alpha == 255;}), "shadows beneath clouds left the frame less than opaque");
+  }
   // Midnight's few clouds stay dark.
   auto const midnight{world::load_theatre("other_worlds/midnight")};
   for(auto const &eye : {final_approach, high_over(final_approach)}) {

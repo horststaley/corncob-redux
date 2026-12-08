@@ -1585,6 +1585,8 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
   bool const smooth{look && look->smooth_edges};
   bool const shadows{!frame.surface_depths.empty()};
   auto const *const clouds{frame.clouds && !frame.clouds->puffs.empty() ? frame.clouds : nullptr};
+  // With shadows landing beneath clouds, each view's alpha keeps how much of each pixel shows through its clouds.
+  bool const veiled{clouds && !frame.cloud_clearness.empty()};
   // Clouds read the depth output, to be cut short by what is nearer.
   bool const depths{smooth || shadows || clouds};
   bool const indices{!frame.surface_colours.empty()};
@@ -1776,8 +1778,17 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
       api.BindFramebuffer(gl::framebuffer, work_framebuffer);
     }
     if(clouds) {
-      // Over the finished view, in its sRGB levels; they blend their colour and veil the glow, leaving alpha whole.
+      // Over the finished view, in its sRGB levels; they blend their colour and veil the glow. They leave alpha whole, or,
+      // veiled, start it whole and leave in it how much of each pixel shows through them.
       gather_clouds(*clouds, view, frame.rotation, puffs);
+      if(veiled) {
+        api.BindFramebuffer(gl::framebuffer, cloud_framebuffer);
+        api.ColorMask(0, 0, 0, 1);
+        std::array<GLfloat, 4> constexpr whole{0, 0, 0, 1};
+        api.ClearBufferfv(gl::colour, 0, whole.data());
+        api.ColorMask(1, 1, 1, 1);
+        api.BindFramebuffer(gl::framebuffer, smooth ? work_framebuffer : framebuffer);
+      }
       if(!puffs.empty()) {
         api.BindBuffer(gl::array_buffer, buffers[cloud_shader]);
         api.BufferData(gl::array_buffer, static_cast<GLsizeiptr>(puffs.size() * sizeof(puffs[0])), puffs.data(), gl::stream_draw);
@@ -1786,7 +1797,7 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
         api.DrawBuffers(static_cast<GLsizei>(attachments.size()), attachments.data());
         api.Disable(gl::depth_test);
         api.Enable(gl::blend);
-        api.BlendFuncSeparate(gl::src_alpha, gl::one_minus_src_alpha, gl::zero, gl::one);
+        api.BlendFuncSeparate(gl::src_alpha, gl::one_minus_src_alpha, gl::zero, veiled ? gl::one_minus_src_alpha : gl::one);
         auto const &uniforms{programs[cloud_shader]};
         api.UseProgram(uniforms.id);
         // The camera's rows are the world's axes in camera space; as columns they take a camera direction into the world.
@@ -1828,6 +1839,21 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
     }
   }};
   read(gl::colour_attachment0, gl::rgba, gl::unsigned_byte_type, output.pixels.data());
+  // How much of each pixel shows through its clouds, from the views' alpha, which shows whole again.
+  if(!frame.cloud_clearness.empty()) {
+    if(frame.cloud_clearness.size() != output.pixels.size()) throw std::runtime_error{"the cloud clearness does not match the frame"};
+    std::ranges::fill(frame.cloud_clearness, uint8_t{255});
+    for(auto const &view : veiled ? frame.views : std::span<graphics::perspective_view const>{}) {
+      auto const &bounds{view.bounds};
+      for(int y{bounds.top}; y < bounds.bottom; ++y) {
+        for(int x{bounds.left}; x < bounds.right; ++x) {
+          auto const index{static_cast<std::size_t>(y) * frame.size.width + static_cast<unsigned int>(x)};
+          frame.cloud_clearness[index] = output.pixels[index].alpha;
+          output.pixels[index].alpha = 255;
+        }
+      }
+    }
+  }
   // Each view's depth and palette indices, where the scene casts the frame's shadows.
   if(shadows) {
     if(frame.surface_depths.size() != output.pixels.size()) throw std::runtime_error{"the depth buffer does not match the frame"};

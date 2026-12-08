@@ -53,6 +53,7 @@ private:
   unsigned int caster_strength{0};                                             // The current caster's, out of 256.
   std::vector<uint32_t> slot;                                                  // One past each pixel's place in `shaded`, or none.
   std::vector<shaded_pixel> shaded;
+  std::span<uint8_t const> clearness;                                          // How much of each pixel shows through the clouds over it, out of 255; none for no clouds.
 
 public:
   void resize(unsigned int frame_width, unsigned int frame_height, bool full_colour);
@@ -64,6 +65,11 @@ public:
   void cover(size_t index, unsigned int coverage, double reciprocal_depth);
   // The pixels shadows cover in full colour, with the strongest shadow on each.
   std::span<shaded_pixel const> shaded_pixels() const noexcept {return shaded;}
+  // How much of each pixel shows through the clouds the GPU drew over it, out of 255, for this frame's shadows; empty for
+  // none, as the CPU renderer's frames and frames without clouds have.
+  void veil(std::span<uint8_t const> const value) noexcept {clearness = value;}
+  // How much of a pixel shows through its clouds, out of 255: a shadow beneath them darkens it only that much.
+  unsigned int clear_through(size_t const index) const noexcept {return clearness.empty() ? 255u : clearness[index];}
   // Whether the frame is drawn in full colour, where shadows darken by coverage rather than dither.
   bool full_colour() const noexcept {return !slot.empty();}
 

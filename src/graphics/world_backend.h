@@ -37,6 +37,10 @@ struct world_frame {
   std::span<float> surface_depths{};
   std::span<uint8_t> surface_colours{};
   cloud_frame const *clouds{nullptr};                                         // With clouds on, the clouds to draw over the views.
+  // Where shadows land with clouds on, how much of what lies behind each pixel's clouds shows through them, out of 255,
+  // which the backend fills over its views, 255 where no cloud is, for the scene to weaken the shadows beneath them by.
+  // May be empty, and is then not filled.
+  std::span<uint8_t> cloud_clearness{};
 };
 
 // Draws a frame's views from their recording into the output's view rectangles, leaving every other pixel as it was.

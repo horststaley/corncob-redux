@@ -74,10 +74,14 @@ most a patch of one puff's shading shows over its neighbour's; nothing it hides
 or shows changes. Drawing every pixel in the right order would take compositing
 each cloud's puffs together, sorted for each pixel, in one pass.
 
-Aircraft shadows are cast by the CPU after the GPU has drawn the view, so a
-shadow on ground near a cloud's edge can darken the cloud's pixels in front of
-it; with shadows needing an aircraft within 150 metres of the ground, and the
-clouds' bases 1 kilometre up, this is rare.
+Aircraft and building shadows are cast by the CPU after the GPU has drawn the
+view and its clouds. So that a shadow on the ground behind a cloud does not
+darken the cloud, the GPU keeps, in each pixel's alpha, how much of what lies
+behind the clouds shows through them, and hands it back with the view: a
+shadow darkens a pixel only that much, or in the original colours dithers only
+that share of its pixels, and none beneath a thick cloud. The alpha is then
+made whole again. Frames with no shadows landing, or no clouds, are drawn as
+before.
 
 ## Captures
 
@@ -121,8 +125,9 @@ CI captured them, from the `clouds` job's artifact at commit 6dfe936 (run
 screen are drawn in, which sky sun lighting lights them from (for the shipped
 theatres, whose tiles share one sky, the same one), for a cloud whose core
 rises above its top puffs, the height its shading runs up to, and how far out
-clouds are gathered, which adds faint puffs on the far horizon. Building
-shadows, which came after these pictures, now join every other look.
+clouds are gathered, which adds faint puffs on the far horizon, and how much
+shadows beneath clouds darken them. Building shadows, which came after these
+pictures, now join every other look.
 
 **`final`**, original colours: short final into White Sands.
 

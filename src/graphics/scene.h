@@ -114,6 +114,7 @@ private:
   render::video_mode video;
   scene_settings settings;
   std::vector<float> depth;
+  std::vector<uint8_t> cloud_clearness;                                        // With shadows and clouds landing, how much of each pixel shows through its clouds.
   glow_sources glow_record;
   random_source visual_random;
   indexed_framebuffer indexed{};
