@@ -392,13 +392,15 @@ void fallback_look_checks() {
   auto cpu_looks{gpu.scene};
   gpu.apply_looks(cpu_looks, false);
   require(looks_of(cpu_looks) == looks_of(graphics::scene_settings{}), "the cpu's looks are not its defaults");
-  auto frame_of{[&theatre](graphics::scene_settings const &settings, std::optional<graphics::scene_settings> const &fallback, graphics::world_backend *const backend){
+  auto frame_of{[&theatre](graphics::scene_settings const &settings, std::optional<graphics::scene_settings> const &fallback, graphics::world_backend *const backend,
+                           bool const fall_back = false){
     resources::geometry_bank geometry{resources::engine_data_asset()};
     auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
     graphics::scene_renderer renderer{geometry, cockpit};
     renderer.configure(settings);
     if(fallback) renderer.configure_fallback(*fallback);
     renderer.attach(backend);
+    if(fall_back) renderer.fall_back();
     maths::random_source random{7};
     renderer.initialise(final_approach.position, random);
     render::framebuffer output;
@@ -414,6 +416,9 @@ void fallback_look_checks() {
   unguarded.fail = true;
   require(!std::ranges::equal(frame_of(gpu.scene, std::nullopt, &unguarded).pixels, cpu.pixels, same_colour),
           "the gpu's default looks drew the cpu's picture, so the check above proves nothing");
+  // The ending's last flight page, which the CPU draws with the backend detached, falls back the same way.
+  require(std::ranges::equal(frame_of(gpu.scene, cpu_looks, nullptr, true).pixels, cpu.pixels, same_colour),
+          "a frame the cpu drew in the gpu's place, falling back, was not drawn with the cpu's looks");
 }
 
 // Everything the scene drew, counted.

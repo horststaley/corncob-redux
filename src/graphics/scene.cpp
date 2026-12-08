@@ -703,6 +703,10 @@ void scene_renderer::configure_fallback(scene_settings const &value) {
   fallback = value;
 }
 
+void scene_renderer::fall_back() {
+  if(fallback) configure(scene_settings{*fallback});
+}
+
 scene_renderer::scene_renderer(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, render::video_mode const video) :
   geometry{geometry},
   cockpit{cockpit},
@@ -1006,7 +1010,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     world_frame const drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, sky_colours, glowing ? &glow_record : nullptr,
                             casting ? std::span{depth} : std::span<float>{}, casting && !gpu_colour ? std::span{indexed.pixels} : std::span<uint8_t>{}};
     if(!backend->draw(drawn, drawing, output)) {
-      if(fallback) configure(scene_settings{*fallback});
+      fall_back();
       return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
     }
   } else {

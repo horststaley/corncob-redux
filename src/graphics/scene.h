@@ -177,6 +177,8 @@ public:
   void configure(scene_settings const &value);
   // What a frame the backend fails to draw is drawn with on the CPU instead, and every frame after it.
   void configure_fallback(scene_settings const &value);
+  // Draws with the fallback settings from now on, if there are any: for frames the CPU draws in the backend's place.
+  void fall_back();
   // The GPU renderer's backend, or none. It must outlive this renderer and its previews.
   void attach(world_backend *value) noexcept;
   // Whether the next frame's 3D views will be drawn by the attached backend.

@@ -1083,6 +1083,7 @@ auto main(int const argc, char const *const argv[])->int {
         // The ending starts from the last indexed flight page, which only the CPU renderer draws in full.
         if(renderer->gpu_active(observer)) {
           renderer->attach(nullptr);
+          renderer->fall_back();
           draw_flight(false);
           renderer->attach(gpu_renderer.get());
         }
