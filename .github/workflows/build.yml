@@ -4132,7 +4132,7 @@ jobs:
         run: |
           # The owner's recipe in docs/frame-times.md: CPU, GPU with every look off, and GPU with every look on.
           off=(--runway-detail off --haze off --sun-lighting off --smooth-edges off --glow off --living-people off
-            --aircraft-shadows off --building-shadows off --sharp-instruments off --replacement-models off)
+            --aircraft-shadows off --building-shadows off --sharp-instruments off --clouds off --replacement-models off)
           mkdir -p frame-times saves
           run() {
             local name=$1
