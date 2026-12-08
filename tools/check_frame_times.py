@@ -67,20 +67,27 @@ def main():
         return sum(counted[:taken]) / taken
 
     over = sum(1 for total in counted if total > 1000 / 30)
+    part_means = {part: sum(parts[part] for start, _, parts in frames if start >= WARM_UP) / len(counted) for part in PARTS}
     summary = {}
     for line in comments:
         if match := re.fullmatch(r"# summary: (\d+) frames after the first 1 s", line):
             summary["frames"] = int(match[1])
         elif match := re.fullmatch(r"# (mean|1% low|0\.1% low): ([\d.]+) ms \(([\d.]+) fps\)", line):
             summary[match[1]] = float(match[2])
+            # The frame rate is the time's, to the tenth shown.
+            if abs(float(match[3]) - 1000 / float(match[2])) > 0.05 + 1000 / float(match[2]) ** 2 * 0.005:
+                fail(f"the summary's {match[1]} rate {match[3]} fps does not match {match[2]} ms")
         elif match := re.fullmatch(r"# worst: ([\d.]+) ms", line):
             summary["worst"] = float(match[1])
-        elif match := re.fullmatch(r"# over 33 ms: (\d+) \([\d.]+%\)", line):
+        elif match := re.fullmatch(r"# over 33 ms: (\d+) \(([\d.]+)%\)", line):
             summary["over"] = int(match[1])
+            summary["over share"] = float(match[2])
         elif line.startswith("# mean parts (ms): "):
-            summary["parts"] = [field for field in line.removeprefix("# mean parts (ms): ").split()[::2]]
+            fields = line.removeprefix("# mean parts (ms): ").split()
+            summary["parts"] = fields[::2]
+            summary.update({f"{part} part": float(value) for part, value in zip(fields[::2], fields[1::2])})
     expected = {"frames": len(counted), "mean": mean, "1% low": low(100), "0.1% low": low(1000), "worst": counted[0], "over": over,
-                "parts": PARTS}
+                "parts": PARTS} | {f"{part} part": value for part, value in part_means.items()}
     for key, want in expected.items():
         if key not in summary:
             fail(f"the summary has no {key}")
@@ -95,6 +102,8 @@ def main():
             matches = have == want
         if not matches:
             fail(f"the summary's {key} is {have}, not {want}")
+    if abs(summary["over share"] - 100 * summary["over"] / summary["frames"]) > 0.006:
+        fail(f"the summary's share over 33 ms, {summary['over share']}%, does not match its counts")
     print(f"{ARGS.log}: {len(frames)} frames, {len(counted)} after the warm-up, mean {mean:.2f} ms, 1% low {low(100):.2f} ms, "
           f"over 33 ms {over}")
 

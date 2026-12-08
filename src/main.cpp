@@ -60,6 +60,7 @@ struct window_state {
   double wheel_remainder{0};
   bool changing_window_mode{false};
   bool frame_times_shown{false};                                               // Alt+F's frame-time readout.
+  bool scripted{false};                                                        // A scene flies: only Alt+F and Escape, which ends it, reach the game.
 };
 
 void activate_control(window_state &state, corncob::game::control_id const id) {
@@ -231,11 +232,6 @@ auto main(int const argc, char const *const argv[])->int {
     if(!scene) return startup_failure("--scene must be white-sands-landing");
     if(slalom_mode || !arguments["theatre"].defaulted()) return startup_failure("--scene flies its own theatre; leave out --slalom and --theatre");
   }
-  std::ofstream frame_log;
-  if(arguments.contains("frame-times")) {
-    frame_log.open(arguments["frame-times"].as<std::string>());
-    if(!frame_log) return startup_failure("cannot write the --frame-times file " + arguments["frame-times"].as<std::string>());
-  }
   auto const flight_model{arguments["flight-model"].as<std::string>()};
   if(flight_model != "advanced" && flight_model != "beginner") return startup_failure("--flight-model must be advanced or beginner");
   int joystick_device{-1};
@@ -297,7 +293,11 @@ auto main(int const argc, char const *const argv[])->int {
   std::optional<corncob::game::scripted_flight> scripted;
   if(scene) {
     scripted.emplace(*scene);
-    scripted->start(*game);
+    try {
+      scripted->start(*game);
+    } catch(std::exception const &error) {
+      return startup_failure(error.what());
+    }
   }
   renderer->initialise(game->camera().position, game->random_stream());
   corncob::resources::collection interface_assets{corncob::resources::front_end_asset()};
@@ -435,6 +435,12 @@ auto main(int const argc, char const *const argv[])->int {
     if(!found) std::cout << "No joysticks connected" << std::endl;
     return EXIT_SUCCESS;
   }
+  // The log is opened once nothing is left that exits without timing a frame.
+  std::ofstream frame_log;
+  if(arguments.contains("frame-times")) {
+    frame_log.open(arguments["frame-times"].as<std::string>());
+    if(!frame_log) return startup_failure("cannot write the --frame-times file " + arguments["frame-times"].as<std::string>());
+  }
   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
   glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
@@ -480,12 +486,20 @@ auto main(int const argc, char const *const argv[])->int {
   glfwSwapInterval(1);
   bool sound_enabled{!arguments.contains("no-sound")};
   window_state state{game, front, sound_enabled, frame};
+  state.scripted = scripted.has_value();
   corncob::platform::window_mode display_mode{*window};
   glfwSetWindowUserPointer(window.get(), &state);
   glfwSetKeyCallback(window.get(), [](GLFWwindow *const window, int const key, int const /*scancode*/, int const action, int const modifiers){
     // media keys can be unknown; -1 is also our unassigned-binding sentinel
     if(key == GLFW_KEY_UNKNOWN) return;
     auto &state{*static_cast<window_state*>(glfwGetWindowUserPointer(window))};
+    // A scene's flight, settings and saves stay as they are: no menu, control or window shortcut reaches them.
+    if(state.scripted) {
+      if(action != GLFW_RELEASE) return;
+      if(key == GLFW_KEY_F && (modifiers & GLFW_MOD_ALT) != 0) state.frame_times_shown = !state.frame_times_shown;
+      if(key == GLFW_KEY_ESCAPE) glfwSetWindowShouldClose(window, GLFW_TRUE);
+      return;
+    }
     auto &game{state.game};
     auto &front{state.front};
     if(key >= 0 && action == GLFW_RELEASE && state.consumed_key_releases.test(static_cast<unsigned int>(key))) {
@@ -740,6 +754,7 @@ auto main(int const argc, char const *const argv[])->int {
   });
   glfwSetMouseButtonCallback(window.get(), [](GLFWwindow *window, int button, int action, int){
     auto &state{*static_cast<window_state*>(glfwGetWindowUserPointer(window))};
+    if(state.scripted) return;
     if(state.front.capturing_binding()) {
       if(action == GLFW_PRESS) state.front.bind_input(-1, button);
       return;
@@ -752,6 +767,7 @@ auto main(int const argc, char const *const argv[])->int {
   });
   glfwSetScrollCallback(window.get(), [](GLFWwindow *window, double, double y){
     auto &state{*static_cast<window_state*>(glfwGetWindowUserPointer(window))};
+    if(state.scripted) return;
     state.wheel_remainder -= y;
     int const steps{static_cast<int>(state.wheel_remainder)};
     state.wheel_remainder -= steps;
@@ -777,11 +793,12 @@ auto main(int const argc, char const *const argv[])->int {
       state.look_x = state.look_y = 0;
       state.mouse_primed = state.mouse_captured = false;
       glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
-      if(state.front.in_flight() && !state.changing_window_mode) state.front.show_menu();
+      if(state.front.in_flight() && !state.changing_window_mode && !state.scripted) state.front.show_menu();
     }
   });
   glfwSetCharCallback(window.get(), [](GLFWwindow *const window, unsigned int const codepoint){
     auto &state{*static_cast<window_state*>(glfwGetWindowUserPointer(window))};
+    if(state.scripted) return;
     /// Keypad navigation is handled once on key release, irrespective of Num Lock's optional character event
     if(state.front.current_page() == corncob::game::interface_page::briefing) {
       for(int const key : {GLFW_KEY_KP_2, GLFW_KEY_KP_4, GLFW_KEY_KP_6, GLFW_KEY_KP_8}) {
@@ -846,7 +863,11 @@ auto main(int const argc, char const *const argv[])->int {
       state.look_x = state.look_y = 0;
       state.mouse_primed = false;
       game->suspend_clock();
-      if(!changed) front.set_fullscreen(display_mode.fullscreen());
+      if(!changed && scripted) {
+        preferences.fullscreen = display_mode.fullscreen();
+      } else if(!changed) {
+        front.set_fullscreen(display_mode.fullscreen());
+      }
     }
     sound.volume(static_cast<float>(preferences.effects_volume));
     music.volume(static_cast<float>(preferences.music_volume));

@@ -51,6 +51,10 @@ void timer_checks() {
   require(!timer.running(), "a new timer was timing");
   timer.mark(render::frame_part::draw, t0 + 5ms);
   require(!timer.running(), "a mark started a frame");
+  // A menu's frame, begun and cancelled, moves neither the first frame's start nor its parts.
+  timer.begin(t0);
+  timer.mark(render::frame_part::input, t0 + 4ms);
+  timer.cancel();
   timer.begin(t0 + 10ms);
   timer.mark(render::frame_part::input, t0 + 11ms);
   timer.mark(render::frame_part::simulation, t0 + 13ms);
@@ -182,11 +186,19 @@ void scene_checks() {
   game::session steady{geometry, world::load_theatre(std::string{scene->world})};
   steady.begin_scripted_flight(scene->start_position(), scene->start_attitude(), scene->speed, scene->throttle, scene->flaps, scene->seed);
   game::approach_pilot pilot{*scene};
-  for(unsigned int i{0}; i != scene->lead_in; ++i) steady.advance_time({.stick{pilot(steady)}}, 1.0 / 60);
+  corncob::flight::control_input stick{};
+  for(unsigned int i{0}; i != scene->lead_in; ++i) {
+    stick = pilot(steady);
+    steady.advance_time({.stick{stick}}, 1.0 / 60);
+  }
   game::session flown{geometry, world::load_theatre(std::string{scene->world})};
   game::scripted_flight scripted{*scene};
   scripted.start(flown);
-  require(same_flight(steady, flown), "the scene's lead-in differed from the capture tool's");
+  auto same_stick{[&]{
+    auto const &shown{scripted.stick()};
+    return shown.roll == stick.roll && shown.pitch == stick.pitch && shown.rudder == stick.rudder && shown.brakes == stick.brakes;
+  }};
+  require(same_flight(steady, flown) && same_stick(), "the scene's lead-in differed from the capture tool's");
   // Uneven frames: fast, slow and in between, never a whole number of updates.
   std::vector<double> const frames{0.004, 0.031, 0.0167, 0.1, 0.009, 0.05};
   unsigned int updates{0};
@@ -196,13 +208,14 @@ void scene_checks() {
     double const flown_seconds{scripted.advance(flown, seconds)};
     owed += seconds;
     while(owed >= 1.0 / 60 - 1e-9 && updates != static_cast<unsigned int>(std::lround(scene->duration * 60))) {
-      steady.advance_time({.stick{pilot(steady)}}, 1.0 / 60);
+      stick = pilot(steady);
+      steady.advance_time({.stick{stick}}, 1.0 / 60);
       owed -= 1.0 / 60;
       ++updates;
     }
     owed = std::max(owed, 0.0);
     require(near(flown_seconds * 60, std::round(flown_seconds * 60)), "a frame flew part of an update");
-    require(same_flight(steady, flown), "the scene left the capture tool's path at frame " + std::to_string(frame));
+    require(same_flight(steady, flown) && same_stick(), "the scene left the capture tool's path at frame " + std::to_string(frame));
     require(frame < 10'000, "the scene did not finish");
   }
   require(updates == 32 * 60, "the scene did not fly for its duration");

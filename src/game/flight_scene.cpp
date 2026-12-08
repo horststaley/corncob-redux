@@ -96,7 +96,10 @@ flight::control_input approach_pilot::operator()(session &game) {
 
 void scripted_flight::start(session &game) {
   game.begin_scripted_flight(scene.start_position(), scene.start_attitude(), scene.speed, scene.throttle, scene.flaps, scene.seed);
-  for(unsigned int i{0}; i != scene.lead_in; ++i) game.advance_time({.stick{pilot(game)}}, update_seconds);
+  for(unsigned int i{0}; i != scene.lead_in; ++i) {
+    last = pilot(game);
+    game.advance_time({.stick{last}}, update_seconds);
+  }
 }
 
 double scripted_flight::advance(session &game, double const seconds) {

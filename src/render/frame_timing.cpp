@@ -17,8 +17,7 @@ double milliseconds(frame_timer::clock::duration const duration) noexcept {
 } // anonymous namespace
 
 void frame_timer::begin(clock::time_point const now) noexcept {
-  if(!started) first = now;
-  started = timing = true;
+  timing = true;
   began = last = now;
   parts.fill({});
 }
@@ -32,6 +31,9 @@ void frame_timer::mark(frame_part const part, clock::time_point const now) noexc
 frame_record frame_timer::end(clock::time_point const now) noexcept {
   mark(frame_part::wait, now);
   timing = false;
+  // Starts count from the first frame ended, not from a menu's frame begun and cancelled before it.
+  if(!started) first = began;
+  started = true;
   frame_record record{
     .start{std::chrono::duration<double>{began - first}.count()},
     .total{milliseconds(now - began)},

@@ -18,8 +18,10 @@ landing that `corncob_capture --scene` draws (see
 from 1.5 km out, past the tower, to the touchdown and rollout, then closes the
 game after 32 seconds of flight. It flies in whole 1/60 s updates of game time,
 so every run flies exactly the same path whatever the frame rate, and it leaves
-the pilot's career, theatres and settings as they were. The keyboard and mouse
-do not fly it; Escape still opens the menu, which pauses it.
+the pilot's career, theatres and settings as they were. While it flies, only
+two keys reach the game: Alt+F, for the readout, and Escape, which ends the
+flight early and closes the game, keeping the log so far. No other key, the
+mouse or switching to another window opens a menu or changes anything.
 
 ## The parts of a frame
 
@@ -87,13 +89,13 @@ request, or of `master` once it is there (see
 Terminal, in the folder holding the `corncob` folder:
 
 ```sh
-off="--runway-detail off --haze off --sun-lighting off --smooth-edges off --glow off --living-people off --aircraft-shadows off --building-shadows off --sharp-instruments off --replacement-models off"
-on="--runway-detail on --haze on --sun-lighting on --smooth-edges on --glow on --living-people on --aircraft-shadows on --building-shadows on --sharp-instruments on --replacement-models on"
+off=(--runway-detail off --haze off --sun-lighting off --smooth-edges off --glow off --living-people off --aircraft-shadows off --building-shadows off --sharp-instruments off --replacement-models off)
+on=(--runway-detail on --haze on --sun-lighting on --smooth-edges on --glow on --living-people on --aircraft-shadows on --building-shadows on --sharp-instruments on --replacement-models on)
 mkdir -p frame-times
-./corncob/corncob --scene white-sands-landing --frame-times frame-times/cpu-looks-off.csv --renderer cpu $off
-./corncob/corncob --scene white-sands-landing --frame-times frame-times/cpu-looks-on.csv --renderer cpu $on
-./corncob/corncob --scene white-sands-landing --frame-times frame-times/gpu-looks-off.csv --renderer gpu $off
-./corncob/corncob --scene white-sands-landing --frame-times frame-times/gpu-looks-on.csv --renderer gpu $on
+./corncob/corncob --scene white-sands-landing --frame-times frame-times/cpu-looks-off.csv --renderer cpu "${off[@]}"
+./corncob/corncob --scene white-sands-landing --frame-times frame-times/cpu-looks-on.csv --renderer cpu "${on[@]}"
+./corncob/corncob --scene white-sands-landing --frame-times frame-times/gpu-looks-off.csv --renderer gpu "${off[@]}"
+./corncob/corncob --scene white-sands-landing --frame-times frame-times/gpu-looks-on.csv --renderer gpu "${on[@]}"
 system_profiler SPDisplaysDataType | grep -E 'Chipset|Resolution|Refresh' > frame-times/display.txt
 zip -r frame-times.zip frame-times
 ```
@@ -101,13 +103,14 @@ zip -r frame-times.zip frame-times
 Each line opens the game, flies the landing for about 35 seconds and closes
 it. The game opens as you last left it, fullscreen or in a window: leave it at
 the size you play at, and add `--fullscreen` to each line if you play
-fullscreen but last left it in a window. While it flies, leave the keyboard
-and mouse alone and keep the game's window in front, since switching away
-opens the menu and pauses the flight; close other busy programs first. The
-`system_profiler` line notes the display's resolution and refresh rate, and
-nothing else about it.
+fullscreen but last left it in a window. While it flies, keep the game's
+window in front and uncovered, as when you play, and close other busy
+programs first. The `system_profiler` line, for Macs alone, notes the
+display's resolution and refresh rate, and nothing else about it.
 
 Send `frame-times.zip` back by attaching it to the Linear issue or to a
-comment on the pull request. On Linux the same lines work; on Windows, run
+comment on the pull request. On Linux the same lines work, but for
+`system_profiler`; on Windows, run
 `corncob\corncob.exe` with the same options in PowerShell, with the flags
-written out in place of `$off` and `$on`.
+written out in place of `"${off[@]}"` and `"${on[@]}"`. The flags are kept
+as lists, which both of the Mac's shells, zsh and bash, pass on one by one.
