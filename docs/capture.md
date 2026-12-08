@@ -152,6 +152,9 @@ and on, with the cameras that took them.
 [sharp-instruments](sharp-instruments) holds CI's captures of the cockpit panel
 with sharp instruments off and on, at 1920x1080 and 3840x2160.
 
+[readme](readme) holds the README's screenshots, original look beside GPU
+mode, with the scenes CI's `readme-screenshots` job captures them from.
+
 `--chase` uses the live F7 camera and player model, both in flight and on foot.
 It needs no `--eye`, `--at` or `--external` setup; use `--flight` for the aircraft.
 

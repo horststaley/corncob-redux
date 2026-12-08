@@ -1,0 +1,43 @@
+# GPU renderer
+
+The GPU renderer is the first step of an optional renderer that draws the 3D
+views, ahead and in the rear-view mirror, with OpenGL 3.3 (4.1 on macOS) on the
+graphics card, from the same world, models and camera as the original
+renderer, with a real depth buffer and no far plane. It draws the original
+sixteen colours, fades and colour cycling, and the runway detail, and, when
+they are on, haze and the sky gradient, sun lighting, with haze or without
+it, smooth edges, glow, aircraft shadows and living people, as the original
+renderer draws them; the cockpit panel, instruments and gunsight are drawn
+over it exactly as before. Smooth edges blend each edge's fringe, found by the
+original renderer's own code, in linear light, and glow spreads on the
+processor from the lights the graphics card marks, as it does from the
+original renderer's. Aircraft shadows are cast on the processor, by the
+original renderer's own code, onto the depth and colours the graphics card
+hands back with the frame, so they cover the same pixels. It draws
+in a hidden window of its own and hands each finished frame to the game's
+window, which is unchanged. If no OpenGL 3.3 context can be made, or drawing
+fails, the original renderer draws instead and the game says why: Options shows
+"GPU unavailable, using CPU". The map and the monochrome display keep the
+original renderer. It changes only what is drawn. It has been tested only with Mesa's software OpenGL
+(llvmpipe), in CI and in development: none of its looks has been seen on a
+real graphics card, whose rounding may move a few edge pixels, and its frame
+times say nothing about one. Choose it in Options and controls,
+where it is saved and takes effect at once, or with `--renderer gpu`. While
+it draws, every modern look starts on: runway detail, haze and the sky
+gradient, sun lighting, smooth edges, glow, living people, aircraft shadows,
+sharp instruments and the replacement models. A look you turn off in Options and controls stays off,
+and one you turn on stays on with either renderer, saved as your choice; a flag
+such as `--glow off` chooses for that run. Options shows a look the GPU turns
+on by itself as "On (GPU default)". Settings saved before this keep each look saved as on, while one
+saved as off counts as never chosen, since they saved every look whether you
+chose it or not; replacement models saved as off, which were on by default,
+stay off. With the CPU renderer, looks you never chose stay off, as
+before; so they do when the GPU renderer cannot draw, and on the monochrome
+display, which it never draws, so that falling back is no slower than choosing
+the CPU. The
+White Sands landing flown with each renderer, side by side, is described in
+[the screenshot tool's page](../capture.md#frame-sequences-and-the-white-sands-landing).
+
+## Pictures
+
+The pictures in this folder are CI's captures of the White Sands landing drawn by both renderers: key frames and enlarged crops; [the screenshot tool's page](../capture.md) gives the scenes they show and how CI captured them.

@@ -1,4 +1,23 @@
-# Sharp instrument captures
+# Sharp instruments
+
+Sharp instruments redraw the cockpit's gauges at the window's own resolution
+instead of enlarging the panel's 640×350 pixels, so that they stay sharp in a
+large window or at 4K. The dials of the engine temperature, oil pressure,
+compass, pitch, altimeter, airspeed, climb and artificial horizon are drawn as
+smooth shapes, with their marks, numerals and letters in a new lettering made
+for Redux, in the same places and colours as the panel's; the needles, the
+horizon and pitch lines, the throttle and the stick and rudder marks are drawn
+as smooth lines from the same readings, each within half a panel pixel of where
+the panel draws it (the pitch needle, which the panel ends on a rounded pixel,
+within one), and they light the colour under them just as the panel's
+needles do. Their edges blend over about a window pixel. The rest of the panel,
+its buttons, lights, radar and rear-view mirror, keeps its original pixels. They
+draw on the processor over the finished panel, so they look the same with
+either renderer and on the monochrome display. They change only what is drawn.
+Toggle them in Options and controls, where they are saved, or with
+`--sharp-instruments on`. The captures below show the panel with them off and on.
+
+## Sharp instrument captures
 
 CI's `sharp-instruments` job captured these at commit fc56068 (run 47934564259)
 with `corncob_capture`, once with sharp instruments off and once with
