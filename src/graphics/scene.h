@@ -88,6 +88,7 @@ struct scene_settings {
   // The number of threads that draw each frame.
   unsigned int drawing_threads() const noexcept;
   bool aircraft_shadows{false};                                                // Presentation only: aircraft, vehicle and walker shadows on the ground.
+  bool building_shadows{false};                                                // Presentation only: shadows of buildings and other static objects.
   bool sharp_instruments{false};                                               // Presentation only: the cockpit's gauges drawn as shapes at the frame's resolution.
   // Whether the 3D view is drawn in full colour; modern looks that draw into it turn it on.
   bool full_colour() const noexcept {return haze || sun_lighting || smooth_edges || glow;}
@@ -146,6 +147,7 @@ private:
     resources::model_address model;
     std::optional<figure_shapes> figure;                                       // A living person casts their posed figure instead.
     resources::replacement_model const *replacement{nullptr};                  // The GPU's model drawn in its place casts instead.
+    bool fixed{false};                                                         // A building or other static object.
   };
   // Where a frame's shadows fall: along the sunlight, onto the raised runways and walkable tops or the ground, each
   // caster's on the highest surface its origin's sunlight reaches, strongest first. None land without sunlight.

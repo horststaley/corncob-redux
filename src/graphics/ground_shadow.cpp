@@ -47,6 +47,50 @@ bool casts_shadow(world::object_type const type) noexcept {
   return type == aircraft || type == ground_vehicle || type == rescue_van || type == ground_crew;
 }
 
+bool casts_static_shadow(world::object_type const type) noexcept {
+  /// Buildings and other structures that stay where they stand: the tower and its doorway, the radar, the generator orbs,
+  /// the sites, fuel dumps, fences, platforms and steps, survey markers and raised runways
+  using enum world::object_type;
+  switch(type) {
+  case generator_orb:
+  case destroyed_generator_orb:
+  case radar_dish:
+  case radar_base:
+  case control_tower:
+  case tower_doorway:
+  case runway_piece:
+  case runway_end:
+  case runway_end_1:
+  case kla_site:
+  case vehicle_site:
+  case aaa_site:
+  case saucer_site:
+  case fuel_dump:
+  case destroyed_fuel_dump:
+  case fence_1:
+  case fence_1a:
+  case fence_1b:
+  case survey_marker:
+  case small_step_forcefield:
+  case filled_small_step_forcefield:
+    return true;
+  default:
+    return false;
+  }
+}
+
+double static_shadow_reach(double const distance) noexcept {
+  /// Full strength near the eye, fading linearly to nothing at the static reach
+  if(!(distance < ground_shadow::static_reach)) return 0.0;
+  if(distance <= ground_shadow::static_full_reach) return 1.0;
+  return (ground_shadow::static_reach - distance) / (ground_shadow::static_reach - ground_shadow::static_full_reach);
+}
+
+bool rests_on(std::span<vec3<double> const> const points, double const surface, double const tolerance) noexcept {
+  /// Whether every point lies within tolerance of the surface's height, so that a face through them lies on it
+  return std::ranges::all_of(points, [&](vec3<double> const &point){return std::abs(point.z - surface) <= tolerance;});
+}
+
 std::optional<vec3<double>> shadow_direction(world::sky_parameters const &sky, bool const dark_sky) noexcept {
   /// Sunlight's unit direction of travel; none at night or with the sun too low
   if(dark_sky) return std::nullopt;
@@ -99,6 +143,20 @@ std::vector<vec3<double>> disc_shadow(vec3<double> const &centre, double const r
   for(unsigned int n{0}; n != 8; ++n) {
     double const angle{n * std::numbers::pi / 4.0};
     result.push_back(centre + along * (std::cos(angle) * stretch) + side * (std::sin(angle) * radius));
+  }
+  return result;
+}
+
+std::vector<vec3<double>> clip_above(std::span<vec3<double> const> const polygon, double const surface) {
+  /// The part of a polygon at or above the surface's height
+  std::vector<vec3<double>> result;
+  for(size_t n{0}; n != polygon.size(); ++n) {
+    auto const &a{polygon[n]};
+    auto const &b{polygon[(n + 1) % polygon.size()]};
+    double const da{a.z - surface};
+    double const db{b.z - surface};
+    if(da >= 0) result.push_back(a);
+    if((da >= 0) != (db >= 0)) result.push_back(a + (b - a) * (da / (da - db)));
   }
   return result;
 }
