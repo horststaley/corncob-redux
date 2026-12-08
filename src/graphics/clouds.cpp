@@ -187,7 +187,10 @@ cloud_frame frame_clouds(world::theatre const &theatre, colour_table const &pale
   }
   if(sun_lighting) {
     // The theatre's sunlight, or moonlight by night, tinting the clouds as it tints faces, but softer.
-    auto const sun{theatre_light(theatre, palette, sunlight)};
+    // Lit as the theatre-wide sky says, as its colour and darkness are.
+    auto lit{palette};
+    lit[11] = layer.sky;
+    auto const sun{theatre_light(theatre, lit, sunlight)};
     result.light = sun.direction;
     for(unsigned int channel{0}; channel != 3; ++channel) {
       result.ambient[channel] = 0.5 + 0.5 * sun.ambient[channel];

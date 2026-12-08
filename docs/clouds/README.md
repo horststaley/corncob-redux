@@ -51,7 +51,9 @@ The `cloud_field` test prints the layer of every theatre, Other Worlds included.
 
 The scene hands the GPU renderer the puffs within 45 kilometres of the eye, as
 ellipsoids upright in the world. After each view is drawn, every puff that may
-show is ray-traced over the pixels its box covers, farthest first: the ray's
+show is ray-traced over the pixels its box covers, farthest first (by the
+distance to its centre squared less its radius squared, which orders spheres
+that do not overlap correctly where the distance to the centre may not): the ray's
 path through it, cut short by anything drawn nearer, sets how opaque it is,
 with a little value noise breaking up its rims. A puff around the eye covers the
 whole view, which is the fog inside a cloud. The clouds blend over the view in
@@ -95,6 +97,54 @@ on the CPU, which alone draws it); and times frames at
 cumulus 1.9 kilometres north of the runway; the last looks through it onto the
 airfield 3.7 kilometres away, whose runway, tower and buildings stay clear while
 the desert around them stays covered.
+
+## Pictures
+
+Each picture has clouds off on the left and on on the right, at half the size
+CI captured them, from the `clouds` job's artifact at commit 6dfe936 (run
+48019927904). The commits after it changed only the order puffs overlapping on
+screen are drawn in and which sky sun lighting lights them from; for the
+shipped theatres, whose tiles share one sky, that sky is the same.
+
+**`final`**, original colours: short final into White Sands.
+
+![Short final into White Sands, clouds off and on](final-pair.png)
+
+**`horizon`**, haze and sun lighting: the layer to the horizon from 600 metres.
+
+![The cloud layer to the horizon, clouds off and on](horizon-pair.png)
+
+**`beside`**, haze and sun lighting: a cumulus level with the eye.
+
+![Beside a cumulus, clouds off and on](beside-pair.png)
+
+**`above`**, haze and sun lighting: looking down on it, the desert below covered.
+
+![Above a cumulus, clouds off and on](above-pair.png)
+
+**`inside`**, original colours: inside it, the whole view fogged.
+
+![Inside a cumulus, clouds off and on](inside-pair.png)
+
+**`airfield-through-cloud`**, haze and sun lighting: through the same cloud onto
+the airfield, kept clear.
+
+![The airfield through a cumulus, clouds off and on](airfield-through-cloud-pair.png)
+
+**`dusk`**, sun lighting: Dusk's thinner layer.
+
+![Dusk, clouds off and on](dusk-pair.png)
+
+**`night`**, haze and sun lighting: Midnight's few dark clouds.
+
+![Midnight, clouds off and on](night-pair.png)
+
+GEN-49's White Sands landing, five key frames, clouds off above and on below,
+in the original colours and with every other look on:
+
+![Landing key frames in the original colours, clouds off above, on below](landing-key-frames-plain.png)
+
+![Landing key frames with every other look, clouds off above, on below](landing-key-frames-all-looks.png)
 
 ## Not seen on a graphics card
 

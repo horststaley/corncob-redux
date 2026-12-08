@@ -70,6 +70,13 @@ struct cloud_frame {
   double fade_start{1'600'000};                                                // Model units: distant clouds fade out to the field's edge.
   double fade_end{2'250'000};
 };
+// Where a puff falls in drawing order, the greatest drawn first: its bounding sphere's power distance from the eye,
+// |offset|² − radius², which, unlike the distance to its centre, orders spheres that do not meet as they hide one
+// another along every ray.
+inline double draw_order(cloud_frame::puff const &puff) noexcept {
+  return puff.offset.x * puff.offset.x + puff.offset.y * puff.offset.y + puff.offset.z * puff.offset.z - puff.radius * puff.radius;
+}
+
 // A frame's clouds seen from `eye`, `seconds` into the session, coloured from the theatre's sky and shown through the
 // frame's palette `effects`; with sun lighting on they take the theatre's sunlight from `palette`, the colours before
 // the frame's effects, along `sunlight` in the world, and without it a soft light from above.

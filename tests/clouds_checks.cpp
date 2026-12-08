@@ -189,6 +189,30 @@ void field_checks() {
   require(one.colour.red > 200 && one.colour.green > 200 && one.colour.blue > 200 && one.opacity == 1, "day clouds are not white");
   auto const night{frame(world::load_theatre("other_worlds/midnight"), 30)};
   require(night.colour.red + night.colour.green + night.colour.blue < 3 * 128 && night.opacity < 1, "night clouds are not dark");
+  // Puffs are drawn in order of their power distance from the eye, not their centres' distance: a small puff 1 km
+  // straight ahead and a big one, its centre farther and off to the side, that does not meet it but hides its edge,
+  // in model units.
+  graphics::cloud_frame::puff const small{{53'058, 0, 0}, {53'058, 0, 0}, 6'213, 1, -6'213, 6'213, 1, 0};
+  graphics::cloud_frame::puff const big{{15'042, 52'377, 0}, {15'042, 52'377, 0}, 54'403, 1, -54'403, 54'403, 1, 0};
+  require(big.offset.length() > small.offset.length() && graphics::draw_order(big) < graphics::draw_order(small),
+          "a big puff in front of a small one with a nearer centre would be drawn behind it");
+  // Along some ray across the small puff, towards the big one, the big one is the nearer.
+  {
+    auto first_hit{[](graphics::cloud_frame::puff const &puff, vec3<double> const &ray){
+      double const b{ray.x * puff.offset.x + ray.y * puff.offset.y + ray.z * puff.offset.z};
+      double const c{puff.offset.x * puff.offset.x + puff.offset.y * puff.offset.y + puff.offset.z * puff.offset.z - puff.radius * puff.radius};
+      return b * b > c ? b - std::sqrt(b * b - c) : -1.0;
+    }};
+    bool hidden{false};
+    for(int step{0}; step != 1000 && !hidden; ++step) {
+      double const angle{step * 0.0002};
+      vec3<double> const ray{std::cos(angle), std::sin(angle), 0};
+      double const near_small{first_hit(small, ray)};
+      double const near_big{first_hit(big, ray)};
+      hidden = near_small > 0 && near_big > 0 && near_big < near_small;
+    }
+    require(hidden, "the big puff hides none of the small one, so the order check above proves nothing");
+  }
   // In model units, half world units, from the eye.
   require(std::ranges::all_of(one.puffs, [](auto const &puff){return puff.base > 0 && puff.top > puff.base && std::hypot(puff.offset.x, puff.offset.y) < 2'400'000;}),
           "a frame's puffs are not above the eye and within range");

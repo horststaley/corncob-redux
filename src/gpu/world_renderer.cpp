@@ -1199,7 +1199,7 @@ void gather_clouds(graphics::cloud_frame const &clouds, graphics::perspective_vi
   double const orientation{view.rear ? -1.0 : 1.0};
   double constexpr near_plane{1.0};
   struct placed {
-    double distance;
+    double order;
     std::size_t index;
     std::array<float, 4> rect;
   };
@@ -1237,13 +1237,13 @@ void gather_clouds(graphics::cloud_frame const &clouds, graphics::perspective_vi
     bottom = std::min(std::ceil(bottom), static_cast<double>(bounds.bottom));
     if(left >= right || top >= bottom) continue;
     std::array<float, 4> const rect{static_cast<float>(left), static_cast<float>(top), static_cast<float>(right), static_cast<float>(bottom)};
-    order.push_back({distance, index, rect});
+    order.push_back({graphics::draw_order(puff), index, rect});
   }
   std::ranges::sort(order, [](placed const &lhs, placed const &rhs){
-    return lhs.distance != rhs.distance ? lhs.distance > rhs.distance : lhs.index < rhs.index;
+    return lhs.order != rhs.order ? lhs.order > rhs.order : lhs.index < rhs.index;
   });
   result.reserve(order.size() * 6);
-  for(auto const &[distance, index, rect] : order) {
+  for(auto const &[key, index, rect] : order) {
     auto const &puff{clouds.puffs[index]};
     for(auto const &[x, y] : std::array<std::pair<float, float>, 6>{{{0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1}}}) {
       cloud_vertex &added{result.emplace_back()};
