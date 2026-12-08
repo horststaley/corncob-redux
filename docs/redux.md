@@ -153,7 +153,9 @@ bindings independently of the active pilot. CLI display options override it;
 menu edits save the current settings. Each modern look is saved as `on`, `off`
 or `default`, never chosen, which follows the renderer drawing: on while the
 GPU draws, and off, or on for the replacement models, while the CPU does.
-Older files saved every look as `1` or `0`. Rebinding replaces a conflicting binding
+Older files saved every look as `1` or `0` whether chosen or not: `1` reads as
+chosen on, and `0` as never chosen, but for the replacement models, on by
+default, where `0` reads as chosen off. Rebinding replaces a conflicting binding
 within the same control context. Flight and walking can reuse a key. F1-F4 and
 Escape retain their interface roles. Original joystick buttons remain supported
 for flight, and the analogue flight response is unchanged.

@@ -323,17 +323,20 @@ void default_look_checks(std::filesystem::path const &scratch) {
   reloaded.resolve_looks();
   require(!reloaded.scene.glow && reloaded.scene.haze && reloaded.scene.sun_lighting && reloaded.scene.runway_detail, "a look chosen off did not stay off with the gpu");
 
-  // Older settings files saved every look as 1 or 0: each keeps its saved state, and a look not saved yet is never chosen.
+  // Older settings files saved every look as 1 or 0: a 1 stays chosen on, and a 0 reads as never chosen, but for the
+  // replacement models, which were on by default, so a 0 there was chosen. A look not saved yet is never chosen.
   {
     std::ofstream legacy{scratch / "legacy.cfg"};
     legacy << "ground_points 640\nhaze 1\nglow 0\nreplacement_models 0\n";
   }
   auto old{game::preferences::load(scratch / "legacy.cfg")};
+  require(old.chosen(look_id::haze) && !old.chosen(look_id::glow) && old.chosen(look_id::replacement_models) && !old.chosen(look_id::runway_detail),
+          "an older settings file's choices were misread");
   require(old.scene.haze && !old.scene.glow && !old.scene.replacement_models && !old.scene.runway_detail, "an older settings file changed the cpu's looks");
   old.gpu_drawing = true;
   old.resolve_looks();
-  require(old.scene.haze && !old.scene.glow && !old.scene.replacement_models && old.scene.runway_detail && old.scene.living_people,
-          "an older settings file's looks were not kept with the gpu");
+  require(old.scene.haze && old.scene.glow && !old.scene.replacement_models && old.scene.runway_detail && old.scene.living_people,
+          "an older settings file's looks did not follow the gpu");
 
   // A flag chooses over the saved settings, as --glow on --haze off would.
   require(game::look_flag(game::modern_looks[std::to_underlying(look_id::smooth_edges)]) == "smooth-edges", "a look's flag is misnamed");

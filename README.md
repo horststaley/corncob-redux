@@ -210,8 +210,10 @@ gradient, sun lighting, smooth edges, glow, living people, aircraft shadows,
 sharp instruments and the replacement models. A look you turn off in Options and controls stays off,
 and one you turn on stays on with either renderer, saved as your choice; a flag
 such as `--glow off` chooses for that run. Options shows a look the GPU turns
-on by itself as "On (GPU default)". Settings saved before keep each look saved as on, and a look saved
-as off stays off. With the CPU renderer, looks you never chose stay off, as
+on by itself as "On (GPU default)". Settings saved before this keep each look saved as on, while one
+saved as off counts as never chosen, since they saved every look whether you
+chose it or not; replacement models saved as off, which were on by default,
+stay off. With the CPU renderer, looks you never chose stay off, as
 before; so they do when the GPU renderer cannot draw, and on the monochrome
 display, which it never draws, so that falling back is no slower than choosing
 the CPU. The

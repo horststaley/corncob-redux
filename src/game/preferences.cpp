@@ -14,9 +14,10 @@ namespace {
 
 namespace keys = platform::key;
 
-// Older files saved every look as 1 or 0 whether the player chose it or not.
-std::optional<bool> legacy_choice(bool const saved, bool /*cpu_default*/) noexcept {
-  return saved;
+// Older files saved every look as 1 or 0, chosen or not: a 0 reads as never chosen, unless the look was on by default.
+std::optional<bool> legacy_choice(bool const saved, bool const cpu_default) noexcept {
+  if(saved || cpu_default) return saved;
+  return std::nullopt;
 }
 
 control_binding binding(control_id const id, std::string name, control_context const context, int const key, int const alternate = keys::unbound, int const mouse = -1) {
