@@ -30,18 +30,21 @@ Both renderers draw them, the GPU renderer on its replacement models too, so a
 replacement such as the radar's curved dish casts its own shape. (The
 replacement tower keeps the original block's outline: its plant room lies
 within the roof's shadow, and its mast, drawn as lines, casts none.) Lines cast
-nothing, as for aircraft, so the KLA and vehicle sites, the fences and the
-outlined squares of the small-step forcefield, which are drawn only in lines,
-have no shadow, and the survey markers' flat squares cast none either, nor
-their posts where the original markers draw them as lines. Nor do the portals,
-rings floating in the air to fly through, or the forcefield walls, barriers of
-energy rather than buildings. A generator orb's wreck, which drops to rest when
-its objective is won, casts as it falls, as the orb did. In the slalom course
-the barn and the trees cast, while its flying traffic, saucer sites drawn as
-aircraft, does not. They change only what is drawn. Toggle them in Options and
-controls, where they are saved, or with `--building-shadows on`. With the CPU
-renderer they start off; while the GPU renderer draws, they start on, as every
-modern look does, unless you turn them off.
+nothing, as for aircraft, so the KLA and vehicle sites, the fences, the
+outlined squares of the small-step forcefield and the slalom course's tall Tet
+markers, which are drawn only in lines, have no shadow, and the survey markers'
+flat squares cast none either, nor their posts where the original markers draw
+them as lines. Nor do the portals, rings floating in the air to fly through, or
+the forcefield walls, barriers of energy rather than buildings. A generator
+orb's wreck, which drops to rest when its objective is won, casts as it falls,
+as the orb did, and the burning wreck that a destroyed fuel dump, aircraft,
+radar dish or tower leaves where it fell casts too, since it no longer moves.
+In the slalom course the barn and the trees cast, while its flying traffic,
+saucer sites drawn as aircraft, does not. They change only what is drawn.
+Toggle them in Options and controls, where they are saved, or with
+`--building-shadows on`. With the CPU renderer they start off; while the GPU
+renderer draws, they start on, as every modern look does, unless you turn them
+off.
 
 They have been seen only with Mesa's software OpenGL (llvmpipe) in CI: not on
 a real graphics card, whose rounding may move a few edge pixels, and whose

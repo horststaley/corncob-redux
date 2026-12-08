@@ -116,8 +116,8 @@ void helper_checks() {
   for(auto const type : {aircraft, ground_vehicle, rescue_van, ground_crew, internal_aircraft, puff, explosion, bullets, crater, barrage_balloon, portal}) {
     require(!graphics::casts_static_shadow(type, false) && !graphics::casts_static_shadow(type, true), "something that moves, floats or lies flat is a static caster");
   }
-  for(auto const type : {kla_site, vehicle_site, fence_1, fence_1a, fence_1b, small_step_forcefield}) {
-    require(!graphics::casts_static_shadow(type, false), "something drawn only in lines is a static caster");
+  for(auto const type : {kla_site, vehicle_site, fence_1, fence_1a, fence_1b, small_step_forcefield, tet}) {
+    require(!graphics::casts_static_shadow(type, false) && !graphics::casts_static_shadow(type, true), "something drawn only in lines is a static caster");
   }
   require(graphics::casts_static_shadow(control_tower, true) && !graphics::casts_static_shadow(saucer_site, true), "slalom's flying traffic, drawn as aircraft, casts a building's shadow");
   require(!graphics::casts_static_shadow(saucer, false) && !graphics::casts_static_shadow(shell, false), "a saucer or a shell outside slalom is a static caster");
@@ -818,13 +818,14 @@ void building_checks(std::filesystem::path const &scratch) {
   }
   std::cout << "Control tower in full colour: " << dimmed << " pixels in shadow\n";
   require(dimmed > 2000, "the control tower cast no full-colour shadow");
-  // A fuel dump, an anti-aircraft site and a mortar site on the ground, all drawn as discs resting on it, cast too; a survey
-  // marker's flat square does not.
-  for(auto const type : {world::object_type::fuel_dump, world::object_type::aaa_site, world::object_type::mortar, world::object_type::survey_marker}) {
+  // A fuel dump, an anti-aircraft site and a mortar site on the ground, all drawn as discs resting on it, cast too, as does
+  // the wreck that a destroyed fuel dump, aircraft, radar or tower leaves 31 metres up; a survey marker's flat square does not.
+  for(auto const &[type, height] : {std::pair{world::object_type::fuel_dump, 0}, {world::object_type::aaa_site, 0}, {world::object_type::mortar, 0},
+                                     {world::object_type::destroyed_fuel_dump, 3'100}, {world::object_type::survey_marker, 0}}) {
     auto standing{alone};
     auto &object{standing.objects.front()};
     object.type = type;
-    object.position.z = 0;
+    object.position.z = height;
     object.attitude = {};
     object.collision_extents = maths::fixed_vector{geometry.definition(type).collision_extents};
     auto const cast{render_buildings(geometry, standing, beside)};
@@ -834,7 +835,7 @@ void building_checks(std::filesystem::path const &scratch) {
     if(type == world::object_type::survey_marker) {
       require(shaded == 0, "a survey marker's flat square cast a shadow");
     } else {
-      require(shaded > 200, "a fuel dump, anti-aircraft site or mortar site on the ground cast no shadow");
+      require(shaded > 200, "a fuel dump, anti-aircraft site, mortar site or wreck cast no shadow");
     }
   }
   // With aircraft shadows on as well, the tower's shadow is added to theirs.

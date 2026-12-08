@@ -50,11 +50,12 @@ bool casts_shadow(world::object_type const type) noexcept {
 bool casts_static_shadow(world::object_type const type, bool const slalom) noexcept {
   /// Buildings and other structures that stay where they stand: the tower and its doorway, the radar, the generator orbs,
   /// the mindbender, the AAA, mortar and saucer sites, fuel dumps, the platform, survey markers and raised runways. Objects
-  /// drawn only in lines (the KLA and vehicle sites, the fences and the outlined small-step forcefield) are left out, as
-  /// lines cast no shadow.
+  /// drawn only in lines (the KLA and vehicle sites, the fences, the outlined small-step forcefield and slalom's Tet
+  /// markers) are left out, as lines cast no shadow.
   /// Slalom reuses three types: the saucer sites are its flying traffic, drawn as aircraft, which casts nothing here, while
   /// the saucer and the shell are its barn and trees, which stand still and cast. Portals, rings floating in the air to fly
-  /// through, and the forcefield walls do not. A generator orb's wreck casts while it falls to rest, as the orb did.
+  /// through, and the forcefield walls do not. A generator orb's wreck casts while it falls to rest, as the orb did, and
+  /// the burning wreck that a destroyed fuel dump, aircraft, radar dish or tower leaves where it fell casts like a fuel dump.
   using enum world::object_type;
   switch(type) {
   case saucer_site:
