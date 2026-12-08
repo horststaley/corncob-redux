@@ -796,7 +796,7 @@ void building_shadow_checks(corncob::gpu::world_renderer &gpu) {
   auto aim{[](maths::world_position const &from, maths::world_position const &to){
     auto const delta{vec3<double>{to} - vec3<double>{from}};
     auto const angle{[](double const radians){return static_cast<maths::angle>(static_cast<int32_t>(std::lround(radians * 32768.0 / std::numbers::pi)));}};
-    return graphics::camera{.position{from}, .attitude{.heading{angle(std::atan2(delta.y, delta.x))}, .pitch{angle(-std::atan2(delta.z, std::hypot(delta.x, delta.y)))}},
+    return graphics::camera{.position{maths::world_position{from}}, .attitude{.heading{angle(std::atan2(delta.y, delta.x))}, .pitch{angle(-std::atan2(delta.z, std::hypot(delta.x, delta.y)))}},
                             .cockpit{false}};
   }};
   struct fixture {
@@ -839,7 +839,8 @@ void building_shadow_checks(corncob::gpu::world_renderer &gpu) {
         require(count > 1000, "a building cast no shadow on the gpu");
         if(!replacements) require(std::abs(count - cpu_count) <= cpu_count / 100, "the gpu's building shadow covers other pixels than the cpu's");
       }
-      auto const moved{std::ranges::count(std::views::iota(size_t{0}, changed[0].size()), true, [&](size_t const i){return changed[0][i] != changed[1][i];})};
+      size_t moved{0};
+      for(size_t i{0}; i != changed[0].size(); ++i) moved += changed[0][i] != changed[1][i] ? 1u : 0u;
       std::cout << "The " << name << "'s replacement moves " << moved << " shadowed pixels\n";
       if(reshaped) require(moved > 20, "the replacement radar's shadow did not follow its shape on the gpu");
     }
