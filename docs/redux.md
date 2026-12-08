@@ -130,6 +130,15 @@ order as one thread does: shapes in stippled colours, the only ones that use
 it, are drawn whole, one at a time and in turn, so the render thread count
 cannot change a frame.
 
+The 3D view is drawn on several of the computer's cores at once, which keeps
+high resolutions such as 4K smooth. Each core draws its own strips of the
+frame's rows. Every frame is exactly the same picture, pixel for pixel, however
+many threads draw it, including the stippled colours' pattern, and the
+simulation is untouched. `--render-threads auto` uses the machine's cores, up to
+eight, and fewer at small resolutions, where one thread draws a frame faster
+than several can share it; `--render-threads 1` draws on the main thread alone,
+as before. The setting lasts for that run and is not saved.
+
 Walking retains the ten-unit reference gait as a rate, with fractional
 centimetres carried between elapsed-time updates. This gives a steady pace of about
 29 metres per second along the axes. T also restores the original fifty-unit
