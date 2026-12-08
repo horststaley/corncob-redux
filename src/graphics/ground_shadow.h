@@ -68,8 +68,10 @@ public:
   // How much of each pixel shows through the clouds the GPU drew over it, out of 255, for this frame's shadows; empty for
   // none, as the CPU renderer's frames and frames without clouds have.
   void veil(std::span<uint8_t const> const value) noexcept {clearness = value;}
-  // How much of a pixel shows through its clouds, out of 255: a shadow beneath them darkens it only that much.
-  unsigned int clear_through(size_t const index) const noexcept {return clearness.empty() ? 255u : clearness[index];}
+  // A shadow's amount on a pixel, its strength or its dither's cells, as much of it as shows through the pixel's clouds.
+  unsigned int veiled(size_t const index, unsigned int const amount) const noexcept {
+    return clearness.empty() ? amount : (amount * clearness[index] + 127) / 255;
+  }
   // Whether the frame is drawn in full colour, where shadows darken by coverage rather than dither.
   bool full_colour() const noexcept {return !slot.empty();}
 

@@ -69,7 +69,7 @@ struct cloud_frame {
   // as in full colour; by default none.
   channel_tables effects{palette_effect_tables([](colour_table &){})};
   double opacity{1};
-  double clear_distance{250'000};                                              // Model units, 5 km.
+  static double constexpr clear_distance{250'000};                             // Model units, 5 km.
   // Model units: distant clouds fade out to the field's edge, or to the draw distance where it is nearer.
   double fade_start{1'600'000};
   double fade_end{2'250'000};
@@ -78,7 +78,7 @@ struct cloud_frame {
 // |offset|² − radius², which, unlike the distance to its centre, orders spheres that do not meet as they hide one
 // another along every ray.
 inline double draw_order(cloud_frame::puff const &puff) noexcept {
-  return puff.offset.x * puff.offset.x + puff.offset.y * puff.offset.y + puff.offset.z * puff.offset.z - puff.radius * puff.radius;
+  return puff.offset.length_sq() - puff.radius * puff.radius;
 }
 
 // A frame's clouds seen from `eye`, `seconds` into the session, coloured from the theatre's sky and shown through the

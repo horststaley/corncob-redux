@@ -1781,18 +1781,16 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
       // Over the finished view, in its sRGB levels; they blend their colour and veil the glow. They leave alpha whole, or,
       // veiled, start it whole and leave in it how much of each pixel shows through them.
       gather_clouds(*clouds, view, frame.rotation, puffs);
+      if(veiled || !puffs.empty()) api.BindFramebuffer(gl::framebuffer, cloud_framebuffer);
       if(veiled) {
-        api.BindFramebuffer(gl::framebuffer, cloud_framebuffer);
         api.ColorMask(0, 0, 0, 1);
         std::array<GLfloat, 4> constexpr whole{0, 0, 0, 1};
         api.ClearBufferfv(gl::colour, 0, whole.data());
         api.ColorMask(1, 1, 1, 1);
-        api.BindFramebuffer(gl::framebuffer, smooth ? work_framebuffer : framebuffer);
       }
       if(!puffs.empty()) {
         api.BindBuffer(gl::array_buffer, buffers[cloud_shader]);
         api.BufferData(gl::array_buffer, static_cast<GLsizeiptr>(puffs.size() * sizeof(puffs[0])), puffs.data(), gl::stream_draw);
-        api.BindFramebuffer(gl::framebuffer, cloud_framebuffer);
         std::array<GLenum, 2> const attachments{gl::colour_attachment0, frame.glow ? gl::colour_attachment1 : gl::none};
         api.DrawBuffers(static_cast<GLsizei>(attachments.size()), attachments.data());
         api.Disable(gl::depth_test);
@@ -1818,8 +1816,8 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
         api.DrawArrays(gl::triangles, 0, static_cast<GLsizei>(puffs.size()));
         api.BlendFunc(gl::src_alpha, gl::one_minus_src_alpha);
         api.Disable(gl::blend);
-        api.BindFramebuffer(gl::framebuffer, smooth ? work_framebuffer : framebuffer);
       }
+      if(veiled || !puffs.empty()) api.BindFramebuffer(gl::framebuffer, smooth ? work_framebuffer : framebuffer);
     }
   }
   api.BindVertexArray(0);
@@ -1843,13 +1841,15 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
   if(!frame.cloud_clearness.empty()) {
     if(frame.cloud_clearness.size() != output.pixels.size()) throw std::runtime_error{"the cloud clearness does not match the frame"};
     std::ranges::fill(frame.cloud_clearness, uint8_t{255});
-    for(auto const &view : veiled ? frame.views : std::span<graphics::perspective_view const>{}) {
-      auto const &bounds{view.bounds};
-      for(int y{bounds.top}; y < bounds.bottom; ++y) {
-        for(int x{bounds.left}; x < bounds.right; ++x) {
-          auto const index{static_cast<std::size_t>(y) * frame.size.width + static_cast<unsigned int>(x)};
-          frame.cloud_clearness[index] = output.pixels[index].alpha;
-          output.pixels[index].alpha = 255;
+    if(veiled) {
+      for(auto const &view : frame.views) {
+        auto const &bounds{view.bounds};
+        for(int y{bounds.top}; y < bounds.bottom; ++y) {
+          for(int x{bounds.left}; x < bounds.right; ++x) {
+            auto const index{static_cast<std::size_t>(y) * frame.size.width + static_cast<unsigned int>(x)};
+            frame.cloud_clearness[index] = output.pixels[index].alpha;
+            output.pixels[index].alpha = 255;
+          }
         }
       }
     }

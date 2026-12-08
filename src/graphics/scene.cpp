@@ -699,17 +699,15 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
     for(auto const &command : geometry.commands(caster.model, model_octant(sunlight, inverse))) cast_shape(geometry.drawing(command.primitive_index));
   }
   // In full colour each shaded pixel darkens once, in the view that drew it; the mirror is drawn after the forward view.
-  // Beneath clouds the GPU drew, a shadow darkens a pixel only as much as the clouds let it show through.
   for(auto const &pixel : shadows.shaded_pixels()) {
-    unsigned int const strength{(pixel.strength * shadows.clear_through(pixel.index) + 127) / 255};
-    if(strength == 0) continue;
+    if(pixel.strength == 0) continue;
     int const x{static_cast<int>(pixel.index % indexed.width)};
     int const y{static_cast<int>(pixel.index / indexed.width)};
     auto const in_view{[&](view_parameters const &view){
       return x >= view.bounds.left && x < view.bounds.right && y >= view.bounds.top && y < view.bounds.bottom;
     }};
     auto const view{std::ranges::find_if(views.rbegin(), views.rend(), in_view)};
-    if(view != views.rend()) indexed.colour->darken(*view, x, y, pixel.reciprocal_depth, strength, ground_shadow::shade);
+    if(view != views.rend()) indexed.colour->darken(*view, x, y, pixel.reciprocal_depth, pixel.strength, ground_shadow::shade);
   }
   shadows.clear();
 }

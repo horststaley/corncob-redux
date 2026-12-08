@@ -39,7 +39,7 @@ void shadow_mask::cover(size_t const index, unsigned int const coverage, double 
     slot[index] = static_cast<uint32_t>(shaded.size());
   }
   auto &pixel{shaded[slot[index] - 1]};
-  pixel.strength = static_cast<uint16_t>(std::max<unsigned int>(pixel.strength, (caster_strength * std::min(255u, coverage) + 127) / 255));
+  pixel.strength = static_cast<uint16_t>(std::max(static_cast<unsigned int>(pixel.strength), veiled(index, (caster_strength * std::min(255u, coverage) + 127) / 255)));
 }
 
 bool casts_shadow(world::object_type const type) noexcept {
