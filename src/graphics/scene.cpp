@@ -666,6 +666,12 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
     }
     // What of a static object lies on or below the surface, such as its markings and footings, casts nothing.
     double const resting{ground_shadow::resting_height * 50.0};
+    // A static object's disc, round from every side, casts while its top stands above the surface, as do a fuel dump's
+    // and an anti-aircraft site's resting on the ground; the survey marker's, which stands for its flat square far off,
+    // never does.
+    auto standing{[&](auto const &disc){
+      return caster.object.type != world::object_type::survey_marker && placed(disc.position).z + disc.diameter * 0.5 > plane + resting;
+    }};
     // Lines and points cast nothing; discs, such as heads, cast ellipses.
     auto cast_shape{[&](resources::primitive const &drawing){
       if(auto const *shape{std::get_if<resources::polygon>(&drawing)}) {
@@ -679,7 +685,7 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
         cast(std::move(points));
       } else if(auto const *cloud{std::get_if<resources::disc_cloud>(&drawing)}) {
         for(auto const &disc : cloud->discs) {
-          if(!caster.fixed || placed(disc.position).z > plane + resting) cast(disc_shadow(on_surface(disc.position), disc.diameter * 0.5, sunlight));
+          if(!caster.fixed || standing(disc)) cast(disc_shadow(on_surface(disc.position), disc.diameter * 0.5, sunlight));
         }
       }
     }};

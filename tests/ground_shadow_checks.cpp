@@ -110,16 +110,18 @@ void helper_checks() {
   require(clipped.size() >= 4 && std::ranges::all_of(clipped, [](auto const &p){return p.x >= -1.0 && p.x <= 2.0 && p.y >= 0.0 && p.y <= 2.0;}), "clipping left the rectangle");
   require(graphics::clip_to_rectangle(square, 5.0, 6.0, 5.0, 6.0).empty(), "a polygon outside the rectangle survived clipping");
 
-  for(auto const type : {control_tower, tower_doorway, radar_base, radar_dish, generator_orb, destroyed_generator_orb, mindbender, fuel_dump, destroyed_fuel_dump, aaa_site, saucer_site, survey_marker, filled_small_step_forcefield, runway_piece, runway_end, runway_end_1}) {
+  for(auto const type : {control_tower, tower_doorway, radar_base, radar_dish, generator_orb, destroyed_generator_orb, mindbender, fuel_dump, destroyed_fuel_dump, aaa_site, mortar, saucer_site, survey_marker, filled_small_step_forcefield, runway_piece, runway_end, runway_end_1}) {
     require(graphics::casts_static_shadow(type, false), "a building was left out of the static casters");
   }
-  for(auto const type : {aircraft, ground_vehicle, rescue_van, ground_crew, internal_aircraft, puff, explosion, bullets, crater, saucer, barrage_balloon}) {
-    require(!graphics::casts_static_shadow(type, false) && !graphics::casts_static_shadow(type, true), "something that moves, or lies flat, is a static caster");
+  for(auto const type : {aircraft, ground_vehicle, rescue_van, ground_crew, internal_aircraft, puff, explosion, bullets, crater, barrage_balloon, portal}) {
+    require(!graphics::casts_static_shadow(type, false) && !graphics::casts_static_shadow(type, true), "something that moves, floats or lies flat is a static caster");
   }
   for(auto const type : {kla_site, vehicle_site, fence_1, fence_1a, fence_1b, small_step_forcefield}) {
     require(!graphics::casts_static_shadow(type, false), "something drawn only in lines is a static caster");
   }
   require(graphics::casts_static_shadow(control_tower, true) && !graphics::casts_static_shadow(saucer_site, true), "slalom's flying traffic, drawn as aircraft, casts a building's shadow");
+  require(!graphics::casts_static_shadow(saucer, false) && !graphics::casts_static_shadow(shell, false), "a saucer or a shell outside slalom is a static caster");
+  require(graphics::casts_static_shadow(saucer, true) && graphics::casts_static_shadow(shell, true), "slalom's barn and trees cast no shadow");
   require(graphics::static_shadow_reach(0.0) == 1.0 && graphics::static_shadow_reach(graphics::ground_shadow::static_full_reach) == 1.0
           && graphics::static_shadow_reach(graphics::ground_shadow::static_reach) == 0.0 && graphics::static_shadow_reach(std::nan("")) == 0.0,
           "static shadows do not fade out with distance");
@@ -816,6 +818,25 @@ void building_checks(std::filesystem::path const &scratch) {
   }
   std::cout << "Control tower in full colour: " << dimmed << " pixels in shadow\n";
   require(dimmed > 2000, "the control tower cast no full-colour shadow");
+  // A fuel dump, an anti-aircraft site and a mortar site on the ground, all drawn as discs resting on it, cast too; a survey
+  // marker's flat square does not.
+  for(auto const type : {world::object_type::fuel_dump, world::object_type::aaa_site, world::object_type::mortar, world::object_type::survey_marker}) {
+    auto standing{alone};
+    auto &object{standing.objects.front()};
+    object.type = type;
+    object.position.z = 0;
+    object.attitude = {};
+    object.collision_extents = maths::fixed_vector{geometry.definition(type).collision_extents};
+    auto const cast{render_buildings(geometry, standing, beside)};
+    unsigned int shaded{0};
+    for(size_t i{0}; i != cast.off.pixels.size(); ++i) shaded += cast.off.pixels[i] != cast.on.pixels[i];
+    std::cout << "Object type " << std::to_underlying(type) << " on the ground: " << shaded << " pixels in shadow\n";
+    if(type == world::object_type::survey_marker) {
+      require(shaded == 0, "a survey marker's flat square cast a shadow");
+    } else {
+      require(shaded > 200, "a fuel dump, anti-aircraft site or mortar site on the ground cast no shadow");
+    }
+  }
   // With aircraft shadows on as well, the tower's shadow is added to theirs.
   auto const both{render_buildings(geometry, base, beside, false, true)};
   require(both.off.pixels != both.on.pixels, "building shadows drew nothing beside aircraft shadows");

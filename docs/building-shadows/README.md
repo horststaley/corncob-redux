@@ -1,19 +1,19 @@
 # Building shadows
 
 Building shadows let the control tower, the radar's magenta base and dish, the
-generator orbs, the mindbender, the platform, the AAA and saucer sites, fuel
-dumps, survey markers' posts, the tower's doorway and runways raised off the
-ground cast shadows from the sun onto the ground and the runways on it, as
-[aircraft shadows](../aircraft-shadows) do for aircraft. They look the same: in
-sixteen colours they are dark grey, or black on dark ground, and on black a
-sparse dark-grey stipple, so they show only faintly on black runways; in full
-colour they darken the ground's own colour translucently, with sun lighting
-shadowed ground keeps only the ambient light, with haze they fade into it far
-off, and with smooth edges their outlines blend into the ground over about a
-pixel. A tall building's shadow is long: the White Sands tower, 320 metres
-tall, lays one as long again under its 45 degree sun, and much longer under
-Morning's and Dusk's low suns. They fade out between 8 and 12 kilometres away.
-There are none at night or with the sun on the horizon.
+generator orbs, the mindbender, the platform, the AAA, mortar and saucer sites,
+fuel dumps, the tower's doorway, runways raised off the ground and, in GPU
+mode, the replacement survey markers' posts cast shadows from the sun onto the
+ground and the runways on it, as [aircraft shadows](../aircraft-shadows) do for
+aircraft. They look the same: in sixteen colours they are dark grey, or black
+on dark ground, and on black a sparse dark-grey stipple, so they show only
+faintly on black runways; in full colour they darken the ground's own colour
+translucently, with sun lighting shadowed ground keeps only the ambient light,
+with haze they fade into it far off, and with smooth edges their outlines blend
+into the ground over about a pixel. A tall building's shadow is long: the White
+Sands tower, 320 metres tall, lays one as long again under its 45 degree sun,
+and much longer under Morning's and Dusk's low suns. They fade out between 8
+and 12 kilometres away. There are none at night or with the sun on the horizon.
 
 They fall only on the ground and the runways lying on it. Flat things, such as
 runways, markings and the parts of a building at its foot, cast none. They do
@@ -28,14 +28,17 @@ darkens once.
 Both renderers draw them, the GPU renderer on its replacement models too, so a
 replacement such as the radar's curved dish casts its own shape. (The
 replacement tower keeps the original block's outline: its plant room lies
-within the roof's shadow, and its mast, drawn as lines, casts none.) Lines
-cast nothing, as for aircraft, so the KLA and vehicle sites, the fences and the
+within the roof's shadow, and its mast, drawn as lines, casts none.) Lines cast
+nothing, as for aircraft, so the KLA and vehicle sites, the fences and the
 outlined squares of the small-step forcefield, which are drawn only in lines,
-have no shadow, and nor does slalom's flying traffic, which the game keeps as
-saucer sites drawn as aircraft. They change only what is drawn. Toggle them in
-Options and controls, where they are saved, or with `--building-shadows on`.
-With the CPU renderer they start off; while the GPU renderer draws, they start
-on, as every modern look does, unless you turn them off.
+have no shadow, and the survey markers' flat squares cast none either, nor
+their posts where the original markers draw them as lines. Nor do the portals,
+rings floating in the air to fly through. In the slalom course the barn and the
+trees cast, while its flying traffic, saucer sites drawn as aircraft, does not.
+They change only what is drawn. Toggle them in Options and controls, where they
+are saved, or with `--building-shadows on`. With the CPU renderer they start
+off; while the GPU renderer draws, they start on, as every modern look does,
+unless you turn them off.
 
 They have been seen only with Mesa's software OpenGL (llvmpipe) in CI: not on
 a real graphics card, whose rounding may move a few edge pixels, and whose
