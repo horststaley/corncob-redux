@@ -3564,7 +3564,7 @@ jobs:
   clouds:
     name: linux-x86_64 / RelWithDebInfo cloud captures
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 180
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -3585,10 +3585,10 @@ jobs:
       FPS: 30
       FRAMES: 960
       # Every other modern look; with --renderer=gpu the replacement models are on unless turned off.
-      ALL_LOOKS: --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments
+      ALL_LOOKS: --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows
       # The looks the clouds are captured with, as NAME|FLAGS separated by semicolons: the original colours, haze and sun
       # lighting alone and together, and every look on.
-      LOOKS: plain|;haze|--haze;sun-lighting|--sun-lighting;haze-sun-lighting|--haze --sun-lighting;all-looks|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments
+      LOOKS: plain|;haze|--haze;sun-lighting|--sun-lighting;haze-sun-lighting|--haze --sun-lighting;all-looks|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows
     steps:
       - uses: actions/checkout@v6
         with:
@@ -3858,11 +3858,18 @@ jobs:
             "experimental-aircraft|$CLEAR --eye=-8575,-35,18 --at=-8609.7,0,5 --fov=60"
             "rescue-van|$RESCUE --advance=3 $van_eye"
             "rescue-van-wreck|$RESCUE --advance=4 --destroy=$van_index --destroy-at=3 $van_eye"
-            # GEN-49's landing, from the landing videos jobs
+            # The building shadows job
+            "building-tower|$CLEAR --eye=-6800,320,260 --at=-7209,320,0 --fov=70"
+            "building-radar|$CLEAR --eye=-5780,100,90 --at=-5898,220,0 --fov=60"
+            "overview|$CLEAR --eye=-4600,-80,600 --at=-7200,100,0"
+            "overview-night|$NIGHT --eye=-4600,-80,600 --at=-7200,100,0"
+            # GEN-49's landing, from the landing videos and building shadows jobs
             "landing-start|--scene=white-sands-landing"
             "landing|--scene=white-sands-landing --advance=12"
             "landing-tower|--scene=white-sands-landing --advance=20"
+            "landing-flare|--scene=white-sands-landing --advance=28"
             "landing-touchdown|--scene=white-sands-landing --advance=29.5"
+            "landing-chase|--scene=white-sands-landing --chase --advance=26"
           )
           looks=(
             "none|"
@@ -3875,6 +3882,7 @@ jobs:
             "aircraft-shadows|--aircraft-shadows"
             "living-people|--living-people"
             "sharp-instruments|--sharp-instruments"
+            "building-shadows|--building-shadows"
             "all|$ALL_LOOKS"
           )
           # The CPU renderer, the GPU renderer with the original models and with the replacement models.

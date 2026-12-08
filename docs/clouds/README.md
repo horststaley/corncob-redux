@@ -87,7 +87,7 @@ sun lighting, both, and every other modern look on together, as `SCENE-LOOK-off.
 `SCENE-LOOK-beside.png` with clouds off on the left; flies GEN-49's White Sands
 landing with clouds off and on, side by side, as video and key frames, in the
 original colours and with every other look; checks that every camera of the
-other capture jobs, 78 cameras with four stills from the landing among them, draws byte for
+other capture jobs, 84 cameras with six stills from the landing among them, draws byte for
 byte as the base commit's with clouds off, with each look alone and all together
 at 3840×2160 and with none and all of them at 1920×1080, 1366×768 and 640×350,
 on the CPU renderer and on the GPU renderer with the original and the replacement
@@ -121,7 +121,8 @@ CI captured them, from the `clouds` job's artifact at commit 6dfe936 (run
 screen are drawn in, which sky sun lighting lights them from (for the shipped
 theatres, whose tiles share one sky, the same one), for a cloud whose core
 rises above its top puffs, the height its shading runs up to, and how far out
-clouds are gathered, which adds faint puffs on the far horizon.
+clouds are gathered, which adds faint puffs on the far horizon. Building
+shadows, which came after these pictures, now join every other look.
 
 **`final`**, original colours: short final into White Sands.
 
