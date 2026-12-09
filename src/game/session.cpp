@@ -899,6 +899,7 @@ graphics::camera session::camera() const {
       .swing{person.swing_frames != 0 ? std::bit_cast<int16_t>(person.attitude.pitch) : int16_t{0}},
     }},
     .body{body(on_foot)},
+    .elapsed{fast_ticks / timing::pit_frequency},
   };
 }
 std::optional<world::placed_object> session::body(bool const on_foot) const {

@@ -32,8 +32,8 @@ Each frame is split into these parts, in this order; they add up to the frame.
 | input | Window events, the menus' bookkeeping, choosing the renderer and reading the controls. |
 | simulation | The game's updates for the time since the last frame. |
 | other | Sound, messages and the rest, up to drawing. |
-| scene | Preparing the 3D views and recording what they draw. |
-| geometry | GPU renderer only: turning that recording into the graphics card's vertices. |
+| scene | Preparing the 3D views and recording what they draw, and the clouds. |
+| geometry | GPU renderer only: turning that recording, and the clouds, into the graphics card's vertices. |
 | draw | Drawing the views: on the processor's threads, or the GPU renderer's commands to the graphics card. |
 | readback | GPU renderer only: waiting for the graphics card to finish the views and reading them back, with depth, colours and glow where the looks need them. |
 | shadows | Aircraft and building shadows, cast on the processor. |
@@ -89,8 +89,8 @@ request, or of `master` once it is there (see
 Terminal, in the folder holding the `corncob` folder:
 
 ```sh
-off=(--runway-detail off --haze off --sun-lighting off --smooth-edges off --glow off --living-people off --aircraft-shadows off --building-shadows off --sharp-instruments off --replacement-models off)
-on=(--runway-detail on --haze on --sun-lighting on --smooth-edges on --glow on --living-people on --aircraft-shadows on --building-shadows on --sharp-instruments on --replacement-models on)
+off=(--runway-detail off --haze off --sun-lighting off --smooth-edges off --glow off --living-people off --aircraft-shadows off --building-shadows off --sharp-instruments off --clouds off --replacement-models off)
+on=(--runway-detail on --haze on --sun-lighting on --smooth-edges on --glow on --living-people on --aircraft-shadows on --building-shadows on --sharp-instruments on --clouds on --replacement-models on)
 mkdir -p frame-times
 ./corncob/corncob --scene white-sands-landing --frame-times frame-times/cpu-looks-off.csv --renderer cpu "${off[@]}"
 ./corncob/corncob --scene white-sands-landing --frame-times frame-times/cpu-looks-on.csv --renderer cpu "${on[@]}"

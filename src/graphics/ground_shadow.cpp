@@ -23,6 +23,7 @@ void shadow_mask::clear() {
   /// Only the rows and pixels shadows reached need clearing
   for(auto const &pixel : shaded) slot[pixel.index] = 0;
   shaded.clear();
+  clearness = {};
   if(first_row > last_row) return;
   std::fill(covered.begin() + static_cast<ptrdiff_t>(static_cast<size_t>(first_row) * width),
             covered.begin() + static_cast<ptrdiff_t>(static_cast<size_t>(last_row + 1) * width), uint8_t{0});
@@ -38,7 +39,7 @@ void shadow_mask::cover(size_t const index, unsigned int const coverage, double 
     slot[index] = static_cast<uint32_t>(shaded.size());
   }
   auto &pixel{shaded[slot[index] - 1]};
-  pixel.strength = static_cast<uint16_t>(std::max<unsigned int>(pixel.strength, (caster_strength * std::min(255u, coverage) + 127) / 255));
+  pixel.strength = static_cast<uint16_t>(std::max(static_cast<unsigned int>(pixel.strength), veiled(index, (caster_strength * std::min(255u, coverage) + 127) / 255)));
 }
 
 bool casts_shadow(world::object_type const type) noexcept {
