@@ -262,7 +262,8 @@ void depth_raster::shadow(std::span<view_point const> const vertices, std::array
     auto const index{static_cast<size_t>(y) * target.width + static_cast<unsigned int>(x)};
     if(mask.full_colour()) mask.cover(index, 255, reciprocal);
     auto const colour{target.pixels[index] & 15u};
-    unsigned int const cells{colour == 0 ? (coverage * ground_shadow::black_share + ground_shadow::full_coverage / 2) / ground_shadow::full_coverage : coverage};
+    // Beneath clouds the GPU drew, fewer cells darken, as many fewer as the clouds hide of the pixel.
+    unsigned int const cells{mask.veiled(index, colour == 0 ? (coverage * ground_shadow::black_share + ground_shadow::full_coverage / 2) / ground_shadow::full_coverage : coverage)};
     if(!shadow_dithered(static_cast<unsigned int>(x), static_cast<unsigned int>(y), cells) || !mask.claim(static_cast<unsigned int>(x), static_cast<unsigned int>(y))) return;
     target.pixels[index] = shades[colour];
     // The GPU's views in the palette's colours show the dither through their colour target, as raw_pixel shows a pixel.

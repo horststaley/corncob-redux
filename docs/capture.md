@@ -80,7 +80,8 @@ around lights, each with or without `--haze`, `--living-people` the optional
 living people, `--aircraft-shadows` the optional aircraft shadows,
 `--building-shadows` the optional building shadows and
 `--sharp-instruments` the optional sharp instruments in the cockpit panel, with
-either renderer. `--walk`
+either renderer, and `--clouds` the optional [clouds](clouds), which only the GPU
+renderer draws. `--walk`
 holds the walk-forward control throughout the simulation and `--walk-fast`
 holds it with accelerated walking, for the pilot on foot.
 `--instrument-readings` prints, after the counts line or after each frame's
@@ -156,6 +157,10 @@ cameras that took them.
 
 [sharp-instruments](sharp-instruments) holds CI's captures of the cockpit panel
 with sharp instruments off and on, at 1920x1080 and 3840x2160.
+
+[clouds](clouds) describes CI's `clouds` job, which captures the clouds off and
+on from below, beside, above and inside them, flies the White Sands landing with
+them, and checks every existing capture unchanged with them off.
 
 [readme](readme) holds the README's screenshots, original look beside GPU
 mode, with the scenes CI's `readme-screenshots` job captures them from.

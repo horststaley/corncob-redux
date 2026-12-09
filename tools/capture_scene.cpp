@@ -268,6 +268,7 @@ int main(int argc, char **argv) try {
   add("aircraft-shadows", "draw the optional aircraft shadows");
   add("building-shadows", "draw the optional shadows of buildings and other static objects");
   add("sharp-instruments", "draw the optional sharp instruments in the cockpit panel");
+  add("clouds", "draw the optional clouds; the GPU renderer draws them, the CPU renderer never does");
   add("instrument-readings", "print each frame's needles and control marks as the panel draws them");
   add("time-frames", po::value<unsigned int>(), "after capturing, render the same scene N more times and report frame times");
   add("render-threads", po::value<unsigned int>()->default_value(0), "threads drawing each frame; 0 picks by the machine's cores and the frame's size");
@@ -321,6 +322,7 @@ int main(int argc, char **argv) try {
   settings.aircraft_shadows = args.contains("aircraft-shadows");
   settings.building_shadows = args.contains("building-shadows");
   settings.sharp_instruments = args.contains("sharp-instruments");
+  settings.clouds = args.contains("clouds");
   auto const &replacements{args["replacement-models"].as<std::string>()};
   if(replacements != "on" && replacements != "off") {
     throw std::runtime_error{"--replacement-models must be on or off"};

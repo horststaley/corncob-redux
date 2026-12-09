@@ -39,6 +39,9 @@ private:
   GLuint fringe_framebuffer{0};
   GLuint work_colour{0};
   render::video_size work_size{0, 0};
+  // While clouds are on, they are drawn over each finished view through the cloud target: the target's colour, and glow
+  // beside it, which they veil, but not the depth output, which they read.
+  GLuint cloud_framebuffer{0};
   struct program {
     GLuint id{0};
     GLint frame_size{-1};
@@ -55,6 +58,17 @@ private:
     GLint haze_scale{-1};
     GLint extent{-1};
     GLint linear_light{-1};
+    // The clouds': the world's axes in camera space, their light, colour and opacity, how near what stays clear is,
+    // and over what distances they fade out.
+    GLint axes{-1};
+    GLint light{-1};
+    GLint ambient{-1};
+    GLint diffuse{-1};
+    GLint brightest{-1};
+    GLint cloud_colour{-1};
+    GLint opacity{-1};
+    GLint clear_distance{-1};
+    GLint fade{-1};
   };
   enum shader_kind : unsigned int {
     background_shader,
@@ -64,6 +78,7 @@ private:
     disc_shader,
     star_shader,
     fringe_shader,
+    cloud_shader,
     resolve_shader,
     shader_count,
   };
@@ -90,6 +105,7 @@ private:
   void prepare_output(output_kind kind);
   void attach_output(output_kind kind);
   void prepare_work();
+  void prepare_clouds();
   void release() noexcept;
   void render(graphics::world_frame const &frame, graphics::view_drawing const &drawing, render::framebuffer &output) override;
 

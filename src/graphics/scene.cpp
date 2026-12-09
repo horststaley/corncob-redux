@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 #include "flight/landing.h"
+#include "graphics/clouds.h"
 #include "graphics/full_colour.h"
 #include "graphics/ground_shadow.h"
 #include "graphics/homing.h"
@@ -614,6 +615,7 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
   auto const &platforms{plan.platforms};
   // The GPU's views in the palette's colours show through indexed.colour, but take the indexed frame's dither.
   shadows.resize(indexed.width, indexed.height, settings.full_colour());
+  shadows.veil(cloud_clearness);
   view_point const eye{observer.position};
   for(auto const &[caster_pointer, surface, coverage] : plan.landings) {
     auto const &caster{*caster_pointer};
@@ -1029,7 +1031,16 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     }
   }
   auto const plan{shadowed ? plan_shadows(theatre, observer, casters) : shadow_plan{}};
+  // Clouds are the GPU renderer's alone: the CPU renderer never draws them. They are shown through the palette's
+  // effects, a fade or colour cycling, in the original colours as in full colour, where they are hazed as the view is.
+  // They are made ready with the rest of the scene.
+  std::optional<cloud_frame> clouds;
+  if(gpu && settings.clouds) {
+    clouds = frame_clouds(theatre, palette, view_colour.effect_tables(), observer.position, observer.elapsed, rotation, view_point{sun_relative},
+                          look && settings.sun_lighting, settings.draw_distance);
+  }
   render::mark_frame(render::frame_part::scene);
+  cloud_clearness.clear();
   if(gpu) {
     // The backend draws the views from the recording; the cockpit panel and gunsight go around and over them as ever.
     std::ranges::fill(indexed.pixels, 0);
@@ -1039,8 +1050,12 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     // With shadows landing, the backend hands back the depth buffer they are cast on, and in the palette's colours the
     // indexed frame they dither; with none, draw_shadows reads neither, and in full colour it shows no dither.
     bool const casting{!plan.landings.empty()};
+    // Shadows land on the finished frame, after the clouds: the backend says how much of each pixel its clouds let show
+    // through, for the shadows to darken no more of it.
+    if(clouds && casting) cloud_clearness.resize(indexed.pixels.size());
     world_frame const drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, sky_colours, glowing ? &glow_record : nullptr,
-                            casting ? std::span{depth} : std::span<float>{}, casting && !gpu_colour ? std::span{indexed.pixels} : std::span<uint8_t>{}};
+                            casting ? std::span{depth} : std::span<float>{}, casting && !gpu_colour ? std::span{indexed.pixels} : std::span<uint8_t>{},
+                            clouds ? &*clouds : nullptr, cloud_clearness};
     if(!backend->draw(drawn, drawing, output)) {
       fall_back();
       return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
