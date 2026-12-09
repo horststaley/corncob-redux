@@ -1261,6 +1261,8 @@ jobs:
           mkdir -p captures identity
           base=base-tree/build/corncob_capture
           capture=build/corncob_capture
+          # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
+          without=$(python3 tools/base_comparison_flags.py base-tree)
           # Scenes from the modern-look jobs, plus on foot, a clear view with the gunsight, palette effects, the
           # monochrome display and a combat sortie with weapons fired, each in every look: sun lighting, smooth edges and
           # glow with haze and without, and everything together. Every frame must match the
@@ -1306,10 +1308,10 @@ jobs:
                 look_name=${look%%|*}
                 flags=${look#*|}
                 id="$size-$name-$look_name"
-                $base $arguments $flags --size=$size --output="identity/$id-base.png" > /dev/null
+                $base $arguments $flags $without --size=$size --output="identity/$id-base.png" > /dev/null
                 sha256sum "identity/$id-base.png" >> captures/identity.txt
                 for threads in ${sizes[$size]}; do
-                  $capture $arguments $flags --size=$size --render-threads=$threads --output="identity/$id-$threads.png" > /dev/null
+                  $capture $arguments $flags $without --size=$size --render-threads=$threads --output="identity/$id-$threads.png" > /dev/null
                   compared=$((compared + 1))
                   if cmp -s "identity/$id-base.png" "identity/$id-$threads.png"; then
                     rm "identity/$id-$threads.png"
@@ -1333,6 +1335,8 @@ jobs:
         run: |
           base=base-tree/build/corncob_capture
           capture=build/corncob_capture
+          # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
+          without=$(python3 tools/base_comparison_flags.py base-tree)
           # Alternate the runs so drift on the shared runner affects them alike; each run's first frame is its PNG.
           declare -A tools=([base]="$base" [t1]="$capture --render-threads=1" [t2]="$capture --render-threads=2" [t4]="$capture --render-threads=4")
           declare -A looks=([plain]="" [all]="--haze --sun-lighting --smooth-edges --glow --runway-detail")
@@ -1340,7 +1344,7 @@ jobs:
           for round in 1 2 3 4 5; do
             for look in plain all; do
               for run in "${runs[@]}"; do
-                ${tools[$run]} $TIMING ${looks[$look]} --time-frames=100 --output="captures/timing-$look-$run-$round.png" \
+                ${tools[$run]} $TIMING ${looks[$look]} $without --time-frames=100 --output="captures/timing-$look-$run-$round.png" \
                   > "captures/timing-$look-$run-$round.txt"
               done
             done
@@ -1768,6 +1772,8 @@ jobs:
         run: |
           capture=build/corncob_capture
           base="$RUNNER_TEMP/base-build/corncob_capture"
+          # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
+          without=$(python3 tools/base_comparison_flags.py "$RUNNER_TEMP/base")
           mkdir "$RUNNER_TEMP/compare"
           # Every camera of the other looks' capture jobs, stills from the landing job's scripted White Sands landing (on
           # the approach and at touchdown), and this job's cameras that the base can stage (it cannot walk), with each
@@ -1825,8 +1831,8 @@ jobs:
             arguments=${camera#*|}
             for look in "${looks[@]}"; do
               flags=${look#*|}
-              $base $arguments $flags --output="$RUNNER_TEMP/compare/base.png" > /dev/null
-              $capture $arguments $flags --output="$RUNNER_TEMP/compare/branch.png" > /dev/null
+              $base $arguments $flags $without --output="$RUNNER_TEMP/compare/base.png" > /dev/null
+              $capture $arguments $flags $without --output="$RUNNER_TEMP/compare/branch.png" > /dev/null
               if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png"; then
                 echo "The $name capture with looks '${look%%|*}' differs from the base with living people off" >&2
                 exit 1
@@ -2021,6 +2027,8 @@ jobs:
           mkdir -p identical
           old="$RUNNER_TEMP/base-build/corncob_capture"
           new=build/corncob_capture
+          # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
+          without=$(python3 tools/base_comparison_flags.py base)
           view="--flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
           airfield="--flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7"
           scenes=(
@@ -2039,8 +2047,8 @@ jobs:
           count=0
           for scene in "${scenes[@]}"; do
             for look in "${looks[@]}"; do
-              $old $scene $look --output=identical/old.png > identical/old.txt
-              $new $scene $look --output=identical/new.png > identical/new.txt
+              $old $scene $look $without --output=identical/old.png > identical/old.txt
+              $new $scene $look $without --output=identical/new.png > identical/new.txt
               if ! cmp identical/old.png identical/new.png || ! cmp identical/old.txt identical/new.txt; then
                 echo "The CPU renderer changed: $scene $look" >&2
                 exit 1
@@ -2056,6 +2064,8 @@ jobs:
           mkdir -p identical
           old="$RUNNER_TEMP/base-build/corncob_capture"
           new=build/corncob_capture
+          # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
+          without=$(python3 tools/base_comparison_flags.py base)
           scenes=(
             "$TIMING" "$TIMING --runway-detail" "$WHITE_SANDS --eye=-1500,-80,800 --at=-6400,-80,0"
             "--world=dusk --flight --cockpit --hold --eye=-4600,-80,600 --at=-9400,-2000,900 --bank=35 --seed=7"
@@ -2067,8 +2077,8 @@ jobs:
           # them off; the replacement-models job draws them.
           for scene in "${scenes[@]}"; do
             arguments="$scene --renderer=gpu --replacement-models=off --size=1920x1080"
-            $old $arguments --output=identical/old.png > identical/old.txt
-            $new $arguments --output=identical/new.png > identical/new.txt
+            $old $arguments $without --output=identical/old.png > identical/old.txt
+            $new $arguments $without --output=identical/new.png > identical/new.txt
             if ! cmp identical/old.png identical/new.png || ! cmp identical/old.txt identical/new.txt; then
               echo "The GPU renderer changed with its looks and replacement models off: $arguments" >&2
               exit 1
@@ -2271,6 +2281,8 @@ jobs:
         run: |
           mkdir -p identity
           count=0
+          # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
+          without=$(python3 tools/base_comparison_flags.py base)
           # In the indexed view, the full-colour haze view, with sun lighting on as well, with smooth edges and glow on too, in
           # full colour without haze, and with living people.
           for look in "" "--haze" "--haze --sun-lighting" "--haze --sun-lighting --smooth-edges --glow" "--sun-lighting --smooth-edges" \
@@ -2279,8 +2291,8 @@ jobs:
               for camera in "$RUNWAY" "$LOW_PASS" "$LANDING" "$HIGH" "$MIRROR" "--flight --cockpit --advance=2" "--chase --advance=1" \
                   "--flight --hold --eye=-5100,-80,50 --at=-9400,-80,0"; do
                 args="--world=$world --seed=7 $camera $look --size=1920x1080"
-                build-base/corncob_capture $args --output=identity/base.png > /dev/null
-                build/corncob_capture $args --output=identity/off.png > /dev/null
+                build-base/corncob_capture $args $without --output=identity/base.png > /dev/null
+                build/corncob_capture $args $without --output=identity/off.png > /dev/null
                 if ! cmp identity/base.png identity/off.png; then
                   echo "Shadows off differs from the base: $args" >&2
                   exit 1
@@ -2499,6 +2511,8 @@ jobs:
         run: |
           capture=build/corncob_capture
           base="$RUNNER_TEMP/base-build/corncob_capture"
+          # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
+          without=$(python3 tools/base_comparison_flags.py "$RUNNER_TEMP/base")
           mkdir -p "$RUNNER_TEMP/compare" captures
           # Every camera of this job, the other looks' jobs' cameras in each kind of theatre, and stills of GEN-49's landing.
           VIEW="--flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
@@ -2519,8 +2533,8 @@ jobs:
           gpu=0
           for camera in "${cameras[@]}"; do
             for look in "${looks[@]}" "${gpu_looks[@]}"; do
-              $base $camera $look --size=1920x1080 --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
-              $capture $camera $look --size=1920x1080 --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
+              $base $camera $look $without --size=1920x1080 --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
+              $capture $camera $look $without --size=1920x1080 --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
               if ! cmp "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" || ! cmp "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; then
                 echo "Building shadows off differs from the base: $camera $look" >&2
                 exit 1
@@ -3318,6 +3332,8 @@ jobs:
           mkdir -p identity
           old=build-base/corncob_capture
           new=build/corncob_capture
+          # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
+          without=$(python3 tools/base_comparison_flags.py base)
           count=0
           # From the cockpit in each theatre, in sixteen colours and in the full-colour looks, on the monochrome display,
           # under a fade and colour cycling, at several sizes, and on foot and from the chase camera without the panel.
@@ -3328,8 +3344,8 @@ jobs:
                   "--brightness=100" "--palette-phase=9000,20000,40000"; do
                 for size in 1920x1080 1366x768 640x350; do
                   args="--world=$world --seed=7 $camera $look --size=$size"
-                  $old $args --output=identity/base.png > identity/base.txt
-                  $new $args --output=identity/off.png > identity/off.txt
+                  $old $args $without --output=identity/base.png > identity/base.txt
+                  $new $args $without --output=identity/off.png > identity/off.txt
                   if ! cmp identity/base.png identity/off.png || ! cmp identity/base.txt identity/off.txt; then
                     echo "Sharp instruments off differs from the base: $args" >&2
                     exit 1
@@ -3345,8 +3361,8 @@ jobs:
             for look in "" "--haze --sun-lighting --smooth-edges --glow"; do
               for models in on off; do
                 args="$camera $look --renderer=gpu --replacement-models=$models --size=1920x1080"
-                $old $args --output=identity/base.png > identity/base.txt
-                $new $args --output=identity/off.png > identity/off.txt
+                $old $args $without --output=identity/base.png > identity/base.txt
+                $new $args $without --output=identity/off.png > identity/off.txt
                 if ! cmp identity/base.png identity/off.png || ! cmp identity/base.txt identity/off.txt; then
                   echo "Sharp instruments off differs from the base with the GPU renderer: $args" >&2
                   exit 1
@@ -3357,8 +3373,8 @@ jobs:
           done
           # The landing's frames, panel and all.
           mkdir -p identity/base-landing identity/off-landing
-          $old --scene=white-sands-landing --frames=120 --fps=10 --size=1920x1080 --output=identity/base-landing/%04d.png > identity/base-landing.txt
-          $new --scene=white-sands-landing --frames=120 --fps=10 --size=1920x1080 --output=identity/off-landing/%04d.png > identity/off-landing.txt
+          $old --scene=white-sands-landing --frames=120 --fps=10 --size=1920x1080 $without --output=identity/base-landing/%04d.png > identity/base-landing.txt
+          $new --scene=white-sands-landing --frames=120 --fps=10 --size=1920x1080 $without --output=identity/off-landing/%04d.png > identity/off-landing.txt
           cmp identity/base-landing.txt identity/off-landing.txt
           for frame in identity/base-landing/*.png; do cmp "$frame" "identity/off-landing/${frame##*/}"; done
           echo "Sharp instruments off matched the base in $count CPU captures across five theatres, in sixteen colours, full colour, monochrome, a fade and colour cycling at three sizes, in $gpu GPU captures, and in all 120 frames of the landing at 10 fps" \
@@ -3760,6 +3776,8 @@ jobs:
         run: |
           capture=build/corncob_capture
           base="$RUNNER_TEMP/base-build/corncob_capture"
+          # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
+          without=$(python3 tools/base_comparison_flags.py "$RUNNER_TEMP/base")
           mkdir "$RUNNER_TEMP/compare"
           # Every camera of the other capture jobs, each once, without the size, renderer and models those jobs give it,
           # and stills from GEN-49's landing.
@@ -3891,8 +3909,8 @@ jobs:
           compare() {
             local id=$1
             shift
-            $base "$@" --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
-            $capture "$@" --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
+            $base "$@" $without --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
+            $capture "$@" $without --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
             if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
                 || ! cmp -s "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; then
               echo "The $id capture differs from the base with clouds off: $*" >&2
