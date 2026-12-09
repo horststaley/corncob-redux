@@ -78,9 +78,14 @@ an indexed overlay and retains the original four-stroke artwork.
 The original guns keep a firing-rate average (`combat::gun_average`): each
 round adds two, each gun period (two BIOS ticks for the machine gun, one for
 the cannon) takes one away, and a held trigger fires only while it is at most
-32. A held gun therefore halves its rate after about 32 rounds. The separate
-32-slot bullet pool is never the limit: at full rate a gun or cannon round
-expires before the 32nd after it is fired, so at most about 31 are live. The
+32. A held gun therefore halves its rate after about 32 rounds. With the average
+in force the separate 32-slot bullet pool is never the limit. At full rate it
+holds a single gun's stream (a round expires before the 32nd after it is fired,
+so at most 31 are live) but not two overlapping ones: switching from a
+full-rate machine gun to the cannon fills the pool within a few steps, and
+`shoot` drops cannon rounds, with no bullet or sound, for about two seconds
+until older rounds expire. The shared average avoids this in the original by
+bringing the cannon in at half rate. The
 saved `sustained_fire` setting (Options row "Sustained gunfire",
 `--sustained-fire on|off`, default off) lets aircraft guns fire every period and
 holds the average at 32, so turning it off mid-sortie resumes as a hot gun

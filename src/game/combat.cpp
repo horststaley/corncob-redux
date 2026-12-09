@@ -223,8 +223,11 @@ void combat::fire(weapon_controls const &controls, weapon_origin const &origin, 
     if(gun_average != 0) --gun_average;
     if(missile_average != 0) --missile_average;
     // Each shot adds two to the average and each period takes one away, so after about 32 shots the guns fall to half rate.
-    // Sustained fire keeps the full rate for aircraft guns (never the pistol); the 32-bullet pool still holds a full-rate
-    // stream, since a gun or cannon round expires before the 32nd after it is fired.
+    // Sustained fire keeps the full rate for aircraft guns (never the pistol). The 32-bullet pool holds a single gun's
+    // full-rate stream, since its rounds expire before the 32nd after them is fired, but not two overlapping streams:
+    // switching from the machine gun to the cannon mid-burst fills it, and shoot() drops cannon rounds (silently) for
+    // about two seconds until older rounds expire. The shared average prevents that in the original by bringing the
+    // cannon in at half rate.
     bool const sustained{controls.sustained && !(origin.on_foot && !origin.remote)};
     if((controls.gun || controls.cannon) && (sustained || gun_average <= 32)) shoot(origin, controls.cannon, step);
     // Hold the average at the limit so turning the option off mid-sortie resumes as a hot gun would, not locked out.

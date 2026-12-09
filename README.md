@@ -189,14 +189,18 @@ Held down, the aircraft's machine gun and cannon start at full rate, then fall
 to half rate after about 32 rounds, and recover only when you let go. This is
 the original game's own firing-rate limit, not a shortage of bullets: it keeps
 an average that each round raises by two and each firing period lowers by one,
-and holds fire while the average is above 32. Its 32-round bullet pool never
-runs out, since every round expires before the 32nd after it is fired.
+and holds fire while the average is above 32. With that limit its 32-round
+bullet pool never runs out.
 
 Turn **Sustained gunfire** on in Options and controls, or use
 `--sustained-fire on` for one run, and both guns keep their full rate (about 9
 rounds a second for the machine gun, 18 for the cannon) for as long as you
-hold the trigger. It changes nothing else: the pistol, missiles, bombs and
-recorded demonstrations keep the original limits. It is off by default.
+hold the trigger. The bullet pool holds either gun's full-rate stream on its
+own, but not both at once: switch from the machine gun to the cannon mid-burst
+and the cannon fires at about half rate for its first two seconds, until the
+machine gun's rounds run out. It changes nothing else: the pistol, missiles,
+bombs and recorded demonstrations keep the original limits. It is off by
+default.
 
 ## Playing
 

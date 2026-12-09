@@ -1,8 +1,10 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <stdexcept>
 #include <vector>
@@ -30,9 +32,8 @@ struct burst {
   unsigned int peak_live{0};
 };
 
-// Holds the trigger in open sky, high enough that no round reaches the ground, one reference step at a time.
-burst hold(resources::geometry_bank const &geometry, game::weapon_controls const &controls, unsigned int const steps, bool const on_foot = false,
-           unsigned int const release_after = ~0u) {
+// Holds the trigger in open sky, high enough that no round reaches the ground, one reference step at a time; held(step) gives each step's controls.
+burst hold(resources::geometry_bank const &geometry, std::function<game::weapon_controls(unsigned int)> const &held, unsigned int const steps, bool const on_foot = false) {
   world::theatre sky;
   game::combat combat{geometry, sky};
   if(on_foot) combat.rearm_person();
@@ -52,9 +53,7 @@ burst hold(resources::geometry_bank const &geometry, game::weapon_controls const
   uint32_t tick{0};
   for(unsigned int step{0}; step != steps; ++step) {
     tick += game::timing::pit_ticks_per_step;
-    auto held{controls};
-    if(step >= release_after) held.sustained = false;
-    combat.fire(held, origin, tick, {});
+    combat.fire(held(step), origin, tick, {});
     combat.advance(position, {});
     result.shots.push_back(combat.sounds().gunshots);
     unsigned int live{0};
@@ -62,6 +61,16 @@ burst hold(resources::geometry_bank const &geometry, game::weapon_controls const
     result.peak_live = std::max(result.peak_live, live);
   }
   return result;
+}
+
+// The same controls throughout, but for sustained fire turned off from release_after on.
+burst hold(resources::geometry_bank const &geometry, game::weapon_controls const &controls, unsigned int const steps, bool const on_foot = false,
+           unsigned int const release_after = ~0u) {
+  return hold(geometry, [&controls, release_after](unsigned int const step) {
+    auto held{controls};
+    if(step >= release_after) held.sustained = false;
+    return held;
+  }, steps, on_foot);
 }
 
 unsigned int between(burst const &b, unsigned int const first, unsigned int const last) {
@@ -101,6 +110,41 @@ void rate_checks() {
   require(walking.shots.back() == 20, "the pistol did not fire its twenty rounds");
 }
 
+void mixed_checks() {
+  /// Switching from a full-rate gun to the cannon fills the shared pool: some cannon rounds are lost until older rounds expire
+  // The pool holds one gun's full-rate stream, not two overlapping ones. After five seconds of the machine gun about 30 of its
+  // rounds are still in the air, each lasting 96 steps; cannon rounds arrive twice as often as gun rounds expire, so the 32
+  // slots fill within a few steps and a cannon round with no slot is not fired (no bullet, no sound). The original average,
+  // shared by both guns, brings the cannon in at half rate and never fills the pool.
+  resources::geometry_bank geometry{resources::engine_data_asset()};
+  unsigned int constexpr change{5 * steps_per_second};
+  unsigned int constexpr seconds{6};
+  double const full{steps_per_second * static_cast<double>(game::timing::pit_ticks_per_step) / 64};  // Cannon rounds a second at one each period.
+  std::array<std::array<unsigned int, seconds>, 2> rates{};
+  for(bool const sustained : {false, true}) {
+    auto const fired{hold(geometry, [sustained](unsigned int const step) {
+      return game::weapon_controls{.gun{step < change}, .cannon{step >= change}, .sustained{sustained}};
+    }, change + seconds * steps_per_second)};
+    auto &rate{rates[sustained]};
+    std::cout << (sustained ? "Sustained" : "Original") << " gun then cannon: each second after the change fired";
+    for(unsigned int second{0}; second != seconds; ++second) {
+      rate[second] = between(fired, change + second * steps_per_second, change + (second + 1) * steps_per_second);
+      std::cout << ' ' << rate[second];
+    }
+    std::cout << " (one each period would be " << full << "); at most " << fired.peak_live << " in the air\n";
+    if(sustained) {
+      require(fired.peak_live == game::combat::bullet_capacity, "gun then cannon no longer fills the bullet pool");
+    } else {
+      require(fired.peak_live < game::combat::bullet_capacity, "the original gun then cannon filled the bullet pool");
+      for(auto const second : rate) require(std::abs(second - full / 2) <= 1.5, "the original cannon no longer comes in at half rate after the gun");
+    }
+  }
+  auto const &sustained{rates[true]};
+  require(sustained[0] + sustained[1] + 10 < 2 * full, "the full pool no longer drops cannon rounds for the first seconds after the gun");
+  for(unsigned int second{2}; second != seconds; ++second)
+    require(std::abs(sustained[second] - full) <= 1.5, "the cannon did not return to full rate once the gun's rounds expired");
+}
+
 void preference_checks(std::filesystem::path const &scratch) {
   /// The setting is off by default, older settings files leave it off, and the Options row below Fullscreen turns it on and saves it
   require(!game::preferences{}.sustained_fire, "sustained fire is not off by default");
@@ -135,6 +179,7 @@ int main(int argc, char const *const argv[]) {
   std::filesystem::remove_all(scratch);
   std::filesystem::create_directories(scratch);
   rate_checks();
+  mixed_checks();
   preference_checks(scratch);
   std::filesystem::remove_all(scratch);
   std::cout << "Sustained fire checks passed\n";
