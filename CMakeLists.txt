@@ -155,6 +155,8 @@ add_library(corncob_core STATIC
   src/game/session.cpp
   src/game/session_elapsed.cpp
   src/game/session.h
+  src/game/flight_scene.cpp
+  src/game/flight_scene.h
   src/game/recorded_flight.cpp
   src/game/mission_builder.cpp
   src/game/map_view.cpp
@@ -205,6 +207,8 @@ add_library(corncob_core STATIC
   src/maths/fixed.h
   src/render/framebuffer.cpp
   src/render/framebuffer.h
+  src/render/frame_timing.cpp
+  src/render/frame_timing.h
   src/render/video_mode.h
   src/render/palette.cpp
   src/render/palette.h
@@ -217,6 +221,8 @@ add_library(corncob_core STATIC
   src/graphics/menu_canvas.h
   src/graphics/interface.cpp
   src/graphics/interface.h
+  src/graphics/frame_time_overlay.cpp
+  src/graphics/frame_time_overlay.h
   src/resources/geometry_bank.cpp
   src/resources/geometry_bank.h
   src/resources/replacement_models.cpp
@@ -346,6 +352,8 @@ if(BUILD_TESTING)
   corncob_check(fixed_math_checks native_fixed_math "${PROJECT_SOURCE_DIR}/tests/reference/fixed_math.bin")
   corncob_check(raster_checks native_raster "${PROJECT_SOURCE_DIR}/tests/reference/lines.bin" "${PROJECT_SOURCE_DIR}/tests/reference/line_clipping.bin")
   corncob_check(timing_checks elapsed_timing)
+  corncob_check(frame_time_checks frame_time_log log)
+  add_test(NAME frame_time_scene COMMAND frame_time_checks scene)
   corncob_check(chase_checks third_person_views)
   corncob_check(redux_checks redux_features "${PROJECT_BINARY_DIR}/redux-checks")
   corncob_check(scene_checks redux_theatre_rendering "${PROJECT_SOURCE_DIR}/tests/reference/scene_order.bin")

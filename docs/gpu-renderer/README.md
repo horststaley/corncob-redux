@@ -6,12 +6,12 @@ graphics card, from the same world, models and camera as the original
 renderer, with a real depth buffer and no far plane. It draws the original
 sixteen colours, fades and colour cycling, and the runway detail, and, when
 they are on, haze and the sky gradient, sun lighting, with haze or without
-it, smooth edges, glow, aircraft shadows and living people, as the original
+it, smooth edges, glow, aircraft and building shadows and living people, as the original
 renderer draws them; the cockpit panel, instruments and gunsight are drawn
 over it exactly as before. Smooth edges blend each edge's fringe, found by the
 original renderer's own code, in linear light, and glow spreads on the
 processor from the lights the graphics card marks, as it does from the
-original renderer's. Aircraft shadows are cast on the processor, by the
+original renderer's. Aircraft and building shadows are cast on the processor, by the
 original renderer's own code, onto the depth and colours the graphics card
 hands back with the frame, so they cover the same pixels. It draws
 in a hidden window of its own and hands each finished frame to the game's
@@ -21,11 +21,12 @@ fails, the original renderer draws instead and the game says why: Options shows
 original renderer. It changes only what is drawn. It has been tested only with Mesa's software OpenGL
 (llvmpipe), in CI and in development: none of its looks has been seen on a
 real graphics card, whose rounding may move a few edge pixels, and its frame
-times say nothing about one. Choose it in Options and controls,
+times say nothing about one; [frame times](../frame-times.md) says how to
+measure them on yours. Choose it in Options and controls,
 where it is saved and takes effect at once, or with `--renderer gpu`. While
 it draws, every modern look starts on: runway detail, haze and the sky
 gradient, sun lighting, smooth edges, glow, living people, aircraft shadows,
-sharp instruments and the replacement models. A look you turn off in Options and controls stays off,
+building shadows, sharp instruments and the replacement models. A look you turn off in Options and controls stays off,
 and one you turn on stays on with either renderer, saved as your choice; a flag
 such as `--glow off` chooses for that run. Options shows a look the GPU turns
 on by itself as "On (GPU default)". Settings saved before this keep each look saved as on, while one

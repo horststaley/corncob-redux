@@ -118,7 +118,7 @@ void preference_checks(std::filesystem::path const &scratch) {
   for(unsigned int n{0}; n != 14; ++n) front.command(game::interface_command::down);
   front.command(game::interface_command::next);
   require(front.options().sustained_fire && game::preferences::load(scratch / "redux.cfg").sustained_fire, "Options did not turn sustained fire on and save it");
-  require(front.options().fullscreen == game::preferences{}.fullscreen && !front.options().chosen(game::look_id::sharp_instruments),
+  require(front.options().fullscreen == game::preferences{}.fullscreen && !front.options().chosen(game::look_id::building_shadows),
           "the sustained fire option changed the rows around it");
   front.command(game::interface_command::accept);
   require(!front.options().sustained_fire && !game::preferences::load(scratch / "redux.cfg").sustained_fire, "Options did not turn sustained fire off again");

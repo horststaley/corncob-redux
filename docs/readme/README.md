@@ -9,7 +9,8 @@ JPEGs at quality 88 with full colour resolution, under 5 MB in all.
 
 Every pair shows the original look on the left, the CPU renderer with every
 modern look off (`--renderer=cpu`), and on the right GPU mode as the game starts
-it, with every look and the replacement models on:
+it, with the replacement models and every look on but building shadows, which
+came after these pictures:
 
 ```text
 --renderer=gpu --replacement-models=on --runway-detail --haze --sun-lighting --smooth-edges --glow

@@ -110,6 +110,35 @@ void helper_checks() {
   require(clipped.size() >= 4 && std::ranges::all_of(clipped, [](auto const &p){return p.x >= -1.0 && p.x <= 2.0 && p.y >= 0.0 && p.y <= 2.0;}), "clipping left the rectangle");
   require(graphics::clip_to_rectangle(square, 5.0, 6.0, 5.0, 6.0).empty(), "a polygon outside the rectangle survived clipping");
 
+  for(auto const type : {control_tower, tower_doorway, radar_base, radar_dish, generator_orb, destroyed_generator_orb, mindbender, fuel_dump, destroyed_fuel_dump, aaa_site, mortar, saucer_site, survey_marker, filled_small_step_forcefield, runway_piece, runway_end, runway_end_1}) {
+    require(graphics::casts_static_shadow(type, false), "a building was left out of the static casters");
+  }
+  for(auto const type : {aircraft, ground_vehicle, rescue_van, ground_crew, internal_aircraft, puff, explosion, bullets, crater, barrage_balloon, portal}) {
+    require(!graphics::casts_static_shadow(type, false) && !graphics::casts_static_shadow(type, true), "something that moves, floats or lies flat is a static caster");
+  }
+  for(auto const type : {kla_site, vehicle_site, fence_1, fence_1a, fence_1b, small_step_forcefield, tet}) {
+    require(!graphics::casts_static_shadow(type, false) && !graphics::casts_static_shadow(type, true), "something drawn only in lines is a static caster");
+  }
+  require(graphics::casts_static_shadow(control_tower, true) && !graphics::casts_static_shadow(saucer_site, true), "slalom's flying traffic, drawn as aircraft, casts a building's shadow");
+  require(!graphics::casts_static_shadow(saucer, false) && !graphics::casts_static_shadow(shell, false), "a saucer or a shell outside slalom is a static caster");
+  require(graphics::casts_static_shadow(saucer, true) && graphics::casts_static_shadow(shell, true), "slalom's barn and trees cast no shadow");
+  require(graphics::static_shadow_reach(0.0) == 1.0 && graphics::static_shadow_reach(graphics::ground_shadow::static_full_reach) == 1.0
+          && graphics::static_shadow_reach(graphics::ground_shadow::static_reach) == 0.0 && graphics::static_shadow_reach(std::nan("")) == 0.0,
+          "static shadows do not fade out with distance");
+  for(double distance{0.0}, last{1.0}; distance < 15'000.0; distance += 50.0) {
+    double const reach{graphics::static_shadow_reach(distance)};
+    require(reach >= 0.0 && reach <= last, "a static shadow grew with distance");
+    last = reach;
+  }
+  std::array const resting{vec3<double>{0.0, 0.0, 10.1}, vec3<double>{5.0, 0.0, 9.9}, vec3<double>{5.0, 5.0, 10.0}};
+  std::array const standing{vec3<double>{0.0, 0.0, 10.0}, vec3<double>{5.0, 0.0, 10.0}, vec3<double>{5.0, 0.0, 12.0}};
+  require(graphics::rests_on(resting, 10.0, 0.25) && !graphics::rests_on(standing, 10.0, 0.25), "a face lying on the surface was told from one standing on it wrongly");
+  std::array const wall{vec3<double>{0.0, 0.0, -2.0}, vec3<double>{4.0, 0.0, -2.0}, vec3<double>{4.0, 0.0, 2.0}, vec3<double>{0.0, 0.0, 2.0}};
+  auto const above{graphics::clip_above(wall, 0.0)};
+  require(above.size() == 4 && std::ranges::all_of(above, [](auto const &p){return p.z >= 0.0;})
+          && std::ranges::count_if(above, [](auto const &p){return near(p.z, 0.0);}) == 2, "a wall was not cut off at the surface");
+  require(graphics::clip_above(wall, 3.0).empty() && graphics::clip_above(wall, -2.0).size() == 4, "a face wholly below or above the surface was clipped wrongly");
+
   graphics::shadow_mask mask;
   mask.resize(16, 8, true);
   require(mask.claim(3, 2) && !mask.claim(3, 2) && mask.claim(15, 7), "a pixel was shaded twice in one frame");
@@ -277,6 +306,30 @@ graphics::camera looking(maths::world_position const &from, maths::world_positio
     },
     .cockpit{cockpit},
   };
+}
+
+frame_pair render_buildings(resources::geometry_bank &geometry, world::theatre const &theatre, graphics::camera const &eye, bool const haze = false,
+                            bool const aircraft = false) {
+  /// The same frame drawn with building shadows off and on, as render_pair draws it, with aircraft shadows as asked in both
+  auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
+  frame_pair result;
+  for(bool const shadows : {false, true}) {
+    graphics::scene_settings settings;
+    settings.resolution = {1280, 700};
+    settings.building_shadows = shadows;
+    settings.aircraft_shadows = aircraft;
+    settings.haze = haze;
+    graphics::scene_renderer renderer{geometry, cockpit};
+    renderer.configure(settings);
+    maths::random_source random{7};
+    renderer.initialise(eye.position, random);
+    render::framebuffer frame;
+    renderer.render(theatre, eye, 0, 0, random, frame);
+    (shadows ? result.on : result.off) = renderer.indexed_frame();
+    (shadows ? result.shown_on : result.shown_off) = frame;
+    result.colours = renderer.colours();
+  }
+  return result;
 }
 
 void render_checks() {
@@ -711,6 +764,106 @@ void simulation_checks() {
   require(runway_contacts != 0, "shadow fixture never touched down");
 }
 
+void building_checks(std::filesystem::path const &scratch) {
+  /// Buildings cast shadows on the ground beside them, but not far off, at night or from flat runways; Options saves the look
+  require(!game::preferences{}.scene.building_shadows, "building shadows are not off by default");
+  {
+    resources::collection assets{resources::front_end_asset()};
+    game::campaign_store career{scratch};
+    game::front_end front{assets, career, true};
+    front.character('o');
+    require(front.current_page() == game::interface_page::control_setup, "options shortcut did not open the options");
+    front.command(game::interface_command::home);
+    for(unsigned int n{0}; n != 15; ++n) front.command(game::interface_command::down);
+    front.command(game::interface_command::next);
+    auto const &scene{front.options().scene};
+    require(scene.building_shadows && game::preferences::load(scratch / "redux.cfg").scene.building_shadows, "Options did not turn building shadows on and save them");
+    require(!scene.aircraft_shadows && !scene.sharp_instruments && !front.options().sustained_fire && front.options().fullscreen == game::preferences{}.fullscreen,
+            "the building shadows option changed another setting");
+    front.command(game::interface_command::accept);
+    require(!front.options().scene.building_shadows && !game::preferences::load(scratch / "redux.cfg").scene.building_shadows,
+            "Options did not turn building shadows off again");
+  }
+
+  resources::geometry_bank geometry{resources::engine_data_asset()};
+  auto const base{world::decode_theatre(resources::white_sands_asset())};
+  auto const tower{std::ranges::find_if(base.objects, [](auto const &object){return object.type == world::object_type::control_tower;})};
+  require(tower != base.objects.end(), "White Sands has no control tower");
+  maths::world_position const at{tower->position};
+  // The tower alone, so that nothing else casts.
+  auto alone{base};
+  alone.objects = {*tower};
+  // From 100 metres west and 100 up, looking down at the ground north of the tower, where White Sands' 45 degree sun
+  // throws its shadow.
+  auto const beside{looking({at.x - 10'000, at.y + 2'500, 10'000}, {at.x, at.y + 2'500, 0})};
+  auto const pair{render_buildings(geometry, alone, beside)};
+  unsigned int darkened{0};
+  for(size_t i{0}; i != pair.off.pixels.size(); ++i) {
+    auto const before{pair.off.pixels[i]};
+    auto const after{pair.on.pixels[i]};
+    if(before == after) continue;
+    ++darkened;
+    require(after == graphics::ground_shadow::shade || after == 0, "a building's shadow drew something other than its shades");
+    require(before == 0 || luminance(pair.colours[after]) < luminance(pair.colours[before]), "a building's shadow brightened a coloured pixel");
+  }
+  std::cout << "Control tower: " << darkened << " pixels in shadow\n";
+  require(darkened > 2000, "the control tower cast no visible shadow");
+  // In full colour it darkens the ground's own colour, as an aircraft's shadow does.
+  auto const hazed{render_buildings(geometry, alone, beside, true)};
+  unsigned int dimmed{0};
+  for(size_t i{0}; i != hazed.shown_off.pixels.size(); ++i) {
+    auto const before{hazed.shown_off.pixels[i]};
+    auto const after{hazed.shown_on.pixels[i]};
+    dimmed += before.red != after.red || before.green != after.green || before.blue != after.blue;
+  }
+  std::cout << "Control tower in full colour: " << dimmed << " pixels in shadow\n";
+  require(dimmed > 2000, "the control tower cast no full-colour shadow");
+  // A fuel dump, an anti-aircraft site and a mortar site on the ground, all drawn as discs resting on it, cast too, as does
+  // the wreck that a destroyed fuel dump, aircraft, radar or tower leaves 31 metres up; a survey marker's flat square does not.
+  for(auto const &[type, height] : {std::pair{world::object_type::fuel_dump, 0}, {world::object_type::aaa_site, 0}, {world::object_type::mortar, 0},
+                                     {world::object_type::destroyed_fuel_dump, 3'100}, {world::object_type::survey_marker, 0}}) {
+    auto standing{alone};
+    auto &object{standing.objects.front()};
+    object.type = type;
+    object.position.z = height;
+    object.attitude = {};
+    object.collision_extents = maths::fixed_vector{geometry.definition(type).collision_extents};
+    auto const cast{render_buildings(geometry, standing, beside)};
+    unsigned int shaded{0};
+    for(size_t i{0}; i != cast.off.pixels.size(); ++i) shaded += cast.off.pixels[i] != cast.on.pixels[i];
+    std::cout << "Object type " << std::to_underlying(type) << " on the ground: " << shaded << " pixels in shadow\n";
+    if(type == world::object_type::survey_marker) {
+      require(shaded == 0, "a survey marker's flat square cast a shadow");
+    } else {
+      require(shaded > 200, "a fuel dump, anti-aircraft site, mortar site or wreck cast no shadow");
+    }
+  }
+  // With aircraft shadows on as well, the tower's shadow is added to theirs.
+  auto const both{render_buildings(geometry, base, beside, false, true)};
+  require(both.off.pixels != both.on.pixels, "building shadows drew nothing beside aircraft shadows");
+  // Far off, and at night, there are none.
+  auto const far{render_buildings(geometry, alone, looking({at.x - 1'300'000, at.y, 30'000}, {at.x, at.y + 3'000, 0}))};
+  require(far.off.pixels == far.on.pixels, "a building 13 kilometres off cast a shadow");
+  auto night{alone};
+  night.sky.sun_angle = 16'200;
+  auto const dark{render_buildings(geometry, night, beside)};
+  require(dark.off.pixels == dark.on.pixels, "a sun on the horizon cast building shadows");
+
+  // A runway piece on the ground casts nothing; raised 30 metres, it casts its shadow on the desert below rather than on itself.
+  auto const piece{std::ranges::find_if(base.objects, [](auto const &object){return object.type == world::object_type::runway_piece && object.position.z == 0;})};
+  require(piece != base.objects.end(), "White Sands has no runway piece on the ground");
+  auto runway{base};
+  runway.objects = {*piece};
+  runway.objects.front().position = {-300'000, 0, 0};
+  runway.objects.front().collision_extents = maths::fixed_vector{geometry.definition(piece->type).collision_extents};
+  auto const above{looking({-320'000, 25'000, 6'000}, {-300'000, 3'000, 0})};
+  auto const flat{render_buildings(geometry, runway, above)};
+  require(flat.off.pixels == flat.on.pixels, "a runway on the ground cast a shadow");
+  runway.objects.front().position.z = 3'000;
+  auto const raised{render_buildings(geometry, runway, above)};
+  require(raised.off.pixels != raised.on.pixels, "a raised runway cast no shadow on the ground below");
+}
+
 } // anonymous namespace
 
 int main(int argc, char const *const argv[]) {
@@ -724,6 +877,9 @@ int main(int argc, char const *const argv[]) {
   render_checks();
   simulation_checks();
   std::filesystem::remove_all(scratch);
-  std::cout << "Aircraft shadow helpers, settings, rendering and unchanged simulation checks passed\n";
+  std::filesystem::create_directories(scratch);
+  building_checks(scratch);
+  std::filesystem::remove_all(scratch);
+  std::cout << "Aircraft and building shadow helpers, settings, rendering and unchanged simulation checks passed\n";
   return EXIT_SUCCESS;
 }

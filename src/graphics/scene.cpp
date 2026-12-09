@@ -20,6 +20,7 @@
 #include "graphics/homing.h"
 #include "graphics/radar.h"
 #include "graphics/runway_detail.h"
+#include "render/frame_timing.h"
 #include "render/palette.h"
 #include "resources/replacement_models.h"
 
@@ -578,9 +579,16 @@ scene_renderer::shadow_plan scene_renderer::plan_shadows(world::theatre const &t
     view_point const extents{object.collision_extents};
     plan.platforms.push_back({static_cast<double>(top), centre.x - extents.x, centre.x + extents.x, centre.y - extents.y, centre.y + extents.y});
   }
-  // Each caster lands on the highest surface the sunlight through its origin reaches.
+  // Each caster lands on the highest surface the sunlight through its origin reaches. A static object stands on the
+  // ground, whatever the height of its origin, which may be its middle, and casts there in full, fading out far off.
+  view_point const eye{observer.position};
   for(auto const &caster : casters) {
     view_point const position{caster.object.position};
+    if(caster.fixed) {
+      unsigned int const coverage{shadow_coverage(static_shadow_reach(std::hypot(position.x - eye.x, position.y - eye.y) / 100.0))};
+      if(coverage != 0) plan.landings.push_back({&caster, std::nullopt, coverage});
+      continue;
+    }
     std::optional<double> surface;
     for(auto const &top : plan.platforms) {
       if(top.z > position.z || (surface && top.z <= *surface)) continue;
@@ -617,9 +625,10 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
     // Model units are two world centimetres, relative to the eye.
     auto const origin{(position - eye) * 0.5};
     double const plane{(surface_z - eye.z) * 0.5};
-    auto on_surface{[&](maths::fixed_vector const &vertex){
-      return flatten((rotates ? rotate(inverse, view_point{vertex}) : view_point{vertex}) + origin, sunlight, plane);
+    auto placed{[&](maths::fixed_vector const &vertex){
+      return (rotates ? rotate(inverse, view_point{vertex}) : view_point{vertex}) + origin;
     }};
+    auto on_surface{[&](maths::fixed_vector const &vertex){return flatten(placed(vertex), sunlight, plane);}};
     auto draw{[&](std::vector<view_point> points){
       for(auto &point : points) point = rotate(rotation, point);
       for(auto const &view : views) depth_raster{indexed, depth, view, visual_random}.shadow(points, shades, coverage, shadows);
@@ -656,14 +665,29 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
       cast(disc_shadow(on_ground(caster.figure->head.centre), caster.figure->head.diameter * 0.5, sunlight));
       continue;
     }
+    // What of a static object lies on or below the surface, such as its markings and footings, casts nothing.
+    double const resting{ground_shadow::resting_height * 50.0};
+    // A static object's disc, round from every side, casts while its top stands above the surface, as do a fuel dump's
+    // and an anti-aircraft site's resting on the ground; the survey marker's, which stands for its flat square far off,
+    // never does.
+    auto standing{[&](auto const &disc){
+      return caster.object.type != world::object_type::survey_marker && placed(disc.position).z + disc.diameter * 0.5 > plane + resting;
+    }};
     // Lines and points cast nothing; discs, such as heads, cast ellipses.
     auto cast_shape{[&](resources::primitive const &drawing){
       if(auto const *shape{std::get_if<resources::polygon>(&drawing)}) {
         std::vector<view_point> points;
-        for(auto const &vertex : shape->vertices) points.push_back(on_surface(vertex));
+        for(auto const &vertex : shape->vertices) points.push_back(placed(vertex));
+        if(caster.fixed) {
+          points = clip_above(points, plane);
+          if(rests_on(points, plane, resting)) return;
+        }
+        for(auto &point : points) point = flatten(point, sunlight, plane);
         cast(std::move(points));
       } else if(auto const *cloud{std::get_if<resources::disc_cloud>(&drawing)}) {
-        for(auto const &disc : cloud->discs) cast(disc_shadow(on_surface(disc.position), disc.diameter * 0.5, sunlight));
+        for(auto const &disc : cloud->discs) {
+          if(!caster.fixed || standing(disc)) cast(disc_shadow(on_surface(disc.position), disc.diameter * 0.5, sunlight));
+        }
       }
     }};
     if(caster.replacement) {
@@ -922,7 +946,9 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     angles = idle(angles, timer, seed);
     return build_figure(pose(angles), turn_towards(heading, attention.heading, attention.turn), {.shirt{0x6d15}, .trousers{0x6d13}});
   }};
-  bool const shadowed{settings.aircraft_shadows && !observer.map_mode};
+  bool const aircraft_shadowed{settings.aircraft_shadows && !observer.map_mode};
+  bool const building_shadowed{settings.building_shadows && !observer.map_mode};
+  bool const shadowed{aircraft_shadowed || building_shadowed};
   std::vector<shadow_caster> casters;
   auto figured{[&](world::placed_object const &object){
     return living && object.type == world::object_type::ground_crew && (object.pose == world::model_pose::normal || object.pose == world::model_pose::gesture);
@@ -953,10 +979,15 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
       draw_model(item.model, model_octant(item.relative, inverse), matrix, origin, views, object_glow(object.type, item.model));
     }
     ++statistics.objects;
-    if(shadowed && casts_shadow(object.type)) casters.push_back({object, item.model, std::move(figure), replacement});
+    if(aircraft_shadowed && casts_shadow(object.type)) {
+      casters.push_back({object, item.model, std::move(figure), replacement});
+    } else if(building_shadowed && !item.ground_first && casts_static_shadow(object.type, theatre.slalom)) {
+      // Runways on the ground lie flat and cast nothing.
+      casters.push_back({object, item.model, std::nullopt, replacement, true});
+    }
   }
   // In first person the player's own walker or aircraft is not drawn, but still casts its shadow.
-  if(shadowed && observer.body && !observer.external) {
+  if(aircraft_shadowed && observer.body && !observer.external) {
     if(auto const item{as_player(*observer.body)}) {
       auto const *const own{replacements ? replacements->find(observer.body->type, item->model) : nullptr};
       casters.push_back({*observer.body, item->model, figured(*observer.body) ? std::optional{person(*observer.body)} : std::nullopt, own});
@@ -998,6 +1029,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     }
   }
   auto const plan{shadowed ? plan_shadows(theatre, observer, casters) : shadow_plan{}};
+  render::mark_frame(render::frame_part::scene);
   if(gpu) {
     // The backend draws the views from the recording; the cockpit panel and gunsight go around and over them as ever.
     std::ranges::fill(indexed.pixels, 0);
@@ -1013,8 +1045,10 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
       fall_back();
       return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
     }
+    render::mark_frame(render::frame_part::readback);
   } else {
     draw_views(views, rotation, full_colour ? &view_colour : nullptr, sky_colours);
+    render::mark_frame(render::frame_part::draw);
   }
   // Shadows go on the finished frame, on this thread alone, so that they come out the same however many threads drew it,
   // and whichever renderer drew it.
@@ -1029,11 +1063,13 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     }
     draw_shadows(plan, observer, rotation, views);
   }
+  render::mark_frame(render::frame_part::shadows);
   // Glow spreads within each view, under the gunsight and the cockpit panel.
   if(glowing) {
     auto const profile{theatre_glow(theatre, palette)};
     for(auto const &view : views) view_colour.bloom(view, profile);
   }
+  render::mark_frame(render::frame_part::glow);
   if(observer.gunsight || (telemetry && !observer.external)) {
     auto const &view{views.front()};
     screen_point centre{static_cast<int>(view.centre_x), static_cast<int>(view.centre_y)};
@@ -1134,6 +1170,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     for(auto y{static_cast<unsigned int>(top)}; y != static_cast<unsigned int>(bottom); ++y) finish(y);
     if(sharp_marks) sharp_dials->draw(output, panel, palette, indexed.monochrome, *sharp_marks, top, bottom);
   });
+  render::mark_frame(render::frame_part::cockpit);
   return statistics;
 }
 

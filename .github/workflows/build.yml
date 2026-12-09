@@ -2394,6 +2394,295 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  building-shadows:
+    name: linux-x86_64 / RelWithDebInfo building shadow captures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
+    defaults:
+      run:
+        shell: bash
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_MAXSIZE: 500M
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
+      LIBGL_ALWAYS_SOFTWARE: 'true'
+      # What the branch is compared with: the base it would merge into, or the commit before a push.
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+      # GPU mode as the game starts it, every other look on but sharp instruments, which draws only the cockpit panel and
+      # which the identity check below covers: what building shadows are added to there.
+      MODERN: --renderer=gpu --replacement-models=on --runway-detail --haze --sun-lighting --smooth-edges --glow --living-people --aircraft-shadows
+      # Full colour on the CPU renderer.
+      LIT: --haze --sun-lighting --smooth-edges
+      # White Sands' sun is 45 degrees up, and throws shadows north (+y); Morning's and Dusk's are low, north and south.
+      SANDS: --world=white_sands --seed=7 --hold --flight
+      # The control tower, 320 metres tall, from 400 metres east and 260 up, with its shadow lying north across the desert.
+      TOWER: --eye=-6800,320,260 --at=-7209,320,0 --fov=70
+      # The radar's magenta base and dish, the platform by the runway, and a generator orb.
+      RADAR: --eye=-5780,100,90 --at=-5898,220,0 --fov=60
+      PLATFORM: --eye=-6700,-291,70 --at=-6770,-221,25 --fov=60
+      ORB: --eye=860,-70,120 --at=526.6,264.1,70 --fov=60
+      # The airfield from 600 metres up, east of it: every building's shadow at once.
+      OVERVIEW: --eye=-4600,-80,600 --at=-7200,100,0
+      # GEN-21's White Sands short final from the cockpit, the tower ahead and to the right.
+      FINAL: --cockpit --eye=-5100,-80,50 --at=-9400,-80,0
+      # The parked aircraft and control tower, 14 m up, as the README's haze picture shows Dusk.
+      AIRFIELD: --cockpit --eye=-8790,-130,14 --at=-8600,-20,9
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install dependencies
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-16 ninja-build ccache libpng-dev \
+            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-pil
+          echo CC=gcc-16 >> "$GITHUB_ENV"
+          echo CXX=g++-16 >> "$GITHUB_ENV"
+      - name: Restore compiler cache
+        uses: actions/cache@v5
+        with:
+          path: .cache/ccache
+          key: ccache-linux-x86_64-RelWithDebInfo-buildings-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-x86_64-RelWithDebInfo-buildings-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
+            ccache-linux-x86_64-RelWithDebInfo-buildings-
+            ccache-linux-x86_64-RelWithDebInfo-capture-
+      - name: Restore Boost
+        id: boost
+        uses: actions/cache@v5
+        with:
+          path: .cache/boost
+          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
+      - name: Build Boost
+        if: steps.boost.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
+            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
+          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
+          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/boost_1_90_0"
+          ./bootstrap.sh --with-libraries=program_options
+          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
+          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
+            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+      - name: Build
+        run: |
+          cmake --build build
+          cmake --build build --target corncob_capture
+      - name: Test the shadows, with the GPU renderer on software OpenGL
+        run: |
+          ctest --test-dir build --output-on-failure --timeout 600 -R 'aircraft_shadows|gpu_renderer' --output-junit tests.xml
+          grep -E 'Control tower|Tower.s shadow' build/Testing/Temporary/LastTest.log | tee -a "$GITHUB_STEP_SUMMARY" || true
+      - name: Build the base's capture tool
+        if: env.BASE_SHA != ''
+        run: |
+          mkdir "$RUNNER_TEMP/base"
+          git archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/base"
+          cmake -S "$RUNNER_TEMP/base" -B "$RUNNER_TEMP/base-build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+          cmake --build "$RUNNER_TEMP/base-build" --target corncob_capture
+      - name: Compare captures with the base, building shadows off
+        if: env.BASE_SHA != ''
+        run: |
+          capture=build/corncob_capture
+          base="$RUNNER_TEMP/base-build/corncob_capture"
+          mkdir -p "$RUNNER_TEMP/compare" captures
+          # Every camera of this job, the other looks' jobs' cameras in each kind of theatre, and stills of GEN-49's landing.
+          VIEW="--flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
+          cameras=(
+            "$SANDS $TOWER" "$SANDS $RADAR" "$SANDS $PLATFORM" "$SANDS $ORB" "$SANDS $OVERVIEW" "$SANDS $FINAL"
+            "--world=morning --seed=7 --hold --flight $AIRFIELD" "--world=dusk --seed=7 --hold --flight $AIRFIELD"
+            "--world=morning $VIEW" "--world=dusk $VIEW" "--world=other_worlds/midnight $VIEW" "--world=other_worlds/exp $VIEW"
+            "--world=white_sands --flight --hold --seed=7 --external --pilot=-6300,-80,15 --attitude=180,0,0 --eye=-6230,-150,22 --at=-6300,-60,0"
+            "--world=morning --flight --chase --advance=1 --seed=7"
+            "--world=white_sands --pilot=-5600,-60,7.2 --attitude=180,0,0 --walk --advance=0.5 --chase --seed=7"
+            "--scene=white-sands-landing --advance=12" "--scene=white-sands-landing --advance=29.5" "--scene=white-sands-landing --chase --advance=26"
+          )
+          looks=("" "--runway-detail" "--haze" "--haze --sun-lighting" "$LIT --glow" "--aircraft-shadows" "--haze --aircraft-shadows"
+                 "$LIT --glow --aircraft-shadows --living-people" "--sharp-instruments" "--monochrome --aircraft-shadows")
+          # The GPU renderer: with its looks off, in GPU mode as the game starts it, and with the original models.
+          gpu_looks=("--renderer=gpu --replacement-models=off" "$MODERN" "${MODERN/=on/=off} --sharp-instruments")
+          cpu=0
+          gpu=0
+          for camera in "${cameras[@]}"; do
+            for look in "${looks[@]}" "${gpu_looks[@]}"; do
+              $base $camera $look --size=1920x1080 --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
+              $capture $camera $look --size=1920x1080 --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
+              if ! cmp "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" || ! cmp "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; then
+                echo "Building shadows off differs from the base: $camera $look" >&2
+                exit 1
+              fi
+              if [[ $look == --renderer=gpu* ]]; then gpu=$((gpu + 1)); else cpu=$((cpu + 1)); fi
+            done
+          done
+          {
+            echo '### Building shadows off'
+            echo
+            echo "$cpu CPU and $gpu GPU captures, ${#cameras[@]} cameras with ${#looks[@]} combinations of looks on the CPU renderer and ${#gpu_looks[@]} on the GPU renderer at 1920x1080, are byte-identical to the base ($BASE_SHA) with building shadows off."
+          } | tee captures/unchanged.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Check building shadows on match at each thread count
+        run: |
+          mkdir -p threads
+          count=0
+          # Shadows go on the finished frame on one thread, so every thread count must give the same picture.
+          for camera in "$SANDS $TOWER" "$SANDS $OVERVIEW" "$SANDS $FINAL" "--world=dusk --seed=7 --hold --flight $AIRFIELD"; do
+            for look in "" "$LIT" "$LIT --glow --aircraft-shadows --living-people"; do
+              args="$camera $look --building-shadows --size=1920x1080"
+              build/corncob_capture $args --render-threads=1 --output=threads/one.png > /dev/null
+              for threads in 2 3 4 8 0; do
+                build/corncob_capture $args --render-threads=$threads --output=threads/many.png > /dev/null
+                if ! cmp threads/one.png threads/many.png; then
+                  echo "Building shadows differ between 1 and $threads threads: $args" >&2
+                  exit 1
+                fi
+                count=$((count + 1))
+              done
+            done
+          done
+          echo "Building shadows on matched one thread's picture in $count captures at 2, 3, 4, 8 and all of the runner's threads." | tee threads/summary.txt >> "$GITHUB_STEP_SUMMARY"
+          rm threads/one.png threads/many.png
+      - name: Capture building shadows off and on
+        run: |
+          capture=build/corncob_capture
+          mkdir -p captures
+          # Each scene in sixteen colours, in full colour on the CPU, and in GPU mode, with building shadows off and on.
+          scenes=(
+            "tower|$SANDS $TOWER"
+            "radar|$SANDS $RADAR"
+            "platform|$SANDS $PLATFORM"
+            "orb|$SANDS $ORB"
+            "overview|$SANDS $OVERVIEW"
+            "final|$SANDS $FINAL"
+            "morning-airfield|--world=morning --seed=7 --hold --flight $AIRFIELD"
+            "dusk-airfield|--world=dusk --seed=7 --hold --flight $AIRFIELD"
+            "landing-0|--scene=white-sands-landing"
+            "landing-12|--scene=white-sands-landing --advance=12"
+            "landing-20|--scene=white-sands-landing --advance=20"
+            "landing-28|--scene=white-sands-landing --advance=28"
+            "landing-chase|--scene=white-sands-landing --chase --advance=26"
+          )
+          looks=("cpu|" "lit|$LIT" "gpu|$MODERN")
+          for scene in "${scenes[@]}"; do
+            for look in "${looks[@]}"; do
+              stem="captures/${scene%%|*}-${look%%|*}"
+              $capture ${scene#*|} ${look#*|} --size=1920x1080 --output="$stem-off.png" > /dev/null
+              $capture ${scene#*|} ${look#*|} --building-shadows --size=1920x1080 --output="$stem-on.png" > /dev/null
+              if cmp -s "$stem-off.png" "$stem-on.png"; then
+                echo "Building shadows changed nothing in $stem" >&2
+                exit 1
+              fi
+            done
+          done
+          # Night stays dark: no shadows at all.
+          for look in "${looks[@]}"; do
+            stem="captures/night-${look%%|*}"
+            $capture --world=other_worlds/midnight --seed=7 --hold --flight $OVERVIEW ${look#*|} --size=1920x1080 --output="$stem-off.png" > /dev/null
+            $capture --world=other_worlds/midnight --seed=7 --hold --flight $OVERVIEW ${look#*|} --building-shadows --size=1920x1080 --output="$stem-on.png" > /dev/null
+            if ! cmp "$stem-off.png" "$stem-on.png"; then
+              echo "Buildings cast shadows at night: $stem" >&2
+              exit 1
+            fi
+          done
+          # Each pair side by side, off on the left, at half size; the landing's key frames as a strip, off above on.
+          python3 - <<'PY'
+          import pathlib
+          from PIL import Image
+          folder = pathlib.Path('captures')
+          for off in sorted(folder.glob('*-off.png')):
+              on = off.with_name(off.name.replace('-off.png', '-on.png'))
+              a, b = (Image.open(p).convert('RGB') for p in (off, on))
+              half = (a.width // 2, a.height // 2)
+              pair = Image.new('RGB', (half[0] * 2 + 8, half[1]), (255, 255, 255))
+              pair.paste(a.resize(half, Image.Resampling.LANCZOS), (0, 0))
+              pair.paste(b.resize(half, Image.Resampling.LANCZOS), (half[0] + 8, 0))
+              pair.save(off.with_name(off.name.replace('-off.png', '-pair.png')), optimize=True)
+          for look in ('cpu', 'gpu'):
+              keys = [f'landing-{t}-{look}' for t in (0, 12, 20, 28)]
+              rows = []
+              for mode in ('off', 'on'):
+                  frames = [Image.open(folder / f'{key}-{mode}.png').convert('RGB') for key in keys]
+                  size = (frames[0].width // 4, frames[0].height // 4)
+                  row = Image.new('RGB', (size[0] * len(frames), size[1]))
+                  for n, frame in enumerate(frames):
+                      row.paste(frame.resize(size, Image.Resampling.LANCZOS), (n * size[0], 0))
+                  rows.append(row)
+              strip = Image.new('RGB', (rows[0].width, rows[0].height * 2 + 8), (255, 255, 255))
+              strip.paste(rows[0], (0, 0))
+              strip.paste(rows[1], (0, rows[0].height + 8))
+              strip.save(folder / f'landing-key-frames-{look}.png', optimize=True)
+          PY
+          sha256sum captures/*.png > captures/sha256.txt
+      - name: Time building shadows off and on at 1920x1080 and 3840x2160
+        run: |
+          capture=build/corncob_capture
+          mkdir -p timing
+          # Alternate the modes so drift on the shared runner affects both alike; each run's first frame is its PNG.
+          for round in 1 2 3; do
+            for camera in final overview; do
+              arguments=$([[ $camera == final ]] && echo "$SANDS $FINAL" || echo "$SANDS $OVERVIEW")
+              for size in 1920x1080 3840x2160; do
+                for renderer in cpu gpu; do
+                  look=$([[ $renderer == gpu ]] && echo "$MODERN" || true)
+                  for mode in off on; do
+                    flag=$([[ $mode == on ]] && echo --building-shadows || true)
+                    $capture $arguments $look $flag --size=$size --time-frames=60 --output=timing/frame.png \
+                      | tail -n 1 > "timing/$camera-$size-$renderer-$mode-$round.txt"
+                  done
+                done
+              done
+            done
+          done
+          rm timing/frame.png
+          python3 - "$SANDS $FINAL" "$SANDS $OVERVIEW" "$MODERN" "$(nproc)" <<'PY' | tee captures/timing.md >> "$GITHUB_STEP_SUMMARY"
+          import pathlib, re, statistics, sys
+          keys = ('mean_ms', 'p50_ms', 'p90_ms', 'p99_ms')
+          final, overview, modern, cores = sys.argv[1:]
+          print('### Building shadow frame times\n')
+          print(f'The CPU renderer draws in sixteen colours on the {cores}-core runner with its default threads; the GPU renderer')
+          print(f'draws in GPU mode (`{modern}`) with Mesa software OpenGL (llvmpipe) on the same processor, and says nothing about')
+          print('a real graphics card. Median of three alternating rounds of 60 frames each.\n')
+          for camera, arguments in (('final', final), ('overview', overview)):
+              print(f'Camera: `{arguments}`\n')
+              print('| Size | Renderer | Off mean | On mean | Difference | Off p90 | On p90 |\n| --- | --- | ---: | ---: | ---: | ---: | ---: |')
+              for size in ('1920x1080', '3840x2160'):
+                  for renderer in ('cpu', 'gpu'):
+                      result = {}
+                      for mode in ('off', 'on'):
+                          rounds = [dict(re.findall(r'(\w+)=([\d.]+)', path.read_text())) for path in
+                                    sorted(pathlib.Path('timing').glob(f'{camera}-{size}-{renderer}-{mode}-*.txt'))]
+                          result[mode] = {key: statistics.median(float(r[key]) for r in rounds) for key in keys}
+                      off, on = result['off'], result['on']
+                      change = on['mean_ms'] - off['mean_ms']
+                      print(f'| {size} | {renderer.upper()} | {off["mean_ms"]:.2f} ms | {on["mean_ms"]:.2f} ms | {change:+.2f} ms ({change / off["mean_ms"] * 100:+.1f}%) '
+                            f'| {off["p90_ms"]:.2f} ms | {on["p90_ms"]:.2f} ms |')
+              print()
+          PY
+      - name: Upload captures and timings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: building-shadow-captures
+          path: |
+            captures/
+            threads/
+            timing/
+            build/tests.xml
+          if-no-files-found: error
+          retention-days: 14
+
   replacement-models:
     name: linux-x86_64 / RelWithDebInfo GPU replacement models
     runs-on: ubuntu-24.04
@@ -3364,5 +3653,119 @@ jobs:
         with:
           name: readme-screenshots
           path: screenshots/
+          if-no-files-found: error
+          retention-days: 14
+
+  frame-times:
+    name: linux-x86_64 / Release frame times
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # An explicit shell runs each step with pipefail, so a failing run fails its pipeline.
+    defaults:
+      run:
+        shell: bash
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_MAXSIZE: 500M
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      # The game's window is Xvfb's, and both renderers draw through Mesa's software OpenGL, so these times are no
+      # graphics card's: the job checks the log, not the speed.
+      LIBGL_ALWAYS_SOFTWARE: 'true'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-16 ninja-build ccache \
+            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols libgl1-mesa-dri xvfb xauth
+          echo CC=gcc-16 >> "$GITHUB_ENV"
+          echo CXX=g++-16 >> "$GITHUB_ENV"
+      - name: Restore compiler cache
+        uses: actions/cache@v5
+        with:
+          path: .cache/ccache
+          key: ccache-linux-x86_64-Release-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-x86_64-Release-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
+            ccache-linux-x86_64-Release-
+      - name: Restore Boost
+        id: boost
+        uses: actions/cache@v5
+        with:
+          path: .cache/boost
+          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
+      - name: Build Boost
+        if: steps.boost.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
+            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
+          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
+          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/boost_1_90_0"
+          ./bootstrap.sh --with-libraries=program_options
+          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
+          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
+            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=OFF \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+      - name: Build
+        run: cmake --build build --target corncob
+      - name: Fly the White Sands landing with each renderer and check the logs
+        run: |
+          # The owner's recipe in docs/frame-times.md: CPU, GPU with every look off, and GPU with every look on.
+          off=(--runway-detail off --haze off --sun-lighting off --smooth-edges off --glow off --living-people off
+            --aircraft-shadows off --building-shadows off --sharp-instruments off --replacement-models off)
+          mkdir -p frame-times saves
+          run() {
+            local name=$1
+            shift
+            xvfb-run -a -s '-screen 0 1920x1080x24' ./build/corncob --save-dir "saves/$name" --no-sound --no-music --scale 2 \
+              --scene white-sands-landing --frame-times "frame-times/$name.csv" "$@" | tee "frame-times/$name.txt"
+            # The game says the summary at exit as the log ends it.
+            diff <(grep '^# ' "frame-times/$name.txt") <(tail -n "$(grep -c '^# ' "frame-times/$name.txt")" "frame-times/$name.csv")
+          }
+          run cpu --renderer cpu
+          run gpu-looks-off --renderer gpu "${off[@]}"
+          run gpu-looks-on --renderer gpu
+          # Every frame timed and summed up; the scene's 32 seconds flown; each renderer's own parts timed.
+          python3 tools/check_frame_times.py frame-times/cpu.csv --renderer cpu --describes 'scene white-sands-landing' \
+            --lasting 31 --timed scene draw cockpit copy upload swap --untimed geometry readback overlay
+          python3 tools/check_frame_times.py frame-times/gpu-looks-off.csv --renderer gpu --describes 'haze off' \
+            --lasting 31 --timed scene geometry draw readback cockpit copy upload swap --untimed overlay
+          python3 tools/check_frame_times.py frame-times/gpu-looks-on.csv --renderer gpu --describes 'haze on' \
+            --lasting 31 --timed scene geometry draw readback shadows glow cockpit copy upload swap --untimed overlay
+          # A scene leaves no career, theatre or settings behind.
+          if [[ -n "$(find saves -type f)" ]]; then
+            echo "A scene wrote to its save directory:" >&2
+            find saves -type f >&2
+            exit 1
+          fi
+          {
+            echo '### Frame times on Mesa software OpenGL'
+            echo
+            echo 'The White Sands landing at 1280x700 under Xvfb; no graphics card, so only the log is checked, not the speed.'
+            for name in cpu gpu-looks-off gpu-looks-on; do
+              echo
+              echo "#### $name"
+              echo
+              echo '```'
+              grep '^# ' "frame-times/$name.txt"
+              echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload frame times
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: frame-times
+          path: frame-times/
           if-no-files-found: error
           retention-days: 14
