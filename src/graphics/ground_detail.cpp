@@ -75,7 +75,11 @@ void ground_field::range(double const multiplier) {
 }
 void ground_field::initialise(maths::world_position const &observer, maths::random_source &random) {
   /// Initialise all three eighty-point banks, including the unused far bank and final records beyond the drawing loop
+  // update() replaces the ground bank with its own dots, which draw nothing from the stream. The bank is still made here:
+  // the native check compares it with the DOS game's, and the stars come from the same stream after it, so their places
+  // depend on its draws.
   if(ready) return;
+  placed.reset();
   ground.assign(budget, maths::world_position{0, 0, 0});
   for(unsigned int i{0}; i != ground.size(); ++i) {
     maths::world_position point{0, 0, 0};
@@ -89,7 +93,7 @@ void ground_field::initialise(maths::world_position const &observer, maths::rand
   }
   ready = true;
 }
-void ground_field::update(maths::world_position const &observer, maths::random_source &random) {
+void ground_field::update(maths::world_position const &observer, maths::random_source &random, bool const shown) {
   /// Choose the dots around the observer from where it is now alone, so that no flight path can bunch them up or line them up
   // Every dot belongs to the world: one to each cell of a grid for each scale, each grid twice as coarse as the last, placed
   // in its cell by the cell's hash. A dot has a size between its cell's and twice that, and shows within its reach, which
@@ -99,14 +103,20 @@ void ground_field::update(maths::world_position const &observer, maths::random_s
   if(observer.z < 0) return;
   maths::world_position const centre{observer.x, observer.y, std::max(observer.z, 100)};
   initialise(centre, random);
+  // the dots depend on nothing else, so those chosen here last still stand
+  if(!shown || placed == centre) return;
+  placed = centre;
   ground.clear();
   if(budget == 0) return;
   double const native_reach{centre.z * 32.0};                                  // DRANDR's half range
   double const nearest{native_reach * std::min(range_multiplier, nearest_reach)};
   double const furthest{std::min(native_reach * range_multiplier, maximum_reach)};
   if(furthest <= nearest) return;
+  // The doublings of distance between them. Where maximum_reach cuts the furthest short of one, the dots are no finer
+  // than for one: the nearer the two come, the finer the grids an even share would take, and the more cells to visit.
+  double const doublings{std::max(1.0, std::log2(furthest / nearest))};
   // how many of their sizes the smallest dots' reach is, for that even share of the budget
-  double const spread{std::sqrt(budget * reach_growth / (dots_per_octave * std::log2(furthest / nearest)))};
+  double const spread{std::sqrt(budget * reach_growth / (dots_per_octave * doublings))};
   double const smallest{nearest / spread};
   double const largest{smallest * std::pow(furthest / nearest, 1.0 / reach_growth)};
   auto const reach_of{[nearest, smallest](double const size){

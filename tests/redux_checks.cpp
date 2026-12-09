@@ -2,6 +2,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include "game/front_end.h"
@@ -516,6 +517,29 @@ void ground_tracking_checks() {
   require(doublings[0] > 90, "ground dots towards the horizon were taken from the foreground's share");
   for(size_t i{1}; i != doublings.size(); ++i) require(doublings[i] > doublings[i - 1], "ground dots did not gather towards the horizon");
   for(auto const count : quadrants) require(count > 400, "ground dots bunched up on one side of the observer");
+  // A field that is not shown makes its banks from the same draws as one that is, and chooses its dots once it shows.
+  graphics::ground_field hidden;
+  hidden.density(640);
+  hidden.range(8.0);
+  maths::random_source hidden_random;
+  maths::random_source shown_random;
+  hidden.update(aloft, hidden_random, false);
+  graphics::ground_field shown;
+  shown.density(640);
+  shown.range(8.0);
+  shown.update(aloft, shown_random);
+  require(hidden_random.seed() == shown_random.seed(), "a hidden ground field drew differently from the random stream");
+  require(hidden.points().size() == 640, "a hidden ground field chose its dots");
+  hidden.update(aloft, hidden_random);
+  require(std::ranges::equal(hidden.points(), shown.points()) && hidden_random.seed() == shown_random.seed(), "a ground field shown again kept the dots of where it was hidden");
+  // Where the furthest reach meets the world's width, close to the nearest, the grids are no finer than a doubling of distance takes.
+  for(int32_t const height : {50'000'000, 268'435'456, 536'870'911}) {
+    graphics::ground_field lofty;
+    lofty.density(graphics::scene_settings::maximum_ground_points);
+    lofty.range(graphics::scene_settings::maximum_ground_range);
+    lofty.update({0, 0, height}, random);
+    require(lofty.points().size() < 120'000, "ground field visited ever finer grids near its greatest height");
+  }
   corncob::resources::geometry_bank geometry{corncob::resources::engine_data_asset()};
   auto const cockpit{corncob::resources::decode_cockpit_mask(corncob::resources::cockpit_asset())};
   graphics::scene_renderer renderer{geometry, cockpit};
@@ -546,6 +570,14 @@ void ground_tracking_checks() {
     }
   }
   require(near_pixels > 200, "sustained flight left ground dots only near the horizon");
+  // World positions wrap: the dots ahead of a camera at the wrap are drawn the short way round, as those ahead of any other.
+  auto dots{[&](int32_t const x){
+    view.position.x = x;
+    renderer.render(theatre, view, 0, 0, random, frame);
+    return std::ranges::count(renderer.indexed_frame().pixels, 0);
+  }};
+  auto const ordinary{dots(1'000'000)};
+  require(ordinary > 200 && dots(std::numeric_limits<int32_t>::max() - 50) > ordinary / 2, "ground dots across the world's wrap were drawn the long way round");
 }
 
 void aircraft_exit_checks() {

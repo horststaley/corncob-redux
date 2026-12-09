@@ -31,10 +31,14 @@ so each doubling of distance holds 1.32 times the points of the one before and
 they crowd towards the horizon. The configured count is what an even share for
 each doubling would draw, and is the share the nearest one keeps; with the
 points added towards the horizon about three times as many are drawn at the
-default range, the count varying a little with position. The points drawn
+default range, the count varying a little with position. Options therefore
+shows the setting as a density, a multiple of the DOS game's eighty points, as
+`--ground-detail` takes it. The points drawn
 depend only on where the camera is, so a climb from the runway, a descent or a
 long flight cannot bunch them up or line them up, and looking away does not
-replace them.
+replace them. They are chosen again only when the camera has moved, and not
+while ground detail is off or a map shows. Where world coordinates wrap, the
+points beyond the wrap are drawn the short way round.
 Point sizes have no added random variation.
 Palette indices and authored coplanar markings remain intact. The 3D view has
 configurable horizontal FOV and equal horizontal/vertical focal lengths for
