@@ -52,6 +52,8 @@ projected_point project(perspective_view const &view, view_point const &point);
 std::optional<view_point> facing_normal(std::span<view_point const> vertices);
 // How many pixels across a detail point or stroke is at a reciprocal depth.
 double detail_width(perspective_view const &view, double reciprocal_depth, double footprint_scale = 1.0);
+// The footprint scale that makes a detail point at this depth `width` pixels wide, within detail_width()'s limits.
+double detail_footprint(perspective_view const &view, double depth, double width);
 // A disc's radius in pixels, at least half of one, for its diameter at an oriented depth.
 double disc_radius(perspective_view const &view, double depth, double diameter);
 // The rows a triangle on screen may fill, top to bottom, and the pixels it fills on one of them, first to last; none

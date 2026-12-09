@@ -244,9 +244,14 @@ void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera
   detail.update(observer.position, random);
   if(!observer.ground_detail) return;
   bool const dark{dark_sky()};
-  // These are procedural motion cues: their field already expands with altitude.
-  // Grow the ground footprint too, while perspective still reduces the horizon to single pixels.
-  double const ground_footprint{std::max(1.0, observer.position.z / 20'000.0)};
+  // These are procedural motion cues: their field shrinks and expands with height, from a metre up.
+  // Their footprint does too, a metre across at 200 metres up, so that they look the same from the runway as from altitude:
+  // only the few within three heights or so are wider than the far dots.
+  double const ground_footprint{std::max(observer.position.z, 100) / 20'000.0};
+  // Far ground dots keep part of an original-mode pixel's width rather than taper to one physical pixel, which is too
+  // faint on a large frame to show the ground receding to the horizon. A whole number of pixels, so that both renderers round it alike.
+  // The square root of an original-mode pixel's width: two pixels from about 1500 to 4000 pixels across.
+  double const far_width{std::max(1.0, std::round(std::sqrt(views[0].pixel_scale)))};
   auto draw_point{[&](maths::world_position const &position, bool const star){
     auto delta{view_point{position} - view_point{observer.position}};
     if(star) delta = delta / 256.0;
@@ -263,7 +268,7 @@ void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera
       } else {
         // At night the ground's points are lights.
         if(indexed.colour) drawing.set_glow(dark ? night_light_glow : 0);
-        drawing.in(view).point(transformed, dark ? 14 : 0, ground_footprint);
+        drawing.in(view).point(transformed, dark ? 14 : 0, std::max(ground_footprint, detail_footprint(view, point.x, far_width)));
         if(indexed.colour) drawing.set_glow(0);
       }
     }

@@ -7,7 +7,12 @@ become subpixel. Ground dots and model points/lines scale up to the screen size
 of one original-mode pixel nearby, tapering towards a physical pixel with
 distance. A one-metre footprint controls that taper (one native EGA pixel at
 300 metres with its original focal length); it does not enlarge authored discs
-or stars. Line width and reciprocal depth vary along each segment, including
+or stars. A ground dot's footprint is instead a two-hundredth of the camera's
+height, so that the dots look the same from the runway as from altitude, and
+ground dots taper only to the square root of an original-mode pixel's width,
+rounded to whole pixels (two from about 1500 to 4000 pixels across), so that
+they still show towards the horizon on a large frame. Line width and
+reciprocal depth vary along each segment, including
 viewport clipping and occlusion. The rear view uses its own panel scale.
 Authored discs retain their model diameters and a physical-pixel minimum.
 The ground crew's eyes and mouth share the head disc's depth, keeping the full
@@ -17,11 +22,19 @@ Ground-point generation has a separate spread multiplier, defaulting to eight
 rather than the DOS radius of 32 times camera height. The larger field lets
 points shrink before they reach its edge. `--ground-detail-range` and the saved
 menu setting change this spread independently of the point count; a value of
-one restores the DOS field extent. The point budget is distributed across
-logarithmically spaced patch sizes, from a quarter of the native range up to
-the configured limit, retaining nearby coverage with staggered far edges.
-Points stay world anchored and wrap at patch boundaries around the camera; looking away no longer replaces them or favours distant survivors.
-Climbs, descents and travel recenter the patches independently of visibility.
+one restores the DOS field extent. The points belong to the world rather than
+to the flight: each scale of distance has a grid, twice as coarse as the last,
+with one point in every cell, placed there by a hash of the cell. A point shows
+while the camera is within its reach, between twice the camera's height and the
+configured limit. A point's reach grows a little faster than its grid's scale,
+so each doubling of distance holds 1.32 times the points of the one before and
+they crowd towards the horizon. The configured count is what an even share for
+each doubling would draw, and is the share the nearest one keeps; with the
+points added towards the horizon about three times as many are drawn at the
+default range, the count varying a little with position. The points drawn
+depend only on where the camera is, so a climb from the runway, a descent or a
+long flight cannot bunch them up or line them up, and looking away does not
+replace them.
 Point sizes have no added random variation.
 Palette indices and authored coplanar markings remain intact. The 3D view has
 configurable horizontal FOV and equal horizontal/vertical focal lengths for
