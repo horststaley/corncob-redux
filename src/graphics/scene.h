@@ -1,10 +1,10 @@
 #pragma once
 
 #include <array>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
-#include <map>
 #include "maths/fixed.h"
 #include "graphics/band_workers.h"
 #include "graphics/depth_raster.h"

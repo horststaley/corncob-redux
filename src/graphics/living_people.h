@@ -113,7 +113,6 @@ struct crew_attention {
 };
 crew_attention notice(maths::world_position const &crew, player_presence const &player, bool near_runway) noexcept;
 
-
 // A crew member's heading as last drawn, carried from frame to frame by the renderer, so that they turn smoothly and
 // never faster than a person can.
 struct crew_turn {
