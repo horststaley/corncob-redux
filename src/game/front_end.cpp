@@ -60,7 +60,11 @@ void front_end::choose_group(world::theatre_group const selected, bool const rem
   sync_pilot();
   outcomes = campaign_assets().outcomes();
   remembered_selection[interface_page::new_theatre] = 0;
-  if(!remember || settings.world_group == group) return;
+  if(remember) remember_group();
+}
+void front_end::remember_group() {
+  /// The next run's menus open on the group shown
+  if(settings.world_group == group) return;
   settings.world_group = group;
   try {
     save_settings();
@@ -517,11 +521,13 @@ void front_end::accept() {
       auto const &definition{world::theatres(group)[selection]};
       campaign.open_theatre(definition.name, world::load_theatre(definition.name));
       saved_theatres = campaign.theatres();
+      remember_group();                                                   // Opening a theatre chooses its campaign, even after a show.
       navigate(interface_page::theatres);
     }
       break;
     case interface_page::open_theatre:
       campaign.activate_theatre(selection);
+      remember_group();
       navigate(interface_page::theatres);
       break;
     case interface_page::theatre_delete:
@@ -1324,6 +1330,9 @@ void front_end::wheel(int const steps) {
   } else if(page != interface_page::flight && page != interface_page::radio && page != interface_page::story && page != interface_page::title) {
     selection = static_cast<unsigned int>(std::clamp(static_cast<int>(selection) + steps, 0, static_cast<int>(choice_count()) - 1));
   }
+}
+void front_end::override_flight_model(bool const beginner) noexcept {
+  controls.beginner_flight = beginner;
 }
 control_setup const &front_end::flight_controls() const noexcept {
   /// New sessions and platform polling consume the same settings shown by the front end

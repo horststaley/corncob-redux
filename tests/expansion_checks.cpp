@@ -176,6 +176,27 @@ int main(int const argc, char const *const argv[]) {
   viewer->character('t');
   require(viewer->current_page() == game::interface_page::title, "the Other Worlds title animation is unreachable");
   require(game::preferences::load(scratch / "redux.cfg").world_group == world::theatre_group::earth, "watching the title animation changed the saved campaign");
+  // Opening a theatre from the list the show left on screen chooses that campaign after all.
+  viewer->command(cancel);
+  require(viewer->current_page() == game::interface_page::menu, "the title animation did not return to the main menu");
+  viewer->character('c');
+  viewer->character('o');
+  require(viewer->current_page() == game::interface_page::new_theatre, "the theatre list is unreachable after the show");
+  viewer->command(accept);
+  require(game::preferences::load(scratch / "redux.cfg").world_group == world::theatre_group::other_worlds, "opening a theatre after the show did not choose its campaign");
+  // An explicit flight model holds over the restored campaign's pilot setting, as main applies it.
+  game::campaign_store resumed{scratch};
+  bool const restored_beginner{[&]{
+    resumed.select_campaign(world::campaign_id::other_worlds);
+    bool const beginner{!resumed.active_pilot() || resumed.active_pilot()->beginner_flight()};
+    resumed.select_campaign(world::campaign_id::earth);
+    return beginner;
+  }()};
+  auto const flown{std::make_unique<game::front_end>(assets, resumed, true, false, game::control_setup{.joystick_device{-2}, .beginner_flight{!restored_beginner}})};
+  require(resumed.current_campaign() == world::campaign_id::other_worlds && flown->flight_controls().beginner_flight == restored_beginner,
+    "the restored campaign did not bring its pilot's flight model");
+  flown->override_flight_model(!restored_beginner);
+  require(flown->flight_controls().beginner_flight == !restored_beginner, "an explicit flight model was not kept");
   // The builder changes only the opened copy, and its cursor never leaks into a native saved universe.
   game::mission_builder builder{single, geometry};
   unsigned int const count_before{static_cast<unsigned int>(std::ranges::count_if(single.objects, [](auto const &object){return object.has(world::object_flag::present);} ))};

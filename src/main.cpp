@@ -307,6 +307,7 @@ auto main(int const argc, char const *const argv[])->int {
     .joystick_device{arguments["joystick"].defaulted() ? (campaign->keyboard_control() ? -2 : -1) : joystick_device},
     .beginner_flight{arguments["flight-model"].defaulted() ? (!campaign->active_pilot() || campaign->active_pilot()->beginner_flight()) : flight_model == "beginner"},
   }, arguments.contains("no-music") ? std::optional{false} : std::nullopt};
+  if(!arguments["flight-model"].defaulted()) front.override_flight_model(flight_model == "beginner");
   auto &preferences{front.options()};
   if(arguments.contains("fullscreen") && arguments.contains("windowed")) return startup_failure("use either --fullscreen or --windowed");
   if(arguments.contains("fullscreen")) preferences.fullscreen = true;

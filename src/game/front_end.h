@@ -194,6 +194,7 @@ private:
 
   resources::collection const &campaign_assets() const noexcept;
   void choose_group(world::theatre_group selected, bool remember = true);
+  void remember_group();
   void accept();
   void navigate(interface_page destination);
   void sync_pilot();
@@ -217,6 +218,8 @@ public:
   bool bind_input(int key, int mouse = -1);
   void wheel(int steps);
   control_setup const &flight_controls() const noexcept;
+  // A flight model chosen for this run, held over the pilot's setting the menus restored.
+  void override_flight_model(bool beginner) noexcept;
   audio::music_cue music() const noexcept;
   void advance(double seconds);
   void begin_ending(graphics::indexed_framebuffer const &backdrop, std::array<render::rgba_pixel, 16> const &colours);
