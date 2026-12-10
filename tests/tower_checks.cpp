@@ -140,6 +140,14 @@ int main(int const argc, char const *const argv[]) {
     auto const briefing{corncob::world::load_theatre(name).briefing};
     if(!briefing.contains("Welcome to RDU International Airport") || briefing.contains('^')) throw std::runtime_error{std::string{name} + " briefing kept the caret in its airfield name"};
   }
+  // Some Other Worlds towers name the airfield twice, in a welcome and in directions to it.
+  for(auto const group : {corncob::world::theatre_group::earth, corncob::world::theatre_group::other_worlds, corncob::world::theatre_group::practice}) {
+    for(auto const &definition : corncob::world::theatres(group)) {
+      if(corncob::world::load_theatre(definition.name).briefing.contains("RDU ^international")) {
+        throw std::runtime_error{std::string{definition.name} + " briefing kept the caret in its airfield name"};
+      }
+    }
+  }
   std::filesystem::remove_all(scratch);
   if(failures != 0) return EXIT_FAILURE;
   std::cout << corncob::tests::tower_cases.size() << " unchanged DOS tower screens and mission handoffs match; boss restores the briefing" << std::endl;

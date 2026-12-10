@@ -194,7 +194,7 @@ private:
 
   resources::collection const &campaign_assets() const noexcept;
   void choose_group(world::theatre_group selected, bool remember = true);
-  void remember_group();
+  void remember_group(world::theatre_group chosen);
   void accept();
   void navigate(interface_page destination);
   void sync_pilot();

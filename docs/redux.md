@@ -223,13 +223,15 @@ world group last chosen, as `world_group`, and the menus open on it at the next
 start, so a named pilot's open Other Worlds or practice theatres are listed
 again rather than the Earth campaign's. The DOS game had only the Earth
 campaign. Watching a recorded demonstration or the Other Worlds title animation
-does not change it, but opening or activating a theatre records the group
-listed. An explicit `--flight-model` still holds over the restored pilot's
+does not change it, but opening a theatre, from its list or with the builder's
+B shortcut, records the group listed, and activating an open theatre records
+that theatre's own group. An explicit `--flight-model` still holds over the restored pilot's
 setting. A file without the key opens on Earth, as before. The trainee's
 theatres are still forgotten each run, as in DOS.
 
 The airfield is named "RDU International Airport" on the starting-airfield and
-survey screens and in the tower's welcome. The DOS text reads
+survey screens and wherever the tower's text names it, as in its welcome and
+the directions some Other Worlds towers give. The DOS text reads
 "RDU ^international", and its screens show the caret. The practice theatre
 "Mission builder: empty airfields" is called "Builder: empty airfields", which
 fits the theatre menus' 27 columns; a theatre saved under the old, cut-off

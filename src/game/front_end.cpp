@@ -23,6 +23,14 @@ namespace {
 
 render::rgba_pixel constexpr white{255, 255, 255}, grey{170, 170, 170}, yellow{255, 255, 85}, blue{0, 0, 170};
 
+world::theatre_group saved_group(std::string_view const definition, world::theatre_group const shown) {
+  /// One campaign's open theatres mix its groups; a definition no catalogue lists keeps the group on screen.
+  for(auto const listed : {world::theatre_group::earth, world::theatre_group::other_worlds, world::theatre_group::practice}) {
+    if(std::ranges::contains(world::theatres(listed), definition, &world::theatre_definition::name)) return listed;
+  }
+  return shown;
+}
+
 } // anonymous namespace
 
 front_end::front_end(resources::collection const &assets, campaign_store &campaign, bool const skip_intro, bool const start_in_flight, std::optional<control_setup> const controls, std::optional<bool> const music_enabled) :
@@ -60,12 +68,12 @@ void front_end::choose_group(world::theatre_group const selected, bool const rem
   sync_pilot();
   outcomes = campaign_assets().outcomes();
   remembered_selection[interface_page::new_theatre] = 0;
-  if(remember) remember_group();
+  if(remember) remember_group(group);
 }
-void front_end::remember_group() {
-  /// The next run's menus open on the group shown
-  if(settings.world_group == group) return;
-  settings.world_group = group;
+void front_end::remember_group(world::theatre_group const chosen) {
+  /// The next run's menus open on the group chosen
+  if(settings.world_group == chosen) return;
+  settings.world_group = chosen;
   try {
     save_settings();
   } catch(std::exception const &) {
@@ -521,13 +529,13 @@ void front_end::accept() {
       auto const &definition{world::theatres(group)[selection]};
       campaign.open_theatre(definition.name, world::load_theatre(definition.name));
       saved_theatres = campaign.theatres();
-      remember_group();                                                   // Opening a theatre chooses its campaign, even after a show.
+      remember_group(group);                                              // Opening a theatre chooses its campaign, even after a show.
       navigate(interface_page::theatres);
     }
       break;
     case interface_page::open_theatre:
       campaign.activate_theatre(selection);
-      remember_group();
+      remember_group(saved_group(saved_theatres[selection].definition, group));
       navigate(interface_page::theatres);
       break;
     case interface_page::theatre_delete:
@@ -1379,6 +1387,7 @@ void front_end::character(uint32_t const codepoint) {
     auto const &definition{world::theatres(group)[selection]};
     campaign.open_theatre(definition.name, world::load_theatre(definition.name));
     saved_theatres = campaign.theatres();
+    remember_group(group);                                                // Building in a theatre opens it, as accepting it would.
     pending_launch = launch_request{
       .theatre{std::string{definition.name}},
       .invincible{true},

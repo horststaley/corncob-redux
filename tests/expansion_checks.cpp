@@ -184,6 +184,42 @@ int main(int const argc, char const *const argv[]) {
   require(viewer->current_page() == game::interface_page::new_theatre, "the theatre list is unreachable after the show");
   viewer->command(accept);
   require(game::preferences::load(scratch / "redux.cfg").world_group == world::theatre_group::other_worlds, "opening a theatre after the show did not choose its campaign");
+  // The open theatres mix Other Worlds and practice; activating one remembers its own group, not the list on screen.
+  auto const activate{[&](world::theatre_group const shown, world::theatre_group const wanted) {
+    viewer->command(cancel);
+    viewer->command(cancel);
+    require(viewer->current_page() == game::interface_page::menu, "the theatre menus did not return to the main menu");
+    viewer->character('s');
+    viewer->character(shown == world::theatre_group::practice ? 'p' : 'o');
+    viewer->command(cancel);
+    viewer->character('a');
+    require(viewer->current_page() == game::interface_page::open_theatre, "the open theatres are unreachable");
+    auto const open{practising.theatres()};
+    auto const chosen{std::ranges::find_if(open, [&](auto const &theatre){return world::group_for(theatre.definition) == wanted;})};
+    require(chosen != open.end(), "the mixed list lacks a theatre to activate");
+    for(auto step{open.begin()}; step != chosen; ++step) viewer->command(down);
+    viewer->command(accept);
+    require(game::preferences::load(scratch / "redux.cfg").world_group == wanted, "activating an open theatre saved the group on screen instead of its own");
+  }};
+  activate(world::theatre_group::practice, world::theatre_group::other_worlds);
+  activate(world::theatre_group::other_worlds, world::theatre_group::practice);
+  // The builder's shortcut opens a theatre as well, so it chooses the campaign the show left on screen.
+  viewer->command(cancel);
+  viewer->character('s');
+  viewer->character('e');
+  require(game::preferences::load(scratch / "redux.cfg").world_group == world::theatre_group::earth, "the Earth campaign was not saved again");
+  viewer->command(cancel);
+  viewer->command(cancel);
+  viewer->character('s');
+  viewer->character('t');
+  viewer->command(cancel);
+  viewer->character('c');
+  viewer->character('o');
+  require(viewer->current_page() == game::interface_page::new_theatre, "the theatre list is unreachable after the second show");
+  viewer->character('b');
+  auto const building{viewer->take_launch()};
+  require(building && building->editing, "the builder shortcut did not launch");
+  require(game::preferences::load(scratch / "redux.cfg").world_group == world::theatre_group::other_worlds, "building in a theatre after the show did not choose its campaign");
   // An explicit flight model holds over the restored campaign's pilot setting, as main applies it.
   game::campaign_store resumed{scratch};
   bool const restored_beginner{[&]{
