@@ -102,7 +102,7 @@ vec3<double> flatten(vec3<double> const &point, vec3<double> const &direction, d
 double shadow_strength(double height) noexcept;
 unsigned int shadow_coverage(double strength) noexcept;
 unsigned int shadow_level(unsigned int coverage) noexcept;
-render::rgba_pixel shaded_colour(render::rgba_pixel colour, unsigned int level, render::rgba_pixel shade) noexcept;
+render::rgba_pixel shaded_colour(render::rgba_pixel colour, unsigned int level, render::rgba_pixel shade, render::rgba_pixel black) noexcept;
 std::vector<vec3<double>> disc_shadow(vec3<double> const &centre, double radius, vec3<double> const &direction);
 std::vector<vec3<double>> clip_to_rectangle(std::span<vec3<double> const> polygon, double x_min, double x_max, double y_min, double y_max);
 

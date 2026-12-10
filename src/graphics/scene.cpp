@@ -1157,11 +1157,14 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     }
   }
   palette_effects(palette);
+  // Shadows darken towards black as the palette's effects, a fade or its cycling, show it, as full colour's do.
+  colour_table blacks{};
+  palette_effects(blacks);
   // A pixel under a shadow shows its colour's shade, and then keeps its colour alone, as every indexed pixel does.
   auto show{[&](unsigned int const i){
     auto &pixel{indexed.pixels[i]};
     if(pixel > 15u) {
-      output.pixels[i] = shaded_colour(palette[pixel & 15u], pixel >> 4, palette[ground_shadow::shade]);
+      output.pixels[i] = shaded_colour(palette[pixel & 15u], pixel >> 4, palette[ground_shadow::shade], blacks[0]);
       pixel &= 15u;
       return;
     }

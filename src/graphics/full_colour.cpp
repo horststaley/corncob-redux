@@ -342,7 +342,7 @@ void colour_target::overlay_shaded(size_t const index, uint8_t const colour, uns
   /// As the indexed frame shows a shaded pixel, through the palette's effects; beneath clouds, the pixel changes by the
   /// share of the ground's change that shows through them
   auto const ground{shown[colour & 15u]};
-  auto const shaded{shaded_colour(ground, level, shown[ground_shadow::shade])};
+  auto const shaded{shaded_colour(ground, level, shown[ground_shadow::shade], show({0, 0, 0}))};
   auto &pixel{output->pixels[index]};
   if(clear >= 255) {
     pixel = shaded;
