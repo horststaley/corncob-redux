@@ -613,7 +613,9 @@ scene_renderer::shadow_plan scene_renderer::plan_shadows(world::theatre const &t
     }
     // A platform at or above the eye catches the shadow on a top that cannot be seen.
     if(surface && *surface >= observer.position.z) continue;
-    unsigned int const coverage{shadow_coverage(shadow_strength((position.z - surface.value_or(0.0)) / 100.0))};
+    // The light direction's aircraft shadows fade out by 60 metres up.
+    double const fade{settings.shadow_look == shadow_style::light ? 2.5 : 1.0};
+    unsigned int const coverage{shadow_coverage(shadow_strength((position.z - surface.value_or(0.0)) / 100.0 * fade))};
     if(coverage != 0) plan.landings.push_back({&caster, surface, coverage});
   }
   // A pixel darkens once, so the strongest shadow claims it first.
@@ -631,6 +633,10 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
   // The GPU's views in the palette's colours show through indexed.colour, but take the indexed frame's dither.
   shadows.resize(indexed.width, indexed.height, settings.full_colour());
   shadows.veil(cloud_clearness);
+  shadows.style = settings.shadow_look;
+  auto const style{settings.shadow_look};
+  // The footprint direction caps what buildings cast at 8 metres up, and the light direction halves its height.
+  double constexpr footprint_height{8.0 * 50.0};
   view_point const eye{observer.position};
   for(auto const &[caster_pointer, surface, coverage] : plan.landings) {
     auto const &caster{*caster_pointer};
@@ -669,6 +675,44 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
         draw(clip_to_rectangle(points, left, right, bottom, upper));
       }
     }};
+    // The footprint direction: a blob straight beneath each mover, as long and wide as it is, a little smaller higher up.
+    if(style == shadow_style::footprint && !caster.fixed) {
+      vec3<double> along{1.0, 0.0, 0.0};
+      if(rotates && !caster.figure) {
+        auto const forward{rotate(inverse, view_point{1.0, 0.0, 0.0})};
+        double const across{std::hypot(forward.x, forward.y)};
+        if(across > 1e-6) along = {forward.x / across, forward.y / across, 0.0};
+      }
+      vec3<double> const side{-along.y, along.x, 0.0};
+      double length{0.0};
+      double width{0.0};
+      auto extend{[&](view_point const &point){
+        auto const offset{point - origin};
+        length = std::max(length, std::abs(offset.x * along.x + offset.y * along.y));
+        width = std::max(width, std::abs(offset.x * side.x + offset.y * side.y));
+      }};
+      if(caster.figure) {
+        for(auto const *list : {&caster.figure->boxes, &caster.figure->panels}) {
+          for(auto const &face : *list) {
+            for(auto const &corner : face.corners) extend(corner + origin);
+          }
+        }
+      } else {
+        auto visit{[&](resources::primitive const &drawing){
+          if(auto const *shape{std::get_if<resources::polygon>(&drawing)}) {
+            for(auto const &vertex : shape->vertices) extend(placed(vertex));
+          }
+        }};
+        if(caster.replacement) {
+          for(auto const &shape : caster.replacement->shapes) visit(shape);
+        } else {
+          for(auto const &command : geometry.commands(caster.model, 0)) visit(geometry.drawing(command.primitive_index));
+        }
+      }
+      double const scale{0.85 * (0.6 + 0.4 * coverage / static_cast<double>(ground_shadow::full_coverage))};
+      if(length > 0.0 && width > 0.0) cast(ellipse({origin.x, origin.y, plane}, along, length * scale, width * scale));
+      continue;
+    }
     // A figure is placed along the world's axes; all its faces cast, and its head an ellipse.
     if(caster.figure) {
       auto on_ground{[&](view_point const &point){return flatten(point + origin, sunlight, plane);}};
@@ -684,6 +728,11 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
     }
     // What of a static object lies on or below the surface, such as its markings and footings, casts nothing.
     double const resting{ground_shadow::resting_height * 50.0};
+    auto lowered{[&](double const z){
+      if(style == shadow_style::footprint) return std::min(z, plane + footprint_height);
+      if(style == shadow_style::light) return plane + (z - plane) * 0.5;
+      return z;
+    }};
     // A static object's disc, round from every side, casts while its top stands above the surface, as do a fuel dump's
     // and an anti-aircraft site's resting on the ground; the survey marker's, which stands for its flat square far off,
     // never does.
@@ -698,12 +747,19 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
         if(caster.fixed) {
           points = clip_above(points, plane);
           if(rests_on(points, plane, resting)) return;
+          for(auto &point : points) point.z = lowered(point.z);
         }
         for(auto &point : points) point = flatten(point, sunlight, plane);
         cast(std::move(points));
       } else if(auto const *cloud{std::get_if<resources::disc_cloud>(&drawing)}) {
         for(auto const &disc : cloud->discs) {
-          if(!caster.fixed || standing(disc)) cast(disc_shadow(on_surface(disc.position), disc.diameter * 0.5, sunlight));
+          if(caster.fixed && standing(disc)) {
+            auto centre{placed(disc.position)};
+            centre.z = lowered(centre.z);
+            cast(disc_shadow(flatten(centre, sunlight, plane), disc.diameter * 0.5, sunlight));
+          } else if(!caster.fixed) {
+            cast(disc_shadow(on_surface(disc.position), disc.diameter * 0.5, sunlight));
+          }
         }
       }
     }};
@@ -722,7 +778,7 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
       return x >= view.bounds.left && x < view.bounds.right && y >= view.bounds.top && y < view.bounds.bottom;
     }};
     auto const view{std::ranges::find_if(views.rbegin(), views.rend(), in_view)};
-    if(view != views.rend()) indexed.colour->darken(*view, x, y, pixel.reciprocal_depth, pixel.strength, ground_shadow::shade);
+    if(view != views.rend()) indexed.colour->darken(*view, x, y, pixel.reciprocal_depth, pixel.strength, ground_shadow::shade, kept_light(style));
   }
   shadows.clear();
 }
@@ -1157,9 +1213,17 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     }
   }
   palette_effects(palette);
+  // GEN-73's prototype keeps a shadow's level in an indexed pixel's high bits, shown in its colour's shade, then cleared.
+  unsigned int const kept{kept_light(settings.shadow_look)};
   auto show{[&](unsigned int const i){
+    auto &pixel{indexed.pixels[i]};
+    if(kept != 0 && pixel > 15u && !indexed.monochrome) {
+      output.pixels[i] = shaded_colour(palette[pixel & 15u], pixel >> 4, kept, palette[8]);
+      pixel &= 15u;
+      return;
+    }
     output.pixels[i] = indexed.monochrome
-      ? (indexed.pixels[i] != 0 ? render::rgba_pixel{255, 255, 255} : render::rgba_pixel{0, 0, 0}) : palette[indexed.pixels[i] & 15u];
+      ? (pixel != 0 ? render::rgba_pixel{255, 255, 255} : render::rgba_pixel{0, 0, 0}) : palette[pixel & 15u];
   }};
   // The panel's column under each column of the frame.
   std::vector<int> panel_columns(observer.cockpit ? indexed.width : 0);

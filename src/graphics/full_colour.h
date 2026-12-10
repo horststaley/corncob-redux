@@ -114,13 +114,16 @@ public:
   // straight away from the sun does, so that the lit ground darkens under it. It darkens towards black, but lifts what
   // is nearly black towards palette colour `floor`, so that shadows still show on black runways, as the indexed view's
   // shades do.
-  void darken(perspective_view const &view, int x, int y, double reciprocal_depth, unsigned int strength, uint8_t floor) noexcept;
+  // GEN-73's prototype passes `kept`, the light a full shadow keeps out of 256, in place of either.
+  void darken(perspective_view const &view, int x, int y, double reciprocal_depth, unsigned int strength, uint8_t floor, unsigned int kept = 0) noexcept;
   // A flat overlay such as a star or the gunsight: its palette colour, never hazed. It never glows, and hides any light
   // drawn there before it.
   void overlay(size_t const index, uint8_t const colour) noexcept {
     output->pixels[index] = shown[colour & 15u];
     if(sources) sources->strengths[index] = 0;
   }
+  // A pixel of a view in the palette's colours, shaded by `level` out of 15 as GEN-73's prototype shades it.
+  void overlay_shaded(size_t index, uint8_t colour, unsigned int level, unsigned int kept) noexcept;
   // Light the pixels written next as a face with this unit normal, in camera space, turned towards the eye.
   void light_face(vec3<double> const &normal) noexcept;
   void unlit_face() noexcept {face = {256, 256, 256};}

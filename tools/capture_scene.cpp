@@ -267,6 +267,7 @@ int main(int argc, char **argv) try {
   add("palette-phase", po::value<std::string>(), "cycle the palette by this red,green,blue phase, as the mindbender does");
   add("aircraft-shadows", "draw the optional aircraft shadows");
   add("building-shadows", "draw the optional shadows of buildings and other static objects");
+  add("shadow-style", po::value<std::string>()->default_value("current"), "GEN-73's prototype shadow directions: current, flat, footprint or light");
   add("sharp-instruments", "draw the optional sharp instruments in the cockpit panel");
   add("clouds", "draw the optional clouds; the GPU renderer draws them, the CPU renderer never does");
   add("time-of-day-skies", "draw the optional time-of-day skies over haze's sky gradient; the GPU renderer draws them, the CPU renderer never does");
@@ -323,6 +324,13 @@ int main(int argc, char **argv) try {
   settings.renderer = renderer_name == "gpu" ? gr::renderer_kind::gpu : gr::renderer_kind::cpu;
   settings.aircraft_shadows = args.contains("aircraft-shadows");
   settings.building_shadows = args.contains("building-shadows");
+  {
+    auto const &style{args["shadow-style"].as<std::string>()};
+    if(style == "flat") settings.shadow_look = gr::shadow_style::flat;
+    else if(style == "footprint") settings.shadow_look = gr::shadow_style::footprint;
+    else if(style == "light") settings.shadow_look = gr::shadow_style::light;
+    else if(style != "current") throw std::runtime_error{"--shadow-style must be current, flat, footprint or light"};
+  }
   settings.sharp_instruments = args.contains("sharp-instruments");
   settings.clouds = args.contains("clouds");
   settings.time_of_day_skies = args.contains("time-of-day-skies");

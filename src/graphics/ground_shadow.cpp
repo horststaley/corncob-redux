@@ -154,6 +154,47 @@ std::vector<vec3<double>> disc_shadow(vec3<double> const &centre, double const r
   return result;
 }
 
+unsigned int kept_light(shadow_style const style) noexcept {
+  switch(style) {
+  case shadow_style::light:
+    return 205;
+  case shadow_style::flat:
+  case shadow_style::footprint:
+    return 150;
+  default:
+    return 0;
+  }
+}
+
+render::rgba_pixel shaded_colour(render::rgba_pixel const colour, unsigned int const level, unsigned int const kept,
+                                 render::rgba_pixel const lift) noexcept {
+  /// Blends a colour by level / 15 towards the same colour keeping kept / 256 of its light; black lifts towards half of lift
+  auto brightness{[](render::rgba_pixel const &c){return 299u * c.red + 587u * c.green + 114u * c.blue;}};
+  auto mix{[](uint8_t const a, uint8_t const b, unsigned int const weight){
+    return static_cast<uint8_t>((a * (15u - weight) + b * weight + 7u) / 15u);
+  }};
+  render::rgba_pixel target{
+    .red{static_cast<uint8_t>(colour.red * kept / 256u)},
+    .green{static_cast<uint8_t>(colour.green * kept / 256u)},
+    .blue{static_cast<uint8_t>(colour.blue * kept / 256u)},
+  };
+  render::rgba_pixel const lowest{static_cast<uint8_t>(lift.red / 2u), static_cast<uint8_t>(lift.green / 2u), static_cast<uint8_t>(lift.blue / 2u)};
+  if(2 * brightness(colour) < brightness(lowest)) target = lowest;
+  unsigned int const weight{std::min(level, 15u)};
+  return {mix(colour.red, target.red, weight), mix(colour.green, target.green, weight), mix(colour.blue, target.blue, weight), colour.alpha};
+}
+
+std::vector<vec3<double>> ellipse(vec3<double> const &centre, vec3<double> const &along, double const length, double const width) {
+  /// A horizontal sixteen-sided ellipse: length along the unit horizontal `along`, width across it
+  vec3<double> const side{-along.y, along.x, 0.0};
+  std::vector<vec3<double>> result;
+  for(unsigned int n{0}; n != 16; ++n) {
+    double const angle{n * std::numbers::pi / 8.0};
+    result.push_back(centre + along * (std::cos(angle) * length) + side * (std::sin(angle) * width));
+  }
+  return result;
+}
+
 std::vector<vec3<double>> clip_above(std::span<vec3<double> const> const polygon, double const surface) {
   /// The part of a polygon at or above the surface's height
   std::vector<vec3<double>> result;

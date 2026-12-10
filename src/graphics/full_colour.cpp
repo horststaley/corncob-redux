@@ -1,4 +1,5 @@
 #include "full_colour.h"
+#include "graphics/ground_shadow.h"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -324,11 +325,11 @@ void colour_target::mark_glow(perspective_view const &view, int const x, int con
 }
 
 void colour_target::darken(perspective_view const &view, int const x, int const y, double const reciprocal_depth, unsigned int const strength,
-                           uint8_t const floor) noexcept {
+                           uint8_t const floor, unsigned int const kept) noexcept {
   /// Only the surface's own light dims: the haze between the eye and the shadow stays as it was
   unsigned int constexpr unlit_darkness{112};
   auto ambient{[](sun_light const &sun){return 0.299 * sun.ambient[0] + 0.587 * sun.ambient[1] + 0.114 * sun.ambient[2];}};
-  unsigned int const darkness{light ? static_cast<unsigned int>(std::lround((1.0 - ambient(*light)) * 256)) : unlit_darkness};
+  unsigned int const darkness{kept != 0 ? 256 - kept : light ? static_cast<unsigned int>(std::lround((1.0 - ambient(*light)) * 256)) : unlit_darkness};
   unsigned int const amount{strength * darkness / 256};
   unsigned int const veil{haze_at(view, x, y, reciprocal_depth)};
   // Blending the shown pixel towards a hazed, shown target by `amount` blends the surface beneath the haze by `amount`.
@@ -338,6 +339,11 @@ void colour_target::darken(perspective_view const &view, int const x, int const 
   auto brightness{[](render::rgba_pixel const &colour){return 299u * colour.red + 587u * colour.green + 114u * colour.blue;}};
   auto &pixel{output->pixels[static_cast<size_t>(y) * output->width + static_cast<unsigned int>(x)]};
   pixel = blend(pixel, 2 * brightness(pixel) < brightness(lowest) ? lowest : hazed_shown({0, 0, 0}), amount);
+}
+
+void colour_target::overlay_shaded(size_t const index, uint8_t const colour, unsigned int const level, unsigned int const kept) noexcept {
+  output->pixels[index] = shaded_colour(shown[colour & 15u], level, kept, shown[8]);
+  if(sources) sources->strengths[index] = 0;
 }
 
 std::vector<render::rgba_pixel> colour_target::sky_colours(double const altitude, render::rgba_pixel const ground, bool const shown) const {

@@ -14,6 +14,17 @@
 
 namespace corncob::graphics {
 
+// GEN-73's prototype directions, which only the capture tool chooses: the game draws `current`.
+// flat: today's silhouettes in a solid darker shade of each colour they fall on, alike in sixteen colours and full colour.
+// footprint: a blob straight beneath each aircraft, vehicle and person, and a short footprint beside each building.
+// light: today's silhouettes in a lighter shade, buildings' half as long, aircraft's fading out lower down.
+enum class shadow_style : uint8_t {
+  current,
+  flat,
+  footprint,
+  light,
+};
+
 // Optional presentation-only ground shadows: models flattened onto the surface below along the sunlight.
 struct ground_shadow {
   static double constexpr minimum_sun_elevation{5.0};                          // Degrees; a lower sun casts no shadows.
@@ -56,6 +67,7 @@ private:
   std::span<uint8_t const> clearness;                                          // How much of each pixel shows through the clouds over it, out of 255; none for no clouds.
 
 public:
+  shadow_style style{shadow_style::current};
   void resize(unsigned int frame_width, unsigned int frame_height, bool full_colour);
   void clear();
   // The caster whose polygons are drawn next shades by `strength`, out of 256, where it covers a pixel fully.
@@ -97,6 +109,11 @@ double shadow_strength(double height) noexcept;
 unsigned int shadow_coverage(double strength) noexcept;
 std::array<colour_index, 16> shadow_shades(std::array<render::rgba_pixel, 16> const &palette, bool monochrome) noexcept;
 std::vector<vec3<double>> disc_shadow(vec3<double> const &centre, double radius, vec3<double> const &direction);
+// The prototype's shades: how much of its light a surface keeps under a full shadow, out of 256, and a palette colour
+// shaded by `level` out of 15 towards that, black lifting towards half of `lift` instead.
+unsigned int kept_light(shadow_style style) noexcept;
+render::rgba_pixel shaded_colour(render::rgba_pixel colour, unsigned int level, unsigned int kept, render::rgba_pixel lift) noexcept;
+std::vector<vec3<double>> ellipse(vec3<double> const &centre, vec3<double> const &along, double length, double width);
 std::vector<vec3<double>> clip_to_rectangle(std::span<vec3<double> const> polygon, double x_min, double x_max, double y_min, double y_max);
 
 inline bool shadow_dithered(unsigned int const x, unsigned int const y, unsigned int const coverage) noexcept {

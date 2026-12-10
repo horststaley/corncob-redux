@@ -265,6 +265,18 @@ void depth_raster::shadow(std::span<view_point const> const vertices, std::array
     auto const index{static_cast<size_t>(y) * target.width + static_cast<unsigned int>(x)};
     if(mask.full_colour()) mask.cover(index, 255, reciprocal);
     auto const colour{target.pixels[index] & 15u};
+    // The prototype's directions shade the pixel's own colour, solidly, rather than dither it: the indexed frame keeps
+    // the shade's level, out of 15, in its high bits until it is shown, and the GPU's views take the shaded colour.
+    if(mask.style != shadow_style::current && !mask.full_colour() && !target.monochrome) {
+      unsigned int const level{(mask.veiled(index, coverage) * 15u + ground_shadow::full_coverage / 2) / ground_shadow::full_coverage};
+      if(level == 0 || !mask.claim(static_cast<unsigned int>(x), static_cast<unsigned int>(y))) return;
+      if(target.colour) {
+        target.colour->overlay_shaded(index, static_cast<uint8_t>(colour), level, kept_light(mask.style));
+      } else {
+        target.pixels[index] = static_cast<colour_index>(colour | (level << 4));
+      }
+      return;
+    }
     // Beneath clouds the GPU drew, fewer cells darken, as many fewer as the clouds hide of the pixel.
     unsigned int const cells{mask.veiled(index, colour == 0 ? (coverage * ground_shadow::black_share + ground_shadow::full_coverage / 2) / ground_shadow::full_coverage : coverage)};
     if(!shadow_dithered(static_cast<unsigned int>(x), static_cast<unsigned int>(y), cells) || !mask.claim(static_cast<unsigned int>(x), static_cast<unsigned int>(y))) return;
