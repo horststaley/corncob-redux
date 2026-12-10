@@ -3367,10 +3367,11 @@ jobs:
           done
           # The GPU renderer, with its looks off and on and the original and replacement models, but for the replacement
           # models while this commit redraws them: see the script.
+          compared_models=$(python3 tools/base_comparison_models.py base)
           gpu=0
           for camera in "$TIMING" "$APPROACH" "$BANKED"; do
             for look in "" "--haze --sun-lighting --smooth-edges --glow"; do
-              for models in $(python3 tools/base_comparison_models.py base); do
+              for models in $compared_models; do
                 args="$camera $look --renderer=gpu --replacement-models=$models --size=1920x1080"
                 $old $args $without --output=identity/base.png > identity/base.txt
                 $new $args $without --output=identity/off.png > identity/off.txt
@@ -3919,7 +3920,8 @@ jobs:
           renderers=("cpu|" "gpu|--renderer=gpu --replacement-models=off" "gpu-replacement-models|--renderer=gpu --replacement-models=on")
           # Without the replacement models while this commit redraws them: see the script.
           models="the original and the replacement models"
-          if [[ $(python3 tools/base_comparison_models.py "$RUNNER_TEMP/base") == off ]]; then
+          compared_models=$(python3 tools/base_comparison_models.py "$RUNNER_TEMP/base")
+          if [[ $compared_models == off ]]; then
             unset 'renderers[2]'
             models="the original models"
           fi
@@ -4614,7 +4616,8 @@ jobs:
         run: cmake --build build --target corncob
       - name: Fly the White Sands landing with each renderer and check the logs
         run: |
-          # The owner's recipe in docs/frame-times.md: CPU, GPU with every look off, and GPU with every look on.
+          # The owner's recipe in docs/frame-times.md: CPU, GPU with every look off, and GPU with every look on, time-of-day
+          # skies and the replacement models among them, which start off.
           off=(--runway-detail off --haze off --sun-lighting off --smooth-edges off --glow off --living-people off
             --aircraft-shadows off --building-shadows off --sharp-instruments off --clouds off --time-of-day-skies off --replacement-models off)
           mkdir -p frame-times saves
@@ -4628,8 +4631,9 @@ jobs:
           }
           run cpu --renderer cpu
           run gpu-looks-off --renderer gpu "${off[@]}"
-          # Every look starts on while the GPU draws but time-of-day skies, which start off until seen (card 803).
-          run gpu-looks-on --renderer gpu --time-of-day-skies on
+          # Every look starts on while the GPU draws but time-of-day skies and the replacement models, which start off until
+          # seen (card 803).
+          run gpu-looks-on --renderer gpu --time-of-day-skies on --replacement-models on
           # Every frame timed and summed up; the scene's 32 seconds flown; each renderer's own parts timed.
           python3 tools/check_frame_times.py frame-times/cpu.csv --renderer cpu --describes 'scene white-sands-landing' \
             --lasting 31 --timed scene draw cockpit copy upload swap --untimed geometry readback overlay
