@@ -75,8 +75,9 @@ haze's weight at that distance.
 
 The sun disc is the one thing the scene draws without haze; its shading is
 scaled per channel towards a mix of the glow's colour and white. Under a high
-sun the scale is exactly 1, so White Sands, the Wasteland and the night
-theatres draw byte for byte as with the look off.
+sun the scale is exactly 1 and the sky is not warmed, so White Sands and the
+Wasteland draw byte for byte as with the look off. The night theatres' sun discs
+and skies stay as they were too; only their stars change, as above.
 
 The CPU renderer fills the sky from the same 1-D table, interpolated along each
 row of pixels. Warming it by the sun's direction would mean 2-D work for every
