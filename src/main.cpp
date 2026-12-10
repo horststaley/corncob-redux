@@ -852,13 +852,12 @@ auto main(int const argc, char const *const argv[])->int {
   corncob::render::framebuffer flight_frame;
   bool flight_frame_valid{false};
   unsigned int frame_number{0};
-  std::string window_title{"Corncob Redux"};
-  // The title names the screen shown, or in flight the latest notice.
-  auto show_title{[&](std::string_view const screen){
-    if(std::string const title{screen.empty() ? "Corncob Redux" : "Corncob Redux - " + std::string{screen}}; title != window_title) {
-      window_title = title;
-      glfwSetWindowTitle(window.get(), window_title.c_str());
-    }
+  std::string titled_screen;
+  // The title names the screen shown, or in flight the latest notice; it is set again only when that changes.
+  auto show_title{[&window, &titled_screen](std::string_view const screen){
+    if(screen == titled_screen) return;
+    titled_screen = screen;
+    glfwSetWindowTitle(window.get(), (screen.empty() ? std::string{"Corncob Redux"} : "Corncob Redux - " + titled_screen).c_str());
   }};
   double previous_time{glfwGetTime()};
   bool clock_was_flying{front.in_flight()};

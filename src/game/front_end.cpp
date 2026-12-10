@@ -23,13 +23,6 @@ namespace {
 
 render::rgba_pixel constexpr white{255, 255, 255}, grey{170, 170, 170}, yellow{255, 255, 85}, blue{0, 0, 170};
 
-world::theatre_group saved_group(std::string_view const definition, world::theatre_group const shown) {
-  /// One campaign's open theatres mix its groups; a definition no catalogue lists keeps the group on screen.
-  for(auto const listed : {world::theatre_group::earth, world::theatre_group::other_worlds, world::theatre_group::practice}) {
-    if(std::ranges::contains(world::theatres(listed), definition, &world::theatre_definition::name)) return listed;
-  }
-  return shown;
-}
 
 } // anonymous namespace
 
@@ -538,9 +531,17 @@ void front_end::accept() {
     }
       break;
     case interface_page::open_theatre:
+      {
       campaign.activate_theatre(selection);
-      remember_group(saved_group(saved_theatres[selection].definition, group));
+      // One campaign's open theatres mix its groups; a definition no catalogue lists keeps the group on screen.
+      auto activated{group};
+      try {
+        activated = world::group_for(saved_theatres[selection].definition);
+      } catch(std::invalid_argument const &) {
+      }
+      remember_group(activated);
       navigate(interface_page::theatres);
+    }
       break;
     case interface_page::theatre_delete:
       if(saved_theatres[selection].objectives_remaining == 0) {

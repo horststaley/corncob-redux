@@ -722,12 +722,14 @@ void front_end::render_menus(render::framebuffer &target) const {
   } else if((view == interface_page::menu && session_running) || view == interface_page::quit_confirmation) {
     if(view == interface_page::quit_confirmation) {
       std::array<std::string_view, 2> constexpr choices{"Yes", "No - return"};
-      draw_menu(canvas, "End this sortie?", choices);
-      screen.name("End this sortie?");
+      std::string_view constexpr heading{"End this sortie?"};
+      draw_menu(canvas, heading, choices);
+      screen.name(heading);
     } else {
       std::array<std::string_view, 4> constexpr choices{"Resume flight", "Options and controls", "Control bindings", "End current sortie"};
-      draw_menu(canvas, "Main menu", choices);
-      screen.name("Main menu");
+      std::string_view constexpr heading{"Main menu"};
+      draw_menu(canvas, heading, choices);
+      screen.name(heading);
     }
   }
   if(page == interface_page::documentation || page == interface_page::registration || page == interface_page::menu_information) {

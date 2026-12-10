@@ -6,6 +6,7 @@
 #include <numbers>
 #include <stdexcept>
 #include <utility>
+#include "maths/continuous.h"
 #include "maths/integer.h"
 #include "game/frame_clock.h"
 #include "game/scenery.h"
@@ -60,15 +61,9 @@ maths::world_position outside_models(world::theatre const &theatre, resources::g
       if(std::abs(point.x - centre.x) > reach || std::abs(point.y - centre.y) > reach || std::abs(point.z - centre.z) > reach) continue;
       // The renderer turns a model's vertices by the inverse of its attitude; its transpose takes world offsets back.
       auto const inverse{maths::make_inverse_rotation(object.attitude)};
+      maths::real_rotation const turn{{vec3<double>{inverse.rows[0]}, vec3<double>{inverse.rows[1]}, vec3<double>{inverse.rows[2]}}};
       bool const rotates{definition.rotate_below_tier != 0};
-      auto local{[&](vec3<double> const &offset){
-        if(!rotates) return offset * 0.5;
-        vec3<double> result;
-        for(unsigned int axis{0}; axis != 3; ++axis) {
-          result[axis] = (inverse.rows[0][axis] * offset.x + inverse.rows[1][axis] * offset.y + inverse.rows[2][axis] * offset.z) / 65'536.0;
-        }
-        return result;
-      }};
+      auto local{[&](vec3<double> const &offset){return rotates ? turn.inverse(offset) / 65'536.0 : offset * 0.5;}};
       auto inside{[&](vec3<double> const &value, double const margin){
         for(unsigned int axis{0}; axis != 3; ++axis) {
           if(value[axis] <= box_low[axis] - margin || value[axis] >= box_high[axis] + margin) return false;
