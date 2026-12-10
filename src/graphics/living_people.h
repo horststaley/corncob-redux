@@ -10,7 +10,8 @@
 
 namespace corncob::graphics {
 
-// The living people look: ground crew and the pilot on foot drawn as solid jointed figures that walk, turn and wave.
+// The living people look: ground crew and the pilot on foot drawn as the original's flat figures, cut at the joints like
+// paper dolls, that walk, turn and wave.
 // Presentation only: every motion comes from what the renderer is shown, never from the simulation.
 
 // The player as the renderer sees them, for the living people look only. Gameplay never reads it.
@@ -38,14 +39,6 @@ struct figure_pose {
   double head_turn{0};                                                         // The head's turn to the left of the body, radians.
 };
 
-// GEN-72's prototype directions: how a figure is built and drawn.
-enum class figure_look : uint8_t {
-  solid,                                                                       // GEN-46's shaded jointed boxes.
-  cutout,                                                                      // The original's flat cutout, jointed like a paper doll.
-  flat_solid,                                                                  // Jointed boxes in flat palette colours, the head a flat disc.
-  card,                                                                        // The original's flat figure, unjointed: it only turns and rocks.
-};
-
 // Joint angles in radians, from which poses are built and blended.
 struct limb_angles {
   double swing{0};                                                             // Forward from hanging straight down.
@@ -62,14 +55,15 @@ struct body_angles {
 body_angles blend(body_angles const &from, body_angles const &to, double weight) noexcept;
 figure_pose pose(body_angles const &angles) noexcept;
 
-// The ground crew's authored poses: arms out, and the right-hand gesture with its raised forearm.
+// The ground crew's authored poses: arms out, and the gesture with its raised forearm, hand and finger.
 body_angles crew_standing() noexcept;
 body_angles crew_gesture() noexcept;
 // Both forearms raised and lowered to wave an aircraft in; phase in turns.
 body_angles crew_waving(double phase) noexcept;
 // Slight seeded sway and weight shifts on top of a pose; timer in fast ticks, seed per person.
 body_angles idle(body_angles const &base, uint16_t timer, uint32_t seed) noexcept;
-// The pilot on foot: a stride at `phase` turns with `amplitude` from standing (0) to a full stride (1).
+// The pilot on foot: a stride at `phase` turns with `amplitude` from standing (0) to a full stride (1); the arms stay out
+// as the original's, see-sawing against the legs.
 body_angles walking(double phase, double amplitude) noexcept;
 // Off the ground: tucked while rising from a jump, spread while falling, holding the risers under a parachute.
 body_angles airborne(int16_t climb, bool parachute) noexcept;
@@ -80,21 +74,16 @@ double stride_length() noexcept;
 struct figure_colours {
   resources::colour_reference shirt;
   resources::colour_reference trousers;
+  bool face{true};                                                             // The pilot's head, seen from behind, has none.
 };
 
-// Solid shapes in the figure's world-aligned axes: x and y turned to the figure's heading, z up, model units.
-struct figure_box_face {
+// Flat shapes in the figure's world-aligned axes: x and y turned to the figure's heading, z up, model units.
+struct figure_panel {
   std::array<view_point, 4> corners;                                           // A gore's tip repeats its last corner.
-  view_point normal{0, 0, 0};                                                  // Outwards, for a box's face.
   resources::colour_reference colour;
 };
-struct figure_ball {
+struct figure_disc {
   view_point centre;
-  double diameter;
-  resources::colour_reference colour;
-};
-struct figure_mark {
-  view_point position;                                                         // On the front of the head, drawn at its depth.
   double diameter;
   resources::colour_reference colour;
 };
@@ -103,25 +92,17 @@ struct figure_stroke {
   view_point to;
   resources::colour_reference colour;
   bool on_head{false};                                                         // Drawn at the head's depth, as the mouth.
-  bool on_body{false};                                                         // Lies on a flat figure's panel, as the belt.
+  bool on_body{false};                                                         // Lies on a panel, as the belt.
 };
 struct figure_shapes {
-  std::vector<figure_box_face> boxes;                                          // Closed boxes, whose faces turned away are hidden.
-  std::vector<figure_box_face> panels;                                         // Seen from both sides: the canopy.
-  figure_ball head;
-  view_point facing{1, 0, 0};                                                  // The way the face looks.
-  std::vector<figure_mark> marks;
+  std::vector<figure_panel> panels;                                            // Seen from both sides: the body's pieces, then any canopy.
+  figure_disc head;                                                            // Facing the eye, as the original's.
+  std::vector<figure_disc> marks;                                              // The eyes, drawn at the head's depth.
   std::vector<figure_stroke> strokes;
-  bool flat_head{false};                                                       // The head a flat disc, as the original draws it.
-  bool unlit{false};                                                           // Every face its palette colour, without sun lighting.
-  bool face_both_sides{false};                                                 // The face shows from behind too, as on the original card.
 };
 
-// The figure standing at the origin facing `heading` radians from world x towards world y.
-figure_shapes build_figure(figure_pose const &pose, double heading, figure_colours const &colours, std::optional<double> canopy_swing = std::nullopt,
-                           figure_look look = figure_look::solid);
-// The cutout's stride: arms held out as the original's, swinging a little, legs striding.
-body_angles cutout_walking(double phase, double amplitude) noexcept;
+// The figure standing at the origin facing `heading` radians from world x towards world y; its face shows from both sides.
+figure_shapes build_figure(figure_pose const &pose, double heading, figure_colours const &colours, std::optional<double> canopy_swing = std::nullopt);
 
 // How far a crew member turns towards the player, gestures, and waves, from 0 to 1, and the heading to turn to.
 struct crew_attention {

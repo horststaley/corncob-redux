@@ -507,53 +507,40 @@ void scene_renderer::draw_views(std::span<view_parameters const> const views, ma
 }
 
 void scene_renderer::draw_figure(figure_shapes const &shapes, maths::rotation const &rotation, view_point const &origin,
-                                 std::span<view_parameters const> const views, std::optional<sun_light> const &light) {
-  /// A box shows only its faces turned towards the eye, and the face only the side of the head turned towards it
+                                 std::span<view_parameters const> const views) {
+  /// Every panel shows from both sides, and the face on the head from in front and behind, as on the original's figure
   auto place{[&](view_point const &point){return rotate(rotation, point) + origin;}};
-  struct placed_face {
+  struct placed_panel {
     std::array<view_point, 4> corners;
     colour_index colour;
   };
-  std::vector<placed_face> faces;
-  faces.reserve(shapes.boxes.size() + shapes.panels.size());
-  for(auto const *list : {&shapes.boxes, &shapes.panels}) {
-    for(auto const &face : *list) {
-      placed_face placed{.corners{}, .colour{geometry.colour(face.colour)}};
-      for(size_t i{0}; i != placed.corners.size(); ++i) placed.corners[i] = place(face.corners[i]);
-      if(list == &shapes.boxes && rotate(rotation, face.normal).dot(placed.corners[0]) >= 0) continue;
-      faces.push_back(placed);
-    }
+  std::vector<placed_panel> panels;
+  panels.reserve(shapes.panels.size());
+  for(auto const &panel : shapes.panels) {
+    placed_panel placed{.corners{}, .colour{geometry.colour(panel.colour)}};
+    for(size_t i{0}; i != placed.corners.size(); ++i) placed.corners[i] = place(panel.corners[i]);
+    panels.push_back(placed);
   }
   auto const head{place(shapes.head.centre)};
-  bool const face_shown{shapes.face_both_sides || rotate(rotation, shapes.facing).dot(head) < 0};
-  if(shapes.unlit && light) drawing.set_light(std::nullopt);
   for(auto const &view : views) {
     auto draw{drawing.in(view)};
-    for(auto const &face : faces) {
-      draw.polygon(face.corners, face.colour);
+    for(auto const &panel : panels) {
+      draw.polygon(panel.corners, panel.colour);
       ++statistics.polygons;
     }
-    if(shapes.flat_head) {
-      draw.disc(view_point{head}, shapes.head.diameter, geometry.colour(shapes.head.colour));
-    } else {
-      draw.ball(view_point{head}, shapes.head.diameter, geometry.colour(shapes.head.colour));
-    }
+    draw.disc(view_point{head}, shapes.head.diameter, geometry.colour(shapes.head.colour));
     ++statistics.discs;
-    if(face_shown) {
-      for(auto const &mark : shapes.marks) {
-        draw.disc(place(mark.position), mark.diameter, geometry.colour(mark.colour), head.x);
-        ++statistics.discs;
-      }
+    for(auto const &mark : shapes.marks) {
+      draw.disc(place(mark.centre), mark.diameter, geometry.colour(mark.colour), head.x);
+      ++statistics.discs;
     }
     for(auto const &stroke : shapes.strokes) {
-      if(stroke.on_head && !face_shown) continue;
-      // A line on a panel is drawn a hair nearer the eye, along its own sight lines, so the panel never hides it.
+      // A line on a panel is drawn a hair nearer the eye, along its own sight lines, so that the panel never hides it.
       double const nearer{stroke.on_body ? 0.999 : 1.0};
       draw.line(place(stroke.from) * nearer, place(stroke.to) * nearer, geometry.colour(stroke.colour), stroke.on_head ? std::optional{head.x} : std::nullopt);
       ++statistics.lines;
     }
   }
-  if(shapes.unlit && light) drawing.set_light(light);
 }
 
 void scene_renderer::attach(world_backend *const value) noexcept {
@@ -677,15 +664,13 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
         draw(clip_to_rectangle(points, left, right, bottom, upper));
       }
     }};
-    // A figure is placed along the world's axes; all its faces cast, and its head an ellipse.
+    // A figure is placed along the world's axes; all its panels cast, and its head an ellipse.
     if(caster.figure) {
       auto on_ground{[&](view_point const &point){return flatten(point + origin, sunlight, plane);}};
-      for(auto const *list : {&caster.figure->boxes, &caster.figure->panels}) {
-        for(auto const &face : *list) {
-          std::vector<view_point> points;
-          for(auto const &corner : face.corners) points.push_back(on_ground(corner));
-          cast(std::move(points));
-        }
+      for(auto const &panel : caster.figure->panels) {
+        std::vector<view_point> points;
+        for(auto const &corner : panel.corners) points.push_back(on_ground(corner));
+        cast(std::move(points));
       }
       cast(disc_shadow(on_ground(caster.figure->head.centre), caster.figure->head.diameter * 0.5, sunlight));
       continue;
@@ -931,7 +916,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     if(std::max({std::abs(delta.x), std::abs(delta.y), std::abs(delta.z)}) >= 1'048'576) return false;
     return maths::magnitude({maths::word(static_cast<int32_t>(delta.x >> 6)), maths::word(static_cast<int32_t>(delta.y >> 6)), maths::word(static_cast<int32_t>(delta.z >> 6))}) <= 5200;
   })};
-  // Living people: crew and the pilot on foot as jointed figures, posed from what this frame shows.
+  // Living people: crew and the pilot on foot as the original's flat figures, jointed and posed from what this frame shows.
   bool const living{settings.living_people && !observer.map_mode};
   std::vector<maths::world_position> runways;
   if(living) {
@@ -946,41 +931,23 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
       stride.reset();
     }
   }
-  auto const style{static_cast<figure_look>(settings.living_people_style)};
-  bool const flat_figures{style == figure_look::cutout || style == figure_look::card};
   auto person{[&](world::placed_object const &object){
     double const heading{object.attitude.heading * 2 * std::numbers::pi / 65536};
     auto const &player{observer.player};
     // The pilot is the chase camera's subject, or in first person the body that casts only a shadow.
     bool const followed{observer.subject && &object == &*observer.subject};
     if(followed || (observer.body && &object == &*observer.body)) {
-      // The pilot's red shirt, as the on-foot player model has it.
-      figure_colours const pilot{.shirt{12}, .trousers{0x6d13}};
-      auto shapes{[&]{
-        if(player && !player->standing) {
-          if(style == figure_look::card) return build_figure(pose(crew_standing()), heading, pilot, std::nullopt, style);
-          std::optional<double> canopy;
-          if(player->parachute) canopy = std::clamp(player->swing * 2 * std::numbers::pi / 65536, -0.5, 0.5);
-          return build_figure(pose(airborne(player->climb, player->parachute)), heading, pilot, canopy, style);
-        }
-        // The stride steps only while the chase view shows the pilot, so in first person the body stands.
-        stride_state const standing;
-        auto const &steps{followed ? stride : standing};
-        if(style == figure_look::card) {
-          // The original's figure rocks from foot to foot.
-          auto angles{crew_standing()};
-          angles.tilt = 0.1 * steps.amplitude * std::sin(steps.phase * 2 * std::numbers::pi);
-          return build_figure(pose(angles), heading, pilot, std::nullopt, style);
-        }
-        if(style == figure_look::cutout) return build_figure(pose(cutout_walking(steps.phase, steps.amplitude)), heading, pilot, std::nullopt, style);
-        return build_figure(pose(walking(steps.phase, steps.amplitude)), heading, pilot, std::nullopt, style);
-      }()};
-      if(flat_figures) {
-        // The original's pilot has no face.
-        shapes.marks.clear();
-        std::erase_if(shapes.strokes, [](figure_stroke const &stroke){return stroke.on_head;});
+      // The pilot's red shirt, and no face on the back of the head, as the on-foot player model has them.
+      figure_colours const pilot{.shirt{12}, .trousers{0x6d13}, .face{false}};
+      if(player && !player->standing) {
+        std::optional<double> canopy;
+        if(player->parachute) canopy = std::clamp(player->swing * 2 * std::numbers::pi / 65536, -0.5, 0.5);
+        return build_figure(pose(airborne(player->climb, player->parachute)), heading, pilot, canopy);
       }
-      return shapes;
+      // The stride steps only while the chase view shows the pilot, so in first person the body stands.
+      stride_state const standing;
+      auto const &steps{followed ? stride : standing};
+      return build_figure(pose(walking(steps.phase, steps.amplitude)), heading, pilot);
     }
     uint32_t const seed{(static_cast<uint32_t>(object.position.x) * 73'856'093u) ^ (static_cast<uint32_t>(object.position.y) * 19'349'663u)};
     // Crew within 500 metres of a runway wave aircraft in.
@@ -988,22 +955,13 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
       return std::hypot(static_cast<double>(runway.x) - object.position.x, static_cast<double>(runway.y) - object.position.y) < 50'000;
     })};
     auto const attention{player ? notice(object.position, *player, near_runway) : crew_attention{}};
-    figure_colours const crew{.shirt{0x6d15}, .trousers{0x6d13}};
-    // The original's card shows its face on both sides: it turns the short way to face.
-    bool const behind{flat_figures && std::abs(std::remainder(attention.heading - heading, 2 * std::numbers::pi)) > std::numbers::pi / 2};
-    double const facing{behind ? heading + std::numbers::pi : heading};
-    double const turned{turn_towards(facing, attention.heading, attention.turn)};
-    if(style == figure_look::card) {
-      // The original's two poses: arms out, or the gesture, flapped to wave an aircraft in.
-      bool const flap{attention.wave > 0.5 && (((timer + seed) >> 9) & 1u) != 0};
-      bool const gesture{object.pose == world::model_pose::gesture || attention.gesture > 0.5 || flap};
-      return build_figure(pose(gesture ? crew_gesture() : crew_standing()), turned, crew, std::nullopt, style);
-    }
     auto angles{crew_standing()};
     if(attention.wave > 0) angles = blend(angles, crew_waving(timer / 1024.0 + (seed & 1023u) / 1024.0), attention.wave);
     angles = blend(angles, crew_gesture(), object.pose == world::model_pose::gesture ? 1.0 : attention.gesture);
     angles = idle(angles, timer, seed);
-    return build_figure(pose(angles), turned, crew, std::nullopt, style);
+    // The figure shows the same face on both sides, so it turns the short way to face the player, from either.
+    double const facing{std::abs(std::remainder(attention.heading - heading, 2 * std::numbers::pi)) > std::numbers::pi / 2 ? heading + std::numbers::pi : heading};
+    return build_figure(pose(angles), turn_towards(facing, attention.heading, attention.turn), {.shirt{0x6d15}, .trousers{0x6d13}});
   }};
   bool const aircraft_shadowed{settings.aircraft_shadows && !observer.map_mode};
   bool const building_shadowed{settings.building_shadows && !observer.map_mode};
@@ -1025,7 +983,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     std::optional<figure_shapes> figure;
     if(figured(object)) {
       figure = person(object);
-      draw_figure(*figure, rotation, origin, views, light);
+      draw_figure(*figure, rotation, origin, views);
     } else if(settings.runway_detail && item.ground_first && !observer.map_mode) {
       if(replacement) {
         draw_runway(std::span{replacement->shapes}, matrix, origin, views);

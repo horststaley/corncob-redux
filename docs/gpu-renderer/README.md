@@ -24,9 +24,10 @@ real graphics card, whose rounding may move a few edge pixels, and its frame
 times say nothing about one; [frame times](../frame-times.md) says how to
 measure them on yours. Choose it in Options and controls,
 where it is saved and takes effect at once, or with `--renderer gpu`. While
-it draws, every modern look but five starts on: runway detail, haze and the sky
-gradient, sun lighting, smooth edges, glow, living people, sharp instruments and
-the [clouds](../clouds), which it alone draws. [Time-of-day skies](../time-of-day-skies)
+it draws, every modern look but six starts on: runway detail, haze and the sky
+gradient, sun lighting, smooth edges, glow, sharp instruments and the
+[clouds](../clouds), which it alone draws. [Living people](../living-people),
+reworked to the original's flat figures, [time-of-day skies](../time-of-day-skies)
 and the [propeller discs and vapour](../prop-vapour), which it alone draws too,
 the replacement models and the aircraft and building shadows are the exceptions:
 as new or reworked looks, they start off with either renderer until you turn

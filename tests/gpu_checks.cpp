@@ -304,10 +304,11 @@ void default_look_checks(std::filesystem::path const &scratch) {
     for(auto const &look : game::modern_looks) on[std::to_underlying(look.id)] = look.gpu_default || look.cpu_default;
     return on;
   }()};
-  require(std::ranges::count(all_on, false) == 5 && !all_on[std::to_underlying(look_id::time_of_day_skies)] &&
-          !all_on[std::to_underlying(look_id::prop_vapour)] && !all_on[std::to_underlying(look_id::replacement_models)] &&
-          !all_on[std::to_underlying(look_id::aircraft_shadows)] && !all_on[std::to_underlying(look_id::building_shadows)],
-          "a look other than time-of-day skies, the propellers and vapour, the replacement models and the two shadows starts off with the gpu");
+  require(std::ranges::count(all_on, false) == 6 && !all_on[std::to_underlying(look_id::living_people)] &&
+          !all_on[std::to_underlying(look_id::time_of_day_skies)] && !all_on[std::to_underlying(look_id::prop_vapour)] &&
+          !all_on[std::to_underlying(look_id::replacement_models)] && !all_on[std::to_underlying(look_id::aircraft_shadows)] &&
+          !all_on[std::to_underlying(look_id::building_shadows)],
+          "a look other than living people, time-of-day skies, the propellers and vapour, the replacement models and the two shadows starts off with the gpu");
   auto const master{looks_of(graphics::scene_settings{})};
   require(std::ranges::all_of(game::modern_looks, [](game::look_entry const &look){return graphics::scene_settings{}.*look.value == look.cpu_default;}),
           "a look's cpu default is not the scene's");
@@ -352,7 +353,7 @@ void default_look_checks(std::filesystem::path const &scratch) {
   require(old.scene.haze && !old.scene.glow && !old.scene.replacement_models && !old.scene.runway_detail, "an older settings file changed the cpu's looks");
   old.gpu_drawing = true;
   old.resolve_looks();
-  require(old.scene.haze && old.scene.glow && !old.scene.replacement_models && old.scene.runway_detail && old.scene.living_people,
+  require(old.scene.haze && old.scene.glow && !old.scene.replacement_models && old.scene.runway_detail && !old.scene.living_people,
           "an older settings file's looks did not follow the gpu");
 
   // A flag chooses over the saved settings, as --glow on --haze off would.

@@ -72,12 +72,10 @@ void preference_checks(std::filesystem::path const &scratch) {
   require(front.current_page() == game::interface_page::menu, "options Back item moved");
 }
 
-// Every corner of a figure's boxes and canopy, and its head's top and bottom.
+// Every corner of a figure's panels, its canopy's among them, and its head's top and bottom.
 std::vector<graphics::view_point> corners(graphics::figure_shapes const &shapes) {
   std::vector<graphics::view_point> result;
-  for(auto const *list : {&shapes.boxes, &shapes.panels}) {
-    for(auto const &face : *list) result.insert(result.end(), face.corners.begin(), face.corners.end());
-  }
+  for(auto const &panel : shapes.panels) result.insert(result.end(), panel.corners.begin(), panel.corners.end());
   result.push_back(shapes.head.centre + graphics::view_point{0, 0, shapes.head.diameter * 0.5});
   result.push_back(shapes.head.centre - graphics::view_point{0, 0, shapes.head.diameter * 0.5});
   return result;
@@ -99,7 +97,8 @@ double widest(graphics::figure_shapes const &shapes) {
 }
 
 void pose_checks() {
-  /// Poses follow the crew's authored silhouette: arms out level, the gesture's forearm raised, feet on the ground
+  /// Poses follow the crew's authored outline, flat as it is: arms out level, the gesture's forearm raised with its hand
+  /// and finger, feet on the ground
   graphics::figure_colours const colours{.shirt{0x6d15}, .trousers{0x6d13}};
   auto const standing{graphics::pose(graphics::crew_standing())};
   require(near(standing.arms[0].upper, {0, 1, 0}) && near(standing.arms[1].upper, {0, -1, 0}), "the crew's arms are not held out level");
@@ -113,40 +112,84 @@ void pose_checks() {
   require(std::abs(highest(crew) - 280) < 1e-9, "the crew are not as tall as their authored model");
   require(widest(crew) > 195 && widest(crew) < 225, "the crew's arms do not reach as far as their authored model");
   require(highest(graphics::build_figure(gesture, 0, colours)) > 280, "the gesture's hand is not above the head");
-  require(crew.marks.size() == 2 && crew.strokes.size() == 1, "the crew lost their eyes or mouth");
+  require(crew.marks.size() == 2 && crew.strokes.size() == 2, "the crew lost their eyes, mouth or belt");
+  require(std::ranges::all_of(corners(crew), [](graphics::view_point const &p){return std::abs(p.x) < 1e-9;}), "the standing crew are not flat");
+  // Seen face on, the standing crew cover the authored outline: the shirt and arms, the trousers and the notch between the legs.
+  auto covers{[](graphics::figure_shapes const &shapes, double const y, double const z){
+    return std::ranges::any_of(shapes.panels, [&](graphics::figure_panel const &panel){
+      bool inside{true};
+      for(size_t i{0}; i != panel.corners.size(); ++i) {
+        auto const &a{panel.corners[i]};
+        auto const &b{panel.corners[(i + 1) % panel.corners.size()]};
+        double const cross{(b.y - a.y) * (z - a.z) - (b.z - a.z) * (y - a.y)};
+        inside = inside && cross >= -1e-9;
+      }
+      bool reversed{true};
+      for(size_t i{0}; i != panel.corners.size(); ++i) {
+        auto const &a{panel.corners[i]};
+        auto const &b{panel.corners[(i + 1) % panel.corners.size()]};
+        reversed = reversed && (b.y - a.y) * (z - a.z) - (b.z - a.z) * (y - a.y) <= 1e-9;
+      }
+      return inside || reversed;
+    });
+  }};
+  for(auto const &[y, z] : {std::pair{190.0, 220.0}, std::pair{-190.0, 220.0}, std::pair{0.0, 180.0}, std::pair{40.0, 10.0}, std::pair{-40.0, 10.0},
+                            std::pair{50.0, 110.0}, std::pair{-50.0, 110.0}}) {
+    require(covers(crew, y, z), "the standing crew do not cover their authored outline");
+  }
+  for(auto const &[y, z] : {std::pair{0.0, 40.0}, std::pair{0.0, 90.0}, std::pair{100.0, 180.0}, std::pair{100.0, 250.0}, std::pair{210.0, 220.0}}) {
+    require(!covers(crew, y, z), "the standing crew reach outside their authored outline");
+  }
+  // The gesture's raised forearm stands where the authored gesture's does, its hand and finger above it in skin.
+  auto const gesturing{graphics::build_figure(gesture, 0, colours)};
+  require(covers(gesturing, 120, 250) && covers(gesturing, 120, 285) && !covers(gesturing, 120, 300) && !covers(gesturing, 180, 220),
+          "the gesture's forearm is not where the authored gesture's is");
+  require(std::ranges::count_if(gesturing.panels, [](graphics::figure_panel const &panel){return panel.colour == 7;}) == 2
+            && std::ranges::none_of(crew.panels, [](graphics::figure_panel const &panel){return panel.colour == 7;}),
+          "only the gesture has a hand and finger");
+  // The pilot's head, seen from behind, has no face.
+  auto const pilot{graphics::build_figure(standing, 0, {.shirt{12}, .trousers{0x6d13}, .face{false}})};
+  require(pilot.marks.empty() && pilot.strokes.size() == 1 && !pilot.strokes.front().on_head, "the pilot has a face");
 
   // A heading turns the whole figure about its feet.
   auto const turned{graphics::build_figure(standing, pi / 2, colours)};
-  require(near(turned.facing, {0, 1, 0}, 1e-12) && std::abs(lowest(turned)) < 1e-9, "a heading did not turn the figure");
-  for(size_t i{0}; i != crew.boxes.size(); ++i) {
-    auto const &a{crew.boxes[i].corners[0]};
-    require(near(turned.boxes[i].corners[0], {-a.y, a.x, a.z}, 1e-9), "a heading did not turn every box");
+  require(std::abs(lowest(turned)) < 1e-9, "a heading lifted the figure");
+  for(size_t i{0}; i != crew.panels.size(); ++i) {
+    auto const &a{crew.panels[i].corners[0]};
+    require(near(turned.panels[i].corners[0], {-a.y, a.x, a.z}, 1e-9), "a heading did not turn every panel");
   }
 
-  // Through a stride, the legs alternate, the arms swing against them and the lower foot stays on the ground.
+  // Through a stride, the legs alternate, the arms stay out and dip as their own leg swings forward, and the lower foot
+  // stays on the ground.
   for(unsigned int step{0}; step != 32; ++step) {
     double const phase{step / 32.0};
     auto const angles{graphics::walking(phase, 1)};
     require(std::abs(angles.legs[0].swing + angles.legs[1].swing) < 1e-12, "the legs do not alternate");
-    require(angles.legs[0].swing * angles.arms[0].swing <= 0, "an arm swings with its own leg");
+    require((angles.arms[0].spread - angles.arms[1].spread) * angles.legs[0].swing <= 1e-12, "an arm rises with its own leg");
+    require(std::ranges::all_of(angles.arms, [](graphics::limb_angles const &arm){return std::abs(arm.spread - pi / 2) < 0.45 && arm.bend == 0;}),
+            "the arms do not stay out");
     auto const runner{graphics::build_figure(graphics::pose(angles), 0, colours)};
     require(std::abs(lowest(runner)) < 1e-9, "a striding foot left the ground or sank into it");
   }
   require(graphics::walking(0.25, 1).legs[0].swing > 0.5, "a full stride barely moves the legs");
+  require(graphics::walking(0.25, 1).arms[1].spread - graphics::walking(0.25, 1).arms[0].spread > 0.4, "a full stride barely moves the arms");
   auto const still{graphics::walking(0.25, 0)};
   for(auto const &leg : still.legs) require(leg.swing == 0, "a pilot standing still moved a leg");
+  for(auto const &arm : still.arms) require(arm.spread == pi / 2, "a pilot standing still does not hold their arms out level");
   require(graphics::stride_length() > 600 && graphics::stride_length() < 800, "the stride is not a sprinter's two and a half heights");
 
   // Off the ground: tucked rising, spread falling, and a parachute's canopy above the head, swinging forward.
   auto const rising{graphics::airborne(2000, false)};
   auto const falling{graphics::airborne(-4000, false)};
   require(rising.legs[0].bend > falling.legs[0].bend && falling.legs[0].spread > rising.legs[0].spread, "the pilot does not tuck rising and spread falling");
-  auto const hanging{graphics::build_figure(graphics::pose(graphics::airborne(-900, true)), 0, colours, 0.0)};
-  require(hanging.panels.size() == 24 && hanging.strokes.size() == 13, "the canopy lacks its gores or cords");
+  auto const holding{graphics::pose(graphics::airborne(-900, true))};
+  auto const hanging{graphics::build_figure(holding, 0, colours, 0.0)};
+  auto const body{graphics::build_figure(holding, 0, colours)};
+  require(hanging.panels.size() == body.panels.size() + 24 && hanging.strokes.size() == body.strokes.size() + 12, "the canopy lacks its gores or cords");
   require(highest(hanging) > 700, "the canopy is not above the pilot");
-  auto const swung{graphics::build_figure(graphics::pose(graphics::airborne(-900, true)), 0, colours, 0.3)};
-  require(swung.panels.front().corners[0].x > hanging.panels.front().corners[0].x + 50, "the canopy did not swing forward");
-  require(graphics::build_figure(graphics::pose(graphics::airborne(-900, true)), 0, colours).panels.empty(), "a figure without a parachute has a canopy");
+  require(highest(body) < 500, "a figure without a parachute has a canopy");
+  auto const swung{graphics::build_figure(holding, 0, colours, 0.3)};
+  require(swung.panels.back().corners[0].x > hanging.panels.back().corners[0].x + 50, "the canopy did not swing forward");
 
   // Blends run from one pose to the other, and idle sway stays slight and continuous across the timer's wrap.
   auto const mixed{graphics::blend(graphics::crew_standing(), graphics::crew_gesture(), 0.5)};
@@ -216,39 +259,6 @@ void stride_checks() {
   stride.reset();
   stride.advance({0, 0, 720}, 0, false, 0);
   require(stride.amplitude == 0 && stride.phase == 0.25, "a pilot standing still starts mid-stride");
-}
-
-void ball_checks() {
-  /// Sun lighting lights a head as a sphere, brighter on its side towards the sun; without it the head is one colour
-  auto draw{[](bool const lit){
-    graphics::indexed_framebuffer indexed;
-    indexed.width = 200;
-    indexed.height = 200;
-    indexed.pixels.assign(200 * 200, 0);
-    std::vector<float> depth(indexed.pixels.size(), 0.0f);
-    render::framebuffer output;
-    output.width = 200;
-    output.height = 200;
-    output.pixels.assign(200 * 200, {});
-    graphics::colour_table const palette{render::ega_palette};
-    graphics::colour_target colour{output, palette, graphics::palette_effect_tables([](graphics::colour_table &){}), false,
-                                   {.horizon{}, .sky{}, .zenith{}, .distance{1e12}}};
-    // Light from the eye's left, which is camera-space +y.
-    if(lit) colour.light = graphics::sun_light{.direction{0, 1, 0}, .ambient{0.5, 0.5, 0.5}, .diffuse{0.6, 0.6, 0.6}};
-    indexed.colour = &colour;
-    graphics::perspective_view const view{.bounds{0, 0, 200, 200}, .focal_x{100}, .focal_y{100}, .centre_x{100}, .centre_y{100}, .rear{false}};
-    maths::random_source random{7};
-    graphics::depth_raster{indexed, depth, view, random}.ball({100, 0, 0}, 100, 7);
-    indexed.colour = nullptr;
-    return std::pair{output, indexed};
-  }};
-  auto const [plain, plain_indexed]{draw(false)};
-  auto const [lit, lit_indexed]{draw(true)};
-  auto at{[](render::framebuffer const &frame, int const x, int const y){return frame.pixels[static_cast<size_t>(y) * 200 + static_cast<size_t>(x)];}};
-  require(plain_indexed.pixels == lit_indexed.pixels, "lighting changed the ball's indexed pixels");
-  require(same_colour(at(plain, 60, 100), at(plain, 140, 100)), "an unlit ball is shaded");
-  require(at(lit, 60, 100).red > at(lit, 100, 100).red && at(lit, 100, 100).red > at(lit, 140, 100).red, "the lit ball is not brighter towards the sun");
-  require(same_colour(at(lit, 100, 60), at(lit, 100, 140)), "the lit ball is not lit evenly above and below");
 }
 
 struct rendered {
@@ -424,10 +434,9 @@ int main(int argc, char const *const argv[]) {
   pose_checks();
   attention_checks();
   stride_checks();
-  ball_checks();
   rendering_checks();
   simulation_checks();
   std::filesystem::remove_all(scratch);
-  std::cout << "Living people settings, poses, attention, stride, lighting, rendering and unchanged simulation checks passed\n";
+  std::cout << "Living people settings, poses, attention, stride, rendering and unchanged simulation checks passed\n";
   return EXIT_SUCCESS;
 }
