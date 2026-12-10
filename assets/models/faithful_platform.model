@@ -1,7 +1,0 @@
-# White Sands platform step, faithful (GEN-74 prototype)
-# Made for Corncob Redux by tools/make_replacement_models.py; see docs/replacement-models.md.
-model 1
-type 60  # filled_small_step_forcefield
-replaces 0x6753
-polygon 0x6386  -1023 -1023 0  1023 -1023 0  1023 1023 0  -1023 1023 0
-line 0  -1023 -1023 0  1023 -1023 0  1023 1023 0  -1023 1023 0  -1023 -1023 0

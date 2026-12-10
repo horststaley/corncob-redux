@@ -249,13 +249,16 @@ void fallback_checks() {
 }
 
 void replacement_settings_checks(std::filesystem::path const &scratch) {
-  /// Replacement models are on by default, save with the other display settings and switch from Options
-  require(game::preferences{}.scene.replacement_models, "replacement models are not on by default");
+  /// Replacement models are off by default with either renderer, save with the other display settings and switch from Options
+  require(!game::preferences{}.scene.replacement_models, "replacement models are on by default");
   {
     std::ofstream legacy{scratch / "legacy.cfg"};
     legacy << "ground_points 640\nrenderer gpu\n";
   }
-  require(game::preferences::load(scratch / "legacy.cfg").scene.replacement_models, "an older settings file turned replacement models off");
+  auto gpu_default{game::preferences::load(scratch / "legacy.cfg")};
+  gpu_default.gpu_drawing = true;
+  gpu_default.resolve_looks();
+  require(!gpu_default.scene.replacement_models, "an older settings file turned replacement models on with the gpu");
   {
     std::ofstream off{scratch / "off.cfg"};
     off << "renderer gpu\nreplacement_models 0\n";
@@ -270,12 +273,12 @@ void replacement_settings_checks(std::filesystem::path const &scratch) {
   front.command(game::interface_command::end);
   front.command(game::interface_command::up);
   front.command(game::interface_command::next);
-  require(!front.options().scene.replacement_models && !game::preferences::load(scratch / "redux.cfg").scene.replacement_models,
-          "Options did not turn replacement models off and save it");
+  require(front.options().scene.replacement_models && game::preferences::load(scratch / "redux.cfg").scene.replacement_models,
+          "Options did not turn replacement models on and save it");
   require(front.options().scene.renderer == graphics::renderer_kind::cpu && !front.options().scene.runway_detail, "the replacement models option changed another setting");
   front.command(game::interface_command::accept);
-  require(front.options().scene.replacement_models && game::preferences::load(scratch / "redux.cfg").scene.replacement_models,
-          "Options did not turn replacement models on again");
+  require(!front.options().scene.replacement_models && !game::preferences::load(scratch / "redux.cfg").scene.replacement_models,
+          "Options did not turn replacement models off again");
   front.command(game::interface_command::down);
   front.command(game::interface_command::accept);
   require(front.current_page() == game::interface_page::menu, "options Back item moved");
@@ -293,15 +296,17 @@ std::string file_text(std::filesystem::path const &path) {
 }
 
 void default_look_checks(std::filesystem::path const &scratch) {
-  /// Looks never chosen are on while the GPU draws, but for a new look that starts off until seen (card 803), and as
-  /// before while the CPU does; a choice, saved or flagged, wins
+  /// Looks never chosen are on while the GPU draws, but for a new or reworked look that starts off until seen (card 803),
+  /// and as before while the CPU does; a choice, saved or flagged, wins
   using game::look_id;
   auto const all_on{[]{
     std::array<bool, 12> on{};
     for(auto const &look : game::modern_looks) on[std::to_underlying(look.id)] = look.gpu_default || look.cpu_default;
     return on;
   }()};
-  require(std::ranges::count(all_on, false) == 1 && !all_on[std::to_underlying(look_id::time_of_day_skies)], "a look other than time-of-day skies starts off with the gpu");
+  require(std::ranges::count(all_on, false) == 2 && !all_on[std::to_underlying(look_id::time_of_day_skies)] &&
+          !all_on[std::to_underlying(look_id::replacement_models)],
+          "a look other than time-of-day skies and the replacement models starts off with the gpu");
   auto const master{looks_of(graphics::scene_settings{})};
   require(std::ranges::all_of(game::modern_looks, [](game::look_entry const &look){return graphics::scene_settings{}.*look.value == look.cpu_default;}),
           "a look's cpu default is not the scene's");
@@ -447,6 +452,11 @@ bool same_counts(graphics::render_statistics const &a, graphics::render_statisti
   return a.objects == b.objects && a.polygons == b.polygons && a.lines == b.lines && a.discs == b.discs;
 }
 
+// Every polygon, line and disc drawn: the replacements that keep the original's look add lines as well as faces.
+unsigned int shapes(graphics::render_statistics const &statistics) {
+  return statistics.polygons + statistics.lines + statistics.discs;
+}
+
 void replacement_drawing_checks() {
   /// Only the GPU renderer draws replacement models, each in place of its type's normal look; every other stage, and a
   /// frame the GPU fails to draw, keeps the original models
@@ -464,7 +474,7 @@ void replacement_drawing_checks() {
     require(same_counts(original.statistics, render_with(theatre, final_approach, nullptr, graphics::renderer_kind::cpu, render::video_mode::ega, runway_detail).statistics),
             "the gpu renderer without replacement models drew other shapes than the cpu");
     require(models.statistics.objects == original.statistics.objects, "replacement models changed which objects are drawn");
-    require(models.statistics.polygons > original.statistics.polygons + 200, "the gpu renderer drew no replacement models on White Sands' final approach");
+    require(shapes(models.statistics) > shapes(original.statistics) + 100, "the gpu renderer drew no replacement models on White Sands' final approach");
   }
   test_backend failing;
   failing.fail = true;
@@ -517,7 +527,7 @@ void replacement_drawing_checks() {
     auto const models{counts(scene, beside_plane, true)};
     require(original.objects == 1 && models.objects == 1, "the aircraft stage fixture is out of view");
     if(replaced) {
-      require(models.polygons > original.polygons, (std::string{"no replacement model was drawn for "} + name).c_str());
+      require(shapes(models) > shapes(original), (std::string{"no replacement model was drawn for "} + name).c_str());
     } else {
       require(same_counts(models, original), (std::string{"a replacement model was drawn for "} + name).c_str());
     }
@@ -529,7 +539,7 @@ void replacement_drawing_checks() {
     .cockpit{false},
   };
   auto const standing{alone(tower, [](world::placed_object &){})};
-  require(counts(standing, before_tower, true).polygons > counts(standing, before_tower, false).polygons, "no replacement model was drawn for the tower");
+  require(shapes(counts(standing, before_tower, true)) > shapes(counts(standing, before_tower, false)), "no replacement model was drawn for the tower");
   // A destroyed tower becomes a wreck of another type, as the game's combat leaves it.
   auto const wrecked{alone(tower, [](world::placed_object &object){
     object.type = destroyed_fuel_dump;
@@ -579,7 +589,7 @@ void replacement_drawing_checks() {
     auto const models{counts(scene, above, true)};
     require(original.objects == 1 && models.objects == 1, (std::string{"the stage fixture is out of view: "} + name).c_str());
     if(replaced) {
-      require(models.polygons > original.polygons, (std::string{"no replacement model was drawn for "} + name).c_str());
+      require(shapes(models) > shapes(original), (std::string{"no replacement model was drawn for "} + name).c_str());
     } else {
       require(same_counts(models, original), (std::string{"a replacement model was drawn for "} + name).c_str());
     }

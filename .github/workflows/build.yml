@@ -2538,8 +2538,10 @@ jobs:
           )
           looks=("" "--runway-detail" "--haze" "--haze --sun-lighting" "$LIT --glow" "--aircraft-shadows" "--haze --aircraft-shadows"
                  "$LIT --glow --aircraft-shadows --living-people" "--sharp-instruments" "--monochrome --aircraft-shadows")
-          # The GPU renderer: with its looks off, in GPU mode as the game starts it, and with the original models.
-          gpu_looks=("--renderer=gpu --replacement-models=off" "$MODERN" "${MODERN/=on/=off} --sharp-instruments")
+          # The GPU renderer: with its looks off, with every look and the replacement models, but for the replacement models
+          # while this commit redraws them (see the script), and with the original models.
+          models=$(python3 tools/base_comparison_models.py "$RUNNER_TEMP/base")
+          gpu_looks=("--renderer=gpu --replacement-models=off" "${MODERN/=on/=${models%% *}}" "${MODERN/=on/=off} --sharp-instruments")
           cpu=0
           gpu=0
           for camera in "${cameras[@]}"; do
@@ -2852,17 +2854,14 @@ jobs:
           van_eye=$(python3 -c "import sys; x, y, z = map(float, sys.argv[1:]); print(f'--eye={x + 22:.2f},{y - 22:.2f},{z + 10:.2f} --at={x:.2f},{y:.2f},{z + 2:.2f}')" "$van_x" "$van_y" "$van_z")
           echo "The rescue van is object $van_index at $van_x,$van_y,$van_z." | tee stills/van.txt
           # GEN-51's tower, whole and its top; the player's aircraft from outside and from the chase camera, and
-          # Atkinsville's parked aircraft; the east runway end from the approach, and the short west end. Then GEN-61's: a
-          # generator orb, the radar dish on its base, the platform, a survey marker, the tower's doorway, the experimental
-          # aircraft, and the rescue van, whole and wrecked.
+          # Atkinsville's parked aircraft. Then GEN-61's: a generator orb, the radar dish on its base, the platform, a survey
+          # marker, the tower's doorway, the experimental aircraft, and the rescue van, whole and wrecked.
           views=(
             "tower|$clear --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
             "tower-top|$clear --eye=-7060,-60,360 --at=-7209,160,300 --fov=50"
             "aircraft|--world=white_sands --flight --hold --seed=7 --size=1920x1080 --renderer=gpu --pilot=-7700,-80,40 --attitude=180,0,0 --external --eye=-7655,-125,52 --at=-7700,-80,40 --fov=60"
             "aircraft-chase|--world=white_sands --flight --chase --advance=1 --seed=7 --size=1920x1080 --renderer=gpu"
             "aircraft-parked|--world=morning --flight --hold --seed=7 --size=1920x1080 --renderer=gpu --eye=-8790,-130,14 --at=-8600,-20,9"
-            "runway-end|$clear --eye=-5560,-80,25 --at=-5900,-80,0 --fov=60"
-            "runway-end-short|$clear --eye=-9690,-80,25 --at=-9400,-80,0 --fov=60"
             "generator-orb|$clear --eye=860,-70,120 --at=526.6,264.1,70 --fov=60"
             "radar|$clear --eye=-5768,30,60 --at=-5898.2,160,40 --fov=60"
             "platform|$clear --eye=-6700,-291,70 --at=-6770,-221,25 --fov=60"
@@ -2893,70 +2892,6 @@ jobs:
               -filter_complex hstack -frames:v 1 -update 1 "stills/$name.png"
           done
           sha256sum stills/*.png | tee stills/summary.txt
-      - name: GEN-74 directions, each view in the original and each direction
-        run: |
-          # GEN-74 prototype, until the owner chooses a direction: each view drawn by the CPU renderer, by the GPU with the
-          # original models, with today's replacement models, and with each proposed direction (A, B, C), in one grid.
-          capture=build/corncob_capture
-          mkdir -p directions
-          clear="--world=white_sands --flight --hold --seed=7 --size=1920x1080 --renderer=gpu"
-          rescue="--world=white_sands --pilot=900,600,7.2 --attitude=0,0,0 --hold --rescue-at=0.2 --seed=7 --size=1920x1080 --renderer=gpu --fov=60"
-          # The previous step found the rescue van: "The rescue van is object N at X,Y,Z."
-          van=$(< stills/van.txt)
-          van=${van#*object }
-          IFS=, read -r van_x van_y van_z <<< "${van#* at }"
-          van_z=${van_z%.}
-          van_eye=$(python3 -c "import sys; x, y, z = map(float, sys.argv[1:]); print(f'--eye={x + 22:.2f},{y - 22:.2f},{z + 10:.2f} --at={x:.2f},{y:.2f},{z + 2:.2f}')" "$van_x" "$van_y" "$van_z")
-          views=(
-            "tower|$clear --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
-            "tower-top|$clear --eye=-7060,-60,360 --at=-7209,160,300 --fov=50"
-            "airfield|$clear --eye=-5300,500,120 --at=-6900,-100,20"
-            "landing-20s|--scene=white-sands-landing --size=1920x1080 --renderer=gpu --advance=20"
-            "landing-28s|--scene=white-sands-landing --size=1920x1080 --renderer=gpu --advance=28"
-            "aircraft|--world=white_sands --flight --hold --seed=7 --size=1920x1080 --renderer=gpu --pilot=-7700,-80,40 --attitude=180,0,0 --external --eye=-7655,-125,52 --at=-7700,-80,40 --fov=60"
-            "aircraft-chase|--world=white_sands --flight --chase --advance=1 --seed=7 --size=1920x1080 --renderer=gpu"
-            "runway-end|$clear --eye=-5560,-80,25 --at=-5900,-80,0 --fov=60"
-            "runway-end-short|$clear --eye=-9690,-80,25 --at=-9400,-80,0 --fov=60"
-            "generator-orb|$clear --eye=860,-70,120 --at=526.6,264.1,70 --fov=60"
-            "radar|$clear --eye=-5768,30,60 --at=-5898.2,160,40 --fov=60"
-            "platform|$clear --eye=-6700,-291,70 --at=-6770,-221,25 --fov=60"
-            "survey-marker|$clear --eye=45,-45,30 --at=0,0,0 --fov=60"
-            "tower-doorway|$clear --eye=-7194,95,9 --at=-7209,140,6 --fov=50"
-            "experimental-aircraft|$clear --eye=-8575,-35,18 --at=-8609.7,0,5 --fov=60"
-            "rescue-van|$rescue --advance=3 $van_eye"
-          )
-          for view in "${views[@]}"; do
-            name=${view%%|*}
-            arguments=${view#*|}
-            $capture ${arguments/--renderer=gpu/} --output="directions/$name-cpu.png" > /dev/null
-            $capture $arguments --replacement-models=off --output="directions/$name-off.png" > /dev/null
-            $capture $arguments --replacement-models=on --output="directions/$name-now.png" > /dev/null
-            for direction in A B C; do
-              CORNCOB_GEN74_DIRECTION=$direction $capture $arguments --replacement-models=on --output="directions/$name-$direction.png" > /dev/null
-            done
-          done
-          python3 - "${views[@]%%|*}" <<'PY'
-          import sys
-          from PIL import Image, ImageDraw
-          labels = [('cpu', 'Original, CPU'), ('off', 'Original, GPU (look off)'), ('now', 'Replacement models today'),
-                    ('A', 'A: faithful rebuild'), ('B', 'B: machines only'), ('C', 'C: aircraft only')]
-          for name in sys.argv[1:]:
-              grid = Image.new('RGB', (1920, 720))
-              for i, (key, label) in enumerate(labels):
-                  cell = Image.open(f'directions/{name}-{key}.png').convert('RGB').resize((640, 360), Image.LANCZOS)
-                  draw = ImageDraw.Draw(cell)
-                  draw.rectangle((0, 0, 8 + 6 * len(label), 16), fill=(0, 0, 0))
-                  draw.text((4, 2), label, fill=(255, 255, 255))
-                  grid.paste(cell, ((i % 3) * 640, (i // 3) * 360))
-              grid.save(f'directions/{name}.png')
-          PY
-          # The original draws the same with the look off whichever direction is chosen.
-          for view in "${views[@]}"; do
-            name=${view%%|*}
-            if [[ $name == landing-* ]]; then continue; fi
-            cmp "directions/$name-off.png" "stills/$name-off.png" 2> /dev/null || [[ ! -e "stills/$name-off.png" ]]
-          done
-          sha256sum directions/*.png > directions/summary.txt
       - name: Time the GPU renderer with replacement models off and on at 1920x1080 and 3840x2160
         run: |
           capture=build/corncob_capture
@@ -3006,7 +2941,6 @@ jobs:
             videos/
             stills/
             timing/
-            directions/
           if-no-files-found: error
           retention-days: 14
 
@@ -3431,11 +3365,12 @@ jobs:
               done
             done
           done
-          # The GPU renderer, with its looks off and on and the original and replacement models.
+          # The GPU renderer, with its looks off and on and the original and replacement models, but for the replacement
+          # models while this commit redraws them: see the script.
           gpu=0
           for camera in "$TIMING" "$APPROACH" "$BANKED"; do
             for look in "" "--haze --sun-lighting --smooth-edges --glow"; do
-              for models in on off; do
+              for models in $(python3 tools/base_comparison_models.py base); do
                 args="$camera $look --renderer=gpu --replacement-models=$models --size=1920x1080"
                 $old $args $without --output=identity/base.png > identity/base.txt
                 $new $args $without --output=identity/off.png > identity/off.txt
@@ -3982,6 +3917,8 @@ jobs:
           )
           # The CPU renderer, the GPU renderer with the original models and with the replacement models.
           renderers=("cpu|" "gpu|--renderer=gpu --replacement-models=off" "gpu-replacement-models|--renderer=gpu --replacement-models=on")
+          # Without the replacement models while this commit redraws them: see the script.
+          if [[ $(python3 tools/base_comparison_models.py "$RUNNER_TEMP/base") == off ]]; then unset 'renderers[2]'; fi
           compared=0
           compare() {
             local id=$1

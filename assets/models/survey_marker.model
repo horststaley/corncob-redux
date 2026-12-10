@@ -5,33 +5,12 @@ type 31  # survey_marker
 replaces 0x73cb
 # The yellow square, as the original's.
 polygon 14  -1000 -1000 0  1000 -1000 0  1000 1000 0  -1000 1000 0
-# A black border, the cross as broad black bars, and a diamond at its centre.
-polygon 0  -1000 -1000 0  1000 -1000 0  1000 -920 0  -1000 -920 0
-polygon 0  -1000 920 0  1000 920 0  1000 1000 0  -1000 1000 0
-polygon 0  -1000 -1000 0  -920 -1000 0  -920 1000 0  -1000 1000 0
-polygon 0  920 -1000 0  1000 -1000 0  1000 1000 0  920 1000 0
-polygon 0  -1000 -30 0  1000 -30 0  1000 30 0  -1000 30 0
-polygon 0  -30 -1000 0  30 -1000 0  30 1000 0  -30 1000 0
-polygon 0  -160 0 0  0 -160 0  160 0 0  0 160 0
-# The original's cross lines, so that it shows from afar.
+# A small black diamond at its centre.
+polygon 0  -90 0 0  0 -90 0  90 0 0  0 90 0
+# The original's cross lines, and a thin black line along its edges.
 line 0  -1000 0 0  1000 0 0
 line 0  0 -1000 0  0 1000 0
-# A post at the centre, striped red and white.
-polygon 12  -20 -20 0  20 -20 0  20 20 0  -20 20 0
-polygon 12  -20 -20 0  20 -20 0  20 -20 60  -20 -20 60
-polygon 12  20 -20 0  20 20 0  20 20 60  20 -20 60
-polygon 12  20 20 0  -20 20 0  -20 20 60  20 20 60
-polygon 12  -20 20 0  -20 -20 0  -20 -20 60  -20 20 60
-polygon 12  -20 -20 60  20 -20 60  20 20 60  -20 20 60
-polygon 15  -20 -20 60  20 -20 60  20 20 60  -20 20 60
-polygon 15  -20 -20 60  20 -20 60  20 -20 120  -20 -20 120
-polygon 15  20 -20 60  20 20 60  20 20 120  20 -20 120
-polygon 15  20 20 60  -20 20 60  -20 20 120  20 20 120
-polygon 15  -20 20 60  -20 -20 60  -20 -20 120  -20 20 120
-polygon 15  -20 -20 120  20 -20 120  20 20 120  -20 20 120
-polygon 12  -20 -20 120  20 -20 120  20 20 120  -20 20 120
-polygon 12  -20 -20 120  20 -20 120  20 -20 180  -20 -20 180
-polygon 12  20 -20 120  20 20 120  20 20 180  20 -20 180
-polygon 12  20 20 120  -20 20 120  -20 20 180  20 20 180
-polygon 12  -20 20 120  -20 -20 120  -20 -20 180  -20 20 180
-polygon 15  -20 -20 180  20 -20 180  20 20 180  -20 20 180
+line 0  -1000 -1000 0  1000 -1000 0
+line 0  1000 -1000 0  1000 1000 0
+line 0  1000 1000 0  -1000 1000 0
+line 0  -1000 1000 0  -1000 -1000 0

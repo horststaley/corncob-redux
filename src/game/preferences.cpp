@@ -18,9 +18,13 @@ namespace keys = platform::key;
 std::array<std::string_view, 3> constexpr world_group_names{"earth", "other_worlds", "practice"};
 
 // Older files saved every look as 1 or 0, chosen or not: a 0 reads as never chosen, unless the look was on by default.
-std::optional<bool> legacy_choice(bool const saved, bool const cpu_default) noexcept {
-  if(saved || cpu_default) return saved;
+std::optional<bool> legacy_choice(bool const saved, bool const was_default) noexcept {
+  if(saved || was_default) return saved;
   return std::nullopt;
+}
+// Whether a look was on by default when files saved it as 1 or 0: the replacement models alone, until GEN-74.
+bool legacy_default(look_id const look) noexcept {
+  return look == look_id::replacement_models;
 }
 
 control_binding binding(control_id const id, std::string name, control_context const context, int const key, int const alternate = keys::unbound, int const mouse = -1) {
@@ -130,7 +134,7 @@ preferences preferences::load(std::filesystem::path const &path) {
       } else if(value == "default") {
         choice.reset();
       } else if(int number{0}; std::istringstream{value} >> number) {
-        choice = legacy_choice(number != 0, look->cpu_default);
+        choice = legacy_choice(number != 0, legacy_default(look->id));
       }
     } else if(name == "resolution") {
       unsigned int w{0};

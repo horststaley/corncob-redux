@@ -28,7 +28,7 @@ the replacement models and every modern look on but building shadows, the
 shades towards the horizon, and every face of the aircraft and buildings takes
 the sun.
 
-![The Dusk airfield's parked aircraft and control tower: a flat dark sky and flat colours on the left; a pink dusk sky, shaded aircraft and a tower with windows on the right](docs/readme/haze-sun-lighting.jpg)
+![The Dusk airfield's parked aircraft and control tower: a flat dark sky and flat colours on the left; a pink dusk sky, shaded aircraft and a shaded tower on the right](docs/readme/haze-sun-lighting.jpg)
 
 **Glow at night.** Explosions, fires and the countryside's lights glow, while
 the night stays dark.
@@ -45,10 +45,12 @@ and wave.
 
 ![The pilot on foot running up to a White Sands crew member: flat cut-out figures on the left; solid jointed figures on the right, the pilot in mid-stride](docs/readme/living-people.jpg)
 
-**Replacement models.** White Sands' tower, aircraft, radar and the rest gain
-windows, canopies and detail, in the original shapes and colours.
+**Replacement models.** White Sands' aircraft, radar and generator orbs gain
+canopies, curves and detail, while the tower, the platform and the other
+buildings and markings keep the original's look with a little more detail. They
+start off; turn them on in Options.
 
-![The White Sands control tower, a plain grey block on the left and a tower with floors of windows, a control room and a mast on the right](docs/readme/replacement-models.jpg)
+![The White Sands control tower, a plain grey block on the left and the same grey block on the right with a dark plinth, faint joints between its courses and a hatch and red light on its roof](docs/readme/replacement-models.jpg)
 
 **Sharp instruments.** The cockpit's gauges are drawn at your screen's
 resolution instead of enlarged pixels.
@@ -167,15 +169,15 @@ its flag for one run.
 | [Sharp instruments](docs/sharp-instruments) | `--sharp-instruments on\|off` | Sharp instruments | The cockpit's gauges drawn sharp at the window's resolution instead of enlarged pixels. |
 | [Clouds](docs/clouds) | `--clouds on\|off` | Clouds (GPU) | A sparse layer of soft cumulus drifting with the wind, drawn by the GPU renderer only; a cloud thins to clear in front of nearby buildings and aircraft. |
 | [Time-of-day skies](docs/time-of-day-skies) | `--time-of-day-skies on\|off` | Time-of-day skies (GPU) | A warm sunrise or sunset around a low sun and along the horizon, and faint stars by night, over haze's sky gradient, drawn by the GPU renderer only. Starts off with either renderer until you turn it on. |
-| [Replacement models](docs/replacement-models) | `--replacement-models on\|off` | Replacement models (GPU) | More detailed White Sands objects and aircraft, drawn by the GPU renderer only. |
+| [Replacement models](docs/replacement-models) | `--replacement-models on\|off` | Replacement models (GPU) | More detailed White Sands objects and aircraft, in the original's look, drawn by the GPU renderer only; off until you turn it on. |
 
 **GPU mode.** The [GPU renderer](docs/gpu-renderer) draws the 3D views with
 OpenGL 3.3 (4.1 on macOS) on the graphics card. Choose it with the **Renderer**
 row in Options and controls, where it is saved and takes effect at once, or
 with `--renderer gpu`. While it draws, every look above but time-of-day skies
-starts on, and Options shows a look you have not chosen as "On (GPU default)";
-time-of-day skies, the newest, start off with either renderer until you turn
-them on. A look you turn off
+and the replacement models starts on, and Options shows a look you have not
+chosen as "On (GPU default)"; those two start off with either renderer until
+you turn them on. A look you turn off
 stays off, and one you turn on stays on, with either renderer; a flag such as
 `--glow off` chooses for that run only. With the original CPU renderer, looks
 you never chose stay off, and it never draws the clouds, time-of-day skies or

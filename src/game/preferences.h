@@ -94,8 +94,8 @@ struct look_entry {
   char const *name;                                                            // Its settings-file key; its flag is the same with hyphens.
   bool graphics::scene_settings::*value;
   bool cpu_default;
-  // Whether the GPU turns it on while nobody has chosen; a new look starts off until it has been seen on a real graphics
-  // card (card 803).
+  // Whether the GPU turns it on while nobody has chosen; a new or reworked look starts off until it has been seen on a
+  // real graphics card (card 803).
   bool gpu_default{true};
 };
 inline constexpr std::array<look_entry, 12> modern_looks{{
@@ -106,7 +106,7 @@ inline constexpr std::array<look_entry, 12> modern_looks{{
   {look_id::glow, "glow", &graphics::scene_settings::glow, false},
   {look_id::living_people, "living_people", &graphics::scene_settings::living_people, false},
   {look_id::aircraft_shadows, "aircraft_shadows", &graphics::scene_settings::aircraft_shadows, false},
-  {look_id::replacement_models, "replacement_models", &graphics::scene_settings::replacement_models, true},
+  {look_id::replacement_models, "replacement_models", &graphics::scene_settings::replacement_models, false, false},
   {look_id::sharp_instruments, "sharp_instruments", &graphics::scene_settings::sharp_instruments, false},
   {look_id::building_shadows, "building_shadows", &graphics::scene_settings::building_shadows, false},
   {look_id::clouds, "clouds", &graphics::scene_settings::clouds, false},

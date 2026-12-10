@@ -7,30 +7,31 @@ look of the same object, keeps its original model. Replacements change only
 the picture. Collisions, hit boxes, flight, AI and saved missions use the
 original models, and the CPU renderer never draws a replacement. The setting
 "Replacement models (GPU)" in Options and controls, or
-`--replacement-models on|off`, turns them on or off. They are on by default.
+`--replacement-models on|off`, turns them on or off. They are off by default
+with either renderer.
 
 ## The models
 
-Redux has twelve replacement models, for White Sands' objects and aircraft,
+Redux has ten replacement models, for White Sands' objects and aircraft,
 made for it in
 [tools/make_replacement_models.py](../tools/make_replacement_models.py) from the
-shapes and colours of the originals. Each one is original work, with more
-polygons and detail:
+shapes and colours of the originals. Each one is original work. The buildings,
+markings and the rescue van keep the original's silhouette and palette, adding
+only small detail, so that each stays recognisably the original's; the
+aircraft, the radar and the generator orb gain more:
 
 | File | Object types | Replaces | What it adds |
 | --- | --- | --- | --- |
-| [control_tower.model](../assets/models/control_tower.model) | 6 `control_tower` | `0x4256` | Sixteen floors of windows, a white band below a glazed control room, and a plant room and aerial mast on the roof. |
+| [control_tower.model](../assets/models/control_tower.model) | 6 `control_tower` | `0x4256` | The original's plain light grey block, white roof and black corners, with a dark grey plinth, faint joints between its concrete courses, and a low hatch and a small red warning light on the roof. |
 | [aircraft.model](../assets/models/aircraft.model) | 2 `aircraft`, 28 `internal_aircraft` | `0x4aa9` | A sixteen-sided fuselage, light above and dark below, a canopy, a spinner, exhaust stubs, a cowling panel line, thick wings and tailplane, and a rounded fin with a rudder line. |
-| [runway_end.model](../assets/models/runway_end.model) | 35 `runway_end` | `0x5e52` | The three yellow threshold bars as six piano keys, and a yellow bar across the runway's end. |
-| [runway_end_1.model](../assets/models/runway_end_1.model) | 36 `runway_end_1` | `0x5efa` | The same, on the shorter end piece. |
 | [generator_orb.model](../assets/models/generator_orb.model) | 0 `generator_orb` | `0x55aa` | The orb's three-sided base in three tiers, each set in from the one below, with vents, a door, dark panel lines, and three arms holding the orb, in dark grey since the base is black at White Sands. |
 | [radar_dish.model](../assets/models/radar_dish.model) | 3 `radar_dish` | `0x57dc` | The dish curved across and up and down, with a rim, ribs on its back, and a feed on three struts in front, in dark grey on the dish, which is black but while the radar sweeps. |
 | [radar_base.model](../assets/models/radar_base.model) | 4 `radar_base` | `0x5884` | The magenta base in two tiers, with a door, vents, black edges, a rail round its top and a turntable for the dish. |
-| [platform.model](../assets/models/platform.model) | 60 `filled_small_step_forcefield` | `0x6753` | Each square of the platform, the magenta block with a cyan top by the runway, with a dark border and its tiles marked in black. |
-| [survey_marker.model](../assets/models/survey_marker.model) | 31 `survey_marker` | `0x73cb` | A black border, the cross as broad bars with a diamond at its centre, and a red and white post. |
-| [tower_doorway.model](../assets/models/tower_doorway.model) | 34 `tower_doorway` | `0x445c` | Two doors with windows in a white frame, a step, and a white canopy above. |
+| [platform.model](../assets/models/platform.model) | 60 `filled_small_step_forcefield` | `0x6753` | Each square of the platform, the magenta block with a cyan top by the runway, in the original's colour, with a thin black line along its edges. |
+| [survey_marker.model](../assets/models/survey_marker.model) | 31 `survey_marker` | `0x73cb` | The original's yellow square and thin black cross, with a thin black edge and a small black diamond at its centre. |
+| [tower_doorway.model](../assets/models/tower_doorway.model) | 34 `tower_doorway` | `0x445c` | The original's black doorway as two doors, with a dark line between them, on a low step. |
 | [experimental_aircraft.model](../assets/models/experimental_aircraft.model) | 2 `aircraft`, 28 `internal_aircraft` | `0x6838` | The swept wing with an underside and edges, winglets, elevon and panel lines, exhausts, and a canopy on its spine. |
-| [rescue_van.model](../assets/models/rescue_van.model) | 48 `rescue_van` | `0x304e` | The van on four wheels with hubs, a windscreen in two panes, side and back windows, doors, the white stripe as a band, and a bumper, grille and headlights. |
+| [rescue_van.model](../assets/models/rescue_van.model) | 48 `rescue_van` | `0x304e` | The original's red van, sloping front, grey windscreen and cab windows, black roof and thin white line, on four wheels with hubs. |
 
 The aircraft model is the one the player flies, so it shows in the chase and
 external views. White Sands' parked aircraft is the experimental one. Damaged
@@ -38,7 +39,8 @@ and burning aircraft (`0x47a1`, such as White Sands' crashed one), a damaged
 or destroyed generator orb (`0x3227`), the radar's wreck (`0x406a`, `0x4132`),
 the tower's wreck and the plain runway pieces keep their original models: the
 burning ones' smoke and flames move with the original's animation, which a
-replacement cannot draw. A destroyed rescue van is the same van tipped on its
+replacement cannot draw. The runway ends keep theirs too, with the original's
+three threshold bars. A destroyed rescue van is the same van tipped on its
 side, so its replacement draws it. Shards, the small burning debris round the
 crashed aircraft, keep theirs too.
 
@@ -62,8 +64,7 @@ the survey marker.
 original models on the left and the replacements on the right: the tower
 (`tower.png`, `tower-top.png`), the player's aircraft from outside
 (`aircraft.png`) and from the chase camera (`aircraft-chase.png`), Atkinsville's
-parked aircraft (`aircraft-parked.png`), the east and west runway ends
-(`runway-end.png`, `runway-end-short.png`), a generator orb
+parked aircraft (`aircraft-parked.png`), a generator orb
 (`generator-orb.png`), the radar dish on its base (`radar.png`), the platform
 (`platform.png`), a survey marker (`survey-marker.png`), the tower's doorway
 (`tower-doorway.png`), the experimental aircraft

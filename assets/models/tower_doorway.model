@@ -5,26 +5,11 @@ type 34  # tower_doorway
 replaces 0x445c
 # The doorway, as the original's, a little out from the tower's wall so that it never fights it.
 polygon 0  200 -4 0  200 -4 600  -200 -4 600  -200 -4 0
-# Two doors, each with a window.
-line 8  0 -6 0  0 -6 560
-polygon 3  -170 -6 380  -30 -6 380  -30 -6 540  -170 -6 540
-polygon 3  30 -6 380  170 -6 380  170 -6 540  30 -6 540
-# A white frame round it, standing out from the light grey wall.
-polygon 15  -250 -20 0  -200 -20 0  -200 -20 650  -250 -20 650
-polygon 15  -200 0 0  -200 -20 0  -200 -20 600  -200 0 600
-polygon 15  200 -20 0  250 -20 0  250 -20 650  200 -20 650
-polygon 15  200 0 0  200 -20 0  200 -20 600  200 0 600
-polygon 15  -250 -20 600  250 -20 600  250 -20 650  -250 -20 650
-# A step in front, and a white canopy above.
-polygon 7  -280 -140 0  280 -140 0  280 0 0  -280 0 0
-polygon 7  -280 -140 0  280 -140 0  280 -140 30  -280 -140 30
-polygon 7  280 -140 0  280 0 0  280 0 30  280 -140 30
-polygon 7  280 0 0  -280 0 0  -280 0 30  280 0 30
-polygon 7  -280 0 0  -280 -140 0  -280 -140 30  -280 0 30
-polygon 7  -280 -140 30  280 -140 30  280 0 30  -280 0 30
-polygon 15  -300 -170 700  300 -170 700  300 0 700  -300 0 700
-polygon 15  -300 -170 700  300 -170 700  300 -170 730  -300 -170 730
-polygon 15  300 -170 700  300 0 700  300 0 730  300 -170 730
-polygon 15  300 0 700  -300 0 700  -300 0 730  300 0 730
-polygon 15  -300 0 700  -300 -170 700  -300 -170 730  -300 0 730
-polygon 15  -300 -170 730  300 -170 730  300 0 730  -300 0 730
+# The line between its two doors, and a step in front.
+line 8  0 -6 0  0 -6 580
+polygon 7  -240 -80 0  240 -80 0  240 0 0  -240 0 0
+polygon 7  -240 -80 0  240 -80 0  240 -80 24  -240 -80 24
+polygon 7  240 -80 0  240 0 0  240 0 24  240 -80 24
+polygon 7  240 0 0  -240 0 0  -240 0 24  240 0 24
+polygon 7  -240 0 0  -240 -80 0  -240 -80 24  -240 0 24
+polygon 7  -240 -80 24  240 -80 24  240 0 24  -240 0 24
