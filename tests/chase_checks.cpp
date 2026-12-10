@@ -198,6 +198,24 @@ void parked_checks(r::geometry_bank const &geometry) {
   require(pulled.length() < wanted.length() - 100 && (pulled / pulled.length() - wanted / wanted.length()).length() < 0.001,
     "the chase camera did not move straight towards its subject");
   require(w::encode_theatre(crowded.world()) == world_before, "keeping the camera clear changed the world");
+  // A model the subject stands just outside of, closer than the clearance, still keeps the camera out of the model itself.
+  auto const &orb_box{geometry.bounds(w::object_type::generator_orb)};
+  auto orb{theatre.objects.front()};
+  orb.type = w::object_type::generator_orb;
+  orb.position = {theatre.objects.front().position.x - 2 * (orb_box.high.x + 50), theatre.objects.front().position.y, clear.z};
+  auto const in_orb{[&](m::world_position const &position){
+    auto const local{(vec3<double>{position} - vec3<double>{orb.position}) * 0.5};
+    bool result{true};
+    for(unsigned int axis{0}; axis != 3; ++axis) result = result && local[axis] > orb_box.low[axis] && local[axis] < orb_box.high[axis];
+    return result;
+  }};
+  require(!in_orb(open.craft().position) && in_orb(clear), "the generator orb no longer sits where the camera would be");
+  theatre.objects.resize(1);
+  theatre.objects.push_back(orb);
+  g::session beside{geometry, theatre};
+  beside.advance({});
+  beside.press(g::action::third_person);
+  require(beside.craft().position == open.craft().position && !in_orb(beside.render_camera().position), "the chase camera sat inside a model beside its subject");
 }
 
 void rendering_checks(r::geometry_bank &geometry) {

@@ -42,11 +42,10 @@ maths::world_position outside_models(world::theatre const &theatre, resources::g
       auto const &definition{geometry.definition(object.type)};
       if(has(definition, world::object_property::temporary) || has(definition, world::object_property::forcefield)
         || has(definition, world::object_property::runway) || has(definition, world::object_property::portal)) continue;
-      auto const &box{geometry.bounds(object.type)};
-      vec3<double> const low{vec3<double>{box.low} - vec3<double>{clearance, clearance, clearance}};
-      vec3<double> const high{vec3<double>{box.high} + vec3<double>{clearance, clearance, clearance}};
+      vec3<double> const box_low{geometry.bounds(object.type).low};
+      vec3<double> const box_high{geometry.bounds(object.type).high};
       vec3<double> const centre{object.position};
-      double const reach{2 * vec3<double>{std::max(-low.x, high.x), std::max(-low.y, high.y), std::max(-low.z, high.z)}.length()};
+      double const reach{2 * (vec3<double>{std::max(-box_low.x, box_high.x), std::max(-box_low.y, box_high.y), std::max(-box_low.z, box_high.z)}.length() + clearance)};
       if(std::abs(point.x - centre.x) > reach || std::abs(point.y - centre.y) > reach || std::abs(point.z - centre.z) > reach) continue;
       // The renderer turns a model's vertices by the inverse of its attitude; its transpose takes world offsets back.
       auto const inverse{maths::make_inverse_rotation(object.attitude)};
@@ -59,11 +58,18 @@ maths::world_position outside_models(world::theatre const &theatre, resources::g
         }
         return result;
       }};
-      auto inside{[&](vec3<double> const &value){
-        return value.x > low.x && value.x < high.x && value.y > low.y && value.y < high.y && value.z > low.z && value.z < high.z;
+      auto inside{[&](vec3<double> const &value, double const margin){
+        for(unsigned int axis{0}; axis != 3; ++axis) {
+          if(value[axis] <= box_low[axis] - margin || value[axis] >= box_high[axis] + margin) return false;
+        }
+        return true;
       }};
       auto const from{local(start - centre)};
-      if(!inside(local(point - centre)) || inside(from)) continue;              // A model around the subject, such as its hangar, is left alone.
+      if(inside(from, 0)) continue;                                             // A model around the subject, such as its hangar, is left alone.
+      double const margin{inside(from, clearance) ? 0 : clearance};             // A subject closer than the clearance keeps the camera just outside the model.
+      if(!inside(local(point - centre), margin)) continue;
+      vec3<double> const low{box_low - vec3<double>{margin, margin, margin}};
+      vec3<double> const high{box_high + vec3<double>{margin, margin, margin}};
       auto const along{local(path)};
       double entry{0};
       for(unsigned int axis{0}; axis != 3; ++axis) {

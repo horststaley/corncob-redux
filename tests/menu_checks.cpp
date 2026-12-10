@@ -103,9 +103,11 @@ int main(int const argc, char const *const argv[]) {
   front.command(cancel);
   front.character('c');
   check("top-careers");
+  titled("Top Careers");
   front.command(cancel);
   front.character('f');
   check("fast-careers");
+  titled("Fastest Careers");
   front.command(cancel);
   front.command(cancel);
   front.character('v');

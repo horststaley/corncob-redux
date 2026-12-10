@@ -1671,7 +1671,7 @@ std::string_view front_end::screen_title() const noexcept {
   case training_value:
     return "Training Missions";
   case control_setup:
-    return "Options and Controls";
+    return "Redux Options and Controls";
   case bindings:
     return "Control Bindings";
   case mission_briefing:
@@ -1701,6 +1701,7 @@ std::string_view front_end::screen_title() const noexcept {
   case post_mission_report:
     return "Post-Mission Career Report";
   case high_scores:
+    return std::array<std::string_view, 3>{"High Scores", "Top Careers", "Fastest Careers"}[score_list];
   case high_score_menu:
   case score_delete:
   case score_delete_confirmation:
