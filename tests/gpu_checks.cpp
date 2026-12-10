@@ -293,9 +293,15 @@ std::string file_text(std::filesystem::path const &path) {
 }
 
 void default_look_checks(std::filesystem::path const &scratch) {
-  /// Looks never chosen are on while the GPU draws and as before while the CPU does; a choice, saved or flagged, wins
+  /// Looks never chosen are on while the GPU draws, but for a new look that starts off until seen (card 803), and as
+  /// before while the CPU does; a choice, saved or flagged, wins
   using game::look_id;
-  std::array<bool, 12> constexpr all_on{true, true, true, true, true, true, true, true, true, true, true, true};
+  auto const all_on{[]{
+    std::array<bool, 12> on{};
+    for(auto const &look : game::modern_looks) on[std::to_underlying(look.id)] = look.gpu_default || look.cpu_default;
+    return on;
+  }()};
+  require(std::ranges::count(all_on, false) == 1 && !all_on[std::to_underlying(look_id::time_of_day_skies)], "a look other than time-of-day skies starts off with the gpu");
   auto const master{looks_of(graphics::scene_settings{})};
   require(std::ranges::all_of(game::modern_looks, [](game::look_entry const &look){return graphics::scene_settings{}.*look.value == look.cpu_default;}),
           "a look's cpu default is not the scene's");
@@ -308,7 +314,7 @@ void default_look_checks(std::filesystem::path const &scratch) {
   require(looks_of(fresh.scene) == master, "choosing the gpu turned looks on before it draws");
   fresh.gpu_drawing = true;
   fresh.resolve_looks();
-  require(looks_of(fresh.scene) == all_on, "fresh settings did not turn every look on while the gpu draws");
+  require(looks_of(fresh.scene) == all_on, "fresh settings did not turn the gpu's default looks on while it draws");
   require(std::ranges::none_of(fresh.looks, [](std::optional<bool> const &choice){return choice.has_value();}), "a default became a choice");
   fresh.gpu_drawing = false;
   fresh.resolve_looks();

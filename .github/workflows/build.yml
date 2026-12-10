@@ -4587,7 +4587,8 @@ jobs:
           }
           run cpu --renderer cpu
           run gpu-looks-off --renderer gpu "${off[@]}"
-          run gpu-looks-on --renderer gpu
+          # Every look starts on while the GPU draws but time-of-day skies, which start off until seen (card 803).
+          run gpu-looks-on --renderer gpu --time-of-day-skies on
           # Every frame timed and summed up; the scene's 32 seconds flown; each renderer's own parts timed.
           python3 tools/check_frame_times.py frame-times/cpu.csv --renderer cpu --describes 'scene white-sands-landing' \
             --lasting 31 --timed scene draw cockpit copy upload swap --untimed geometry readback overlay

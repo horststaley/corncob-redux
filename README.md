@@ -166,14 +166,16 @@ its flag for one run.
 | [Building shadows](docs/building-shadows) | `--building-shadows on\|off` | Building shadows | The control tower, radar, platform and other structures cast shadows on the ground and runways. |
 | [Sharp instruments](docs/sharp-instruments) | `--sharp-instruments on\|off` | Sharp instruments | The cockpit's gauges drawn sharp at the window's resolution instead of enlarged pixels. |
 | [Clouds](docs/clouds) | `--clouds on\|off` | Clouds (GPU) | A sparse layer of soft cumulus drifting with the wind, drawn by the GPU renderer only; a cloud thins to clear in front of nearby buildings and aircraft. |
-| [Time-of-day skies](docs/time-of-day-skies) | `--time-of-day-skies on\|off` | Time-of-day skies (GPU) | A warm sunrise or sunset around a low sun and along the horizon, and faint stars by night, over haze's sky gradient, drawn by the GPU renderer only. |
+| [Time-of-day skies](docs/time-of-day-skies) | `--time-of-day-skies on\|off` | Time-of-day skies (GPU) | A warm sunrise or sunset around a low sun and along the horizon, and faint stars by night, over haze's sky gradient, drawn by the GPU renderer only. Starts off with either renderer until you turn it on. |
 | [Replacement models](docs/replacement-models) | `--replacement-models on\|off` | Replacement models (GPU) | More detailed White Sands objects and aircraft, drawn by the GPU renderer only. |
 
 **GPU mode.** The [GPU renderer](docs/gpu-renderer) draws the 3D views with
 OpenGL 3.3 (4.1 on macOS) on the graphics card. Choose it with the **Renderer**
 row in Options and controls, where it is saved and takes effect at once, or
-with `--renderer gpu`. While it draws, every look above starts on, and Options
-shows a look you have not chosen as "On (GPU default)". A look you turn off
+with `--renderer gpu`. While it draws, every look above but time-of-day skies
+starts on, and Options shows a look you have not chosen as "On (GPU default)";
+time-of-day skies, the newest, start off with either renderer until you turn
+them on. A look you turn off
 stays off, and one you turn on stays on, with either renderer; a flag such as
 `--glow off` chooses for that run only. With the original CPU renderer, looks
 you never chose stay off, and it never draws the clouds, time-of-day skies or

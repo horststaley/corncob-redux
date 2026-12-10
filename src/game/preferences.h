@@ -94,6 +94,9 @@ struct look_entry {
   char const *name;                                                            // Its settings-file key; its flag is the same with hyphens.
   bool graphics::scene_settings::*value;
   bool cpu_default;
+  // Whether the GPU turns it on while nobody has chosen; a new look starts off until it has been seen on a real graphics
+  // card (card 803).
+  bool gpu_default{true};
 };
 inline constexpr std::array<look_entry, 12> modern_looks{{
   {look_id::runway_detail, "runway_detail", &graphics::scene_settings::runway_detail, false},
@@ -107,7 +110,7 @@ inline constexpr std::array<look_entry, 12> modern_looks{{
   {look_id::sharp_instruments, "sharp_instruments", &graphics::scene_settings::sharp_instruments, false},
   {look_id::building_shadows, "building_shadows", &graphics::scene_settings::building_shadows, false},
   {look_id::clouds, "clouds", &graphics::scene_settings::clouds, false},
-  {look_id::time_of_day_skies, "time_of_day_skies", &graphics::scene_settings::time_of_day_skies, false},
+  {look_id::time_of_day_skies, "time_of_day_skies", &graphics::scene_settings::time_of_day_skies, false, false},
 }};
 static_assert([]{
   for(size_t i{0}; i < modern_looks.size(); ++i) if(static_cast<size_t>(modern_looks[i].id) != i) return false;
