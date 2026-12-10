@@ -535,6 +535,89 @@ def rescue_van():
     return m
 
 
+# GEN-74 prototype: direction A rebuilds the models that drift furthest on the original's silhouette and palette, with
+# only small detail. Written to assets/models/faithful_*.model; the owner chooses a direction before any of this is kept.
+def faithful_tower():
+    """The control tower as the original's light grey block, white roof and black corners, with small detail only."""
+    m = Model('White Sands control tower, faithful (GEN-74 prototype)', [(6, 'control_tower')], [TOWER])
+    half, bottom, top = 1000, -8000, 8000
+    faces = [(0, 1), (1, 1), (0, -1), (1, -1)]
+    m.comment('Walls and roof, as the original block.')
+    for axis, sign in faces:
+        m.polygon(LIGHT_GREY, quad_on_face(axis, sign, half, -half, half, bottom, top))
+    m.polygon(WHITE, [(-half, -half, top), (-half, half, top), (half, half, top), (half, -half, top)])
+    m.comment('A dark grey plinth at its foot, and faint joints between its concrete courses.')
+    for axis, sign in faces:
+        m.polygon(DARK_GREY, quad_on_face(axis, sign, half, -half, half, bottom, bottom + 160))
+        for z in range(bottom + 2000, top, 2000):
+            m.line(DARK_GREY, quad_on_face(axis, sign, half, -half, half, z, z)[:2])
+    m.comment('A low roof hatch and a red warning light, below the height a mast would reach.')
+    box(m, LIGHT_GREY, -500, -200, -500, -200, top, top + 120, top=WHITE)
+    m.disc(LIGHT_RED, 90, (0, 0, top + 60))
+    m.comment('The black corner edges, as the original draws them.')
+    for x, y in ((-half, -half), (-half, half), (half, -half), (half, half)):
+        m.line(BLACK, [(x, y, bottom), (x, y, top)])
+    return m
+
+
+def faithful_platform():
+    """A piece of the platform: the original's square in its colour, with only a black line along its edges."""
+    m = Model('White Sands platform step, faithful (GEN-74 prototype)', [(60, 'filled_small_step_forcefield')], [PLATFORM])
+    half = 1023
+    m.polygon(PLATFORM_COLOUR, flat(-half, half, -half, half))
+    m.line(BLACK, [(-half, -half, 0), (half, -half, 0), (half, half, 0), (-half, half, 0), (-half, -half, 0)])
+    return m
+
+
+def faithful_survey_marker():
+    """A survey marker: the original's yellow square and thin black cross, with a small diamond at its centre."""
+    m = Model('White Sands survey marker, faithful (GEN-74 prototype)', [(31, 'survey_marker')], [SURVEY_MARKER])
+    half = 1000
+    m.polygon(YELLOW, flat(-half, half, -half, half))
+    m.polygon(BLACK, [(-90, 0, 0), (0, -90, 0), (90, 0, 0), (0, 90, 0)])
+    m.line(BLACK, [(-half, 0, 0), (half, 0, 0)])
+    m.line(BLACK, [(0, -half, 0), (0, half, 0)])
+    return m
+
+
+def faithful_tower_doorway():
+    """The tower's door: the original's black doorway, split into two doors, on a low step."""
+    m = Model('White Sands control tower doorway, faithful (GEN-74 prototype)', [(34, 'tower_doorway')], [TOWER_DOORWAY])
+    m.polygon(BLACK, [(200, -4, 0), (200, -4, 600), (-200, -4, 600), (-200, -4, 0)])
+    m.line(DARK_GREY, [(0, -6, 0), (0, -6, 580)])
+    box(m, LIGHT_GREY, -240, 240, -80, 0, 0, 24)
+    return m
+
+
+def faithful_rescue_van():
+    """The rescue van as the original: red, sloping front, grey windscreen, black roof and a thin white line, on wheels."""
+    m = Model('The rescue van, faithful (GEN-74 prototype)', [(48, 'rescue_van')], [RESCUE_VAN])
+    floor, roof = 50, 500
+
+    def front(z):
+        return 750 - z / 2
+    side_outline = [(-500, floor), (front(floor), floor), (front(250), 250), (front(roof), roof), (-500, roof)]
+    m.polygon(BLACK, flat(-500, front(floor), -250, 250, floor))
+    for y in (250, -250):
+        m.polygon(LIGHT_RED, [(x, y, z) for x, z in side_outline])
+    m.polygon(LIGHT_RED, [(-500, -250, floor), (-500, 250, floor), (-500, 250, roof), (-500, -250, roof)])
+    m.polygon(LIGHT_RED, [(front(floor), -250, floor), (front(floor), 250, floor), (front(250), 250, 250), (front(250), -250, 250)])
+    m.polygon(BLACK, flat(-500, front(roof), -250, 250, roof))
+    m.polygon(LIGHT_GREY, [(front(250), -250, 250), (front(250), 250, 250), (front(roof), 250, roof), (front(roof), -250, roof)])
+    for y in (250, -250):
+        m.polygon(LIGHT_GREY, [(500, y, 250), (front(250), y, 250), (500, y, roof)])
+        m.line(WHITE, [(-480, y, 200), (front(200) - 20, y, 200)])
+    for x in (500, -400):
+        for side in (1, -1):
+            rim = [(x + 60 * math.cos(math.pi * k / 4), 60 + 60 * math.sin(math.pi * k / 4)) for k in range(8)]
+            outer = [(rx, side * 258, rz) for rx, rz in rim]
+            inner = [(rx, side * 200, rz) for rx, rz in rim]
+            walls(m, BLACK, inner, outer)
+            m.polygon(BLACK, outer)
+            m.polygon(DARK_GREY, [(x + 25 * math.cos(math.pi * k / 4), side * 259, 60 + 25 * math.sin(math.pi * k / 4)) for k in range(8)])
+    return m
+
+
 def models():
     return {
         'control_tower': tower(),
@@ -549,6 +632,11 @@ def models():
         'tower_doorway': tower_doorway(),
         'experimental_aircraft': experimental_aircraft(),
         'rescue_van': rescue_van(),
+        'faithful_control_tower': faithful_tower(),
+        'faithful_platform': faithful_platform(),
+        'faithful_survey_marker': faithful_survey_marker(),
+        'faithful_tower_doorway': faithful_tower_doorway(),
+        'faithful_rescue_van': faithful_rescue_van(),
     }
 
 

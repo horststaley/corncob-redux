@@ -1,6 +1,7 @@
 #include "replacement_models.h"
 #include <algorithm>
 #include <charconv>
+#include <cstdlib>
 #include <cstdint>
 #include <format>
 #include <limits>
@@ -155,12 +156,27 @@ replacement_model const *replacement_bank::find(world::object_type const type, m
 
 replacement_bank const &embedded_replacements() {
   static replacement_bank const bank{[]{
-    std::vector<replacement_model> models;
-    for(auto const asset : {control_tower_model_asset(), aircraft_model_asset(), runway_end_model_asset(), runway_end_1_model_asset(),
-                            generator_orb_model_asset(), radar_dish_model_asset(), radar_base_model_asset(), platform_model_asset(),
-                            survey_marker_model_asset(), tower_doorway_model_asset(), experimental_aircraft_model_asset(), rescue_van_model_asset()}) {
-      models.push_back(parse_replacement_model({reinterpret_cast<char const*>(asset.data()), asset.size()}));
+    std::vector<std::span<uint8_t const>> assets{
+      control_tower_model_asset(), aircraft_model_asset(), runway_end_model_asset(), runway_end_1_model_asset(),
+      generator_orb_model_asset(), radar_dish_model_asset(), radar_base_model_asset(), platform_model_asset(),
+      survey_marker_model_asset(), tower_doorway_model_asset(), experimental_aircraft_model_asset(), rescue_van_model_asset()};
+    // GEN-74 prototype, for CI's mock captures alone until the owner chooses a direction: A rebuilds the models that drift on
+    // the original's silhouette and palette and keeps the original runway ends; B keeps the aircraft, the radar, the orb and
+    // the van; C keeps the aircraft alone.
+    char const *const direction{std::getenv("CORNCOB_GEN74_DIRECTION")};
+    std::string_view const chosen{direction ? direction : ""};
+    if(chosen == "A") {
+      assets = {faithful_control_tower_model_asset(), aircraft_model_asset(), generator_orb_model_asset(), radar_dish_model_asset(),
+                radar_base_model_asset(), faithful_platform_model_asset(), faithful_survey_marker_model_asset(),
+                faithful_tower_doorway_model_asset(), experimental_aircraft_model_asset(), faithful_rescue_van_model_asset()};
+    } else if(chosen == "B") {
+      assets = {aircraft_model_asset(), generator_orb_model_asset(), radar_dish_model_asset(), radar_base_model_asset(),
+                experimental_aircraft_model_asset(), rescue_van_model_asset()};
+    } else if(chosen == "C") {
+      assets = {aircraft_model_asset(), experimental_aircraft_model_asset()};
     }
+    std::vector<replacement_model> models;
+    for(auto const asset : assets) models.push_back(parse_replacement_model({reinterpret_cast<char const*>(asset.data()), asset.size()}));
     return replacement_bank{std::move(models)};
   }()};
   return bank;

@@ -284,6 +284,12 @@ embed_resource(survey_marker_model models/survey_marker.model)
 embed_resource(tower_doorway_model models/tower_doorway.model)
 embed_resource(experimental_aircraft_model models/experimental_aircraft.model)
 embed_resource(rescue_van_model models/rescue_van.model)
+# GEN-74 prototype: direction A's faithful models, kept only until the owner chooses a direction.
+embed_resource(faithful_control_tower_model models/faithful_control_tower.model)
+embed_resource(faithful_platform_model models/faithful_platform.model)
+embed_resource(faithful_survey_marker_model models/faithful_survey_marker.model)
+embed_resource(faithful_tower_doorway_model models/faithful_tower_doorway.model)
+embed_resource(faithful_rescue_van_model models/faithful_rescue_van.model)
 
 
 # The optional GPU world renderer loads OpenGL from whichever context it is given, so it links no GL library.

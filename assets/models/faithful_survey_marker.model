@@ -1,0 +1,9 @@
+# White Sands survey marker, faithful (GEN-74 prototype)
+# Made for Corncob Redux by tools/make_replacement_models.py; see docs/replacement-models.md.
+model 1
+type 31  # survey_marker
+replaces 0x73cb
+polygon 14  -1000 -1000 0  1000 -1000 0  1000 1000 0  -1000 1000 0
+polygon 0  -90 0 0  0 -90 0  90 0 0  0 90 0
+line 0  -1000 0 0  1000 0 0
+line 0  0 -1000 0  0 1000 0
