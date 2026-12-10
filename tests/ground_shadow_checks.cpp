@@ -216,14 +216,17 @@ void shade_checks() {
   colour.darken(view, 0, 0, 1 / 700.0, 256, graphics::ground_shadow::shade);
   int const faint{render::ega_palette[graphics::ground_shadow::shade].red * static_cast<int>(256 - graphics::ground_shadow::kept_light) / 512};
   require(std::abs(output.pixels[0].red - faint) <= 2 && output.pixels[0].red > 0, "a full-colour shadow did not lift black faintly");
-  // Without haze, full colour shows each palette colour under a full shadow as the indexed view's shade of it.
-  for(unsigned int i{0}; i != 16; ++i) {
-    colour.write(view, 0, 0, render::ega_palette[i], 1 / 700.0);
-    colour.darken(view, 0, 0, 1 / 700.0, 256, graphics::ground_shadow::shade);
-    auto const indexed{graphics::shaded_colour(render::ega_palette[i], graphics::ground_shadow::levels, render::ega_palette[graphics::ground_shadow::shade])};
-    auto const &full{output.pixels[0]};
-    require(std::abs(full.red - indexed.red) <= 1 && std::abs(full.green - indexed.green) <= 1 && std::abs(full.blue - indexed.blue) <= 1,
-            "full colour and sixteen colours shade a colour differently");
+  // Without haze, full colour shows each palette colour under a shadow of each level as the indexed view's shade of it,
+  // partial shadows, as an aircraft climbs, included.
+  for(unsigned int level{1}; level <= graphics::ground_shadow::levels; ++level) {
+    for(unsigned int i{0}; i != 16; ++i) {
+      colour.write(view, 0, 0, render::ega_palette[i], 1 / 700.0);
+      colour.darken(view, 0, 0, 1 / 700.0, level * 256 / graphics::ground_shadow::levels, graphics::ground_shadow::shade);
+      auto const indexed{graphics::shaded_colour(render::ega_palette[i], level, render::ega_palette[graphics::ground_shadow::shade])};
+      auto const &full{output.pixels[0]};
+      require(std::abs(full.red - indexed.red) <= 1 && std::abs(full.green - indexed.green) <= 1 && std::abs(full.blue - indexed.blue) <= 1,
+              "full colour and sixteen colours shade a colour differently");
+    }
   }
   // The GPU's views in the palette's colours show the indexed frame's shade, and beneath its clouds only the share of
   // the ground the clouds let show takes it: the clouds stay, and a thick cloud hides the shadow.
