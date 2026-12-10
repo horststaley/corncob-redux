@@ -820,8 +820,8 @@ void building_shadow_checks(corncob::gpu::world_renderer &gpu) {
     std::vector<world::object_type> types;
     bool reshaped;                                                             // Whether its replacement's shadow has another outline.
   };
-  // The tower alone, whose replacement keeps the original block's outline, its plant room and mast within the roof's
-  // shadow; and the radar, whose replacement dish is curved. White Sands' sun throws their shadows north.
+  // The tower alone, whose replacement keeps the original block's outline, its roof hatch and warning light within the
+  // roof's shadow; and the radar, whose replacement dish is curved. White Sands' sun throws their shadows north.
   std::array const fixtures{
     fixture{"tower", {world::object_type::control_tower}, false},
     fixture{"radar", {world::object_type::radar_dish, world::object_type::radar_base}, true},
