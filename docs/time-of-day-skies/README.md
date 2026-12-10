@@ -94,7 +94,7 @@ with haze, and stays as it was without it; checks that four scenes under a high
 sun stay as they were with every combination; flies GEN-49's White Sands
 landing with them off and on, with haze and with every other look, and checks
 every frame byte-identical; checks that every camera of the other capture jobs,
-84 cameras with six stills from the landing among them, draws byte for byte as
+90 cameras with six stills from the landing among them, draws byte for byte as
 the base commit's with them off, with each look alone and all together at
 3840×2160 and with none and all of them at 1920×1080, 1366×768 and 640×350, on
 the CPU renderer and on the GPU renderer with the original and the replacement

@@ -4297,6 +4297,13 @@ jobs:
             "building-radar|$CLEAR --eye=-5780,100,90 --at=-5898,220,0 --fov=60"
             "overview|$CLEAR --eye=-4600,-80,600 --at=-7200,100,0"
             "overview-night|$NIGHT --eye=-4600,-80,600 --at=-7200,100,0"
+            # The clouds job
+            "cloud-beside|$WHITE_SANDS --eye=-8222,700,1874 --at=-8222,1949,1874"
+            "cloud-above|$WHITE_SANDS --eye=-11222,1949,3500 --at=-8222,1949,1874"
+            "cloud-inside|$WHITE_SANDS --eye=-8222,1949,1874 --attitude=180,0,0"
+            "airfield-through-cloud|$WHITE_SANDS --eye=-8222,2800,2300 --at=-8222,-80,0"
+            "drifted|$TIMING --advance=30"
+            "night-high|--world=other_worlds/midnight --flight --cockpit --hold --eye=-4600,-80,900 --at=-9400,-80,700 --seed=7"
             # GEN-49's landing, from the landing videos and building shadows jobs
             "landing-start|--scene=white-sands-landing"
             "landing|--scene=white-sands-landing --advance=12"
