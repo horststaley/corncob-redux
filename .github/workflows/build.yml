@@ -2439,7 +2439,8 @@ jobs:
       BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
       # GPU mode with the replacement models and every other look on but sharp instruments, which draws only the cockpit
       # panel and which the identity check below covers, and the clouds and time-of-day skies, which came after this job:
-      # what building shadows are added to there.
+      # what building shadows are added to there. The game starts GPU mode with these looks and the clouds, but without
+      # the replacement models and aircraft shadows.
       MODERN: --renderer=gpu --replacement-models=on --runway-detail --haze --sun-lighting --smooth-edges --glow --living-people --aircraft-shadows
       # Full colour on the CPU renderer.
       LIT: --haze --sun-lighting --smooth-edges
