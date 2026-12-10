@@ -301,8 +301,8 @@ geometry_bank::geometry_bank(std::span<uint8_t const> const source, bool const s
     });
   }
   models.emplace(editor_cursor_model, std::move(marker));
-  // Each type's box, around every shape its full-detail model draws.
-  for(unsigned int type{0}; type != definitions.size(); ++type) {
+  // Each model's box, around every shape it draws, whichever object state shows it.
+  for(auto const &[address, shapes] : models) {
     std::optional<model_bounds> box;
     auto cover{[&box](maths::fixed_vector const &point, int const radius = 0){
       if(!box) {
@@ -314,7 +314,7 @@ geometry_bank::geometry_bank(std::span<uint8_t const> const source, bool const s
         box->high[axis] = static_cast<int16_t>(std::min(std::max<int>(box->high[axis], point[axis] + radius), 32'767));
       }
     }};
-    for(auto const &octant : models.at(definitions[type].models.near).octants) {
+    for(auto const &octant : shapes.octants) {
       for(auto const &command : octant) {
         std::visit([&](auto const &shape){
           using shape_type = std::decay_t<decltype(shape)>;
@@ -332,7 +332,7 @@ geometry_bank::geometry_bank(std::span<uint8_t const> const source, bool const s
         }, primitives[command.primitive_index]);
       }
     }
-    extents[type] = box.value_or(model_bounds{});
+    extents.emplace(address, box.value_or(model_bounds{}));
   }
 }
 
@@ -434,8 +434,10 @@ void geometry_bank::animate_particles(particle_animation const &state) {
     target.diameter = disc.diameter;
   }
 }
-model_bounds const &geometry_bank::bounds(world::object_type const type) const noexcept {
-  return extents[std::to_underlying(type)];
+model_bounds const &geometry_bank::bounds(model_address const address) const noexcept {
+  static model_bounds constexpr none{};
+  auto const found{extents.find(address)};
+  return found == extents.end() ? none : found->second;
 }
 maths::fixed_vector geometry_bank::collision_extents(world::object_type const type, unsigned int const frame) const noexcept {
   /// Wire forcefields use the same native phase as their vertices; collision half-extents are twice the geometric half-size

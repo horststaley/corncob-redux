@@ -54,13 +54,13 @@ front_end::front_end(resources::collection const &assets, campaign_store &campai
 resources::collection const &front_end::campaign_assets() const noexcept {
   return campaign.current_campaign() == world::campaign_id::earth ? assets : expansion_assets;
 }
-void front_end::choose_group(world::theatre_group const selected) {
+void front_end::choose_group(world::theatre_group const selected, bool const remember) {
   group = selected;
   campaign.select_campaign(group == world::theatre_group::earth ? world::campaign_id::earth : world::campaign_id::other_worlds);
   sync_pilot();
   outcomes = campaign_assets().outcomes();
   remembered_selection[interface_page::new_theatre] = 0;
-  if(settings.world_group == group) return;
+  if(!remember || settings.world_group == group) return;
   settings.world_group = group;
   try {
     save_settings();
@@ -252,7 +252,7 @@ void front_end::accept() {
       if(selection == 3) {
         navigate(interface_page::campaigns);
       } else {
-        choose_group(world::theatre_group::practice);
+        choose_group(world::theatre_group::practice, false);                // Playing a demonstration is not choosing a campaign.
         std::array<std::string_view, 3> constexpr recordings{"demo1", "demo5", "demo6"};
         pending_launch = launch_request{
           .theatre{"other_worlds/demo1"},
@@ -1648,10 +1648,11 @@ bool front_end::in_flight() const noexcept {
 }
 std::string_view front_end::screen_title() const noexcept {
   using enum interface_page;
-  switch(page == notice ? information_return : page) {
+  switch(page) {
   case menu:
-  case quit_confirmation:
     return "Main Menu";
+  case quit_confirmation:
+    return "End this sortie?";
   case campaigns:
     return "Campaigns and Worlds";
   case demonstrations:
@@ -1679,8 +1680,9 @@ std::string_view front_end::screen_title() const noexcept {
   case starting_airfield:
   case no_aircraft:
   case no_objectives:
-  case airfield_information:
     return "Your Starting Airfield";
+  case airfield_information:
+    return "Detailed Info";
   case roster:
   case pilots:
   case pilot_name:
@@ -1707,7 +1709,9 @@ std::string_view front_end::screen_title() const noexcept {
   case score_delete_confirmation:
     return "High Scores";
   case menu_information:
-    return "Menu Information";
+    return information_section < information_titles.size() && !information_titles[information_section].empty() ? information_titles[information_section] : "Information";
+  case notice:
+    return "Information";
   case documentation:
   case registration:
     return "Documentation";
@@ -1723,7 +1727,6 @@ std::string_view front_end::screen_title() const noexcept {
   case ending:
   case story:
   case boss:
-  case notice:
   case flight:
     break;
   }

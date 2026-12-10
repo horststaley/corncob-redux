@@ -1,8 +1,10 @@
 #pragma once
 
+#include <array>
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include "audio/music_cue.h"
 #include "game/campaign.h"
 #include "game/preferences.h"
@@ -167,6 +169,9 @@ private:
   interface_page training_editor{interface_page::training_counts};
   interface_page information_return{interface_page::menu};
   unsigned int information_section{1};
+  // The heading of each menu's information page, by section.
+  static constexpr std::array<std::string_view, 9> information_titles{"", "Main Menu Information", "Duty Roster Menu Information", "Combat Missions Information", "",
+    "Keyboard/Joystick Information", "Training Missions Information", "High Score Menu Information", "Delete a High Score List"};
   unsigned int document_chapter{0};
   std::string numeric_input;
   bool detailed_records{false};
@@ -191,7 +196,7 @@ private:
   bool music_on{true};
 
   resources::collection const &campaign_assets() const noexcept;
-  void choose_group(world::theatre_group selected);
+  void choose_group(world::theatre_group selected, bool remember = true);
   void accept();
   void navigate(interface_page destination);
   void sync_pilot();

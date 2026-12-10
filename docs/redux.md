@@ -62,14 +62,17 @@ and bank, including inverted flight; the on-foot camera stays upright. Existing
 look controls still work. The camera stays above the ground or the current
 supporting platform. The on-foot figure uses a private copy of the standing
 crew model with a red shirt and no face on the back of its head.
-The chase camera also keeps out of the boxes around nearby solid models, such
-as parked aircraft, the tower and hangars: when its point falls inside one, it
-moves straight back towards the aircraft or pilot it follows until it is just
-outside, never coming lower than its usual height above the ground. It ignores the followed aircraft, craters, runways, force fields,
-portals and short-lived effects, and a box the followed position is itself
-inside, such as a hangar's; when the subject is closer to a model than that
-clearance, the camera keeps just outside the model itself. Only the drawn view moves; the logical camera,
-collisions and the models are unchanged, and the DOS game had no chase view.
+The chase camera also keeps a small clearance outside the boxes around nearby
+solid models as they are drawn, wrecks included, such as parked aircraft, the
+tower and hangars. When its point falls inside one, it moves straight back
+towards the aircraft or pilot it follows until it is just outside, never coming
+lower than its usual height above the ground. It ignores the followed aircraft,
+craters, runways, force fields, portals, explosions and other short-lived
+effects, and a box the followed position is itself inside, such as a hangar's.
+When the aircraft or pilot is nearer a model than the clearance, the camera
+keeps just outside the model itself. Only the drawn view moves; the logical
+camera, collisions and the models are unchanged, and the DOS game had no chase
+view.
 
 The optional living people look (`--living-people`, off by default) replaces
 that figure, and the standing and gesturing ground crew, with solid jointed
@@ -218,7 +221,8 @@ those was chosen, where it was never read back. It also records the campaign or
 world group last chosen, as `world_group`, and the menus open on it at the next
 start, so a named pilot's open Other Worlds or practice theatres are listed
 again rather than the Earth campaign's. The DOS game had only the Earth
-campaign. A file without the key opens on Earth, as before. The trainee's
+campaign. Watching a recorded demonstration does not change it. A file without
+the key opens on Earth, as before. The trainee's
 theatres are still forgotten each run, as in DOS.
 
 The airfield is named "RDU International Airport" on the starting-airfield and
@@ -228,9 +232,9 @@ survey screens and in the tower's welcome. The DOS text reads
 fits the theatre menus' 27 columns; a theatre saved under the old, cut-off
 title shows the new one.
 
-The window's title names the screen shown, such as "Corncob Redux - Main Menu",
-and in flight the latest notice, as before; it is plain "Corncob Redux" on
-screens without a menu.
+The window's title names the screen shown by its heading, such as
+"Corncob Redux - Main Menu", and in flight the latest notice, as before; it is
+plain "Corncob Redux" on screens without a heading.
 
 Run the checks with `BUILD_TESTING=ON`. Native reference checks remain for
 unchanged subsystems. Redux-specific depth, real tower-door occlusion, full-world

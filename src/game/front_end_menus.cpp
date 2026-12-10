@@ -735,8 +735,7 @@ void front_end::render_menus(render::framebuffer &target) const {
     int const bottom{context ? 22 : 24};
     screen.colours(7, page == interface_page::documentation ? 8 : 4, page == interface_page::documentation ? 9 : 2, 15);
     if(context) {
-      std::array<std::string_view, 9> constexpr titles{"", "Main Menu Information", "Duty Roster Menu Information", "Combat Missions Information", "", "Keyboard/Joystick Information", "Training Missions Information", "High Score Menu Information", "Delete a High Score List"};
-      screen.heading(titles.at(information_section));
+      screen.heading(information_titles.at(information_section));
     } else {
       canvas.clear();
     }

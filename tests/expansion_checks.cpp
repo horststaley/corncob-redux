@@ -141,6 +141,21 @@ int main(int const argc, char const *const argv[]) {
   practice_front->command(accept);
   require(practising.current_campaign() == world::campaign_id::other_worlds && practising.theatres().size() == 3
     && practising.theatres().back().definition == world::practice_catalog.back().name, "a restart did not reopen on the practice worlds");
+  // Playing a demonstration switches to the practice worlds for the flight, without choosing them for the next run.
+  practice_front->command(cancel);
+  require(practice_front->current_page() == game::interface_page::menu, "the theatre menu did not return to the main menu");
+  practice_front->character('s');
+  practice_front->character('e');
+  require(game::preferences::load(scratch / "redux.cfg").world_group == world::theatre_group::earth, "the Earth campaign was not saved");
+  practice_front->command(cancel);
+  practice_front->command(cancel);
+  require(practice_front->current_page() == game::interface_page::menu, "the Earth theatre list did not return to the main menu");
+  practice_front->character('s');
+  practice_front->character('d');
+  require(practice_front->current_page() == game::interface_page::demonstrations, "the demonstrations are unreachable");
+  practice_front->character('1');
+  require(practice_front->take_launch().has_value(), "the demonstration did not launch");
+  require(game::preferences::load(scratch / "redux.cfg").world_group == world::theatre_group::earth, "watching a demonstration changed the saved campaign");
   // The builder changes only the opened copy, and its cursor never leaks into a native saved universe.
   game::mission_builder builder{single, geometry};
   unsigned int const count_before{static_cast<unsigned int>(std::ranges::count_if(single.objects, [](auto const &object){return object.has(world::object_flag::present);} ))};

@@ -187,7 +187,7 @@ void parked_checks(r::geometry_bank const &geometry) {
   auto const world_before{w::encode_theatre(crowded.world())};
   auto const view{crowded.render_camera()};
   require(crowded.camera().position == open.camera().position, "keeping the camera clear moved the logical observer");
-  auto const &box{geometry.bounds(w::object_type::aircraft)};
+  auto const &box{geometry.bounds(geometry.definition(w::object_type::aircraft).models.near)};
   auto const local{(vec3<double>{view.position} - vec3<double>{parked.position}) * 0.5};
   bool inside{true};
   for(unsigned int axis{0}; axis != 3; ++axis) inside = inside && local[axis] > box.low[axis] && local[axis] < box.high[axis];
@@ -199,7 +199,7 @@ void parked_checks(r::geometry_bank const &geometry) {
     "the chase camera did not move straight towards its subject");
   require(w::encode_theatre(crowded.world()) == world_before, "keeping the camera clear changed the world");
   // A model the subject stands just outside of, closer than the clearance, still keeps the camera out of the model itself.
-  auto const &orb_box{geometry.bounds(w::object_type::generator_orb)};
+  auto const &orb_box{geometry.bounds(geometry.definition(w::object_type::generator_orb).models.near)};
   auto orb{theatre.objects.front()};
   orb.type = w::object_type::generator_orb;
   orb.position = {theatre.objects.front().position.x - 2 * (orb_box.high.x + 50), theatre.objects.front().position.y, clear.z};
@@ -216,6 +216,61 @@ void parked_checks(r::geometry_bank const &geometry) {
   beside.advance({});
   beside.press(g::action::third_person);
   require(beside.craft().position == open.craft().position && !in_orb(beside.render_camera().position), "the chase camera sat inside a model beside its subject");
+  // A crash-landed aircraft is drawn as a taller wreck, and the camera keeps out of the wreck as drawn.
+  auto wreck{theatre.objects.front()};
+  wreck.position = {clear.x, clear.y, theatre.objects.front().position.z};
+  wreck.flags |= 0x100u;
+  auto const &wreck_box{geometry.bounds(geometry.appearance(wreck).near)};
+  auto const in_box{[](r::model_bounds const &bounds, vec3<double> const &local, double const margin){
+    bool result{true};
+    for(unsigned int axis{0}; axis != 3; ++axis) result = result && local[axis] > bounds.low[axis] - margin && local[axis] < bounds.high[axis] + margin;
+    return result;
+  }};
+  auto const wreck_local{[&](m::world_position const &position){return (vec3<double>{position} - vec3<double>{wreck.position}) * 0.5;}};
+  require(in_box(wreck_box, wreck_local(clear), 0) && !in_box(box, wreck_local(clear), 100), "the wreck no longer rises above the intact aircraft's box at the camera");
+  theatre.objects.resize(1);
+  theatre.objects.push_back(wreck);
+  g::session wrecked{geometry, theatre};
+  wrecked.advance({});
+  wrecked.press(g::action::third_person);
+  require(wrecked.craft().position == open.craft().position && !in_box(wreck_box, wreck_local(wrecked.render_camera().position), 0),
+    "the chase camera sat inside a wrecked aircraft");
+  // A long chain of overlapping models along the camera's line, such as a crowd of ground crew, is passed through whole.
+  auto const &crew_box{geometry.bounds(geometry.definition(w::object_type::ground_crew).models.near)};
+  auto const subject_position{vec3<double>{open.craft().position}};
+  auto const line{vec3<double>{clear} - subject_position};
+  // Each model covers a stretch of the line either side of its centre, and a longer one with its clearance. Spaced
+  // a little more than the longer stretch, each place the camera stops short of one model is inside the next.
+  auto stretch{[&](double const margin){
+    double result{1};
+    for(unsigned int axis{0}; axis != 3; ++axis) {
+      if(line[axis] != 0) result = std::min(result, ((crew_box.high[axis] - crew_box.low[axis]) * 0.5 + margin) / std::abs(line[axis] * 0.5));
+    }
+    return result;
+  }};
+  double const reach{stretch(100)};
+  double const step{reach + stretch(0) / 2};
+  unsigned int constexpr crowd{12};
+  require(1 - crowd * step - reach > 0.05, "the ground crew no longer fit between the camera and its subject");
+  theatre.objects.resize(1);
+  std::vector<w::placed_object> crew;
+  for(unsigned int k{0}; k != crowd; ++k) {
+    auto const centre{subject_position + line * (1 - k * step) - (vec3<double>{crew_box.low} + vec3<double>{crew_box.high})};
+    crew.push_back({
+      .position{static_cast<int32_t>(std::lround(centre.x)), static_cast<int32_t>(std::lround(centre.y)), static_cast<int32_t>(std::lround(centre.z))},
+      .attitude{},
+      .type{w::object_type::ground_crew},
+      .flags{1}
+    });
+    theatre.objects.push_back(crew.back());
+  }
+  g::session crowded_line{geometry, theatre};
+  crowded_line.advance({});
+  crowded_line.press(g::action::third_person);
+  auto const through{crowded_line.render_camera().position};
+  require(crowded_line.craft().position == open.craft().position && std::ranges::none_of(crew, [&](w::placed_object const &member){
+    return in_box(crew_box, (vec3<double>{through} - vec3<double>{member.position}) * 0.5, 0);
+  }), "the chase camera stopped inside a chain of models");
 
   // On foot, a model behind the pilot draws the camera back without taking it below its height above the ground.
   w::theatre field;

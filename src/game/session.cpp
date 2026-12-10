@@ -33,19 +33,25 @@ maths::world_position outside_models(world::theatre const &theatre, resources::g
   vec3<double> const start{origin};
   vec3<double> const path{vec3<double>{camera} - start};
   double fraction{1};
-  for(unsigned int pass{0}; pass != 8; ++pass) {
+  // Each pass stops short of every box holding the point. The camera only comes nearer, and a box's
+  // stretch of the line is a single interval, so no box stops it twice; passes cannot outnumber the boxes.
+  for(size_t pass{0}; pass <= theatre.objects.size(); ++pass) {
     auto const point{start + path * fraction};
     double nearest{fraction};
     for(unsigned int i{0}; i != theatre.objects.size(); ++i) {
       auto const &object{theatre.objects[i]};
       if(i == subject || !object.has(world::object_flag::present) || object.type == world::object_type::crater) continue;
+      using enum world::model_pose;
+      if(object.pose == yellow_explosion || object.pose == red_explosion || object.pose == blast_crater || object.pose == editor_cursor) continue;
       auto const &definition{geometry.definition(object.type)};
       if(has(definition, world::object_property::temporary) || has(definition, world::object_property::forcefield)
         || has(definition, world::object_property::runway) || has(definition, world::object_property::portal)) continue;
-      vec3<double> const box_low{geometry.bounds(object.type).low};
-      vec3<double> const box_high{geometry.bounds(object.type).high};
+      // The model the renderer draws for the object's state, such as a wreck.
+      auto const drawn{object.type == world::object_type::aircraft && (object.flags & 0x2000u) != 0 ? resources::geometry_bank::experimental_model : geometry.appearance(object).near};
+      vec3<double> const box_low{geometry.bounds(drawn).low};
+      vec3<double> const box_high{geometry.bounds(drawn).high};
       vec3<double> const centre{object.position};
-      double const reach{2 * (vec3<double>{std::max(-box_low.x, box_high.x), std::max(-box_low.y, box_high.y), std::max(-box_low.z, box_high.z)}.length() + clearance)};
+      double const reach{2 * vec3<double>{std::max(-box_low.x, box_high.x) + clearance, std::max(-box_low.y, box_high.y) + clearance, std::max(-box_low.z, box_high.z) + clearance}.length()};
       if(std::abs(point.x - centre.x) > reach || std::abs(point.y - centre.y) > reach || std::abs(point.z - centre.z) > reach) continue;
       // The renderer turns a model's vertices by the inverse of its attitude; its transpose takes world offsets back.
       auto const inverse{maths::make_inverse_rotation(object.attitude)};

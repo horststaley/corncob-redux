@@ -90,6 +90,7 @@ int main(int const argc, char const *const argv[]) {
   front.command(cancel);
   front.character('i');
   check("training-information");
+  titled("Training Missions Information");
   front.command(cancel);
   front.command(cancel);
   front.character('o');
@@ -125,6 +126,11 @@ int main(int const argc, char const *const argv[]) {
   front.command(cancel);
   front.character('c');
   check("combat-empty");
+  // Flying with no theatre open raises a notice, which the window names by its heading.
+  front.character('f');
+  titled("Information");
+  front.command(cancel);
+  titled("Theater of Operations Menu");
   front.character('o');
   check("new-theatre");
   front.command(accept);
