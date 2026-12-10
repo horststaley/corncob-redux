@@ -62,6 +62,13 @@ and bank, including inverted flight; the on-foot camera stays upright. Existing
 look controls still work. The camera stays above the ground or the current
 supporting platform. The on-foot figure uses a private copy of the standing
 crew model with a red shirt and no face on the back of its head.
+The chase camera also keeps out of the boxes around nearby solid models, such
+as parked aircraft, the tower and hangars: when its point falls inside one, it
+moves straight back towards the aircraft or pilot it follows until it is just
+outside. It ignores the followed aircraft, craters, runways, force fields,
+portals and short-lived effects, and a box the followed position is itself
+inside, such as a hangar's. Only the drawn view moves; the logical camera,
+collisions and the models are unchanged, and the DOS game had no chase view.
 
 The optional living people look (`--living-people`, off by default) replaces
 that figure, and the standing and gesturing ground crew, with solid jointed
@@ -203,6 +210,26 @@ default, where `0` reads as chosen off. Rebinding replaces a conflicting binding
 within the same control context. Flight and walking can reuse a key. F1-F4 and
 Escape retain their interface roles. Original joystick buttons remain supported
 for flight, and the analogue flight response is unchanged.
+
+`redux.cfg` sits at the top of the save directory whichever campaign is chosen;
+earlier builds saved it inside the Other Worlds or practice folder while one of
+those was chosen, where it was never read back. It also records the campaign or
+world group last chosen, as `world_group`, and the menus open on it at the next
+start, so a named pilot's open Other Worlds or practice theatres are listed
+again rather than the Earth campaign's. The DOS game had only the Earth
+campaign. A file without the key opens on Earth, as before. The trainee's
+theatres are still forgotten each run, as in DOS.
+
+The airfield is named "RDU International Airport" on the starting-airfield and
+survey screens and in the tower's welcome. The DOS text reads
+"RDU ^international", and its screens show the caret. The practice theatre
+"Mission builder: empty airfields" is called "Builder: empty airfields", which
+fits the theatre menus' 27 columns; a theatre saved under the old, cut-off
+title shows the new one.
+
+The window's title names the screen shown, such as "Corncob Redux - Main Menu",
+and in flight the latest notice, as before; it is plain "Corncob Redux" on
+screens without a menu.
 
 Run the checks with `BUILD_TESTING=ON`. Native reference checks remain for
 unchanged subsystems. Redux-specific depth, real tower-door occlusion, full-world

@@ -39,9 +39,11 @@ front_end::front_end(resources::collection const &assets, campaign_store &campai
   outcomes{campaign_assets().outcomes()},
   music_on{music_enabled.value_or(campaign.music_enabled())} {
   /// One state machine replaces the original title, menu, help and outcome helper processes
-  settings = preferences::load(campaign.save_directory() / "redux.cfg");
+  settings = preferences::load(campaign.root_directory() / "redux.cfg");
   page = start_in_flight ? interface_page::flight : skip_intro ? interface_page::menu : interface_page::story;
   group = campaign.current_campaign() == world::campaign_id::earth ? world::theatre_group::earth : world::theatre_group::other_worlds;
+  // The menus reopen on the campaign chosen last, which lists the pilot's open theatres in it.
+  if(!start_in_flight && settings.world_group != world::theatre_group::earth && settings.world_group != group) choose_group(settings.world_group);
   session_running = start_in_flight;
   saved_theatres = campaign.theatres();
   combat_invulnerable = campaign.combat_invincible();
@@ -58,6 +60,13 @@ void front_end::choose_group(world::theatre_group const selected) {
   sync_pilot();
   outcomes = campaign_assets().outcomes();
   remembered_selection[interface_page::new_theatre] = 0;
+  if(settings.world_group == group) return;
+  settings.world_group = group;
+  try {
+    save_settings();
+  } catch(std::exception const &) {
+    // Only where the next run's menus start depends on it; leaving Options reports a settings file that cannot be written.
+  }
 }
 void front_end::navigate(interface_page const destination) {
   /// Each original menu remembers its highlighted entry when a child screen closes
@@ -1162,7 +1171,7 @@ void front_end::set_fullscreen(bool const enabled) {
   }
 }
 void front_end::save_settings() {
-  settings.save(campaign.save_directory() / "redux.cfg");
+  settings.save(campaign.root_directory() / "redux.cfg");
 }
 bool front_end::capturing_binding() const noexcept {
   return binding_capture;
@@ -1636,6 +1645,88 @@ std::optional<launch_request> front_end::take_launch() {
 bool front_end::in_flight() const noexcept {
   /// Simulation and flight controls run only while the flight page owns input
   return page == interface_page::flight;
+}
+std::string_view front_end::screen_title() const noexcept {
+  using enum interface_page;
+  switch(page == notice ? information_return : page) {
+  case menu:
+  case quit_confirmation:
+    return "Main Menu";
+  case campaigns:
+    return "Campaigns and Worlds";
+  case demonstrations:
+    return "Recorded Demonstration Flights";
+  case campaign_victory:
+    return "Congratulations";
+  case theatres:
+  case new_theatre:
+  case open_theatre:
+  case theatre_records:
+  case theatre_delete:
+  case completed_theatre:
+    return "Theater of Operations Menu";
+  case training:
+  case training_counts:
+  case training_wickedness:
+  case training_value:
+    return "Training Missions";
+  case control_setup:
+    return "Options and Controls";
+  case bindings:
+    return "Control Bindings";
+  case mission_briefing:
+    return "Mission Briefing";
+  case starting_airfield:
+  case no_aircraft:
+  case no_objectives:
+  case airfield_information:
+    return "Your Starting Airfield";
+  case roster:
+  case pilots:
+  case pilot_name:
+  case pilot_delete:
+  case pilot_activate:
+  case pilot_resurrect:
+  case unavailable_pilot:
+  case resurrect_activate:
+    return "Duty Roster";
+  case records:
+  case medals:
+    return "Career Report";
+  case current_score:
+    return "Preliminary Report";
+  case sortie_summary:
+  case career_announcement:
+    return "Mission Report";
+  case post_mission_report:
+    return "Post-Mission Career Report";
+  case high_scores:
+  case high_score_menu:
+  case score_delete:
+  case score_delete_confirmation:
+    return "High Scores";
+  case menu_information:
+    return "Menu Information";
+  case documentation:
+  case registration:
+    return "Documentation";
+  case radio:
+    return "Radio Message";
+  case briefing:
+    return "Tower Intelligence";
+  case help:
+    return "Flight Controls";
+  case outcome:
+    return "Mission Outcome";
+  case title:
+  case ending:
+  case story:
+  case boss:
+  case notice:
+  case flight:
+    break;
+  }
+  return {};
 }
 bool front_end::quitting() const noexcept {
   /// Keep window-system shutdown outside the core menu state machine

@@ -541,7 +541,7 @@ void front_end::render_menus(render::framebuffer &target) const {
         screen.text(6, 19, "Escape returns without starting a flight.", 14);
       } else {
         screen.text(6, 7, "Type <CR> to fly, `i' for detailed info, or <ESC> to abort mission.", 14);
-        screen.text(34, 13, "RDU ^international", 15);
+        screen.text(34, 13, "RDU International", 15);
         screen.text(39, 14, "Airport", 15);
         auto const status{prepared_world ? resources::survey_airfield(*prepared_world) : resources::airfield_status{}};
         screen.text(35, 15, std::format("({} planes  {} MO)", status.planes, status.objectives), 15);

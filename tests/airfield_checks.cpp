@@ -58,7 +58,15 @@ int main(int const argc, char const *const argv[]) {
   std::string actual;
   for(auto const &line : lines) actual += line + "\r\n";
   std::ifstream full_reference{std::filesystem::path{argv[1]}.parent_path() / "airfield-morning.inf", std::ios::binary};
-  std::string const expected{std::istreambuf_iterator<char>{full_reference}, {}};
+  std::string expected{std::istreambuf_iterator<char>{full_reference}, {}};
+  // Redux names the airfield without the original's stray caret; the rest of the survey is INT's own.
+  auto const caret{expected.find("RDU ^international Airport")};
+  if(caret == std::string::npos) throw std::runtime_error{"original survey lost its airfield heading"};
+  expected.replace(caret + 4, 2, "I");
+  if(actual.find('^') != std::string::npos) {
+    std::cerr << "Survey still shows a caret marker\n";
+    ++failures;
+  }
   if(actual != expected) {
     std::cerr << "Complete morning survey differs from original TOWERS.INF\n";
     ++failures;

@@ -26,6 +26,57 @@ int16_t timed_word(int16_t const value, flight::time_step const step) noexcept {
   if(step.seconds > 0) return maths::word(static_cast<int32_t>(value * step.seconds / timing::seconds_per_step));
   return maths::word(static_cast<int32_t>(value) * step.elapsed / step.normal);
 }
+maths::world_position outside_models(world::theatre const &theatre, resources::geometry_bank const &geometry, std::optional<unsigned int> const subject,
+  maths::world_position const &origin, maths::world_position const &camera) {
+  /// Draw a chase camera back towards its subject until it is outside every solid model's box, as the renderer places it
+  double constexpr clearance{100};                                             // Model units, two world units each.
+  vec3<double> const start{origin};
+  vec3<double> const path{vec3<double>{camera} - start};
+  double fraction{1};
+  for(unsigned int pass{0}; pass != 8; ++pass) {
+    auto const point{start + path * fraction};
+    double nearest{fraction};
+    for(unsigned int i{0}; i != theatre.objects.size(); ++i) {
+      auto const &object{theatre.objects[i]};
+      if(i == subject || !object.has(world::object_flag::present) || object.type == world::object_type::crater) continue;
+      auto const &definition{geometry.definition(object.type)};
+      if(has(definition, world::object_property::temporary) || has(definition, world::object_property::forcefield)
+        || has(definition, world::object_property::runway) || has(definition, world::object_property::portal)) continue;
+      auto const &box{geometry.bounds(object.type)};
+      vec3<double> const low{vec3<double>{box.low} - vec3<double>{clearance, clearance, clearance}};
+      vec3<double> const high{vec3<double>{box.high} + vec3<double>{clearance, clearance, clearance}};
+      vec3<double> const centre{object.position};
+      double const reach{2 * vec3<double>{std::max(-low.x, high.x), std::max(-low.y, high.y), std::max(-low.z, high.z)}.length()};
+      if(std::abs(point.x - centre.x) > reach || std::abs(point.y - centre.y) > reach || std::abs(point.z - centre.z) > reach) continue;
+      // The renderer turns a model's vertices by the inverse of its attitude; its transpose takes world offsets back.
+      auto const inverse{maths::make_inverse_rotation(object.attitude)};
+      bool const rotates{definition.rotate_below_tier != 0};
+      auto local{[&](vec3<double> const &offset){
+        if(!rotates) return offset * 0.5;
+        vec3<double> result;
+        for(unsigned int axis{0}; axis != 3; ++axis) {
+          result[axis] = (inverse.rows[0][axis] * offset.x + inverse.rows[1][axis] * offset.y + inverse.rows[2][axis] * offset.z) / 65'536.0;
+        }
+        return result;
+      }};
+      auto inside{[&](vec3<double> const &value){
+        return value.x > low.x && value.x < high.x && value.y > low.y && value.y < high.y && value.z > low.z && value.z < high.z;
+      }};
+      auto const from{local(start - centre)};
+      if(!inside(local(point - centre)) || inside(from)) continue;              // A model around the subject, such as its hangar, is left alone.
+      auto const along{local(path)};
+      double entry{0};
+      for(unsigned int axis{0}; axis != 3; ++axis) {
+        if(along[axis] != 0) entry = std::max(entry, std::min((low[axis] - from[axis]) / along[axis], (high[axis] - from[axis]) / along[axis]));
+      }
+      nearest = std::min(nearest, std::max(entry - 1e-6, 0.0));
+    }
+    if(nearest >= fraction) break;
+    fraction = nearest;
+  }
+  auto const result{start + path * fraction};
+  return {static_cast<int32_t>(std::lround(result.x)), static_cast<int32_t>(std::lround(result.y)), static_cast<int32_t>(std::lround(result.z))};
+}
 
 } // anonymous namespace
 
@@ -942,6 +993,8 @@ graphics::camera session::render_camera() const {
   int32_t const surface{on_foot ? person.surface_height : landing.surface_height};
   int32_t const floor{on_foot ? (person.standing ? surface : 0) : (aircraft.on_ground ? surface : 0)};
   observer.position.z = std::max(observer.position.z, floor + 200);
+  // Keep out of solid models nearby, such as parked aircraft; the occupied aircraft is the one followed.
+  observer.position = outside_models(theatre, geometry, on_foot ? std::nullopt : controlled_aircraft, origin, observer.position);
   auto const target{add(origin, ahead)};
   auto const direction{vec3<double>{target} - vec3<double>{observer.position}};
   auto angle{[](double const radians){

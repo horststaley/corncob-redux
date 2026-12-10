@@ -241,6 +241,8 @@ public:
   void render(render::framebuffer &target) const;
   std::optional<launch_request> take_launch();
   bool in_flight() const noexcept;
+  // The name of the screen shown, for the window's title; empty in flight and on screens that show no menu.
+  std::string_view screen_title() const noexcept;
   bool quitting() const noexcept;
   interface_page current_page() const noexcept;
 };

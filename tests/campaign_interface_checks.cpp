@@ -34,6 +34,7 @@ int main(int const argc, char const *const argv[]) {
   unsigned int failures{0};
   unsigned int compared{0};
   if(hashes.size() != 11) throw std::runtime_error{"missing native campaign screen references"};
+  // The starting and survey screens are DOS's but for the airfield's name, which Redux spells without its stray caret.
   auto check{[&](game::front_end const &front, std::string const &label){
     front.render(frame);
     uint64_t hash{0xcbf29ce484222325ull};

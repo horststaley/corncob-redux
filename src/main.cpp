@@ -851,6 +851,7 @@ auto main(int const argc, char const *const argv[])->int {
   corncob::render::framebuffer flight_frame;
   bool flight_frame_valid{false};
   unsigned int frame_number{0};
+  std::string window_title{"Corncob Redux"};
   double previous_time{glfwGetTime()};
   bool clock_was_flying{front.in_flight()};
   // Flight frames are timed while they are logged or shown; a menu's frame is not.
@@ -881,6 +882,12 @@ auto main(int const argc, char const *const argv[])->int {
     if(clock_was_flying && !front.in_flight()) game->suspend_clock();
     clock_was_flying = front.in_flight();
     if(front.quitting()) break;
+    // The title names the screen shown, or in flight the latest notice.
+    auto const screen{front.in_flight() ? std::string_view{game->message()} : front.screen_title()};
+    if(std::string const title{screen.empty() ? "Corncob Redux" : "Corncob Redux - " + std::string{screen}}; title != window_title) {
+      window_title = title;
+      glfwSetWindowTitle(window.get(), window_title.c_str());
+    }
     if(!audio_unavailable && (sound_enabled || front.music() != corncob::audio::music_cue::silent) && !audio_output) {
       try {
         audio_output = std::make_unique<corncob::platform::audio_output>([](void *const userdata, std::span<float> const samples) noexcept {
@@ -1123,10 +1130,6 @@ auto main(int const argc, char const *const argv[])->int {
 #ifndef NDEBUG
       if(no_cockpit) observer.cockpit = false;
 #endif // NDEBUG
-      if(frame_number % 15 == 0) {
-        std::string const title{"Corncob Redux - " + game->message()};
-        glfwSetWindowTitle(window.get(), title.c_str());
-      }
     }
     update_audio();
     if(!inspect && (front.take_finish() || (front.in_flight() && game->finished()))) {

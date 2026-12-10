@@ -165,7 +165,7 @@ inline std::array<theatre_definition, 13> constexpr other_worlds_catalog{
 inline std::array<theatre_definition, 3> constexpr practice_catalog{
   theatre_definition{
     .name{"other_worlds/default"},
-    .title{"Mission builder: empty airfields"},
+    .title{"Builder: empty airfields"},
     .dos_name{"default"},
     .reserve_aircraft{0},
     .campaign{campaign_id::other_worlds},
@@ -188,6 +188,14 @@ inline std::array<theatre_definition, 3> constexpr practice_catalog{
     .required{false},
   },
 };
+// The theatre menus list a title in 27 columns, and a saved theatre's header keeps its first 27 characters.
+inline size_t constexpr title_columns{27};
+static_assert([]{
+  for(auto const &catalog : {std::span<theatre_definition const>{theatre_catalog}, std::span<theatre_definition const>{other_worlds_catalog}, std::span<theatre_definition const>{practice_catalog}}) {
+    for(auto const &definition : catalog) if(definition.title.size() > title_columns) return false;
+  }
+  return true;
+}(), "every theatre title fits its menu column");
 
 std::span<theatre_definition const> theatres(theatre_group group) noexcept;
 std::span<theatre_definition const> campaign_theatres(campaign_id campaign) noexcept;

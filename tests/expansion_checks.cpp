@@ -120,6 +120,12 @@ int main(int const argc, char const *const argv[]) {
     launch = front->take_launch();
   }
   require(launch && launch->theatre == "other_worlds/whtsands", "expansion menu launched the wrong world");
+  // The menus reopen on the campaign chosen last, so the pilot's expansion theatres are still listed after a restart.
+  require(game::preferences::load(scratch / "redux.cfg").world_group == world::theatre_group::other_worlds, "the chosen campaign was not saved");
+  game::campaign_store restarted{scratch};
+  auto const relaunched{std::make_unique<game::front_end>(assets, restarted, true)};
+  require(restarted.current_campaign() == world::campaign_id::other_worlds && restarted.theatres().size() == 2 && restarted.active_theatre() == 1u,
+    "a restart lost the pilot's open expansion theatres");
   // The builder changes only the opened copy, and its cursor never leaks into a native saved universe.
   game::mission_builder builder{single, geometry};
   unsigned int const count_before{static_cast<unsigned int>(std::ranges::count_if(single.objects, [](auto const &object){return object.has(world::object_flag::present);} ))};

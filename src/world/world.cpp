@@ -145,6 +145,8 @@ void apply_briefing(theatre &theatre, std::span<uint8_t const> const source) {
     return;
   }
   theatre.briefing.assign(reinterpret_cast<char const*>(source.data()), source.size());
+  // The towers' welcome banner has a stray caret in "RDU ^international"; show the airfield's name as it was meant.
+  if(auto const name{theatre.briefing.find("RDU ^international")}; name != std::string::npos) theatre.briefing.replace(name + 4, 2, "I");
   std::istringstream lines{theatre.briefing};
   std::string line;
   std::string title;

@@ -301,6 +301,39 @@ geometry_bank::geometry_bank(std::span<uint8_t const> const source, bool const s
     });
   }
   models.emplace(editor_cursor_model, std::move(marker));
+  // Each type's box, around every shape its full-detail model draws.
+  for(unsigned int type{0}; type != definitions.size(); ++type) {
+    std::optional<model_bounds> box;
+    auto cover{[&box](maths::fixed_vector const &point, int const radius = 0){
+      if(!box) {
+        box.emplace();
+        box->low = box->high = point;
+      }
+      for(unsigned int axis{0}; axis != 3; ++axis) {
+        box->low[axis] = static_cast<int16_t>(std::max(std::min<int>(box->low[axis], point[axis] - radius), -32'768));
+        box->high[axis] = static_cast<int16_t>(std::min(std::max<int>(box->high[axis], point[axis] + radius), 32'767));
+      }
+    }};
+    for(auto const &octant : models.at(definitions[type].models.near).octants) {
+      for(auto const &command : octant) {
+        std::visit([&](auto const &shape){
+          using shape_type = std::decay_t<decltype(shape)>;
+          if constexpr(std::is_same_v<shape_type, polygon>) {
+            for(auto const &vertex : shape.vertices) cover(vertex);
+          } else if constexpr(std::is_same_v<shape_type, wireframe>) {
+            for(auto const &line : shape.lines) {
+              for(auto const &vertex : line.vertices) cover(vertex);
+            }
+          } else if constexpr(std::is_same_v<shape_type, point_cloud>) {
+            for(auto const &point : shape.points) cover(point.position);
+          } else {
+            for(auto const &disc : shape.discs) cover(disc.position, disc.diameter / 2);
+          }
+        }, primitives[command.primitive_index]);
+      }
+    }
+    extents[type] = box.value_or(model_bounds{});
+  }
 }
 
 object_definition const &geometry_bank::definition(world::object_type const type) const {
@@ -400,6 +433,9 @@ void geometry_bank::animate_particles(particle_animation const &state) {
     target.position = maths::fixed_vector{disc.position};
     target.diameter = disc.diameter;
   }
+}
+model_bounds const &geometry_bank::bounds(world::object_type const type) const noexcept {
+  return extents[std::to_underlying(type)];
 }
 maths::fixed_vector geometry_bank::collision_extents(world::object_type const type, unsigned int const frame) const noexcept {
   /// Wire forcefields use the same native phase as their vertices; collision half-extents are twice the geometric half-size

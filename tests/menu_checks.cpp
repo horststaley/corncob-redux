@@ -53,7 +53,14 @@ int main(int const argc, char const *const argv[]) {
       }
     }
   }};
+  auto titled{[&](std::string_view const title){
+    if(front.screen_title() != title) {
+      std::cerr << "window title " << front.screen_title() << ", expected " << title << '\n';
+      ++failures;
+    }
+  }};
   check("main");
+  titled("Main Menu");
   front.character('d');
   check("roster-empty");
   front.character('c');
@@ -61,6 +68,7 @@ int main(int const argc, char const *const argv[]) {
   front.command(accept);
   front.command(accept);
   check("roster");
+  titled("Duty Roster");
   front.character('v');
   check("records");
   front.command(details);
@@ -69,6 +77,7 @@ int main(int const argc, char const *const argv[]) {
   front.command(cancel);
   front.character('t');
   check("training");
+  titled("Training Missions");
   front.character('w');
   check("training-quality");
   front.command(accept);
@@ -90,6 +99,7 @@ int main(int const argc, char const *const argv[]) {
   check("score-menu");
   front.character('s');
   check("high-scores");
+  titled("High Scores");
   front.command(cancel);
   front.character('c');
   check("top-careers");
@@ -100,6 +110,7 @@ int main(int const argc, char const *const argv[]) {
   front.command(cancel);
   front.character('v');
   check("documentation");
+  titled("Documentation");
   front.character('1');
   check("documentation-one");
   front.character('3');
@@ -116,6 +127,7 @@ int main(int const argc, char const *const argv[]) {
   check("new-theatre");
   front.command(accept);
   check("combat");
+  titled("Theater of Operations Menu");
   auto const saved{career.theatres()};
   auto const native_header{corncob::platform::read_binary(std::filesystem::path{argv[1]}.parent_path() / "menu_theatre_header.bin")};
   auto const created_file{corncob::platform::read_binary(scratch / "THT" / (std::to_string(saved.front().number) + ".THT"))};
@@ -127,6 +139,7 @@ int main(int const argc, char const *const argv[]) {
   front.character('v');
   front.command(accept);
   check("theatre-records");
+  titled("Theater of Operations Menu");
 
   /// Clearing a populated list preserves both other tables, including their persisted native bytes
   game::sortie_statistics result{

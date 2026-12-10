@@ -162,6 +162,44 @@ void boarding_checks(r::geometry_bank const &geometry) {
   }
 }
 
+void parked_checks(r::geometry_bank const &geometry) {
+  // A parked aircraft where the chase camera would sit draws the camera back towards the subject, outside its model.
+  w::theatre theatre;
+  theatre.start.z = 720;
+  theatre.objects.push_back({
+    .position{0, -3000, 720},
+    .attitude{},
+    .type{w::object_type::aircraft},
+    .flags{1}
+  });
+  g::session open{geometry, theatre};
+  open.advance({});
+  open.press(g::action::third_person);
+  auto const clear{open.render_camera().position};
+  auto parked{theatre.objects.front()};
+  parked.position = clear;
+  parked.position.z -= 300;
+  theatre.objects.push_back(parked);
+  g::session crowded{geometry, theatre};
+  crowded.advance({});
+  crowded.press(g::action::third_person);
+  require(crowded.player() == g::player_mode::in_aircraft && crowded.craft().position == open.craft().position, "the parked aircraft changed which aircraft was boarded");
+  auto const world_before{w::encode_theatre(crowded.world())};
+  auto const view{crowded.render_camera()};
+  require(crowded.camera().position == open.camera().position, "keeping the camera clear moved the logical observer");
+  auto const &box{geometry.bounds(w::object_type::aircraft)};
+  auto const local{(vec3<double>{view.position} - vec3<double>{parked.position}) * 0.5};
+  bool inside{true};
+  for(unsigned int axis{0}; axis != 3; ++axis) inside = inside && local[axis] > box.low[axis] && local[axis] < box.high[axis];
+  require(!inside, "the chase camera sat inside a parked aircraft");
+  auto const subject{vec3<double>{crowded.craft().position}};
+  auto const pulled{vec3<double>{view.position} - subject};
+  auto const wanted{vec3<double>{clear} - subject};
+  require(pulled.length() < wanted.length() - 100 && (pulled / pulled.length() - wanted / wanted.length()).length() < 0.001,
+    "the chase camera did not move straight towards its subject");
+  require(w::encode_theatre(crowded.world()) == world_before, "keeping the camera clear changed the world");
+}
+
 void rendering_checks(r::geometry_bank &geometry) {
   auto const cockpit{r::decode_cockpit_mask(r::cockpit_asset())};
   gr::scene_renderer renderer{geometry, cockpit};
@@ -219,6 +257,7 @@ int main() {
   simulation_checks(geometry);
   attitude_checks(geometry);
   boarding_checks(geometry);
+  parked_checks(geometry);
   rendering_checks(geometry);
   auto const bindings{g::default_bindings()};
   for(auto const &[id, key] : {std::pair{g::control_id::first_person, 295}, {g::control_id::third_person, 296}}) {
