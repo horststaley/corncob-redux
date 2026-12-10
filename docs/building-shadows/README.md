@@ -50,8 +50,8 @@ frame times would differ.
 
 ## Building shadow captures
 
-CI's `building-shadows` job captured these at 1920×1080, at commit 2000a55
-(run 48009863234), with `corncob_capture`, once with building shadows off and
+CI's `building-shadows` job captured these at 1920×1080, at commit 85ff821
+(run 48509225987), with `corncob_capture`, once with building shadows off and
 once with `--building-shadows`, from exactly the same camera. Each `-pair.png`
 puts the two side by side, off on the left, at half size. `-cpu-` is the
 original renderer in sixteen colours; `-lit-` the original renderer with
@@ -82,10 +82,12 @@ Morning and Dusk airfields (`--cockpit --eye=-8790,-130,14 --at=-8600,-20,9`),
 and each landing frame in all three ways, all of which the look changed, and
 the overview at night on Midnight, which it left unchanged in all three.
 
-With building shadows off, 180 CPU and 54 GPU captures, 18 cameras including
-the landing's, with 10 combinations of looks on the original renderer and 3 on
-the GPU renderer, were byte-identical to the base commit's. With them on, 60
-captures came out the same on 1, 2, 3, 4, 8 and all of the runner's threads.
+With building shadows off, 108 CPU and 18 GPU captures, 18 cameras including
+the landing's, with the 6 combinations of looks on the original renderer and 1
+on the GPU renderer that leave aircraft shadows off too (aircraft shadows were
+redrawn by the same change), were byte-identical to the base commit's. With
+them on, 60 captures came out the same on 1, 2, 3, 4, 8 and all of the
+runner's threads.
 
 ## Frame times
 
@@ -96,13 +98,13 @@ its times say nothing about a real graphics card.
 
 | Camera | Size | Renderer | Off | On | Difference |
 | --- | --- | --- | ---: | ---: | ---: |
-| Short final | 1920×1080 | CPU | 1.64 ms | 1.69 ms | +0.05 ms (+3.0%) |
-| Short final | 1920×1080 | GPU | 208.87 ms | 213.03 ms | +4.17 ms (+2.0%) |
-| Short final | 3840×2160 | CPU | 5.17 ms | 5.43 ms | +0.27 ms (+5.1%) |
-| Short final | 3840×2160 | GPU | 918.17 ms | 932.29 ms | +14.12 ms (+1.5%) |
-| Overview | 1920×1080 | CPU | 1.12 ms | 1.18 ms | +0.06 ms (+5.5%) |
-| Overview | 1920×1080 | GPU | 212.01 ms | 204.59 ms | −7.42 ms (−3.5%) |
-| Overview | 3840×2160 | CPU | 3.96 ms | 4.11 ms | +0.15 ms (+3.9%) |
-| Overview | 3840×2160 | GPU | 1048.38 ms | 1142.63 ms | +94.24 ms (+9.0%) |
+| Short final | 1920×1080 | CPU | 2.35 ms | 2.40 ms | +0.05 ms (+2.0%) |
+| Short final | 1920×1080 | GPU | 210.63 ms | 207.76 ms | −2.87 ms (−1.4%) |
+| Short final | 3840×2160 | CPU | 7.88 ms | 8.13 ms | +0.25 ms (+3.2%) |
+| Short final | 3840×2160 | GPU | 934.10 ms | 889.12 ms | −44.98 ms (−4.8%) |
+| Overview | 1920×1080 | CPU | 1.81 ms | 1.90 ms | +0.10 ms (+5.3%) |
+| Overview | 1920×1080 | GPU | 200.54 ms | 210.84 ms | +10.29 ms (+5.1%) |
+| Overview | 3840×2160 | CPU | 6.66 ms | 6.96 ms | +0.30 ms (+4.5%) |
+| Overview | 3840×2160 | GPU | 1006.24 ms | 1041.23 ms | +34.99 ms (+3.5%) |
 
-The GPU's overview at 1920×1080 is within the runner's noise.
+The GPU's short final, faster with shadows on, is within the runner's noise.
