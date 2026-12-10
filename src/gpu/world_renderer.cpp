@@ -145,6 +145,9 @@ out vec4 glow_result;
 // smooth edges' fringes to be tested against, and for the shadows the scene casts on them.
 out float surface_depth;
 out float surface_colour;
+// While smooth edges are on, the run that drew the pixel, for the pass's fringes to leave out what it drew over.
+uniform uint draw_order;
+out uint order_result;
 void surface(float reciprocal, uint colour) {
   surface_depth = reciprocal;
   surface_colour = float(colour & 15u) / 255.0;
@@ -203,6 +206,7 @@ void shade(uint colour, float reciprocal, float bias, uint shading) {
   gl_FragDepth = min(reciprocal * bias, 1.0);
   present(coloured(colour, reciprocal, shading), glow(colour, reciprocal, shading), 1.0);
   surface(reciprocal, colour);
+  order_result = draw_order;
 }
 )"};
 
@@ -551,13 +555,15 @@ flat in uint star_colour;
 void main() {
   present(palette[star_colour & 15u], 0.0, 1.0);
   surface(0.0, star_colour);
+  order_result = draw_order;
 }
 )",
     {"pixel", "colour"},
   },
   {
     // A fringe pixel, as colour_target::cover blends it: depth tested as the CPU renderer tests it, against the depth
-    // output, and leaving depth as it was.
+    // output, and leaving depth as it was. Fringes are drawn at the end of their pass, so a pixel that a later run drew
+    // over, whose order is greater than the fringe's own, is left out, as the run would have covered it.
     R"(
 in vec2 pixel;
 in float depth;
@@ -581,13 +587,15 @@ void main() {
 )",
     R"(
 uniform sampler2D surface_depths;
+uniform usampler2D draw_orders;
 flat in float fringe_depth;
 flat in float fringe_nearest;
 flat in float fringe_weight;
 flat in uint fringe_colour;
 flat in uint fringe_shading;
 void main() {
-  if(fringe_nearest < texelFetch(surface_depths, ivec2(gl_FragCoord.xy), 0).r) discard;
+  ivec2 at = ivec2(gl_FragCoord.xy);
+  if(texelFetch(draw_orders, at, 0).r > draw_order || fringe_nearest < texelFetch(surface_depths, at, 0).r) discard;
   present(coloured(fringe_colour, fringe_depth, fringe_shading), glow(fringe_colour, fringe_depth, fringe_shading), fringe_weight);
 }
 )",
@@ -1291,6 +1299,7 @@ world_renderer::world_renderer(gl_context &context) :
       api.BindFragDataLocation(id, 1, "glow_result");
       api.BindFragDataLocation(id, 2, "surface_depth");
       api.BindFragDataLocation(id, 3, "surface_colour");
+      api.BindFragDataLocation(id, 4, "order_result");
       api.LinkProgram(id);
       api.DeleteShader(vertex);
       api.DeleteShader(fragment);
@@ -1318,6 +1327,7 @@ world_renderer::world_renderer(gl_context &context) :
       uniforms.haze_scale = api.GetUniformLocation(id, "haze_scale");
       uniforms.extent = api.GetUniformLocation(id, "extent");
       uniforms.linear_light = api.GetUniformLocation(id, "linear_light");
+      uniforms.order = api.GetUniformLocation(id, "draw_order");
       uniforms.axes = api.GetUniformLocation(id, "axes");
       uniforms.light = api.GetUniformLocation(id, "light");
       uniforms.ambient = api.GetUniformLocation(id, "ambient");
@@ -1337,6 +1347,7 @@ world_renderer::world_renderer(gl_context &context) :
       api.Uniform1i(api.GetUniformLocation(id, "srgb_levels"), static_cast<GLint>(srgb_table));
       api.Uniform1i(api.GetUniformLocation(id, "work_colour"), static_cast<GLint>(work_unit));
       api.Uniform1i(api.GetUniformLocation(id, "surface_depths"), static_cast<GLint>(depth_unit));
+      api.Uniform1i(api.GetUniformLocation(id, "draw_orders"), static_cast<GLint>(order_unit));
     }
     api.UseProgram(0);
     api.GenVertexArrays(static_cast<GLsizei>(arrays.size()), arrays.data());
@@ -1506,28 +1517,31 @@ void world_renderer::resize(render::video_size const size) {
 }
 
 void world_renderer::prepare_output(output_kind const kind) {
-  /// Made when first needed, and again at each size of the target, as its output `kind`; the depth output stays bound
-  /// on its unit, where only the fringe shader reads it
+  /// Made when first needed, and again at each size of the target, as its output `kind`; the depth and order outputs
+  /// stay bound on their units, where only the fringe shader reads them
   auto &texture{outputs[kind]};
   if(texture == 0) api.GenTextures(1, &texture);
   bool const depths{kind == depth_output};
-  api.ActiveTexture(gl::texture0 + depth_unit);
+  bool const orders{kind == order_output};
+  api.ActiveTexture(gl::texture0 + (orders ? order_unit : depth_unit));
   api.BindTexture(gl::texture_2d, texture);
   api.TexParameteri(gl::texture_2d, gl::texture_min_filter, static_cast<GLint>(gl::nearest));
   api.TexParameteri(gl::texture_2d, gl::texture_mag_filter, static_cast<GLint>(gl::nearest));
   api.TexParameteri(gl::texture_2d, gl::texture_max_level, 0);
-  api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(depths ? gl::r32f : gl::r8), static_cast<GLsizei>(target.width), static_cast<GLsizei>(target.height), 0,
-                 gl::red, depths ? gl::float_type : gl::unsigned_byte_type, nullptr);
-  api.BindTexture(gl::texture_2d, outputs[depth_output]);
+  api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(depths ? gl::r32f : orders ? gl::r32ui : gl::r8), static_cast<GLsizei>(target.width), static_cast<GLsizei>(target.height), 0,
+                 orders ? gl::red_integer : gl::red, depths ? gl::float_type : orders ? gl::unsigned_int_type : gl::unsigned_byte_type, nullptr);
+  if(!orders) api.BindTexture(gl::texture_2d, outputs[depth_output]);
   api.ActiveTexture(gl::texture0);
   attach_output(kind);
   check_gl(api, "sizing the GPU renderer's extra outputs");
 }
 
 void world_renderer::attach_output(output_kind const kind) {
-  /// Beside the colour of the target and the blending target, and glow beside the fringe and cloud targets' too
+  /// Beside the colour of the target and the blending target, and glow beside the fringe and cloud targets' too; the
+  /// order output beside the blending target's alone
   for(GLuint const drawn : {framebuffer, work_framebuffer, fringe_framebuffer, cloud_framebuffer}) {
     if(drawn == 0 || ((drawn == fringe_framebuffer || drawn == cloud_framebuffer) && kind != glow_output)) continue;
+    if(kind == order_output && drawn != work_framebuffer) continue;
     api.BindFramebuffer(gl::framebuffer, drawn);
     api.FramebufferTexture2D(gl::framebuffer, gl::colour_attachment0 + kind, gl::texture_2d, outputs[kind], 0);
     if(api.CheckFramebufferStatus(gl::framebuffer) != gl::framebuffer_complete) throw std::runtime_error{"the GPU renderer's extra outputs are incomplete on " + description};
@@ -1593,6 +1607,7 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
   if(frame.glow && outputs[glow_output] == 0) prepare_output(glow_output);
   if(depths && outputs[depth_output] == 0) prepare_output(depth_output);
   if(indices && outputs[index_output] == 0) prepare_output(index_output);
+  if(smooth && outputs[order_output] == 0) prepare_output(order_output);
   if(smooth) prepare_work();
   if(clouds) prepare_clouds();
   // The outputs on go beside the colour into the target drawn: the blending target while smooth edges are on, from which
@@ -1604,6 +1619,7 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
       drawn && frame.glow ? gl::colour_attachment1 : gl::none,
       drawn && depths && surface_depth ? gl::colour_attachment0 + depth_output : gl::none,
       drawn && indices ? gl::colour_attachment0 + index_output : gl::none,
+      drawn && smooth ? gl::colour_attachment0 + order_output : gl::none,
     };
     api.DrawBuffers(static_cast<GLsizei>(attachments.size()), attachments.data());
   }};
@@ -1668,6 +1684,7 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
   }
   view_geometry geometry;
   std::vector<cloud_vertex> puffs;
+  std::vector<unsigned int> fringed;
   std::vector<bool> glowing(frame.views.size());
   for(unsigned int index{0}; index != frame.views.size(); ++index) {
     auto const &view{frame.views[index]};
@@ -1730,38 +1747,53 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
     api.DrawArrays(gl::triangles, 0, 3);
     for(unsigned int pass{0}; pass != geometry.passes; ++pass) {
       api.Clear(gl::depth_buffer_bit);
-      // The depth output is cleared with depth, as the CPU renderer clears its depth buffer.
+      // The depth output is cleared with depth, as the CPU renderer clears its depth buffer, and the order output with it.
       if(depths) {
         draw_outputs(true, true);
         std::array<GLfloat, 4> constexpr none{};
         api.ClearBufferfv(gl::colour, static_cast<GLint>(depth_output), none.data());
+        if(smooth) {
+          std::array<GLuint, 4> constexpr first{};
+          api.ClearBufferuiv(gl::colour, static_cast<GLint>(order_output), first.data());
+        }
       }
-      for(auto const &run : geometry.runs) {
+      fringed.clear();
+      for(unsigned int index{0}; index != geometry.runs.size(); ++index) {
+        auto const &run{geometry.runs[index]};
         if(run.pass != pass) continue;
+        if(run.shape == drawn_shape::fringe) {
+          fringed.push_back(index);
+          continue;
+        }
         auto const kind{run.shape == drawn_shape::polygon ? polygon_shader
           : run.shape == drawn_shape::line ? line_shader
           : run.shape == drawn_shape::point ? point_shader
-          : run.shape == drawn_shape::disc ? disc_shader
-          : run.shape == drawn_shape::fringe ? fringe_shader : star_shader};
-        // A fringe blends over what is there, tested against the depth output in its shader.
-        bool const fringe{kind == fringe_shader};
-        if(kind == star_shader || fringe) {
+          : run.shape == drawn_shape::disc ? disc_shader : star_shader};
+        if(kind == star_shader) {
           api.Disable(gl::depth_test);
         } else {
           api.Enable(gl::depth_test);
         }
-        if(depths && !fringe) draw_outputs(true, kind != star_shader);
-        if(fringe) {
-          api.BindFramebuffer(gl::framebuffer, fringe_framebuffer);
-          api.Enable(gl::blend);
-        }
+        if(depths) draw_outputs(true, kind != star_shader);
         api.UseProgram(programs[kind].id);
+        if(smooth) api.Uniform1ui(programs[kind].order, index);
         api.BindVertexArray(arrays[kind]);
-        api.DrawArrays(kind == star_shader || fringe ? gl::points : gl::triangles, run.first, run.count);
-        if(fringe) {
-          api.Disable(gl::blend);
-          api.BindFramebuffer(gl::framebuffer, work_framebuffer);
+        api.DrawArrays(kind == star_shader ? gl::points : gl::triangles, run.first, run.count);
+      }
+      // The pass's fringes, each blended over what is there, tested against the depth output in its shader, in order.
+      if(!fringed.empty()) {
+        api.BindFramebuffer(gl::framebuffer, fringe_framebuffer);
+        api.Disable(gl::depth_test);
+        api.Enable(gl::blend);
+        api.UseProgram(programs[fringe_shader].id);
+        api.BindVertexArray(arrays[fringe_shader]);
+        for(auto const index : fringed) {
+          auto const &run{geometry.runs[index]};
+          api.Uniform1ui(programs[fringe_shader].order, index);
+          api.DrawArrays(gl::points, run.first, run.count);
         }
+        api.Disable(gl::blend);
+        api.BindFramebuffer(gl::framebuffer, work_framebuffer);
       }
     }
     if(smooth) {

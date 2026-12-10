@@ -2087,6 +2087,39 @@ jobs:
           done
           echo "With its looks and replacement models off, the GPU renderer drew all $count captures exactly as the base commit's." | tee -a "$GITHUB_STEP_SUMMARY"
           rm -r identical
+      - name: Check that the GPU renderer draws exactly as the base commit's with smooth edges and its other looks on
+        if: github.event_name == 'pull_request'
+        run: |
+          mkdir -p identical
+          old="$RUNNER_TEMP/base-build/corncob_capture"
+          new=build/corncob_capture
+          # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
+          without=$(python3 tools/base_comparison_flags.py base)
+          airfield="--flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7"
+          scenes=(
+            "$TIMING" "$WHITE_SANDS --eye=-1500,-80,800 --at=-6400,-80,0"
+            "--world=dusk --flight --cockpit --hold --eye=-4600,-80,600 --at=-9400,-2000,900 --bank=35 --seed=7"
+            "--world=morning $airfield" "--world=other_worlds/midnight $airfield"
+            "--world=morning --flight --chase --advance=1 --seed=7" "$PEOPLE" "$PARACHUTE"
+          )
+          looks=("--smooth-edges" "--haze --sun-lighting --smooth-edges --glow"
+                 "--runway-detail --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --building-shadows --living-people --sharp-instruments --clouds")
+          count=0
+          # GEN-68 draws each pass's smooth-edge fringes together at its end, which must change no pixel.
+          for scene in "${scenes[@]}"; do
+            for look in "${looks[@]}"; do
+              arguments="$scene $look --renderer=gpu --size=1920x1080"
+              $old $arguments $without --output=identical/old.png > identical/old.txt
+              $new $arguments $without --output=identical/new.png > identical/new.txt
+              if ! cmp identical/old.png identical/new.png || ! cmp identical/old.txt identical/new.txt; then
+                echo "The GPU renderer changed with its looks on: $arguments" >&2
+                exit 1
+              fi
+              count=$((count + 1))
+            done
+          done
+          echo "With smooth edges and its other looks on, the GPU renderer drew all $count captures exactly as the base commit's." | tee -a "$GITHUB_STEP_SUMMARY"
+          rm -r identical
       - name: Capture the White Sands approach with each renderer
         run: |
           mkdir captures

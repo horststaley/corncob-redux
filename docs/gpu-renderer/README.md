@@ -40,6 +40,15 @@ the CPU. The
 White Sands landing flown with each renderer, side by side, is described in
 [the screenshot tool's page](../capture.md#frame-sequences-and-the-white-sands-landing).
 
+Smooth edges' fringes are tested against the depth the shapes before them
+drew, so they are drawn into a second target that doesn't hold that depth. On
+graphics cards that draw in tiles, as Apple's do, every switch between targets
+stores and reloads each whole target, and switching for every fringe cost an
+Apple M3 over 100 ms a frame. So the fringes of each pass of a view are drawn
+together at its end. Each shape also marks the pixels it drew with its place in
+the drawing order, and a fringe leaves out each pixel that a shape after it
+drew over, so the picture is the same as if each fringe were drawn in its turn.
+
 ## Pictures
 
 The pictures in this folder are CI's captures of the White Sands landing drawn by both renderers: key frames and enlarged crops; [the screenshot tool's page](../capture.md) gives the scenes they show and how CI captured them.
