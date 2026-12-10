@@ -4,7 +4,7 @@
 #include <memory>
 #include <optional>
 #include <span>
-#include <unordered_map>
+#include <map>
 #include "maths/fixed.h"
 #include "graphics/band_workers.h"
 #include "graphics/depth_raster.h"
@@ -138,7 +138,7 @@ private:
                   std::span<render::rgba_pixel const> sky);
   stride_state stride;
   wingtip_vapour vapour;                                                       // The flown aircraft's path, while the GPU draws its vapour.
-  std::unordered_map<uint64_t, crew_turn> crew_turns;                         // Living crew, by where they stand.
+  std::map<std::array<int32_t, 3>, crew_turn> crew_turns;                     // Living crew, by where they stand.
   shadow_mask shadows;
 
   void set_palette(world::theatre const &theatre, maths::world_position const &position);

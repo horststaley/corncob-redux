@@ -294,9 +294,6 @@ void attention_checks() {
   require(graphics::notice(crew, graphics::player_presence{.position{-60'000, 0, 40'000}}, true).wave == 0, "crew waved in an aircraft flying high");
   require(graphics::notice(crew, approach, false).gesture == 0, "an aircraft made the crew gesture");
   require(graphics::notice(crew, graphics::player_presence{.position{-200'000, 0, 5000}}, true).turn == 0, "crew turned towards a distant aircraft");
-  // Turning goes the short way round.
-  require(std::abs(graphics::turn_towards(3.0, -3.0, 0.5) - (3.0 + (2 * pi - 6.0) / 2)) < 1e-12, "a turn went the long way round");
-  require(graphics::turn_towards(1.0, 2.0, 0) == 1.0 && graphics::turn_towards(1.0, 2.0, 1) == 2.0, "a turn does not run between its headings");
 
   // A drawn heading turns from where it was drawn: towards the player as far as their attention draws it, back towards
   // its rest for the rest, the short way for a flat figure, at no more than half a turn a second; with no time gone it
@@ -309,6 +306,9 @@ void attention_checks() {
   require(std::abs(turning.follow(0, 1.0, 1, 100 + 117 + 5'000) - 1.0) < 1e-9, "a heading did not settle facing the player");
   require(std::abs(turning.follow(0, 1.0, 0.5, 100 + 117 + 10'000) - 0.5) < 1e-9, "a heading did not settle half way to the player");
   require(std::abs(turning.follow(0, 1.0, 0, 100 + 117 + 15'000)) < 1e-9, "a heading did not settle back at rest");
+  // Left turned half way round, a figure goes back to its own heading, not the mirrored one.
+  graphics::crew_turn mirrored{.heading{pi - 0.2}, .timer{0}};
+  require(std::abs(mirrored.follow(0, 0, 0, 10'000)) < 1e-9, "a figure came to rest mirrored");
   // The player behind a flat figure is in front of it too; three quarters of a turn away is a quarter turn back.
   graphics::crew_turn behind{.heading{0}, .timer{0}};
   require(behind.follow(0, pi, 1, 5'000) == 0, "a figure turned round to face a player behind it");

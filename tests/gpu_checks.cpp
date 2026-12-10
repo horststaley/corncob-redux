@@ -1352,7 +1352,7 @@ void stroke_checks(corncob::gpu::world_renderer &gpu) {
     same_pixels([&](graphics::depth_raster &raster){raster.line({a.x, a.y, a.z}, {b.x, b.y, b.z}, ink);},
                 [&](graphics::view_drawing::recorder recorder){recorder.line({a.x, a.y, a.z}, {b.x, b.y, b.z}, ink);}, "a stroke");
   }
-  // GEN-52's heads are balls, which without sun lighting light a disc's pixels: under half a pixel across, wide, and
+  // Balls, which GEN-52's heads were and nothing draws now, without sun lighting light a disc's pixels: under half a pixel across, wide, and
   // just off the view's left edge.
   std::array<std::array<double, 4>, 4> const balls{{
     {500, 3.3, -2.1, 0.8},

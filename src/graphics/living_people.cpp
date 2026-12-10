@@ -373,16 +373,14 @@ crew_attention notice(maths::world_position const &crew, player_presence const &
   return result;
 }
 
-double turn_towards(double const from, double const to, double const weight) noexcept {
-  return from + std::remainder(to - from, turn) * weight;
-}
 
 double crew_turn::follow(double const rest, double const bearing, double const attention, uint16_t const now) noexcept {
   /// Where the figure means to face is found from where it was drawn, not from its rest, so it never jumps as the player
   /// passes its side, as an aim from the rest or its opposite would; the original's timer runs at 1193182 / 1024 Hz
   double const seconds{static_cast<uint16_t>(now - timer) / (1193182.0 / 1024.0)};
   timer = now;
-  double const pull{attention * std::remainder(bearing - heading, pi) + (1 - attention) * std::remainder(rest - heading, pi)};
+  // The player is faced from either side; the rest is the authored heading itself, so the pose is not left mirrored.
+  double const pull{attention * std::remainder(bearing - heading, pi) + (1 - attention) * std::remainder(rest - heading, turn)};
   double const most{seconds * pi};
   heading += std::clamp(pull * (1 - std::exp(-seconds / 0.15)), -most, most);
   return heading;
