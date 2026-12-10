@@ -2786,7 +2786,7 @@ jobs:
             "low-pass|$SANDS --external --pilot=-6300,-80,15 --attitude=180,0,0 --eye=-6230,-150,22 --at=-6300,-60,0"
             "landing-chase|--scene=white-sands-landing --chase --advance=26"
             "landing-cockpit|--scene=white-sands-landing --advance=20"
-            "morning-airfield|--world=morning --seed=7 --hold --flight --cockpit --eye=-8790,-130,14 --at=-8600,-20,9"
+            "morning-airfield|--world=morning --seed=7 --hold --flight --eye=-8300,-450,160 --at=-8650,-30,0"
           )
           looks=("cpu|" "lit|$LIT" "gpu|$MODERN")
           styles=(current flat footprint light)

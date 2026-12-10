@@ -635,8 +635,8 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
   shadows.veil(cloud_clearness);
   shadows.style = settings.shadow_look;
   auto const style{settings.shadow_look};
-  // The footprint direction caps what buildings cast at 8 metres up, and the light direction halves its height.
-  double constexpr footprint_height{8.0 * 50.0};
+  // The footprint direction caps what buildings cast at 20 metres up, and the light direction halves its height.
+  double constexpr footprint_height{20.0 * 50.0};
   view_point const eye{observer.position};
   for(auto const &[caster_pointer, surface, coverage] : plan.landings) {
     auto const &caster{*caster_pointer};
@@ -684,12 +684,19 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
         if(across > 1e-6) along = {forward.x / across, forward.y / across, 0.0};
       }
       vec3<double> const side{-along.y, along.x, 0.0};
-      double length{0.0};
-      double width{0.0};
+      double constexpr none{std::numeric_limits<double>::infinity()};
+      double forward_low{none};
+      double forward_high{-none};
+      double side_low{none};
+      double side_high{-none};
       auto extend{[&](view_point const &point){
         auto const offset{point - origin};
-        length = std::max(length, std::abs(offset.x * along.x + offset.y * along.y));
-        width = std::max(width, std::abs(offset.x * side.x + offset.y * side.y));
+        double const f{offset.x * along.x + offset.y * along.y};
+        double const c{offset.x * side.x + offset.y * side.y};
+        forward_low = std::min(forward_low, f);
+        forward_high = std::max(forward_high, f);
+        side_low = std::min(side_low, c);
+        side_high = std::max(side_high, c);
       }};
       if(caster.figure) {
         for(auto const *list : {&caster.figure->boxes, &caster.figure->panels}) {
@@ -709,8 +716,10 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
           for(auto const &command : geometry.commands(caster.model, 0)) visit(geometry.drawing(command.primitive_index));
         }
       }
-      double const scale{0.85 * (0.6 + 0.4 * coverage / static_cast<double>(ground_shadow::full_coverage))};
-      if(length > 0.0 && width > 0.0) cast(ellipse({origin.x, origin.y, plane}, along, length * scale, width * scale));
+      if(!(forward_high > forward_low) || !(side_high > side_low)) continue;
+      double const scale{0.7 * (0.6 + 0.4 * coverage / static_cast<double>(ground_shadow::full_coverage))};
+      auto const middle{origin + along * ((forward_low + forward_high) * 0.5) + side * ((side_low + side_high) * 0.5)};
+      cast(ellipse({middle.x, middle.y, plane}, along, (forward_high - forward_low) * 0.5 * scale, (side_high - side_low) * 0.5 * scale));
       continue;
     }
     // A figure is placed along the world's axes; all its faces cast, and its head an ellipse.
