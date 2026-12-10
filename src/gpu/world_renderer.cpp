@@ -261,7 +261,8 @@ vec2 warmth(vec3 ray, bool above) {
   float rise = dot(ray, horizon);
   vec3 level_ray = ray - rise * horizon;
   vec3 level_sun = sun - dot(sun, horizon) * horizon;
-  float across = dot(level_ray, level_sun) / max(length(level_ray) * length(level_sun), 1e-6);
+  // Clamped, since rounding can take the cosine just past -1 and pow() is undefined for a negative base.
+  float across = clamp(dot(level_ray, level_sun) / max(length(level_ray) * length(level_sun), 1e-6), -1.0, 1.0);
   float band = 0.7 * exp(-max(rise, 0.0) / 0.15) * (0.2 + 0.8 * pow(0.5 + 0.5 * across, 3.0));
   float towards = dot(ray, sun);
   float aureole = 0.6 * exp((towards - 1.0) * 20.0) + 0.3 * exp((towards - 1.0) * 4.0);
