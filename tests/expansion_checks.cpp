@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include "game/front_end.h"
 #include "graphics/scene.h"
+#include "platform/storage.h"
 #include "resources/airfield_survey.h"
 #include "resources/assets.h"
 #include "world/airfields.h"
@@ -105,6 +106,9 @@ int main(int const argc, char const *const argv[]) {
   require(reopened.pilots().size() == 1 && reopened.pilots()[0].sorties() == 1, "expansion career did not survive restart");
 
   auto front{std::make_unique<game::front_end>(assets, reopened, true)};
+  // main applies command-line settings to the front end's settings for one run; choosing a campaign keeps them out of redux.cfg.
+  auto const stored_fov{game::preferences::load(scratch / "redux.cfg").scene.horizontal_fov};
+  front->options().scene.horizontal_fov = stored_fov + 7;
   front->character('s');
   require(front->current_page() == game::interface_page::campaigns, "combined campaign selector is unreachable");
   front->character('o');
@@ -120,6 +124,131 @@ int main(int const argc, char const *const argv[]) {
     launch = front->take_launch();
   }
   require(launch && launch->theatre == "other_worlds/whtsands", "expansion menu launched the wrong world");
+  // The menus reopen on the campaign chosen last, so the pilot's expansion theatres are still listed after a restart.
+  require(game::preferences::load(scratch / "redux.cfg").world_group == world::theatre_group::other_worlds, "the chosen campaign was not saved");
+  // The opening still shows the Earth title, with its own music, though the restored campaign's menus follow.
+  {
+    game::campaign_store introduced{scratch};
+    game::front_end opening{assets, introduced, false};
+    for(unsigned int step{0}; step != 1000 && opening.current_page() != game::interface_page::title; ++step) {
+      opening.command(accept);
+      opening.advance(1.0);
+    }
+    require(opening.current_page() == game::interface_page::title && opening.music() == corncob::audio::music_cue::title, "the opening's Earth title played another campaign's music");
+    opening.command(cancel);
+    require(opening.current_page() == game::interface_page::menu && opening.music() == corncob::audio::music_cue::other_menus, "the restored campaign's menus lost their music");
+  }
+  require(game::preferences::load(scratch / "redux.cfg").scene.horizontal_fov == stored_fov, "choosing a campaign saved this run's command-line settings");
+  game::campaign_store restarted{scratch};
+  auto relaunched{std::make_unique<game::front_end>(assets, restarted, true)};
+  require(restarted.current_campaign() == world::campaign_id::other_worlds && restarted.theatres().size() == 2 && restarted.active_theatre() == 1u,
+    "a restart lost the pilot's open expansion theatres");
+  // The practice worlds are their own group within the expansion's campaign, and reopen on their own list.
+  relaunched->character('s');
+  relaunched->character('p');
+  require(relaunched->current_page() == game::interface_page::new_theatre, "practice list is unreachable");
+  relaunched.reset();
+  require(game::preferences::load(scratch / "redux.cfg").world_group == world::theatre_group::practice, "the practice group was not saved");
+  game::campaign_store practising{scratch};
+  auto const practice_front{std::make_unique<game::front_end>(assets, practising, true)};
+  practice_front->character('c');
+  practice_front->character('o');
+  require(practice_front->current_page() == game::interface_page::new_theatre, "the theatre list is unreachable after a restart");
+  practice_front->command(end);
+  practice_front->command(accept);
+  require(practising.current_campaign() == world::campaign_id::other_worlds && practising.theatres().size() == 3
+    && practising.theatres().back().definition == world::practice_catalog.back().name, "a restart did not reopen on the practice worlds");
+  // Playing a demonstration switches to the practice worlds for the flight, without choosing them for the next run.
+  practice_front->command(cancel);
+  require(practice_front->current_page() == game::interface_page::menu, "the theatre menu did not return to the main menu");
+  practice_front->character('s');
+  practice_front->character('e');
+  require(game::preferences::load(scratch / "redux.cfg").world_group == world::theatre_group::earth, "the Earth campaign was not saved");
+  practice_front->command(cancel);
+  practice_front->command(cancel);
+  require(practice_front->current_page() == game::interface_page::menu, "the Earth theatre list did not return to the main menu");
+  practice_front->character('s');
+  practice_front->character('d');
+  require(practice_front->current_page() == game::interface_page::demonstrations, "the demonstrations are unreachable");
+  practice_front->character('1');
+  require(practice_front->take_launch().has_value(), "the demonstration did not launch");
+  require(game::preferences::load(scratch / "redux.cfg").world_group == world::theatre_group::earth, "watching a demonstration changed the saved campaign");
+  // A theatre saved under the builder's old, cut-off title is listed under its title now.
+  practising.select_campaign(world::campaign_id::other_worlds);
+  auto const &builder_world{world::practice_catalog.front()};
+  practising.open_theatre(builder_world.name, world::load_theatre(builder_world.name));
+  auto const saved_builder{practising.theatres().back()};
+  require(saved_builder.definition == builder_world.name, "the builder's theatre did not open");
+  auto const header_path{scratch / "other_worlds" / "THT" / (std::to_string(saved_builder.number) + ".THT")};
+  auto header{corncob::platform::read_binary(header_path)};
+  std::string_view constexpr old_title{"Mission builder: empty airf"};
+  std::ranges::copy(old_title, header.begin());
+  header[old_title.size()] = 0;
+  corncob::platform::write_binary(header_path, header);
+  require(practising.theatres().back().title == builder_world.title, "a theatre saved under the old builder title kept it");
+  // Nor does watching the Other Worlds title animation choose that campaign.
+  auto const viewer{std::make_unique<game::front_end>(assets, practising, true)};
+  viewer->character('s');
+  viewer->character('t');
+  require(viewer->current_page() == game::interface_page::title, "the Other Worlds title animation is unreachable");
+  require(game::preferences::load(scratch / "redux.cfg").world_group == world::theatre_group::earth, "watching the title animation changed the saved campaign");
+  // Opening a theatre from the list the show left on screen chooses that campaign after all.
+  viewer->command(cancel);
+  require(viewer->current_page() == game::interface_page::menu, "the title animation did not return to the main menu");
+  viewer->character('c');
+  viewer->character('o');
+  require(viewer->current_page() == game::interface_page::new_theatre, "the theatre list is unreachable after the show");
+  viewer->command(accept);
+  require(game::preferences::load(scratch / "redux.cfg").world_group == world::theatre_group::other_worlds, "opening a theatre after the show did not choose its campaign");
+  // The open theatres mix Other Worlds and practice; activating one remembers its own group, not the list on screen.
+  auto const activate{[&](world::theatre_group const shown, world::theatre_group const wanted) {
+    viewer->command(cancel);
+    viewer->command(cancel);
+    require(viewer->current_page() == game::interface_page::menu, "the theatre menus did not return to the main menu");
+    viewer->character('s');
+    viewer->character(shown == world::theatre_group::practice ? 'p' : 'o');
+    viewer->command(cancel);
+    viewer->character('a');
+    require(viewer->current_page() == game::interface_page::open_theatre, "the open theatres are unreachable");
+    auto const open{practising.theatres()};
+    auto const chosen{std::ranges::find_if(open, [&](auto const &theatre){return world::group_for(theatre.definition) == wanted;})};
+    require(chosen != open.end(), "the mixed list lacks a theatre to activate");
+    for(auto step{open.begin()}; step != chosen; ++step) viewer->command(down);
+    viewer->command(accept);
+    require(game::preferences::load(scratch / "redux.cfg").world_group == wanted, "activating an open theatre saved the group on screen instead of its own");
+  }};
+  activate(world::theatre_group::practice, world::theatre_group::other_worlds);
+  activate(world::theatre_group::other_worlds, world::theatre_group::practice);
+  // The builder's shortcut opens a theatre as well, so it chooses the campaign the show left on screen.
+  viewer->command(cancel);
+  viewer->character('s');
+  viewer->character('e');
+  require(game::preferences::load(scratch / "redux.cfg").world_group == world::theatre_group::earth, "the Earth campaign was not saved again");
+  viewer->command(cancel);
+  viewer->command(cancel);
+  viewer->character('s');
+  viewer->character('t');
+  viewer->command(cancel);
+  viewer->character('c');
+  viewer->character('o');
+  require(viewer->current_page() == game::interface_page::new_theatre, "the theatre list is unreachable after the second show");
+  viewer->character('b');
+  auto const building{viewer->take_launch()};
+  require(building && building->editing, "the builder shortcut did not launch");
+  require(game::preferences::load(scratch / "redux.cfg").world_group == world::theatre_group::other_worlds, "building in a theatre after the show did not choose its campaign");
+  // An explicit flight model holds over the restored campaign's pilot setting, as main applies it.
+  game::campaign_store resumed{scratch};
+  bool const restored_beginner{[&]{
+    resumed.select_campaign(world::campaign_id::other_worlds);
+    bool const beginner{!resumed.active_pilot() || resumed.active_pilot()->beginner_flight()};
+    resumed.select_campaign(world::campaign_id::earth);
+    return beginner;
+  }()};
+  auto const flown{std::make_unique<game::front_end>(assets, resumed, true, false, game::control_setup{.joystick_device{-2}, .beginner_flight{!restored_beginner}})};
+  require(resumed.current_campaign() == world::campaign_id::other_worlds && flown->flight_controls().beginner_flight == restored_beginner,
+    "the restored campaign did not bring its pilot's flight model");
+  flown->override_flight_model(!restored_beginner);
+  require(flown->flight_controls().beginner_flight == !restored_beginner, "an explicit flight model was not kept");
   // The builder changes only the opened copy, and its cursor never leaks into a native saved universe.
   game::mission_builder builder{single, geometry};
   unsigned int const count_before{static_cast<unsigned int>(std::ranges::count_if(single.objects, [](auto const &object){return object.has(world::object_flag::present);} ))};

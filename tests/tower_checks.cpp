@@ -8,6 +8,7 @@
 #include "game/front_end.h"
 #include "resources/assets.h"
 #include "tests/reference/tower_briefings.h"
+#include "world/theatre_catalog.h"
 
 int main(int const argc, char const *const argv[]) {
   /// Compare full screens and selected start coordinates with unchanged TOWER.EXE, including cancellation and every airfield section
@@ -133,6 +134,19 @@ int main(int const argc, char const *const argv[]) {
     game::tower_briefing invalid{world.briefing, game::tower_briefing::airfield_count};
     throw std::runtime_error{"tower accepted an out-of-range airfield"};
   } catch(std::out_of_range const &) {
+  }
+  /// The DOS screens above keep the original text; a loaded theatre names its airfield without the stray caret
+  for(auto const name : {"morning", "dusk", "wasteland"}) {
+    auto const briefing{corncob::world::load_theatre(name).briefing};
+    if(!briefing.contains("Welcome to RDU International Airport") || briefing.contains('^')) throw std::runtime_error{std::string{name} + " briefing kept the caret in its airfield name"};
+  }
+  // Some Other Worlds towers name the airfield twice, in a welcome and in directions to it.
+  for(auto const group : {corncob::world::theatre_group::earth, corncob::world::theatre_group::other_worlds, corncob::world::theatre_group::practice}) {
+    for(auto const &definition : corncob::world::theatres(group)) {
+      if(corncob::world::load_theatre(definition.name).briefing.contains("RDU ^international")) {
+        throw std::runtime_error{std::string{definition.name} + " briefing kept the caret in its airfield name"};
+      }
+    }
   }
   std::filesystem::remove_all(scratch);
   if(failures != 0) return EXIT_FAILURE;

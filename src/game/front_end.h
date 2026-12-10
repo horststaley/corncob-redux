@@ -3,6 +3,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include "audio/music_cue.h"
 #include "game/campaign.h"
 #include "game/preferences.h"
@@ -167,6 +168,7 @@ private:
   interface_page training_editor{interface_page::training_counts};
   interface_page information_return{interface_page::menu};
   unsigned int information_section{1};
+  mutable std::string shown_name;                                              // The heading or title the latest menu frame drew.
   unsigned int document_chapter{0};
   std::string numeric_input;
   bool detailed_records{false};
@@ -191,7 +193,8 @@ private:
   bool music_on{true};
 
   resources::collection const &campaign_assets() const noexcept;
-  void choose_group(world::theatre_group selected);
+  void choose_group(world::theatre_group selected, bool remember = true);
+  void remember_group(world::theatre_group chosen);
   void accept();
   void navigate(interface_page destination);
   void sync_pilot();
@@ -215,6 +218,8 @@ public:
   bool bind_input(int key, int mouse = -1);
   void wheel(int steps);
   control_setup const &flight_controls() const noexcept;
+  // A flight model chosen for this run, held over the pilot's setting the menus restored.
+  void override_flight_model(bool beginner) noexcept;
   audio::music_cue music() const noexcept;
   void advance(double seconds);
   void begin_ending(graphics::indexed_framebuffer const &backdrop, std::array<render::rgba_pixel, 16> const &colours);
@@ -241,6 +246,8 @@ public:
   void render(render::framebuffer &target) const;
   std::optional<launch_request> take_launch();
   bool in_flight() const noexcept;
+  // The heading or title of the screen last drawn, for the window's title; empty on screens drawn without one.
+  std::string_view screen_title() const noexcept;
   bool quitting() const noexcept;
   interface_page current_page() const noexcept;
 };

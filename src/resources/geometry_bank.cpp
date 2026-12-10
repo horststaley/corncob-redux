@@ -9,6 +9,38 @@
 
 namespace corncob::resources {
 
+namespace {
+
+// Grows a box to take in a shape.
+void extend(std::optional<model_bounds> &box, primitive const &drawing) {
+  auto cover{[&box](maths::fixed_vector const &point, int const radius = 0){
+    if(!box) {
+      box.emplace();
+      box->low = box->high = point;
+    }
+    for(unsigned int axis{0}; axis != 3; ++axis) {
+      box->low[axis] = static_cast<int16_t>(std::max(std::min<int>(box->low[axis], point[axis] - radius), -32'768));
+      box->high[axis] = static_cast<int16_t>(std::min(std::max<int>(box->high[axis], point[axis] + radius), 32'767));
+    }
+  }};
+  std::visit([&](auto const &shape){
+    using shape_type = std::decay_t<decltype(shape)>;
+    if constexpr(std::is_same_v<shape_type, polygon>) {
+      for(auto const &vertex : shape.vertices) cover(vertex);
+    } else if constexpr(std::is_same_v<shape_type, wireframe>) {
+      for(auto const &line : shape.lines) {
+        for(auto const &vertex : line.vertices) cover(vertex);
+      }
+    } else if constexpr(std::is_same_v<shape_type, point_cloud>) {
+      for(auto const &point : shape.points) cover(point.position);
+    } else {
+      for(auto const &disc : shape.discs) cover(disc.position, (disc.diameter + 1) / 2);   // Drawn with half the diameter as radius, so an odd one reaches past the halved integer.
+    }
+  }, drawing);
+}
+
+} // namespace
+
 void geometry_bank::bind_animation(model_address const address, unsigned int const primitive, unsigned int const line, unsigned int const vertex, unsigned int const axis, bool const diameter) {
   /// Resolve original pointer tables once, retaining typed indices so the bank remains safe to move or copy
   binary_reader const input{source};
@@ -301,6 +333,14 @@ geometry_bank::geometry_bank(std::span<uint8_t const> const source, bool const s
     });
   }
   models.emplace(editor_cursor_model, std::move(marker));
+  // Each model's box, around every shape it draws, whichever object state shows it.
+  for(auto const &[address, shapes] : models) {
+    std::optional<model_bounds> box;
+    for(auto const &octant : shapes.octants) {
+      for(auto const &command : octant) extend(box, primitives[command.primitive_index]);
+    }
+    extents.emplace(address, box.value_or(model_bounds{}));
+  }
 }
 
 object_definition const &geometry_bank::definition(world::object_type const type) const {
@@ -400,6 +440,16 @@ void geometry_bank::animate_particles(particle_animation const &state) {
     target.position = maths::fixed_vector{disc.position};
     target.diameter = disc.diameter;
   }
+}
+model_bounds shape_bounds(std::span<primitive const> const shapes) {
+  std::optional<model_bounds> box;
+  for(auto const &shape : shapes) extend(box, shape);
+  return box.value_or(model_bounds{});
+}
+model_bounds const &geometry_bank::bounds(model_address const address) const noexcept {
+  static model_bounds constexpr none{};
+  auto const found{extents.find(address)};
+  return found == extents.end() ? none : found->second;
 }
 maths::fixed_vector geometry_bank::collision_extents(world::object_type const type, unsigned int const frame) const noexcept {
   /// Wire forcefields use the same native phase as their vertices; collision half-extents are twice the geometric half-size

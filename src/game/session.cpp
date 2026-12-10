@@ -6,11 +6,13 @@
 #include <numbers>
 #include <stdexcept>
 #include <utility>
+#include "maths/continuous.h"
 #include "maths/integer.h"
 #include "game/frame_clock.h"
 #include "game/scenery.h"
 #include "game/timing.h"
 #include "resources/actor_tables.h"
+#include "resources/replacement_models.h"
 #include "world/airfields.h"
 
 namespace corncob::game {
@@ -25,6 +27,67 @@ int16_t timed_word(int16_t const value, flight::time_step const step) noexcept {
   /// WTADJ truncates a signed product/division, unlike the force routine's rounded dword helper
   if(step.seconds > 0) return maths::word(static_cast<int32_t>(value * step.seconds / timing::seconds_per_step));
   return maths::word(static_cast<int32_t>(value) * step.elapsed / step.normal);
+}
+maths::world_position outside_models(world::theatre const &theatre, resources::geometry_bank const &geometry, bool const replacements,
+  std::optional<unsigned int> const subject, maths::world_position const &origin, maths::world_position const &camera) {
+  /// Draw a chase camera back towards its subject until it is outside every solid model's box, as the renderer places it
+  double constexpr clearance{100};                                             // Model units, two world units each.
+  vec3<double> const start{origin};
+  vec3<double> const path{vec3<double>{camera} - start};
+  double fraction{1};
+  // Each pass stops short of every box holding the point. The camera only comes nearer, and a box's
+  // stretch of the line is a single interval, so no box stops it twice; passes cannot outnumber the boxes.
+  for(size_t pass{0}; pass <= theatre.objects.size(); ++pass) {
+    auto const point{start + path * fraction};
+    double nearest{fraction};
+    for(unsigned int i{0}; i != theatre.objects.size(); ++i) {
+      auto const &object{theatre.objects[i]};
+      if(i == subject || !object.has(world::object_flag::present) || object.type == world::object_type::crater) continue;
+      using enum world::model_pose;
+      if(object.pose == yellow_explosion || object.pose == red_explosion || object.pose == blast_crater || object.pose == editor_cursor) continue;
+      // Burning shards are short-lived effects; the rescue van, though marked temporary, is a solid vehicle.
+      if(object.type == world::object_type::shard || object.type == world::object_type::shard_2) continue;
+      auto const &definition{geometry.definition(object.type)};
+      if((has(definition, world::object_property::temporary) && object.type != world::object_type::rescue_van) || has(definition, world::object_property::forcefield)
+        || has(definition, world::object_property::runway) || has(definition, world::object_property::portal)) continue;
+      // The model the renderer draws for the object's state, such as a wreck, or the GPU's replacement for it.
+      auto const drawn{object.type == world::object_type::aircraft && (object.flags & 0x2000u) != 0 ? resources::geometry_bank::experimental_model : geometry.appearance(object).near};
+      auto const *const replacement{replacements ? resources::embedded_replacements().find(object.type, drawn) : nullptr};
+      auto const &bounds{replacement ? replacement->bounds : geometry.bounds(drawn)};
+      vec3<double> const box_low{bounds.low};
+      vec3<double> const box_high{bounds.high};
+      vec3<double> const centre{object.position};
+      double const reach{2 * vec3<double>{std::max(-box_low.x, box_high.x) + clearance, std::max(-box_low.y, box_high.y) + clearance, std::max(-box_low.z, box_high.z) + clearance}.length()};
+      if(std::abs(point.x - centre.x) > reach || std::abs(point.y - centre.y) > reach || std::abs(point.z - centre.z) > reach) continue;
+      // The renderer turns a model's vertices by the inverse of its attitude; its transpose takes world offsets back.
+      auto const inverse{maths::make_inverse_rotation(object.attitude)};
+      maths::real_rotation const turn{{vec3<double>{inverse.rows[0]}, vec3<double>{inverse.rows[1]}, vec3<double>{inverse.rows[2]}}};
+      bool const rotates{definition.rotate_below_tier != 0};
+      auto local{[&](vec3<double> const &offset){return rotates ? turn.inverse(offset) / 65'536.0 : offset * 0.5;}};
+      auto inside{[&](vec3<double> const &value, double const margin){
+        for(unsigned int axis{0}; axis != 3; ++axis) {
+          if(value[axis] <= box_low[axis] - margin || value[axis] >= box_high[axis] + margin) return false;
+        }
+        return true;
+      }};
+      auto const from{local(start - centre)};
+      if(inside(from, 0)) continue;                                             // A model around the subject, such as its hangar, is left alone.
+      double const margin{inside(from, clearance) ? 0 : clearance};             // A subject closer than the clearance keeps the camera just outside the model.
+      if(!inside(local(point - centre), margin)) continue;
+      vec3<double> const low{box_low - vec3<double>{margin, margin, margin}};
+      vec3<double> const high{box_high + vec3<double>{margin, margin, margin}};
+      auto const along{local(path)};
+      double entry{0};
+      for(unsigned int axis{0}; axis != 3; ++axis) {
+        if(along[axis] != 0) entry = std::max(entry, std::min((low[axis] - from[axis]) / along[axis], (high[axis] - from[axis]) / along[axis]));
+      }
+      nearest = std::min(nearest, std::max(entry - 1e-6, 0.0));
+    }
+    if(nearest >= fraction) break;
+    fraction = nearest;
+  }
+  auto const result{start + path * fraction};
+  return {static_cast<int32_t>(std::lround(result.x)), static_cast<int32_t>(std::lround(result.y)), static_cast<int32_t>(std::lround(result.z))};
 }
 
 } // anonymous namespace
@@ -919,7 +982,7 @@ std::optional<world::placed_object> session::body(bool const on_foot) const {
   result.flags |= std::to_underlying(world::object_flag::present);
   return result;
 }
-graphics::camera session::render_camera() const {
+graphics::camera session::render_camera(bool const replacement_models) const {
   auto observer{camera()};
   if(!chase_view || map || builder) return observer;
   bool const on_foot{mode != player_mode::in_aircraft && (!controlled_aircraft || theatre.objects[*controlled_aircraft].has(world::object_flag::present))};
@@ -942,6 +1005,11 @@ graphics::camera session::render_camera() const {
   int32_t const surface{on_foot ? person.surface_height : landing.surface_height};
   int32_t const floor{on_foot ? (person.standing ? surface : 0) : (aircraft.on_ground ? surface : 0)};
   observer.position.z = std::max(observer.position.z, floor + 200);
+  // Keep out of solid models nearby, such as parked aircraft; the occupied aircraft is the one followed.
+  // Drawing back towards a subject raised to that floor keeps the camera above it.
+  auto lifted{origin};
+  lifted.z = std::max(lifted.z, floor + 200);
+  observer.position = outside_models(theatre, geometry, replacement_models, on_foot ? std::nullopt : controlled_aircraft, lifted, observer.position);
   auto const target{add(origin, ahead)};
   auto const direction{vec3<double>{target} - vec3<double>{observer.position}};
   auto angle{[](double const radians){

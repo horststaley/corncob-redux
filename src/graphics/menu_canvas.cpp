@@ -91,6 +91,13 @@ void menu_canvas::heading(std::string_view const title) {
   colours(ink, paper, line, highlight);
   text(22, 3, std::string(35, ' '));
   text(39 - static_cast<int>(title.size()) / 2, 3, title);
+  name(title);
+}
+void menu_canvas::name(std::string_view const title) {
+  shown_name = title;
+}
+std::string_view menu_canvas::name() const noexcept {
+  return shown_name;
 }
 void menu_canvas::option(int const column, int const row, std::string_view const label, bool const selected) {
   /// The DOS selection brightens the wording; its shortcut stays yellow without adding a modern highlight bar

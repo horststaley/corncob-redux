@@ -78,6 +78,8 @@ public:
   std::optional<world::theatre> load_world(std::string_view theatre) const;
   void finish_sortie(std::string_view theatre, world::theatre const &world, sortie_statistics const &result, bool reserve_aircraft = false);
   std::filesystem::path const &save_directory() const noexcept;
+  // The save directory every campaign's records sit in, whichever campaign is chosen; Redux's settings file lives there.
+  std::filesystem::path const &root_directory() const noexcept;
 };
 
 } // namespace corncob::game

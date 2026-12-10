@@ -62,6 +62,19 @@ and bank, including inverted flight; the on-foot camera stays upright. Existing
 look controls still work. The camera stays above the ground or the current
 supporting platform. The on-foot figure uses a private copy of the standing
 crew model with a red shirt and no face on the back of its head.
+The chase camera also keeps a small clearance outside the boxes around nearby
+solid models as they are drawn, wrecks included, and the GPU renderer's
+replacement models while it draws them, such as parked aircraft, the tower and
+hangars. When its point falls inside one, it moves straight back
+towards the aircraft or pilot it follows until it is just outside, never coming
+lower than its usual height above the ground. It ignores the followed aircraft,
+craters, runways, force fields, portals, explosions, burning shards and other
+short-lived effects, and a box the followed position is itself inside, such as a
+hangar's. The rescue van counts as solid although its type is marked temporary.
+When the aircraft or pilot is nearer a model than the clearance, the camera
+keeps just outside the model itself. Only the drawn view moves; the logical
+camera, collisions and the models are unchanged, and the DOS game had no chase
+view.
 
 The optional living people look (`--living-people`, off by default) replaces
 that figure, and the standing and gesturing ground crew, with solid jointed
@@ -203,6 +216,36 @@ default, where `0` reads as chosen off. Rebinding replaces a conflicting binding
 within the same control context. Flight and walking can reuse a key. F1-F4 and
 Escape retain their interface roles. Original joystick buttons remain supported
 for flight, and the analogue flight response is unchanged.
+
+`redux.cfg` sits at the top of the save directory whichever campaign is chosen;
+earlier builds saved it inside the Other Worlds or practice folder while one of
+those was chosen, where it was never read back. It also records the campaign or
+world group last chosen, as `world_group`, and the menus open on it at the next
+start, so a named pilot's open Other Worlds or practice theatres are listed
+again rather than the Earth campaign's. The DOS game had only the Earth
+campaign. Watching a recorded demonstration or the Other Worlds title animation
+does not change it, but opening a theatre, from its list or with the builder's
+B shortcut, records the group listed, and activating an open theatre records
+that theatre's own group. Recording the group changes only that key in the
+file, so settings given on the command line for one run are not saved with it.
+The opening still shows the Earth title with the Earth title music whichever
+campaign is restored; that campaign's menu music follows.
+An explicit `--flight-model` still holds over the restored pilot's
+setting. A file without the key opens on Earth, as before. The trainee's
+theatres are still forgotten each run, as in DOS.
+
+The airfield is named "RDU International Airport" on the starting-airfield and
+survey screens and wherever the tower's text names it, as in its welcome and
+the directions some Other Worlds towers give. The DOS text reads
+"RDU ^international", and its screens show the caret. The practice theatre
+"Mission builder: empty airfields" is called "Builder: empty airfields", which
+fits the theatre menus' 27 columns; a theatre saved under the old, cut-off
+title shows the new one.
+
+The window's title names the screen shown by the heading or title it draws,
+such as "Corncob Redux - Main Menu", a dialog's own heading or a report's title
+row, and in flight the latest notice, as before. It is plain "Corncob Redux" on
+screens that draw no heading, such as the documentation and the title picture.
 
 Run the checks with `BUILD_TESTING=ON`. Native reference checks remain for
 unchanged subsystems. Redux-specific depth, real tower-door occlusion, full-world

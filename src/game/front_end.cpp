@@ -23,6 +23,7 @@ namespace {
 
 render::rgba_pixel constexpr white{255, 255, 255}, grey{170, 170, 170}, yellow{255, 255, 85}, blue{0, 0, 170};
 
+
 } // anonymous namespace
 
 front_end::front_end(resources::collection const &assets, campaign_store &campaign, bool const skip_intro, bool const start_in_flight, std::optional<control_setup> const controls, std::optional<bool> const music_enabled) :
@@ -39,9 +40,11 @@ front_end::front_end(resources::collection const &assets, campaign_store &campai
   outcomes{campaign_assets().outcomes()},
   music_on{music_enabled.value_or(campaign.music_enabled())} {
   /// One state machine replaces the original title, menu, help and outcome helper processes
-  settings = preferences::load(campaign.save_directory() / "redux.cfg");
+  settings = preferences::load(campaign.root_directory() / "redux.cfg");
   page = start_in_flight ? interface_page::flight : skip_intro ? interface_page::menu : interface_page::story;
   group = campaign.current_campaign() == world::campaign_id::earth ? world::theatre_group::earth : world::theatre_group::other_worlds;
+  // The menus reopen on the campaign chosen last, which lists the pilot's open theatres in it.
+  if(!start_in_flight && settings.world_group != world::theatre_group::earth && settings.world_group != group) choose_group(settings.world_group);
   session_running = start_in_flight;
   saved_theatres = campaign.theatres();
   combat_invulnerable = campaign.combat_invincible();
@@ -52,12 +55,27 @@ front_end::front_end(resources::collection const &assets, campaign_store &campai
 resources::collection const &front_end::campaign_assets() const noexcept {
   return campaign.current_campaign() == world::campaign_id::earth ? assets : expansion_assets;
 }
-void front_end::choose_group(world::theatre_group const selected) {
+void front_end::choose_group(world::theatre_group const selected, bool const remember) {
   group = selected;
   campaign.select_campaign(group == world::theatre_group::earth ? world::campaign_id::earth : world::campaign_id::other_worlds);
   sync_pilot();
   outcomes = campaign_assets().outcomes();
   remembered_selection[interface_page::new_theatre] = 0;
+  if(remember) remember_group(group);
+}
+void front_end::remember_group(world::theatre_group const chosen) {
+  /// The next run's menus open on the group chosen
+  if(settings.world_group == chosen) return;
+  settings.world_group = chosen;
+  try {
+    // Only this key changes on disk, so settings given on the command line for this run are not kept with it.
+    auto const path{campaign.root_directory() / "redux.cfg"};
+    auto stored{preferences::load(path)};
+    stored.world_group = chosen;
+    stored.save(path);
+  } catch(std::exception const &) {
+    // Only where the next run's menus start depends on it; leaving Options reports a settings file that cannot be written.
+  }
 }
 void front_end::navigate(interface_page const destination) {
   /// Each original menu remembers its highlighted entry when a child screen closes
@@ -232,7 +250,7 @@ void front_end::accept() {
         information_return = interface_page::campaigns;
         navigate(interface_page::registration);
       } else if(selection == 7) {
-        choose_group(world::theatre_group::other_worlds);
+        choose_group(world::theatre_group::other_worlds, false);            // Nor is watching its title animation.
         title.emplace(expansion_assets, true);
         page = interface_page::title;
       } else {
@@ -243,7 +261,7 @@ void front_end::accept() {
       if(selection == 3) {
         navigate(interface_page::campaigns);
       } else {
-        choose_group(world::theatre_group::practice);
+        choose_group(world::theatre_group::practice, false);                // Playing a demonstration is not choosing a campaign.
         std::array<std::string_view, 3> constexpr recordings{"demo1", "demo5", "demo6"};
         pending_launch = launch_request{
           .theatre{"other_worlds/demo1"},
@@ -508,12 +526,22 @@ void front_end::accept() {
       auto const &definition{world::theatres(group)[selection]};
       campaign.open_theatre(definition.name, world::load_theatre(definition.name));
       saved_theatres = campaign.theatres();
+      remember_group(group);                                              // Opening a theatre chooses its campaign, even after a show.
       navigate(interface_page::theatres);
     }
       break;
     case interface_page::open_theatre:
+      {
       campaign.activate_theatre(selection);
+      // One campaign's open theatres mix its groups; a definition no catalogue lists keeps the group on screen.
+      auto activated{group};
+      try {
+        activated = world::group_for(saved_theatres[selection].definition);
+      } catch(std::invalid_argument const &) {
+      }
+      remember_group(activated);
       navigate(interface_page::theatres);
+    }
       break;
     case interface_page::theatre_delete:
       if(saved_theatres[selection].objectives_remaining == 0) {
@@ -1016,6 +1044,7 @@ void front_end::draw_menu(graphics::interface_canvas &canvas, std::string_view c
 }
 void front_end::render(render::framebuffer &target) const {
   /// Menus and helper-program artwork share the native window but retain their original video-mode pixel sizes
+  shown_name.clear();
   if(page == interface_page::radio) {
     target = radio_backdrop;
     auto draw_message{[&](render::framebuffer &image){
@@ -1144,8 +1173,9 @@ audio::music_cue front_end::music() const noexcept {
   if(!music_on || session_running || page == interface_page::ending || page == interface_page::outcome || page == interface_page::story) {
     return audio::music_cue::silent;
   }
-  if(campaign.current_campaign() == world::campaign_id::other_worlds) return page == interface_page::title ? audio::music_cue::other_title : audio::music_cue::other_menus;
-  return page == interface_page::title ? audio::music_cue::title : audio::music_cue::menus;
+  // The title's music is the one drawn: the opening shows the Earth title even when the campaign chosen last is restored.
+  if(page == interface_page::title) return title && title->shows_expansion() ? audio::music_cue::other_title : audio::music_cue::title;
+  return campaign.current_campaign() == world::campaign_id::other_worlds ? audio::music_cue::other_menus : audio::music_cue::menus;
 }
 preferences &front_end::options() noexcept {
   return settings;
@@ -1162,7 +1192,7 @@ void front_end::set_fullscreen(bool const enabled) {
   }
 }
 void front_end::save_settings() {
-  settings.save(campaign.save_directory() / "redux.cfg");
+  settings.save(campaign.root_directory() / "redux.cfg");
 }
 bool front_end::capturing_binding() const noexcept {
   return binding_capture;
@@ -1315,6 +1345,9 @@ void front_end::wheel(int const steps) {
     selection = static_cast<unsigned int>(std::clamp(static_cast<int>(selection) + steps, 0, static_cast<int>(choice_count()) - 1));
   }
 }
+void front_end::override_flight_model(bool const beginner) noexcept {
+  controls.beginner_flight = beginner;
+}
 control_setup const &front_end::flight_controls() const noexcept {
   /// New sessions and platform polling consume the same settings shown by the front end
   return controls;
@@ -1360,6 +1393,7 @@ void front_end::character(uint32_t const codepoint) {
     auto const &definition{world::theatres(group)[selection]};
     campaign.open_theatre(definition.name, world::load_theatre(definition.name));
     saved_theatres = campaign.theatres();
+    remember_group(group);                                                // Building in a theatre opens it, as accepting it would.
     pending_launch = launch_request{
       .theatre{std::string{definition.name}},
       .invincible{true},
@@ -1636,6 +1670,9 @@ std::optional<launch_request> front_end::take_launch() {
 bool front_end::in_flight() const noexcept {
   /// Simulation and flight controls run only while the flight page owns input
   return page == interface_page::flight;
+}
+std::string_view front_end::screen_title() const noexcept {
+  return shown_name;
 }
 bool front_end::quitting() const noexcept {
   /// Keep window-system shutdown outside the core menu state machine

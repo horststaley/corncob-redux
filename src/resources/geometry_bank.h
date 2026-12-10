@@ -74,6 +74,15 @@ struct disc_cloud {
 };
 using primitive = std::variant<polygon, wireframe, point_cloud, disc_cloud>;
 
+// The box around a model's shapes, in the model's own axes and units.
+struct model_bounds {
+  maths::fixed_vector low{0, 0, 0};
+  maths::fixed_vector high{0, 0, 0};
+};
+
+// The box around these shapes, in their model's axes and units; empty for none.
+model_bounds shape_bounds(std::span<primitive const> shapes);
+
 struct draw_command {
   unsigned int primitive_index;
 };
@@ -90,6 +99,7 @@ private:
   std::vector<primitive> primitives;
   std::unordered_map<uint32_t, unsigned int> primitive_ids;
   std::array<uint8_t, 65'536> colours;
+  std::unordered_map<model_address, model_bounds> extents;
 
   struct animation_binding {
     unsigned int primitive;
@@ -129,6 +139,7 @@ public:
   void animate_particles(particle_animation const &state);
   void set_map_colours(uint16_t timer);
   maths::fixed_vector collision_extents(world::object_type type, unsigned int frame) const noexcept;
+  model_bounds const &bounds(model_address address) const noexcept;
   void configure_sun(world::sky_parameters const &sky);
   void prepare_colours(world::placed_object const &object, unsigned int frame, uint16_t timer, uint8_t random, bool radar_active);
 };

@@ -944,6 +944,7 @@ void menu_checks(std::filesystem::path const &scratch) {
   auto const limited{game::preferences::load(scratch / "limits.cfg")};
   require(limited.scene.gunsight_size == 3 && limited.music_volume == 0 && limited.effects_volume == 100, "out-of-range display/audio settings were not bounded");
   require(!legacy.fullscreen && legacy.scene.gunsight_size == 1 && legacy.music_volume == 100 && legacy.effects_volume == 100, "old settings files did not retain sensible defaults");
+  require(legacy.world_group == corncob::world::theatre_group::earth, "an older settings file did not open on the Earth campaign");
   front.command(game::interface_command::end);
   front.command(game::interface_command::accept);
   require(front.current_page() == game::interface_page::menu, "options Back item did not return to the menu");

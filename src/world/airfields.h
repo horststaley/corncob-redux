@@ -9,7 +9,7 @@ namespace corncob::world {
 inline unsigned int constexpr central_airfield{4}, airfield_count{9};
 inline std::array<std::string_view, airfield_count> constexpr airfield_names{
   "Henderson Field", "Dulles International Airport", "Bubba's Airstrip",
-  "Weedsport", "RDU ^international Airport", "Crickety Point Landing Strip",
+  "Weedsport", "RDU International Airport", "Crickety Point Landing Strip",
   "Sweetly Bending Oak Aircraft Park", "Easter Island Municipal Air Travel Center", "Valmart Airstrip and Family Value Center",
 };
 

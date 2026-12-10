@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include "graphics/scene.h"
+#include "world/theatre_catalog.h"
 
 namespace corncob::game {
 
@@ -127,6 +128,7 @@ struct preferences {
   bool sustained_fire{false};                                                  // Aircraft guns keep their full rate instead of slowing.
   std::vector<control_binding> bindings{default_bindings()};
   std::array<std::optional<bool>, modern_looks.size()> looks{};                // Each look as chosen, or none if never chosen.
+  world::theatre_group world_group{world::theatre_group::earth};               // The campaign or world group the menus last showed.
   bool gpu_drawing{false};                                                     // Whether the GPU renderer draws the 3D views. Not saved.
   // Sets each look in target as chosen, or else to the default of the renderer drawing: the GPU, or else the CPU.
   void apply_looks(graphics::scene_settings &target, bool gpu) const noexcept;

@@ -62,6 +62,7 @@ void report(graphics::menu_canvas &screen, pilot_record const *const pilot, bool
   screen.colours(preliminary ? 15 : 7, preliminary ? 1 : 8, preliminary ? 14 : 9, 15);
   screen.panel(0, 0, 79, 24, preliminary ? 14 : 9, true, false);
   screen.text((78 - static_cast<int>(title.size())) / 2, 0, " " + std::string{title} + " ", preliminary ? 14 : 2);
+  screen.name(title);
   screen.text(16, 2, "PILOT:", preliminary ? 14 : 2);
   screen.text(24, 2, pilot_label(pilot), 15);
   auto const career{post && pilot ? pilot->last_sortie() : pilot ? pilot->career() : sortie.value_or(sortie_statistics{})};
@@ -541,7 +542,7 @@ void front_end::render_menus(render::framebuffer &target) const {
         screen.text(6, 19, "Escape returns without starting a flight.", 14);
       } else {
         screen.text(6, 7, "Type <CR> to fly, `i' for detailed info, or <ESC> to abort mission.", 14);
-        screen.text(34, 13, "RDU ^international", 15);
+        screen.text(34, 13, "RDU International", 15);
         screen.text(39, 14, "Airport", 15);
         auto const status{prepared_world ? resources::survey_airfield(*prepared_world) : resources::airfield_status{}};
         screen.text(35, 15, std::format("({} planes  {} MO)", status.planes, status.objectives), 15);
@@ -721,10 +722,14 @@ void front_end::render_menus(render::framebuffer &target) const {
   } else if((view == interface_page::menu && session_running) || view == interface_page::quit_confirmation) {
     if(view == interface_page::quit_confirmation) {
       std::array<std::string_view, 2> constexpr choices{"Yes", "No - return"};
-      draw_menu(canvas, "End this sortie?", choices);
+      std::string_view constexpr heading{"End this sortie?"};
+      draw_menu(canvas, heading, choices);
+      screen.name(heading);
     } else {
       std::array<std::string_view, 4> constexpr choices{"Resume flight", "Options and controls", "Control bindings", "End current sortie"};
-      draw_menu(canvas, "Main menu", choices);
+      std::string_view constexpr heading{"Main menu"};
+      draw_menu(canvas, heading, choices);
+      screen.name(heading);
     }
   }
   if(page == interface_page::documentation || page == interface_page::registration || page == interface_page::menu_information) {
@@ -739,6 +744,7 @@ void front_end::render_menus(render::framebuffer &target) const {
       screen.heading(titles.at(information_section));
     } else {
       canvas.clear();
+      screen.name({});
     }
     screen.panel(left, top, right, bottom, 16, false, context);
     unsigned int const visible{static_cast<unsigned int>(bottom - top - 2)};
@@ -867,6 +873,7 @@ void front_end::render_menus(render::framebuffer &target) const {
     for(unsigned int row{0}; row != rows; ++row) screen.text(10, top + 2 + static_cast<int>(row), lines[row]);
     screen.text(10, bottom - 1, "Type almost any key to continue...", 14);
   }
+  shown_name = screen.name();
 }
 
 } // namespace corncob::game

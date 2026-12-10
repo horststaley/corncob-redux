@@ -14,6 +14,9 @@ namespace {
 
 namespace keys = platform::key;
 
+// The settings file's names for world::theatre_group, in its order.
+std::array<std::string_view, 3> constexpr world_group_names{"earth", "other_worlds", "practice"};
+
 // Older files saved every look as 1 or 0, chosen or not: a 0 reads as never chosen, unless the look was on by default.
 std::optional<bool> legacy_choice(bool const saved, bool const cpu_default) noexcept {
   if(saved || cpu_default) return saved;
@@ -169,6 +172,11 @@ preferences preferences::load(std::filesystem::path const &path) {
     } else if(name == "sustained_fire") {
       int value{0};
       if(row >> value) result.sustained_fire = value != 0;
+    } else if(name == "world_group") {
+      std::string value;
+      row >> value;
+      auto const found{std::ranges::find(world_group_names, value)};
+      if(found != world_group_names.end()) result.world_group = static_cast<world::theatre_group>(found - world_group_names.begin());
     } else if(name == "bind") {
       unsigned int index{0};
       int key{0};
@@ -204,7 +212,8 @@ void preferences::save(std::filesystem::path const &path) const {
     << "\nfullscreen " << fullscreen << "\ngunsight_size " << scene.gunsight_size << "\nmusic_volume " << music_volume << "\neffects_volume " << effects_volume
     << "\nwindow_resolution " << window_resolution << "\nfov " << scene.horizontal_fov << "\ndraw_distance " << scene.draw_distance
     << "\nground_points " << scene.ground_points << "\nground_range " << scene.ground_range << "\nrenderer " << (scene.renderer == graphics::renderer_kind::gpu ? "gpu" : "cpu")
-    << "\nmouse_sensitivity " << mouse_sensitivity << "\ninvert_mouse " << invert_mouse << "\nsustained_fire " << sustained_fire << '\n';
+    << "\nmouse_sensitivity " << mouse_sensitivity << "\ninvert_mouse " << invert_mouse << "\nsustained_fire " << sustained_fire
+    << "\nworld_group " << world_group_names[std::to_underlying(world_group)] << '\n';
   for(auto const &look : modern_looks) {
     auto const &choice{looks[std::to_underlying(look.id)]};
     text << look.name << ' ' << (!choice ? "default" : *choice ? "on" : "off") << '\n';

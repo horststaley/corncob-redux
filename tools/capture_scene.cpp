@@ -522,7 +522,7 @@ int main(int argc, char **argv) try {
     auto const tracked_delta{args.contains("track")
                                  ? display.objects.at(args["track"].as<unsigned int>()).position - tracked_start
                                  : m::world_position{0, 0, 0}};
-    auto eye{game.render_camera()};
+    auto eye{game.render_camera(settings.renderer == gr::renderer_kind::gpu && settings.replacement_models)};
     if(args.contains("eye")) {
       eye.position = position(args["eye"].as<std::string>());
     }

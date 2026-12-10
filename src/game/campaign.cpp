@@ -322,10 +322,13 @@ std::vector<saved_theatre> campaign_store::theatres() const {
       if(definition == "whtsands") definition = "white_sands";
     }
     unsigned int const reserve{resources::binary_reader{bytes}.word(stored_aircraft_offset)};
+    // A known world shows its catalogue title, so a header saved under an older, cut-off title reads as it does now.
+    auto const worlds{world::campaign_theatres(edition)};
+    auto const known{std::ranges::find(worlds, definition, &world::theatre_definition::name)};
     result.push_back({
       .number{path.parent_path() == state().directory / "THT" ? static_cast<uint8_t>(std::stoul(path.stem().string())) : uint8_t{0}},
       .definition{std::move(definition)},
-      .title{stored_text(std::span{bytes}.first(28))},
+      .title{known == worlds.end() ? stored_text(std::span{bytes}.first(28)) : std::string{known->title}},
       .objectives_remaining{resources::binary_reader{bytes}.signed_word(remaining_objectives_offset)},
       .pilot{std::span{bytes}.subspan(embedded_pilot_offset, 623)},
       .stored_aircraft{reserve},
@@ -551,6 +554,9 @@ score_tables const &campaign_store::high_scores() const noexcept {
 std::filesystem::path const &campaign_store::save_directory() const noexcept {
   /// Report the canonical user save location for help and diagnostics
   return state().directory;
+}
+std::filesystem::path const &campaign_store::root_directory() const noexcept {
+  return profiles[0].directory;
 }
 
 } // namespace corncob::game
