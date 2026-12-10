@@ -268,19 +268,20 @@ void depth_raster::shadow(std::span<view_point const> const vertices, unsigned i
       mask.cover(index, 255, reciprocal);
       return;
     }
-    // Beneath clouds the GPU drew, the shadow is as much lighter as the clouds hide of the pixel.
-    unsigned int const amount{mask.veiled(index, coverage)};
     auto const column{static_cast<unsigned int>(x)};
     auto const row{static_cast<unsigned int>(y)};
     if(target.monochrome) {
-      if(shadow_dithered(column, row, amount) && mask.claim(column, row)) target.pixels[index] = 0;
+      if(shadow_dithered(column, row, mask.veiled(index, coverage)) && mask.claim(column, row)) target.pixels[index] = 0;
       return;
     }
-    unsigned int const level{shadow_level(amount)};
-    if(level == 0 || !mask.claim(column, row)) return;
+    unsigned int const level{shadow_level(coverage)};
+    // Beneath clouds the GPU drew, only what shows through them takes the shade, and nothing beneath a thick cloud; the
+    // CPU draws no clouds.
+    unsigned int const clear{mask.clear(index)};
+    if(level == 0 || clear == 0 || !mask.claim(column, row)) return;
     // The GPU's views in the palette's colours show the shade through their colour target at once.
     if(target.colour) {
-      target.colour->overlay_shaded(index, target.pixels[index], level);
+      target.colour->overlay_shaded(index, target.pixels[index], level, clear);
     } else {
       target.pixels[index] = shadowed_index(target.pixels[index], level);
     }

@@ -76,6 +76,8 @@ public:
   unsigned int veiled(size_t const index, unsigned int const amount) const noexcept {
     return clearness.empty() ? amount : (amount * clearness[index] + 127) / 255;
   }
+  // How much of a pixel shows through the clouds over it, out of 255: all of it where there are none.
+  unsigned int clear(size_t const index) const noexcept {return clearness.empty() ? 255u : clearness[index];}
   // Whether the frame is drawn in full colour, where shadows darken by coverage, a smooth edge's fringe included.
   bool full_colour() const noexcept {return !slot.empty();}
 

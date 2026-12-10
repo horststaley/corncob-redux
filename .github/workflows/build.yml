@@ -2553,7 +2553,10 @@ jobs:
           gpu=0
           for camera in "${cameras[@]}"; do
             for look in "${looks[@]}" "${gpu_looks[@]}"; do
-              for flag in $redrawn; do [[ " $look " == *" $flag "* ]] && continue 2; done
+              # The monochrome display's shadows dither black as before, so they are compared too.
+              if [[ " $look " != *" --monochrome "* ]]; then
+                for flag in $redrawn; do [[ " $look " == *" $flag "* ]] && continue 2; done
+              fi
               $base $camera $look $without --size=1920x1080 --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
               $capture $camera $look $without --size=1920x1080 --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
               if ! cmp "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" || ! cmp "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; then
@@ -2566,7 +2569,7 @@ jobs:
           {
             echo '### Building shadows off'
             echo
-            echo "$cpu CPU and $gpu GPU captures, ${#cameras[@]} cameras with ${#looks[@]} combinations of looks on the CPU renderer and ${#gpu_looks[@]} on the GPU renderer at 1920x1080, are byte-identical to the base ($BASE_SHA) with building shadows off."
+            echo "$cpu CPU and $gpu GPU captures, ${#cameras[@]} cameras with $((cpu / ${#cameras[@]})) combinations of looks on the CPU renderer and $((gpu / ${#cameras[@]})) on the GPU renderer at 1920x1080, are byte-identical to the base ($BASE_SHA) with building shadows off."
           } | tee captures/unchanged.md >> "$GITHUB_STEP_SUMMARY"
       - name: Check building shadows on match at each thread count
         run: |

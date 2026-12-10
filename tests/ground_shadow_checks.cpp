@@ -225,6 +225,27 @@ void shade_checks() {
     require(std::abs(full.red - indexed.red) <= 1 && std::abs(full.green - indexed.green) <= 1 && std::abs(full.blue - indexed.blue) <= 1,
             "full colour and sixteen colours shade a colour differently");
   }
+  // The GPU's views in the palette's colours show the indexed frame's shade, and beneath its clouds only the share of
+  // the ground the clouds let show takes it: the clouds stay, and a thick cloud hides the shadow.
+  auto const desert{render::ega_palette[14]};
+  auto const shade{graphics::shaded_colour(desert, graphics::ground_shadow::levels, render::ega_palette[graphics::ground_shadow::shade])};
+  output.pixels[0] = desert;
+  colour.overlay_shaded(0, 14, graphics::ground_shadow::levels, 255);
+  require(output.pixels[0].red == shade.red && output.pixels[0].green == shade.green && output.pixels[0].blue == shade.blue,
+          "the GPU's palette colours shaded a colour unlike the indexed frame");
+  render::rgba_pixel const cloud{255, 255, 255};
+  auto const mix{[](uint8_t const a, uint8_t const b){return static_cast<uint8_t>((a + b + 1) / 2);}};
+  render::rgba_pixel const veiled{mix(cloud.red, desert.red), mix(cloud.green, desert.green), mix(cloud.blue, desert.blue)};
+  output.pixels[0] = veiled;
+  colour.overlay_shaded(0, 14, graphics::ground_shadow::levels, 128);
+  // Half of the shaded ground through the cloud.
+  auto const near{[](uint8_t const value, uint8_t const expected){return std::abs(value - expected) <= 2;}};
+  require(near(output.pixels[0].red, mix(cloud.red, shade.red)) && near(output.pixels[0].green, mix(cloud.green, shade.green))
+              && near(output.pixels[0].blue, mix(cloud.blue, shade.blue)) && output.pixels[0].red < veiled.red,
+          "a shadow beneath a cloud in the GPU's palette colours did not keep the cloud");
+  output.pixels[0] = cloud;
+  colour.overlay_shaded(0, 14, graphics::ground_shadow::levels, 0);
+  require(output.pixels[0].red == 255 && output.pixels[0].green == 255 && output.pixels[0].blue == 255, "a shadow showed through a thick cloud");
 }
 
 void preference_checks(std::filesystem::path const &scratch) {

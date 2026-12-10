@@ -338,9 +338,22 @@ void colour_target::darken(perspective_view const &view, int const x, int const 
   pixel = blend(pixel, 2 * brightness(pixel) < brightness(lowest) ? lowest : hazed_shown({0, 0, 0}), amount);
 }
 
-void colour_target::overlay_shaded(size_t const index, uint8_t const colour, unsigned int const level) noexcept {
-  /// As the indexed frame shows a shaded pixel, through the palette's effects
-  output->pixels[index] = shaded_colour(shown[colour & 15u], level, shown[ground_shadow::shade]);
+void colour_target::overlay_shaded(size_t const index, uint8_t const colour, unsigned int const level, unsigned int const clear) noexcept {
+  /// As the indexed frame shows a shaded pixel, through the palette's effects; beneath clouds, the pixel changes by the
+  /// share of the ground's change that shows through them
+  auto const ground{shown[colour & 15u]};
+  auto const shaded{shaded_colour(ground, level, shown[ground_shadow::shade])};
+  auto &pixel{output->pixels[index]};
+  if(clear >= 255) {
+    pixel = shaded;
+  } else {
+    auto channel{[clear](uint8_t const now, uint8_t const from, uint8_t const to){
+      int const change{(static_cast<int>(to) - static_cast<int>(from)) * static_cast<int>(clear)};
+      return static_cast<uint8_t>(std::clamp(now + (change + (change < 0 ? -127 : 127)) / 255, 0, 255));
+    }};
+    pixel = {channel(pixel.red, ground.red, shaded.red), channel(pixel.green, ground.green, shaded.green),
+             channel(pixel.blue, ground.blue, shaded.blue), pixel.alpha};
+  }
   if(sources) sources->strengths[index] = 0;
 }
 

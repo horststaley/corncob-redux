@@ -82,10 +82,11 @@ Morning and Dusk airfields (`--cockpit --eye=-8790,-130,14 --at=-8600,-20,9`),
 and each landing frame in all three ways, all of which the look changed, and
 the overview at night on Midnight, which it left unchanged in all three.
 
-With building shadows off, 108 CPU and 18 GPU captures, 18 cameras including
-the landing's, with the 6 combinations of looks on the original renderer and 1
-on the GPU renderer that leave aircraft shadows off too (aircraft shadows were
-redrawn by the same change), were byte-identical to the base commit's. With
+With building shadows off, 126 CPU and 18 GPU captures, 18 cameras including
+the landing's, with the 7 combinations of looks on the original renderer and 1
+on the GPU renderer that leave aircraft shadows off or draw them on the
+monochrome display (colour aircraft shadows were redrawn by the same change),
+were byte-identical to the base commit's. With
 them on, 60 captures came out the same on 1, 2, 3, 4, 8 and all of the
 runner's threads.
 

@@ -78,8 +78,8 @@ Aircraft and building shadows are cast by the CPU after the GPU has drawn the
 view and its clouds. So that a shadow on the ground behind a cloud does not
 darken the cloud, the GPU keeps, in each pixel's alpha, how much of what lies
 behind the clouds shows through them, and hands it back with the view: a
-shadow darkens a pixel only that much, or in the original colours dithers only
-that share of its pixels, and none beneath a thick cloud. The alpha is then
+shadow changes only that share of a pixel, in full colour and in the original
+colours alike, and none beneath a thick cloud. The alpha is then
 made whole again. Frames with no shadows landing, or no clouds, are drawn as
 before.
 
