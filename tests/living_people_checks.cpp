@@ -298,18 +298,34 @@ void attention_checks() {
   require(std::abs(graphics::turn_towards(3.0, -3.0, 0.5) - (3.0 + (2 * pi - 6.0) / 2)) < 1e-12, "a turn went the long way round");
   require(graphics::turn_towards(1.0, 2.0, 0) == 1.0 && graphics::turn_towards(1.0, 2.0, 1) == 2.0, "a turn does not run between its headings");
 
-  // A drawn heading follows its aim at no more than half a turn a second, the nearer way to the aim or the heading facing
-  // the other way, which a flat figure shows alike; with no time gone it stays put.
+  // A drawn heading turns from where it was drawn: towards the player as far as their attention draws it, back towards
+  // its rest for the rest, the short way for a flat figure, at no more than half a turn a second; with no time gone it
+  // stays put.
   double constexpr ticks_per_second{1193182.0 / 1024.0};
   graphics::crew_turn turning{.heading{0}, .timer{100}};
-  require(turning.follow(2.0, 100) == 0, "a heading moved with no time gone");
-  double const step{turning.follow(1.0, 100 + 117)};
+  require(turning.follow(0, 1.0, 1, 100) == 0, "a heading moved with no time gone");
+  double const step{turning.follow(0, 1.0, 1, 100 + 117)};
   require(std::abs(step - pi * 117 / ticks_per_second) < 1e-12, "a heading turned faster or slower than half a turn a second");
-  require(std::abs(turning.follow(1.0, 100 + 117 + 1165) - 1.0) < 1e-12, "a heading did not settle on its aim");
-  // An aim three quarters of a turn away is a quarter turn the other way, for a flat figure.
+  require(std::abs(turning.follow(0, 1.0, 1, 100 + 117 + 5'000) - 1.0) < 1e-9, "a heading did not settle facing the player");
+  require(std::abs(turning.follow(0, 1.0, 0.5, 100 + 117 + 10'000) - 0.5) < 1e-9, "a heading did not settle half way to the player");
+  require(std::abs(turning.follow(0, 1.0, 0, 100 + 117 + 15'000)) < 1e-9, "a heading did not settle back at rest");
+  // The player behind a flat figure is in front of it too; three quarters of a turn away is a quarter turn back.
+  graphics::crew_turn behind{.heading{0}, .timer{0}};
+  require(behind.follow(0, pi, 1, 5'000) == 0, "a figure turned round to face a player behind it");
   graphics::crew_turn other{.heading{0}, .timer{65'500}};
-  require(other.follow(3 * pi / 2 + 0.1, 30) < 0, "a heading turned the long way round");
-  require(std::abs(std::remainder(other.follow(3 * pi / 2 + 0.1, 2'000) - (pi / 2 + 0.1), pi)) < 1e-12, "a heading did not settle, across the timer's wrap");
+  require(other.follow(0, 3 * pi / 2 + 0.1, 1, 30) < 0, "a heading turned the long way round");
+  require(std::abs(std::remainder(other.follow(0, 3 * pi / 2 + 0.1, 1, 5'000) - (pi / 2 + 0.1), pi)) < 1e-9, "a heading did not settle, across the timer's wrap");
+  // A player walking past a crew member's side, half noticed, is followed smoothly: where the figure means to face does
+  // not jump as they cross the side line.
+  graphics::crew_turn passing{.heading{0.6}, .timer{0}};
+  uint16_t now{0};
+  for(unsigned int frame{0}; frame != 600; ++frame) {
+    now = static_cast<uint16_t>(now + 19);
+    double const bearing{pi / 2 - 0.3 + 0.6 * frame / 600};
+    double const before{passing.heading};
+    passing.follow(0, bearing, 0.5, now);
+    require(std::abs(passing.heading - before) < 0.01, "a figure spun as the player passed its side");
+  }
 }
 
 void stride_checks() {

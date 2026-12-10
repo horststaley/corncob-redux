@@ -377,12 +377,14 @@ double turn_towards(double const from, double const to, double const weight) noe
   return from + std::remainder(to - from, turn) * weight;
 }
 
-double crew_turn::follow(double const aim, uint16_t const now) noexcept {
-  /// The original's timer runs at the PC's 1193182 / 1024 Hz
-  double constexpr most_per_tick{pi / (1193182.0 / 1024.0)};
-  double const most{static_cast<uint16_t>(now - timer) * most_per_tick};
-  heading += std::clamp(std::remainder(aim - heading, pi), -most, most);
+double crew_turn::follow(double const rest, double const bearing, double const attention, uint16_t const now) noexcept {
+  /// Where the figure means to face is found from where it was drawn, not from its rest, so it never jumps as the player
+  /// passes its side, as an aim from the rest or its opposite would; the original's timer runs at 1193182 / 1024 Hz
+  double const seconds{static_cast<uint16_t>(now - timer) / (1193182.0 / 1024.0)};
   timer = now;
+  double const pull{attention * std::remainder(bearing - heading, pi) + (1 - attention) * std::remainder(rest - heading, pi)};
+  double const most{seconds * pi};
+  heading += std::clamp(pull * (1 - std::exp(-seconds / 0.15)), -most, most);
   return heading;
 }
 

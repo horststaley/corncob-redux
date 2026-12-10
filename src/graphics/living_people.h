@@ -116,14 +116,15 @@ crew_attention notice(maths::world_position const &crew, player_presence const &
 // Turns from `from` towards `to` by `weight`, the short way round; radians.
 double turn_towards(double from, double to, double weight) noexcept;
 
-// A crew member's heading as last drawn, carried from frame to frame by the renderer, so that they never turn faster
-// than a person can, however where they mean to face jumps.
+// A crew member's heading as last drawn, carried from frame to frame by the renderer, so that they turn smoothly and
+// never faster than a person can.
 struct crew_turn {
   double heading{0};
   uint16_t timer{0};
-  // Turns towards `aim` by `timer`, at most half a turn a second, to whichever of `aim` and its opposite is nearer, since
-  // the figure shows the same face on both sides; returns the heading to draw.
-  double follow(double aim, uint16_t timer) noexcept;
+  // Turns by `timer` from where it was drawn: towards `bearing` as far as `attention` draws it, and back towards `rest`
+  // as far as the rest, each the short way for a figure that shows the same face on both sides, easing in and at most
+  // half a turn a second; returns the heading to draw.
+  double follow(double rest, double bearing, double attention, uint16_t timer) noexcept;
 };
 
 // The pilot's stride, carried from frame to frame by the renderer: it advances with the distance actually walked.
