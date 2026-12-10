@@ -34,7 +34,7 @@ void extend(std::optional<model_bounds> &box, primitive const &drawing) {
     } else if constexpr(std::is_same_v<shape_type, point_cloud>) {
       for(auto const &point : shape.points) cover(point.position);
     } else {
-      for(auto const &disc : shape.discs) cover(disc.position, disc.diameter / 2);
+      for(auto const &disc : shape.discs) cover(disc.position, (disc.diameter + 1) / 2);   // Drawn with half the diameter as radius, so an odd one reaches past the halved integer.
     }
   }, drawing);
 }

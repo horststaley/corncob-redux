@@ -44,8 +44,10 @@ maths::world_position outside_models(world::theatre const &theatre, resources::g
       if(i == subject || !object.has(world::object_flag::present) || object.type == world::object_type::crater) continue;
       using enum world::model_pose;
       if(object.pose == yellow_explosion || object.pose == red_explosion || object.pose == blast_crater || object.pose == editor_cursor) continue;
+      // Burning shards are short-lived effects; the rescue van, though marked temporary, is a solid vehicle.
+      if(object.type == world::object_type::shard || object.type == world::object_type::shard_2) continue;
       auto const &definition{geometry.definition(object.type)};
-      if(has(definition, world::object_property::temporary) || has(definition, world::object_property::forcefield)
+      if((has(definition, world::object_property::temporary) && object.type != world::object_type::rescue_van) || has(definition, world::object_property::forcefield)
         || has(definition, world::object_property::runway) || has(definition, world::object_property::portal)) continue;
       // The model the renderer draws for the object's state, such as a wreck, or the GPU's replacement for it.
       auto const drawn{object.type == world::object_type::aircraft && (object.flags & 0x2000u) != 0 ? resources::geometry_bank::experimental_model : geometry.appearance(object).near};

@@ -317,6 +317,49 @@ void parked_checks(r::geometry_bank const &geometry) {
   auto const tower_local{[&](m::world_position const &position){return (vec3<double>{position} - vec3<double>{tower.position}) * 0.5;}};
   require(towered.craft().position == open.craft().position && towered.render_camera().position == clear, "the original tower moved a camera above it");
   require(!in_box(replacement->bounds, tower_local(towered.render_camera(true).position), 0), "the chase camera sat inside the replacement tower");
+  // The rescue van is marked temporary but is a solid vehicle; a shard is a passing effect and is not avoided.
+  // Vehicles move in a step, so these are checked before the first one, from where the camera is then.
+  theatre.objects.resize(1);
+  g::session unstepped{geometry, theatre};
+  unstepped.press(g::action::third_person);
+  auto const start_clear{unstepped.render_camera().position};
+  require(start_clear != unstepped.craft().position, "the chase camera did not leave its subject before the first step");
+  auto centred{[&](w::object_type const type){
+    auto object{theatre.objects.front()};
+    object.type = type;
+    object.flags = 1;
+    auto const &box{geometry.bounds(geometry.appearance(object).near)};
+    for(unsigned int axis{0}; axis != 3; ++axis) object.position[axis] = start_clear[axis] - (box.low[axis] + box.high[axis]);
+    return object;
+  }};
+  theatre.objects.push_back(centred(w::object_type::rescue_van));
+  g::session rescued{geometry, theatre};
+  rescued.press(g::action::third_person);
+  auto const &van{rescued.world().objects[1]};
+  auto const &van_box{geometry.bounds(geometry.appearance(van).near)};
+  auto const van_turn{m::make_inverse_rotation(van.attitude)};
+  bool const van_rotates{geometry.definition(van.type).rotate_below_tier != 0};
+  auto const van_local{[&](m::world_position const &position){
+    auto const offset{vec3<double>{position} - vec3<double>{van.position}};
+    if(!van_rotates) return offset * 0.5;
+    vec3<double> result;
+    for(unsigned int axis{0}; axis != 3; ++axis) result[axis] = (van_turn.rows[0][axis] * offset.x + van_turn.rows[1][axis] * offset.y + van_turn.rows[2][axis] * offset.z) / 65536.0;
+    return result;
+  }};
+  require(van.type == w::object_type::rescue_van && in_box(van_box, van_local(start_clear), 0), "the rescue van does not hold the chase point");
+  require(rescued.craft().position == unstepped.craft().position && !in_box(van_box, van_local(rescued.render_camera().position), 0), "the chase camera sat inside a rescue van");
+  theatre.objects.resize(1);
+  theatre.objects.push_back(centred(w::object_type::shard_2));   // The other shard is flat and holds nothing.
+  g::session burning{geometry, theatre};
+  burning.press(g::action::third_person);
+  auto const &burnt{burning.world().objects[1]};
+  require(burnt.type == w::object_type::shard_2 && in_box(geometry.bounds(geometry.appearance(burnt).near), (vec3<double>{start_clear} - vec3<double>{burnt.position}) * 0.5, 0), "the shard does not hold the chase point");
+  require(burning.render_camera().position == start_clear, "a passing shard moved the chase camera");
+  // A disc of odd diameter is drawn with half that as its radius, so its box reaches the next whole unit.
+  r::disc_cloud const odd{.discs{{.position{0, 0, 0}, .diameter{3}, .colour{}}}};
+  std::array<r::primitive, 1> const odd_shapes{odd};
+  auto const odd_bounds{r::shape_bounds(odd_shapes)};
+  require(odd_bounds.low.x == -2 && odd_bounds.high.x == 2 && odd_bounds.high.z == 2, "an odd disc's box fell short of its drawn radius");
 
   // On foot, a model behind the pilot draws the camera back without taking it below its height above the ground.
   w::theatre field;

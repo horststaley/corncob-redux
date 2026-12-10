@@ -68,8 +68,9 @@ replacement models while it draws them, such as parked aircraft, the tower and
 hangars. When its point falls inside one, it moves straight back
 towards the aircraft or pilot it follows until it is just outside, never coming
 lower than its usual height above the ground. It ignores the followed aircraft,
-craters, runways, force fields, portals, explosions and other short-lived
-effects, and a box the followed position is itself inside, such as a hangar's.
+craters, runways, force fields, portals, explosions, burning shards and other
+short-lived effects, and a box the followed position is itself inside, such as a
+hangar's. The rescue van counts as solid although its type is marked temporary.
 When the aircraft or pilot is nearer a model than the clearance, the camera
 keeps just outside the model itself. Only the drawn view moves; the logical
 camera, collisions and the models are unchanged, and the DOS game had no chase
