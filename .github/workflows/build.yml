@@ -3175,6 +3175,7 @@ jobs:
           night="--world=other_worlds/midnight --flight --hold --seed=7 --size=1920x1080 --renderer=gpu --replacement-models=on"
           # GEN-51's tower, the player's aircraft from outside and from the chase camera, and the east runway end; the
           # aircraft low over the runway, with its shadow; and the tower and the runway end at midnight, where the lights glow.
+          # The runway ends keep the original's model (GEN-74); their views stay for the looks they show, such as glow.
           views=(
             "tower|$clear --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
             "aircraft|$clear --pilot=-7700,-80,40 --attitude=180,0,0 --external --eye=-7655,-125,52 --at=-7700,-80,40 --fov=60"
@@ -3194,7 +3195,7 @@ jobs:
               $capture $arguments ${look#*|} --output="$stem.png" > /dev/null
               if cmp -s "looks/stills/$name-off.png" "$stem.png"; then
                 # Glow shows only around lights, which by day may be out of view.
-                echo "${look%%|*} changed nothing on the replacement models in $name" | tee -a looks/stills/unchanged.txt
+                echo "${look%%|*} changed nothing with the replacement models on in $name" | tee -a looks/stills/unchanged.txt
               else
                 changed[${look%%|*}]=1
               fi
@@ -3206,7 +3207,7 @@ jobs:
           sha256sum looks/stills/*.png > looks/stills/summary.txt
           for look in "${looks[@]}"; do
             if [ -z "${changed[${look%%|*}]:-}" ]; then
-              echo "${look%%|*} changed nothing on the replacement models in any view" >&2
+              echo "${look%%|*} changed nothing with the replacement models on in any view" >&2
               exit 1
             fi
           done
