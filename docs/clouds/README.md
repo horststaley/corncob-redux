@@ -5,7 +5,7 @@ sky between them, drifting slowly with the wind. Only the GPU renderer draws
 them; the CPU renderer never does, and draws exactly as before with them on.
 Toggle them in Options and controls, on the **Clouds (GPU)** row, where they are
 saved, or with `--clouds on|off`. Like every modern look but
-[time-of-day skies](../time-of-day-skies), they start on while the GPU renderer draws, unless you turned them off, and stay off with the CPU
+[time-of-day skies](../time-of-day-skies) and the replacement models, they start on while the GPU renderer draws, unless you turned them off, and stay off with the CPU
 renderer unless you turned them on. They change only what is drawn: flight,
 collisions, enemies, the simulation's random numbers and saved missions are the
 same with them on or off.
@@ -95,6 +95,7 @@ other capture jobs, 84 cameras with six stills from the landing among them, draw
 byte as the base commit's with clouds off, with each look alone and all together
 at 3840×2160 and with none and all of them at 1920×1080, 1366×768 and 640×350,
 on the CPU renderer and on the GPU renderer with the original and the replacement
+models, or the original models alone while a change redraws the replacement
 models (the monochrome display on the CPU, which alone draws it); and times
 frames at 1920×1080 and 3840×2160. Its artifact, `clouds`, holds them all.
 Time-of-day skies, which came after, are off in all of them.

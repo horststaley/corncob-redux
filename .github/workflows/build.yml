@@ -2432,9 +2432,9 @@ jobs:
       LIBGL_ALWAYS_SOFTWARE: 'true'
       # What the branch is compared with: the base it would merge into, or the commit before a push.
       BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-      # GPU mode as the game starts it, every other look on but sharp instruments, which draws only the cockpit panel and
-      # which the identity check below covers, and the clouds and time-of-day skies, which came after this job: what
-      # building shadows are added to there.
+      # GPU mode with the replacement models and every other look on but sharp instruments, which draws only the cockpit
+      # panel and which the identity check below covers, and the clouds and time-of-day skies, which came after this job:
+      # what building shadows are added to there.
       MODERN: --renderer=gpu --replacement-models=on --runway-detail --haze --sun-lighting --smooth-edges --glow --living-people --aircraft-shadows
       # Full colour on the CPU renderer.
       LIT: --haze --sun-lighting --smooth-edges
@@ -3611,8 +3611,8 @@ jobs:
       LANDING: --scene=white-sands-landing --size=1920x1080
       FPS: 30
       FRAMES: 960
-      # Every other modern look but time-of-day skies, which came after this job; with --renderer=gpu the replacement
-      # models are on unless turned off.
+      # Every other modern look but time-of-day skies, which came after this job; with --renderer=gpu the capture tool
+      # draws the replacement models unless turned off.
       ALL_LOOKS: --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows
       # The looks the clouds are captured with, as NAME|FLAGS separated by semicolons: the original colours, haze and sun
       # lighting alone and together, and every look on but time-of-day skies.

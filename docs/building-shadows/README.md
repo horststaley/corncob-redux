@@ -2,9 +2,8 @@
 
 Building shadows let the control tower, the radar's magenta base and dish, the
 generator orbs, the mindbender, the platform, the AAA, mortar and saucer sites,
-fuel dumps, the tower's doorway, runways raised off the ground and, in GPU
-mode, the replacement survey markers' posts cast shadows from the sun onto the
-ground and the runways on it, as [aircraft shadows](../aircraft-shadows) do for
+fuel dumps, the tower's doorway and runways raised off the ground cast shadows
+from the sun onto the ground and the runways on it, as [aircraft shadows](../aircraft-shadows) do for
 aircraft. They look the same: in sixteen colours they are dark grey, or black
 on dark ground, and on black a sparse dark-grey stipple, so they show only
 faintly on black runways; in full colour they darken the ground's own colour
@@ -28,13 +27,13 @@ darkens once.
 
 Both renderers draw them, the GPU renderer on its replacement models too, so a
 replacement such as the radar's curved dish casts its own shape. (The
-replacement tower keeps the original block's outline: its plant room lies
-within the roof's shadow, and its mast, drawn as lines, casts none.) Lines cast
+replacement tower keeps the original block's outline: its roof hatch lies
+within the roof's shadow, and its joints, drawn as lines, cast none.) Lines cast
 nothing, as for aircraft, so the KLA and vehicle sites, the fences, the
 outlined squares of the small-step forcefield and the slalom course's tall Tet
 markers, which are drawn only in lines, have no shadow, and the survey markers'
-flat squares cast none either, nor their posts where the original markers draw
-them as lines. Nor do the portals, rings floating in the air to fly through, or
+flat squares cast none either, nor their posts, which the original markers draw
+as lines. Nor do the portals, rings floating in the air to fly through, or
 the forcefield walls, barriers of energy rather than buildings. A generator
 orb's wreck, which drops to rest when its objective is won, casts as it falls,
 as the orb did, and the burning wreck that a destroyed fuel dump, aircraft,
@@ -43,8 +42,9 @@ In the slalom course the barn and the trees cast, while its flying traffic,
 saucer sites drawn as aircraft, does not. They change only what is drawn.
 Toggle them in Options and controls, where they are saved, or with
 `--building-shadows on`. With the CPU renderer they start off; while the GPU
-renderer draws, they start on, as every modern look but
-[time-of-day skies](../time-of-day-skies) does, unless you turn them off.
+renderer draws, they start on, as every modern look does but
+[time-of-day skies](../time-of-day-skies) and the replacement models, unless you
+turn them off.
 
 They have been seen only with Mesa's software OpenGL (llvmpipe) in CI: not on
 a real graphics card, whose rounding may move a few edge pixels, and whose
