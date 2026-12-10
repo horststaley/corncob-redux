@@ -121,23 +121,28 @@ double shadow_strength(double const height) noexcept {
 }
 
 unsigned int shadow_coverage(double const strength) noexcept {
-  /// Shaded cells of each 4x4 ordered-dither block
+  /// A shadow's strength in steps of ground_shadow::full_coverage
   if(!(strength > 0.0)) return 0;
   return static_cast<unsigned int>(std::lround(std::min(strength, 1.0) * ground_shadow::full_coverage));
 }
 
-std::array<colour_index, 16> shadow_shades(std::array<render::rgba_pixel, 16> const &palette, bool const monochrome) noexcept {
-  /// Colours brighter than the shade darken to it, and the rest to black; black, with nothing darker, takes the shade
-  std::array<colour_index, 16> result{};
-  if(monochrome) return result;
-  auto luminance{[](render::rgba_pixel const &colour){
-    return 299 * colour.red + 587 * colour.green + 114 * colour.blue;
+unsigned int shadow_level(unsigned int const coverage) noexcept {
+  /// A shadow's level in sixteen colours, out of ground_shadow::levels, from its coverage
+  return (std::min(coverage, ground_shadow::full_coverage) * ground_shadow::levels + ground_shadow::full_coverage / 2) / ground_shadow::full_coverage;
+}
+
+render::rgba_pixel shaded_colour(render::rgba_pixel const colour, unsigned int const level, render::rgba_pixel const shade) noexcept {
+  /// A colour under a shadow of `level`, darkened as colour_target::darken darkens a pixel: towards black, so that a full
+  /// shadow keeps ground_shadow::kept_light of its light, or, when it is nearly black, towards half of `shade`
+  auto brightness{[](render::rgba_pixel const &c){return 299u * c.red + 587u * c.green + 114u * c.blue;}};
+  auto blend{[](render::rgba_pixel const &from, render::rgba_pixel const &to, unsigned int const weight){
+    auto channel{[weight](uint8_t const a, uint8_t const b){return static_cast<uint8_t>((a * (256u - weight) + b * weight + 128u) >> 8);}};
+    return render::rgba_pixel{channel(from.red, to.red), channel(from.green, to.green), channel(from.blue, to.blue), from.alpha};
   }};
-  int const shade{luminance(palette[ground_shadow::shade])};
-  for(unsigned int i{0}; i != palette.size(); ++i) {
-    result[i] = luminance(palette[i]) > shade || i == 0 ? ground_shadow::shade : colour_index{0};
-  }
-  return result;
+  render::rgba_pixel const black{0, 0, 0};
+  auto const lowest{blend(black, shade, 128)};
+  unsigned int const strength{std::min(level, ground_shadow::levels) * 256 / ground_shadow::levels};
+  return blend(colour, 2 * brightness(colour) < brightness(lowest) ? lowest : black, strength * (256 - ground_shadow::kept_light) / 256);
 }
 
 std::vector<vec3<double>> disc_shadow(vec3<double> const &centre, double const radius, vec3<double> const &direction) {
@@ -150,47 +155,6 @@ std::vector<vec3<double>> disc_shadow(vec3<double> const &centre, double const r
   for(unsigned int n{0}; n != 8; ++n) {
     double const angle{n * std::numbers::pi / 4.0};
     result.push_back(centre + along * (std::cos(angle) * stretch) + side * (std::sin(angle) * radius));
-  }
-  return result;
-}
-
-unsigned int kept_light(shadow_style const style) noexcept {
-  switch(style) {
-  case shadow_style::light:
-    return 205;
-  case shadow_style::flat:
-  case shadow_style::footprint:
-    return 150;
-  default:
-    return 0;
-  }
-}
-
-render::rgba_pixel shaded_colour(render::rgba_pixel const colour, unsigned int const level, unsigned int const kept,
-                                 render::rgba_pixel const lift) noexcept {
-  /// Blends a colour by level / 15 towards the same colour keeping kept / 256 of its light; black lifts towards half of lift
-  auto brightness{[](render::rgba_pixel const &c){return 299u * c.red + 587u * c.green + 114u * c.blue;}};
-  auto mix{[](uint8_t const a, uint8_t const b, unsigned int const weight){
-    return static_cast<uint8_t>((a * (15u - weight) + b * weight + 7u) / 15u);
-  }};
-  render::rgba_pixel target{
-    .red{static_cast<uint8_t>(colour.red * kept / 256u)},
-    .green{static_cast<uint8_t>(colour.green * kept / 256u)},
-    .blue{static_cast<uint8_t>(colour.blue * kept / 256u)},
-  };
-  render::rgba_pixel const lowest{static_cast<uint8_t>(lift.red / 2u), static_cast<uint8_t>(lift.green / 2u), static_cast<uint8_t>(lift.blue / 2u)};
-  if(2 * brightness(colour) < brightness(lowest)) target = lowest;
-  unsigned int const weight{std::min(level, 15u)};
-  return {mix(colour.red, target.red, weight), mix(colour.green, target.green, weight), mix(colour.blue, target.blue, weight), colour.alpha};
-}
-
-std::vector<vec3<double>> ellipse(vec3<double> const &centre, vec3<double> const &along, double const length, double const width) {
-  /// A horizontal sixteen-sided ellipse: length along the unit horizontal `along`, width across it
-  vec3<double> const side{-along.y, along.x, 0.0};
-  std::vector<vec3<double>> result;
-  for(unsigned int n{0}; n != 16; ++n) {
-    double const angle{n * std::numbers::pi / 8.0};
-    result.push_back(centre + along * (std::cos(angle) * length) + side * (std::sin(angle) * width));
   }
   return result;
 }

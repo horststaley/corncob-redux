@@ -24,12 +24,12 @@ real graphics card, whose rounding may move a few edge pixels, and its frame
 times say nothing about one; [frame times](../frame-times.md) says how to
 measure them on yours. Choose it in Options and controls,
 where it is saved and takes effect at once, or with `--renderer gpu`. While
-it draws, every modern look but two starts on: runway detail, haze and the sky
-gradient, sun lighting, smooth edges, glow, living people, aircraft shadows,
-building shadows, sharp instruments and the [clouds](../clouds), which it alone
-draws. [Time-of-day skies](../time-of-day-skies), which it alone draws too, and
-the replacement models are the exceptions: as a new look and a reworked one,
-they start off with either renderer until you turn them on. A look you turn off in Options and controls stays off,
+it draws, every modern look but four starts on: runway detail, haze and the sky
+gradient, sun lighting, smooth edges, glow, living people, sharp instruments and
+the [clouds](../clouds), which it alone draws. [Time-of-day skies](../time-of-day-skies),
+which it alone draws too, the replacement models and the aircraft and building
+shadows are the exceptions: as new or reworked looks, they start off with either
+renderer until you turn them on. A look you turn off in Options and controls stays off,
 and one you turn on stays on with either renderer, saved as your choice; a flag
 such as `--glow off` chooses for that run. Options shows a look the GPU turns
 on by itself as "On (GPU default)". Settings saved before this keep each look saved as on, while one

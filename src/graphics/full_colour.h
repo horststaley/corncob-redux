@@ -110,20 +110,18 @@ public:
   // Blend such a pixel over what the output already shows there, in linear light, by its coverage out of 256.
   void cover(perspective_view const &view, int x, int y, render::rgba_pixel colour, double reciprocal_depth, unsigned int coverage) noexcept;
   // Darken a drawn pixel of the 3D world, as a shadow of `strength` out of 256 on it does, less where haze, when it is
-  // on, already veils it. Unlit, a full shadow keeps 56% of the light; with sun lighting, it keeps only the ambient light, as a face turned
-  // straight away from the sun does, so that the lit ground darkens under it. It darkens towards black, but lifts what
-  // is nearly black towards palette colour `floor`, so that shadows still show on black runways, as the indexed view's
-  // shades do.
-  // GEN-73's prototype passes `kept`, the light a full shadow keeps out of 256, in place of either.
-  void darken(perspective_view const &view, int x, int y, double reciprocal_depth, unsigned int strength, uint8_t floor, unsigned int kept = 0) noexcept;
+  // on, already veils it: a full shadow leaves the surface's darker shade, keeping ground_shadow::kept_light of its
+  // light, as the indexed view's shades do. What is nearly black lifts halfway towards palette colour `floor` instead,
+  // so that shadows still show on black runways.
+  void darken(perspective_view const &view, int x, int y, double reciprocal_depth, unsigned int strength, uint8_t floor) noexcept;
   // A flat overlay such as a star or the gunsight: its palette colour, never hazed. It never glows, and hides any light
   // drawn there before it.
   void overlay(size_t const index, uint8_t const colour) noexcept {
     output->pixels[index] = shown[colour & 15u];
     if(sources) sources->strengths[index] = 0;
   }
-  // A pixel of a view in the palette's colours, shaded by `level` out of 15 as GEN-73's prototype shades it.
-  void overlay_shaded(size_t index, uint8_t colour, unsigned int level, unsigned int kept) noexcept;
+  // A pixel of a view drawn in the palette's colours, shaded by a shadow of `level`, as the indexed frame shows it.
+  void overlay_shaded(size_t index, uint8_t colour, unsigned int level) noexcept;
   // Light the pixels written next as a face with this unit normal, in camera space, turned towards the eye.
   void light_face(vec3<double> const &normal) noexcept;
   void unlit_face() noexcept {face = {256, 256, 256};}

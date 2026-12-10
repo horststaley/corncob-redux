@@ -4,17 +4,22 @@ Aircraft shadows flatten aircraft, ground vehicles and people on foot, you
 among them, onto the ground, runway or platform below, along the theatre's
 sunlight. Scenery in front hides them, and they fade with height, to nothing
 150 metres up, so they show how high you are and when you will touch down.
-In sixteen colours they are dark grey, or black on dark ground, and on black
-a sparse dark-grey stipple, so they show only faintly on black runways. In full
-colour, with haze, sun lighting, smooth edges or glow on, they darken the
-ground's own colour, translucently, and lift black only slightly; with haze
-they fade into it far off, with sun lighting shadowed ground keeps only the
-ambient light, as a face turned away from the sun does, and with smooth edges
-their outlines blend into the ground over about a pixel. With living people on,
+They are flat and hard-edged, as everything in the original's world is: each
+shows whatever it falls on in a darker shade of its own colour, keeping about
+three fifths of its light, so the cream desert turns khaki, green grass olive
+and a white runway marking grey, while black, with no darker shade, lifts
+faintly towards dark grey, so they show only faintly on black runways. They
+look the same in sixteen colours as in full colour, with either renderer, with
+no dither or see-through grey; as an aircraft climbs its shadow turns a
+lighter shade, solidly. With haze on they fade into it far off, and with
+smooth edges their outlines blend into the ground over about a pixel, as every
+other edge does. With living people on,
 people cast the shadows of their moving figures. There are none at night or
 with the sun on the horizon. Both renderers draw them, the GPU renderer on
-its replacement models too. They change only what is drawn. Toggle them in Options and controls, where they are
-saved, or with `--aircraft-shadows on`.
+its replacement models too. They change only what is drawn. They start off
+with either renderer; toggle them in Options and controls, where they are
+saved, or with `--aircraft-shadows on`. (The monochrome display, with no
+shades, dithers them in black, as before.)
 
 ## Aircraft shadow captures
 

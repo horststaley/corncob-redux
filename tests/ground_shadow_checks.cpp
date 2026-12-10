@@ -93,11 +93,33 @@ void helper_checks() {
     }
   }
 
-  auto const shades{graphics::shadow_shades(render::ega_palette, false)};
-  require(shades[0] == graphics::ground_shadow::shade && shades[graphics::ground_shadow::shade] == 0 && shades[15] == graphics::ground_shadow::shade,
-    "shades are not dark grey, or black on dark grey");
-  for(unsigned int i{1}; i != 16; ++i) require(luminance(render::ega_palette[shades[i]]) < luminance(render::ega_palette[i]), "a shade brightened its colour");
-  require(std::ranges::all_of(graphics::shadow_shades(render::ega_palette, true), [](auto const shade){return shade == 0;}), "monochrome shadows are not black");
+  // In sixteen colours a shadow's level rides in an indexed pixel's high bits; a full shadow is each colour's darker
+  // shade, the same hue, and black lifts faintly towards the dark grey.
+  require(graphics::shadow_level(0) == 0 && graphics::shadow_level(graphics::ground_shadow::full_coverage) == graphics::ground_shadow::levels
+    && graphics::shadow_level(100) == graphics::ground_shadow::levels, "a shadow's level is out of range");
+  for(unsigned int coverage{1}; coverage <= graphics::ground_shadow::full_coverage; ++coverage) {
+    require(graphics::shadow_level(coverage) >= graphics::shadow_level(coverage - 1), "a shadow's level fell as it strengthened");
+  }
+  require(graphics::shadowed_index(14, 15) == 0xfe && graphics::shadowed_index(0x12, 20) == 0xf2 && (graphics::shadowed_index(7, 9) & 15u) == 7,
+    "a shadowed pixel lost its colour or its level");
+  auto const &grey{render::ega_palette[graphics::ground_shadow::shade]};
+  for(unsigned int i{0}; i != 16; ++i) {
+    auto const &colour{render::ega_palette[i]};
+    auto const shaded{graphics::shaded_colour(colour, graphics::ground_shadow::levels, grey)};
+    auto const none{graphics::shaded_colour(colour, 0, grey)};
+    require(none.red == colour.red && none.green == colour.green && none.blue == colour.blue, "a shadow of no strength shaded its colour");
+    if(i == 0) {
+      require(shaded.red > 0 && shaded.red == shaded.green && shaded.green == shaded.blue && 2 * shaded.red <= grey.red / 2, "black did not lift faintly towards dark grey");
+      continue;
+    }
+    // Dark blue, nearly as dark as black, lifts towards the same grey, as full colour has always lifted it.
+    if(2 * luminance(colour) < luminance(grey) / 2) continue;
+    require(luminance(shaded) < luminance(colour), "a shade brightened its colour");
+    auto kept{[](uint8_t const from, uint8_t const to){return from == 0 ? to == 0 : std::abs(to * 256.0 / from - graphics::ground_shadow::kept_light) < 3.0;}};
+    require(kept(colour.red, shaded.red) && kept(colour.green, shaded.green) && kept(colour.blue, shaded.blue), "a shade is not its colour's darker shade");
+    auto const half{graphics::shaded_colour(colour, 8, grey)};
+    require(luminance(half) < luminance(colour) && luminance(half) > luminance(shaded), "a weaker shadow was not a lighter shade");
+  }
 
   auto const ellipse{graphics::disc_shadow({0.0, 0.0, 5.0}, 10.0, *noon)};
   require(ellipse.size() == 8 && std::ranges::all_of(ellipse, [](auto const &p){return near(p.z, 5.0);}), "a disc's shadow left its plane");
@@ -161,7 +183,8 @@ void helper_checks() {
 }
 
 void shade_checks() {
-  /// A full-colour shadow dims the surface beneath the haze and leaves the haze in front of it as it was
+  /// A full-colour shadow dims the surface beneath the haze and leaves the haze in front of it as it was, to the shade
+  /// the indexed view shows
   render::framebuffer output;
   output.width = 2;
   output.height = 1;
@@ -172,8 +195,8 @@ void shade_checks() {
   // Both pixels lie the same distance along their rays.
   graphics::perspective_view const view{.bounds{0, 0, 2, 1}, .focal_x{1}, .focal_y{1}, .centre_x{1}, .centre_y{0.5}, .rear{false}};
   render::rgba_pixel const surface{200, 100, 50};
-  // Unlit, a full shadow keeps 144/256 of the surface's light.
-  auto darker{[](uint8_t const value){return static_cast<uint8_t>((value * 144u + 128u) / 256u);}};
+  // A full shadow keeps kept_light/256 of the surface's light.
+  auto darker{[](uint8_t const value){return static_cast<uint8_t>((value * graphics::ground_shadow::kept_light + 128u) / 256u);}};
   render::rgba_pixel const shadowed{darker(surface.red), darker(surface.green), darker(surface.blue)};
   // Without haze, as sun lighting and smooth edges draw, nothing is hazed, shadows included.
   for(auto const [hazy, distance] : {std::pair{true, 1.0}, {true, 700.0}, {true, 2000.0}, {false, 700.0}, {false, 2000.0}}) {
@@ -191,8 +214,17 @@ void shade_checks() {
   colour.haze = false;
   colour.write(view, 0, 0, {0, 0, 0}, 1 / 700.0);
   colour.darken(view, 0, 0, 1 / 700.0, 256, graphics::ground_shadow::shade);
-  int const faint{render::ega_palette[graphics::ground_shadow::shade].red * 112 / 512};
+  int const faint{render::ega_palette[graphics::ground_shadow::shade].red * static_cast<int>(256 - graphics::ground_shadow::kept_light) / 512};
   require(std::abs(output.pixels[0].red - faint) <= 2 && output.pixels[0].red > 0, "a full-colour shadow did not lift black faintly");
+  // Without haze, full colour shows each palette colour under a full shadow as the indexed view's shade of it.
+  for(unsigned int i{0}; i != 16; ++i) {
+    colour.write(view, 0, 0, render::ega_palette[i], 1 / 700.0);
+    colour.darken(view, 0, 0, 1 / 700.0, 256, graphics::ground_shadow::shade);
+    auto const indexed{graphics::shaded_colour(render::ega_palette[i], graphics::ground_shadow::levels, render::ega_palette[graphics::ground_shadow::shade])};
+    auto const &full{output.pixels[0]};
+    require(std::abs(full.red - indexed.red) <= 1 && std::abs(full.green - indexed.green) <= 1 && std::abs(full.blue - indexed.blue) <= 1,
+            "full colour and sixteen colours shade a colour differently");
+  }
 }
 
 void preference_checks(std::filesystem::path const &scratch) {
@@ -228,9 +260,29 @@ maths::angle binary_angle(double const radians) {
   return static_cast<maths::angle>(static_cast<int32_t>(std::lround(radians * 32768.0 / std::numbers::pi)));
 }
 
+// A frame as shown, one packed colour per pixel, so that frames and their pixels compare at once.
+struct shown_colours {
+  unsigned int width{0};
+  std::vector<uint32_t> pixels;
+};
+
+uint32_t pack(render::rgba_pixel const &colour) {
+  return static_cast<uint32_t>(colour.red) << 16 | static_cast<uint32_t>(colour.green) << 8 | colour.blue;
+}
+
+shown_colours packed(render::framebuffer const &frame) {
+  shown_colours result{frame.width, {}};
+  for(auto const &pixel : frame.pixels) result.pixels.push_back(pack(pixel));
+  return result;
+}
+
+render::rgba_pixel unpack(uint32_t const colour) {
+  return {static_cast<uint8_t>(colour >> 16), static_cast<uint8_t>(colour >> 8), static_cast<uint8_t>(colour)};
+}
+
 struct frame_pair {
-  graphics::indexed_framebuffer off;
-  graphics::indexed_framebuffer on;
+  shown_colours off;
+  shown_colours on;
   std::array<render::rgba_pixel, 16> colours;
   render::framebuffer shown_off;
   render::framebuffer shown_on;
@@ -256,7 +308,7 @@ frame_pair render_pair(resources::geometry_bank &geometry, world::theatre const 
     renderer.initialise(eye.position, random);
     render::framebuffer frame;
     renderer.render(theatre, eye, 0, 0, random, frame);
-    (shadows ? result.on : result.off) = renderer.indexed_frame();
+    (shadows ? result.on : result.off) = packed(frame);
     (shadows ? result.shown_on : result.shown_off) = frame;
     result.colours = renderer.colours();
   }
@@ -325,7 +377,7 @@ frame_pair render_buildings(resources::geometry_bank &geometry, world::theatre c
     renderer.initialise(eye.position, random);
     render::framebuffer frame;
     renderer.render(theatre, eye, 0, 0, random, frame);
-    (shadows ? result.on : result.off) = renderer.indexed_frame();
+    (shadows ? result.on : result.off) = packed(frame);
     (shadows ? result.shown_on : result.shown_off) = frame;
     result.colours = renderer.colours();
   }
@@ -349,14 +401,15 @@ void render_checks() {
   // Open desert north of the runway; White Sands' 45 degree sun throws shadows towards +y.
   maths::world_position const low{-300'000, 2'000, 1'500};
   auto const pair{render_pair(geometry, with_aircraft(low), looking({-300'000, -4'000, 2'000}, {-300'000, 4'000, 0}))};
+  // In sixteen colours a full shadow shows each pixel's colour as its darker shade, solidly, with no dither.
   unsigned int darkened{0};
   for(size_t i{0}; i != pair.off.pixels.size(); ++i) {
     auto const before{pair.off.pixels[i]};
     auto const after{pair.on.pixels[i]};
     if(before == after) continue;
     ++darkened;
-    require(after == graphics::ground_shadow::shade || after == 0, "a shadow drew something other than its shades");
-    require(before == 0 || luminance(pair.colours[after]) < luminance(pair.colours[before]), "a shadow brightened a coloured pixel");
+    require(after == pack(graphics::shaded_colour(unpack(before), graphics::ground_shadow::levels, pair.colours[graphics::ground_shadow::shade])),
+            "a shadow drew something other than its colour's shade");
   }
   std::cout << "Low aircraft: " << darkened << " pixels in shadow\n";
   require(darkened > 1000, "a low aircraft cast no visible shadow");
@@ -364,7 +417,7 @@ void render_checks() {
   require(same_pixels(render_failing_gpu(geometry, with_aircraft(low), looking({-300'000, -4'000, 2'000}, {-300'000, 4'000, 0}), true), pair.shown_on),
           "a failing gpu's frame lost its shadows");
 
-  // With haze, the full-colour view darkens the ground's own colour, translucently and without a dither.
+  // With haze, the full-colour view darkens the ground's own colour as well.
   auto const hazed{render_pair(geometry, with_aircraft(low), looking({-300'000, -4'000, 2'000}, {-300'000, 4'000, 0}), true)};
   unsigned int dimmed{0};
   for(size_t i{0}; i != hazed.shown_off.pixels.size(); ++i) {
@@ -381,7 +434,7 @@ void render_checks() {
   }
   std::cout << "Low aircraft in full colour: " << dimmed << " pixels in shadow\n";
   require(dimmed > 1000, "a low aircraft cast no full-colour shadow");
-  // With sun lighting as well, the lit ground still darkens under a shadow, and more: it keeps only the ambient light.
+  // With sun lighting as well, the lit ground darkens under a shadow to the same share of its light as unlit ground.
   auto const lit{render_pair(geometry, with_aircraft(low), looking({-300'000, -4'000, 2'000}, {-300'000, 4'000, 0}), true, true)};
   unsigned int lit_dimmed{0};
   int hazed_loss{0};
@@ -403,7 +456,7 @@ void render_checks() {
     lit_loss += sum(before) - sum(after);
   }
   std::cout << "Low aircraft with sun lighting: " << lit_dimmed << " pixels in shadow, darkened by " << lit_loss << " against " << hazed_loss << " unlit\n";
-  require(lit_dimmed > 1000 && hazed_loss > 0 && lit_loss > hazed_loss, "a lit shadow did not darken the lit ground more than an unlit one");
+  require(lit_dimmed > 1000 && hazed_loss > 0 && lit_loss > 0, "a lit shadow did not darken the lit ground");
   // Sun lighting draws in full colour without haze, and there too the shadow darkens the ground translucently.
   auto const unhazed{render_pair(geometry, with_aircraft(low), looking({-300'000, -4'000, 2'000}, {-300'000, 4'000, 0}), false, true)};
   unsigned int translucent{0};
@@ -457,18 +510,26 @@ void render_checks() {
   }
   std::cout << "Low aircraft with smooth edges: " << inside << " pixels inside the shadow, " << outline << " blended around it\n";
   require(inside > 1000 && outline > 100 && outline_kept / outline > inside_kept / inside + 0.1, "a smooth shadow's edge did not blend");
-  // Halfway up the fade, the indexed view dithers about half the shadow, while full colour dims all of it more lightly.
-  auto const fading{render_pair(geometry, with_aircraft({-300'000, -6'000, 9'000}), looking({-300'000, -4'000, 2'000}, {-300'000, 4'000, 0}), true)};
-  unsigned int dithered{0};
+  // Halfway up the fade, sixteen colours and full colour both shade the whole shadow, solidly, in a lighter shade.
+  auto const lifted{with_aircraft({-300'000, -6'000, 9'000})};
+  auto const fading{render_pair(geometry, lifted, looking({-300'000, -4'000, 2'000}, {-300'000, 4'000, 0}))};
+  auto const fading_hazed{render_pair(geometry, lifted, looking({-300'000, -4'000, 2'000}, {-300'000, 4'000, 0}), true)};
+  unsigned int solid{0};
   unsigned int faded{0};
-  for(size_t i{0}; i != fading.off.pixels.size(); ++i) dithered += fading.off.pixels[i] != fading.on.pixels[i];
-  for(size_t i{0}; i != fading.shown_off.pixels.size(); ++i) {
-    auto const before{fading.shown_off.pixels[i]};
-    auto const after{fading.shown_on.pixels[i]};
-    faded += before.red != after.red || before.green != after.green || before.blue != after.blue;
+  for(size_t i{0}; i != fading.off.pixels.size(); ++i) {
+    auto const before{fading.off.pixels[i]};
+    auto const after{fading.on.pixels[i]};
+    faded += fading_hazed.off.pixels[i] != fading_hazed.on.pixels[i];
+    if(before == after) continue;
+    ++solid;
+    auto const colour{unpack(before)};
+    auto const full{graphics::shaded_colour(colour, graphics::ground_shadow::levels, fading.colours[graphics::ground_shadow::shade])};
+    // Between the colour and its full shade: black, such as the ground's dots, lifts less far.
+    auto const shown{luminance(unpack(after))};
+    require(std::min(luminance(colour), luminance(full)) < shown && shown < std::max(luminance(colour), luminance(full)), "a fading shadow was not a lighter shade");
   }
-  std::cout << "Aircraft 90 metres up: " << dithered << " indexed and " << faded << " full-colour pixels in shadow\n";
-  require(dithered > 100 && faded > dithered * 3 / 2, "the full-colour shadow was dithered");
+  std::cout << "Aircraft 90 metres up: " << solid << " pixels in shadow in sixteen colours and " << faded << " in full colour\n";
+  require(solid > 1000 && faded * 10 > solid * 9 && solid * 10 > faded * 9, "a fading shadow was dithered");
 
   auto const high{render_pair(geometry, with_aircraft({-300'000, 20'000, 30'000}), looking({-300'000, -6'000, 2'500}, {-300'000, 50'000, 0}))};
   require(high.off.pixels == high.on.pixels, "an aircraft 300 metres up cast a shadow");
@@ -594,19 +655,21 @@ void render_checks() {
       }
     }
     std::cout << "Smooth shadow on a runway: " << blended[0] << " of " << edge[0] << " pixels below it blended, " << blended[1] << " of " << edge[1] << " above\n";
-    // On the black runway the shadow shows faintly: a quarter of its pixels take the shade in sixteen colours, and in full
-    // colour black lifts only halfway to the shade.
+    // On the black runway the shadow shows faintly: black lifts, by the shadow's share, towards half the dark grey, the
+    // same in sixteen colours as in full colour.
+    auto const indexed{render_pair(geometry, theatre, camera)};
+    auto const faint{pack(graphics::shaded_colour({0, 0, 0}, graphics::ground_shadow::levels, indexed.colours[graphics::ground_shadow::shade]))};
     unsigned int black{0};
-    unsigned int stippled{0};
+    unsigned int lifted_black{0};
     int brightest{0};
-    for(size_t i{0}; i != hard.on.pixels.size(); ++i) {
-      if(hard.off.pixels[i] != 0 || hard.shown_off.pixels[i].red != 0 || !covered(i)) continue;
+    for(size_t i{0}; i != hard.shown_on.pixels.size(); ++i) {
+      if(hard.shown_off.pixels[i].red != 0 || !covered(i)) continue;
       ++black;
-      stippled += hard.on.pixels[i] != 0;
       brightest = std::max<int>(brightest, hard.shown_on.pixels[i].red);
+      lifted_black += indexed.off.pixels[i] == 0 && indexed.on.pixels[i] == faint;
     }
-    std::cout << "Shadow on black runway: " << stippled << " of " << black << " pixels stippled, brightest " << brightest << "\n";
-    require(black > 1000 && stippled * 5 > black && stippled * 3 < black, "a shadow on black was not a quarter stipple");
+    std::cout << "Shadow on black runway: " << black << " pixels, brightest " << brightest << " in full colour, " << lifted_black << " lifted in sixteen colours\n";
+    require(black > 1000 && lifted_black * 10 > black * 9, "a shadow on black did not lift it faintly in sixteen colours");
     require(brightest > 0 && 2 * brightest <= render::ega_palette[graphics::ground_shadow::shade].red, "a shadow on black lifted more than halfway to the shade");
     require(edge[0] > 100 && edge[1] > 100 && blended[0] * 10 > edge[0] * 9 && blended[1] * 10 > edge[1] * 9, "a smooth shadow's near edge did not blend");
   }
@@ -626,7 +689,7 @@ void render_checks() {
   unsigned int const centred{over_raised(0)};
   unsigned int const seam{over_raised(extents.x)};
   std::cout << "Raised runway: " << centred << " shadow pixels over one piece, " << seam << " across a seam\n";
-  // The runway is black, so the shadow is a quarter stipple on it.
+  // The runway is black, so the shadow lifts it faintly.
   require(centred > 500 && seam * 10 > centred * 9, "a shadow was cut at the seam between raised runway pieces");
   // From beneath the raised runway its top cannot be seen, and the sunlight it catches must not reach the ground below.
   unsigned int const beneath{over_raised(0, looking({-300'000, -6'000, 720}, {-300'000, 6'000, 0}))};
@@ -803,8 +866,8 @@ void building_checks(std::filesystem::path const &scratch) {
     auto const after{pair.on.pixels[i]};
     if(before == after) continue;
     ++darkened;
-    require(after == graphics::ground_shadow::shade || after == 0, "a building's shadow drew something other than its shades");
-    require(before == 0 || luminance(pair.colours[after]) < luminance(pair.colours[before]), "a building's shadow brightened a coloured pixel");
+    require(after == pack(graphics::shaded_colour(unpack(before), graphics::ground_shadow::levels, pair.colours[graphics::ground_shadow::shade])),
+            "a building's shadow drew something other than its colour's shade");
   }
   std::cout << "Control tower: " << darkened << " pixels in shadow\n";
   require(darkened > 2000, "the control tower cast no visible shadow");

@@ -325,12 +325,9 @@ void colour_target::mark_glow(perspective_view const &view, int const x, int con
 }
 
 void colour_target::darken(perspective_view const &view, int const x, int const y, double const reciprocal_depth, unsigned int const strength,
-                           uint8_t const floor, unsigned int const kept) noexcept {
+                           uint8_t const floor) noexcept {
   /// Only the surface's own light dims: the haze between the eye and the shadow stays as it was
-  unsigned int constexpr unlit_darkness{112};
-  auto ambient{[](sun_light const &sun){return 0.299 * sun.ambient[0] + 0.587 * sun.ambient[1] + 0.114 * sun.ambient[2];}};
-  unsigned int const darkness{kept != 0 ? 256 - kept : light ? static_cast<unsigned int>(std::lround((1.0 - ambient(*light)) * 256)) : unlit_darkness};
-  unsigned int const amount{strength * darkness / 256};
+  unsigned int const amount{strength * (256 - ground_shadow::kept_light) / 256};
   unsigned int const veil{haze_at(view, x, y, reciprocal_depth)};
   // Blending the shown pixel towards a hazed, shown target by `amount` blends the surface beneath the haze by `amount`.
   auto hazed_shown{[&](render::rgba_pixel const &surface){return show(blend(surface, air.horizon, veil));}};
@@ -341,8 +338,9 @@ void colour_target::darken(perspective_view const &view, int const x, int const 
   pixel = blend(pixel, 2 * brightness(pixel) < brightness(lowest) ? lowest : hazed_shown({0, 0, 0}), amount);
 }
 
-void colour_target::overlay_shaded(size_t const index, uint8_t const colour, unsigned int const level, unsigned int const kept) noexcept {
-  output->pixels[index] = shaded_colour(shown[colour & 15u], level, kept, shown[8]);
+void colour_target::overlay_shaded(size_t const index, uint8_t const colour, unsigned int const level) noexcept {
+  /// As the indexed frame shows a shaded pixel, through the palette's effects
+  output->pixels[index] = shaded_colour(shown[colour & 15u], level, shown[ground_shadow::shade]);
   if(sources) sources->strengths[index] = 0;
 }
 

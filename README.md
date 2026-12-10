@@ -35,8 +35,8 @@ the night stays dark.
 
 ![Cannon and missiles hitting a runway at night on Midnight: flat red explosions on the left; glowing explosions and countryside lights on the right](docs/readme/glow.jpg)
 
-**Aircraft shadows.** Your aircraft's shadow on the ground shows how high you
-are and when you will touch down.
+**Aircraft shadows.** Your aircraft's shadow on the ground, a darker shade of
+whatever it falls on, shows how high you are and when you will touch down.
 
 ![The chase view behind an aircraft landing at White Sands: no shadow on the left; its shadow on the runway beside it on the right](docs/readme/aircraft-shadows.jpg)
 
@@ -164,8 +164,8 @@ its flag for one run.
 | [Smooth edges](docs/smooth-edges) | `--smooth-edges on\|off` | Smooth edges | Smooths the edges of polygons, lines and discs in the 3D view. |
 | [Glow around lights](docs/glow) | `--glow on\|off` | Glow around lights | A soft glow around the sun, explosions, flames and lights. |
 | [Living people](docs/living-people) | `--living-people on\|off` | Living people | The ground crew and the pilot on foot as solid figures that walk, turn and wave. |
-| [Aircraft shadows](docs/aircraft-shadows) | `--aircraft-shadows on\|off` | Aircraft shadows | Aircraft, vehicles and people on foot cast shadows on the ground. |
-| [Building shadows](docs/building-shadows) | `--building-shadows on\|off` | Building shadows | The control tower, radar, platform and other structures cast shadows on the ground and runways. |
+| [Aircraft shadows](docs/aircraft-shadows) | `--aircraft-shadows on\|off` | Aircraft shadows | Aircraft, vehicles and people on foot cast flat shadows on the ground, a darker shade of what they fall on; off until you turn it on, with either renderer. |
+| [Building shadows](docs/building-shadows) | `--building-shadows on\|off` | Building shadows | The control tower, radar, platform and other structures cast flat shadows on the ground and runways, a darker shade of what they fall on; off until you turn it on, with either renderer. |
 | [Sharp instruments](docs/sharp-instruments) | `--sharp-instruments on\|off` | Sharp instruments | The cockpit's gauges drawn sharp at the window's resolution instead of enlarged pixels. |
 | [Clouds](docs/clouds) | `--clouds on\|off` | Clouds (GPU) | A sparse layer of soft cumulus drifting with the wind, drawn by the GPU renderer only; a cloud thins to clear in front of nearby buildings and aircraft. |
 | [Time-of-day skies](docs/time-of-day-skies) | `--time-of-day-skies on\|off` | Time-of-day skies (GPU) | A warm sunrise or sunset around a low sun and along the horizon, and faint stars by night, over haze's sky gradient, drawn by the GPU renderer only. Starts off with either renderer until you turn it on. |
@@ -174,10 +174,10 @@ its flag for one run.
 **GPU mode.** The [GPU renderer](docs/gpu-renderer) draws the 3D views with
 OpenGL 3.3 (4.1 on macOS) on the graphics card. Choose it with the **Renderer**
 row in Options and controls, where it is saved and takes effect at once, or
-with `--renderer gpu`. While it draws, every look above but time-of-day skies
-and the replacement models starts on, and Options shows a look you have not
-chosen as "On (GPU default)"; those two start off with either renderer until
-you turn them on. A look you turn off
+with `--renderer gpu`. While it draws, every look above starts on but
+time-of-day skies, the replacement models and the two shadows, which start off
+with either renderer until you turn them on, and Options shows a look you have
+not chosen as "On (GPU default)". A look you turn off
 stays off, and one you turn on stays on, with either renderer; a flag such as
 `--glow off` chooses for that run only. With the original CPU renderer, looks
 you never chose stay off, and it never draws the clouds, time-of-day skies or

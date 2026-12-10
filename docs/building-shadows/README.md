@@ -4,12 +4,13 @@ Building shadows let the control tower, the radar's magenta base and dish, the
 generator orbs, the mindbender, the platform, the AAA, mortar and saucer sites,
 fuel dumps, the tower's doorway and runways raised off the ground cast shadows
 from the sun onto the ground and the runways on it, as [aircraft shadows](../aircraft-shadows) do for
-aircraft. They look the same: in sixteen colours they are dark grey, or black
-on dark ground, and on black a sparse dark-grey stipple, so they show only
-faintly on black runways; in full colour they darken the ground's own colour
-translucently, with sun lighting shadowed ground keeps only the ambient light,
-with haze they fade into it far off, and with smooth edges their outlines blend
-into the ground over about a pixel. A tall building's shadow is long: the White
+aircraft. They look the same: flat and hard-edged, each shows whatever it falls
+on in a darker shade of its own colour, so the cream desert turns khaki and
+green grass olive, while black lifts faintly towards dark grey, so they show
+only faintly on black runways; alike in sixteen colours and full colour, with
+either renderer, with no dither or see-through grey. With haze they fade into
+it far off, and with smooth edges their outlines blend into the ground over
+about a pixel. A tall building's shadow is long: the White
 Sands tower, 320 metres tall, lays one as long as itself, 320 metres, under its
 45 degree sun, and much longer under Morning's and Dusk's low suns. They fade
 out between 8 and 12 kilometres away. There are none at night or with the sun
@@ -40,10 +41,8 @@ radar dish or tower leaves where it fell casts too, since it no longer moves.
 In the slalom course the barn and the trees cast, while its flying traffic,
 saucer sites drawn as aircraft, does not. They change only what is drawn.
 Toggle them in Options and controls, where they are saved, or with
-`--building-shadows on`. With the CPU renderer they start off; while the GPU
-renderer draws, they start on, as every modern look does but
-[time-of-day skies](../time-of-day-skies) and the replacement models, unless you
-turn them off.
+`--building-shadows on`. They start off with either renderer until you turn
+them on.
 
 They have been seen only with Mesa's software OpenGL (llvmpipe) in CI: not on
 a real graphics card, whose rounding may move a few edge pixels, and whose

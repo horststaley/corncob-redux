@@ -2008,6 +2008,8 @@ jobs:
           new=build/corncob_capture
           # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
           without=$(python3 tools/base_comparison_flags.py base)
+          # Skips the looks it redraws on purpose, while it is not the base: see the script.
+          redrawn=$(python3 tools/base_comparison_flags.py --redrawn base)
           view="--flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
           airfield="--flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7"
           scenes=(
@@ -2026,6 +2028,7 @@ jobs:
           count=0
           for scene in "${scenes[@]}"; do
             for look in "${looks[@]}"; do
+              for flag in $redrawn; do [[ " $look " == *" $flag "* ]] && continue 2; done
               $old $scene $look $without --output=identical/old.png > identical/old.txt
               $new $scene $look $without --output=identical/new.png > identical/new.txt
               if ! cmp identical/old.png identical/new.png || ! cmp identical/old.txt identical/new.txt; then
@@ -2526,6 +2529,8 @@ jobs:
           base="$RUNNER_TEMP/base-build/corncob_capture"
           # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
           without=$(python3 tools/base_comparison_flags.py "$RUNNER_TEMP/base")
+          # Skips the looks it redraws on purpose, while it is not the base: see the script.
+          redrawn=$(python3 tools/base_comparison_flags.py --redrawn "$RUNNER_TEMP/base")
           mkdir -p "$RUNNER_TEMP/compare" captures
           # Every camera of this job, the other looks' jobs' cameras in each kind of theatre, and stills of GEN-49's landing.
           VIEW="--flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
@@ -2548,6 +2553,7 @@ jobs:
           gpu=0
           for camera in "${cameras[@]}"; do
             for look in "${looks[@]}" "${gpu_looks[@]}"; do
+              for flag in $redrawn; do [[ " $look " == *" $flag "* ]] && continue 2; done
               $base $camera $look $without --size=1920x1080 --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
               $capture $camera $look $without --size=1920x1080 --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
               if ! cmp "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" || ! cmp "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; then
@@ -2709,126 +2715,6 @@ jobs:
             threads/
             timing/
             build/tests.xml
-          if-no-files-found: error
-          retention-days: 14
-
-  shadow-directions:
-    name: linux-x86_64 / RelWithDebInfo shadow directions (GEN-73 prototype)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    defaults:
-      run:
-        shell: bash
-    env:
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
-      CCACHE_MAXSIZE: 500M
-      CMAKE_BUILD_PARALLEL_LEVEL: 3
-      LIBGL_ALWAYS_SOFTWARE: 'true'
-      MODERN: --renderer=gpu --replacement-models=on --runway-detail --haze --sun-lighting --smooth-edges --glow --living-people
-      LIT: --haze --sun-lighting --smooth-edges
-      SANDS: --world=white_sands --seed=7 --hold --flight
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - name: Install dependencies
-        run: |
-          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends g++-16 ninja-build ccache libpng-dev \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-pil fonts-dejavu-core
-          echo CC=gcc-16 >> "$GITHUB_ENV"
-          echo CXX=g++-16 >> "$GITHUB_ENV"
-      - name: Restore compiler cache
-        uses: actions/cache@v5
-        with:
-          path: .cache/ccache
-          key: ccache-linux-x86_64-RelWithDebInfo-directions-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            ccache-linux-x86_64-RelWithDebInfo-directions-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
-            ccache-linux-x86_64-RelWithDebInfo-buildings-
-            ccache-linux-x86_64-RelWithDebInfo-capture-
-      - name: Restore Boost
-        id: boost
-        uses: actions/cache@v5
-        with:
-          path: .cache/boost
-          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
-      - name: Build Boost
-        if: steps.boost.outputs.cache-hit != 'true'
-        run: |
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
-            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
-          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
-          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/boost_1_90_0"
-          ./bootstrap.sh --with-libraries=program_options
-          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
-          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
-            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
-      - name: Configure and build the capture tool
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-          cmake --build build --target corncob_capture
-      - name: Capture each direction beside the original and the current shadows
-        run: |
-          capture=build/corncob_capture
-          mkdir -p directions sheets
-          # The airfield on the ground, a low pass, GEN-49's White Sands landing, the tower close, and Morning's low sun.
-          scenes=(
-            "airfield|$SANDS --external --pilot=-5600,-80,7.2 --attitude=180,0,0 --eye=-5560,-120,12 --at=-5600,-70,0"
-            "overview|$SANDS --eye=-4600,-80,600 --at=-7200,100,0"
-            "tower|$SANDS --eye=-6800,320,260 --at=-7209,320,0 --fov=70"
-            "low-pass|$SANDS --external --pilot=-6300,-80,15 --attitude=180,0,0 --eye=-6230,-150,22 --at=-6300,-60,0"
-            "landing-chase|--scene=white-sands-landing --chase --advance=26"
-            "landing-cockpit|--scene=white-sands-landing --advance=20"
-            "morning-airfield|--world=morning --seed=7 --hold --flight --eye=-8300,-450,160 --at=-8650,-30,0"
-          )
-          looks=("cpu|" "lit|$LIT" "gpu|$MODERN")
-          styles=(current flat footprint light)
-          for scene in "${scenes[@]}"; do
-            for look in "${looks[@]}"; do
-              stem="directions/${scene%%|*}-${look%%|*}"
-              $capture ${scene#*|} ${look#*|} --size=1920x1080 --output="$stem-off.png" > /dev/null
-              for style in "${styles[@]}"; do
-                $capture ${scene#*|} ${look#*|} --aircraft-shadows --building-shadows --shadow-style=$style --size=1920x1080 \
-                  --output="$stem-$style.png" > /dev/null
-              done
-            done
-          done
-          python3 - <<'PY'
-          import pathlib
-          from PIL import Image, ImageDraw, ImageFont
-          folder = pathlib.Path('directions')
-          font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 28)
-          names = [('off', 'Original (shadows off)'), ('current', 'Current shadows'), ('flat', 'A: flat palette shade'),
-                   ('footprint', 'B: blob and footprint'), ('light', 'C: light and short')]
-          for off in sorted(folder.glob('*-off.png')):
-              stem = off.name[:-len('-off.png')]
-              frames = [(Image.open(folder / f'{stem}-{key}.png').convert('RGB'), label) for key, label in names]
-              w, h = frames[0][0].width // 2, frames[0][0].height // 2
-              sheet = Image.new('RGB', (w * 3 + 16, h * 2 + 8), (255, 255, 255))
-              for n, (frame, label) in enumerate(frames):
-                  x, y = (n % 3) * (w + 8), (n // 3) * (h + 8)
-                  sheet.paste(frame.resize((w, h), Image.Resampling.LANCZOS), (x, y))
-                  draw = ImageDraw.Draw(sheet)
-                  draw.rectangle((x, y, x + draw.textlength(label, font=font) + 16, y + 40), fill=(0, 0, 0))
-                  draw.text((x + 8, y + 4), label, font=font, fill=(255, 255, 255))
-              sheet.save(f'sheets/{stem}.png', optimize=True)
-          PY
-          sha256sum directions/*.png > directions/sha256.txt
-      - name: Upload the directions
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: shadow-directions
-          path: |
-            sheets/
-            directions/
           if-no-files-found: error
           retention-days: 14
 
@@ -3467,6 +3353,8 @@ jobs:
           new=build/corncob_capture
           # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
           without=$(python3 tools/base_comparison_flags.py base)
+          # Skips the looks it redraws on purpose, while it is not the base: see the script.
+          redrawn=$(python3 tools/base_comparison_flags.py --redrawn base)
           count=0
           # From the cockpit in each theatre, in sixteen colours and in the full-colour looks, on the monochrome display,
           # under a fade and colour cycling, at several sizes, and on foot and from the chase camera without the panel.
@@ -3475,6 +3363,7 @@ jobs:
                 "--flight --cockpit --pilot=-4150,-7120,250 --attitude=60,-10,-35 --speed=9000 --advance=1.5" "--chase --advance=1"; do
               for look in "" "--haze" "--haze --sun-lighting --smooth-edges --glow" "--aircraft-shadows --living-people" "--monochrome" \
                   "--brightness=100" "--palette-phase=9000,20000,40000"; do
+                for flag in $redrawn; do [[ " $look " == *" $flag "* ]] && continue 2; done
                 for size in 1920x1080 1366x768 640x350; do
                   args="--world=$world --seed=7 $camera $look --size=$size"
                   $old $args $without --output=identity/base.png > identity/base.txt
@@ -3914,6 +3803,8 @@ jobs:
           base="$RUNNER_TEMP/base-build/corncob_capture"
           # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
           without=$(python3 tools/base_comparison_flags.py "$RUNNER_TEMP/base")
+          # Skips the looks it redraws on purpose, while it is not the base: see the script.
+          redrawn=$(python3 tools/base_comparison_flags.py --redrawn "$RUNNER_TEMP/base")
           mkdir "$RUNNER_TEMP/compare"
           # Every camera of the other capture jobs, each once, without the size, renderer and models those jobs give it,
           # and stills from GEN-49's landing.
@@ -4052,6 +3943,7 @@ jobs:
           compare() {
             local id=$1
             shift
+            for flag in $redrawn; do [[ " $* " == *" $flag "* ]] && return; done
             $base "$@" $without --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
             $capture "$@" $without --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
             if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \

@@ -90,7 +90,6 @@ struct scene_settings {
   unsigned int drawing_threads() const noexcept;
   bool aircraft_shadows{false};                                                // Presentation only: aircraft, vehicle and walker shadows on the ground.
   bool building_shadows{false};                                                // Presentation only: shadows of buildings and other static objects.
-  shadow_style shadow_look{shadow_style::current};                             // GEN-73's prototype directions; only the capture tool changes it.
   bool sharp_instruments{false};                                               // Presentation only: the cockpit's gauges drawn as shapes at the frame's resolution.
   bool clouds{false};                                                          // Presentation only: the GPU renderer draws a sparse layer of drifting cumulus.
   bool time_of_day_skies{false};                                               // Presentation only: the GPU renderer warms a low sun's sky and dims the stars.
