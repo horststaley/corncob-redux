@@ -218,13 +218,12 @@ struct shader_source {
   std::string_view vertex;
   std::string_view fragment;
   std::array<char const *, 10> attributes;
+  bool sky{false};                                                             // Whether its fragment shader draws the sky too.
 };
 
-std::array<shader_source, 9> constexpr sources{{
-  {
-    // The horizon divides the view as the CPU renderer's background() divides each row.
-    fullscreen,
-    R"(
+// The sky behind a pixel, which the background draws, and a star with time-of-day skies shows over.
+std::string_view constexpr sky_source{R"(
+// The horizon divides the view as the CPU renderer's background() divides each row.
 uniform vec3 horizon;
 uniform float rear;
 // In full colour, colour_target's sky and ground colours by the sine of the ray's elevation, in 2 * 4096 + 1 steps; each
@@ -233,11 +232,45 @@ uniform float rear;
 uniform sampler2D sky;
 uniform isampler2D splits;
 uniform vec3 extent;
+// Time-of-day skies, over haze's sky gradient: the sun's direction in camera space, how low it stands, 0 for none, the
+// glow around it and the band along the horizon beneath it, in levels before the palette's effects, and the eye's height
+// in model units, which hazes the ground below the band.
+uniform bool skies;
+uniform vec3 sun;
+uniform float sun_low;
+uniform vec3 sun_glow;
+uniform vec3 sun_band;
+uniform float eye_height;
 float height(float x, float y) {return horizon.x * rear - horizon.z * (y - lens.y) / lens.w - horizon.y * (x - lens.x) / lens.z;}
 // The ray's elevation at a pixel's corner, as its step in the sky's colours, in 1/65536ths, within the horizon's side.
 int elevation(float x, float y, ivec2 side) {
   vec2 ray = (vec2(x, y) - lens.xy) / lens.zw;
   return clamp(int((height(x, y) / sqrt(1.0 + dot(ray, ray)) + 1.0) * 4096.0 * 65536.0 + 32768.0), side.x, side.y);
+}
+// Levels shown through the palette's effects, as coloured() shows them.
+vec4 shown(vec3 value) {
+  ivec3 at = ivec3(clamp(floor(value + 0.5), 0.0, 255.0));
+  return vec4(texelFetch(effects, ivec2(at.r, 0), 0).r, texelFetch(effects, ivec2(at.g, 0), 0).g, texelFetch(effects, ivec2(at.b, 0), 0).b, 1.0);
+}
+// The camera-space ray through the centre of the pixel whose corner is p, as height() measures it.
+vec3 ray_through(vec2 p) {return normalize(vec3(rear, (lens.x - p.x - 0.5) / lens.z, (lens.y - p.y - 0.5) / lens.w));}
+// How far a low sun warms the sky along a ray towards the band along the horizon beneath it, and towards its glow.
+// Below the horizon only the haze over the ground takes the warmth, as much as it veils the ground, so that the two
+// meet at the horizon.
+vec2 warmth(vec3 ray, bool above) {
+  float rise = dot(ray, horizon);
+  vec3 level_ray = ray - rise * horizon;
+  vec3 level_sun = sun - dot(sun, horizon) * horizon;
+  float across = dot(level_ray, level_sun) / max(length(level_ray) * length(level_sun), 1e-6);
+  float band = 0.7 * exp(-max(rise, 0.0) / 0.15) * (0.2 + 0.8 * pow(0.5 + 0.5 * across, 3.0));
+  float towards = dot(ray, sun);
+  float aureole = 0.6 * exp((towards - 1.0) * 20.0) + 0.3 * exp((towards - 1.0) * 4.0);
+  float share = 1.0;
+  if(!above) {
+    float step = eye_height / max(-rise, 1e-6) * haze_scale;
+    share = step < float(textureSize(haze_weights, 0).x) ? float(texelFetch(haze_weights, ivec2(int(step), 0), 0).r) / 256.0 : 1.0;
+  }
+  return clamp(vec2(band, aureole) * sun_low * share, 0.0, 1.0);
 }
 // The palette's sky or ground, as the indexed frame keeps it.
 uint side_colour;
@@ -268,8 +301,24 @@ vec4 background() {
   int change = elevation(float(end), p.y, side) - from;
   int step = (change < 0 ? -1 : 1) * (abs(change) / (end - start));
   int at = (from + step * (x - start)) >> 16;
-  return texelFetch(sky, ivec2(at & 1023, at >> 10), 0);
+  vec4 colour = texelFetch(sky, ivec2(at & 1023, at >> 10), 0);
+  if(!skies) return colour;
+  // Time-of-day skies' colours are given before the palette's effects: warm them, then show them. They warm in linear
+  // light, as light adds, so that between the glow and a blue sky the sky brightens rather than greys.
+  vec3 value = floor(colour.rgb * 255.0 + 0.5);
+  vec2 warm = warmth(ray_through(p), above);
+  if(warm.x > 0.0 || warm.y > 0.0) {
+    vec3 light = mix(pow(value / 255.0, vec3(2.2)), pow(sun_band / 255.0, vec3(2.2)), warm.x);
+    value = pow(mix(light, pow(sun_glow / 255.0, vec3(2.2)), warm.y), vec3(1.0 / 2.2)) * 255.0;
+  }
+  return shown(value);
 }
+)"};
+
+std::array<shader_source, 9> constexpr sources{{
+  {
+    fullscreen,
+    R"(
 // The background never glows, and lies at no depth.
 void main() {
   present(background(), 0.0, 1.0);
@@ -277,6 +326,7 @@ void main() {
 }
 )",
     {},
+    true,
   },
   {
     R"(
@@ -547,13 +597,21 @@ void main() {
 )",
     R"(
 flat in uint star_colour;
-// A star is an overlay, which never glows and hides any light under it.
+// A star is an overlay, which never glows and hides any light under it. With time-of-day skies it shows over the sky
+// behind it only where it is brighter, and fades out towards the horizon and in a low sun's light.
 void main() {
-  present(palette[star_colour & 15u], 0.0, 1.0);
+  vec4 colour = palette[star_colour & 15u];
+  if(skies) {
+    vec3 behind = background().rgb;
+    float clear = clamp(dot(ray_through(floor(gl_FragCoord.xy)), horizon) / 0.17, 0.0, 1.0) * (1.0 - 0.75 * sun_low);
+    colour = vec4(max(behind, mix(behind, colour.rgb, clear)), 1.0);
+  }
+  present(colour, 0.0, 1.0);
   surface(0.0, star_colour);
 }
 )",
     {"pixel", "colour"},
+    true,
   },
   {
     // A fringe pixel, as colour_target::cover blends it: depth tested as the CPU renderer tests it, against the depth
@@ -724,11 +782,11 @@ void main() {
   },
 }};
 
-GLuint compile(gl_api const &api, GLenum const kind, std::string_view const prelude, std::string_view const body) {
+GLuint compile(gl_api const &api, GLenum const kind, std::string_view const prelude, std::string_view const body, std::string_view const shared = "") {
   GLuint const shader{api.CreateShader(kind)};
-  std::array<GLchar const *, 2> const parts{prelude.data(), body.data()};
-  std::array<GLint, 2> const lengths{static_cast<GLint>(prelude.size()), static_cast<GLint>(body.size())};
-  api.ShaderSource(shader, 2, parts.data(), lengths.data());
+  std::array<GLchar const *, 3> const parts{prelude.data(), shared.data(), body.data()};
+  std::array<GLint, 3> const lengths{static_cast<GLint>(prelude.size()), static_cast<GLint>(shared.size()), static_cast<GLint>(body.size())};
+  api.ShaderSource(shader, 3, parts.data(), lengths.data());
   api.CompileShader(shader);
   GLint status{0};
   api.GetShaderiv(shader, gl::compile_status, &status);
@@ -877,6 +935,7 @@ struct gather_options {
   bool smooth;
   bool glowing;
   uint32_t frame;
+  std::array<uint16_t, 3> const *sun_disc{nullptr};                           // With time-of-day skies, how they colour the sun's disc.
 };
 
 void gather(view_drawing const &drawing, unsigned int const view_index, graphics::perspective_view const &view, gather_options const options,
@@ -965,8 +1024,9 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
       light = setting->light;
       continue;
     }
-    // Only sun lighting lights a shape, and only a face, so that everything else keeps its colour.
-    uint32_t const plain{shading(unlit, hazed)};
+    // Only sun lighting lights a shape, and only a face, so that everything else keeps its colour; but time-of-day skies
+    // colour the sun, the one thing drawn without haze.
+    uint32_t const plain{shading(!hazed && options.sun_disc ? *options.sun_disc : unlit, hazed)};
     if(std::holds_alternative<view_drawing::clear_depth>(command)) {
       ++pass;
       result.passes = pass + 1;
@@ -1281,7 +1341,7 @@ world_renderer::world_renderer(gl_context &context) :
     for(unsigned int kind{0}; kind != shader_count; ++kind) {
       auto const &source{sources[kind]};
       GLuint const vertex{compile(api, gl::vertex_shader, common_source, source.vertex)};
-      GLuint const fragment{compile(api, gl::fragment_shader, fragment_common, source.fragment)};
+      GLuint const fragment{compile(api, gl::fragment_shader, fragment_common, source.fragment, source.sky ? sky_source : std::string_view{""})};
       GLuint const id{api.CreateProgram()};
       programs[kind].id = id;
       api.AttachShader(id, vertex);
@@ -1327,6 +1387,12 @@ world_renderer::world_renderer(gl_context &context) :
       uniforms.opacity = api.GetUniformLocation(id, "opacity");
       uniforms.clear_distance = api.GetUniformLocation(id, "clear_distance");
       uniforms.fade = api.GetUniformLocation(id, "fade");
+      uniforms.skies = api.GetUniformLocation(id, "skies");
+      uniforms.sun = api.GetUniformLocation(id, "sun");
+      uniforms.sun_low = api.GetUniformLocation(id, "sun_low");
+      uniforms.sun_glow = api.GetUniformLocation(id, "sun_glow");
+      uniforms.sun_band = api.GetUniformLocation(id, "sun_band");
+      uniforms.eye_height = api.GetUniformLocation(id, "eye_height");
       // Each table has its own texture unit, kept bound while drawing.
       api.UseProgram(id);
       api.Uniform1i(api.GetUniformLocation(id, "effects"), static_cast<GLint>(effects_table));
@@ -1640,6 +1706,8 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
   // are shown through the same tables in the original colours too.
   std::array<GLfloat, 64> base{};
   bool const hazy{look && look->haze};
+  // Time-of-day skies colour haze's sky gradient, whose colours the frame then gives before the palette's effects.
+  auto const *const skies{hazy ? frame.skies : nullptr};
   if(look || clouds) {
     auto const &effects{look ? look->effect_tables() : clouds->effects};
     std::array<uint8_t, 256 * 4> levels{};
@@ -1674,7 +1742,8 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
     auto const &bounds{view.bounds};
     if(bounds.right <= bounds.left || bounds.bottom <= bounds.top) continue;
     render::mark_frame(render::frame_part::draw);
-    gather(drawing, index, view, {.smooth = smooth, .glowing = frame.glow != nullptr, .frame = frame.frame}, geometry);
+    gather(drawing, index, view, {.smooth = smooth, .glowing = frame.glow != nullptr, .frame = frame.frame, .sun_disc = skies ? &skies->tones.sun_disc : nullptr},
+           geometry);
     render::mark_frame(render::frame_part::geometry);
     glowing[index] = geometry.glows;
     if(look) {
@@ -1719,6 +1788,15 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
         api.Uniform3f(uniforms.haze_colour, air.horizon.red, air.horizon.green, air.horizon.blue);
         api.Uniform1f(uniforms.haze_scale, static_cast<GLfloat>(look->haze_scale()));
         api.Uniform3f(uniforms.extent, static_cast<GLfloat>(bounds.left), static_cast<GLfloat>(bounds.right), static_cast<GLfloat>(bounds.top));
+      }
+      api.Uniform1i(uniforms.skies, skies ? 1 : 0);
+      if(skies) {
+        auto const &tones{skies->tones};
+        api.Uniform3f(uniforms.sun, static_cast<GLfloat>(skies->sun.x), static_cast<GLfloat>(skies->sun.y), static_cast<GLfloat>(skies->sun.z));
+        api.Uniform1f(uniforms.sun_low, static_cast<GLfloat>(tones.low));
+        api.Uniform3f(uniforms.sun_glow, tones.glow.red, tones.glow.green, tones.glow.blue);
+        api.Uniform3f(uniforms.sun_band, tones.band.red, tones.band.green, tones.band.blue);
+        api.Uniform1f(uniforms.eye_height, static_cast<GLfloat>(skies->eye_height));
       }
     }
     // Rows are stored top first, so a view's top row is its lowest in OpenGL's terms.

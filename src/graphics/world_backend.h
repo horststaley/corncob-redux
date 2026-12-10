@@ -7,6 +7,7 @@
 #include <string>
 #include "graphics/clouds.h"
 #include "graphics/depth_raster.h"
+#include "graphics/time_of_day.h"
 #include "graphics/view_drawing.h"
 #include "maths/fixed.h"
 #include "render/framebuffer.h"
@@ -41,6 +42,9 @@ struct world_frame {
   // which the backend fills over its views, 255 where no cloud is, for the scene to weaken the shadows beneath them by.
   // May be empty, and is then not filled.
   std::span<uint8_t> cloud_clearness{};
+  // With time-of-day skies on, how they colour the sky, the sun and the stars. The sky's colours are then given before
+  // the palette's effects, which the backend applies once it has warmed them.
+  sky_frame const *skies{nullptr};
 };
 
 // Draws a frame's views from their recording into the output's view rectangles, leaving every other pixel as it was.

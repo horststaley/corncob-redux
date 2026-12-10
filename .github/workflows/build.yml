@@ -3966,6 +3966,445 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  time-of-day-skies:
+    name: linux-x86_64 / RelWithDebInfo time-of-day sky captures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
+    defaults:
+      run:
+        shell: bash
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_MAXSIZE: 500M
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
+      LIBGL_ALWAYS_SOFTWARE: 'true'
+      # What the branch is compared with: the base it would merge into, or the commit before a push.
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+      WHITE_SANDS: --world=white_sands --flight --cockpit --hold --seed=7
+      # GEN-21's White Sands short-final camera.
+      TIMING: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
+      # The Dusk runway looking into the setting sun, for frame times.
+      SUNSET: --world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7
+      # GEN-49's White Sands landing from the cockpit at 1920x1080: FRAMES frames at FPS per second, 32 s.
+      LANDING: --scene=white-sands-landing --size=1920x1080
+      FPS: 30
+      FRAMES: 960
+      # Every other modern look; with --renderer=gpu the replacement models are on unless turned off.
+      ALL_LOOKS: --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows --clouds
+      # The looks time-of-day skies are captured with, as NAME|FLAGS separated by semicolons: haze alone, with sun lighting,
+      # and every look on, which they change; the original colours and sun lighting alone, without the haze they need,
+      # which they leave as they were.
+      LOOKS: haze|--haze;haze-sun-lighting|--haze --sun-lighting;all-looks|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows --clouds
+      HAZELESS: plain|;sun-lighting|--sun-lighting
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install dependencies
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-16 ninja-build ccache libpng-dev ffmpeg \
+            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-numpy python3-pil
+          echo CC=gcc-16 >> "$GITHUB_ENV"
+          echo CXX=g++-16 >> "$GITHUB_ENV"
+      - name: Restore compiler cache
+        uses: actions/cache@v5
+        with:
+          path: .cache/ccache
+          key: ccache-linux-x86_64-RelWithDebInfo-time-of-day-skies-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-x86_64-RelWithDebInfo-time-of-day-skies-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
+            ccache-linux-x86_64-RelWithDebInfo-time-of-day-skies-
+            ccache-linux-x86_64-RelWithDebInfo-clouds-
+            ccache-linux-x86_64-RelWithDebInfo-capture-
+      - name: Restore Boost
+        id: boost
+        uses: actions/cache@v5
+        with:
+          path: .cache/boost
+          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
+      - name: Build Boost
+        if: steps.boost.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
+            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
+          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
+          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/boost_1_90_0"
+          ./bootstrap.sh --with-libraries=program_options
+          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
+          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
+            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+      - name: Build
+        run: |
+          cmake --build build
+          cmake --build build --target corncob_capture
+      - name: Test
+        run: |
+          mkdir -p time-of-day-skies
+          ctest --test-dir build --output-on-failure --parallel 3 --timeout 180 --output-junit tests.xml
+          # The time-of-day sky checks print each theatre's tones and what they change; the GPU's must have run, not been skipped.
+          ctest --test-dir build -R '^time_of_day_' --output-on-failure --verbose | tee time-of-day-skies/tests.txt
+          if grep -q Skipped time-of-day-skies/tests.txt; then
+            echo "A time-of-day sky test was skipped" >&2
+            exit 1
+          fi
+      - name: Build the base's capture tool
+        if: env.BASE_SHA != ''
+        run: |
+          mkdir "$RUNNER_TEMP/base"
+          git archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/base"
+          cmake -S "$RUNNER_TEMP/base" -B "$RUNNER_TEMP/base-build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+          cmake --build "$RUNNER_TEMP/base-build" --target corncob_capture
+      - name: Capture key scenes with time-of-day skies off and on
+        run: |
+          capture=build/corncob_capture
+          mkdir -p time-of-day-skies/scenes "$RUNNER_TEMP/same"
+          VIEW="--flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
+          HIGH="--flight --cockpit --hold --eye=-4600,-80,900 --at=-9400,-80,700 --seed=7"
+          # Morning's sun 13 degrees up in the south and Dusk's 8 degrees up in the north: towards them, across and away;
+          # the three night theatres from 900 m up, New Atkinsville's sky without stars of its own.
+          changed=(
+            "dusk-sun|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7"
+            "morning-sun|--world=morning --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,-5080,1270 --seed=7"
+            "dusk-view|--world=dusk $VIEW"
+            "morning-view|--world=morning $VIEW"
+            "dusk-away|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,-5080,420 --seed=7"
+            "dusk-banked|--world=dusk --flight --cockpit --hold --eye=-4600,-80,600 --at=-9400,-2000,900 --bank=35 --seed=7"
+            "dusk-airfield|--world=dusk --flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7"
+            "midnight|--world=other_worlds/midnight $HIGH"
+            "new-atkinsville|--world=other_worlds/newatkin $HIGH"
+            "thin|--world=other_worlds/thin $HIGH"
+          )
+          # High suns: White Sands and the Wasteland at 45 degrees, and an Other Worlds day.
+          unchanged=(
+            "white-sands|$TIMING"
+            "white-sands-horizon|$WHITE_SANDS --eye=6000,-80,600 --at=-6400,-80,0"
+            "wasteland|--world=wasteland $VIEW"
+            "other-worlds|--world=other_worlds/exp $VIEW"
+          )
+          IFS=';' read -r -a looks <<< "$LOOKS"
+          IFS=';' read -r -a hazeless <<< "$HAZELESS"
+          # Captures NAME with LOOK off and on on the GPU renderer and the CPU's with it on, and checks what changes.
+          capture_both() {
+            local name=$1 arguments=$2 look=$3 expect=$4
+            local stem="time-of-day-skies/scenes/$name-${look%%|*}"
+            $capture $arguments ${look#*|} --renderer=gpu --output="$stem-off.png" > "$stem-off.txt"
+            $capture $arguments ${look#*|} --renderer=gpu --time-of-day-skies --output="$stem-on.png" > "$stem-on.txt"
+            # Time-of-day skies draw the same objects and shapes.
+            cmp "$stem-off.txt" "$stem-on.txt"
+            rm "$stem-on.txt"
+            if [[ $expect == changed ]]; then
+              if cmp -s "$stem-off.png" "$stem-on.png"; then
+                echo "Time-of-day skies changed nothing in the $name capture with ${look%%|*}" >&2
+                exit 1
+              fi
+              # Off on the left, on on the right, at half size.
+              ffmpeg -hide_banner -loglevel error -y -i "$stem-off.png" -i "$stem-on.png" \
+                -filter_complex "[0]scale=1920:-1:flags=area[a];[1]scale=1920:-1:flags=area[b];[a][b]hstack" -frames:v 1 -update 1 "$stem-beside.png"
+            elif ! cmp -s "$stem-off.png" "$stem-on.png"; then
+              echo "Time-of-day skies changed the $name capture with ${look%%|*}" >&2
+              exit 1
+            else
+              rm "$stem-on.png"
+            fi
+            # The CPU renderer never draws them.
+            $capture $arguments ${look#*|} --output="$RUNNER_TEMP/same/off.png" > /dev/null
+            $capture $arguments ${look#*|} --time-of-day-skies --output="$RUNNER_TEMP/same/on.png" > /dev/null
+            if ! cmp -s "$RUNNER_TEMP/same/off.png" "$RUNNER_TEMP/same/on.png"; then
+              echo "The CPU renderer drew time-of-day skies in the $name capture with ${look%%|*}" >&2
+              exit 1
+            fi
+          }
+          for scene in "${changed[@]}"; do
+            for look in "${looks[@]}"; do capture_both "${scene%%|*}" "${scene#*|}" "$look" changed; done
+            # Without haze's sky gradient they change nothing.
+            for look in "${hazeless[@]}"; do capture_both "${scene%%|*}" "${scene#*|}" "$look" unchanged; done
+          done
+          for scene in "${unchanged[@]}"; do
+            for look in "${looks[@]}" "${hazeless[@]}"; do capture_both "${scene%%|*}" "${scene#*|}" "$look" unchanged; done
+          done
+          # The palette's effects apply to the warmed sky as to the rest: a fade and colour cycling show it, and a fade to
+          # black leaves nothing to see.
+          for effect in "fade|--brightness=100|changed" "cycling|--palette-phase=9000,20000,40000|changed" "black|--brightness=0|unchanged"; do
+            IFS='|' read -r name flag expect <<< "$effect"
+            capture_both "dusk-sun-$name" "--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7 $flag" \
+              "haze|--haze" "$expect"
+          done
+          {
+            echo '### Time-of-day skies off and on'
+            echo
+            echo "${#changed[@]} scenes under a low sun or by night change with each of ${#looks[@]} combinations of looks with haze at 3840x2160 on"
+            echo "the GPU renderer, and stay as they were without haze; ${#unchanged[@]} scenes under a high sun stay as they were with every"
+            echo 'combination. Every capture draws the same objects and shapes, and the CPU renderer draws each the same with them on as off.'
+          } | tee time-of-day-skies/scenes.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Fly GEN-49's landing with time-of-day skies off and on
+        run: |
+          capture=build/corncob_capture
+          mkdir -p time-of-day-skies/landing
+          # sRGB frames as BT.709 video, tagged in the filter, as the landing job does.
+          yuv='scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1'
+          for look in "haze|--haze" "all-looks|$ALL_LOOKS"; do
+            name=${look%%|*}
+            for skies in "off|" "on|--time-of-day-skies"; do
+              mkdir -p "frames/${skies%%|*}"
+              $capture $LANDING --frames=$FRAMES --fps=$FPS ${look#*|} --renderer=gpu ${skies#*|} \
+                --output="frames/${skies%%|*}/%04d.png" > "time-of-day-skies/landing/track-$name-${skies%%|*}.txt"
+            done
+            # They change neither the flight nor what is drawn ...
+            cmp "time-of-day-skies/landing/track-$name-off.txt" "time-of-day-skies/landing/track-$name-on.txt"
+            # ... and White Sands' sun stands 45 degrees up all through the landing, so not a pixel either.
+            for frame in frames/off/*.png; do
+              if ! cmp -s "$frame" "frames/on/${frame##*/}"; then
+                echo "Time-of-day skies changed frame ${frame##*/} of the landing with $name" >&2
+                exit 1
+              fi
+            done
+            ffmpeg -hide_banner -loglevel error -y -framerate $FPS -i frames/on/%04d.png \
+              -vf "$yuv" -c:v libx264 -preset medium -crf 16 -movflags +faststart "time-of-day-skies/landing/landing-$name.mp4"
+            # Key frames: the runway on the horizon, the tower at 20 s, low over the runway at 28 s, touchdown and the roll-out.
+            touchdown=$(grep -m1 ' ground=1' "time-of-day-skies/landing/track-$name-off.txt" | sed 's/^frame=\([0-9]*\) .*/\1/' || true)
+            keys=$(printf '%s\n' 0 $((20 * FPS)) $((28 * FPS)) ${touchdown:-0} $((FRAMES - 1)) | sort -n -u | xargs)
+            mkdir -p keys
+            for key in $keys; do cp "frames/on/$(printf %04d "$key").png" keys/; done
+            ffmpeg -hide_banner -loglevel error -y -pattern_type glob -i "keys/*.png" \
+              -vf "scale=480:-1:flags=area,tile=$(wc -w <<< "$keys")x1" -frames:v 1 -update 1 "time-of-day-skies/landing/key-frames-$name.png"
+            rm -r frames keys
+          done
+          {
+            echo "GEN-49's landing flew the same path and drew the same objects with time-of-day skies off and on, with haze and with every"
+            echo "look, and all $FRAMES frames of each are byte-identical: White Sands' sun is high, so its sky has nothing to warm."
+          } | tee time-of-day-skies/landing.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Compare every existing capture with the base, time-of-day skies off
+        if: env.BASE_SHA != ''
+        run: |
+          capture=build/corncob_capture
+          base="$RUNNER_TEMP/base-build/corncob_capture"
+          mkdir "$RUNNER_TEMP/compare"
+          # Every camera of the other capture jobs, each once, without the size, renderer and models those jobs give it,
+          # and stills from GEN-49's landing.
+          VIEW="--flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
+          AIRFIELD="--flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7"
+          CLEAR="--world=white_sands --flight --hold --seed=7"
+          NIGHT="--world=other_worlds/midnight --flight --hold --seed=7"
+          SHADOWS="--world=white_sands --seed=7 --hold"
+          RESCUE="--world=white_sands --pilot=900,600,7.2 --attitude=0,0,0 --hold --rescue-at=0.2 --seed=7 --fov=60"
+          # The replacement models job's rescue van, looked at from where that job looks at it.
+          van=$($capture $RESCUE --advance=3 --size=640x350 --list-objects --output="$RUNNER_TEMP/compare/van.png" | grep -m1 ' type=48 ' || true)
+          if [[ -z $van ]]; then
+            echo "The rescue van did not come" >&2
+            exit 1
+          fi
+          van_index=${van%% *}
+          IFS=, read -r van_x van_y van_z <<< "${van##*position=}"
+          van_eye=$(python3 -c "import sys; x, y, z = map(float, sys.argv[1:]); print(f'--eye={x + 22:.2f},{y - 22:.2f},{z + 10:.2f} --at={x:.2f},{y:.2f},{z + 2:.2f}')" "$van_x" "$van_y" "$van_z")
+          cameras=(
+            # The haze, sun lighting, smooth edges, glow and render threads jobs
+            "view-day|--world=morning $VIEW"
+            "view-dusk|--world=dusk $VIEW"
+            "view-night|--world=other_worlds/midnight $VIEW"
+            "view-other-worlds|--world=other_worlds/exp $VIEW"
+            "view-iceworld|--world=other_worlds/iceworld $VIEW"
+            "view-wasteland|--world=wasteland $VIEW"
+            "view-fade|--world=morning $VIEW --brightness=100"
+            "view-cycling|--world=morning $VIEW --palette-phase=9000,20000,40000"
+            "view-monochrome|--world=morning $VIEW --monochrome"
+            "airfield-day|--world=morning $AIRFIELD"
+            "airfield-dusk|--world=dusk $AIRFIELD"
+            "airfield-night|--world=other_worlds/midnight $AIRFIELD"
+            "airfield-other-worlds|--world=other_worlds/exp $AIRFIELD"
+            "fade|--world=morning $AIRFIELD --brightness=100"
+            "cycling|--world=morning $AIRFIELD --palette-phase=9000,20000,40000"
+            "monochrome|--world=morning $AIRFIELD --monochrome"
+            "day-enemies|--world=morning --flight --cockpit --hold --eye=-1150,-22350,180 --at=-650,-21580,170 --seed=7"
+            "dusk-enemies|--world=dusk --flight --cockpit --hold --eye=-3700,-25300,300 --at=-3000,-23900,300 --seed=7"
+            "night-enemies|--world=other_worlds/midnight --flight --cockpit --hold --eye=-13500,450,950 --at=-13947,300,800 --seed=7"
+            "other-worlds-enemies|--world=other_worlds/exp --flight --cockpit --hold --eye=43700,-300,300 --at=44400,-100,150 --seed=7"
+            "banked|--world=dusk --flight --cockpit --hold --eye=-4600,-80,600 --at=-9400,-2000,900 --bank=35 --seed=7"
+            "day-sun|--world=morning --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,-5080,1270 --seed=7"
+            "dusk-sun|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7"
+            "front-of-sun|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7 --place-object=51:-4605,170,150:90,0,0 --place-object=14:-4585,240,172:0,0,0"
+            "mirror|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,-5080,420 --seed=7"
+            "explosion|--world=morning --flight --eye=-4150,-7120,250 --at=-3590,-6740,10 --bank=-35 --fire=both --advance=2 --hold --seed=7"
+            "chase|--world=morning --flight --chase --advance=1 --seed=7"
+            "foot|--world=morning --hold --gunsight --eye=-8790,-130,2 --at=-8600,-20,2 --seed=7"
+            "clear|--world=dusk --flight --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
+            "combat|--world=morning --flight --cockpit --advance=6 --fire=both --seed=7"
+            # The runway detail, GPU renderer and GPU looks jobs
+            "approach|$TIMING"
+            "approach-fade|$TIMING --brightness=100"
+            "approach-cycling|$TIMING --palette-phase=9000,20000,40000"
+            "altitude|$WHITE_SANDS --eye=-1500,-80,800 --at=-6400,-80,0"
+            "horizon|$WHITE_SANDS --eye=6000,-80,600 --at=-6400,-80,0"
+            "flare|$WHITE_SANDS --eye=-6000,-80,8 --at=-9400,-80,4"
+            "rollout|$WHITE_SANDS --eye=-6600,-80,2.5 --at=-9400,-80,2"
+            "white-sands-banked|$WHITE_SANDS --eye=-2500,-400,300 --at=-6400,-80,0 --bank=20"
+            "on-its-side|$WHITE_SANDS --eye=-4600,-80,600 --attitude=0,-45,-90"
+            "low-pass|--world=white_sands --flight --hold --pilot=-6300,-80,15 --attitude=180,0,0 --external --eye=-6230,-150,22 --at=-6300,-60,0 --seed=7"
+            "mirror-pilot|--world=morning --flight --cockpit --hold --pilot=-8580,-50,9 --attitude=0,0,0 --seed=7"
+            # The living people job
+            "walk|--world=white_sands --pilot=-5600,-60,7.2 --attitude=180,0,0 --walk --advance=0.5 --chase --seed=7"
+            "walk-fast|--world=white_sands --pilot=-5600,-60,7.2 --attitude=180,0,0 --walk-fast --advance=0.2 --chase --seed=7"
+            "walk-up|--world=white_sands --pilot=-5760,-75,7.2 --attitude=0,0,0 --walk --advance=0.25 --chase --seed=7"
+            "fall|--world=morning --flight --pilot=-6000,0,800 --attitude=180,0,0 --eject-at=0.2 --advance=1.4 --chase --seed=7"
+            "parachute|--world=morning --flight --pilot=-6000,0,600 --attitude=180,0,0 --eject-at=0.2 --parachute-at=1.5 --advance=4 --chase --seed=7"
+            "close|--world=white_sands --flight --cockpit --hold --eye=-5690,-60,8 --at=-5719.5,-80.7,3 --seed=7"
+            # The aircraft shadows and sharp instruments jobs
+            "shadow-runway|$SHADOWS --flight --external --pilot=-5600,-80,7.2 --attitude=180,0,0 --eye=-5560,-120,12 --at=-5600,-70,0"
+            "shadow-landing|$SHADOWS --flight --chase --pilot=-5800,-80,10 --attitude=180,-3,0"
+            "shadow-high|$SHADOWS --flight --external --pilot=-2000,-80,300 --attitude=180,0,0 --eye=-2000,-250,330 --at=-2000,-80,250"
+            "shadow-final|$SHADOWS --flight --eye=-5100,-80,50 --at=-9400,-80,0"
+            "flying|--world=white_sands --seed=7 --flight --cockpit --advance=2"
+            "chase-white-sands|--world=white_sands --seed=7 --chase --advance=1"
+            "sharp-banked|--world=morning --flight --cockpit --pilot=-4150,-7120,250 --attitude=60,-10,-35 --speed=9000 --advance=1.5"
+            # The replacement models job
+            "replacement-airfield|--world=white_sands --flight --cockpit --hold --eye=-5300,500,120 --at=-6900,-100,20 --seed=7"
+            "tower|$CLEAR --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
+            "tower-top|$CLEAR --eye=-7060,-60,360 --at=-7209,160,300 --fov=50"
+            "tower-night|$NIGHT --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
+            "aircraft|$CLEAR --pilot=-7700,-80,40 --attitude=180,0,0 --external --eye=-7655,-125,52 --at=-7700,-80,40 --fov=60"
+            "aircraft-chase|--world=white_sands --flight --chase --advance=1 --seed=7"
+            "aircraft-parked|--world=morning --flight --hold --seed=7 --eye=-8790,-130,14 --at=-8600,-20,9"
+            "runway-end|$CLEAR --eye=-5560,-80,25 --at=-5900,-80,0 --fov=60"
+            "runway-end-night|$NIGHT --eye=-5560,-80,25 --at=-5900,-80,0 --fov=60"
+            "runway-end-short|$CLEAR --eye=-9690,-80,25 --at=-9400,-80,0 --fov=60"
+            "generator-orb|$CLEAR --eye=860,-70,120 --at=526.6,264.1,70 --fov=60"
+            "generator-orb-wreck|$CLEAR --eye=860,-70,120 --at=526.6,264.1,70 --fov=60 --destroy=47 --advance=2"
+            "radar|$CLEAR --eye=-5768,30,60 --at=-5898.2,160,40 --fov=60"
+            "radar-wreck|$CLEAR --eye=-5768,30,60 --at=-5898.2,160,40 --fov=60 --destroy=37,38 --advance=2"
+            "platform|$CLEAR --eye=-6700,-291,70 --at=-6770,-221,25 --fov=60"
+            "survey-marker|$CLEAR --eye=45,-45,30 --at=0,0,0 --fov=60"
+            "tower-doorway|$CLEAR --eye=-7194,95,9 --at=-7209,140,6 --fov=50"
+            "experimental-aircraft|$CLEAR --eye=-8575,-35,18 --at=-8609.7,0,5 --fov=60"
+            "rescue-van|$RESCUE --advance=3 $van_eye"
+            "rescue-van-wreck|$RESCUE --advance=4 --destroy=$van_index --destroy-at=3 $van_eye"
+            # The building shadows job
+            "building-tower|$CLEAR --eye=-6800,320,260 --at=-7209,320,0 --fov=70"
+            "building-radar|$CLEAR --eye=-5780,100,90 --at=-5898,220,0 --fov=60"
+            "overview|$CLEAR --eye=-4600,-80,600 --at=-7200,100,0"
+            "overview-night|$NIGHT --eye=-4600,-80,600 --at=-7200,100,0"
+            # GEN-49's landing, from the landing videos and building shadows jobs
+            "landing-start|--scene=white-sands-landing"
+            "landing|--scene=white-sands-landing --advance=12"
+            "landing-tower|--scene=white-sands-landing --advance=20"
+            "landing-flare|--scene=white-sands-landing --advance=28"
+            "landing-touchdown|--scene=white-sands-landing --advance=29.5"
+            "landing-chase|--scene=white-sands-landing --chase --advance=26"
+          )
+          looks=(
+            "none|"
+            "runway-detail|--runway-detail"
+            "haze|--haze"
+            "sun-lighting|--sun-lighting"
+            "haze-sun-lighting|--haze --sun-lighting"
+            "smooth-edges|--smooth-edges"
+            "glow|--glow"
+            "aircraft-shadows|--aircraft-shadows"
+            "living-people|--living-people"
+            "sharp-instruments|--sharp-instruments"
+            "building-shadows|--building-shadows"
+            "clouds|--clouds"
+            "all|$ALL_LOOKS"
+          )
+          # The CPU renderer, the GPU renderer with the original models and with the replacement models.
+          renderers=("cpu|" "gpu|--renderer=gpu --replacement-models=off" "gpu-replacement-models|--renderer=gpu --replacement-models=on")
+          compared=0
+          compare() {
+            local id=$1
+            shift
+            $base "$@" --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
+            $capture "$@" --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
+            if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
+                || ! cmp -s "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; then
+              echo "The $id capture differs from the base with time-of-day skies off: $*" >&2
+              cp "$RUNNER_TEMP/compare/base.png" "time-of-day-skies/differs-$id-base.png"
+              cp "$RUNNER_TEMP/compare/branch.png" "time-of-day-skies/differs-$id-branch.png"
+              exit 1
+            fi
+            compared=$((compared + 1))
+          }
+          for camera in "${cameras[@]}"; do
+            name=${camera%%|*}
+            arguments=${camera#*|}
+            for renderer in "${renderers[@]}"; do
+              # The monochrome display only on the CPU, which alone draws it.
+              [[ ${renderer%%|*} == cpu || $arguments != *--monochrome* ]] || continue
+              # Each look alone and all together at 3840x2160 ...
+              for look in "${looks[@]}"; do
+                compare "$name-${look%%|*}-${renderer%%|*}" $arguments ${look#*|} ${renderer#*|}
+              done
+              # ... and none and all of them at the other jobs' other sizes.
+              for size in 1920x1080 1366x768 640x350; do
+                for look in "none|" "all|$ALL_LOOKS"; do
+                  compare "$name-${look%%|*}-${renderer%%|*}-$size" $arguments ${look#*|} ${renderer#*|} --size=$size
+                done
+              done
+            done
+          done
+          {
+            echo '### Time-of-day skies off'
+            echo
+            echo "$compared captures are byte-identical to the base ($BASE_SHA) with time-of-day skies off, with the same capture output: ${#cameras[@]} cameras,"
+            echo "every camera of the other capture jobs, each with ${#looks[@]} combinations of looks at 3840x2160 and with none and all of them at"
+            echo "1920x1080, 1366x768 and 640x350, on the CPU renderer and on the GPU renderer with the original and the replacement models."
+          } | tee time-of-day-skies/unchanged.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Time time-of-day skies off and on at 1920x1080 and 3840x2160
+        run: |
+          capture=build/corncob_capture
+          mkdir -p time-of-day-skies/timing
+          # Alternate the modes so drift on the shared runner affects both alike; each run's first frame is its PNG.
+          modes=("off|--haze" "on|--haze --time-of-day-skies" "all-looks-off|$ALL_LOOKS" "all-looks-on|$ALL_LOOKS --time-of-day-skies")
+          for size in 1920x1080 3840x2160; do
+            for round in 1 2 3 4 5; do
+              for mode in "${modes[@]}"; do
+                $capture $SUNSET ${mode#*|} --size=$size --renderer=gpu --replacement-models=off --time-frames=100 \
+                  --output=time-of-day-skies/timing/frame.png | tail -n 1 > "time-of-day-skies/timing/$size-${mode%%|*}-$round.txt"
+              done
+            done
+          done
+          rm time-of-day-skies/timing/frame.png
+          python3 - "$SUNSET" "$(nproc)" <<'PY' | tee time-of-day-skies/timing.md >> "$GITHUB_STEP_SUMMARY"
+          import pathlib, re, statistics, sys
+          keys = ('mean_ms', 'p50_ms', 'p90_ms', 'p99_ms')
+          def median(name):
+              rounds = [dict(re.findall(r'(\w+)=([\d.]+)', path.read_text())) for path in sorted(pathlib.Path('time-of-day-skies/timing').glob(f'{name}-[1-5].txt'))]
+              return {key: statistics.median(float(r[key]) for r in rounds) for key in keys}
+          print('### Time-of-day sky frame times\n')
+          print(f'Camera: `{sys.argv[1]}`, the GPU renderer with the original models. It draws with Mesa software OpenGL (llvmpipe)')
+          print(f'on the {sys.argv[2]}-core runner, its time including reading the views back, so these say nothing about a graphics card.')
+          print('Median of five alternating rounds of 100 frames; differences are from the same settings with time-of-day skies off.\n')
+          print('| Size | Looks | Time-of-day skies | mean | p50 | p90 | p99 |\n| --- | --- | --- | ---: | ---: | ---: | ---: |')
+          for size in ('1920x1080', '3840x2160'):
+              for looks, prefix in (('haze', ''), ('all', 'all-looks-')):
+                  off = median(f'{size}-{prefix}off')
+                  on = median(f'{size}-{prefix}on')
+                  print(f'| {size} | {looks} | off | ' + ' | '.join(f'{off[k]:.2f} ms' for k in keys) + ' |')
+                  print(f'| {size} | {looks} | on | ' + ' | '.join(f'{on[k]:.2f} ms ({on[k] - off[k]:+.2f}, {(on[k] - off[k]) / off[k] * 100:+.0f}%)' for k in keys) + ' |')
+          PY
+      - name: Upload captures, landing videos and timings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: time-of-day-skies
+          path: |
+            time-of-day-skies/
+            build/tests.xml
+          if-no-files-found: error
+          retention-days: 14
   readme-screenshots:
     name: linux-x86_64 / RelWithDebInfo README screenshots
     runs-on: ubuntu-24.04
@@ -4127,7 +4566,7 @@ jobs:
         run: |
           # The owner's recipe in docs/frame-times.md: CPU, GPU with every look off, and GPU with every look on.
           off=(--runway-detail off --haze off --sun-lighting off --smooth-edges off --glow off --living-people off
-            --aircraft-shadows off --building-shadows off --sharp-instruments off --clouds off --replacement-models off)
+            --aircraft-shadows off --building-shadows off --sharp-instruments off --clouds off --time-of-day-skies off --replacement-models off)
           mkdir -p frame-times saves
           run() {
             local name=$1

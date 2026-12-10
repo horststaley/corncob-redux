@@ -69,6 +69,14 @@ private:
     GLint opacity{-1};
     GLint clear_distance{-1};
     GLint fade{-1};
+    // Time-of-day skies': whether they are on, the sun's direction and how low it stands, its glow and the band beneath
+    // it, and the eye's height.
+    GLint skies{-1};
+    GLint sun{-1};
+    GLint sun_low{-1};
+    GLint sun_glow{-1};
+    GLint sun_band{-1};
+    GLint eye_height{-1};
   };
   enum shader_kind : unsigned int {
     background_shader,

@@ -21,6 +21,7 @@
 #include "graphics/homing.h"
 #include "graphics/radar.h"
 #include "graphics/runway_detail.h"
+#include "graphics/time_of_day.h"
 #include "maths/integer.h"
 #include "render/frame_timing.h"
 #include "render/palette.h"
@@ -243,7 +244,7 @@ void scene_renderer::background(view_parameters const &view, maths::rotation con
 }
 
 void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera const &observer, maths::rotation const &rotation,
-                                          std::span<view_parameters const> const views, random_source &random) {
+                                          std::span<view_parameters const> const views, random_source &random, bool const time_of_day) {
   detail.update(observer.position, random, observer.ground_detail);
   if(!observer.ground_detail) return;
   bool const dark{dark_sky()};
@@ -255,7 +256,7 @@ void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera
   // faint on a large frame to show the ground receding to the horizon. A whole number of pixels, so that both renderers round it alike.
   // The square root of an original-mode pixel's width: two pixels from about 1500 to 4000 pixels across.
   double const far_width{std::max(1.0, std::round(std::sqrt(views[0].pixel_scale)))};
-  auto draw_point{[&](maths::world_position const &position, bool const star){
+  auto draw_point{[&](maths::world_position const &position, bool const star, colour_index const colour = 15){
     // World positions wrap, and the field's dots with them: the shorter way round is where each one is.
     view_point delta{static_cast<double>(maths::dword(static_cast<int64_t>(position.x) - observer.position.x)),
                      static_cast<double>(maths::dword(static_cast<int64_t>(position.y) - observer.position.y)),
@@ -270,7 +271,7 @@ void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera
       double const y{view.centre_y - point.z * view.focal_y / point.x};
       if(x < view.bounds.left || x >= view.bounds.right || y < view.bounds.top || y >= view.bounds.bottom) continue;
       if(star) {
-        drawing.star(view, {static_cast<int>(x), static_cast<int>(y)}, 15);
+        drawing.star(view, {static_cast<int>(x), static_cast<int>(y)}, colour);
       } else {
         // At night the ground's points are lights.
         if(indexed.colour) drawing.set_glow(dark ? night_light_glow : 0);
@@ -280,7 +281,10 @@ void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera
     }
   }};
   for(auto const &point : detail.points()) draw_point(point, false);
-  if(theatre.sky.stars) {
+  if(time_of_day && (theatre.sky.stars || dark)) {
+    auto const stars{detail.stars()};
+    for(size_t i{0}; i != stars.size(); ++i) draw_point(stars[i], true, star_colour(i));
+  } else if(theatre.sky.stars) {
     for(auto const &star : detail.stars()) draw_point(star, true);
   }
 }
@@ -809,12 +813,15 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   bool const look{settings.full_colour() && !observer.map_mode};
   bool const full_colour{look && !gpu};
   bool const gpu_colour{look && gpu};
+  // Time-of-day skies are the GPU renderer's alone, and colour haze's sky gradient: the CPU renderer never draws them.
+  bool const skies{gpu_colour && settings.haze && settings.time_of_day_skies};
   bool const composite{full_colour || gpu};
   colour_target view_colour;
   if(composite) view_colour = {output, palette, palette_effect_tables(palette_effects), indexed.monochrome, theatre_haze(theatre, palette), settings.smooth_edges};
   view_colour.haze = settings.haze;
   // The full-colour views' sky and ground, seen from the eye's height, whichever renderer draws them.
-  auto const sky_colours{look ? view_colour.sky_colours(observer.position.z * 0.5, palette[2]) : std::vector<render::rgba_pixel>{}};
+  // With time-of-day skies the GPU warms them before it shows them through the palette's effects.
+  auto const sky_colours{look ? view_colour.sky_colours(observer.position.z * 0.5, palette[2], !skies) : std::vector<render::rgba_pixel>{}};
   indexed.colour = composite ? &view_colour : nullptr;
   // Either renderer marks the glowing pixels, and the frame's glow is spread from them on the CPU.
   bool const glowing{look && settings.glow};
@@ -866,7 +873,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   auto const rotation{maths::make_rotation(observer.attitude)};
   drawing.begin(views);
 
-  draw_ground_and_stars(theatre, observer, rotation, views, random);
+  draw_ground_and_stars(theatre, observer, rotation, views, random, skies);
   auto sky{theatre.sky};
   if(dark_sky()) sky.sun_colour = 15;
   geometry.configure_sun(sky);
@@ -877,6 +884,8 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   draw_model(resources::geometry_bank::sun_model, 0, rotation, sun_origin, views, {.whole{true}});
   drawing.set_haze(true);
   if(look && settings.sun_lighting) drawing.set_light(theatre_light(theatre, palette, sun_origin));
+  std::optional<sky_frame> time_of_day;
+  if(skies) time_of_day = frame_sky(theatre, palette, sun_origin, observer.position.z * 0.5);
 
   // The sun is infinitely distant: its billboard must not occlude scenery.
   drawing.clear_depth_buffer();
@@ -1066,7 +1075,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     if(clouds && casting) cloud_clearness.resize(indexed.pixels.size());
     world_frame const drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, sky_colours, glowing ? &glow_record : nullptr,
                             casting ? std::span{depth} : std::span<float>{}, casting && !gpu_colour ? std::span{indexed.pixels} : std::span<uint8_t>{},
-                            clouds ? &*clouds : nullptr, cloud_clearness};
+                            clouds ? &*clouds : nullptr, cloud_clearness, time_of_day ? &*time_of_day : nullptr};
     if(!backend->draw(drawn, drawing, output)) {
       fall_back();
       return render(theatre, observer, frame, timer, simulation_random, output, telemetry);

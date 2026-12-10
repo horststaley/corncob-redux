@@ -186,6 +186,8 @@ add_library(corncob_core STATIC
   src/graphics/map_projection.h
   src/graphics/clouds.cpp
   src/graphics/clouds.h
+  src/graphics/time_of_day.cpp
+  src/graphics/time_of_day.h
   src/graphics/full_colour.cpp
   src/graphics/full_colour.h
   src/graphics/ground_detail.cpp
@@ -402,6 +404,17 @@ if(BUILD_TESTING)
   # Skipped where no headless OpenGL 3.3 context can be made.
   add_test(NAME cloud_gpu_renderer COMMAND clouds_checks gpu)
   set_tests_properties(cloud_gpu_renderer PROPERTIES SKIP_RETURN_CODE 77)
+  corncob_check(time_of_day_checks time_of_day_settings settings "${PROJECT_BINARY_DIR}/time-of-day-checks")
+  add_test(NAME time_of_day_tones COMMAND time_of_day_checks tones)
+  add_test(NAME time_of_day_cpu_renderer COMMAND time_of_day_checks cpu)
+  target_link_libraries(time_of_day_checks PRIVATE corncob_gpu)
+  if(TARGET corncob_gpu_headless)
+    target_link_libraries(time_of_day_checks PRIVATE corncob_gpu_headless)
+    target_compile_definitions(time_of_day_checks PRIVATE CORNCOB_HEADLESS_GPU)
+  endif()
+  # Skipped where no headless OpenGL 3.3 context can be made.
+  add_test(NAME time_of_day_gpu_renderer COMMAND time_of_day_checks gpu)
+  set_tests_properties(time_of_day_gpu_renderer PROPERTIES SKIP_RETURN_CODE 77)
   corncob_check(motion_checks native_motion "${PROJECT_SOURCE_DIR}/tests/reference/motion.bin")
   corncob_check(collision_checks native_collisions "${PROJECT_SOURCE_DIR}/tests/reference/collision.bin")
   corncob_check(combat_checks scripted_combat)

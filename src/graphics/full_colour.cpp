@@ -340,21 +340,22 @@ void colour_target::darken(perspective_view const &view, int const x, int const 
   pixel = blend(pixel, 2 * brightness(pixel) < brightness(lowest) ? lowest : hazed_shown({0, 0, 0}), amount);
 }
 
-std::vector<render::rgba_pixel> colour_target::sky_colours(double const altitude, render::rgba_pixel const ground) const {
+std::vector<render::rgba_pixel> colour_target::sky_colours(double const altitude, render::rgba_pixel const ground, bool const shown) const {
   /// Colours by the sine of a ray's elevation, from straight down to straight up; the ground lies at altitude / -sine along the ray
   std::vector<render::rgba_pixel> colours(2 * elevation_steps + 1);
   double const eye_height{std::max(1.0, altitude)};
+  auto const effects{[&](render::rgba_pixel const &colour){return shown ? show(colour) : colour;}};
   for(unsigned int i{0}; i != colours.size(); ++i) {
     double const rise{(static_cast<double>(i) - elevation_steps) / elevation_steps};
     if(!haze) {
-      colours[i] = show(rise < 0 ? ground : palette[11]);
+      colours[i] = effects(rise < 0 ? ground : palette[11]);
     } else if(rise < 0) {
-      colours[i] = show(blend(ground, air.horizon, haze_weight(eye_height / -rise)));
+      colours[i] = effects(blend(ground, air.horizon, haze_weight(eye_height / -rise)));
     } else if(rise < sky_elevation) {
       double const rest{1.0 - rise / sky_elevation};
-      colours[i] = show(mix(air.horizon, air.sky, 1.0 - rest * rest));
+      colours[i] = effects(mix(air.horizon, air.sky, 1.0 - rest * rest));
     } else {
-      colours[i] = show(mix(air.sky, air.zenith, (rise - sky_elevation) / (1.0 - sky_elevation)));
+      colours[i] = effects(mix(air.sky, air.zenith, (rise - sky_elevation) / (1.0 - sky_elevation)));
     }
   }
   return colours;
