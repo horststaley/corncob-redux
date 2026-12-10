@@ -56,8 +56,8 @@ on, it hazes them by distance; with smooth edges on, it blends their edges into
 what is behind them; with glow on, their lights glow; and with aircraft shadows
 on, the aircraft, the experimental aircraft and the rescue van cast their
 replacements' shadows, as the original models do theirs; with building shadows
-on, so do the tower, its doorway, the radar, the platform, the generator orb and
-the survey marker.
+on, so do the tower, its doorway, the radar, the platform and the generator orb.
+The survey marker lies flat on the ground, as the original does, and casts none.
 
 [replacement-models](replacement-models) holds stills from CI's
 `replacement-models` job, drawn by the GPU renderer at 1920×1080 with the
