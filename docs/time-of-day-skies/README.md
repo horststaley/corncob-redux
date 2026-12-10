@@ -122,6 +122,51 @@ Its artifact, `time-of-day-skies`, holds them all.
 `dusk-sun` is also captured with haze through a fade, through colour cycling and
 faded to black.
 
+## Pictures
+
+From the `time-of-day-skies` job's artifact at commit b8490d6 (run
+48451025194). Each day pair has time-of-day skies off on the left and on on the
+right, each scaled from the 3840×2160 capture to 960×540, with haze and sun
+lighting.
+
+**`dusk-sun`**: into Dusk's sunset, the sun 8 degrees up in the north. The sky
+turns from pink and violet to a red-orange glow, and the sun's red disc to
+peach.
+
+![Into Dusk's setting sun, time-of-day skies off and on](dusk-sun-pair.png)
+
+**`morning-sun`**: into the Morning's sunrise, 13 degrees up in the south. A
+golden glow spreads around the yellow disc, which turns pale gold, and warms
+the horizon beneath it.
+
+![Into the Morning's rising sun, time-of-day skies off and on](morning-sun-pair.png)
+
+**`dusk-view`**: down the Dusk runway, the sun off to the right. The horizon
+warms most on the side nearer the sun.
+
+![Down the Dusk runway with the sun to the right, time-of-day skies off and on](dusk-view-pair.png)
+
+**`morning-view`**: down the Morning runway, the sun off to the left. A faint
+warm band along the horizon, strongest on the left.
+
+![Down the Morning runway with the sun to the left, time-of-day skies off and on](morning-view-pair.png)
+
+By night the stars are a pixel each at 3840×2160, so these two show a strip of
+the rear-view mirror's sky from `midnight` and `new-atkinsville`, cropped at
+full size and enlarged twice, off above and on below. Midnight's white stars
+turn mostly dark grey; New Atkinsville's sky, which had none, gains the star
+bank's faint stars.
+
+![Midnight's stars in the rear-view mirror, time-of-day skies off above and on below](midnight-mirror-pair.png)
+
+![New Atkinsville's sky in the rear-view mirror, time-of-day skies off above and on below](new-atkinsville-mirror-pair.png)
+
+GEN-49's White Sands landing, five key frames with every other look on. White
+Sands' sun is 45 degrees up, so every frame is the same with time-of-day skies
+off and on; this is both.
+
+![Landing key frames with every other look, the same with time-of-day skies off and on](landing-key-frames-all-looks.png)
+
 ## Not seen on a graphics card
 
 Like the rest of the GPU renderer, time-of-day skies have been drawn only by
