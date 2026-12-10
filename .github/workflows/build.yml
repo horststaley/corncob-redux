@@ -4194,6 +4194,8 @@ jobs:
         run: |
           capture=build/corncob_capture
           base="$RUNNER_TEMP/base-build/corncob_capture"
+          # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
+          without=$(python3 tools/base_comparison_flags.py "$RUNNER_TEMP/base")
           mkdir "$RUNNER_TEMP/compare"
           # Every camera of the other capture jobs, each once, without the size, renderer and models those jobs give it,
           # and stills from GEN-49's landing.
@@ -4333,8 +4335,8 @@ jobs:
           compare() {
             local id=$1
             shift
-            $base "$@" --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
-            $capture "$@" --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
+            $base "$@" $without --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
+            $capture "$@" $without --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
             if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
                 || ! cmp -s "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; then
               echo "The $id capture differs from the base with time-of-day skies off: $*" >&2
