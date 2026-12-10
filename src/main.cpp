@@ -852,6 +852,13 @@ auto main(int const argc, char const *const argv[])->int {
   bool flight_frame_valid{false};
   unsigned int frame_number{0};
   std::string window_title{"Corncob Redux"};
+  // The title names the screen shown, or in flight the latest notice.
+  auto show_title{[&](std::string_view const screen){
+    if(std::string const title{screen.empty() ? "Corncob Redux" : "Corncob Redux - " + std::string{screen}}; title != window_title) {
+      window_title = title;
+      glfwSetWindowTitle(window.get(), window_title.c_str());
+    }
+  }};
   double previous_time{glfwGetTime()};
   bool clock_was_flying{front.in_flight()};
   // Flight frames are timed while they are logged or shown; a menu's frame is not.
@@ -882,12 +889,7 @@ auto main(int const argc, char const *const argv[])->int {
     if(clock_was_flying && !front.in_flight()) game->suspend_clock();
     clock_was_flying = front.in_flight();
     if(front.quitting()) break;
-    // The title names the screen shown, or in flight the latest notice.
-    auto const screen{front.in_flight() ? std::string_view{game->message()} : front.screen_title()};
-    if(std::string const title{screen.empty() ? "Corncob Redux" : "Corncob Redux - " + std::string{screen}}; title != window_title) {
-      window_title = title;
-      glfwSetWindowTitle(window.get(), window_title.c_str());
-    }
+    if(front.in_flight()) show_title(game->message());
     if(!audio_unavailable && (sound_enabled || front.music() != corncob::audio::music_cue::silent) && !audio_output) {
       try {
         audio_output = std::make_unique<corncob::platform::audio_output>([](void *const userdata, std::span<float> const samples) noexcept {
@@ -1002,7 +1004,7 @@ auto main(int const argc, char const *const argv[])->int {
     }
     if(!scripted) game->set_beginner_flight(front.flight_controls().beginner_flight);
     auto draw_flight{[&](bool const preview){
-      observer = game->render_camera();
+      observer = game->render_camera(preferences.gpu_drawing && preferences.scene.replacement_models);
 #ifndef NDEBUG
       if(no_cockpit) observer.cockpit = false;
 #endif // NDEBUG
@@ -1179,6 +1181,7 @@ auto main(int const argc, char const *const argv[])->int {
       if(clock_was_flying) game->suspend_clock();
       clock_was_flying = false;
       front.render(frame);
+      show_title(front.screen_title());
       presenter.present(frame);
       ++frame_number;
       glfwWaitEventsTimeout(1.0 / 60.0);

@@ -14,6 +14,7 @@ struct replacement_model {
   std::vector<world::object_type> types;                                       // The object types it is drawn for.
   std::vector<model_address> replaces;                                         // The original models it stands in for.
   std::vector<primitive> shapes;                                               // In paint order.
+  model_bounds bounds{};                                                       // Around all its shapes.
 };
 
 // Reads one model; throws std::invalid_argument naming the line and what is wrong with it.

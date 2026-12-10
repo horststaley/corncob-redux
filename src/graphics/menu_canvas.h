@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+#include <string_view>
 #include "graphics/interface.h"
 
 namespace corncob::graphics {
@@ -11,6 +13,7 @@ private:
   unsigned int background{1};
   unsigned int border{14};
   unsigned int emphasis{14};
+  std::string shown_name;                                                     // The screen's name as last drawn.
 
 public:
   static unsigned int constexpr columns{80};
@@ -24,6 +27,9 @@ public:
   void panel(int left, int top, int right, int bottom, unsigned int colour = 16, bool double_border = false, bool shadow = true);
   void frame(std::string_view title);
   void heading(std::string_view title);
+  // A screen titled other than by its heading, or not at all, names itself here.
+  void name(std::string_view title);
+  std::string_view name() const noexcept;
   void option(int column, int row, std::string_view label, bool selected);
 };
 

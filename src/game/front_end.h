@@ -1,6 +1,5 @@
 #pragma once
 
-#include <array>
 #include <map>
 #include <optional>
 #include <string>
@@ -169,9 +168,7 @@ private:
   interface_page training_editor{interface_page::training_counts};
   interface_page information_return{interface_page::menu};
   unsigned int information_section{1};
-  // The heading of each menu's information page, by section.
-  static constexpr std::array<std::string_view, 9> information_titles{"", "Main Menu Information", "Duty Roster Menu Information", "Combat Missions Information", "",
-    "Keyboard/Joystick Information", "Training Missions Information", "High Score Menu Information", "Delete a High Score List"};
+  mutable std::string shown_name;                                              // The heading or title the latest menu frame drew.
   unsigned int document_chapter{0};
   std::string numeric_input;
   bool detailed_records{false};
@@ -246,7 +243,7 @@ public:
   void render(render::framebuffer &target) const;
   std::optional<launch_request> take_launch();
   bool in_flight() const noexcept;
-  // The name of the screen shown, for the window's title; empty in flight and on screens that show no menu.
+  // The heading or title of the screen last drawn, for the window's title; empty on screens drawn without one.
   std::string_view screen_title() const noexcept;
   bool quitting() const noexcept;
   interface_page current_page() const noexcept;

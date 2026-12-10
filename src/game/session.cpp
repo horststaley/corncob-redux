@@ -11,6 +11,7 @@
 #include "game/scenery.h"
 #include "game/timing.h"
 #include "resources/actor_tables.h"
+#include "resources/replacement_models.h"
 #include "world/airfields.h"
 
 namespace corncob::game {
@@ -26,8 +27,8 @@ int16_t timed_word(int16_t const value, flight::time_step const step) noexcept {
   if(step.seconds > 0) return maths::word(static_cast<int32_t>(value * step.seconds / timing::seconds_per_step));
   return maths::word(static_cast<int32_t>(value) * step.elapsed / step.normal);
 }
-maths::world_position outside_models(world::theatre const &theatre, resources::geometry_bank const &geometry, std::optional<unsigned int> const subject,
-  maths::world_position const &origin, maths::world_position const &camera) {
+maths::world_position outside_models(world::theatre const &theatre, resources::geometry_bank const &geometry, bool const replacements,
+  std::optional<unsigned int> const subject, maths::world_position const &origin, maths::world_position const &camera) {
   /// Draw a chase camera back towards its subject until it is outside every solid model's box, as the renderer places it
   double constexpr clearance{100};                                             // Model units, two world units each.
   vec3<double> const start{origin};
@@ -46,10 +47,12 @@ maths::world_position outside_models(world::theatre const &theatre, resources::g
       auto const &definition{geometry.definition(object.type)};
       if(has(definition, world::object_property::temporary) || has(definition, world::object_property::forcefield)
         || has(definition, world::object_property::runway) || has(definition, world::object_property::portal)) continue;
-      // The model the renderer draws for the object's state, such as a wreck.
+      // The model the renderer draws for the object's state, such as a wreck, or the GPU's replacement for it.
       auto const drawn{object.type == world::object_type::aircraft && (object.flags & 0x2000u) != 0 ? resources::geometry_bank::experimental_model : geometry.appearance(object).near};
-      vec3<double> const box_low{geometry.bounds(drawn).low};
-      vec3<double> const box_high{geometry.bounds(drawn).high};
+      auto const *const replacement{replacements ? resources::embedded_replacements().find(object.type, drawn) : nullptr};
+      auto const &bounds{replacement ? replacement->bounds : geometry.bounds(drawn)};
+      vec3<double> const box_low{bounds.low};
+      vec3<double> const box_high{bounds.high};
       vec3<double> const centre{object.position};
       double const reach{2 * vec3<double>{std::max(-box_low.x, box_high.x) + clearance, std::max(-box_low.y, box_high.y) + clearance, std::max(-box_low.z, box_high.z) + clearance}.length()};
       if(std::abs(point.x - centre.x) > reach || std::abs(point.y - centre.y) > reach || std::abs(point.z - centre.z) > reach) continue;
@@ -982,7 +985,7 @@ std::optional<world::placed_object> session::body(bool const on_foot) const {
   result.flags |= std::to_underlying(world::object_flag::present);
   return result;
 }
-graphics::camera session::render_camera() const {
+graphics::camera session::render_camera(bool const replacement_models) const {
   auto observer{camera()};
   if(!chase_view || map || builder) return observer;
   bool const on_foot{mode != player_mode::in_aircraft && (!controlled_aircraft || theatre.objects[*controlled_aircraft].has(world::object_flag::present))};
@@ -1009,7 +1012,7 @@ graphics::camera session::render_camera() const {
   // Drawing back towards a subject raised to that floor keeps the camera above it.
   auto lifted{origin};
   lifted.z = std::max(lifted.z, floor + 200);
-  observer.position = outside_models(theatre, geometry, on_foot ? std::nullopt : controlled_aircraft, lifted, observer.position);
+  observer.position = outside_models(theatre, geometry, replacement_models, on_foot ? std::nullopt : controlled_aircraft, lifted, observer.position);
   auto const target{add(origin, ahead)};
   auto const direction{vec3<double>{target} - vec3<double>{observer.position}};
   auto angle{[](double const radians){

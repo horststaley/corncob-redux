@@ -128,6 +128,7 @@ replacement_model parse_replacement_model(std::string_view const text) {
   if(result.types.empty()) throw std::invalid_argument{"replacement model names no object type"};
   if(result.replaces.empty()) throw std::invalid_argument{"replacement model names no original model it replaces"};
   if(result.shapes.empty()) throw std::invalid_argument{"replacement model has no shapes"};
+  result.bounds = shape_bounds(result.shapes);
   return result;
 }
 

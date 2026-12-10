@@ -80,6 +80,9 @@ struct model_bounds {
   maths::fixed_vector high{0, 0, 0};
 };
 
+// The box around these shapes, in their model's axes and units; empty for none.
+model_bounds shape_bounds(std::span<primitive const> shapes);
+
 struct draw_command {
   unsigned int primitive_index;
 };

@@ -6,6 +6,7 @@
 #include "game/preferences.h"
 #include "game/session.h"
 #include "resources/assets.h"
+#include "resources/replacement_models.h"
 #include "world/theatre_catalog.h"
 
 namespace {
@@ -271,6 +272,24 @@ void parked_checks(r::geometry_bank const &geometry) {
   require(crowded_line.craft().position == open.craft().position && std::ranges::none_of(crew, [&](w::placed_object const &member){
     return in_box(crew_box, (vec3<double>{through} - vec3<double>{member.position}) * 0.5, 0);
   }), "the chase camera stopped inside a chain of models");
+  // The GPU's replacement control tower is taller than the original: the camera keeps out of it only while it is drawn.
+  auto const tower_model{geometry.definition(w::object_type::control_tower).models.near};
+  auto const *const replacement{r::embedded_replacements().find(w::object_type::control_tower, tower_model)};
+  require(replacement != nullptr, "the control tower has no replacement model");
+  auto const &original_tower{geometry.bounds(tower_model)};
+  double const height{(original_tower.high.z + 100 + replacement->bounds.high.z) / 2.0};
+  require(height < replacement->bounds.high.z, "the replacement tower is no taller than the original");
+  auto tower{theatre.objects.front()};
+  tower.type = w::object_type::control_tower;
+  tower.position = {clear.x, clear.y, clear.z - static_cast<int32_t>(std::lround(2 * height))};
+  theatre.objects.resize(1);
+  theatre.objects.push_back(tower);
+  g::session towered{geometry, theatre};
+  towered.advance({});
+  towered.press(g::action::third_person);
+  auto const tower_local{[&](m::world_position const &position){return (vec3<double>{position} - vec3<double>{tower.position}) * 0.5;}};
+  require(towered.craft().position == open.craft().position && towered.render_camera().position == clear, "the original tower moved a camera above it");
+  require(!in_box(replacement->bounds, tower_local(towered.render_camera(true).position), 0), "the chase camera sat inside the replacement tower");
 
   // On foot, a model behind the pilot draws the camera back without taking it below its height above the ground.
   w::theatre field;

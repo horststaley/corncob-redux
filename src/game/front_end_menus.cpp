@@ -62,6 +62,7 @@ void report(graphics::menu_canvas &screen, pilot_record const *const pilot, bool
   screen.colours(preliminary ? 15 : 7, preliminary ? 1 : 8, preliminary ? 14 : 9, 15);
   screen.panel(0, 0, 79, 24, preliminary ? 14 : 9, true, false);
   screen.text((78 - static_cast<int>(title.size())) / 2, 0, " " + std::string{title} + " ", preliminary ? 14 : 2);
+  screen.name(title);
   screen.text(16, 2, "PILOT:", preliminary ? 14 : 2);
   screen.text(24, 2, pilot_label(pilot), 15);
   auto const career{post && pilot ? pilot->last_sortie() : pilot ? pilot->career() : sortie.value_or(sortie_statistics{})};
@@ -722,9 +723,11 @@ void front_end::render_menus(render::framebuffer &target) const {
     if(view == interface_page::quit_confirmation) {
       std::array<std::string_view, 2> constexpr choices{"Yes", "No - return"};
       draw_menu(canvas, "End this sortie?", choices);
+      screen.name("End this sortie?");
     } else {
       std::array<std::string_view, 4> constexpr choices{"Resume flight", "Options and controls", "Control bindings", "End current sortie"};
       draw_menu(canvas, "Main menu", choices);
+      screen.name("Main menu");
     }
   }
   if(page == interface_page::documentation || page == interface_page::registration || page == interface_page::menu_information) {
@@ -735,9 +738,11 @@ void front_end::render_menus(render::framebuffer &target) const {
     int const bottom{context ? 22 : 24};
     screen.colours(7, page == interface_page::documentation ? 8 : 4, page == interface_page::documentation ? 9 : 2, 15);
     if(context) {
-      screen.heading(information_titles.at(information_section));
+      std::array<std::string_view, 9> constexpr titles{"", "Main Menu Information", "Duty Roster Menu Information", "Combat Missions Information", "", "Keyboard/Joystick Information", "Training Missions Information", "High Score Menu Information", "Delete a High Score List"};
+      screen.heading(titles.at(information_section));
     } else {
       canvas.clear();
+      screen.name({});
     }
     screen.panel(left, top, right, bottom, 16, false, context);
     unsigned int const visible{static_cast<unsigned int>(bottom - top - 2)};
@@ -866,6 +871,7 @@ void front_end::render_menus(render::framebuffer &target) const {
     for(unsigned int row{0}; row != rows; ++row) screen.text(10, top + 2 + static_cast<int>(row), lines[row]);
     screen.text(10, bottom - 1, "Type almost any key to continue...", 14);
   }
+  shown_name = screen.name();
 }
 
 } // namespace corncob::game

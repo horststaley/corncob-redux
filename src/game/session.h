@@ -190,7 +190,8 @@ public:
   double update_frame(double timestamp, input_state const &input, bool accelerated = false);
   maths::random_source &random_stream() noexcept;
   graphics::camera camera() const;                                             // Logical observer used by gameplay.
-  graphics::camera render_camera() const;                                      // Presentation only; may follow behind the player.
+  // Presentation only; may follow behind the player, kept out of the models drawn, with the GPU's replacements if it draws them.
+  graphics::camera render_camera(bool replacement_models = false) const;
   world::theatre const &world() const noexcept;
   player_mode player() const noexcept;
   flight::aircraft_state const &craft() const noexcept;

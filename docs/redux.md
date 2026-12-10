@@ -63,8 +63,9 @@ look controls still work. The camera stays above the ground or the current
 supporting platform. The on-foot figure uses a private copy of the standing
 crew model with a red shirt and no face on the back of its head.
 The chase camera also keeps a small clearance outside the boxes around nearby
-solid models as they are drawn, wrecks included, such as parked aircraft, the
-tower and hangars. When its point falls inside one, it moves straight back
+solid models as they are drawn, wrecks included, and the GPU renderer's
+replacement models while it draws them, such as parked aircraft, the tower and
+hangars. When its point falls inside one, it moves straight back
 towards the aircraft or pilot it follows until it is just outside, never coming
 lower than its usual height above the ground. It ignores the followed aircraft,
 craters, runways, force fields, portals, explosions and other short-lived
@@ -232,9 +233,10 @@ survey screens and in the tower's welcome. The DOS text reads
 fits the theatre menus' 27 columns; a theatre saved under the old, cut-off
 title shows the new one.
 
-The window's title names the screen shown by its heading, such as
-"Corncob Redux - Main Menu", and in flight the latest notice, as before; it is
-plain "Corncob Redux" on screens without a heading.
+The window's title names the screen shown by the heading or title it draws,
+such as "Corncob Redux - Main Menu", a dialog's own heading or a report's title
+row, and in flight the latest notice, as before. It is plain "Corncob Redux" on
+screens that draw no heading, such as the documentation and the title picture.
 
 Run the checks with `BUILD_TESTING=ON`. Native reference checks remain for
 unchanged subsystems. Redux-specific depth, real tower-door occlusion, full-world

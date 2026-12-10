@@ -53,7 +53,10 @@ int main(int const argc, char const *const argv[]) {
       }
     }
   }};
+  // The window is titled by the heading, report title or full-screen menu title the screen draws.
   auto titled{[&](std::string_view const title){
+    corncob::render::framebuffer drawn;
+    front.render(drawn);
     if(front.screen_title() != title) {
       std::cerr << "window title " << front.screen_title() << ", expected " << title << '\n';
       ++failures;
@@ -113,7 +116,7 @@ int main(int const argc, char const *const argv[]) {
   front.command(cancel);
   front.character('v');
   check("documentation");
-  titled("Documentation");
+  titled("");
   front.character('1');
   check("documentation-one");
   front.character('3');
@@ -133,6 +136,7 @@ int main(int const argc, char const *const argv[]) {
   titled("Theater of Operations Menu");
   front.character('o');
   check("new-theatre");
+  titled("Choose a Theater of Operations");
   front.command(accept);
   check("combat");
   titled("Theater of Operations Menu");
@@ -147,7 +151,7 @@ int main(int const argc, char const *const argv[]) {
   front.character('v');
   front.command(accept);
   check("theatre-records");
-  titled("Theater of Operations Menu");
+  titled("CAREER REPORT:  Atkinsville (easy) Theater of Operations");
 
   /// Clearing a populated list preserves both other tables, including their persisted native bytes
   game::sortie_statistics result{

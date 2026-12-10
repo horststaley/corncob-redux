@@ -1025,6 +1025,7 @@ void front_end::draw_menu(graphics::interface_canvas &canvas, std::string_view c
 }
 void front_end::render(render::framebuffer &target) const {
   /// Menus and helper-program artwork share the native window but retain their original video-mode pixel sizes
+  shown_name.clear();
   if(page == interface_page::radio) {
     target = radio_backdrop;
     auto draw_message{[&](render::framebuffer &image){
@@ -1647,90 +1648,7 @@ bool front_end::in_flight() const noexcept {
   return page == interface_page::flight;
 }
 std::string_view front_end::screen_title() const noexcept {
-  using enum interface_page;
-  switch(page) {
-  case menu:
-    return "Main Menu";
-  case quit_confirmation:
-    return "End this sortie?";
-  case campaigns:
-    return "Campaigns and Worlds";
-  case demonstrations:
-    return "Recorded Demonstration Flights";
-  case campaign_victory:
-    return "Congratulations";
-  case theatres:
-  case new_theatre:
-  case open_theatre:
-  case theatre_records:
-  case theatre_delete:
-  case completed_theatre:
-    return "Theater of Operations Menu";
-  case training:
-  case training_counts:
-  case training_wickedness:
-  case training_value:
-    return "Training Missions";
-  case control_setup:
-    return "Redux Options and Controls";
-  case bindings:
-    return "Control Bindings";
-  case mission_briefing:
-    return "Mission Briefing";
-  case starting_airfield:
-  case no_aircraft:
-  case no_objectives:
-    return "Your Starting Airfield";
-  case airfield_information:
-    return "Detailed Info";
-  case roster:
-  case pilots:
-  case pilot_name:
-  case pilot_delete:
-  case pilot_activate:
-  case pilot_resurrect:
-  case unavailable_pilot:
-  case resurrect_activate:
-    return "Duty Roster";
-  case records:
-  case medals:
-    return "Career Report";
-  case current_score:
-    return "Preliminary Report";
-  case sortie_summary:
-  case career_announcement:
-    return "Mission Report";
-  case post_mission_report:
-    return "Post-Mission Career Report";
-  case high_scores:
-    return std::array<std::string_view, 3>{"High Scores", "Top Careers", "Fastest Careers"}[score_list];
-  case high_score_menu:
-  case score_delete:
-  case score_delete_confirmation:
-    return "High Scores";
-  case menu_information:
-    return information_section < information_titles.size() && !information_titles[information_section].empty() ? information_titles[information_section] : "Information";
-  case notice:
-    return "Information";
-  case documentation:
-  case registration:
-    return "Documentation";
-  case radio:
-    return "Radio Message";
-  case briefing:
-    return "Tower Intelligence";
-  case help:
-    return "Flight Controls";
-  case outcome:
-    return "Mission Outcome";
-  case title:
-  case ending:
-  case story:
-  case boss:
-  case flight:
-    break;
-  }
-  return {};
+  return shown_name;
 }
 bool front_end::quitting() const noexcept {
   /// Keep window-system shutdown outside the core menu state machine

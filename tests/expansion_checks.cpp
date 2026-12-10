@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include "game/front_end.h"
 #include "graphics/scene.h"
+#include "platform/storage.h"
 #include "resources/airfield_survey.h"
 #include "resources/assets.h"
 #include "world/airfields.h"
@@ -156,6 +157,19 @@ int main(int const argc, char const *const argv[]) {
   practice_front->character('1');
   require(practice_front->take_launch().has_value(), "the demonstration did not launch");
   require(game::preferences::load(scratch / "redux.cfg").world_group == world::theatre_group::earth, "watching a demonstration changed the saved campaign");
+  // A theatre saved under the builder's old, cut-off title is listed under its title now.
+  practising.select_campaign(world::campaign_id::other_worlds);
+  auto const &builder_world{world::practice_catalog.front()};
+  practising.open_theatre(builder_world.name, world::load_theatre(builder_world.name));
+  auto const saved_builder{practising.theatres().back()};
+  require(saved_builder.definition == builder_world.name, "the builder's theatre did not open");
+  auto const header_path{scratch / "other_worlds" / "THT" / (std::to_string(saved_builder.number) + ".THT")};
+  auto header{corncob::platform::read_binary(header_path)};
+  std::string_view constexpr old_title{"Mission builder: empty airf"};
+  std::ranges::copy(old_title, header.begin());
+  header[old_title.size()] = 0;
+  corncob::platform::write_binary(header_path, header);
+  require(practising.theatres().back().title == builder_world.title, "a theatre saved under the old builder title kept it");
   // The builder changes only the opened copy, and its cursor never leaks into a native saved universe.
   game::mission_builder builder{single, geometry};
   unsigned int const count_before{static_cast<unsigned int>(std::ranges::count_if(single.objects, [](auto const &object){return object.has(world::object_flag::present);} ))};
