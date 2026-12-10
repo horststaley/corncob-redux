@@ -228,15 +228,13 @@ jobs:
       - name: Configure
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+      # The full test suite runs in the platform builds and in the capture jobs with software OpenGL
+      # (landing, gpu-renderer, clouds, sharp-instruments), so this job builds only the capture tool.
       - name: Build
-        run: |
-          cmake --build build
-          cmake --build build --target corncob_capture
-      - name: Test
-        run: ctest --test-dir build --output-on-failure --parallel 3 --timeout 180 --output-junit tests.xml
+        run: cmake --build build --target corncob_capture
       - name: Capture and time runway detail off and on
         run: |
           mkdir captures
@@ -288,7 +286,6 @@ jobs:
           name: runway-detail-captures
           path: |
             captures/
-            build/tests.xml
           if-no-files-found: error
           retention-days: 14
 
@@ -352,15 +349,13 @@ jobs:
       - name: Configure
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+      # The full test suite runs in the platform builds and in the capture jobs with software OpenGL
+      # (landing, gpu-renderer, clouds, sharp-instruments), so this job builds only the capture tool.
       - name: Build
-        run: |
-          cmake --build build
-          cmake --build build --target corncob_capture
-      - name: Test
-        run: ctest --test-dir build --output-on-failure --parallel 3 --timeout 180 --output-junit tests.xml
+        run: cmake --build build --target corncob_capture
       - name: Capture haze off and on in each kind of theatre
         run: |
           mkdir captures
@@ -431,7 +426,6 @@ jobs:
           name: haze-captures
           path: |
             captures/
-            build/tests.xml
           if-no-files-found: error
           retention-days: 14
 
@@ -495,15 +489,13 @@ jobs:
       - name: Configure
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+      # The full test suite runs in the platform builds and in the capture jobs with software OpenGL
+      # (landing, gpu-renderer, clouds, sharp-instruments), so this job builds only the capture tool.
       - name: Build
-        run: |
-          cmake --build build
-          cmake --build build --target corncob_capture
-      - name: Test
-        run: ctest --test-dir build --output-on-failure --parallel 3 --timeout 180 --output-junit tests.xml
+        run: cmake --build build --target corncob_capture
       - name: Capture sun lighting off and on in each kind of theatre
         run: |
           mkdir captures
@@ -579,7 +571,6 @@ jobs:
           name: sun-lighting-captures
           path: |
             captures/
-            build/tests.xml
           if-no-files-found: error
           retention-days: 14
 
@@ -645,15 +636,13 @@ jobs:
       - name: Configure
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+      # The full test suite runs in the platform builds and in the capture jobs with software OpenGL
+      # (landing, gpu-renderer, clouds, sharp-instruments), so this job builds only the capture tool.
       - name: Build
-        run: |
-          cmake --build build
-          cmake --build build --target corncob_capture
-      - name: Test
-        run: ctest --test-dir build --output-on-failure --parallel 3 --timeout 180 --output-junit tests.xml
+        run: cmake --build build --target corncob_capture
       - name: Capture smooth edges off and on
         run: |
           mkdir captures
@@ -769,7 +758,6 @@ jobs:
           name: smooth-edges-captures
           path: |
             captures/
-            build/tests.xml
           if-no-files-found: error
           retention-days: 14
 
@@ -833,15 +821,13 @@ jobs:
       - name: Configure
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+      # The full test suite runs in the platform builds and in the capture jobs with software OpenGL
+      # (landing, gpu-renderer, clouds, sharp-instruments), so this job builds only the capture tool.
       - name: Build
-        run: |
-          cmake --build build
-          cmake --build build --target corncob_capture
-      - name: Test
-        run: ctest --test-dir build --output-on-failure --parallel 3 --timeout 180 --output-junit tests.xml
+        run: cmake --build build --target corncob_capture
       - name: Capture sun lighting and smooth edges with haze off, beside haze on
         run: |
           mkdir captures
@@ -940,7 +926,6 @@ jobs:
           name: without-haze-captures
           path: |
             captures/
-            build/tests.xml
           if-no-files-found: error
           retention-days: 14
 
@@ -1014,15 +999,13 @@ jobs:
       - name: Configure
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+      # The full test suite runs in the platform builds and in the capture jobs with software OpenGL
+      # (landing, gpu-renderer, clouds, sharp-instruments), so this job builds only the capture tool.
       - name: Build
-        run: |
-          cmake --build build
-          cmake --build build --target corncob_capture
-      - name: Test
-        run: ctest --test-dir build --output-on-failure --parallel 3 --timeout 180 --output-junit tests.xml
+        run: cmake --build build --target corncob_capture
       - name: Capture glow off and on
         run: |
           mkdir captures
@@ -1162,7 +1145,6 @@ jobs:
           name: glow-captures
           path: |
             captures/
-            build/tests.xml
           if-no-files-found: error
           retention-days: 14
 
@@ -1677,15 +1659,13 @@ jobs:
       - name: Configure
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+      # The full test suite runs in the platform builds and in the capture jobs with software OpenGL
+      # (landing, gpu-renderer, clouds, sharp-instruments), so this job builds only the capture tool.
       - name: Build
-        run: |
-          cmake --build build
-          cmake --build build --target corncob_capture
-      - name: Test
-        run: ctest --test-dir build --output-on-failure --parallel 3 --timeout 180 --output-junit tests.xml
+        run: cmake --build build --target corncob_capture
       - name: Build the base's capture tool
         if: env.BASE_SHA != ''
         run: |
@@ -1924,7 +1904,6 @@ jobs:
           name: living-people-captures
           path: |
             captures/
-            build/tests.xml
           if-no-files-found: error
           retention-days: 14
 
@@ -2267,15 +2246,14 @@ jobs:
               -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
               "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
           }
-          configure . build ON
+          configure . build OFF
           if [[ -d base ]]; then configure base build-base OFF; fi
+      # The full test suite runs in the platform builds and in the capture jobs with software OpenGL
+      # (landing, gpu-renderer, clouds, sharp-instruments), so this job builds only the capture tool.
       - name: Build
         run: |
-          cmake --build build
           cmake --build build --target corncob_capture
           if [[ -d base ]]; then cmake --build build-base --target corncob_capture; fi
-      - name: Test
-        run: ctest --test-dir build --output-on-failure --parallel 3 --timeout 180 --output-junit tests.xml
       - name: Check shadows off matches the base
         if: github.event_name == 'pull_request'
         run: |
@@ -2402,7 +2380,6 @@ jobs:
             captures/
             identity/
             threads/
-            build/tests.xml
           if-no-files-found: error
           retention-days: 14
 
