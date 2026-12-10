@@ -38,6 +38,14 @@ struct figure_pose {
   double head_turn{0};                                                         // The head's turn to the left of the body, radians.
 };
 
+// GEN-72's prototype directions: how a figure is built and drawn.
+enum class figure_look : uint8_t {
+  solid,                                                                       // GEN-46's shaded jointed boxes.
+  cutout,                                                                      // The original's flat cutout, jointed like a paper doll.
+  flat_solid,                                                                  // Jointed boxes in flat palette colours, the head a flat disc.
+  card,                                                                        // The original's flat figure, unjointed: it only turns and rocks.
+};
+
 // Joint angles in radians, from which poses are built and blended.
 struct limb_angles {
   double swing{0};                                                             // Forward from hanging straight down.
@@ -95,6 +103,7 @@ struct figure_stroke {
   view_point to;
   resources::colour_reference colour;
   bool on_head{false};                                                         // Drawn at the head's depth, as the mouth.
+  bool on_body{false};                                                         // Lies on a flat figure's panel, as the belt.
 };
 struct figure_shapes {
   std::vector<figure_box_face> boxes;                                          // Closed boxes, whose faces turned away are hidden.
@@ -103,10 +112,16 @@ struct figure_shapes {
   view_point facing{1, 0, 0};                                                  // The way the face looks.
   std::vector<figure_mark> marks;
   std::vector<figure_stroke> strokes;
+  bool flat_head{false};                                                       // The head a flat disc, as the original draws it.
+  bool unlit{false};                                                           // Every face its palette colour, without sun lighting.
+  bool face_both_sides{false};                                                 // The face shows from behind too, as on the original card.
 };
 
 // The figure standing at the origin facing `heading` radians from world x towards world y.
-figure_shapes build_figure(figure_pose const &pose, double heading, figure_colours const &colours, std::optional<double> canopy_swing = std::nullopt);
+figure_shapes build_figure(figure_pose const &pose, double heading, figure_colours const &colours, std::optional<double> canopy_swing = std::nullopt,
+                           figure_look look = figure_look::solid);
+// The cutout's stride: arms held out as the original's, swinging a little, legs striding.
+body_angles cutout_walking(double phase, double amplitude) noexcept;
 
 // How far a crew member turns towards the player, gestures, and waves, from 0 to 1, and the heading to turn to.
 struct crew_attention {

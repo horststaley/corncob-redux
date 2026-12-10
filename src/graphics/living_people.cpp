@@ -254,30 +254,83 @@ double stride_length() noexcept {
   return 700;
 }
 
-figure_shapes build_figure(figure_pose const &pose, double const heading, figure_colours const &colours, std::optional<double> const canopy_swing) {
-  figure_builder build;
-  // Legs and arms hang from their joints, each segment reaching back over the joint above it so that none opens a gap.
-  // Arms keep their width along the figure's forward axis and legs theirs across it.
-  auto limb_boxes{[&](view_point const &joint, limb_pose const &limb, double const upper_length, double const lower_length, double const overlap,
-                      double const width, double const depth, resources::colour_reference const colour, bool const arm){
-    view_point const reference{arm ? view_point{1, 0, 0} : view_point{0, 1, 0}};
-    build.box(joint - limb.upper * overlap, limb.upper, upper_length + overlap, width, depth, colour, reference);
-    auto const elbow{joint + limb.upper * upper_length};
-    double const reach{width * 0.4};
-    build.box(elbow - limb.lower * reach, limb.lower, lower_length + reach, width * 0.92, depth * 0.92, colour, reference);
-    auto const end{elbow + limb.lower * lower_length};
-    if(arm) build.box(end, limb.lower, hand, hand, hand, skin, reference);
-  }};
+body_angles cutout_walking(double const phase, double const amplitude) noexcept {
+  /// The original's arms stay out: they see-saw as the legs stride
+  auto result{walking(phase, amplitude)};
+  double const angle{phase * turn};
   for(unsigned int side{0}; side != 2; ++side) {
     double const sign{side == 0 ? 1.0 : -1.0};
-    limb_boxes({0, sign * hip_side, hip_height}, pose.legs[side], thigh, shin, 0, leg_width, leg_depth, colours.trousers, false);
-    // The shoulder joint sits beside the shirt, so a hanging arm clears it and an arm held out meets it.
-    limb_boxes({0, sign * (shoulder_side + arm_width * 0.5), arm_joint}, pose.arms[side], upper_arm, forearm, arm_width * 0.5,
-               arm_width, arm_width, colours.shirt, true);
+    result.arms[side] = {.swing{0}, .spread{pi / 2 - 0.15 + sign * 0.25 * amplitude * std::sin(angle)}, .bend{0}};
   }
-  build.block(80, belt_height, shoulder_side * 2, body_depth - 4, colours.trousers);
-  build.block(belt_height - 4, belt_height + 4, shoulder_side * 2 + 2, body_depth + 2, black);
-  build.block(belt_height + 4, shoulder_height, shoulder_side * 2, body_depth, colours.shirt);
+  result.lean = amplitude * 0.06;
+  return result;
+}
+
+figure_shapes build_figure(figure_pose const &pose, double const heading, figure_colours const &colours, std::optional<double> const canopy_swing,
+                           figure_look const look) {
+  figure_builder build;
+  bool const flat{look == figure_look::cutout || look == figure_look::card};
+  build.shapes.flat_head = look != figure_look::solid;
+  build.shapes.unlit = look == figure_look::flat_solid;
+  build.shapes.face_both_sides = flat;
+  // A forearm raised from the arm shows the original gesture's hand.
+  auto raised{[](limb_pose const &limb){return limb.lower.dot(limb.upper) < std::cos(0.2);}};
+  if(flat) {
+    // The original's flat outline in pieces, each in the plane of the figure where it stands: trousers to the belt at 120 with
+    // a notch between the legs, a shirt 120 wide up to 240, arms 40 thick reaching 200 to each side.
+    auto panel{[&](view_point const &start, view_point const &direction, double const length, double const width, resources::colour_reference const colour){
+      auto const across{unit(view_point{1, 0, 0}.cross(direction), view_point{0, 1, 0}) * (width * 0.5)};
+      auto const end{start + direction * length};
+      build.shapes.panels.push_back({.corners{start - across, start + across, end + across, end - across}, .colour{colour}});
+    }};
+    for(unsigned int side{0}; side != 2; ++side) {
+      double const sign{side == 0 ? 1.0 : -1.0};
+      build.shapes.panels.push_back({.corners{view_point{0, sign * 60, 80}, view_point{0, sign * 20, 80}, view_point{0, 0, 120}, view_point{0, sign * 60, 120}},
+                                     .colour{colours.trousers}});
+      auto const &leg{pose.legs[side]};
+      view_point const hip{0, sign * 40, 80};
+      panel(hip - leg.upper * 10, leg.upper, 50, 40, colours.trousers);
+      auto const knee{hip + leg.upper * 40};
+      panel(knee - leg.lower * 12, leg.lower, 52, 40, colours.trousers);
+      auto const &arm{pose.arms[side]};
+      view_point const shoulder{0, sign * 60, 220};
+      panel(shoulder - arm.upper * 20, arm.upper, 80, 40, colours.shirt);
+      auto const elbow{shoulder + arm.upper * 60};
+      if(raised(arm)) {
+        panel(elbow - arm.lower * 20, arm.lower, 60, 40, colours.shirt);
+        auto const hand{elbow + arm.lower * 40};
+        panel(hand, arm.lower, 10, 40, skin);
+        panel(hand + arm.lower * 10, arm.lower, 20, 14, skin);
+      } else {
+        panel(elbow - arm.lower * 20, arm.lower, 100, 40, colours.shirt);
+      }
+    }
+    build.shapes.panels.push_back({.corners{view_point{0, -60, 120}, view_point{0, 60, 120}, view_point{0, 60, 240}, view_point{0, -60, 240}}, .colour{colours.shirt}});
+    build.shapes.strokes.push_back({.from{view_point{0, 60, 120}}, .to{view_point{0, -60, 120}}, .colour{black}, .on_body{true}});
+  } else {
+    // Legs and arms hang from their joints, each segment reaching back over the joint above it so that none opens a gap.
+    // Arms keep their width along the figure's forward axis and legs theirs across it.
+    auto limb_boxes{[&](view_point const &joint, limb_pose const &limb, double const upper_length, double const lower_length, double const overlap,
+                        double const width, double const depth, resources::colour_reference const colour, bool const arm){
+      view_point const reference{arm ? view_point{1, 0, 0} : view_point{0, 1, 0}};
+      build.box(joint - limb.upper * overlap, limb.upper, upper_length + overlap, width, depth, colour, reference);
+      auto const elbow{joint + limb.upper * upper_length};
+      double const reach{width * 0.4};
+      build.box(elbow - limb.lower * reach, limb.lower, lower_length + reach, width * 0.92, depth * 0.92, colour, reference);
+      auto const end{elbow + limb.lower * lower_length};
+      if(arm && (look == figure_look::solid || raised(limb))) build.box(end, limb.lower, hand, hand, hand, skin, reference);
+    }};
+    for(unsigned int side{0}; side != 2; ++side) {
+      double const sign{side == 0 ? 1.0 : -1.0};
+      limb_boxes({0, sign * hip_side, hip_height}, pose.legs[side], thigh, shin, 0, leg_width, leg_depth, colours.trousers, false);
+      // The shoulder joint sits beside the shirt, so a hanging arm clears it and an arm held out meets it.
+      limb_boxes({0, sign * (shoulder_side + arm_width * 0.5), arm_joint}, pose.arms[side], upper_arm, forearm, arm_width * 0.5,
+                 arm_width, arm_width, colours.shirt, true);
+    }
+    build.block(80, belt_height, shoulder_side * 2, body_depth - 4, colours.trousers);
+    build.block(belt_height - 4, belt_height + 4, shoulder_side * 2 + 2, body_depth + 2, black);
+    build.block(belt_height + 4, shoulder_height, shoulder_side * 2, body_depth, colours.shirt);
+  }
   build.shapes.head = {.centre{0, 0, head_height}, .diameter{head_diameter}, .colour{skin}};
   view_point const facing{std::cos(pose.head_turn), std::sin(pose.head_turn), 0};
   view_point const left{-facing.y, facing.x, 0};
@@ -285,10 +338,11 @@ figure_shapes build_figure(figure_pose const &pose, double const heading, figure
   build.shapes.facing = facing;
   // The authored face: eyes 10 to each side and 6 up, and a mouth 10 down, on the front of the head.
   double const radius{head_diameter * 0.5};
+  // On the flat figures the face lies on the head's disc, as the original's does.
   for(double const side : {1.0, -1.0}) {
-    build.shapes.marks.push_back({.position{centre + facing * std::sqrt(radius * radius - 136) + left * (side * 10) + view_point{0, 0, 6}}, .diameter{5}, .colour{eyes}});
+    build.shapes.marks.push_back({.position{centre + facing * (flat ? 0.0 : std::sqrt(radius * radius - 136)) + left * (side * 10) + view_point{0, 0, 6}}, .diameter{5}, .colour{eyes}});
   }
-  double const lips{std::sqrt(radius * radius - 200)};
+  double const lips{flat ? 0.0 : std::sqrt(radius * radius - 200)};
   build.shapes.strokes.push_back({.from{centre + facing * lips + left * 10 - view_point{0, 0, 10}}, .to{centre + facing * lips - left * 10 - view_point{0, 0, 10}}, .colour{black}, .on_head{true}});
   if(canopy_swing) {
     // A dome of twelve gores over the pilot, its cords running down to the shoulders.
@@ -322,8 +376,10 @@ figure_shapes build_figure(figure_pose const &pose, double const heading, figure
   if(!canopy_swing) {
     // Standing, the lowest corner rests on the ground, so the body bobs as the legs swing and knees bend.
     double lowest{std::numeric_limits<double>::infinity()};
-    for(auto const &face : build.shapes.boxes) {
-      for(auto const &corner : face.corners) lowest = std::min(lowest, corner.z);
+    for(auto const *list : {&build.shapes.boxes, &build.shapes.panels}) {
+      for(auto const &face : *list) {
+        for(auto const &corner : face.corners) lowest = std::min(lowest, corner.z);
+      }
     }
     build.move([&](view_point const &point){return point - view_point{0, 0, lowest};});
   }

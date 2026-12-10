@@ -261,6 +261,7 @@ int main(int argc, char **argv) try {
   add("smooth-edges", "anti-alias polygon, line and disc edges");
   add("glow", "a soft glow around the sun, explosions, flames and lights");
   add("living-people", "draw ground crew and the pilot on foot as moving, jointed figures");
+  add("living-people-style", po::value<unsigned int>()->default_value(0), "GEN-72 prototype: 0 solid, 1 cutout, 2 flat solid, 3 card");
   add("monochrome", "render for the monochrome (Hercules) display");
   add("renderer", po::value<std::string>()->default_value("cpu"), "cpu, or gpu to draw the 3D views with OpenGL in a headless EGL context");
   add("replacement-models", po::value<std::string>()->default_value("on"), "on or off: the GPU renderer's replacement models; the CPU renderer draws none");
@@ -318,6 +319,7 @@ int main(int argc, char **argv) try {
     throw std::runtime_error{"--render-threads must be between 0 and 64"};
   }
   settings.living_people = args.contains("living-people");
+  settings.living_people_style = static_cast<uint8_t>(std::min(3u, args["living-people-style"].as<unsigned int>()));
   auto const &renderer_name{args["renderer"].as<std::string>()};
   if(renderer_name != "cpu" && renderer_name != "gpu") {
     throw std::runtime_error{"--renderer must be cpu or gpu"};

@@ -1907,6 +1907,201 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  living-people-directions:
+    # GEN-72's directions for the owner, a prototype job removed once one is chosen: each scene with the look off, the
+    # current living people, and the three directions, on both renderers, side by side.
+    name: linux-x86_64 / RelWithDebInfo living people directions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_MAXSIZE: 500M
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      LIBGL_ALWAYS_SOFTWARE: 'true'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-16 ninja-build ccache libpng-dev \
+            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-numpy python3-pil ffmpeg
+          echo CC=gcc-16 >> "$GITHUB_ENV"
+          echo CXX=g++-16 >> "$GITHUB_ENV"
+      - name: Restore compiler cache
+        uses: actions/cache@v5
+        with:
+          path: .cache/ccache
+          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
+            ccache-linux-x86_64-RelWithDebInfo-capture-
+      - name: Restore Boost
+        id: boost
+        uses: actions/cache@v5
+        with:
+          path: .cache/boost
+          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
+      - name: Build Boost
+        if: steps.boost.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
+            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
+          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
+          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/boost_1_90_0"
+          ./bootstrap.sh --with-libraries=program_options
+          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
+          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
+            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+      - name: Build
+        run: cmake --build build --target corncob_capture
+      - name: Capture the directions
+        run: |
+          capture=build/corncob_capture
+          mkdir -p frames
+          # The living-people job's cameras.
+          scenes=(
+            "walk|--world=white_sands --pilot=-5600,-60,7.2 --attitude=180,0,0 --walk --advance=0.5 --chase --seed=7"
+            "walk-up|--world=white_sands --pilot=-5760,-75,7.2 --attitude=0,0,0 --walk --advance=0.25 --chase --seed=7"
+            "fall|--world=morning --flight --pilot=-6000,0,800 --attitude=180,0,0 --eject-at=0.2 --advance=1.4 --chase --seed=7"
+            "parachute|--world=morning --flight --pilot=-6000,0,600 --attitude=180,0,0 --eject-at=0.2 --parachute-at=1.5 --advance=4 --chase --seed=7"
+            "approach|--world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7"
+            "close|--world=white_sands --flight --cockpit --hold --eye=-5690,-60,8 --at=-5719.5,-80.7,3 --seed=7"
+          )
+          renders=(
+            "cpu|"
+            "cpu-lit|--haze --sun-lighting --smooth-edges"
+            "gpu|--renderer=gpu --replacement-models=on --runway-detail --haze --sun-lighting --smooth-edges --glow --aircraft-shadows"
+          )
+          variants=(
+            "0-original|"
+            "1-current|--living-people"
+            "2-A-cutout|--living-people --living-people-style=1"
+            "3-B-flat-solid|--living-people --living-people-style=2"
+            "4-C-card|--living-people --living-people-style=3"
+          )
+          for scene in "${scenes[@]}"; do
+            for render in "${renders[@]}"; do
+              for variant in "${variants[@]}"; do
+                $capture ${scene#*|} ${render#*|} ${variant#*|} --size=1920x1080 \
+                  --output="frames/${render%%|*}-${scene%%|*}-${variant%%|*}.png" > /dev/null
+              done
+            done
+          done
+      - name: Film the walk and the wave
+        run: |
+          capture=build/corncob_capture
+          mkdir -p film videos
+          scenes=(
+            "walk-up|--world=white_sands --pilot=-5760,-75,7.2 --attitude=0,0,0 --walk --advance=0.05 --chase --seed=7"
+            "wave|--world=white_sands --flight --cockpit --hold --eye=-5690,-60,8 --at=-5719.5,-80.7,3 --advance=0.1 --seed=7"
+            "walk|--world=white_sands --pilot=-5600,-60,7.2 --attitude=180,0,0 --walk --advance=0.1 --chase --seed=7"
+          )
+          variants=("0-original|" "1-current|--living-people" "2-A-cutout|--living-people --living-people-style=1"
+                    "3-B-flat-solid|--living-people --living-people-style=2" "4-C-card|--living-people --living-people-style=3")
+          for scene in "${scenes[@]}"; do
+            inputs=()
+            for variant in "${variants[@]}"; do
+              dir="film/${scene%%|*}/${variant%%|*}"
+              mkdir -p "$dir"
+              $capture ${scene#*|} ${variant#*|} --haze --sun-lighting --smooth-edges --size=640x360 --frames=90 --fps=30 \
+                --output="$dir/%04d.png" > /dev/null
+              inputs+=(-framerate 30 -i "$dir/%04d.png")
+            done
+            ffmpeg -loglevel error "${inputs[@]}" -filter_complex "[0][1][2][3][4]hstack=inputs=5,format=yuv420p" \
+              -c:v libx264 -preset slow -crf 18 -movflags +faststart "videos/${scene%%|*}.mp4"
+          done
+      - name: Put the directions side by side
+        run: |
+          mkdir -p strips
+          python3 - <<'PY'
+          import collections, pathlib
+          import numpy as np
+          from PIL import Image, ImageDraw
+          frames = pathlib.Path('frames')
+          labels = ['Original (look off)', 'Current living people', 'A: cutout, jointed', 'B: flat solid', 'C: original card, turning']
+          names = ['0-original', '1-current', '2-A-cutout', '3-B-flat-solid', '4-C-card']
+          for off in sorted(frames.glob('*-0-original.png')):
+              stem = off.name[:-len('-0-original.png')]
+              images = [np.asarray(Image.open(frames / f'{stem}-{name}.png').convert('RGB')).astype(int) for name in names]
+              mask = np.zeros(images[0].shape[:2], bool)
+              for image in images[1:]:
+                  mask |= np.abs(image - images[0]).sum(axis=2) > 24
+              # The two largest clusters of changed pixels, on a grid of 16-pixel cells.
+              cell = 16
+              h, w = mask.shape
+              grid = mask[:h // cell * cell, :w // cell * cell].reshape(h // cell, cell, w // cell, cell).sum(axis=(1, 3))
+              seen = np.zeros(grid.shape, bool)
+              clusters = []
+              for y, x in zip(*np.nonzero(grid)):
+                  if seen[y, x]:
+                      continue
+                  queue, cells, weight = collections.deque([(y, x)]), [], 0
+                  seen[y, x] = True
+                  while queue:
+                      cy, cx = queue.popleft()
+                      cells.append((cy, cx))
+                      weight += grid[cy, cx]
+                      for ny in range(cy - 2, cy + 3):
+                          for nx in range(cx - 2, cx + 3):
+                              if 0 <= ny < grid.shape[0] and 0 <= nx < grid.shape[1] and grid[ny, nx] and not seen[ny, nx]:
+                                  seen[ny, nx] = True
+                                  queue.append((ny, nx))
+                  clusters.append((weight, cells))
+              clusters.sort(key=lambda c: -c[0])
+              cells = [c for _, group in clusters[:2] for c in group]
+              if not cells:
+                  print(f'{stem}: nothing changed')
+                  continue
+              ys = [c[0] for c in cells]
+              xs = [c[1] for c in cells]
+              top, bottom, left, right = min(ys) * cell, (max(ys) + 1) * cell, min(xs) * cell, (max(xs) + 1) * cell
+              size = max(bottom - top, (right - left) * 3 // 4, 160) * 1.3
+              cy, cx = (top + bottom) / 2, (left + right) / 2
+              half_h, half_w = size / 2, size * 2 / 3
+              box = [int(max(0, cx - half_w)), int(max(0, cy - half_h)), int(min(w, cx + half_w)), int(min(h, cy + half_h))]
+              scale = max(1, int(540 // (box[3] - box[1])))
+              panels = []
+              for name, label in zip(names, labels):
+                  crop = Image.open(frames / f'{stem}-{name}.png').convert('RGB').crop(box)
+                  crop = crop.resize((crop.width * scale, crop.height * scale), Image.NEAREST)
+                  panel = Image.new('RGB', (crop.width, crop.height + 28), 'white')
+                  panel.paste(crop, (0, 28))
+                  ImageDraw.Draw(panel).text((6, 8), label, fill='black')
+                  panels.append(panel)
+              strip = Image.new('RGB', (sum(p.width for p in panels) + 8 * (len(panels) - 1), panels[0].height), 'white')
+              x = 0
+              for panel in panels:
+                  strip.paste(panel, (x, 0))
+                  x += panel.width + 8
+              strip.save(f'strips/{stem}.png', optimize=True)
+              print(f'{stem}: crop {box}, x{scale}')
+          PY
+      - name: Upload the directions
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: living-people-directions
+          path: |
+            strips/
+            videos/
+            frames/
+          if-no-files-found: error
+          retention-days: 14
+
   gpu-renderer:
     name: linux-x86_64 / RelWithDebInfo GPU renderer captures
     runs-on: ubuntu-24.04

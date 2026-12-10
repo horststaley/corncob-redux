@@ -82,6 +82,7 @@ struct scene_settings {
   bool smooth_edges{false};                                                    // Presentation only: anti-aliased polygon, line and disc edges.
   bool glow{false};                                                            // Presentation only: a soft glow around the sun, fire and lights.
   bool living_people{false};                                                   // Presentation only: crew and the pilot as jointed, moving figures.
+  uint8_t living_people_style{0};                                              // GEN-72 prototype: graphics::figure_look. Not saved.
   renderer_kind renderer{renderer_kind::cpu};                                  // Presentation only: gpu draws the 3D views through an attached world_backend.
   bool replacement_models{false};                                              // Presentation only: the GPU renderer draws the fork's replacement models.
   static unsigned int constexpr maximum_render_threads{64};
@@ -151,7 +152,7 @@ private:
                    std::span<view_parameters const> views, glow_rule const &glows = {});
   void draw_runway(auto const &shapes, maths::rotation const &matrix, view_point const &origin, std::span<view_parameters const> views);
   void draw_figure(figure_shapes const &shapes, maths::rotation const &rotation, view_point const &origin,
-                   std::span<view_parameters const> views);
+                   std::span<view_parameters const> views, std::optional<sun_light> const &light);
   struct shadow_caster {
     world::placed_object object;
     resources::model_address model;
