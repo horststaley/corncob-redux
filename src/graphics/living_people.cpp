@@ -112,19 +112,28 @@ public:
   // axis, as the original's flat figure does.
   void piece(view_point const &start, view_point const &direction, double const length, double const width,
              resources::colour_reference const colour) {
-    if(length <= 0) return;
+    if(length < 1e-6) return;
     auto const across{unit(view_point{1, 0, 0}.cross(direction), view_point{0, 1, 0}) * (width * 0.5)};
     auto const end{start + direction * length};
     shapes.panels.push_back({.corners{start - across, start + across, end + across, end - across}, .colour{colour}});
   }
-  // Fills the outside of a bent elbow out to where the two segments' outer edges meet, as the authored gesture's square
-  // corner does, no further than a little past a right angle's.
-  void elbow(view_point const &joint, limb_pose const &limb, double const bend, double const width, resources::colour_reference const colour) {
-    if(bend < 1e-6) return;
-    auto const outside_upper{joint - unit(limb.lower - limb.upper * limb.lower.dot(limb.upper), view_point{0, 0, 1}) * (width * 0.5)};
-    auto const outside_lower{joint + unit(limb.upper - limb.lower * limb.lower.dot(limb.upper), view_point{0, 0, -1}) * (width * 0.5)};
-    auto const corner{outside_upper + limb.upper * (width * 0.5 * std::tan(std::min(bend, 1.8) * 0.5))};
-    shapes.panels.push_back({.corners{view_point{joint}, view_point{outside_upper}, view_point{corner}, view_point{outside_lower}}, .colour{colour}});
+  // Fills the outside of a joint between a piece ending along unit `before` and one starting along unit `after`, both
+  // `width` across, out to where their outer edges meet, as the authored gesture's square elbow does, and no further than
+  // a little past a right angle's. Every piece's ends lie across the figure, so the fill does too, sharing their edges.
+  void joint(view_point const &at, view_point const &before, view_point const &after, double const width,
+             resources::colour_reference const colour) {
+    auto const across_before{unit(view_point{1, 0, 0}.cross(before), view_point{0, 1, 0})};
+    auto const across_after{unit(view_point{1, 0, 0}.cross(after), view_point{0, 1, 0})};
+    if(across_before.dot(across_after) > 1 - 1e-12) return;
+    // Each end's outside half is the one away from the other piece.
+    auto const outside_before{across_before * (across_before.dot(after) > 0 ? -width * 0.5 : width * 0.5)};
+    auto const outside_after{across_after * (across_after.dot(before) < 0 ? -width * 0.5 : width * 0.5)};
+    double const cosine{outside_before.dot(outside_after) / (width * width * 0.25)};
+    double const reach{1 / std::max(1 + cosine, 1 + std::cos(1.8))};
+    shapes.panels.push_back({
+      .corners{view_point{at}, at + outside_before, at + (outside_before + outside_after) * reach, at + outside_after},
+      .colour{colour},
+    });
   }
   // Moves every point by `motion`.
   template<typename motion_type> void move(motion_type const &motion) {
@@ -261,23 +270,26 @@ figure_shapes build_figure(figure_pose const &pose, double const heading, figure
                view_point{0, sign * outside, belt_height}},
       .colour{colours.trousers},
     });
-    // Legs bend about their width, so each segment meets the next along a shared edge.
+    // Each leg turns about the middle of the trousers' end above it, and each arm about the middle of the shirt's side,
+    // so that nothing rises above the shoulders; every joint's outside is filled.
     auto const &leg{pose.legs[side]};
     view_point const hip{0, sign * hip_side, hip_height};
     build.piece(hip, leg.upper, thigh, leg_width, colours.trousers);
+    build.joint(hip, view_point{0, 0, -1}, leg.upper, leg_width, colours.trousers);
     auto const knee{hip + leg.upper * thigh};
     build.piece(knee, leg.lower, shin, leg_width, colours.trousers);
-    // The arm turns about its shoulder at the shirt's edge, so its end never rises above the shoulder.
+    build.joint(knee, leg.upper, leg.lower, leg_width, colours.trousers);
     auto const &arm{pose.arms[side]};
     view_point const shoulder{0, sign * shoulder_side, arm_joint};
     build.piece(shoulder, arm.upper, upper_arm, arm_width, colours.shirt);
+    build.joint(shoulder, view_point{0, sign, 0}, arm.upper, arm_width, colours.shirt);
     // As the forearm rises from the arm it shortens to the gesture's, and the gesture's hand and finger grow from it.
     auto const elbow{shoulder + arm.upper * upper_arm};
     double const bend{std::acos(std::clamp(arm.lower.dot(arm.upper), -1.0, 1.0))};
     double const raised{smoothstep(0, 0.5, bend)};
     double const length{forearm + (raised_forearm - forearm) * raised};
     build.piece(elbow, arm.lower, length, arm_width, colours.shirt);
-    build.elbow(elbow, arm, bend, arm_width, colours.shirt);
+    build.joint(elbow, arm.upper, arm.lower, arm_width, colours.shirt);
     auto const wrist{elbow + arm.lower * length};
     build.piece(wrist, arm.lower, hand * raised, arm_width, skin);
     build.piece(wrist + arm.lower * (hand * raised), arm.lower, finger * raised, finger_width, skin);

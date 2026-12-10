@@ -164,6 +164,50 @@ void pose_checks() {
     auto const corner{elbow + outside * (0.95 * 20 / std::cos(bend / 2))};
     require(covers(graphics::build_figure(posed, 0, colours), corner.y, corner.z), "a bent elbow leaves a notch on its outside");
   }
+  // Seen from the front, every joint is whole in every pose the figure takes: a disc about each hip, knee, shoulder and
+  // elbow is covered, with no wedge open between a piece and the next, whichever way they turn.
+  std::vector<graphics::body_angles> poses{graphics::crew_standing(), graphics::crew_gesture(), graphics::airborne(4000, false),
+                                           graphics::airborne(-4000, false), graphics::airborne(0, true)};
+  for(unsigned int step{0}; step != 8; ++step) {
+    poses.push_back(graphics::crew_waving(step / 8.0));
+    poses.push_back(graphics::walking(step / 8.0, 1));
+    poses.push_back(graphics::blend(graphics::airborne(4000, false), graphics::airborne(-4000, false), step / 8.0));
+  }
+  for(auto angles : poses) {
+    angles.lean = 0;
+    angles.tilt = 0;
+    auto const posed{graphics::pose(angles)};
+    auto const shapes{graphics::build_figure(posed, 0, colours)};
+    // The figure rests on its lowest point; the first trousers panel's top corner is at the belt.
+    double const rest{shapes.panels.front().corners[2].z - 120};
+    for(unsigned int side{0}; side != 2; ++side) {
+      double const sign{side == 0 ? 1.0 : -1.0};
+      graphics::view_point const hip{0, sign * 40, 80 + rest};
+      graphics::view_point const shoulder{0, sign * 60, 220 + rest};
+      auto const &leg{posed.legs[side]};
+      auto const &arm{posed.arms[side]};
+      // How far a piece reaches from its joint seen from the front: a shin folded back towards you looks short.
+      auto reach{[](graphics::view_point const &direction, double const length){return length * std::hypot(direction.y, direction.z);}};
+      struct joint_seen {
+        graphics::view_point at;
+        double reach;
+      };
+      for(auto const &joint : std::array{
+            joint_seen{graphics::view_point{hip}, reach(leg.upper, 40)},
+            joint_seen{hip + leg.upper * 40, std::min(reach(leg.upper, 40), reach(leg.lower, 40))},
+            joint_seen{graphics::view_point{shoulder}, reach(arm.upper, 60)},
+            joint_seen{shoulder + arm.upper * 60, std::min(reach(arm.upper, 60), reach(arm.lower, 40))},
+          }) {
+        for(unsigned int around{0}; around != 24; ++around) {
+          double const angle{around * pi / 12};
+          for(double const radius : {6.0, 12.0, 17.0}) {
+            require(radius >= joint.reach || covers(shapes, joint.at.y + radius * std::cos(angle), joint.at.z + radius * std::sin(angle)),
+                    "a joint opened a gap");
+          }
+        }
+      }
+    }
+  }
   require(std::ranges::count_if(gesturing.panels, [](graphics::figure_panel const &panel){return panel.colour == 7;}) == 2
             && std::ranges::none_of(crew.panels, [](graphics::figure_panel const &panel){return panel.colour == 7;}),
           "only the gesture has a hand and finger");
