@@ -229,7 +229,7 @@ Losing window focus releases the mouse and pauses play.
 | `--effects-volume 75` | Sound-effects volume, from 0 to 100 percent. |
 | `--fov 110` | Set horizontal FOV, from 30 to 150 degrees; default 94. |
 | `--draw-distance 0` | Unlimited visibility; a positive number sets a limit in kilometres. |
-| `--ground-detail 8` | Ground-point count relative to DOS; default 8, zero disables it. |
+| `--ground-detail 8` | Ground-point density relative to DOS; default 8, zero disables it. |
 | `--ground-detail-range 8` | Ground-field spread relative to DOS; default 8, use 1 for the original range. |
 | `--renderer cpu\|gpu` | Draw the 3D views on the processor or with OpenGL 3.3 on the graphics card, which turns every modern look on unless turned off; default cpu. |
 | `--render-threads auto\|N` | Threads drawing each 3D frame, from 1 to 64; default auto, the machine's cores up to 8, fewer at small resolutions. |

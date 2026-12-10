@@ -592,7 +592,8 @@ void front_end::render_menus(render::framebuffer &target) const {
       std::string{"Flight model: "} + (controls.beginner_flight ? "Beginner" : "Advanced"),
       std::format("Horizontal FOV: {:.0f} degrees", s.horizontal_fov),
       s.draw_distance == 0 ? "Draw distance: Unlimited" : std::format("Draw distance: {:.0f} km", s.draw_distance),
-      std::format("Ground detail: {} points", s.ground_points),
+      // A density, as --ground-detail gives it: the points drawn also depend on the range and on where the camera is.
+      std::format("Ground detail: {:.3g} x DOS", static_cast<double>(s.ground_points) / graphics::scene_settings::original_ground_points),
       settings.window_resolution ? "Resolution: Match window" : std::format("Resolution: {} x {}", s.resolution.width, s.resolution.height),
       std::format("Mouse sensitivity: {:.0f}", settings.mouse_sensitivity),
       std::string{"Invert mouse look: "} + (settings.invert_mouse ? "Yes" : "No"),

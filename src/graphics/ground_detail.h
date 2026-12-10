@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <optional>
 #include <span>
 #include <vector>
 #include "maths/fixed.h"
@@ -13,20 +14,19 @@ maths::world_position generate_star_point(maths::random_source &random) noexcept
 
 class ground_field {
 private:
+  unsigned int budget{80};                                                     // The dots an even share for each doubling of distance would show.
   std::vector<maths::world_position> ground = std::vector<maths::world_position>(80);
   std::array<maths::world_position, 80> sky{};
   bool ready{false};
-  bool tracking{false};
   double range_multiplier{1.0};
-  double range_exponent{4.0};
-
-  double point_range(unsigned int index) const noexcept;
+  std::optional<maths::world_position> placed;                                 // Where the dots were last chosen around; none while the native bank stands in for them.
 
 public:
   void density(unsigned int count);
   void range(double multiplier);
-  void initialise(maths::world_position const &observer, maths::random_source &random) noexcept;
-  void update(maths::world_position const &observer, maths::random_source &random) noexcept;
+  void initialise(maths::world_position const &observer, maths::random_source &random);
+  // Chooses the dots around the observer, unless they are not shown: then only the banks are made, as they would have been.
+  void update(maths::world_position const &observer, maths::random_source &random, bool shown = true);
   std::span<maths::world_position> points() noexcept;
   std::span<maths::world_position const> stars() const noexcept;
 };

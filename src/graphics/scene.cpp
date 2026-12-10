@@ -21,6 +21,7 @@
 #include "graphics/homing.h"
 #include "graphics/radar.h"
 #include "graphics/runway_detail.h"
+#include "maths/integer.h"
 #include "render/frame_timing.h"
 #include "render/palette.h"
 #include "resources/replacement_models.h"
@@ -189,8 +190,10 @@ unsigned int scene_settings::drawing_threads() const noexcept {
 void scene_renderer::set_palette(world::theatre const &theatre, maths::world_position const &position) {
   /// Restore EGA colours, then unpack the theatre's native six-bit sky and ground RGB values
   palette = render::ega_palette;
-  int const tile_x{std::clamp((position.x - world::theatre::origin) / world::theatre::tile_size, 0, 7)};
-  int const tile_y{std::clamp((position.y - world::theatre::origin) / world::theatre::tile_size, 0, 7)};
+  // in 64 bits: a position within the origin's distance of the world's edge would overflow 32
+  auto tile{[](int64_t const coordinate){return static_cast<int>(std::clamp<int64_t>((coordinate - world::theatre::origin) / world::theatre::tile_size, 0, 7));}};
+  int const tile_x{tile(position.x)};
+  int const tile_y{tile(position.y)};
   uint64_t packed{0};
   for(auto const byte : theatre.tiles[static_cast<unsigned int>(tile_y) * world::theatre::columns + static_cast<unsigned int>(tile_x)].packed_colours) packed = (packed << 8) | byte;
   if(packed != 0) {
@@ -241,14 +244,22 @@ void scene_renderer::background(view_parameters const &view, maths::rotation con
 
 void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera const &observer, maths::rotation const &rotation,
                                           std::span<view_parameters const> const views, random_source &random) {
-  detail.update(observer.position, random);
+  detail.update(observer.position, random, observer.ground_detail);
   if(!observer.ground_detail) return;
   bool const dark{dark_sky()};
-  // These are procedural motion cues: their field already expands with altitude.
-  // Grow the ground footprint too, while perspective still reduces the horizon to single pixels.
-  double const ground_footprint{std::max(1.0, observer.position.z / 20'000.0)};
+  // These are procedural motion cues: their field shrinks and expands with height, from a metre up.
+  // Their footprint does too, a metre across at 200 metres up, so that they look the same from the runway as from altitude:
+  // only the few within three heights or so are wider than the far dots.
+  double const ground_footprint{std::max(observer.position.z, 100) / 20'000.0};
+  // Far ground dots keep part of an original-mode pixel's width rather than taper to one physical pixel, which is too
+  // faint on a large frame to show the ground receding to the horizon. A whole number of pixels, so that both renderers round it alike.
+  // The square root of an original-mode pixel's width: two pixels from about 1500 to 4000 pixels across.
+  double const far_width{std::max(1.0, std::round(std::sqrt(views[0].pixel_scale)))};
   auto draw_point{[&](maths::world_position const &position, bool const star){
-    auto delta{view_point{position} - view_point{observer.position}};
+    // World positions wrap, and the field's dots with them: the shorter way round is where each one is.
+    view_point delta{static_cast<double>(maths::dword(static_cast<int64_t>(position.x) - observer.position.x)),
+                     static_cast<double>(maths::dword(static_cast<int64_t>(position.y) - observer.position.y)),
+                     static_cast<double>(position.z) - observer.position.z};
     if(star) delta = delta / 256.0;
     auto const transformed{rotate(rotation, delta * 0.5)};
     for(auto const &view : views.first(star ? views.size() : 1)) {
@@ -263,7 +274,7 @@ void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera
       } else {
         // At night the ground's points are lights.
         if(indexed.colour) drawing.set_glow(dark ? night_light_glow : 0);
-        drawing.in(view).point(transformed, dark ? 14 : 0, ground_footprint);
+        drawing.in(view).point(transformed, dark ? 14 : 0, std::max(ground_footprint, detail_footprint(view, point.x, far_width)));
         if(indexed.colour) drawing.set_glow(0);
       }
     }

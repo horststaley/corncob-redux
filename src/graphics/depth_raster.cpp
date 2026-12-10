@@ -99,6 +99,9 @@ projected_point project(perspective_view const &view, view_point const &p) {
 double detail_width(perspective_view const &view, double const reciprocal_depth, double const footprint_scale) {
   return std::clamp(detail_diameter * footprint_scale * view.focal_x * reciprocal_depth, 1.0, std::max(1.0, view.pixel_scale));
 }
+double detail_footprint(perspective_view const &view, double const depth, double const width) {
+  return width * depth / (detail_diameter * view.focal_x);
+}
 double disc_radius(perspective_view const &view, double const depth, double const diameter) {
   return std::max(0.5, diameter * view.focal_x / depth * 0.5);
 }
