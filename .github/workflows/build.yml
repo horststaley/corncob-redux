@@ -2310,7 +2310,7 @@ jobs:
           # Skips the looks it redraws on purpose, while it is not the base: see the script.
           redrawn=$(python3 tools/base_comparison_flags.py --redrawn base)
           # In the indexed view, the full-colour haze view, with sun lighting on as well, with smooth edges and glow on too, in
-          # full colour without haze, and with living people.
+          # full colour without haze, and with living people, skipped while this commit redraws them.
           for look in "" "--haze" "--haze --sun-lighting" "--haze --sun-lighting --smooth-edges --glow" "--sun-lighting --smooth-edges" \
               "--living-people --haze --sun-lighting"; do
             for flag in $redrawn; do [[ " $look " == *" $flag "* ]] && continue 2; done
@@ -2328,7 +2328,9 @@ jobs:
               done
             done
           done
-          echo "Shadows off matched the base in $count captures across four theatres, in sixteen colours, in four full-colour looks and with living people" | tee identity/summary.txt >> "$GITHUB_STEP_SUMMARY"
+          people="and with living people"
+          [[ -z $redrawn ]] || people="but with living people skipped, since this commit redraws them"
+          echo "Shadows off matched the base in $count captures across four theatres, in sixteen colours, in four full-colour looks $people" | tee identity/summary.txt >> "$GITHUB_STEP_SUMMARY"
           rm identity/*.png
       - name: Check shadows on match at each thread count
         run: |
@@ -4672,9 +4674,9 @@ jobs:
           }
           run cpu --renderer cpu
           run gpu-looks-off --renderer gpu "${off[@]}"
-          # Every look starts on while the GPU draws but time-of-day skies, the propeller discs and vapour, the replacement
-          # models and the two shadows, which start off until seen (card 803).
-          run gpu-looks-on --renderer gpu --time-of-day-skies on --prop-vapour on --replacement-models on --aircraft-shadows on --building-shadows on
+          # Every look starts on while the GPU draws but living people, time-of-day skies, the propeller discs and vapour, the
+          # replacement models and the two shadows, which start off until seen (card 803).
+          run gpu-looks-on --renderer gpu --living-people on --time-of-day-skies on --prop-vapour on --replacement-models on --aircraft-shadows on --building-shadows on
           # Every frame timed and summed up; the scene's 32 seconds flown; each renderer's own parts timed.
           python3 tools/check_frame_times.py frame-times/cpu.csv --renderer cpu --describes 'scene white-sands-landing' \
             --lasting 31 --timed scene draw cockpit copy upload swap --untimed geometry readback overlay
