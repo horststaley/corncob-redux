@@ -34,8 +34,6 @@ double constexpr finger{20};
 double constexpr finger_width{14};
 double constexpr head_height{260};
 double constexpr head_diameter{40};
-// How far each segment reaches back over the joint above it, so that none opens a gap as it bends.
-double constexpr overlap{12};
 
 resources::colour_reference constexpr skin{7};
 resources::colour_reference constexpr eyes{1};
@@ -118,6 +116,15 @@ public:
     auto const across{unit(view_point{1, 0, 0}.cross(direction), view_point{0, 1, 0}) * (width * 0.5)};
     auto const end{start + direction * length};
     shapes.panels.push_back({.corners{start - across, start + across, end + across, end - across}, .colour{colour}});
+  }
+  // Fills the outside of a bent elbow out to where the two segments' outer edges meet, as the authored gesture's square
+  // corner does, no further than a little past a right angle's.
+  void elbow(view_point const &joint, limb_pose const &limb, double const bend, double const width, resources::colour_reference const colour) {
+    if(bend < 1e-6) return;
+    auto const outside_upper{joint - unit(limb.lower - limb.upper * limb.lower.dot(limb.upper), view_point{0, 0, 1}) * (width * 0.5)};
+    auto const outside_lower{joint + unit(limb.upper - limb.lower * limb.lower.dot(limb.upper), view_point{0, 0, -1}) * (width * 0.5)};
+    auto const corner{outside_upper + limb.upper * (width * 0.5 * std::tan(std::min(bend, 1.8) * 0.5))};
+    shapes.panels.push_back({.corners{view_point{joint}, view_point{outside_upper}, view_point{corner}, view_point{outside_lower}}, .colour{colour}});
   }
   // Moves every point by `motion`.
   template<typename motion_type> void move(motion_type const &motion) {
@@ -254,20 +261,23 @@ figure_shapes build_figure(figure_pose const &pose, double const heading, figure
                view_point{0, sign * outside, belt_height}},
       .colour{colours.trousers},
     });
+    // Legs bend about their width, so each segment meets the next along a shared edge.
     auto const &leg{pose.legs[side]};
     view_point const hip{0, sign * hip_side, hip_height};
-    build.piece(hip - leg.upper * overlap, leg.upper, thigh + overlap, leg_width, colours.trousers);
+    build.piece(hip, leg.upper, thigh, leg_width, colours.trousers);
     auto const knee{hip + leg.upper * thigh};
-    build.piece(knee - leg.lower * overlap, leg.lower, shin + overlap, leg_width, colours.trousers);
-    // The upper arm starts inside the shirt, which hides its end however the arm turns.
+    build.piece(knee, leg.lower, shin, leg_width, colours.trousers);
+    // The arm turns about its shoulder at the shirt's edge, so its end never rises above the shoulder.
     auto const &arm{pose.arms[side]};
     view_point const shoulder{0, sign * shoulder_side, arm_joint};
-    build.piece(shoulder - arm.upper * (arm_width * 0.5), arm.upper, upper_arm + arm_width * 0.5, arm_width, colours.shirt);
+    build.piece(shoulder, arm.upper, upper_arm, arm_width, colours.shirt);
     // As the forearm rises from the arm it shortens to the gesture's, and the gesture's hand and finger grow from it.
     auto const elbow{shoulder + arm.upper * upper_arm};
-    double const raised{smoothstep(0, 0.5, std::acos(std::clamp(arm.lower.dot(arm.upper), -1.0, 1.0)))};
+    double const bend{std::acos(std::clamp(arm.lower.dot(arm.upper), -1.0, 1.0))};
+    double const raised{smoothstep(0, 0.5, bend)};
     double const length{forearm + (raised_forearm - forearm) * raised};
-    build.piece(elbow - arm.lower * overlap, arm.lower, length + overlap, arm_width, colours.shirt);
+    build.piece(elbow, arm.lower, length, arm_width, colours.shirt);
+    build.elbow(elbow, arm, bend, arm_width, colours.shirt);
     auto const wrist{elbow + arm.lower * length};
     build.piece(wrist, arm.lower, hand * raised, arm_width, skin);
     build.piece(wrist + arm.lower * (hand * raised), arm.lower, finger * raised, finger_width, skin);
@@ -353,6 +363,15 @@ crew_attention notice(maths::world_position const &crew, player_presence const &
 
 double turn_towards(double const from, double const to, double const weight) noexcept {
   return from + std::remainder(to - from, turn) * weight;
+}
+
+double crew_turn::follow(double const aim, uint16_t const now) noexcept {
+  /// The original's timer runs at the PC's 1193182 / 1024 Hz
+  double constexpr most_per_tick{pi / (1193182.0 / 1024.0)};
+  double const most{static_cast<uint16_t>(now - timer) * most_per_tick};
+  heading += std::clamp(std::remainder(aim - heading, pi), -most, most);
+  timer = now;
+  return heading;
 }
 
 void stride_state::advance(maths::world_position const &position, double const heading, bool const walking, uint16_t const now) noexcept {

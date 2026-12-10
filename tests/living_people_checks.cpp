@@ -142,8 +142,28 @@ void pose_checks() {
   }
   // The gesture's raised forearm stands where the authored gesture's does, its hand and finger above it in skin.
   auto const gesturing{graphics::build_figure(gesture, 0, colours)};
-  require(covers(gesturing, 120, 250) && covers(gesturing, 120, 285) && !covers(gesturing, 120, 300) && !covers(gesturing, 180, 220),
-          "the gesture's forearm is not where the authored gesture's is");
+  require(covers(gesturing, 120, 250) && covers(gesturing, 120, 285) && covers(gesturing, 137, 203) && !covers(gesturing, 120, 300)
+            && !covers(gesturing, 145, 220) && !covers(gesturing, 125, 195), "the gesture's forearm is not where the authored gesture's is");
+  // An unbent arm held level or dipped never rises above the shoulders, and a bent one fills the outside of its elbow.
+  for(double const spread : {pi / 2 - 0.4, pi / 2 - 0.15, pi / 2}) {
+    auto angles{graphics::crew_standing()};
+    for(auto &arm : angles.arms) arm.spread = spread;
+    for(auto const &panel : graphics::build_figure(graphics::pose(angles), 0, colours).panels) {
+      for(auto const &corner : panel.corners) {
+        require(panel.colour != colours.shirt || corner.z <= 240 + 1e-9, "a dipped arm rose above the shoulders");
+      }
+    }
+  }
+  for(double const bend : {0.3, 0.8, 1.2, pi / 2}) {
+    auto angles{graphics::crew_standing()};
+    angles.arms[0].bend = bend;
+    auto const posed{graphics::pose(angles)};
+    auto const &arm{posed.arms[0]};
+    auto const elbow{graphics::view_point{0, 60, 220} + arm.upper * 60};
+    auto const outside{(arm.upper - arm.lower) / (arm.upper - arm.lower).length()};
+    auto const corner{elbow + outside * (0.95 * 20 / std::cos(bend / 2))};
+    require(covers(graphics::build_figure(posed, 0, colours), corner.y, corner.z), "a bent elbow leaves a notch on its outside");
+  }
   require(std::ranges::count_if(gesturing.panels, [](graphics::figure_panel const &panel){return panel.colour == 7;}) == 2
             && std::ranges::none_of(crew.panels, [](graphics::figure_panel const &panel){return panel.colour == 7;}),
           "only the gesture has a hand and finger");
@@ -233,6 +253,19 @@ void attention_checks() {
   // Turning goes the short way round.
   require(std::abs(graphics::turn_towards(3.0, -3.0, 0.5) - (3.0 + (2 * pi - 6.0) / 2)) < 1e-12, "a turn went the long way round");
   require(graphics::turn_towards(1.0, 2.0, 0) == 1.0 && graphics::turn_towards(1.0, 2.0, 1) == 2.0, "a turn does not run between its headings");
+
+  // A drawn heading follows its aim at no more than half a turn a second, the nearer way to the aim or the heading facing
+  // the other way, which a flat figure shows alike; with no time gone it stays put.
+  double constexpr ticks_per_second{1193182.0 / 1024.0};
+  graphics::crew_turn turning{.heading{0}, .timer{100}};
+  require(turning.follow(2.0, 100) == 0, "a heading moved with no time gone");
+  double const step{turning.follow(1.0, 100 + 117)};
+  require(std::abs(step - pi * 117 / ticks_per_second) < 1e-12, "a heading turned faster or slower than half a turn a second");
+  require(std::abs(turning.follow(1.0, 100 + 117 + 1165) - 1.0) < 1e-12, "a heading did not settle on its aim");
+  // An aim three quarters of a turn away is a quarter turn the other way, for a flat figure.
+  graphics::crew_turn other{.heading{0}, .timer{65'500}};
+  require(other.follow(3 * pi / 2 + 0.1, 30) < 0, "a heading turned the long way round");
+  require(std::abs(std::remainder(other.follow(3 * pi / 2 + 0.1, 2'000) - (pi / 2 + 0.1), pi)) < 1e-12, "a heading did not settle, across the timer's wrap");
 }
 
 void stride_checks() {

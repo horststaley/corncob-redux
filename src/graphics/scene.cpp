@@ -930,6 +930,8 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     } else {
       stride.reset();
     }
+  } else {
+    crew_turns.clear();
   }
   auto person{[&](world::placed_object const &object){
     double const heading{object.attitude.heading * 2 * std::numbers::pi / 65536};
@@ -959,9 +961,14 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     if(attention.wave > 0) angles = blend(angles, crew_waving(timer / 1024.0 + (seed & 1023u) / 1024.0), attention.wave);
     angles = blend(angles, crew_gesture(), object.pose == world::model_pose::gesture ? 1.0 : attention.gesture);
     angles = idle(angles, timer, seed);
-    // The figure shows the same face on both sides, so it turns the short way to face the player, from either.
+    // The figure shows the same face on both sides, so it turns the short way to face the player, from either; seen
+    // before, it turns there from where it was drawn.
     double const facing{std::abs(std::remainder(attention.heading - heading, 2 * std::numbers::pi)) > std::numbers::pi / 2 ? heading + std::numbers::pi : heading};
-    return build_figure(pose(angles), turn_towards(facing, attention.heading, attention.turn), {.shirt{0x6d15}, .trousers{0x6d13}});
+    double const aim{turn_towards(facing, attention.heading, attention.turn)};
+    uint64_t const key{(static_cast<uint64_t>(static_cast<uint32_t>(object.position.x)) << 32) | static_cast<uint32_t>(object.position.y)};
+    auto const [turning, first]{crew_turns.try_emplace(key, crew_turn{.heading{aim}, .timer{timer}})};
+    double const drawn{first ? aim : turning->second.follow(aim, timer)};
+    return build_figure(pose(angles), drawn, {.shirt{0x6d15}, .trousers{0x6d13}});
   }};
   bool const aircraft_shadowed{settings.aircraft_shadows && !observer.map_mode};
   bool const building_shadowed{settings.building_shadows && !observer.map_mode};
