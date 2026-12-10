@@ -227,6 +227,8 @@ does not change it, but opening a theatre, from its list or with the builder's
 B shortcut, records the group listed, and activating an open theatre records
 that theatre's own group. Recording the group changes only that key in the
 file, so settings given on the command line for one run are not saved with it.
+The opening still shows the Earth title with the Earth title music whichever
+campaign is restored; that campaign's menu music follows.
 An explicit `--flight-model` still holds over the restored pilot's
 setting. A file without the key opens on Earth, as before. The trainee's
 theatres are still forgotten each run, as in DOS.

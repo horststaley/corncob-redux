@@ -1172,8 +1172,9 @@ audio::music_cue front_end::music() const noexcept {
   if(!music_on || session_running || page == interface_page::ending || page == interface_page::outcome || page == interface_page::story) {
     return audio::music_cue::silent;
   }
-  if(campaign.current_campaign() == world::campaign_id::other_worlds) return page == interface_page::title ? audio::music_cue::other_title : audio::music_cue::other_menus;
-  return page == interface_page::title ? audio::music_cue::title : audio::music_cue::menus;
+  // The title's music is the one drawn: the opening shows the Earth title even when the campaign chosen last is restored.
+  if(page == interface_page::title) return title && title->shows_expansion() ? audio::music_cue::other_title : audio::music_cue::title;
+  return campaign.current_campaign() == world::campaign_id::other_worlds ? audio::music_cue::other_menus : audio::music_cue::menus;
 }
 preferences &front_end::options() noexcept {
   return settings;

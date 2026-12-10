@@ -126,6 +126,18 @@ int main(int const argc, char const *const argv[]) {
   require(launch && launch->theatre == "other_worlds/whtsands", "expansion menu launched the wrong world");
   // The menus reopen on the campaign chosen last, so the pilot's expansion theatres are still listed after a restart.
   require(game::preferences::load(scratch / "redux.cfg").world_group == world::theatre_group::other_worlds, "the chosen campaign was not saved");
+  // The opening still shows the Earth title, with its own music, though the restored campaign's menus follow.
+  {
+    game::campaign_store introduced{scratch};
+    game::front_end opening{assets, introduced, false};
+    for(unsigned int step{0}; step != 1000 && opening.current_page() != game::interface_page::title; ++step) {
+      opening.command(accept);
+      opening.advance(1.0);
+    }
+    require(opening.current_page() == game::interface_page::title && opening.music() == corncob::audio::music_cue::title, "the opening's Earth title played another campaign's music");
+    opening.command(cancel);
+    require(opening.current_page() == game::interface_page::menu && opening.music() == corncob::audio::music_cue::other_menus, "the restored campaign's menus lost their music");
+  }
   require(game::preferences::load(scratch / "redux.cfg").scene.horizontal_fov == stored_fov, "choosing a campaign saved this run's command-line settings");
   game::campaign_store restarted{scratch};
   auto relaunched{std::make_unique<game::front_end>(assets, restarted, true)};

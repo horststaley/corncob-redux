@@ -86,6 +86,7 @@ public:
   explicit title_sequence(resources::collection const &assets, bool expansion = false);
   void advance(double seconds);
   void render(render::framebuffer &target) const;
+  bool shows_expansion() const noexcept {return expansion;}
 };
 
 } // namespace corncob::graphics
