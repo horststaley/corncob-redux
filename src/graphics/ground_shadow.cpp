@@ -131,19 +131,18 @@ unsigned int shadow_level(unsigned int const coverage) noexcept {
   return (std::min(coverage, ground_shadow::full_coverage) * ground_shadow::levels + ground_shadow::full_coverage / 2) / ground_shadow::full_coverage;
 }
 
-render::rgba_pixel shaded_colour(render::rgba_pixel const colour, unsigned int const level, render::rgba_pixel const shade,
+render::rgba_pixel shaded_colour(render::rgba_pixel const colour, unsigned int const strength, render::rgba_pixel const shade,
                                  render::rgba_pixel const black) noexcept {
-  /// A shown colour under a shadow of `level`, darkened as colour_target::darken darkens a pixel: towards black as the
-  /// palette's effects show it, so that a full shadow keeps ground_shadow::kept_light of its light, or, when it is nearly
-  /// black, halfway from black to `shade`
+  /// A shown colour under a shadow of `strength` out of 256, in every renderer: towards black as the palette's effects
+  /// show it, so that a full shadow keeps ground_shadow::kept_light of its light, or, when it is nearly black, halfway
+  /// from black to `shade`
   auto brightness{[](render::rgba_pixel const &c){return 299u * c.red + 587u * c.green + 114u * c.blue;}};
   auto blend{[](render::rgba_pixel const &from, render::rgba_pixel const &to, unsigned int const weight){
     auto channel{[weight](uint8_t const a, uint8_t const b){return static_cast<uint8_t>((a * (256u - weight) + b * weight + 128u) >> 8);}};
     return render::rgba_pixel{channel(from.red, to.red), channel(from.green, to.green), channel(from.blue, to.blue), from.alpha};
   }};
   auto const lowest{blend(black, shade, 128)};
-  unsigned int const strength{std::min(level, ground_shadow::levels) * 256 / ground_shadow::levels};
-  return blend(colour, 2 * brightness(colour) < brightness(lowest) ? lowest : black, strength * (256 - ground_shadow::kept_light) / 256);
+  return blend(colour, 2 * brightness(colour) < brightness(lowest) ? lowest : black, std::min(strength, 256u) * (256 - ground_shadow::kept_light) / 256);
 }
 
 std::vector<vec3<double>> disc_shadow(vec3<double> const &centre, double const radius, vec3<double> const &direction) {

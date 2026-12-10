@@ -634,7 +634,7 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
   for(auto const &[caster_pointer, surface, coverage] : plan.landings) {
     auto const &caster{*caster_pointer};
     // In the same steps as the indexed frame's levels, so that full colour shades a partial shadow as sixteen colours do.
-    shadows.begin_caster(shadow_level(coverage) * 256 / ground_shadow::levels);
+    shadows.begin_caster(level_strength(shadow_level(coverage)));
     view_point const position{caster.object.position};
     double const surface_z{surface.value_or(0.0)};
     auto const inverse{maths::make_inverse_rotation(caster.object.attitude)};
@@ -1164,7 +1164,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   auto show{[&](unsigned int const i){
     auto &pixel{indexed.pixels[i]};
     if(pixel > 15u) {
-      output.pixels[i] = shaded_colour(palette[pixel & 15u], pixel >> 4, palette[ground_shadow::shade], blacks[0]);
+      output.pixels[i] = shaded_colour(palette[pixel & 15u], level_strength(pixel >> 4), palette[ground_shadow::shade], blacks[0]);
       pixel &= 15u;
       return;
     }

@@ -105,7 +105,7 @@ void helper_checks() {
   auto const &grey{render::ega_palette[graphics::ground_shadow::shade]};
   for(unsigned int i{0}; i != 16; ++i) {
     auto const &colour{render::ega_palette[i]};
-    auto const shaded{graphics::shaded_colour(colour, graphics::ground_shadow::levels, grey, {0, 0, 0})};
+    auto const shaded{graphics::shaded_colour(colour, 256, grey, {0, 0, 0})};
     auto const none{graphics::shaded_colour(colour, 0, grey, {0, 0, 0})};
     require(none.red == colour.red && none.green == colour.green && none.blue == colour.blue, "a shadow of no strength shaded its colour");
     if(i == 0) {
@@ -117,7 +117,7 @@ void helper_checks() {
     require(luminance(shaded) < luminance(colour), "a shade brightened its colour");
     auto kept{[](uint8_t const from, uint8_t const to){return from == 0 ? to == 0 : std::abs(to * 256.0 / from - graphics::ground_shadow::kept_light) < 3.0;}};
     require(kept(colour.red, shaded.red) && kept(colour.green, shaded.green) && kept(colour.blue, shaded.blue), "a shade is not its colour's darker shade");
-    auto const half{graphics::shaded_colour(colour, 8, grey, {0, 0, 0})};
+    auto const half{graphics::shaded_colour(colour, graphics::level_strength(8), grey, {0, 0, 0})};
     require(luminance(half) < luminance(colour) && luminance(half) > luminance(shaded), "a weaker shadow was not a lighter shade");
   }
 
@@ -221,8 +221,8 @@ void shade_checks() {
   for(unsigned int level{1}; level <= graphics::ground_shadow::levels; ++level) {
     for(unsigned int i{0}; i != 16; ++i) {
       colour.write(view, 0, 0, render::ega_palette[i], 1 / 700.0);
-      colour.darken(view, 0, 0, 1 / 700.0, level * 256 / graphics::ground_shadow::levels, graphics::ground_shadow::shade);
-      auto const indexed{graphics::shaded_colour(render::ega_palette[i], level, render::ega_palette[graphics::ground_shadow::shade], {0, 0, 0})};
+      colour.darken(view, 0, 0, 1 / 700.0, graphics::level_strength(level), graphics::ground_shadow::shade);
+      auto const indexed{graphics::shaded_colour(render::ega_palette[i], graphics::level_strength(level), render::ega_palette[graphics::ground_shadow::shade], {0, 0, 0})};
       auto const &full{output.pixels[0]};
       require(std::abs(full.red - indexed.red) <= 1 && std::abs(full.green - indexed.green) <= 1 && std::abs(full.blue - indexed.blue) <= 1,
               "full colour and sixteen colours shade a colour differently");
@@ -231,7 +231,7 @@ void shade_checks() {
   // The GPU's views in the palette's colours show the indexed frame's shade, and beneath its clouds only the share of
   // the ground the clouds let show takes it: the clouds stay, and a thick cloud hides the shadow.
   auto const desert{render::ega_palette[14]};
-  auto const shade{graphics::shaded_colour(desert, graphics::ground_shadow::levels, render::ega_palette[graphics::ground_shadow::shade], {0, 0, 0})};
+  auto const shade{graphics::shaded_colour(desert, 256, render::ega_palette[graphics::ground_shadow::shade], {0, 0, 0})};
   output.pixels[0] = desert;
   colour.overlay_shaded(0, 14, graphics::ground_shadow::levels, 255);
   require(output.pixels[0].red == shade.red && output.pixels[0].green == shade.green && output.pixels[0].blue == shade.blue,
@@ -262,7 +262,7 @@ void shade_checks() {
   lift(blacks);
   require(blacks[0].red == 32, "the palette's effects did not lift black");
   for(unsigned int i{0}; i != 16; ++i) {
-    auto const expected{graphics::shaded_colour(shown[i], graphics::ground_shadow::levels, shown[graphics::ground_shadow::shade], blacks[0])};
+    auto const expected{graphics::shaded_colour(shown[i], 256, shown[graphics::ground_shadow::shade], blacks[0])};
     lifted.write(view, 0, 0, render::ega_palette[i], 1 / 700.0);
     lifted.darken(view, 0, 0, 1 / 700.0, 256, graphics::ground_shadow::shade);
     output.pixels[1] = shown[i];
@@ -456,7 +456,7 @@ void render_checks() {
     auto const after{pair.on.pixels[i]};
     if(before == after) continue;
     ++darkened;
-    require(after == pack(graphics::shaded_colour(unpack(before), graphics::ground_shadow::levels, pair.colours[graphics::ground_shadow::shade], {0, 0, 0})),
+    require(after == pack(graphics::shaded_colour(unpack(before), 256, pair.colours[graphics::ground_shadow::shade], {0, 0, 0})),
             "a shadow drew something other than its colour's shade");
   }
   std::cout << "Low aircraft: " << darkened << " pixels in shadow\n";
@@ -571,7 +571,7 @@ void render_checks() {
     if(before == after) continue;
     ++solid;
     auto const colour{unpack(before)};
-    auto const full{graphics::shaded_colour(colour, graphics::ground_shadow::levels, fading.colours[graphics::ground_shadow::shade], {0, 0, 0})};
+    auto const full{graphics::shaded_colour(colour, 256, fading.colours[graphics::ground_shadow::shade], {0, 0, 0})};
     // Between the colour and its full shade: black, such as the ground's dots, lifts less far.
     auto const shown{luminance(unpack(after))};
     require(std::min(luminance(colour), luminance(full)) < shown && shown < std::max(luminance(colour), luminance(full)), "a fading shadow was not a lighter shade");
@@ -706,7 +706,7 @@ void render_checks() {
     // On the black runway the shadow shows faintly: black lifts, by the shadow's share, towards half the dark grey, the
     // same in sixteen colours as in full colour.
     auto const indexed{render_pair(geometry, theatre, camera)};
-    auto const faint{pack(graphics::shaded_colour({0, 0, 0}, graphics::ground_shadow::levels, indexed.colours[graphics::ground_shadow::shade], {0, 0, 0}))};
+    auto const faint{pack(graphics::shaded_colour({0, 0, 0}, 256, indexed.colours[graphics::ground_shadow::shade], {0, 0, 0}))};
     unsigned int black{0};
     unsigned int lifted_black{0};
     int brightest{0};
@@ -914,7 +914,7 @@ void building_checks(std::filesystem::path const &scratch) {
     auto const after{pair.on.pixels[i]};
     if(before == after) continue;
     ++darkened;
-    require(after == pack(graphics::shaded_colour(unpack(before), graphics::ground_shadow::levels, pair.colours[graphics::ground_shadow::shade], {0, 0, 0})),
+    require(after == pack(graphics::shaded_colour(unpack(before), 256, pair.colours[graphics::ground_shadow::shade], {0, 0, 0})),
             "a building's shadow drew something other than its colour's shade");
   }
   std::cout << "Control tower: " << darkened << " pixels in shadow\n";
