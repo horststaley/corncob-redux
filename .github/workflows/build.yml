@@ -2399,8 +2399,9 @@ jobs:
       LIBGL_ALWAYS_SOFTWARE: 'true'
       # What the branch is compared with: the base it would merge into, or the commit before a push.
       BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-      # GPU mode as the game starts it, every other look on but time-of-day skies, which start off, and sharp instruments,
-      # which draws only the cockpit panel and which the identity check below covers: what building shadows are added to there.
+      # GPU mode as the game starts it, every other look on but sharp instruments, which draws only the cockpit panel and
+      # which the identity check below covers, and the clouds and time-of-day skies, which came after this job: what
+      # building shadows are added to there.
       MODERN: --renderer=gpu --replacement-models=on --runway-detail --haze --sun-lighting --smooth-edges --glow --living-people --aircraft-shadows
       # Full colour on the CPU renderer.
       LIT: --haze --sun-lighting --smooth-edges
@@ -3577,10 +3578,11 @@ jobs:
       LANDING: --scene=white-sands-landing --size=1920x1080
       FPS: 30
       FRAMES: 960
-      # Every other modern look; with --renderer=gpu the replacement models are on unless turned off.
+      # Every other modern look but time-of-day skies, which came after this job; with --renderer=gpu the replacement
+      # models are on unless turned off.
       ALL_LOOKS: --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows
       # The looks the clouds are captured with, as NAME|FLAGS separated by semicolons: the original colours, haze and sun
-      # lighting alone and together, and every look on.
+      # lighting alone and together, and every look on but time-of-day skies.
       LOOKS: plain|;haze|--haze;sun-lighting|--sun-lighting;haze-sun-lighting|--haze --sun-lighting;all-looks|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows
     steps:
       - uses: actions/checkout@v6
@@ -3746,7 +3748,7 @@ jobs:
               -frames:v 1 -update 1 "clouds/landing/key-frames-$name.png"
             rm -r frames keys
           done
-          echo "GEN-49's landing flew the same path and drew the same objects with clouds off and on, with the original colours and with every look." \
+          echo "GEN-49's landing flew the same path and drew the same objects with clouds off and on, with the original colours and with every look but time-of-day skies." \
             | tee clouds/landing.md >> "$GITHUB_STEP_SUMMARY"
       - name: Compare every existing capture with the base, clouds off
         if: env.BASE_SHA != ''
