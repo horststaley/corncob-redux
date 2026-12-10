@@ -65,7 +65,7 @@ crew model with a red shirt and no face on the back of its head.
 The chase camera also keeps out of the boxes around nearby solid models, such
 as parked aircraft, the tower and hangars: when its point falls inside one, it
 moves straight back towards the aircraft or pilot it follows until it is just
-outside. It ignores the followed aircraft, craters, runways, force fields,
+outside, never coming lower than its usual height above the ground. It ignores the followed aircraft, craters, runways, force fields,
 portals and short-lived effects, and a box the followed position is itself
 inside, such as a hangar's; when the subject is closer to a model than that
 clearance, the camera keeps just outside the model itself. Only the drawn view moves; the logical camera,

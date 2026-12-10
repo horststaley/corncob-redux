@@ -1000,7 +1000,10 @@ graphics::camera session::render_camera() const {
   int32_t const floor{on_foot ? (person.standing ? surface : 0) : (aircraft.on_ground ? surface : 0)};
   observer.position.z = std::max(observer.position.z, floor + 200);
   // Keep out of solid models nearby, such as parked aircraft; the occupied aircraft is the one followed.
-  observer.position = outside_models(theatre, geometry, on_foot ? std::nullopt : controlled_aircraft, origin, observer.position);
+  // Drawing back towards a subject raised to that floor keeps the camera above it.
+  auto lifted{origin};
+  lifted.z = std::max(lifted.z, floor + 200);
+  observer.position = outside_models(theatre, geometry, on_foot ? std::nullopt : controlled_aircraft, lifted, observer.position);
   auto const target{add(origin, ahead)};
   auto const direction{vec3<double>{target} - vec3<double>{observer.position}};
   auto angle{[](double const radians){

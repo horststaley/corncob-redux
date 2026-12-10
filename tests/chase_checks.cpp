@@ -216,6 +216,20 @@ void parked_checks(r::geometry_bank const &geometry) {
   beside.advance({});
   beside.press(g::action::third_person);
   require(beside.craft().position == open.craft().position && !in_orb(beside.render_camera().position), "the chase camera sat inside a model beside its subject");
+
+  // On foot, a model behind the pilot draws the camera back without taking it below its height above the ground.
+  w::theatre field;
+  g::session walker{geometry, field};
+  walker.press(g::action::third_person);
+  auto const pilot{walker.camera().position};
+  auto const behind{walker.render_camera().position};
+  orb.position = {pilot.x + (behind.x < pilot.x ? -1 : 1) * 2 * (orb_box.high.x + 50), behind.y, behind.z};
+  require(pilot.z < 200 && !in_orb(pilot) && in_orb(behind), "the generator orb no longer sits behind the pilot");
+  field.objects.push_back(orb);
+  g::session hemmed{geometry, field};
+  hemmed.press(g::action::third_person);
+  auto const kept{hemmed.render_camera().position};
+  require(hemmed.camera().position == pilot && !in_orb(kept) && kept.z >= 200, "the on-foot chase camera went inside a model or below its floor");
 }
 
 void rendering_checks(r::geometry_bank &geometry) {
