@@ -44,7 +44,7 @@ whatever it falls on, shows how high you are and when you will touch down.
 **Living people.** The original's flat crew and pilot, jointed: the pilot
 walks and runs; the ground crew turn to face you and wave.
 
-![The pilot on foot running up to a White Sands crew member: flat cut-out figures on the left; solid jointed figures on the right, the pilot in mid-stride](docs/readme/living-people.jpg)
+![The pilot on foot running up to a White Sands crew member: the original's stiff flat figures on the left; on the right the same flat figures jointed, the pilot in mid-stride with arms see-sawing and the crew member turning to gesture](docs/readme/living-people.jpg)
 
 **Replacement models.** White Sands' aircraft, radar and generator orbs gain
 canopies, curves and detail, while the tower, the platform and the other
