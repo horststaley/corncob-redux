@@ -74,7 +74,7 @@ std::vector<control_binding> default_bindings();
 std::string binding_name(control_binding const &binding);
 
 // The modern looks, each on or off as the player chose it. One never chosen follows the renderer drawing the 3D views:
-// on while the GPU draws them, and its CPU default while the CPU does.
+// on while the GPU draws them, unless its gpu_default says it starts off, and its CPU default while the CPU does.
 enum class look_id : uint8_t {
   runway_detail,
   haze,

@@ -306,7 +306,7 @@ void default_look_checks(std::filesystem::path const &scratch) {
   require(std::ranges::all_of(game::modern_looks, [](game::look_entry const &look){return graphics::scene_settings{}.*look.value == look.cpu_default;}),
           "a look's cpu default is not the scene's");
 
-  // Fresh settings: the CPU's looks as before, every look on while the GPU draws, and the CPU's again if it falls back.
+  // Fresh settings: the CPU's looks as before, the GPU's default looks on while it draws, and the CPU's again if it falls back.
   game::preferences fresh;
   require(looks_of(fresh.scene) == master && looks_of(game::preferences::load(scratch / "missing.cfg").scene) == master, "fresh settings changed the cpu's looks");
   fresh.scene.renderer = graphics::renderer_kind::gpu;
@@ -358,7 +358,7 @@ void default_look_checks(std::filesystem::path const &scratch) {
   flagged.resolve_looks();
   require(flagged.scene.glow && !flagged.scene.haze && flagged.scene.smooth_edges, "a flag did not win over the saved settings");
 
-  // In Options: glow turned on and off again, then the GPU chosen, keeps glow off and turns the rest on.
+  // In Options: glow turned on and off again, then the GPU chosen, keeps glow off and turns the rest of its default looks on.
   auto const career_directory{scratch / "options"};
   std::filesystem::create_directories(career_directory);
   resources::collection assets{resources::front_end_asset()};
@@ -380,7 +380,7 @@ void default_look_checks(std::filesystem::path const &scratch) {
   front.options().resolve_looks();
   auto expected{all_on};
   expected[std::to_underlying(look_id::glow)] = false;
-  require(looks_of(front.options().scene) == expected, "the gpu did not turn on every look but the one chosen off");
+  require(looks_of(front.options().scene) == expected, "the gpu did not turn on its default looks but the one chosen off");
   auto saved{game::preferences::load(career_directory / "redux.cfg")};
   saved.gpu_drawing = true;
   saved.resolve_looks();
