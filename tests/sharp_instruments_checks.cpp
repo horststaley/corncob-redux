@@ -138,11 +138,22 @@ void mark_checks() {
   for(size_t i{0}; i != marked.pixels.size(); ++i) {
     if(marked.pixels[i] == plain.pixels[i]) continue;
     ++differing;
-    // High-plane marks light the high plane; the oil needle and the altimeter's short hands are solid.
-    require(marked.pixels[i] == (plain.pixels[i] | 8u) || marked.pixels[i] == 7 || marked.pixels[i] == 9 || marked.pixels[i] == 13,
-            "leaving out the marks changed more than the marks");
+    // High-plane marks light the high plane; the oil needle, the altimeter's short hands and the throttle's knob are solid.
+    require(marked.pixels[i] == (plain.pixels[i] | 8u) || marked.pixels[i] == 7 || marked.pixels[i] == 9 || marked.pixels[i] == 13
+              || marked.pixels[i] == graphics::lit_indicator, "leaving out the marks changed more than the marks");
   }
   require(differing > 100, "the panel drew no marks");
+  // Bombs still carried and the throttle's knob are white, as in the original, not the panel's dark grey.
+  graphics::indexed_framebuffer lit;
+  std::ranges::fill(lit.pixels, 7);
+  std::ranges::fill_n(lit.pixels.begin() + 240 * 640, 640 * 12, 0);           // the throttle's black track, rows 240 to 251
+  graphics::instrument_telemetry two_bombs{telemetry};
+  two_bombs.bombs = 2;
+  graphics::instrument_panel{}.draw(lit, first, two_bombs, 0);
+  auto const lit_at{[&](int const x, int const y){return lit.pixels[static_cast<unsigned int>(y) * 640 + static_cast<unsigned int>(x)];}};
+  require(lit_at(504, 213) == graphics::lit_indicator && lit_at(504, 223) == graphics::lit_indicator, "a bomb still carried is not white");
+  require(lit_at(504, 233) == 7, "a bomb already dropped is not grey");
+  require(lit_at(478 + aircraft.throttle * 148 / 200, 246) == graphics::lit_indicator, "the throttle's knob is not white");
   // Captures can leave the carried bombs unlit and the throttle's knob undrawn, in the panel and in its list of marks.
   graphics::indexed_framebuffer unlit;
   std::ranges::fill(unlit.pixels, 7);
@@ -150,9 +161,9 @@ void mark_checks() {
   graphics::instrument_telemetry without_indicators{telemetry};
   without_indicators.indicators = false;
   auto const unlit_readings{graphics::instrument_panel{}.draw(unlit, first, without_indicators, 0)};
-  auto const at{[&](int const x, int const y){return unlit.pixels[static_cast<unsigned int>(y) * 640 + static_cast<unsigned int>(x)];}};
-  require(at(504, 213) == 7 && at(504, 223) == 7 && at(504, 233) == 7, "a carried bomb was lit without the panel's indicators");
-  require(at(478 + aircraft.throttle * 148 / 200, 246) == 0, "the throttle's knob was drawn without the panel's indicators");
+  auto const unlit_at{[&](int const x, int const y){return unlit.pixels[static_cast<unsigned int>(y) * 640 + static_cast<unsigned int>(x)];}};
+  require(unlit_at(504, 213) == 7 && unlit_at(504, 223) == 7 && unlit_at(504, 233) == 7, "a carried bomb was lit without the panel's indicators");
+  require(unlit_at(478 + aircraft.throttle * 148 / 200, 246) == 0, "the throttle's knob was drawn without the panel's indicators");
   auto const unlit_marks{graphics::instrument_marks(unlit_readings, false)};
   require(unlit_marks.size() == 15 && std::ranges::none_of(unlit_marks, [](auto const &mark){return std::string{mark.name} == "throttle";}),
           "the throttle's knob is still listed without the panel's indicators");
