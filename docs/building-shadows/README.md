@@ -50,8 +50,8 @@ frame times would differ.
 
 ## Building shadow captures
 
-CI's `building-shadows` job captured these at 1920×1080, at commit 85ff821
-(run 48509225987), with `corncob_capture`, once with building shadows off and
+CI's `building-shadows` job captured these at 1920×1080, at commit 20adcfc
+(run 48557451127), with `corncob_capture`, once with building shadows off and
 once with `--building-shadows`, from exactly the same camera. Each `-pair.png`
 puts the two side by side, off on the left, at half size. `-cpu-` is the
 original renderer in sixteen colours; `-lit-` the original renderer with
@@ -100,13 +100,13 @@ its times say nothing about a real graphics card.
 
 | Camera | Size | Renderer | Off | On | Difference |
 | --- | --- | --- | ---: | ---: | ---: |
-| Short final | 1920×1080 | CPU | 2.35 ms | 2.40 ms | +0.05 ms (+2.0%) |
-| Short final | 1920×1080 | GPU | 210.63 ms | 207.76 ms | −2.87 ms (−1.4%) |
-| Short final | 3840×2160 | CPU | 7.88 ms | 8.13 ms | +0.25 ms (+3.2%) |
-| Short final | 3840×2160 | GPU | 934.10 ms | 889.12 ms | −44.98 ms (−4.8%) |
-| Overview | 1920×1080 | CPU | 1.81 ms | 1.90 ms | +0.10 ms (+5.3%) |
-| Overview | 1920×1080 | GPU | 200.54 ms | 210.84 ms | +10.29 ms (+5.1%) |
-| Overview | 3840×2160 | CPU | 6.66 ms | 6.96 ms | +0.30 ms (+4.5%) |
-| Overview | 3840×2160 | GPU | 1006.24 ms | 1041.23 ms | +34.99 ms (+3.5%) |
+| Short final | 1920×1080 | CPU | 2.34 ms | 2.40 ms | +0.06 ms (+2.6%) |
+| Short final | 1920×1080 | GPU | 207.43 ms | 213.26 ms | +5.83 ms (+2.8%) |
+| Short final | 3840×2160 | CPU | 7.86 ms | 8.28 ms | +0.43 ms (+5.4%) |
+| Short final | 3840×2160 | GPU | 910.86 ms | 934.28 ms | +23.42 ms (+2.6%) |
+| Overview | 1920×1080 | CPU | 1.81 ms | 1.88 ms | +0.07 ms (+3.8%) |
+| Overview | 1920×1080 | GPU | 209.06 ms | 201.79 ms | −7.27 ms (−3.5%) |
+| Overview | 3840×2160 | CPU | 6.65 ms | 6.91 ms | +0.26 ms (+3.9%) |
+| Overview | 3840×2160 | GPU | 1000.28 ms | 1000.41 ms | +0.14 ms (+0.0%) |
 
-The GPU's short final, faster with shadows on, is within the runner's noise.
+The GPU's overview at 1920×1080, faster with shadows on, is within the runner's noise.
