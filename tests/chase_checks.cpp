@@ -199,6 +199,33 @@ void parked_checks(r::geometry_bank const &geometry) {
   require(pulled.length() < wanted.length() - 100 && (pulled / pulled.length() - wanted / wanted.length()).length() < 0.001,
     "the chase camera did not move straight towards its subject");
   require(w::encode_theatre(crowded.world()) == world_before, "keeping the camera clear changed the world");
+  // A turned model is measured in its own axes: place a banked, pitched aircraft's middle on the chase point the
+  // way the renderer turns its vertices, then require the camera outside it in those axes.
+  for(auto const pose : {m::angles{8192, 5000, 8192}, m::angles{30000, 16000, 16384}}) {
+    auto const inverse{m::make_inverse_rotation(pose)};
+    vec3<double> const middle{(vec3<double>{box.low} + vec3<double>{box.high}) * 0.5};
+    vec3<double> placed;
+    for(unsigned int row{0}; row != 3; ++row) placed[row] = 2 * (inverse.rows[row].x * middle.x + inverse.rows[row].y * middle.y + inverse.rows[row].z * middle.z) / 32768.0;
+    auto turned{theatre.objects.front()};
+    turned.attitude = pose;
+    turned.position = {static_cast<int32_t>(std::lround(clear.x - placed.x)), static_cast<int32_t>(std::lround(clear.y - placed.y)), static_cast<int32_t>(std::lround(clear.z - placed.z))};
+    auto const turned_local{[&](m::world_position const &position){
+      auto const offset{vec3<double>{position} - vec3<double>{turned.position}};
+      vec3<double> result;
+      for(unsigned int axis{0}; axis != 3; ++axis) result[axis] = (inverse.rows[0][axis] * offset.x + inverse.rows[1][axis] * offset.y + inverse.rows[2][axis] * offset.z) / 65536.0;
+      return result;
+    }};
+    w::theatre banked{theatre};
+    banked.objects.resize(1);
+    banked.objects.push_back(turned);
+    g::session swerved{geometry, banked};
+    swerved.advance({});
+    swerved.press(g::action::third_person);
+    auto const kept{swerved.render_camera().position};
+    bool inside{true};
+    for(unsigned int axis{0}; axis != 3; ++axis) inside = inside && turned_local(kept)[axis] > box.low[axis] && turned_local(kept)[axis] < box.high[axis];
+    require(swerved.craft().position == open.craft().position && kept != clear && !inside, "the chase camera sat inside a turned aircraft");
+  }
   // A model the subject stands just outside of, closer than the clearance, still keeps the camera out of the model itself.
   auto const &orb_box{geometry.bounds(geometry.definition(w::object_type::generator_orb).models.near)};
   auto orb{theatre.objects.front()};

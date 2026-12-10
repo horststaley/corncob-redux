@@ -222,8 +222,8 @@ those was chosen, where it was never read back. It also records the campaign or
 world group last chosen, as `world_group`, and the menus open on it at the next
 start, so a named pilot's open Other Worlds or practice theatres are listed
 again rather than the Earth campaign's. The DOS game had only the Earth
-campaign. Watching a recorded demonstration does not change it. A file without
-the key opens on Earth, as before. The trainee's
+campaign. Watching a recorded demonstration or the Other Worlds title animation
+does not change it. A file without the key opens on Earth, as before. The trainee's
 theatres are still forgotten each run, as in DOS.
 
 The airfield is named "RDU International Airport" on the starting-airfield and

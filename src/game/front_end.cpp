@@ -241,7 +241,7 @@ void front_end::accept() {
         information_return = interface_page::campaigns;
         navigate(interface_page::registration);
       } else if(selection == 7) {
-        choose_group(world::theatre_group::other_worlds);
+        choose_group(world::theatre_group::other_worlds, false);            // Nor is watching its title animation.
         title.emplace(expansion_assets, true);
         page = interface_page::title;
       } else {

@@ -170,6 +170,12 @@ int main(int const argc, char const *const argv[]) {
   header[old_title.size()] = 0;
   corncob::platform::write_binary(header_path, header);
   require(practising.theatres().back().title == builder_world.title, "a theatre saved under the old builder title kept it");
+  // Nor does watching the Other Worlds title animation choose that campaign.
+  auto const viewer{std::make_unique<game::front_end>(assets, practising, true)};
+  viewer->character('s');
+  viewer->character('t');
+  require(viewer->current_page() == game::interface_page::title, "the Other Worlds title animation is unreachable");
+  require(game::preferences::load(scratch / "redux.cfg").world_group == world::theatre_group::earth, "watching the title animation changed the saved campaign");
   // The builder changes only the opened copy, and its cursor never leaks into a native saved universe.
   game::mission_builder builder{single, geometry};
   unsigned int const count_before{static_cast<unsigned int>(std::ranges::count_if(single.objects, [](auto const &object){return object.has(world::object_flag::present);} ))};
