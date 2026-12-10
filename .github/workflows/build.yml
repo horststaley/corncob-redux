@@ -2028,7 +2028,12 @@ jobs:
           count=0
           for scene in "${scenes[@]}"; do
             for look in "${looks[@]}"; do
-              for flag in $redrawn; do [[ " $look " == *" $flag "* ]] && continue 2; done
+              # The monochrome display's shadows dither black as before, so they are compared too, unless a full-colour
+              # look draws it, in grey, through the full-colour shadows this change redraws.
+              args=" $scene $look "
+              if [[ $args != *" --monochrome "* || $args =~ " --"(haze|sun-lighting|smooth-edges|glow)" " ]]; then
+                for flag in $redrawn; do [[ $args == *" $flag "* ]] && continue 2; done
+              fi
               $old $scene $look $without --output=identical/old.png > identical/old.txt
               $new $scene $look $without --output=identical/new.png > identical/new.txt
               if ! cmp identical/old.png identical/new.png || ! cmp identical/old.txt identical/new.txt; then
@@ -4663,9 +4668,9 @@ jobs:
           }
           run cpu --renderer cpu
           run gpu-looks-off --renderer gpu "${off[@]}"
-          # Every look starts on while the GPU draws but time-of-day skies and the replacement models, which start off until
-          # seen (card 803).
-          run gpu-looks-on --renderer gpu --time-of-day-skies on --replacement-models on
+          # Every look starts on while the GPU draws but time-of-day skies, the replacement models and the two shadows, which
+          # start off until seen (card 803).
+          run gpu-looks-on --renderer gpu --time-of-day-skies on --replacement-models on --aircraft-shadows on --building-shadows on
           # Every frame timed and summed up; the scene's 32 seconds flown; each renderer's own parts timed.
           python3 tools/check_frame_times.py frame-times/cpu.csv --renderer cpu --describes 'scene white-sands-landing' \
             --lasting 31 --timed scene draw cockpit copy upload swap --untimed geometry readback overlay
