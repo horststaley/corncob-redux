@@ -124,6 +124,7 @@ struct preferences {
   double effects_volume{100.0};
   double mouse_sensitivity{24.0};                                              // Angle units per physical mouse pixel; full turn = 65536.
   bool invert_mouse{false};
+  bool sustained_fire{false};                                                  // Aircraft guns keep their full rate instead of slowing.
   std::vector<control_binding> bindings{default_bindings()};
   std::array<std::optional<bool>, modern_looks.size()> looks{};                // Each look as chosen, or none if never chosen.
   bool gpu_drawing{false};                                                     // Whether the GPU renderer draws the 3D views. Not saved.

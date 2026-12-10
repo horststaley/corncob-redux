@@ -14,6 +14,7 @@ struct weapon_controls {
   bool gun{false};
   bool cannon{false};
   bool missile{false};
+  bool sustained{false};                                                       // Redux option: aircraft guns ignore the firing-rate average.
 };
 struct weapon_origin {
   maths::world_position const &position;

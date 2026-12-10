@@ -166,6 +166,9 @@ preferences preferences::load(std::filesystem::path const &path) {
     } else if(name == "invert_mouse") {
       int value{0};
       if(row >> value) result.invert_mouse = value != 0;
+    } else if(name == "sustained_fire") {
+      int value{0};
+      if(row >> value) result.sustained_fire = value != 0;
     } else if(name == "bind") {
       unsigned int index{0};
       int key{0};
@@ -201,7 +204,7 @@ void preferences::save(std::filesystem::path const &path) const {
     << "\nfullscreen " << fullscreen << "\ngunsight_size " << scene.gunsight_size << "\nmusic_volume " << music_volume << "\neffects_volume " << effects_volume
     << "\nwindow_resolution " << window_resolution << "\nfov " << scene.horizontal_fov << "\ndraw_distance " << scene.draw_distance
     << "\nground_points " << scene.ground_points << "\nground_range " << scene.ground_range << "\nrenderer " << (scene.renderer == graphics::renderer_kind::gpu ? "gpu" : "cpu")
-    << "\nmouse_sensitivity " << mouse_sensitivity << "\ninvert_mouse " << invert_mouse << '\n';
+    << "\nmouse_sensitivity " << mouse_sensitivity << "\ninvert_mouse " << invert_mouse << "\nsustained_fire " << sustained_fire << '\n';
   for(auto const &look : modern_looks) {
     auto const &choice{looks[std::to_underlying(look.id)]};
     text << look.name << ' ' << (!choice ? "default" : *choice ? "on" : "off") << '\n';

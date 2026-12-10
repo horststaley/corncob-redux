@@ -13,7 +13,8 @@ version of [a faithful C++ reconstruction](https://github.com/Lost-Engines/cornc
 of the original. The fork adds optional modern looks, a GPU renderer that
 draws all of them, more detailed models for White Sands and its aircraft, and
 sharp cockpit instruments. They change only what you see: flight, enemies,
-missions and saved games stay as they were. All artwork, worlds, music and
+missions and saved games stay as they were. One gameplay option,
+[sustained gunfire](#sustained-gunfire), is off unless you turn it on. All artwork, worlds, music and
 sound effects are embedded; no DOS installation or separate game files are
 required.
 
@@ -181,6 +182,25 @@ GPU renderer cannot start, the CPU renderer draws instead and Options shows
 CPU renderer.
 
 Each look's folder describes it in full, with CI's captures of it off and on.
+
+## Sustained gunfire
+
+Held down, the aircraft's machine gun and cannon start at full rate, then fall
+to half rate after about 32 rounds, and recover only when you let go. This is
+the original game's own firing-rate limit, not a shortage of bullets: it keeps
+an average that each round raises by two and each firing period lowers by one,
+and holds fire while the average is above 32. With that limit its 32-round
+bullet pool never runs out.
+
+Turn **Sustained gunfire** on in Options and controls, or use
+`--sustained-fire on` for one run, and both guns keep their full rate (about 9
+rounds a second for the machine gun, 18 for the cannon) for as long as you
+hold the trigger. The bullet pool holds either gun's full-rate stream on its
+own, but not both at once: switch from the machine gun to the cannon mid-burst
+and the cannon fires at about half rate for its first two seconds, until the
+machine gun's rounds run out. It changes nothing else: the pistol, missiles,
+bombs and recorded demonstrations keep the original limits. It is off by
+default.
 
 ## Playing
 
