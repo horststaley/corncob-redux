@@ -75,7 +75,11 @@ void front_end::remember_group(world::theatre_group const chosen) {
   if(settings.world_group == chosen) return;
   settings.world_group = chosen;
   try {
-    save_settings();
+    // Only this key changes on disk, so settings given on the command line for this run are not kept with it.
+    auto const path{campaign.root_directory() / "redux.cfg"};
+    auto stored{preferences::load(path)};
+    stored.world_group = chosen;
+    stored.save(path);
   } catch(std::exception const &) {
     // Only where the next run's menus start depends on it; leaving Options reports a settings file that cannot be written.
   }

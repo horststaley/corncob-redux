@@ -225,7 +225,9 @@ again rather than the Earth campaign's. The DOS game had only the Earth
 campaign. Watching a recorded demonstration or the Other Worlds title animation
 does not change it, but opening a theatre, from its list or with the builder's
 B shortcut, records the group listed, and activating an open theatre records
-that theatre's own group. An explicit `--flight-model` still holds over the restored pilot's
+that theatre's own group. Recording the group changes only that key in the
+file, so settings given on the command line for one run are not saved with it.
+An explicit `--flight-model` still holds over the restored pilot's
 setting. A file without the key opens on Earth, as before. The trainee's
 theatres are still forgotten each run, as in DOS.
 

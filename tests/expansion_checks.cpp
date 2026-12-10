@@ -106,6 +106,9 @@ int main(int const argc, char const *const argv[]) {
   require(reopened.pilots().size() == 1 && reopened.pilots()[0].sorties() == 1, "expansion career did not survive restart");
 
   auto front{std::make_unique<game::front_end>(assets, reopened, true)};
+  // main applies command-line settings to the front end's settings for one run; choosing a campaign keeps them out of redux.cfg.
+  auto const stored_fov{game::preferences::load(scratch / "redux.cfg").scene.horizontal_fov};
+  front->options().scene.horizontal_fov = stored_fov + 7;
   front->character('s');
   require(front->current_page() == game::interface_page::campaigns, "combined campaign selector is unreachable");
   front->character('o');
@@ -123,6 +126,7 @@ int main(int const argc, char const *const argv[]) {
   require(launch && launch->theatre == "other_worlds/whtsands", "expansion menu launched the wrong world");
   // The menus reopen on the campaign chosen last, so the pilot's expansion theatres are still listed after a restart.
   require(game::preferences::load(scratch / "redux.cfg").world_group == world::theatre_group::other_worlds, "the chosen campaign was not saved");
+  require(game::preferences::load(scratch / "redux.cfg").scene.horizontal_fov == stored_fov, "choosing a campaign saved this run's command-line settings");
   game::campaign_store restarted{scratch};
   auto relaunched{std::make_unique<game::front_end>(assets, restarted, true)};
   require(restarted.current_campaign() == world::campaign_id::other_worlds && restarted.theatres().size() == 2 && restarted.active_theatre() == 1u,
