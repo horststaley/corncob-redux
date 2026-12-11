@@ -141,17 +141,17 @@ landing, and frames with no dust or smoke, are drawn as before.
 CI's `dust-smoke` job captures nine scenes with dust and smoke off and on at
 3840×2160 on the GPU renderer, with the replacement models. Each is captured in
 the original colours, with haze and sun lighting, and with every other modern
-look on, the clouds, time-of-day skies and propeller discs and vapour among
-them. The files are `SCENE-LOOK-off.png`, `SCENE-LOOK-on.png` and a half-size
+look on but the ground texture, which came after this job, the clouds,
+time-of-day skies and propeller discs and vapour among them. The files are `SCENE-LOOK-off.png`, `SCENE-LOOK-on.png` and a half-size
 `SCENE-LOOK-beside.png`, with dust and smoke off on the left.
 
 The job also:
 
 - flies GEN-49's White Sands landing from the cockpit and from the chase
-  camera, in the original colours and with every look, and a 25-second bombing
-  of the White Sands runway, each with dust and smoke off and on side by side
-  as video and key frames, checking that the flight and what is drawn are the
-  same;
+  camera, in the original colours and with every look but the ground texture,
+  and a 25-second bombing of the White Sands runway, each with dust and smoke
+  off and on side by side as video and key frames, checking that the flight and
+  what is drawn are the same;
 - times frames of the landing's roll-out at 1920×1080 and 3840×2160.
 
 Its artifact, `dust-smoke`, holds them all.
@@ -192,8 +192,8 @@ own. The landing and bombing key frames come from 1920×1080 frames, with dust
 and smoke off above and on below. The replacement models were rebuilt after
 them on the original's look (GEN-74): where they show White Sands' tower or the
 rescue van, it is the earlier replacement. Their "every look" is every look of
-that time: time-of-day skies and the propeller discs and vapour came after them
-and are off. In the bombing key frames the crater's smoke is whole from the
+that time: time-of-day skies, the propeller discs and vapour and the ground
+texture came after them and are off. In the bombing key frames the crater's smoke is whole from the
 start, as it was then; a new crater's smoke now rises from when it is made.
 
 **`radar-wreck`**, haze and sun lighting: the radar's wreck burning, its plume

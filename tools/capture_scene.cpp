@@ -272,6 +272,7 @@ int main(int argc, char **argv) try {
   add("clouds", "draw the optional clouds; the GPU renderer draws them, the CPU renderer never does");
   add("time-of-day-skies", "draw the optional time-of-day skies over haze's sky gradient; the GPU renderer draws them, the CPU renderer never does");
   add("prop-vapour", "draw the optional propeller discs and wingtip vapour; the GPU renderer draws them, the CPU renderer never does");
+  add("ground-texture", "draw the optional ground texture; the GPU renderer draws it, the CPU renderer never does");
   add("without-panel-indicators", "leave the carried bombs unlit and the throttle's knob undrawn in the cockpit panel, for comparing captures across a change to them");
   add("dust-smoke", "draw the optional dust and smoke; the GPU renderer draws them, the CPU renderer never does");
   add("damage", po::value<unsigned int>(), "draw the aircraft's smoke as if it had taken N hits, 0..200; the simulation's damage is unchanged");
@@ -333,6 +334,7 @@ int main(int argc, char **argv) try {
   settings.time_of_day_skies = args.contains("time-of-day-skies");
   settings.prop_vapour = args.contains("prop-vapour");
   settings.dust_smoke = args.contains("dust-smoke");
+  settings.ground_texture = args.contains("ground-texture");
   auto const &replacements{args["replacement-models"].as<std::string>()};
   if(replacements != "on" && replacements != "off") {
     throw std::runtime_error{"--replacement-models must be on or off"};

@@ -147,14 +147,14 @@ void settings_checks(std::filesystem::path const &scratch) {
           && scene.renderer == graphics::renderer_kind::cpu, "the dust and smoke option changed another setting");
   front.command(game::interface_command::accept);
   require(!front.options().scene.dust_smoke && !game::preferences::load(scratch / "redux.cfg").scene.dust_smoke, "Options did not turn dust and smoke off again");
-  // The row before it is Propellers and vapour, and the one after Living people.
+  // The row before it is Propellers and vapour, and the one after the Ground texture.
   front.command(game::interface_command::up);
   front.command(game::interface_command::next);
   require(front.options().scene.prop_vapour && !front.options().scene.dust_smoke, "the row before dust and smoke is not Propellers and vapour");
   front.command(game::interface_command::down);
   front.command(game::interface_command::down);
   front.command(game::interface_command::next);
-  require(front.options().scene.living_people && !front.options().scene.dust_smoke, "the row after dust and smoke is not Living people");
+  require(front.options().scene.ground_texture && !front.options().scene.dust_smoke, "the row after dust and smoke is not the Ground texture");
   front.command(game::interface_command::end);
   front.command(game::interface_command::accept);
   require(front.current_page() == game::interface_page::menu, "options Back item moved");

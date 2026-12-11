@@ -183,6 +183,7 @@ auto main(int const argc, char const *const argv[])->int {
     ("clouds", boost::program_options::value<std::string>(), "a sparse layer of drifting cumulus clouds, drawn by the GPU renderer only: on or off (default off, or on while the GPU draws)")
     ("time-of-day-skies", boost::program_options::value<std::string>(), "sunrise and sunset colours around a low sun and faint stars by night, over haze's sky gradient, drawn by the GPU renderer only: on or off (default off, or on while the GPU draws)")
     ("prop-vapour", boost::program_options::value<std::string>(), "a blurred propeller disc and wingtip vapour in hard turns on your aircraft, drawn by the GPU renderer only: on or off (default off, or on while the GPU draws)")
+    ("ground-texture", boost::program_options::value<std::string>(), "a subtle texture of sand, grass or earth on the flat ground, drawn by the GPU renderer only: on or off (default off, or on while the GPU draws)")
     ("replacement-models", boost::program_options::value<std::string>(), "the GPU renderer's models of White Sands' objects and aircraft, in the original's look with more detail: on or off (default off, or on while the GPU draws)")
     ("dust-smoke", boost::program_options::value<std::string>(), "dust at touchdown and behind vehicles on sand, and smoke from damage and fires, drawn by the GPU renderer only: on or off (default off, or on while the GPU draws)")
     ("mouse-sensitivity", boost::program_options::value<double>(), "walking mouse sensitivity, 1..200 (default 24)")
