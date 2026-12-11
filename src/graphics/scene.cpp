@@ -857,6 +857,8 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
 render_statistics scene_renderer::render_deferred(world::theatre const &theatre, camera const &observer, unsigned int const frame,
                                                  uint16_t const timer, random_source &simulation_random, render::framebuffer &output, instrument_telemetry const *const telemetry) {
   if(!gpu_active(observer)) return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
+  // Should the frame before fail to come back, the CPU redraws this one from the random stream as it began it.
+  auto const visual_before{visual_random};
   auto drawn{std::move(slots.spare)};
   if(!drawn) drawn = std::make_unique<frame_state>();
   if(!draw_frame(theatre, observer, frame, timer, *drawn, output, telemetry, true)) {
@@ -878,6 +880,7 @@ render_statistics scene_renderer::render_deferred(world::theatre const &theatre,
       indexed.colour = nullptr;
       slots.waiting.reset();
       slots.spare = std::move(finishing);
+      visual_random = visual_before;
       fall_back();
       return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
     }
