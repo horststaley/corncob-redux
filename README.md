@@ -1,6 +1,6 @@
 # Corncob Redux
 
-![An aircraft banking low over the White Sands runway past the control tower, its shadow on the runway and two ground crew waving, drawn in GPU mode with every modern look on but building shadows, the clouds, time-of-day skies and the propeller disc and vapour](docs/readme/hero.jpg)
+![An aircraft banking low over the White Sands runway past the control tower, its shadow on the runway and two ground crew waving, drawn in GPU mode with every modern look on but building shadows, the clouds, time-of-day skies, the propeller disc and vapour, and dust and smoke](docs/readme/hero.jpg)
 
 Fly, land anywhere, explore on foot, plant bombs, steal planes and remotely
 control your aircraft in **Corncob 3D** and **The Other Worlds Campaign**, the
@@ -22,8 +22,8 @@ required.
 
 The original look on the left; on the right the same moment in GPU mode, with
 the replacement models and every modern look on but building shadows, the
-[clouds](docs/clouds), [time-of-day skies](docs/time-of-day-skies) and the
-[propeller disc and vapour](docs/prop-vapour).
+[clouds](docs/clouds), [time-of-day skies](docs/time-of-day-skies), the
+[propeller disc and vapour](docs/prop-vapour) and [dust and smoke](docs/dust-smoke).
 
 **Haze and sun lighting.** Full colour fades into the air with distance, the sky
 shades towards the horizon, and every face of the aircraft and buildings takes
@@ -195,6 +195,7 @@ its flag for one run.
 | [Clouds](docs/clouds) | `--clouds on\|off` | Clouds (GPU) | A sparse layer of soft cumulus drifting with the wind, drawn by the GPU renderer only; a cloud thins to clear in front of nearby buildings and aircraft. |
 | [Time-of-day skies](docs/time-of-day-skies) | `--time-of-day-skies on\|off` | Time-of-day skies (GPU) | A warm sunrise or sunset around a low sun and along the horizon, and faint stars by night, over haze's sky gradient, drawn by the GPU renderer only. |
 | [Propellers and vapour](docs/prop-vapour) | `--prop-vapour on\|off` | Propellers and vapour (GPU) | A blurred propeller disc on your aircraft that follows the throttle, and faint vapour from its wingtips in hard turns, drawn by the GPU renderer only. |
+| [Dust and smoke](docs/dust-smoke) | `--dust-smoke on\|off` | Dust and smoke (GPU) | Dust from wheels at touchdown and on the roll-out and from vehicles on sand, a smoke trail from a damaged aircraft, and plumes over burning wrecks and explosions, drawn by the GPU renderer only. |
 | [Replacement models](docs/replacement-models) | `--replacement-models on\|off` | Replacement models (GPU) | More detailed White Sands objects and aircraft, in the original's look, drawn by the GPU renderer only. |
 
 **GPU mode.** The [GPU renderer](docs/gpu-renderer) draws the 3D views with
@@ -205,7 +206,7 @@ look will, and Options shows a look you have not chosen that the GPU turns on
 as "On (GPU default)". A look you turn off stays off, and one you turn on stays on, with either renderer; a flag such as
 `--glow off` chooses for that run only. With the original CPU renderer, looks
 you never chose stay off, and it never draws the clouds, time-of-day skies, the
-propeller discs and vapour or the replacement models. If the
+propeller discs and vapour, dust and smoke or the replacement models. If the
 GPU renderer cannot start, the CPU renderer draws instead and Options shows
 "GPU unavailable, using CPU"; the map and the monochrome display always use the
 CPU renderer.

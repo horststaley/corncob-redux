@@ -287,9 +287,9 @@ void replacement_settings_checks(std::filesystem::path const &scratch) {
 }
 
 // Every modern look as the scene sees it, in look_id order.
-std::array<bool, 13> looks_of(graphics::scene_settings const &s) {
+std::array<bool, 14> looks_of(graphics::scene_settings const &s) {
   return {s.runway_detail, s.haze, s.sun_lighting, s.smooth_edges, s.glow, s.living_people, s.aircraft_shadows, s.replacement_models, s.sharp_instruments,
-          s.building_shadows, s.clouds, s.time_of_day_skies, s.prop_vapour};
+          s.building_shadows, s.clouds, s.time_of_day_skies, s.prop_vapour, s.dust_smoke};
 }
 
 std::string file_text(std::filesystem::path const &path) {
@@ -300,7 +300,7 @@ std::string file_text(std::filesystem::path const &path) {
 void default_look_checks(std::filesystem::path const &scratch) {
   /// Looks never chosen are all on while the GPU draws, and as before while the CPU does; a choice, saved or flagged, wins
   using game::look_id;
-  std::array<bool, 13> all_on{};
+  std::array<bool, 14> all_on{};
   all_on.fill(true);
   auto const master{looks_of(graphics::scene_settings{})};
   require(std::ranges::all_of(game::modern_looks, [](game::look_entry const &look){return graphics::scene_settings{}.*look.value == look.cpu_default;}),
