@@ -87,10 +87,11 @@ before.
 
 CI's `clouds` job captures eleven scenes with clouds off and on at 3840×2160 on
 the GPU renderer, with the replacement models, in the original colours, with haze,
-sun lighting, both, and every other modern look on together, as `SCENE-LOOK-off.png`, `SCENE-LOOK-on.png` and a half-size
+sun lighting, both, and every other modern look on together but time-of-day skies and dust and smoke, which came
+after this job, as `SCENE-LOOK-off.png`, `SCENE-LOOK-on.png` and a half-size
 `SCENE-LOOK-beside.png` with clouds off on the left; flies GEN-49's White Sands
 landing with clouds off and on, side by side, as video and key frames, in the
-original colours and with every other look; checks that every camera of the
+original colours and with every other look but those two; checks that every camera of the
 other capture jobs, 84 cameras with six stills from the landing among them, draws byte for
 byte as the base commit's with clouds off, with each look alone and all together
 at 3840×2160 and with none and all of them at 1920×1080, 1366×768 and 640×350,
