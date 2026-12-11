@@ -543,8 +543,9 @@ void drawing_checks(corncob::gpu::world_renderer &gpu) {
 }
 
 void scene_checks(corncob::gpu::world_renderer &gpu) {
-  /// In the scene, the texture changes only the ground below the horizon, never the panel, time-of-day skies' warmed
-  /// ground too; the same eye draws the same; Midnight's dark ground stays as it was; shadows still darken the textured ground; and a fade to black hides it
+  /// In the scene, the texture changes only the ground below the horizon, never the panel, under time-of-day skies too;
+  /// the same eye draws the same; Midnight's dark ground stays as it was; shadows still darken the textured ground; and
+  /// a fade to black hides it
   auto const white_sands{world::load_theatre("white_sands")};
   watching_backend backend{gpu};
   for(auto const &[name, theatre_name] : {std::pair{"White Sands", "white_sands"}, std::pair{"Atkinsville", "morning"}, std::pair{"Dusk", "dusk"},
