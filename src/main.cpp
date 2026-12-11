@@ -178,6 +178,7 @@ auto main(int const argc, char const *const argv[])->int {
     ("building-shadows", boost::program_options::value<std::string>(), "shadows of buildings and other static objects on the ground: on or off (default off, or on while the GPU draws)")
     ("sharp-instruments", boost::program_options::value<std::string>(), "the cockpit's gauges drawn sharp at the window's resolution: on or off (default off, or on while the GPU draws)")
     ("clouds", boost::program_options::value<std::string>(), "a sparse layer of drifting cumulus clouds, drawn by the GPU renderer only: on or off (default off, or on while the GPU draws)")
+    ("time-of-day-skies", boost::program_options::value<std::string>(), "sunrise and sunset colours around a low sun and faint stars by night, over haze's sky gradient, drawn by the GPU renderer only: on or off (default off with either renderer)")
     ("replacement-models", boost::program_options::value<std::string>(), "the GPU renderer's higher-detail models of White Sands' objects and aircraft: on or off (default on)")
     ("mouse-sensitivity", boost::program_options::value<double>(), "walking mouse sensitivity, 1..200 (default 24)")
     ("sustained-fire", boost::program_options::value<std::string>(), "aircraft guns keep firing at full rate instead of slowing to half after about 32 rounds: on or off (default off)")

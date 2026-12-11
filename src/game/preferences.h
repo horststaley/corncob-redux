@@ -74,7 +74,7 @@ std::vector<control_binding> default_bindings();
 std::string binding_name(control_binding const &binding);
 
 // The modern looks, each on or off as the player chose it. One never chosen follows the renderer drawing the 3D views:
-// on while the GPU draws them, and its CPU default while the CPU does.
+// on while the GPU draws them, unless its gpu_default says it starts off, and its CPU default while the CPU does.
 enum class look_id : uint8_t {
   runway_detail,
   haze,
@@ -87,14 +87,18 @@ enum class look_id : uint8_t {
   sharp_instruments,
   building_shadows,
   clouds,
+  time_of_day_skies,
 };
 struct look_entry {
   look_id id;
   char const *name;                                                            // Its settings-file key; its flag is the same with hyphens.
   bool graphics::scene_settings::*value;
   bool cpu_default;
+  // Whether the GPU turns it on while nobody has chosen; a new look starts off until it has been seen on a real graphics
+  // card (card 803).
+  bool gpu_default{true};
 };
-inline constexpr std::array<look_entry, 11> modern_looks{{
+inline constexpr std::array<look_entry, 12> modern_looks{{
   {look_id::runway_detail, "runway_detail", &graphics::scene_settings::runway_detail, false},
   {look_id::haze, "haze", &graphics::scene_settings::haze, false},
   {look_id::sun_lighting, "sun_lighting", &graphics::scene_settings::sun_lighting, false},
@@ -106,6 +110,7 @@ inline constexpr std::array<look_entry, 11> modern_looks{{
   {look_id::sharp_instruments, "sharp_instruments", &graphics::scene_settings::sharp_instruments, false},
   {look_id::building_shadows, "building_shadows", &graphics::scene_settings::building_shadows, false},
   {look_id::clouds, "clouds", &graphics::scene_settings::clouds, false},
+  {look_id::time_of_day_skies, "time_of_day_skies", &graphics::scene_settings::time_of_day_skies, false, false},
 }};
 static_assert([]{
   for(size_t i{0}; i < modern_looks.size(); ++i) if(static_cast<size_t>(modern_looks[i].id) != i) return false;

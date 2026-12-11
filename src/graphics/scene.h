@@ -92,6 +92,7 @@ struct scene_settings {
   bool building_shadows{false};                                                // Presentation only: shadows of buildings and other static objects.
   bool sharp_instruments{false};                                               // Presentation only: the cockpit's gauges drawn as shapes at the frame's resolution.
   bool clouds{false};                                                          // Presentation only: the GPU renderer draws a sparse layer of drifting cumulus.
+  bool time_of_day_skies{false};                                               // Presentation only: the GPU renderer warms a low sun's sky and dims the stars.
   // Whether the 3D view is drawn in full colour; modern looks that draw into it turn it on.
   bool full_colour() const noexcept {return haze || sun_lighting || smooth_edges || glow;}
 };
@@ -136,7 +137,9 @@ private:
 
   void set_palette(world::theatre const &theatre, maths::world_position const &position);
   void background(view_parameters const &view, maths::rotation const &rotation);
-  void draw_ground_and_stars(world::theatre const &theatre, camera const &observer, maths::rotation const &rotation, std::span<view_parameters const> views, random_source &random);
+  // With time-of-day skies, every night sky shows the star bank, and each star takes its own of the space sequence's colours.
+  void draw_ground_and_stars(world::theatre const &theatre, camera const &observer, maths::rotation const &rotation, std::span<view_parameters const> views, random_source &random,
+                             bool time_of_day = false);
   void draw_model(resources::model_address address, unsigned int octant, maths::rotation const &matrix,
                   view_point const &origin, std::span<view_parameters const> views, glow_rule const &glows = {});
   // Draws a model's shapes, resources::primitive, in order: an original model's painter list or a replacement model's.

@@ -125,8 +125,8 @@ public:
   void light_face(vec3<double> const &normal) noexcept;
   void unlit_face() noexcept {face = {256, 256, 256};}
   // The sky and ground colours that sky_and_ground() draws from, seen from this altitude: hazed, or without haze the
-  // indexed view's flat sky and ground.
-  std::vector<render::rgba_pixel> sky_colours(double altitude, render::rgba_pixel ground) const;
+  // indexed view's flat sky and ground; shown through the palette's effects, or else as they are before them.
+  std::vector<render::rgba_pixel> sky_colours(double altitude, render::rgba_pixel ground, bool shown = true) const;
   // Fill a view with the sky gradient above the horizon and the hazed ground below it, as the indexed horizon divides them;
   // without haze, with the indexed view's flat sky and ground.
   void sky_and_ground(perspective_view const &view, maths::rotation const &rotation, std::span<render::rgba_pixel const> colours);

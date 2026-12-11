@@ -13,8 +13,8 @@ from PIL import Image
 SIZE = (3840, 2160)
 # The original look: the CPU renderer in sixteen colours, every modern look off.
 ORIGINAL = ['--renderer=cpu']
-# GPU mode with every modern look on but building shadows and the clouds, which the README's pictures leave off so that
-# they stay as they were, and the replacement models.
+# GPU mode with every modern look on but building shadows, the clouds and time-of-day skies, which the README's pictures
+# leave off so that they stay as they were, and the replacement models.
 MODERN = ['--renderer=gpu', '--replacement-models=on', '--runway-detail', '--haze', '--sun-lighting', '--smooth-edges', '--glow',
           '--living-people', '--aircraft-shadows', '--sharp-instruments']
 
