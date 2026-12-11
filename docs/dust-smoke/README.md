@@ -9,10 +9,10 @@ on.
 
 Toggle them in Options and controls, on the **Dust and smoke (GPU)** row,
 which sits after **Time-of-day skies (GPU)** and is saved, or with
-`--dust-smoke on|off`. Like [time-of-day skies](../time-of-day-skies), and
-unlike the other modern looks, they start off with either renderer, the GPU's
-too, until you turn them on: the owner chose on card 803 that a new look stays
-off until they have seen it. Once chosen, on or off, the choice is saved.
+`--dust-smoke on|off`. Like [time-of-day skies](../time-of-day-skies) and the
+replacement models, and unlike the other modern looks, they start off with
+either renderer, the GPU's too, until you turn them on: the owner chose on card
+803 that a new look stays off until they have seen it. Once chosen, on or off, the choice is saved.
 They change only what is drawn. Flight, collisions, enemies, the simulation's
 random numbers, recordings and saved missions are the same with them on or off.
 
@@ -130,7 +130,7 @@ landing, and frames with no dust or smoke, are drawn as before.
 CI's `dust-smoke` job captures nine scenes with dust and smoke off and on at
 3840×2160 on the GPU renderer, with the replacement models. Each is captured in
 the original colours, with haze and sun lighting, and with every other modern
-look on, the clouds among them. The files are `SCENE-LOOK-off.png`,
+look on, the clouds and time-of-day skies among them. The files are `SCENE-LOOK-off.png`,
 `SCENE-LOOK-on.png` and a half-size `SCENE-LOOK-beside.png`, with dust and
 smoke off on the left.
 
@@ -175,7 +175,9 @@ the size CI captures them. They were made locally from this change as first
 pushed, with its capture tool and the job's own commands, drawn by Mesa
 25.2.8's software OpenGL (llvmpipe), as CI draws them; CI's artifact holds its
 own. The landing and bombing key frames come from 1920×1080 frames, with dust
-and smoke off above and on below.
+and smoke off above and on below. The replacement models were rebuilt after
+them on the original's look (GEN-74): where they show White Sands' tower or the
+rescue van, it is the earlier replacement.
 
 **`radar-wreck`**, haze and sun lighting: the radar's wreck burning, its plume
 leaning with the wind over the original's own black smoke.

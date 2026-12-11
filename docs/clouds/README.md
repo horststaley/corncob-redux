@@ -87,14 +87,15 @@ before.
 
 CI's `clouds` job captures eleven scenes with clouds off and on at 3840×2160 on
 the GPU renderer, with the replacement models, in the original colours, with haze,
-sun lighting, both, and every other modern look on together, as `SCENE-LOOK-off.png`, `SCENE-LOOK-on.png` and a half-size
+sun lighting, both, and every other modern look on together but time-of-day skies and dust and smoke, which came
+after this job, as `SCENE-LOOK-off.png`, `SCENE-LOOK-on.png` and a half-size
 `SCENE-LOOK-beside.png` with clouds off on the left; flies GEN-49's White Sands
 landing with clouds off and on, side by side, as video and key frames, in the
-original colours and with every other look; and times frames at 1920×1080 and
-3840×2160. Its artifact, `clouds`, holds them all. That the cameras of the
-capture jobs before it draw byte for byte as the base commit's with clouds off
-is checked by CI's `base-comparison` job, which [capture.md](../capture.md)
-describes.
+original colours and with every other look but those two; and times frames at
+1920×1080 and 3840×2160. Its artifact, `clouds`, holds them all. That the
+cameras of the capture jobs before it draw byte for byte as the base commit's
+with clouds off is checked by CI's `base-comparison` job, which
+[capture.md](../capture.md) describes.
 Time-of-day skies, which came after, are off in all of them.
 
 | Scene | Arguments |

@@ -95,7 +95,7 @@ graphics::aircraft_wake rolling(vec3<double> const &position, double const speed
 
 void settings_checks(std::filesystem::path const &scratch) {
   /// Dust and smoke are a modern look of their own: off with either renderer until chosen on, as the owner chose for a
-  /// new look on card 803, saved, flagged as --dust-smoke, and a row in Options after Clouds
+  /// new look on card 803, saved, flagged as --dust-smoke, and a row in Options after Time-of-day skies
   using game::look_id;
   auto const &entry{game::modern_looks[std::to_underlying(look_id::dust_smoke)]};
   require(entry.id == look_id::dust_smoke && entry.value == &graphics::scene_settings::dust_smoke && !entry.cpu_default && !entry.gpu_default, "the dust and smoke look entry is wrong");
