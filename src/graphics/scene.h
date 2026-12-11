@@ -12,6 +12,7 @@
 #include "graphics/ground_detail.h"
 #include "graphics/instruments.h"
 #include "graphics/living_people.h"
+#include "graphics/prop_vapour.h"
 #include "graphics/raster.h"
 #include "graphics/sharp_instruments.h"
 #include "graphics/view_drawing.h"
@@ -44,6 +45,7 @@ struct camera {
   std::optional<player_presence> player{};
   std::optional<world::placed_object> body{};                                  // The player's walker or aircraft: in first person it casts a shadow, but is not drawn.
   double elapsed{0};                                                           // Seconds of the session's game clock, which drift the clouds.
+  std::optional<flown_aircraft> flown{};                                       // The aircraft the player flies, if any: its propeller disc and vapour.
 };
 
 struct render_statistics {
@@ -93,6 +95,7 @@ struct scene_settings {
   bool sharp_instruments{false};                                               // Presentation only: the cockpit's gauges drawn as shapes at the frame's resolution.
   bool clouds{false};                                                          // Presentation only: the GPU renderer draws a sparse layer of drifting cumulus.
   bool time_of_day_skies{false};                                               // Presentation only: the GPU renderer warms a low sun's sky and dims the stars.
+  bool prop_vapour{false};                                                     // Presentation only: the GPU renderer draws propeller discs and wingtip vapour.
   // Whether the 3D view is drawn in full colour; modern looks that draw into it turn it on.
   bool full_colour() const noexcept {return haze || sun_lighting || smooth_edges || glow;}
 };
@@ -133,6 +136,7 @@ private:
   void draw_views(std::span<view_parameters const> views, maths::rotation const &rotation, colour_target *view_colour,
                   std::span<render::rgba_pixel const> sky);
   stride_state stride;
+  wingtip_vapour vapour;                                                       // The flown aircraft's path, while the GPU draws its vapour.
   shadow_mask shadows;
 
   void set_palette(world::theatre const &theatre, maths::world_position const &position);

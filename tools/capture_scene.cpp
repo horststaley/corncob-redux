@@ -239,6 +239,7 @@ int main(int argc, char **argv) try {
   add("speed", po::value<int>()->default_value(5000), "initial original forward-airflow units");
   add("advance", po::value<double>()->default_value(0), "seconds of real simulation before capturing");
   add("hold", "hold player position/attitude while enemies and weapons advance");
+  add("stick", po::value<std::string>(), "hold the stick at ROLL,PITCH throughout the simulation, each -512..512 as the game's full deflection");
   add("fire", po::value<std::string>()->default_value("none"), "none, pistol, cannon, missile, or both");
   add("rocket", "hold rocket boost during simulation");
   add("walk", "walk forward on foot during simulation");
@@ -270,9 +271,10 @@ int main(int argc, char **argv) try {
   add("sharp-instruments", "draw the optional sharp instruments in the cockpit panel");
   add("clouds", "draw the optional clouds; the GPU renderer draws them, the CPU renderer never does");
   add("time-of-day-skies", "draw the optional time-of-day skies over haze's sky gradient; the GPU renderer draws them, the CPU renderer never does");
+  add("prop-vapour", "draw the optional propeller discs and wingtip vapour; the GPU renderer draws them, the CPU renderer never does");
   add("without-panel-indicators", "leave the carried bombs unlit and the throttle's knob undrawn in the cockpit panel, for comparing captures across a change to them");
   add("instrument-readings", "print each frame's needles and control marks as the panel draws them");
-  add("time-frames", po::value<unsigned int>(), "after capturing, render the same scene N more times and report frame times");
+  add("time-frames", po::value<unsigned int>(), "after capturing, or after the last of --frames, render the same scene N more times and report frame times");
   add("render-threads", po::value<unsigned int>()->default_value(0), "threads drawing each frame; 0 picks by the machine's cores and the frame's size");
   add("size", po::value<std::string>()->default_value("3840x2160"), "WIDTHxHEIGHT");
   add("seed", po::value<uint32_t>()->default_value(2949243), "deterministic simulation seed");
@@ -326,6 +328,7 @@ int main(int argc, char **argv) try {
   settings.sharp_instruments = args.contains("sharp-instruments");
   settings.clouds = args.contains("clouds");
   settings.time_of_day_skies = args.contains("time-of-day-skies");
+  settings.prop_vapour = args.contains("prop-vapour");
   auto const &replacements{args["replacement-models"].as<std::string>()};
   if(replacements != "on" && replacements != "off") {
     throw std::runtime_error{"--replacement-models must be on or off"};
@@ -350,7 +353,7 @@ int main(int argc, char **argv) try {
     if(!scene) {
       throw std::runtime_error{"Unknown scene: " + name};
     }
-    for(auto const *key : {"world", "slalom", "mission", "pilot", "attitude", "speed", "seed", "experimental", "hold"}) {
+    for(auto const *key : {"world", "slalom", "mission", "pilot", "attitude", "speed", "seed", "experimental", "hold", "stick"}) {
       if(args.contains(key) && !args[key].defaulted()) {
         throw std::runtime_error{std::string{"--scene sets its own flight; remove --"} + key};
       }
@@ -365,9 +368,6 @@ int main(int argc, char **argv) try {
     frames = args["frames"].as<unsigned int>();
     if(*frames == 0 || *frames > 100'000) {
       throw std::runtime_error{"--frames must be between 1 and 100000"};
-    }
-    if(args.contains("time-frames")) {
-      throw std::runtime_error{"--frames and --time-frames cannot be combined"};
     }
   }
   auto const output{frames ? output_pattern(args["output"].as<std::string>()) : nullptr};
@@ -463,11 +463,28 @@ int main(int argc, char **argv) try {
   std::ranges::sort(actions, {}, &std::pair<double, g::action>::first);
   bool const hold{args.contains("hold")};
   corncob::flight::control_input stick{};
-  // One update of 1/60 s or less; a scene's pilot sets the stick from the aircraft's state before each one.
+  std::optional<corncob::flight::control_input> held;
+  if(args.contains("stick")) {
+    auto text{args["stick"].as<std::string>()};
+    std::replace(text.begin(), text.end(), ',', ' ');
+    std::istringstream stream{text};
+    long long roll{0};
+    long long pitch{0};
+    std::string extra;
+    if(!(stream >> roll >> pitch) || stream >> extra || roll < -512 || roll > 512 || pitch < -512 || pitch > 512) {
+      throw std::runtime_error{"--stick needs ROLL,PITCH, each a whole number from -512 to 512"};
+    }
+    held = corncob::flight::control_input{.roll{static_cast<int16_t>(roll)}, .pitch{static_cast<int16_t>(pitch)}};
+    stick = *held;
+  }
+  // One update of 1/60 s or less; a scene's pilot sets the stick from the aircraft's state before each one, or --stick
+  // holds it.
   auto update{[&](g::input_state controls, double const seconds){
     if(pilot) {
       stick = (*pilot)(game);
       controls.stick = stick;
+    } else if(held) {
+      controls.stick = *held;
     }
     g::capture_access::advance(game, controls, seconds, hold);
   }};
@@ -611,6 +628,30 @@ int main(int argc, char **argv) try {
     }
     std::cout << '\n';
   }};
+  // With --time-frames, the frame just captured is the warm-up; time repeated renders of the same simulation state.
+  auto const time_frames{[&](gr::instrument_telemetry const &telemetry){
+    if(!args.contains("time-frames")) return;
+    unsigned int const count{args["time-frames"].as<unsigned int>()};
+    std::vector<double> milliseconds;
+    milliseconds.reserve(count);
+    for(unsigned int i{0}; i != count; ++i) {
+      auto const begin{std::chrono::steady_clock::now()};
+      renderer.render(display, eye, game.frame_number(), static_cast<uint16_t>(game.timer()), game.random_stream(), frame,
+                      eye.cockpit ? &telemetry : nullptr);
+      milliseconds.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count());
+    }
+    confirm_gpu();
+    double const mean{std::ranges::fold_left(milliseconds, 0.0, std::plus{}) / count};
+    std::ranges::sort(milliseconds);
+    auto percentile{[&](double const fraction){
+      // Nearest-rank percentile of the sorted samples.
+      auto const rank{static_cast<size_t>(std::ceil(fraction * static_cast<double>(milliseconds.size())))};
+      return milliseconds[std::clamp<size_t>(rank, 1, milliseconds.size()) - 1];
+    }};
+    std::cout << std::fixed << std::setprecision(3) << "frames=" << count << " mean_ms=" << mean
+              << " p50_ms=" << percentile(.5) << " p90_ms=" << percentile(.9) << " p99_ms=" << percentile(.99)
+              << " min_ms=" << milliseconds.front() << " max_ms=" << milliseconds.back() << '\n';
+  }};
   if(frames) {
     // Frame N shows the session N/fps seconds after the capture time; every frame steps the simulation alike.
     unsigned int const updates{60 / fps};
@@ -639,6 +680,7 @@ int main(int argc, char **argv) try {
                                craft.velocity.z * g::metres_per_second(craft), craft.on_ground, stats.objects, stats.polygons);
       readings(std::format("frame={} ", index));
     }
+    time_frames(panel());
     return EXIT_SUCCESS;
   }
   auto const telemetry{panel()};
@@ -650,29 +692,7 @@ int main(int argc, char **argv) try {
             << " explosions=" << game.sounds().explosions << " shots=" << game.sounds().gunshots
             << " missiles=" << game.sounds().missiles << '\n';
   readings("");
-  if(args.contains("time-frames")) {
-    // The captured frame above is the warm-up; time repeated renders of the same simulation state.
-    unsigned int const count{args["time-frames"].as<unsigned int>()};
-    std::vector<double> milliseconds;
-    milliseconds.reserve(count);
-    for(unsigned int i{0}; i != count; ++i) {
-      auto const begin{std::chrono::steady_clock::now()};
-      renderer.render(display, eye, game.frame_number(), static_cast<uint16_t>(game.timer()), game.random_stream(), frame,
-                      eye.cockpit ? &telemetry : nullptr);
-      milliseconds.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count());
-    }
-    confirm_gpu();
-    double const mean{std::ranges::fold_left(milliseconds, 0.0, std::plus{}) / count};
-    std::ranges::sort(milliseconds);
-    auto percentile{[&](double const fraction){
-      // Nearest-rank percentile of the sorted samples.
-      auto const rank{static_cast<size_t>(std::ceil(fraction * static_cast<double>(milliseconds.size())))};
-      return milliseconds[std::clamp<size_t>(rank, 1, milliseconds.size()) - 1];
-    }};
-    std::cout << std::fixed << std::setprecision(3) << "frames=" << count << " mean_ms=" << mean
-              << " p50_ms=" << percentile(.5) << " p90_ms=" << percentile(.9) << " p99_ms=" << percentile(.99)
-              << " min_ms=" << milliseconds.front() << " max_ms=" << milliseconds.back() << '\n';
-  }
+  time_frames(telemetry);
   return EXIT_SUCCESS;
 } catch(std::exception const &error) {
   std::cerr << error.what() << '\n';

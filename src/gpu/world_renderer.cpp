@@ -107,6 +107,15 @@ struct cloud_vertex {
   float shape[4];                                                              // Its radius, squash, density and billows' seed.
   float layer[2];                                                              // Its cloud's base and top above the eye.
 };
+// A corner of a propeller's disc or of a stretch of wingtip vapour, in camera space.
+struct vapour_vertex {
+  float position[3];
+  float local[2];                                                              // Across the disc from its hub, or across the trail.
+  float alpha;
+  float colour[3];                                                             // Its levels, and a disc's tips', before haze and effects.
+  float rim[3];
+  float kind;                                                                  // 0 for a disc, 1 for vapour.
+};
 
 std::string_view constexpr common_source{R"(#version 330 core
 uniform vec2 frame_size;
@@ -320,7 +329,7 @@ vec4 background() {
 }
 )"};
 
-std::array<shader_source, 9> constexpr sources{{
+std::array<shader_source, 10> constexpr sources{{
   {
     fullscreen,
     R"(
@@ -770,6 +779,72 @@ void main() {
 }
 )",
     {"rect", "corner", "offset", "shape", "layer"},
+  },
+  {
+    // A propeller's disc or a stretch of wingtip vapour, translucent over the finished view and its clouds, behind
+    // anything nearer, hazed as a face is and shown through the palette's effects.
+    R"(
+in vec3 position;
+in vec2 local;
+in float alpha;
+in vec3 colour;
+in vec3 rim;
+in float kind;
+out vec2 detail_local;
+out float detail_alpha;
+flat out vec3 detail_colour;
+flat out vec3 detail_rim;
+flat out float detail_kind;
+void main() {
+  vec3 p = orient(position);
+  gl_Position = vec4((2.0 * (lens.x * p.x - p.y * lens.z) / frame_size.x - p.x), (2.0 * (lens.y * p.x - p.z * lens.w) / frame_size.y - p.x), 2.0 - p.x, p.x);
+  detail_local = local;
+  detail_alpha = alpha;
+  detail_colour = colour;
+  detail_rim = rim;
+  detail_kind = kind;
+}
+)",
+    R"(
+uniform sampler2D surface_depths;
+in vec2 detail_local;
+in float detail_alpha;
+flat in vec3 detail_colour;
+flat in vec3 detail_rim;
+flat in float detail_kind;
+void main() {
+  // Anything drawn nearer hides it; the sky, the sun and the stars lie at no depth, behind it.
+  float reciprocal = gl_FragCoord.w;
+  if(reciprocal < texelFetch(surface_depths, ivec2(gl_FragCoord.xy), 0).r) discard;
+  float alpha = detail_alpha;
+  vec3 levels = detail_colour;
+  if(detail_kind < 0.5) {
+    // The blades' blur, thinner towards the hub, soft at its rim, and ringed by the blades' painted tips.
+    float r = length(detail_local);
+    if(r >= 1.0) discard;
+    alpha *= mix(0.55, 1.0, smoothstep(0.15, 0.8, r)) * (1.0 - smoothstep(0.95, 1.0, r));
+    float ring = smoothstep(0.84, 0.88, r) * (1.0 - smoothstep(0.93, 0.96, r));
+    levels = mix(levels, detail_rim, ring);
+    alpha = mix(alpha, min(1.0, alpha * 1.6), ring);
+  } else {
+    // Vapour, densest along the trail's middle and fading out to its sides.
+    float side = 1.0 - detail_local.x * detail_local.x;
+    alpha *= side * side;
+  }
+  if(alpha < 1.0 / 512.0) discard;
+  uvec3 value = uvec3(clamp(levels, 0.0, 255.0) + 0.5);
+  if(full_colour && haze) {
+    uint weight = haze_weight(reciprocal);
+    value = (value * (256u - weight) + uvec3(haze_colour) * weight + 128u) >> 8u;
+  }
+  ivec3 at = ivec3(value);
+  vec3 shown = vec3(texelFetch(effects, ivec2(at.r, 0), 0).r, texelFetch(effects, ivec2(at.g, 0), 0).g, texelFetch(effects, ivec2(at.b, 0), 0).b);
+  // It veils the glow of what is behind it as it veils its colour.
+  result = vec4(shown, alpha);
+  glow_result = vec4(0.0, 0.0, 0.0, alpha);
+}
+)",
+    {"position", "local", "alpha", "colour", "rim", "kind"},
   },
   {
     // The blended view back in sRGB levels: each linear level, rounded down as colour_target's blend rounds it, as the
@@ -1330,6 +1405,29 @@ void gather_clouds(graphics::cloud_frame const &clouds, graphics::perspective_vi
   }
 }
 
+void gather_vapour(graphics::prop_vapour_frame const &details, std::vector<vapour_vertex> &result) {
+  /// The same corners serve every view, each orienting them for itself
+  result.clear();
+  result.reserve(details.triangles.size());
+  for(auto const &corner : details.triangles) {
+    bool const disc{corner.kind == graphics::prop_vapour_frame::part::disc};
+    auto const &colour{disc ? details.disc : details.vapour};
+    auto const &rim{disc ? details.tips : details.vapour};
+    vapour_vertex &added{result.emplace_back()};
+    set(added.position, corner.position);
+    added.local[0] = static_cast<float>(corner.across);
+    added.local[1] = static_cast<float>(corner.up);
+    added.alpha = static_cast<float>(corner.alpha);
+    added.colour[0] = colour.red;
+    added.colour[1] = colour.green;
+    added.colour[2] = colour.blue;
+    added.rim[0] = rim.red;
+    added.rim[1] = rim.green;
+    added.rim[2] = rim.blue;
+    added.kind = disc ? 0.0f : 1.0f;
+  }
+}
+
 } // anonymous namespace
 
 world_renderer::world_renderer(gl_context &context) :
@@ -1479,6 +1577,14 @@ world_renderer::world_renderer(gl_context &context) :
       attribute<cloud_vertex>(api, 2, 3, offsetof(cloud_vertex, offset));
       attribute<cloud_vertex>(api, 3, 4, offsetof(cloud_vertex, shape));
       attribute<cloud_vertex>(api, 4, 2, offsetof(cloud_vertex, layer));
+    });
+    layout(vapour_shader, [&]{
+      attribute<vapour_vertex>(api, 0, 3, offsetof(vapour_vertex, position));
+      attribute<vapour_vertex>(api, 1, 2, offsetof(vapour_vertex, local));
+      attribute<vapour_vertex>(api, 2, 1, offsetof(vapour_vertex, alpha));
+      attribute<vapour_vertex>(api, 3, 3, offsetof(vapour_vertex, colour));
+      attribute<vapour_vertex>(api, 4, 3, offsetof(vapour_vertex, rim));
+      attribute<vapour_vertex>(api, 5, 1, offsetof(vapour_vertex, kind));
     });
     api.BindVertexArray(0);
     api.BindBuffer(gl::array_buffer, 0);
@@ -1666,17 +1772,19 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
   bool const smooth{look && look->smooth_edges};
   bool const shadows{!frame.surface_depths.empty()};
   auto const *const clouds{frame.clouds && !frame.clouds->puffs.empty() ? frame.clouds : nullptr};
-  // With shadows landing beneath clouds, each view's alpha keeps how much of each pixel shows through its clouds.
-  bool const veiled{clouds && !frame.cloud_clearness.empty()};
-  // Clouds read the depth output, to be cut short by what is nearer.
-  bool const depths{smooth || shadows || clouds};
+  auto const *const details{frame.prop_vapour && !frame.prop_vapour->triangles.empty() ? frame.prop_vapour : nullptr};
+  // With shadows landing beneath clouds, propeller discs or vapour, each view's alpha keeps how much of each pixel shows
+  // through them.
+  bool const veiled{(clouds || details) && !frame.cloud_clearness.empty()};
+  // Clouds, discs and vapour read the depth output, to be cut short or hidden by what is nearer.
+  bool const depths{smooth || shadows || clouds || details};
   bool const indices{!frame.surface_colours.empty()};
   if(frame.glow && outputs[glow_output] == 0) prepare_output(glow_output);
   if(depths && outputs[depth_output] == 0) prepare_output(depth_output);
   if(indices && outputs[index_output] == 0) prepare_output(index_output);
   if(smooth && outputs[order_output] == 0) prepare_output(order_output);
   if(smooth) prepare_work();
-  if(clouds) prepare_clouds();
+  if(clouds || details) prepare_clouds();
   // The outputs on go beside the colour into the target drawn: the blending target while smooth edges are on, from which
   // the views' colours alone are then brought back into the target. What draws no depth, a star, draws no depth output
   // either.
@@ -1725,8 +1833,8 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
   bool const hazy{look && look->haze};
   // Time-of-day skies colour haze's sky gradient, whose colours the frame then gives before the palette's effects.
   auto const *const skies{hazy ? frame.skies : nullptr};
-  if(look || clouds) {
-    auto const &effects{look ? look->effect_tables() : clouds->effects};
+  if(look || clouds || details) {
+    auto const &effects{look ? look->effect_tables() : clouds ? clouds->effects : details->effects};
     std::array<uint8_t, 256 * 4> levels{};
     for(unsigned int level{0}; level != 256; ++level) {
       for(unsigned int channel{0}; channel != 3; ++channel) levels[level * 4 + channel] = effects[channel][level];
@@ -1754,6 +1862,14 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
   view_geometry geometry;
   std::vector<cloud_vertex> puffs;
   std::vector<unsigned int> fringed;
+  std::vector<vapour_vertex> vapour;
+  if(details) {
+    render::mark_frame(render::frame_part::draw);
+    gather_vapour(*details, vapour);
+    render::mark_frame(render::frame_part::geometry);
+    api.BindBuffer(gl::array_buffer, buffers[vapour_shader]);
+    api.BufferData(gl::array_buffer, static_cast<GLsizeiptr>(vapour.size() * sizeof(vapour[0])), vapour.data(), gl::stream_draw);
+  }
   std::vector<bool> glowing(frame.views.size());
   for(unsigned int index{0}; index != frame.views.size(); ++index) {
     auto const &view{frame.views[index]};
@@ -1931,6 +2047,28 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
         api.Disable(gl::blend);
       }
       if(veiled || !puffs.empty()) api.BindFramebuffer(gl::framebuffer, smooth ? work_framebuffer : framebuffer);
+    }
+    if(details) {
+      // Over the finished view and its clouds, blended as the clouds are; veiled, they start the alpha whole unless the
+      // clouds did, and leave in it how much of each pixel shows through them.
+      api.BindFramebuffer(gl::framebuffer, cloud_framebuffer);
+      if(veiled && !clouds) {
+        api.ColorMask(0, 0, 0, 1);
+        std::array<GLfloat, 4> constexpr whole{0, 0, 0, 1};
+        api.ClearBufferfv(gl::colour, 0, whole.data());
+        api.ColorMask(1, 1, 1, 1);
+      }
+      std::array<GLenum, 2> const attachments{gl::colour_attachment0, frame.glow ? gl::colour_attachment1 : gl::none};
+      api.DrawBuffers(static_cast<GLsizei>(attachments.size()), attachments.data());
+      api.Disable(gl::depth_test);
+      api.Enable(gl::blend);
+      api.BlendFuncSeparate(gl::src_alpha, gl::one_minus_src_alpha, gl::zero, veiled ? gl::one_minus_src_alpha : gl::one);
+      api.UseProgram(programs[vapour_shader].id);
+      api.BindVertexArray(arrays[vapour_shader]);
+      api.DrawArrays(gl::triangles, 0, static_cast<GLsizei>(vapour.size()));
+      api.BlendFunc(gl::src_alpha, gl::one_minus_src_alpha);
+      api.Disable(gl::blend);
+      api.BindFramebuffer(gl::framebuffer, smooth ? work_framebuffer : framebuffer);
     }
   }
   api.BindVertexArray(0);

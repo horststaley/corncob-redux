@@ -1059,6 +1059,38 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     clouds = frame_clouds(theatre, palette, view_colour.effect_tables(), observer.position, observer.elapsed, rotation, view_point{sun_relative},
                           look && settings.sun_lighting, settings.draw_distance);
   }
+  // Propeller discs and wingtip vapour are the GPU renderer's alone too, on the aircraft the player flies wherever a view
+  // shows it: the chase view's subject, or the object a camera outside shows it as, but not from its own cockpit. Its
+  // propeller turns with its throttle, and its wingtips trail vapour along the path the frames have shown it on.
+  std::optional<prop_vapour_frame> details;
+  if(gpu && settings.prop_vapour && observer.flown) {
+    auto const &flown{*observer.flown};
+    vapour.advance(flown, observer.elapsed);
+    // The aircraft where it flies, facing as it does, as the chase view's subject and the player's own object are; one
+    // merely at the same place only if none is.
+    auto at{[&flown](visible_object const &item, bool const facing){
+      auto const &object{*item.object};
+      return (object.type == world::object_type::aircraft || object.type == world::object_type::internal_aircraft) && object.position == flown.position
+             && (!facing || (object.attitude.heading == flown.attitude.heading && object.attitude.pitch == flown.attitude.pitch
+                             && object.attitude.roll == flown.attitude.roll));
+    }};
+    auto shown{std::ranges::find_if(visible, [&at](visible_object const &item){return at(item, true);})};
+    if(shown == visible.end()) shown = std::ranges::find_if(visible, [&at](visible_object const &item){return at(item, false);});
+    if(shown != visible.end()) {
+      prop_vapour_frame added;
+      added.colour(theatre, view_colour.effect_tables());
+      added.add_trails(vapour, observer.position, rotation, observer.elapsed);
+      if(shown->model == propeller_model && !flown.experimental) {
+        added.add_disc(maths::compose(rotation, maths::make_inverse_rotation(shown->object->attitude)), rotate(rotation, shown->relative),
+                       engine_speed(flown.throttle));
+      }
+      if(!added.triangles.empty()) details = std::move(added);
+    }
+  } else if(!settings.prop_vapour || !gpu_draws(settings.renderer, backend, video)) {
+    // With the look off or the CPU drawing, the path goes. The map's frames, or the player out of the aircraft, leave it
+    // as it is: the path picks up again after them, and starts again if the clock has moved on more than half a second.
+    vapour.reset();
+  }
   render::mark_frame(render::frame_part::scene);
   cloud_clearness.clear();
   if(gpu) {
@@ -1072,10 +1104,10 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     bool const casting{!plan.landings.empty()};
     // Shadows land on the finished frame, after the clouds: the backend says how much of each pixel its clouds let show
     // through, for the shadows to darken no more of it.
-    if(clouds && casting) cloud_clearness.resize(indexed.pixels.size());
+    if((clouds || details) && casting) cloud_clearness.resize(indexed.pixels.size());
     world_frame const drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, sky_colours, glowing ? &glow_record : nullptr,
                             casting ? std::span{depth} : std::span<float>{}, casting && !gpu_colour ? std::span{indexed.pixels} : std::span<uint8_t>{},
-                            clouds ? &*clouds : nullptr, cloud_clearness, time_of_day ? &*time_of_day : nullptr};
+                            clouds ? &*clouds : nullptr, cloud_clearness, time_of_day ? &*time_of_day : nullptr, details ? &*details : nullptr};
     if(!backend->draw(drawn, drawing, output)) {
       fall_back();
       return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
