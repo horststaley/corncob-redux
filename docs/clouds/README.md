@@ -102,7 +102,7 @@ frames at 1920×1080 and 3840×2160. While a change redraws a look on purpose,
 as GEN-73 redraws the aircraft and building shadows, that comparison skips the
 combinations that turn the look on, but for the monochrome display's unchanged
 shadows, and its summary counts what it skipped. Its artifact, `clouds`, holds them all.
-Time-of-day skies, which came after, are off in all of them.
+Time-of-day skies and dust and smoke, which came after, are off in all of them.
 
 | Scene | Arguments |
 | --- | --- |
@@ -171,11 +171,12 @@ the airfield, kept clear.
 ![Midnight, clouds off and on](night-pair.png)
 
 GEN-49's White Sands landing, five key frames, clouds off above and on below,
-in the original colours and with every other look on:
+in the original colours and with every other look on but time-of-day skies and
+dust and smoke, which came after these pictures:
 
 ![Landing key frames in the original colours, clouds off above, on below](landing-key-frames-plain.png)
 
-![Landing key frames with every other look, clouds off above, on below](landing-key-frames-all-looks.png)
+![Landing key frames with every other look but time-of-day skies and dust and smoke, clouds off above, on below](landing-key-frames-all-looks.png)
 
 ## Not seen on a graphics card
 
