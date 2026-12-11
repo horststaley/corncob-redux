@@ -4824,7 +4824,9 @@ jobs:
             "drifted|$TIMING --advance=30"
             "cloud-night|--world=other_worlds/midnight --flight --cockpit --hold --eye=-4600,-80,900 --at=-9400,-80,700 --seed=7"
             # The time-of-day skies job's scenes not already above
-            "sky-dusk-airfield|--world=dusk --flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7"
+            "sky-dusk-sun-fade|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7 --brightness=100"
+            "sky-dusk-sun-cycling|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7 --palette-phase=9000,20000,40000"
+            "sky-dusk-sun-black|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7 --brightness=0"
             "sky-new-atkinsville|--world=other_worlds/newatkin --flight --cockpit --hold --eye=-4600,-80,900 --at=-9400,-80,700 --seed=7"
             "sky-thin|--world=other_worlds/thin --flight --cockpit --hold --eye=-4600,-80,900 --at=-9400,-80,700 --seed=7"
             # The propeller and vapour job's scenes not already above, but its pulls, below

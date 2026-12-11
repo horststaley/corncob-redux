@@ -247,7 +247,7 @@ struct drawn {
 };
 
 drawn render_with(world::theatre const &theatre, graphics::camera const &eye, graphics::world_backend *const backend, bool const ground, bool const looks = false,
-                  bool const building_shadows = false) {
+                  bool const building_shadows = false, bool const skies = false) {
   resources::geometry_bank geometry{resources::engine_data_asset()};
   auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
   graphics::scene_renderer renderer{geometry, cockpit, render::video_mode::ega};
@@ -258,6 +258,7 @@ drawn render_with(world::theatre const &theatre, graphics::camera const &eye, gr
   settings.haze = looks;
   settings.sun_lighting = looks;
   settings.building_shadows = building_shadows;
+  settings.time_of_day_skies = skies;
   renderer.configure(settings);
   renderer.attach(backend);
   maths::random_source random{7};
@@ -542,8 +543,8 @@ void drawing_checks(corncob::gpu::world_renderer &gpu) {
 }
 
 void scene_checks(corncob::gpu::world_renderer &gpu) {
-  /// In the scene, the texture changes only the ground below the horizon, never the panel; the same eye draws the same;
-  /// Midnight's dark ground stays as it was; shadows still darken the textured ground; and a fade to black hides it
+  /// In the scene, the texture changes only the ground below the horizon, never the panel, time-of-day skies' warmed
+  /// ground too; the same eye draws the same; Midnight's dark ground stays as it was; shadows still darken the textured ground; and a fade to black hides it
   auto const white_sands{world::load_theatre("white_sands")};
   watching_backend backend{gpu};
   for(auto const &[name, theatre_name] : {std::pair{"White Sands", "white_sands"}, std::pair{"Atkinsville", "morning"}, std::pair{"Dusk", "dusk"},
@@ -561,6 +562,34 @@ void scene_checks(corncob::gpu::world_renderer &gpu) {
       require(std::ranges::equal(on.output.pixels, render_with(theatre, final_approach, &backend, true, looks).output.pixels, same_colour),
               "the same eye drew another texture");
     }
+  }
+  // With time-of-day skies, towards Dusk's low sun, whose band and glow warm the haze over the ground: the texture still
+  // changes only the ground, warmed with it.
+  {
+    auto const dusk{world::load_theatre("dusk")};
+    auto const sun{sun_of(dusk)};
+    graphics::camera sunward{final_approach};
+    double best{-2};
+    for(unsigned int heading{0}; heading < 65536; heading += 512) {
+      auto const rotation{maths::make_rotation({.heading{static_cast<maths::angle>(heading)}})};
+      double const ahead{rotation.rows[0].x * sun.x + rotation.rows[0].y * sun.y + rotation.rows[0].z * sun.z};
+      if(ahead > best) {
+        best = ahead;
+        sunward.attitude.heading = static_cast<maths::angle>(heading);
+      }
+    }
+    auto const plain{render_with(dusk, sunward, &backend, false, true)};
+    auto const skies{render_with(dusk, sunward, &backend, false, true, false, true)};
+    auto const textured{render_with(dusk, sunward, &backend, true, true, false, true)};
+    auto const warmed{compare(plain, skies, backend.views)};
+    auto const change{compare(skies, textured, backend.views)};
+    std::cout << "Dusk towards the sun with haze, sun lighting and time-of-day skies, which change " << warmed.below
+              << " pixels below the horizon: the ground texture changes " << change.view << " view pixels, " << change.above << " above the horizon\n";
+    require(warmed.below > 1'000, "time-of-day skies did not warm the haze over Dusk's ground");
+    require(change.panel == 0 && change.above == 0, "with time-of-day skies the ground texture changed more than the ground");
+    require(change.below > 50'000, "with time-of-day skies the ground texture changed too little of the ground");
+    require(std::ranges::equal(textured.output.pixels, render_with(dusk, sunward, &backend, true, true, false, true).output.pixels, same_colour),
+            "with time-of-day skies the same eye drew another texture");
   }
   auto const midnight{world::load_theatre("other_worlds/midnight")};
   for(bool const looks : {false, true}) {

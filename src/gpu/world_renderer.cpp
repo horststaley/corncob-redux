@@ -290,6 +290,15 @@ vec2 warmth(vec3 ray, bool above) {
   }
   return clamp(vec2(band, aureole) * sun_low * share, 0.0, 1.0);
 }
+// Levels before the palette's effects warmed by warmth()'s band and glow. They warm in linear light, as light adds, so
+// that between the glow and a blue sky the sky brightens rather than greys.
+vec3 warmed(vec3 value, vec2 warm) {
+  if(warm.x > 0.0 || warm.y > 0.0) {
+    vec3 light = mix(pow(value / 255.0, vec3(2.2)), pow(sun_band / 255.0, vec3(2.2)), warm.x);
+    value = pow(mix(light, pow(sun_glow / 255.0, vec3(2.2)), warm.y), vec3(1.0 / 2.2)) * 255.0;
+  }
+  return value;
+}
 // The palette's sky or ground, as the indexed frame keeps it.
 uint side_colour;
 vec4 background() {
@@ -321,15 +330,8 @@ vec4 background() {
   int at = (from + step * (x - start)) >> 16;
   vec4 colour = texelFetch(sky, ivec2(at & 1023, at >> 10), 0);
   if(!skies) return colour;
-  // Time-of-day skies' colours are given before the palette's effects: warm them, then show them. They warm in linear
-  // light, as light adds, so that between the glow and a blue sky the sky brightens rather than greys.
-  vec3 value = floor(colour.rgb * 255.0 + 0.5);
-  vec2 warm = warmth(ray_through(p), above);
-  if(warm.x > 0.0 || warm.y > 0.0) {
-    vec3 light = mix(pow(value / 255.0, vec3(2.2)), pow(sun_band / 255.0, vec3(2.2)), warm.x);
-    value = pow(mix(light, pow(sun_glow / 255.0, vec3(2.2)), warm.y), vec3(1.0 / 2.2)) * 255.0;
-  }
-  return shown(value);
+  // Time-of-day skies' colours are given before the palette's effects: warm them, then show them.
+  return shown(warmed(floor(colour.rgb * 255.0 + 0.5), warmth(ray_through(p), above)));
 }
 )"};
 
@@ -456,7 +458,8 @@ vec3 effected(vec3 level) {
 }
 // The background never glows, and lies at no depth. With the ground texture on, the ground's colour before the
 // palette's effects is scaled by it, as much of it as shows through haze, and what that changes is shown through the
-// effects, so that where the texture fades out the ground is drawn exactly as without it.
+// effects, warmed first as background() warms the ground with time-of-day skies, so that where the texture fades out
+// the ground is drawn exactly as without it.
 void main() {
   vec4 colour = background();
   if(ground_texture && side_colour == 2u) {
@@ -466,8 +469,13 @@ void main() {
     if(along > 0.0) {
       float veil = full_colour && haze ? float(haze_weight(1.0 / (along * 50.0))) / 256.0 : 0.0;
       vec3 hazed = mix(ground_colour, haze_colour, veil);
-      vec3 change = ground_colour * (scale - 1.0) * (1.0 - veil);
-      colour.rgb = clamp(colour.rgb + effected(hazed + change) - effected(hazed), 0.0, 1.0);
+      vec3 textured = hazed + ground_colour * (scale - 1.0) * (1.0 - veil);
+      if(full_colour && haze && skies) {
+        vec2 warm = warmth(ray_through(floor(p)), false);
+        hazed = warmed(hazed, warm);
+        textured = warmed(textured, warm);
+      }
+      colour.rgb = clamp(colour.rgb + effected(textured) - effected(hazed), 0.0, 1.0);
     }
   }
   present(colour, 0.0, 1.0);

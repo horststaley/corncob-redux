@@ -43,7 +43,9 @@ theatre's sunlight, or moonlight by night, lit on the slopes facing it; without
 it a soft white light from the same sun. Either way level ground keeps its
 colour, so the texture only shades it lighter and darker; by night, as on New
 Atkinsville, it only shades it darker, so that night stays dark. With haze on,
-the texture fades into the haze with distance as the ground does. A fade to
+the texture fades into the haze with distance as the ground does, and with
+[time-of-day skies](../time-of-day-skies) also on, a low sun's warmth in that
+haze warms the texture as it warms the ground. A fade to
 black or colour cycling shows it as it shows the ground: the texture varies the
 ground's own colour before them, and they show the result, as they show every
 lit face. So by night it darkens the ground's own colour, and colour cycling,
@@ -73,8 +75,9 @@ ground calms down rather than shimmering; all of it fades out between 12 and 20
 kilometres. The undulation is the slope of a low noise field from 164 to 20
 metres, lit as a face is. The colour each pixel takes is the ground's colour
 before the palette's effects scaled by the texture, as much of it as shows
-through haze, and shown through the effects, so that where the texture has
-faded out the ground is drawn exactly as without it.
+through haze, warmed as time-of-day skies warm the ground, and shown through
+the effects, so that where the texture has faded out the ground is drawn
+exactly as without it.
 
 ## Captures
 
