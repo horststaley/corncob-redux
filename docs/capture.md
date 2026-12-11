@@ -88,7 +88,10 @@ holds it with accelerated walking, for the pilot on foot.
 line, an `instruments` line naming each needle, horizon line and control mark the
 panel drew, with its ends in the 640x350 panel's pixels: whole pixels as the
 panel draws them, or exactly where the readings fall with
-`--sharp-instruments`.
+`--sharp-instruments`. `--without-panel-indicators` leaves the cockpit panel's
+carried bombs unlit and its throttle knob undrawn, in the image and in the
+`instruments` line, so that captures can be compared across a change to how
+they are drawn.
 `--renderer=gpu` draws the 3D views with the GPU renderer, through a headless
 EGL context that needs no display; on Linux, Mesa's software OpenGL
 (llvmpipe) serves where there is no graphics card. It fails, rather than
