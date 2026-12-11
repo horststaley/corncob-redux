@@ -871,7 +871,8 @@ auto main(int const argc, char const *const argv[])->int {
   double previous_time{glfwGetTime()};
   bool clock_was_flying{front.in_flight()};
   // Whether the frame shown last was flight's, drawn live by the GPU: only then may the next be drawn a frame late,
-  // showing that one again meanwhile. After a menu, a pause, the map or the CPU's drawing, a frame is drawn at once.
+  // showing that one again meanwhile. After a menu, a pause, the map or the CPU's drawing, a frame is drawn at once. The
+  // builder's frames are drawn at once too, so that its overlay goes on the frame it describes.
   bool flight_shown{false};
   // Flight frames are timed while they are logged or shown; a menu's frame is not.
   corncob::render::frame_timer frame_timer;
@@ -1053,12 +1054,12 @@ auto main(int const argc, char const *const argv[])->int {
       auto const *const panel{!game->in_map() && game->player() == corncob::game::player_mode::in_aircraft ? &telemetry : nullptr};
       if(preview) {
         renderer->preview(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
-      } else if(deferred_readback && flight_shown) {
+      } else if(deferred_readback && flight_shown && !game->in_builder()) {
         renderer->render_deferred(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
       } else {
         renderer->render(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
       }
-      drawn_live = !preview && renderer->gpu_active(observer);
+      drawn_live = !preview && !game->in_builder() && renderer->gpu_active(observer);
       if(game->in_builder()) {
         corncob::render::framebuffer builder_overlay;
         corncob::graphics::interface_canvas overlay{builder_overlay, interface_assets.file("font8.bin"), 8};

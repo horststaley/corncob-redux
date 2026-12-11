@@ -73,12 +73,12 @@ flight and the controls it shows: about 17 ms later at 60 frames a second.
 Flight, collisions, AI, randomness and recordings are untouched.
 
 `--deferred-readback off` reads each frame back at once, waiting for the card,
-as before. Captures and the CPU renderer always draw each frame at once. The
-first frame after a menu, a pause, the map or the CPU drawing is drawn at once,
-and shows again while the frame after it is drawn, a frame late. The other way
-round, the frame still being read back when flight ends, a menu or the map
-opens or the game pauses is never shown: the menu, the map or the paused
-picture, drawn at once, comes when it would have, in its place.
+as before. Captures, the mission builder and the CPU renderer always draw each
+frame at once. The first frame after a menu, a pause, the map, the builder or
+the CPU drawing is drawn at once, and shows again while the frame after it is
+drawn, a frame late. The other way round, the frame still being read back when
+flight ends, a menu, the map or the builder opens or the game pauses is never
+shown: what comes next, drawn at once, comes when it would have, in its place.
 
 ## Pictures
 
