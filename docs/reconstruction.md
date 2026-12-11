@@ -112,6 +112,11 @@ handler matches 256; connected cases cover objective credit, delayed transfer,
 repair, and a damaging portal followed by a repair portal.
 
 The original autopilot includes pitch-by-speed feedback and altitude capture.
+It also rolls the wings level: in the original source, `3.ASM` adds the bank,
+negated and limited to +-25, to the roll rate (a double word holding it in both
+words, shifted right by 2) just after the wing-damage term, about 5 degrees a
+second. That term is taken from the source; the control reference still records
+0x31a7..0x37d0 with the autopilot flag (0xe59) clear, so no native case reaches it.
 Optional beginner aerodynamics adds the original weaker PITCHLOCK correction.
 When both are enabled, the two original calls remain. The standalone engine defaults to advanced; MOAG creates pilots with beginner
 aerodynamics. The unified launcher follows MOAG; `--flight-model advanced`
