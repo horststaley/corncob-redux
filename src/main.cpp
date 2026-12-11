@@ -870,8 +870,8 @@ auto main(int const argc, char const *const argv[])->int {
   }};
   double previous_time{glfwGetTime()};
   bool clock_was_flying{front.in_flight()};
-  // Whether the frame shown last was flight's, drawn live: only then may the next be drawn a frame late, showing that one
-  // again meanwhile.
+  // Whether the frame shown last was flight's, drawn live by the GPU: only then may the next be drawn a frame late,
+  // showing that one again meanwhile. After a menu, a pause, the map or the CPU's drawing, a frame is drawn at once.
   bool flight_shown{false};
   // Flight frames are timed while they are logged or shown; a menu's frame is not.
   corncob::render::frame_timer frame_timer;
@@ -1058,7 +1058,7 @@ auto main(int const argc, char const *const argv[])->int {
       } else {
         renderer->render(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
       }
-      drawn_live = !preview;
+      drawn_live = !preview && renderer->gpu_active(observer);
       if(game->in_builder()) {
         corncob::render::framebuffer builder_overlay;
         corncob::graphics::interface_canvas overlay{builder_overlay, interface_assets.file("font8.bin"), 8};
