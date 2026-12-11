@@ -97,7 +97,10 @@ at 3840×2160 and with none and all of them at 1920×1080, 1366×768 and 640×35
 on the CPU renderer and on the GPU renderer with the original and the replacement
 models, or the original models alone while a change redraws the replacement
 models (the monochrome display on the CPU, which alone draws it); and times
-frames at 1920×1080 and 3840×2160. Its artifact, `clouds`, holds them all.
+frames at 1920×1080 and 3840×2160. While a change redraws a look on purpose,
+as GEN-73 redraws the aircraft and building shadows, that comparison skips the
+combinations that turn the look on, but for the monochrome display's unchanged
+shadows, and its summary counts what it skipped. Its artifact, `clouds`, holds them all.
 Time-of-day skies, which came after, are off in all of them.
 
 | Scene | Arguments |

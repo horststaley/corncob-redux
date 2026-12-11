@@ -103,7 +103,10 @@ the base commit's with them off, with each look alone and all together at
 the CPU renderer and on the GPU renderer with the original and the replacement
 models, or the original models alone while a change redraws the replacement
 models; and times frames at 1920×1080 and 3840×2160 looking into Dusk's sunset.
-Its artifact, `time-of-day-skies`, holds them all.
+While a change redraws a look on purpose, as GEN-73 redraws the aircraft and
+building shadows, that comparison skips the combinations that turn the look on,
+but for the monochrome display's unchanged shadows, and its summary counts what
+it skipped. Its artifact, `time-of-day-skies`, holds them all.
 
 | Scene | Arguments |
 | --- | --- |
