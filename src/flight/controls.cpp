@@ -88,23 +88,20 @@ void advance_controls(aircraft_state &aircraft, angular_response &response, cont
   auto pressure_adjust{[&](int16_t const value){
     return maths::word(static_cast<int32_t>(aircraft.density) * value / environment.sea_level_density);
   }};
-  int16_t roll_input{input.roll};
-  if(response.autopilot.engaged && !aircraft.on_ground) {
-    // The original's autopilot rolls the wings level, as it does in play and as its hints promise, but the recorded feedback
-    // (PITCHLOCK and DOHLOCK) only pitches and holds height, so the roll was missing. It levels gently, through the stick,
-    // added to the pilot's own input so that it still fights evasive manoeuvres. The gain and limit are matched by feel,
-    // not recorded: see docs/redux.md.
-    int16_t constexpr bank_per_stick{48};
-    int16_t constexpr levelling_limit{128};
-    int const levelling{std::clamp(-std::bit_cast<int16_t>(aircraft.attitude.roll) / bank_per_stick, -int{levelling_limit}, int{levelling_limit})};
-    roll_input = static_cast<int16_t>(std::clamp(roll_input + levelling, -512, 512));
-  }
-  int32_t roll_torque{static_cast<int32_t>(pressure_adjust(roll_input)) * airflow};
+  int32_t roll_torque{static_cast<int32_t>(pressure_adjust(input.roll)) * airflow};
   roll_torque = maths::scale(roll_torque, airflow) / control_airflow_limit;
   roll_torque = maths::scale(roll_torque, roll_scale);
   int32_t const roll_damping{maths::dword(static_cast<int64_t>(response.roll) * 3) >> 1};
   response.roll = add(response.roll, maths::rounded_divide(add(roll_torque, -roll_damping), roll_inertia));
   if(response.wing_damage != 0) response.roll = add(response.roll, maths::scale(wide_word(response.wing_damage) >> 3, airflow) / control_airflow_limit);
+  if(response.autopilot.engaged) {
+    // The original's autopilot rolls the wings level: the bank, negated and limited to +-25, copied into both words of a
+    // double word, shifted right by 2 and added to the roll rate (3.ASM after nothrdam, foone/Corncob3D 2759414). The
+    // control reference records 0x31a7..0x37d0 with the autopilot flag clear, so no native case reaches this branch yet.
+    int16_t const opposed{std::clamp<int16_t>(maths::negate(std::bit_cast<int16_t>(aircraft.attitude.roll)), -25, 25)};
+    uint32_t const doubled{(static_cast<uint32_t>(static_cast<uint16_t>(opposed)) << 16) | static_cast<uint16_t>(opposed)};
+    response.roll = add(response.roll, std::bit_cast<int32_t>(doubled) >> 2);
+  }
 
   // the original large-sideslip branch swaps a small signed value into the high response word
   int16_t const sideslip{std::bit_cast<int16_t>(maths::arctangent(aircraft.body_velocity.x, aircraft.body_velocity.y))};

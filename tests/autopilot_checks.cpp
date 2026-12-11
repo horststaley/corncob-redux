@@ -25,8 +25,9 @@ double bank(game::session const &sortie) {
 }
 
 void levelling_checks() {
-  /// An engaged autopilot rolls the wings level from either side and from inverted, gradually, and a pilot holding the
-  /// stick over can still bank against it. Without the autopilot the bank stays.
+  /// An engaged autopilot rolls the wings level from either side and from inverted, gradually (the original's roll term,
+  /// about 5 degrees a second), and a pilot holding the stick over can still bank against it. Without the autopilot the
+  /// bank stays.
   resources::geometry_bank const geometry{resources::engine_data_asset()};
   auto banked{[&](int const start, bool const autopilot, flight::control_input const stick, double const seconds){
     world::theatre theatre;
@@ -47,21 +48,17 @@ void levelling_checks() {
   require(banked(40, false, {}, 6) > 30, "without the autopilot the aircraft no longer keeps its bank");
   for(int const start : {40, -40}) {
     std::string const from{" from " + std::to_string(start) + " degrees"};
-    require(banked(start, true, {}, 1) > 10, "the autopilot levels the wings abruptly" + from);
-    require(banked(start, true, {}, 6) < 3, "the autopilot did not level the wings" + from);
+    require(banked(start, true, {}, 1) > 30, "the autopilot levels the wings abruptly" + from);
+    require(banked(start, true, {}, 10) < 1, "the autopilot did not level the wings" + from);
   }
   // Inverted, including exactly 180 degrees (0x8000), where the signed bank has no positive counterpart.
   for(int const start : {170, -170, 180}) {
-    require(banked(start, true, {}, 12) < 3, "the autopilot did not roll upright from " + std::to_string(start) + " degrees");
+    require(banked(start, true, {}, 12) < 1, "the autopilot did not roll upright from " + std::to_string(start) + " degrees");
   }
   require(banked(40, true, {.roll{512}}, 1.5) > 60, "the autopilot overpowers the pilot's roll");
-  // Full stick toward level saturates the pilot's input and the levelling together at full stick: no slower than the
-  // stick alone.
-  for(double const seconds : {0.25, 0.5}) {
-    double const assisted{banked(40, true, {.roll{-512}}, seconds)};
-    double const alone{banked(40, false, {.roll{-512}}, seconds)};
-    require(assisted <= alone + 0.5, "the autopilot slows a pilot rolling toward level at full stick");
-  }
+  // The levelling adds to a pilot rolling toward level at full stick, rather than holding them back. At 0.25 s neither has
+  // reached level yet.
+  require(banked(40, true, {.roll{-512}}, 0.25) < banked(40, false, {.roll{-512}}, 0.25), "the autopilot slows a pilot rolling toward level");
 }
 
 } // anonymous namespace
