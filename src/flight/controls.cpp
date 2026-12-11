@@ -88,7 +88,17 @@ void advance_controls(aircraft_state &aircraft, angular_response &response, cont
   auto pressure_adjust{[&](int16_t const value){
     return maths::word(static_cast<int32_t>(aircraft.density) * value / environment.sea_level_density);
   }};
-  int32_t roll_torque{static_cast<int32_t>(pressure_adjust(input.roll)) * airflow};
+  int16_t roll_input{input.roll};
+  if(response.autopilot.engaged && !aircraft.on_ground) {
+    // The original's recorded autopilot feedback only pitches and holds height, yet its hints promise it keeps the plane
+    // level. Redux also rolls the wings level, gently, through the stick, added to the pilot's own input so that it
+    // still fights evasive manoeuvres.
+    int16_t constexpr bank_per_stick{48};
+    int16_t constexpr levelling_limit{128};
+    int const levelling{std::clamp(-std::bit_cast<int16_t>(aircraft.attitude.roll) / bank_per_stick, -int{levelling_limit}, int{levelling_limit})};
+    roll_input = static_cast<int16_t>(std::clamp(roll_input + levelling, -512, 512));
+  }
+  int32_t roll_torque{static_cast<int32_t>(pressure_adjust(roll_input)) * airflow};
   roll_torque = maths::scale(roll_torque, airflow) / control_airflow_limit;
   roll_torque = maths::scale(roll_torque, roll_scale);
   int32_t const roll_damping{maths::dword(static_cast<int64_t>(response.roll) * 3) >> 1};
