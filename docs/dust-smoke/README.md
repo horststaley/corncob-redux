@@ -142,8 +142,9 @@ The job also:
   as video and key frames, checking that the flight and what is drawn are the
   same;
 - checks that every camera of the other capture jobs draws byte for byte as
-  the base commit's with dust and smoke off. That is 90 cameras, with six
-  stills from the landing and the clouds job's six own views among them,
+  the base commit's with dust and smoke off. That is 92 cameras, with six
+  stills from the landing, the clouds job's six own views and the time-of-day
+  skies job's New Atkinsville and Thin among them,
   with each look alone and all together at 3840×2160 and with none and all
   of them at 1920×1080, 1366×768 and 640×350. They run on the CPU renderer
   and on the GPU renderer with the original and the replacement models; the
