@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <string>
 #include <vector>
@@ -144,7 +145,7 @@ private:
   };
   // A frame begun and not yet finished: its views read into pixel buffers, behind a fence, and where they go.
   struct readback {
-    unsigned int ticket{0};                                                    // 0 while free.
+    std::uint64_t ticket{0};                                                   // 0 while free.
     GLsync fence{nullptr};
     std::array<GLuint, output_count> buffers{};
     std::array<std::size_t, output_count> sizes{};
@@ -169,8 +170,8 @@ private:
   // How much of each pixel shows through its clouds, from the views' alpha, and where glow was read.
   static void settle(frame_reads const &reads);
   void render(graphics::world_frame const &frame, graphics::view_drawing const &drawing, render::framebuffer &output) override;
-  void submit(graphics::world_frame const &frame, graphics::view_drawing const &drawing, render::framebuffer &output, unsigned int ticket) override;
-  void collect(unsigned int ticket) override;
+  void submit(graphics::world_frame const &frame, graphics::view_drawing const &drawing, render::framebuffer &output, std::uint64_t ticket) override;
+  void collect(std::uint64_t ticket) override;
 
 public:
   // Compiles its shaders in the context; throws std::runtime_error saying why it cannot draw.

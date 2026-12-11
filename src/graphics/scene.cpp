@@ -794,7 +794,7 @@ struct scene_renderer::frame_state {
   indexed_framebuffer indexed;
   std::vector<float> depth;
   std::vector<uint8_t> cloud_clearness;
-  unsigned int ticket{0};
+  std::uint64_t ticket{0};
   bool deferred{false};
   glow_sources glow;
   colour_target view_colour;
@@ -874,12 +874,12 @@ render_statistics scene_renderer::render_deferred(world::theatre const &theatre,
     bool const collected{backend->finish(finishing->ticket)};
     render::mark_frame(render::frame_part::readback);
     if(!collected) {
-      // The output keeps the frame before; the CPU draws from the next.
+      // The frame before is lost; the CPU draws this one at once, as when the GPU cannot begin one.
       indexed.colour = nullptr;
       slots.waiting.reset();
       slots.spare = std::move(finishing);
       fall_back();
-      return statistics;
+      return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
     }
     finish_frame(*finishing, output);
   }

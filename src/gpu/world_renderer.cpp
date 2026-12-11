@@ -2194,14 +2194,14 @@ void world_renderer::forget(readback &slot) noexcept {
   slot.reads = {};
 }
 
-void world_renderer::submit(graphics::world_frame const &frame, view_drawing const &drawing, render::framebuffer &output, unsigned int const ticket) {
+void world_renderer::submit(graphics::world_frame const &frame, view_drawing const &drawing, render::framebuffer &output, std::uint64_t const ticket) {
   /// Reads the views into a free slot's pixel buffers behind a fence, and has the GPU start on them at once; with none
   /// free, the frame begun longest ago is forgotten
   current const made_current{context};
   auto const glowing{draw_views(frame, drawing)};
   render::mark_frame(render::frame_part::draw);
   auto plan{plan_reads(frame, output, glowing)};
-  auto slot{std::ranges::find(readbacks, 0u, &readback::ticket)};
+  auto slot{std::ranges::find(readbacks, std::uint64_t{0}, &readback::ticket)};
   if(slot == readbacks.end()) {
     slot = std::ranges::min_element(readbacks, {}, &readback::ticket);
     forget(*slot);
@@ -2217,6 +2217,11 @@ void world_renderer::submit(graphics::world_frame const &frame, view_drawing con
     api.BufferData(gl::pixel_pack_buffer, static_cast<GLsizeiptr>(size), nullptr, gl::stream_read);
   }
   api.BindBuffer(gl::pixel_pack_buffer, 0);
+  // Read into no buffer, the views would be written to the offsets taken as addresses.
+  check_gl(api, "making the readback buffers");
+  for(auto const &read : plan.reads) {
+    if(slot->buffers[read.buffer] == 0) throw std::runtime_error{"no readback buffer could be made"};
+  }
   read_pixels(plan, &*slot);
   slot->fence = api.FenceSync(gl::sync_gpu_commands_complete, 0);
   api.Flush();
@@ -2225,7 +2230,7 @@ void world_renderer::submit(graphics::world_frame const &frame, view_drawing con
   slot->reads = std::move(plan);
 }
 
-void world_renderer::collect(unsigned int const ticket) {
+void world_renderer::collect(std::uint64_t const ticket) {
   /// Waits for the frame's fence, then copies each rectangle from its pixel buffer into the frame; frames begun before it
   /// are forgotten
   current const made_current{context};
