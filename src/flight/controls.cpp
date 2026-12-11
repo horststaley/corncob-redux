@@ -89,10 +89,10 @@ void advance_controls(aircraft_state &aircraft, angular_response &response, cont
     return maths::word(static_cast<int32_t>(aircraft.density) * value / environment.sea_level_density);
   }};
   int16_t roll_input{input.roll};
-  if(response.autopilot.engaged && !aircraft.on_ground) {
-    // The original's recorded autopilot feedback only pitches and holds height, yet its hints promise it keeps the plane
-    // level. Redux also rolls the wings level, gently, through the stick, added to the pilot's own input so that it
-    // still fights evasive manoeuvres.
+  if(response.autopilot_levels && response.autopilot.engaged && !aircraft.on_ground) {
+    // Redux option, off by default: the original's recorded autopilot feedback only pitches and holds height, yet its hints
+    // promise it keeps the plane level. This also rolls the wings level, gently, through the stick, added to the pilot's own
+    // input so that it still fights evasive manoeuvres. The gain and limit are chosen by feel, not recorded.
     int16_t constexpr bank_per_stick{48};
     int16_t constexpr levelling_limit{128};
     int const levelling{std::clamp(-std::bit_cast<int16_t>(aircraft.attitude.roll) / bank_per_stick, -int{levelling_limit}, int{levelling_limit})};

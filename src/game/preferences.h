@@ -126,6 +126,7 @@ struct preferences {
   double mouse_sensitivity{24.0};                                              // Angle units per physical mouse pixel; full turn = 65536.
   bool invert_mouse{false};
   bool sustained_fire{false};                                                  // Aircraft guns keep their full rate instead of slowing.
+  bool autopilot_levels{false};                                                // An engaged autopilot also rolls the wings level.
   std::vector<control_binding> bindings{default_bindings()};
   std::array<std::optional<bool>, modern_looks.size()> looks{};                // Each look as chosen, or none if never chosen.
   world::theatre_group world_group{world::theatre_group::earth};               // The campaign or world group the menus last showed.

@@ -181,6 +181,7 @@ auto main(int const argc, char const *const argv[])->int {
     ("replacement-models", boost::program_options::value<std::string>(), "the GPU renderer's higher-detail models of White Sands' objects and aircraft: on or off (default on)")
     ("mouse-sensitivity", boost::program_options::value<double>(), "walking mouse sensitivity, 1..200 (default 24)")
     ("sustained-fire", boost::program_options::value<std::string>(), "aircraft guns keep firing at full rate instead of slowing to half after about 32 rounds: on or off (default off)")
+    ("autopilot-levels", boost::program_options::value<std::string>(), "an engaged autopilot also rolls the wings level, beyond the original's recorded pitch and height hold: on or off (default off)")
     ("slalom", "launch the recovered source-only slalom course with player weapons disabled")
     ("skip-intro", "open the main menu without the title and story")
     ("theatre", boost::program_options::value<std::string>()->default_value("white_sands"), "world identifier; --list-theatres lists Earth, Other Worlds and practice scenarios")
@@ -358,6 +359,11 @@ auto main(int const argc, char const *const argv[])->int {
     auto const &value{arguments["sustained-fire"].as<std::string>()};
     if(value != "on" && value != "off") return startup_failure("--sustained-fire must be on or off");
     preferences.sustained_fire = value == "on";
+  }
+  if(arguments.contains("autopilot-levels")) {
+    auto const &value{arguments["autopilot-levels"].as<std::string>()};
+    if(value != "on" && value != "off") return startup_failure("--autopilot-levels must be on or off");
+    preferences.autopilot_levels = value == "on";
   }
   if(arguments.contains("render-threads")) {
     auto const &value{arguments["render-threads"].as<std::string>()};
@@ -1083,6 +1089,7 @@ auto main(int const argc, char const *const argv[])->int {
         input.weapons.cannon = down(cannon);
         input.weapons.missile = down(missile);
         input.weapons.sustained = preferences.sustained_fire;
+        input.autopilot_levels = preferences.autopilot_levels;
         input.view = {
           .left{held(GLFW_KEY_LEFT)},
           .right{held(GLFW_KEY_RIGHT)},

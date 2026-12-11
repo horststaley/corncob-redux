@@ -123,6 +123,21 @@ rather than a locked-out one. The setting travels in `weapon_controls`, which
 recorded playback rebuilds from the recording, so demonstrations keep the
 original cadence; the pistol keeps its own.
 
+The original autopilot pitches by speed and captures altitude, as recorded
+from its feedback routine, but never rolls: engaged in a bank, the aircraft
+keeps banking, although the original's hints say the autopilot keeps the plane
+level. Whether the whole controls routine (0x31a7..0x37d0) rolls with the
+autopilot engaged has not been recorded: the control reference writes 0xe59 = 0.
+The saved `autopilot_levels` setting (Options row "Autopilot levels wings",
+`--autopilot-levels on|off`, default off) adds a roll toward wings level to
+the stick's roll input while the autopilot is engaged and the aircraft is
+airborne: the signed bank divided by 48, at most a quarter of full stick, added
+to the pilot's input and clamped to full stick, so a pilot can still bank
+against it. The gain and limit were chosen by feel, not recorded. The setting
+travels in `input_state`, which recorded playback rebuilds, so demonstrations
+keep the original autopilot. If a recording shows the original does roll, this
+should match it instead.
+
 Options include independent 0..100 percent music and effects sliders. Zero mutes
 that stream while its playback/synthesis continues, so raising the level does not
 restart music or leave stale effects. Gain requests are atomic; the PCM callback

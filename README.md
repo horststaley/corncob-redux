@@ -13,8 +13,9 @@ version of [a faithful C++ reconstruction](https://github.com/Lost-Engines/cornc
 of the original. The fork adds optional modern looks, a GPU renderer that
 draws all of them, more detailed models for White Sands and its aircraft, and
 sharp cockpit instruments. They change only what you see: flight, enemies,
-missions and saved games stay as they were. One gameplay option,
-[sustained gunfire](#sustained-gunfire), is off unless you turn it on. All artwork, worlds, music and
+missions and saved games stay as they were. Two gameplay options,
+[sustained gunfire](#sustained-gunfire) and
+[autopilot levelling](#autopilot-levelling), are off unless you turn them on. All artwork, worlds, music and
 sound effects are embedded; no DOS installation or separate game files are
 required.
 
@@ -201,6 +202,19 @@ and the cannon fires at about half rate for its first two seconds, until the
 machine gun's rounds run out. It changes nothing else: the pistol, missiles,
 bombs and recorded demonstrations keep the original limits. It is off by
 default.
+
+## Autopilot levelling
+
+The autopilot (`A`) levels the nose and, once level, holds your height. It
+does not roll the wings: engaged in a bank, it keeps banking. That is the
+original game's recorded autopilot, though the original's hints describe it
+as keeping the plane level.
+
+Turn **Autopilot levels wings** on in Options and controls, or use
+`--autopilot-levels on` for one run, and the engaged autopilot also rolls the
+wings level, gently: about three seconds from a 40 degree bank, six from
+nearly inverted. Your own stick input still adds to it, so you can bank against
+it. Recorded demonstrations keep the original autopilot. It is off by default.
 
 ## Playing
 

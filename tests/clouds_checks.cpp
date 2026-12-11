@@ -94,7 +94,7 @@ void settings_checks(std::filesystem::path const &scratch) {
   front.character('o');
   require(front.current_page() == game::interface_page::control_setup, "options shortcut did not open the options");
   front.command(game::interface_command::home);
-  for(unsigned int n{0}; n != 17; ++n) front.command(game::interface_command::down);
+  for(unsigned int n{0}; n != 18; ++n) front.command(game::interface_command::down);
   front.command(game::interface_command::next);
   require(front.options().scene.clouds && front.options().chosen(look_id::clouds) && game::preferences::load(scratch / "redux.cfg").scene.clouds,
           "Options did not turn clouds on and save them");

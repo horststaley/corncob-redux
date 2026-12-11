@@ -774,7 +774,7 @@ void building_checks(std::filesystem::path const &scratch) {
     front.character('o');
     require(front.current_page() == game::interface_page::control_setup, "options shortcut did not open the options");
     front.command(game::interface_command::home);
-    for(unsigned int n{0}; n != 15; ++n) front.command(game::interface_command::down);
+    for(unsigned int n{0}; n != 16; ++n) front.command(game::interface_command::down);
     front.command(game::interface_command::next);
     auto const &scene{front.options().scene};
     require(scene.building_shadows && game::preferences::load(scratch / "redux.cfg").scene.building_shadows, "Options did not turn building shadows on and save them");

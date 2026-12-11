@@ -111,7 +111,9 @@ The destination block matches 512 native cases and the complete noncollision
 handler matches 256; connected cases cover objective credit, delayed transfer,
 repair, and a damaging portal followed by a repair portal.
 
-The original autopilot includes pitch-by-speed feedback and altitude capture.
+The original autopilot includes pitch-by-speed feedback and altitude capture;
+it does not roll the wings. Redux's optional wing levelling is described in
+[redux.md](redux.md).
 Optional beginner aerodynamics adds the original weaker PITCHLOCK correction.
 When both are enabled, the two original calls remain. The standalone engine defaults to advanced; MOAG creates pilots with beginner
 aerodynamics. The unified launcher follows MOAG; `--flight-model advanced`

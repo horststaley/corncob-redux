@@ -522,6 +522,7 @@ void session::update_aircraft(input_state const &input, flight::time_step const 
   aircraft.body_to_world = maths::make_inverse_rotation(aircraft.attitude);
   flight::control_input const neutral;
   auto const &stick{mode == player_mode::in_aircraft || remote ? input.stick : neutral};
+  angular.autopilot_levels = input.autopilot_levels;
   if(step.seconds > 0) {
     if(!landing.crash_landing) flight::controls_elapsed(aircraft, angular, continuous, stick, atmosphere, step.seconds, step.clock_tick ? &random : nullptr);
     aircraft.world_to_body = maths::make_rotation(aircraft.attitude);
