@@ -876,10 +876,11 @@ render_statistics scene_renderer::render_deferred(world::theatre const &theatre,
     bool const collected{backend->finish(finishing->ticket)};
     render::mark_frame(render::frame_part::readback);
     if(!collected) {
-      // The frame before is lost; the CPU draws this one at once, as when the GPU cannot begin one.
+      // The frame before is lost, with whatever came back of it; the CPU draws this one at once, as when the GPU
+      // cannot begin one.
       indexed.colour = nullptr;
       slots.waiting.reset();
-      slots.spare = std::move(finishing);
+      finishing.reset();
       visual_random = visual_before;
       fall_back();
       return render(theatre, observer, frame, timer, simulation_random, output, telemetry);

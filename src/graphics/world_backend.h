@@ -3,7 +3,6 @@
 #include <array>
 #include <cstdint>
 #include <exception>
-#include <cstdint>
 #include <optional>
 #include <span>
 #include <string>
