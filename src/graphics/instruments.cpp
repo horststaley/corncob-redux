@@ -61,7 +61,7 @@ std::vector<instrument_mark> instrument_marks(instrument_readings const &reading
     return exact ? static_cast<double>(numerator) / denominator - 0.5 : static_cast<double>(numerator / denominator);
   }};
   double const throttle{478 + across(readings.throttle * 148, 200)};
-  marks.push_back({"throttle", instrument_mark::form::knob, {throttle, 246}, {throttle, 246}, high, 8});
+  if(readings.throttle_knob) marks.push_back({"throttle", instrument_mark::form::knob, {throttle, 246}, {throttle, 246}, high, 8});
   double const roll{385 + across((readings.controls.roll + 512) * 44, 1024)};
   marks.push_back({"stick-roll", line, {roll, 230}, {roll, 234}, high, 8});
   double const rudder{385 + across((-readings.controls.rudder + 512) * 44, 1024)};
@@ -252,6 +252,7 @@ instrument_readings instrument_panel::draw(indexed_framebuffer &target, random_s
     .controls{telemetry.controls},
     .ten_thousand_feet{aircraft.position.z >= 10'000 * centimetres_per_foot},
     .twenty_thousand_feet{aircraft.position.z >= 20'000 * centimetres_per_foot},
+    .throttle_knob{telemetry.indicators},
   };
   if(marks) {
     for(auto const &mark : instrument_marks(readings, false)) {
@@ -297,7 +298,7 @@ instrument_readings instrument_panel::draw(indexed_framebuffer &target, random_s
   }
   bool const low_flash{telemetry.low_altitude && (telemetry.timer & 128u) != 0};
   button(cockpit_button::low_altitude, low_flash ? 14 : 7, telemetry.low_altitude && !low_flash ? 15 : 0);
-  for(unsigned int bomb{0}; bomb != std::min(telemetry.bombs, 3u); ++bomb) {
+  for(unsigned int bomb{0}; bomb != (telemetry.indicators ? std::min(telemetry.bombs, 3u) : 0u); ++bomb) {
     recolour_button(target, static_cast<cockpit_button>(std::to_underlying(cockpit_button::first_bomb) + bomb), 7, 8);
   }
   if(readings.ten_thousand_feet) recolour_button(target, cockpit_button::ten_thousand_feet, 7, lit_lettering);

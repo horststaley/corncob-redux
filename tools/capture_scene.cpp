@@ -269,6 +269,7 @@ int main(int argc, char **argv) try {
   add("building-shadows", "draw the optional shadows of buildings and other static objects");
   add("sharp-instruments", "draw the optional sharp instruments in the cockpit panel");
   add("clouds", "draw the optional clouds; the GPU renderer draws them, the CPU renderer never does");
+  add("without-panel-indicators", "leave the carried bombs unlit and the throttle's knob undrawn in the cockpit panel, for comparing captures across a change to them");
   add("instrument-readings", "print each frame's needles and control marks as the panel draws them");
   add("time-frames", po::value<unsigned int>(), "after capturing, render the same scene N more times and report frame times");
   add("render-threads", po::value<unsigned int>()->default_value(0), "threads drawing each frame; 0 picks by the machine's cores and the frame's size");
@@ -595,7 +596,8 @@ int main(int argc, char **argv) try {
       .bombs{game.bomb_supply()},
       .rocket_colour{game.rocket_indicator_colour()},
       .damage{&game.aircraft_damage()},
-      .slalom{slalom}
+      .slalom{slalom},
+      .indicators{!args.contains("without-panel-indicators")}
     };
   }};
   // Each needle and control mark as the panel drew it: on its pixels, or exactly with sharp instruments.
