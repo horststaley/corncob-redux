@@ -138,7 +138,14 @@ private:
                   std::span<render::rgba_pixel const> sky);
   stride_state stride;
   wingtip_vapour vapour;                                                       // The flown aircraft's path, while the GPU draws its vapour.
-  std::map<std::array<int32_t, 3>, crew_turn> crew_turns;                     // Living crew, by where they stand.
+  // A living crew member's heading as last drawn, and the frame that drew it.
+  struct drawn_crew {
+    crew_turn turn;
+    uint32_t frame{0};
+  };
+  // Living crew, by where they stand and their own heading, forgotten once undrawn for a while; and the frames drawn.
+  std::map<std::array<int32_t, 4>, drawn_crew> crew_turns;
+  uint32_t crew_frame{0};
   shadow_mask shadows;
 
   void set_palette(world::theatre const &theatre, maths::world_position const &position);

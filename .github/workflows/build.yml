@@ -2080,7 +2080,6 @@ jobs:
           new=build/corncob_capture
           # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
           without=$(python3 tools/base_comparison_flags.py base)
-          redrawn=$(python3 tools/base_comparison_flags.py base --redrawn)
           # With the replacement models, as the capture tool draws them, but for while this commit redraws them: see the script.
           models=$(python3 tools/base_comparison_models.py base)
           # Skips the looks it redraws on purpose, while it is not the base: see the script.
@@ -2101,7 +2100,6 @@ jobs:
             for look in "${looks[@]}"; do
               for flag in $redrawn; do [[ " $look " == *" $flag "* ]] && skipped=$((skipped + 1)) && continue 2; done
               arguments="$scene $look --renderer=gpu --replacement-models=${models%% *} --size=1920x1080"
-              [[ -z $redrawn ]] || arguments=${arguments//$redrawn/}
               $old $arguments $without --output=identical/old.png > identical/old.txt
               $new $arguments $without --output=identical/new.png > identical/new.txt
               if ! cmp identical/old.png identical/new.png || ! cmp identical/old.txt identical/new.txt; then

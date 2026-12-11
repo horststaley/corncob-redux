@@ -920,6 +920,10 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   bool const living{settings.living_people && !observer.map_mode};
   std::vector<maths::world_position> runways;
   if(living) {
+    // Crew undrawn for 256 frames, about four seconds, are forgotten: moved or removed, they leave nothing behind, and
+    // seen again they turn as first seen.
+    ++crew_frame;
+    std::erase_if(crew_turns, [&](auto const &crew){return crew_frame - crew.second.frame > 256;});
     for(auto const &object : theatre.objects) {
       if(object.has(world::object_flag::present) && (geometry.definition(object.type).properties & std::to_underlying(world::object_property::runway)) != 0) runways.push_back(object.position);
     }
@@ -964,8 +968,10 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     // The figure shows the same face on both sides, so first seen it turns from its own heading the short way to face
     // the player from either side, as far as their attention; after that, it turns from where it was drawn.
     double const aim{heading + attention.turn * std::remainder(attention.heading - heading, std::numbers::pi)};
-    auto const [turning, first]{crew_turns.try_emplace({object.position.x, object.position.y, object.position.z}, crew_turn{.heading{aim}, .timer{timer}})};
-    double const drawn{first ? aim : turning->second.follow(heading, attention.heading, attention.turn, timer)};
+    auto const [turning, first]{crew_turns.try_emplace({object.position.x, object.position.y, object.position.z, object.attitude.heading},
+                                                       drawn_crew{.turn{.heading{aim}, .timer{timer}}})};
+    turning->second.frame = crew_frame;
+    double const drawn{first ? aim : turning->second.turn.follow(heading, attention.heading, attention.turn, timer)};
     return build_figure(pose(angles), drawn, {.shirt{0x6d15}, .trousers{0x6d13}});
   }};
   bool const aircraft_shadowed{settings.aircraft_shadows && !observer.map_mode};
