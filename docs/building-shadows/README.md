@@ -57,10 +57,10 @@ CI's `building-shadows` job captured these at 1920×1080, at commit 2000a55
 once with `--building-shadows`, from exactly the same camera. Each `-pair.png`
 puts the two side by side, off on the left, at half size. `-cpu-` is the
 original renderer in sixteen colours; `-lit-` the original renderer with
-`--haze --sun-lighting --smooth-edges`; `-gpu-` GPU mode as the game starts it,
-with the replacement models and every other look on but sharp instruments, which
-draws only the cockpit panel, and the clouds and time-of-day skies, which came
-after these pictures:
+`--haze --sun-lighting --smooth-edges`; `-gpu-` GPU mode with the replacement
+models and every other look on but sharp instruments, which draws only the
+cockpit panel, and the clouds and time-of-day skies, which came after these
+pictures:
 `--renderer=gpu --replacement-models=on --runway-detail --haze --sun-lighting --smooth-edges --glow --living-people --aircraft-shadows`.
 Every White Sands camera below starts with
 `--world=white_sands --seed=7 --hold --flight`.
