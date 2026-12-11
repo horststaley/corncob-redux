@@ -23,7 +23,7 @@ shades, dithers them in black, as before.)
 
 ## Aircraft shadow captures
 
-CI's `aircraft-shadows` job captured these at 3840×2160, at commit 20adcfc (run 48557451127), with
+CI's `aircraft-shadows` job captured these at 3840×2160, at commit 89665b5 (run 48727229819), with
 `corncob_capture`, once with shadows off and once with `--aircraft-shadows`,
 from exactly the same camera. Each `-pair.png` puts the two side by side, off on
 the left, scaled down; the mirror pair is cropped to the rear-view mirror, and
@@ -57,8 +57,6 @@ threads on CI's 4-core runner, median of five alternating rounds of 100 frames:
 
 | | Mean | p50 | p90 | p99 |
 | --- | ---: | ---: | ---: | ---: |
-| Off | 13.06 ms | 12.97 ms | 13.48 ms | 16.75 ms |
-| On | 14.27 ms | 14.14 ms | 14.93 ms | 15.73 ms |
-| Difference | +1.21 ms (+9.3%) | +1.18 ms (+9.1%) | +1.45 ms (+10.8%) | −1.02 ms (−6.1%) |
-
-The p99, lower with shadows on, is within the runner's noise.
+| Off | 10.79 ms | 10.72 ms | 10.90 ms | 12.01 ms |
+| On | 11.87 ms | 11.77 ms | 12.19 ms | 13.32 ms |
+| Difference | +1.08 ms (+10.0%) | +1.04 ms (+9.7%) | +1.29 ms (+11.9%) | +1.31 ms (+10.9%) |
