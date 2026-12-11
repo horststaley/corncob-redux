@@ -55,6 +55,13 @@ void levelling_checks() {
     require(banked(start, true, {}, 12) < 3, "the autopilot did not roll upright from " + std::to_string(start) + " degrees");
   }
   require(banked(40, true, {.roll{512}}, 1.5) > 60, "the autopilot overpowers the pilot's roll");
+  // Full stick toward level saturates the pilot's input and the levelling together at full stick: no slower than the
+  // stick alone.
+  for(double const seconds : {0.25, 0.5}) {
+    double const assisted{banked(40, true, {.roll{-512}}, seconds)};
+    double const alone{banked(40, false, {.roll{-512}}, seconds)};
+    require(assisted <= alone + 0.5, "the autopilot slows a pilot rolling toward level at full stick");
+  }
 }
 
 } // anonymous namespace

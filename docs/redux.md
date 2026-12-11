@@ -123,20 +123,18 @@ rather than a locked-out one. The setting travels in `weapon_controls`, which
 recorded playback rebuilds from the recording, so demonstrations keep the
 original cadence; the pistol keeps its own.
 
-The original autopilot pitches by speed and captures altitude, and it rolls
-the wings level: engaged in a bank, the original rolls out gradually, as the
-original's hints describe ("This should help you keep the plane reasonably
-level", and it "will interfere with attempts at evasive maneuvers"). The
-recorded feedback routine (PITCHLOCK and DOHLOCK, 0x34c4..0x3545) has no roll
-term, and the whole controls routine (0x31a7..0x37d0) has only been recorded
-with the autopilot flag clear (the control reference writes 0xe59 = 0), so
-the roll was missing from the reconstruction and is restored from play rather
-than from a recording. While the autopilot is engaged and the aircraft is
+The recorded autopilot pitches by speed and captures altitude but has no roll
+term. In the original as played, though, an engaged autopilot rolls out of a
+bank gradually (a video of the DOS game doing so is on PR #40). The roll is not
+yet recorded: the feedback routine (PITCHLOCK and DOHLOCK, 0x34c4..0x3545) has
+none, and the whole controls routine (0x31a7..0x37d0) has only been recorded
+with the autopilot flag clear (the control reference writes 0xe59 = 0). So
+Redux adds it, unrecorded: while the autopilot is engaged and the aircraft is
 airborne, `advance_controls` adds a roll toward wings level to the stick's roll
-input: the signed bank divided by 48, at most a quarter of full stick, added to
-the pilot's input and clamped to full stick, so a pilot can still bank against
-it. The gain and limit were matched by feel to the original in play; a
-recording with 0xe59 set would pin them down.
+input, the signed bank divided by 48, at most a quarter of full stick, added
+to the pilot's input and clamped to full stick, so a pilot can still bank
+against it. Its proportional form, gain and limit were matched by feel to the
+original in play; a recording with 0xe59 set should replace them.
 
 Options include independent 0..100 percent music and effects sliders. Zero mutes
 that stream while its playback/synthesis continues, so raising the level does not
