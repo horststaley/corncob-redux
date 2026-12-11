@@ -177,7 +177,7 @@ row in Options and controls, where it is saved and takes effect at once, or
 with `--renderer gpu`. While it draws, every look above starts on but
 time-of-day skies, the replacement models and the two shadows, which start off
 with either renderer until you turn them on, and Options shows a look you have
-not chosen as "On (GPU default)". A look you turn off
+not chosen that the GPU turns on as "On (GPU default)". A look you turn off
 stays off, and one you turn on stays on, with either renderer; a flag such as
 `--glow off` chooses for that run only. With the original CPU renderer, looks
 you never chose stay off, and it never draws the clouds, time-of-day skies or

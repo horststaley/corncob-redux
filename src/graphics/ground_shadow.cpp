@@ -134,15 +134,16 @@ unsigned int shadow_level(unsigned int const coverage) noexcept {
 render::rgba_pixel shaded_colour(render::rgba_pixel const colour, unsigned int const strength, render::rgba_pixel const shade,
                                  render::rgba_pixel const black) noexcept {
   /// A shown colour under a shadow of `strength` out of 256, in every renderer: towards black as the palette's effects
-  /// show it, so that a full shadow keeps ground_shadow::kept_light of its light, or, when it is nearly black, halfway
-  /// from black to `shade`
-  auto brightness{[](render::rgba_pixel const &c){return 299u * c.red + 587u * c.green + 114u * c.blue;}};
+  /// show it, so that a full shadow keeps ground_shadow::kept_light of its light, or, when it is nearly that black,
+  /// halfway from black to `shade`, which also keeps black's shadows when the palette's cycling shows it bright
+  auto brightness{[](render::rgba_pixel const &c){return 299 * c.red + 587 * c.green + 114 * c.blue;}};
+  auto apart{[&](render::rgba_pixel const &a, render::rgba_pixel const &b){return std::abs(brightness(a) - brightness(b));}};
   auto blend{[](render::rgba_pixel const &from, render::rgba_pixel const &to, unsigned int const weight){
     auto channel{[weight](uint8_t const a, uint8_t const b){return static_cast<uint8_t>((a * (256u - weight) + b * weight + 128u) >> 8);}};
     return render::rgba_pixel{channel(from.red, to.red), channel(from.green, to.green), channel(from.blue, to.blue), from.alpha};
   }};
   auto const lowest{blend(black, shade, 128)};
-  return blend(colour, 2 * brightness(colour) < brightness(lowest) ? lowest : black, std::min(strength, 256u) * (256 - ground_shadow::kept_light) / 256);
+  return blend(colour, 2 * apart(colour, black) < apart(lowest, black) ? lowest : black, std::min(strength, 256u) * (256 - ground_shadow::kept_light) / 256);
 }
 
 std::vector<vec3<double>> disc_shadow(vec3<double> const &centre, double const radius, vec3<double> const &direction) {

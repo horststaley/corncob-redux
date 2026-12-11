@@ -249,30 +249,37 @@ void shade_checks() {
   output.pixels[0] = cloud;
   colour.overlay_shaded(0, 14, graphics::ground_shadow::levels, 0);
   require(output.pixels[0].red == 255 && output.pixels[0].green == 255 && output.pixels[0].blue == 255, "a shadow showed through a thick cloud");
-  // Under the palette's effects, which lift black here as its cycling can, full colour and the GPU's palette colours
-  // shade a colour as the indexed frame does: towards black as the effects show it.
-  auto const lift{[](graphics::colour_table &colours){
-    for(auto &c : colours) c = {static_cast<uint8_t>(32 + c.red * 3 / 4), static_cast<uint8_t>(32 + c.green * 3 / 4), static_cast<uint8_t>(32 + c.blue * 3 / 4)};
+  // Under the palette's effects, which can lift black, or, as its cycling can, show it brighter than the shade, full
+  // colour and the GPU's palette colours shade a colour as the indexed frame does, towards black as the effects show it,
+  // and a shadow on black still shows.
+  auto const effect_checks{[&](auto const &effect, uint8_t const black_red){
+    graphics::colour_target lifted{output, palette, graphics::palette_effect_tables(effect), false, {.horizon{100, 120, 140}, .sky{}, .zenith{}, .distance{1000}}};
+    lifted.haze = false;
+    graphics::colour_table shown{render::ega_palette};
+    effect(shown);
+    graphics::colour_table blacks{};
+    effect(blacks);
+    require(blacks[0].red == black_red, "the palette's effects did not move black");
+    for(unsigned int i{0}; i != 16; ++i) {
+      auto const expected{graphics::shaded_colour(shown[i], 256, shown[graphics::ground_shadow::shade], blacks[0])};
+      lifted.write(view, 0, 0, render::ega_palette[i], 1 / 700.0);
+      lifted.darken(view, 0, 0, 1 / 700.0, 256, graphics::ground_shadow::shade);
+      output.pixels[1] = shown[i];
+      lifted.overlay_shaded(1, static_cast<uint8_t>(i), graphics::ground_shadow::levels, 255);
+      auto const &full{output.pixels[0]};
+      auto const &gpu{output.pixels[1]};
+      require(std::abs(full.red - expected.red) <= 1 && std::abs(full.green - expected.green) <= 1 && std::abs(full.blue - expected.blue) <= 1
+                && gpu.red == expected.red && gpu.green == expected.green && gpu.blue == expected.blue,
+              "under the palette's effects, the renderers shade a colour differently");
+      if(i == 0) require(expected.red != shown[0].red || expected.green != shown[0].green || expected.blue != shown[0].blue, "under the palette's effects, a shadow on black vanished");
+    }
   }};
-  graphics::colour_target lifted{output, palette, graphics::palette_effect_tables(lift), false, {.horizon{100, 120, 140}, .sky{}, .zenith{}, .distance{1000}}};
-  lifted.haze = false;
-  graphics::colour_table shown{render::ega_palette};
-  lift(shown);
-  graphics::colour_table blacks{};
-  lift(blacks);
-  require(blacks[0].red == 32, "the palette's effects did not lift black");
-  for(unsigned int i{0}; i != 16; ++i) {
-    auto const expected{graphics::shaded_colour(shown[i], 256, shown[graphics::ground_shadow::shade], blacks[0])};
-    lifted.write(view, 0, 0, render::ega_palette[i], 1 / 700.0);
-    lifted.darken(view, 0, 0, 1 / 700.0, 256, graphics::ground_shadow::shade);
-    output.pixels[1] = shown[i];
-    lifted.overlay_shaded(1, static_cast<uint8_t>(i), graphics::ground_shadow::levels, 255);
-    auto const &full{output.pixels[0]};
-    auto const &gpu{output.pixels[1]};
-    require(std::abs(full.red - expected.red) <= 1 && std::abs(full.green - expected.green) <= 1 && std::abs(full.blue - expected.blue) <= 1
-              && gpu.red == expected.red && gpu.green == expected.green && gpu.blue == expected.blue,
-            "under the palette's effects, the renderers shade a colour differently");
-  }
+  effect_checks([](graphics::colour_table &colours){
+    for(auto &c : colours) c = {static_cast<uint8_t>(32 + c.red * 3 / 4), static_cast<uint8_t>(32 + c.green * 3 / 4), static_cast<uint8_t>(32 + c.blue * 3 / 4)};
+  }, 32);
+  effect_checks([](graphics::colour_table &colours){
+    for(auto &c : colours) c = {static_cast<uint8_t>(255 - c.red / 2), static_cast<uint8_t>(255 - c.green / 2), static_cast<uint8_t>(255 - c.blue / 2)};
+  }, 255);
 }
 
 void preference_checks(std::filesystem::path const &scratch) {
