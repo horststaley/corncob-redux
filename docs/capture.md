@@ -83,13 +83,16 @@ living people, `--aircraft-shadows` the optional aircraft shadows,
 either renderer, `--clouds` the optional [clouds](clouds), which only the GPU
 renderer draws, `--time-of-day-skies` the optional
 [time-of-day skies](time-of-day-skies), which only the GPU renderer draws, over
-`--haze`, and `--prop-vapour` the optional
+`--haze`, `--prop-vapour` the optional
 [propeller discs and wingtip vapour](prop-vapour) on the flown aircraft, which
 only the GPU renderer draws; vapour forms from the frames drawn before it, so
-it shows only in a sequence (`--frames`). `--stick ROLL,PITCH` holds the stick
-at that deflection throughout the simulation, each -512 to 512 as the game's
-full deflection, positive pitch pulling up, for the aircraft without a scripted
-pilot; `--scene` refuses it. `--walk`
+it shows only in a sequence (`--frames`), and `--dust-smoke` the optional
+[dust and smoke](dust-smoke), which only the GPU renderer draws. `--damage N`
+draws the aircraft's smoke as if it had taken N hits, 0 to 200; the
+simulation's own damage, which collisions read, is unchanged. `--stick
+ROLL,PITCH` holds the stick at that deflection throughout the simulation, each
+-512 to 512 as the game's full deflection, positive pitch pulling up, for the
+aircraft without a scripted pilot; `--scene` refuses it. `--walk`
 holds the walk-forward control throughout the simulation and `--walk-fast`
 holds it with accelerated walking, for the pilot on foot.
 `--instrument-readings` prints, after the counts line or after each frame's
@@ -179,6 +182,10 @@ them, and checks every existing capture unchanged with them off.
 which captures time-of-day skies off and on under a low sun, by night and under
 a high sun, flies the White Sands landing with them, and checks every existing
 capture unchanged with them off.
+[dust-smoke](dust-smoke) describes CI's `dust-smoke` job, which captures dust
+and smoke off and on over wrecks, a crater, damaged aircraft, the landing's
+roll-out and a vehicle on sand, flies the White Sands landing and a bombing
+with them, and checks every existing capture unchanged with them off.
 
 [prop-vapour](prop-vapour) describes CI's `prop-vapour` job, which captures the
 propeller disc and wingtip vapour off and on from the chase camera and from

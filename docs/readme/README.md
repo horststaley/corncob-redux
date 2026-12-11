@@ -10,8 +10,8 @@ JPEGs at quality 88 with full colour resolution, under 5 MB in all.
 Every pair shows the original look on the left, the CPU renderer with every
 modern look off (`--renderer=cpu`), and on the right GPU mode with the
 replacement models and every look on but building shadows, the clouds,
-time-of-day skies and the propeller discs and vapour, which came after these
-pictures:
+time-of-day skies, the propeller discs and vapour, and dust and smoke, which came
+after these pictures:
 
 ```text
 --renderer=gpu --replacement-models=on --runway-detail --haze --sun-lighting --smooth-edges --glow

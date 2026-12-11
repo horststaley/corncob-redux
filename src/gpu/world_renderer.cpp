@@ -117,6 +117,15 @@ struct vapour_vertex {
   float kind;                                                                  // 0 for a disc, 1 for vapour.
 };
 
+// A puff of dust or smoke, drawn over a rectangle of pixels that holds it.
+struct smoke_vertex {
+  float rect[4];
+  float corner[2];
+  float offset[3];
+  float shape[4];                                                              // Its radius, squash, density and billows' seed.
+  float colour[3];                                                             // Its own colour in levels of 255.
+};
+
 std::string_view constexpr common_source{R"(#version 330 core
 uniform vec2 frame_size;
 uniform vec4 lens;
@@ -329,7 +338,7 @@ vec4 background() {
 }
 )"};
 
-std::array<shader_source, 10> constexpr sources{{
+std::array<shader_source, 12> constexpr sources{{
   {
     fullscreen,
     R"(
@@ -847,6 +856,131 @@ void main() {
     {"position", "local", "alpha", "colour", "rim", "kind"},
   },
   {
+    // A puff of dust or smoke, traced along each pixel's ray as a cloud's puff is and cut short by anything nearer and by
+    // the ground, which draws no depth, into the smoke layer: its colour premultiplied by how much it veils.
+    R"(
+in vec4 rect;
+in vec2 corner;
+in vec3 offset;
+in vec4 shape;
+in vec3 colour;
+flat out vec3 puff_offset;
+flat out vec4 puff_shape;
+flat out vec3 puff_colour;
+void main() {
+  gl_Position = vec4(2.0 * mix(rect.xy, rect.zw, corner) / frame_size - 1.0, 0.0, 1.0);
+  puff_offset = offset;
+  puff_shape = shape;
+  puff_colour = colour;
+}
+)",
+    R"(
+uniform float rear;
+uniform mat3 axes;
+uniform vec3 light;
+uniform vec3 ambient;
+uniform vec3 diffuse;
+uniform float brightest;
+uniform vec2 fade;
+uniform float ground;
+uniform sampler2D surface_depths;
+flat in vec3 puff_offset;
+flat in vec4 puff_shape;
+flat in vec3 puff_colour;
+uint scramble(uint h) {
+  h ^= h >> 16u;
+  h *= 0x7feb352du;
+  h ^= h >> 15u;
+  h *= 0x846ca68bu;
+  h ^= h >> 16u;
+  return h;
+}
+float lattice(vec3 p) {
+  uvec3 q = uvec3(ivec3(p) + 4096);
+  return float(scramble(q.x * 0x8da6b343u ^ q.y * 0xd8163841u ^ q.z * 0xcb1ab31fu) & 0xffffu) / 65535.0;
+}
+float value_noise(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = p - i;
+  f = f * f * (3.0 - 2.0 * f);
+  float lower = mix(mix(lattice(i), lattice(i + vec3(1.0, 0.0, 0.0)), f.x), mix(lattice(i + vec3(0.0, 1.0, 0.0)), lattice(i + vec3(1.0, 1.0, 0.0)), f.x), f.y);
+  float upper = mix(mix(lattice(i + vec3(0.0, 0.0, 1.0)), lattice(i + vec3(1.0, 0.0, 1.0)), f.x), mix(lattice(i + vec3(0.0, 1.0, 1.0)), lattice(i + vec3(1.0, 1.0, 1.0)), f.x), f.y);
+  return mix(lower, upper, f.z);
+}
+void main() {
+  float radius = puff_shape.x;
+  float squash = puff_shape.y;
+  vec3 ray = axes * vec3(rear, (lens.x - gl_FragCoord.x) / lens.z, (lens.y - gl_FragCoord.y) / lens.w);
+  vec3 scale = vec3(1.0, 1.0, 1.0 / squash);
+  vec3 along = ray * scale;
+  vec3 centre = puff_offset * scale;
+  float a = dot(along, along);
+  float b = dot(along, centre);
+  float c = dot(centre, centre) - radius * radius;
+  float crossing = b * b - a * c;
+  if(crossing <= 0.0) discard;
+  float root = sqrt(crossing);
+  float enter = (b - root) / a;
+  float leave = (b + root) / a;
+  float scene = texelFetch(surface_depths, ivec2(gl_FragCoord.xy), 0).r;
+  float limit = scene > 0.0 ? 1.0 / scene : 3.0e38;
+  if(ray.z < 0.0) limit = min(limit, ground / ray.z);
+  float first = max(enter, 0.0);
+  float last = min(leave, limit);
+  if(last <= first) discard;
+  float unit = length(ray);
+  vec3 entry = ray * first;
+  vec3 local = (entry - puff_offset) * scale / radius;
+  float billows = 0.6 * value_noise(local * 1.9 + puff_shape.w) + 0.4 * value_noise(local * 4.3 + puff_shape.w * 1.3);
+  // How deep the ray runs through it, 1 through its middle, thinning softly to its rim, where billows break it up so
+  // that a puff is soft and ragged rather than a ball.
+  float depth = 0.5 * (last - first) * unit / radius;
+  float edge = smoothstep(0.0, 0.75, depth + (billows - 0.5) * 0.7);
+  float alpha = (1.0 - exp(-2.2 * puff_shape.z * mix(0.45, 1.0, billows) * depth * depth)) * edge;
+  alpha *= 1.0 - smoothstep(fade.x, fade.y, first * unit);
+  if(alpha < 1.0 / 512.0) discard;
+  vec3 normal = normalize(normalize(enter > 0.0 ? local * scale : -ray) + vec3(0.0, 0.0, (billows - 0.5) * 0.6));
+  float facing = (dot(normal, light) + 1.0) * 0.5;
+  vec3 levels = min(puff_colour * min(ambient + diffuse * facing, vec3(brightest)), vec3(255.0));
+  // In full colour hazed along the pixel's ray, as a face is; then, in either colours, shown through the palette's
+  // effects, a fade or colour cycling.
+  uvec3 value = uvec3(levels + 0.5);
+  if(full_colour && haze) {
+    uint weight = haze_weight(1.0 / max(first, 1.0));
+    value = (value * (256u - weight) + uvec3(haze_colour) * weight + 128u) >> 8u;
+  }
+  ivec3 at = ivec3(value);
+  vec3 shown = vec3(texelFetch(effects, ivec2(at.r, 0), 0).r, texelFetch(effects, ivec2(at.g, 0), 0).g, texelFetch(effects, ivec2(at.b, 0), 0).b);
+  result = vec4(shown * alpha, alpha);
+}
+)",
+    {"rect", "corner", "offset", "shape", "colour"},
+  },
+  {
+    // The smoke layer over the finished view: it blends its colour and veils the glow, but over a building, vehicle or
+    // aircraft within four fifths of clear_distance it veils no more than see_through of it, easing to full by
+    // clear_distance.
+    fullscreen,
+    R"(
+uniform sampler2D smoke_layer;
+uniform sampler2D surface_depths;
+uniform float clear_distance;
+uniform float see_through;
+void main() {
+  vec4 smoke = texelFetch(smoke_layer, ivec2(gl_FragCoord.xy), 0);
+  if(smoke.a < 1.0 / 512.0) discard;
+  float alpha = min(smoke.a, 1.0);
+  float scene = texelFetch(surface_depths, ivec2(gl_FragCoord.xy), 0).r;
+  // The distance along the pixel's ray to what it shows, as the clouds measure it: its depth ahead times the ray's length.
+  float unit = length(vec3(1.0, (lens.x - gl_FragCoord.x) / lens.z, (lens.y - gl_FragCoord.y) / lens.w));
+  if(scene > 0.0) alpha = min(alpha, mix(see_through, 1.0, smoothstep(clear_distance * 0.8, clear_distance, unit / scene)));
+  result = vec4(smoke.rgb / smoke.a, alpha);
+  glow_result = vec4(0.0, 0.0, 0.0, alpha);
+}
+)",
+    {},
+  },
+  {
     // The blended view back in sRGB levels: each linear level, rounded down as colour_target's blend rounds it, as the
     // sRGB level nearest it.
     fullscreen,
@@ -1334,10 +1468,12 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
   }
 }
 
-void gather_clouds(graphics::cloud_frame const &clouds, graphics::perspective_view const &view, maths::rotation const &rotation,
-                   std::vector<cloud_vertex> &result) {
-  /// Each puff that may reach the view, farthest first, over the pixels its box in camera space covers, cut at the near
-  /// plane; one around the eye covers the whole view
+// Each of `puffs` that may reach the view and lies nearer than `fade_end`, farthest first, over the pixels its box in
+// camera space covers, cut at the near plane; one around the eye covers the whole view. `fill` sets the rest of each of
+// a puff's six corners.
+template<typename puff_type, typename vertex_type, typename fill_type>
+void gather_puffs(std::span<puff_type const> const puffs, double const fade_end, graphics::perspective_view const &view, maths::rotation const &rotation,
+                  std::vector<vertex_type> &result, fill_type &&fill) {
   result.clear();
   auto const &bounds{view.bounds};
   double const orientation{view.rear ? -1.0 : 1.0};
@@ -1348,10 +1484,10 @@ void gather_clouds(graphics::cloud_frame const &clouds, graphics::perspective_vi
     std::array<float, 4> rect;
   };
   std::vector<placed> order;
-  for(std::size_t index{0}; index != clouds.puffs.size(); ++index) {
-    auto const &puff{clouds.puffs[index]};
+  for(std::size_t index{0}; index != puffs.size(); ++index) {
+    auto const &puff{puffs[index]};
     double const distance{puff.offset.length()};
-    if(distance - puff.radius > clouds.fade_end) continue;
+    if(distance - puff.radius > fade_end) continue;
     view_point const centre{puff.centre.x * orientation, puff.centre.y, puff.centre.z};
     // The ellipsoid's reach along each camera axis, upright in the world: its radius across and radius * squash up.
     std::array<double, 3> reach{};
@@ -1388,19 +1524,12 @@ void gather_clouds(graphics::cloud_frame const &clouds, graphics::perspective_vi
   });
   result.reserve(order.size() * 6);
   for(auto const &[key, index, rect] : order) {
-    auto const &puff{clouds.puffs[index]};
     for(auto const &[x, y] : std::array<std::pair<float, float>, 6>{{{0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1}}}) {
-      cloud_vertex &added{result.emplace_back()};
+      vertex_type &added{result.emplace_back()};
       std::ranges::copy(rect, added.rect);
       added.corner[0] = x;
       added.corner[1] = y;
-      set(added.offset, puff.offset);
-      added.shape[0] = static_cast<float>(puff.radius);
-      added.shape[1] = static_cast<float>(puff.squash);
-      added.shape[2] = static_cast<float>(puff.density);
-      added.shape[3] = static_cast<float>(puff.seed);
-      added.layer[0] = static_cast<float>(puff.base);
-      added.layer[1] = static_cast<float>(puff.top);
+      fill(added, puffs[index]);
     }
   }
 }
@@ -1426,6 +1555,31 @@ void gather_vapour(graphics::prop_vapour_frame const &details, std::vector<vapou
     added.rim[2] = rim.blue;
     added.kind = disc ? 0.0f : 1.0f;
   }
+}
+
+void gather_clouds(graphics::cloud_frame const &clouds, graphics::perspective_view const &view, maths::rotation const &rotation,
+                   std::vector<cloud_vertex> &result) {
+  gather_puffs(std::span{clouds.puffs}, clouds.fade_end, view, rotation, result, [](cloud_vertex &added, graphics::cloud_frame::puff const &puff){
+    set(added.offset, puff.offset);
+    added.shape[0] = static_cast<float>(puff.radius);
+    added.shape[1] = static_cast<float>(puff.squash);
+    added.shape[2] = static_cast<float>(puff.density);
+    added.shape[3] = static_cast<float>(puff.seed);
+    added.layer[0] = static_cast<float>(puff.base);
+    added.layer[1] = static_cast<float>(puff.top);
+  });
+}
+
+void gather_smoke(graphics::smoke_frame const &smoke, graphics::perspective_view const &view, maths::rotation const &rotation,
+                  std::vector<smoke_vertex> &result) {
+  gather_puffs(std::span{smoke.puffs}, smoke.fade_end, view, rotation, result, [](smoke_vertex &added, graphics::smoke_frame::puff const &puff){
+    set(added.offset, puff.offset);
+    added.shape[0] = static_cast<float>(puff.radius);
+    added.shape[1] = static_cast<float>(puff.squash);
+    added.shape[2] = static_cast<float>(puff.density);
+    added.shape[3] = static_cast<float>(puff.seed);
+    for(unsigned int channel{0}; channel != 3; ++channel) added.colour[channel] = static_cast<float>(puff.colour[channel]);
+  });
 }
 
 } // anonymous namespace
@@ -1502,6 +1656,8 @@ world_renderer::world_renderer(gl_context &context) :
       uniforms.sun_glow = api.GetUniformLocation(id, "sun_glow");
       uniforms.sun_band = api.GetUniformLocation(id, "sun_band");
       uniforms.eye_height = api.GetUniformLocation(id, "eye_height");
+      uniforms.ground = api.GetUniformLocation(id, "ground");
+      uniforms.see_through = api.GetUniformLocation(id, "see_through");
       // Each table has its own texture unit, kept bound while drawing.
       api.UseProgram(id);
       api.Uniform1i(api.GetUniformLocation(id, "effects"), static_cast<GLint>(effects_table));
@@ -1513,6 +1669,7 @@ world_renderer::world_renderer(gl_context &context) :
       api.Uniform1i(api.GetUniformLocation(id, "work_colour"), static_cast<GLint>(work_unit));
       api.Uniform1i(api.GetUniformLocation(id, "surface_depths"), static_cast<GLint>(depth_unit));
       api.Uniform1i(api.GetUniformLocation(id, "draw_orders"), static_cast<GLint>(order_unit));
+      api.Uniform1i(api.GetUniformLocation(id, "smoke_layer"), static_cast<GLint>(smoke_unit));
     }
     api.UseProgram(0);
     api.GenVertexArrays(static_cast<GLsizei>(arrays.size()), arrays.data());
@@ -1586,6 +1743,13 @@ world_renderer::world_renderer(gl_context &context) :
       attribute<vapour_vertex>(api, 4, 3, offsetof(vapour_vertex, rim));
       attribute<vapour_vertex>(api, 5, 1, offsetof(vapour_vertex, kind));
     });
+    layout(smoke_shader, [&]{
+      attribute<smoke_vertex>(api, 0, 4, offsetof(smoke_vertex, rect));
+      attribute<smoke_vertex>(api, 1, 2, offsetof(smoke_vertex, corner));
+      attribute<smoke_vertex>(api, 2, 3, offsetof(smoke_vertex, offset));
+      attribute<smoke_vertex>(api, 3, 4, offsetof(smoke_vertex, shape));
+      attribute<smoke_vertex>(api, 4, 3, offsetof(smoke_vertex, colour));
+    });
     api.BindVertexArray(0);
     api.BindBuffer(gl::array_buffer, 0);
     api.GenFramebuffers(1, &framebuffer);
@@ -1645,6 +1809,7 @@ void world_renderer::release() noexcept {
     api.DeleteFramebuffers(1, &work_framebuffer);
     api.DeleteFramebuffers(1, &fringe_framebuffer);
     api.DeleteFramebuffers(1, &cloud_framebuffer);
+    api.DeleteFramebuffers(1, &smoke_framebuffer);
   }
   if(api.DeleteRenderbuffers) {
     api.DeleteRenderbuffers(1, &colour);
@@ -1652,6 +1817,7 @@ void world_renderer::release() noexcept {
   }
   if(api.DeleteTextures) {
     api.DeleteTextures(1, &work_colour);
+    api.DeleteTextures(1, &smoke_layer);
     api.DeleteTextures(static_cast<GLsizei>(outputs.size()), outputs.data());
   }
   arrays = {};
@@ -1661,6 +1827,8 @@ void world_renderer::release() noexcept {
   work_framebuffer = fringe_framebuffer = work_colour = 0;
   work_size = {0, 0};
   cloud_framebuffer = 0;
+  smoke_framebuffer = smoke_layer = 0;
+  smoke_size = {0, 0};
 }
 
 void world_renderer::resize(render::video_size const size) {
@@ -1754,6 +1922,29 @@ void world_renderer::prepare_work() {
   work_size = target;
 }
 
+void world_renderer::prepare_smoke() {
+  /// Made when first needed, and sized with the target: a colour in floating point, which puffs blend into premultiplied
+  if(smoke_size.width == target.width && smoke_size.height == target.height) return;
+  if(smoke_framebuffer == 0) {
+    api.GenFramebuffers(1, &smoke_framebuffer);
+    api.GenTextures(1, &smoke_layer);
+  }
+  api.ActiveTexture(gl::texture0 + smoke_unit);
+  api.BindTexture(gl::texture_2d, smoke_layer);
+  api.TexParameteri(gl::texture_2d, gl::texture_min_filter, static_cast<GLint>(gl::nearest));
+  api.TexParameteri(gl::texture_2d, gl::texture_mag_filter, static_cast<GLint>(gl::nearest));
+  api.TexParameteri(gl::texture_2d, gl::texture_max_level, 0);
+  api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::rgba32f), static_cast<GLsizei>(target.width), static_cast<GLsizei>(target.height), 0, gl::rgba,
+                 gl::float_type, nullptr);
+  api.BindTexture(gl::texture_2d, 0);
+  api.ActiveTexture(gl::texture0);
+  api.BindFramebuffer(gl::framebuffer, smoke_framebuffer);
+  api.FramebufferTexture2D(gl::framebuffer, gl::colour_attachment0, gl::texture_2d, smoke_layer, 0);
+  if(api.CheckFramebufferStatus(gl::framebuffer) != gl::framebuffer_complete) throw std::runtime_error{"the GPU renderer's smoke layer is incomplete on " + description};
+  check_gl(api, "sizing the GPU renderer's smoke layer");
+  smoke_size = target;
+}
+
 void world_renderer::prepare_clouds() {
   /// Made when first needed: the target's colour renderbuffer, which keeps its name when resized, and the glow output
   if(cloud_framebuffer != 0) return;
@@ -1773,18 +1964,20 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
   bool const shadows{!frame.surface_depths.empty()};
   auto const *const clouds{frame.clouds && !frame.clouds->puffs.empty() ? frame.clouds : nullptr};
   auto const *const details{frame.prop_vapour && !frame.prop_vapour->triangles.empty() ? frame.prop_vapour : nullptr};
-  // With shadows landing beneath clouds, propeller discs or vapour, each view's alpha keeps how much of each pixel shows
-  // through them.
-  bool const veiled{(clouds || details) && !frame.cloud_clearness.empty()};
-  // Clouds, discs and vapour read the depth output, to be cut short or hidden by what is nearer.
-  bool const depths{smooth || shadows || clouds || details};
+  auto const *const smoke{frame.dust_smoke && !frame.dust_smoke->puffs.empty() ? frame.dust_smoke : nullptr};
+  // With shadows landing beneath clouds, propeller discs, vapour, dust or smoke, each view's alpha keeps how much of each
+  // pixel shows through them.
+  bool const veiled{(clouds || details || smoke) && !frame.cloud_clearness.empty()};
+  // Clouds, discs, vapour, dust and smoke read the depth output, to be cut short or hidden by what is nearer.
+  bool const depths{smooth || shadows || clouds || details || smoke};
   bool const indices{!frame.surface_colours.empty()};
   if(frame.glow && outputs[glow_output] == 0) prepare_output(glow_output);
   if(depths && outputs[depth_output] == 0) prepare_output(depth_output);
   if(indices && outputs[index_output] == 0) prepare_output(index_output);
   if(smooth && outputs[order_output] == 0) prepare_output(order_output);
   if(smooth) prepare_work();
-  if(clouds || details) prepare_clouds();
+  if(clouds || details || smoke) prepare_clouds();
+  if(smoke) prepare_smoke();
   // The outputs on go beside the colour into the target drawn: the blending target while smooth edges are on, from which
   // the views' colours alone are then brought back into the target. What draws no depth, a star, draws no depth output
   // either.
@@ -1827,14 +2020,14 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
     api.BindTexture(gl::texture_2d, tables[table]);
   }
   api.ActiveTexture(gl::texture0);
-  // In full colour, the palette before effects, in levels, and the tables the full-colour target draws with; clouds
-  // are shown through the same tables in the original colours too.
+  // In full colour, the palette before effects, in levels, and the tables the full-colour target draws with; clouds,
+  // dust and smoke are shown through the same tables in the original colours too.
   std::array<GLfloat, 64> base{};
   bool const hazy{look && look->haze};
   // Time-of-day skies colour haze's sky gradient, whose colours the frame then gives before the palette's effects.
   auto const *const skies{hazy ? frame.skies : nullptr};
-  if(look || clouds || details) {
-    auto const &effects{look ? look->effect_tables() : clouds ? clouds->effects : details->effects};
+  if(look || clouds || details || smoke) {
+    auto const &effects{look ? look->effect_tables() : clouds ? clouds->effects : details ? details->effects : smoke->effects};
     std::array<uint8_t, 256 * 4> levels{};
     for(unsigned int level{0}; level != 256; ++level) {
       for(unsigned int channel{0}; channel != 3; ++channel) levels[level * 4 + channel] = effects[channel][level];
@@ -1870,6 +2063,7 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
     api.BindBuffer(gl::array_buffer, buffers[vapour_shader]);
     api.BufferData(gl::array_buffer, static_cast<GLsizeiptr>(vapour.size() * sizeof(vapour[0])), vapour.data(), gl::stream_draw);
   }
+  std::vector<smoke_vertex> motes;
   std::vector<bool> glowing(frame.views.size());
   for(unsigned int index{0}; index != frame.views.size(); ++index) {
     auto const &view{frame.views[index]};
@@ -2004,13 +2198,16 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
       api.ActiveTexture(gl::texture0);
       api.BindFramebuffer(gl::framebuffer, work_framebuffer);
     }
-    if(clouds) {
-      // Over the finished view, in its sRGB levels; they blend their colour and veil the glow. They leave alpha whole, or,
-      // veiled, start it whole and leave in it how much of each pixel shows through them.
+    if(clouds || smoke) {
+      // Over the finished view, in its sRGB levels, the clouds and then the dust and smoke; they blend their colour and
+      // veil the glow. They leave alpha whole, or, veiled, start it whole and leave in it how much of each pixel shows
+      // through them.
       render::mark_frame(render::frame_part::draw);
-      gather_clouds(*clouds, view, frame.rotation, puffs);
+      if(clouds) gather_clouds(*clouds, view, frame.rotation, puffs);
+      if(smoke) gather_smoke(*smoke, view, frame.rotation, motes);
       render::mark_frame(render::frame_part::geometry);
-      if(veiled || !puffs.empty()) api.BindFramebuffer(gl::framebuffer, cloud_framebuffer);
+      bool const drawn{veiled || !puffs.empty() || !motes.empty()};
+      if(drawn) api.BindFramebuffer(gl::framebuffer, cloud_framebuffer);
       if(veiled) {
         api.ColorMask(0, 0, 0, 1);
         std::array<GLfloat, 4> constexpr whole{0, 0, 0, 1};
@@ -2046,13 +2243,57 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
         api.BlendFunc(gl::src_alpha, gl::one_minus_src_alpha);
         api.Disable(gl::blend);
       }
-      if(veiled || !puffs.empty()) api.BindFramebuffer(gl::framebuffer, smooth ? work_framebuffer : framebuffer);
+      if(!motes.empty()) {
+        // The view's puffs, farthest first, blended premultiplied into its smoke layer, cleared first; ...
+        api.BindFramebuffer(gl::framebuffer, smoke_framebuffer);
+        api.DrawBuffers(1, std::array<GLenum, 1>{gl::colour_attachment0}.data());
+        std::array<GLfloat, 4> constexpr clear{};
+        api.ClearBufferfv(gl::colour, 0, clear.data());
+        api.BindBuffer(gl::array_buffer, buffers[smoke_shader]);
+        api.BufferData(gl::array_buffer, static_cast<GLsizeiptr>(motes.size() * sizeof(motes[0])), motes.data(), gl::stream_draw);
+        api.Disable(gl::depth_test);
+        api.Enable(gl::blend);
+        api.BlendFuncSeparate(gl::one, gl::one_minus_src_alpha, gl::one, gl::one_minus_src_alpha);
+        auto const &uniforms{programs[smoke_shader]};
+        api.UseProgram(uniforms.id);
+        std::array<GLfloat, 9> axes{};
+        for(unsigned int row{0}; row != 3; ++row) {
+          for(unsigned int column{0}; column != 3; ++column) axes[row * 3 + column] = frame.rotation.rows[row][column] / 32768.0f;
+        }
+        api.UniformMatrix3fv(uniforms.axes, 1, 0, axes.data());
+        api.Uniform3f(uniforms.light, static_cast<GLfloat>(smoke->light.x), static_cast<GLfloat>(smoke->light.y), static_cast<GLfloat>(smoke->light.z));
+        api.Uniform3f(uniforms.ambient, static_cast<GLfloat>(smoke->ambient[0]), static_cast<GLfloat>(smoke->ambient[1]), static_cast<GLfloat>(smoke->ambient[2]));
+        api.Uniform3f(uniforms.diffuse, static_cast<GLfloat>(smoke->diffuse[0]), static_cast<GLfloat>(smoke->diffuse[1]), static_cast<GLfloat>(smoke->diffuse[2]));
+        api.Uniform1f(uniforms.brightest, static_cast<GLfloat>(smoke->brightest));
+        api.Uniform2f(uniforms.fade, static_cast<GLfloat>(smoke->fade_start), static_cast<GLfloat>(smoke->fade_end));
+        api.Uniform1f(uniforms.ground, static_cast<GLfloat>(smoke->ground));
+        api.BindVertexArray(arrays[smoke_shader]);
+        api.DrawArrays(gl::triangles, 0, static_cast<GLsizei>(motes.size()));
+        // ... then laid over the view, its colour and glow, and its alpha where veiled, through the cloud target.
+        api.BindFramebuffer(gl::framebuffer, cloud_framebuffer);
+        std::array<GLenum, 2> const attachments{gl::colour_attachment0, frame.glow ? gl::colour_attachment1 : gl::none};
+        api.DrawBuffers(static_cast<GLsizei>(attachments.size()), attachments.data());
+        api.BlendFuncSeparate(gl::src_alpha, gl::one_minus_src_alpha, gl::zero, veiled ? gl::one_minus_src_alpha : gl::one);
+        api.ActiveTexture(gl::texture0 + smoke_unit);
+        api.BindTexture(gl::texture_2d, smoke_layer);
+        auto const &veil{programs[veil_shader]};
+        api.UseProgram(veil.id);
+        api.Uniform1f(veil.clear_distance, static_cast<GLfloat>(graphics::smoke_frame::clear_distance));
+        api.Uniform1f(veil.see_through, static_cast<GLfloat>(graphics::smoke_frame::see_through));
+        api.BindVertexArray(arrays[veil_shader]);
+        api.DrawArrays(gl::triangles, 0, 3);
+        api.BindTexture(gl::texture_2d, 0);
+        api.ActiveTexture(gl::texture0);
+        api.BlendFunc(gl::src_alpha, gl::one_minus_src_alpha);
+        api.Disable(gl::blend);
+      }
+      if(drawn) api.BindFramebuffer(gl::framebuffer, smooth ? work_framebuffer : framebuffer);
     }
     if(details) {
-      // Over the finished view and its clouds, blended as the clouds are; veiled, they start the alpha whole unless the
-      // clouds did, and leave in it how much of each pixel shows through them.
+      // Over the finished view and its clouds, dust and smoke, blended as the clouds are; veiled, they start the alpha whole
+      // unless the clouds, dust or smoke did, and leave in it how much of each pixel shows through them.
       api.BindFramebuffer(gl::framebuffer, cloud_framebuffer);
-      if(veiled && !clouds) {
+      if(veiled && !clouds && !smoke) {
         api.ColorMask(0, 0, 0, 1);
         std::array<GLfloat, 4> constexpr whole{0, 0, 0, 1};
         api.ClearBufferfv(gl::colour, 0, whole.data());

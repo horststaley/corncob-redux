@@ -89,6 +89,7 @@ enum class look_id : uint8_t {
   clouds,
   time_of_day_skies,
   prop_vapour,
+  dust_smoke,
 };
 struct look_entry {
   look_id id;
@@ -99,7 +100,7 @@ struct look_entry {
   // real graphics card (card 803).
   bool gpu_default{true};
 };
-inline constexpr std::array<look_entry, 13> modern_looks{{
+inline constexpr std::array<look_entry, 14> modern_looks{{
   {look_id::runway_detail, "runway_detail", &graphics::scene_settings::runway_detail, false},
   {look_id::haze, "haze", &graphics::scene_settings::haze, false},
   {look_id::sun_lighting, "sun_lighting", &graphics::scene_settings::sun_lighting, false},
@@ -113,6 +114,7 @@ inline constexpr std::array<look_entry, 13> modern_looks{{
   {look_id::clouds, "clouds", &graphics::scene_settings::clouds, false},
   {look_id::time_of_day_skies, "time_of_day_skies", &graphics::scene_settings::time_of_day_skies, false, false},
   {look_id::prop_vapour, "prop_vapour", &graphics::scene_settings::prop_vapour, false, false},
+  {look_id::dust_smoke, "dust_smoke", &graphics::scene_settings::dust_smoke, false, false},
 }};
 static_assert([]{
   for(size_t i{0}; i < modern_looks.size(); ++i) if(static_cast<size_t>(modern_looks[i].id) != i) return false;

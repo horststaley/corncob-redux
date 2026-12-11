@@ -7,6 +7,7 @@
 #include "maths/fixed.h"
 #include "graphics/band_workers.h"
 #include "graphics/depth_raster.h"
+#include "graphics/dust_smoke.h"
 #include "graphics/full_colour.h"
 #include "graphics/ground_shadow.h"
 #include "graphics/ground_detail.h"
@@ -46,6 +47,7 @@ struct camera {
   std::optional<world::placed_object> body{};                                  // The player's walker or aircraft: in first person it casts a shadow, but is not drawn.
   double elapsed{0};                                                           // Seconds of the session's game clock, which drift the clouds.
   std::optional<flown_aircraft> flown{};                                       // The aircraft the player flies, if any: its propeller disc and vapour.
+  std::optional<aircraft_wake> wake{};                                         // The player's aircraft, which raises dust and trails smoke.
 };
 
 struct render_statistics {
@@ -96,6 +98,7 @@ struct scene_settings {
   bool clouds{false};                                                          // Presentation only: the GPU renderer draws a sparse layer of drifting cumulus.
   bool time_of_day_skies{false};                                               // Presentation only: the GPU renderer warms a low sun's sky and dims the stars.
   bool prop_vapour{false};                                                     // Presentation only: the GPU renderer draws propeller discs and wingtip vapour.
+  bool dust_smoke{false};                                                      // Presentation only: the GPU renderer draws dust and smoke.
   // Whether the 3D view is drawn in full colour; modern looks that draw into it turn it on.
   bool full_colour() const noexcept {return haze || sun_lighting || smooth_edges || glow;}
 };
@@ -118,7 +121,8 @@ private:
   render::video_mode video;
   scene_settings settings;
   std::vector<float> depth;
-  std::vector<uint8_t> cloud_clearness;                                        // With shadows and clouds landing, how much of each pixel shows through its clouds.
+  std::vector<uint8_t> cloud_clearness;                                        // With shadows landing under clouds, dust or smoke, how much of each pixel shows through them.
+  smoke_memory smoke_history;                                                  // With dust and smoke on, the touchdowns, explosions and path they remember.
   glow_sources glow_record;
   random_source visual_random;
   indexed_framebuffer indexed{};

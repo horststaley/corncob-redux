@@ -16,6 +16,7 @@
 #include <vector>
 #include "flight/landing.h"
 #include "graphics/clouds.h"
+#include "graphics/dust_smoke.h"
 #include "graphics/full_colour.h"
 #include "graphics/ground_shadow.h"
 #include "graphics/homing.h"
@@ -1089,6 +1090,30 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     // as it is: the path picks up again after them, and starts again if the clock has moved on more than half a second.
     vapour.reset();
   }
+  // Dust and smoke are the GPU renderer's alone too, drawn after the clouds. What they remember of touchdowns, explosions
+  // and the aircraft's path is noted only in the frames that draw them, and a frame that does not breaks what follows on.
+  // Plumes rise over the wrecks whose fires glow; vehicles raise no dust from runways' paving.
+  std::optional<smoke_frame> smoke;
+  if(gpu && settings.dust_smoke) {
+    std::vector<unsigned int> burning;
+    std::vector<paving> paved;
+    for(unsigned int index{0}; index != theatre.objects.size(); ++index) {
+      auto const &object{theatre.objects[index]};
+      if(!object.has(world::object_flag::present)) continue;
+      if(object_glow(object.type, geometry.appearance(object).near).fires) burning.push_back(index);
+      auto const &definition{geometry.definition(object.type)};
+      if((definition.properties & std::to_underlying(world::object_property::runway)) != 0) {
+        paved.push_back({vec3<double>{object.position}, vec3<double>{definition.collision_extents}});
+      }
+    }
+    smoke_history.observe(theatre, paved, observer.wake, observer.elapsed);
+    double const range{smoke_frame::visible(settings.draw_distance)};
+    auto const puffs{dust_smoke_field(theatre, burning, smoke_history, observer.wake, view_point{observer.position}, observer.elapsed, range)};
+    smoke = frame_dust_smoke(theatre, palette, view_colour.effect_tables(), puffs, observer.position, rotation, view_point{sun_relative},
+                             look && settings.sun_lighting, settings.draw_distance);
+  } else {
+    smoke_history.lapse();
+  }
   render::mark_frame(render::frame_part::scene);
   cloud_clearness.clear();
   if(gpu) {
@@ -1100,12 +1125,13 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     // With shadows landing, the backend hands back the depth buffer they are cast on, and in the palette's colours the
     // indexed frame they shade; with none, draw_shadows reads neither, and in full colour it reads only the depths.
     bool const casting{!plan.landings.empty()};
-    // Shadows land on the finished frame, after the clouds: the backend says how much of each pixel its clouds let show
-    // through, for the shadows to darken no more of it.
-    if((clouds || details) && casting) cloud_clearness.resize(indexed.pixels.size());
+    // Shadows land on the finished frame, after the clouds, dust, smoke, discs and vapour: the backend says how much of each
+    // pixel they let show through, for the shadows to darken no more of it.
+    if((clouds || smoke || details) && casting) cloud_clearness.resize(indexed.pixels.size());
     world_frame const drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, sky_colours, glowing ? &glow_record : nullptr,
                             casting ? std::span{depth} : std::span<float>{}, casting && !gpu_colour ? std::span{indexed.pixels} : std::span<uint8_t>{},
-                            clouds ? &*clouds : nullptr, cloud_clearness, time_of_day ? &*time_of_day : nullptr, details ? &*details : nullptr};
+                            clouds ? &*clouds : nullptr, cloud_clearness, time_of_day ? &*time_of_day : nullptr, details ? &*details : nullptr,
+                            smoke ? &*smoke : nullptr};
     if(!backend->draw(drawn, drawing, output)) {
       fall_back();
       return render(theatre, observer, frame, timer, simulation_random, output, telemetry);

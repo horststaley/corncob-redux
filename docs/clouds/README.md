@@ -5,7 +5,7 @@ sky between them, drifting slowly with the wind. Only the GPU renderer draws
 them; the CPU renderer never does, and draws exactly as before with them on.
 Toggle them in Options and controls, on the **Clouds (GPU)** row, where they are
 saved, or with `--clouds on|off`. Like every modern look but
-[time-of-day skies](../time-of-day-skies), the propeller discs and vapour, the replacement models and the two shadows, they start on while the GPU renderer draws, unless you turned them off, and stay off with the CPU
+[time-of-day skies](../time-of-day-skies), the propeller discs and vapour, the replacement models, the two shadows and [dust and smoke](../dust-smoke), they start on while the GPU renderer draws, unless you turned them off, and stay off with the CPU
 renderer unless you turned them on. They change only what is drawn: flight,
 collisions, enemies, the simulation's random numbers and saved missions are the
 same with them on or off.

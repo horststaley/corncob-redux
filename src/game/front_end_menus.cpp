@@ -587,7 +587,7 @@ void front_end::render_menus(render::framebuffer &target) const {
       bool const on{s.*modern_looks[std::to_underlying(id)].value};
       return label + (on ? "On" : "Off") + (on && settings.gpu_drawing && !settings.chosen(id) ? " (GPU default)" : "");
     }};
-    std::array<std::string, 30> const labels{
+    std::array<std::string, 31> const labels{
       "Configure key and mouse bindings",
       std::string{"Flight input: "} + (controls.joystick_device == -2 ? "Keyboard" : "Joystick (automatic)"),
       std::string{"Flight model: "} + (controls.beginner_flight ? "Beginner" : "Advanced"),
@@ -609,6 +609,7 @@ void front_end::render_menus(render::framebuffer &target) const {
       look("Clouds (GPU): ", look_id::clouds),
       look("Time-of-day skies (GPU): ", look_id::time_of_day_skies),
       look("Propellers and vapour (GPU): ", look_id::prop_vapour),
+      look("Dust and smoke (GPU): ", look_id::dust_smoke),
       look("Living people: ", look_id::living_people),
       look("Glow around lights: ", look_id::glow),
       look("Smooth edges: ", look_id::smooth_edges),
