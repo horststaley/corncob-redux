@@ -2074,6 +2074,8 @@ jobs:
           new=build/corncob_capture
           # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
           without=$(python3 tools/base_comparison_flags.py base)
+          # With the replacement models, as the capture tool draws them, but for while this commit redraws them: see the script.
+          models=$(python3 tools/base_comparison_models.py base)
           airfield="--flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7"
           scenes=(
             "$TIMING" "$WHITE_SANDS --eye=-1500,-80,800 --at=-6400,-80,0"
@@ -2087,7 +2089,7 @@ jobs:
           # GEN-68 draws each pass's smooth-edge fringes together at its end, which must change no pixel.
           for scene in "${scenes[@]}"; do
             for look in "${looks[@]}"; do
-              arguments="$scene $look --renderer=gpu --size=1920x1080"
+              arguments="$scene $look --renderer=gpu --replacement-models=${models%% *} --size=1920x1080"
               $old $arguments $without --output=identical/old.png > identical/old.txt
               $new $arguments $without --output=identical/new.png > identical/new.txt
               if ! cmp identical/old.png identical/new.png || ! cmp identical/old.txt identical/new.txt; then
@@ -4035,7 +4037,7 @@ jobs:
       LANDING: --scene=white-sands-landing --size=1920x1080
       FPS: 30
       FRAMES: 960
-      # Every other modern look; with --renderer=gpu the replacement models are on unless turned off.
+      # Every other modern look; with --renderer=gpu the capture tool draws the replacement models unless turned off.
       ALL_LOOKS: --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows --clouds
       # The looks time-of-day skies are captured with, as NAME|FLAGS separated by semicolons: haze alone, with sun lighting,
       # and every look on, which they change; the original colours and sun lighting alone, without the haze they need,
@@ -4375,6 +4377,13 @@ jobs:
           )
           # The CPU renderer, the GPU renderer with the original models and with the replacement models.
           renderers=("cpu|" "gpu|--renderer=gpu --replacement-models=off" "gpu-replacement-models|--renderer=gpu --replacement-models=on")
+          # Without the replacement models while this commit redraws them: see the script.
+          models="the original and the replacement models"
+          compared_models=$(python3 tools/base_comparison_models.py "$RUNNER_TEMP/base")
+          if [[ $compared_models == off ]]; then
+            unset 'renderers[2]'
+            models="the original models"
+          fi
           compared=0
           compare() {
             local id=$1
@@ -4413,7 +4422,7 @@ jobs:
             echo
             echo "$compared captures are byte-identical to the base ($BASE_SHA) with time-of-day skies off, with the same capture output: ${#cameras[@]} cameras,"
             echo "every camera of the other capture jobs, each with ${#looks[@]} combinations of looks at 3840x2160 and with none and all of them at"
-            echo "1920x1080, 1366x768 and 640x350, on the CPU renderer and on the GPU renderer with the original and the replacement models."
+            echo "1920x1080, 1366x768 and 640x350, on the CPU renderer and on the GPU renderer with $models."
           } | tee time-of-day-skies/unchanged.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time time-of-day skies off and on at 1920x1080 and 3840x2160
         run: |
