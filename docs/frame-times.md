@@ -43,7 +43,7 @@ Each frame is split into these parts, in this order; they add up to the frame.
 | overlay | Drawing the Alt+F readout, while it shows. |
 | upload | Handing the frame to the window's OpenGL as a texture and drawing it. |
 | swap | Swapping the window's buffers, which may wait for the display. |
-| wait | Waiting for input events before the next frame, up to 1/60 s. |
+| wait | Waiting for input events until the frame's time on a schedule of 60 frames a second is up. |
 
 ## The log
 

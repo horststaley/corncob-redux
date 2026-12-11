@@ -866,6 +866,21 @@ auto main(int const argc, char const *const argv[])->int {
   std::vector<corncob::render::frame_record> frame_records;
   corncob::graphics::frame_time_overlay frame_overlay;
   double constexpr frame_warm_up{1.0};
+  // Frames keep to a schedule of one every 60th of a second. The swap may wait for the display, but on macOS it often
+  // doesn't, so after it the loop waits for events until the frame's time is up: a frame that came late or a wait
+  // that overslept is made up by the next one, a frame more than a whole 60th behind starts the schedule afresh, and
+  // an event, such as the mouse moving, doesn't end the wait early.
+  double frame_due{glfwGetTime()};
+  auto wait_for_next_frame{[&frame_due]{
+    double const period{1.0 / 60.0};
+    frame_due += period;
+    double now{glfwGetTime()};
+    if(frame_due < now - period) frame_due = now;
+    while(frame_due > now) {
+      glfwWaitEventsTimeout(frame_due - now);
+      now = glfwGetTime();
+    }
+  }};
   while(!glfwWindowShouldClose(window.get())) {
     corncob::render::active_frame_timer = frame_log.is_open() || state.frame_times_shown ? &frame_timer : nullptr;
     if(corncob::render::active_frame_timer) frame_timer.begin();
@@ -1184,7 +1199,7 @@ auto main(int const argc, char const *const argv[])->int {
       show_title(front.screen_title());
       presenter.present(frame);
       ++frame_number;
-      glfwWaitEventsTimeout(1.0 / 60.0);
+      wait_for_next_frame();
       frame_timer.cancel();
       continue;
     }
@@ -1208,7 +1223,7 @@ auto main(int const argc, char const *const argv[])->int {
     }
     ++frame_number;
     presenter.present(frame);
-    glfwWaitEventsTimeout(1.0 / 60.0);
+    wait_for_next_frame();
     if(frame_timer.running()) {
       auto record{frame_timer.end()};
       record.width = frame.width;
