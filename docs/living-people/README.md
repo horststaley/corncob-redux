@@ -3,8 +3,8 @@
 Living people draws the ground crew and the pilot on foot as the original
 game's own flat figures, in their outline and colours (the brown or red shirt
 with its arms held out, the trousers with the notch between the legs, the flat
-head with its dot eyes and line mouth, and the belt), cut at the joints like a
-paper doll so that they move. In the chase view the pilot strides with a step
+head, the crew's with its dot eyes and line mouth and the pilot's blank, and
+the belt), cut at the joints like a paper doll so that they move. In the chase view the pilot strides with a step
 matched to how far they really move, at either walking speed, arms held out and
 see-sawing against the legs, and stands still when they stop; they tuck up
 when they jump, spread out when they fall, and hold the risers under a
