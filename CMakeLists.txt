@@ -274,8 +274,6 @@ embed_resource(wasteland_briefing wasteland.twr)
 # Replacement models made for the fork, drawn by the GPU renderer: see docs/replacement-models.md.
 embed_resource(control_tower_model models/control_tower.model)
 embed_resource(aircraft_model models/aircraft.model)
-embed_resource(runway_end_model models/runway_end.model)
-embed_resource(runway_end_1_model models/runway_end_1.model)
 embed_resource(generator_orb_model models/generator_orb.model)
 embed_resource(radar_dish_model models/radar_dish.model)
 embed_resource(radar_base_model models/radar_base.model)

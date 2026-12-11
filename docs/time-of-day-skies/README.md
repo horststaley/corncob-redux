@@ -101,6 +101,7 @@ every frame byte-identical; checks that every camera of the other capture jobs,
 the base commit's with them off, with each look alone and all together at
 3840×2160 and with none and all of them at 1920×1080, 1366×768 and 640×350, on
 the CPU renderer and on the GPU renderer with the original and the replacement
+models, or the original models alone while a change redraws the replacement
 models; and times frames at 1920×1080 and 3840×2160 looking into Dusk's sunset.
 Its artifact, `time-of-day-skies`, holds them all.
 
@@ -165,7 +166,8 @@ bank's faint stars.
 
 GEN-49's White Sands landing, five key frames with every other look on. White
 Sands' sun is 45 degrees up, so every frame is the same with time-of-day skies
-off and on; this is both.
+off and on; this is both. The tower in them is the replacement before GEN-74
+rebuilt it on the original's look.
 
 ![Landing key frames with every other look, the same with time-of-day skies off and on](landing-key-frames-all-looks.png)
 

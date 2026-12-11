@@ -29,8 +29,6 @@ std::span<uint8_t const> wasteland_briefing_asset() noexcept;
 // Replacement models made for the fork, as text: see docs/replacement-models.md.
 std::span<uint8_t const> control_tower_model_asset() noexcept;
 std::span<uint8_t const> aircraft_model_asset() noexcept;
-std::span<uint8_t const> runway_end_model_asset() noexcept;
-std::span<uint8_t const> runway_end_1_model_asset() noexcept;
 std::span<uint8_t const> generator_orb_model_asset() noexcept;
 std::span<uint8_t const> radar_dish_model_asset() noexcept;
 std::span<uint8_t const> radar_base_model_asset() noexcept;

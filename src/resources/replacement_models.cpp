@@ -156,9 +156,9 @@ replacement_model const *replacement_bank::find(world::object_type const type, m
 replacement_bank const &embedded_replacements() {
   static replacement_bank const bank{[]{
     std::vector<replacement_model> models;
-    for(auto const asset : {control_tower_model_asset(), aircraft_model_asset(), runway_end_model_asset(), runway_end_1_model_asset(),
-                            generator_orb_model_asset(), radar_dish_model_asset(), radar_base_model_asset(), platform_model_asset(),
-                            survey_marker_model_asset(), tower_doorway_model_asset(), experimental_aircraft_model_asset(), rescue_van_model_asset()}) {
+    for(auto const asset : {control_tower_model_asset(), aircraft_model_asset(), generator_orb_model_asset(), radar_dish_model_asset(),
+                            radar_base_model_asset(), platform_model_asset(), survey_marker_model_asset(), tower_doorway_model_asset(),
+                            experimental_aircraft_model_asset(), rescue_van_model_asset()}) {
       models.push_back(parse_replacement_model({reinterpret_cast<char const*>(asset.data()), asset.size()}));
     }
     return replacement_bank{std::move(models)};

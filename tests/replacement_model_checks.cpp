@@ -153,8 +153,6 @@ void embedded_checks() {
     std::pair{control_tower, resources::model_address{0x4256}},
     std::pair{aircraft, resources::model_address{0x4aa9}},
     std::pair{internal_aircraft, resources::model_address{0x4aa9}},
-    std::pair{runway_end, resources::model_address{0x5e52}},
-    std::pair{runway_end_1, resources::model_address{0x5efa}},
     std::pair{generator_orb, resources::model_address{0x55aa}},
     std::pair{radar_dish, resources::model_address{0x57dc}},
     std::pair{radar_base, resources::model_address{0x5884}},
@@ -211,6 +209,10 @@ void embedded_checks() {
     require(bank.find(type, 0x406a) == nullptr && bank.find(type, 0x4132) == nullptr, "a radar's wreck has a replacement");
   }
   require(bank.find(runway_piece, geometry.definition(runway_piece).models.near) == nullptr, "a plain runway piece has a replacement");
+  // The runway ends keep the original's threshold bars (GEN-74).
+  for(auto const type : {runway_end, runway_end_1}) {
+    require(bank.find(type, geometry.definition(type).models.near) == nullptr, "a runway end has a replacement");
+  }
 }
 
 } // anonymous namespace
