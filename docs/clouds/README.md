@@ -129,7 +129,9 @@ theatres, whose tiles share one sky, the same one), for a cloud whose core
 rises above its top puffs, the height its shading runs up to, and how far out
 clouds are gathered, which adds faint puffs on the far horizon, and how much
 shadows beneath clouds darken them. Building shadows, which came after these
-pictures, now join every other look.
+pictures, now join every other look. The replacement models were rebuilt after
+them on the original's look (GEN-74): where these pictures show White Sands'
+tower, it is the earlier replacement, with windows, a plant room and a mast.
 
 **`final`**, original colours: short final into White Sands.
 

@@ -62,7 +62,10 @@ models and every other look on but sharp instruments, which draws only the
 cockpit panel, and the clouds and time-of-day skies, which came after these
 pictures:
 `--renderer=gpu --replacement-models=on --runway-detail --haze --sun-lighting --smooth-edges --glow --living-people --aircraft-shadows`.
-Every White Sands camera below starts with
+The replacement models were rebuilt after these pictures on the original's look
+(GEN-74), so the `-gpu-` tower is the earlier replacement, with windows, a plant
+room and a mast; its shadow keeps the same outline. Every White Sands camera
+below starts with
 `--world=white_sands --seed=7 --hold --flight`.
 
 | Capture | Camera |

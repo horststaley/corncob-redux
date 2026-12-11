@@ -166,7 +166,8 @@ bank's faint stars.
 
 GEN-49's White Sands landing, five key frames with every other look on. White
 Sands' sun is 45 degrees up, so every frame is the same with time-of-day skies
-off and on; this is both.
+off and on; this is both. The tower in them is the replacement before GEN-74
+rebuilt it on the original's look.
 
 ![Landing key frames with every other look, the same with time-of-day skies off and on](landing-key-frames-all-looks.png)
 

@@ -3871,7 +3871,7 @@ jobs:
             "flying|--world=white_sands --seed=7 --flight --cockpit --advance=2"
             "chase-white-sands|--world=white_sands --seed=7 --chase --advance=1"
             "sharp-banked|--world=morning --flight --cockpit --pilot=-4150,-7120,250 --attitude=60,-10,-35 --speed=9000 --advance=1.5"
-            # The replacement models job
+            # The replacement models job, and the runway ends it captured until their replacement went (GEN-74)
             "replacement-airfield|--world=white_sands --flight --cockpit --hold --eye=-5300,500,120 --at=-6900,-100,20 --seed=7"
             "tower|$CLEAR --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
             "tower-top|$CLEAR --eye=-7060,-60,360 --at=-7209,160,300 --fov=50"
@@ -4319,7 +4319,7 @@ jobs:
             "flying|--world=white_sands --seed=7 --flight --cockpit --advance=2"
             "chase-white-sands|--world=white_sands --seed=7 --chase --advance=1"
             "sharp-banked|--world=morning --flight --cockpit --pilot=-4150,-7120,250 --attitude=60,-10,-35 --speed=9000 --advance=1.5"
-            # The replacement models job
+            # The replacement models job, and the runway ends it captured until their replacement went (GEN-74)
             "replacement-airfield|--world=white_sands --flight --cockpit --hold --eye=-5300,500,120 --at=-6900,-100,20 --seed=7"
             "tower|$CLEAR --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
             "tower-top|$CLEAR --eye=-7060,-60,360 --at=-7209,160,300 --fov=50"
