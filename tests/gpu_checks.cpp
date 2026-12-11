@@ -282,9 +282,9 @@ void replacement_settings_checks(std::filesystem::path const &scratch) {
 }
 
 // Every modern look as the scene sees it, in look_id order.
-std::array<bool, 11> looks_of(graphics::scene_settings const &s) {
+std::array<bool, 12> looks_of(graphics::scene_settings const &s) {
   return {s.runway_detail, s.haze, s.sun_lighting, s.smooth_edges, s.glow, s.living_people, s.aircraft_shadows, s.replacement_models, s.sharp_instruments,
-          s.building_shadows, s.clouds};
+          s.building_shadows, s.clouds, s.time_of_day_skies};
 }
 
 std::string file_text(std::filesystem::path const &path) {
@@ -293,14 +293,20 @@ std::string file_text(std::filesystem::path const &path) {
 }
 
 void default_look_checks(std::filesystem::path const &scratch) {
-  /// Looks never chosen are on while the GPU draws and as before while the CPU does; a choice, saved or flagged, wins
+  /// Looks never chosen are on while the GPU draws, but for a new look that starts off until seen (card 803), and as
+  /// before while the CPU does; a choice, saved or flagged, wins
   using game::look_id;
-  std::array<bool, 11> constexpr all_on{true, true, true, true, true, true, true, true, true, true, true};
+  auto const all_on{[]{
+    std::array<bool, 12> on{};
+    for(auto const &look : game::modern_looks) on[std::to_underlying(look.id)] = look.gpu_default || look.cpu_default;
+    return on;
+  }()};
+  require(std::ranges::count(all_on, false) == 1 && !all_on[std::to_underlying(look_id::time_of_day_skies)], "a look other than time-of-day skies starts off with the gpu");
   auto const master{looks_of(graphics::scene_settings{})};
   require(std::ranges::all_of(game::modern_looks, [](game::look_entry const &look){return graphics::scene_settings{}.*look.value == look.cpu_default;}),
           "a look's cpu default is not the scene's");
 
-  // Fresh settings: the CPU's looks as before, every look on while the GPU draws, and the CPU's again if it falls back.
+  // Fresh settings: the CPU's looks as before, the GPU's default looks on while it draws, and the CPU's again if it falls back.
   game::preferences fresh;
   require(looks_of(fresh.scene) == master && looks_of(game::preferences::load(scratch / "missing.cfg").scene) == master, "fresh settings changed the cpu's looks");
   fresh.scene.renderer = graphics::renderer_kind::gpu;
@@ -308,7 +314,7 @@ void default_look_checks(std::filesystem::path const &scratch) {
   require(looks_of(fresh.scene) == master, "choosing the gpu turned looks on before it draws");
   fresh.gpu_drawing = true;
   fresh.resolve_looks();
-  require(looks_of(fresh.scene) == all_on, "fresh settings did not turn every look on while the gpu draws");
+  require(looks_of(fresh.scene) == all_on, "fresh settings did not turn the gpu's default looks on while it draws");
   require(std::ranges::none_of(fresh.looks, [](std::optional<bool> const &choice){return choice.has_value();}), "a default became a choice");
   fresh.gpu_drawing = false;
   fresh.resolve_looks();
@@ -352,7 +358,7 @@ void default_look_checks(std::filesystem::path const &scratch) {
   flagged.resolve_looks();
   require(flagged.scene.glow && !flagged.scene.haze && flagged.scene.smooth_edges, "a flag did not win over the saved settings");
 
-  // In Options: glow turned on and off again, then the GPU chosen, keeps glow off and turns the rest on.
+  // In Options: glow turned on and off again, then the GPU chosen, keeps glow off and turns the rest of its default looks on.
   auto const career_directory{scratch / "options"};
   std::filesystem::create_directories(career_directory);
   resources::collection assets{resources::front_end_asset()};
@@ -374,7 +380,7 @@ void default_look_checks(std::filesystem::path const &scratch) {
   front.options().resolve_looks();
   auto expected{all_on};
   expected[std::to_underlying(look_id::glow)] = false;
-  require(looks_of(front.options().scene) == expected, "the gpu did not turn on every look but the one chosen off");
+  require(looks_of(front.options().scene) == expected, "the gpu did not turn on its default looks but the one chosen off");
   auto saved{game::preferences::load(career_directory / "redux.cfg")};
   saved.gpu_drawing = true;
   saved.resolve_looks();

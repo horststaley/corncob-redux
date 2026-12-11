@@ -145,6 +145,9 @@ out vec4 glow_result;
 // smooth edges' fringes to be tested against, and for the shadows the scene casts on them.
 out float surface_depth;
 out float surface_colour;
+// While smooth edges are on, the run that drew the pixel, for the pass's fringes to leave out what it drew over.
+uniform uint draw_order;
+out uint order_result;
 void surface(float reciprocal, uint colour) {
   surface_depth = reciprocal;
   surface_colour = float(colour & 15u) / 255.0;
@@ -203,6 +206,7 @@ void shade(uint colour, float reciprocal, float bias, uint shading) {
   gl_FragDepth = min(reciprocal * bias, 1.0);
   present(coloured(colour, reciprocal, shading), glow(colour, reciprocal, shading), 1.0);
   surface(reciprocal, colour);
+  order_result = draw_order;
 }
 )"};
 
@@ -218,13 +222,12 @@ struct shader_source {
   std::string_view vertex;
   std::string_view fragment;
   std::array<char const *, 10> attributes;
+  bool sky{false};                                                             // Whether its fragment shader draws the sky too.
 };
 
-std::array<shader_source, 9> constexpr sources{{
-  {
-    // The horizon divides the view as the CPU renderer's background() divides each row.
-    fullscreen,
-    R"(
+// The sky behind a pixel, which the background draws, and a star with time-of-day skies shows over.
+std::string_view constexpr sky_source{R"(
+// The horizon divides the view as the CPU renderer's background() divides each row.
 uniform vec3 horizon;
 uniform float rear;
 // In full colour, colour_target's sky and ground colours by the sine of the ray's elevation, in 2 * 4096 + 1 steps; each
@@ -233,11 +236,46 @@ uniform float rear;
 uniform sampler2D sky;
 uniform isampler2D splits;
 uniform vec3 extent;
+// Time-of-day skies, over haze's sky gradient: the sun's direction in camera space, how low it stands, 0 for none, the
+// glow around it and the band along the horizon beneath it, in levels before the palette's effects, and the eye's height
+// in model units, which hazes the ground below the band.
+uniform bool skies;
+uniform vec3 sun;
+uniform float sun_low;
+uniform vec3 sun_glow;
+uniform vec3 sun_band;
+uniform float eye_height;
 float height(float x, float y) {return horizon.x * rear - horizon.z * (y - lens.y) / lens.w - horizon.y * (x - lens.x) / lens.z;}
 // The ray's elevation at a pixel's corner, as its step in the sky's colours, in 1/65536ths, within the horizon's side.
 int elevation(float x, float y, ivec2 side) {
   vec2 ray = (vec2(x, y) - lens.xy) / lens.zw;
   return clamp(int((height(x, y) / sqrt(1.0 + dot(ray, ray)) + 1.0) * 4096.0 * 65536.0 + 32768.0), side.x, side.y);
+}
+// Levels shown through the palette's effects, as coloured() shows them.
+vec4 shown(vec3 value) {
+  ivec3 at = ivec3(clamp(floor(value + 0.5), 0.0, 255.0));
+  return vec4(texelFetch(effects, ivec2(at.r, 0), 0).r, texelFetch(effects, ivec2(at.g, 0), 0).g, texelFetch(effects, ivec2(at.b, 0), 0).b, 1.0);
+}
+// The camera-space ray through the centre of the pixel whose corner is p, as height() measures it.
+vec3 ray_through(vec2 p) {return normalize(vec3(rear, (lens.x - p.x - 0.5) / lens.z, (lens.y - p.y - 0.5) / lens.w));}
+// How far a low sun warms the sky along a ray towards the band along the horizon beneath it, and towards its glow.
+// Below the horizon only the haze over the ground takes the warmth, as much as it veils the ground, so that the two
+// meet at the horizon.
+vec2 warmth(vec3 ray, bool above) {
+  float rise = dot(ray, horizon);
+  vec3 level_ray = ray - rise * horizon;
+  vec3 level_sun = sun - dot(sun, horizon) * horizon;
+  // Clamped, since rounding can take the cosine just past -1 and pow() is undefined for a negative base.
+  float across = clamp(dot(level_ray, level_sun) / max(length(level_ray) * length(level_sun), 1e-6), -1.0, 1.0);
+  float band = 0.7 * exp(-max(rise, 0.0) / 0.15) * (0.2 + 0.8 * pow(0.5 + 0.5 * across, 3.0));
+  float towards = dot(ray, sun);
+  float aureole = 0.6 * exp((towards - 1.0) * 20.0) + 0.3 * exp((towards - 1.0) * 4.0);
+  float share = 1.0;
+  if(!above) {
+    float step = eye_height / max(-rise, 1e-6) * haze_scale;
+    share = step < float(textureSize(haze_weights, 0).x) ? float(texelFetch(haze_weights, ivec2(int(step), 0), 0).r) / 256.0 : 1.0;
+  }
+  return clamp(vec2(band, aureole) * sun_low * share, 0.0, 1.0);
 }
 // The palette's sky or ground, as the indexed frame keeps it.
 uint side_colour;
@@ -268,8 +306,24 @@ vec4 background() {
   int change = elevation(float(end), p.y, side) - from;
   int step = (change < 0 ? -1 : 1) * (abs(change) / (end - start));
   int at = (from + step * (x - start)) >> 16;
-  return texelFetch(sky, ivec2(at & 1023, at >> 10), 0);
+  vec4 colour = texelFetch(sky, ivec2(at & 1023, at >> 10), 0);
+  if(!skies) return colour;
+  // Time-of-day skies' colours are given before the palette's effects: warm them, then show them. They warm in linear
+  // light, as light adds, so that between the glow and a blue sky the sky brightens rather than greys.
+  vec3 value = floor(colour.rgb * 255.0 + 0.5);
+  vec2 warm = warmth(ray_through(p), above);
+  if(warm.x > 0.0 || warm.y > 0.0) {
+    vec3 light = mix(pow(value / 255.0, vec3(2.2)), pow(sun_band / 255.0, vec3(2.2)), warm.x);
+    value = pow(mix(light, pow(sun_glow / 255.0, vec3(2.2)), warm.y), vec3(1.0 / 2.2)) * 255.0;
+  }
+  return shown(value);
 }
+)"};
+
+std::array<shader_source, 9> constexpr sources{{
+  {
+    fullscreen,
+    R"(
 // The background never glows, and lies at no depth.
 void main() {
   present(background(), 0.0, 1.0);
@@ -277,6 +331,7 @@ void main() {
 }
 )",
     {},
+    true,
   },
   {
     R"(
@@ -547,17 +602,27 @@ void main() {
 )",
     R"(
 flat in uint star_colour;
-// A star is an overlay, which never glows and hides any light under it.
+// A star is an overlay, which never glows and hides any light under it. With time-of-day skies it shows over the sky
+// behind it only where it is brighter, and fades out towards the horizon and in a low sun's light.
 void main() {
-  present(palette[star_colour & 15u], 0.0, 1.0);
+  vec4 colour = palette[star_colour & 15u];
+  if(skies) {
+    vec3 behind = background().rgb;
+    float clear = clamp(dot(ray_through(floor(gl_FragCoord.xy)), horizon) / 0.17, 0.0, 1.0) * (1.0 - 0.75 * sun_low);
+    colour = vec4(max(behind, mix(behind, colour.rgb, clear)), 1.0);
+  }
+  present(colour, 0.0, 1.0);
   surface(0.0, star_colour);
+  order_result = draw_order;
 }
 )",
     {"pixel", "colour"},
+    true,
   },
   {
     // A fringe pixel, as colour_target::cover blends it: depth tested as the CPU renderer tests it, against the depth
-    // output, and leaving depth as it was.
+    // output, and leaving depth as it was. Fringes are drawn at the end of their pass, so a pixel that a later run drew
+    // over, whose order is greater than the fringe's own, is left out, as the run would have covered it.
     R"(
 in vec2 pixel;
 in float depth;
@@ -581,13 +646,15 @@ void main() {
 )",
     R"(
 uniform sampler2D surface_depths;
+uniform usampler2D draw_orders;
 flat in float fringe_depth;
 flat in float fringe_nearest;
 flat in float fringe_weight;
 flat in uint fringe_colour;
 flat in uint fringe_shading;
 void main() {
-  if(fringe_nearest < texelFetch(surface_depths, ivec2(gl_FragCoord.xy), 0).r) discard;
+  ivec2 at = ivec2(gl_FragCoord.xy);
+  if(texelFetch(draw_orders, at, 0).r > draw_order || fringe_nearest < texelFetch(surface_depths, at, 0).r) discard;
   present(coloured(fringe_colour, fringe_depth, fringe_shading), glow(fringe_colour, fringe_depth, fringe_shading), fringe_weight);
 }
 )",
@@ -724,11 +791,11 @@ void main() {
   },
 }};
 
-GLuint compile(gl_api const &api, GLenum const kind, std::string_view const prelude, std::string_view const body) {
+GLuint compile(gl_api const &api, GLenum const kind, std::string_view const prelude, std::string_view const body, std::string_view const shared = "") {
   GLuint const shader{api.CreateShader(kind)};
-  std::array<GLchar const *, 2> const parts{prelude.data(), body.data()};
-  std::array<GLint, 2> const lengths{static_cast<GLint>(prelude.size()), static_cast<GLint>(body.size())};
-  api.ShaderSource(shader, 2, parts.data(), lengths.data());
+  std::array<GLchar const *, 3> const parts{prelude.data(), shared.data(), body.data()};
+  std::array<GLint, 3> const lengths{static_cast<GLint>(prelude.size()), static_cast<GLint>(shared.size()), static_cast<GLint>(body.size())};
+  api.ShaderSource(shader, 3, parts.data(), lengths.data());
   api.CompileShader(shader);
   GLint status{0};
   api.GetShaderiv(shader, gl::compile_status, &status);
@@ -877,6 +944,7 @@ struct gather_options {
   bool smooth;
   bool glowing;
   uint32_t frame;
+  std::array<uint16_t, 3> const *sun_disc{nullptr};                           // With time-of-day skies, how they colour the sun's disc.
 };
 
 void gather(view_drawing const &drawing, unsigned int const view_index, graphics::perspective_view const &view, gather_options const options,
@@ -965,8 +1033,9 @@ void gather(view_drawing const &drawing, unsigned int const view_index, graphics
       light = setting->light;
       continue;
     }
-    // Only sun lighting lights a shape, and only a face, so that everything else keeps its colour.
-    uint32_t const plain{shading(unlit, hazed)};
+    // Only sun lighting lights a shape, and only a face, so that everything else keeps its colour; but time-of-day skies
+    // colour the sun, the one thing drawn without haze.
+    uint32_t const plain{shading(!hazed && options.sun_disc ? *options.sun_disc : unlit, hazed)};
     if(std::holds_alternative<view_drawing::clear_depth>(command)) {
       ++pass;
       result.passes = pass + 1;
@@ -1281,7 +1350,7 @@ world_renderer::world_renderer(gl_context &context) :
     for(unsigned int kind{0}; kind != shader_count; ++kind) {
       auto const &source{sources[kind]};
       GLuint const vertex{compile(api, gl::vertex_shader, common_source, source.vertex)};
-      GLuint const fragment{compile(api, gl::fragment_shader, fragment_common, source.fragment)};
+      GLuint const fragment{compile(api, gl::fragment_shader, fragment_common, source.fragment, source.sky ? sky_source : std::string_view{""})};
       GLuint const id{api.CreateProgram()};
       programs[kind].id = id;
       api.AttachShader(id, vertex);
@@ -1291,6 +1360,7 @@ world_renderer::world_renderer(gl_context &context) :
       api.BindFragDataLocation(id, 1, "glow_result");
       api.BindFragDataLocation(id, 2, "surface_depth");
       api.BindFragDataLocation(id, 3, "surface_colour");
+      api.BindFragDataLocation(id, 4, "order_result");
       api.LinkProgram(id);
       api.DeleteShader(vertex);
       api.DeleteShader(fragment);
@@ -1318,6 +1388,7 @@ world_renderer::world_renderer(gl_context &context) :
       uniforms.haze_scale = api.GetUniformLocation(id, "haze_scale");
       uniforms.extent = api.GetUniformLocation(id, "extent");
       uniforms.linear_light = api.GetUniformLocation(id, "linear_light");
+      uniforms.order = api.GetUniformLocation(id, "draw_order");
       uniforms.axes = api.GetUniformLocation(id, "axes");
       uniforms.light = api.GetUniformLocation(id, "light");
       uniforms.ambient = api.GetUniformLocation(id, "ambient");
@@ -1327,6 +1398,12 @@ world_renderer::world_renderer(gl_context &context) :
       uniforms.opacity = api.GetUniformLocation(id, "opacity");
       uniforms.clear_distance = api.GetUniformLocation(id, "clear_distance");
       uniforms.fade = api.GetUniformLocation(id, "fade");
+      uniforms.skies = api.GetUniformLocation(id, "skies");
+      uniforms.sun = api.GetUniformLocation(id, "sun");
+      uniforms.sun_low = api.GetUniformLocation(id, "sun_low");
+      uniforms.sun_glow = api.GetUniformLocation(id, "sun_glow");
+      uniforms.sun_band = api.GetUniformLocation(id, "sun_band");
+      uniforms.eye_height = api.GetUniformLocation(id, "eye_height");
       // Each table has its own texture unit, kept bound while drawing.
       api.UseProgram(id);
       api.Uniform1i(api.GetUniformLocation(id, "effects"), static_cast<GLint>(effects_table));
@@ -1337,6 +1414,7 @@ world_renderer::world_renderer(gl_context &context) :
       api.Uniform1i(api.GetUniformLocation(id, "srgb_levels"), static_cast<GLint>(srgb_table));
       api.Uniform1i(api.GetUniformLocation(id, "work_colour"), static_cast<GLint>(work_unit));
       api.Uniform1i(api.GetUniformLocation(id, "surface_depths"), static_cast<GLint>(depth_unit));
+      api.Uniform1i(api.GetUniformLocation(id, "draw_orders"), static_cast<GLint>(order_unit));
     }
     api.UseProgram(0);
     api.GenVertexArrays(static_cast<GLsizei>(arrays.size()), arrays.data());
@@ -1506,28 +1584,31 @@ void world_renderer::resize(render::video_size const size) {
 }
 
 void world_renderer::prepare_output(output_kind const kind) {
-  /// Made when first needed, and again at each size of the target, as its output `kind`; the depth output stays bound
-  /// on its unit, where only the fringe shader reads it
+  /// Made when first needed, and again at each size of the target, as its output `kind`; the depth and order outputs
+  /// stay bound on their units, where only the fringe shader reads them
   auto &texture{outputs[kind]};
   if(texture == 0) api.GenTextures(1, &texture);
   bool const depths{kind == depth_output};
-  api.ActiveTexture(gl::texture0 + depth_unit);
+  bool const orders{kind == order_output};
+  api.ActiveTexture(gl::texture0 + (orders ? order_unit : depth_unit));
   api.BindTexture(gl::texture_2d, texture);
   api.TexParameteri(gl::texture_2d, gl::texture_min_filter, static_cast<GLint>(gl::nearest));
   api.TexParameteri(gl::texture_2d, gl::texture_mag_filter, static_cast<GLint>(gl::nearest));
   api.TexParameteri(gl::texture_2d, gl::texture_max_level, 0);
-  api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(depths ? gl::r32f : gl::r8), static_cast<GLsizei>(target.width), static_cast<GLsizei>(target.height), 0,
-                 gl::red, depths ? gl::float_type : gl::unsigned_byte_type, nullptr);
-  api.BindTexture(gl::texture_2d, outputs[depth_output]);
+  api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(depths ? gl::r32f : orders ? gl::r32ui : gl::r8), static_cast<GLsizei>(target.width), static_cast<GLsizei>(target.height), 0,
+                 orders ? gl::red_integer : gl::red, depths ? gl::float_type : orders ? gl::unsigned_int_type : gl::unsigned_byte_type, nullptr);
+  if(!orders) api.BindTexture(gl::texture_2d, outputs[depth_output]);
   api.ActiveTexture(gl::texture0);
   attach_output(kind);
   check_gl(api, "sizing the GPU renderer's extra outputs");
 }
 
 void world_renderer::attach_output(output_kind const kind) {
-  /// Beside the colour of the target and the blending target, and glow beside the fringe and cloud targets' too
+  /// Beside the colour of the target and the blending target, and glow beside the fringe and cloud targets' too; the
+  /// order output beside the blending target's alone
   for(GLuint const drawn : {framebuffer, work_framebuffer, fringe_framebuffer, cloud_framebuffer}) {
     if(drawn == 0 || ((drawn == fringe_framebuffer || drawn == cloud_framebuffer) && kind != glow_output)) continue;
+    if(kind == order_output && drawn != work_framebuffer) continue;
     api.BindFramebuffer(gl::framebuffer, drawn);
     api.FramebufferTexture2D(gl::framebuffer, gl::colour_attachment0 + kind, gl::texture_2d, outputs[kind], 0);
     if(api.CheckFramebufferStatus(gl::framebuffer) != gl::framebuffer_complete) throw std::runtime_error{"the GPU renderer's extra outputs are incomplete on " + description};
@@ -1593,6 +1674,7 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
   if(frame.glow && outputs[glow_output] == 0) prepare_output(glow_output);
   if(depths && outputs[depth_output] == 0) prepare_output(depth_output);
   if(indices && outputs[index_output] == 0) prepare_output(index_output);
+  if(smooth && outputs[order_output] == 0) prepare_output(order_output);
   if(smooth) prepare_work();
   if(clouds) prepare_clouds();
   // The outputs on go beside the colour into the target drawn: the blending target while smooth edges are on, from which
@@ -1604,6 +1686,7 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
       drawn && frame.glow ? gl::colour_attachment1 : gl::none,
       drawn && depths && surface_depth ? gl::colour_attachment0 + depth_output : gl::none,
       drawn && indices ? gl::colour_attachment0 + index_output : gl::none,
+      drawn && smooth ? gl::colour_attachment0 + order_output : gl::none,
     };
     api.DrawBuffers(static_cast<GLsizei>(attachments.size()), attachments.data());
   }};
@@ -1640,6 +1723,8 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
   // are shown through the same tables in the original colours too.
   std::array<GLfloat, 64> base{};
   bool const hazy{look && look->haze};
+  // Time-of-day skies colour haze's sky gradient, whose colours the frame then gives before the palette's effects.
+  auto const *const skies{hazy ? frame.skies : nullptr};
   if(look || clouds) {
     auto const &effects{look ? look->effect_tables() : clouds->effects};
     std::array<uint8_t, 256 * 4> levels{};
@@ -1668,13 +1753,15 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
   }
   view_geometry geometry;
   std::vector<cloud_vertex> puffs;
+  std::vector<unsigned int> fringed;
   std::vector<bool> glowing(frame.views.size());
   for(unsigned int index{0}; index != frame.views.size(); ++index) {
     auto const &view{frame.views[index]};
     auto const &bounds{view.bounds};
     if(bounds.right <= bounds.left || bounds.bottom <= bounds.top) continue;
     render::mark_frame(render::frame_part::draw);
-    gather(drawing, index, view, {.smooth = smooth, .glowing = frame.glow != nullptr, .frame = frame.frame}, geometry);
+    gather(drawing, index, view, {.smooth = smooth, .glowing = frame.glow != nullptr, .frame = frame.frame, .sun_disc = skies ? &skies->tones.sun_disc : nullptr},
+           geometry);
     render::mark_frame(render::frame_part::geometry);
     glowing[index] = geometry.glows;
     if(look) {
@@ -1720,6 +1807,15 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
         api.Uniform1f(uniforms.haze_scale, static_cast<GLfloat>(look->haze_scale()));
         api.Uniform3f(uniforms.extent, static_cast<GLfloat>(bounds.left), static_cast<GLfloat>(bounds.right), static_cast<GLfloat>(bounds.top));
       }
+      api.Uniform1i(uniforms.skies, skies ? 1 : 0);
+      if(skies) {
+        auto const &tones{skies->tones};
+        api.Uniform3f(uniforms.sun, static_cast<GLfloat>(skies->sun.x), static_cast<GLfloat>(skies->sun.y), static_cast<GLfloat>(skies->sun.z));
+        api.Uniform1f(uniforms.sun_low, static_cast<GLfloat>(tones.low));
+        api.Uniform3f(uniforms.sun_glow, tones.glow.red, tones.glow.green, tones.glow.blue);
+        api.Uniform3f(uniforms.sun_band, tones.band.red, tones.band.green, tones.band.blue);
+        api.Uniform1f(uniforms.eye_height, static_cast<GLfloat>(skies->eye_height));
+      }
     }
     // Rows are stored top first, so a view's top row is its lowest in OpenGL's terms.
     api.Scissor(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top);
@@ -1730,38 +1826,53 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
     api.DrawArrays(gl::triangles, 0, 3);
     for(unsigned int pass{0}; pass != geometry.passes; ++pass) {
       api.Clear(gl::depth_buffer_bit);
-      // The depth output is cleared with depth, as the CPU renderer clears its depth buffer.
+      // The depth output is cleared with depth, as the CPU renderer clears its depth buffer, and the order output with it.
       if(depths) {
         draw_outputs(true, true);
         std::array<GLfloat, 4> constexpr none{};
         api.ClearBufferfv(gl::colour, static_cast<GLint>(depth_output), none.data());
+        if(smooth) {
+          std::array<GLuint, 4> constexpr first{};
+          api.ClearBufferuiv(gl::colour, static_cast<GLint>(order_output), first.data());
+        }
       }
-      for(auto const &run : geometry.runs) {
+      fringed.clear();
+      for(unsigned int index{0}; index != geometry.runs.size(); ++index) {
+        auto const &run{geometry.runs[index]};
         if(run.pass != pass) continue;
+        if(run.shape == drawn_shape::fringe) {
+          fringed.push_back(index);
+          continue;
+        }
         auto const kind{run.shape == drawn_shape::polygon ? polygon_shader
           : run.shape == drawn_shape::line ? line_shader
           : run.shape == drawn_shape::point ? point_shader
-          : run.shape == drawn_shape::disc ? disc_shader
-          : run.shape == drawn_shape::fringe ? fringe_shader : star_shader};
-        // A fringe blends over what is there, tested against the depth output in its shader.
-        bool const fringe{kind == fringe_shader};
-        if(kind == star_shader || fringe) {
+          : run.shape == drawn_shape::disc ? disc_shader : star_shader};
+        if(kind == star_shader) {
           api.Disable(gl::depth_test);
         } else {
           api.Enable(gl::depth_test);
         }
-        if(depths && !fringe) draw_outputs(true, kind != star_shader);
-        if(fringe) {
-          api.BindFramebuffer(gl::framebuffer, fringe_framebuffer);
-          api.Enable(gl::blend);
-        }
+        if(depths) draw_outputs(true, kind != star_shader);
         api.UseProgram(programs[kind].id);
+        if(smooth) api.Uniform1ui(programs[kind].order, index);
         api.BindVertexArray(arrays[kind]);
-        api.DrawArrays(kind == star_shader || fringe ? gl::points : gl::triangles, run.first, run.count);
-        if(fringe) {
-          api.Disable(gl::blend);
-          api.BindFramebuffer(gl::framebuffer, work_framebuffer);
+        api.DrawArrays(kind == star_shader ? gl::points : gl::triangles, run.first, run.count);
+      }
+      // The pass's fringes, each blended over what is there, tested against the depth output in its shader, in order.
+      if(!fringed.empty()) {
+        api.BindFramebuffer(gl::framebuffer, fringe_framebuffer);
+        api.Disable(gl::depth_test);
+        api.Enable(gl::blend);
+        api.UseProgram(programs[fringe_shader].id);
+        api.BindVertexArray(arrays[fringe_shader]);
+        for(auto const index : fringed) {
+          auto const &run{geometry.runs[index]};
+          api.Uniform1ui(programs[fringe_shader].order, index);
+          api.DrawArrays(gl::points, run.first, run.count);
         }
+        api.Disable(gl::blend);
+        api.BindFramebuffer(gl::framebuffer, work_framebuffer);
       }
     }
     if(smooth) {

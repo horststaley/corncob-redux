@@ -12,9 +12,9 @@ import filecmp
 import os
 import pathlib
 
-# No ground dots: they are chosen by where the camera is now, with more of them towards the horizon, and sized anew.
-FLAGS = "--detail=0"
-LEFT_OUT = "the ground dots, which this change places and sizes anew"
+# No panel indicators: this change draws the carried bombs and the throttle's knob white, as the original does.
+FLAGS = "--without-panel-indicators"
+LEFT_OUT = "the cockpit panel's carried bombs and throttle knob, which this change draws white"
 
 
 def main():

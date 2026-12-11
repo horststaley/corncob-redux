@@ -43,7 +43,7 @@ Each frame is split into these parts, in this order; they add up to the frame.
 | overlay | Drawing the Alt+F readout, while it shows. |
 | upload | Handing the frame to the window's OpenGL as a texture and drawing it. |
 | swap | Swapping the window's buffers, which may wait for the display. |
-| wait | Waiting for input events before the next frame, up to 1/60 s. |
+| wait | Waiting for input events until the frame's time on a schedule of 60 frames a second is up. |
 
 ## The log
 
@@ -89,8 +89,8 @@ request, or of `master` once it is there (see
 Terminal, in the folder holding the `corncob` folder:
 
 ```sh
-off=(--runway-detail off --haze off --sun-lighting off --smooth-edges off --glow off --living-people off --aircraft-shadows off --building-shadows off --sharp-instruments off --clouds off --replacement-models off)
-on=(--runway-detail on --haze on --sun-lighting on --smooth-edges on --glow on --living-people on --aircraft-shadows on --building-shadows on --sharp-instruments on --clouds on --replacement-models on)
+off=(--runway-detail off --haze off --sun-lighting off --smooth-edges off --glow off --living-people off --aircraft-shadows off --building-shadows off --sharp-instruments off --clouds off --time-of-day-skies off --replacement-models off)
+on=(--runway-detail on --haze on --sun-lighting on --smooth-edges on --glow on --living-people on --aircraft-shadows on --building-shadows on --sharp-instruments on --clouds on --time-of-day-skies on --replacement-models on)
 mkdir -p frame-times
 ./corncob/corncob --scene white-sands-landing --frame-times frame-times/cpu-looks-off.csv --renderer cpu "${off[@]}"
 ./corncob/corncob --scene white-sands-landing --frame-times frame-times/cpu-looks-on.csv --renderer cpu "${on[@]}"

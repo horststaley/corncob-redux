@@ -30,6 +30,9 @@ void recolour_button(indexed_framebuffer &target, cockpit_button button, colour_
 // The colour the altimeter's 1 and 2 turn at ten and twenty thousand feet.
 colour_index constexpr lit_lettering{5};
 
+// The white of a bomb still carried and of the throttle's knob, as the original shows them against the panel's grey.
+colour_index constexpr lit_indicator{15};
+
 struct instrument_telemetry {
   flight::aircraft_state const &aircraft;
   flight::control_input controls;
@@ -43,6 +46,9 @@ struct instrument_telemetry {
   flight::damage_state const *damage{nullptr};
   bool slalom{false};
   unsigned int slalom_progress{0};
+  // Captures only: false leaves the carried bombs unlit and the throttle's knob undrawn, so that captures can be compared
+  // across a change to how they are drawn.
+  bool indicators{true};
 };
 
 void draw_gunsight(indexed_framebuffer &target, random_source &random, clip_rectangle const &bounds, screen_point const &centre, double scale = 1.0);
@@ -64,6 +70,7 @@ struct instrument_readings {
   flight::control_input controls;
   bool ten_thousand_feet{false};                                               // The altimeter's 1 and 2 light up at these heights.
   bool twenty_thousand_feet{false};
+  bool throttle_knob{true};                                                    // False when the panel leaves its indicators out.
 };
 
 // A point on the 640x350 panel, in its pixels: x + 0.5 is the middle of pixel x.

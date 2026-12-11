@@ -80,15 +80,20 @@ around lights, each with or without `--haze`, `--living-people` the optional
 living people, `--aircraft-shadows` the optional aircraft shadows,
 `--building-shadows` the optional building shadows and
 `--sharp-instruments` the optional sharp instruments in the cockpit panel, with
-either renderer, and `--clouds` the optional [clouds](clouds), which only the GPU
-renderer draws. `--walk`
+either renderer, `--clouds` the optional [clouds](clouds), which only the GPU
+renderer draws, and `--time-of-day-skies` the optional
+[time-of-day skies](time-of-day-skies), which only the GPU renderer draws, over
+`--haze`. `--walk`
 holds the walk-forward control throughout the simulation and `--walk-fast`
 holds it with accelerated walking, for the pilot on foot.
 `--instrument-readings` prints, after the counts line or after each frame's
 line, an `instruments` line naming each needle, horizon line and control mark the
 panel drew, with its ends in the 640x350 panel's pixels: whole pixels as the
 panel draws them, or exactly where the readings fall with
-`--sharp-instruments`.
+`--sharp-instruments`. `--without-panel-indicators` leaves the cockpit panel's
+carried bombs unlit and its throttle knob undrawn, in the image and in the
+`instruments` line, so that captures can be compared across a change to how
+they are drawn.
 `--renderer=gpu` draws the 3D views with the GPU renderer, through a headless
 EGL context that needs no display; on Linux, Mesa's software OpenGL
 (llvmpipe) serves where there is no graphics card. It fails, rather than
@@ -161,6 +166,11 @@ with sharp instruments off and on, at 1920x1080 and 3840x2160.
 [clouds](clouds) describes CI's `clouds` job, which captures the clouds off and
 on from below, beside, above and inside them, flies the White Sands landing with
 them, and checks every existing capture unchanged with them off.
+
+[time-of-day-skies](time-of-day-skies) describes CI's `time-of-day-skies` job,
+which captures time-of-day skies off and on under a low sun, by night and under
+a high sun, flies the White Sands landing with them, and checks every existing
+capture unchanged with them off.
 
 [readme](readme) holds the README's screenshots, original look beside GPU
 mode, with the scenes CI's `readme-screenshots` job captures them from.

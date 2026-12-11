@@ -1,6 +1,6 @@
 # Corncob Redux
 
-![An aircraft banking low over the White Sands runway past the control tower, its shadow on the runway and two ground crew waving, drawn in GPU mode with every modern look on but building shadows and the clouds](docs/readme/hero.jpg)
+![An aircraft banking low over the White Sands runway past the control tower, its shadow on the runway and two ground crew waving, drawn in GPU mode with every modern look on but building shadows, the clouds and time-of-day skies](docs/readme/hero.jpg)
 
 Fly, land anywhere, explore on foot, plant bombs, steal planes and remotely
 control your aircraft in **Corncob 3D** and **The Other Worlds Campaign**, the
@@ -21,8 +21,8 @@ required.
 ## Gallery
 
 The original look on the left; on the right the same moment in GPU mode, with
-the replacement models and every modern look on but building shadows and the
-[clouds](docs/clouds).
+the replacement models and every modern look on but building shadows, the
+[clouds](docs/clouds) and [time-of-day skies](docs/time-of-day-skies).
 
 **Haze and sun lighting.** Full colour fades into the air with distance, the sky
 shades towards the horizon, and every face of the aircraft and buildings takes
@@ -166,17 +166,20 @@ its flag for one run.
 | [Building shadows](docs/building-shadows) | `--building-shadows on\|off` | Building shadows | The control tower, radar, platform and other structures cast shadows on the ground and runways. |
 | [Sharp instruments](docs/sharp-instruments) | `--sharp-instruments on\|off` | Sharp instruments | The cockpit's gauges drawn sharp at the window's resolution instead of enlarged pixels. |
 | [Clouds](docs/clouds) | `--clouds on\|off` | Clouds (GPU) | A sparse layer of soft cumulus drifting with the wind, drawn by the GPU renderer only; a cloud thins to clear in front of nearby buildings and aircraft. |
+| [Time-of-day skies](docs/time-of-day-skies) | `--time-of-day-skies on\|off` | Time-of-day skies (GPU) | A warm sunrise or sunset around a low sun and along the horizon, and faint stars by night, over haze's sky gradient, drawn by the GPU renderer only. Starts off with either renderer until you turn it on. |
 | [Replacement models](docs/replacement-models) | `--replacement-models on\|off` | Replacement models (GPU) | More detailed White Sands objects and aircraft, drawn by the GPU renderer only. |
 
 **GPU mode.** The [GPU renderer](docs/gpu-renderer) draws the 3D views with
 OpenGL 3.3 (4.1 on macOS) on the graphics card. Choose it with the **Renderer**
 row in Options and controls, where it is saved and takes effect at once, or
-with `--renderer gpu`. While it draws, every look above starts on, and Options
-shows a look you have not chosen as "On (GPU default)". A look you turn off
+with `--renderer gpu`. While it draws, every look above but time-of-day skies
+starts on, and Options shows a look you have not chosen as "On (GPU default)";
+time-of-day skies, the newest, start off with either renderer until you turn
+them on. A look you turn off
 stays off, and one you turn on stays on, with either renderer; a flag such as
 `--glow off` chooses for that run only. With the original CPU renderer, looks
-you never chose stay off, and it never draws the clouds or the replacement
-models. If the
+you never chose stay off, and it never draws the clouds, time-of-day skies or
+the replacement models. If the
 GPU renderer cannot start, the CPU renderer draws instead and Options shows
 "GPU unavailable, using CPU"; the map and the monochrome display always use the
 CPU renderer.
@@ -251,7 +254,7 @@ Losing window focus releases the mouse and pauses play.
 | `--draw-distance 0` | Unlimited visibility; a positive number sets a limit in kilometres. |
 | `--ground-detail 8` | Ground-point density relative to DOS; default 8, zero disables it. |
 | `--ground-detail-range 8` | Ground-field spread relative to DOS; default 8, use 1 for the original range. |
-| `--renderer cpu\|gpu` | Draw the 3D views on the processor or with OpenGL 3.3 on the graphics card, which turns every modern look on unless turned off; default cpu. |
+| `--renderer cpu\|gpu` | Draw the 3D views on the processor or with OpenGL 3.3 on the graphics card, which turns every modern look but time-of-day skies on unless turned off; default cpu. |
 | `--render-threads auto\|N` | Threads drawing each 3D frame, from 1 to 64; default auto, the machine's cores up to 8, fewer at small resolutions. |
 | `--mouse-sensitivity 24` | Walking mouse sensitivity, from 1 to 200; default 24. |
 | `--joystick auto\|none\|N` | Automatically select a joystick, use keyboard only, or select a device index. |

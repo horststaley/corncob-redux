@@ -27,7 +27,9 @@ where it is saved and takes effect at once, or with `--renderer gpu`. While
 it draws, every modern look starts on: runway detail, haze and the sky
 gradient, sun lighting, smooth edges, glow, living people, aircraft shadows,
 building shadows, sharp instruments, the [clouds](../clouds), which it alone
-draws, and the replacement models. A look you turn off in Options and controls stays off,
+draws, and the replacement models. [Time-of-day skies](../time-of-day-skies),
+which it alone draws too, are the exception: as a new look, they start off with
+either renderer until you turn them on. A look you turn off in Options and controls stays off,
 and one you turn on stays on with either renderer, saved as your choice; a flag
 such as `--glow off` chooses for that run. Options shows a look the GPU turns
 on by itself as "On (GPU default)". Settings saved before this keep each look saved as on, while one
@@ -39,6 +41,15 @@ display, which it never draws, so that falling back is no slower than choosing
 the CPU. The
 White Sands landing flown with each renderer, side by side, is described in
 [the screenshot tool's page](../capture.md#frame-sequences-and-the-white-sands-landing).
+
+Smooth edges' fringes are tested against the depth the shapes before them
+drew, so they are drawn into a second target that doesn't hold that depth. On
+graphics cards that draw in tiles, as Apple's do, every switch between targets
+stores and reloads each whole target, and switching for every fringe cost an
+Apple M3 over 100 ms a frame. So the fringes of each pass of a view are drawn
+together at its end. Each shape also marks the pixels it drew with its place in
+the drawing order, and a fringe leaves out each pixel that a shape after it
+drew over, so the picture is the same as if each fringe were drawn in its turn.
 
 ## Pictures
 
