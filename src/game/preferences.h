@@ -139,7 +139,7 @@ struct preferences {
   std::array<std::optional<bool>, modern_looks.size()> looks{};                // Each look as chosen, or none if never chosen.
   world::theatre_group world_group{world::theatre_group::earth};               // The campaign or world group the menus last showed.
   bool gpu_drawing{false};                                                     // Whether the GPU renderer draws the 3D views. Not saved.
-  // Sets each look in target as chosen, or else to the default of the renderer drawing: the GPU's, or else the CPU's.
+  // Sets each look in target as chosen, or else to the default of the renderer drawing: the GPU, or else the CPU.
   void apply_looks(graphics::scene_settings &target, bool gpu) const noexcept;
   // Sets each look in scene for the renderer drawing, gpu_drawing.
   void resolve_looks() noexcept;
