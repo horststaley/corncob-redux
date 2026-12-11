@@ -2084,6 +2084,8 @@ jobs:
           without=$(python3 tools/base_comparison_flags.py base)
           # With the replacement models, as the capture tool draws them, but for while this commit redraws them: see the script.
           models=$(python3 tools/base_comparison_models.py base)
+          # Skips the looks it redraws on purpose, while it is not the base: see the script.
+          redrawn=$(python3 tools/base_comparison_flags.py --redrawn base)
           airfield="--flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7"
           scenes=(
             "$TIMING" "$WHITE_SANDS --eye=-1500,-80,800 --at=-6400,-80,0"
@@ -2094,9 +2096,11 @@ jobs:
           looks=("--smooth-edges" "--haze --sun-lighting --smooth-edges --glow"
                  "--runway-detail --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --building-shadows --living-people --sharp-instruments --clouds")
           count=0
+          skipped=0
           # GEN-68 draws each pass's smooth-edge fringes together at its end, which must change no pixel.
           for scene in "${scenes[@]}"; do
             for look in "${looks[@]}"; do
+              for flag in $redrawn; do [[ " $look " == *" $flag "* ]] && skipped=$((skipped + 1)) && continue 2; done
               arguments="$scene $look --renderer=gpu --replacement-models=${models%% *} --size=1920x1080"
               $old $arguments $without --output=identical/old.png > identical/old.txt
               $new $arguments $without --output=identical/new.png > identical/new.txt
@@ -2108,6 +2112,7 @@ jobs:
             done
           done
           echo "With smooth edges and its other looks on, the GPU renderer drew all $count captures exactly as the base commit's." | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ $skipped != 0 ]]; then echo "$skipped captures with looks this change redraws were skipped." | tee -a "$GITHUB_STEP_SUMMARY"; fi
           rm -r identical
       - name: Capture the White Sands approach with each renderer
         run: |
@@ -4269,6 +4274,8 @@ jobs:
           base="$RUNNER_TEMP/base-build/corncob_capture"
           # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
           without=$(python3 tools/base_comparison_flags.py "$RUNNER_TEMP/base")
+          # Skips the looks it redraws on purpose, while it is not the base: see the script.
+          redrawn=$(python3 tools/base_comparison_flags.py --redrawn "$RUNNER_TEMP/base")
           mkdir "$RUNNER_TEMP/compare"
           # Every camera of the other capture jobs, each once, without the size, renderer and models those jobs give it,
           # and stills from GEN-49's landing.
@@ -4412,9 +4419,15 @@ jobs:
             models="the original models"
           fi
           compared=0
+          skipped=0
           compare() {
             local id=$1
             shift
+            # The monochrome display's shadows dither black as before, so they are compared too, unless a full-colour
+            # look draws it, in grey, through the full-colour shadows this change redraws.
+            if [[ " $* " != *" --monochrome "* || " $* " =~ " --"(haze|sun-lighting|smooth-edges|glow)" " ]]; then
+              for flag in $redrawn; do [[ " $* " == *" $flag "* ]] && skipped=$((skipped + 1)) && return; done
+            fi
             $base "$@" $without --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
             $capture "$@" $without --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
             if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
@@ -4450,6 +4463,7 @@ jobs:
             echo "$compared captures are byte-identical to the base ($BASE_SHA) with time-of-day skies off, with the same capture output: ${#cameras[@]} cameras,"
             echo "every camera of the other capture jobs, each with ${#looks[@]} combinations of looks at 3840x2160 and with none and all of them at"
             echo "1920x1080, 1366x768 and 640x350, on the CPU renderer and on the GPU renderer with $models."
+            if [[ $skipped != 0 ]]; then echo "$skipped captures of those, with looks this change redraws, were skipped."; fi
           } | tee time-of-day-skies/unchanged.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time time-of-day skies off and on at 1920x1080 and 3840x2160
         run: |
