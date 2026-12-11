@@ -30,6 +30,9 @@ void recolour_button(indexed_framebuffer &target, cockpit_button button, colour_
 // The colour the altimeter's 1 and 2 turn at ten and twenty thousand feet.
 colour_index constexpr lit_lettering{5};
 
+// The white of a bomb still carried and of the throttle's knob, as the original shows them against the panel's grey.
+colour_index constexpr lit_indicator{15};
+
 struct instrument_telemetry {
   flight::aircraft_state const &aircraft;
   flight::control_input controls;
