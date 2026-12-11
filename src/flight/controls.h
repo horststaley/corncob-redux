@@ -31,7 +31,6 @@ struct angular_response {
   uint16_t last_protected_pitch_rate{0};
   bool stall_protection{false};
   bool beginner_flight{false};
-  bool autopilot_levels{false};                                                // Redux option: an engaged autopilot also rolls the wings level.
   autopilot_state autopilot{};
 };
 

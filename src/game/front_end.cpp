@@ -394,7 +394,7 @@ void front_end::accept() {
       if(selection == 0) {
         return_page = interface_page::control_setup;
         navigate(interface_page::bindings);
-      } else if(selection == 28) {
+      } else if(selection == 27) {
         save_settings();
         navigate(interface_page::menu);
       } else {
@@ -1137,7 +1137,7 @@ unsigned int front_end::choice_count() const {
   case interface_page::training:
     return 7;
   case interface_page::control_setup:
-    return 29;
+    return 28;
   case interface_page::bindings:
     return static_cast<unsigned int>(settings.bindings.size()) + 2;
   case interface_page::training_counts:
@@ -1292,42 +1292,39 @@ void front_end::adjust_setting(int const direction) {
     settings.sustained_fire = !settings.sustained_fire;
     break;
   case 15:
-    settings.autopilot_levels = !settings.autopilot_levels;
-    break;
-  case 16:
     settings.choose(look_id::building_shadows, !settings.scene.building_shadows);
     break;
-  case 17:
+  case 16:
     settings.choose(look_id::sharp_instruments, !settings.scene.sharp_instruments);
     break;
-  case 18:
+  case 17:
     settings.choose(look_id::clouds, !settings.scene.clouds);
     break;
-  case 19:
+  case 18:
     settings.choose(look_id::living_people, !settings.scene.living_people);
     break;
-  case 20:
+  case 19:
     settings.choose(look_id::glow, !settings.scene.glow);
     break;
-  case 21:
+  case 20:
     settings.choose(look_id::smooth_edges, !settings.scene.smooth_edges);
     break;
-  case 22:
+  case 21:
     settings.choose(look_id::haze, !settings.scene.haze);
     break;
-  case 23:
+  case 22:
     settings.choose(look_id::sun_lighting, !settings.scene.sun_lighting);
     break;
-  case 24:
+  case 23:
     settings.choose(look_id::runway_detail, !settings.scene.runway_detail);
     break;
-  case 25:
+  case 24:
     settings.choose(look_id::aircraft_shadows, !settings.scene.aircraft_shadows);
     break;
-  case 26:
+  case 25:
     settings.scene.renderer = settings.scene.renderer == graphics::renderer_kind::gpu ? graphics::renderer_kind::cpu : graphics::renderer_kind::gpu;
     break;
-  case 27:
+  case 26:
     settings.choose(look_id::replacement_models, !settings.scene.replacement_models);
     break;
   default:

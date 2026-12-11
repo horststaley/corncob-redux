@@ -83,7 +83,6 @@ struct input_state {
   int16_t look_yaw{0};
   int16_t look_pitch{0};
   weapon_controls weapons{};
-  bool autopilot_levels{false};                                                // Redux option; recorded playback rebuilds input without it.
   view_input view{};
   map_input map{};
 };

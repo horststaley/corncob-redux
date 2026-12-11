@@ -2,14 +2,10 @@
 #include <bit>
 #include <cmath>
 #include <cstdlib>
-#include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
 #include "flight/controls.h"
-#include "game/front_end.h"
-#include "game/preferences.h"
 #include "game/session.h"
 #include "maths/fixed.h"
 #include "resources/assets.h"
@@ -29,10 +25,10 @@ double bank(game::session const &sortie) {
 }
 
 void levelling_checks() {
-  /// With the option on, an engaged autopilot rolls the wings level from either side and from inverted, gradually, and a
-  /// pilot holding the stick over can still bank against it. With the option off, or the autopilot off, the bank stays.
+  /// An engaged autopilot rolls the wings level from either side and from inverted, gradually, and a pilot holding the
+  /// stick over can still bank against it. Without the autopilot the bank stays.
   resources::geometry_bank const geometry{resources::engine_data_asset()};
-  auto banked{[&](int const start, bool const autopilot, bool const levels, flight::control_input const stick, double const seconds){
+  auto banked{[&](int const start, bool const autopilot, flight::control_input const stick, double const seconds){
     world::theatre theatre;
     theatre.training = true;
     game::session sortie{geometry, theatre};
@@ -40,7 +36,7 @@ void levelling_checks() {
     if(autopilot) sortie.press(game::action::toggle_autopilot);
     unsigned int slowest{65'535};
     for(int frame{0}; frame != static_cast<int>(seconds * 60); ++frame) {
-      sortie.advance_time({.stick{stick}, .autopilot_levels{levels}}, 1.0 / 60);
+      sortie.advance_time({.stick{stick}}, 1.0 / 60);
       slowest = std::min<unsigned int>(slowest, maths::magnitude(sortie.craft().velocity));
     }
     // pitch_locked disengages the autopilot below a speed magnitude of 3900; say so, rather than that it changed state.
@@ -48,54 +44,24 @@ void levelling_checks() {
     require(sortie.autopilot_engaged() == autopilot, "the autopilot changed state during the flight");
     return bank(sortie);
   }};
-  require(banked(40, false, true, {}, 6) > 30, "without the autopilot the aircraft no longer keeps its bank");
-  require(banked(40, true, false, {}, 6) > 30, "with the option off the autopilot rolled the wings");
+  require(banked(40, false, {}, 6) > 30, "without the autopilot the aircraft no longer keeps its bank");
   for(int const start : {40, -40}) {
     std::string const from{" from " + std::to_string(start) + " degrees"};
-    require(banked(start, true, true, {}, 1) > 10, "the autopilot levels the wings abruptly" + from);
-    require(banked(start, true, true, {}, 6) < 3, "the autopilot did not level the wings" + from);
+    require(banked(start, true, {}, 1) > 10, "the autopilot levels the wings abruptly" + from);
+    require(banked(start, true, {}, 6) < 3, "the autopilot did not level the wings" + from);
   }
   // Inverted, including exactly 180 degrees (0x8000), where the signed bank has no positive counterpart.
   for(int const start : {170, -170, 180}) {
-    require(banked(start, true, true, {}, 12) < 3, "the autopilot did not roll upright from " + std::to_string(start) + " degrees");
+    require(banked(start, true, {}, 12) < 3, "the autopilot did not roll upright from " + std::to_string(start) + " degrees");
   }
-  require(banked(40, true, true, {.roll{512}}, 1.5) > 60, "the autopilot overpowers the pilot's roll");
-}
-
-void preference_checks(std::filesystem::path const &scratch) {
-  /// The option is off by default, older settings files leave it off, and the Options row below Sustained gunfire turns it
-  /// on and saves it
-  require(!game::preferences{}.autopilot_levels, "autopilot levelling is not off by default");
-  std::filesystem::create_directories(scratch);
-  {
-    std::ofstream legacy{scratch / "legacy.cfg"};
-    legacy << "ground_points 640\nsustained_fire 1\n";
-  }
-  require(!game::preferences::load(scratch / "legacy.cfg").autopilot_levels, "an older settings file turned autopilot levelling on");
-  resources::collection assets{resources::front_end_asset()};
-  game::campaign_store career{scratch};
-  game::front_end front{assets, career, true};
-  front.character('o');
-  require(front.current_page() == game::interface_page::control_setup, "options shortcut did not open the options");
-  front.command(game::interface_command::home);
-  for(unsigned int n{0}; n != 15; ++n) front.command(game::interface_command::down);
-  front.command(game::interface_command::next);
-  require(front.options().autopilot_levels && game::preferences::load(scratch / "redux.cfg").autopilot_levels,
-          "Options did not turn autopilot levelling on and save it");
-  require(!front.options().sustained_fire && !front.options().chosen(game::look_id::building_shadows), "the autopilot option changed the rows around it");
-  front.command(game::interface_command::accept);
-  require(!front.options().autopilot_levels && !game::preferences::load(scratch / "redux.cfg").autopilot_levels,
-          "Options did not turn autopilot levelling off again");
-  front.command(game::interface_command::end);
-  front.command(game::interface_command::accept);
-  require(front.current_page() == game::interface_page::menu, "options Back item moved");
+  require(banked(40, true, {.roll{512}}, 1.5) > 60, "the autopilot overpowers the pilot's roll");
 }
 
 } // anonymous namespace
 
 int main(int const argc, char const *const argv[]) {
   /// Match original autopilot feedback, pitch-table interpolation and the unsigned altitude-capture quirk
-  if(argc != 3) throw std::invalid_argument{"usage: autopilot_checks <native fixture> <scratch directory>"};
+  if(argc != 2) throw std::invalid_argument{"autopilot_checks requires its native fixture"};
   corncob::tests::reference_reader input{argv[1], "CORNAUT2"};
   auto const count{input.dword()};
   for(unsigned int i{0}; i != count; ++i) {
@@ -124,7 +90,6 @@ int main(int const argc, char const *const argv[]) {
     }
   }
   levelling_checks();
-  preference_checks(argv[2]);
-  std::cout << count << " original autopilot feedback passes match, and the optional autopilot levelling rolls the wings level" << std::endl;
+  std::cout << count << " original autopilot feedback passes match, and the autopilot rolls the wings level" << std::endl;
   return EXIT_SUCCESS;
 }

@@ -587,7 +587,7 @@ void front_end::render_menus(render::framebuffer &target) const {
       bool const on{s.*modern_looks[std::to_underlying(id)].value};
       return label + (on ? "On" : "Off") + (on && settings.gpu_drawing && !settings.chosen(id) ? " (GPU default)" : "");
     }};
-    std::array<std::string, 29> const labels{
+    std::array<std::string, 28> const labels{
       "Configure key and mouse bindings",
       std::string{"Flight input: "} + (controls.joystick_device == -2 ? "Keyboard" : "Joystick (automatic)"),
       std::string{"Flight model: "} + (controls.beginner_flight ? "Beginner" : "Advanced"),
@@ -604,7 +604,6 @@ void front_end::render_menus(render::framebuffer &target) const {
       "Effects volume: " + volume(settings.effects_volume),
       std::string{"Fullscreen (Alt+Enter): "} + (settings.fullscreen ? "Yes" : "No"),
       std::string{"Sustained gunfire: "} + (settings.sustained_fire ? "On" : "Off"),
-      std::string{"Autopilot levels wings: "} + (settings.autopilot_levels ? "On" : "Off"),
       look("Building shadows: ", look_id::building_shadows),
       look("Sharp instruments: ", look_id::sharp_instruments),
       look("Clouds (GPU): ", look_id::clouds),
