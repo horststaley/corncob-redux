@@ -83,7 +83,8 @@ living people, `--aircraft-shadows` the optional aircraft shadows,
 either renderer, `--clouds` the optional [clouds](clouds), which only the GPU
 renderer draws, `--time-of-day-skies` the optional
 [time-of-day skies](time-of-day-skies), which only the GPU renderer draws, over
-`--haze`, and `--prop-vapour` the optional
+`--haze`, `--ground-texture` the optional [ground texture](ground-texture),
+which only the GPU renderer draws, and `--prop-vapour` the optional
 [propeller discs and wingtip vapour](prop-vapour) on the flown aircraft, which
 only the GPU renderer draws; vapour forms from the frames drawn before it, so
 it shows only in a sequence (`--frames`). `--stick ROLL,PITCH` holds the stick
@@ -170,6 +171,11 @@ cameras that took them.
 
 [sharp-instruments](sharp-instruments) holds CI's captures of the cockpit panel
 with sharp instruments off and on, at 1920x1080 and 3840x2160.
+
+[ground-texture](ground-texture) describes CI's `ground-texture` job, which
+captures the ground texture off and on low over White Sands and in each theatre,
+flies the White Sands landing with it, and checks every existing capture
+unchanged with it off.
 
 [clouds](clouds) describes CI's `clouds` job, which captures the clouds off and
 on from below, beside, above and inside them, flies the White Sands landing with

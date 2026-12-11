@@ -96,6 +96,7 @@ struct scene_settings {
   bool clouds{false};                                                          // Presentation only: the GPU renderer draws a sparse layer of drifting cumulus.
   bool time_of_day_skies{false};                                               // Presentation only: the GPU renderer warms a low sun's sky and dims the stars.
   bool prop_vapour{false};                                                     // Presentation only: the GPU renderer draws propeller discs and wingtip vapour.
+  bool ground_texture{false};                                                  // Presentation only: the GPU renderer draws a subtle texture on the flat ground.
   // Whether the 3D view is drawn in full colour; modern looks that draw into it turn it on.
   bool full_colour() const noexcept {return haze || sun_lighting || smooth_edges || glow;}
 };

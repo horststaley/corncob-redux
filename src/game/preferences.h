@@ -89,6 +89,7 @@ enum class look_id : uint8_t {
   clouds,
   time_of_day_skies,
   prop_vapour,
+  ground_texture,
 };
 struct look_entry {
   look_id id;
@@ -99,7 +100,7 @@ struct look_entry {
   // real graphics card (card 803).
   bool gpu_default{true};
 };
-inline constexpr std::array<look_entry, 13> modern_looks{{
+inline constexpr std::array<look_entry, 14> modern_looks{{
   {look_id::runway_detail, "runway_detail", &graphics::scene_settings::runway_detail, false},
   {look_id::haze, "haze", &graphics::scene_settings::haze, false},
   {look_id::sun_lighting, "sun_lighting", &graphics::scene_settings::sun_lighting, false},
@@ -113,6 +114,7 @@ inline constexpr std::array<look_entry, 13> modern_looks{{
   {look_id::clouds, "clouds", &graphics::scene_settings::clouds, false},
   {look_id::time_of_day_skies, "time_of_day_skies", &graphics::scene_settings::time_of_day_skies, false, false},
   {look_id::prop_vapour, "prop_vapour", &graphics::scene_settings::prop_vapour, false, false},
+  {look_id::ground_texture, "ground_texture", &graphics::scene_settings::ground_texture, false, false},
 }};
 static_assert([]{
   for(size_t i{0}; i < modern_looks.size(); ++i) if(static_cast<size_t>(modern_looks[i].id) != i) return false;
@@ -137,7 +139,7 @@ struct preferences {
   std::array<std::optional<bool>, modern_looks.size()> looks{};                // Each look as chosen, or none if never chosen.
   world::theatre_group world_group{world::theatre_group::earth};               // The campaign or world group the menus last showed.
   bool gpu_drawing{false};                                                     // Whether the GPU renderer draws the 3D views. Not saved.
-  // Sets each look in target as chosen, or else to the default of the renderer drawing: the GPU, or else the CPU.
+  // Sets each look in target as chosen, or else to the default of the renderer drawing: the GPU's, or else the CPU's.
   void apply_looks(graphics::scene_settings &target, bool gpu) const noexcept;
   // Sets each look in scene for the renderer drawing, gpu_drawing.
   void resolve_looks() noexcept;
