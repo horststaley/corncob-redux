@@ -25,6 +25,8 @@ using GLchar = char;
 using GLubyte = unsigned char;
 using GLsizeiptr = std::ptrdiff_t;
 using GLintptr = std::ptrdiff_t;
+using GLuint64 = std::uint64_t;
+using GLsync = struct gl_fence *;
 
 namespace gl {
 inline GLenum constexpr no_error{0};
@@ -90,6 +92,14 @@ inline GLenum constexpr src_alpha{0x0302};
 inline GLenum constexpr one_minus_src_alpha{0x0303};
 inline GLenum constexpr zero{0};
 inline GLenum constexpr one{1};
+inline GLenum constexpr pixel_pack_buffer{0x88EB};
+inline GLenum constexpr stream_read{0x88E1};
+inline GLbitfield constexpr map_read_bit{0x0001};
+inline GLenum constexpr sync_gpu_commands_complete{0x9117};
+inline GLbitfield constexpr sync_flush_commands_bit{0x00000001};
+inline GLenum constexpr already_signaled{0x911A};
+inline GLenum constexpr timeout_expired{0x911B};
+inline GLenum constexpr condition_satisfied{0x911C};
 } // namespace gl
 
 #define CORNCOB_GL_FUNCTIONS(X) \
@@ -162,7 +172,13 @@ inline GLenum constexpr one{1};
   X(void, EnableVertexAttribArray, GLuint) \
   X(void, VertexAttribPointer, GLuint, GLint, GLenum, GLboolean, GLsizei, void const *) \
   X(void, VertexAttribIPointer, GLuint, GLint, GLenum, GLsizei, void const *) \
-  X(void, DrawArrays, GLenum, GLint, GLsizei)
+  X(void, DrawArrays, GLenum, GLint, GLsizei) \
+  X(void, Flush, void) \
+  X(void *, MapBufferRange, GLenum, GLintptr, GLsizeiptr, GLbitfield) \
+  X(GLboolean, UnmapBuffer, GLenum) \
+  X(GLsync, FenceSync, GLenum, GLbitfield) \
+  X(GLenum, ClientWaitSync, GLsync, GLbitfield, GLuint64) \
+  X(void, DeleteSync, GLsync)
 
 using gl_procedure = void (*)();
 using gl_loader = gl_procedure (*)(char const *name);

@@ -35,7 +35,7 @@ Each frame is split into these parts, in this order; they add up to the frame.
 | scene | Preparing the 3D views and recording what they draw, and the clouds. |
 | geometry | GPU renderer only: turning that recording, and the clouds, into the graphics card's vertices. |
 | draw | Drawing the views: on the processor's threads, or the GPU renderer's commands to the graphics card. |
-| readback | GPU renderer only: waiting for the graphics card to finish the views and reading them back, with depth, colours and glow where the looks need them. |
+| readback | GPU renderer only: waiting for the graphics card to finish the views and reading them back, with depth, colours and glow where the looks need them. Read back a frame late, as by default, it starts reading this frame's views back and takes the last frame's, which the card has usually finished. |
 | shadows | Aircraft and building shadows, cast on the processor. |
 | glow | Glow, spread on the processor. |
 | cockpit | The gunsight, the cockpit panel and instruments, and the frame's last colours. |
@@ -51,7 +51,7 @@ A log, shortened, with made-up numbers to show the format:
 
 ```
 # corncob-frame-times 1
-# renderer gpu (Apple M3, OpenGL 4.1 Metal - 91.7), scene white-sands-landing, render threads auto, looks: runway-detail on haze on ...
+# renderer gpu (Apple M3, OpenGL 4.1 Metal - 91.7), scene white-sands-landing, render threads auto, deferred readback on, looks: runway-detail on haze on ...
 frame,start_s,width,height,renderer,total_ms,input_ms,simulation_ms,other_ms,scene_ms,geometry_ms,draw_ms,readback_ms,shadows_ms,glow_ms,cockpit_ms,copy_ms,overlay_ms,upload_ms,swap_ms,wait_ms
 0,0.000000,2560,1440,gpu,48.213,31.007,0.000,...
 ...
@@ -65,7 +65,8 @@ frame,start_s,width,height,renderer,total_ms,input_ms,simulation_ms,other_ms,sce
 ```
 
 Lines starting with `#` are comments: the format's version, the renderer, its
-graphics card, the scene, the render threads and each modern look as the first
+graphics card, the scene, the render threads, whether the GPU renderer reads
+each frame back a frame late, and each modern look as the first
 frame drew them, and at the end the summary. Then one comma-separated line a
 frame: its number, when it began in seconds after the first, the 3D view's size
 in pixels, the renderer that drew it (`gpu`, or `cpu` when the CPU drew it,
@@ -83,7 +84,7 @@ against its frames.
 
 This is for comparing the renderers on the computer you play on: the same
 flight drawn by the CPU, and by the GPU with every look off and with every
-look on. Use the package from the newest successful run of this change's pull
+look on, read back a frame late, as by default, and at once. Use the package from the newest successful run of this change's pull
 request, or of `master` once it is there (see
 [Getting it](../README.md#getting-it)), unpacked as the README says. On a Mac, in
 Terminal, in the folder holding the `corncob` folder:
@@ -96,6 +97,7 @@ mkdir -p frame-times
 ./corncob/corncob --scene white-sands-landing --frame-times frame-times/cpu-looks-on.csv --renderer cpu "${on[@]}"
 ./corncob/corncob --scene white-sands-landing --frame-times frame-times/gpu-looks-off.csv --renderer gpu "${off[@]}"
 ./corncob/corncob --scene white-sands-landing --frame-times frame-times/gpu-looks-on.csv --renderer gpu "${on[@]}"
+./corncob/corncob --scene white-sands-landing --frame-times frame-times/gpu-looks-on-at-once.csv --renderer gpu "${on[@]}" --deferred-readback off
 system_profiler SPDisplaysDataType | grep -E 'Chipset|Resolution|Refresh' > frame-times/display.txt
 zip -r frame-times.zip frame-times
 ```

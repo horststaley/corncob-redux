@@ -52,6 +52,31 @@ together at its end. Each shape also marks the pixels it drew with its place in
 the drawing order, and a fringe leaves out each pixel that a shape after it
 drew over, so the picture is the same as if each fringe were drawn in its turn.
 
+## Reading each frame back a frame late
+
+Each frame's views come back from the graphics card to the processor, which
+casts the shadows on them, spreads their glow and draws the cockpit around
+them. Waiting for the card to finish a frame and hand it back cost an Apple M3
+3 to 5 ms a frame with every look on. So, by default, the processor doesn't
+wait: it has the card copy the frame's views into buffers of its own behind a
+fence, and goes on with the next frame, its flight and its drawing, while the
+card finishes. Only then does it take the views and finish the frame, which
+shows while the next is drawn.
+
+Everything a frame shows is worked out in its own turn, from the world, the
+camera and the random draws as they were then: its shadows are cast and its
+cockpit instruments drawn before the next frame begins. Only the work on its
+pixels waits: darkening the shadows, spreading the glow, the gunsight and
+putting the cockpit around the views. So each frame comes out exactly as it
+would at once, pixel for pixel, but reaches the screen a frame later than the
+flight and the controls it shows: about 17 ms later at 60 frames a second.
+Flight, collisions, AI, randomness and recordings are untouched.
+
+`--deferred-readback off` reads each frame back at once, waiting for the card,
+as before. Captures and the CPU renderer always draw each frame at once. The
+first frame after a menu, a pause, the map or the CPU drawing is drawn at once,
+and shows again while the frame after it is drawn, a frame late.
+
 ## Pictures
 
 The pictures in this folder are CI's captures of the White Sands landing drawn by both renderers: key frames and enlarged crops; [the screenshot tool's page](../capture.md) gives the scenes they show and how CI captured them.

@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <exception>
+#include <optional>
 #include <span>
 #include <string>
 #include "graphics/clouds.h"
@@ -53,24 +54,47 @@ struct world_frame {
 class world_backend {
 private:
   std::string reason;
+  unsigned int tickets{0};
 
-protected:
-  // Throws std::exception saying why it could not draw.
-  virtual void render(world_frame const &frame, view_drawing const &drawing, render::framebuffer &output) = 0;
-
-public:
-  virtual ~world_backend() = default;
-  // False, having noted why, if it cannot draw this frame; it then draws no more, and the caller draws instead.
-  bool draw(world_frame const &frame, view_drawing const &drawing, render::framebuffer &output) noexcept {
+  bool attempt(auto const &work) noexcept {
     if(!reason.empty()) return false;
     try {
-      render(frame, drawing, output);
+      work();
       return true;
     } catch(std::exception const &error) {
       reason = error.what();
       if(reason.empty()) reason = "unknown failure";
       return false;
     }
+  }
+
+protected:
+  // Each throws std::exception saying why it could not draw.
+  virtual void render(world_frame const &frame, view_drawing const &drawing, render::framebuffer &output) = 0;
+  // Draws as render does, but may leave handing the views back to collect, with the same ticket. Draws at once unless
+  // overridden.
+  virtual void submit(world_frame const &frame, view_drawing const &drawing, render::framebuffer &output, unsigned int /*ticket*/) {
+    render(frame, drawing, output);
+  }
+  virtual void collect(unsigned int /*ticket*/) {}
+
+public:
+  virtual ~world_backend() = default;
+  // False, having noted why, if it cannot draw this frame; it then draws no more, and the caller draws instead.
+  bool draw(world_frame const &frame, view_drawing const &drawing, render::framebuffer &output) noexcept {
+    return attempt([&]{render(frame, drawing, output);});
+  }
+  // Draws a frame in two halves, so that the caller need not wait for the graphics card: begin starts drawing it and
+  // gives it a ticket, and finish with that ticket hands its views back into the output and the frame's buffers, which
+  // must stay as they are, and live, until then. Frames begun before it and never finished are forgotten, and their
+  // outputs left as they are. Either is false, having noted why, as draw is.
+  std::optional<unsigned int> begin(world_frame const &frame, view_drawing const &drawing, render::framebuffer &output) noexcept {
+    unsigned int const ticket{++tickets};
+    if(!attempt([&]{submit(frame, drawing, output, ticket);})) return std::nullopt;
+    return ticket;
+  }
+  bool finish(unsigned int const ticket) noexcept {
+    return attempt([&]{collect(ticket);});
   }
   // Why it stopped drawing, or nothing while it works.
   std::string const &failure() const noexcept {return reason;}
