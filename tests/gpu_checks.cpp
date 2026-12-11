@@ -1548,7 +1548,7 @@ void deferred_checks(corncob::gpu::world_renderer &gpu) {
   every_look.renderer = graphics::renderer_kind::gpu;
   every_look.runway_detail = every_look.haze = every_look.sun_lighting = every_look.smooth_edges = every_look.glow = true;
   every_look.living_people = every_look.aircraft_shadows = every_look.building_shadows = every_look.sharp_instruments = true;
-  every_look.clouds = every_look.time_of_day_skies = true;
+  every_look.clouds = every_look.time_of_day_skies = every_look.replacement_models = true;
   // Shadows and clouds in the palette's colours, whose shadows read back the indexed frame and how much the clouds veil.
   graphics::scene_settings indexed_shadows;
   indexed_shadows.renderer = graphics::renderer_kind::gpu;
