@@ -97,7 +97,8 @@ checks that every camera of the capture jobs before time-of-day skies draws byte
 for byte as the base commit's with the look off, with each of their looks alone
 and all together at 3840×2160 and with none and
 all of them at 1920×1080, 1366×768 and 640×350, on the CPU renderer and on the
-GPU renderer with the original and the replacement models. And it times frames
+GPU renderer with the original and the replacement models, or the original
+models alone while a change redraws the replacement models. And it times frames
 of the chase still and the pull at 1920×1080 and 3840×2160. Its artifact,
 `prop-vapour`, holds them all.
 
