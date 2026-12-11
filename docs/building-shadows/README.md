@@ -32,8 +32,7 @@ within the roof's shadow, and its joints, drawn as lines, cast none.) Lines cast
 nothing, as for aircraft, so the KLA and vehicle sites, the fences, the
 outlined squares of the small-step forcefield and the slalom course's tall Tet
 markers, which are drawn only in lines, have no shadow, and the survey markers'
-flat squares cast none either, nor their posts, which the original markers draw
-as lines. Nor do the portals, rings floating in the air to fly through, or
+flat squares cast none either. Nor do the portals, rings floating in the air to fly through, or
 the forcefield walls, barriers of energy rather than buildings. A generator
 orb's wreck, which drops to rest when its objective is won, casts as it falls,
 as the orb did, and the burning wreck that a destroyed fuel dump, aircraft,
