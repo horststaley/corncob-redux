@@ -138,9 +138,13 @@ void mark_checks() {
   for(size_t i{0}; i != marked.pixels.size(); ++i) {
     if(marked.pixels[i] == plain.pixels[i]) continue;
     ++differing;
-    // High-plane marks light the high plane; the oil needle, the altimeter's short hands and the throttle's knob are solid.
+    // High-plane marks light the high plane; the oil needle and the altimeter's short hands are solid, and so is the
+    // throttle's knob, a disc of radius five around its place on the track.
+    int const x{static_cast<int>(i % 640)};
+    int const y{static_cast<int>(i / 640)};
+    bool const knob{std::abs(x - (478 + aircraft.throttle * 148 / 200)) <= 5 && std::abs(y - 246) <= 5};
     require(marked.pixels[i] == (plain.pixels[i] | 8u) || marked.pixels[i] == 7 || marked.pixels[i] == 9 || marked.pixels[i] == 13
-              || marked.pixels[i] == graphics::lit_indicator, "leaving out the marks changed more than the marks");
+              || (knob && marked.pixels[i] == graphics::lit_indicator), "leaving out the marks changed more than the marks");
   }
   require(differing > 100, "the panel drew no marks");
   // Bombs still carried and the throttle's knob are white, as in the original, not the panel's dark grey.
