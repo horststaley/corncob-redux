@@ -358,6 +358,23 @@ void cpu_checks() {
       }
     }
   }
+  {
+    // The flown aircraft is known by which object it is, not by where it is: another aircraft just where it flies, facing
+    // as it does, is drawn from its cockpit without a disc or vapour, and the chase camera shows one disc.
+    flight plane{0, 200};
+    auto const cockpit{plane.session.camera()};
+    plane.session.press(game::action::third_person);
+    auto const chase{plane.session.render_camera()};
+    require(chase.subject.has_value(), "the chase camera has no subject");
+    auto theatre{plane.session.world()};
+    theatre.objects.push_back(*chase.subject);
+    for(auto const &eye : {cockpit, chase}) {
+      noting_backend with;
+      render_once(theatre, eye, &with, true);
+      require(with.frames == 1 && with.handed == (eye.external ? 1u : 0u) && with.discs == (eye.external ? 6u : 0u),
+              "another aircraft at the flown one's place was taken for it");
+    }
+  }
   std::cout << "The cpu draws the same with the look on\n";
 }
 

@@ -1066,16 +1066,14 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   if(gpu && settings.prop_vapour && observer.flown) {
     auto const &flown{*observer.flown};
     vapour.advance(flown, observer.elapsed);
-    // The aircraft where it flies, facing as it does, as the chase view's subject and the player's own object are; one
-    // merely at the same place only if none is.
-    auto at{[&flown](visible_object const &item, bool const facing){
-      auto const &object{*item.object};
-      return (object.type == world::object_type::aircraft || object.type == world::object_type::internal_aircraft) && object.position == flown.position
-             && (!facing || (object.attitude.heading == flown.attitude.heading && object.attitude.pitch == flown.attitude.pitch
-                             && object.attitude.roll == flown.attitude.roll));
-    }};
-    auto shown{std::ranges::find_if(visible, [&at](visible_object const &item){return at(item, true);})};
-    if(shown == visible.end()) shown = std::ranges::find_if(visible, [&at](visible_object const &item){return at(item, false);});
+    // The aircraft by which object it is, never by where it is: the chase view's copy of it, or its own object as a
+    // camera outside shows it. Another aircraft at the same place is not it.
+    auto const *const own{flown.object < theatre.objects.size() ? &theatre.objects[flown.object] : nullptr};
+    auto const *const subject{observer.subject ? &*observer.subject : nullptr};
+    auto const shown{std::ranges::find_if(visible, [own, subject](visible_object const &item){
+      auto const type{item.object->type};
+      return (type == world::object_type::aircraft || type == world::object_type::internal_aircraft) && (item.object == own || item.object == subject);
+    })};
     if(shown != visible.end()) {
       prop_vapour_frame added;
       added.colour(theatre, view_colour.effect_tables());
