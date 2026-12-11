@@ -96,7 +96,7 @@ original colours and with every other look but those two; and times frames at
 cameras of the capture jobs before it draw byte for byte as the base commit's
 with clouds off is checked by CI's `base-comparison` job, which
 [capture.md](../capture.md) describes.
-Time-of-day skies, which came after, are off in all of them.
+Time-of-day skies and dust and smoke, which came after, are off in all of them.
 
 | Scene | Arguments |
 | --- | --- |
@@ -165,11 +165,12 @@ the airfield, kept clear.
 ![Midnight, clouds off and on](night-pair.png)
 
 GEN-49's White Sands landing, five key frames, clouds off above and on below,
-in the original colours and with every other look on:
+in the original colours and with every other look on but time-of-day skies and
+dust and smoke, which came after these pictures:
 
 ![Landing key frames in the original colours, clouds off above, on below](landing-key-frames-plain.png)
 
-![Landing key frames with every other look, clouds off above, on below](landing-key-frames-all-looks.png)
+![Landing key frames with every other look but time-of-day skies and dust and smoke, clouds off above, on below](landing-key-frames-all-looks.png)
 
 ## Not seen on a graphics card
 
