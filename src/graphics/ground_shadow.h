@@ -19,11 +19,15 @@ struct ground_shadow {
   static double constexpr minimum_sun_elevation{5.0};                          // Degrees; a lower sun casts no shadows.
   static double constexpr full_height{30.0};                                   // Metres above the surface at full strength.
   static double constexpr fade_height{150.0};                                  // Metres above the surface where shadows vanish.
-  static unsigned int constexpr full_coverage{16};                             // Shaded cells of each 4x4 dither block.
+  static unsigned int constexpr full_coverage{16};                             // Steps of strength, and shaded cells of each 4x4 dither block in monochrome.
+  // A full shadow is a darker shade of the colour it falls on, keeping this much of its light out of 256, in sixteen
+  // colours as in full colour. What is nearly black, with no darker shade, lifts halfway towards palette colour `shade`
+  // instead, so that shadows show faintly on black runways.
+  static unsigned int constexpr kept_light{150};
   static colour_index constexpr shade{8};
-  // Black, with nothing darker, takes the shade on a quarter as many cells, so that shadows show faintly on black runways
-  // rather than as a grey patch lighter than the runway: the owner's choice.
-  static unsigned int constexpr black_share{4};
+  // In sixteen colours a shadow's level, out of `levels`, rides in an indexed pixel's high four bits until the frame is
+  // shown, which shows the pixel's colour shaded by it.
+  static unsigned int constexpr levels{15};
   // Buildings and other static objects: their shadows fade out with distance from the eye, horizontally, and their faces
   // lying on the surface they stand on, such as markings and runways, cast nothing.
   static double constexpr static_full_reach{8000.0};                           // Metres to full strength.
@@ -32,7 +36,7 @@ struct ground_shadow {
 };
 
 // One shading pass per frame: each pixel darkens at most once, however many shadow polygons cover it. The indexed frame
-// shades a pixel when a shadow first dithers it. In full colour a caster covers a pixel as much as the most any of its
+// shades a pixel when a shadow first covers it, the strongest first. In full colour a caster covers a pixel as much as the most any of its
 // polygons does, a smooth edge's fringe included: its polygons' shared edges leave no seam, and faces that overlap once
 // flattened don't add their fringes up into a hard edge. Then the strongest shadow on a pixel darkens it, once, when the
 // frame's shadows are done.
@@ -72,7 +76,9 @@ public:
   unsigned int veiled(size_t const index, unsigned int const amount) const noexcept {
     return clearness.empty() ? amount : (amount * clearness[index] + 127) / 255;
   }
-  // Whether the frame is drawn in full colour, where shadows darken by coverage rather than dither.
+  // How much of a pixel shows through the clouds over it, out of 255: all of it where there are none.
+  unsigned int clear(size_t const index) const noexcept {return clearness.empty() ? 255u : clearness[index];}
+  // Whether the frame is drawn in full colour, where shadows darken by coverage, a smooth edge's fringe included.
   bool full_colour() const noexcept {return !slot.empty();}
 
   bool claim(unsigned int const x, unsigned int const y) {
@@ -95,9 +101,20 @@ std::optional<vec3<double>> shadow_direction(world::sky_parameters const &sky, b
 vec3<double> flatten(vec3<double> const &point, vec3<double> const &direction, double surface) noexcept;
 double shadow_strength(double height) noexcept;
 unsigned int shadow_coverage(double strength) noexcept;
-std::array<colour_index, 16> shadow_shades(std::array<render::rgba_pixel, 16> const &palette, bool monochrome) noexcept;
+unsigned int shadow_level(unsigned int coverage) noexcept;
+render::rgba_pixel shaded_colour(render::rgba_pixel colour, unsigned int strength, render::rgba_pixel shade, render::rgba_pixel black) noexcept;
 std::vector<vec3<double>> disc_shadow(vec3<double> const &centre, double radius, vec3<double> const &direction);
 std::vector<vec3<double>> clip_to_rectangle(std::span<vec3<double> const> polygon, double x_min, double x_max, double y_min, double y_max);
+
+inline unsigned int level_strength(unsigned int const level) noexcept {
+  /// A shadow's strength out of 256 at `level`
+  return std::min(level, ground_shadow::levels) * 256 / ground_shadow::levels;
+}
+
+inline colour_index shadowed_index(unsigned int const colour, unsigned int const level) noexcept {
+  /// An indexed pixel of palette colour `colour` under a shadow of `level`, until the frame is shown
+  return static_cast<colour_index>((colour & 15u) | (std::min(level, ground_shadow::levels) << 4));
+}
 
 inline bool shadow_dithered(unsigned int const x, unsigned int const y, unsigned int const coverage) noexcept {
   /// A 4x4 Bayer matrix: coverage n shades exactly n pixels of every aligned block

@@ -249,7 +249,7 @@ void depth_raster::polygon(std::span<view_point const> const vertices, colour_in
   }
   if(normal) view_colour->unlit_face();
 }
-void depth_raster::shadow(std::span<view_point const> const vertices, std::array<colour_index, 16> const &shades, unsigned int const coverage, shadow_mask &mask) {
+void depth_raster::shadow(std::span<view_point const> const vertices, unsigned int const coverage, shadow_mask &mask) {
   auto const clipped{clip(vertices)};
   if(clipped.size() < 3 || coverage == 0) return;
   // Nearer scenery hides the shadow, while the surface it lies on does not. A shadow and a long runway polygon
@@ -258,19 +258,33 @@ void depth_raster::shadow(std::span<view_point const> const vertices, std::array
     return x >= view.bounds.left && x < view.bounds.right && y >= view.bounds.top && y < view.bounds.bottom && reciprocal > 0
       && reciprocal * 1.0001 >= depth[static_cast<size_t>(y) * target.width + static_cast<unsigned int>(x)];
   }};
-  // In full colour every covered pixel takes the shadow's strength, which darkens it when the frame's shadows are done;
-  // the indexed frame keeps its dither.
+  // In full colour every covered pixel takes the shadow's strength, which darkens it when the frame's shadows are done.
+  // In sixteen colours the pixel takes its colour's shade, solidly, at the shadow's level, which the frame shows; the
+  // monochrome display, with no shades, dithers black instead.
   auto shade{[&](int const x, int const y, double const reciprocal){
     if(!visible(x, y, reciprocal)) return;
     auto const index{static_cast<size_t>(y) * target.width + static_cast<unsigned int>(x)};
-    if(mask.full_colour()) mask.cover(index, 255, reciprocal);
-    auto const colour{target.pixels[index] & 15u};
-    // Beneath clouds the GPU drew, fewer cells darken, as many fewer as the clouds hide of the pixel.
-    unsigned int const cells{mask.veiled(index, colour == 0 ? (coverage * ground_shadow::black_share + ground_shadow::full_coverage / 2) / ground_shadow::full_coverage : coverage)};
-    if(!shadow_dithered(static_cast<unsigned int>(x), static_cast<unsigned int>(y), cells) || !mask.claim(static_cast<unsigned int>(x), static_cast<unsigned int>(y))) return;
-    target.pixels[index] = shades[colour];
-    // The GPU's views in the palette's colours show the dither through their colour target, as raw_pixel shows a pixel.
-    if(target.colour && !mask.full_colour()) target.colour->overlay(index, target.pixels[index]);
+    if(mask.full_colour()) {
+      mask.cover(index, 255, reciprocal);
+      return;
+    }
+    auto const column{static_cast<unsigned int>(x)};
+    auto const row{static_cast<unsigned int>(y)};
+    if(target.monochrome) {
+      if(shadow_dithered(column, row, mask.veiled(index, coverage)) && mask.claim(column, row)) target.pixels[index] = 0;
+      return;
+    }
+    unsigned int const level{shadow_level(coverage)};
+    // Beneath clouds the GPU drew, only what shows through them takes the shade, and nothing beneath a thick cloud; the
+    // CPU draws no clouds.
+    unsigned int const clear{mask.clear(index)};
+    if(level == 0 || clear == 0 || !mask.claim(column, row)) return;
+    // The GPU's views in the palette's colours show the shade through their colour target at once.
+    if(target.colour) {
+      target.colour->overlay_shaded(index, target.pixels[index], level, clear);
+    } else {
+      target.pixels[index] = shadowed_index(target.pixels[index], level);
+    }
   }};
   std::vector<projected_point> points;
   for(auto const &point : clipped) points.push_back(project(point));

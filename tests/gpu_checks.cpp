@@ -304,9 +304,10 @@ void default_look_checks(std::filesystem::path const &scratch) {
     for(auto const &look : game::modern_looks) on[std::to_underlying(look.id)] = look.gpu_default || look.cpu_default;
     return on;
   }()};
-  require(std::ranges::count(all_on, false) == 2 && !all_on[std::to_underlying(look_id::time_of_day_skies)] &&
-          !all_on[std::to_underlying(look_id::replacement_models)],
-          "a look other than time-of-day skies and the replacement models starts off with the gpu");
+  require(std::ranges::count(all_on, false) == 4 && !all_on[std::to_underlying(look_id::time_of_day_skies)] &&
+          !all_on[std::to_underlying(look_id::replacement_models)] && !all_on[std::to_underlying(look_id::aircraft_shadows)] &&
+          !all_on[std::to_underlying(look_id::building_shadows)],
+          "a look other than time-of-day skies, the replacement models and the two shadows starts off with the gpu");
   auto const master{looks_of(graphics::scene_settings{})};
   require(std::ranges::all_of(game::modern_looks, [](game::look_entry const &look){return graphics::scene_settings{}.*look.value == look.cpu_default;}),
           "a look's cpu default is not the scene's");
@@ -781,7 +782,7 @@ void shadow_checks(corncob::gpu::world_renderer &gpu) {
                   << " without shadows)\n";
         require(cpu_count > 1000, "the shadow fixture casts no shadow");
         if(black && !settings.haze) {
-          // In the palette's colours, a quarter of the black runway's pixels under the shadow take its shade.
+          // In the palette's colours, the black runway under the shadow lifts faintly towards dark grey.
           auto const faint{std::ranges::count_if(std::views::iota(size_t{0}, cpu.output.pixels.size()), [&](size_t const i){
             auto const &before{drawn.output.pixels[i]};
             return before.red == 0 && before.green == 0 && before.blue == 0 && !same_colour(before, shadows.output.pixels[i]);

@@ -625,16 +625,16 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
                                   std::span<view_parameters const> const views) {
   /// Flatten each landing caster's polygons onto the surface below along the sunlight, then darken what they cover
   if(plan.landings.empty()) return;
-  auto const shades{shadow_shades(palette, indexed.monochrome)};
   auto const &sunlight{plan.sunlight};
   auto const &platforms{plan.platforms};
-  // The GPU's views in the palette's colours show through indexed.colour, but take the indexed frame's dither.
+  // The GPU's views in the palette's colours show through indexed.colour, but take the indexed frame's shades.
   shadows.resize(indexed.width, indexed.height, settings.full_colour());
   shadows.veil(cloud_clearness);
   view_point const eye{observer.position};
   for(auto const &[caster_pointer, surface, coverage] : plan.landings) {
     auto const &caster{*caster_pointer};
-    shadows.begin_caster(256 * coverage / ground_shadow::full_coverage);
+    // In the same steps as the indexed frame's levels, so that full colour shades a partial shadow as sixteen colours do.
+    shadows.begin_caster(level_strength(shadow_level(coverage)));
     view_point const position{caster.object.position};
     double const surface_z{surface.value_or(0.0)};
     auto const inverse{maths::make_inverse_rotation(caster.object.attitude)};
@@ -648,7 +648,7 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
     auto on_surface{[&](maths::fixed_vector const &vertex){return flatten(placed(vertex), sunlight, plane);}};
     auto draw{[&](std::vector<view_point> points){
       for(auto &point : points) point = rotate(rotation, point);
-      for(auto const &view : views) depth_raster{indexed, depth, view, visual_random}.shadow(points, shades, coverage, shadows);
+      for(auto const &view : views) depth_raster{indexed, depth, view, visual_random}.shadow(points, coverage, shadows);
     }};
     // On a platform, the shadow covers every platform top at that height, so it carries on across the seams between
     // runway pieces; the mask keeps overlapping tops from darkening a pixel twice. Tops wholly clear of it are skipped.
@@ -1068,7 +1068,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     palette_effects(shown);
     // Should the GPU fail, this frame and the rest are drawn as the CPU draws them; only presentation state differs.
     // With shadows landing, the backend hands back the depth buffer they are cast on, and in the palette's colours the
-    // indexed frame they dither; with none, draw_shadows reads neither, and in full colour it shows no dither.
+    // indexed frame they shade; with none, draw_shadows reads neither, and in full colour it reads only the depths.
     bool const casting{!plan.landings.empty()};
     // Shadows land on the finished frame, after the clouds: the backend says how much of each pixel its clouds let show
     // through, for the shadows to darken no more of it.
@@ -1157,9 +1157,18 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     }
   }
   palette_effects(palette);
+  // Shadows darken towards black as the palette's effects, a fade or its cycling, show it, as full colour's do.
+  colour_table blacks{};
+  palette_effects(blacks);
+  // A pixel under a shadow shows its colour's shade, and then keeps its colour alone, as every indexed pixel does.
   auto show{[&](unsigned int const i){
-    output.pixels[i] = indexed.monochrome
-      ? (indexed.pixels[i] != 0 ? render::rgba_pixel{255, 255, 255} : render::rgba_pixel{0, 0, 0}) : palette[indexed.pixels[i] & 15u];
+    auto &pixel{indexed.pixels[i]};
+    if(pixel > 15u) {
+      output.pixels[i] = shaded_colour(palette[pixel & 15u], level_strength(pixel >> 4), palette[ground_shadow::shade], blacks[0]);
+      pixel &= 15u;
+      return;
+    }
+    output.pixels[i] = indexed.monochrome ? (pixel != 0 ? render::rgba_pixel{255, 255, 255} : render::rgba_pixel{0, 0, 0}) : palette[pixel];
   }};
   // The panel's column under each column of the frame.
   std::vector<int> panel_columns(observer.cockpit ? indexed.width : 0);

@@ -10,9 +10,9 @@ Only the GPU renderer draws them, and only over [haze](../haze)'s sky
 gradient, which they build on: with haze off they change nothing. The CPU
 renderer never draws them, and draws exactly as before with them on. Toggle them
 in Options and controls, on the **Time-of-day skies (GPU)** row, where they are
-saved, or with `--time-of-day-skies on|off`. Unlike the other modern looks,
-they start off with either renderer, the GPU's included, until you turn them
-on, and Options shows them plainly "Off" rather than "On (GPU default)": the
+saved, or with `--time-of-day-skies on|off`. Like the replacement models and
+the aircraft and building shadows, and unlike the other modern looks, they start
+off with either renderer, the GPU's included, until you turn them on, and Options shows them plainly "Off" rather than "On (GPU default)": the
 owner keeps a new look off until it has been seen on a real graphics card
 (card 803). They change only what is drawn:
 flight, collisions, enemies, the simulation's random numbers, recordings and
@@ -103,7 +103,10 @@ the base commit's with them off, with each look alone and all together at
 the CPU renderer and on the GPU renderer with the original and the replacement
 models, or the original models alone while a change redraws the replacement
 models; and times frames at 1920×1080 and 3840×2160 looking into Dusk's sunset.
-Its artifact, `time-of-day-skies`, holds them all.
+While a change redraws a look on purpose, as GEN-73 redraws the aircraft and
+building shadows, that comparison skips the combinations that turn the look on,
+but for the monochrome display's unchanged shadows, and its summary counts what
+it skipped. Its artifact, `time-of-day-skies`, holds them all.
 
 | Scene | Arguments |
 | --- | --- |

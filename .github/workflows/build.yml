@@ -2008,6 +2008,8 @@ jobs:
           new=build/corncob_capture
           # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
           without=$(python3 tools/base_comparison_flags.py base)
+          # Skips the looks it redraws on purpose, while it is not the base: see the script.
+          redrawn=$(python3 tools/base_comparison_flags.py --redrawn base)
           view="--flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
           airfield="--flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7"
           scenes=(
@@ -2026,6 +2028,12 @@ jobs:
           count=0
           for scene in "${scenes[@]}"; do
             for look in "${looks[@]}"; do
+              # The monochrome display's shadows dither black as before, so they are compared too, unless a full-colour
+              # look draws it, in grey, through the full-colour shadows this change redraws.
+              args=" $scene $look "
+              if [[ $args != *" --monochrome "* || $args =~ " --"(haze|sun-lighting|smooth-edges|glow)" " ]]; then
+                for flag in $redrawn; do [[ $args == *" $flag "* ]] && continue 2; done
+              fi
               $old $scene $look $without --output=identical/old.png > identical/old.txt
               $new $scene $look $without --output=identical/new.png > identical/new.txt
               if ! cmp identical/old.png identical/new.png || ! cmp identical/old.txt identical/new.txt; then
@@ -2076,6 +2084,8 @@ jobs:
           without=$(python3 tools/base_comparison_flags.py base)
           # With the replacement models, as the capture tool draws them, but for while this commit redraws them: see the script.
           models=$(python3 tools/base_comparison_models.py base)
+          # Skips the looks it redraws on purpose, while it is not the base: see the script.
+          redrawn=$(python3 tools/base_comparison_flags.py --redrawn base)
           airfield="--flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7"
           scenes=(
             "$TIMING" "$WHITE_SANDS --eye=-1500,-80,800 --at=-6400,-80,0"
@@ -2086,9 +2096,11 @@ jobs:
           looks=("--smooth-edges" "--haze --sun-lighting --smooth-edges --glow"
                  "--runway-detail --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --building-shadows --living-people --sharp-instruments --clouds")
           count=0
+          skipped=0
           # GEN-68 draws each pass's smooth-edge fringes together at its end, which must change no pixel.
           for scene in "${scenes[@]}"; do
             for look in "${looks[@]}"; do
+              for flag in $redrawn; do [[ " $look " == *" $flag "* ]] && skipped=$((skipped + 1)) && continue 2; done
               arguments="$scene $look --renderer=gpu --replacement-models=${models%% *} --size=1920x1080"
               $old $arguments $without --output=identical/old.png > identical/old.txt
               $new $arguments $without --output=identical/new.png > identical/new.txt
@@ -2100,6 +2112,7 @@ jobs:
             done
           done
           echo "With smooth edges and its other looks on, the GPU renderer drew all $count captures exactly as the base commit's." | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ $skipped != 0 ]]; then echo "$skipped captures with looks this change redraws were skipped." | tee -a "$GITHUB_STEP_SUMMARY"; fi
           rm -r identical
       - name: Capture the White Sands approach with each renderer
         run: |
@@ -2436,7 +2449,8 @@ jobs:
       BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
       # GPU mode with the replacement models and every other look on but sharp instruments, which draws only the cockpit
       # panel and which the identity check below covers, and the clouds and time-of-day skies, which came after this job:
-      # what building shadows are added to there.
+      # what building shadows are added to there. The game starts GPU mode with these looks and the clouds, but without
+      # the replacement models and aircraft shadows.
       MODERN: --renderer=gpu --replacement-models=on --runway-detail --haze --sun-lighting --smooth-edges --glow --living-people --aircraft-shadows
       # Full colour on the CPU renderer.
       LIT: --haze --sun-lighting --smooth-edges
@@ -2526,6 +2540,8 @@ jobs:
           base="$RUNNER_TEMP/base-build/corncob_capture"
           # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
           without=$(python3 tools/base_comparison_flags.py "$RUNNER_TEMP/base")
+          # Skips the looks it redraws on purpose, while it is not the base: see the script.
+          redrawn=$(python3 tools/base_comparison_flags.py --redrawn "$RUNNER_TEMP/base")
           mkdir -p "$RUNNER_TEMP/compare" captures
           # Every camera of this job, the other looks' jobs' cameras in each kind of theatre, and stills of GEN-49's landing.
           VIEW="--flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
@@ -2548,6 +2564,10 @@ jobs:
           gpu=0
           for camera in "${cameras[@]}"; do
             for look in "${looks[@]}" "${gpu_looks[@]}"; do
+              # The monochrome display's shadows dither black as before, so they are compared too.
+              if [[ " $look " != *" --monochrome "* ]]; then
+                for flag in $redrawn; do [[ " $look " == *" $flag "* ]] && continue 2; done
+              fi
               $base $camera $look $without --size=1920x1080 --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
               $capture $camera $look $without --size=1920x1080 --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
               if ! cmp "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" || ! cmp "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; then
@@ -2560,7 +2580,7 @@ jobs:
           {
             echo '### Building shadows off'
             echo
-            echo "$cpu CPU and $gpu GPU captures, ${#cameras[@]} cameras with ${#looks[@]} combinations of looks on the CPU renderer and ${#gpu_looks[@]} on the GPU renderer at 1920x1080, are byte-identical to the base ($BASE_SHA) with building shadows off."
+            echo "$cpu CPU and $gpu GPU captures, ${#cameras[@]} cameras with $((cpu / ${#cameras[@]})) combinations of looks on the CPU renderer and $((gpu / ${#cameras[@]})) on the GPU renderer at 1920x1080, are byte-identical to the base ($BASE_SHA) with building shadows off."
           } | tee captures/unchanged.md >> "$GITHUB_STEP_SUMMARY"
       - name: Check building shadows on match at each thread count
         run: |
@@ -3347,6 +3367,8 @@ jobs:
           new=build/corncob_capture
           # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
           without=$(python3 tools/base_comparison_flags.py base)
+          # Skips the looks it redraws on purpose, while it is not the base: see the script.
+          redrawn=$(python3 tools/base_comparison_flags.py --redrawn base)
           count=0
           # From the cockpit in each theatre, in sixteen colours and in the full-colour looks, on the monochrome display,
           # under a fade and colour cycling, at several sizes, and on foot and from the chase camera without the panel.
@@ -3355,6 +3377,7 @@ jobs:
                 "--flight --cockpit --pilot=-4150,-7120,250 --attitude=60,-10,-35 --speed=9000 --advance=1.5" "--chase --advance=1"; do
               for look in "" "--haze" "--haze --sun-lighting --smooth-edges --glow" "--aircraft-shadows --living-people" "--monochrome" \
                   "--brightness=100" "--palette-phase=9000,20000,40000"; do
+                for flag in $redrawn; do [[ " $look " == *" $flag "* ]] && continue 2; done
                 for size in 1920x1080 1366x768 640x350; do
                   args="--world=$world --seed=7 $camera $look --size=$size"
                   $old $args $without --output=identity/base.png > identity/base.txt
@@ -3794,6 +3817,8 @@ jobs:
           base="$RUNNER_TEMP/base-build/corncob_capture"
           # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
           without=$(python3 tools/base_comparison_flags.py "$RUNNER_TEMP/base")
+          # Skips the looks it redraws on purpose, while it is not the base: see the script.
+          redrawn=$(python3 tools/base_comparison_flags.py --redrawn "$RUNNER_TEMP/base")
           mkdir "$RUNNER_TEMP/compare"
           # Every camera of the other capture jobs, each once, without the size, renderer and models those jobs give it,
           # and stills from GEN-49's landing.
@@ -3929,9 +3954,15 @@ jobs:
             models="the original models"
           fi
           compared=0
+          skipped=0
           compare() {
             local id=$1
             shift
+            # The monochrome display's shadows dither black as before, so they are compared too, unless a full-colour
+            # look draws it, in grey, through the full-colour shadows this change redraws.
+            if [[ " $* " != *" --monochrome "* || " $* " =~ " --"(haze|sun-lighting|smooth-edges|glow)" " ]]; then
+              for flag in $redrawn; do [[ " $* " == *" $flag "* ]] && skipped=$((skipped + 1)) && return; done
+            fi
             $base "$@" $without --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
             $capture "$@" $without --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
             if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
@@ -3967,6 +3998,7 @@ jobs:
             echo "$compared captures are byte-identical to the base ($BASE_SHA) with clouds off, with the same capture output: ${#cameras[@]} cameras,"
             echo "every camera of the other capture jobs, each with ${#looks[@]} combinations of looks at 3840x2160 and with none and all of them at"
             echo "1920x1080, 1366x768 and 640x350, on the CPU renderer and on the GPU renderer with $models."
+            if [[ $skipped != 0 ]]; then echo "$skipped captures of those, with looks this change redraws, were skipped."; fi
           } | tee clouds/unchanged.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time clouds off and on at 1920x1080 and 3840x2160
         run: |
@@ -4242,6 +4274,8 @@ jobs:
           base="$RUNNER_TEMP/base-build/corncob_capture"
           # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
           without=$(python3 tools/base_comparison_flags.py "$RUNNER_TEMP/base")
+          # Skips the looks it redraws on purpose, while it is not the base: see the script.
+          redrawn=$(python3 tools/base_comparison_flags.py --redrawn "$RUNNER_TEMP/base")
           mkdir "$RUNNER_TEMP/compare"
           # Every camera of the other capture jobs, each once, without the size, renderer and models those jobs give it,
           # and stills from GEN-49's landing.
@@ -4385,9 +4419,15 @@ jobs:
             models="the original models"
           fi
           compared=0
+          skipped=0
           compare() {
             local id=$1
             shift
+            # The monochrome display's shadows dither black as before, so they are compared too, unless a full-colour
+            # look draws it, in grey, through the full-colour shadows this change redraws.
+            if [[ " $* " != *" --monochrome "* || " $* " =~ " --"(haze|sun-lighting|smooth-edges|glow)" " ]]; then
+              for flag in $redrawn; do [[ " $* " == *" $flag "* ]] && skipped=$((skipped + 1)) && return; done
+            fi
             $base "$@" $without --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
             $capture "$@" $without --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
             if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
@@ -4423,6 +4463,7 @@ jobs:
             echo "$compared captures are byte-identical to the base ($BASE_SHA) with time-of-day skies off, with the same capture output: ${#cameras[@]} cameras,"
             echo "every camera of the other capture jobs, each with ${#looks[@]} combinations of looks at 3840x2160 and with none and all of them at"
             echo "1920x1080, 1366x768 and 640x350, on the CPU renderer and on the GPU renderer with $models."
+            if [[ $skipped != 0 ]]; then echo "$skipped captures of those, with looks this change redraws, were skipped."; fi
           } | tee time-of-day-skies/unchanged.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time time-of-day skies off and on at 1920x1080 and 3840x2160
         run: |
@@ -4641,9 +4682,9 @@ jobs:
           }
           run cpu --renderer cpu
           run gpu-looks-off --renderer gpu "${off[@]}"
-          # Every look starts on while the GPU draws but time-of-day skies and the replacement models, which start off until
-          # seen (card 803).
-          run gpu-looks-on --renderer gpu --time-of-day-skies on --replacement-models on
+          # Every look starts on while the GPU draws but time-of-day skies, the replacement models and the two shadows, which
+          # start off until seen (card 803).
+          run gpu-looks-on --renderer gpu --time-of-day-skies on --replacement-models on --aircraft-shadows on --building-shadows on
           # Every frame timed and summed up; the scene's 32 seconds flown; each renderer's own parts timed.
           python3 tools/check_frame_times.py frame-times/cpu.csv --renderer cpu --describes 'scene white-sands-landing' \
             --lasting 31 --timed scene draw cockpit copy upload swap --untimed geometry readback overlay

@@ -5,7 +5,7 @@ sky between them, drifting slowly with the wind. Only the GPU renderer draws
 them; the CPU renderer never does, and draws exactly as before with them on.
 Toggle them in Options and controls, on the **Clouds (GPU)** row, where they are
 saved, or with `--clouds on|off`. Like every modern look but
-[time-of-day skies](../time-of-day-skies) and the replacement models, they start on while the GPU renderer draws, unless you turned them off, and stay off with the CPU
+[time-of-day skies](../time-of-day-skies), the replacement models and the two shadows, they start on while the GPU renderer draws, unless you turned them off, and stay off with the CPU
 renderer unless you turned them on. They change only what is drawn: flight,
 collisions, enemies, the simulation's random numbers and saved missions are the
 same with them on or off.
@@ -78,8 +78,8 @@ Aircraft and building shadows are cast by the CPU after the GPU has drawn the
 view and its clouds. So that a shadow on the ground behind a cloud does not
 darken the cloud, the GPU keeps, in each pixel's alpha, how much of what lies
 behind the clouds shows through them, and hands it back with the view: a
-shadow darkens a pixel only that much, or in the original colours dithers only
-that share of its pixels, and none beneath a thick cloud. The alpha is then
+shadow darkens a pixel only that much, in full colour and in the original
+colours alike, and none beneath a thick cloud. The alpha is then
 made whole again. Frames with no shadows landing, or no clouds, are drawn as
 before.
 
@@ -97,7 +97,10 @@ at 3840×2160 and with none and all of them at 1920×1080, 1366×768 and 640×35
 on the CPU renderer and on the GPU renderer with the original and the replacement
 models, or the original models alone while a change redraws the replacement
 models (the monochrome display on the CPU, which alone draws it); and times
-frames at 1920×1080 and 3840×2160. Its artifact, `clouds`, holds them all.
+frames at 1920×1080 and 3840×2160. While a change redraws a look on purpose,
+as GEN-73 redraws the aircraft and building shadows, that comparison skips the
+combinations that turn the look on, but for the monochrome display's unchanged
+shadows, and its summary counts what it skipped. Its artifact, `clouds`, holds them all.
 Time-of-day skies, which came after, are off in all of them.
 
 | Scene | Arguments |

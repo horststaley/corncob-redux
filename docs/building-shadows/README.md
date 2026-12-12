@@ -4,12 +4,13 @@ Building shadows let the control tower, the radar's magenta base and dish, the
 generator orbs, the mindbender, the platform, the AAA, mortar and saucer sites,
 fuel dumps, the tower's doorway and runways raised off the ground cast shadows
 from the sun onto the ground and the runways on it, as [aircraft shadows](../aircraft-shadows) do for
-aircraft. They look the same: in sixteen colours they are dark grey, or black
-on dark ground, and on black a sparse dark-grey stipple, so they show only
-faintly on black runways; in full colour they darken the ground's own colour
-translucently, with sun lighting shadowed ground keeps only the ambient light,
-with haze they fade into it far off, and with smooth edges their outlines blend
-into the ground over about a pixel. A tall building's shadow is long: the White
+aircraft. They look the same: flat and hard-edged, each shows whatever it falls
+on in a darker shade of its own colour, so the cream desert turns khaki and
+green grass olive, while black lifts faintly towards dark grey, so they show
+only faintly on black runways; alike in sixteen colours and full colour, with
+either renderer, with no dither or see-through grey. With haze they fade into
+it far off, and with smooth edges their outlines blend into the ground over
+about a pixel. A tall building's shadow is long: the White
 Sands tower, 320 metres tall, lays one as long as itself, 320 metres, under its
 45 degree sun, and much longer under Morning's and Dusk's low suns. They fade
 out between 8 and 12 kilometres away. There are none at night or with the sun
@@ -40,10 +41,8 @@ radar dish or tower leaves where it fell casts too, since it no longer moves.
 In the slalom course the barn and the trees cast, while its flying traffic,
 saucer sites drawn as aircraft, does not. They change only what is drawn.
 Toggle them in Options and controls, where they are saved, or with
-`--building-shadows on`. With the CPU renderer they start off; while the GPU
-renderer draws, they start on, as every modern look does but
-[time-of-day skies](../time-of-day-skies) and the replacement models, unless you
-turn them off.
+`--building-shadows on`. They start off with either renderer until you turn
+them on.
 
 They have been seen only with Mesa's software OpenGL (llvmpipe) in CI: not on
 a real graphics card, whose rounding may move a few edge pixels, and whose
@@ -51,15 +50,16 @@ frame times would differ.
 
 ## Building shadow captures
 
-CI's `building-shadows` job captured these at 1920×1080, at commit 2000a55
-(run 48009863234), with `corncob_capture`, once with building shadows off and
+CI's `building-shadows` job captured these at 1920×1080, at commit 89665b5
+(run 48727229819), with `corncob_capture`, once with building shadows off and
 once with `--building-shadows`, from exactly the same camera. Each `-pair.png`
 puts the two side by side, off on the left, at half size. `-cpu-` is the
 original renderer in sixteen colours; `-lit-` the original renderer with
 `--haze --sun-lighting --smooth-edges`; `-gpu-` GPU mode with the replacement
 models and every other look on but sharp instruments, which draws only the
 cockpit panel, and the clouds and time-of-day skies, which came after these
-pictures:
+pictures; the game starts GPU mode with these looks and the clouds, but without
+the replacement models and aircraft shadows:
 `--renderer=gpu --replacement-models=on --runway-detail --haze --sun-lighting --smooth-edges --glow --living-people --aircraft-shadows`.
 The replacement models were rebuilt after these pictures on the original's look
 (GEN-74), so the `-gpu-` tower is the earlier replacement, with windows, a plant
@@ -83,10 +83,13 @@ Morning and Dusk airfields (`--cockpit --eye=-8790,-130,14 --at=-8600,-20,9`),
 and each landing frame in all three ways, all of which the look changed, and
 the overview at night on Midnight, which it left unchanged in all three.
 
-With building shadows off, 180 CPU and 54 GPU captures, 18 cameras including
-the landing's, with 10 combinations of looks on the original renderer and 3 on
-the GPU renderer, were byte-identical to the base commit's. With them on, 60
-captures came out the same on 1, 2, 3, 4, 8 and all of the runner's threads.
+With building shadows off, 126 CPU and 18 GPU captures, 18 cameras including
+the landing's, with the 7 combinations of looks on the original renderer and 1
+on the GPU renderer that leave aircraft shadows off or draw them on the
+monochrome display (colour aircraft shadows were redrawn by the same change),
+were byte-identical to the base commit's. With
+them on, 60 captures came out the same on 1, 2, 3, 4, 8 and all of the
+runner's threads.
 
 ## Frame times
 
@@ -97,13 +100,13 @@ its times say nothing about a real graphics card.
 
 | Camera | Size | Renderer | Off | On | Difference |
 | --- | --- | --- | ---: | ---: | ---: |
-| Short final | 1920×1080 | CPU | 1.64 ms | 1.69 ms | +0.05 ms (+3.0%) |
-| Short final | 1920×1080 | GPU | 208.87 ms | 213.03 ms | +4.17 ms (+2.0%) |
-| Short final | 3840×2160 | CPU | 5.17 ms | 5.43 ms | +0.27 ms (+5.1%) |
-| Short final | 3840×2160 | GPU | 918.17 ms | 932.29 ms | +14.12 ms (+1.5%) |
-| Overview | 1920×1080 | CPU | 1.12 ms | 1.18 ms | +0.06 ms (+5.5%) |
-| Overview | 1920×1080 | GPU | 212.01 ms | 204.59 ms | −7.42 ms (−3.5%) |
-| Overview | 3840×2160 | CPU | 3.96 ms | 4.11 ms | +0.15 ms (+3.9%) |
-| Overview | 3840×2160 | GPU | 1048.38 ms | 1142.63 ms | +94.24 ms (+9.0%) |
+| Short final | 1920×1080 | CPU | 2.36 ms | 2.42 ms | +0.05 ms (+2.3%) |
+| Short final | 1920×1080 | GPU | 212.49 ms | 217.37 ms | +4.88 ms (+2.3%) |
+| Short final | 3840×2160 | CPU | 8.08 ms | 8.73 ms | +0.66 ms (+8.1%) |
+| Short final | 3840×2160 | GPU | 879.71 ms | 885.90 ms | +6.19 ms (+0.7%) |
+| Overview | 1920×1080 | CPU | 1.82 ms | 1.90 ms | +0.08 ms (+4.2%) |
+| Overview | 1920×1080 | GPU | 203.75 ms | 209.88 ms | +6.13 ms (+3.0%) |
+| Overview | 3840×2160 | CPU | 6.69 ms | 7.00 ms | +0.31 ms (+4.6%) |
+| Overview | 3840×2160 | GPU | 1048.39 ms | 1037.09 ms | −11.31 ms (−1.1%) |
 
-The GPU's overview at 1920×1080 is within the runner's noise.
+The GPU's overview at 3840×2160, faster with shadows on, is within the runner's noise.

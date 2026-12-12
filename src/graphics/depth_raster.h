@@ -136,8 +136,8 @@ public:
   std::pair<int, int> line_rows(view_point a, view_point b) const;
   std::pair<int, int> point_rows(view_point const &position) const;
   std::pair<int, int> disc_rows(view_point centre, double diameter) const;
-  // Darkens visible pixels inside the polygon through shades, in a dither of coverage sixteenths; writes no depth.
-  void shadow(std::span<view_point const> vertices, std::array<colour_index, 16> const &shades, unsigned int coverage, shadow_mask &mask);
+  // Shades visible pixels inside the polygon by coverage sixteenths, in a dither of black in monochrome; writes no depth.
+  void shadow(std::span<view_point const> vertices, unsigned int coverage, shadow_mask &mask);
 };
 
 } // namespace corncob::graphics

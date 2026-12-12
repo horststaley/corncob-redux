@@ -1,4 +1,5 @@
 #include "full_colour.h"
+#include "graphics/ground_shadow.h"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -326,18 +327,30 @@ void colour_target::mark_glow(perspective_view const &view, int const x, int con
 void colour_target::darken(perspective_view const &view, int const x, int const y, double const reciprocal_depth, unsigned int const strength,
                            uint8_t const floor) noexcept {
   /// Only the surface's own light dims: the haze between the eye and the shadow stays as it was
-  unsigned int constexpr unlit_darkness{112};
-  auto ambient{[](sun_light const &sun){return 0.299 * sun.ambient[0] + 0.587 * sun.ambient[1] + 0.114 * sun.ambient[2];}};
-  unsigned int const darkness{light ? static_cast<unsigned int>(std::lround((1.0 - ambient(*light)) * 256)) : unlit_darkness};
-  unsigned int const amount{strength * darkness / 256};
   unsigned int const veil{haze_at(view, x, y, reciprocal_depth)};
-  // Blending the shown pixel towards a hazed, shown target by `amount` blends the surface beneath the haze by `amount`.
+  // Shading the shown pixel towards a hazed, shown black and shade shades the surface beneath the haze alone.
   auto hazed_shown{[&](render::rgba_pixel const &surface){return show(blend(surface, air.horizon, veil));}};
-  // What is nearly black lifts towards the shade instead, but only halfway, so that shadows show faintly on black runways.
-  auto const lowest{blend(hazed_shown({0, 0, 0}), hazed_shown(palette[floor & 15u]), 128)};
-  auto brightness{[](render::rgba_pixel const &colour){return 299u * colour.red + 587u * colour.green + 114u * colour.blue;}};
   auto &pixel{output->pixels[static_cast<size_t>(y) * output->width + static_cast<unsigned int>(x)]};
-  pixel = blend(pixel, 2 * brightness(pixel) < brightness(lowest) ? lowest : hazed_shown({0, 0, 0}), amount);
+  pixel = shaded_colour(pixel, strength, hazed_shown(palette[floor & 15u]), hazed_shown({0, 0, 0}));
+}
+
+void colour_target::overlay_shaded(size_t const index, uint8_t const colour, unsigned int const level, unsigned int const clear) noexcept {
+  /// As the indexed frame shows a shaded pixel, through the palette's effects; beneath clouds, the pixel changes by the
+  /// share of the ground's change that shows through them
+  auto const ground{shown[colour & 15u]};
+  auto const shaded{shaded_colour(ground, level_strength(level), shown[ground_shadow::shade], show({0, 0, 0}))};
+  auto &pixel{output->pixels[index]};
+  if(clear >= 255) {
+    pixel = shaded;
+  } else {
+    auto channel{[clear](uint8_t const now, uint8_t const from, uint8_t const to){
+      int const change{(static_cast<int>(to) - static_cast<int>(from)) * static_cast<int>(clear)};
+      return static_cast<uint8_t>(std::clamp(now + (change + (change < 0 ? -127 : 127)) / 255, 0, 255));
+    }};
+    pixel = {channel(pixel.red, ground.red, shaded.red), channel(pixel.green, ground.green, shaded.green),
+             channel(pixel.blue, ground.blue, shaded.blue), pixel.alpha};
+  }
+  if(sources) sources->strengths[index] = 0;
 }
 
 std::vector<render::rgba_pixel> colour_target::sky_colours(double const altitude, render::rgba_pixel const ground, bool const shown) const {

@@ -4,21 +4,26 @@ Aircraft shadows flatten aircraft, ground vehicles and people on foot, you
 among them, onto the ground, runway or platform below, along the theatre's
 sunlight. Scenery in front hides them, and they fade with height, to nothing
 150 metres up, so they show how high you are and when you will touch down.
-In sixteen colours they are dark grey, or black on dark ground, and on black
-a sparse dark-grey stipple, so they show only faintly on black runways. In full
-colour, with haze, sun lighting, smooth edges or glow on, they darken the
-ground's own colour, translucently, and lift black only slightly; with haze
-they fade into it far off, with sun lighting shadowed ground keeps only the
-ambient light, as a face turned away from the sun does, and with smooth edges
-their outlines blend into the ground over about a pixel. With living people on,
+They are flat and hard-edged, as everything in the original's world is: each
+shows whatever it falls on in a darker shade of its own colour, keeping about
+three fifths of its light, so the cream desert turns khaki, green grass olive
+and a white runway marking grey, while black, with no darker shade, lifts
+faintly towards dark grey, so they show only faintly on black runways. They
+look the same in sixteen colours as in full colour, with either renderer, with
+no dither or see-through grey; as an aircraft climbs its shadow turns a
+lighter shade, solidly. With haze on they fade into it far off, and with
+smooth edges their outlines blend into the ground over about a pixel, as every
+other edge does. With living people on,
 people cast the shadows of their moving figures. There are none at night or
 with the sun on the horizon. Both renderers draw them, the GPU renderer on
-its replacement models too. They change only what is drawn. Toggle them in Options and controls, where they are
-saved, or with `--aircraft-shadows on`.
+its replacement models too. They change only what is drawn. They start off
+with either renderer; toggle them in Options and controls, where they are
+saved, or with `--aircraft-shadows on`. (The monochrome display, with no
+shades, dithers them in black, as before.)
 
 ## Aircraft shadow captures
 
-CI's `aircraft-shadows` job captured these at 3840×2160, at commit 857db62 (run 47698878161), with
+CI's `aircraft-shadows` job captured these at 3840×2160, at commit 89665b5 (run 48727229819), with
 `corncob_capture`, once with shadows off and once with `--aircraft-shadows`,
 from exactly the same camera. Each `-pair.png` puts the two side by side, off on
 the left, scaled down; the mirror pair is cropped to the rear-view mirror, and
@@ -32,10 +37,26 @@ the left, scaled down; the mirror pair is cropped to the rear-view mirror, and
 | `landing` | `--world=white_sands --seed=7 --hold --flight --chase --pilot=-5800,-80,10 --attitude=180,-3,0` |
 | `high` | `--world=white_sands --seed=7 --hold --flight --external --pilot=-2000,-80,300 --attitude=180,0,0 --eye=-2000,-250,330 --at=-2000,-80,250` |
 | `mirror` | `--world=morning --seed=7 --hold --flight --cockpit --pilot=-8580,-50,9 --attitude=0,0,0` |
-| `low-pass-haze` | `low-pass`'s arguments with `--haze`: the full-colour view, where shadows darken the ground's own colour |
-| `low-pass-lit` | `low-pass`'s arguments with `--haze --sun-lighting`: a shadowed surface keeps only the ambient light |
+| `low-pass-haze` | `low-pass`'s arguments with `--haze`: the full-colour view, where shadows show the same shade as in sixteen colours |
+| `low-pass-lit` | `low-pass`'s arguments with `--haze --sun-lighting`: the lit ground under a shadow takes the same shade of its colour |
 | `low-pass-smooth` | `low-pass`'s arguments with `--haze --sun-lighting --smooth-edges`: the shadow's outline blends over a pixel |
-| `low-pass-no-haze` | `low-pass`'s arguments with `--sun-lighting --smooth-edges`: full colour without haze, darkened just as translucently |
+| `low-pass-no-haze` | `low-pass`'s arguments with `--sun-lighting --smooth-edges`: full colour without haze, shaded alike |
 | `walk-living` | `--world=white_sands --seed=7 --pilot=-5600,-60,7.2 --attitude=180,0,0 --walk --advance=0.5 --chase --living-people --haze --sun-lighting`: people cast their figures' shadows |
 
 The high aircraft, 300 metres up, casts no shadow: its two captures are identical.
+
+With aircraft shadows off, 192 captures in four theatres, in sixteen colours,
+four full-colour looks and with living people, were byte-identical to the base
+commit's; with them on, 600 came out the same on 1, 2, 3, 4, 8 and all of the
+runner's threads.
+
+## Frame times
+
+The `landing` camera at 3840×2160, the original renderer with its default
+threads on CI's 4-core runner, median of five alternating rounds of 100 frames:
+
+| | Mean | p50 | p90 | p99 |
+| --- | ---: | ---: | ---: | ---: |
+| Off | 10.79 ms | 10.72 ms | 10.90 ms | 12.01 ms |
+| On | 11.87 ms | 11.77 ms | 12.19 ms | 13.32 ms |
+| Difference | +1.08 ms (+10.0%) | +1.04 ms (+9.7%) | +1.29 ms (+11.9%) | +1.31 ms (+10.9%) |
