@@ -29,6 +29,14 @@ bool stalled_at(int16_t const angle_of_attack, bool const flaps) noexcept {
   return shifted_angle < 0 || maths::word(shifted_angle - half_angle * 2) >= 0;
 }
 
+void restore_attack_reading(aircraft_state &aircraft) noexcept {
+  if(!aircraft.ground_reading) return;
+  aircraft.angle_of_attack = aircraft.ground_reading->angle;
+  aircraft.previous_angle_of_attack = aircraft.ground_reading->previous;
+  aircraft.stalled = aircraft.ground_reading->stalled;
+  aircraft.ground_reading.reset();
+}
+
 void advance_forces(aircraft_state &aircraft, atmosphere const &environment, time_step const step) {
   /// Translate 3.42's force pass, preserving every intermediate word/dword scale and rounding point
   int16_t constexpr force_scale{16};
@@ -55,6 +63,7 @@ void advance_forces(aircraft_state &aircraft, atmosphere const &environment, tim
   int16_t constexpr rocket_engine_multiplier{3};
   assert(environment.height != 0 && environment.power_transition != 0);
   assert(step.normal > 0 && step.elapsed > 0);
+  restore_attack_reading(aircraft);
   aircraft.body_velocity = maths::transform(aircraft.world_to_body, aircraft.velocity);
   for(unsigned int axis{0}; axis != 3; ++axis) {
     aircraft.scaled_body_velocity[axis] = static_cast<int16_t>(aircraft.body_velocity[axis] >> airflow_scale_bits);

@@ -65,6 +65,8 @@ struct aircraft_state {
 };
 
 bool stalled_at(int16_t angle_of_attack, bool flaps) noexcept;
+// Puts back the reading a crawl on the ground shows as still air, before anything but the display reads it.
+void restore_attack_reading(aircraft_state &aircraft) noexcept;
 void advance_forces(aircraft_state &aircraft, atmosphere const &environment, time_step step);
 void advance_position(aircraft_state &aircraft, time_step step);
 

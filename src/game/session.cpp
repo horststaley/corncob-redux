@@ -1273,6 +1273,7 @@ void session::relocate(world::mission_start const &start) {
   aircraft.velocity = maths::transform(aircraft.body_to_world, aircraft.body_velocity);
   aircraft.throttle = damage.maximum_throttle;
   aircraft.on_ground = false;
+  flight::restore_attack_reading(aircraft);
   landing = {
     .stopped{false},
   };

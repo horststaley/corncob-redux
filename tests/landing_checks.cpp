@@ -73,31 +73,45 @@ unsigned int barely_moving_checks() {
       }
     }
   }
-  // Leaving the ground at a crawl, the flight laws get the force pass's own reading back, not the still air shown.
-  flight::aircraft_state lifting;
-  lifting.on_ground = true;
-  lifting.position.z = 1000;
-  lifting.velocity.x = lifting.body_velocity.x = 10;
-  auto reference{lifting};
-  flight::advance_forces(reference, flight::atmosphere{}, {});
+  // Touching down at a crawl shows still air at once; every later flight law gets the force pass's own reading back.
+  flight::atmosphere const environment;
+  flight::aircraft_state touching;
+  touching.throttle = 60;
+  touching.velocity = touching.body_velocity = maths::fixed_vector{10, 0, -1};
+  auto own{touching};
+  flight::advance_forces(own, environment, {});
   flight::angular_response response;
   flight::landing_state landing{
     .stopped{false},
   };
   flight::continuous_state state;
-  flight::forces_elapsed(lifting, state, flight::atmosphere{}, step);
-  // a session that resets its elapsed-flight state (boarding again, a portal, a mission jump) still gets it back
-  auto reset{lifting};
-  flight::continuous_state fresh;
-  flight::controls_elapsed(reset, response, fresh, {}, flight::atmosphere{}, step, nullptr);
-  if(!lifting.stalled || flight::landing_elapsed(lifting, response, landing, state, {}, step) != flight::landing_result::airborne) {
-    throw std::runtime_error{"the lift-off case did not start in still air or did not leave the ground"};
+  flight::forces_elapsed(touching, state, environment, step);
+  if(flight::landing_elapsed(touching, response, landing, state, {}, step) != flight::landing_result::contact
+     || touching.angle_of_attack != std::bit_cast<int16_t>(maths::arctangent(0, 0)) || !touching.stalled) {
+    throw std::runtime_error{"touching down at a crawl did not show still air"};
   }
-  for(auto const &after : {lifting, reset}) {
-    if(after.angle_of_attack != reference.angle_of_attack || after.previous_angle_of_attack != reference.previous_angle_of_attack
-       || after.stalled != reference.stalled) {
-      throw std::runtime_error{"the still-air reading reached a flight law"};
-    }
+  auto same_reading{[](flight::aircraft_state const &a, flight::aircraft_state const &b){
+    return a.angle_of_attack == b.angle_of_attack && a.previous_angle_of_attack == b.previous_angle_of_attack && a.stalled == b.stalled;
+  }};
+  // an elapsed pass after the session reset its elapsed-flight state (boarding again, a portal), and a reference pass
+  auto elapsed{touching};
+  auto elapsed_response{response};
+  flight::continuous_state fresh;
+  flight::controls_elapsed(elapsed, elapsed_response, fresh, {}, environment, step, nullptr);
+  auto reference{touching};
+  auto reference_response{response};
+  flight::advance_controls(reference, reference_response, {}, environment, {});
+  // and leaving the ground, which keeps the pass's own reading
+  auto lifting{touching};
+  lifting.position.z = 1000;
+  auto lifting_own{lifting};
+  flight::advance_forces(lifting_own, environment, {});
+  flight::forces_elapsed(lifting, state, environment, step);
+  if(flight::landing_elapsed(lifting, response, landing, state, {}, step) != flight::landing_result::airborne) {
+    throw std::runtime_error{"the lift-off case did not leave the ground"};
+  }
+  if(!same_reading(elapsed, own) || !same_reading(reference, own) || !same_reading(lifting, lifting_own) || lifting.ground_reading) {
+    throw std::runtime_error{"the still-air reading reached a flight law"};
   }
   return steady;
 }
