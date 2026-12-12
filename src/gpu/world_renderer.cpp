@@ -29,6 +29,10 @@ double constexpr order_step{1e-6};
 uint32_t constexpr maximum_order{4096};
 // The background shader's sky writes colour_target's steps of elevation and span of interpolation out as numbers.
 static_assert(graphics::colour_target::elevation_steps == 4096 && graphics::colour_target::interpolation_span == 16);
+// The background shader's ground texture counts lattice points of 2^level units of 1.28 metres from the eye's block of
+// 1024 units, and wraps them as the world's 2^32 centimetres, 2^25 units, wrap.
+static_assert(graphics::ground_frame::unit == 1.28 && graphics::ground_frame::block_shift == 17
+              && graphics::ground_frame::block_size == 1024 * graphics::ground_frame::unit);
 // A stroke's depth is its own line's, not the face's under it at the pixel's centre, and on a face seen at a slant,
 // such as a building's outline along the corner of two walls, the two differ by more than a step of order. The CPU
 // renderer lets a pixel win up to a part in 100,000 behind what is there already, so a stroke after anything but a
@@ -286,6 +290,15 @@ vec2 warmth(vec3 ray, bool above) {
   }
   return clamp(vec2(band, aureole) * sun_low * share, 0.0, 1.0);
 }
+// Levels before the palette's effects warmed by warmth()'s band and glow. They warm in linear light, as light adds, so
+// that between the glow and a blue sky the sky brightens rather than greys.
+vec3 warmed(vec3 value, vec2 warm) {
+  if(warm.x > 0.0 || warm.y > 0.0) {
+    vec3 light = mix(pow(value / 255.0, vec3(2.2)), pow(sun_band / 255.0, vec3(2.2)), warm.x);
+    value = pow(mix(light, pow(sun_glow / 255.0, vec3(2.2)), warm.y), vec3(1.0 / 2.2)) * 255.0;
+  }
+  return value;
+}
 // The palette's sky or ground, as the indexed frame keeps it.
 uint side_colour;
 vec4 background() {
@@ -317,15 +330,8 @@ vec4 background() {
   int at = (from + step * (x - start)) >> 16;
   vec4 colour = texelFetch(sky, ivec2(at & 1023, at >> 10), 0);
   if(!skies) return colour;
-  // Time-of-day skies' colours are given before the palette's effects: warm them, then show them. They warm in linear
-  // light, as light adds, so that between the glow and a blue sky the sky brightens rather than greys.
-  vec3 value = floor(colour.rgb * 255.0 + 0.5);
-  vec2 warm = warmth(ray_through(p), above);
-  if(warm.x > 0.0 || warm.y > 0.0) {
-    vec3 light = mix(pow(value / 255.0, vec3(2.2)), pow(sun_band / 255.0, vec3(2.2)), warm.x);
-    value = pow(mix(light, pow(sun_glow / 255.0, vec3(2.2)), warm.y), vec3(1.0 / 2.2)) * 255.0;
-  }
-  return shown(value);
+  // Time-of-day skies' colours are given before the palette's effects: warm them, then show them.
+  return shown(warmed(floor(colour.rgb * 255.0 + 0.5), warmth(ray_through(p), above)));
 }
 )"};
 
@@ -333,9 +339,146 @@ std::array<shader_source, 10> constexpr sources{{
   {
     fullscreen,
     R"(
-// The background never glows, and lies at no depth.
+// The ground texture, as graphics::ground_frame describes it: the camera's axes in the world; the eye's block, the
+// eye within it and its height, in metres; mottling's, grain's and ripples' amounts; the warmest and coolest patches'
+// scales; the ripples' direction, length and phase at the eye; the undulation's relief and light; the most it may
+// brighten the ground; the distances it fades out between; and the ground's colour before the palette's effects, in levels.
+uniform bool ground_texture;
+uniform mat3 axes;
+uniform vec2 ground_block;
+uniform vec3 ground_eye;
+uniform vec3 ground_amounts;
+uniform vec3 ground_warm;
+uniform vec3 ground_cool;
+uniform vec4 ground_ripples;
+uniform float ground_relief;
+uniform vec3 ground_light;
+uniform vec3 ground_ambient;
+uniform vec3 ground_diffuse;
+uniform float ground_brightest;
+uniform vec2 ground_fade;
+uniform vec3 ground_colour;
+// A lattice point's value, -1 to 1, the same for the same point of the world in every frame: its place, wrapped to
+// the world's `wrap` points.
+float lattice(ivec2 point, uint wrap, uint seed) {
+  uvec2 u = uvec2(point) & uvec2(wrap - 1u);
+  uint h = u.x * 0x8da6b343u ^ u.y * 0xd8163841u ^ seed * 0xcb1ab31fu;
+  h ^= h >> 16u;
+  h *= 0x7feb352du;
+  h ^= h >> 15u;
+  h *= 0x846ca68bu;
+  h ^= h >> 16u;
+  return float(h >> 8u) / 8388607.5 - 1.0;
+}
+// A lattice of 2^level units' cell in metres.
+float cell_size(int level) {
+  return 1.28 * exp2(float(level));
+}
+// Smooth value noise on a lattice of 2^level units, -2 to 10, at `local` metres into the eye's block: its value, and
+// its slope along the world's x and y a metre. Lattice points are counted from the world's origin, exactly, and wrap
+// as it does.
+vec3 noise(int level, vec2 local, uint seed) {
+  float cell = cell_size(level);
+  ivec2 block = ivec2(ground_block);
+  ivec2 origin = level >= 0 ? block * (1024 >> level) : block * (1024 << -level);
+  uint wrap = 1u << uint(25 - level);
+  vec2 q = local / cell;
+  vec2 f = floor(q);
+  ivec2 c = origin + ivec2(f);
+  vec2 t = q - f;
+  vec2 s = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+  vec2 ds = 30.0 * t * t * (t * (t - 2.0) + 1.0);
+  float a = lattice(c, wrap, seed);
+  float b = lattice(c + ivec2(1, 0), wrap, seed);
+  float d = lattice(c + ivec2(0, 1), wrap, seed);
+  float e = lattice(c + ivec2(1, 1), wrap, seed);
+  float k = a - b - d + e;
+  return vec3(a + (b - a) * s.x + (d - a) * s.y + k * s.x * s.y, ds * vec2(b - a + k * s.y, d - a + k * s.x) / cell);
+}
+// How much of a lattice of 2^level units shows where a pixel covers `footprint` metres of ground: all of it while a
+// cell spans five pixels or more, none once it spans two.
+float shows(int level, float footprint) {
+  return 1.0 - smoothstep(0.2, 0.5, footprint / cell_size(level));
+}
+// Noise summed from a lattice of 2^high units down to one of 2^low, each half the last one's weight and faded as it
+// shrinks under the pixel: its value and slope.
+vec3 octaves(int high, int low, vec2 local, float footprint, uint seed) {
+  vec3 sum = vec3(0.0);
+  float weight = 1.0;
+  float total = 0.0;
+  for(int level = high; level >= low; --level) {
+    float amount = weight * shows(level, footprint);
+    if(amount > 0.0) sum += amount * noise(level, local, seed + uint(level + 16));
+    total += weight;
+    weight *= 0.5;
+  }
+  return sum / total;
+}
+// How much the ground seen along `ray`, in camera space at depth 1, scales each channel of its colour; and in `along`
+// its depth in metres, or 0 where the ray misses the ground.
+vec3 ground_scale(vec3 ray, out float along) {
+  along = 0.0;
+  vec3 world = axes * ray;
+  float above = ground_eye.z;
+  if(world.z >= 0.0 || above <= 0.0) return vec3(1.0);
+  along = above / -world.z;
+  float reach = along * length(ray);
+  float fade = 1.0 - smoothstep(ground_fade.x, ground_fade.y, reach);
+  if(fade <= 0.0) return vec3(1.0);
+  // A pixel's footprint: distance / focal across the ray, and that over the sine of the angle it meets the ground at,
+  // distance / height, along it; between the two, so that a slanting view keeps some detail without shimmering.
+  float footprint = reach / lens.z * sqrt(reach / above);
+  vec2 offset = world.xy * along;
+  vec2 local = ground_eye.xy + offset;
+  // Broad patches of warmer and cooler colour, mottling within them, a fine grain, and where the patches allow, ripples.
+  float patches = octaves(8, 6, local, footprint, 1u).x * 1.6;
+  float mottling = octaves(4, 2, local, footprint, 2u).x * 1.6;
+  float grain = octaves(0, -2, local, footprint, 3u).x * 1.6;
+  float ripples = 0.0;
+  if(ground_amounts.z > 0.0) {
+    float showing = 1.0 - smoothstep(0.1, 0.25, footprint / ground_ripples.z);
+    if(showing > 0.0) {
+      float warp = noise(4, local, 4u).x * 3.0;
+      float area = smoothstep(0.0, 0.5, noise(6, local, 5u).x);
+      ripples = sin(ground_ripples.w + 6.2831853 / ground_ripples.z * dot(offset, ground_ripples.xy) + warp) * area * showing;
+    }
+  }
+  vec3 tint = patches >= 0.0 ? mix(vec3(1.0), ground_warm, min(patches, 1.0)) : mix(vec3(1.0), ground_cool, min(-patches, 1.0));
+  float grained = 1.0 + ground_amounts.x * mottling + ground_amounts.y * grain + ground_amounts.z * ripples;
+  // The undulation, lit as level ground keeps its colour.
+  vec2 slope = octaves(7, 4, local, footprint, 6u).yz * ground_relief;
+  vec3 normal = normalize(vec3(-slope, 1.0));
+  vec3 lit = ground_ambient + ground_diffuse * (dot(normal, ground_light) + 1.0) * 0.5;
+  return mix(vec3(1.0), min(tint * grained * lit, vec3(ground_brightest)), fade);
+}
+// A colour in levels shown through the palette's effects, out of 1.
+vec3 effected(vec3 level) {
+  ivec3 at = ivec3(clamp(level + 0.5, 0.0, 255.0));
+  return vec3(texelFetch(effects, ivec2(at.r, 0), 0).r, texelFetch(effects, ivec2(at.g, 0), 0).g, texelFetch(effects, ivec2(at.b, 0), 0).b);
+}
+// The background never glows, and lies at no depth. With the ground texture on, the ground's colour before the
+// palette's effects is scaled by it, as much of it as shows through haze, and what that changes is shown through the
+// effects, warmed first as background() warms the ground with time-of-day skies, so that where the texture fades out
+// the ground is drawn exactly as without it.
 void main() {
-  present(background(), 0.0, 1.0);
+  vec4 colour = background();
+  if(ground_texture && side_colour == 2u) {
+    vec2 p = gl_FragCoord.xy;
+    float along;
+    vec3 scale = ground_scale(vec3(rear, (lens.x - p.x) / lens.z, (lens.y - p.y) / lens.w), along);
+    if(along > 0.0) {
+      float veil = full_colour && haze ? float(haze_weight(1.0 / (along * 50.0))) / 256.0 : 0.0;
+      vec3 hazed = mix(ground_colour, haze_colour, veil);
+      vec3 textured = hazed + ground_colour * (scale - 1.0) * (1.0 - veil);
+      if(full_colour && haze && skies) {
+        vec2 warm = warmth(ray_through(floor(p)), false);
+        hazed = warmed(hazed, warm);
+        textured = warmed(textured, warm);
+      }
+      colour.rgb = clamp(colour.rgb + effected(textured) - effected(hazed), 0.0, 1.0);
+    }
+  }
+  present(colour, 0.0, 1.0);
   surface(0.0, side_colour);
 }
 )",
@@ -1502,6 +1645,20 @@ world_renderer::world_renderer(gl_context &context) :
       uniforms.sun_glow = api.GetUniformLocation(id, "sun_glow");
       uniforms.sun_band = api.GetUniformLocation(id, "sun_band");
       uniforms.eye_height = api.GetUniformLocation(id, "eye_height");
+      uniforms.ground_texture = api.GetUniformLocation(id, "ground_texture");
+      uniforms.ground_block = api.GetUniformLocation(id, "ground_block");
+      uniforms.ground_eye = api.GetUniformLocation(id, "ground_eye");
+      uniforms.ground_amounts = api.GetUniformLocation(id, "ground_amounts");
+      uniforms.ground_warm = api.GetUniformLocation(id, "ground_warm");
+      uniforms.ground_cool = api.GetUniformLocation(id, "ground_cool");
+      uniforms.ground_ripples = api.GetUniformLocation(id, "ground_ripples");
+      uniforms.ground_relief = api.GetUniformLocation(id, "ground_relief");
+      uniforms.ground_light = api.GetUniformLocation(id, "ground_light");
+      uniforms.ground_ambient = api.GetUniformLocation(id, "ground_ambient");
+      uniforms.ground_diffuse = api.GetUniformLocation(id, "ground_diffuse");
+      uniforms.ground_brightest = api.GetUniformLocation(id, "ground_brightest");
+      uniforms.ground_fade = api.GetUniformLocation(id, "ground_fade");
+      uniforms.ground_colour = api.GetUniformLocation(id, "ground_colour");
       // Each table has its own texture unit, kept bound while drawing.
       api.UseProgram(id);
       api.Uniform1i(api.GetUniformLocation(id, "effects"), static_cast<GLint>(effects_table));
@@ -1765,6 +1922,35 @@ void world_renderer::prepare_clouds() {
   check_gl(api, "preparing the GPU renderer's cloud target");
 }
 
+void world_renderer::set_ground(program const &uniforms, graphics::world_frame const &frame) {
+  api.Uniform1i(uniforms.ground_texture, frame.ground ? 1 : 0);
+  if(!frame.ground) return;
+  auto const &ground{*frame.ground};
+  auto vector{[&](GLint const location, auto const &value){
+    api.Uniform3f(location, static_cast<GLfloat>(value[0]), static_cast<GLfloat>(value[1]), static_cast<GLfloat>(value[2]));
+  }};
+  // The camera's rows are its axes along the world's; as columns they take a camera direction into the world.
+  std::array<GLfloat, 9> axes{};
+  for(unsigned int row{0}; row != 3; ++row) {
+    for(unsigned int column{0}; column != 3; ++column) axes[row * 3 + column] = frame.rotation.rows[row][column] / 32768.0f;
+  }
+  api.UniformMatrix3fv(uniforms.axes, 1, 0, axes.data());
+  api.Uniform2f(uniforms.ground_block, static_cast<GLfloat>(ground.block[0]), static_cast<GLfloat>(ground.block[1]));
+  vector(uniforms.ground_eye, ground.eye);
+  vector(uniforms.ground_amounts, ground.amounts);
+  vector(uniforms.ground_warm, ground.warm);
+  vector(uniforms.ground_cool, ground.cool);
+  api.Uniform4fv(uniforms.ground_ripples, 1, std::array{static_cast<GLfloat>(ground.ripple_direction[0]), static_cast<GLfloat>(ground.ripple_direction[1]),
+                                                        static_cast<GLfloat>(ground.ripple_length), static_cast<GLfloat>(ground.ripple_phase)}.data());
+  api.Uniform1f(uniforms.ground_relief, static_cast<GLfloat>(ground.relief));
+  vector(uniforms.ground_light, ground.light);
+  vector(uniforms.ground_ambient, ground.ambient);
+  vector(uniforms.ground_diffuse, ground.diffuse);
+  api.Uniform1f(uniforms.ground_brightest, static_cast<GLfloat>(ground.brightest));
+  api.Uniform2f(uniforms.ground_fade, static_cast<GLfloat>(ground.fade_start), static_cast<GLfloat>(ground.fade_end));
+  api.Uniform3f(uniforms.ground_colour, ground.ground.red, ground.ground.green, ground.ground.blue);
+}
+
 void world_renderer::render(graphics::world_frame const &frame, view_drawing const &drawing, render::framebuffer &output) {
   current const made_current{context};
   resize(frame.size);
@@ -1828,13 +2014,13 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
   }
   api.ActiveTexture(gl::texture0);
   // In full colour, the palette before effects, in levels, and the tables the full-colour target draws with; clouds
-  // are shown through the same tables in the original colours too.
+  // and the ground texture are shown through the same tables in the original colours too.
   std::array<GLfloat, 64> base{};
   bool const hazy{look && look->haze};
   // Time-of-day skies colour haze's sky gradient, whose colours the frame then gives before the palette's effects.
   auto const *const skies{hazy ? frame.skies : nullptr};
-  if(look || clouds || details) {
-    auto const &effects{look ? look->effect_tables() : clouds ? clouds->effects : details->effects};
+  if(look || clouds || details || frame.ground) {
+    auto const &effects{look ? look->effect_tables() : clouds ? clouds->effects : details ? details->effects : frame.ground->effects};
     std::array<uint8_t, 256 * 4> levels{};
     for(unsigned int level{0}; level != 256; ++level) {
       for(unsigned int channel{0}; channel != 3; ++channel) levels[level * 4 + channel] = effects[channel][level];
@@ -1938,6 +2124,7 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
     api.Disable(gl::depth_test);
     if(depths) draw_outputs(true, true);
     api.UseProgram(programs[background_shader].id);
+    set_ground(programs[background_shader], frame);
     api.BindVertexArray(arrays[background_shader]);
     api.DrawArrays(gl::triangles, 0, 3);
     for(unsigned int pass{0}; pass != geometry.passes; ++pass) {

@@ -18,6 +18,7 @@
 #include "graphics/clouds.h"
 #include "graphics/full_colour.h"
 #include "graphics/ground_shadow.h"
+#include "graphics/ground_texture.h"
 #include "graphics/homing.h"
 #include "graphics/radar.h"
 #include "graphics/runway_detail.h"
@@ -1089,6 +1090,11 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     // as it is: the path picks up again after them, and starts again if the clock has moved on more than half a second.
     vapour.reset();
   }
+  // So is the ground texture, lit as the clouds are.
+  std::optional<ground_frame> ground;
+  if(gpu && settings.ground_texture) {
+    ground = frame_ground(theatre, palette, view_colour.effect_tables(), observer.position, view_point{sun_relative}, look && settings.sun_lighting);
+  }
   render::mark_frame(render::frame_part::scene);
   cloud_clearness.clear();
   if(gpu) {
@@ -1105,7 +1111,8 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     if((clouds || details) && casting) cloud_clearness.resize(indexed.pixels.size());
     world_frame const drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, sky_colours, glowing ? &glow_record : nullptr,
                             casting ? std::span{depth} : std::span<float>{}, casting && !gpu_colour ? std::span{indexed.pixels} : std::span<uint8_t>{},
-                            clouds ? &*clouds : nullptr, cloud_clearness, time_of_day ? &*time_of_day : nullptr, details ? &*details : nullptr};
+                            clouds ? &*clouds : nullptr, cloud_clearness, time_of_day ? &*time_of_day : nullptr, details ? &*details : nullptr,
+                            ground ? &*ground : nullptr};
     if(!backend->draw(drawn, drawing, output)) {
       fall_back();
       return render(theatre, observer, frame, timer, simulation_random, output, telemetry);

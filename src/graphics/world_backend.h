@@ -9,6 +9,7 @@
 #include "graphics/depth_raster.h"
 #include "graphics/time_of_day.h"
 #include "graphics/prop_vapour.h"
+#include "graphics/ground_texture.h"
 #include "graphics/view_drawing.h"
 #include "maths/fixed.h"
 #include "render/framebuffer.h"
@@ -47,6 +48,7 @@ struct world_frame {
   // the palette's effects, which the backend applies once it has warmed them.
   sky_frame const *skies{nullptr};
   prop_vapour_frame const *prop_vapour{nullptr};                               // With the look on, the discs and vapour to draw over the views.
+  ground_frame const *ground{nullptr};                                         // With the ground texture on, the texture of the views' ground.
 };
 
 // Draws a frame's views from their recording into the output's view rectangles, leaving every other pixel as it was.
