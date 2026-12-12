@@ -2042,7 +2042,7 @@ jobs:
           count=0
           for scene in "${scenes[@]}"; do
             for look in "${looks[@]}"; do
-              for flag in $redrawn; do [[ " $scene $look " == *" $flag "* ]] && continue 2; done
+              for flag in $redrawn; do [[ " $scene $look " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $scene $look " == *" --renderer=gpu "* ) ]] && continue 2; done
               $old $scene $look $without --output=identical/old.png > identical/old.txt
               $new $scene $look $without --output=identical/new.png > identical/new.txt
               if ! cmp identical/old.png identical/new.png || ! cmp identical/old.txt identical/new.txt; then
@@ -2075,7 +2075,7 @@ jobs:
           # them off; the replacement-models job draws them.
           for scene in "${scenes[@]}"; do
             arguments="$scene --renderer=gpu --replacement-models=off --size=1920x1080"
-            for flag in $redrawn; do [[ " $arguments " == *" $flag "* ]] && continue 2; done
+            for flag in $redrawn; do [[ " $arguments " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $arguments " == *" --renderer=gpu "* ) ]] && continue 2; done
             $old $arguments $without --output=identical/old.png > identical/old.txt
             $new $arguments $without --output=identical/new.png > identical/new.txt
             if ! cmp identical/old.png identical/new.png || ! cmp identical/old.txt identical/new.txt; then
@@ -2112,8 +2112,8 @@ jobs:
           # GEN-68 draws each pass's smooth-edge fringes together at its end, which must change no pixel.
           for scene in "${scenes[@]}"; do
             for look in "${looks[@]}"; do
-              for flag in $redrawn; do [[ " $look " == *" $flag "* ]] && skipped=$((skipped + 1)) && continue 2; done
               arguments="$scene $look --renderer=gpu --replacement-models=${models%% *} --size=1920x1080"
+              for flag in $redrawn; do [[ " $arguments " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $arguments " == *" --renderer=gpu "* ) ]] && skipped=$((skipped + 1)) && continue 2; done
               $old $arguments $without --output=identical/old.png > identical/old.txt
               $new $arguments $without --output=identical/new.png > identical/new.txt
               if ! cmp identical/old.png identical/new.png || ! cmp identical/old.txt identical/new.txt; then
@@ -2327,7 +2327,7 @@ jobs:
           # full colour without haze, and with living people, skipped while this commit redraws them.
           for look in "" "--haze" "--haze --sun-lighting" "--haze --sun-lighting --smooth-edges --glow" "--sun-lighting --smooth-edges" \
               "--living-people --haze --sun-lighting"; do
-            for flag in $redrawn; do [[ " $look " == *" $flag "* ]] && continue 2; done
+            for flag in $redrawn; do [[ " $look " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $look " == *" --renderer=gpu "* ) ]] && continue 2; done
             for world in white_sands morning dusk wasteland; do
               for camera in "$RUNWAY" "$LOW_PASS" "$LANDING" "$HIGH" "$MIRROR" "--flight --cockpit --advance=2" "--chase --advance=1" \
                   "--flight --hold --eye=-5100,-80,50 --at=-9400,-80,0"; do
@@ -2581,7 +2581,7 @@ jobs:
           gpu=0
           for camera in "${cameras[@]}"; do
             for look in "${looks[@]}" "${gpu_looks[@]}"; do
-              for flag in $redrawn; do [[ " $look " == *" $flag "* ]] && continue 2; done
+              for flag in $redrawn; do [[ " $look " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $look " == *" --renderer=gpu "* ) ]] && continue 2; done
               $base $camera $look $without --size=1920x1080 --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
               $capture $camera $look $without --size=1920x1080 --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
               if ! cmp "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" || ! cmp "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; then
@@ -3391,7 +3391,7 @@ jobs:
                 "--flight --cockpit --pilot=-4150,-7120,250 --attitude=60,-10,-35 --speed=9000 --advance=1.5" "--chase --advance=1"; do
               for look in "" "--haze" "--haze --sun-lighting --smooth-edges --glow" "--aircraft-shadows --living-people" "--monochrome" \
                   "--brightness=100" "--palette-phase=9000,20000,40000"; do
-                for flag in $redrawn; do [[ " $look " == *" $flag "* ]] && continue 2; done
+                for flag in $redrawn; do [[ " $look " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $look " == *" --renderer=gpu "* ) ]] && continue 2; done
                 for size in 1920x1080 1366x768 640x350; do
                   args="--world=$world --seed=7 $camera $look --size=$size"
                   $old $args $without --output=identity/base.png > identity/base.txt
@@ -3972,7 +3972,7 @@ jobs:
           compare() {
             local id=$1
             shift
-            for flag in $redrawn; do [[ " $* " == *" $flag "* ]] && skipped=$((skipped + 1)) && return; done
+            for flag in $redrawn; do [[ " $* " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $* " == *" --renderer=gpu "* ) ]] && skipped=$((skipped + 1)) && return; done
             $base "$@" $without --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
             $capture "$@" $without --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
             if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
@@ -4433,7 +4433,7 @@ jobs:
           compare() {
             local id=$1
             shift
-            for flag in $redrawn; do [[ " $* " == *" $flag "* ]] && skipped=$((skipped + 1)) && return; done
+            for flag in $redrawn; do [[ " $* " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $* " == *" --renderer=gpu "* ) ]] && skipped=$((skipped + 1)) && return; done
             $base "$@" $without --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
             $capture "$@" $without --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
             if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
@@ -5128,7 +5128,7 @@ jobs:
           compare() {
             local id=$1
             shift
-            for flag in $redrawn; do [[ " $* " == *" $flag "* ]] && skipped=$((skipped + 1)) && return; done
+            for flag in $redrawn; do [[ " $* " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $* " == *" --renderer=gpu "* ) ]] && skipped=$((skipped + 1)) && return; done
             $base "$@" $without --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
             $capture "$@" $without --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
             if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
@@ -5308,8 +5308,21 @@ jobs:
         run: |
           capture=build/corncob_capture
           base="$RUNNER_TEMP/base-build/corncob_capture"
-          mkdir -p every-look/scenes "$RUNNER_TEMP/frames" "$RUNNER_TEMP/compare"
+          mkdir -p every-look/scenes every-look/changes "$RUNNER_TEMP/frames" "$RUNNER_TEMP/compare"
+          # The looks this commit redraws on purpose, while it is not the base: see the script.
+          redrawn=""
+          if [[ -n $BASE_SHA ]]; then redrawn=$(python3 tools/base_comparison_flags.py --redrawn "$RUNNER_TEMP/base"); fi
+          # Whether the script names a look drawn with these flags as redrawn, on their renderer.
+          redraws() {
+            local flag
+            for flag in $redrawn; do
+              [[ " $* " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $* " == *" --renderer=gpu "* ) ]] && return 0
+            done
+            return 1
+          }
           # Morning, dusk and midnight; GEN-49's landing; hard pulls; and the White Sands airfield with its crew and tower.
+          # Then the other low suns, with GEN-90's: the chase camera at Dusk, the long shadows of Morning's and Dusk's towers
+          # from above, and the Other Worlds' copies of Morning and Dusk.
           scenes=(
             "morning-view|--world=morning $VIEW"
             "morning-sun|--world=morning --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,-5080,1270 --seed=7"
@@ -5328,6 +5341,11 @@ jobs:
             "crew|--world=white_sands --pilot=-5600,-60,7.2 --attitude=180,0,0 --walk --advance=0.5 --chase --seed=7"
             "tower|--world=white_sands --flight --hold --seed=7 --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
             "overview|--world=white_sands --flight --hold --seed=7 --eye=-4600,-80,600 --at=-7200,100,0"
+            "dusk-chase|--world=dusk --flight --chase --advance=1 --seed=7"
+            "morning-tower|--world=morning --flight --hold --seed=7 --eye=-4800,850,900 --at=-7209,850,0"
+            "dusk-tower|--world=dusk --flight --hold --seed=7 --eye=-4800,-1000,900 --at=-7209,-1000,0"
+            "other-morning-chase|--world=other_worlds/morning --flight --chase --advance=1 --seed=7"
+            "other-dusk-sun|--world=other_worlds/dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7"
           )
           # Writes NAME.png and NAME.txt with TOOL: a still, or a sequence's last frame, and the capture output.
           shoot() {
@@ -5342,6 +5360,7 @@ jobs:
             fi
           }
           compared=0
+          changed=()
           for scene in "${scenes[@]}"; do
             name=${scene%%|*}
             arguments=${scene#*|}
@@ -5360,6 +5379,18 @@ jobs:
               for looks in "cpu-none|" "cpu-every-look|${EVERY_LOOK#--renderer=gpu --replacement-models=on }" "gpu-before|$BEFORE" "gpu-every-look|$EVERY_LOOK"; do
                 shoot "$base" "$RUNNER_TEMP/compare/base" $arguments --size=$SIZE ${looks#*|}
                 shoot "$capture" "$RUNNER_TEMP/compare/branch" $arguments --size=$SIZE ${looks#*|}
+                # A look this commit redraws may draw differently, with the same capture output: kept as the base's beside
+                # this commit's, the base on the left.
+                if redraws ${looks#*|} && ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
+                    && cmp -s "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; then
+                  cp "$RUNNER_TEMP/compare/base.png" "every-look/changes/$name-${looks%%|*}-base.png"
+                  cp "$RUNNER_TEMP/compare/branch.png" "every-look/changes/$name-${looks%%|*}.png"
+                  ffmpeg -hide_banner -loglevel error -y -i "$RUNNER_TEMP/compare/base.png" -i "$RUNNER_TEMP/compare/branch.png" \
+                    -filter_complex "[0]scale=960:-1:flags=area[a];[1]scale=960:-1:flags=area[b];[a][b]hstack" -frames:v 1 -update 1 \
+                    "every-look/changes/$name-${looks%%|*}-pair.png"
+                  changed+=("$name with ${looks%%|*}")
+                  continue
+                fi
                 if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
                     || ! cmp -s "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; then
                   echo "The $name capture with ${looks%%|*} differs from the base" >&2
@@ -5379,7 +5410,11 @@ jobs:
             echo 'changes, as SCENE-before.png, SCENE-every-look.png and SCENE-pair.png, the looks before on the left.'
             if [[ -n $BASE_SHA ]]; then
               echo "$compared captures are byte-identical to the base ($BASE_SHA), with the same capture output: each scene on the CPU"
-              echo 'renderer with no look and with every look, and on the GPU renderer with the looks before and with every look.'
+              echo 'renderer with no look and with every look, and on the GPU renderer with the looks before and with every look,'
+              echo "but for the ${#changed[@]} that this commit redraws on purpose, with the same capture output, in changes/ as"
+              echo 'SCENE-LOOKS-base.png, SCENE-LOOKS.png and SCENE-LOOKS-pair.png, the base on the left:'
+              echo
+              for item in "${changed[@]}"; do echo "- $item"; done
             fi
           } | tee every-look/scenes.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time the GPU's looks before and every look on

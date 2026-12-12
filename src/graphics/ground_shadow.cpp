@@ -126,6 +126,22 @@ unsigned int shadow_coverage(double const strength) noexcept {
   return static_cast<unsigned int>(std::lround(std::min(strength, 1.0) * ground_shadow::full_coverage));
 }
 
+std::vector<shadow_step> long_shadow_steps(double const strength, vec3<double> const &direction) {
+  /// A static shadow of `strength` fades from full strength at the long full reach to nothing at the long reach, in the
+  /// steps of shadow_coverage; a part of its caster h metres up casts h / tan(elevation) metres along the ground
+  std::vector<shadow_step> result;
+  unsigned int const coverage{shadow_coverage(strength)};
+  // With the sun overhead every part casts beneath itself, at full strength.
+  double const rise{-direction.z / std::hypot(direction.x, direction.y)};
+  for(unsigned int step{coverage}; step != 0; --step) {
+    // Where the faded strength rounds below this step.
+    double const kept{std::min(1.0, (step - 0.5) / (ground_shadow::full_coverage * strength))};
+    double const distance{ground_shadow::long_reach - (ground_shadow::long_reach - ground_shadow::long_full_reach) * kept};
+    result.push_back({step, distance * rise});
+  }
+  return result;
+}
+
 unsigned int shadow_level(unsigned int const coverage) noexcept {
   /// A shadow's level in sixteen colours, out of ground_shadow::levels, from its coverage
   return (std::min(coverage, ground_shadow::full_coverage) * ground_shadow::levels + ground_shadow::full_coverage / 2) / ground_shadow::full_coverage;
@@ -168,6 +184,20 @@ std::vector<vec3<double>> clip_above(std::span<vec3<double> const> const polygon
     auto const &b{polygon[(n + 1) % polygon.size()]};
     double const da{a.z - surface};
     double const db{b.z - surface};
+    if(da >= 0) result.push_back(a);
+    if((da >= 0) != (db >= 0)) result.push_back(a + (b - a) * (da / (da - db)));
+  }
+  return result;
+}
+
+std::vector<vec3<double>> clip_below(std::span<vec3<double> const> const polygon, double const height) {
+  /// The part of a polygon at or below the height
+  std::vector<vec3<double>> result;
+  for(size_t n{0}; n != polygon.size(); ++n) {
+    auto const &a{polygon[n]};
+    auto const &b{polygon[(n + 1) % polygon.size()]};
+    double const da{height - a.z};
+    double const db{height - b.z};
     if(da >= 0) result.push_back(a);
     if((da >= 0) != (db >= 0)) result.push_back(a + (b - a) * (da / (da - db)));
   }

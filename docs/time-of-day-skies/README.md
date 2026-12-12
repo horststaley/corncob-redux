@@ -2,7 +2,8 @@
 
 Time-of-day skies colour the sky by where the theatre's sun stands. In the
 morning and dusk theatres a warm sunrise or sunset glows around the low sun and
-along the horizon beneath it, and the sun's disc takes the same warm colour. By
+along the horizon beneath it, and the Morning's yellow sun takes the same warm
+colour, while Dusk's sun stays the original's red. By
 night the stars are faint, most of them grey rather than white, and fade out
 towards the horizon. Under a high sun nothing changes.
 
@@ -74,8 +75,10 @@ horizon, as when the sky shows past the ground's edge, the warmth falls off with
 haze's weight at that distance.
 
 The sun disc is the one thing the scene draws without haze; its shading is
-scaled per channel towards a mix of the glow's colour and white. Under a high
-sun the scale is exactly 1 and the sky is not warmed, so White Sands and the
+scaled per channel towards a mix of the glow's colour and white. A sun already
+redder than that glow, as Dusk's is, keeps its own colour (GEN-90): its red disc
+is part of the original's dusk, and reads as a setting sun against the warmed
+sky. Under a high sun the scale is exactly 1 and the sky is not warmed, so White Sands and the
 Wasteland draw byte for byte as with the look off. The night theatres' sun discs
 and skies stay as they were too; only their stars change, as above.
 
@@ -134,8 +137,9 @@ right, each scaled from the 3840×2160 capture to 960×540, with haze and sun
 lighting.
 
 **`dusk-sun`**: into Dusk's sunset, the sun 8 degrees up in the north. The sky
-turns from pink and violet to a red-orange glow, and the sun's red disc to
-peach.
+turns from pink and violet to a red-orange glow. The captures below are from
+before GEN-90, which keeps the sun's red disc red; they show it turned to
+peach. [Every look on together](../every-look) shows it as it is now.
 
 ![Into Dusk's setting sun, time-of-day skies off and on](dusk-sun-pair.png)
 

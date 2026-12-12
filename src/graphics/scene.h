@@ -181,6 +181,7 @@ private:
       shadow_caster const *caster;
       std::optional<double> surface;                                           // The platform height it lands on; none for the ground.
       unsigned int coverage;
+      std::vector<shadow_step> fade{};                                         // A static shadow's fade along the ground, while the GPU draws.
     };
     view_point sunlight;
     std::vector<platform> platforms;
@@ -195,7 +196,7 @@ private:
   };
   bool dark_sky() const noexcept;
   bool beyond_draw_distance(world::placed_object const &object, camera const &observer) const noexcept;
-  shadow_plan plan_shadows(world::theatre const &theatre, camera const &observer, std::span<shadow_caster const> casters) const;
+  shadow_plan plan_shadows(world::theatre const &theatre, camera const &observer, std::span<shadow_caster const> casters, bool fading) const;
   std::vector<shadow_cast> cast_shadows(shadow_plan const &plan, camera const &observer, maths::rotation const &rotation) const;
   void draw_shadows(std::span<shadow_cast const> casts, std::span<view_parameters const> views, bool full_colour);
   // A frame from drawing its views to finishing it: what finishing it needs, and its buffers while it waits.

@@ -160,6 +160,39 @@ void helper_checks() {
   require(above.size() == 4 && std::ranges::all_of(above, [](auto const &p){return p.z >= 0.0;})
           && std::ranges::count_if(above, [](auto const &p){return near(p.z, 0.0);}) == 2, "a wall was not cut off at the surface");
   require(graphics::clip_above(wall, 3.0).empty() && graphics::clip_above(wall, -2.0).size() == 4, "a face wholly below or above the surface was clipped wrongly");
+  auto const below{graphics::clip_below(wall, 0.0)};
+  require(below.size() == 4 && std::ranges::all_of(below, [](auto const &p){return p.z <= 0.0;})
+          && std::ranges::count_if(below, [](auto const &p){return near(p.z, 0.0);}) == 2, "a wall was not cut off below a height");
+  require(graphics::clip_below(wall, -3.0).empty() && std::ranges::equal(graphics::clip_below(wall, 2.0), wall), "a face wholly above or below a height was clipped wrongly");
+
+  // While the GPU draws, a static shadow fades out along the ground in its strength's steps, from the long full reach to
+  // the long reach: under a 45 degree sun a part h metres up casts h metres off, under a lower sun farther.
+  using graphics::ground_shadow;
+  auto const sun{[](double const degrees){
+    double const elevation{degrees * std::numbers::pi / 180.0};
+    return vec3<double>{0.0, std::cos(elevation), -std::sin(elevation)};
+  }};
+  for(double const degrees : {45.0, 13.1, 7.6}) {
+    double const rise{std::tan(degrees * std::numbers::pi / 180.0)};
+    for(double const strength : {1.0, 0.75, 0.2, 0.02}) {
+      auto const steps{graphics::long_shadow_steps(strength, sun(degrees))};
+      unsigned int const coverage{graphics::shadow_coverage(strength)};
+      require(steps.size() == coverage && (steps.empty() || steps.front().coverage == coverage), "a long shadow's fade did not start at its full strength");
+      for(size_t n{0}; n != steps.size(); ++n) {
+        require(steps[n].coverage == coverage - n && steps[n].top <= ground_shadow::long_reach * rise + 1e-9
+                  && steps[n].top >= ground_shadow::long_full_reach * rise - 1e-9 && (n == 0 || steps[n].top > steps[n - 1].top),
+                "a long shadow's fade was not in steps of its strength between its reaches");
+        // Halfway up the step, the strength faded by distance rounds to the step's coverage.
+        double const middle{((n == 0 ? 0.0 : steps[n - 1].top) + steps[n].top) / 2 / rise};
+        double const kept{std::clamp((ground_shadow::long_reach - middle) / (ground_shadow::long_reach - ground_shadow::long_full_reach), 0.0, 1.0)};
+        require(graphics::shadow_coverage(strength * kept) == steps[n].coverage, "a long shadow's step does not match its fade");
+      }
+    }
+  }
+  // White Sands' 320 metre tower, under its 45 degree sun, casts whole at full strength; under Dusk's, its top casts nothing.
+  require(graphics::long_shadow_steps(1.0, sun(45.0)).front().top > 320.0, "a high sun's tower shadow faded");
+  require(graphics::long_shadow_steps(1.0, sun(7.6)).back().top < 320.0, "a low sun's tower shadow ran on to the horizon");
+  require(graphics::long_shadow_steps(0.0, sun(7.6)).empty(), "a shadow of no strength had steps");
 
   graphics::shadow_mask mask;
   mask.resize(16, 8, true);
