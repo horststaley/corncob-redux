@@ -4830,7 +4830,6 @@ jobs:
             "sky-new-atkinsville|--world=other_worlds/newatkin --flight --cockpit --hold --eye=-4600,-80,900 --at=-9400,-80,700 --seed=7"
             "sky-thin|--world=other_worlds/thin --flight --cockpit --hold --eye=-4600,-80,900 --at=-9400,-80,700 --seed=7"
             # The propeller and vapour job's scenes not already above, but its pulls, below
-            "chase-morning|--world=morning --flight --chase --advance=1 --seed=7"
             "chase-dusk|--world=dusk --flight --chase --advance=1 --seed=7"
             "chase-night|--world=other_worlds/midnight --flight --chase --advance=1 --seed=7"
             # The README screenshots job's scenes not already above
@@ -4881,13 +4880,21 @@ jobs:
             if [[ " $* " != *" --monochrome "* || " $* " =~ " --"(haze|sun-lighting|smooth-edges|glow)" " ]]; then
               for flag in $redrawn; do [[ " $* " == *" $flag "* ]] && skipped=$((skipped + 1)) && return; done
             fi
-            $base "$@" $without --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
-            $capture "$@" $without --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
-            if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
+            # A pull (--frames) draws a sequence, each frame to its own file, compared frame by frame up to the first that
+            # differs; every pull draws as many frames, over the last pull's.
+            local frame="" suffix picture
+            [[ " $* " == *" --frames="* ]] && frame=-%04d
+            $base "$@" $without --output="$RUNNER_TEMP/compare/base$frame.png" > "$RUNNER_TEMP/compare/base.txt"
+            $capture "$@" $without --output="$RUNNER_TEMP/compare/branch$frame.png" > "$RUNNER_TEMP/compare/branch.txt"
+            for picture in "$RUNNER_TEMP"/compare/base${frame:+-*}.png; do
+              suffix=${picture##*/base}
+              cmp -s "$picture" "$RUNNER_TEMP/compare/branch$suffix" || break
+            done
+            if ! cmp -s "$RUNNER_TEMP/compare/base$suffix" "$RUNNER_TEMP/compare/branch$suffix" \
                 || ! cmp -s "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; then
               echo "The $id capture differs from the base with the ground texture off: $*" >&2
-              cp "$RUNNER_TEMP/compare/base.png" "ground-texture/differs-$id-base.png"
-              cp "$RUNNER_TEMP/compare/branch.png" "ground-texture/differs-$id-branch.png"
+              cp "$RUNNER_TEMP/compare/base$suffix" "ground-texture/differs-$id-base$suffix"
+              cp "$RUNNER_TEMP/compare/branch$suffix" "ground-texture/differs-$id-branch$suffix"
               exit 1
             fi
             compared=$((compared + 1))
