@@ -81,9 +81,15 @@ living people, `--aircraft-shadows` the optional aircraft shadows,
 `--building-shadows` the optional building shadows and
 `--sharp-instruments` the optional sharp instruments in the cockpit panel, with
 either renderer, `--clouds` the optional [clouds](clouds), which only the GPU
-renderer draws, and `--time-of-day-skies` the optional
+renderer draws, `--time-of-day-skies` the optional
 [time-of-day skies](time-of-day-skies), which only the GPU renderer draws, over
-`--haze`. `--walk`
+`--haze`, and `--prop-vapour` the optional
+[propeller discs and wingtip vapour](prop-vapour) on the flown aircraft, which
+only the GPU renderer draws; vapour forms from the frames drawn before it, so
+it shows only in a sequence (`--frames`). `--stick ROLL,PITCH` holds the stick
+at that deflection throughout the simulation, each -512 to 512 as the game's
+full deflection, positive pitch pulling up, for the aircraft without a scripted
+pilot; `--scene` refuses it. `--walk`
 holds the walk-forward control throughout the simulation and `--walk-fast`
 holds it with accelerated walking, for the pilot on foot.
 `--instrument-readings` prints, after the counts line or after each frame's
@@ -114,6 +120,7 @@ only file written is the requested PNG; an existing output file is overwritten.
 `--time-frames N` then renders the same scene N more times and prints one line
 of frame times in milliseconds: the mean and the 50th, 90th and 99th
 percentiles, minimum and maximum. The captured frame serves as the warm-up.
+With `--frames` it times the last frame of the sequence, after its line.
 To compare runway detail off and on from the same camera:
 
 ```sh
@@ -173,6 +180,11 @@ which captures time-of-day skies off and on under a low sun, by night and under
 a high sun, flies the White Sands landing with them, and checks every existing
 capture unchanged with them off.
 
+[prop-vapour](prop-vapour) describes CI's `prop-vapour` job, which captures the
+propeller disc and wingtip vapour off and on from the chase camera and from
+outside, in hard pulls, and on the White Sands landing, and checks every
+existing capture unchanged with them off.
+
 [readme](readme) holds the README's screenshots, original look beside GPU
 mode, with the scenes CI's `readme-screenshots` job captures them from.
 
@@ -222,7 +234,7 @@ through the normal flight model and landing gear, so every run flies the same
 path. The scene sets its theatre, start, seed, flaps and throttle, and the
 camera is the cockpit with its panel, which shows the stick position and
 warning lights as the game does. `--world`, `--slalom`, `--mission`, `--pilot`,
-`--attitude`, `--speed`, `--seed`, `--experimental` and `--hold` are refused
+`--attitude`, `--speed`, `--seed`, `--experimental`, `--hold` and `--stick` are refused
 with it; the look options, `--eye`, `--at` and `--chase` apply as usual.
 Weapons, `--rocket`, scheduled actions and object placement apply too, but
 they change the flight, so the named landing is the scene without them; after

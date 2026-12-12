@@ -285,9 +285,9 @@ void replacement_settings_checks(std::filesystem::path const &scratch) {
 }
 
 // Every modern look as the scene sees it, in look_id order.
-std::array<bool, 12> looks_of(graphics::scene_settings const &s) {
+std::array<bool, 13> looks_of(graphics::scene_settings const &s) {
   return {s.runway_detail, s.haze, s.sun_lighting, s.smooth_edges, s.glow, s.living_people, s.aircraft_shadows, s.replacement_models, s.sharp_instruments,
-          s.building_shadows, s.clouds, s.time_of_day_skies};
+          s.building_shadows, s.clouds, s.time_of_day_skies, s.prop_vapour};
 }
 
 std::string file_text(std::filesystem::path const &path) {
@@ -300,14 +300,14 @@ void default_look_checks(std::filesystem::path const &scratch) {
   /// and as before while the CPU does; a choice, saved or flagged, wins
   using game::look_id;
   auto const all_on{[]{
-    std::array<bool, 12> on{};
+    std::array<bool, 13> on{};
     for(auto const &look : game::modern_looks) on[std::to_underlying(look.id)] = look.gpu_default || look.cpu_default;
     return on;
   }()};
-  require(std::ranges::count(all_on, false) == 4 && !all_on[std::to_underlying(look_id::time_of_day_skies)] &&
-          !all_on[std::to_underlying(look_id::replacement_models)] && !all_on[std::to_underlying(look_id::aircraft_shadows)] &&
-          !all_on[std::to_underlying(look_id::building_shadows)],
-          "a look other than time-of-day skies, the replacement models and the two shadows starts off with the gpu");
+  require(std::ranges::count(all_on, false) == 5 && !all_on[std::to_underlying(look_id::time_of_day_skies)] &&
+          !all_on[std::to_underlying(look_id::prop_vapour)] && !all_on[std::to_underlying(look_id::replacement_models)] &&
+          !all_on[std::to_underlying(look_id::aircraft_shadows)] && !all_on[std::to_underlying(look_id::building_shadows)],
+          "a look other than time-of-day skies, the propellers and vapour, the replacement models and the two shadows starts off with the gpu");
   auto const master{looks_of(graphics::scene_settings{})};
   require(std::ranges::all_of(game::modern_looks, [](game::look_entry const &look){return graphics::scene_settings{}.*look.value == look.cpu_default;}),
           "a look's cpu default is not the scene's");

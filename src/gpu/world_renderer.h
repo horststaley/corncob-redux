@@ -44,7 +44,7 @@ private:
   GLuint work_colour{0};
   render::video_size work_size{0, 0};
   // While clouds are on, they are drawn over each finished view through the cloud target: the target's colour, and glow
-  // beside it, which they veil, but not the depth output, which they read.
+  // beside it, which they veil, but not the depth output, which they read. So are propeller discs and vapour after them.
   GLuint cloud_framebuffer{0};
   struct program {
     GLuint id{0};
@@ -92,6 +92,7 @@ private:
     star_shader,
     fringe_shader,
     cloud_shader,
+    vapour_shader,
     resolve_shader,
     shader_count,
   };

@@ -963,6 +963,23 @@ graphics::camera session::camera() const {
     }},
     .body{body(on_foot)},
     .elapsed{fast_ticks / timing::pit_frequency},
+    // Flown by remote control from the ground, it is still the player's aircraft.
+    .flown{flown(on_foot && !remote)},
+  };
+}
+std::optional<graphics::flown_aircraft> session::flown(bool const on_foot) const {
+  /// What the propeller disc and wingtip vapour see of the aircraft the player flies, aboard or by remote control unless
+  /// `on_foot` says neither: gravity moves it by one unit of velocity
+  /// per native step, halved by the attitude's scale, which moves it 1/16 cm, or 1/4 cm in the experimental aircraft
+  if(on_foot || !controlled_aircraft || airframe_destroyed) return std::nullopt;
+  bool const experimental{aircraft.variant == flight::aircraft_variant::experimental};
+  return graphics::flown_aircraft{
+    .position{maths::world_position{aircraft.position}},
+    .attitude{aircraft.attitude},
+    .throttle{aircraft.throttle},
+    .experimental{experimental},
+    .gravity{-theatre.environment.gravity * 0.5 / (experimental ? 4.0 : 16.0) / (timing::seconds_per_step * timing::seconds_per_step)},
+    .object{*controlled_aircraft},
   };
 }
 std::optional<world::placed_object> session::body(bool const on_foot) const {
