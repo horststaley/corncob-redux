@@ -122,6 +122,19 @@ int main(int const argc, char const *const argv[]) {
   if(damage_then_repair.aircraft_damage().total != 0 || damage_then_repair.aircraft_damage().worst != worst) {
     throw std::runtime_error{"repair portal failed to repair current damage while preserving the sortie's historical worst"};
   }
+  // A portal touched while stopped on the ground at a crawl: the still-air reading shown there must not travel into the
+  // air, where a stopped aircraft runs no flight pass until its throttle rises.
+  auto ground_world{portal_world(4)};
+  ground_world.objects.front().position.z = corncob::flight::landing_state::aircraft_height;
+  corncob::game::session ground_transfer{geometry, std::move(ground_world)};
+  ground_transfer.begin_scripted_flight({0, 0, corncob::flight::landing_state::aircraft_height}, {}, 10, 20, false, 1);
+  ground_transfer.advance_time({}, 1.0 / 60);
+  if(!ground_transfer.craft().ground_reading || ground_transfer.craft().position.z > 200'000) {
+    throw std::runtime_error{"stopping at a crawl on a portal did not show still air before the transfer"};
+  }
+  ground_transfer.advance_time({}, 1.0 / 60);
+  if(ground_transfer.craft().position.z < 200'000) throw std::runtime_error{"a portal on the ground did not transfer the aircraft"};
+  if(ground_transfer.craft().ground_reading) throw std::runtime_error{"the still-air reading travelled through a portal into the air"};
   std::cout << cases << " original portal destinations, 256 complete portal updates and connected transfer/repair cases match" << std::endl;
   return EXIT_SUCCESS;
 }

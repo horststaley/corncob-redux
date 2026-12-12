@@ -818,6 +818,7 @@ void session::advance_step(input_state const &requested, flight::time_step const
   if(transfer != portal_transfer::none) {
     transfer_portal(aircraft.position, theatre.start, transfer, random);
     continuous = {};
+    flight::restore_attack_reading(aircraft);
     orb_distortion = 0;
     enemies.refresh_census(aircraft.position);
     retain_aircraft();
@@ -1273,6 +1274,7 @@ void session::relocate(world::mission_start const &start) {
   aircraft.velocity = maths::transform(aircraft.body_to_world, aircraft.body_velocity);
   aircraft.throttle = damage.maximum_throttle;
   aircraft.on_ground = false;
+  flight::restore_attack_reading(aircraft);
   landing = {
     .stopped{false},
   };

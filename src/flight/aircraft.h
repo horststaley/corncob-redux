@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include "maths/fixed.h"
 
 namespace corncob::flight {
@@ -23,6 +24,12 @@ struct atmosphere {
   uint16_t sea_level_density{5957};
   uint16_t height{5957};
   uint16_t power_transition{3971};
+};
+
+struct attack_reading {
+  int16_t angle{0};
+  int16_t previous{0};
+  bool stalled{false};
 };
 
 struct aircraft_state {
@@ -53,8 +60,13 @@ struct aircraft_state {
   bool flaps{false};
   bool on_ground{false};
   bool stalled{false};
+  // Elapsed flight's own reading while a crawl on the ground shows still air; every flight law reads this one.
+  std::optional<attack_reading> ground_reading;
 };
 
+bool stalled_at(int16_t angle_of_attack, bool flaps) noexcept;
+// Puts back the reading a crawl on the ground shows as still air, before anything but the display reads it.
+void restore_attack_reading(aircraft_state &aircraft) noexcept;
 void advance_forces(aircraft_state &aircraft, atmosphere const &environment, time_step step);
 void advance_position(aircraft_state &aircraft, time_step step);
 

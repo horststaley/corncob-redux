@@ -250,7 +250,7 @@ void front_end::render_menus(render::framebuffer &target) const {
   screen.text(9, 22, "Theater-of-Operations:", 14);
   screen.text(33, 22, active && *active < worlds.size() ? worlds[*active].title : "Training Mission");
   screen.text(9, 23, "Control:", 14);
-  screen.text(19, 23, controls.joystick_device == -2 ? "Keyboard" : "Joystick");
+  screen.text(19, 23, controls.joystick_device == -2 || !joystick_found ? "Keyboard" : "Joystick");
   screen.text(53, 23, "Music", 14);
   screen.text(59, 23, music_on ? "On " : "Off", 11);
   interface_page const view{page == interface_page::menu_information || page == interface_page::notice ? information_return
@@ -589,7 +589,7 @@ void front_end::render_menus(render::framebuffer &target) const {
     }};
     std::array<std::string, 30> const labels{
       "Configure key and mouse bindings",
-      std::string{"Flight input: "} + (controls.joystick_device == -2 ? "Keyboard" : "Joystick (automatic)"),
+      std::string{"Flight input: "} + (controls.joystick_device == -2 ? "Keyboard" : joystick_found ? "Joystick (automatic)" : "Joystick (none found)"),
       std::string{"Flight model: "} + (controls.beginner_flight ? "Beginner" : "Advanced"),
       std::format("Horizontal FOV: {:.0f} degrees", s.horizontal_fov),
       s.draw_distance == 0 ? "Draw distance: Unlimited" : std::format("Draw distance: {:.0f} km", s.draw_distance),

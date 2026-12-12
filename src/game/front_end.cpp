@@ -1183,6 +1183,9 @@ preferences &front_end::options() noexcept {
 void front_end::set_renderer_problem(std::string reason) {
   renderer_problem = std::move(reason);
 }
+void front_end::set_joystick_found(bool const found) noexcept {
+  joystick_found = found;
+}
 void front_end::set_fullscreen(bool const enabled) {
   settings.fullscreen = enabled;
   try {
