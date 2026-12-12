@@ -1,0 +1,67 @@
+{
+  "reference": "Corncob Redux app icon: a corncob plane with leaf wings and a propeller in a blue sky",
+  "origin": "Original work made for the horststaley/corncob-redux fork by tools/make_icon.py, which draws it; it takes nothing from the original game's assets.",
+  "generator": "tools/make_icon.py",
+  "files": [
+    {
+      "path": "corncob-icon-1024.png",
+      "source": "the master, drawn at 1024 px by tools/make_icon.py on the macOS rounded-square grid, with a transparent margin",
+      "bytes": 216132,
+      "sha256": "b4ac0433f134106cf7f977f1838beeca263282fa30486d893b2db25d4bc68412"
+    },
+    {
+      "path": "corncob-icon-16.png",
+      "source": "the master at 16 px, for the Linux hicolor icon theme",
+      "bytes": 786,
+      "sha256": "b485b5a418ac8f84c5faa4cd1e12fdb4d7859b73a1cf0284842bf62226403667"
+    },
+    {
+      "path": "corncob-icon-32.png",
+      "source": "the master at 32 px, for the Linux hicolor icon theme",
+      "bytes": 2088,
+      "sha256": "328952e0b5828d94f3c1f2fd1bda06a6fed10c004d47edc8e68c2a757e354905"
+    },
+    {
+      "path": "corncob-icon-48.png",
+      "source": "the master at 48 px, for the Linux hicolor icon theme",
+      "bytes": 3721,
+      "sha256": "3c2a9e88b53b5aaf7de77d0181ae756c924e600e95ffee55f433240e22b99326"
+    },
+    {
+      "path": "corncob-icon-64.png",
+      "source": "the master at 64 px, for the Linux hicolor icon theme",
+      "bytes": 5683,
+      "sha256": "ec4c31e80bde8000b415b3b03b2623eb893df4d2d2a3247ee8653ebe36161c4e"
+    },
+    {
+      "path": "corncob-icon-128.png",
+      "source": "the master at 128 px, for the Linux hicolor icon theme",
+      "bytes": 14926,
+      "sha256": "992cf7efe113f878a1c0e143b350b58651a0b47e71f301ac158816b09c88b96a"
+    },
+    {
+      "path": "corncob-icon-256.png",
+      "source": "the master at 256 px, for the Linux hicolor icon theme",
+      "bytes": 37236,
+      "sha256": "dc9e476264dfffa06078965ae96b7a6052bda58a7fae01d21cf7482694dcfeec"
+    },
+    {
+      "path": "corncob-icon-512.png",
+      "source": "the master at 512 px, for the Linux hicolor icon theme",
+      "bytes": 92172,
+      "sha256": "3cb1c8893efd6e5ed8b384e4bccc909db38dd2191063d5a81bfd9b74cb8cbf07"
+    },
+    {
+      "path": "corncob.ico",
+      "source": "the master at 16, 24, 32, 48, 64, 128 and 256 px, for corncob.exe",
+      "bytes": 65935,
+      "sha256": "87eb26e1f11ddb67dfa78d8d203c6317359b446329b1ef9e9f4327abdff20d8a"
+    },
+    {
+      "path": "Corncob.icns",
+      "source": "the master at 16 to 1024 px, with @2x, for Corncob.app",
+      "bytes": 494488,
+      "sha256": "50226b72741278a23bf6d094fb28c5be7bc80b6dee9f8a2436486709e6c4021d"
+    }
+  ]
+}

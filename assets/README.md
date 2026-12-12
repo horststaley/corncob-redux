@@ -46,3 +46,16 @@ crater geometry, preserving all eight painter lists. The generated header is
 [source_models_provenance.json](source_models_provenance.json) records the
 preserved source hashes. Regenerate it with the research workspace's
 `tools/extract_source_models.py --cpp ../corncob-cpp`; it is not a build dependency.
+
+# The app icon
+
+`icon/` holds Corncob Redux's app icon: a corncob plane with leaf wings and a
+propeller in a blue sky. It is original work made for this fork, drawn by
+`tools/make_icon.py`, and takes nothing from the original game's assets. The
+builds use `Corncob.icns` in macOS's `Corncob.app`, `corncob.ico` in Windows'
+`corncob.exe`, and the PNGs from 16 to 512 px in the Linux package's hicolor
+icon theme; `corncob-icon-1024.png` is the master the others are scaled from.
+[icon/provenance.json](icon/provenance.json) lists every file and its SHA-256.
+`python3 tools/make_icon.py --check` confirms, with Pillow 11.2 or later, that
+each file holds, pixel for pixel, what the generator draws; it is a
+development tool, not a build dependency.

@@ -1,7 +1,13 @@
 cmake_minimum_required(VERSION 3.30)
+if(NOT DEFINED ENV{MACOSX_DEPLOYMENT_TARGET})
+  # Corncob.app's Info.plist names the same minimum macOS.
+  set(CMAKE_OSX_DEPLOYMENT_TARGET 15.0 CACHE STRING "Minimum macOS version")
+endif()
 project(corncob VERSION 0.1.0 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJC)
+elseif(WIN32)
+  enable_language(RC)
 endif()
 
 option(BUILD_TESTING "Build automated tests" OFF)
@@ -341,7 +347,35 @@ target_link_libraries(corncob
 )
 configure_first_party(corncob)
 
-install(TARGETS corncob RUNTIME DESTINATION . COMPONENT Runtime)
+# The app icon, an original drawing made for the fork: see assets/README.md.
+if(APPLE)
+  # Corncob.app, which Finder and the Dock show with the icon.
+  set(CORNCOB_BUNDLE_EXECUTABLE Corncob)
+  configure_file(cmake/Info.plist.in "${PROJECT_BINARY_DIR}/generated/Info.plist" @ONLY)
+  set(corncob_icon "${PROJECT_SOURCE_DIR}/assets/icon/Corncob.icns")
+  set_source_files_properties("${corncob_icon}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+  target_sources(corncob PRIVATE "${corncob_icon}")
+  set_target_properties(corncob PROPERTIES
+    OUTPUT_NAME "${CORNCOB_BUNDLE_EXECUTABLE}"
+    MACOSX_BUNDLE TRUE
+    MACOSX_BUNDLE_INFO_PLIST "${PROJECT_BINARY_DIR}/generated/Info.plist"
+  )
+elseif(WIN32)
+  # Explorer shows corncob.exe's first icon, and GLFW gives its windows the one named GLFW_ICON.
+  set(corncob_icon "${PROJECT_SOURCE_DIR}/assets/icon/corncob.ico")
+  file(CONFIGURE OUTPUT "${PROJECT_BINARY_DIR}/generated/corncob.rc" CONTENT "GLFW_ICON ICON \"${corncob_icon}\"\n")
+  set_source_files_properties("${PROJECT_BINARY_DIR}/generated/corncob.rc" PROPERTIES OBJECT_DEPENDS "${corncob_icon}")
+  target_sources(corncob PRIVATE "${PROJECT_BINARY_DIR}/generated/corncob.rc")
+else()
+  # A desktop entry and the hicolor theme's icons, under share/ beside the game.
+  foreach(size IN ITEMS 16 32 48 64 128 256 512)
+    install(FILES "assets/icon/corncob-icon-${size}.png" DESTINATION "share/icons/hicolor/${size}x${size}/apps"
+      RENAME corncob.png COMPONENT Runtime)
+  endforeach()
+  install(FILES cmake/corncob.desktop DESTINATION share/applications COMPONENT Runtime)
+endif()
+
+install(TARGETS corncob RUNTIME DESTINATION . COMPONENT Runtime BUNDLE DESTINATION . COMPONENT Runtime)
 
 if(BUILD_TESTING)
   function(corncob_check target test_name)

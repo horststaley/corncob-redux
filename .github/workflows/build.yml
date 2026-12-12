@@ -148,11 +148,25 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then
             # Verify that the executable needs only Windows system DLLs.
             PATH="$(cygpath "$WINDIR")/System32:$(cygpath "$WINDIR")" package/corncob/corncob.exe --help
+            # The icon is a resource in the executable.
+            objdump -p package/corncob/corncob.exe | grep -q GLFW_ICON || { echo "corncob.exe has no icon"; exit 1; }
+          elif [[ "$RUNNER_OS" == macOS ]]; then
+            app=package/corncob/Corncob.app
+            plutil -lint "$app/Contents/Info.plist"
+            plutil -p "$app/Contents/Info.plist"
+            test -f "$app/Contents/Resources/Corncob.icns"
+            # Opened from Finder, macOS may add a process serial number to the options.
+            "$app/Contents/MacOS/Corncob" -psn_0_12345 --help
           else
             package/corncob/corncob --help
+            test -f package/corncob/share/applications/corncob.desktop
+            for size in 16 32 48 64 128 256 512; do
+              test -f "package/corncob/share/icons/hicolor/${size}x${size}/apps/corncob.png"
+            done
           fi
           cmake -DPACKAGE_ROOT="$PWD/package" -DOUTPUT_DIR="$PWD/dist" \
             -DPLATFORM=${{ matrix.platform }} -P cmake/package.cmake
+          cmake -E tar tf dist/*
       - name: Upload package
         uses: actions/upload-artifact@v7
         with:

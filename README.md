@@ -82,8 +82,8 @@ expired: someone with write access to the fork can start a new run with
 **Run workflow** on that page, or you can build from source below.
 
 Each download is a zip file holding the package, an archive with a `corncob`
-folder inside; the game is the `corncob` program in that folder
-(`corncob.exe` on Windows).
+folder inside; the game is `Corncob.app` in that folder on macOS, the
+`corncob.exe` program on Windows and the `corncob` program on Linux.
 
 With the [GitHub CLI](https://cli.github.com/), signed in, the same download is:
 
@@ -98,22 +98,31 @@ folder; name `corncob-redux-windows-x86_64-Release` or
 
 ### macOS
 
-In Terminal, if the download went to your Downloads folder:
+If an older `Corncob.app` is in Applications, move it to the Bin first. Then,
+in Terminal, if the download went to your Downloads folder:
 
 ```sh
 cd ~/Downloads
 unzip corncob-redux-macos-arm64-Release.zip
 tar -xzf corncob-redux-macos.tar.gz
 xattr -dr com.apple.quarantine corncob
-./corncob/corncob
+mv corncob/Corncob.app /Applications/
+open /Applications/Corncob.app
 ```
 
 Skip the `unzip` line if Safari has already unzipped the download, leaving
 `corncob-redux-macos.tar.gz`. The game is not signed by an Apple developer, so
-without the `xattr` line macOS refuses to open it; that line removes the
-"downloaded from the internet" mark from the `corncob` folder and everything in
-it. Later you can start the game with `./corncob/corncob` from the same folder,
-or by double-clicking `corncob` in Finder.
+without the `xattr` line macOS refuses to open it, or says it is damaged; that
+line removes the "downloaded from the internet" mark from the `corncob` folder
+and everything in it. From then on, Corncob is in Launchpad and Applications
+like any other app. If macOS still refuses to open it, open
+**System Settings**, then **Privacy & Security**, and choose **Open Anyway**
+beside the message about Corncob.
+
+To give it command-line options, run the program inside the app from Terminal,
+for example `/Applications/Corncob.app/Contents/MacOS/Corncob --renderer gpu`.
+Saves and settings are in `~/Library/Application Support/CorncobRedux`, however
+the game is started.
 
 ### Windows
 
@@ -131,6 +140,17 @@ tar -xzf corncob-redux-linux.tar.gz
 ```
 
 It needs OpenGL and an X11 or Wayland desktop; CI builds it on Ubuntu 24.04.
+To add it, with its icon, to your desktop's applications, from the same
+folder:
+
+```sh
+mkdir -p ~/.local/bin ~/.local/share
+ln -sf "$PWD/corncob/corncob" ~/.local/bin/corncob
+cp -r corncob/share/. ~/.local/share/
+```
+
+The menu entry runs `corncob`, so it needs `~/.local/bin` on your `PATH`:
+Ubuntu and Fedora put it there when you log in, if the folder exists then.
 
 ### Building from source
 
@@ -142,6 +162,10 @@ cmake -B build-rel -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build-rel --parallel
 ./build-rel/corncob
 ```
+
+On macOS the build is an app, so the last line is
+`open build-rel/Corncob.app`, or `./build-rel/Corncob.app/Contents/MacOS/Corncob`
+with options.
 
 `Release` is also supported. On Windows with a multi-configuration generator,
 select the desired configuration when building and running. The
