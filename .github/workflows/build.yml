@@ -4965,6 +4965,8 @@ jobs:
           base="$RUNNER_TEMP/base-build/corncob_capture"
           # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
           without=$(python3 tools/base_comparison_flags.py "$RUNNER_TEMP/base")
+          # Skips the looks it redraws on purpose, while it is not the base: see the script.
+          redrawn=$(python3 tools/base_comparison_flags.py --redrawn "$RUNNER_TEMP/base")
           mkdir "$RUNNER_TEMP/compare"
           # Every camera of the capture jobs before time-of-day skies, each once, without the size, renderer and models
           # those jobs give it, and stills from GEN-49's landing.
@@ -5107,9 +5109,15 @@ jobs:
             models="the original models"
           fi
           compared=0
+          skipped=0
           compare() {
             local id=$1
             shift
+            # The monochrome display's shadows dither black as before, so they are compared too, unless a full-colour
+            # look draws it, in grey, through the full-colour shadows this change redraws.
+            if [[ " $* " != *" --monochrome "* || " $* " =~ " --"(haze|sun-lighting|smooth-edges|glow)" " ]]; then
+              for flag in $redrawn; do [[ " $* " == *" $flag "* ]] && skipped=$((skipped + 1)) && return; done
+            fi
             $base "$@" $without --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
             $capture "$@" $without --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
             if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
@@ -5145,6 +5153,7 @@ jobs:
             echo "$compared captures are byte-identical to the base ($BASE_SHA) with propellers and vapour off, with the same capture output: ${#cameras[@]} cameras,"
             echo "every camera of the capture jobs before time-of-day skies, each with ${#looks[@]} combinations of looks at 3840x2160 and with none and all of them at"
             echo "1920x1080, 1366x768 and 640x350, on the CPU renderer and on the GPU renderer with $models."
+            if [[ $skipped != 0 ]]; then echo "$skipped captures of those, with looks this change redraws, were skipped."; fi
           } | tee prop-vapour/unchanged.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time propellers and vapour off and on at 1920x1080 and 3840x2160
         run: |
