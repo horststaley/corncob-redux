@@ -34,7 +34,24 @@ void controls_elapsed(aircraft_state &aircraft, angular_response &response, cont
     evaluation.previous_angle_of_attack = maths::word(maths::dword(static_cast<int64_t>(aircraft.angle_of_attack)
       - static_cast<int64_t>(std::clamp(state.angle_change, -32768.0, 32767.0))));
   }
+  // The stall protection decides once per reference interval, as the original's did; the steps between hold its decision.
+  bool const decide{state.protection_hold <= 1e-9};
+  if(!decide) {
+    if(response.stall_protection) {
+      next.last_protected_pitch_rate = 0;                                      // still protecting: its scaling applies
+    } else {
+      evaluation.previous_angle_of_attack = maths::word(aircraft.angle_of_attack * 2); // a zero forecast never protects
+    }
+  }
   advance_controls(evaluation, next, input, environment, {}, nullptr);
+  if(decide) {
+    // The phase carries over, so decisions keep to one per reference interval whatever the steps' lengths.
+    state.protection_hold = std::fmod(state.protection_hold, game::timing::seconds_per_step) + game::timing::seconds_per_step;
+  } else {
+    next.stall_protection = response.stall_protection;
+    next.last_protected_pitch_rate = response.last_protected_pitch_rate;
+  }
+  state.protection_hold -= seconds;
   vec3<double> impulse{0, 0, 0};
   if(random && response.stability_damage != 0) {
     int16_t const airflow{std::clamp<int16_t>(aircraft.scaled_body_velocity.x, -300, 300)};

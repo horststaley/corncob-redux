@@ -17,6 +17,7 @@ struct continuous_state {
   double angle_change{0};
   int16_t window_airflow{0};
   int16_t window_angle{0};
+  double protection_hold{0};                                                   // seconds until the stall protection decides again
   double pressure_fraction{0};
   double temperature_fraction{0};
 };
