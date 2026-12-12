@@ -9,6 +9,7 @@
 #include "graphics/depth_raster.h"
 #include "graphics/time_of_day.h"
 #include "graphics/prop_vapour.h"
+#include "graphics/dust_smoke.h"
 #include "graphics/view_drawing.h"
 #include "maths/fixed.h"
 #include "render/framebuffer.h"
@@ -39,14 +40,16 @@ struct world_frame {
   std::span<float> surface_depths{};
   std::span<uint8_t> surface_colours{};
   cloud_frame const *clouds{nullptr};                                         // With clouds on, the clouds to draw over the views.
-  // Where shadows land with clouds on, how much of what lies behind each pixel's clouds shows through them, out of 255,
-  // which the backend fills over its views, 255 where no cloud is, for the scene to weaken the shadows beneath them by.
-  // May be empty, and is then not filled. Propeller discs and vapour veil what is behind them alike.
+  // Where shadows land with clouds, dust or smoke on, how much of what lies behind each pixel's clouds, dust and smoke
+  // shows through them, out of 255, which the backend fills over its views, 255 where there are none, for the scene to
+  // weaken the shadows beneath them by. May be empty, and is then not filled. Propeller discs and vapour veil what is
+  // behind them alike.
   std::span<uint8_t> cloud_clearness{};
   // With time-of-day skies on, how they colour the sky, the sun and the stars. The sky's colours are then given before
   // the palette's effects, which the backend applies once it has warmed them.
   sky_frame const *skies{nullptr};
   prop_vapour_frame const *prop_vapour{nullptr};                               // With the look on, the discs and vapour to draw over the views.
+  smoke_frame const *dust_smoke{nullptr};                                      // With dust and smoke on, the dust and smoke to draw over the views.
 };
 
 // Draws a frame's views from their recording into the output's view rectangles, leaving every other pixel as it was.

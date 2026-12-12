@@ -5,7 +5,7 @@ sky between them, drifting slowly with the wind. Only the GPU renderer draws
 them; the CPU renderer never does, and draws exactly as before with them on.
 Toggle them in Options and controls, on the **Clouds (GPU)** row, where they are
 saved, or with `--clouds on|off`. Like every modern look but
-[time-of-day skies](../time-of-day-skies), the propeller discs and vapour, the replacement models and the two shadows, they start on while the GPU renderer draws, unless you turned them off, and stay off with the CPU
+[time-of-day skies](../time-of-day-skies), the propeller discs and vapour, the replacement models, the two shadows and [dust and smoke](../dust-smoke), they start on while the GPU renderer draws, unless you turned them off, and stay off with the CPU
 renderer unless you turned them on. They change only what is drawn: flight,
 collisions, enemies, the simulation's random numbers and saved missions are the
 same with them on or off.
@@ -87,10 +87,11 @@ before.
 
 CI's `clouds` job captures eleven scenes with clouds off and on at 3840×2160 on
 the GPU renderer, with the replacement models, in the original colours, with haze,
-sun lighting, both, and every other modern look on together, as `SCENE-LOOK-off.png`, `SCENE-LOOK-on.png` and a half-size
+sun lighting, both, and every other modern look on together but time-of-day skies, the propeller discs and vapour and dust and smoke, which came
+after this job, as `SCENE-LOOK-off.png`, `SCENE-LOOK-on.png` and a half-size
 `SCENE-LOOK-beside.png` with clouds off on the left; flies GEN-49's White Sands
 landing with clouds off and on, side by side, as video and key frames, in the
-original colours and with every other look; checks that every camera of the
+original colours and with every other look but those three; checks that every camera of the
 other capture jobs, 84 cameras with six stills from the landing among them, draws byte for
 byte as the base commit's with clouds off, with each look alone and all together
 at 3840×2160 and with none and all of them at 1920×1080, 1366×768 and 640×350,
@@ -101,7 +102,7 @@ frames at 1920×1080 and 3840×2160. While a change redraws a look on purpose,
 as GEN-73 redraws the aircraft and building shadows, that comparison skips the
 combinations that turn the look on, but for the monochrome display's unchanged
 shadows, and its summary counts what it skipped. Its artifact, `clouds`, holds them all.
-Time-of-day skies, which came after, are off in all of them.
+Time-of-day skies, the propeller discs and vapour and dust and smoke, which came after, are off in all of them.
 
 | Scene | Arguments |
 | --- | --- |
@@ -170,11 +171,12 @@ the airfield, kept clear.
 ![Midnight, clouds off and on](night-pair.png)
 
 GEN-49's White Sands landing, five key frames, clouds off above and on below,
-in the original colours and with every other look on:
+in the original colours and with every other look on but time-of-day skies,
+the propeller discs and vapour and dust and smoke, which came after these pictures:
 
 ![Landing key frames in the original colours, clouds off above, on below](landing-key-frames-plain.png)
 
-![Landing key frames with every other look, clouds off above, on below](landing-key-frames-all-looks.png)
+![Landing key frames with every other look but time-of-day skies, the propeller discs and vapour and dust and smoke, clouds off above, on below](landing-key-frames-all-looks.png)
 
 ## Not seen on a graphics card
 

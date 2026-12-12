@@ -190,6 +190,8 @@ add_library(corncob_core STATIC
   src/graphics/time_of_day.h
   src/graphics/prop_vapour.cpp
   src/graphics/prop_vapour.h
+  src/graphics/dust_smoke.cpp
+  src/graphics/dust_smoke.h
   src/graphics/full_colour.cpp
   src/graphics/full_colour.h
   src/graphics/ground_detail.cpp
@@ -426,6 +428,17 @@ if(BUILD_TESTING)
   # Skipped where no headless OpenGL 3.3 context can be made.
   add_test(NAME prop_vapour_gpu_renderer COMMAND prop_vapour_checks gpu)
   set_tests_properties(prop_vapour_gpu_renderer PROPERTIES SKIP_RETURN_CODE 77)
+  corncob_check(dust_smoke_checks dust_smoke_settings settings "${PROJECT_BINARY_DIR}/dust-smoke-checks")
+  add_test(NAME dust_smoke_field COMMAND dust_smoke_checks field)
+  add_test(NAME dust_smoke_cpu_renderer COMMAND dust_smoke_checks cpu)
+  target_link_libraries(dust_smoke_checks PRIVATE corncob_gpu)
+  if(TARGET corncob_gpu_headless)
+    target_link_libraries(dust_smoke_checks PRIVATE corncob_gpu_headless)
+    target_compile_definitions(dust_smoke_checks PRIVATE CORNCOB_HEADLESS_GPU)
+  endif()
+  # Skipped where no headless OpenGL 3.3 context can be made.
+  add_test(NAME dust_smoke_gpu_renderer COMMAND dust_smoke_checks gpu)
+  set_tests_properties(dust_smoke_gpu_renderer PROPERTIES SKIP_RETURN_CODE 77)
   corncob_check(motion_checks native_motion "${PROJECT_SOURCE_DIR}/tests/reference/motion.bin")
   corncob_check(collision_checks native_collisions "${PROJECT_SOURCE_DIR}/tests/reference/collision.bin")
   corncob_check(combat_checks scripted_combat)

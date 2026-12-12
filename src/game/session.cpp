@@ -965,6 +965,7 @@ graphics::camera session::camera() const {
     .elapsed{fast_ticks / timing::pit_frequency},
     // Flown by remote control from the ground, it is still the player's aircraft.
     .flown{flown(on_foot && !remote)},
+    .wake{wake()},
   };
 }
 std::optional<graphics::flown_aircraft> session::flown(bool const on_foot) const {
@@ -981,6 +982,27 @@ std::optional<graphics::flown_aircraft> session::flown(bool const on_foot) const
     .gravity{-theatre.environment.gravity * 0.5 / (experimental ? 4.0 : 16.0) / (timing::seconds_per_step * timing::seconds_per_step)},
     .object{*controlled_aircraft},
   };
+}
+std::optional<graphics::aircraft_wake> session::wake() const {
+  /// The aircraft flown, in person or remotely, as its dust and smoke are drawn: read here, never written
+  if(!controlled_aircraft || airframe_destroyed || (mode != player_mode::in_aircraft && !remote)) return std::nullopt;
+  double const divisor{aircraft.variant == flight::aircraft_variant::experimental ? 4.0 : 16.0};
+  vec3<double> const position{aircraft.position};
+  graphics::aircraft_wake result{
+    .position{vec3<double>{position}},
+    .velocity{vec3<double>{aircraft.velocity} / divisor / timing::seconds_per_step},
+    .damage{damage.total},
+    .aircraft{*controlled_aircraft},
+    .compression{std::clamp(landing.spring_compression / 540.0, 0.0, 1.0)},
+    .on_ground{aircraft.on_ground},
+    .runway{landing.runway},
+  };
+  for(unsigned int wheel{0}; wheel != 2; ++wheel) {
+    maths::fixed_vector const contact{0, static_cast<int16_t>(wheel == 0 ? flight::landing_state::half_wheel_span : -flight::landing_state::half_wheel_span),
+                                      static_cast<int16_t>(-flight::landing_state::aircraft_height)};
+    result.wheels[wheel] = position + vec3<double>{maths::transform(aircraft.body_to_world, contact)};
+  }
+  return result;
 }
 std::optional<world::placed_object> session::body(bool const on_foot) const {
   /// A presentation-only copy of the walker or the occupied aircraft, never inserted into the simulation or saved world

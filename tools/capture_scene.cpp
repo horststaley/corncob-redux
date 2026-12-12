@@ -273,6 +273,8 @@ int main(int argc, char **argv) try {
   add("time-of-day-skies", "draw the optional time-of-day skies over haze's sky gradient; the GPU renderer draws them, the CPU renderer never does");
   add("prop-vapour", "draw the optional propeller discs and wingtip vapour; the GPU renderer draws them, the CPU renderer never does");
   add("without-panel-indicators", "leave the carried bombs unlit and the throttle's knob undrawn in the cockpit panel, for comparing captures across a change to them");
+  add("dust-smoke", "draw the optional dust and smoke; the GPU renderer draws them, the CPU renderer never does");
+  add("damage", po::value<unsigned int>(), "draw the aircraft's smoke as if it had taken N hits, 0..200; the simulation's damage is unchanged");
   add("instrument-readings", "print each frame's needles and control marks as the panel draws them");
   add("time-frames", po::value<unsigned int>(), "after capturing, or after the last of --frames, render the same scene N more times and report frame times");
   add("render-threads", po::value<unsigned int>()->default_value(0), "threads drawing each frame; 0 picks by the machine's cores and the frame's size");
@@ -329,6 +331,7 @@ int main(int argc, char **argv) try {
   settings.clouds = args.contains("clouds");
   settings.time_of_day_skies = args.contains("time-of-day-skies");
   settings.prop_vapour = args.contains("prop-vapour");
+  settings.dust_smoke = args.contains("dust-smoke");
   auto const &replacements{args["replacement-models"].as<std::string>()};
   if(replacements != "on" && replacements != "off") {
     throw std::runtime_error{"--replacement-models must be on or off"};
@@ -421,6 +424,7 @@ int main(int argc, char **argv) try {
     g::capture_access::setup(game, start, pose, args.contains("flight"), args.contains("experimental"),
                              static_cast<int16_t>(speed), args["seed"].as<uint32_t>());
   }
+  if(args.contains("damage") && args["damage"].as<unsigned int>() > 200) throw std::runtime_error{"--damage must be between 0 and 200"};
   auto const fire{args["fire"].as<std::string>()};
   if(fire != "none" && fire != "pistol" && fire != "cannon" && fire != "missile" && fire != "both") {
     throw std::runtime_error{"Invalid --fire"};
@@ -558,6 +562,8 @@ int main(int argc, char **argv) try {
       // An external camera shows the aircraft as an ordinary object, with its own shadow.
       if(args.contains("external") && eye.body && eye.body->type == w::object_type::aircraft) eye.body.reset();
     }
+    // The hits the aircraft's smoke shows, on the camera alone: the session's own damage, which collisions read, is untouched.
+    if(args.contains("damage") && eye.wake) eye.wake->damage = args["damage"].as<unsigned int>();
     if(args.contains("brightness")) {
       if(args["brightness"].as<unsigned int>() > 255) {
         throw std::runtime_error{"--brightness must be between 0 and 255"};

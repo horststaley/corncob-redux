@@ -57,9 +57,9 @@ puts the two side by side, off on the left, at half size. `-cpu-` is the
 original renderer in sixteen colours; `-lit-` the original renderer with
 `--haze --sun-lighting --smooth-edges`; `-gpu-` GPU mode with the replacement
 models and every other look on but sharp instruments, which draws only the
-cockpit panel, and the clouds and time-of-day skies, which came after these
-pictures; the game starts GPU mode with these looks and the clouds, but without
-the replacement models and aircraft shadows:
+cockpit panel, and the clouds, time-of-day skies, the propeller discs and vapour and dust and smoke, which came
+after these pictures; the game starts GPU mode with these looks and the clouds,
+but without the replacement models and aircraft shadows:
 `--renderer=gpu --replacement-models=on --runway-detail --haze --sun-lighting --smooth-edges --glow --living-people --aircraft-shadows`.
 The replacement models were rebuilt after these pictures on the original's look
 (GEN-74), so the `-gpu-` tower is the earlier replacement, with windows, a plant

@@ -178,6 +178,7 @@ private:
   void retain_aircraft();
   std::optional<world::placed_object> body(bool on_foot) const;
   std::optional<graphics::flown_aircraft> flown(bool on_foot) const;
+  std::optional<graphics::aircraft_wake> wake() const;
 
 public:
   session(resources::geometry_bank const &geometry, world::theatre theatre, bool reserve_aircraft = false);

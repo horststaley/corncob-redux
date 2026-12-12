@@ -221,8 +221,8 @@ bindings independently of the active pilot. CLI display options override it;
 menu edits save the current settings. Each modern look is saved as `on`, `off`
 or `default`, never chosen, which follows the renderer drawing: on while the
 GPU draws, but off for time-of-day skies, the propeller discs and vapour, the
-replacement models and the two shadows, which start off with either renderer
-until chosen, and off while the CPU does.
+replacement models, the two shadows and dust and smoke, which start off with
+either renderer until chosen, and off while the CPU does.
 Older files saved every look as `1` or `0` whether chosen or not: `1` reads as
 chosen on, and `0` as never chosen, but for the replacement models, on by
 default then, where `0` reads as chosen off. Rebinding replaces a conflicting binding

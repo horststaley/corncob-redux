@@ -46,6 +46,11 @@ private:
   // While clouds are on, they are drawn over each finished view through the cloud target: the target's colour, and glow
   // beside it, which they veil, but not the depth output, which they read. So are propeller discs and vapour after them.
   GLuint cloud_framebuffer{0};
+  // While dust and smoke are on, their puffs are drawn into the smoke layer, each view's own, and then laid over the view
+  // through the cloud target.
+  GLuint smoke_framebuffer{0};
+  GLuint smoke_layer{0};
+  render::video_size smoke_size{0, 0};
   struct program {
     GLuint id{0};
     GLint frame_size{-1};
@@ -82,6 +87,9 @@ private:
     GLint sun_glow{-1};
     GLint sun_band{-1};
     GLint eye_height{-1};
+    // Dust and smoke's: the ground's height below the eye, and the most they veil a building, vehicle or aircraft.
+    GLint ground{-1};
+    GLint see_through{-1};
   };
   enum shader_kind : unsigned int {
     background_shader,
@@ -93,6 +101,8 @@ private:
     fringe_shader,
     cloud_shader,
     vapour_shader,
+    smoke_shader,
+    veil_shader,
     resolve_shader,
     shader_count,
   };
@@ -101,7 +111,8 @@ private:
   std::array<GLuint, shader_count> buffers{};
   // The full-colour look's tables: the palette effects', haze's weights, the sky's colours, where the horizon splits
   // each of the view's rows, and each sRGB level in linear light and back. The blending target's colours are read from
-  // the unit after them, the depth output from the one after that, and the order output from the next.
+  // the unit after them, the depth output from the one after that, the order output from the next, and the smoke layer
+  // from the one after that while it is laid.
   enum table_kind : unsigned int {
     effects_table,
     haze_table,
@@ -115,12 +126,14 @@ private:
   static unsigned int constexpr work_unit{table_count};
   static unsigned int constexpr depth_unit{table_count + 1};
   static unsigned int constexpr order_unit{table_count + 2};
+  static unsigned int constexpr smoke_unit{table_count + 3};
 
   void resize(render::video_size size);
   void prepare_output(output_kind kind);
   void attach_output(output_kind kind);
   void prepare_work();
   void prepare_clouds();
+  void prepare_smoke();
   void release() noexcept;
   void render(graphics::world_frame const &frame, graphics::view_drawing const &drawing, render::framebuffer &output) override;
 
