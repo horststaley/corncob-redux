@@ -35,14 +35,9 @@ void controls_elapsed(aircraft_state &aircraft, angular_response &response, cont
       - static_cast<int64_t>(std::clamp(state.angle_change, -32768.0, 32767.0))));
   }
   // The stall protection decides once per reference interval, as the original's did; the steps between hold its decision.
+  // Holding off, a zero forecast never protects; holding on, the original's own still-protecting test scales each target.
   bool const decide{state.protection_hold <= 1e-9};
-  if(!decide) {
-    if(response.stall_protection) {
-      next.last_protected_pitch_rate = 0;                                      // still protecting: its scaling applies
-    } else {
-      evaluation.previous_angle_of_attack = maths::word(aircraft.angle_of_attack * 2); // a zero forecast never protects
-    }
-  }
+  if(!decide && !response.stall_protection) evaluation.previous_angle_of_attack = maths::word(aircraft.angle_of_attack * 2);
   advance_controls(evaluation, next, input, environment, {}, nullptr);
   if(decide) {
     // The phase carries over, so decisions keep to one per reference interval whatever the steps' lengths.
