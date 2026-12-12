@@ -312,7 +312,7 @@ void attention_checks() {
   // A player behind a figure stands on its rest's line, so frame by frame it settles on that line from wherever it was
   // turned, never held across it where the two pulls would meet.
   for(double const attention : {0.25, 0.5, 0.75}) {
-    for(double const from : {pi / 2 - 0.1, pi / 2 + 0.1, 3 * pi / 4}) {
+    for(double const from : {pi / 2 - 0.1, pi / 2, pi / 2 + 0.1, 3 * pi / 4}) {
       graphics::crew_turn crossed{.heading{from}, .timer{0}};
       for(uint16_t now{19}; now < 19 * 600; now = static_cast<uint16_t>(now + 19)) crossed.follow(0, pi, attention, now);
       require(std::abs(std::remainder(crossed.heading, pi)) < 1e-6, "a figure was held off the line of its rest and the player");

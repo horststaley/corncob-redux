@@ -382,8 +382,13 @@ double crew_turn::follow(double const rest, double const bearing, double const a
   // The player is faced from either side, and while they hold any attention the rest is too, as the flat figure looks
   // the same both ways round: a rest a full turn round would fight the player's pull where their lines meet, holding the
   // figure off both. Unnoticed, it comes back to the authored heading itself, so the pose is not left mirrored.
+  // An exact half of either counts as forwards, so that two opposite halves never cancel and hold the figure edge-on.
+  auto const short_way{[](double const angle, double const period){
+    double const way{std::remainder(angle, period)};
+    return way == -period / 2 ? period / 2 : way;
+  }};
   double const back{attention > 0 ? pi : turn};
-  double const pull{attention * std::remainder(bearing - heading, pi) + (1 - attention) * std::remainder(rest - heading, back)};
+  double const pull{attention * short_way(bearing - heading, pi) + (1 - attention) * short_way(rest - heading, back)};
   double const most{seconds * pi};
   heading += std::clamp(pull * (1 - std::exp(-seconds / 0.15)), -most, most);
   return heading;
