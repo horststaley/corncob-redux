@@ -143,10 +143,10 @@ The job also:
   as video and key frames, checking that the flight and what is drawn are the
   same;
 - checks that every still camera of the other capture jobs draws byte for
-  byte as the base commit's with dust and smoke off. That is 96 cameras, with
+  byte as the base commit's with dust and smoke off. That is 94 cameras, with
   six stills from the landing, the clouds job's six own views, the time-of-day
   skies job's New Atkinsville and Thin, and the propellers and vapour job's
-  stills among them (its pulls are sequences, whose vapour needs the frames
+  stills among them, each once (its pulls are sequences, whose vapour needs the frames
   before them),
   with each look alone and all together at 3840×2160 and with none and all
   of them at 1920×1080, 1366×768 and 640×350. They run on the CPU renderer
@@ -181,7 +181,9 @@ pushed, with its capture tool and the job's own commands, drawn by Mesa
 own. The landing and bombing key frames come from 1920×1080 frames, with dust
 and smoke off above and on below. The replacement models were rebuilt after
 them on the original's look (GEN-74): where they show White Sands' tower or the
-rescue van, it is the earlier replacement.
+rescue van, it is the earlier replacement. Their "every look" is every look of
+that time: time-of-day skies and the propeller discs and vapour came after them
+and are off.
 
 **`radar-wreck`**, haze and sun lighting: the radar's wreck burning, its plume
 leaning with the wind over the original's own black smoke.
