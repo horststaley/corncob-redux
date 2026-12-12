@@ -9,7 +9,7 @@ least as visible as before, and ground dots, model points, stars, the gunsight,
 the cockpit panel, the map and the menus stay crisp. With sun lighting on, each
 face's edge blends its lit colour. It works with haze on or off, as sun
 lighting does. It changes only what is drawn. Toggle it in Options and
-controls, where it is saved, or with `--smooth-edges on`.
+controls, where it is saved, or with `--smooth-edges on`. It starts on while the GPU renderer draws, and off with the CPU renderer until you turn it on.
 
 ## Pictures
 

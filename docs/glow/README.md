@@ -13,7 +13,7 @@ lights of their own, so none glow there. It stays within each view, the
 rear-view mirror included, and leaves the cockpit panel, instruments, gunsight,
 map and menus unchanged. It works with haze on or off, as sun lighting and
 smooth edges do, and with both of them. It changes only what is drawn. Toggle
-it in Options and controls, where it is saved, or with `--glow on`.
+it in Options and controls, where it is saved, or with `--glow on`. It starts on while the GPU renderer draws, and off with the CPU renderer until you turn it on.
 
 ## Pictures
 

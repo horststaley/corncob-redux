@@ -7,8 +7,8 @@ look of the same object, keeps its original model. Replacements change only
 the picture. Collisions, hit boxes, flight, AI and saved missions use the
 original models, and the CPU renderer never draws a replacement. The setting
 "Replacement models (GPU)" in Options and controls, or
-`--replacement-models on|off`, turns them on or off. They are off by default
-with either renderer.
+`--replacement-models on|off`, turns them on or off. They are on by default
+while the GPU renderer draws.
 
 ## The models
 

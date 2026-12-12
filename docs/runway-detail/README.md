@@ -5,7 +5,7 @@ stripe just inside each long edge and an edge line just outside it, in black or
 white, whichever contrasts with the ground. Stripes and edge lines widen with
 distance to stay at least a pixel wide, unless seen almost edge-on. It changes
 only what is drawn: runway size, landing and collisions are unaffected. Toggle
-it in Options and controls, where it is saved, or with `--runway-detail on`.
+it in Options and controls, where it is saved, or with `--runway-detail on`. It starts on while the GPU renderer draws, and off with the CPU renderer until you turn it on.
 
 ## Pictures
 

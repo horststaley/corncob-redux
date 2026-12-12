@@ -13,7 +13,7 @@ sun and their heads read as round. Crew who have been shot, the map and
 everything else are drawn as before. It changes only how people look, never
 what they do: where they are, what they touch, and missions and recordings are
 unchanged. It works with every other look, in colour or monochrome. Toggle it
-in Options and controls, where it is saved, or with `--living-people on`.
+in Options and controls, where it is saved, or with `--living-people on`. It starts on while the GPU renderer draws, and off with the CPU renderer until you turn it on.
 
 ## Pictures
 

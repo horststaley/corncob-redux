@@ -74,7 +74,8 @@ std::vector<control_binding> default_bindings();
 std::string binding_name(control_binding const &binding);
 
 // The modern looks, each on or off as the player chose it. One never chosen follows the renderer drawing the 3D views:
-// on while the GPU draws them, unless its gpu_default says it starts off, and its CPU default while the CPU does.
+// on while the GPU draws them, and its CPU default while the CPU does. A new look starts on with the GPU when it lands;
+// the player can still turn it off in Options or with its flag.
 enum class look_id : uint8_t {
   runway_detail,
   haze,
@@ -95,9 +96,6 @@ struct look_entry {
   char const *name;                                                            // Its settings-file key; its flag is the same with hyphens.
   bool graphics::scene_settings::*value;
   bool cpu_default;
-  // Whether the GPU turns it on while nobody has chosen; a new or reworked look starts off until it has been seen on a
-  // real graphics card (card 803).
-  bool gpu_default{true};
 };
 inline constexpr std::array<look_entry, 13> modern_looks{{
   {look_id::runway_detail, "runway_detail", &graphics::scene_settings::runway_detail, false},
@@ -106,13 +104,13 @@ inline constexpr std::array<look_entry, 13> modern_looks{{
   {look_id::smooth_edges, "smooth_edges", &graphics::scene_settings::smooth_edges, false},
   {look_id::glow, "glow", &graphics::scene_settings::glow, false},
   {look_id::living_people, "living_people", &graphics::scene_settings::living_people, false},
-  {look_id::aircraft_shadows, "aircraft_shadows", &graphics::scene_settings::aircraft_shadows, false, false},
-  {look_id::replacement_models, "replacement_models", &graphics::scene_settings::replacement_models, false, false},
+  {look_id::aircraft_shadows, "aircraft_shadows", &graphics::scene_settings::aircraft_shadows, false},
+  {look_id::replacement_models, "replacement_models", &graphics::scene_settings::replacement_models, false},
   {look_id::sharp_instruments, "sharp_instruments", &graphics::scene_settings::sharp_instruments, false},
-  {look_id::building_shadows, "building_shadows", &graphics::scene_settings::building_shadows, false, false},
+  {look_id::building_shadows, "building_shadows", &graphics::scene_settings::building_shadows, false},
   {look_id::clouds, "clouds", &graphics::scene_settings::clouds, false},
-  {look_id::time_of_day_skies, "time_of_day_skies", &graphics::scene_settings::time_of_day_skies, false, false},
-  {look_id::prop_vapour, "prop_vapour", &graphics::scene_settings::prop_vapour, false, false},
+  {look_id::time_of_day_skies, "time_of_day_skies", &graphics::scene_settings::time_of_day_skies, false},
+  {look_id::prop_vapour, "prop_vapour", &graphics::scene_settings::prop_vapour, false},
 }};
 static_assert([]{
   for(size_t i{0}; i < modern_looks.size(); ++i) if(static_cast<size_t>(modern_looks[i].id) != i) return false;

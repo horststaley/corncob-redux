@@ -249,8 +249,9 @@ void fallback_checks() {
 }
 
 void replacement_settings_checks(std::filesystem::path const &scratch) {
-  /// Replacement models are off by default with either renderer, save with the other display settings and switch from Options
-  require(!game::preferences{}.scene.replacement_models, "replacement models are on by default");
+  /// Replacement models are off by default with the CPU renderer and on while the GPU draws, save with the other display
+  /// settings and switch from Options
+  require(!game::preferences{}.scene.replacement_models, "replacement models are on by default with the cpu");
   {
     std::ofstream legacy{scratch / "legacy.cfg"};
     legacy << "ground_points 640\nrenderer gpu\n";
@@ -258,7 +259,8 @@ void replacement_settings_checks(std::filesystem::path const &scratch) {
   auto gpu_default{game::preferences::load(scratch / "legacy.cfg")};
   gpu_default.gpu_drawing = true;
   gpu_default.resolve_looks();
-  require(!gpu_default.scene.replacement_models, "an older settings file turned replacement models on with the gpu");
+  require(gpu_default.scene.replacement_models && !gpu_default.chosen(game::look_id::replacement_models),
+          "an older settings file without replacement models did not turn them on with the gpu");
   {
     std::ofstream off{scratch / "off.cfg"};
     off << "renderer gpu\nreplacement_models 0\n";
@@ -296,18 +298,10 @@ std::string file_text(std::filesystem::path const &path) {
 }
 
 void default_look_checks(std::filesystem::path const &scratch) {
-  /// Looks never chosen are on while the GPU draws, but for a new or reworked look that starts off until seen (card 803),
-  /// and as before while the CPU does; a choice, saved or flagged, wins
+  /// Looks never chosen are all on while the GPU draws, and as before while the CPU does; a choice, saved or flagged, wins
   using game::look_id;
-  auto const all_on{[]{
-    std::array<bool, 13> on{};
-    for(auto const &look : game::modern_looks) on[std::to_underlying(look.id)] = look.gpu_default || look.cpu_default;
-    return on;
-  }()};
-  require(std::ranges::count(all_on, false) == 5 && !all_on[std::to_underlying(look_id::time_of_day_skies)] &&
-          !all_on[std::to_underlying(look_id::prop_vapour)] && !all_on[std::to_underlying(look_id::replacement_models)] &&
-          !all_on[std::to_underlying(look_id::aircraft_shadows)] && !all_on[std::to_underlying(look_id::building_shadows)],
-          "a look other than time-of-day skies, the propellers and vapour, the replacement models and the two shadows starts off with the gpu");
+  std::array<bool, 13> all_on{};
+  all_on.fill(true);
   auto const master{looks_of(graphics::scene_settings{})};
   require(std::ranges::all_of(game::modern_looks, [](game::look_entry const &look){return graphics::scene_settings{}.*look.value == look.cpu_default;}),
           "a look's cpu default is not the scene's");
