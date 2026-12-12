@@ -172,6 +172,7 @@ auto main(int const argc, char const *const argv[])->int {
     ("smooth-edges", boost::program_options::value<std::string>(), "anti-aliased polygon, line and disc edges: on or off (default off, or on while the GPU draws)")
     ("glow", boost::program_options::value<std::string>(), "a soft glow around the sun, explosions, flames and lights: on or off (default off, or on while the GPU draws)")
     ("render-threads", boost::program_options::value<std::string>(), "threads drawing each 3D frame: auto (the machine's cores, up to 8, fewer at small resolutions) or 1..64; 1 draws on the main thread alone (default auto)")
+    ("deferred-readback", boost::program_options::value<std::string>(), "on or off: whether the GPU renderer reads each frame back just before it draws the next, rather than waiting at once for the graphics card, so that each frame shows a frame (about 17 ms at 60 fps) later (default off)")
     ("living-people", boost::program_options::value<std::string>(), "ground crew and the pilot on foot as moving, jointed figures: on or off (default off, or on while the GPU draws)")
     ("renderer", boost::program_options::value<std::string>(), "3D views: cpu, or gpu to draw them with OpenGL 3.3, falling back to cpu if it cannot (default cpu). While the GPU draws, runway detail, haze, sun lighting, smooth edges, glow, living people, sharp instruments and clouds are on unless turned off with their flags or in Options; aircraft shadows, building shadows, time-of-day skies, propeller discs and vapour and replacement models start off with either renderer")
     ("aircraft-shadows", boost::program_options::value<std::string>(), "aircraft, vehicle and walker shadows on the ground, a darker shade of what they fall on: on or off (default off, with either renderer)")
@@ -369,6 +370,12 @@ auto main(int const argc, char const *const argv[])->int {
       if(error != std::errc{} || end != value.data() + value.size() || threads == 0 || threads > scene_settings::maximum_render_threads) return startup_failure("--render-threads must be auto or between 1 and 64");
     }
     preferences.scene.render_threads = threads;
+  }
+  bool deferred_readback{false};
+  if(arguments.contains("deferred-readback")) {
+    auto const &value{arguments["deferred-readback"].as<std::string>()};
+    if(value != "on" && value != "off") return startup_failure("--deferred-readback must be on or off");
+    deferred_readback = value == "on";
   }
   if(arguments.contains("renderer")) {
     auto const &value{arguments["renderer"].as<std::string>()};
@@ -863,6 +870,10 @@ auto main(int const argc, char const *const argv[])->int {
   }};
   double previous_time{glfwGetTime()};
   bool clock_was_flying{front.in_flight()};
+  // Whether the frame shown last was flight's, drawn live by the GPU: only then may the next be drawn a frame late,
+  // showing that one again meanwhile. After a menu, a pause, the map or the CPU's drawing, a frame is drawn at once. The
+  // builder's frames are drawn at once too, so that its overlay goes on the frame it describes.
+  bool flight_shown{false};
   // Flight frames are timed while they are logged or shown; a menu's frame is not.
   corncob::render::frame_timer frame_timer;
   std::vector<corncob::render::frame_record> frame_records;
@@ -1020,6 +1031,7 @@ auto main(int const argc, char const *const argv[])->int {
       if(glfwRawMouseMotionSupported()) glfwSetInputMode(window.get(), GLFW_RAW_MOUSE_MOTION, capture ? GLFW_TRUE : GLFW_FALSE);
     }
     if(!scripted) game->set_beginner_flight(front.flight_controls().beginner_flight);
+    bool drawn_live{false};
     auto draw_flight{[&](bool const preview){
       observer = game->render_camera(preferences.gpu_drawing && preferences.scene.replacement_models);
 #ifndef NDEBUG
@@ -1042,9 +1054,12 @@ auto main(int const argc, char const *const argv[])->int {
       auto const *const panel{!game->in_map() && game->player() == corncob::game::player_mode::in_aircraft ? &telemetry : nullptr};
       if(preview) {
         renderer->preview(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
+      } else if(deferred_readback && flight_shown && !game->in_builder()) {
+        renderer->render_deferred(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
       } else {
         renderer->render(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
       }
+      drawn_live = !preview && !game->in_builder() && renderer->gpu_active(observer);
       if(game->in_builder()) {
         corncob::render::framebuffer builder_overlay;
         corncob::graphics::interface_canvas overlay{builder_overlay, interface_assets.file("font8.bin"), 8};
@@ -1201,6 +1216,7 @@ auto main(int const argc, char const *const argv[])->int {
       show_title(front.screen_title());
       presenter.present(frame);
       ++frame_number;
+      flight_shown = false;
       wait_for_next_frame();
       frame_timer.cancel();
       continue;
@@ -1225,6 +1241,7 @@ auto main(int const argc, char const *const argv[])->int {
     }
     ++frame_number;
     presenter.present(frame);
+    flight_shown = drawn_live;
     wait_for_next_frame();
     if(frame_timer.running()) {
       auto record{frame_timer.end()};
@@ -1238,7 +1255,8 @@ auto main(int const argc, char const *const argv[])->int {
           if(gpu_renderer) description += " (" + gpu_renderer->device() + ")";
           if(!gpu_problem.empty()) description += ", the GPU renderer unavailable: " + gpu_problem;
           if(scene) description += std::format(", scene {}", scene->name);
-          description += std::format(", render threads {}, looks:", preferences.scene.render_threads == 0 ? std::string{"auto"} : std::to_string(preferences.scene.render_threads));
+          description += std::format(", render threads {}, deferred readback {}, looks:", preferences.scene.render_threads == 0 ? std::string{"auto"} : std::to_string(preferences.scene.render_threads),
+                                     deferred_readback ? "on" : "off");
           for(auto const &look : corncob::game::modern_looks) description += std::format(" {} {}", corncob::game::look_flag(look), preferences.scene.*look.value ? "on" : "off");
           corncob::render::write_log_header(frame_log, description);
         }

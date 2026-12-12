@@ -1532,6 +1532,271 @@ void simulation_checks(corncob::gpu::world_renderer &gpu) {
   require(changed < frames * 640 * 350 / 500, "the gpu renderer's frames differ from the cpu's in more than 0.2% of pixels");
 }
 
+bool same_frame(render::framebuffer const &a, render::framebuffer const &b) {
+  return a.width == b.width && a.height == b.height && std::ranges::equal(a.pixels, b.pixels, [](render::rgba_pixel const &p, render::rgba_pixel const &q){
+    return p.red == q.red && p.green == q.green && p.blue == q.blue && p.alpha == q.alpha;
+  });
+}
+
+void deferred_checks(corncob::gpu::world_renderer &gpu, corncob::gpu::world_renderer &other) {
+  /// Drawing each frame without waiting for the GPU, and finishing it a frame late, gives each frame exactly as drawing
+  /// it at once does, with every look on or off, by day and by night, across a change of size, and leaves the simulation
+  /// as it was; so it does with frames drawn at once on the same GPU renderer in between, which it keeps the views from
+  resources::geometry_bank geometry{resources::engine_data_asset()};
+  auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
+  graphics::scene_settings every_look;
+  every_look.renderer = graphics::renderer_kind::gpu;
+  every_look.runway_detail = every_look.haze = every_look.sun_lighting = every_look.smooth_edges = every_look.glow = true;
+  every_look.living_people = every_look.aircraft_shadows = every_look.building_shadows = every_look.sharp_instruments = true;
+  every_look.clouds = every_look.time_of_day_skies = every_look.replacement_models = every_look.prop_vapour = true;
+  // Shadows and clouds in the palette's colours, whose shadows read back the indexed frame and how much the clouds veil.
+  graphics::scene_settings indexed_shadows;
+  indexed_shadows.renderer = graphics::renderer_kind::gpu;
+  indexed_shadows.aircraft_shadows = indexed_shadows.building_shadows = indexed_shadows.clouds = true;
+  graphics::scene_settings no_look;
+  no_look.renderer = graphics::renderer_kind::gpu;
+  no_look.replacement_models = false;
+  struct configuration {
+    char const *name;
+    char const *theatre;
+    graphics::scene_settings settings;
+    bool chase{false};                                                         // From behind, where the propeller disc and vapour show.
+    bool shared{false};                                                        // Drawing at once on the same GPU renderer.
+  };
+  for(auto const &[name, theatre_name, chosen, chase, shared] : {configuration{"every look", "white_sands", every_look},
+                                                                 configuration{"every look at midnight", "other_worlds/midnight", every_look},
+                                                                 configuration{"every look from the chase view", "white_sands", every_look, true},
+                                                                 configuration{"shadows and clouds in the original colours", "white_sands", indexed_shadows},
+                                                                 configuration{"no look", "white_sands", no_look},
+                                                                 configuration{"every look, with frames drawn at once on the same GPU between", "white_sands", every_look, false, true}}) {
+    auto theatre{[&]{
+      auto result{world::load_theatre(theatre_name)};
+      auto const plane{std::ranges::find_if(result.objects, [](auto const &object){return object.type == world::object_type::aircraft && object.position.z < 1000;})};
+      require(plane != result.objects.end(), "the deferred fixture has no parked aircraft");
+      result.start = maths::world_position{plane->position};
+      result.start.y += 3000;
+      return result;
+    }};
+    game::session at_once{geometry, theatre()};
+    game::session deferred{geometry, theatre()};
+    auto settings{chosen};
+    settings.resolution = {640, 350};
+    graphics::scene_renderer at_once_renderer{geometry, cockpit};
+    graphics::scene_renderer deferred_renderer{geometry, cockpit};
+    for(auto *const renderer : {&at_once_renderer, &deferred_renderer}) renderer->configure(settings);
+    at_once_renderer.attach(shared ? &gpu : &other);
+    deferred_renderer.attach(&gpu);
+    at_once_renderer.initialise(at_once.camera().position, at_once.random_stream());
+    deferred_renderer.initialise(deferred.camera().position, deferred.random_stream());
+    render::framebuffer at_once_frame;
+    render::framebuffer previous;
+    render::framebuffer deferred_frame;
+    auto draw{[](game::session &session, graphics::scene_renderer &renderer, render::framebuffer &frame, bool const late){
+      graphics::instrument_telemetry const telemetry{
+        .aircraft{session.craft()},
+        .controls{},
+      };
+      auto const *const panel{session.player() == game::player_mode::in_aircraft ? &telemetry : nullptr};
+      // A fade that changes every frame, which each frame must be finished with its own of.
+      auto eye{session.render_camera()};
+      eye.palette_brightness = static_cast<uint8_t>(255 - session.frame_number() % 64);
+      if(late) {
+        renderer.render_deferred(session.world(), eye, session.frame_number(), static_cast<uint16_t>(session.timer()), session.random_stream(), frame, panel);
+      } else {
+        renderer.render(session.world(), eye, session.frame_number(), static_cast<uint16_t>(session.timer()), session.random_stream(), frame, panel);
+      }
+    }};
+    // Each frame drawn late is the one drawn at once at the draw before.
+    unsigned int frames{0};
+    auto draw_at_once{[&]{
+      previous = at_once_frame;
+      draw(at_once, at_once_renderer, at_once_frame, false);
+    }};
+    auto draw_deferred{[&]{
+      draw(deferred, deferred_renderer, deferred_frame, true);
+      // The first frame drawn late leaves the output as it was.
+      require(same_frame(deferred_frame, frames == 0 ? render::framebuffer{} : previous), "a frame drawn late differs from the same frame drawn at once");
+      ++frames;
+    }};
+    auto step{[&](game::input_state const &input){
+      at_once.advance(input, std::function_ref<void()>{draw_at_once});
+      deferred.advance(input, std::function_ref<void()>{draw_deferred});
+      require(same_simulation(at_once, deferred), "drawing a frame late changed the simulation");
+    }};
+    for(unsigned int ready{0}; ready != 8 && at_once.player() == game::player_mode::on_foot; ++ready) step({});
+    require(at_once.player() == game::player_mode::in_aircraft, "the deferred fixture pilot could not board");
+    world::mission_start const approach{
+      .title{"Approach"},
+      .position{maths::world_position{-500'000, -8'000, 20'000}},
+      .heading{32'768},
+    };
+    at_once.relocate(approach);
+    deferred.relocate(approach);
+    for(unsigned int n{0}; n != 6; ++n) {
+      at_once.press(game::action::throttle_down);
+      deferred.press(game::action::throttle_down);
+    }
+    if(chase) {
+      at_once.press(game::action::third_person);
+      deferred.press(game::action::third_person);
+    }
+    for(unsigned int n{0}; n != 90 && !at_once.finished(); ++n) {
+      // A frame left drawing at one size is finished at its own, while the next is drawn at another.
+      if(n == 45) {
+        settings.resolution = {800, 450};
+        at_once_renderer.configure(settings);
+        deferred_renderer.configure(settings);
+      }
+      int16_t const pitch{std::bit_cast<int16_t>(at_once.craft().attitude.pitch)};
+      step({.stick{.pitch{static_cast<int16_t>(std::clamp((pitch + 600) / 8, -256, 256))}}});
+    }
+    // Drawing at once forgets the frame left drawing.
+    draw_at_once();
+    draw(deferred, deferred_renderer, deferred_frame, false);
+    require(same_frame(deferred_frame, at_once_frame), "a frame drawn at once after frames drawn late differs");
+    require(gpu.failure().empty(), "the gpu renderer failed while drawing frames late");
+    std::cout << "Frames drawn late with " << name << ": " << frames << " frames, each exactly as drawn at once\n";
+  }
+}
+
+// Begins each frame on another backend, and fails to finish one of them, as a graphics card that loses a frame would.
+class losing_backend final : public graphics::world_backend {
+private:
+  graphics::world_backend &inner;
+  std::uint64_t const lost;
+  std::vector<std::pair<std::uint64_t, std::uint64_t>> begun;                  // This backend's tickets, and the inner one's.
+
+protected:
+  void render(graphics::world_frame const &frame, graphics::view_drawing const &drawing, render::framebuffer &output) override {
+    if(!inner.draw(frame, drawing, output)) throw std::runtime_error{inner.failure()};
+  }
+  void submit(graphics::world_frame const &frame, graphics::view_drawing const &drawing, render::framebuffer &output, std::uint64_t const ticket) override {
+    auto const inner_ticket{inner.begin(frame, drawing, output)};
+    if(!inner_ticket) throw std::runtime_error{inner.failure()};
+    begun.emplace_back(ticket, *inner_ticket);
+  }
+  void collect(std::uint64_t const ticket) override {
+    if(ticket == lost) throw std::runtime_error{"the test backend lost a frame"};
+    auto const found{std::ranges::find(begun, ticket, &std::pair<std::uint64_t, std::uint64_t>::first)};
+    if(found == begun.end() || !inner.finish(found->second)) throw std::runtime_error{"the test backend could not finish a frame"};
+  }
+
+public:
+  losing_backend(graphics::world_backend &inner, std::uint64_t const lost) : inner{inner}, lost{lost} {}
+};
+
+void lost_frame_checks(corncob::gpu::world_renderer &gpu, corncob::gpu::world_renderer &other) {
+  /// When a frame drawn late fails to come back, the next is drawn at once on the CPU, from the same state as when drawing
+  /// gives up on the GPU before it, even if the ground's dots were to be chosen afresh for it; and so are the rest
+  resources::geometry_bank geometry{resources::engine_data_asset()};
+  auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
+  // In the original colours, whose stippled colours take from the drawing's random stream.
+  graphics::scene_settings settings;
+  settings.renderer = graphics::renderer_kind::gpu;
+  settings.aircraft_shadows = settings.building_shadows = true;
+  settings.resolution = {640, 350};
+  auto theatre{[&]{
+    // By night, where the stars show where the ground's dots were chosen from the stream.
+    auto result{world::load_theatre("other_worlds/midnight")};
+    auto const plane{std::ranges::find_if(result.objects, [](auto const &object){return object.type == world::object_type::aircraft && object.position.z < 1000;})};
+    require(plane != result.objects.end(), "the lost frame fixture has no parked aircraft");
+    result.start = maths::world_position{plane->position};
+    result.start.y += 3000;
+    return result;
+  }};
+  game::session late{geometry, theatre()};
+  game::session reference{geometry, theatre()};
+  std::uint64_t constexpr lost{20};
+  losing_backend losing{gpu, lost};
+  graphics::scene_renderer late_renderer{geometry, cockpit};
+  graphics::scene_renderer reference_renderer{geometry, cockpit};
+  late_renderer.configure(settings);
+  reference_renderer.configure(settings);
+  late_renderer.attach(&losing);
+  reference_renderer.attach(&other);
+  late_renderer.initialise(late.camera().position, late.random_stream());
+  reference_renderer.initialise(reference.camera().position, reference.random_stream());
+  render::framebuffer late_frame;
+  render::framebuffer reference_frame;
+  std::vector<render::framebuffer> reference_frames;                           // Those from the one after the lost one.
+  unsigned int draws{0};
+  unsigned int reference_draws{0};
+  auto draw{[](game::session &session, graphics::scene_renderer &renderer, render::framebuffer &frame, bool const late_draw){
+    graphics::instrument_telemetry const telemetry{
+      .aircraft{session.craft()},
+      .controls{},
+    };
+    auto const *const panel{session.player() == game::player_mode::in_aircraft ? &telemetry : nullptr};
+    auto const eye{session.render_camera()};
+    if(late_draw) {
+      renderer.render_deferred(session.world(), eye, session.frame_number(), static_cast<uint16_t>(session.timer()), session.random_stream(), frame, panel);
+    } else {
+      renderer.render(session.world(), eye, session.frame_number(), static_cast<uint16_t>(session.timer()), session.random_stream(), frame, panel);
+    }
+  }};
+  unsigned int compared{0};
+  auto draw_late{[&]{
+    ++draws;
+    // The frame that finishes the lost one is drawn with the ground's dots chosen afresh.
+    if(draws == lost + 1) {
+      settings.ground_points = 1280;
+      late_renderer.configure(settings);
+    }
+    // And a few frames later, chosen afresh again, from where each renderer's stream has come to.
+    if(draws == lost + 6) {
+      settings.ground_points = 960;
+      late_renderer.configure(settings);
+    }
+    draw(late, late_renderer, late_frame, true);
+    if(draws > lost) {
+      require(draws - lost - 1 < reference_frames.size() && same_frame(late_frame, reference_frames[draws - lost - 1]),
+              "a frame drawn on the CPU after a frame was lost differs");
+      ++compared;
+    }
+  }};
+  auto draw_reference{[&]{
+    // The reference gives up on the GPU at the same frame.
+    if(++reference_draws == lost + 1) {
+      reference_renderer.attach(nullptr);
+      auto changed{settings};
+      changed.ground_points = 1280;
+      reference_renderer.configure(changed);
+    }
+    if(reference_draws == lost + 6) {
+      auto changed{settings};
+      changed.ground_points = 960;
+      reference_renderer.configure(changed);
+    }
+    draw(reference, reference_renderer, reference_frame, false);
+    if(reference_draws > lost) reference_frames.push_back(reference_frame);
+  }};
+  for(unsigned int ready{0}; ready != 8 && late.player() == game::player_mode::on_foot; ++ready) {
+    reference.advance({}, std::function_ref<void()>{draw_reference});
+    late.advance({}, std::function_ref<void()>{draw_late});
+  }
+  require(late.player() == game::player_mode::in_aircraft, "the lost frame fixture pilot could not board");
+  world::mission_start const approach{
+    .title{"Approach"},
+    .position{maths::world_position{-500'000, -8'000, 20'000}},
+    .heading{32'768},
+  };
+  late.relocate(approach);
+  reference.relocate(approach);
+  // The needles move as the aircraft slows.
+  for(unsigned int n{0}; n != 6; ++n) {
+    late.press(game::action::throttle_down);
+    reference.press(game::action::throttle_down);
+  }
+  for(unsigned int n{0}; n != 40; ++n) {
+    reference.advance({}, std::function_ref<void()>{draw_reference});
+    late.advance({}, std::function_ref<void()>{draw_late});
+    require(same_simulation(late, reference), "losing a frame changed the simulation");
+  }
+  require(compared >= 10, "too few frames were drawn after the lost one");
+  require(!losing.failure().empty() && gpu.failure().empty(), "the lost frame failed the wrong backend");
+  std::cout << "A frame lost while drawing late: the next " << compared << " frames, each as the CPU draws them at once\n";
+}
+
 #endif // CORNCOB_HEADLESS_GPU
 
 } // anonymous namespace
@@ -1576,7 +1841,12 @@ int main(int argc, char const *const argv[]) try {
   batch_checks(*gpu);
   stroke_checks(*gpu);
   simulation_checks(*gpu);
-  std::cout << "GPU renderer scene, look, shadow, lit ball, fringe, replacement model, batch, stroke, ball and unchanged simulation checks passed\n";
+  // A second renderer, in a context of its own, draws the frames to compare with at once.
+  auto other_context{corncob::gpu::make_headless_context()};
+  auto const other{std::make_unique<corncob::gpu::world_renderer>(*other_context)};
+  deferred_checks(*gpu, *other);
+  lost_frame_checks(*gpu, *other);
+  std::cout << "GPU renderer scene, look, shadow, lit ball, fringe, replacement model, batch, stroke, ball, unchanged simulation, deferred readback and lost frame checks passed\n";
   return EXIT_SUCCESS;
 #else
   std::cout << "Skipped: built without EGL\n";

@@ -119,7 +119,6 @@ private:
   scene_settings settings;
   std::vector<float> depth;
   std::vector<uint8_t> cloud_clearness;                                        // With shadows and clouds landing, how much of each pixel shows through its clouds.
-  glow_sources glow_record;
   random_source visual_random;
   indexed_framebuffer indexed{};
   std::array<render::rgba_pixel, 16> palette{};
@@ -178,10 +177,42 @@ private:
     std::vector<platform> platforms;
     std::vector<landing> landings;
   };
+  // A landing caster's shadow, cast while its frame is drawn and darkened once the views are: the caster's strength out
+  // of 256, its coverage, and its polygons flattened onto the surface, in camera space.
+  struct shadow_cast {
+    unsigned int strength;
+    unsigned int coverage;
+    std::vector<std::vector<view_point>> polygons;
+  };
   bool dark_sky() const noexcept;
   bool beyond_draw_distance(world::placed_object const &object, camera const &observer) const noexcept;
   shadow_plan plan_shadows(world::theatre const &theatre, camera const &observer, std::span<shadow_caster const> casters) const;
-  void draw_shadows(shadow_plan const &plan, camera const &observer, maths::rotation const &rotation, std::span<view_parameters const> views);
+  std::vector<shadow_cast> cast_shadows(shadow_plan const &plan, camera const &observer, maths::rotation const &rotation) const;
+  void draw_shadows(std::span<shadow_cast const> casts, std::span<view_parameters const> views, bool full_colour);
+  // A frame from drawing its views to finishing it: what finishing it needs, and its buffers while it waits.
+  struct frame_state;
+  // A frame whose views the GPU still draws, to be finished next, and one to draw the next frame with. A copy of the
+  // renderer, such as a preview, starts with neither.
+  struct frame_slots {
+    std::unique_ptr<frame_state> waiting;
+    std::unique_ptr<frame_state> spare;
+    frame_slots() noexcept;
+    frame_slots(frame_slots const &) noexcept;
+    frame_slots &operator=(frame_slots const &) noexcept;
+    ~frame_slots();
+  };
+  frame_slots slots;
+  frame_state &spare_frame();
+  // Forgets the frame left drawing, if any, telling the backend it will never be finished.
+  void drop_waiting() noexcept;
+  // Draws everything of a frame that reads the world, the camera or the random streams, and has the views drawn: by the
+  // CPU, by the GPU, or, deferred, begun on the GPU into the frame's own output. False if the GPU fails to draw it.
+  bool draw_frame(world::theatre const &theatre, camera const &observer, unsigned int frame, uint16_t timer, frame_state &state,
+                  render::framebuffer &output, instrument_telemetry const *telemetry, bool deferred);
+  // The rest, once the views are drawn: shadows, glow, the gunsight and the cockpit panel, into the output.
+  void finish_frame(frame_state &state, render::framebuffer &output);
+  // Swaps the buffers the views were drawn into with the frame's.
+  void exchange_buffers(frame_state &state) noexcept;
 
 public:
   scene_renderer(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, render::video_mode video = render::video_mode::ega);
@@ -202,6 +233,12 @@ public:
   std::span<instrument_mark const> instrument_marks() const noexcept;
   render_statistics render(world::theatre const &theatre, camera const &observer, unsigned int frame,
                            uint16_t timer, random_source &random, render::framebuffer &output, instrument_telemetry const *telemetry = nullptr);
+  // As render, but when the GPU draws the 3D views, nothing waits for it: this frame is left drawing, and the one before
+  // it is finished into the output instead, a frame late, or, if none was left drawing, the output is left as it was.
+  // Each frame comes out as render draws it. A frame the CPU draws is drawn at once, as render draws it. Render or a
+  // change of backend forgets a frame left drawing; a preview leaves it be.
+  render_statistics render_deferred(world::theatre const &theatre, camera const &observer, unsigned int frame,
+                                    uint16_t timer, random_source &random, render::framebuffer &output, instrument_telemetry const *telemetry = nullptr);
   render_statistics preview(world::theatre const &theatre, camera const &observer, unsigned int frame,
                             uint16_t timer, random_source const &random, render::framebuffer &output, instrument_telemetry const *telemetry = nullptr) const;
 };

@@ -549,6 +549,8 @@ void scene_renderer::draw_figure(figure_shapes const &shapes, maths::rotation co
 }
 
 void scene_renderer::attach(world_backend *const value) noexcept {
+  /// A frame left drawing is never finished, and the old backend is told so
+  if(value != backend) drop_waiting();
   backend = value;
 }
 
@@ -621,20 +623,16 @@ scene_renderer::shadow_plan scene_renderer::plan_shadows(world::theatre const &t
   return plan;
 }
 
-void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observer, maths::rotation const &rotation,
-                                  std::span<view_parameters const> const views) {
-  /// Flatten each landing caster's polygons onto the surface below along the sunlight, then darken what they cover
-  if(plan.landings.empty()) return;
+std::vector<scene_renderer::shadow_cast> scene_renderer::cast_shadows(shadow_plan const &plan, camera const &observer, maths::rotation const &rotation) const {
+  /// Flatten each landing caster's polygons onto the surface below along the sunlight, from the models as this frame poses them
+  std::vector<shadow_cast> casts;
   auto const &sunlight{plan.sunlight};
   auto const &platforms{plan.platforms};
-  // The GPU's views in the palette's colours show through indexed.colour, but take the indexed frame's shades.
-  shadows.resize(indexed.width, indexed.height, settings.full_colour());
-  shadows.veil(cloud_clearness);
   view_point const eye{observer.position};
   for(auto const &[caster_pointer, surface, coverage] : plan.landings) {
     auto const &caster{*caster_pointer};
     // In the same steps as the indexed frame's levels, so that full colour shades a partial shadow as sixteen colours do.
-    shadows.begin_caster(level_strength(shadow_level(coverage)));
+    auto &shadow{casts.emplace_back(level_strength(shadow_level(coverage)), coverage)};
     view_point const position{caster.object.position};
     double const surface_z{surface.value_or(0.0)};
     auto const inverse{maths::make_inverse_rotation(caster.object.attitude)};
@@ -648,7 +646,7 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
     auto on_surface{[&](maths::fixed_vector const &vertex){return flatten(placed(vertex), sunlight, plane);}};
     auto draw{[&](std::vector<view_point> points){
       for(auto &point : points) point = rotate(rotation, point);
-      for(auto const &view : views) depth_raster{indexed, depth, view, visual_random}.shadow(points, coverage, shadows);
+      shadow.polygons.push_back(std::move(points));
     }};
     // On a platform, the shadow covers every platform top at that height, so it carries on across the seams between
     // runway pieces; the mask keeps overlapping tops from darkening a pixel twice. Tops wholly clear of it are skipped.
@@ -713,6 +711,21 @@ void scene_renderer::draw_shadows(shadow_plan const &plan, camera const &observe
     }
     for(auto const &command : geometry.commands(caster.model, model_octant(sunlight, inverse))) cast_shape(geometry.drawing(command.primitive_index));
   }
+  return casts;
+}
+
+void scene_renderer::draw_shadows(std::span<shadow_cast const> const casts, std::span<view_parameters const> const views, bool const full_colour) {
+  /// Darken what the shadows cover, in each view, as its depth shows it
+  if(casts.empty()) return;
+  // The GPU's views in the palette's colours show through indexed.colour, but take the indexed frame's shades.
+  shadows.resize(indexed.width, indexed.height, full_colour);
+  shadows.veil(cloud_clearness);
+  for(auto const &shadow : casts) {
+    shadows.begin_caster(shadow.strength);
+    for(auto const &points : shadow.polygons) {
+      for(auto const &view : views) depth_raster{indexed, depth, view, visual_random}.shadow(points, shadow.coverage, shadows);
+    }
+  }
   // In full colour each shaded pixel darkens once, in the view that drew it; the mirror is drawn after the forward view.
   for(auto const &pixel : shadows.shaded_pixels()) {
     if(pixel.strength == 0) continue;
@@ -774,39 +787,159 @@ std::span<instrument_mark const> scene_renderer::instrument_marks() const noexce
   /// The marks as drawn, so that a capture can show what each needle read
   return panel_marks;
 }
+// What a frame keeps from drawing its views to finishing it.
+struct scene_renderer::frame_state {
+  // Its own output, deferred, and its buffers, exchanged with the renderer's while it waits; the GPU's ticket for it.
+  render::framebuffer target;
+  indexed_framebuffer indexed;
+  std::vector<float> depth;
+  std::vector<uint8_t> cloud_clearness;
+  std::uint64_t ticket{0};
+  bool deferred{false};
+  bool read{false};                                                            // Deferred, whether its views are back.
+  glow_sources glow;
+  colour_target view_colour;
+  std::array<view_parameters, 2> view_storage{};
+  size_t views{0};
+  colour_table palette{};                                                      // Before the palette's effects.
+  vec3<uint16_t> palette_phase{0, 0, 0};
+  uint8_t palette_brightness{255};
+  bool cockpit{false};
+  bool composite{false};
+  bool full_colour{false};                                                     // The look's, whichever renderer draws it.
+  bool glowing{false};
+  glow_profile glow_spread{};
+  std::vector<shadow_cast> casts;
+  std::optional<screen_point> gunsight;
+  double gunsight_scale{1.0};
+  // Alternative cockpit bitmaps were not preserved: adapt the normal panel while rendering the world at its real selected resolution.
+  indexed_framebuffer panel;
+  std::optional<std::vector<sharp_instruments::shape>> sharp_marks;
+  std::shared_ptr<sharp_instruments const> sharp_dials;
+  double scale{1.0};
+  double panel_top{0};
+  double panel_left{0};
+};
+
+scene_renderer::frame_slots::frame_slots() noexcept = default;
+scene_renderer::frame_slots::frame_slots(frame_slots const &) noexcept {}
+scene_renderer::frame_slots &scene_renderer::frame_slots::operator=(frame_slots const &) noexcept {
+  waiting.reset();
+  spare.reset();
+  return *this;
+}
+scene_renderer::frame_slots::~frame_slots() = default;
+
+void scene_renderer::drop_waiting() noexcept {
+  if(slots.waiting && backend) backend->abandon(slots.waiting->ticket);
+  slots.waiting.reset();
+}
+
+scene_renderer::frame_state &scene_renderer::spare_frame() {
+  if(!slots.spare) slots.spare = std::make_unique<frame_state>();
+  return *slots.spare;
+}
+
+void scene_renderer::exchange_buffers(frame_state &state) noexcept {
+  std::swap(indexed, state.indexed);
+  std::swap(depth, state.depth);
+  std::swap(cloud_clearness, state.cloud_clearness);
+}
+
 render_statistics scene_renderer::render(world::theatre const &theatre, camera const &observer, unsigned int const frame,
                                         uint16_t const timer, random_source &simulation_random, render::framebuffer &output, instrument_telemetry const *const telemetry) {
+  drop_waiting();
+  auto &state{spare_frame()};
+  if(!draw_frame(theatre, observer, frame, timer, state, output, telemetry, false)) {
+    // Should the GPU fail, this frame and the rest are drawn as the CPU draws them; only presentation state differs.
+    indexed.colour = nullptr;
+    fall_back();
+    return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
+  }
+  finish_frame(state, output);
+  return statistics;
+}
+
+render_statistics scene_renderer::render_deferred(world::theatre const &theatre, camera const &observer, unsigned int const frame,
+                                                 uint16_t const timer, random_source &simulation_random, render::framebuffer &output, instrument_telemetry const *const telemetry) {
+  if(!gpu_active(observer)) return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
+  // Should the frame before fail to come back, the CPU redraws this one from the state it began it in: the random stream,
+  // and the ground's dots, which take from it when they are chosen afresh.
+  auto const visual_before{visual_random};
+  auto const detail_before{detail};
+  auto drawn{std::move(slots.spare)};
+  if(!drawn) drawn = std::make_unique<frame_state>();
+  if(!draw_frame(theatre, observer, frame, timer, *drawn, output, telemetry, true)) {
+    indexed.colour = nullptr;
+    slots.spare = std::move(drawn);
+    if(slots.waiting && !slots.waiting->read) {
+      // The frame before is lost, with whatever came back of it; the CPU draws this one at once, as when the GPU gives
+      // up before it. Failing to begin this one, the GPU had already taken from the stream, as when it fails to draw one.
+      visual_random = visual_before;
+      detail = detail_before;
+    }
+    fall_back();
+    return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
+  }
+  // The frame just begun keeps its buffers while it waits, and the one before it, read back as this one was begun, is
+  // finished in them.
+  exchange_buffers(*drawn);
+  indexed.colour = nullptr;
+  auto finishing{std::exchange(slots.waiting, std::move(drawn))};
+  if(finishing) {
+    exchange_buffers(*finishing);
+    finish_frame(*finishing, output);
+  }
+  slots.spare = std::move(finishing);
+  return statistics;
+}
+
+namespace {
+
+// The palette as the frame shows it: cycled, as the mindbender cycles it, or else faded.
+void show_palette(colour_table &colours, vec3<uint16_t> const &phase, uint8_t const brightness) {
+  if(phase != vec3<uint16_t>{0, 0, 0}) {
+    for(auto &colour : colours) {
+      for(unsigned int axis{0}; axis != 3; ++axis) {
+        auto &channel{axis == 0 ? colour.red : axis == 1 ? colour.green : colour.blue};
+        uint8_t const cycled{static_cast<uint8_t>((channel >> 2) + (phase[axis] >> 8))};
+        uint8_t const value{static_cast<uint8_t>((cycled & 64u) != 0 ? 63u - (cycled & 63u) : cycled & 63u)};
+        channel = static_cast<uint8_t>((value << 2) | (value >> 4));
+      }
+    }
+  }
+  if(phase == vec3<uint16_t>{0, 0, 0}) render::fade_palette(colours, brightness);
+}
+
+} // anonymous namespace
+
+bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &observer, unsigned int const frame, uint16_t const timer,
+                                frame_state &state, render::framebuffer &output, instrument_telemetry const *const telemetry, bool const deferred) {
   /// Keep authored indexed artwork separate from the configurable 3D rendering surface.
   auto &random{visual_random};
   auto const size{settings.resolution};
-  indexed.width = output.width = size.width;
-  indexed.height = output.height = size.height;
+  // A deferred frame draws into its own output, which reaches the caller's when it is finished.
+  state.deferred = deferred;
+  auto &target{deferred ? state.target : output};
+  indexed.width = target.width = size.width;
+  indexed.height = target.height = size.height;
   indexed.monochrome = video == render::video_mode::hercules;
   indexed.pixels.resize(size.width * size.height);
   // Each band of rows clears its own part of both.
   depth.resize(indexed.pixels.size());
-  output.pixels.resize(indexed.pixels.size());
-  // Alternative cockpit bitmaps were not preserved: adapt the normal panel while rendering the world at its real selected resolution.
-  indexed_framebuffer panel;
-  std::optional<std::vector<sharp_instruments::shape>> sharp_marks;
+  target.pixels.resize(indexed.pixels.size());
+  auto &panel{state.panel};
+  panel = {};
+  auto &sharp_marks{state.sharp_marks};
+  sharp_marks.reset();
   panel_marks.clear();
   statistics = {};
   geometry.animate(frame);
   if(observer.particles) geometry.animate_particles(*observer.particles);
   set_palette(theatre, observer.position);
-  auto palette_effects{[&observer](colour_table &colours){
-    if(observer.palette_phase != vec3<uint16_t>{0, 0, 0}) {
-      for(auto &colour : colours) {
-        for(unsigned int axis{0}; axis != 3; ++axis) {
-          auto &channel{axis == 0 ? colour.red : axis == 1 ? colour.green : colour.blue};
-          uint8_t const phase{static_cast<uint8_t>((channel >> 2) + (observer.palette_phase[axis] >> 8))};
-          uint8_t const value{static_cast<uint8_t>((phase & 64u) != 0 ? 63u - (phase & 63u) : phase & 63u)};
-          channel = static_cast<uint8_t>((value << 2) | (value >> 4));
-        }
-      }
-    }
-    if(observer.palette_phase == vec3<uint16_t>{0, 0, 0}) render::fade_palette(colours, observer.palette_brightness);
-  }};
+  state.palette_phase = observer.palette_phase;
+  state.palette_brightness = observer.palette_brightness;
+  auto palette_effects{[&observer](colour_table &colours){show_palette(colours, observer.palette_phase, observer.palette_brightness);}};
   bool const gpu{gpu_active(observer)};
   // The map keeps its indexed look. The full-colour view draws straight into the output, which the end skips for it.
   // The GPU's views reach the output first, as the full-colour view's do, in full colour when a modern look is on.
@@ -816,8 +949,10 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   // Time-of-day skies are the GPU renderer's alone, and colour haze's sky gradient: the CPU renderer never draws them.
   bool const skies{gpu_colour && settings.haze && settings.time_of_day_skies};
   bool const composite{full_colour || gpu};
-  colour_target view_colour;
-  if(composite) view_colour = {output, palette, palette_effect_tables(palette_effects), indexed.monochrome, theatre_haze(theatre, palette), settings.smooth_edges};
+  state.composite = composite;
+  auto &view_colour{state.view_colour};
+  view_colour = {};
+  if(composite) view_colour = {target, palette, palette_effect_tables(palette_effects), indexed.monochrome, theatre_haze(theatre, palette), settings.smooth_edges};
   view_colour.haze = settings.haze;
   // The full-colour views' sky and ground, seen from the eye's height, whichever renderer draws them.
   // With time-of-day skies the GPU warms them before it shows them through the palette's effects.
@@ -825,22 +960,23 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   indexed.colour = composite ? &view_colour : nullptr;
   // Either renderer marks the glowing pixels, and the frame's glow is spread from them on the CPU.
   bool const glowing{look && settings.glow};
-  if(glowing) view_colour.record_glow(glow_record);
-  // The indexed frame outlives this call, and is handed on; it must not keep pointing at view_colour.
-  struct detach {
-    indexed_framebuffer &frame;
-    ~detach() {frame.colour = nullptr;}
-  } const detached{indexed};
+  state.glowing = glowing;
+  if(glowing) view_colour.record_glow(state.glow);
+  state.cockpit = observer.cockpit;
   if(observer.cockpit) {
     for(unsigned int i{0}; i != panel.pixels.size(); ++i) panel.pixels[i] = (cockpit[i / 8] & (0x80u >> (i & 7))) != 0 ? 7 : 0;
     // The original scene overwrites the raw mask's diagonal construction line; adapt only the actual lower panel.
     std::fill_n(panel.pixels.begin(), cockpit_view.bounds.bottom * panel.width, 0);
   }
-  std::array<view_parameters, 2> view_storage{observer.cockpit ? cockpit_view : full_view, rear_view};
+  auto &view_storage{state.view_storage};
+  view_storage = {observer.cockpit ? cockpit_view : full_view, rear_view};
   double const available{std::min(size.width / 640.0, size.height / 350.0)};
   double const scale{available >= 1.0 ? std::floor(available) : available};
   double const panel_top{size.height - 350.0 * scale};
   double const panel_left{(size.width - 640.0 * scale) * 0.5};
+  state.scale = scale;
+  state.panel_top = panel_top;
+  state.panel_left = panel_left;
   auto scaled_x{[&](double const x){return static_cast<int>(std::lround(panel_left + x * scale));}};
   auto scaled_y{[&](double const y){return static_cast<int>(std::lround(panel_top + y * scale));}};
   int const cockpit_top{scaled_y(200)};
@@ -869,7 +1005,8 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     view_storage[0].focal_x += (maths::multiply(maths::sine(horizontal_phase), amount) - amount / 2) * distortion_scale;
     view_storage[0].focal_y += (maths::multiply(maths::sine(static_cast<maths::angle>(frame << 12)), amount) - amount / 2) * distortion_scale;
   }
-  std::span<view_parameters const> const views{view_storage.data(), observer.cockpit && observer.rear_view ? 2u : 1u};
+  state.views = observer.cockpit && observer.rear_view ? 2u : 1u;
+  std::span<view_parameters const> const views{view_storage.data(), state.views};
   auto const rotation{maths::make_rotation(observer.attitude)};
   drawing.begin(views);
 
@@ -1096,19 +1233,30 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     std::ranges::fill(indexed.pixels, 0);
     auto shown{palette};
     palette_effects(shown);
-    // Should the GPU fail, this frame and the rest are drawn as the CPU draws them; only presentation state differs.
     // With shadows landing, the backend hands back the depth buffer they are cast on, and in the palette's colours the
     // indexed frame they shade; with none, draw_shadows reads neither, and in full colour it reads only the depths.
     bool const casting{!plan.landings.empty()};
     // Shadows land on the finished frame, after the clouds: the backend says how much of each pixel its clouds let show
     // through, for the shadows to darken no more of it.
     if((clouds || details) && casting) cloud_clearness.resize(indexed.pixels.size());
-    world_frame const drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, sky_colours, glowing ? &glow_record : nullptr,
+    world_frame const drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, sky_colours, glowing ? &state.glow : nullptr,
                             casting ? std::span{depth} : std::span<float>{}, casting && !gpu_colour ? std::span{indexed.pixels} : std::span<uint8_t>{},
                             clouds ? &*clouds : nullptr, cloud_clearness, time_of_day ? &*time_of_day : nullptr, details ? &*details : nullptr};
-    if(!backend->draw(drawn, drawing, output)) {
-      fall_back();
-      return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
+    if(deferred) {
+      // The frame before is read back first, just before this one is drawn over it: the card has had all the time since
+      // it was begun to finish it. This one's views come back in turn, just before the next is drawn.
+      if(slots.waiting && !slots.waiting->read) {
+        render::mark_frame(render::frame_part::scene);
+        if(!backend->finish(slots.waiting->ticket)) return false;
+        slots.waiting->read = true;
+        render::mark_frame(render::frame_part::readback);
+      }
+      auto const ticket{backend->begin(drawn, drawing, target)};
+      if(!ticket) return false;
+      state.ticket = *ticket;
+      state.read = false;
+    } else if(!backend->draw(drawn, drawing, target)) {
+      return false;
     }
     render::mark_frame(render::frame_part::readback);
   } else {
@@ -1116,7 +1264,10 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     render::mark_frame(render::frame_part::draw);
   }
   // Shadows go on the finished frame, on this thread alone, so that they come out the same however many threads drew it,
-  // and whichever renderer drew it.
+  // and whichever renderer drew it. They are cast here, from the models as this frame poses them, and darken the frame
+  // once it is drawn.
+  state.full_colour = settings.full_colour();
+  state.casts.clear();
   if(shadowed) {
     // Shadows darken with the recording's last haze and lighting, which reach view_colour itself only up to the last
     // stippled command when several threads draw, and not at all when the GPU draws.
@@ -1126,15 +1277,13 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
         if(drawing.setting(i)) drawing.draw(i, i + 1, indexed, depth, whole, visual_random);
       }
     }
-    draw_shadows(plan, observer, rotation, views);
+    state.casts = cast_shadows(plan, observer, rotation);
   }
   render::mark_frame(render::frame_part::shadows);
-  // Glow spreads within each view, under the gunsight and the cockpit panel.
-  if(glowing) {
-    auto const profile{theatre_glow(theatre, palette)};
-    for(auto const &view : views) view_colour.bloom(view, profile);
-  }
-  render::mark_frame(render::frame_part::glow);
+  // Glow spreads within each view, under the gunsight and the cockpit panel, once the views are drawn.
+  if(glowing) state.glow_spread = theatre_glow(theatre, palette);
+  state.gunsight.reset();
+  state.gunsight_scale = available * settings.gunsight_size;
   if(observer.gunsight || (telemetry && !observer.external)) {
     auto const &view{views.front()};
     screen_point centre{static_cast<int>(view.centre_x), static_cast<int>(view.centre_y)};
@@ -1149,8 +1298,10 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
         if(visible) centre = {static_cast<int>(x), static_cast<int>(y)};
       }
     }
-    if(visible) draw_gunsight(indexed, random, view.bounds, centre, available * settings.gunsight_size);
+    if(visible) state.gunsight = centre;
   }
+  // The panel takes from the drawing's random stream, so it is drawn now, in its own buffer; the gunsight and shadows,
+  // drawn as the frame is finished, take nothing from it.
   if(telemetry) {
     if(observer.cockpit) {
       for(auto const &object : theatre.objects) {
@@ -1186,22 +1337,45 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
       }
     }
   }
-  palette_effects(palette);
+  state.sharp_dials = sharp_dials;
+  state.palette = palette;
+  render::mark_frame(render::frame_part::cockpit);
+  return true;
+}
+
+void scene_renderer::finish_frame(frame_state &state, render::framebuffer &output) {
+  auto &target{state.deferred ? state.target : output};
+  std::span<view_parameters const> const views{state.view_storage.data(), state.views};
+  palette = state.palette;
+  draw_shadows(state.casts, views, state.full_colour);
+  render::mark_frame(render::frame_part::shadows);
+  if(state.glowing) {
+    for(auto const &view : views) state.view_colour.bloom(view, state.glow_spread);
+  }
+  render::mark_frame(render::frame_part::glow);
+  if(state.gunsight) draw_gunsight(indexed, visual_random, views.front().bounds, *state.gunsight, state.gunsight_scale);
+  auto const &panel{state.panel};
+  auto const &sharp_marks{state.sharp_marks};
+  auto const composite{state.composite};
+  auto const scale{state.scale};
+  auto const panel_top{state.panel_top};
+  auto const panel_left{state.panel_left};
+  show_palette(palette, state.palette_phase, state.palette_brightness);
   // Shadows darken towards black as the palette's effects, a fade or its cycling, show it, as full colour's do.
   colour_table blacks{};
-  palette_effects(blacks);
+  show_palette(blacks, state.palette_phase, state.palette_brightness);
   // A pixel under a shadow shows its colour's shade, and then keeps its colour alone, as every indexed pixel does.
   auto show{[&](unsigned int const i){
     auto &pixel{indexed.pixels[i]};
     if(pixel > 15u) {
-      output.pixels[i] = shaded_colour(palette[pixel & 15u], level_strength(pixel >> 4), palette[ground_shadow::shade], blacks[0]);
+      target.pixels[i] = shaded_colour(palette[pixel & 15u], level_strength(pixel >> 4), palette[ground_shadow::shade], blacks[0]);
       pixel &= 15u;
       return;
     }
-    output.pixels[i] = indexed.monochrome ? (pixel != 0 ? render::rgba_pixel{255, 255, 255} : render::rgba_pixel{0, 0, 0}) : palette[pixel];
+    target.pixels[i] = indexed.monochrome ? (pixel != 0 ? render::rgba_pixel{255, 255, 255} : render::rgba_pixel{0, 0, 0}) : palette[pixel];
   }};
   // The panel's column under each column of the frame.
-  std::vector<int> panel_columns(observer.cockpit ? indexed.width : 0);
+  std::vector<int> panel_columns(state.cockpit ? indexed.width : 0);
   for(unsigned int x{0}; x != panel_columns.size(); ++x) panel_columns[x] = static_cast<int>(std::floor((x - panel_left) / scale));
   // Rows are finished independently: the cockpit panel goes around the views, then the indexed frame is shown, but for
   // the views in full colour, which already hold their colours.
@@ -1224,7 +1398,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
       }
     }};
     auto *const row{indexed.pixels.data() + static_cast<size_t>(y) * indexed.width};
-    if(observer.cockpit) {
+    if(state.cockpit) {
       int const py{static_cast<int>(std::floor((y - panel_top) / scale))};
       outside([&](unsigned int const x){
         int const px{panel_columns[x]};
@@ -1242,10 +1416,16 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   run_bands(workers.get(), bands, [&](unsigned int const band){
     auto const [top, bottom]{band_rows(band, bands, indexed.height)};
     for(auto y{static_cast<unsigned int>(top)}; y != static_cast<unsigned int>(bottom); ++y) finish(y);
-    if(sharp_marks) sharp_dials->draw(output, panel, palette, indexed.monochrome, *sharp_marks, top, bottom);
+    if(sharp_marks) state.sharp_dials->draw(target, panel, palette, indexed.monochrome, *sharp_marks, top, bottom);
   });
   render::mark_frame(render::frame_part::cockpit);
-  return statistics;
+  // The indexed frame outlives the frame, and is handed on; it must not keep pointing at its view_colour.
+  indexed.colour = nullptr;
+  if(state.deferred) {
+    std::swap(output.pixels, target.pixels);
+    output.width = target.width;
+    output.height = target.height;
+  }
 }
 
 render_statistics scene_renderer::preview(world::theatre const &theatre, camera const &observer, unsigned int const frame,
