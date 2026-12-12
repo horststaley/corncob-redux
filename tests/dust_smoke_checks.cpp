@@ -94,13 +94,13 @@ graphics::aircraft_wake rolling(vec3<double> const &position, double const speed
 }
 
 void settings_checks(std::filesystem::path const &scratch) {
-  /// Dust and smoke are a modern look of their own: off with either renderer until chosen on, as the owner chose for a
-  /// new look on card 803, saved, flagged as --dust-smoke, and a row in Options after Propellers and vapour
+  /// Dust and smoke are a modern look of their own: off while the CPU draws, on while the GPU does unless chosen off,
+  /// saved, flagged as --dust-smoke, and a row in Options after Propellers and vapour
   using game::look_id;
   auto const &entry{game::modern_looks[std::to_underlying(look_id::dust_smoke)]};
-  require(entry.id == look_id::dust_smoke && entry.value == &graphics::scene_settings::dust_smoke && !entry.cpu_default && !entry.gpu_default, "the dust and smoke look entry is wrong");
+  require(entry.id == look_id::dust_smoke && entry.value == &graphics::scene_settings::dust_smoke && !entry.cpu_default, "the dust and smoke look entry is wrong");
   require(game::look_flag(entry) == "dust-smoke", "the dust and smoke flag is not --dust-smoke");
-  require(!game::preferences{}.scene.dust_smoke && !graphics::scene_settings{}.dust_smoke, "dust and smoke are not off by default");
+  require(!game::preferences{}.scene.dust_smoke && !graphics::scene_settings{}.dust_smoke, "dust and smoke are not off by default with the cpu");
   {
     std::ofstream legacy{scratch / "legacy.cfg"};
     legacy << "ground_points 640\nhaze 1\nclouds on\n";
@@ -110,7 +110,7 @@ void settings_checks(std::filesystem::path const &scratch) {
   old.scene.renderer = graphics::renderer_kind::gpu;
   old.gpu_drawing = true;
   old.resolve_looks();
-  require(!old.scene.dust_smoke && old.scene.glow, "dust and smoke were on by default while the gpu draws, or another look was not");
+  require(old.scene.dust_smoke && old.scene.glow && !old.chosen(look_id::dust_smoke), "dust and smoke were not on by default while the gpu draws, or another look was not");
   old.choose(look_id::dust_smoke, true);
   old.resolve_looks();
   require(old.scene.dust_smoke, "dust and smoke chosen on were not drawn by the gpu");
@@ -125,6 +125,12 @@ void settings_checks(std::filesystem::path const &scratch) {
   reloaded.gpu_drawing = true;
   reloaded.resolve_looks();
   require(reloaded.chosen(look_id::dust_smoke) && !reloaded.scene.dust_smoke, "dust and smoke chosen off were not read back");
+  // A settings file that turned the look on while it started off keeps it on as a choice.
+  auto chosen_on{game::preferences::load(scratch / "on.cfg")};
+  require(chosen_on.chosen(look_id::dust_smoke) && chosen_on.scene.dust_smoke, "dust and smoke chosen on were not read back");
+  chosen_on.gpu_drawing = true;
+  chosen_on.resolve_looks();
+  require(chosen_on.chosen(look_id::dust_smoke) && chosen_on.scene.dust_smoke, "dust and smoke chosen on were not drawn by the gpu");
 
   resources::collection assets{resources::front_end_asset()};
   game::campaign_store career{scratch};

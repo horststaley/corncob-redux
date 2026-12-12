@@ -4035,13 +4035,13 @@ jobs:
           python3 tools/check_frame_times.py frame-times/gpu-looks-off.csv --renderer gpu --describes 'haze off' --describes 'deferred readback off' \
             --lasting 31 --timed scene geometry draw readback cockpit copy upload swap --untimed overlay
           python3 tools/check_frame_times.py frame-times/gpu-looks-on.csv --renderer gpu --describes 'deferred readback off' \
-            --describes 'looks: runway-detail on haze on sun-lighting on smooth-edges on glow on living-people on aircraft-shadows on replacement-models on sharp-instruments on building-shadows on clouds on time-of-day-skies on prop-vapour on' \
+            --describes 'looks: runway-detail on haze on sun-lighting on smooth-edges on glow on living-people on aircraft-shadows on replacement-models on sharp-instruments on building-shadows on clouds on time-of-day-skies on prop-vapour on dust-smoke on' \
             --lasting 31 --timed scene geometry draw readback shadows glow cockpit copy upload swap --untimed overlay
           python3 tools/check_frame_times.py frame-times/gpu-looks-on-late.csv --renderer gpu --describes 'deferred readback on' \
-            --describes 'looks: runway-detail on haze on sun-lighting on smooth-edges on glow on living-people on aircraft-shadows on replacement-models on sharp-instruments on building-shadows on clouds on time-of-day-skies on prop-vapour on' \
+            --describes 'looks: runway-detail on haze on sun-lighting on smooth-edges on glow on living-people on aircraft-shadows on replacement-models on sharp-instruments on building-shadows on clouds on time-of-day-skies on prop-vapour on dust-smoke on' \
             --lasting 31 --timed scene geometry draw readback shadows glow cockpit copy upload swap --untimed overlay
           python3 tools/check_frame_times.py frame-times/gpu-before-gen-77.csv --renderer gpu \
-            --describes 'looks: runway-detail on haze on sun-lighting on smooth-edges on glow on living-people off aircraft-shadows off replacement-models off sharp-instruments on building-shadows off clouds on time-of-day-skies off prop-vapour off' \
+            --describes 'looks: runway-detail on haze on sun-lighting on smooth-edges on glow on living-people off aircraft-shadows off replacement-models off sharp-instruments on building-shadows off clouds on time-of-day-skies off prop-vapour off dust-smoke off' \
             --lasting 31 --timed scene geometry draw readback glow cockpit copy upload swap --untimed overlay
           # A scene leaves no career, theatre or settings behind.
           if [[ -n "$(find saves -type f)" ]]; then
@@ -4314,12 +4314,13 @@ jobs:
       LIBGL_ALWAYS_SOFTWARE: 'true'
       # What the branch is compared with: the base it would merge into, or the commit before a push.
       BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-      # The GPU's looks before GEN-77, every look but the six that started off, and every look on, as the game now starts
-      # them with the GPU. The capture tool takes each look by its flag, not from the game's defaults.
+      # The GPU's looks before GEN-77, every look but the six that started off and dust and smoke, which started off too, and
+      # every look on, as the game now starts them with the GPU. The capture tool takes each look by its flag, not from the
+      # game's defaults.
       BEFORE: --renderer=gpu --replacement-models=off --runway-detail --haze --sun-lighting --smooth-edges --glow --sharp-instruments --clouds
       EVERY_LOOK: >-
         --renderer=gpu --replacement-models=on --runway-detail --haze --sun-lighting --smooth-edges --glow --living-people --sharp-instruments --clouds
-        --aircraft-shadows --building-shadows --time-of-day-skies --prop-vapour
+        --aircraft-shadows --building-shadows --time-of-day-skies --prop-vapour --dust-smoke
       VIEW: --flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7
       # A full pull from an 80 degree bank, 600 m up at 9000 units of airflow, drawn 30 times a second for 1.5 s from the
       # chase camera, as the propeller and vapour job pulls; its last frame is kept.
@@ -4400,6 +4401,12 @@ jobs:
               "$tool" "$@" --output="$name.png" > "$name.txt"
             fi
           }
+          # The base's capture tool draws every look but those it does not know yet: dust and smoke, until they are in the
+          # base (GEN-59), are left out of the comparison with it on both sides.
+          base_every_look=$EVERY_LOOK
+          if [[ -n $BASE_SHA ]] && ! grep -q '"dust-smoke"' "$RUNNER_TEMP/base/tools/capture_scene.cpp"; then
+            base_every_look=${EVERY_LOOK/ --dust-smoke/}
+          fi
           compared=0
           changed=()
           for scene in "${scenes[@]}"; do
@@ -4417,7 +4424,7 @@ jobs:
               -filter_complex "[0]scale=960:-1:flags=area[a];[1]scale=960:-1:flags=area[b];[a][b]hstack" -frames:v 1 -update 1 "$stem-pair.png"
             # No look draws differently from the base: the CPU renderer with none and every look, and the GPU with both sets.
             if [[ -n $BASE_SHA ]]; then
-              for looks in "cpu-none|" "cpu-every-look|${EVERY_LOOK#--renderer=gpu --replacement-models=on }" "gpu-before|$BEFORE" "gpu-every-look|$EVERY_LOOK"; do
+              for looks in "cpu-none|" "cpu-every-look|${base_every_look#--renderer=gpu --replacement-models=on }" "gpu-before|$BEFORE" "gpu-every-look|$base_every_look"; do
                 shoot "$base" "$RUNNER_TEMP/compare/base" $arguments --size=$SIZE ${looks#*|}
                 shoot "$capture" "$RUNNER_TEMP/compare/branch" $arguments --size=$SIZE ${looks#*|}
                 # A look this commit redraws may draw differently in a scene it names, with the same capture output: kept as
@@ -4447,8 +4454,8 @@ jobs:
             echo '### Every look on together'
             echo
             echo "${#scenes[@]} key scenes at $SIZE on the GPU renderer, with the GPU's looks before GEN-77 (every look but living people,"
-            echo 'aircraft and building shadows, replacement models, time-of-day skies and propellers and vapour) and with every look on: each'
-            echo 'changes, as SCENE-before.png, SCENE-every-look.png and SCENE-pair.png, the looks before on the left.'
+            echo 'aircraft and building shadows, replacement models, time-of-day skies, propellers and vapour and dust and smoke) and with every'
+            echo 'look on: each changes, as SCENE-before.png, SCENE-every-look.png and SCENE-pair.png, the looks before on the left.'
             if [[ -n $BASE_SHA ]]; then
               echo "$compared captures are byte-identical to the base ($BASE_SHA), with the same capture output: each scene on the CPU"
               echo 'renderer with no look and with every look, and on the GPU renderer with the looks before and with every look,'
@@ -4456,6 +4463,9 @@ jobs:
               echo 'SCENE-LOOKS-base.png, SCENE-LOOKS.png and SCENE-LOOKS-pair.png, the base on the left:'
               echo
               for item in "${changed[@]}"; do echo "- $item"; done
+              if [[ $base_every_look != "$EVERY_LOOK" ]]; then
+                echo "Dust and smoke, which the base's capture tool does not know yet, are off in those comparisons."
+              fi
             fi
           } | tee every-look/scenes.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time the GPU's looks before and every look on

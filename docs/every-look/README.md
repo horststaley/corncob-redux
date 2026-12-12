@@ -19,8 +19,10 @@ base's. The `pull` scenes
 are sequences of 45 frames, 1.5 seconds, of which the last is kept. These 17
 were captured at commit 5941a12 (run 49003033556), and those GEN-90 changed at
 commit 5603782 (run 49040610525): Morning's final approach and chase camera,
-Dusk's final approach and sun, the pull at Dusk and Morning's airfield. Each
-pair has the looks before on the left and every look on on the right, at half
+Dusk's final approach and sun, the pull at Dusk and Morning's airfield. All
+were captured before [dust and smoke](../dust-smoke) came (GEN-59): the job
+now turns them on with every look too, and leaves them off in its comparison
+with a base whose capture tool does not know them yet. Each pair has the looks before on the left and every look on on the right, at half
 size; six scenes follow at full size with every look on.
 
 All of it was drawn with Mesa's software OpenGL (llvmpipe), not on a real
