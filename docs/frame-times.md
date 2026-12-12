@@ -35,7 +35,7 @@ Each frame is split into these parts, in this order; they add up to the frame.
 | scene | Preparing the 3D views and recording what they draw, and the clouds. |
 | geometry | GPU renderer only: turning that recording, and the clouds, into the graphics card's vertices. |
 | draw | Drawing the views: on the processor's threads, or the GPU renderer's commands to the graphics card. |
-| readback | GPU renderer only: waiting for the graphics card to finish the views and reading them back, with depth, colours and glow where the looks need them. Read back a frame late, as by default, it starts reading this frame's views back and takes the last frame's, which the card has usually finished. |
+| readback | GPU renderer only: waiting for the graphics card to finish the views and reading them back, with depth, colours and glow where the looks need them. Read back a frame late, as by default, it is the last frame's views, read back just before this frame's are drawn over them, by when the card has had longer to finish them. |
 | shadows | Aircraft and building shadows, cast on the processor. |
 | glow | Glow, spread on the processor. |
 | cockpit | The gunsight, the cockpit panel and instruments, and the frame's last colours. |

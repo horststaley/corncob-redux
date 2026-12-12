@@ -1538,10 +1538,10 @@ bool same_frame(render::framebuffer const &a, render::framebuffer const &b) {
   });
 }
 
-void deferred_checks(corncob::gpu::world_renderer &gpu) {
+void deferred_checks(corncob::gpu::world_renderer &gpu, corncob::gpu::world_renderer &other) {
   /// Drawing each frame without waiting for the GPU, and finishing it a frame late, gives each frame exactly as drawing
   /// it at once does, with every look on or off, by day and by night, across a change of size, and leaves the simulation
-  /// as it was
+  /// as it was; so it does with frames drawn at once on the same GPU renderer in between, which it keeps the views from
   resources::geometry_bank geometry{resources::engine_data_asset()};
   auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
   graphics::scene_settings every_look;
@@ -1561,11 +1561,14 @@ void deferred_checks(corncob::gpu::world_renderer &gpu) {
     char const *theatre;
     graphics::scene_settings settings;
     bool chase{false};                                                         // From behind, where the propeller disc and vapour show.
+    bool shared{false};                                                        // Drawing at once on the same GPU renderer.
   };
-  for(auto const &[name, theatre_name, chosen, chase] : {configuration{"every look", "white_sands", every_look}, configuration{"every look at midnight", "other_worlds/midnight", every_look},
-                                                         configuration{"every look from the chase view", "white_sands", every_look, true},
-                                                         configuration{"shadows and clouds in the original colours", "white_sands", indexed_shadows},
-                                                         configuration{"no look", "white_sands", no_look}}) {
+  for(auto const &[name, theatre_name, chosen, chase, shared] : {configuration{"every look", "white_sands", every_look},
+                                                                 configuration{"every look at midnight", "other_worlds/midnight", every_look},
+                                                                 configuration{"every look from the chase view", "white_sands", every_look, true},
+                                                                 configuration{"shadows and clouds in the original colours", "white_sands", indexed_shadows},
+                                                                 configuration{"no look", "white_sands", no_look},
+                                                                 configuration{"every look, with frames drawn at once on the same GPU between", "white_sands", every_look, false, true}}) {
     auto theatre{[&]{
       auto result{world::load_theatre(theatre_name)};
       auto const plane{std::ranges::find_if(result.objects, [](auto const &object){return object.type == world::object_type::aircraft && object.position.z < 1000;})};
@@ -1580,10 +1583,9 @@ void deferred_checks(corncob::gpu::world_renderer &gpu) {
     settings.resolution = {640, 350};
     graphics::scene_renderer at_once_renderer{geometry, cockpit};
     graphics::scene_renderer deferred_renderer{geometry, cockpit};
-    for(auto *const renderer : {&at_once_renderer, &deferred_renderer}) {
-      renderer->configure(settings);
-      renderer->attach(&gpu);
-    }
+    for(auto *const renderer : {&at_once_renderer, &deferred_renderer}) renderer->configure(settings);
+    at_once_renderer.attach(shared ? &gpu : &other);
+    deferred_renderer.attach(&gpu);
     at_once_renderer.initialise(at_once.camera().position, at_once.random_stream());
     deferred_renderer.initialise(deferred.camera().position, deferred.random_stream());
     render::framebuffer at_once_frame;
@@ -1683,7 +1685,7 @@ public:
   losing_backend(graphics::world_backend &inner, std::uint64_t const lost) : inner{inner}, lost{lost} {}
 };
 
-void lost_frame_checks(corncob::gpu::world_renderer &gpu) {
+void lost_frame_checks(corncob::gpu::world_renderer &gpu, corncob::gpu::world_renderer &other) {
   /// When a frame drawn late fails to come back, the next is drawn at once on the CPU, from the same state as when drawing
   /// gives up on the GPU before it, even if the ground's dots were to be chosen afresh for it; and so are the rest
   resources::geometry_bank geometry{resources::engine_data_asset()};
@@ -1711,7 +1713,7 @@ void lost_frame_checks(corncob::gpu::world_renderer &gpu) {
   late_renderer.configure(settings);
   reference_renderer.configure(settings);
   late_renderer.attach(&losing);
-  reference_renderer.attach(&gpu);
+  reference_renderer.attach(&other);
   late_renderer.initialise(late.camera().position, late.random_stream());
   reference_renderer.initialise(reference.camera().position, reference.random_stream());
   render::framebuffer late_frame;
@@ -1839,8 +1841,11 @@ int main(int argc, char const *const argv[]) try {
   batch_checks(*gpu);
   stroke_checks(*gpu);
   simulation_checks(*gpu);
-  deferred_checks(*gpu);
-  lost_frame_checks(*gpu);
+  // A second renderer, in a context of its own, draws the frames to compare with at once.
+  auto other_context{corncob::gpu::make_headless_context()};
+  auto const other{std::make_unique<corncob::gpu::world_renderer>(*other_context)};
+  deferred_checks(*gpu, *other);
+  lost_frame_checks(*gpu, *other);
   std::cout << "GPU renderer scene, look, shadow, lit ball, fringe, replacement model, batch, stroke, ball, unchanged simulation, deferred readback and lost frame checks passed\n";
   return EXIT_SUCCESS;
 #else

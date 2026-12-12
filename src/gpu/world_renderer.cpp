@@ -1661,12 +1661,8 @@ void world_renderer::release() noexcept {
   work_framebuffer = fringe_framebuffer = work_colour = 0;
   work_size = {0, 0};
   cloud_framebuffer = 0;
-  for(auto &slot : readbacks) {
-    if(api.DeleteSync) forget(slot);
-    if(api.DeleteBuffers) api.DeleteBuffers(static_cast<GLsizei>(slot.buffers.size()), slot.buffers.data());
-    slot.buffers = {};
-    slot.sizes = {};
-  }
+  for(auto &slot : readbacks) forget(slot);
+  unread = 0;
 }
 
 void world_renderer::resize(render::video_size const size) {
@@ -2135,19 +2131,22 @@ world_renderer::frame_reads world_renderer::plan_reads(graphics::world_frame con
   return plan;
 }
 
-void world_renderer::read_pixels(frame_reads const &plan, readback const *const slot) {
-  /// Into the frame itself, waiting for the GPU, or into the slot's pixel buffers, at the same places
+void world_renderer::read_pixels(frame_reads const &plan, readback *const slot) {
+  /// Into the frame itself, or into the slot's copies, at the same places; either way, waiting for the GPU to finish
+  /// drawing them
+  if(slot) {
+    auto const pixels{static_cast<std::size_t>(plan.size.width) * plan.size.height};
+    for(auto const &read : plan.reads) slot->copies[read.buffer].resize(pixels * read.bytes);
+  }
   api.PixelStorei(gl::pack_row_length, static_cast<GLint>(plan.size.width));
   api.BindFramebuffer(gl::framebuffer, framebuffer);
   for(auto const &read : plan.reads) {
     api.ReadBuffer(read.attachment);
     api.PixelStorei(gl::pack_alignment, read.bytes == 4 ? 4 : 1);
-    if(slot) api.BindBuffer(gl::pixel_pack_buffer, slot->buffers[read.buffer]);
     auto const &bounds{read.bounds};
-    void *const first{slot ? reinterpret_cast<void *>(read.offset) : read.destination + read.offset};
+    auto *const first{(slot ? slot->copies[read.buffer].data() : read.destination) + read.offset};
     api.ReadPixels(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, read.format, read.type, first);
   }
-  if(slot) api.BindBuffer(gl::pixel_pack_buffer, 0);
   api.ReadBuffer(gl::colour_attachment0);
   api.PixelStorei(gl::pack_row_length, 0);
   api.BindFramebuffer(gl::framebuffer, 0);
@@ -2179,6 +2178,7 @@ void world_renderer::settle(frame_reads const &plan) {
 
 void world_renderer::render(graphics::world_frame const &frame, view_drawing const &drawing, render::framebuffer &output) {
   current const made_current{context};
+  keep_unread();
   auto const glowing{draw_views(frame, drawing)};
   render::mark_frame(render::frame_part::draw);
   auto const plan{plan_reads(frame, output, glowing)};
@@ -2188,51 +2188,47 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
 }
 
 void world_renderer::forget(readback &slot) noexcept {
-  if(slot.fence) api.DeleteSync(slot.fence);
-  slot.fence = nullptr;
+  if(slot.ticket == unread) unread = 0;
   slot.ticket = 0;
   slot.reads = {};
+  slot.kept = false;
+  slot.copies = {};
+}
+
+void world_renderer::keep_unread() {
+  /// A frame begun whose views would be drawn over before it is finished is read back now, into copies of its own
+  if(unread == 0) return;
+  auto const slot{std::ranges::find(readbacks, unread, &readback::ticket)};
+  unread = 0;
+  if(slot == readbacks.end()) return;
+  read_pixels(slot->reads, &*slot);
+  slot->kept = true;
+  check_gl(api, "keeping the 3D views of a frame not yet finished");
 }
 
 void world_renderer::submit(graphics::world_frame const &frame, view_drawing const &drawing, render::framebuffer &output, std::uint64_t const ticket) {
-  /// Reads the views into a free slot's pixel buffers behind a fence, and has the GPU start on them at once; with none
-  /// free, the frame begun longest ago is forgotten
+  /// Draws the views and has the GPU start on them at once, leaving them to be read back when the frame is finished; with
+  /// no slot free, the frame begun longest ago is forgotten
   current const made_current{context};
+  keep_unread();
   auto const glowing{draw_views(frame, drawing)};
   render::mark_frame(render::frame_part::draw);
   auto plan{plan_reads(frame, output, glowing)};
+  api.Flush();
+  check_gl(api, "drawing the 3D views");
   auto slot{std::ranges::find(readbacks, std::uint64_t{0}, &readback::ticket)};
   if(slot == readbacks.end()) {
     slot = std::ranges::min_element(readbacks, {}, &readback::ticket);
     forget(*slot);
   }
-  auto const pixels{static_cast<std::size_t>(frame.size.width) * frame.size.height};
-  for(auto const &read : plan.reads) {
-    auto &buffer{slot->buffers[read.buffer]};
-    auto &size{slot->sizes[read.buffer]};
-    if(buffer != 0 && size == pixels * read.bytes) continue;
-    if(buffer == 0) api.GenBuffers(1, &buffer);
-    size = pixels * read.bytes;
-    api.BindBuffer(gl::pixel_pack_buffer, buffer);
-    api.BufferData(gl::pixel_pack_buffer, static_cast<GLsizeiptr>(size), nullptr, gl::stream_read);
-  }
-  api.BindBuffer(gl::pixel_pack_buffer, 0);
-  // Read into no buffer, the views would be written to the offsets taken as addresses.
-  check_gl(api, "making the readback buffers");
-  for(auto const &read : plan.reads) {
-    if(slot->buffers[read.buffer] == 0) throw std::runtime_error{"no readback buffer could be made"};
-  }
-  read_pixels(plan, &*slot);
-  slot->fence = api.FenceSync(gl::sync_gpu_commands_complete, 0);
-  api.Flush();
-  check_gl(api, "drawing the 3D views");
   slot->ticket = ticket;
   slot->reads = std::move(plan);
+  unread = ticket;
 }
 
 void world_renderer::collect(std::uint64_t const ticket) {
-  /// Waits for the frame's fence, then copies each rectangle from its pixel buffer into the frame; frames begun before it
-  /// are forgotten
+  /// Reads the frame's views back into it, waiting for the GPU to finish them, or copies them from where they were kept;
+  /// frames begun before it are forgotten
   current const made_current{context};
   readback *slot{nullptr};
   for(auto &each : readbacks) {
@@ -2243,29 +2239,24 @@ void world_renderer::collect(std::uint64_t const ticket) {
     }
   }
   if(!slot) throw std::runtime_error{"the GPU renderer has no frame begun to finish"};
-  GLenum waited{gl::timeout_expired};
-  while(waited == gl::timeout_expired) waited = api.ClientWaitSync(slot->fence, gl::sync_flush_commands_bit, 1'000'000'000);
-  if(waited != gl::already_signaled && waited != gl::condition_satisfied) throw std::runtime_error{"the GPU renderer could not wait for its frame on " + description};
   auto const &plan{slot->reads};
-  for(unsigned int buffer{0}; buffer != output_count; ++buffer) {
-    if(std::ranges::none_of(plan.reads, [&](pixel_read const &read){return read.buffer == buffer;})) continue;
-    api.BindBuffer(gl::pixel_pack_buffer, slot->buffers[buffer]);
-    auto const *const mapped{static_cast<std::byte const *>(api.MapBufferRange(gl::pixel_pack_buffer, 0, static_cast<GLsizeiptr>(slot->sizes[buffer]), gl::map_read_bit))};
-    if(!mapped) throw std::runtime_error{"the GPU renderer could not read its frame back on " + description};
+  if(slot->kept) {
     for(auto const &read : plan.reads) {
-      if(read.buffer != buffer) continue;
       auto const &bounds{read.bounds};
       auto const row{static_cast<std::size_t>(plan.size.width) * read.bytes};
       auto const width{static_cast<std::size_t>(bounds.right - bounds.left) * read.bytes};
+      auto const *const kept{slot->copies[read.buffer].data()};
       for(int y{0}; y != bounds.bottom - bounds.top; ++y) {
         auto const at{read.offset + static_cast<std::size_t>(y) * row};
-        std::copy_n(mapped + at, width, read.destination + at);
+        std::copy_n(kept + at, width, read.destination + at);
       }
     }
-    // False when the buffer's contents were lost while it was mapped.
-    if(!api.UnmapBuffer(gl::pixel_pack_buffer)) throw std::runtime_error{"the GPU renderer's frame was lost while it was read back on " + description};
+  } else if(unread == ticket) {
+    read_pixels(plan, nullptr);
+    unread = 0;
+  } else {
+    throw std::runtime_error{"the GPU renderer no longer has the frame to finish"};
   }
-  api.BindBuffer(gl::pixel_pack_buffer, 0);
   settle(plan);
   forget(*slot);
   check_gl(api, "reading the 3D views back");

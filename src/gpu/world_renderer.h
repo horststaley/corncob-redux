@@ -121,7 +121,7 @@ private:
   static unsigned int constexpr order_unit{table_count + 2};
 
   // One rectangle of an output read back: a view's, from its attachment, into the frame's layout, at the same place in
-  // the destination and in a pixel buffer of the frame's size.
+  // the destination and in a frame-sized copy kept for it.
   struct pixel_read {
     unsigned int buffer;                                                       // The output's, or 0 for the colour.
     GLenum attachment;
@@ -143,16 +143,18 @@ private:
     graphics::glow_sources *glow{nullptr};
     std::vector<graphics::clip_rectangle> glowing;
   };
-  // A frame begun and not yet finished: its views read into pixel buffers, behind a fence, and where they go.
+  // A frame begun and not yet finished: where its views go, and, should anything have been drawn over them before it
+  // was finished, a copy of each output read back before then.
   struct readback {
     std::uint64_t ticket{0};                                                   // 0 while free.
-    GLsync fence{nullptr};
-    std::array<GLuint, output_count> buffers{};
-    std::array<std::size_t, output_count> sizes{};
     frame_reads reads;
+    bool kept{false};
+    std::array<std::vector<std::byte>, output_count> copies;
   };
   // Two: one waiting to be finished, while the next is begun.
   std::array<readback, 2> readbacks{};
+  // The frame begun whose views the targets still hold, unread, if any.
+  std::uint64_t unread{0};
 
   void resize(render::video_size size);
   void prepare_output(output_kind kind);
@@ -165,8 +167,10 @@ private:
   std::vector<bool> draw_views(graphics::world_frame const &frame, graphics::view_drawing const &drawing);
   // What reading the views back will read, and where it goes; throws if the frame's buffers don't match its size.
   frame_reads plan_reads(graphics::world_frame const &frame, render::framebuffer &output, std::vector<bool> const &glowing) const;
-  // Reads them, straight into the frame, or into a readback's pixel buffers.
-  void read_pixels(frame_reads const &reads, readback const *slot);
+  // Reads them, straight into the frame, or into a readback's copies.
+  void read_pixels(frame_reads const &reads, readback *slot);
+  // Before anything is drawn over the views of a frame begun and not yet finished, keeps a copy of them.
+  void keep_unread();
   // How much of each pixel shows through its clouds, from the views' alpha, and where glow was read.
   static void settle(frame_reads const &reads);
   void render(graphics::world_frame const &frame, graphics::view_drawing const &drawing, render::framebuffer &output) override;

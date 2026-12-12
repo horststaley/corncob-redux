@@ -56,12 +56,21 @@ drew over, so the picture is the same as if each fringe were drawn in its turn.
 
 Each frame's views come back from the graphics card to the processor, which
 casts the shadows on them, spreads their glow and draws the cockpit around
-them. Waiting for the card to finish a frame and hand it back cost an Apple M3
-3 to 5 ms a frame with every look on. So, by default, the processor doesn't
-wait: it has the card copy the frame's views into buffers of its own behind a
-fence, and goes on with the next frame, its flight and its drawing, while the
-card finishes. Only then does it take the views and finish the frame, which
-shows while the next is drawn.
+them. Reading them back as soon as they are drawn means waiting for the card
+to finish them: about 4 to 6 ms a frame on an Apple M3 with every look on. So,
+by default, the processor has the card start on a frame's views and goes on
+without them: it finishes the frame before, and works out the next frame's
+flight and scene. Only just before the next frame's views are drawn over them
+does it read them back, by when the card has had all that time to finish
+them, and finish the frame, which shows while the next is drawn.
+
+Reading them back into buffers of the card's own behind a fence, which on
+other drivers lets the processor go on while the card copies, doesn't help on
+the M3: there, Apple's OpenGL waits for the card inside the read, as long as
+reading them straight back does. Reading them later does: on the M3, the read
+fell from about 3.9 to 2.4 ms a frame with every look on. Should anything else
+be drawn with the card before a frame is finished, a preview behind a menu
+say, the frame's views are read back first and kept until it is.
 
 Everything a frame shows is worked out in its own turn, from the world, the
 camera and the random draws as they were then: its shadows are cast and its

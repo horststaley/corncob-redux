@@ -796,6 +796,7 @@ struct scene_renderer::frame_state {
   std::vector<uint8_t> cloud_clearness;
   std::uint64_t ticket{0};
   bool deferred{false};
+  bool read{false};                                                            // Deferred, whether its views are back.
   glow_sources glow;
   colour_target view_colour;
   std::array<view_parameters, 2> view_storage{};
@@ -866,28 +867,22 @@ render_statistics scene_renderer::render_deferred(world::theatre const &theatre,
   if(!draw_frame(theatre, observer, frame, timer, *drawn, output, telemetry, true)) {
     indexed.colour = nullptr;
     slots.spare = std::move(drawn);
+    if(slots.waiting && !slots.waiting->read) {
+      // The frame before is lost, with whatever came back of it; the CPU draws this one at once, as when the GPU gives
+      // up before it. Failing to begin this one, the GPU had already taken from the stream, as when it fails to draw one.
+      visual_random = visual_before;
+      detail = detail_before;
+    }
     fall_back();
     return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
   }
-  // The frame just begun keeps its buffers while it waits, and the one before it is finished in them.
+  // The frame just begun keeps its buffers while it waits, and the one before it, read back as this one was begun, is
+  // finished in them.
   exchange_buffers(*drawn);
   indexed.colour = nullptr;
   auto finishing{std::exchange(slots.waiting, std::move(drawn))};
   if(finishing) {
     exchange_buffers(*finishing);
-    bool const collected{backend->finish(finishing->ticket)};
-    render::mark_frame(render::frame_part::readback);
-    if(!collected) {
-      // The frame before is lost, with whatever came back of it; the CPU draws this one at once, as when the GPU
-      // cannot begin one.
-      indexed.colour = nullptr;
-      slots.waiting.reset();
-      finishing.reset();
-      visual_random = visual_before;
-      detail = detail_before;
-      fall_back();
-      return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
-    }
     finish_frame(*finishing, output);
   }
   slots.spare = std::move(finishing);
@@ -1243,10 +1238,18 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
                             casting ? std::span{depth} : std::span<float>{}, casting && !gpu_colour ? std::span{indexed.pixels} : std::span<uint8_t>{},
                             clouds ? &*clouds : nullptr, cloud_clearness, time_of_day ? &*time_of_day : nullptr, details ? &*details : nullptr};
     if(deferred) {
-      // The views come back when the frame is finished.
+      // The frame before is read back first, just before this one is drawn over it: the card has had all the time since
+      // it was begun to finish it. This one's views come back in turn, just before the next is drawn.
+      if(slots.waiting && !slots.waiting->read) {
+        render::mark_frame(render::frame_part::scene);
+        if(!backend->finish(slots.waiting->ticket)) return false;
+        slots.waiting->read = true;
+        render::mark_frame(render::frame_part::readback);
+      }
       auto const ticket{backend->begin(drawn, drawing, target)};
       if(!ticket) return false;
       state.ticket = *ticket;
+      state.read = false;
     } else if(!backend->draw(drawn, drawing, target)) {
       return false;
     }
