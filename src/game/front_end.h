@@ -143,6 +143,7 @@ private:
   control_setup controls;
   preferences settings;
   std::string renderer_problem;
+  bool joystick_found{true};
   bool binding_capture{false};
   void adjust_setting(int direction);
   void save_settings();
@@ -213,6 +214,8 @@ public:
   preferences &options() noexcept;
   // Why the GPU renderer is not drawing although chosen, for Options; empty while it draws or is not chosen.
   void set_renderer_problem(std::string reason);
+  // Whether the chosen joystick is connected, so the menus name the input actually in use.
+  void set_joystick_found(bool found) noexcept;
   void set_fullscreen(bool enabled);
   bool capturing_binding() const noexcept;
   bool bind_input(int key, int mouse = -1);

@@ -55,6 +55,7 @@ struct aircraft_state {
   bool stalled{false};
 };
 
+bool stalled_at(int16_t angle_of_attack, bool flaps) noexcept;
 void advance_forces(aircraft_state &aircraft, atmosphere const &environment, time_step step);
 void advance_position(aircraft_state &aircraft, time_step step);
 

@@ -27,5 +27,7 @@ void forces_elapsed(aircraft_state &aircraft, continuous_state &state, atmospher
 landing_result landing_elapsed(aircraft_state &aircraft, angular_response &response, landing_state &landing,
                                continuous_state &state, control_input const &input, double seconds);
 void position_elapsed(aircraft_state &aircraft, continuous_state &state, double seconds);
+// Below this forward airspeed on the ground, the elapsed-time force pass reads the angle of attack of still air.
+inline double constexpr ground_attack_airspeed{32};
 
 } // namespace corncob::flight

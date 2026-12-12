@@ -1,5 +1,6 @@
 #include "continuous.h"
 #include <array>
+#include <bit>
 #include <cmath>
 #include "game/timing.h"
 
@@ -74,6 +75,12 @@ void forces_elapsed(aircraft_state &aircraft, continuous_state &state, atmospher
   advance_forces(evaluated, environment, {});
   int16_t const previous_rocket{aircraft.rocket_ticks};
   bool const rocket{aircraft.rocket};
+  if(aircraft.on_ground && std::abs(body.x) < ground_attack_airspeed) {
+    // Barely moving on the ground, the angle is short steps' rounding and suspension bounce: read still air, as the
+    // reference routine reads a stationary aircraft.
+    evaluated.angle_of_attack = evaluated.previous_angle_of_attack = std::bit_cast<int16_t>(maths::arctangent(0, 0));
+    evaluated.stalled = stalled_at(evaluated.angle_of_attack, evaluated.flaps);
+  }
   aircraft = evaluated;
   if(rocket) {
     double const remaining{previous_rocket + state.rocket_fraction - 5 * ratio};
