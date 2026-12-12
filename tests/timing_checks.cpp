@@ -122,6 +122,59 @@ void flight_checks(resources::geometry_bank &geometry) {
     }
   }
 }
+enum class pitch_input {none, autopilot, taps, held};
+struct pitch_response {
+  unsigned int protected_frames{0};
+  int rate{0};                                                                 // the largest change of pitch rate in a frame
+  int attitude{0};                                                             // the largest change of pitch in a frame
+};
+pitch_response fly_level(resources::geometry_bank &geometry, cadence const &frames, pitch_input const input) {
+  world::theatre theatre;
+  theatre.training = true;
+  game::session sortie{geometry, theatre};
+  sortie.relocate({
+    .title{"Stall forecast"},
+    .position{0, 0, 50000},
+    .heading{0}
+  });
+  sortie.set_invincible(true);
+  sortie.set_beginner_flight(true);
+  if(input == pitch_input::autopilot) sortie.press(game::action::toggle_autopilot);
+  pitch_response response;
+  run(12, frames, [&](double dt, double now, unsigned int){
+    // Nose-down taps of a tenth of a second, or the stick held down for a second.
+    bool const down{input == pitch_input::taps ? std::fmod(now, 0.75) < 0.1 : input == pitch_input::held && now < 1};
+    int const rate{sortie.flight_response().pitch >> 16};
+    auto const pitch{sortie.craft().attitude.pitch};
+    sortie.advance_time({.stick{.pitch{static_cast<int16_t>(down ? -512 : 0)}}}, dt);
+    if(sortie.flight_response().stall_protection) ++response.protected_frames;
+    response.rate = std::max(response.rate, std::abs((sortie.flight_response().pitch >> 16) - rate));
+    response.attitude = std::max(response.attitude, std::abs(static_cast<int>(maths::word(sortie.craft().attitude.pitch - pitch))));
+  });
+  require(sortie.player() == game::player_mode::in_aircraft, "the stall forecast's flight ended early");
+  if(input == pitch_input::autopilot) require(sortie.autopilot_engaged(), "the stall forecast's autopilot disengaged");
+  return response;
+}
+void stall_forecast_checks(resources::geometry_bank &geometry) {
+  /// Level flight never forecasts a stall, and taps pitch no faster than holding the stick, at any frame time
+  // Frames just over 1/60 s or 1/30 s leave a short remainder step, whose rounding once scaled up into a false forecast.
+  std::array<cadence, 6> const frame_times{{
+    {1.0 / 60 + 0.00004, 1.0 / 60 + 0.00004, 1.0 / 60 + 0.00004, 1.0 / 60 + 0.00004}, {0.01668, 0.01661, 0.01675, 0.00005},
+    {0.0343, 0.0343, 0.0343, 0.0343}, {0.025, 0.025, 0.025, 0.025}, {0.1, 0.1, 0.1, 0.1}, {0.001, 0.001, 0.001, 0.001}
+  }};
+  for(auto const &frames : frame_times) {
+    auto const held{fly_level(geometry, frames, pitch_input::held)};
+    for(auto const input : {pitch_input::none, pitch_input::autopilot, pitch_input::taps}) {
+      auto const response{fly_level(geometry, frames, input)};
+      require(response.protected_frames == 0, "level flight forecast a stall");
+      // The autopilot's own height capture turns the nose up to twice as fast as the stick does, at every frame time.
+      // Half as much again leaves room for platforms' rounding; the false forecast moved it twenty to a hundred times as far.
+      int const allowance{input == pitch_input::autopilot ? 2 : 1};
+      require(response.rate <= held.rate * allowance * 3 / 2 + 1 && response.attitude <= held.attitude * allowance * 3 / 2 + 1,
+              "a frame's pitch changed faster than holding the stick");
+    }
+  }
+}
 void interaction_and_animation_checks(resources::geometry_bank &geometry) {
   for(unsigned int n{0}; n < 3; ++n) {
     auto theatre{world::generate_training(geometry, {
@@ -349,6 +402,7 @@ int main() {
   clock_checks();
   pedestrian_checks(geometry);
   flight_checks(geometry);
+  stall_forecast_checks(geometry);
   production_and_motion_checks(geometry);
   interaction_and_animation_checks(geometry);
   contact_checks(geometry);
