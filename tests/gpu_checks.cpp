@@ -1548,7 +1548,7 @@ void deferred_checks(corncob::gpu::world_renderer &gpu) {
   every_look.renderer = graphics::renderer_kind::gpu;
   every_look.runway_detail = every_look.haze = every_look.sun_lighting = every_look.smooth_edges = every_look.glow = true;
   every_look.living_people = every_look.aircraft_shadows = every_look.building_shadows = every_look.sharp_instruments = true;
-  every_look.clouds = every_look.time_of_day_skies = every_look.replacement_models = true;
+  every_look.clouds = every_look.time_of_day_skies = every_look.replacement_models = every_look.prop_vapour = true;
   // Shadows and clouds in the palette's colours, whose shadows read back the indexed frame and how much the clouds veil.
   graphics::scene_settings indexed_shadows;
   indexed_shadows.renderer = graphics::renderer_kind::gpu;
@@ -1560,10 +1560,12 @@ void deferred_checks(corncob::gpu::world_renderer &gpu) {
     char const *name;
     char const *theatre;
     graphics::scene_settings settings;
+    bool chase{false};                                                         // From behind, where the propeller disc and vapour show.
   };
-  for(auto const &[name, theatre_name, chosen] : {configuration{"every look", "white_sands", every_look}, configuration{"every look at midnight", "other_worlds/midnight", every_look},
-                                                  configuration{"shadows and clouds in the original colours", "white_sands", indexed_shadows},
-                                                  configuration{"no look", "white_sands", no_look}}) {
+  for(auto const &[name, theatre_name, chosen, chase] : {configuration{"every look", "white_sands", every_look}, configuration{"every look at midnight", "other_worlds/midnight", every_look},
+                                                         configuration{"every look from the chase view", "white_sands", every_look, true},
+                                                         configuration{"shadows and clouds in the original colours", "white_sands", indexed_shadows},
+                                                         configuration{"no look", "white_sands", no_look}}) {
     auto theatre{[&]{
       auto result{world::load_theatre(theatre_name)};
       auto const plane{std::ranges::find_if(result.objects, [](auto const &object){return object.type == world::object_type::aircraft && object.position.z < 1000;})};
@@ -1631,6 +1633,10 @@ void deferred_checks(corncob::gpu::world_renderer &gpu) {
     for(unsigned int n{0}; n != 6; ++n) {
       at_once.press(game::action::throttle_down);
       deferred.press(game::action::throttle_down);
+    }
+    if(chase) {
+      at_once.press(game::action::third_person);
+      deferred.press(game::action::third_person);
     }
     for(unsigned int n{0}; n != 90 && !at_once.finished(); ++n) {
       // A frame left drawing at one size is finished at its own, while the next is drawn at another.
