@@ -100,8 +100,7 @@ all of them at 1920×1080, 1366×768 and 640×350, on the CPU renderer and on th
 GPU renderer with the original and the replacement models, or the original
 models alone while a change redraws the replacement models. While a change
 redraws a look on purpose, as GEN-73 redraws the aircraft and building shadows,
-that comparison skips the combinations that turn the look on, but for the
-monochrome display's unchanged shadows, and its summary counts what it skipped.
+that comparison skips the combinations that turn the look on, and its summary counts what it skipped.
 And it times frames
 of the chase still and the pull at 1920×1080 and 3840×2160. Its artifact,
 `prop-vapour`, holds them all.
