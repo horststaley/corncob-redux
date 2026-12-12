@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Corncob Redux
+Comment=Fly, land anywhere and fight off an alien invasion in the flight game of 1991
+Exec=corncob
+Icon=corncob
+Terminal=false
+Categories=Game;Simulation;

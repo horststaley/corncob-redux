@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <boost/program_options.hpp>
 #include <boost/scope/scope_exit.hpp>
@@ -205,7 +206,12 @@ auto main(int const argc, char const *const argv[])->int {
   }
   boost::program_options::variables_map arguments;
   try {
-    boost::program_options::store(boost::program_options::parse_command_line(argc, argv, options), arguments);
+    std::vector<char const *> command_line{argv, argv + argc};
+#ifdef __APPLE__
+    // macOS may hand an app opened from Finder a process serial number, which is no option of the game's.
+    std::erase_if(command_line, [](char const *const argument){return std::string_view{argument}.starts_with("-psn_");});
+#endif // __APPLE__
+    boost::program_options::store(boost::program_options::parse_command_line(static_cast<int>(command_line.size()), command_line.data(), options), arguments);
     boost::program_options::notify(arguments);
   } catch(boost::program_options::error const &error) {
     return startup_failure(error.what());
@@ -430,6 +436,8 @@ auto main(int const argc, char const *const argv[])->int {
   glfwSetErrorCallback([](int const code, char const *const message){
     std::cerr << "ERROR: GLFW " << code << ": " << message << std::endl;
   });
+  // In Corncob.app, relative paths on the command line stay relative to where the game was started.
+  glfwInitHint(GLFW_COCOA_CHDIR_RESOURCES, GLFW_FALSE);
   if(!glfwInit()) return startup_failure("GLFW initialisation failed");
   boost::scope::scope_exit terminate_glfw{[]{
     glfwTerminate();
