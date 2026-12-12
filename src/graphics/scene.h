@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -81,7 +82,7 @@ struct scene_settings {
   bool sun_lighting{false};                                                    // Presentation only: polygon faces shaded by the sun.
   bool smooth_edges{false};                                                    // Presentation only: anti-aliased polygon, line and disc edges.
   bool glow{false};                                                            // Presentation only: a soft glow around the sun, fire and lights.
-  bool living_people{false};                                                   // Presentation only: crew and the pilot as jointed, moving figures.
+  bool living_people{false};                                                   // Presentation only: crew and the pilot as the original's flat figures, jointed and moving.
   renderer_kind renderer{renderer_kind::cpu};                                  // Presentation only: gpu draws the 3D views through an attached world_backend.
   bool replacement_models{false};                                              // Presentation only: the GPU renderer draws the fork's replacement models.
   static unsigned int constexpr maximum_render_threads{64};
@@ -137,6 +138,14 @@ private:
                   std::span<render::rgba_pixel const> sky);
   stride_state stride;
   wingtip_vapour vapour;                                                       // The flown aircraft's path, while the GPU draws its vapour.
+  // A living crew member's heading as last drawn, and the frame that drew it.
+  struct drawn_crew {
+    crew_turn turn;
+    uint32_t frame{0};
+  };
+  // Living crew, by where they stand and their own heading, forgotten once undrawn for a while; and the frames drawn.
+  std::map<std::array<int32_t, 4>, drawn_crew> crew_turns;
+  uint32_t crew_frame{0};
   shadow_mask shadows;
 
   void set_palette(world::theatre const &theatre, maths::world_position const &position);

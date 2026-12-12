@@ -105,7 +105,7 @@ inline constexpr std::array<look_entry, 13> modern_looks{{
   {look_id::sun_lighting, "sun_lighting", &graphics::scene_settings::sun_lighting, false},
   {look_id::smooth_edges, "smooth_edges", &graphics::scene_settings::smooth_edges, false},
   {look_id::glow, "glow", &graphics::scene_settings::glow, false},
-  {look_id::living_people, "living_people", &graphics::scene_settings::living_people, false},
+  {look_id::living_people, "living_people", &graphics::scene_settings::living_people, false, false},
   {look_id::aircraft_shadows, "aircraft_shadows", &graphics::scene_settings::aircraft_shadows, false, false},
   {look_id::replacement_models, "replacement_models", &graphics::scene_settings::replacement_models, false, false},
   {look_id::sharp_instruments, "sharp_instruments", &graphics::scene_settings::sharp_instruments, false},

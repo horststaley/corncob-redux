@@ -16,9 +16,9 @@ import pathlib
 # Nothing of the default picture is redrawn.
 FLAGS = ""
 LEFT_OUT = ""
-# GEN-73 redraws both shadow looks as flat shades of what they fall on; their own jobs capture them.
-REDRAWN = ("--aircraft-shadows", "--building-shadows")
-REDRAWN_WHY = "the aircraft and building shadows, which this change redraws as flat shades of what they fall on"
+# Living people are drawn as the original's flat figures, jointed, instead of solid ones; their own job captures them.
+REDRAWN = ("--living-people",)
+REDRAWN_WHY = "living people, which this change draws as the original's flat figures, jointed, instead of solid ones"
 
 
 def main():

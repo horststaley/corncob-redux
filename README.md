@@ -41,10 +41,10 @@ whatever it falls on, shows how high you are and when you will touch down.
 
 ![The chase view behind an aircraft landing at White Sands: no shadow on the left; its shadow on the runway beside it on the right](docs/readme/aircraft-shadows.jpg)
 
-**Living people.** The pilot walks and runs; the ground crew turn to face you
-and wave.
+**Living people.** The original's flat crew and pilot, jointed: the pilot
+walks and runs; the ground crew turn to face you and wave.
 
-![The pilot on foot running up to a White Sands crew member: flat cut-out figures on the left; solid jointed figures on the right, the pilot in mid-stride](docs/readme/living-people.jpg)
+![The pilot on foot running up to a White Sands crew member: the original's stiff flat figures on the left; on the right the same flat figures jointed, the pilot in mid-stride with arms see-sawing and the crew member turning to gesture](docs/readme/living-people.jpg)
 
 **Replacement models.** White Sands' aircraft, radar and generator orbs gain
 canopies, curves and detail, while the tower, the platform and the other
@@ -164,7 +164,7 @@ its flag for one run.
 | [Sun lighting](docs/sun-lighting) | `--sun-lighting on\|off` | Sun lighting | Shades each face of the models by the sun, for a low-poly look. |
 | [Smooth edges](docs/smooth-edges) | `--smooth-edges on\|off` | Smooth edges | Smooths the edges of polygons, lines and discs in the 3D view. |
 | [Glow around lights](docs/glow) | `--glow on\|off` | Glow around lights | A soft glow around the sun, explosions, flames and lights. |
-| [Living people](docs/living-people) | `--living-people on\|off` | Living people | The ground crew and the pilot on foot as solid figures that walk, turn and wave. |
+| [Living people](docs/living-people) | `--living-people on\|off` | Living people | The ground crew and the pilot on foot as the original's flat figures, jointed so that they walk, turn and wave. |
 | [Aircraft shadows](docs/aircraft-shadows) | `--aircraft-shadows on\|off` | Aircraft shadows | Aircraft, vehicles and people on foot cast flat shadows on the ground, a darker shade of what they fall on; off until you turn it on, with either renderer. |
 | [Building shadows](docs/building-shadows) | `--building-shadows on\|off` | Building shadows | The control tower, radar, platform and other structures cast flat shadows on the ground and runways, a darker shade of what they fall on; off until you turn it on, with either renderer. |
 | [Sharp instruments](docs/sharp-instruments) | `--sharp-instruments on\|off` | Sharp instruments | The cockpit's gauges drawn sharp at the window's resolution instead of enlarged pixels. |
@@ -176,11 +176,11 @@ its flag for one run.
 **GPU mode.** The [GPU renderer](docs/gpu-renderer) draws the 3D views with
 OpenGL 3.3 (4.1 on macOS) on the graphics card. Choose it with the **Renderer**
 row in Options and controls, where it is saved and takes effect at once, or
-with `--renderer gpu`. While it draws, every look above starts on but
-time-of-day skies, the propeller disc and vapour, the replacement models and the
-two shadows, which start off with either renderer until you turn them on, and
-Options shows a look you have not chosen that the GPU turns on as "On (GPU
-default)". A look you turn off
+with `--renderer gpu`. While it draws, every look above starts on but living
+people, time-of-day skies, the propeller disc and vapour, the replacement models
+and the two shadows, which start off with either renderer until you turn them
+on, and Options shows a look you have not chosen that the GPU turns on as "On
+(GPU default)". A look you turn off
 stays off, and one you turn on stays on, with either renderer; a flag such as
 `--glow off` chooses for that run only. With the original CPU renderer, looks
 you never chose stay off, and it never draws the clouds, time-of-day skies, the
@@ -259,7 +259,7 @@ Losing window focus releases the mouse and pauses play.
 | `--draw-distance 0` | Unlimited visibility; a positive number sets a limit in kilometres. |
 | `--ground-detail 8` | Ground-point density relative to DOS; default 8, zero disables it. |
 | `--ground-detail-range 8` | Ground-field spread relative to DOS; default 8, use 1 for the original range. |
-| `--renderer cpu\|gpu` | Draw the 3D views on the processor or with OpenGL 3.3 on the graphics card, which turns every modern look but time-of-day skies, the propeller disc and vapour, the replacement models and the two shadows on unless turned off; default cpu. |
+| `--renderer cpu\|gpu` | Draw the 3D views on the processor or with OpenGL 3.3 on the graphics card, which turns every modern look but living people, time-of-day skies, the propeller disc and vapour, the replacement models and the two shadows on unless turned off; default cpu. |
 | `--render-threads auto\|N` | Threads drawing each 3D frame, from 1 to 64; default auto, the machine's cores up to 8, fewer at small resolutions. |
 | `--mouse-sensitivity 24` | Walking mouse sensitivity, from 1 to 200; default 24. |
 | `--joystick auto\|none\|N` | Automatically select a joystick, use keyboard only, or select a device index. |

@@ -44,7 +44,7 @@ public:
     colour_index colour;
     std::optional<double> surface_depth;
   };
-  // A disc lit as a sphere, the living people's heads.
+  // A disc lit as a sphere; nothing draws one since living people's heads became the original's flat discs.
   struct ball {
     unsigned int view;
     view_point centre;
