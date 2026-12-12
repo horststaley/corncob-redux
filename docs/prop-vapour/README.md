@@ -6,7 +6,7 @@ wingtips and fades within a second and a half. Only the GPU renderer draws
 them; the CPU renderer never does, and draws exactly as before with them on.
 Toggle them in Options and controls, on the **Propellers and vapour (GPU)** row,
 where they are saved, or with `--prop-vapour on|off`. Like
-[time-of-day skies](../time-of-day-skies), the replacement models and the
+[living people](../living-people), [time-of-day skies](../time-of-day-skies), the replacement models and the
 aircraft and building shadows, and unlike
 the other modern looks,
 they start off with either renderer, the GPU's too, until you turn them on, and Options shows them as plain "Off" until then: they have not yet been

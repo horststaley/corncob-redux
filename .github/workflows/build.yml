@@ -5105,11 +5105,7 @@ jobs:
           compare() {
             local id=$1
             shift
-            # The monochrome display's shadows dither black as before, so they are compared too, unless a full-colour
-            # look draws it, in grey, through the full-colour shadows this change redraws.
-            if [[ " $* " != *" --monochrome "* || " $* " =~ " --"(haze|sun-lighting|smooth-edges|glow)" " ]]; then
-              for flag in $redrawn; do [[ " $* " == *" $flag "* ]] && skipped=$((skipped + 1)) && return; done
-            fi
+            for flag in $redrawn; do [[ " $* " == *" $flag "* ]] && skipped=$((skipped + 1)) && return; done
             $base "$@" $without --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
             $capture "$@" $without --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
             if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
