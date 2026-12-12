@@ -6,7 +6,7 @@ wingtips and fades within a second and a half. Only the GPU renderer draws
 them; the CPU renderer never does, and draws exactly as before with them on.
 Toggle them in Options and controls, on the **Propellers and vapour (GPU)** row,
 where they are saved, or with `--prop-vapour on|off`. Like
-[time-of-day skies](../time-of-day-skies), the replacement models and the
+[living people](../living-people), [time-of-day skies](../time-of-day-skies), the replacement models and the
 aircraft and building shadows, and unlike
 the other modern looks,
 they start off with either renderer, the GPU's too, until you turn them on, and Options shows them as plain "Off" until then: they have not yet been
@@ -100,8 +100,7 @@ all of them at 1920×1080, 1366×768 and 640×350, on the CPU renderer and on th
 GPU renderer with the original and the replacement models, or the original
 models alone while a change redraws the replacement models. While a change
 redraws a look on purpose, as GEN-73 redraws the aircraft and building shadows,
-that comparison skips the combinations that turn the look on, but for the
-monochrome display's unchanged shadows, and its summary counts what it skipped.
+that comparison skips the combinations that turn the look on, and its summary counts what it skipped.
 And it times frames
 of the chase still and the pull at 1920×1080 and 3840×2160. Its artifact,
 `prop-vapour`, holds them all.

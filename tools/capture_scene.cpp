@@ -260,7 +260,7 @@ int main(int argc, char **argv) try {
   add("sun-lighting", "shade polygon faces by the sun");
   add("smooth-edges", "anti-alias polygon, line and disc edges");
   add("glow", "a soft glow around the sun, explosions, flames and lights");
-  add("living-people", "draw ground crew and the pilot on foot as moving, jointed figures");
+  add("living-people", "draw ground crew and the pilot on foot as the original's flat figures, jointed so that they walk, turn and wave");
   add("monochrome", "render for the monochrome (Hercules) display");
   add("renderer", po::value<std::string>()->default_value("cpu"), "cpu, or gpu to draw the 3D views with OpenGL in a headless EGL context");
   add("replacement-models", po::value<std::string>()->default_value("on"), "on or off: the GPU renderer's replacement models; the CPU renderer draws none");

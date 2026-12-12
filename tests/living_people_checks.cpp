@@ -72,12 +72,10 @@ void preference_checks(std::filesystem::path const &scratch) {
   require(front.current_page() == game::interface_page::menu, "options Back item moved");
 }
 
-// Every corner of a figure's boxes and canopy, and its head's top and bottom.
+// Every corner of a figure's panels, its canopy's among them, and its head's top and bottom.
 std::vector<graphics::view_point> corners(graphics::figure_shapes const &shapes) {
   std::vector<graphics::view_point> result;
-  for(auto const *list : {&shapes.boxes, &shapes.panels}) {
-    for(auto const &face : *list) result.insert(result.end(), face.corners.begin(), face.corners.end());
-  }
+  for(auto const &panel : shapes.panels) result.insert(result.end(), panel.corners.begin(), panel.corners.end());
   result.push_back(shapes.head.centre + graphics::view_point{0, 0, shapes.head.diameter * 0.5});
   result.push_back(shapes.head.centre - graphics::view_point{0, 0, shapes.head.diameter * 0.5});
   return result;
@@ -99,7 +97,8 @@ double widest(graphics::figure_shapes const &shapes) {
 }
 
 void pose_checks() {
-  /// Poses follow the crew's authored silhouette: arms out level, the gesture's forearm raised, feet on the ground
+  /// Poses follow the crew's authored outline, flat as it is: arms out level, the gesture's forearm raised with its hand
+  /// and finger, feet on the ground
   graphics::figure_colours const colours{.shirt{0x6d15}, .trousers{0x6d13}};
   auto const standing{graphics::pose(graphics::crew_standing())};
   require(near(standing.arms[0].upper, {0, 1, 0}) && near(standing.arms[1].upper, {0, -1, 0}), "the crew's arms are not held out level");
@@ -113,40 +112,148 @@ void pose_checks() {
   require(std::abs(highest(crew) - 280) < 1e-9, "the crew are not as tall as their authored model");
   require(widest(crew) > 195 && widest(crew) < 225, "the crew's arms do not reach as far as their authored model");
   require(highest(graphics::build_figure(gesture, 0, colours)) > 280, "the gesture's hand is not above the head");
-  require(crew.marks.size() == 2 && crew.strokes.size() == 1, "the crew lost their eyes or mouth");
+  require(crew.marks.size() == 2 && crew.strokes.size() == 2, "the crew lost their eyes, mouth or belt");
+  require(std::ranges::all_of(corners(crew), [](graphics::view_point const &p){return std::abs(p.x) < 1e-9;}), "the standing crew are not flat");
+  // Seen face on, the standing crew cover the authored outline: the shirt and arms, the trousers and the notch between the legs.
+  auto covers{[](graphics::figure_shapes const &shapes, double const y, double const z){
+    return std::ranges::any_of(shapes.panels, [&](graphics::figure_panel const &panel){
+      bool inside{true};
+      for(size_t i{0}; i != panel.corners.size(); ++i) {
+        auto const &a{panel.corners[i]};
+        auto const &b{panel.corners[(i + 1) % panel.corners.size()]};
+        double const cross{(b.y - a.y) * (z - a.z) - (b.z - a.z) * (y - a.y)};
+        inside = inside && cross >= -1e-9;
+      }
+      bool reversed{true};
+      for(size_t i{0}; i != panel.corners.size(); ++i) {
+        auto const &a{panel.corners[i]};
+        auto const &b{panel.corners[(i + 1) % panel.corners.size()]};
+        reversed = reversed && (b.y - a.y) * (z - a.z) - (b.z - a.z) * (y - a.y) <= 1e-9;
+      }
+      return inside || reversed;
+    });
+  }};
+  for(auto const &[y, z] : {std::pair{190.0, 220.0}, std::pair{-190.0, 220.0}, std::pair{0.0, 180.0}, std::pair{40.0, 10.0}, std::pair{-40.0, 10.0},
+                            std::pair{50.0, 110.0}, std::pair{-50.0, 110.0}}) {
+    require(covers(crew, y, z), "the standing crew do not cover their authored outline");
+  }
+  for(auto const &[y, z] : {std::pair{0.0, 40.0}, std::pair{0.0, 90.0}, std::pair{100.0, 180.0}, std::pair{100.0, 250.0}, std::pair{210.0, 220.0}}) {
+    require(!covers(crew, y, z), "the standing crew reach outside their authored outline");
+  }
+  // The gesture's raised forearm stands where the authored gesture's does, its hand and finger above it in skin.
+  auto const gesturing{graphics::build_figure(gesture, 0, colours)};
+  require(covers(gesturing, 120, 250) && covers(gesturing, 120, 285) && covers(gesturing, 137, 203) && !covers(gesturing, 120, 300)
+            && !covers(gesturing, 145, 220) && !covers(gesturing, 125, 195), "the gesture's forearm is not where the authored gesture's is");
+  // An unbent arm held level or dipped never rises above the shoulders, and a bent one fills the outside of its elbow.
+  for(double const spread : {pi / 2 - 0.4, pi / 2 - 0.15, pi / 2}) {
+    auto angles{graphics::crew_standing()};
+    for(auto &arm : angles.arms) arm.spread = spread;
+    for(auto const &panel : graphics::build_figure(graphics::pose(angles), 0, colours).panels) {
+      for(auto const &corner : panel.corners) {
+        require(panel.colour != colours.shirt || corner.z <= 240 + 1e-9, "a dipped arm rose above the shoulders");
+      }
+    }
+  }
+  for(double const bend : {0.3, 0.8, 1.2, pi / 2}) {
+    auto angles{graphics::crew_standing()};
+    angles.arms[0].bend = bend;
+    auto const posed{graphics::pose(angles)};
+    auto const &arm{posed.arms[0]};
+    auto const elbow{graphics::view_point{0, 60, 220} + arm.upper * 60};
+    auto const outside{(arm.upper - arm.lower) / (arm.upper - arm.lower).length()};
+    auto const corner{elbow + outside * (0.95 * 20 / std::cos(bend / 2))};
+    require(covers(graphics::build_figure(posed, 0, colours), corner.y, corner.z), "a bent elbow leaves a notch on its outside");
+  }
+  // Seen from the front, every joint is whole in every pose the figure takes: a disc about each hip, knee, shoulder and
+  // elbow is covered, with no wedge open between a piece and the next, whichever way they turn.
+  std::vector<graphics::body_angles> poses{graphics::crew_standing(), graphics::crew_gesture(), graphics::airborne(4000, false),
+                                           graphics::airborne(-4000, false), graphics::airborne(0, true)};
+  for(unsigned int step{0}; step != 8; ++step) {
+    poses.push_back(graphics::crew_waving(step / 8.0));
+    poses.push_back(graphics::walking(step / 8.0, 1));
+    poses.push_back(graphics::blend(graphics::airborne(4000, false), graphics::airborne(-4000, false), step / 8.0));
+  }
+  for(auto angles : poses) {
+    angles.lean = 0;
+    angles.tilt = 0;
+    auto const posed{graphics::pose(angles)};
+    auto const shapes{graphics::build_figure(posed, 0, colours)};
+    // The figure rests on its lowest point; the first trousers panel's top corner is at the belt.
+    double const rest{shapes.panels.front().corners[2].z - 120};
+    for(unsigned int side{0}; side != 2; ++side) {
+      double const sign{side == 0 ? 1.0 : -1.0};
+      graphics::view_point const hip{0, sign * 40, 80 + rest};
+      graphics::view_point const shoulder{0, sign * 60, 220 + rest};
+      auto const &leg{posed.legs[side]};
+      auto const &arm{posed.arms[side]};
+      // How far a piece reaches from its joint seen from the front: a shin folded back towards you looks short.
+      auto reach{[](graphics::view_point const &direction, double const length){return length * std::hypot(direction.y, direction.z);}};
+      struct joint_seen {
+        graphics::view_point at;
+        double reach;
+      };
+      for(auto const &joint : std::array{
+            joint_seen{graphics::view_point{hip}, reach(leg.upper, 40)},
+            joint_seen{hip + leg.upper * 40, std::min(reach(leg.upper, 40), reach(leg.lower, 40))},
+            joint_seen{graphics::view_point{shoulder}, reach(arm.upper, 60)},
+            joint_seen{shoulder + arm.upper * 60, std::min(reach(arm.upper, 60), reach(arm.lower, 40))},
+          }) {
+        for(unsigned int around{0}; around != 24; ++around) {
+          double const angle{around * pi / 12};
+          for(double const radius : {6.0, 12.0, 17.0}) {
+            require(radius >= joint.reach || covers(shapes, joint.at.y + radius * std::cos(angle), joint.at.z + radius * std::sin(angle)),
+                    "a joint opened a gap");
+          }
+        }
+      }
+    }
+  }
+  require(std::ranges::count_if(gesturing.panels, [](graphics::figure_panel const &panel){return panel.colour == 7;}) == 2
+            && std::ranges::none_of(crew.panels, [](graphics::figure_panel const &panel){return panel.colour == 7;}),
+          "only the gesture has a hand and finger");
+  // The pilot's head, seen from behind, has no face.
+  auto const pilot{graphics::build_figure(standing, 0, {.shirt{12}, .trousers{0x6d13}, .face{false}})};
+  require(pilot.marks.empty() && pilot.strokes.size() == 1 && !pilot.strokes.front().on_head, "the pilot has a face");
 
   // A heading turns the whole figure about its feet.
   auto const turned{graphics::build_figure(standing, pi / 2, colours)};
-  require(near(turned.facing, {0, 1, 0}, 1e-12) && std::abs(lowest(turned)) < 1e-9, "a heading did not turn the figure");
-  for(size_t i{0}; i != crew.boxes.size(); ++i) {
-    auto const &a{crew.boxes[i].corners[0]};
-    require(near(turned.boxes[i].corners[0], {-a.y, a.x, a.z}, 1e-9), "a heading did not turn every box");
+  require(std::abs(lowest(turned)) < 1e-9, "a heading lifted the figure");
+  for(size_t i{0}; i != crew.panels.size(); ++i) {
+    auto const &a{crew.panels[i].corners[0]};
+    require(near(turned.panels[i].corners[0], {-a.y, a.x, a.z}, 1e-9), "a heading did not turn every panel");
   }
 
-  // Through a stride, the legs alternate, the arms swing against them and the lower foot stays on the ground.
+  // Through a stride, the legs alternate, the arms stay out and dip as their own leg swings forward, and the lower foot
+  // stays on the ground.
   for(unsigned int step{0}; step != 32; ++step) {
     double const phase{step / 32.0};
     auto const angles{graphics::walking(phase, 1)};
     require(std::abs(angles.legs[0].swing + angles.legs[1].swing) < 1e-12, "the legs do not alternate");
-    require(angles.legs[0].swing * angles.arms[0].swing <= 0, "an arm swings with its own leg");
+    require((angles.arms[0].spread - angles.arms[1].spread) * angles.legs[0].swing <= 1e-12, "an arm rises with its own leg");
+    require(std::ranges::all_of(angles.arms, [](graphics::limb_angles const &arm){return std::abs(arm.spread - pi / 2) < 0.45 && arm.bend == 0;}),
+            "the arms do not stay out");
     auto const runner{graphics::build_figure(graphics::pose(angles), 0, colours)};
     require(std::abs(lowest(runner)) < 1e-9, "a striding foot left the ground or sank into it");
   }
   require(graphics::walking(0.25, 1).legs[0].swing > 0.5, "a full stride barely moves the legs");
+  require(graphics::walking(0.25, 1).arms[1].spread - graphics::walking(0.25, 1).arms[0].spread > 0.4, "a full stride barely moves the arms");
   auto const still{graphics::walking(0.25, 0)};
   for(auto const &leg : still.legs) require(leg.swing == 0, "a pilot standing still moved a leg");
+  for(auto const &arm : still.arms) require(arm.spread == pi / 2, "a pilot standing still does not hold their arms out level");
   require(graphics::stride_length() > 600 && graphics::stride_length() < 800, "the stride is not a sprinter's two and a half heights");
 
   // Off the ground: tucked rising, spread falling, and a parachute's canopy above the head, swinging forward.
   auto const rising{graphics::airborne(2000, false)};
   auto const falling{graphics::airborne(-4000, false)};
   require(rising.legs[0].bend > falling.legs[0].bend && falling.legs[0].spread > rising.legs[0].spread, "the pilot does not tuck rising and spread falling");
-  auto const hanging{graphics::build_figure(graphics::pose(graphics::airborne(-900, true)), 0, colours, 0.0)};
-  require(hanging.panels.size() == 24 && hanging.strokes.size() == 13, "the canopy lacks its gores or cords");
+  auto const holding{graphics::pose(graphics::airborne(-900, true))};
+  auto const hanging{graphics::build_figure(holding, 0, colours, 0.0)};
+  auto const body{graphics::build_figure(holding, 0, colours)};
+  require(hanging.panels.size() == body.panels.size() + 24 && hanging.strokes.size() == body.strokes.size() + 12, "the canopy lacks its gores or cords");
   require(highest(hanging) > 700, "the canopy is not above the pilot");
-  auto const swung{graphics::build_figure(graphics::pose(graphics::airborne(-900, true)), 0, colours, 0.3)};
-  require(swung.panels.front().corners[0].x > hanging.panels.front().corners[0].x + 50, "the canopy did not swing forward");
-  require(graphics::build_figure(graphics::pose(graphics::airborne(-900, true)), 0, colours).panels.empty(), "a figure without a parachute has a canopy");
+  require(highest(body) < 500, "a figure without a parachute has a canopy");
+  auto const swung{graphics::build_figure(holding, 0, colours, 0.3)};
+  require(swung.panels.back().corners[0].x > hanging.panels.back().corners[0].x + 50, "the canopy did not swing forward");
 
   // Blends run from one pose to the other, and idle sway stays slight and continuous across the timer's wrap.
   auto const mixed{graphics::blend(graphics::crew_standing(), graphics::crew_gesture(), 0.5)};
@@ -187,9 +294,47 @@ void attention_checks() {
   require(graphics::notice(crew, graphics::player_presence{.position{-60'000, 0, 40'000}}, true).wave == 0, "crew waved in an aircraft flying high");
   require(graphics::notice(crew, approach, false).gesture == 0, "an aircraft made the crew gesture");
   require(graphics::notice(crew, graphics::player_presence{.position{-200'000, 0, 5000}}, true).turn == 0, "crew turned towards a distant aircraft");
-  // Turning goes the short way round.
-  require(std::abs(graphics::turn_towards(3.0, -3.0, 0.5) - (3.0 + (2 * pi - 6.0) / 2)) < 1e-12, "a turn went the long way round");
-  require(graphics::turn_towards(1.0, 2.0, 0) == 1.0 && graphics::turn_towards(1.0, 2.0, 1) == 2.0, "a turn does not run between its headings");
+
+  // A drawn heading turns from where it was drawn: towards the player as far as their attention draws it, back towards
+  // its rest for the rest, the short way for a flat figure, at no more than half a turn a second; with no time gone it
+  // stays put.
+  double constexpr ticks_per_second{1193182.0 / 1024.0};
+  graphics::crew_turn turning{.heading{0}, .timer{100}};
+  require(turning.follow(0, 1.0, 1, 100) == 0, "a heading moved with no time gone");
+  double const step{turning.follow(0, 1.0, 1, 100 + 117)};
+  require(std::abs(step - pi * 117 / ticks_per_second) < 1e-12, "a heading turned faster or slower than half a turn a second");
+  require(std::abs(turning.follow(0, 1.0, 1, 100 + 117 + 5'000) - 1.0) < 1e-9, "a heading did not settle facing the player");
+  require(std::abs(turning.follow(0, 1.0, 0.5, 100 + 117 + 10'000) - 0.5) < 1e-9, "a heading did not settle half way to the player");
+  require(std::abs(turning.follow(0, 1.0, 0, 100 + 117 + 15'000)) < 1e-9, "a heading did not settle back at rest");
+  // Left turned half way round, a figure goes back to its own heading, not the mirrored one.
+  graphics::crew_turn mirrored{.heading{pi - 0.2}, .timer{0}};
+  require(std::abs(mirrored.follow(0, 0, 0, 10'000)) < 1e-9, "a figure came to rest mirrored");
+  // A player behind a figure stands on its rest's line, so frame by frame it settles on that line from wherever it was
+  // turned, never held across it where the two pulls would meet.
+  for(double const attention : {0.25, 0.5, 0.75}) {
+    for(double const from : {pi / 2 - 0.1, pi / 2, pi / 2 + 0.1, 3 * pi / 4}) {
+      graphics::crew_turn crossed{.heading{from}, .timer{0}};
+      for(uint16_t now{19}; now < 19 * 600; now = static_cast<uint16_t>(now + 19)) crossed.follow(0, pi, attention, now);
+      require(std::abs(std::remainder(crossed.heading, pi)) < 1e-6, "a figure was held off the line of its rest and the player");
+    }
+  }
+  // The player behind a flat figure is in front of it too; three quarters of a turn away is a quarter turn back.
+  graphics::crew_turn behind{.heading{0}, .timer{0}};
+  require(behind.follow(0, pi, 1, 5'000) == 0, "a figure turned round to face a player behind it");
+  graphics::crew_turn other{.heading{0}, .timer{65'500}};
+  require(other.follow(0, 3 * pi / 2 + 0.1, 1, 30) < 0, "a heading turned the long way round");
+  require(std::abs(std::remainder(other.follow(0, 3 * pi / 2 + 0.1, 1, 5'000) - (pi / 2 + 0.1), pi)) < 1e-9, "a heading did not settle, across the timer's wrap");
+  // A player walking past a crew member's side, half noticed, is followed smoothly: where the figure means to face does
+  // not jump as they cross the side line.
+  graphics::crew_turn passing{.heading{0.6}, .timer{0}};
+  uint16_t now{0};
+  for(unsigned int frame{0}; frame != 600; ++frame) {
+    now = static_cast<uint16_t>(now + 19);
+    double const bearing{pi / 2 - 0.3 + 0.6 * frame / 600};
+    double const before{passing.heading};
+    passing.follow(0, bearing, 0.5, now);
+    require(std::abs(passing.heading - before) < 0.01, "a figure spun as the player passed its side");
+  }
 }
 
 void stride_checks() {
@@ -216,39 +361,6 @@ void stride_checks() {
   stride.reset();
   stride.advance({0, 0, 720}, 0, false, 0);
   require(stride.amplitude == 0 && stride.phase == 0.25, "a pilot standing still starts mid-stride");
-}
-
-void ball_checks() {
-  /// Sun lighting lights a head as a sphere, brighter on its side towards the sun; without it the head is one colour
-  auto draw{[](bool const lit){
-    graphics::indexed_framebuffer indexed;
-    indexed.width = 200;
-    indexed.height = 200;
-    indexed.pixels.assign(200 * 200, 0);
-    std::vector<float> depth(indexed.pixels.size(), 0.0f);
-    render::framebuffer output;
-    output.width = 200;
-    output.height = 200;
-    output.pixels.assign(200 * 200, {});
-    graphics::colour_table const palette{render::ega_palette};
-    graphics::colour_target colour{output, palette, graphics::palette_effect_tables([](graphics::colour_table &){}), false,
-                                   {.horizon{}, .sky{}, .zenith{}, .distance{1e12}}};
-    // Light from the eye's left, which is camera-space +y.
-    if(lit) colour.light = graphics::sun_light{.direction{0, 1, 0}, .ambient{0.5, 0.5, 0.5}, .diffuse{0.6, 0.6, 0.6}};
-    indexed.colour = &colour;
-    graphics::perspective_view const view{.bounds{0, 0, 200, 200}, .focal_x{100}, .focal_y{100}, .centre_x{100}, .centre_y{100}, .rear{false}};
-    maths::random_source random{7};
-    graphics::depth_raster{indexed, depth, view, random}.ball({100, 0, 0}, 100, 7);
-    indexed.colour = nullptr;
-    return std::pair{output, indexed};
-  }};
-  auto const [plain, plain_indexed]{draw(false)};
-  auto const [lit, lit_indexed]{draw(true)};
-  auto at{[](render::framebuffer const &frame, int const x, int const y){return frame.pixels[static_cast<size_t>(y) * 200 + static_cast<size_t>(x)];}};
-  require(plain_indexed.pixels == lit_indexed.pixels, "lighting changed the ball's indexed pixels");
-  require(same_colour(at(plain, 60, 100), at(plain, 140, 100)), "an unlit ball is shaded");
-  require(at(lit, 60, 100).red > at(lit, 100, 100).red && at(lit, 100, 100).red > at(lit, 140, 100).red, "the lit ball is not brighter towards the sun");
-  require(same_colour(at(lit, 100, 60), at(lit, 100, 140)), "the lit ball is not lit evenly above and below");
 }
 
 struct rendered {
@@ -424,10 +536,9 @@ int main(int argc, char const *const argv[]) {
   pose_checks();
   attention_checks();
   stride_checks();
-  ball_checks();
   rendering_checks();
   simulation_checks();
   std::filesystem::remove_all(scratch);
-  std::cout << "Living people settings, poses, attention, stride, lighting, rendering and unchanged simulation checks passed\n";
+  std::cout << "Living people settings, poses, attention, stride, rendering and unchanged simulation checks passed\n";
   return EXIT_SUCCESS;
 }

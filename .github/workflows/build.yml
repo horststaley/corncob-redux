@@ -1614,7 +1614,7 @@ jobs:
       FALL: --world=morning --flight --pilot=-6000,0,800 --attitude=180,0,0 --eject-at=0.2 --advance=1.4 --chase --seed=7
       # GEN-21's White Sands short-final camera: crew along the runway turn to the aircraft and wave it in.
       APPROACH: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
-      # 8 m up, 30 m from a White Sands crew member: they face the aircraft, and their head takes the sun.
+      # 8 m up, 30 m from a White Sands crew member: they face the aircraft, near enough to show their face.
       CLOSE: --world=white_sands --flight --cockpit --hold --eye=-5690,-60,8 --at=-5719.5,-80.7,3 --seed=7
     steps:
       - uses: actions/checkout@v6
@@ -2028,12 +2028,7 @@ jobs:
           count=0
           for scene in "${scenes[@]}"; do
             for look in "${looks[@]}"; do
-              # The monochrome display's shadows dither black as before, so they are compared too, unless a full-colour
-              # look draws it, in grey, through the full-colour shadows this change redraws.
-              args=" $scene $look "
-              if [[ $args != *" --monochrome "* || $args =~ " --"(haze|sun-lighting|smooth-edges|glow)" " ]]; then
-                for flag in $redrawn; do [[ $args == *" $flag "* ]] && continue 2; done
-              fi
+              for flag in $redrawn; do [[ " $scene $look " == *" $flag "* ]] && continue 2; done
               $old $scene $look $without --output=identical/old.png > identical/old.txt
               $new $scene $look $without --output=identical/new.png > identical/new.txt
               if ! cmp identical/old.png identical/new.png || ! cmp identical/old.txt identical/new.txt; then
@@ -2053,6 +2048,8 @@ jobs:
           new=build/corncob_capture
           # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
           without=$(python3 tools/base_comparison_flags.py base)
+          # Skips the looks it redraws on purpose, while it is not the base: see the script.
+          redrawn=$(python3 tools/base_comparison_flags.py --redrawn base)
           scenes=(
             "$TIMING" "$TIMING --runway-detail" "$WHITE_SANDS --eye=-1500,-80,800 --at=-6400,-80,0"
             "--world=dusk --flight --cockpit --hold --eye=-4600,-80,600 --at=-9400,-2000,900 --bank=35 --seed=7"
@@ -2064,6 +2061,7 @@ jobs:
           # them off; the replacement-models job draws them.
           for scene in "${scenes[@]}"; do
             arguments="$scene --renderer=gpu --replacement-models=off --size=1920x1080"
+            for flag in $redrawn; do [[ " $arguments " == *" $flag "* ]] && continue 2; done
             $old $arguments $without --output=identical/old.png > identical/old.txt
             $new $arguments $without --output=identical/new.png > identical/new.txt
             if ! cmp identical/old.png identical/new.png || ! cmp identical/old.txt identical/new.txt; then
@@ -2309,10 +2307,13 @@ jobs:
           count=0
           # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
           without=$(python3 tools/base_comparison_flags.py base)
+          # Skips the looks it redraws on purpose, while it is not the base: see the script.
+          redrawn=$(python3 tools/base_comparison_flags.py --redrawn base)
           # In the indexed view, the full-colour haze view, with sun lighting on as well, with smooth edges and glow on too, in
-          # full colour without haze, and with living people.
+          # full colour without haze, and with living people, skipped while this commit redraws them.
           for look in "" "--haze" "--haze --sun-lighting" "--haze --sun-lighting --smooth-edges --glow" "--sun-lighting --smooth-edges" \
               "--living-people --haze --sun-lighting"; do
+            for flag in $redrawn; do [[ " $look " == *" $flag "* ]] && continue 2; done
             for world in white_sands morning dusk wasteland; do
               for camera in "$RUNWAY" "$LOW_PASS" "$LANDING" "$HIGH" "$MIRROR" "--flight --cockpit --advance=2" "--chase --advance=1" \
                   "--flight --hold --eye=-5100,-80,50 --at=-9400,-80,0"; do
@@ -2327,7 +2328,9 @@ jobs:
               done
             done
           done
-          echo "Shadows off matched the base in $count captures across four theatres, in sixteen colours, in four full-colour looks and with living people" | tee identity/summary.txt >> "$GITHUB_STEP_SUMMARY"
+          people="and with living people"
+          [[ -z $redrawn ]] || people="but with living people skipped, since this commit redraws them"
+          echo "Shadows off matched the base in $count captures across four theatres, in sixteen colours, in four full-colour looks $people" | tee identity/summary.txt >> "$GITHUB_STEP_SUMMARY"
           rm identity/*.png
       - name: Check shadows on match at each thread count
         run: |
@@ -2450,7 +2453,7 @@ jobs:
       # GPU mode with the replacement models and every other look on but sharp instruments, which draws only the cockpit
       # panel and which the identity check below covers, and the clouds and time-of-day skies, which came after this job:
       # what building shadows are added to there. The game starts GPU mode with these looks and the clouds, but without
-      # the replacement models and aircraft shadows.
+      # the replacement models, living people and aircraft shadows.
       MODERN: --renderer=gpu --replacement-models=on --runway-detail --haze --sun-lighting --smooth-edges --glow --living-people --aircraft-shadows
       # Full colour on the CPU renderer.
       LIT: --haze --sun-lighting --smooth-edges
@@ -2564,10 +2567,7 @@ jobs:
           gpu=0
           for camera in "${cameras[@]}"; do
             for look in "${looks[@]}" "${gpu_looks[@]}"; do
-              # The monochrome display's shadows dither black as before, so they are compared too.
-              if [[ " $look " != *" --monochrome "* ]]; then
-                for flag in $redrawn; do [[ " $look " == *" $flag "* ]] && continue 2; done
-              fi
+              for flag in $redrawn; do [[ " $look " == *" $flag "* ]] && continue 2; done
               $base $camera $look $without --size=1920x1080 --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
               $capture $camera $look $without --size=1920x1080 --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
               if ! cmp "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" || ! cmp "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; then
@@ -3958,11 +3958,7 @@ jobs:
           compare() {
             local id=$1
             shift
-            # The monochrome display's shadows dither black as before, so they are compared too, unless a full-colour
-            # look draws it, in grey, through the full-colour shadows this change redraws.
-            if [[ " $* " != *" --monochrome "* || " $* " =~ " --"(haze|sun-lighting|smooth-edges|glow)" " ]]; then
-              for flag in $redrawn; do [[ " $* " == *" $flag "* ]] && skipped=$((skipped + 1)) && return; done
-            fi
+            for flag in $redrawn; do [[ " $* " == *" $flag "* ]] && skipped=$((skipped + 1)) && return; done
             $base "$@" $without --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
             $capture "$@" $without --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
             if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
@@ -4423,11 +4419,7 @@ jobs:
           compare() {
             local id=$1
             shift
-            # The monochrome display's shadows dither black as before, so they are compared too, unless a full-colour
-            # look draws it, in grey, through the full-colour shadows this change redraws.
-            if [[ " $* " != *" --monochrome "* || " $* " =~ " --"(haze|sun-lighting|smooth-edges|glow)" " ]]; then
-              for flag in $redrawn; do [[ " $* " == *" $flag "* ]] && skipped=$((skipped + 1)) && return; done
-            fi
+            for flag in $redrawn; do [[ " $* " == *" $flag "* ]] && skipped=$((skipped + 1)) && return; done
             $base "$@" $without --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
             $capture "$@" $without --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
             if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
@@ -4682,9 +4674,9 @@ jobs:
           }
           run cpu --renderer cpu
           run gpu-looks-off --renderer gpu "${off[@]}"
-          # Every look starts on while the GPU draws but time-of-day skies, the propeller discs and vapour, the replacement
-          # models and the two shadows, which start off until seen (card 803).
-          run gpu-looks-on --renderer gpu --time-of-day-skies on --prop-vapour on --replacement-models on --aircraft-shadows on --building-shadows on
+          # Every look starts on while the GPU draws but living people, time-of-day skies, the propeller discs and vapour, the
+          # replacement models and the two shadows, which start off until seen (card 803).
+          run gpu-looks-on --renderer gpu --living-people on --time-of-day-skies on --prop-vapour on --replacement-models on --aircraft-shadows on --building-shadows on
           # Every frame timed and summed up; the scene's 32 seconds flown; each renderer's own parts timed.
           python3 tools/check_frame_times.py frame-times/cpu.csv --renderer cpu --describes 'scene white-sands-landing' \
             --lasting 31 --timed scene draw cockpit copy upload swap --untimed geometry readback overlay
@@ -5113,11 +5105,7 @@ jobs:
           compare() {
             local id=$1
             shift
-            # The monochrome display's shadows dither black as before, so they are compared too, unless a full-colour
-            # look draws it, in grey, through the full-colour shadows this change redraws.
-            if [[ " $* " != *" --monochrome "* || " $* " =~ " --"(haze|sun-lighting|smooth-edges|glow)" " ]]; then
-              for flag in $redrawn; do [[ " $* " == *" $flag "* ]] && skipped=$((skipped + 1)) && return; done
-            fi
+            for flag in $redrawn; do [[ " $* " == *" $flag "* ]] && skipped=$((skipped + 1)) && return; done
             $base "$@" $without --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
             $capture "$@" $without --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
             if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \

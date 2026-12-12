@@ -12,23 +12,26 @@ namespace {
 double constexpr pi{std::numbers::pi};
 double constexpr turn{2 * pi};
 
-// The crew's authored silhouette, in model units: legs 40 wide from the ground to the belt at 120, a shirt 120 wide up
-// to the shoulders at 240, arms 40 thick reaching 200 to each side, and a head 40 across at 260.
-double constexpr hip_height{110};
+// The crew's authored outline, in model units: legs 40 wide from the ground to the hips at 80, then widening to the belt
+// at 120 around a notch between them, a shirt 120 wide up to the shoulders at 240, arms 40 thick reaching 200 to each
+// side, and a head 40 across at 260. The gesture's forearm stands 40 above the elbow, under a hand 10 high and a finger
+// 20 high and 14 wide.
+double constexpr hip_height{80};
 double constexpr hip_side{40};
-double constexpr thigh{55};
-double constexpr shin{55};
+double constexpr thigh{40};
+double constexpr shin{40};
 double constexpr leg_width{40};
-double constexpr leg_depth{34};
 double constexpr belt_height{120};
 double constexpr shoulder_height{240};
 double constexpr shoulder_side{60};
 double constexpr arm_joint{220};
 double constexpr upper_arm{60};
-double constexpr forearm{50};
+double constexpr forearm{80};
+double constexpr raised_forearm{40};
 double constexpr arm_width{40};
-double constexpr hand{20};
-double constexpr body_depth{44};
+double constexpr hand{10};
+double constexpr finger{20};
+double constexpr finger_width{14};
 double constexpr head_height{260};
 double constexpr head_diameter{40};
 
@@ -105,41 +108,40 @@ class figure_builder {
 public:
   figure_shapes shapes;
 
-  // A box from `start` along unit `direction` for `length`, `width` across and `depth` deep; its width lies along
-  // `reference` as nearly as it can, so that limbs never twist as they swing.
-  void box(view_point const &start, view_point const &direction, double const length, double const width, double const depth,
-           resources::colour_reference const colour, view_point const &reference = {0, 1, 0}) {
-    auto const across{square_to(direction, reference, view_point{0, 0, 1})};
-    auto const ahead{direction.cross(across)};
-    auto const corner{[&](double const along, double const side, double const front){
-      return start + direction * along + across * (side * width * 0.5) + ahead * (front * depth * 0.5);
-    }};
-    auto face{[&](std::array<view_point, 4> const &corners, view_point const &normal){
-      shapes.boxes.push_back({.corners{corners}, .normal{view_point{normal}}, .colour{colour}});
-    }};
-    face({corner(0, -1, -1), corner(0, 1, -1), corner(0, 1, 1), corner(0, -1, 1)}, -direction);
-    face({corner(length, -1, -1), corner(length, -1, 1), corner(length, 1, 1), corner(length, 1, -1)}, direction);
-    face({corner(0, -1, -1), corner(0, -1, 1), corner(length, -1, 1), corner(length, -1, -1)}, -across);
-    face({corner(0, 1, -1), corner(length, 1, -1), corner(length, 1, 1), corner(0, 1, 1)}, across);
-    face({corner(0, -1, -1), corner(length, -1, -1), corner(length, 1, -1), corner(0, 1, -1)}, -ahead);
-    face({corner(0, -1, 1), corner(0, 1, 1), corner(length, 1, 1), corner(length, -1, 1)}, ahead);
+  // A flat piece from `start` along unit `direction` for `length`, `width` across, lying square to the figure's forward
+  // axis, as the original's flat figure does.
+  void piece(view_point const &start, view_point const &direction, double const length, double const width,
+             resources::colour_reference const colour) {
+    if(length < 1e-6) return;
+    auto const across{unit(view_point{1, 0, 0}.cross(direction), view_point{0, 1, 0}) * (width * 0.5)};
+    auto const end{start + direction * length};
+    shapes.panels.push_back({.corners{start - across, start + across, end + across, end - across}, .colour{colour}});
   }
-  // An upright box between two heights.
-  void block(double const bottom, double const top, double const width, double const depth, resources::colour_reference const colour) {
-    box({0, 0, bottom}, {0, 0, 1}, top - bottom, width, depth, colour);
+  // Fills the outside of a joint between a piece ending along unit `before` and one starting along unit `after`, both
+  // `width` across, out to where their outer edges meet, as the authored gesture's square elbow does, and no further than
+  // a little past a right angle's. Every piece's ends lie across the figure, so the fill does too, sharing their edges.
+  void joint(view_point const &at, view_point const &before, view_point const &after, double const width,
+             resources::colour_reference const colour) {
+    auto const across_before{unit(view_point{1, 0, 0}.cross(before), view_point{0, 1, 0})};
+    auto const across_after{unit(view_point{1, 0, 0}.cross(after), view_point{0, 1, 0})};
+    if(across_before.dot(across_after) > 1 - 1e-12) return;
+    // Each end's outside half is the one away from the other piece.
+    auto const outside_before{across_before * (across_before.dot(after) > 0 ? -width * 0.5 : width * 0.5)};
+    auto const outside_after{across_after * (across_after.dot(before) < 0 ? -width * 0.5 : width * 0.5)};
+    double const cosine{outside_before.dot(outside_after) / (width * width * 0.25)};
+    double const reach{1 / std::max(1 + cosine, 1 + std::cos(1.8))};
+    shapes.panels.push_back({
+      .corners{view_point{at}, at + outside_before, at + (outside_before + outside_after) * reach, at + outside_after},
+      .colour{colour},
+    });
   }
-  // Moves every point by `motion`, a function of a point that keeps directions as they are when given `direction`.
+  // Moves every point by `motion`.
   template<typename motion_type> void move(motion_type const &motion) {
-    auto direction{[&](view_point const &value){return motion(value) - motion(view_point{0, 0, 0});}};
-    for(auto *list : {&shapes.boxes, &shapes.panels}) {
-      for(auto &face : *list) {
-        for(auto &corner : face.corners) corner = motion(corner);
-        face.normal = direction(face.normal);
-      }
+    for(auto &panel : shapes.panels) {
+      for(auto &corner : panel.corners) corner = motion(corner);
     }
     shapes.head.centre = motion(shapes.head.centre);
-    shapes.facing = direction(shapes.facing);
-    for(auto &mark : shapes.marks) mark.position = motion(mark.position);
+    for(auto &mark : shapes.marks) mark.centre = motion(mark.centre);
     for(auto &stroke : shapes.strokes) {
       stroke.from = motion(stroke.from);
       stroke.to = motion(stroke.to);
@@ -182,10 +184,11 @@ body_angles crew_gesture() noexcept {
   return result;
 }
 body_angles crew_waving(double const phase) noexcept {
+  /// The forearms never come down so far that the hands fold away
   auto result{crew_standing()};
   for(auto &arm : result.arms) {
     arm.spread = pi / 2 - 0.1;
-    arm.bend = 0.95 + 0.7 * std::sin(phase * turn);
+    arm.bend = 1.1 + 0.55 * std::sin(phase * turn);
   }
   return result;
 }
@@ -205,7 +208,7 @@ body_angles idle(body_angles const &base, uint16_t const timer, uint32_t const s
   return result;
 }
 body_angles walking(double const phase, double const amplitude) noexcept {
-  /// Corncob's pilot covers ground at a sprint, so the stride is a run: knees fold through the swing, elbows bend
+  /// Corncob's pilot covers ground at a sprint, so the stride is a run: knees fold through the swing
   double const angle{phase * turn};
   body_angles result;
   for(unsigned int side{0}; side != 2; ++side) {
@@ -218,13 +221,14 @@ body_angles walking(double const phase, double const amplitude) noexcept {
       .spread{0},
       .bend{amplitude * (0.2 + 1.2 * swinging)},
     };
+    // The original's arms stay out, each dipping as its own leg swings forward.
     result.arms[side] = {
-      .swing{-amplitude * 0.55 * forward},
-      .spread{0.12},
-      .bend{0.2 + amplitude * 1.1},
+      .swing{0},
+      .spread{pi / 2 - amplitude * (0.15 + 0.25 * forward)},
+      .bend{0},
     };
   }
-  result.lean = amplitude * 0.12;
+  result.lean = amplitude * 0.06;
   return result;
 }
 body_angles airborne(int16_t const climb, bool const parachute) noexcept {
@@ -256,40 +260,56 @@ double stride_length() noexcept {
 
 figure_shapes build_figure(figure_pose const &pose, double const heading, figure_colours const &colours, std::optional<double> const canopy_swing) {
   figure_builder build;
-  // Legs and arms hang from their joints, each segment reaching back over the joint above it so that none opens a gap.
-  // Arms keep their width along the figure's forward axis and legs theirs across it.
-  auto limb_boxes{[&](view_point const &joint, limb_pose const &limb, double const upper_length, double const lower_length, double const overlap,
-                      double const width, double const depth, resources::colour_reference const colour, bool const arm){
-    view_point const reference{arm ? view_point{1, 0, 0} : view_point{0, 1, 0}};
-    build.box(joint - limb.upper * overlap, limb.upper, upper_length + overlap, width, depth, colour, reference);
-    auto const elbow{joint + limb.upper * upper_length};
-    double const reach{width * 0.4};
-    build.box(elbow - limb.lower * reach, limb.lower, lower_length + reach, width * 0.92, depth * 0.92, colour, reference);
-    auto const end{elbow + limb.lower * lower_length};
-    if(arm) build.box(end, limb.lower, hand, hand, hand, skin, reference);
-  }};
   for(unsigned int side{0}; side != 2; ++side) {
     double const sign{side == 0 ? 1.0 : -1.0};
-    limb_boxes({0, sign * hip_side, hip_height}, pose.legs[side], thigh, shin, 0, leg_width, leg_depth, colours.trousers, false);
-    // The shoulder joint sits beside the shirt, so a hanging arm clears it and an arm held out meets it.
-    limb_boxes({0, sign * (shoulder_side + arm_width * 0.5), arm_joint}, pose.arms[side], upper_arm, forearm, arm_width * 0.5,
-               arm_width, arm_width, colours.shirt, true);
+    // The trousers above each leg, out to the side and in to the notch between the legs.
+    double const outside{hip_side + leg_width * 0.5};
+    double const inside{hip_side - leg_width * 0.5};
+    build.shapes.panels.push_back({
+      .corners{view_point{0, sign * outside, hip_height}, view_point{0, sign * inside, hip_height}, view_point{0, 0, belt_height},
+               view_point{0, sign * outside, belt_height}},
+      .colour{colours.trousers},
+    });
+    // Each leg turns about the middle of the trousers' end above it, and each arm about the middle of the shirt's side,
+    // so that nothing rises above the shoulders; every joint's outside is filled.
+    auto const &leg{pose.legs[side]};
+    view_point const hip{0, sign * hip_side, hip_height};
+    build.piece(hip, leg.upper, thigh, leg_width, colours.trousers);
+    build.joint(hip, view_point{0, 0, -1}, leg.upper, leg_width, colours.trousers);
+    auto const knee{hip + leg.upper * thigh};
+    build.piece(knee, leg.lower, shin, leg_width, colours.trousers);
+    build.joint(knee, leg.upper, leg.lower, leg_width, colours.trousers);
+    auto const &arm{pose.arms[side]};
+    view_point const shoulder{0, sign * shoulder_side, arm_joint};
+    build.piece(shoulder, arm.upper, upper_arm, arm_width, colours.shirt);
+    build.joint(shoulder, view_point{0, sign, 0}, arm.upper, arm_width, colours.shirt);
+    // As the forearm rises from the arm it shortens to the gesture's, and the gesture's hand and finger grow from it.
+    auto const elbow{shoulder + arm.upper * upper_arm};
+    double const bend{std::acos(std::clamp(arm.lower.dot(arm.upper), -1.0, 1.0))};
+    double const raised{smoothstep(0, 0.5, bend)};
+    double const length{forearm + (raised_forearm - forearm) * raised};
+    build.piece(elbow, arm.lower, length, arm_width, colours.shirt);
+    build.joint(elbow, arm.upper, arm.lower, arm_width, colours.shirt);
+    auto const wrist{elbow + arm.lower * length};
+    build.piece(wrist, arm.lower, hand * raised, arm_width, skin);
+    build.piece(wrist + arm.lower * (hand * raised), arm.lower, finger * raised, finger_width, skin);
   }
-  build.block(80, belt_height, shoulder_side * 2, body_depth - 4, colours.trousers);
-  build.block(belt_height - 4, belt_height + 4, shoulder_side * 2 + 2, body_depth + 2, black);
-  build.block(belt_height + 4, shoulder_height, shoulder_side * 2, body_depth, colours.shirt);
-  build.shapes.head = {.centre{0, 0, head_height}, .diameter{head_diameter}, .colour{skin}};
-  view_point const facing{std::cos(pose.head_turn), std::sin(pose.head_turn), 0};
-  view_point const left{-facing.y, facing.x, 0};
+  build.shapes.panels.push_back({
+    .corners{view_point{0, -shoulder_side, belt_height}, view_point{0, shoulder_side, belt_height}, view_point{0, shoulder_side, shoulder_height},
+             view_point{0, -shoulder_side, shoulder_height}},
+    .colour{colours.shirt},
+  });
+  build.shapes.strokes.push_back({.from{view_point{0, shoulder_side, belt_height}}, .to{view_point{0, -shoulder_side, belt_height}}, .colour{black}, .on_body{true}});
   view_point const centre{0, 0, head_height};
-  build.shapes.facing = facing;
-  // The authored face: eyes 10 to each side and 6 up, and a mouth 10 down, on the front of the head.
-  double const radius{head_diameter * 0.5};
-  for(double const side : {1.0, -1.0}) {
-    build.shapes.marks.push_back({.position{centre + facing * std::sqrt(radius * radius - 136) + left * (side * 10) + view_point{0, 0, 6}}, .diameter{5}, .colour{eyes}});
+  build.shapes.head = {.centre{0, 0, head_height}, .diameter{head_diameter}, .colour{skin}};
+  if(colours.face) {
+    // The authored face on the head's disc, turned with the head: eyes 10 to each side and 6 up, and a mouth 10 down.
+    view_point const left{-std::sin(pose.head_turn), std::cos(pose.head_turn), 0};
+    for(double const side : {1.0, -1.0}) {
+      build.shapes.marks.push_back({.centre{centre + left * (side * 10) + view_point{0, 0, 6}}, .diameter{5}, .colour{eyes}});
+    }
+    build.shapes.strokes.push_back({.from{centre + left * 10 - view_point{0, 0, 10}}, .to{centre - left * 10 - view_point{0, 0, 10}}, .colour{black}, .on_head{true}});
   }
-  double const lips{std::sqrt(radius * radius - 200)};
-  build.shapes.strokes.push_back({.from{centre + facing * lips + left * 10 - view_point{0, 0, 10}}, .to{centre + facing * lips - left * 10 - view_point{0, 0, 10}}, .colour{black}, .on_head{true}});
   if(canopy_swing) {
     // A dome of twelve gores over the pilot, its cords running down to the shoulders.
     unsigned int constexpr gores{12};
@@ -322,8 +342,8 @@ figure_shapes build_figure(figure_pose const &pose, double const heading, figure
   if(!canopy_swing) {
     // Standing, the lowest corner rests on the ground, so the body bobs as the legs swing and knees bend.
     double lowest{std::numeric_limits<double>::infinity()};
-    for(auto const &face : build.shapes.boxes) {
-      for(auto const &corner : face.corners) lowest = std::min(lowest, corner.z);
+    for(auto const &panel : build.shapes.panels) {
+      for(auto const &corner : panel.corners) lowest = std::min(lowest, corner.z);
     }
     build.move([&](view_point const &point){return point - view_point{0, 0, lowest};});
   }
@@ -353,8 +373,25 @@ crew_attention notice(maths::world_position const &crew, player_presence const &
   return result;
 }
 
-double turn_towards(double const from, double const to, double const weight) noexcept {
-  return from + std::remainder(to - from, turn) * weight;
+
+double crew_turn::follow(double const rest, double const bearing, double const attention, uint16_t const now) noexcept {
+  /// Where the figure means to face is found from where it was drawn, not from its rest, so it never jumps as the player
+  /// passes its side, as an aim from the rest or its opposite would; the original's timer runs at 1193182 / 1024 Hz
+  double const seconds{static_cast<uint16_t>(now - timer) / (1193182.0 / 1024.0)};
+  timer = now;
+  // The player is faced from either side, and while they hold any attention the rest is too, as the flat figure looks
+  // the same both ways round: a rest a full turn round would fight the player's pull where their lines meet, holding the
+  // figure off both. Unnoticed, it comes back to the authored heading itself, so the pose is not left mirrored.
+  // An exact half of either counts as forwards, so that two opposite halves never cancel and hold the figure edge-on.
+  auto const short_way{[](double const angle, double const period){
+    double const way{std::remainder(angle, period)};
+    return way == -period / 2 ? period / 2 : way;
+  }};
+  double const back{attention > 0 ? pi : turn};
+  double const pull{attention * short_way(bearing - heading, pi) + (1 - attention) * short_way(rest - heading, back)};
+  double const most{seconds * pi};
+  heading += std::clamp(pull * (1 - std::exp(-seconds / 0.15)), -most, most);
+  return heading;
 }
 
 void stride_state::advance(maths::world_position const &position, double const heading, bool const walking, uint16_t const now) noexcept {

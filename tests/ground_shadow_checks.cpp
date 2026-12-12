@@ -602,7 +602,8 @@ void render_checks() {
   walking.body = world::placed_object{.position{-300'000, 0, 0}, .attitude{.heading{16'384}}, .type{world::object_type::ground_crew}, .flags{1}};
   auto const walker{render_pair(geometry, base, walking)};
   require(walker.off.pixels != walker.on.pixels, "the first-person walker cast no shadow");
-  // With living people the walker, and the pilot the chase camera follows, cast their figures' shadows instead.
+  // With living people the walker, and the pilot the chase camera follows, cast their figures' shadows instead. Standing,
+  // a figure's outline is the player model's own, so these are falling, arms and legs spread.
   auto shaded{[](frame_pair const &pair){
     std::vector<bool> result(pair.off.pixels.size());
     for(size_t i{0}; i != result.size(); ++i) result[i] = pair.off.pixels[i] != pair.on.pixels[i];
@@ -611,13 +612,18 @@ void render_checks() {
   // Looking further down, to see the whole shadow.
   auto looking_down{walking};
   looking_down.attitude.pitch = 10'000;
-  auto const model{shaded(render_pair(geometry, base, looking_down))};
-  auto const figure{shaded(render_pair(geometry, base, looking_down, false, false, false, 1, true))};
+  graphics::player_presence const falling{.position{-300'000, 0, 720}, .on_foot{true}, .standing{false}, .climb{-4000}};
+  auto falling_down{looking_down};
+  falling_down.player = falling;
+  auto const model{shaded(render_pair(geometry, base, falling_down))};
+  auto const figure{shaded(render_pair(geometry, base, falling_down, false, false, false, 1, true))};
   auto chase{looking({-300'000, -1'500, 600}, {-300'000, 500, 0})};
   chase.external = true;
   chase.subject = walking.body;
-  auto const followed{shaded(render_pair(geometry, base, chase))};
-  auto const followed_figure{shaded(render_pair(geometry, base, chase, false, false, false, 1, true))};
+  auto falling_chase{chase};
+  falling_chase.player = falling;
+  auto const followed{shaded(render_pair(geometry, base, falling_chase))};
+  auto const followed_figure{shaded(render_pair(geometry, base, falling_chase, false, false, false, 1, true))};
   std::cout << "Walker's shadow: " << std::ranges::count(model, true) << " pixels from the player model, " << std::ranges::count(figure, true)
             << " from a living figure; followed, " << std::ranges::count(followed, true) << " and " << std::ranges::count(followed_figure, true) << "\n";
   require(std::ranges::count(figure, true) > 1000 && figure != model && std::ranges::count(followed_figure, true) > 1000 && followed_figure != followed,
