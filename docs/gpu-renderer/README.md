@@ -29,7 +29,8 @@ gradient, sun lighting, smooth edges, glow, living people, the aircraft and
 building shadows, sharp instruments, the replacement models, and the
 [clouds](../clouds), [time-of-day skies](../time-of-day-skies) and
 [propeller discs and vapour](../prop-vapour), which it alone draws; a new look
-starts on with it when it comes. A look you turn off in Options and controls stays off,
+starts on with it when it comes; [every look on together](../every-look) shows
+them so at the key scenes. A look you turn off in Options and controls stays off,
 and one you turn on stays on with either renderer, saved as your choice; a flag
 such as `--glow off` chooses for that run. Options shows a look the GPU turns
 on by itself as "On (GPU default)". Settings saved before this keep each look saved as on, while one
