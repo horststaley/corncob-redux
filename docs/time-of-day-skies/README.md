@@ -10,12 +10,9 @@ Only the GPU renderer draws them, and only over [haze](../haze)'s sky
 gradient, which they build on: with haze off they change nothing. The CPU
 renderer never draws them, and draws exactly as before with them on. Toggle them
 in Options and controls, on the **Time-of-day skies (GPU)** row, where they are
-saved, or with `--time-of-day-skies on|off`. Like the
-[propeller discs and vapour](../prop-vapour), the replacement models and the
-aircraft and building shadows, and unlike the other modern looks, they start
-off with either renderer, the GPU's included, until you turn them on, and Options shows them plainly "Off" rather than "On (GPU default)": the
-owner keeps a new look off until it has been seen on a real graphics card
-(card 803). They change only what is drawn:
+saved, or with `--time-of-day-skies on|off`. Like every modern look, they
+start on while the GPU renderer draws, unless you turned them off, and Options
+shows them as "On (GPU default)" until you choose. They change only what is drawn:
 flight, collisions, enemies, the simulation's random numbers, recordings and
 saved missions are the same with them on or off.
 

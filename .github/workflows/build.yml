@@ -4667,8 +4667,8 @@ jobs:
         run: cmake --build build --target corncob
       - name: Fly the White Sands landing with each renderer and check the logs
         run: |
-          # The owner's recipe in docs/frame-times.md: CPU, GPU with every look off, and GPU with every look on, time-of-day
-          # skies and the replacement models among them, which start off.
+          # The owner's recipe in docs/frame-times.md: CPU, GPU with every look off, GPU with every look on as it starts
+          # (GEN-77), and GPU with master's default before that, which started five looks off.
           off=(--runway-detail off --haze off --sun-lighting off --smooth-edges off --glow off --living-people off
             --aircraft-shadows off --building-shadows off --sharp-instruments off --clouds off --time-of-day-skies off --prop-vapour off --replacement-models off)
           mkdir -p frame-times saves
@@ -4682,16 +4682,20 @@ jobs:
           }
           run cpu --renderer cpu
           run gpu-looks-off --renderer gpu "${off[@]}"
-          # Every look starts on while the GPU draws but time-of-day skies, the propeller discs and vapour, the replacement
-          # models and the two shadows, which start off until seen (card 803).
-          run gpu-looks-on --renderer gpu --time-of-day-skies on --prop-vapour on --replacement-models on --aircraft-shadows on --building-shadows on
+          # Every look starts on while the GPU draws, so no look's flag is given.
+          run gpu-looks-on --renderer gpu
+          run gpu-before-gen-77 --renderer gpu --time-of-day-skies off --prop-vapour off --replacement-models off --aircraft-shadows off --building-shadows off
           # Every frame timed and summed up; the scene's 32 seconds flown; each renderer's own parts timed.
           python3 tools/check_frame_times.py frame-times/cpu.csv --renderer cpu --describes 'scene white-sands-landing' \
             --lasting 31 --timed scene draw cockpit copy upload swap --untimed geometry readback overlay
           python3 tools/check_frame_times.py frame-times/gpu-looks-off.csv --renderer gpu --describes 'haze off' \
             --lasting 31 --timed scene geometry draw readback cockpit copy upload swap --untimed overlay
-          python3 tools/check_frame_times.py frame-times/gpu-looks-on.csv --renderer gpu --describes 'haze on' \
+          python3 tools/check_frame_times.py frame-times/gpu-looks-on.csv --renderer gpu \
+            --describes 'looks: runway-detail on haze on sun-lighting on smooth-edges on glow on living-people on aircraft-shadows on replacement-models on sharp-instruments on building-shadows on clouds on time-of-day-skies on prop-vapour on' \
             --lasting 31 --timed scene geometry draw readback shadows glow cockpit copy upload swap --untimed overlay
+          python3 tools/check_frame_times.py frame-times/gpu-before-gen-77.csv --renderer gpu \
+            --describes 'looks: runway-detail on haze on sun-lighting on smooth-edges on glow on living-people on aircraft-shadows off replacement-models off sharp-instruments on building-shadows off clouds on time-of-day-skies off prop-vapour off' \
+            --lasting 31 --timed scene geometry draw readback glow cockpit copy upload swap --untimed overlay
           # A scene leaves no career, theatre or settings behind.
           if [[ -n "$(find saves -type f)" ]]; then
             echo "A scene wrote to its save directory:" >&2
@@ -4702,7 +4706,7 @@ jobs:
             echo '### Frame times on Mesa software OpenGL'
             echo
             echo 'The White Sands landing at 1280x700 under Xvfb; no graphics card, so only the log is checked, not the speed.'
-            for name in cpu gpu-looks-off gpu-looks-on; do
+            for name in cpu gpu-looks-off gpu-looks-on gpu-before-gen-77; do
               echo
               echo "#### $name"
               echo
@@ -5203,5 +5207,214 @@ jobs:
           path: |
             prop-vapour/
             build/tests.xml
+          if-no-files-found: error
+          retention-days: 14
+
+  every-look:
+    name: linux-x86_64 / RelWithDebInfo every look on together captures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
+    defaults:
+      run:
+        shell: bash
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_MAXSIZE: 500M
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
+      LIBGL_ALWAYS_SOFTWARE: 'true'
+      # What the branch is compared with: the base it would merge into, or the commit before a push.
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+      # The GPU's looks before GEN-77, every look but the five that started off, and every look on, as the game now starts
+      # them with the GPU. The capture tool takes each look by its flag, not from the game's defaults.
+      BEFORE: --renderer=gpu --replacement-models=off --runway-detail --haze --sun-lighting --smooth-edges --glow --living-people --sharp-instruments --clouds
+      EVERY_LOOK: >-
+        --renderer=gpu --replacement-models=on --runway-detail --haze --sun-lighting --smooth-edges --glow --living-people --sharp-instruments --clouds
+        --aircraft-shadows --building-shadows --time-of-day-skies --prop-vapour
+      VIEW: --flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7
+      # A full pull from an 80 degree bank, 600 m up at 9000 units of airflow, drawn 30 times a second for 1.5 s from the
+      # chase camera, as the propeller and vapour job pulls; its last frame is kept.
+      PULL: --flight --chase --pilot=-3000,-80,600 --attitude=180,0,-80 --speed=9000 --stick=0,512 --seed=7 --frames=45
+      SIZE: 1920x1080
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install dependencies
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-16 ninja-build ccache libpng-dev ffmpeg \
+            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-numpy python3-pil
+          echo CC=gcc-16 >> "$GITHUB_ENV"
+          echo CXX=g++-16 >> "$GITHUB_ENV"
+      - name: Restore compiler cache
+        uses: actions/cache@v5
+        with:
+          path: .cache/ccache
+          key: ccache-linux-x86_64-RelWithDebInfo-every-look-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-x86_64-RelWithDebInfo-every-look-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
+            ccache-linux-x86_64-RelWithDebInfo-every-look-
+            ccache-linux-x86_64-RelWithDebInfo-prop-vapour-
+            ccache-linux-x86_64-RelWithDebInfo-capture-
+      - name: Restore Boost
+        id: boost
+        uses: actions/cache@v5
+        with:
+          path: .cache/boost
+          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
+      - name: Build Boost
+        if: steps.boost.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
+            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
+          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
+          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/boost_1_90_0"
+          ./bootstrap.sh --with-libraries=program_options
+          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
+          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
+            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+      - name: Build
+        run: cmake --build build --target corncob_capture
+      - name: Build the base's capture tool
+        if: env.BASE_SHA != ''
+        run: |
+          mkdir "$RUNNER_TEMP/base"
+          git archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/base"
+          cmake -S "$RUNNER_TEMP/base" -B "$RUNNER_TEMP/base-build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+          cmake --build "$RUNNER_TEMP/base-build" --target corncob_capture
+      - name: Capture the key scenes with the GPU's looks before and with every look on
+        run: |
+          capture=build/corncob_capture
+          base="$RUNNER_TEMP/base-build/corncob_capture"
+          mkdir -p every-look/scenes "$RUNNER_TEMP/frames" "$RUNNER_TEMP/compare"
+          # Morning, dusk and midnight; GEN-49's landing; hard pulls; and the White Sands airfield with its crew and tower.
+          scenes=(
+            "morning-view|--world=morning $VIEW"
+            "morning-sun|--world=morning --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,-5080,1270 --seed=7"
+            "morning-chase|--world=morning --flight --chase --advance=1 --seed=7"
+            "dusk-view|--world=dusk $VIEW"
+            "dusk-sun|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7"
+            "midnight-view|--world=other_worlds/midnight $VIEW"
+            "midnight-chase|--world=other_worlds/midnight --flight --chase --advance=1 --seed=7"
+            "landing|--scene=white-sands-landing --advance=12"
+            "landing-tower|--scene=white-sands-landing --advance=20"
+            "landing-touchdown|--scene=white-sands-landing --advance=29.5"
+            "landing-chase|--scene=white-sands-landing --chase --advance=26"
+            "pull|--world=white_sands $PULL"
+            "pull-dusk|--world=dusk $PULL"
+            "airfield|--world=morning --flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7"
+            "crew|--world=white_sands --pilot=-5600,-60,7.2 --attitude=180,0,0 --walk --advance=0.5 --chase --seed=7"
+            "tower|--world=white_sands --flight --hold --seed=7 --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
+            "overview|--world=white_sands --flight --hold --seed=7 --eye=-4600,-80,600 --at=-7200,100,0"
+          )
+          # Writes NAME.png and NAME.txt with TOOL: a still, or a sequence's last frame, and the capture output.
+          shoot() {
+            local tool=$1 name=$2
+            shift 2
+            if [[ $* == *--frames=* ]]; then
+              rm -f "$RUNNER_TEMP/frames/"*.png
+              "$tool" "$@" --output="$RUNNER_TEMP/frames/%04d.png" > "$name.txt"
+              cp "$(ls "$RUNNER_TEMP/frames/"*.png | tail -n 1)" "$name.png"
+            else
+              "$tool" "$@" --output="$name.png" > "$name.txt"
+            fi
+          }
+          compared=0
+          for scene in "${scenes[@]}"; do
+            name=${scene%%|*}
+            arguments=${scene#*|}
+            stem="every-look/scenes/$name"
+            shoot "$capture" "$stem-before" $arguments --size=$SIZE $BEFORE
+            shoot "$capture" "$stem-every-look" $arguments --size=$SIZE $EVERY_LOOK
+            if cmp -s "$stem-before.png" "$stem-every-look.png"; then
+              echo "Turning every look on changed nothing in the $name capture" >&2
+              exit 1
+            fi
+            # The GPU's looks before on the left, every look on on the right, at half size.
+            ffmpeg -hide_banner -loglevel error -y -i "$stem-before.png" -i "$stem-every-look.png" \
+              -filter_complex "[0]scale=960:-1:flags=area[a];[1]scale=960:-1:flags=area[b];[a][b]hstack" -frames:v 1 -update 1 "$stem-pair.png"
+            # No look draws differently from the base: the CPU renderer with none and every look, and the GPU with both sets.
+            if [[ -n $BASE_SHA ]]; then
+              for looks in "cpu-none|" "cpu-every-look|${EVERY_LOOK#--renderer=gpu --replacement-models=on }" "gpu-before|$BEFORE" "gpu-every-look|$EVERY_LOOK"; do
+                shoot "$base" "$RUNNER_TEMP/compare/base" $arguments --size=$SIZE ${looks#*|}
+                shoot "$capture" "$RUNNER_TEMP/compare/branch" $arguments --size=$SIZE ${looks#*|}
+                if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
+                    || ! cmp -s "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; then
+                  echo "The $name capture with ${looks%%|*} differs from the base" >&2
+                  cp "$RUNNER_TEMP/compare/base.png" "every-look/differs-$name-${looks%%|*}-base.png"
+                  cp "$RUNNER_TEMP/compare/branch.png" "every-look/differs-$name-${looks%%|*}-branch.png"
+                  exit 1
+                fi
+                compared=$((compared + 1))
+              done
+            fi
+          done
+          {
+            echo '### Every look on together'
+            echo
+            echo "${#scenes[@]} key scenes at $SIZE on the GPU renderer, with the GPU's looks before GEN-77 (every look but aircraft and"
+            echo 'building shadows, replacement models, time-of-day skies and propellers and vapour) and with every look on: each'
+            echo 'changes, as SCENE-before.png, SCENE-every-look.png and SCENE-pair.png, the looks before on the left.'
+            if [[ -n $BASE_SHA ]]; then
+              echo "$compared captures are byte-identical to the base ($BASE_SHA), with the same capture output: each scene on the CPU"
+              echo 'renderer with no look and with every look, and on the GPU renderer with the looks before and with every look.'
+            fi
+          } | tee every-look/scenes.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Time the GPU's looks before and every look on
+        run: |
+          capture=build/corncob_capture
+          mkdir -p every-look/timing
+          # Each camera drawn 100 times more; the modes alternate so drift on the shared runner affects both alike.
+          cameras=("landing-tower|--scene=white-sands-landing --advance=20" "morning-chase|--world=morning --flight --chase --advance=1 --seed=7"
+                   "pull|--world=white_sands $PULL")
+          modes=("before|$BEFORE" "every-look|$EVERY_LOOK")
+          for round in 1 2 3; do
+            for camera in "${cameras[@]}"; do
+              for mode in "${modes[@]}"; do
+                rm -f every-look/timing/*.png
+                $capture ${camera#*|} ${mode#*|} --size=$SIZE --time-frames=100 \
+                  --output=every-look/timing/%04d.png | tail -n 1 > "every-look/timing/${camera%%|*}-${mode%%|*}-$round.txt"
+              done
+            done
+          done
+          rm -f every-look/timing/*.png
+          python3 - "$(nproc)" "$SIZE" <<'PY' | tee every-look/timing.md >> "$GITHUB_STEP_SUMMARY"
+          import pathlib, re, statistics, sys
+          keys = ('mean_ms', 'p50_ms', 'p90_ms', 'p99_ms')
+          def median(name):
+              rounds = [dict(re.findall(r'(\w+)=([\d.]+)', path.read_text())) for path in sorted(pathlib.Path('every-look/timing').glob(f'{name}-[1-3].txt'))]
+              return {key: statistics.median(float(r[key]) for r in rounds) for key in keys}
+          print('### Frame times with every look on\n')
+          print(f'At {sys.argv[2]} on the GPU renderer, drawn with Mesa software OpenGL (llvmpipe) on the {sys.argv[1]}-core runner, its time')
+          print('including reading the views back, so these say nothing about a graphics card.')
+          print("Median of three alternating rounds of 100 frames; differences are from the GPU's looks before GEN-77.\n")
+          print('| Camera | Looks | mean | p50 | p90 | p99 |\n| --- | --- | ---: | ---: | ---: | ---: |')
+          for camera in ('landing-tower', 'morning-chase', 'pull'):
+              before = median(f'{camera}-before')
+              after = median(f'{camera}-every-look')
+              print(f'| {camera} | before | ' + ' | '.join(f'{before[k]:.2f} ms' for k in keys) + ' |')
+              print(f'| {camera} | every look | ' + ' | '.join(f'{after[k]:.2f} ms ({after[k] - before[k]:+.2f}, {(after[k] - before[k]) / before[k] * 100:+.0f}%)' for k in keys) + ' |')
+          PY
+      - name: Upload captures and timings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: every-look
+          path: every-look/
           if-no-files-found: error
           retention-days: 14

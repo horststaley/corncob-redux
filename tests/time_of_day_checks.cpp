@@ -80,11 +80,11 @@ graphics::camera facing_sun(world::theatre const &theatre, bool const away = fal
 }
 
 void settings_checks(std::filesystem::path const &scratch) {
-  /// Time-of-day skies are a modern look of their own: off with either renderer until chosen on, as card 803 starts a new
-  /// look until it is seen, saved, flagged as --time-of-day-skies, and a row in Options after Clouds that shows them plainly off
+  /// Time-of-day skies are a modern look of their own: off while the CPU draws, on while the GPU does unless chosen off,
+  /// saved, flagged as --time-of-day-skies, and a row in Options after Clouds
   using game::look_id;
   auto const &entry{game::modern_looks[std::to_underlying(look_id::time_of_day_skies)]};
-  require(entry.id == look_id::time_of_day_skies && entry.value == &graphics::scene_settings::time_of_day_skies && !entry.cpu_default && !entry.gpu_default,
+  require(entry.id == look_id::time_of_day_skies && entry.value == &graphics::scene_settings::time_of_day_skies && !entry.cpu_default,
           "the time-of-day skies look entry is wrong");
   require(game::look_flag(entry) == "time-of-day-skies", "the time-of-day skies flag is not --time-of-day-skies");
   require(!game::preferences{}.scene.time_of_day_skies && !graphics::scene_settings{}.time_of_day_skies, "time-of-day skies are not off by default");
@@ -97,10 +97,8 @@ void settings_checks(std::filesystem::path const &scratch) {
   old.scene.renderer = graphics::renderer_kind::gpu;
   old.gpu_drawing = true;
   old.resolve_looks();
-  require(!old.scene.time_of_day_skies && old.scene.clouds && old.scene.haze, "time-of-day skies were on by default while the gpu draws");
-  old.choose(look_id::time_of_day_skies, true);
-  old.resolve_looks();
-  require(old.scene.time_of_day_skies, "time-of-day skies chosen on were not drawn by the gpu");
+  require(old.scene.time_of_day_skies && old.scene.clouds && old.scene.haze && !old.chosen(look_id::time_of_day_skies),
+          "time-of-day skies were not on by default while the gpu draws");
   old.choose(look_id::time_of_day_skies, false);
   old.resolve_looks();
   require(!old.scene.time_of_day_skies, "time-of-day skies chosen off were drawn by the gpu");

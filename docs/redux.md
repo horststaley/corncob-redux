@@ -76,7 +76,7 @@ keeps just outside the model itself. Only the drawn view moves; the logical
 camera, collisions and the models are unchanged, and the DOS game had no chase
 view.
 
-The optional living people look (`--living-people`, off by default) replaces
+The optional living people look (`--living-people`, on while the GPU draws) replaces
 that figure, and the standing and gesturing ground crew, with solid jointed
 figures in `graphics/living_people`. Every motion comes from what
 `render_camera()` shows the renderer: the camera carries a `player_presence`
@@ -220,9 +220,7 @@ It records display preferences, walking mouse options and keyboard/mouse
 bindings independently of the active pilot. CLI display options override it;
 menu edits save the current settings. Each modern look is saved as `on`, `off`
 or `default`, never chosen, which follows the renderer drawing: on while the
-GPU draws, but off for time-of-day skies, the propeller discs and vapour, the
-replacement models and the two shadows, which start off with either renderer
-until chosen, and off while the CPU does.
+GPU draws, every look and every new one, and off while the CPU does.
 Older files saved every look as `1` or `0` whether chosen or not: `1` reads as
 chosen on, and `0` as never chosen, but for the replacement models, on by
 default then, where `0` reads as chosen off. Rebinding replaces a conflicting binding
