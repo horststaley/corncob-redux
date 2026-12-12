@@ -818,6 +818,7 @@ void session::advance_step(input_state const &requested, flight::time_step const
   if(transfer != portal_transfer::none) {
     transfer_portal(aircraft.position, theatre.start, transfer, random);
     continuous = {};
+    flight::restore_attack_reading(aircraft);
     orb_distortion = 0;
     enemies.refresh_census(aircraft.position);
     retain_aircraft();
