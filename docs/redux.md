@@ -167,6 +167,16 @@ shorter than an eighth of a reference interval (about 4.3 ms) are therefore
 measured together, the last estimate holding until they add up to that or a
 longer step comes; a longer step is always measured on its own, as before.
 
+The stall protection decides whether to act once per reference interval, as
+the original's did, and the steps between hold its decision: while it is on,
+each step's pitch target is scaled down whenever the original's own test for
+continuing the protection allows; while it is off, none is. Deciding afresh on
+every step, with the remainder steps of 60 fps frames or the short steps of
+faster displays, switched it on about twice as often as the original near the
+stall edge, and the nose's response there was uneven. Scaling every held step
+regardless of that test would compound the scaling within an interval and slam
+the nose, so the test stays.
+
 AI random decisions, production countdowns, effect lifetimes and authored
 animation advance on elapsed-game-time clocks at their original reference pace
 (about 29.13 passes per second). This preserves their intended durations without

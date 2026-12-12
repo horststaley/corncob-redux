@@ -175,6 +175,80 @@ void stall_forecast_checks(resources::geometry_bank &geometry) {
     }
   }
 }
+struct stall_edge_response {
+  unsigned int switches{0};                                                    // times the stall protection switched on
+  int rate{0};                                                                 // the largest change of pitch rate in a frame
+};
+stall_edge_response fly_stall_edge(resources::geometry_bank &geometry, std::optional<cadence> const &frames) {
+  /// Fly short pulls to the stall edge, at a cadence or the reference step, counting every step
+  stall_edge_response response;
+  for(bool const beginner : {false, true}) {
+    for(int32_t const altitude : {40000, 50000, 60000}) {
+      for(int const throttle_down : {0, 3, 5, 9}) {
+        for(int const pull : {96, 160, 256, 384, 512}) {
+          for(bool const release : {false, true}) {
+            world::theatre theatre;
+            theatre.training = true;
+            game::session sortie{geometry, theatre};
+            sortie.relocate({
+              .title{"Stall edge"},
+              .position{0, 0, altitude},
+              .heading{0}
+            });
+            sortie.set_invincible(true);
+            sortie.set_beginner_flight(beginner);
+            for(int i{0}; i < throttle_down; ++i) sortie.press(game::action::throttle_down);
+            bool protecting{false};
+            auto step{[&](double const now, double const seconds) {
+              // The stick held back, or let go halfway, with or without the beginner's pitch-to-level feedback.
+              game::input_state const input{.stick{.pitch{static_cast<int16_t>(release && now >= 3 ? 0 : pull)}}};
+              if(seconds == 0) {
+                sortie.advance(input);
+              } else {
+                sortie.advance_time(input, seconds);
+              }
+              if(sortie.flight_response().stall_protection && !protecting) ++response.switches;
+              protecting = sortie.flight_response().stall_protection;
+            }};
+            auto frame{[&](auto const &advance) {
+              int const rate{sortie.flight_response().pitch >> 16};
+              advance();
+              response.rate = std::max(response.rate, std::abs((sortie.flight_response().pitch >> 16) - rate));
+            }};
+            if(!frames) {
+              for(double now{0}; now < 6; now += game::timing::seconds_per_step) frame([&]{step(now, 0);});
+              continue;
+            }
+            // Each frame is split as the session splits it, so a switch within a frame is counted too.
+            run(6, *frames, [&](double dt, double now, unsigned int){
+              frame([&]{
+                for(double left{dt}; left > 1e-12; left -= game::timing::maximum_step) step(now - dt, std::min(left, game::timing::maximum_step));
+              });
+            });
+          }
+        }
+      }
+    }
+  }
+  return response;
+}
+void stall_edge_checks(resources::geometry_bank &geometry) {
+  /// At the stall edge the protection switches on no more often than the original's, and moves the nose no faster
+  // Frames just over 1/60 s add a remainder step each, and every step once took the decision afresh.
+  std::array<cadence, 3> const frame_times{{
+    {1.0 / 60 + 0.00004, 1.0 / 60 + 0.00004, 1.0 / 60 + 0.00004, 1.0 / 60 + 0.00004}, {0.0169, 0.0164, 0.01672, 0.01661},
+    {1.0 / 144, 1.0 / 144, 1.0 / 144, 1.0 / 144}
+  }};
+  auto const original{fly_stall_edge(geometry, std::nullopt)};
+  require(original.switches > 100, "the stall edge flights no longer reach the stall protection");
+  for(auto const &frames : frame_times) {
+    auto const response{fly_stall_edge(geometry, frames)};
+    // A quarter more leaves room for platforms' rounding; deciding on every step switched it on 1.8 to 2.5 times as often.
+    require(response.switches <= original.switches * 5 / 4, "the stall protection switched on more often than the original's");
+    // A frame is shorter than the original's step, so its pitch rate changes no more; scaling a held target slammed the nose.
+    require(response.rate <= original.rate, "the stall protection moved the nose faster than the original's");
+  }
+}
 void interaction_and_animation_checks(resources::geometry_bank &geometry) {
   for(unsigned int n{0}; n < 3; ++n) {
     auto theatre{world::generate_training(geometry, {
@@ -403,6 +477,7 @@ int main() {
   pedestrian_checks(geometry);
   flight_checks(geometry);
   stall_forecast_checks(geometry);
+  stall_edge_checks(geometry);
   production_and_motion_checks(geometry);
   interaction_and_animation_checks(geometry);
   contact_checks(geometry);
