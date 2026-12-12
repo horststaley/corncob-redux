@@ -16,9 +16,9 @@ smooth edges their outlines blend into the ground over about a pixel, as every
 other edge does. With living people on,
 people cast the shadows of their moving figures. There are none at night or
 with the sun on the horizon. Both renderers draw them, the GPU renderer on
-its replacement models too. They change only what is drawn. They start off
-with either renderer; toggle them in Options and controls, where they are
-saved, or with `--aircraft-shadows on`. (The monochrome display, with no
+its replacement models too. They change only what is drawn. They start on
+while the GPU renderer draws and off with the CPU renderer; toggle them in
+Options and controls, where they are saved, or with `--aircraft-shadows on|off`. (The monochrome display, with no
 shades, dithers them in black, as before.)
 
 ## Aircraft shadow captures

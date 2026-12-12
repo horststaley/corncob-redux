@@ -46,8 +46,8 @@ bool near(graphics::view_point const &a, graphics::view_point const &b, double c
 }
 
 void preference_checks(std::filesystem::path const &scratch) {
-  /// The setting is off by default, saves with the other display settings and toggles from Options
-  require(!game::preferences{}.scene.living_people, "living people is not off by default");
+  /// The setting is off by default with the CPU renderer, saves with the other display settings and toggles from Options
+  require(!game::preferences{}.scene.living_people, "living people is not off by default with the cpu");
   {
     std::ofstream legacy{scratch / "legacy.cfg"};
     legacy << "ground_points 640\nrunway_detail 1\nhaze 1\nsun_lighting 1\nsmooth_edges 1\nglow 1\n";

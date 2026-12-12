@@ -17,7 +17,7 @@ its buttons, lights, radar and rear-view mirror, keeps its original pixels. They
 draw on the processor over the finished panel, so they look the same with
 either renderer and on the monochrome display. They change only what is drawn.
 Toggle them in Options and controls, where they are saved, or with
-`--sharp-instruments on`. The captures below show the panel with them off and on.
+`--sharp-instruments on`. They start on while the GPU renderer draws, and off with the CPU renderer until you turn them on. The captures below show the panel with them off and on.
 
 ## Sharp instrument captures
 

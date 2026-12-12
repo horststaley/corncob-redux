@@ -198,7 +198,7 @@ preferences preferences::load(std::filesystem::path const &path) {
   return result;
 }
 void preferences::apply_looks(graphics::scene_settings &target, bool const gpu) const noexcept {
-  for(auto const &look : modern_looks) target.*look.value = looks[std::to_underlying(look.id)].value_or((gpu && look.gpu_default) || look.cpu_default);
+  for(auto const &look : modern_looks) target.*look.value = looks[std::to_underlying(look.id)].value_or(gpu || look.cpu_default);
 }
 void preferences::resolve_looks() noexcept {
   apply_looks(scene, gpu_drawing);
