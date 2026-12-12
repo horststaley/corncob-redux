@@ -1614,7 +1614,7 @@ jobs:
       FALL: --world=morning --flight --pilot=-6000,0,800 --attitude=180,0,0 --eject-at=0.2 --advance=1.4 --chase --seed=7
       # GEN-21's White Sands short-final camera: crew along the runway turn to the aircraft and wave it in.
       APPROACH: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
-      # 8 m up, 30 m from a White Sands crew member: they face the aircraft, and their head takes the sun.
+      # 8 m up, 30 m from a White Sands crew member: they face the aircraft, near enough to show their face.
       CLOSE: --world=white_sands --flight --cockpit --hold --eye=-5690,-60,8 --at=-5719.5,-80.7,3 --seed=7
     steps:
       - uses: actions/checkout@v6
@@ -2453,7 +2453,7 @@ jobs:
       # GPU mode with the replacement models and every other look on but sharp instruments, which draws only the cockpit
       # panel and which the identity check below covers, and the clouds and time-of-day skies, which came after this job:
       # what building shadows are added to there. The game starts GPU mode with these looks and the clouds, but without
-      # the replacement models and aircraft shadows.
+      # the replacement models, living people and aircraft shadows.
       MODERN: --renderer=gpu --replacement-models=on --runway-detail --haze --sun-lighting --smooth-edges --glow --living-people --aircraft-shadows
       # Full colour on the CPU renderer.
       LIT: --haze --sun-lighting --smooth-edges
