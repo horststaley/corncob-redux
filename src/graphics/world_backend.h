@@ -77,6 +77,8 @@ protected:
     render(frame, drawing, output);
   }
   virtual void collect(std::uint64_t /*ticket*/) {}
+  // Forgets a frame begun and never to be finished, without reading its views back.
+  virtual void drop(std::uint64_t /*ticket*/) noexcept {}
 
 public:
   virtual ~world_backend() = default;
@@ -87,9 +89,9 @@ public:
   // Draws a frame in two halves, so that the caller need not wait for the graphics card: begin starts drawing it and
   // gives it a ticket, and finish with that ticket hands its views back into the output and the frame's buffers, which
   // must stay as they are, and live, until then. Finished before anything else is drawn, the views are read back then,
-  // with the card long since done with them; anything drawn first costs a read back of them before it. Frames begun
-  // before it and never finished are forgotten, and their outputs left as they are, so frames are begun and finished
-  // for one caller at a time. Either is false, having noted why, as draw is.
+  // with the card long since done with them; anything drawn first costs a read back of them before it, unless the frame
+  // is abandoned first. Frames begun before it and never finished are forgotten, and their outputs left as they are, so
+  // frames are begun and finished for one caller at a time. Either is false, having noted why, as draw is.
   std::optional<std::uint64_t> begin(world_frame const &frame, view_drawing const &drawing, render::framebuffer &output) noexcept {
     std::uint64_t const ticket{++tickets};
     if(!attempt([&]{submit(frame, drawing, output, ticket);})) return std::nullopt;
@@ -97,6 +99,10 @@ public:
   }
   bool finish(std::uint64_t const ticket) noexcept {
     return attempt([&]{collect(ticket);});
+  }
+  // Says a frame begun will never be finished, so that its views need not be kept.
+  void abandon(std::uint64_t const ticket) noexcept {
+    drop(ticket);
   }
   // Why it stopped drawing, or nothing while it works.
   std::string const &failure() const noexcept {return reason;}

@@ -549,8 +549,8 @@ void scene_renderer::draw_figure(figure_shapes const &shapes, maths::rotation co
 }
 
 void scene_renderer::attach(world_backend *const value) noexcept {
-  /// A frame left drawing is the old backend's to finish
-  if(value != backend) slots.waiting.reset();
+  /// A frame left drawing is never finished, and the old backend is told so
+  if(value != backend) drop_waiting();
   backend = value;
 }
 
@@ -830,6 +830,11 @@ scene_renderer::frame_slots &scene_renderer::frame_slots::operator=(frame_slots 
 }
 scene_renderer::frame_slots::~frame_slots() = default;
 
+void scene_renderer::drop_waiting() noexcept {
+  if(slots.waiting && backend) backend->abandon(slots.waiting->ticket);
+  slots.waiting.reset();
+}
+
 scene_renderer::frame_state &scene_renderer::spare_frame() {
   if(!slots.spare) slots.spare = std::make_unique<frame_state>();
   return *slots.spare;
@@ -843,7 +848,7 @@ void scene_renderer::exchange_buffers(frame_state &state) noexcept {
 
 render_statistics scene_renderer::render(world::theatre const &theatre, camera const &observer, unsigned int const frame,
                                         uint16_t const timer, random_source &simulation_random, render::framebuffer &output, instrument_telemetry const *const telemetry) {
-  slots.waiting.reset();
+  drop_waiting();
   auto &state{spare_frame()};
   if(!draw_frame(theatre, observer, frame, timer, state, output, telemetry, false)) {
     // Should the GPU fail, this frame and the rest are drawn as the CPU draws them; only presentation state differs.

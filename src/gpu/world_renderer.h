@@ -176,6 +176,7 @@ private:
   void render(graphics::world_frame const &frame, graphics::view_drawing const &drawing, render::framebuffer &output) override;
   void submit(graphics::world_frame const &frame, graphics::view_drawing const &drawing, render::framebuffer &output, std::uint64_t ticket) override;
   void collect(std::uint64_t ticket) override;
+  void drop(std::uint64_t ticket) noexcept override;
 
 public:
   // Compiles its shaders in the context; throws std::runtime_error saying why it cannot draw.

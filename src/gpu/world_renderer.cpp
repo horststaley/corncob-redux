@@ -2201,9 +2201,11 @@ void world_renderer::keep_unread() {
   auto const slot{std::ranges::find(readbacks, unread, &readback::ticket)};
   unread = 0;
   if(slot == readbacks.end()) return;
+  render::mark_frame(render::frame_part::scene);
   read_pixels(slot->reads, &*slot);
   slot->kept = true;
   check_gl(api, "keeping the 3D views of a frame not yet finished");
+  render::mark_frame(render::frame_part::readback);
 }
 
 void world_renderer::submit(graphics::world_frame const &frame, view_drawing const &drawing, render::framebuffer &output, std::uint64_t const ticket) {
@@ -2260,6 +2262,12 @@ void world_renderer::collect(std::uint64_t const ticket) {
   settle(plan);
   forget(*slot);
   check_gl(api, "reading the 3D views back");
+}
+
+void world_renderer::drop(std::uint64_t const ticket) noexcept {
+  for(auto &slot : readbacks) {
+    if(slot.ticket == ticket) forget(slot);
+  }
 }
 
 } // namespace corncob::gpu

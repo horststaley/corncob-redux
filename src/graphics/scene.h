@@ -203,6 +203,8 @@ private:
   };
   frame_slots slots;
   frame_state &spare_frame();
+  // Forgets the frame left drawing, if any, telling the backend it will never be finished.
+  void drop_waiting() noexcept;
   // Draws everything of a frame that reads the world, the camera or the random streams, and has the views drawn: by the
   // CPU, by the GPU, or, deferred, begun on the GPU into the frame's own output. False if the GPU fails to draw it.
   bool draw_frame(world::theatre const &theatre, camera const &observer, unsigned int frame, uint16_t timer, frame_state &state,
