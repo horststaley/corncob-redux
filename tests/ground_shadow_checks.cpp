@@ -283,8 +283,8 @@ void shade_checks() {
 }
 
 void preference_checks(std::filesystem::path const &scratch) {
-  /// The setting is off by default, saves with the other display settings and toggles from Options
-  require(!game::preferences{}.scene.aircraft_shadows, "aircraft shadows are not off by default");
+  /// The setting is off by default with the CPU renderer, saves with the other display settings and toggles from Options
+  require(!game::preferences{}.scene.aircraft_shadows, "aircraft shadows are not off by default with the cpu");
   {
     std::ofstream legacy{scratch / "legacy.cfg"};
     legacy << "ground_points 640\nrunway_detail 1\n";
@@ -884,7 +884,7 @@ void simulation_checks() {
 
 void building_checks(std::filesystem::path const &scratch) {
   /// Buildings cast shadows on the ground beside them, but not far off, at night or from flat runways; Options saves the look
-  require(!game::preferences{}.scene.building_shadows, "building shadows are not off by default");
+  require(!game::preferences{}.scene.building_shadows, "building shadows are not off by default with the cpu");
   {
     resources::collection assets{resources::front_end_asset()};
     game::campaign_store career{scratch};

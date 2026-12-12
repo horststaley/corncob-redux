@@ -256,7 +256,7 @@ Losing window focus releases the mouse and pauses play.
 | `--draw-distance 0` | Unlimited visibility; a positive number sets a limit in kilometres. |
 | `--ground-detail 8` | Ground-point density relative to DOS; default 8, zero disables it. |
 | `--ground-detail-range 8` | Ground-field spread relative to DOS; default 8, use 1 for the original range. |
-| `--renderer cpu\|gpu` | Draw the 3D views on the processor or with OpenGL 3.3 on the graphics card, which turns every modern look but time-of-day skies, the propeller disc and vapour, the replacement models and the two shadows on unless turned off; default cpu. |
+| `--renderer cpu\|gpu` | Draw the 3D views on the processor or with OpenGL 3.3 on the graphics card, which turns every modern look on unless turned off; default cpu. |
 | `--render-threads auto\|N` | Threads drawing each 3D frame, from 1 to 64; default auto, the machine's cores up to 8, fewer at small resolutions. |
 | `--mouse-sensitivity 24` | Walking mouse sensitivity, from 1 to 200; default 24. |
 | `--joystick auto\|none\|N` | Automatically select a joystick, use keyboard only, or select a device index. |
