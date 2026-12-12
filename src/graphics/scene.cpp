@@ -1288,6 +1288,7 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   render::mark_frame(render::frame_part::shadows);
   // Glow spreads within each view, under the gunsight and the cockpit panel, once the views are drawn.
   if(glowing) state.glow_spread = theatre_glow(theatre, palette);
+  render::mark_frame(render::frame_part::glow);
   state.gunsight.reset();
   state.gunsight_scale = available * settings.gunsight_size;
   if(observer.gunsight || (telemetry && !observer.external)) {
