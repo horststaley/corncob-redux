@@ -612,13 +612,26 @@ void scene_checks(corncob::gpu::world_renderer &gpu) {
     std::cout << "New Atkinsville by night" << (looks ? " with haze and sun lighting" : "") << ": the ground texture darkens " << changed << " pixels\n";
     require(changed > 10'000, "the ground texture did not show by night");
   }
-  // Building shadows darken the textured ground as they do the plain ground: from 2.3 km up onto the airfield 3.7 km away.
+  // Building shadows darken the textured ground as they do the plain ground, which keeps its texture in shade: from 2.3 km
+  // up onto the airfield 3.7 km away.
   graphics::camera overview{final_approach};
   overview.position = {-822'200, 280'000, 230'000};
   overview.attitude = {.heading{49'152}, .pitch{7'029}, .roll{0}};
   for(bool const looks : {false, true}) {
     auto const textured{render_with(white_sands, overview, &backend, true, looks)};
     auto const shadowed{render_with(white_sands, overview, &backend, true, looks, true)};
+    auto const plain{render_with(white_sands, overview, &backend, false, looks)};
+    auto const plain_shadowed{render_with(white_sands, overview, &backend, false, looks, true)};
+    unsigned int in_shade{0};
+    unsigned int textured_in_shade{0};
+    for(unsigned int i{0}; i != 1280u * 700u; ++i) {
+      if(!in_view(i % 1280, i / 1280) || same_colour(plain.output.pixels[i], plain_shadowed.output.pixels[i])) continue;
+      ++in_shade;
+      if(!same_colour(shadowed.output.pixels[i], plain_shadowed.output.pixels[i])) ++textured_in_shade;
+    }
+    std::cout << "White Sands' airfield" << (looks ? " with haze and sun lighting" : "") << ": of " << in_shade << " shaded view pixels, the ground texture shows in "
+              << textured_in_shade << '\n';
+    require(textured_in_shade > 20, "building shadows hid the ground texture");
     auto brightness{[](render::rgba_pixel const &p){return 299 * p.red + 587 * p.green + 114 * p.blue;}};
     unsigned int shaded{0};
     long long darkened{0};
