@@ -180,9 +180,10 @@ a turn of the airspeed dial), the angle of attack measures only rounding and the
 bounce of the undamped suspension. The original's longer passes kept its stall
 flag set there; short steps sampled the bounce and the brakes' pull, which
 divides by the speed, and the stall light and warning flickered several times a
-second. Elapsed flight therefore reads still air there, as the original reads a
-stationary aircraft: an angle of an eighth turn, stalled. The forces are those
-of the original's own reading, and flight above that speed is unchanged.
+second. Between elapsed steps the aircraft therefore shows still air there, as
+the original reads a stationary aircraft: an angle of an eighth turn, stalled.
+The instruments, sound and anything inspecting the aircraft see that; the force
+and control laws still get the original's own reading, so no trajectory changes.
 
 Holding T multiplies elapsed game time by ten, using the same bounded integration
 steps. It accelerates enemies, projectiles, production, expiry and the sortie

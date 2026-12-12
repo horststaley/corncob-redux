@@ -50,6 +50,7 @@ unsigned int barely_moving_checks() {
         .brakes{true},
       };
       bool counted{false};
+      auto shown{aircraft};
       for(unsigned int i{0}; i != 600; ++i) {
         // the elapsed-time order of session::update_aircraft
         aircraft.world_to_body = maths::make_rotation(aircraft.attitude);
@@ -57,20 +58,38 @@ unsigned int barely_moving_checks() {
         flight::controls_elapsed(aircraft, response, state, controls, environment, step, nullptr);
         aircraft.world_to_body = maths::make_rotation(aircraft.attitude);
         aircraft.body_to_world = maths::make_inverse_rotation(aircraft.attitude);
-        auto const before{aircraft};
         flight::forces_elapsed(aircraft, state, environment, step);
-        // well inside the band, since the pass measures the airspeed before its own rounding
-        bool const barely_moving{before.on_ground && std::abs(static_cast<int>(before.body_velocity.x)) < flight::ground_attack_airspeed / 2};
-        if(barely_moving && counted && (aircraft.angle_of_attack != before.angle_of_attack || aircraft.stalled != before.stalled)) {
+        if(!flight::find_wheel_height(aircraft, landing)
+           || flight::landing_elapsed(aircraft, response, landing, state, controls, step) != flight::landing_result::contact) break;
+        flight::position_elapsed(aircraft, state, step);
+        // the reading instruments and sound get between steps, well inside the band as the pass measures it unrounded
+        bool const barely_moving{shown.on_ground && std::abs(static_cast<int>(shown.body_velocity.x)) < flight::ground_attack_airspeed / 2};
+        if(barely_moving && counted && (aircraft.angle_of_attack != shown.angle_of_attack || aircraft.stalled != shown.stalled)) {
           throw std::runtime_error{"angle of attack or stall flag changed on the ground at near-zero airspeed, step " + std::to_string(i)};
         }
         if(barely_moving) ++steady;
         counted = barely_moving;
-        if(!flight::find_wheel_height(aircraft, landing)
-           || flight::landing_elapsed(aircraft, response, landing, state, controls, step) != flight::landing_result::contact) break;
-        flight::position_elapsed(aircraft, state, step);
+        shown = aircraft;
       }
     }
+  }
+  // Leaving the ground at a crawl, the flight laws get the force pass's own reading back, not the still air shown.
+  flight::aircraft_state lifting;
+  lifting.on_ground = true;
+  lifting.position.z = 1000;
+  lifting.velocity.x = lifting.body_velocity.x = 10;
+  auto reference{lifting};
+  flight::advance_forces(reference, flight::atmosphere{}, {});
+  flight::angular_response response;
+  flight::landing_state landing{
+    .stopped{false},
+  };
+  flight::continuous_state state;
+  flight::forces_elapsed(lifting, state, flight::atmosphere{}, step);
+  if(!lifting.stalled || flight::landing_elapsed(lifting, response, landing, state, {}, step) != flight::landing_result::airborne
+     || lifting.angle_of_attack != reference.angle_of_attack || lifting.previous_angle_of_attack != reference.previous_angle_of_attack
+     || lifting.stalled != reference.stalled) {
+    throw std::runtime_error{"the still-air reading outlived ground contact"};
   }
   return steady;
 }
