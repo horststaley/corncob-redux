@@ -119,8 +119,9 @@ struct crew_turn {
   double heading{0};
   uint16_t timer{0};
   // Turns by `timer` from where it was drawn: towards `bearing` as far as `attention` draws it, the short way for a
-  // figure that shows the same face on both sides, and back towards `rest` itself as far as the rest, easing in and at
-  // most half a turn a second; returns the heading to draw.
+  // figure that shows the same face on both sides, and back towards `rest` as far as the rest, its line while the player
+  // is noticed at all and the rest itself once they are not, easing in and at most half a turn a second; returns the
+  // heading to draw.
   double follow(double rest, double bearing, double attention, uint16_t timer) noexcept;
 };
 

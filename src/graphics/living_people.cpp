@@ -379,8 +379,11 @@ double crew_turn::follow(double const rest, double const bearing, double const a
   /// passes its side, as an aim from the rest or its opposite would; the original's timer runs at 1193182 / 1024 Hz
   double const seconds{static_cast<uint16_t>(now - timer) / (1193182.0 / 1024.0)};
   timer = now;
-  // The player is faced from either side; the rest is the authored heading itself, so the pose is not left mirrored.
-  double const pull{attention * std::remainder(bearing - heading, pi) + (1 - attention) * std::remainder(rest - heading, turn)};
+  // The player is faced from either side, and while they hold any attention the rest is too, as the flat figure looks
+  // the same both ways round: a rest a full turn round would fight the player's pull where their lines meet, holding the
+  // figure off both. Unnoticed, it comes back to the authored heading itself, so the pose is not left mirrored.
+  double const back{attention > 0 ? pi : turn};
+  double const pull{attention * std::remainder(bearing - heading, pi) + (1 - attention) * std::remainder(rest - heading, back)};
   double const most{seconds * pi};
   heading += std::clamp(pull * (1 - std::exp(-seconds / 0.15)), -most, most);
   return heading;

@@ -309,6 +309,15 @@ void attention_checks() {
   // Left turned half way round, a figure goes back to its own heading, not the mirrored one.
   graphics::crew_turn mirrored{.heading{pi - 0.2}, .timer{0}};
   require(std::abs(mirrored.follow(0, 0, 0, 10'000)) < 1e-9, "a figure came to rest mirrored");
+  // A player behind a figure stands on its rest's line, so frame by frame it settles on that line from wherever it was
+  // turned, never held across it where the two pulls would meet.
+  for(double const attention : {0.25, 0.5, 0.75}) {
+    for(double const from : {pi / 2 - 0.1, pi / 2 + 0.1, 3 * pi / 4}) {
+      graphics::crew_turn crossed{.heading{from}, .timer{0}};
+      for(uint16_t now{19}; now < 19 * 600; now = static_cast<uint16_t>(now + 19)) crossed.follow(0, pi, attention, now);
+      require(std::abs(std::remainder(crossed.heading, pi)) < 1e-6, "a figure was held off the line of its rest and the player");
+    }
+  }
   // The player behind a flat figure is in front of it too; three quarters of a turn away is a quarter turn back.
   graphics::crew_turn behind{.heading{0}, .timer{0}};
   require(behind.follow(0, pi, 1, 5'000) == 0, "a figure turned round to face a player behind it");
