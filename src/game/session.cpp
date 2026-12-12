@@ -1048,6 +1048,10 @@ flight::aircraft_state const &session::craft() const noexcept {
   /// Report actual flight telemetry for the cockpit and scripted inspection
   return aircraft;
 }
+flight::angular_response const &session::flight_response() const noexcept {
+  /// Report the angular rates and the stall protection's state for inspection
+  return angular;
+}
 person_state const &session::pilot() const noexcept {
   /// Report the on-foot body independently of the remotely controlled aircraft
   return person;

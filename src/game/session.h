@@ -195,6 +195,7 @@ public:
   world::theatre const &world() const noexcept;
   player_mode player() const noexcept;
   flight::aircraft_state const &craft() const noexcept;
+  flight::angular_response const &flight_response() const noexcept;
   person_state const &pilot() const noexcept;
   std::string const &message() const noexcept;
   uint32_t timer() const noexcept;

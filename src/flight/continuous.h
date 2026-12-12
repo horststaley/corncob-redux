@@ -11,6 +11,12 @@ struct continuous_state {
   vec3<double> acceleration{0, 0, 0};
   double rocket_fraction{0};
   double previous_step{0};
+  // The control laws' rate estimates, measured over steps that together last at least a minimum window.
+  double rate_window{0};
+  double airflow_change{0};
+  double angle_change{0};
+  int16_t window_airflow{0};
+  int16_t window_angle{0};
   double pressure_fraction{0};
   double temperature_fraction{0};
 };

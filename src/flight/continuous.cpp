@@ -14,14 +14,24 @@ void controls_elapsed(aircraft_state &aircraft, angular_response &response, cont
   auto evaluation{aircraft};
   auto next{response};
   if(state.previous_step > 0) {
-    double const previous_ratio{state.previous_step / game::timing::seconds_per_step};
-    // These feedback laws predict a reference interval ahead, rather than one host callback.
-    double const airflow_change{maths::word(aircraft.body_velocity.z - response.autopilot.previous_vertical_airflow) / previous_ratio};
+    // These feedback laws predict a reference interval ahead, rather than one host callback. A whole-unit change over a
+    // very short step is mostly rounding, so shorter steps are measured together and the last estimate holds meanwhile.
+    double constexpr minimum_window{game::timing::seconds_per_step / 8};
+    if(state.rate_window == 0) {
+      state.window_airflow = response.autopilot.previous_vertical_airflow;
+      state.window_angle = aircraft.previous_angle_of_attack;
+    }
+    state.rate_window += state.previous_step;
+    if(state.rate_window >= minimum_window) {
+      double const window_ratio{state.rate_window / game::timing::seconds_per_step};
+      state.airflow_change = maths::word(aircraft.body_velocity.z - state.window_airflow) / window_ratio;
+      state.angle_change = maths::word(aircraft.angle_of_attack - state.window_angle) / window_ratio;
+      state.rate_window = 0;
+    }
     next.autopilot.previous_vertical_airflow = maths::word(static_cast<int32_t>(aircraft.body_velocity.z)
-      - static_cast<int32_t>(std::clamp(airflow_change, -150.0, 150.0)));
-    double const angle_change{maths::word(aircraft.angle_of_attack - aircraft.previous_angle_of_attack) / previous_ratio};
+      - static_cast<int32_t>(std::clamp(state.airflow_change, -150.0, 150.0)));
     evaluation.previous_angle_of_attack = maths::word(maths::dword(static_cast<int64_t>(aircraft.angle_of_attack)
-      - static_cast<int64_t>(std::clamp(angle_change, -32768.0, 32767.0))));
+      - static_cast<int64_t>(std::clamp(state.angle_change, -32768.0, 32767.0))));
   }
   advance_controls(evaluation, next, input, environment, {}, nullptr);
   vec3<double> impulse{0, 0, 0};

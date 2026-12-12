@@ -156,6 +156,17 @@ movement also use elapsed time. Small numerical integration differences between
 callback cadences are expected; physical speeds and game timings are tested
 across regular and irregular callbacks.
 
+A frame is split into steps of 1/60 second and a remainder, so a frame a little
+longer than 1/60 or 1/30 second leaves a remainder step of a few microseconds
+or a millisecond. The stall protection's angle-of-attack forecast and the
+autopilot's vertical-airflow damping look one reference interval ahead from
+the rate of change over the previous step. A whole-unit change over so short a
+step is mostly rounding, and scaled up to a reference interval it once switched
+the stall protection on in level flight and multiplied the pitch rate. Steps
+shorter than an eighth of a reference interval (about 4.3 ms) are therefore
+measured together, the last estimate holding until they add up to that; longer
+steps are measured on their own, as before.
+
 AI random decisions, production countdowns, effect lifetimes and authored
 animation advance on elapsed-game-time clocks at their original reference pace
 (about 29.13 passes per second). This preserves their intended durations without
