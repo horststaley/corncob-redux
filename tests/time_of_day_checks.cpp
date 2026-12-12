@@ -87,7 +87,7 @@ void settings_checks(std::filesystem::path const &scratch) {
   require(entry.id == look_id::time_of_day_skies && entry.value == &graphics::scene_settings::time_of_day_skies && !entry.cpu_default,
           "the time-of-day skies look entry is wrong");
   require(game::look_flag(entry) == "time-of-day-skies", "the time-of-day skies flag is not --time-of-day-skies");
-  require(!game::preferences{}.scene.time_of_day_skies && !graphics::scene_settings{}.time_of_day_skies, "time-of-day skies are not off by default");
+  require(!game::preferences{}.scene.time_of_day_skies && !graphics::scene_settings{}.time_of_day_skies, "time-of-day skies are not off by default with the cpu");
   {
     std::ofstream legacy{scratch / "legacy.cfg"};
     legacy << "ground_points 640\nhaze 1\nclouds on\n";

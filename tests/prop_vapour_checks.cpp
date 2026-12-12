@@ -65,7 +65,7 @@ void settings_checks(std::filesystem::path const &scratch) {
   auto const &entry{game::modern_looks[std::to_underlying(look_id::prop_vapour)]};
   require(entry.id == look_id::prop_vapour && entry.value == &graphics::scene_settings::prop_vapour && !entry.cpu_default, "the look's entry is wrong");
   require(game::look_flag(entry) == "prop-vapour", "the look's flag is not --prop-vapour");
-  require(!game::preferences{}.scene.prop_vapour && !graphics::scene_settings{}.prop_vapour, "the look is not off by default");
+  require(!game::preferences{}.scene.prop_vapour && !graphics::scene_settings{}.prop_vapour, "the look is not off by default with the cpu");
   {
     std::ofstream legacy{scratch / "legacy.cfg"};
     legacy << "ground_points 640\nhaze 1\nclouds on\n";
