@@ -8,10 +8,10 @@ draws them. The CPU renderer never does, and draws exactly as before with them
 on.
 
 Toggle them in Options and controls, on the **Dust and smoke (GPU)** row,
-which sits after **Time-of-day skies (GPU)** and is saved, or with
+which sits after **Propellers and vapour (GPU)** and is saved, or with
 `--dust-smoke on|off`. Like [time-of-day skies](../time-of-day-skies), the
-replacement models and the aircraft and building shadows, and unlike the other
-modern looks, they start off with either renderer, the GPU's too, until you
+[propeller discs and vapour](../prop-vapour), the replacement models and the
+aircraft and building shadows, and unlike the other modern looks, they start off with either renderer, the GPU's too, until you
 turn them on: the owner chose on card 803 that a new look stays off until they
 have seen it. Once chosen, on or off, the choice is saved.
 They change only what is drawn. Flight, collisions, enemies, the simulation's
@@ -131,9 +131,9 @@ landing, and frames with no dust or smoke, are drawn as before.
 CI's `dust-smoke` job captures nine scenes with dust and smoke off and on at
 3840×2160 on the GPU renderer, with the replacement models. Each is captured in
 the original colours, with haze and sun lighting, and with every other modern
-look on, the clouds and time-of-day skies among them. The files are `SCENE-LOOK-off.png`,
-`SCENE-LOOK-on.png` and a half-size `SCENE-LOOK-beside.png`, with dust and
-smoke off on the left.
+look on, the clouds, time-of-day skies and propeller discs and vapour among
+them. The files are `SCENE-LOOK-off.png`, `SCENE-LOOK-on.png` and a half-size
+`SCENE-LOOK-beside.png`, with dust and smoke off on the left.
 
 The job also:
 
@@ -142,10 +142,12 @@ The job also:
   of the White Sands runway, each with dust and smoke off and on side by side
   as video and key frames, checking that the flight and what is drawn are the
   same;
-- checks that every camera of the other capture jobs draws byte for byte as
-  the base commit's with dust and smoke off. That is 92 cameras, with six
-  stills from the landing, the clouds job's six own views and the time-of-day
-  skies job's New Atkinsville and Thin among them,
+- checks that every still camera of the other capture jobs draws byte for
+  byte as the base commit's with dust and smoke off. That is 96 cameras, with
+  six stills from the landing, the clouds job's six own views, the time-of-day
+  skies job's New Atkinsville and Thin, and the propellers and vapour job's
+  stills among them (its pulls are sequences, whose vapour needs the frames
+  before them),
   with each look alone and all together at 3840×2160 and with none and all
   of them at 1920×1080, 1366×768 and 640×350. They run on the CPU renderer
   and on the GPU renderer with the original and the replacement models; the
