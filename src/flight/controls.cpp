@@ -72,6 +72,7 @@ void advance_autopilot(aircraft_state const &aircraft, angular_response &respons
 void advance_controls(aircraft_state &aircraft, angular_response &response, control_input const &input,
                       atmosphere const &environment, time_step const step, maths::random_source *const random) {
   /// Apply original stick torque, inertia, weathercock yaw, ground pitch and stall protection
+  restore_attack_reading(aircraft);
   int16_t constexpr control_airflow_limit{300};
   int16_t constexpr roll_scale{600};
   int16_t constexpr pitch_scale{125};

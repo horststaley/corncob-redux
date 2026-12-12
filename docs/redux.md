@@ -175,6 +175,16 @@ demonstrations retain their original sampled pose cadence. The explicit
 `session::advance` reference-step path remains for native comparison checks;
 normal play uses the timestamp entry point.
 
+On the ground at a crawl, below 32 units of forward airspeed (a six-hundredth of
+a turn of the airspeed dial), the angle of attack measures only rounding and the
+bounce of the undamped suspension. The original's longer passes kept its stall
+flag set there; short steps sampled the bounce and the brakes' pull, which
+divides by the speed, and the stall light and warning flickered several times a
+second. Between elapsed steps the aircraft therefore shows still air there, as
+the original reads a stationary aircraft: an angle of an eighth turn, stalled.
+The instruments, sound and anything inspecting the aircraft see that; the force
+and control laws still get the original's own reading, so no trajectory changes.
+
 Holding T multiplies elapsed game time by ten, using the same bounded integration
 steps. It accelerates enemies, projectiles, production, expiry and the sortie
 clock along with the player. Its binding is configurable for flying and walking.
@@ -228,7 +238,9 @@ chosen on, and `0` as never chosen, but for the replacement models, on by
 default then, where `0` reads as chosen off. Rebinding replaces a conflicting binding
 within the same control context. Flight and walking can reuse a key. F1-F4 and
 Escape retain their interface roles. Original joystick buttons remain supported
-for flight, and the analogue flight response is unchanged.
+for flight, and the analogue flight response is unchanged. While the joystick is
+chosen but none is connected, the main menu's Control line shows Keyboard, the
+input actually in use, and the Options row says no joystick is found.
 
 `redux.cfg` sits at the top of the save directory whichever campaign is chosen;
 earlier builds saved it inside the Other Worlds or practice folder while one of

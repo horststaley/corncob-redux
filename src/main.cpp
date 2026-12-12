@@ -1197,6 +1197,7 @@ auto main(int const argc, char const *const argv[])->int {
     if(!front.in_flight() && !inspect) {
       if(clock_was_flying) game->suspend_clock();
       clock_was_flying = false;
+      front.set_joystick_found(corncob::platform::poll_joystick(front.flight_controls().joystick_device).has_value());
       front.render(frame);
       show_title(front.screen_title());
       presenter.present(frame);

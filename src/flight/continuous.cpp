@@ -1,6 +1,8 @@
 #include "continuous.h"
 #include <array>
+#include <bit>
 #include <cmath>
+#include <cstdlib>
 #include "game/timing.h"
 
 namespace corncob::flight {
@@ -9,6 +11,7 @@ void controls_elapsed(aircraft_state &aircraft, angular_response &response, cont
                       control_input const &input, atmosphere const &environment, double const seconds,
                       maths::random_source *const random) {
   double const ratio{seconds / game::timing::seconds_per_step};
+  restore_attack_reading(aircraft);
   // Evaluate the original torque/assistance laws at their reference interval.
   // Integrate their rates over actual elapsed time, including exponential inertia.
   auto evaluation{aircraft};
@@ -66,6 +69,7 @@ void controls_elapsed(aircraft_state &aircraft, angular_response &response, cont
 
 void forces_elapsed(aircraft_state &aircraft, continuous_state &state, atmosphere const &environment, double const seconds) {
   double const ratio{seconds / game::timing::seconds_per_step};
+  restore_attack_reading(aircraft);
   auto const rotation{maths::rotation_real(maths::real_angles(aircraft.attitude, state.motion.angles))};
   auto const velocity{vec3<double>{aircraft.velocity} + state.motion.velocity};
   auto const body{rotation.inverse(velocity)};
@@ -117,6 +121,13 @@ landing_result landing_elapsed(aircraft_state &aircraft, angular_response &respo
   if(result == landing_result::stopped) {
     aircraft.velocity.x = aircraft.velocity.y = 0;
     state.motion.velocity.x = state.motion.velocity.y = 0;
+  }
+  if(std::abs(static_cast<int>(aircraft.body_velocity.x)) < ground_attack_airspeed) {
+    // Barely moving on the ground, the angle is short steps' rounding and suspension bounce: show still air, as the
+    // reference routine reads a stationary aircraft, until the next pass reads the angle.
+    aircraft.ground_reading = attack_reading{aircraft.angle_of_attack, aircraft.previous_angle_of_attack, aircraft.stalled};
+    aircraft.angle_of_attack = aircraft.previous_angle_of_attack = std::bit_cast<int16_t>(maths::arctangent(0, 0));
+    aircraft.stalled = stalled_at(aircraft.angle_of_attack, aircraft.flaps);
   }
   return result;
 }

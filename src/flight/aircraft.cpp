@@ -20,6 +20,23 @@ int32_t signed_square(int16_t const value) noexcept {
 
 } // anonymous namespace
 
+bool stalled_at(int16_t const angle_of_attack, bool const flaps) noexcept {
+  /// The wing stalls outside a band around zero, wider with flaps, tested with the original's word wraparound
+  int16_t constexpr stall_half_angle{2912};
+  int16_t constexpr flap_stall_half_angle{3882};
+  int16_t const half_angle{flaps ? flap_stall_half_angle : stall_half_angle};
+  int16_t const shifted_angle{maths::word(angle_of_attack + half_angle)};
+  return shifted_angle < 0 || maths::word(shifted_angle - half_angle * 2) >= 0;
+}
+
+void restore_attack_reading(aircraft_state &aircraft) noexcept {
+  if(!aircraft.ground_reading) return;
+  aircraft.angle_of_attack = aircraft.ground_reading->angle;
+  aircraft.previous_angle_of_attack = aircraft.ground_reading->previous;
+  aircraft.stalled = aircraft.ground_reading->stalled;
+  aircraft.ground_reading.reset();
+}
+
 void advance_forces(aircraft_state &aircraft, atmosphere const &environment, time_step const step) {
   /// Translate 3.42's force pass, preserving every intermediate word/dword scale and rounding point
   int16_t constexpr force_scale{16};
@@ -34,8 +51,6 @@ void advance_forces(aircraft_state &aircraft, atmosphere const &environment, tim
   int16_t constexpr fast_side_drag{136};
   int16_t constexpr normal_lift{2016};
   int16_t constexpr stalled_lift{28'224};
-  int16_t constexpr stall_half_angle{2912};
-  int16_t constexpr flap_stall_half_angle{3882};
   int constexpr maximum_side_velocity{9500};
   int constexpr maximum_vertical_velocity{9600};
   int constexpr sideslip_snap{200};
@@ -48,6 +63,7 @@ void advance_forces(aircraft_state &aircraft, atmosphere const &environment, tim
   int16_t constexpr rocket_engine_multiplier{3};
   assert(environment.height != 0 && environment.power_transition != 0);
   assert(step.normal > 0 && step.elapsed > 0);
+  restore_attack_reading(aircraft);
   aircraft.body_velocity = maths::transform(aircraft.world_to_body, aircraft.velocity);
   for(unsigned int axis{0}; axis != 3; ++axis) {
     aircraft.scaled_body_velocity[axis] = static_cast<int16_t>(aircraft.body_velocity[axis] >> airflow_scale_bits);
@@ -110,9 +126,7 @@ void advance_forces(aircraft_state &aircraft, atmosphere const &environment, tim
   }
   aircraft.previous_angle_of_attack = aircraft.angle_of_attack;
   aircraft.angle_of_attack = std::bit_cast<int16_t>(maths::arctangent(aircraft.body_velocity.x, aircraft.body_velocity.z));
-  int16_t const half_angle{aircraft.flaps ? flap_stall_half_angle : stall_half_angle};
-  int16_t const shifted_angle{maths::word(aircraft.angle_of_attack + half_angle)};
-  aircraft.stalled = shifted_angle < 0 || maths::word(shifted_angle - half_angle * 2) >= 0;
+  aircraft.stalled = stalled_at(aircraft.angle_of_attack, aircraft.flaps);
   int16_t const lift_divisor{aircraft.stalled ? stalled_lift : static_cast<int16_t>(aircraft.flaps ? normal_lift / 2 : normal_lift)};
   int32_t lift{maths::rounded_divide(-signed_square(aircraft.body_velocity.z), 16)};
   lift = maths::rounded_divide(lift, lift_divisor);

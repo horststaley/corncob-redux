@@ -64,6 +64,24 @@ int main(int const argc, char const *const argv[]) {
   }};
   check("main");
   titled("Main Menu");
+  {
+    /// With the joystick chosen but none connected, the main menu names the keyboard in use
+    corncob::render::framebuffer keyboard_menu;
+    front.render(keyboard_menu);
+    auto const automatic{std::make_unique<game::front_end>(assets, career, true, false, game::control_setup{.joystick_device{-1}})};
+    corncob::render::framebuffer joystick_menu;
+    automatic->render(joystick_menu);
+    automatic->set_joystick_found(false);
+    corncob::render::framebuffer missing_menu;
+    automatic->render(missing_menu);
+    auto same{[](corncob::render::framebuffer const &a, corncob::render::framebuffer const &b){
+      return std::ranges::equal(a.pixels, b.pixels, [](auto const &x, auto const &y){return x.red == y.red && x.green == y.green && x.blue == y.blue;});
+    }};
+    if(same(joystick_menu, keyboard_menu) || !same(missing_menu, keyboard_menu)) {
+      std::cerr << "main menu named a joystick that is not connected, or none that is" << '\n';
+      ++failures;
+    }
+  }
   front.character('d');
   check("roster-empty");
   front.character('c');

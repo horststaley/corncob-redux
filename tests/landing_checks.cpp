@@ -1,7 +1,10 @@
+#include <bit>
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include "flight/continuous.h"
 #include "flight/landing.h"
 #include "tests/reference_reader.h"
 
@@ -22,6 +25,95 @@ corncob::maths::angles angles(corncob::tests::reference_reader &input) {
     .pitch{input.word()},
     .roll{input.word()},
   };
+}
+
+unsigned int barely_moving_checks() {
+  /// Held on the brakes with the engine above idle, steps of 1/60 second leave the angle of attack and stall flag steady
+  namespace flight = corncob::flight;
+  namespace maths = corncob::maths;
+  double constexpr step{1.0 / 60};
+  unsigned int steady{0};
+  for(uint16_t const throttle : {uint16_t{60}, uint16_t{80}, uint16_t{120}, uint16_t{200}}) {
+    for(int16_t const pitch : {int16_t{0}, int16_t{-1500}, int16_t{1500}}) {
+      flight::aircraft_state aircraft;
+      aircraft.attitude.pitch = std::bit_cast<maths::angle>(pitch);
+      aircraft.throttle = throttle;
+      aircraft.on_ground = true;
+      flight::angular_response response;
+      flight::landing_state landing{
+        .runway{true},
+        .stopped{false},
+      };
+      flight::continuous_state state;
+      flight::atmosphere const environment;
+      flight::control_input const controls{
+        .brakes{true},
+      };
+      bool counted{false};
+      auto shown{aircraft};
+      for(unsigned int i{0}; i != 600; ++i) {
+        // the elapsed-time order of session::update_aircraft
+        aircraft.world_to_body = maths::make_rotation(aircraft.attitude);
+        aircraft.body_to_world = maths::make_inverse_rotation(aircraft.attitude);
+        flight::controls_elapsed(aircraft, response, state, controls, environment, step, nullptr);
+        aircraft.world_to_body = maths::make_rotation(aircraft.attitude);
+        aircraft.body_to_world = maths::make_inverse_rotation(aircraft.attitude);
+        flight::forces_elapsed(aircraft, state, environment, step);
+        if(!flight::find_wheel_height(aircraft, landing)
+           || flight::landing_elapsed(aircraft, response, landing, state, controls, step) != flight::landing_result::contact) break;
+        flight::position_elapsed(aircraft, state, step);
+        // the reading instruments and sound get between steps, well inside the band as the pass measures it unrounded
+        bool const barely_moving{shown.on_ground && std::abs(static_cast<int>(shown.body_velocity.x)) < flight::ground_attack_airspeed / 2};
+        if(barely_moving && counted && (aircraft.angle_of_attack != shown.angle_of_attack || aircraft.stalled != shown.stalled)) {
+          throw std::runtime_error{"angle of attack or stall flag changed on the ground at near-zero airspeed, step " + std::to_string(i)};
+        }
+        if(barely_moving) ++steady;
+        counted = barely_moving;
+        shown = aircraft;
+      }
+    }
+  }
+  // Touching down at a crawl shows still air at once; every later flight law gets the force pass's own reading back.
+  flight::atmosphere const environment;
+  flight::aircraft_state touching;
+  touching.throttle = 60;
+  touching.velocity = touching.body_velocity = maths::fixed_vector{10, 0, -1};
+  auto own{touching};
+  flight::advance_forces(own, environment, {});
+  flight::angular_response response;
+  flight::landing_state landing{
+    .stopped{false},
+  };
+  flight::continuous_state state;
+  flight::forces_elapsed(touching, state, environment, step);
+  if(flight::landing_elapsed(touching, response, landing, state, {}, step) != flight::landing_result::contact
+     || touching.angle_of_attack != std::bit_cast<int16_t>(maths::arctangent(0, 0)) || !touching.stalled) {
+    throw std::runtime_error{"touching down at a crawl did not show still air"};
+  }
+  auto same_reading{[](flight::aircraft_state const &a, flight::aircraft_state const &b){
+    return a.angle_of_attack == b.angle_of_attack && a.previous_angle_of_attack == b.previous_angle_of_attack && a.stalled == b.stalled;
+  }};
+  // an elapsed pass after the session reset its elapsed-flight state (boarding again, a portal), and a reference pass
+  auto elapsed{touching};
+  auto elapsed_response{response};
+  flight::continuous_state fresh;
+  flight::controls_elapsed(elapsed, elapsed_response, fresh, {}, environment, step, nullptr);
+  auto reference{touching};
+  auto reference_response{response};
+  flight::advance_controls(reference, reference_response, {}, environment, {});
+  // and leaving the ground, which keeps the pass's own reading
+  auto lifting{touching};
+  lifting.position.z = 1000;
+  auto lifting_own{lifting};
+  flight::advance_forces(lifting_own, environment, {});
+  flight::forces_elapsed(lifting, state, environment, step);
+  if(flight::landing_elapsed(lifting, response, landing, state, {}, step) != flight::landing_result::airborne) {
+    throw std::runtime_error{"the lift-off case did not leave the ground"};
+  }
+  if(!same_reading(elapsed, own) || !same_reading(reference, own) || !same_reading(lifting, lifting_own) || lifting.ground_reading) {
+    throw std::runtime_error{"the still-air reading reached a flight law"};
+  }
+  return steady;
 }
 
 } // anonymous namespace
@@ -103,6 +195,9 @@ int main(int const argc, char const *const argv[]) {
     check(aircraft.attitude.roll, uint16_t{0}, "invulnerable reset roll", i);
     check(landing.crash_landing || landing.stopped, false, "invulnerable crash state", i);
   }
-  std::cout << magnitudes << " native magnitudes, " << wheels << " wheel tests and " << contacts << " landing passes match" << std::endl;
+  auto const steady{barely_moving_checks()};
+  if(steady < 1000) throw std::runtime_error{"brake hold spent too little time at near-zero airspeed to test it"};
+  std::cout << magnitudes << " native magnitudes, " << wheels << " wheel tests and " << contacts << " landing passes match; "
+    << steady << " elapsed steps at near-zero ground airspeed keep a steady angle of attack" << std::endl;
   return EXIT_SUCCESS;
 }
