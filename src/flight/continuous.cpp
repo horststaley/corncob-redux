@@ -8,13 +8,13 @@ namespace corncob::flight {
 
 namespace {
 
-void restore_reading(aircraft_state &aircraft, continuous_state &state) noexcept {
+void restore_reading(aircraft_state &aircraft) noexcept {
   /// Put back the reading a crawl on the ground showed as still air, before any flight law reads it
-  if(!state.ground_reading) return;
-  aircraft.angle_of_attack = state.ground_reading->angle;
-  aircraft.previous_angle_of_attack = state.ground_reading->previous;
-  aircraft.stalled = state.ground_reading->stalled;
-  state.ground_reading.reset();
+  if(!aircraft.ground_reading) return;
+  aircraft.angle_of_attack = aircraft.ground_reading->angle;
+  aircraft.previous_angle_of_attack = aircraft.ground_reading->previous;
+  aircraft.stalled = aircraft.ground_reading->stalled;
+  aircraft.ground_reading.reset();
 }
 
 } // anonymous namespace
@@ -23,7 +23,7 @@ void controls_elapsed(aircraft_state &aircraft, angular_response &response, cont
                       control_input const &input, atmosphere const &environment, double const seconds,
                       maths::random_source *const random) {
   double const ratio{seconds / game::timing::seconds_per_step};
-  restore_reading(aircraft, state);
+  restore_reading(aircraft);
   // Evaluate the original torque/assistance laws at their reference interval.
   // Integrate their rates over actual elapsed time, including exponential inertia.
   auto evaluation{aircraft};
@@ -81,7 +81,7 @@ void controls_elapsed(aircraft_state &aircraft, angular_response &response, cont
 
 void forces_elapsed(aircraft_state &aircraft, continuous_state &state, atmosphere const &environment, double const seconds) {
   double const ratio{seconds / game::timing::seconds_per_step};
-  restore_reading(aircraft, state);
+  restore_reading(aircraft);
   auto const rotation{maths::rotation_real(maths::real_angles(aircraft.attitude, state.motion.angles))};
   auto const velocity{vec3<double>{aircraft.velocity} + state.motion.velocity};
   auto const body{rotation.inverse(velocity)};
@@ -94,7 +94,7 @@ void forces_elapsed(aircraft_state &aircraft, continuous_state &state, atmospher
   if(aircraft.on_ground && std::abs(body.x) < ground_attack_airspeed) {
     // Barely moving on the ground, the angle is short steps' rounding and suspension bounce: show still air, as the
     // reference routine reads a stationary aircraft, until the next pass or leaving the ground.
-    state.ground_reading = attack_reading{aircraft.angle_of_attack, aircraft.previous_angle_of_attack, aircraft.stalled};
+    aircraft.ground_reading = attack_reading{aircraft.angle_of_attack, aircraft.previous_angle_of_attack, aircraft.stalled};
     aircraft.angle_of_attack = aircraft.previous_angle_of_attack = std::bit_cast<int16_t>(maths::arctangent(0, 0));
     aircraft.stalled = stalled_at(aircraft.angle_of_attack, aircraft.flaps);
   }
@@ -132,7 +132,7 @@ landing_result landing_elapsed(aircraft_state &aircraft, angular_response &respo
   auto const result{advance_landing(evaluated, spring, landing, input, {})};
   aircraft.on_ground = evaluated.on_ground;
   if(result == landing_result::airborne || result == landing_result::fatal || result == landing_result::crash_landing) {
-    restore_reading(aircraft, state);
+    restore_reading(aircraft);
     return result;
   }
   for(unsigned int axis{0}; axis < 3; ++axis) {

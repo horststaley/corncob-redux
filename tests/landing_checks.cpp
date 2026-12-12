@@ -86,10 +86,18 @@ unsigned int barely_moving_checks() {
   };
   flight::continuous_state state;
   flight::forces_elapsed(lifting, state, flight::atmosphere{}, step);
-  if(!lifting.stalled || flight::landing_elapsed(lifting, response, landing, state, {}, step) != flight::landing_result::airborne
-     || lifting.angle_of_attack != reference.angle_of_attack || lifting.previous_angle_of_attack != reference.previous_angle_of_attack
-     || lifting.stalled != reference.stalled) {
-    throw std::runtime_error{"the still-air reading outlived ground contact"};
+  // a session that resets its elapsed-flight state (boarding again, a portal, a mission jump) still gets it back
+  auto reset{lifting};
+  flight::continuous_state fresh;
+  flight::controls_elapsed(reset, response, fresh, {}, flight::atmosphere{}, step, nullptr);
+  if(!lifting.stalled || flight::landing_elapsed(lifting, response, landing, state, {}, step) != flight::landing_result::airborne) {
+    throw std::runtime_error{"the lift-off case did not start in still air or did not leave the ground"};
+  }
+  for(auto const &after : {lifting, reset}) {
+    if(after.angle_of_attack != reference.angle_of_attack || after.previous_angle_of_attack != reference.previous_angle_of_attack
+       || after.stalled != reference.stalled) {
+      throw std::runtime_error{"the still-air reading reached a flight law"};
+    }
   }
   return steady;
 }
