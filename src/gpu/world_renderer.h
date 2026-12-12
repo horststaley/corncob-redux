@@ -1,7 +1,11 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
 #include <string>
+#include <vector>
 #include "graphics/world_backend.h"
 #include "gpu/gl_api.h"
 
@@ -116,13 +120,63 @@ private:
   static unsigned int constexpr depth_unit{table_count + 1};
   static unsigned int constexpr order_unit{table_count + 2};
 
+  // One rectangle of an output read back: a view's, from its attachment, into the frame's layout, at the same place in
+  // the destination and in a frame-sized copy kept for it.
+  struct pixel_read {
+    unsigned int buffer;                                                       // The output's, or 0 for the colour.
+    GLenum attachment;
+    GLenum format;
+    GLenum type;
+    unsigned int bytes;                                                        // Each pixel's.
+    graphics::clip_rectangle bounds;
+    std::byte *destination;                                                    // The frame's first pixel.
+    std::size_t offset;                                                        // The rectangle's first pixel, in bytes.
+  };
+  // Where a frame's views go when they are read back, and what then follows from them.
+  struct frame_reads {
+    render::video_size size{0, 0};
+    std::vector<pixel_read> reads;
+    render::framebuffer *output{nullptr};
+    std::vector<graphics::clip_rectangle> views;
+    std::span<uint8_t> clearness;
+    bool veiled{false};
+    graphics::glow_sources *glow{nullptr};
+    std::vector<graphics::clip_rectangle> glowing;
+  };
+  // A frame begun and not yet finished: where its views go, and, should anything have been drawn over them before it
+  // was finished, a copy of each output read back before then.
+  struct readback {
+    std::uint64_t ticket{0};                                                   // 0 while free.
+    frame_reads reads;
+    bool kept{false};
+    std::array<std::vector<std::byte>, output_count> copies;
+  };
+  // Two: one waiting to be finished, while the next is begun.
+  std::array<readback, 2> readbacks{};
+  // The frame begun whose views the targets still hold, unread, if any.
+  std::uint64_t unread{0};
+
   void resize(render::video_size size);
   void prepare_output(output_kind kind);
   void attach_output(output_kind kind);
   void prepare_work();
   void prepare_clouds();
   void release() noexcept;
+  void forget(readback &slot) noexcept;
+  // Draws the frame's views into the target, returning which of them glow.
+  std::vector<bool> draw_views(graphics::world_frame const &frame, graphics::view_drawing const &drawing);
+  // What reading the views back will read, and where it goes; throws if the frame's buffers don't match its size.
+  frame_reads plan_reads(graphics::world_frame const &frame, render::framebuffer &output, std::vector<bool> const &glowing) const;
+  // Reads them, straight into the frame, or into a readback's copies.
+  void read_pixels(frame_reads const &reads, readback *slot);
+  // Before anything is drawn over the views of a frame begun and not yet finished, keeps a copy of them.
+  void keep_unread();
+  // How much of each pixel shows through its clouds, from the views' alpha, and where glow was read.
+  static void settle(frame_reads const &reads);
   void render(graphics::world_frame const &frame, graphics::view_drawing const &drawing, render::framebuffer &output) override;
+  void submit(graphics::world_frame const &frame, graphics::view_drawing const &drawing, render::framebuffer &output, std::uint64_t ticket) override;
+  void collect(std::uint64_t ticket) override;
+  void drop(std::uint64_t ticket) noexcept override;
 
 public:
   // Compiles its shaders in the context; throws std::runtime_error saying why it cannot draw.
