@@ -261,7 +261,7 @@ Losing window focus releases the mouse and pauses play.
 | `--ground-detail-range 8` | Ground-field spread relative to DOS; default 8, use 1 for the original range. |
 | `--renderer cpu\|gpu` | Draw the 3D views on the processor or with OpenGL 3.3 on the graphics card, which turns every modern look but time-of-day skies, the propeller disc and vapour, the replacement models and the two shadows on unless turned off; default cpu. |
 | `--render-threads auto\|N` | Threads drawing each 3D frame, from 1 to 64; default auto, the machine's cores up to 8, fewer at small resolutions. |
-| `--deferred-readback on\|off` | Whether the GPU renderer reads each frame back just before it draws the next, rather than waiting at once for the graphics card, showing each frame a frame (about 17 ms) later; default on. |
+| `--deferred-readback on\|off` | Whether the GPU renderer reads each frame back just before it draws the next, rather than waiting at once for the graphics card, showing each frame a frame (about 17 ms) later; default off. |
 | `--mouse-sensitivity 24` | Walking mouse sensitivity, from 1 to 200; default 24. |
 | `--joystick auto\|none\|N` | Automatically select a joystick, use keyboard only, or select a device index. |
 | `--skip-intro` | Open the main menu immediately. |

@@ -142,8 +142,8 @@ monotonic seconds. Native GLFW supplies its timestamp; a future browser callback
 can supply the requestAnimationFrame timestamp after converting milliseconds to
 seconds. Live simulation advances immediately by elapsed game time and renders
 its latest state. There is no display interpolation or prediction, and no buffered
-frame but the GPU renderer's, which shows each frame a frame late unless
-`--deferred-readback off` is given: see [the GPU renderer's page](gpu-renderer/README.md#reading-each-frame-back-a-frame-late).
+frame but the GPU renderer's, which shows each frame a frame late when
+`--deferred-readback on` is given: see [the GPU renderer's page](gpu-renderer/README.md#reading-each-frame-back-a-frame-late).
 Each integration step is at most 1/60 second. Long foreground intervals are capped
 at 100 ms of wall time before fast-forward is applied; suspension resets the
 host timestamp, so menus, lost focus and hidden tabs have no catch-up burst.

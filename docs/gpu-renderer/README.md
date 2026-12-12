@@ -58,8 +58,8 @@ Each frame's views come back from the graphics card to the processor, which
 casts the shadows on them, spreads their glow and draws the cockpit around
 them. Reading them back as soon as they are drawn means waiting for the card
 to finish them: about 4 to 6 ms a frame on an Apple M3 with every look on. So,
-by default, the processor has the card start on a frame's views and goes on
-without them: it finishes the frame before, and works out the next frame's
+with `--deferred-readback on`, the processor has the card start on a frame's
+views and goes on without them: it finishes the frame before, and works out the next frame's
 flight and scene. Only just before the next frame's views are drawn over them
 does it read them back, by when the card has had all that time to finish
 them, and finish the frame, which shows while the next is drawn.
@@ -81,8 +81,12 @@ would at once, pixel for pixel, but reaches the screen a frame later than the
 flight and the controls it shows: about 17 ms later at 60 frames a second.
 Flight, collisions, AI, randomness and recordings are untouched.
 
-`--deferred-readback off` reads each frame back at once, waiting for the card,
-as before. Captures, the mission builder and the CPU renderer always draw each
+It is off by default. On the M3, with every look on, it took the mean frame
+from about 18.9 to 17.8 ms (from 53 to 56 frames a second), which is short of
+the 60 a second it was meant to reach, and every frame then shows about 17 ms
+later: a small gain for a frame of latency. By default, and with
+`--deferred-readback off`, each frame is read back at once, waiting for the
+card, as before. Captures, the mission builder and the CPU renderer always draw each
 frame at once. The first frame after a menu, a pause, the map, the builder or
 the CPU drawing is drawn at once, and shows again while the frame after it is
 drawn, a frame late. The other way round, the frame still being read back when

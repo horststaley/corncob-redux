@@ -172,7 +172,7 @@ auto main(int const argc, char const *const argv[])->int {
     ("smooth-edges", boost::program_options::value<std::string>(), "anti-aliased polygon, line and disc edges: on or off (default off, or on while the GPU draws)")
     ("glow", boost::program_options::value<std::string>(), "a soft glow around the sun, explosions, flames and lights: on or off (default off, or on while the GPU draws)")
     ("render-threads", boost::program_options::value<std::string>(), "threads drawing each 3D frame: auto (the machine's cores, up to 8, fewer at small resolutions) or 1..64; 1 draws on the main thread alone (default auto)")
-    ("deferred-readback", boost::program_options::value<std::string>(), "on or off: whether the GPU renderer reads each frame back just before it draws the next, rather than waiting at once for the graphics card, so that each frame shows a frame (about 17 ms at 60 fps) later (default on)")
+    ("deferred-readback", boost::program_options::value<std::string>(), "on or off: whether the GPU renderer reads each frame back just before it draws the next, rather than waiting at once for the graphics card, so that each frame shows a frame (about 17 ms at 60 fps) later (default off)")
     ("living-people", boost::program_options::value<std::string>(), "ground crew and the pilot on foot as moving, jointed figures: on or off (default off, or on while the GPU draws)")
     ("renderer", boost::program_options::value<std::string>(), "3D views: cpu, or gpu to draw them with OpenGL 3.3, falling back to cpu if it cannot (default cpu). While the GPU draws, runway detail, haze, sun lighting, smooth edges, glow, living people, sharp instruments and clouds are on unless turned off with their flags or in Options; aircraft shadows, building shadows, time-of-day skies, propeller discs and vapour and replacement models start off with either renderer")
     ("aircraft-shadows", boost::program_options::value<std::string>(), "aircraft, vehicle and walker shadows on the ground, a darker shade of what they fall on: on or off (default off, with either renderer)")
@@ -371,7 +371,7 @@ auto main(int const argc, char const *const argv[])->int {
     }
     preferences.scene.render_threads = threads;
   }
-  bool deferred_readback{true};
+  bool deferred_readback{false};
   if(arguments.contains("deferred-readback")) {
     auto const &value{arguments["deferred-readback"].as<std::string>()};
     if(value != "on" && value != "off") return startup_failure("--deferred-readback must be on or off");

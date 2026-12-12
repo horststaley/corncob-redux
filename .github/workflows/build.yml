@@ -4685,16 +4685,16 @@ jobs:
           # Every look starts on while the GPU draws but time-of-day skies, the propeller discs and vapour, the replacement
           # models and the two shadows, which start off until seen (card 803).
           run gpu-looks-on --renderer gpu --time-of-day-skies on --prop-vapour on --replacement-models on --aircraft-shadows on --building-shadows on
-          # GEN-71: the GPU's frames are read back a frame late unless asked to be read back at once.
-          run gpu-looks-on-at-once --renderer gpu --time-of-day-skies on --prop-vapour on --replacement-models on --aircraft-shadows on --building-shadows on --deferred-readback off
+          # GEN-71: the GPU's frames are read back at once unless asked to be read back a frame late.
+          run gpu-looks-on-late --renderer gpu --time-of-day-skies on --prop-vapour on --replacement-models on --aircraft-shadows on --building-shadows on --deferred-readback on
           # Every frame timed and summed up; the scene's 32 seconds flown; each renderer's own parts timed.
           python3 tools/check_frame_times.py frame-times/cpu.csv --renderer cpu --describes 'scene white-sands-landing' \
             --lasting 31 --timed scene draw cockpit copy upload swap --untimed geometry readback overlay
-          python3 tools/check_frame_times.py frame-times/gpu-looks-off.csv --renderer gpu --describes 'haze off' --describes 'deferred readback on' \
+          python3 tools/check_frame_times.py frame-times/gpu-looks-off.csv --renderer gpu --describes 'haze off' --describes 'deferred readback off' \
             --lasting 31 --timed scene geometry draw readback cockpit copy upload swap --untimed overlay
-          python3 tools/check_frame_times.py frame-times/gpu-looks-on.csv --renderer gpu --describes 'haze on' --describes 'deferred readback on' \
+          python3 tools/check_frame_times.py frame-times/gpu-looks-on.csv --renderer gpu --describes 'haze on' --describes 'deferred readback off' \
             --lasting 31 --timed scene geometry draw readback shadows glow cockpit copy upload swap --untimed overlay
-          python3 tools/check_frame_times.py frame-times/gpu-looks-on-at-once.csv --renderer gpu --describes 'haze on' --describes 'deferred readback off' \
+          python3 tools/check_frame_times.py frame-times/gpu-looks-on-late.csv --renderer gpu --describes 'haze on' --describes 'deferred readback on' \
             --lasting 31 --timed scene geometry draw readback shadows glow cockpit copy upload swap --untimed overlay
           # A scene leaves no career, theatre or settings behind.
           if [[ -n "$(find saves -type f)" ]]; then
@@ -4706,7 +4706,7 @@ jobs:
             echo '### Frame times on Mesa software OpenGL'
             echo
             echo 'The White Sands landing at 1280x700 under Xvfb; no graphics card, so only the log is checked, not the speed.'
-            for name in cpu gpu-looks-off gpu-looks-on gpu-looks-on-at-once; do
+            for name in cpu gpu-looks-off gpu-looks-on gpu-looks-on-late; do
               echo
               echo "#### $name"
               echo
