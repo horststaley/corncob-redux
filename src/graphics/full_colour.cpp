@@ -341,7 +341,8 @@ void colour_target::overlay_shaded(size_t const index, uint8_t const colour, uns
   auto const shaded{shaded_colour(ground, level_strength(level), shown[ground_shadow::shade], show({0, 0, 0}))};
   auto &pixel{output->pixels[index]};
   if(clear >= 255) {
-    pixel = shaded;
+    // The pixel as drawn, which is its colour's but where the ground texture varies it, so that the texture shows in shade.
+    pixel = shaded_colour(pixel, level_strength(level), shown[ground_shadow::shade], show({0, 0, 0}));
   } else {
     auto channel{[clear](uint8_t const now, uint8_t const from, uint8_t const to){
       int const change{(static_cast<int>(to) - static_cast<int>(from)) * static_cast<int>(clear)};
