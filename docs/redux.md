@@ -123,6 +123,17 @@ rather than a locked-out one. The setting travels in `weapon_controls`, which
 recorded playback rebuilds from the recording, so demonstrations keep the
 original cadence; the pistol keeps its own.
 
+An engaged autopilot also rolls the wings level, with a term taken from the
+original source rather than a recording. `3.ASM` (foone/Corncob3D `2759414`,
+after `nothrdam`) negates the bank, limits it to +-25, copies it into both words
+of a double word, shifts that right by 2 and adds it to the roll rate.
+`advance_controls` adds the same term after the wing-damage term, so a bank rolls
+out at about 5 degrees a second; inverted, the pitch feedback's dive does most of
+the work. The control reference records 0x31a7..0x37d0 with the autopilot flag
+(0xe59) clear and the same angles at 0xb11 and 0xe97, so no native case checks the
+term or which angle copy it reads. Once a recording with 0xe59 set matches, it
+belongs in the reconstruction reference.
+
 Options include independent 0..100 percent music and effects sliders. Zero mutes
 that stream while its playback/synthesis continues, so raising the level does not
 restart music or leave stale effects. Gain requests are atomic; the PCM callback
