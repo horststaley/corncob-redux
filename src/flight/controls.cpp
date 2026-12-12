@@ -96,10 +96,8 @@ void advance_controls(aircraft_state &aircraft, angular_response &response, cont
   if(response.wing_damage != 0) response.roll = add(response.roll, maths::scale(wide_word(response.wing_damage) >> 3, airflow) / control_airflow_limit);
   if(response.autopilot.engaged) {
     // The original's autopilot rolls the wings level: the bank, negated and limited to +-25, copied into both words of a
-    // double word, shifted right by 2 and added to the roll rate (3.ASM after nothrdam, foone/Corncob3D 2759414). The
-    // control reference records 0x31a7..0x37d0 with the autopilot flag clear, so no native case reaches this branch yet.
-    // The source's bank is orveceff+4, taken here to be the attitude's roll; the reference writes the same angles to both
-    // 0xb11 and 0xe97, so which copy 3.EXE reads isn't pinned either.
+    // double word, shifted right by 2 and added to the roll rate. The bank is orveceff+4, the effective angles at 0xe97
+    // that the attitude stands for, not the aircraft's own copy at 0xb11.
     int16_t const opposed{std::clamp<int16_t>(maths::negate(std::bit_cast<int16_t>(aircraft.attitude.roll)), -25, 25)};
     uint32_t const doubled{(static_cast<uint32_t>(static_cast<uint16_t>(opposed)) << 16) | static_cast<uint16_t>(opposed)};
     response.roll = add(response.roll, std::bit_cast<int32_t>(doubled) >> 2);

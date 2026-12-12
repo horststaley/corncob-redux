@@ -1,8 +1,9 @@
 {
   "reference_sha256": "c411dde7d18e1dc19d718327b70d1e69321448520344d3baa4a0c8e68a71e81e",
-  "fixture_sha256": "a7ac460cf92c04d09cdf1ff211d549c7878fdc45943d85d29454eb7861610a01",
+  "fixture_sha256": "c7aedc7f3acb8ee2762bc21a13cc298ffb278cbdb18891ff2e0f0e7ae5821047",
   "matrix_cases": 512,
   "control_cases": 512,
+  "autopilot_control_cases": 512,
   "routines": [
     "0xd2b7 GETANG",
     "0xd4db ROLPLN",
@@ -13,5 +14,5 @@
     "0x1492 flashstall HUD/random only",
     "0xcc91 drawbutton"
   ],
-  "scope": "Undamaged stability, autopilot off, wheel contact marked runway to avoid taxi jitter; wing/rudder damage and stall limiter included."
+  "scope": "Undamaged stability, wheel contact marked runway to avoid taxi jitter; wing/rudder damage and stall limiter included. The autopilot batch sets 0xe59 and puts unrelated angles at 0xb11; the aircraft is described by 0xe97."
 }
