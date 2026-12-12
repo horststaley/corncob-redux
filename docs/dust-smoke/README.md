@@ -9,7 +9,8 @@ on.
 
 Toggle them in Options and controls, on the **Dust and smoke (GPU)** row,
 which sits after **Propellers and vapour (GPU)** and is saved, or with
-`--dust-smoke on|off`. Like [time-of-day skies](../time-of-day-skies), the
+`--dust-smoke on|off`. Like [living people](../living-people),
+[time-of-day skies](../time-of-day-skies), the
 [propeller discs and vapour](../prop-vapour), the replacement models and the
 aircraft and building shadows, and unlike the other modern looks, they start off with either renderer, the GPU's too, until you
 turn them on: the owner chose on card 803 that a new look stays off until they
