@@ -59,14 +59,13 @@ maths::angle angle(double const degrees) {
 }
 
 void settings_checks(std::filesystem::path const &scratch) {
-  /// Propeller discs and vapour are a modern look of their own: off with either renderer until chosen on, as the owner
-  /// decided for looks not yet seen on a real graphics card; saved, flagged as --prop-vapour, and a row in Options
-  /// after Clouds
+  /// Propeller discs and vapour are a modern look of their own: off while the CPU draws, on while the GPU does unless
+  /// chosen off, saved, flagged as --prop-vapour, and a row in Options after Time-of-day skies
   using game::look_id;
   auto const &entry{game::modern_looks[std::to_underlying(look_id::prop_vapour)]};
-  require(entry.id == look_id::prop_vapour && entry.value == &graphics::scene_settings::prop_vapour && !entry.cpu_default && !entry.gpu_default, "the look's entry is wrong");
+  require(entry.id == look_id::prop_vapour && entry.value == &graphics::scene_settings::prop_vapour && !entry.cpu_default, "the look's entry is wrong");
   require(game::look_flag(entry) == "prop-vapour", "the look's flag is not --prop-vapour");
-  require(!game::preferences{}.scene.prop_vapour && !graphics::scene_settings{}.prop_vapour, "the look is not off by default");
+  require(!game::preferences{}.scene.prop_vapour && !graphics::scene_settings{}.prop_vapour, "the look is not off by default with the cpu");
   {
     std::ofstream legacy{scratch / "legacy.cfg"};
     legacy << "ground_points 640\nhaze 1\nclouds on\n";
@@ -76,10 +75,7 @@ void settings_checks(std::filesystem::path const &scratch) {
   old.scene.renderer = graphics::renderer_kind::gpu;
   old.gpu_drawing = true;
   old.resolve_looks();
-  require(!old.scene.prop_vapour && old.scene.clouds && !old.chosen(look_id::prop_vapour), "the look was on by default while the gpu draws");
-  old.choose(look_id::prop_vapour, true);
-  old.resolve_looks();
-  require(old.scene.prop_vapour, "the look chosen on was not drawn by the gpu");
+  require(old.scene.prop_vapour && old.scene.clouds && !old.chosen(look_id::prop_vapour), "the look was not on by default while the gpu draws");
   old.choose(look_id::prop_vapour, false);
   old.resolve_looks();
   require(!old.scene.prop_vapour, "the look chosen off was drawn by the gpu");
@@ -89,6 +85,16 @@ void settings_checks(std::filesystem::path const &scratch) {
   reloaded.gpu_drawing = true;
   reloaded.resolve_looks();
   require(reloaded.chosen(look_id::prop_vapour) && !reloaded.scene.prop_vapour, "the look chosen off was not read back");
+  // A settings file that turned the look on while it started off keeps it on as a choice.
+  {
+    std::ofstream on{scratch / "on.cfg"};
+    on << "renderer gpu\nprop_vapour on\n";
+  }
+  auto chosen_on{game::preferences::load(scratch / "on.cfg")};
+  require(chosen_on.chosen(look_id::prop_vapour) && chosen_on.scene.prop_vapour, "the look chosen on was not read back");
+  chosen_on.gpu_drawing = true;
+  chosen_on.resolve_looks();
+  require(chosen_on.chosen(look_id::prop_vapour) && chosen_on.scene.prop_vapour, "the look chosen on was not drawn by the gpu");
 
   resources::collection assets{resources::front_end_asset()};
   game::campaign_store career{scratch};

@@ -12,7 +12,7 @@ faces are not lit. It works with haze on or off: with haze off, the sky and
 ground keep their flat colours and only the faces change, while the monochrome
 display shows shades of grey, as it does with haze. It changes only what is
 drawn. Toggle it in Options and controls, where it is saved, or with
-`--sun-lighting on`.
+`--sun-lighting on`. It starts on while the GPU renderer draws, and off with the CPU renderer until you turn it on.
 
 ## Pictures
 

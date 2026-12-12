@@ -109,7 +109,7 @@ built where EGL is found. It draws `--haze`, `--sun-lighting`,
 `--smooth-edges`, `--glow`, `--aircraft-shadows`, `--building-shadows`,
 `--runway-detail` and `--living-people` as the CPU renderer does. With it, `--replacement-models=off` draws the
 original models in place of the [replacement models](replacement-models.md),
-which the tool draws unless told not to, though the game starts with them off;
+which the tool draws unless told not to, as the game does while the GPU draws;
 the CPU renderer draws no replacement models.
 `--brightness N` fades the palette as the game's fades do,
 `--palette-phase R,G,B` cycles it as the mindbender does, and `--monochrome`
