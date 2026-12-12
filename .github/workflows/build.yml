@@ -2448,9 +2448,9 @@ jobs:
       # What the branch is compared with: the base it would merge into, or the commit before a push.
       BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
       # GPU mode with the replacement models and every other look on but sharp instruments, which draws only the cockpit
-      # panel and which the identity check below covers, and the clouds, time-of-day skies and dust and smoke, which came
-      # after this job: what building shadows are added to there. The game starts GPU mode with these looks and the clouds,
-      # but without the replacement models and aircraft shadows.
+      # panel and which the identity check below covers, and the clouds, time-of-day skies, the propeller discs and vapour
+      # and dust and smoke, which came after this job: what building shadows are added to there. The game starts GPU mode
+      # with these looks and the clouds, but without the replacement models and aircraft shadows.
       MODERN: --renderer=gpu --replacement-models=on --runway-detail --haze --sun-lighting --smooth-edges --glow --living-people --aircraft-shadows
       # Full colour on the CPU renderer.
       LIT: --haze --sun-lighting --smooth-edges
@@ -3638,11 +3638,12 @@ jobs:
       LANDING: --scene=white-sands-landing --size=1920x1080
       FPS: 30
       FRAMES: 960
-      # Every other modern look but time-of-day skies and dust and smoke, which came after this job; with --renderer=gpu the
-      # capture tool draws the replacement models unless turned off.
+      # Every other modern look but time-of-day skies, the propeller discs and vapour and dust and smoke, which came after this job; with
+      # --renderer=gpu the capture tool draws the replacement models unless turned off.
       ALL_LOOKS: --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows
       # The looks the clouds are captured with, as NAME|FLAGS separated by semicolons: the original colours, haze and sun
-      # lighting alone and together, and every look on but time-of-day skies and dust and smoke.
+      # lighting alone and together, and every look on but time-of-day skies, the propeller discs and vapour and dust and
+      # smoke.
       LOOKS: plain|;haze|--haze;sun-lighting|--sun-lighting;haze-sun-lighting|--haze --sun-lighting;all-looks|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows
     steps:
       - uses: actions/checkout@v6
@@ -3808,7 +3809,7 @@ jobs:
               -frames:v 1 -update 1 "clouds/landing/key-frames-$name.png"
             rm -r frames keys
           done
-          echo "GEN-49's landing flew the same path and drew the same objects with clouds off and on, with the original colours and with every look but time-of-day skies and dust and smoke." \
+          echo "GEN-49's landing flew the same path and drew the same objects with clouds off and on, with the original colours and with every look but time-of-day skies, the propeller discs and vapour and dust and smoke." \
             | tee clouds/landing.md >> "$GITHUB_STEP_SUMMARY"
       - name: Compare every existing capture with the base, clouds off
         if: env.BASE_SHA != ''
@@ -4069,12 +4070,12 @@ jobs:
       LANDING: --scene=white-sands-landing --size=1920x1080
       FPS: 30
       FRAMES: 960
-      # Every other modern look but dust and smoke, which came after this job; with --renderer=gpu the capture tool draws the
-      # replacement models unless turned off.
+      # Every other modern look but the propeller discs and vapour and dust and smoke, which came after this job; with --renderer=gpu the
+      # capture tool draws the replacement models unless turned off.
       ALL_LOOKS: --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows --clouds
       # The looks time-of-day skies are captured with, as NAME|FLAGS separated by semicolons: haze alone, with sun lighting,
-      # and every look on but dust and smoke, which they change; the original colours and sun lighting alone, without the
-      # haze they need, which they leave as they were.
+      # and every look on but the propeller discs and vapour and dust and smoke, which they change; the original colours
+      # and sun lighting alone, without the haze they need, which they leave as they were.
       LOOKS: haze|--haze;haze-sun-lighting|--haze --sun-lighting;all-looks|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows --clouds
       HAZELESS: plain|;sun-lighting|--sun-lighting
     steps:
@@ -4266,7 +4267,7 @@ jobs:
           done
           {
             echo "GEN-49's landing flew the same path and drew the same objects with time-of-day skies off and on, with haze and with every"
-            echo "look but dust and smoke, and all $FRAMES frames of each are byte-identical: White Sands' sun is high, so its sky has nothing to warm."
+            echo "look but the propeller discs and vapour and dust and smoke, and all $FRAMES frames of each are byte-identical: White Sands' sun is high, so its sky has nothing to warm."
           } | tee time-of-day-skies/landing.md >> "$GITHUB_STEP_SUMMARY"
       - name: Compare every existing capture with the base, time-of-day skies off
         if: env.BASE_SHA != ''
@@ -5566,13 +5567,11 @@ jobs:
             # are among those above
             "new-atkinsville|--world=other_worlds/newatkin --flight --cockpit --hold --eye=-4600,-80,900 --at=-9400,-80,700 --seed=7"
             "thin|--world=other_worlds/thin --flight --cockpit --hold --eye=-4600,-80,900 --at=-9400,-80,700 --seed=7"
-            # The propellers and vapour job's stills that no camera above draws: its chase camera over White Sands, at dusk
-            # and at night, and the aircraft from outside; its Morning chase and low pass are among those above. Its pulls
-            # are sequences, whose vapour needs the frames before them.
-            "prop-chase|--world=white_sands --flight --chase --advance=1 --seed=7"
+            # The propellers and vapour job's stills that no camera above draws: its chase camera at dusk and at night; its
+            # White Sands chase (aircraft-chase), view from outside (aircraft), Morning chase and low pass are among those
+            # above. Its pulls are sequences, whose vapour needs the frames before them.
             "chase-dusk|--world=dusk --flight --chase --advance=1 --seed=7"
             "chase-night|--world=other_worlds/midnight --flight --chase --advance=1 --seed=7"
-            "outside|--world=white_sands --flight --hold --pilot=-7700,-80,40 --attitude=180,0,0 --external --eye=-7655,-125,52 --at=-7700,-80,40 --fov=60 --seed=7"
           )
           looks=(
             "none|"

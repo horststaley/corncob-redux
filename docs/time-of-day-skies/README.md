@@ -94,11 +94,11 @@ the [clouds](../clouds), time-of-day skies are left to the GPU renderer.
 CI's `time-of-day-skies` job captures ten scenes under a low sun or by night
 with time-of-day skies off and on at 3840×2160 on the GPU renderer, with the
 replacement models, with haze, haze and sun lighting, and every other modern
-look on together but dust and smoke, which came after this job, as `SCENE-LOOK-off.png`, `SCENE-LOOK-on.png` and a half-size
+look on together but the propeller discs and vapour and dust and smoke, which came after this job, as `SCENE-LOOK-off.png`, `SCENE-LOOK-on.png` and a half-size
 `SCENE-LOOK-beside.png` with them off on the left; checks that each changes
 with haze, and stays as it was without it; checks that four scenes under a high
 sun stay as they were with every combination; flies GEN-49's White Sands
-landing with them off and on, with haze and with every other look but dust and
+landing with them off and on, with haze and with every other look but the propeller discs and vapour and dust and
 smoke, and checks
 every frame byte-identical; checks that every camera of the other capture jobs,
 90 cameras with six stills from the landing among them, draws byte for byte as
@@ -171,12 +171,12 @@ bank's faint stars.
 
 ![New Atkinsville's sky in the rear-view mirror, time-of-day skies off above and on below](new-atkinsville-mirror-pair.png)
 
-GEN-49's White Sands landing, five key frames with every other look on but dust
-and smoke, which came after these pictures. White Sands' sun is 45 degrees up, so every frame is the same with time-of-day skies
+GEN-49's White Sands landing, five key frames with every other look on but the propeller discs and vapour
+and dust and smoke, which came after these pictures. White Sands' sun is 45 degrees up, so every frame is the same with time-of-day skies
 off and on; this is both. The tower in them is the replacement before GEN-74
 rebuilt it on the original's look.
 
-![Landing key frames with every other look but dust and smoke, the same with time-of-day skies off and on](landing-key-frames-all-looks.png)
+![Landing key frames with every other look but the propeller discs and vapour and dust and smoke, the same with time-of-day skies off and on](landing-key-frames-all-looks.png)
 
 ## Not seen on a graphics card
 
