@@ -164,8 +164,8 @@ the rate of change over the previous step. A whole-unit change over so short a
 step is mostly rounding, and scaled up to a reference interval it once switched
 the stall protection on in level flight and multiplied the pitch rate. Steps
 shorter than an eighth of a reference interval (about 4.3 ms) are therefore
-measured together, the last estimate holding until they add up to that; longer
-steps are measured on their own, as before.
+measured together, the last estimate holding until they add up to that or a
+longer step comes; a longer step is always measured on its own, as before.
 
 AI random decisions, production countdowns, effect lifetimes and authored
 animation advance on elapsed-game-time clocks at their original reference pace

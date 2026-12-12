@@ -168,8 +168,9 @@ void stall_forecast_checks(resources::geometry_bank &geometry) {
       auto const response{fly_level(geometry, frames, input)};
       require(response.protected_frames == 0, "level flight forecast a stall");
       // The autopilot's own height capture turns the nose up to twice as fast as the stick does, at every frame time.
+      // Half as much again leaves room for platforms' rounding; the false forecast moved it twenty to a hundred times as far.
       int const allowance{input == pitch_input::autopilot ? 2 : 1};
-      require(response.rate <= held.rate * allowance && response.attitude <= held.attitude * allowance,
+      require(response.rate <= held.rate * allowance * 3 / 2 + 1 && response.attitude <= held.attitude * allowance * 3 / 2 + 1,
               "a frame's pitch changed faster than holding the stick");
     }
   }

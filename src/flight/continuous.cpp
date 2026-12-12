@@ -17,6 +17,7 @@ void controls_elapsed(aircraft_state &aircraft, angular_response &response, cont
     // These feedback laws predict a reference interval ahead, rather than one host callback. A whole-unit change over a
     // very short step is mostly rounding, so shorter steps are measured together and the last estimate holds meanwhile.
     double constexpr minimum_window{game::timing::seconds_per_step / 8};
+    if(state.previous_step >= minimum_window) state.rate_window = 0;
     if(state.rate_window == 0) {
       state.window_airflow = response.autopilot.previous_vertical_airflow;
       state.window_angle = aircraft.previous_angle_of_attack;
