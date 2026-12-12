@@ -92,14 +92,14 @@ vec3<double> sun_of(world::theatre const &theatre) {
 }
 
 void settings_checks(std::filesystem::path const &scratch) {
-  /// The ground texture is a modern look of its own: off while the CPU draws and, until seen, while the GPU does too,
-  /// unless chosen on; saved, flagged as --ground-texture, and a row in Options after Propellers and vapour
+  /// The ground texture is a modern look of its own: off while the CPU draws, on while the GPU does unless chosen off, as
+  /// every look is; saved, flagged as --ground-texture, and a row in Options after Propellers and vapour
   using game::look_id;
   auto const &entry{game::modern_looks[std::to_underlying(look_id::ground_texture)]};
   require(entry.id == look_id::ground_texture && entry.value == &graphics::scene_settings::ground_texture && !entry.cpu_default,
           "the ground texture look entry is wrong");
   require(game::look_flag(entry) == "ground-texture", "the ground texture flag is not --ground-texture");
-  require(!game::preferences{}.scene.ground_texture && !graphics::scene_settings{}.ground_texture, "the ground texture is not off by default");
+  require(!game::preferences{}.scene.ground_texture && !graphics::scene_settings{}.ground_texture, "the ground texture is not off by default with the cpu");
   {
     std::ofstream legacy{scratch / "legacy.cfg"};
     legacy << "ground_points 640\nhaze 1\nclouds on\n";
@@ -109,7 +109,8 @@ void settings_checks(std::filesystem::path const &scratch) {
   old.scene.renderer = graphics::renderer_kind::gpu;
   old.gpu_drawing = true;
   old.resolve_looks();
-  require(!old.scene.ground_texture && old.scene.clouds && old.scene.haze, "the ground texture was on by default while the gpu draws");
+  require(old.scene.ground_texture && old.scene.clouds && old.scene.haze && !old.chosen(look_id::ground_texture),
+          "the ground texture was not on by default while the gpu draws");
   old.choose(look_id::ground_texture, true);
   old.resolve_looks();
   require(old.scene.ground_texture, "the ground texture chosen on was not drawn by the gpu");
