@@ -3,6 +3,7 @@
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <string_view>
 #include "game/session.h"
 #include "game/timing.h"
 #include "resources/assets.h"
@@ -232,22 +233,26 @@ stall_edge_response fly_stall_edge(resources::geometry_bank &geometry, std::opti
   }
   return response;
 }
-void stall_edge_checks(resources::geometry_bank &geometry) {
+// The stall edge's frame times, each flown in its own ctest entry: frames just over 1/60 s add a remainder step each, and
+// every step once took the decision afresh.
+struct stall_edge_frame_time {
+  std::string_view name;
+  cadence frames;
+};
+std::array<stall_edge_frame_time, 3> const stall_edge_frame_times{{
+  {"60fps", {1.0 / 60 + 0.00004, 1.0 / 60 + 0.00004, 1.0 / 60 + 0.00004, 1.0 / 60 + 0.00004}},
+  {"jittered", {0.0169, 0.0164, 0.01672, 0.01661}},
+  {"144fps", {1.0 / 144, 1.0 / 144, 1.0 / 144, 1.0 / 144}}
+}};
+void stall_edge_checks(resources::geometry_bank &geometry, cadence const &frames) {
   /// At the stall edge the protection switches on no more often than the original's, and moves the nose no faster
-  // Frames just over 1/60 s add a remainder step each, and every step once took the decision afresh.
-  std::array<cadence, 3> const frame_times{{
-    {1.0 / 60 + 0.00004, 1.0 / 60 + 0.00004, 1.0 / 60 + 0.00004, 1.0 / 60 + 0.00004}, {0.0169, 0.0164, 0.01672, 0.01661},
-    {1.0 / 144, 1.0 / 144, 1.0 / 144, 1.0 / 144}
-  }};
   auto const original{fly_stall_edge(geometry, std::nullopt)};
   require(original.switches > 100, "the stall edge flights no longer reach the stall protection");
-  for(auto const &frames : frame_times) {
-    auto const response{fly_stall_edge(geometry, frames)};
-    // A quarter more leaves room for platforms' rounding; deciding on every step switched it on 1.8 to 2.5 times as often.
-    require(response.switches <= original.switches * 5 / 4, "the stall protection switched on more often than the original's");
-    // A frame is shorter than the original's step, so its pitch rate changes no more; scaling a held target slammed the nose.
-    require(response.rate <= original.rate, "the stall protection moved the nose faster than the original's");
-  }
+  auto const response{fly_stall_edge(geometry, frames)};
+  // A quarter more leaves room for platforms' rounding; deciding on every step switched it on 1.8 to 2.5 times as often.
+  require(response.switches <= original.switches * 5 / 4, "the stall protection switched on more often than the original's");
+  // A frame is shorter than the original's step, so its pitch rate changes no more; scaling a held target slammed the nose.
+  require(response.rate <= original.rate, "the stall protection moved the nose faster than the original's");
 }
 void interaction_and_animation_checks(resources::geometry_bank &geometry) {
   for(unsigned int n{0}; n < 3; ++n) {
@@ -471,17 +476,31 @@ void production_and_motion_checks(resources::geometry_bank &geometry) {
   }
 }
 }
-int main() {
+int main(int argc, char const *const argv[]) {
+  // The stall edge's flights take most of the time: each frame time's are a ctest entry of their own, so that none runs long
+  // on slow Debug builds.
+  std::string_view const part{argc > 1 ? argv[1] : ""};
   corncob::resources::geometry_bank geometry{corncob::resources::engine_data_asset()};
-  clock_checks();
-  pedestrian_checks(geometry);
-  flight_checks(geometry);
-  stall_forecast_checks(geometry);
-  stall_edge_checks(geometry);
-  production_and_motion_checks(geometry);
-  interaction_and_animation_checks(geometry);
-  contact_checks(geometry);
-  damage_impulse_checks();
-  assistance_checks(geometry);
-  std::cout << "Elapsed input, walking, jumping, flight, weapons, production and motion pass at 30/60/144/1000 FPS and irregular callbacks\n";
+  if(part == "elapsed" && argc == 2) {
+    clock_checks();
+    pedestrian_checks(geometry);
+    flight_checks(geometry);
+    stall_forecast_checks(geometry);
+    production_and_motion_checks(geometry);
+    interaction_and_animation_checks(geometry);
+    contact_checks(geometry);
+    damage_impulse_checks();
+    assistance_checks(geometry);
+    std::cout << "Elapsed input, walking, jumping, flight, weapons, production and motion pass at 30/60/144/1000 FPS and irregular callbacks\n";
+    return 0;
+  }
+  if(part == "stall-edge" && argc == 3) {
+    auto const frame_time{std::ranges::find(stall_edge_frame_times, std::string_view{argv[2]}, &stall_edge_frame_time::name)};
+    if(frame_time != stall_edge_frame_times.end()) {
+      stall_edge_checks(geometry, frame_time->frames);
+      std::cout << "Stall edge flights pass with " << frame_time->name << " frames\n";
+      return 0;
+    }
+  }
+  throw std::invalid_argument{"usage: timing_checks elapsed | stall-edge 60fps|jittered|144fps"};
 }
