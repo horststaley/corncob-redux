@@ -17,9 +17,9 @@
     },
     {
       "path": "cobworks.scenery",
-      "source": "the store's floor, walls, shelving, signs, cages, tool rental, garden centre and car park",
-      "bytes": 207309,
-      "sha256": "36099b8fcbbb2c8592c2d51aa96385f961e8eb27a17c0b97a9e660da248617b2"
+      "source": "the store's floor, walls, shelving, signs, cages, tool rental and garden centre, and round it the car park and its cars, the roads, the road sign, the units, the loading dock, the lumber yard, garden stock and trees",
+      "bytes": 254025,
+      "sha256": "9b50c0be4f354c1840b972b6e52a1ba91f1dababc8c4b08366af781d7316e0fa"
     }
   ]
 }

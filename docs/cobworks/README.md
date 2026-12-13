@@ -124,11 +124,14 @@ change to the docs alone does not.
 | Down the main aisle from just inside the garden doors, 150 up | [main-aisle.jpg](main-aisle.jpg) |
 | The roof and the gap over the walls, from inside, 450 up | [roof-from-inside.jpg](roof-from-inside.jpg) |
 | The garden doors, the sign, the walls and the roof floating over them, from the garden | [garden-doors.jpg](garden-doors.jpg) |
-| The whole store from 3,200 up | [overview.jpg](overview.jpg) |
+| The whole store and what is round it, from 3,000 up | [overview.jpg](overview.jpg) |
 | Down an aisle in tools, from over the main aisle, 140 up | [tools-aisle.jpg](tools-aisle.jpg) |
 | The orb in tool rental, from over the main aisle | [tool-rental.jpg](tool-rental.jpg) |
 | The garden doors and the sign from the airstrip, 60 up, as after a takeoff | [takeoff.jpg](takeoff.jpg) |
 | The entrance and the sign from the car park, 60 up | [entrance.jpg](entrance.jpg) |
+| The approach from the road: the roundabout, the road sign and the store beyond the car park, 60 up | [road.jpg](road.jpg) |
+| A pass over the car park, 120 up, east along its rows | [car-park.jpg](car-park.jpg) |
+| The loading dock and its lorries on the north wall, from the north-east | [loading-dock.jpg](loading-dock.jpg) |
 
 ![Down the main aisle: the shelving and its signs either side, the orange and white roof above and the sky between the roof and the walls](main-aisle.jpg)
 
@@ -136,7 +139,49 @@ change to the docs alone does not.
 
 ![The garden doors from the garden: COBWORKS, Home & Yard on the wall above them, the orange band along the wall's top and the roof floating over it](garden-doors.jpg)
 
-![The whole store from above: the orange and white roof over the walls, the garden centre and its airstrip, and the car park](overview.jpg)
+![The whole store from above: the orange and white roof over the walls, the garden centre and its airstrip, the car park with its cars, the road and its roundabout, the strip of units and the trees along the road](overview.jpg)
+
+![The approach from the road: the roundabout, the tall COBWORKS sign by the road, the car park full of cars and the store behind](road.jpg)
+
+![A pass over the car park: rows of parked cars, light poles, and the store's wall and sign on the left](car-park.jpg)
+
+## Outside
+
+Round the store, in the same flat orange and white style, built by
+[tools/make_cobworks.py](../../tools/make_cobworks.py):
+
+- **The car park**, with cars in about two bays in three, light poles along
+  and between its rows, and trolley bays either side of the entrance. Eight
+  bays of the far row are kept free, toward the east.
+- **An access road** south from the entrance to a **roundabout**, on a road
+  from west to east, with white dashes down its middle.
+- **A tall roadside sign** on a pole by the access road, with the store's
+  name on both faces.
+- **A strip of six small units** across the road, each with a coloured fascia,
+  a window and a door, and no names, behind a forecourt.
+- **The loading dock** on the north wall, toward tool rental: four roller
+  doors, two lorries backed up to them and stacks of pallets on a grey apron.
+- **The lumber yard**, east of the store: stacks of lumber and of blocks on a
+  grey yard.
+- **Garden stock**: sheds for sale along the garden centre's north fence, and
+  planters and stacks of pavers along its south.
+- **Trees** along the road, along the car park's south edge and behind the
+  units.
+
+The units, the lorries, the sheds and the stacks of lumber are solid, as the
+walls are. The cars, poles, signs, pallets and trees are not.
+
+Most of the outside has far models: cars become blocks from 1,500 units off
+and their roofs alone from 3,000, and roads lose their dashes. Trees keep only
+their crowns, and the lights, units and lorries lose their detail.
+
+The outside's polygon budget is that no view of the store and what is round
+it draws more than 3,000 polygons. The heaviest views are the approach from
+the road, the overview and the main aisle, which see the most.
+[tests/world_scenery_checks.cpp](../../tests/world_scenery_checks.cpp) holds
+the store to that budget. At 1920x1080 here, the approach from the road draws
+2,393 polygons on the CPU renderer in 3.7 ms a frame, and 2,641 on the GPU in
+6.7 ms.
 
 ## What each part costs and risks
 
@@ -166,12 +211,17 @@ Each step's polygons are those the GPU renderer drew.
 | Down the main aisle, CI's view | the prototype | 4.75 | 8.95 | 4,116 |
 | | culling | 4.26 | 8.76 | 3,037 |
 | | far models | 4.30 | 5.47 | 2,307 |
+| | the outside | 4.25 | 5.52 | 2,504 |
 | From the garden doors, looking away into the garden | the prototype | 1.72 | 4.53 | 4,116 |
 | | culling | 1.67 | 4.42 | 1,118 |
 | | far models | 1.32 | 4.02 | 734 |
+| | the outside | 1.44 | 4.04 | 805 |
 | The overview, from high to the south-west | the prototype | 2.36 | 7.68 | 4,116 |
 | | culling | 2.49 | 7.69 | 3,951 |
 | | far models | 1.87 | 5.42 | 1,705 |
+| | the outside | 1.98 | 5.78 | 2,224 |
+| The approach from the road | the outside | 3.70 | 6.72 | 2,641 |
+| A pass over the car park | the outside | 2.97 | 4.79 | 2,192 |
 
 The far models, in [tools/make_cobworks.py](../../tools/make_cobworks.py), are
 plainer stand-ins drawn from a distance:

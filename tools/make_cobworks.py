@@ -24,6 +24,7 @@ across; docs/cobworks/README.md gives the figures.
 import argparse
 import hashlib
 import json
+import math
 import pathlib
 import struct
 import sys
@@ -465,9 +466,9 @@ def cage(scenery):
     return 'cage'
 
 
-def board(scenery, text, name, cell, base, posts=False, beam=0):
-    """A sign: an orange board with white letters on both faces, `base` up, on two posts from the floor or on an orange
-    beam `beam` long."""
+def board(scenery, text, name, cell, base, posts=False, beam=0, pole=False):
+    """A sign: an orange board with white letters on both faces, `base` up, on two posts from the floor, on one pole,
+    or on an orange beam `beam` long."""
     if name in scenery.models:
         return name
     _, width = text_rectangles(text, cell)
@@ -480,6 +481,8 @@ def board(scenery, text, name, cell, base, posts=False, beam=0):
     model, _ = scenery.model(name, f'the sign "{text}"')
     model.far(far, cell * FAR_SIGN_CELLS)
     def mount(each):
+        if pole:
+            each.box((-5, -5, 0), (5, 5, base), LIGHT_GREY)
         if posts:
             for x in (-half * 0.7, half * 0.7):
                 each.box((x - 3, -2, 0), (x + 3, 2, base), DARK_GREY)
@@ -541,6 +544,274 @@ def layout():
     return departments, cages
 
 
+# The outside, around the store, in the store's coordinates. The access road runs south from the entrance across the
+# car park's edge to a roundabout on a road from west to east; a strip of small units faces that road; the loading dock
+# is on the north wall and the lumber yard east of the store. The car park keeps rows of bays free near the entrance,
+# and the dock, yard and units their forecourts, for what the missions place.
+ROAD_WIDTH = 120
+ROAD_Y = -2300                            # The road from west to east, south of the car park.
+ROAD_ENDS = (-4800, 9600)
+ACCESS_X = (ENTRANCE[0] + ENTRANCE[1]) / 2  # The access road, from the roundabout to the car park, on the entrance's line.
+ROUNDABOUT = 300                          # Its ring's radius; the island's is half of it.
+UNITS = (3400, -2800, 6, 300, 200)        # The strip of units: west end, south side, how many, each one's width and depth.
+DOCK = (3000, 5000, 600)                  # The loading dock's apron on the north wall: west and east ends, depth.
+YARD = (5260, 6460, 200, 3000)            # The lumber yard, east of the store: west and east, south and north.
+CAR_COLOURS = [RED, BLUE, WHITE, LIGHT_GREY, YELLOW, CYAN, BLACK, LIGHT_RED]
+UNIT_COLOURS = [RED, BLUE, YELLOW, CYAN, LIGHT_GREEN, PINK]
+FREE_BAYS = range(36, 44)                 # Bays in the car park's far row kept free, for targets.
+FAR_OUTSIDE = 1500
+
+
+def octagon(radius, z):
+    return [(radius * math.cos(math.pi / 8 + i * math.pi / 4), radius * math.sin(math.pi / 8 + i * math.pi / 4), z) for i in range(8)]
+
+
+def far_pair(scenery, name, title):
+    """A model and, written before it, its far model, both new; the far model is drawn from FAR_OUTSIDE off."""
+    far, _ = scenery.model(f'{name}_far', f'{title}, from afar')
+    model, _ = scenery.model(name, title)
+    model.far(far, FAR_OUTSIDE)
+    return model, far
+
+
+def car(scenery, colour):
+    """A parked car, nose north: a body and a cabin with blue windows. From afar a block, and further off its roof alone."""
+    name = f'car_{colour}'
+    if name not in scenery.models:
+        roof, _ = scenery.model(f'{name}_roof', 'a parked car, from far off')
+        roof.polygon(colour, [(-20, -45, 22), (20, -45, 22), (20, 45, 22), (-20, 45, 22)])
+        model, far = far_pair(scenery, name, 'a parked car')
+        far.box((-20, -45, 3), (20, 45, 22), colour)
+        far.far(roof, FAR_OUTSIDE * 2)
+        model.box((-20, -45, 3), (20, 45, 16), colour)
+        model.box((-17, -22, 16), (17, 18, 28), LIGHT_BLUE, top=colour)
+    return name
+
+
+def light_pole(scenery):
+    """A car park's light: a grey pole and a lamp head."""
+    if 'light_pole' not in scenery.models:
+        model, far = far_pair(scenery, 'light_pole', 'a car park\'s light on its pole')
+        far.polygon(DARK_GREY, [(-2, 0, 0), (2, 0, 0), (2, 0, 150), (-2, 0, 150)])
+        far.polygon(WHITE, [(-12, -4, 153), (12, -4, 153), (12, 4, 153), (-12, 4, 153)])
+        model.box((-2, -2, 0), (2, 2, 150), DARK_GREY)
+        model.box((-12, -4, 150), (12, 4, 156), LIGHT_GREY, top=WHITE)
+    return 'light_pole'
+
+
+def trolley_bay(scenery):
+    """A shelter for the shopping trolleys: an orange back and a grey roof on two posts."""
+    model, new = scenery.model('trolley_bay', 'a trolley bay')
+    if new:
+        model.polygon(ORANGE, [(-50, 10, 0), (50, 10, 0), (50, 10, 40), (-50, 10, 40)])
+        model.polygon(LIGHT_GREY, [(-52, -12, 42), (52, -12, 42), (52, 12, 42), (-52, 12, 42)])
+        for x in (-50, 50):
+            model.polygon(DARK_GREY, [(x, -10, 0), (x, 10, 0), (x, 10, 42), (x, -10, 42)])
+    return 'trolley_bay'
+
+
+def car_park(scenery):
+    """Cars in most of the bays, lights between and along the rows, trolley bays near the entrance."""
+    strip = (-PARKING - WALL) / 2
+    rows = [-WALL - strip / 2, -WALL - strip * 1.5]
+    for row, y in enumerate(rows):
+        for bay in range(WIDTH // 100):
+            if row == 1 and bay in FREE_BAYS:
+                continue
+            # About two bays in three are taken, the same ones every time.
+            if (bay * 37 + row * 11) % 10 >= 7:
+                continue
+            scenery.place(car(scenery, CAR_COLOURS[(bay * 5 + row * 3) % len(CAR_COLOURS)]), (bay * 100 + 52, y, 0))
+    for x in range(325, WIDTH, 650):
+        scenery.place(light_pole(scenery), (x, -WALL - strip, 0))
+        scenery.place(light_pole(scenery), (x, PARKING + 10, 0))
+    for x in (ACCESS_X - 400, ACCESS_X + 400):
+        for y in rows:
+            scenery.place(trolley_bay(scenery), (x, y + 140, 0))
+
+
+def road(scenery, length, along_x):
+    """A stretch of road `length` long, with white dashes down its middle; from afar the asphalt alone."""
+    name = f'road_{"ew" if along_x else "ns"}_{round(length)}'
+    if name not in scenery.models:
+        model, far = far_pair(scenery, name, f'a stretch of road, {round(length)} long')
+        half = ROAD_WIDTH / 2
+
+        def flat(each, a0, a1, b0, b1, z, colour):
+            corners = [(a0, b0), (a1, b0), (a1, b1), (a0, b1)]
+            each.polygon(colour, [((a, b, z) if along_x else (b, a, z)) for a, b in corners])
+        for each in (far, model):
+            flat(each, 0, length, -half, half, 0.2, BLACK)
+        for start in range(40, int(length) - 60, 200):
+            flat(model, start, start + 60, -1.5, 1.5, 0.4, WHITE)
+    return name
+
+
+def roads(scenery):
+    """The road from west to east through the roundabout, and the access road north from it to the car park."""
+    def run(start, end, along_x, fixed):
+        position = start
+        while position < end:
+            length = min(1200, end - position)
+            scenery.place(road(scenery, length, along_x), ((position, fixed, 0) if along_x else (fixed, position, 0)))
+            position += length
+    run(ROAD_ENDS[0], ACCESS_X - ROUNDABOUT + 20, True, ROAD_Y)
+    run(ACCESS_X + ROUNDABOUT - 20, ROAD_ENDS[1], True, ROAD_Y)
+    run(ROAD_Y + ROUNDABOUT - 20, PARKING, False, ACCESS_X)
+    model, new = scenery.model('roundabout', 'the roundabout, with a planter on its island')
+    if new:
+        model.polygon(BLACK, octagon(ROUNDABOUT, 0.2))
+        model.polygon(WHITE, octagon(ROUNDABOUT / 2 + 10, 0.4))
+        model.polygon(LIGHT_GREEN, octagon(ROUNDABOUT / 2, 0.6))
+        model.box((-30, -30, 0.6), (30, 30, 20), ORANGE, top=LIGHT_GREEN)
+    scenery.place('roundabout', (ACCESS_X, ROAD_Y, 0))
+    # The store's name on a tall sign by the access road, facing the road both ways.
+    scenery.place(board(scenery, SIGN_NAME, 'sign_road', 14, 300, pole=True), (ACCESS_X + 260, ROAD_Y + 520, 0))
+
+
+def units(scenery):
+    """A strip of small units across the road from the car park, each with a coloured fascia, a window and a door, and
+    a forecourt before them; no names."""
+    west, south, count, width, depth = UNITS
+    for index in range(count):
+        colour = UNIT_COLOURS[index % len(UNIT_COLOURS)]
+        name = f'unit_{colour}'
+        if name not in scenery.models:
+            model, far = far_pair(scenery, name, 'a small unit')
+            for each in (far, model):
+                each.box((0, 0, 0), (width, depth, 120), LIGHT_GREY, top=DARK_GREY)
+                each.polygon(colour, [(0, depth + 0.5, 95), (width, depth + 0.5, 95), (width, depth + 0.5, 115), (0, depth + 0.5, 115)])
+            model.polygon(LIGHT_BLUE, [(20, depth + 0.5, 10), (200, depth + 0.5, 10), (200, depth + 0.5, 80), (20, depth + 0.5, 80)])
+            model.polygon(DARK_GREY, [(220, depth + 0.5, 0), (270, depth + 0.5, 0), (270, depth + 0.5, 80), (220, depth + 0.5, 80)])
+            model.solid((0, 0, 0), (width, depth, 120))
+        scenery.place(name, (west + index * width, south, 0))
+    model, new = scenery.model('forecourt', 'a stretch of the units\' forecourt')
+    if new:
+        model.polygon(LIGHT_GREY, [(0, 0, 0.1), (width * count / 2, 0, 0.1), (width * count / 2, 180, 0.1), (0, 180, 0.1)])
+    for half in range(2):
+        scenery.place('forecourt', (west + half * width * count / 2, south + depth, 0))
+
+
+def lorry(scenery, colour):
+    """A lorry backed up to the dock, cab to the north: a white trailer and a coloured cab."""
+    name = f'lorry_{colour}'
+    if name not in scenery.models:
+        model, far = far_pair(scenery, name, 'a lorry at the loading dock')
+        far.box((-25, -100, 6), (25, 150, 75), WHITE, top=LIGHT_GREY)
+        model.box((-25, -100, 12), (25, 100, 75), WHITE, top=LIGHT_GREY)
+        model.box((-25, 105, 6), (25, 150, 60), colour)
+        model.polygon(LIGHT_BLUE, [(-20, 150.5, 35), (20, 150.5, 35), (20, 150.5, 55), (-20, 150.5, 55)])
+        model.solid((-25, -100, 0), (25, 150, 75))
+    return name
+
+
+def loading_dock(scenery):
+    """On the north wall, toward tool rental: a grey apron, four roller doors, lorries at two and stacks of pallets."""
+    west, east, depth = DOCK
+    apron, new = scenery.model('dock_apron', 'a stretch of the loading dock\'s apron')
+    if new:
+        apron.polygon(DARK_GREY, [(0, 0, 0.1), ((east - west) / 2, 0, 0.1), ((east - west) / 2, depth, 0.1), (0, depth, 0.1)])
+    for half in range(2):
+        scenery.place('dock_apron', (west + half * (east - west) / 2, DEPTH + WALL, 0))
+    door, new = scenery.model('dock_door', 'a roller door at the loading dock, with an orange lintel')
+    if new:
+        y = DEPTH + WALL + 0.5
+        door.polygon(DARK_GREY, [(-60, y, 0), (60, y, 0), (60, y, 140), (-60, y, 140)])
+        door.polygon(ORANGE, [(-70, y + 0.2, 140), (70, y + 0.2, 140), (70, y + 0.2, 155), (-70, y + 0.2, 155)])
+    doors = [west + (east - west) * (i + 0.5) / 4 for i in range(4)]
+    for x in doors:
+        scenery.place('dock_door', (x, 0, 0))
+    for x, colour in ((doors[0], RED), (doors[2], BLUE)):
+        scenery.place(lorry(scenery, colour), (x, DEPTH + WALL + 110, 0))
+    stacks, new = scenery.model('pallets', 'pallets stacked in threes')
+    if new:
+        for i in range(3):
+            stacks.box((i * 50, 0, 0), (i * 50 + 40, 40, 30 + 10 * i), WOOD)
+    for x in (doors[1] - 70, doors[3] - 70):
+        scenery.place('pallets', (x, DEPTH + WALL + depth - 100, 0))
+
+
+def lumber_yard(scenery):
+    """East of the store: stacks of lumber and of blocks on a grey yard, room left for what the missions place."""
+    west, east, south, north = YARD
+    yard, new = scenery.model('yard', 'a stretch of the lumber yard')
+    if new:
+        yard.polygon(LIGHT_GREY, [(0, 0, 0.1), (east - west, 0, 0.1), (east - west, (north - south) / 4, 0.1), (0, (north - south) / 4, 0.1)])
+    for quarter in range(4):
+        scenery.place('yard', (west, south + quarter * (north - south) / 4, 0))
+    lumber, new = scenery.model('lumber_stack', 'a stack of lumber')
+    if new:
+        lumber.box((0, 0, 0), (60, 160, 50), WOOD, sides={'south': LIGHT_GREY, 'north': LIGHT_GREY})
+        lumber.solid((0, 0, 0), (60, 160, 50))
+    blocks, new = scenery.model('block_stack', 'a stack of blocks on a pallet')
+    if new:
+        blocks.box((0, 0, 0), (80, 80, 40), LIGHT_GREY, top=WHITE)
+    for column in range(3):
+        for row in range(4):
+            scenery.place('lumber_stack', (west + 100 + column * 160, south + 200 + row * 260, 0))
+    for row in range(6):
+        scenery.place('block_stack', (east - 260, south + 1500 + row * 180, 0))
+
+
+def garden_stock(scenery):
+    """In the garden centre: sheds for sale along its north fence, planters and stacks of pavers along its south."""
+    west, _ = GARDEN
+    shed, new = scenery.model('shed', 'a garden shed for sale')
+    if new:
+        shed.box((0, 0, 0), (100, 80, 60), WOOD)
+        shed.polygon(DARK_GREY, [(0, -5, 55), (100, -5, 55), (100, 40, 85), (0, 40, 85)])
+        shed.polygon(DARK_GREY, [(0, 85, 55), (100, 85, 55), (100, 40, 85), (0, 40, 85)])
+        shed.polygon(DARK_GREY, [(40, -0.5, 0), (60, -0.5, 0), (60, -0.5, 45), (40, -0.5, 45)])
+        shed.solid((0, 0, 0), (100, 80, 85))
+    for x in range(west + 200, -300, 400):
+        scenery.place('shed', (x, DEPTH + 80, 0))
+    planter, new = scenery.model('planter', 'a planter for sale, planted')
+    if new:
+        planter.box((0, 0, 0), (60, 30, 20), ORANGE, top=LIGHT_GREEN)
+    pavers, new = scenery.model('pavers', 'a stack of pavers')
+    if new:
+        pavers.box((0, 0, 0), (50, 50, 30), LIGHT_GREY)
+    for index, x in enumerate(range(west + 150, -200, 300)):
+        scenery.place('pavers' if index % 3 == 2 else 'planter', (x, 40, 0))
+
+
+def tree(scenery):
+    """A tree: a trunk as two crossed slats and a round crown. From afar, its crown alone."""
+    if 'tree' not in scenery.models:
+        model, far = far_pair(scenery, 'tree', 'a tree')
+        for each in (far, model):
+            each.disc(LIGHT_GREEN, 90, (0, 0, 95))
+        model.polygon(WOOD, [(-4, 0, 0), (4, 0, 0), (4, 0, 70), (-4, 0, 70)])
+        model.polygon(WOOD, [(0, -4, 0), (0, 4, 0), (0, 4, 70), (0, -4, 70)])
+        model.disc(GREEN, 60, (10, 8, 120))
+    return 'tree'
+
+
+def trees(scenery):
+    """Trees along both sides of the road, along the car park's south edge and behind the units."""
+    for x in range(ROAD_ENDS[0] + 200, ROAD_ENDS[1], 500):
+        if abs(x - ACCESS_X) < ROUNDABOUT + 200:
+            continue
+        scenery.place(tree(scenery), (x, ROAD_Y + 170, 0))
+        if not UNITS[0] - 100 < x < UNITS[0] + UNITS[2] * UNITS[3] + 100:
+            scenery.place(tree(scenery), (x, ROAD_Y - 170, 0))
+    for x in range(200, WIDTH, 400):
+        if abs(x - ACCESS_X) > ROAD_WIDTH:
+            scenery.place(tree(scenery), (x, PARKING - 60, 0))
+    for index in range(UNITS[2] + 1):
+        scenery.place(tree(scenery), (UNITS[0] + index * UNITS[3], UNITS[1] - 80, 0))
+
+
+def outside(scenery):
+    car_park(scenery)
+    roads(scenery)
+    units(scenery)
+    loading_dock(scenery)
+    lumber_yard(scenery)
+    garden_stock(scenery)
+    trees(scenery)
+
+
 def roof_space(scenery):
     """The roof's slabs, as a box the chase camera keeps out of, so that it stays under the roof inside the store and
     above it outside: the slabs themselves are the original's forcefields, which it passes through."""
@@ -580,6 +851,7 @@ def store(scenery):
     scenery.place(toilets(scenery), toilets_position(departments) + (0,))
     tool_rental(scenery, *next(d[1:4] for d in DEPARTMENTS if d[0] == 'TOOL RENTAL'))
     garden(scenery)
+    outside(scenery)
 
 
 def toilets_position(departments):
@@ -783,7 +1055,9 @@ SOURCES = {
     'cobworks.cct': 'the store\'s objects: the airstrip in the garden centre, the aircraft, two UFOs, the orb, caged aliens, '
                     'roaming vehicles and the roof\'s forcefield slabs',
     'cobworks.twr': 'the store\'s sky, atmosphere and briefing',
-    'cobworks.scenery': 'the store\'s floor, walls, shelving, signs, cages, tool rental, garden centre and car park',
+    'cobworks.scenery': 'the store\'s floor, walls, shelving, signs, cages, tool rental and garden centre, and round it the '
+                        'car park and its cars, the roads, the road sign, the units, the loading dock, the lumber yard, '
+                        'garden stock and trees',
 }
 
 

@@ -175,6 +175,22 @@ void far_checks() {
     return renderer.render(theatre, eye, 0, 0, random, frame).polygons;
   }};
   require(polygons(store) + 500 < polygons(near_only), "the store's far models were not drawn from afar");
+  // the polygon budget: no view of the store and what is round it, inside or out, draws more than 3,000 polygons on the
+  // CPU renderer, here from the overview, the road and down the main aisle, the views that draw the most
+  auto viewed{[&](maths::world_position const &position, maths::angles const attitude){
+    graphics::scene_settings settings;
+    settings.resolution = {640, 350};
+    graphics::scene_renderer renderer{geometry, cockpit};
+    renderer.configure(settings);
+    maths::random_source random{7};
+    graphics::camera const eye{.position{position.x, position.y, position.z}, .attitude{attitude}, .cockpit{false}};
+    renderer.initialise(eye.position, random);
+    render::framebuffer frame;
+    return renderer.render(store, eye, 0, 0, random, frame).polygons;
+  }};
+  require(viewed({400'000, 250'000, 300'000}, {.heading{6'000}, .pitch{4'500}}) <= 3000, "the overview is over the polygon budget");
+  require(viewed({1'060'000, 510'000, 6'000}, {.heading{16'384}}) <= 3000, "the approach from the road is over the polygon budget");
+  require(viewed({815'000, 970'000, 15'000}, {}) <= 3000, "the main aisle is over the polygon budget");
 }
 
 void solid_checks() {
