@@ -4187,7 +4187,7 @@ jobs:
             echo '| Renderer | Polygons | Mean ms | 99th percentile ms |'
             echo '| --- | --- | --- | --- |'
             for renderer in cpu gpu; do
-              line=$(build/corncob_capture --world=prototype/cobworks --seed=7 --advance=0 --hold --flight \
+              line=$(build/corncob_capture --world=other_worlds/cobworks --seed=7 --advance=0 --hold --flight \
                 --eye=8150,9700,150 --at=9800,9700,250 --fov=80 --size=1920x1080 --renderer=$renderer --time-frames=60 \
                 --output=timing.png | grep -v '^GPU renderer' | tr '\n' ' ')
               polygons=$(grep -o 'polygons=[0-9]*' <<< "$line" | cut -d= -f2)
@@ -4200,7 +4200,7 @@ jobs:
         run: |
           # Banked 80 degrees, stick full back, from the main aisle's south side 650 up: how wide a U-turn is inside.
           mkdir -p turn
-          build/corncob_capture --world=prototype/cobworks --flight --pilot=9000,9400,650 --attitude=0,0,-80 --speed=5000 \
+          build/corncob_capture --world=other_worlds/cobworks --flight --pilot=9000,9400,650 --attitude=0,0,-80 --speed=5000 \
             --stick=0,512 --frames=41 --fps=4 --size=320x200 --renderer=cpu --output=turn/%04d.png | grep '^frame=' > stills/u-turn.txt
           # fails unless the aircraft turns through 180 degrees in 390 to 450 across, as docs/cobworks/README.md says
           turn=$(awk '{ split($2, p, "[=,]"); split($3, a, "[=,]");

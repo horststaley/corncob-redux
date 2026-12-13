@@ -93,13 +93,15 @@ void format_checks() {
 }
 
 void embedded_checks() {
-  /// The original worlds have no scenery; COBWORKS has, with its orb, its UFOs and its roof of the original's forcefields
+  /// The original worlds have no scenery; COBWORKS, an Other World, has, with its orb, its UFOs and its roof of the original's
+  /// forcefields
   for(auto const group : {world::theatre_group::earth, world::theatre_group::other_worlds, world::theatre_group::practice}) {
     for(auto const &definition : world::theatres(group)) {
-      require(!world::load_theatre(definition.name).scenery, "an original world has scenery");
+      auto const forks_own{std::ranges::contains(world::fork_worlds_catalog, definition.name, &world::theatre_definition::name)};
+      require(!world::load_theatre(definition.name).scenery == !forks_own, "an original world has scenery, or the fork's has none");
     }
   }
-  auto const store{world::load_prototype(world::prototype_worlds[0])};
+  auto const store{world::load_theatre("other_worlds/cobworks")};
   require(store.scenery && !store.scenery->pieces.empty() && store.expansion, "the store has no scenery");
   auto const &scenery{*store.scenery};
   require(std::ranges::all_of(scenery.pieces, [&](auto const &piece){return piece.model < scenery.models.size();}), "a piece places no model");
@@ -114,19 +116,16 @@ void embedded_checks() {
   require(std::ranges::all_of(roof, [&](auto const &object){return object.position.z == roof.front().position.z && object.position.z >= 100'000;}),
           "the store's roof is not level, over its walls");
   require(!std::ranges::contains(scenery.models, std::string{"roof"}, &resources::scenery_model::name), "the store's scenery has a roof of its own");
-  try {
-    world::load_prototype("prototype/unknown");
-  } catch(std::invalid_argument const&) {
-    return;
-  }
-  throw std::runtime_error{"an unknown prototype was loaded"};
+  require(world::load_theatre("other_worlds/cobworks").scenery == store.scenery, "the store's scenery is parsed again for every copy");
+  require(world::find_theatre("other_worlds/cobworks").campaign == world::campaign_id::other_worlds && !world::find_theatre("other_worlds/cobworks").required,
+          "the store is not an Other World, or completing the campaign needs it");
 }
 
 void rendering_checks() {
   /// The CPU renderer draws the store, in its orange, and the same world without its scenery draws as before
   resources::geometry_bank geometry{resources::engine_data_asset()};
   auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
-  auto const store{world::load_prototype(world::prototype_worlds[0])};
+  auto const store{world::load_theatre("other_worlds/cobworks")};
   auto bare{store};
   bare.scenery.reset();
   // down the main aisle from inside the garden doors, 100 units up, looking east
@@ -182,7 +181,7 @@ int main() try {
   format_checks();
   embedded_checks();
   rendering_checks();
-  std::cout << "World scenery format, prototype and rendering checks passed\n";
+  std::cout << "World scenery format, COBWORKS and rendering checks passed\n";
   return EXIT_SUCCESS;
 } catch(std::exception const &error) {
   std::cerr << error.what() << '\n';

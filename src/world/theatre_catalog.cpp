@@ -17,15 +17,42 @@ resources::collection const &expansion() {
   return assets;
 }
 
+// A world made for the fork: its objects, its briefing and its scenery, embedded beside the original's.
+struct fork_world {
+  std::string_view dos_name;
+  std::span<uint8_t const> (*objects)() noexcept;
+  std::span<uint8_t const> (*briefing)() noexcept;
+  std::span<uint8_t const> (*scenery)() noexcept;
+};
+std::array<fork_world, 1> constexpr fork_worlds{
+  fork_world{
+    .dos_name{"cobworks"},
+    .objects{resources::cobworks_world_asset},
+    .briefing{resources::cobworks_briefing_asset},
+    .scenery{resources::cobworks_scenery_asset},
+  },
+};
+static_assert(fork_worlds.size() == fork_worlds_catalog.size());
+
+fork_world const *made_for_fork(theatre_definition const &definition) noexcept {
+  auto const found{std::ranges::find(fork_worlds, definition.dos_name, &fork_world::dos_name)};
+  return found == fork_worlds.end() ? nullptr : &*found;
+}
+
 } // anonymous namespace
 
 std::span<theatre_definition const> theatres(theatre_group const group) noexcept {
   /// Grouping affects selection only; every world retains its own edition and original definition stem.
+  static auto constexpr other_worlds{[]{
+    std::array<theatre_definition, other_worlds_catalog.size() + fork_worlds_catalog.size()> result{};
+    std::ranges::copy(fork_worlds_catalog, std::ranges::copy(other_worlds_catalog, result.begin()).out);
+    return result;
+  }()};
   switch(group) {
   case theatre_group::earth:
     return theatre_catalog;
   case theatre_group::other_worlds:
-    return other_worlds_catalog;
+    return other_worlds;
   case theatre_group::practice:
     return practice_catalog;
   }
@@ -33,10 +60,11 @@ std::span<theatre_definition const> theatres(theatre_group const group) noexcept
 }
 std::span<theatre_definition const> campaign_theatres(campaign_id const campaign) noexcept {
   static auto constexpr expansion{[]{
-    std::array<theatre_definition, other_worlds_catalog.size() + practice_catalog.size()> result{};
+    std::array<theatre_definition, other_worlds_catalog.size() + practice_catalog.size() + fork_worlds_catalog.size()> result{};
     unsigned int index{0};
     for(auto const &definition : other_worlds_catalog) result[index++] = definition;
     for(auto const &definition : practice_catalog) result[index++] = definition;
+    for(auto const &definition : fork_worlds_catalog) result[index++] = definition;
     return result;
   }()};
   return campaign == campaign_id::earth ? std::span<theatre_definition const>{theatre_catalog} : std::span<theatre_definition const>{expansion};
@@ -63,6 +91,7 @@ theatre_group group_for(std::string_view const name) {
 std::span<uint8_t const> theatre_briefing(std::string_view const name) {
   /// Some editor and recorded-flight example universes have no individual tower file.
   auto const &definition{find_theatre(name)};
+  if(auto const *const fork{made_for_fork(definition)}) return fork->briefing();
   if(definition.campaign == campaign_id::other_worlds) {
     std::string const stem{definition.dos_name};
     if(stem == "default" || stem == "demo1") return expansion().file("def/deftower.twr");
@@ -76,8 +105,11 @@ std::span<uint8_t const> theatre_briefing(std::string_view const name) {
 theatre load_theatre(std::string_view const name) {
   /// The same checked decoder accepts both original CCT XOR records and the expansion's plain DEF records.
   auto const &definition{find_theatre(name)};
+  auto const *const fork{made_for_fork(definition)};
   std::span<uint8_t const> bytes;
-  if(definition.campaign == campaign_id::other_worlds) {
+  if(fork) {
+    bytes = fork->objects();
+  } else if(definition.campaign == campaign_id::other_worlds) {
     bytes = expansion().file("def/" + std::string{definition.dos_name} + ".def");
   } else if(name == "morning") {
     bytes = resources::morning_asset();
@@ -91,17 +123,17 @@ theatre load_theatre(std::string_view const name) {
   auto result{decode_theatre(bytes)};
   result.expansion = definition.campaign == campaign_id::other_worlds;
   apply_briefing(result, theatre_briefing(name));
-  return result;
-}
-theatre load_prototype(std::string_view const name) {
-  /// The store's objects, roof included, its briefing, and its buildings as scenery
-  if(name != prototype_worlds[0]) throw std::invalid_argument{"unknown prototype world '" + std::string{name} + "'"};
-  auto const scenery{resources::cobworks_scenery_asset()};
-  auto result{decode_theatre(resources::cobworks_world_asset())};
-  result.expansion = true;
-  apply_briefing(result, resources::cobworks_briefing_asset());
-  result.scenery = std::make_shared<resources::world_scenery const>(
-    resources::parse_world_scenery({reinterpret_cast<char const*>(scenery.data()), scenery.size()}));
+  if(fork) {
+    // parsed once, and shared by every copy of the world, saved and reloaded ones included
+    static std::array<std::shared_ptr<resources::world_scenery const>, fork_worlds.size()> parsed;
+    auto &scenery{parsed[static_cast<size_t>(fork - fork_worlds.data())]};
+    if(!scenery) {
+      auto const text{fork->scenery()};
+      scenery = std::make_shared<resources::world_scenery const>(
+        resources::parse_world_scenery({reinterpret_cast<char const*>(text.data()), text.size()}));
+    }
+    result.scenery = scenery;
+  }
   return result;
 }
 

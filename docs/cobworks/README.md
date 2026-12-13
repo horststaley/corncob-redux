@@ -8,10 +8,9 @@ rental, and the airstrip in the garden centre outside, the only place UFOs
 fly. Its name is original, and nothing in it uses a real store's name, logo,
 sign or slogan.
 
-This folder holds the store as a prototype, before its build-out. The store is
-not in any menu yet: it is the world `prototype/cobworks`, which only
-[corncob_capture](../capture.md) loads, and the build-out makes it
-`other_worlds/cobworks`, with its own career files. It is written by
+The store is the world `other_worlds/cobworks`, last in the Other Worlds menu,
+after White Sands, with its own career files like any other world's; it is not
+one that completing the campaign needs. It is written by
 [tools/make_cobworks.py](../../tools/make_cobworks.py) in the world's own
 formats: its objects in a CCT, its briefing in a TWR, and its buildings and
 fittings as [world scenery](../world-scenery.md), flat polygons that both
@@ -105,7 +104,7 @@ These figures come from corncob_capture, flying the original's flight model in
 the store with the stick held, for example:
 
 ```sh
-corncob_capture --world=prototype/cobworks --flight --pilot=9000,9400,650 \
+corncob_capture --world=other_worlds/cobworks --flight --pilot=9000,9400,650 \
     --attitude=0,0,-80 --speed=5000 --stick=0,512 --frames=41 --fps=4 --output=turn/%04d.png
 ```
 

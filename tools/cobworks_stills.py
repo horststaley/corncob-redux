@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw
 from readme_screenshots import save
 
 SIZE = (1920, 1080)
-WORLD = 'prototype/cobworks'
+WORLD = 'other_worlds/cobworks'
 RENDERERS = {
     # GPU mode with the modern looks that the store's flat polygons take: haze, sun lighting, smooth edges and glow.
     'GPU': ['--renderer=gpu', '--replacement-models=on', '--haze', '--sun-lighting', '--smooth-edges', '--glow'],
