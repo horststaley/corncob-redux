@@ -134,6 +134,9 @@ void box_checks() {
   auto steps{[&](int32_t const from, int32_t const to){return resources::steps_into(walls, {from, 2050, 720}, {to, 2050, 720}, 300);}};
   require(steps(600, 700) && !steps(600, 650), "a walker went into a solid box, or stopped short of its clearance");
   require(!steps(1000, 1020) && !steps(1000, 1400) && !steps(1400, 1500), "a walker in a solid box could not walk out of it");
+  // one within the clearance but outside the box, as after walking out of it and turning round, walks on beside it or
+  // away, but not into it
+  require(steps(700, 1000) && !steps(700, 750) && !steps(700, 650), "a walker by a solid box walked into it, or could not walk on beside it");
   require(!resources::steps_into(walls, {-50, 0, 0}, {0, 0, 0}, 300), "the camera's block stopped a walker");
 
   refused("scenery 1\nsolid  0 0 0  1 1 1\n", "scenery line 2: a box follows the model it belongs to");
@@ -239,9 +242,26 @@ void solid_checks() {
   // the experimental aircraft at full speed, 10 units short of the wall, in the original's steps: each takes it about 81
   // units, further than the wall and the aircraft's clearance either side of it, 60, reach
   require(std::get<0>(fly(store, east_wall - clearance - 1000, 32'767, true, false, true)) <= east_wall - clearance, "a fast aircraft went through the east wall");
+  // and from just inside the clearance, 19 units short of the wall, where the step begins already that close to it
+  require(std::get<0>(fly(store, east_wall - clearance + 100, 32'767, true, false, true)) <= east_wall - clearance, "a fast aircraft near the east wall went through it");
   // an aircraft flying on after its pilot ejects meets the wall as one flown does, as with the original's buildings
   require(std::get<0>(fly(bare, 1'290'000, 5000, false, true)) > east_wall && std::get<0>(fly(store, 1'290'000, 5000, false, true)) <= east_wall - clearance,
           "an aircraft left to fly on went through the east wall");
+
+  // and where it is set back to is where the aircraft left to fly on stands in the world, to be drawn and boarded
+  {
+    game::session sortie{geometry, store};
+    sortie.begin_scripted_flight({1'290'000, 970'000, 50'000}, {}, 5000, 160, false, 7);
+    sortie.press(game::action::eject);
+    int32_t standing{0};
+    for(unsigned int frame{0}; frame != 6 * 60; ++frame) {
+      sortie.advance_time({}, 1.0 / 60);
+      for(auto const &object : sortie.world().objects) {
+        if(object.type == world::object_type::aircraft && object.has(world::object_flag::present)) standing = std::max(standing, object.position.x);
+      }
+    }
+    require(standing > 1'290'000 && standing <= east_wall - clearance, "the aircraft left to fly on stood beyond where the east wall set it back");
+  }
 
   auto chase{[&](maths::world_position const &position, maths::angles const attitude){
     game::session sortie{geometry, store};

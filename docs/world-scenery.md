@@ -76,9 +76,14 @@ the player flies it, flies it by remote control or has ejected from it:
 
 The test point is the aircraft's middle, kept 20 units off the box, about half
 the aircraft's length. Its path over each step is tested, not just where it
-ends, so a fast aircraft can't pass through a box in one step. A walking pilot stops 3 units from a box's sides. One
-who has come down inside a box, as on shelving after ejecting, may walk on,
-and so out of it.
+ends, so a fast aircraft can't pass through a box in one step, even from
+within those 20 units. Where it is set back to is where an aircraft left to
+fly on after an ejection stands in the world, to be drawn and boarded.
+
+A walking pilot stops 3 units from a box's sides. One already within those 3
+units, as after walking out of a box and turning round, may walk on beside it
+or away, but not into it. One who has come down inside a box, as on shelving
+after ejecting, may walk on, and so out of it.
 
 The chase camera stops where the line from the aircraft first enters a solid
 box or a camera block, 2 units short of it, so that no wall comes between the

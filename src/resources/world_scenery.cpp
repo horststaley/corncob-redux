@@ -143,14 +143,17 @@ std::vector<solid_box> solid_boxes(world_scenery const &scenery) {
 }
 
 bool steps_into(std::span<solid_box const> const boxes, maths::world_position const &before, maths::world_position const &after, int32_t const clearance) {
-  auto within{[&](solid_box const &box, maths::world_position const &position){
+  auto within{[](solid_box const &box, maths::world_position const &position, int64_t const margin){
     for(unsigned int axis{0}; axis != 3; ++axis) {
-      int64_t const margin{axis == 2 ? 0 : clearance};
-      if(position[axis] <= box.low[axis] - margin || position[axis] >= box.high[axis] + margin) return false;
+      int64_t const across{axis == 2 ? 0 : margin};
+      if(position[axis] <= box.low[axis] - across || position[axis] >= box.high[axis] + across) return false;
     }
     return true;
   }};
-  return std::ranges::any_of(boxes, [&](solid_box const &box){return !box.camera_only && within(box, after) && !within(box, before);});
+  // into the clearance from outside it, or into the box itself from outside the box, as from within the clearance
+  return std::ranges::any_of(boxes, [&](solid_box const &box){
+    return !box.camera_only && ((within(box, after, clearance) && !within(box, before, clearance)) || (within(box, after, 0) && !within(box, before, 0)));
+  });
 }
 
 } // namespace corncob::resources
