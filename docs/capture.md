@@ -287,6 +287,12 @@ for `--advance` and scheduled actions count from the end of its lead-in, and
 held weapons and `--rocket` start there too, so frame 0 is at the `--advance`
 time on that clock.
 
+`cobworks-aisle` flies east down the main aisle of COBWORKS, the GEN-94 store,
+holding 150 m: from just outside the garden doors, over the airstrip, in
+through them and past the departments' shelving, signs and cages, to about
+500 m short of the east wall after 31 seconds. Its pilot holds the height with
+the stick alone, the throttle open, and never flares.
+
 The landing in stock Redux and with the modern looks (haze, sun lighting, smooth
 edges and glow), at 1920x1080 and 30 fps, 32 seconds long, encoded with ffmpeg:
 

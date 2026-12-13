@@ -196,7 +196,7 @@ auto main(int const argc, char const *const argv[])->int {
     ("aspect", boost::program_options::value<std::string>()->default_value("square"), "pixel aspect: square (uncorrected pixels, like DOSBox aspect=false) or crt (4:3 display)")
     ("scale", boost::program_options::value<int>(), "initial enlargement of the active display (default: largest integer scale that fits)")
     ("frame-times", boost::program_options::value<std::string>(), "developer use: log each flight frame's time, part by part, to this file, with a summary at exit; Alt+F shows the times on screen")
-    ("scene", boost::program_options::value<std::string>(), "developer use: fly a named scene from the cockpit, by itself, then exit: white-sands-landing");
+    ("scene", boost::program_options::value<std::string>(), "developer use: fly a named scene from the cockpit, by itself, then exit: white-sands-landing or cobworks-aisle");
 #ifndef NDEBUG
   options.add_options()
     ("free-camera", "developer use: inspect scenery with WASD, arrow keys and Page Up/Down; Shift moves faster, Home resets")
@@ -243,7 +243,7 @@ auto main(int const argc, char const *const argv[])->int {
   if(slalom_mode && !arguments["theatre"].defaulted()) return startup_failure("--slalom and --theatre select different scenarios; use one");
   corncob::game::flight_scene const *const scene{arguments.contains("scene") ? corncob::game::find_flight_scene(arguments["scene"].as<std::string>()) : nullptr};
   if(arguments.contains("scene")) {
-    if(!scene) return startup_failure("--scene must be white-sands-landing");
+    if(!scene) return startup_failure("--scene must be white-sands-landing or cobworks-aisle");
     if(slalom_mode || !arguments["theatre"].defaulted()) return startup_failure("--scene flies its own theatre; leave out --slalom and --theatre");
   }
   auto const flight_model{arguments["flight-model"].as<std::string>()};

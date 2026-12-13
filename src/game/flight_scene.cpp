@@ -31,6 +31,25 @@ std::array constexpr scenes{
     .flare_time{2.5},
     .duration{32},
   },
+  // COBWORKS' store, east down its main aisle at 150 m, the aisle's middle being Y 9700: from over the garden centre's
+  // airstrip, in through the garden doors, past the departments' shelving, signs and cages to near the east wall.
+  flight_scene{
+    .name{"cobworks-aisle"},
+    .world{"other_worlds/cobworks"},
+    .start{7400, 9700, 150},
+    .attitude{0, 0, 0},
+    .speed{9000},
+    .throttle{100},
+    .flaps{false},
+    .seed{7},
+    .lead_in{60},
+    .aim_x{0},
+    .slope{0},
+    .flare_height{0},
+    .flare_time{1},
+    .duration{31},
+    .hold_height{150},
+  },
 };
 
 } // anonymous namespace
@@ -72,7 +91,7 @@ flight::control_input approach_pilot::operator()(session &game) {
   // Once the player has left the aircraft, as after --eject-at, the pilot leaves the stick alone.
   if(craft.on_ground || game.player() != player_mode::in_aircraft) return stick;
   double const height{(craft.position.z - flight::landing_state::aircraft_height) / 100.0};
-  if(!flaring && height <= scene.flare_height) {
+  if(!flaring && scene.hold_height == 0 && height <= scene.flare_height) {
     flaring = true;
     // Close the throttle; stop if a press changes nothing, as when the session has finished.
     for(auto throttle{game.craft().throttle}; throttle > 20; throttle = game.craft().throttle) {
@@ -84,6 +103,8 @@ flight::control_input approach_pilot::operator()(session &game) {
   if(flaring) {
     // Close the height exponentially, keeping a gentle sink so the wheels do touch.
     target = -std::max(height, 0.0) / scene.flare_time - .4;
+  } else if(scene.hold_height > 0) {
+    target = .15 * (scene.hold_height - height);
   } else {
     double const ground_speed{std::hypot(craft.velocity.x, craft.velocity.y) * metres_per_second(craft)};
     double const path{scene.flare_height + scene.slope * (craft.position.x / 100.0 - scene.aim_x)};

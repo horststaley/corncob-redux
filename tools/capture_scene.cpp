@@ -215,7 +215,7 @@ int main(int argc, char **argv) try {
   add("help,h", "show options");
   add("list-theatres", "list embedded world identifiers");
   add("output", po::value<std::string>(), "write a PNG using the live Redux renderer; with --frames, a pattern such as frames/%04d.png");
-  add("scene", po::value<std::string>(), "fly a named scene from the cockpit: white-sands-landing");
+  add("scene", po::value<std::string>(), "fly a named scene from the cockpit: white-sands-landing or cobworks-aisle");
   add("frames", po::value<unsigned int>(), "render N frames along the flight, at --fps, from the capture time on");
   add("fps", po::value<unsigned int>()->default_value(30), "frames per simulated second for --frames; divides 60");
   add("world", po::value<std::string>()->default_value("morning"), "embedded theatre identifier");

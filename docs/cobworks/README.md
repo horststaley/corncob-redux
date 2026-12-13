@@ -329,6 +329,39 @@ size of the frame: looking away, 1.3 ms at 320x180 against 4.4 ms at
 software, on the CPU. CI's runner, with few cores, takes about 24 ms. A
 hardware GPU does the last two parts itself.
 
+## The scripted flight
+
+`cobworks-aisle` is a scripted flight down the store, as `white-sands-landing`
+is a landing at White Sands ([docs/frame-times.md](../frame-times.md)). It
+starts over the airstrip, 600 short of the garden doors, at 150 and full
+throttle, flies in through them and holds 150 down the middle of the main aisle,
+past the departments' shelving, signs, cages and the Pest Control orb, for 31
+seconds, ending about 500 short of the east wall. Its pilot works the stick
+alone, from the aircraft's state, so every run flies the same path, on either
+renderer, at any frame rate. `tests/world_scenery_checks.cpp` checks that it
+stays on the aisle's middle, unhurt, and CI's `cobworks` job flies it with both
+renderers and checks that they fly the same path.
+
+```sh
+corncob_capture --scene=cobworks-aisle --frames=930 --size=1920x1080 --output=frames/%04d.png
+Corncob --scene cobworks-aisle --frame-times store.csv
+```
+
+To time the store in GPU mode on a Mac, as for the landing in
+[docs/frame-times.md](../frame-times.md#measuring-on-your-computer), with the
+same `off` and `on` lists of flags:
+
+```sh
+mkdir -p frame-times
+./corncob/Corncob.app/Contents/MacOS/Corncob --scene cobworks-aisle --frame-times frame-times/store-cpu-looks-off.csv --renderer cpu "${off[@]}"
+./corncob/Corncob.app/Contents/MacOS/Corncob --scene cobworks-aisle --frame-times frame-times/store-gpu-looks-off.csv --renderer gpu "${off[@]}"
+./corncob/Corncob.app/Contents/MacOS/Corncob --scene cobworks-aisle --frame-times frame-times/store-gpu-looks-on.csv --renderer gpu "${on[@]}"
+./corncob/Corncob.app/Contents/MacOS/Corncob --scene cobworks-aisle --frame-times frame-times/store-gpu-replacements-only.csv --renderer gpu "${off[@]}" --replacement-models on
+```
+
+The last line is the GPU with only the replacement models on: on llvmpipe they
+are what the missions' orbs cost ([frame times](#frame-times)).
+
 ## Floor plan
 
 ![The store from above: the garden centre and its airstrip on the left, the store on the right with the main aisle across its middle, lumber, tools, paint and tool rental north of it, lighting, bath and toilets, plumbing and hardware south of it, the car park, the roads and the units below, the loading dock above and the lumber yard to the right, and the six missions' orbs, numbered, with their targets](floor-plan.png)

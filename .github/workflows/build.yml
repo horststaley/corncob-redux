@@ -4216,6 +4216,27 @@ jobs:
             echo
             echo "$turn"
           } | tee -a stills/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Fly the scripted store flight
+        run: |
+          # cobworks-aisle, as the game's --scene flies it, a frame every half second with each renderer: both must fly
+          # the same path, down the main aisle's middle at about 150, ending short of the east wall.
+          for renderer in cpu gpu; do
+            mkdir -p aisle-$renderer
+            build/corncob_capture --scene=cobworks-aisle --frames=62 --fps=2 --size=320x180 --renderer=$renderer \
+              --output=aisle-$renderer/%04d.png | grep '^frame=' | cut -d' ' -f1-6 > stills/aisle-flight-$renderer.txt
+          done
+          cmp stills/aisle-flight-cpu.txt stills/aisle-flight-gpu.txt
+          flight=$(awk '{ split($2, p, "[=,]");
+                          if (p[3] < 9680 || p[3] > 9720 || p[4] < 120 || p[4] > 200) { print "frame " NR - 1 " left the aisle: " $2 > "/dev/stderr"; exit 1 }
+                          x = p[2] }
+                        END { if (NR != 62 || x < 12500 || x > 13000) { print NR " frames, ending at x " x > "/dev/stderr"; exit 1 }
+                              printf "- %d frames on both renderers, the same path, ending at x %.0f", NR, x }' stills/aisle-flight-cpu.txt)
+          {
+            echo
+            echo 'The scripted flight down the main aisle, `cobworks-aisle`, from `stills/aisle-flight-*.txt`:'
+            echo
+            echo "$flight"
+          } | tee -a stills/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Upload stills
         if: always()
         uses: actions/upload-artifact@v7

@@ -181,7 +181,7 @@ void scene_checks() {
   /// The game's scene flies the capture tool's path in whole updates, however the frames' times fall
   resources::geometry_bank geometry{resources::engine_data_asset()};
   auto const *const scene{game::find_flight_scene("white-sands-landing")};
-  require(scene && !game::find_flight_scene("nowhere") && game::flight_scenes().size() == 1, "the scenes were not found by name");
+  require(scene && !game::find_flight_scene("nowhere") && game::flight_scenes().size() == 2, "the scenes were not found by name");
   // As the capture tool flies it: the start, then the pilot before each update of 1/60 s.
   game::session steady{geometry, world::load_theatre(std::string{scene->world})};
   steady.begin_scripted_flight(scene->start_position(), scene->start_attitude(), scene->speed, scene->throttle, scene->flaps, scene->seed);

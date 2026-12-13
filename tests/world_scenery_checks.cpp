@@ -12,6 +12,7 @@
 #include <tuple>
 #include <variant>
 #include <vector>
+#include "game/flight_scene.h"
 #include "game/session.h"
 #include "graphics/scene.h"
 #include "maths/random.h"
@@ -282,6 +283,26 @@ void embedded_checks() {
           "the store is not an Other World, or completing the campaign needs it");
 }
 
+void flight_checks() {
+  // The scripted store flight: in through the garden doors and down the main aisle's middle at about 150, unhurt, to
+  // short of the east wall, as the game's --scene and CI's job fly it.
+  auto const *const scene{game::find_flight_scene("cobworks-aisle")};
+  require(scene && scene->world == "other_worlds/cobworks", "the store's scripted flight is missing");
+  resources::geometry_bank const geometry{resources::engine_data_asset()};
+  game::session flown{geometry, world::load_theatre(std::string{scene->world})};
+  game::scripted_flight scripted{*scene};
+  scripted.start(flown);
+  require(flown.craft().position.x < 800'000, "the scripted flight starts inside the store");
+  while(!scripted.finished()) {
+    scripted.advance(flown, game::scripted_flight::update_seconds);
+    auto const &position{flown.craft().position};
+    require(std::abs(position.y - 970'000) < 2'000 && position.z > 12'000 && position.z < 20'000,
+            "the scripted flight left the main aisle's middle");
+  }
+  require(flown.aircraft_damage().total == 0 && flown.player() == game::player_mode::in_aircraft, "the scripted flight was hurt");
+  require(flown.craft().position.x > 1'250'000 && flown.craft().position.x < 1'320'000 - 20'000, "the scripted flight ends short of the aisle's end, or past it");
+}
+
 void rendering_checks() {
   /// The CPU renderer draws the store, in its orange, and the same world without its scenery draws as before
   resources::geometry_bank geometry{resources::engine_data_asset()};
@@ -352,6 +373,7 @@ int main() try {
   solid_checks();
   embedded_checks();
   rendering_checks();
+  flight_checks();
   std::cout << "World scenery format, COBWORKS and rendering checks passed\n";
   return EXIT_SUCCESS;
 } catch(std::exception const &error) {
