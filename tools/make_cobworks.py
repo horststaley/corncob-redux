@@ -356,10 +356,11 @@ def lumber_rack(scenery, height, length):
     for c in range(columns):
         y = c * (length - 6) / (columns - 1)
         model.box((-4, y, 0), (4, y + 6, height), ORANGE)
+    reach = RACK_DEPTH / 2
     for level in range(4):
         z = level * height / 4 + 4
         for side in (-1, 1):
-            model.box((side * 4 if side > 0 else -40, 0, z), (40 if side > 0 else -4, length, z + height / 4 - 18), WOOD,
+            model.box((4 if side > 0 else -reach, 0, z), (reach if side > 0 else -4, length, z + height / 4 - 18), WOOD,
                       sides={'west': WOOD, 'east': WOOD, 'north': LIGHT_GREY, 'south': LIGHT_GREY})
     return name
 

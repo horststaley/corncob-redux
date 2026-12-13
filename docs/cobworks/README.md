@@ -29,16 +29,17 @@ lists each file.
 ## The roof
 
 The store is enclosed, under the roof the original's theatres put over their
-orbs. Milk Runs, Midnight, Wasteland, Tundra, Quari, Iceworld and Arrakis
-each roof an orb, about 112 up, with a level slab of forcefield, most often at
-328. Where forcefield walls stand round the orb, as in Midnight, Quari and
-Iceworld, they are 328 high and the slab closes the box flush on their tops;
-in Tundra and Arrakis, and over some of the orbs in Milk Runs and Wasteland,
-the slab floats over the orb with no walls at all, sometimes higher, at 436 or
-442. The gap between the store's walls and its roof is the store's own, as the
-owner asked, not the original's. That slab is the original's `forcefield_z`
-object, 655.36 units square, drawn as a flat coloured square, which hurts an
-aircraft that touches it.
+orbs. Milk Runs, Midnight, Wasteland, Tundra, Quari, Iceworld and Arrakis each
+roof an orb, about 112 up, with a level slab of forcefield, most often at 328.
+Where forcefield walls stand round the orb they are 328 high, and the slab
+mostly closes the box flush on their tops, as in Midnight, over Quari's 112-up
+orbs and over one of Iceworld's; Iceworld's other walled orb has its slab 40
+over the walls' tops, at 368. In Tundra and Arrakis, and over some of the orbs
+in Milk Runs and Wasteland, the slab floats over the orb with no walls at all,
+sometimes higher, at 436 or 442. The store's gap of 200 between its walls and
+its roof is its own measure, as the owner asked. That slab is the original's
+`forcefield_z` object, 655.36 units square, drawn as a flat coloured square,
+which hurts an aircraft that touches it.
 
 COBWORKS' roof is forty of those slabs, eight by five, edge to edge over the
 store, alternately orange and white: the original's forcefield in its second
