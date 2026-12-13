@@ -14,6 +14,7 @@
 #include <vector>
 #include "game/flight_scene.h"
 #include "game/session.h"
+#include "graphics/clouds.h"
 #include "graphics/scene.h"
 #include "maths/random.h"
 #include "resources/assets.h"
@@ -279,6 +280,10 @@ void embedded_checks() {
           "the store's roof is not level, over its walls");
   require(!std::ranges::contains(scenery.models, std::string{"roof"}, &resources::scenery_model::name), "the store's scenery has a roof of its own");
   require(world::load_theatre("other_worlds/cobworks").scenery == store.scenery, "the store's scenery is parsed again for every copy");
+  // Its clouds, with the modern look: their layer, from the world's sky and air, is the same in every session, and
+  // each cloud's base is within 6,000 of it; the lowest stays over the walls' tops at 1,000, out of the store.
+  auto const clouds{graphics::theatre_clouds(store)};
+  require(clouds.cover > 0 && clouds.base - 6'000 > 100'000, "a cloud could drift into the store");
   require(world::find_theatre("other_worlds/cobworks").campaign == world::campaign_id::other_worlds && !world::find_theatre("other_worlds/cobworks").required,
           "the store is not an Other World, or completing the campaign needs it");
 }
