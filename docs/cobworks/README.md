@@ -45,7 +45,8 @@ its second and seventh colours, the second being the store's orange. They float
 at 1,200, 200 above the tops of the walls, so that the sky shows all round the
 store between the walls and the roof, and an aircraft can fly in or out through
 the gap. They are the original's objects, placed in the store's CCT as the
-original's worlds place them, so they behave as the original's do:
+original's worlds place them, so they behave as the original's do, but for
+what takes them down:
 
 - they do not stop an aircraft: one that touches a slab is damaged, two hits
   at a time and at most once in 200 ticks, as by any forcefield, and flies on
@@ -53,8 +54,34 @@ original's worlds place them, so they behave as the original's do:
 - they are as thin as the original's, 60 units for that damage, so the gap is
   170 clear between the walls' tops at 1,000 and the slabs' undersides;
 - shots reveal them, as they do any forcefield, but do not damage them;
-- when the orb in tool rental is destroyed, the whole roof goes, as the
-  original's orbs' roofs do.
+- when the orb in tool rental is destroyed, the whole roof goes, as the owner
+  asked, though the missions' other orbs stand.
+
+### The one rule COBWORKS changes: what takes the roof down
+
+In the original, a neighbourhood's forcefields go once none of its orbs stands
+and one lies destroyed, whatever each orb's goal. The neighbourhood is a tile
+about 21,000 across, so the whole COBWORKS site is one, and the missions' six
+orbs would hold the roof up until the last of them fell. The owner chose one
+orb per mission, with tool rental's staying the orb that takes the roof down.
+
+So a world can choose the rule its forcefields keep. `world::theatre` has a
+`forcefields` setting, `any_orb` or `target_orbs`:
+
+- `any_orb` is the original's rule, exactly as before. Every original world,
+  and every saved copy of one, keeps it; no file sets it, and nothing else
+  reads the setting.
+- `target_orbs` counts only the orbs whose goal is their own destruction,
+  qualities 0 and 4, in the same neighbourhood and in the same way. Orbs with
+  other goals, such as clearing the vehicles, don't hold the forcefields up.
+  Only COBWORKS chooses it, in the fork's own table of its worlds, and a saved
+  COBWORKS takes it from there on loading, as it takes its scenery.
+
+Tool rental's orb has quality 0. `forcefield_rule_checks` checks both rules on
+the same orbs and forcefields, that every original world keeps `any_orb`, and
+that COBWORKS's roof stands while the missions' other orbs fall and goes with
+tool rental's. Captures of an Iceworld enclosure with none, one or all five of
+its orbs destroyed, on both renderers, are byte for byte master's.
 
 The flat grey ceiling of the first prototype, which read as runway overhead,
 is gone.
@@ -187,13 +214,13 @@ the store to that budget. At 1920x1080 here, the approach from the road draws
 
 | | |
 | --- | --- |
-| Roof's collision | The slabs keep the original's forcefield contact, which damages an aircraft but doesn't stop it, as the owner asked. A camera block over them keeps the chase camera under the roof inside the store and above it outside. The block stays after the orb is destroyed, so the camera then stays below 1,170 inside, though the roof has gone. |
+| Roof's collision | The slabs keep the original's forcefield contact, which damages an aircraft but doesn't stop it, as the owner asked. A camera block over them keeps the chase camera under the roof inside the store and above it outside. The block stays after tool rental's orb is destroyed, so the camera then stays below 1,170 inside, though the roof has gone. |
 | Walls and shelving | Solid boxes in the store's [scenery](../world-scenery.md#solid-boxes-and-camera-blocks). They stop an aircraft as the original's buildings do: it bounces back at half speed and takes their 75 hits, at most once in 200 ticks. They stay solid however damaged it is. The aircraft's middle keeps 20 units off them, so it flies down a 240-wide aisle in the middle 200. A walking pilot stops at them, and the chase camera stays on the aircraft's side of them. Signs, cages, the toilets and tool rental's counter and machines aren't solid. |
 | Camera and horizon | The gap shows the sky and the horizon all round the store at the walls' tops, and through the garden doors and the entrance. Inside, the roof and the walls hide the rest, and the cockpit's artificial horizon works as ever. The chase camera stays out of the walls, the shelving and the roof's slabs. |
 | Space sequence | Unchanged: above half the atmosphere's height, 7,680 here. The roof at 1,200 does not stop a climb: an aircraft that climbs through it from inside is damaged and climbs on. Outside, over the garden centre, or out through the gap, it can climb to space unhurt, as in any expansion theatre. |
 | Modern looks | All of them. Sun lighting lights the faces inside by the sun, as if there were no roof. Clouds start about 1,000 up, near the roof's height; the build-out must check that none drifts into the store. |
 | Frame times | Down the main aisle at 1920x1080 here, the CPU renderer draws 2,059 polygons in about 4.3 ms a frame. That compares with about 1.5 ms for a view across Milk Runs. Mesa's software OpenGL draws the GPU's 2,307 in about 5.5 ms. Pieces out of view are left out, and distant shelving, beds, cages and signs are drawn plainer. [Frame times](#frame-times) gives the steps. |
-| Risk | The roof goes with the orb, as in the original, so once the orb is destroyed the store is open to the sky; the missions can count on that or end with it. |
+| Risk | The roof goes with tool rental's orb, so once it is destroyed the store is open to the sky; the missions can count on that or end with it. |
 
 The frame times are this machine's, with the CPU renderer's threads on 24
 cores; CI's job times both renderers on its runner.

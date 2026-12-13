@@ -185,6 +185,15 @@ struct mission_start {
   maths::angle heading{0};
 };
 
+// What takes a neighbourhood's forcefields down.
+enum class forcefield_rule : uint8_t {
+  // The original's, for every original world: none of the neighbourhood's orbs stands, and one lies destroyed.
+  any_orb,
+  // A fork world's own choice: none of the neighbourhood's orbs whose goal is their own destruction (qualities 0 and 4)
+  // stands, and one of them lies destroyed. Orbs with other goals, such as clearing vehicles, don't hold the forcefields.
+  target_orbs,
+};
+
 struct theatre {
   bool expansion{false};
   static unsigned int constexpr columns{8};
@@ -202,6 +211,8 @@ struct theatre {
   bool slalom{false};
   // The world's own buildings and fittings, which only change what is drawn; none for the original worlds.
   std::shared_ptr<resources::world_scenery const> scenery;
+  // Always any_orb for the original worlds.
+  forcefield_rule forcefields{forcefield_rule::any_orb};
 };
 
 bool in_active_neighbourhood(maths::world_position const &position, maths::world_position const &observer) noexcept;

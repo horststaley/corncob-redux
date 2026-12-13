@@ -17,12 +17,14 @@ resources::collection const &expansion() {
   return assets;
 }
 
-// A world made for the fork: its objects, its briefing and its scenery, embedded beside the original's.
+// A world made for the fork: its objects, its briefing and its scenery, embedded beside the original's, and what takes
+// its forcefields down.
 struct fork_world {
   std::string_view dos_name;
   std::span<uint8_t const> (*objects)() noexcept;
   std::span<uint8_t const> (*briefing)() noexcept;
   std::span<uint8_t const> (*scenery)() noexcept;
+  forcefield_rule forcefields;
 };
 std::array<fork_world, 1> constexpr fork_worlds{
   fork_world{
@@ -30,6 +32,8 @@ std::array<fork_world, 1> constexpr fork_worlds{
     .objects{resources::cobworks_world_asset},
     .briefing{resources::cobworks_briefing_asset},
     .scenery{resources::cobworks_scenery_asset},
+    // each of its missions has an orb; only tool rental's, whose goal is its own destruction, holds up the roof
+    .forcefields{forcefield_rule::target_orbs},
   },
 };
 static_assert(fork_worlds.size() == fork_worlds_catalog.size());
@@ -133,6 +137,7 @@ theatre load_theatre(std::string_view const name) {
         resources::parse_world_scenery({reinterpret_cast<char const*>(text.data()), text.size()}));
     }
     result.scenery = scenery;
+    result.forcefields = fork->forcefields;
   }
   return result;
 }

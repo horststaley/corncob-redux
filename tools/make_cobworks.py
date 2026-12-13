@@ -983,11 +983,12 @@ def objects():
     # Two UFOs over the garden centre.
     add('saucer', -2400, 800, 400, 0x11f9)
     add('saucer', -1200, 2500, 520, 0x11f9)
-    # The orb in tool rental.
-    add('generator_orb', 4850, 2650, 112, 0x10b9)
+    # The orb in tool rental, at quality 0: destroying it is its goal, and the only orb the roof stands for (the world's
+    # forcefield rule, target_orbs, counts no other).
+    add('generator_orb', 4850, 2650, 112, 0x00b9)
     # The roof: the slabs of forcefield the original's worlds roof their orbs' enclosures with, edge to edge over the
     # store, in orange and white, ROOF_GAP over the walls. Quality 2 colours a slab 6, the store's orange; quality 7
-    # white. Like the original's, they stand while the orb does.
+    # white. They stand while tool rental's orb does.
     across, along = roof_slabs()
     for column in range(across):
         for row in range(along):

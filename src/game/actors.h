@@ -49,6 +49,8 @@ private:
 
   void steering_elapsed(actor_context const &context, double seconds);
   actor_census census(maths::world_position const &centre) const;
+  static bool orbs_down(actor_census const &local) noexcept;
+  bool target_orbs_down(maths::world_position const &centre) const;
   void update_launcher(world::placed_object &object, actor_context const &context, flight::time_step step);
   void update_kla(world::placed_object &object, actor_context const &context, flight::time_step step);
   void update_saucer(world::placed_object &object, actor_context const &context, flight::time_step step);
