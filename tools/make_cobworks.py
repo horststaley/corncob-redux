@@ -591,9 +591,9 @@ def objects():
             x = WIDTH / 2 + (column - (across - 1) / 2) * ROOF_SLAB
             y = DEPTH / 2 + (row - (along - 1) / 2) * ROOF_SLAB
             add('forcefield_z', x, y, HEIGHT + ROOF_GAP, ROOF_ORANGE if (column + row) % 2 == 0 else ROOF_WHITE)
-    # Aliens in the first cage of each department that has them, and vehicles roaming the aisles.
+    # An alien in every cage, and vehicles roaming the aisles.
     _, cages = layout()
-    for x, y in cages[::2]:
+    for x, y in cages:
         add('alien', x, y, 0, 0x135)
     add('ground_vehicle', 1500, 1700, 0, 0x1819, timer=1)
     add('ground_vehicle', 3200, 1600, 0, 0x1819, timer=1, attitude=(128, 0, 0))
@@ -627,6 +627,8 @@ def theatre():
     return bytes(output)
 
 
+# The first line, the sun, gravity, air, stars and atmosphere, is Morning's (the original's morning.twr), so that the
+# aircraft flies, turns and reaches space as it does there; the rest is the store's own.
 BRIEFING = '''X 14000 150 14 -48 6000 0 6000
 COBWORKS, Home & Yard
   A giant home-improvement
@@ -658,8 +660,10 @@ def provenance(contents):
     return json.dumps({
         'reference': 'COBWORKS, Home & Yard: GEN-94\'s store, a giant home-improvement store to fly through',
         'origin': 'Original work made for the horststaley/corncob-redux fork by tools/make_cobworks.py, which writes every '
-                  'file: the store\'s scenery, its layout and briefing take nothing from the original game\'s assets or '
-                  'from any real store\'s name, logo or sign. The objects place the original game\'s own object types, '
+                  'file: the store\'s scenery, its layout and its briefing\'s text take nothing from the original game\'s '
+                  'assets or from any real store\'s name, logo or sign. The briefing\'s first line, its sun, gravity, '
+                  'air, stars and atmosphere, is Morning\'s, from the original\'s morning.twr, so that the aircraft flies '
+                  'as it does there. The objects place the original game\'s own object types, '
                   'drawn with its own models, as the original\'s worlds place them: the runway pieces and ends, the '
                   'aircraft, the UFOs, the orb, the aliens, the ground vehicles and the roof\'s forcefield slabs; '
                   'those models stay the original\'s and none is copied here.',

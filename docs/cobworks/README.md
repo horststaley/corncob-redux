@@ -15,8 +15,10 @@ not in any menu yet: it is the world `prototype/cobworks`, which only
 [tools/make_cobworks.py](../../tools/make_cobworks.py) in the world's own
 formats: its objects in a CCT, its briefing in a TWR, and its buildings and
 fittings as [world scenery](../world-scenery.md), flat polygons that both
-renderers draw. The scenery, the layout, the briefing and the pictures here
-are original work. The objects are the original game's own, drawn with its
+renderers draw. The scenery, the layout, the briefing's text and the pictures
+here are original work. The briefing's first line, the sun, gravity, air,
+stars and atmosphere, is Morning's, from the original's `morning.twr`, so that
+the aircraft flies as it does there. The objects are the original game's own, drawn with its
 own models, as its worlds place them: the runway pieces and ends, the
 aircraft, the UFOs, the orb, the aliens, the ground vehicles and the roof's
 forcefield slabs. The build-out gives the aliens and the vacuums original
@@ -28,10 +30,14 @@ lists each file.
 
 The store is enclosed, under the roof the original's theatres put over their
 orbs. Milk Runs, Midnight, Wasteland, Tundra, Quari, Iceworld and the
-expansion's own world each shut an orb, about 112 up, inside walls of
-forcefield about 328 high and cap it with a level slab of forcefield floating
-above them, with open air between the walls' tops and the slab. That slab is
-the original's `forcefield_z` object, 655.36 units square, drawn as a flat
+expansion's own world each roof an orb, about 112 up, with a level slab of
+forcefield, most often at 328. Where forcefield walls stand round the orb, as
+in Midnight, Quari, Iceworld and the expansion's own world, they are 328 high
+and the slab closes the box flush on their tops; in Tundra, and over some of
+the orbs in Milk Runs and Wasteland, the slab floats over the orb with no walls
+at all, sometimes higher, at 436 or 442. The gap between the store's walls and
+its roof is the store's own, as the owner asked, not the original's. That slab
+is the original's `forcefield_z` object, 655.36 units square, drawn as a flat
 coloured square, which hurts an aircraft that touches it.
 
 COBWORKS' roof is forty of those slabs, eight by five, edge to edge over the

@@ -67,8 +67,10 @@ home-improvement store to fly through: its objects, the roof's forcefield
 slabs among them (`cobworks.cct`), its briefing (`cobworks.twr`), and its
 buildings and fittings as [world scenery](../docs/world-scenery.md)
 (`cobworks.scenery`). It is written for this fork by `tools/make_cobworks.py`.
-Its scenery, layout and briefing are original work and take nothing from the
-original game's assets or from any real store. Its objects place the original
+Its scenery, layout and briefing's text are original work and take nothing
+from the original game's assets or from any real store; the briefing's first
+line, the sun, gravity, air, stars and atmosphere, is Morning's, from the
+original's `morning.twr`. Its objects place the original
 game's own object types, drawn with their own models, as the original's worlds
 do: the runway pieces and ends, the aircraft, the UFOs, the orb, the aliens,
 the ground vehicles and the roof's forcefield slabs; none of those models is
