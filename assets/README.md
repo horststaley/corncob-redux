@@ -59,3 +59,24 @@ icon theme; `corncob-icon-1024.png` is the master the others are scaled from.
 `python3 tools/make_icon.py --check` confirms, with Pillow 11.2 or later, that
 each file holds, pixel for pixel, what the generator draws; it is a
 development tool, not a build dependency.
+
+# COBWORKS, GEN-94's store
+
+`worlds/cobworks/` holds COBWORKS, Home & Yard, GEN-94's giant
+home-improvement store to fly through: its objects, the roof's forcefield
+slabs among them (`cobworks.cct`), its briefing (`cobworks.twr`), and its
+buildings and fittings as [world scenery](../docs/world-scenery.md)
+(`cobworks.scenery`). It is written for this fork by `tools/make_cobworks.py`.
+Its scenery, layout and briefing's text are original work and take nothing from
+the original game's assets or from any real store; the briefing's first line,
+the sun, gravity, air, stars and atmosphere, is Morning's, from the original's
+`morning.twr`. Its objects place the original game's own object types, drawn
+with their own models, as the original's worlds do: the runway pieces and ends,
+the aircraft, the UFOs, the orb, the aliens, the ground vehicles and the roof's
+forcefield slabs; none of those models is copied here. With replacement models
+on, as in the GPU stills, the fork's own replacement models (models/) stand in
+where it has one, such as the orb.
+[worlds/cobworks/provenance.json](worlds/cobworks/provenance.json) lists every
+file and its SHA-256; `python3 tools/make_cobworks.py --check` confirms that
+each holds what the script writes. [docs/cobworks](../docs/cobworks) shows the
+store.

@@ -13,7 +13,7 @@ namespace {
 
 // Grows a box to take in a shape.
 void extend(std::optional<model_bounds> &box, primitive const &drawing) {
-  auto cover{[&box](maths::fixed_vector const &point, int const radius = 0){
+  for_each_extent(drawing, [&box](maths::fixed_vector const &point, int const radius){
     if(!box) {
       box.emplace();
       box->low = box->high = point;
@@ -22,21 +22,7 @@ void extend(std::optional<model_bounds> &box, primitive const &drawing) {
       box->low[axis] = static_cast<int16_t>(std::max(std::min<int>(box->low[axis], point[axis] - radius), -32'768));
       box->high[axis] = static_cast<int16_t>(std::min(std::max<int>(box->high[axis], point[axis] + radius), 32'767));
     }
-  }};
-  std::visit([&](auto const &shape){
-    using shape_type = std::decay_t<decltype(shape)>;
-    if constexpr(std::is_same_v<shape_type, polygon>) {
-      for(auto const &vertex : shape.vertices) cover(vertex);
-    } else if constexpr(std::is_same_v<shape_type, wireframe>) {
-      for(auto const &line : shape.lines) {
-        for(auto const &vertex : line.vertices) cover(vertex);
-      }
-    } else if constexpr(std::is_same_v<shape_type, point_cloud>) {
-      for(auto const &point : shape.points) cover(point.position);
-    } else {
-      for(auto const &disc : shape.discs) cover(disc.position, (disc.diameter + 1) / 2);   // Drawn with half the diameter as radius, so an odd one reaches past the halved integer.
-    }
-  }, drawing);
+  });
 }
 
 } // namespace

@@ -26,6 +26,7 @@
 #include "render/frame_timing.h"
 #include "render/palette.h"
 #include "resources/replacement_models.h"
+#include "resources/world_scenery.h"
 
 namespace corncob::graphics {
 
@@ -191,6 +192,7 @@ unsigned int scene_settings::drawing_threads() const noexcept {
 void scene_renderer::set_palette(world::theatre const &theatre, maths::world_position const &position) {
   /// Restore EGA colours, then unpack the theatre's native six-bit sky and ground RGB values
   palette = render::ega_palette;
+  auto eight_bits{[](unsigned int const six_bits){return static_cast<uint8_t>((six_bits << 2) | (six_bits >> 4));}};
   // in 64 bits: a position within the origin's distance of the world's edge would overflow 32
   auto tile{[](int64_t const coordinate){return static_cast<int>(std::clamp<int64_t>((coordinate - world::theatre::origin) / world::theatre::tile_size, 0, 7));}};
   int const tile_x{tile(position.x)};
@@ -198,10 +200,7 @@ void scene_renderer::set_palette(world::theatre const &theatre, maths::world_pos
   uint64_t packed{0};
   for(auto const byte : theatre.tiles[static_cast<unsigned int>(tile_y) * world::theatre::columns + static_cast<unsigned int>(tile_x)].packed_colours) packed = (packed << 8) | byte;
   if(packed != 0) {
-    auto component{[packed](unsigned int const shift){
-      unsigned int const value{static_cast<unsigned int>((packed >> shift) & 63u)};
-      return static_cast<uint8_t>((value << 2) | (value >> 4));
-    }};
+    auto component{[&](unsigned int const shift){return eight_bits(static_cast<unsigned int>((packed >> shift) & 63u));}};
     palette[2] = {
       .red{component(14)},
       .green{component(8)},
@@ -212,6 +211,18 @@ void scene_renderer::set_palette(world::theatre const &theatre, maths::world_pos
       .green{component(26)},
       .blue{component(20)},
     };
+  }
+  // a world with its own scenery may set other colours for itself, such as the store's orange
+  if(theatre.scenery) {
+    for(size_t index{0}; index != palette.size(); ++index) {
+      auto const &colour{theatre.scenery->colours[index]};
+      if(!colour) continue;
+      palette[index] = {
+        .red{eight_bits((*colour)[0])},
+        .green{eight_bits((*colour)[1])},
+        .blue{eight_bits((*colour)[2])},
+      };
+    }
   }
 }
 
@@ -339,6 +350,18 @@ void scene_renderer::draw_shapes(auto const &shapes, maths::rotation const &matr
     }, model_shape);
   }
   if(indexed.colour) drawing.set_glow(0);
+}
+
+void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camera const &observer, maths::rotation const &rotation,
+                                  std::span<view_parameters const> const views) {
+  /// A world's own buildings and fittings, each piece turned by its heading; the depth buffer sorts them from the objects
+  for(auto const &piece : scenery.pieces) {
+    auto const &model{scenery.models[piece.model]};
+    auto const relative{(view_point{piece.position} - view_point{observer.position}) * 0.5};
+    // model units are two world units; the draw distance is in kilometres, 50,000 model units each
+    if(settings.draw_distance > 0 && relative.length() - model.reach > settings.draw_distance * 50'000) continue;
+    draw_shapes(std::span{model.shapes}, maths::compose(rotation, maths::make_inverse_rotation(piece.attitude)), rotate(rotation, relative), views);
+  }
 }
 
 void scene_renderer::draw_runway(auto const &shapes, maths::rotation const &matrix, view_point const &origin,
@@ -1161,6 +1184,8 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   }};
   // Replacement models are the GPU renderer's alone: the CPU renderer, collisions and gameplay keep the original models.
   auto const *const replacements{gpu && settings.replacement_models ? &resources::embedded_replacements() : nullptr};
+  // a world's own scenery is drawn by both renderers, before its objects; the map shows the objects alone
+  if(theatre.scenery && !observer.map_mode) draw_scenery(*theatre.scenery, observer, rotation, views);
   for(auto const &item : visible) {
     auto const &object{*item.object};
     geometry.prepare_colours(object, frame, timer, shared_random, radar_active);

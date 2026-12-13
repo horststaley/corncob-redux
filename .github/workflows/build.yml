@@ -4612,6 +4612,129 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  cobworks:
+    name: linux-x86_64 / RelWithDebInfo GEN-94 store, COBWORKS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
+    defaults:
+      run:
+        shell: bash
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_MAXSIZE: 500M
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
+      LIBGL_ALWAYS_SOFTWARE: 'true'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      # The check needs only Python, so a stale file fails the job before the toolchain is installed.
+      - name: Check that the store's files are as tools/make_cobworks.py writes them
+        run: python3 tools/make_cobworks.py --check
+      - name: Install dependencies
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends g++-16 ninja-build ccache libpng-dev \
+            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-pil
+          echo CC=gcc-16 >> "$GITHUB_ENV"
+          echo CXX=g++-16 >> "$GITHUB_ENV"
+      - name: Restore compiler cache
+        uses: actions/cache@v5
+        with:
+          path: .cache/ccache
+          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
+            ccache-linux-x86_64-RelWithDebInfo-capture-
+      - name: Restore Boost
+        id: boost
+        uses: actions/cache@v5
+        with:
+          path: .cache/boost
+          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
+      - name: Build Boost
+        if: steps.boost.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
+            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
+          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
+          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/boost_1_90_0"
+          ./bootstrap.sh --with-libraries=program_options
+          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
+          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
+            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+      - name: Build
+        run: cmake --build build --target corncob_capture
+      - name: Capture the store's stills
+        run: |
+          # The views are in the script and docs/cobworks/README.md; the pictures checked in there are these.
+          python3 tools/cobworks_stills.py build/corncob_capture stills | tee stills.txt
+          cp docs/cobworks/floor-plan.png docs/cobworks/sign-cobworks.png stills/
+          {
+            echo '### COBWORKS, GEN-94 store'
+            echo
+            echo 'GPU on the left, CPU on the right, from the views in `tools/cobworks_stills.py`.'
+            echo
+            echo '| Still | Size |'
+            echo '| --- | --- |'
+            while read -r name size rest; do echo "| ${name%:} | $size $rest |"; done < stills.txt
+          } | tee stills/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Time both renderers in the main aisle
+        run: |
+          {
+            echo
+            echo '| Renderer | Polygons | Mean ms | 99th percentile ms |'
+            echo '| --- | --- | --- | --- |'
+            for renderer in cpu gpu; do
+              line=$(build/corncob_capture --world=prototype/cobworks --seed=7 --advance=0 --hold --flight \
+                --eye=8150,9700,150 --at=9800,9700,250 --fov=80 --size=1920x1080 --renderer=$renderer --time-frames=60 \
+                --output=timing.png | grep -v '^GPU renderer' | tr '\n' ' ')
+              polygons=$(grep -o 'polygons=[0-9]*' <<< "$line" | cut -d= -f2)
+              mean=$(grep -o 'mean_ms=[0-9.]*' <<< "$line" | cut -d= -f2)
+              p99=$(grep -o 'p99_ms=[0-9.]*' <<< "$line" | cut -d= -f2)
+              echo "| $renderer | $polygons | $mean | $p99 |"
+            done
+          } | tee -a stills/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Fly a U-turn in the main aisle
+        run: |
+          # Banked 80 degrees, stick full back, from the main aisle's south side 650 up: how wide a U-turn is inside.
+          mkdir -p turn
+          build/corncob_capture --world=prototype/cobworks --flight --pilot=9000,9400,650 --attitude=0,0,-80 --speed=5000 \
+            --stick=0,512 --frames=41 --fps=4 --size=320x200 --renderer=cpu --output=turn/%04d.png | grep '^frame=' > stills/u-turn.txt
+          # fails unless the aircraft turns through 180 degrees in 390 to 450 across, as docs/cobworks/README.md says
+          turn=$(awk '{ split($2, p, "[=,]"); split($3, a, "[=,]");
+                        if (NR == 1) { y0 = p[3]; z0 = p[4] } if (p[3] > y) y = p[3];
+                        if (!done && a[2] >= 180 && a[2] < 270) { done = 1; across = y - y0;
+                          result = sprintf("- 180 degrees after %.2f s, %.0f across, %.0f lower", (NR - 1) / 4, across, z0 - p[4]) } }
+                      END { if (!done) { print "the aircraft never turned through 180 degrees" > "/dev/stderr"; exit 1 }
+                            if (across < 390 || across > 450) { print result ", not 390 to 450 across" > "/dev/stderr"; exit 1 }
+                            print result }' stills/u-turn.txt)
+          {
+            echo
+            echo 'A U-turn in the main aisle, from `stills/u-turn.txt`, a frame every quarter second:'
+            echo
+            echo "$turn"
+          } | tee -a stills/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload stills
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cobworks
+          path: stills/
+          if-no-files-found: error
+          retention-days: 14
+
   frame-times:
     name: linux-x86_64 / Release frame times
     runs-on: ubuntu-24.04

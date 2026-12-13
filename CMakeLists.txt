@@ -237,8 +237,12 @@ add_library(corncob_core STATIC
   src/graphics/frame_time_overlay.h
   src/resources/geometry_bank.cpp
   src/resources/geometry_bank.h
+  src/resources/model_text.cpp
+  src/resources/model_text.h
   src/resources/replacement_models.cpp
   src/resources/replacement_models.h
+  src/resources/world_scenery.cpp
+  src/resources/world_scenery.h
   src/resources/source_models.h
   src/resources/particle_animation.cpp
   src/resources/particle_animation.h
@@ -290,6 +294,10 @@ embed_resource(survey_marker_model models/survey_marker.model)
 embed_resource(tower_doorway_model models/tower_doorway.model)
 embed_resource(experimental_aircraft_model models/experimental_aircraft.model)
 embed_resource(rescue_van_model models/rescue_van.model)
+# COBWORKS, GEN-94's store, made for the fork by tools/make_cobworks.py: see docs/cobworks.
+embed_resource(cobworks_world worlds/cobworks/cobworks.cct)
+embed_resource(cobworks_briefing worlds/cobworks/cobworks.twr)
+embed_resource(cobworks_scenery worlds/cobworks/cobworks.scenery)
 
 
 # The optional GPU world renderer loads OpenGL from whichever context it is given, so it links no GL library.
@@ -414,6 +422,7 @@ if(BUILD_TESTING)
   corncob_check(render_thread_checks render_threads)
   corncob_check(living_people_checks living_people "${PROJECT_BINARY_DIR}/living-people-checks")
   corncob_check(replacement_model_checks replacement_models)
+  corncob_check(world_scenery_checks world_scenery)
   corncob_check(gpu_checks gpu_renderer_settings settings "${PROJECT_BINARY_DIR}/gpu-checks")
   target_link_libraries(gpu_checks PRIVATE corncob_gpu)
   if(TARGET corncob_gpu_headless)

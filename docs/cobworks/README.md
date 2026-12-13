@@ -1,0 +1,191 @@
+# COBWORKS, Home & Yard
+
+GEN-94 adds a new Other Worlds theatre: COBWORKS, Home & Yard, a giant
+home-improvement store you fly through, orange and white, with its
+departments, tall shelving, aisle and department signs, aliens locked in
+cages, alien vacuums roaming the aisles like shopping carts, the orb in tool
+rental, and the airstrip in the garden centre outside, the only place UFOs
+fly. Its name is original, and nothing in it uses a real store's name, logo,
+sign or slogan.
+
+This folder holds the store as a prototype, before its build-out. The store is
+not in any menu yet: it is the world `prototype/cobworks`, which only
+[corncob_capture](../capture.md) loads, and the build-out makes it
+`other_worlds/cobworks`, with its own career files. It is written by
+[tools/make_cobworks.py](../../tools/make_cobworks.py) in the world's own
+formats: its objects in a CCT, its briefing in a TWR, and its buildings and
+fittings as [world scenery](../world-scenery.md), flat polygons that both
+renderers draw. The scenery, the layout, the briefing's text and the pictures
+here are original work. The briefing's first line, the sun, gravity, air, stars
+and atmosphere, is Morning's, from the original's `morning.twr`, so that the
+aircraft flies as it does there. The objects are the original game's own, drawn
+with its own models, as its worlds place them: the runway pieces and ends, the
+aircraft, the UFOs, the orb, the aliens, the ground vehicles and the roof's
+forcefield slabs. With replacement models on, as in the GPU half of the
+pictures here, the fork's replacement models stand in for the original's where
+it has one, such as its orb, as they do in every world. The build-out gives the
+aliens and the vacuums original models of their own.
+[assets/worlds/cobworks/provenance.json](../../assets/worlds/cobworks/provenance.json)
+lists each file.
+
+## The roof
+
+The store is enclosed, under the roof the original's theatres put over their
+orbs. Milk Runs, Midnight, Wasteland, Tundra, Quari, Iceworld, Arrakis and
+others roof an orb about 112 up with a level slab of forcefield over it, most
+often at 328 but anywhere from about 225 to over 1,200, some with forcefield
+walls round the orb as well and some with the slab alone. The store's roof, at
+1,200 and 200 over its walls, is its own measure, as the owner asked. That slab
+is the original's `forcefield_z` object, 655.32 units square, drawn as a flat
+coloured square, which hurts an aircraft that touches it.
+
+COBWORKS' roof is forty of those slabs, eight by five, edge to edge over the
+store, each overlapping the next by two hundredths of a unit so that no seam is
+left between them, alternately orange and white: the original's forcefield in
+its second and seventh colours, the second being the store's orange. They float
+at 1,200, 200 above the tops of the walls, so that the sky shows all round the
+store between the walls and the roof, and an aircraft can fly in or out through
+the gap. They are the original's objects, placed in the store's CCT as the
+original's worlds place them, so they behave as the original's do:
+
+- they do not stop an aircraft: one that touches a slab is damaged, two hits
+  at a time and at most once in 200 ticks, as by any forcefield, and flies on
+  through it, as through the original's;
+- they are as thin as the original's, 60 units for that damage, so the gap is
+  170 clear between the walls' tops at 1,000 and the slabs' undersides;
+- shots reveal them, as they do any forcefield, but do not damage them;
+- when the orb in tool rental is destroyed, the whole roof goes, as the
+  original's orbs' roofs do.
+
+The flat grey ceiling of the first prototype, which read as runway overhead,
+is gone.
+
+## Sizes, and how an aircraft turns inside
+
+The game's aircraft is about 52 units long and 58 across its wings; its control
+tower stands 320 high.
+
+| | First prototype | Now |
+| --- | --- | --- |
+| The store inside | 4,800 by 3,000 | 5,200 by 3,200 |
+| Walls | 400 high | 1,000 high, with an orange band along their top 100 outside |
+| Roof | a flat ceiling at 400 | forcefield slabs at 1,200: a gap of 200, 170 clear |
+| Main aisle, garden doors to the east wall | 400 wide | 800 wide |
+| Garden doors | 400 wide, 300 high | 600 wide, 600 high |
+| Entrance, on the car park | 400 wide, 220 high | 400 wide, 400 high |
+| Aisles between the shelving | 200 wide | 240 wide |
+| Front and back aisles, along the south and north walls | 300 and 200 deep | 400 and 400 deep |
+| Shelving | 120 to 220 high | 160 to 320 high |
+
+The flight model sets the store's sizes. At the store's heights the aircraft
+flies at 60 to 130 units a second; banked hard, at 80 degrees, with the stick
+full back, it turns about 25 degrees a second, so that:
+
+- a U-turn takes about 7 seconds and needs 390 to 450 units across, from the
+  slowest to the fastest of those speeds, and the aircraft sinks 150 to 200
+  units through it unless the pilot adds height;
+- a turn of 90 degrees has a radius of about 200 to 225.
+
+So the aircraft can turn inside in three ways:
+
+- **Over the shelving.** The shelving stops at 320 at most and the roof starts
+  at 1,170, so above the shelving there are 850 units of open air over the whole
+  store, 5,200 by 3,200, room to circle without coming near a wall.
+- **In the main aisle.** At 800 wide, it holds a hard U-turn at any speed, with
+  room to spare for the wings either side, even below the tops of the shelves.
+- **Into and out of the aisles.** A 90-degree turn from the main aisle into an
+  aisle, swinging wide from the main aisle's far side, fits its 800; at an
+  aisle's far end, the front and back aisles, 400 deep, hold the turn out of
+  it, or the aircraft climbs over the shelving.
+
+A 240-wide aisle leaves 91 units either side of the wings flying straight
+down it; turning inside one is not possible, and is not meant to be.
+
+These figures come from corncob_capture, flying the original's flight model in
+the store with the stick held, for example:
+
+```sh
+corncob_capture --world=prototype/cobworks --flight --pilot=9000,9400,650 \
+    --attitude=0,0,-80 --speed=5000 --stick=0,512 --frames=41 --fps=4 --output=turn/%04d.png
+```
+
+## Pictures
+
+In each picture GPU mode, with haze, sun lighting, smooth edges and glow, is on
+the left, and the CPU renderer's original look, in sixteen colours, on the
+right. [tools/cobworks_stills.py](../../tools/cobworks_stills.py) takes them,
+and CI's `cobworks` job takes them again on every run of the Build workflow,
+which a change to the code, the assets, the tools or the workflows starts; a
+change to the docs alone does not.
+
+| View | Picture |
+| --- | --- |
+| Down the main aisle from just inside the garden doors, 150 up | [main-aisle.jpg](main-aisle.jpg) |
+| The roof and the gap over the walls, from inside, 450 up | [roof-from-inside.jpg](roof-from-inside.jpg) |
+| The garden doors, the sign, the walls and the roof floating over them, from the garden | [garden-doors.jpg](garden-doors.jpg) |
+| The whole store from 3,200 up | [overview.jpg](overview.jpg) |
+| Down an aisle in tools, from over the main aisle, 140 up | [tools-aisle.jpg](tools-aisle.jpg) |
+| The orb in tool rental, from over the main aisle | [tool-rental.jpg](tool-rental.jpg) |
+| The garden doors and the sign from the airstrip, 60 up, as after a takeoff | [takeoff.jpg](takeoff.jpg) |
+| The entrance and the sign from the car park, 60 up | [entrance.jpg](entrance.jpg) |
+
+![Down the main aisle: the shelving and its signs either side, the orange and white roof above and the sky between the roof and the walls](main-aisle.jpg)
+
+![The roof from inside: orange and white slabs edge to edge, the sky in the gap above the walls, the shelving of tools and paint below](roof-from-inside.jpg)
+
+![The garden doors from the garden: COBWORKS, Home & Yard on the wall above them, the orange band along the wall's top and the roof floating over it](garden-doors.jpg)
+
+![The whole store from above: the orange and white roof over the walls, the garden centre and its airstrip, and the car park](overview.jpg)
+
+## What each part costs and risks
+
+| | |
+| --- | --- |
+| Roof's collision | None to build for the roof as the original's is: the slabs keep the original's forcefield contact, which damages an aircraft but does not stop it. A roof that stops an aircraft, as a building does, would be new engine work, the same box collision the walls and shelving need. |
+| Walls, shelving, signs and cages | The build-out's new engine work: they are scenery, which nothing collides with yet, so in the prototype an aircraft passes through them. They must stop an aircraft as the original's buildings do. |
+| Camera and horizon | The gap shows the sky and the horizon all round the store at the walls' tops, and through the garden doors and the entrance; inside, the roof and the walls hide the rest, and the cockpit's artificial horizon works as ever. The chase camera keeps out of the original's solid objects but, as in the original, not out of forcefields, so near the roof it can rise through the slabs and look down on the aircraft through them; the build-out must keep it under the roof inside the store, and out of the walls and the shelving. |
+| Space sequence | Unchanged: above half the atmosphere's height, 7,680 here. The roof at 1,200 does not stop a climb: an aircraft that climbs through it from inside is damaged and climbs on. Outside, over the garden centre, or out through the gap, it can climb to space unhurt, as in any expansion theatre. |
+| Modern looks | All of them. Sun lighting lights the faces inside by the sun, as if there were no roof. Clouds start about 1,000 up, near the roof's height; the build-out must check that none drifts into the store. |
+| CPU renderer | 3,868 polygons in view down the main aisle, at about 5 ms a frame at 1920x1080 here, against about 1.2 ms for a view across Milk Runs; Mesa's software OpenGL draws the GPU's frame in about 9 ms. |
+| Risk | The roof goes with the orb, as in the original, so once the orb is destroyed the store is open to the sky; the missions can count on that or end with it. |
+
+The frame times are this machine's, with the CPU renderer's threads on 24
+cores; CI's job times both renderers on its runner.
+
+## Floor plan
+
+![The store from above: the garden centre and its airstrip on the left, the store on the right with the main aisle across its middle, lumber, tools, paint and tool rental north of it, lighting, bath and toilets, plumbing and hardware south of it, and the car park below](floor-plan.png)
+
+North of the main aisle are lumber, by the garden doors, then tools, paint and,
+in the north-east corner, tool rental, where the orb stands among the rental
+machines. South of it are lighting, bath and toilets, with toilets on show
+along the main aisle, plumbing and hardware. The entrance is in the south wall,
+on the car park, and a centre aisle runs north from it across the main aisle;
+there are no checkouts. The locked cages stand at the ends of the shelving on
+the main aisle, four in tools, two in lighting and one each in plumbing and
+hardware: every caged item is an alien. The garden centre, outside to the west
+behind its fence, has beds of plants either side of the airstrip, and the UFOs
+fly over it alone. The vacuums roam the main aisle and the centre aisle. The
+airstrip, seven runway pieces and two ends like White Sands', runs down the
+garden centre toward the garden doors, so that an aircraft taking off flies
+straight into the store.
+
+In the prototype, the original's aliens stand in the cages and its ground
+vehicles in the aisles, to show where they go and how big they are; the
+build-out gives them their own original models.
+
+## The sign
+
+![COBWORKS, Home & Yard: white block letters on an orange panel, on a grey wall under an orange band, above the entrance](sign-cobworks.png)
+
+The store wears its sign over the entrance and over the garden doors.
+
+## How the pictures are made
+
+```sh
+python3 tools/make_cobworks.py --pictures docs/cobworks             # the world's files, the floor plan and the sign
+python3 tools/cobworks_stills.py build-rel/corncob_capture docs/cobworks   # the stills, with Pillow
+```
+
+`python3 tools/make_cobworks.py --check` confirms that the world's files hold
+what the script writes.

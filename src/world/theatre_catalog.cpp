@@ -1,9 +1,11 @@
 #include "theatre_catalog.h"
 #include <algorithm>
+#include <memory>
 #include <stdexcept>
 #include <utility>
 #include "resources/assets.h"
 #include "resources/collection.h"
+#include "resources/world_scenery.h"
 
 namespace corncob::world {
 
@@ -89,6 +91,17 @@ theatre load_theatre(std::string_view const name) {
   auto result{decode_theatre(bytes)};
   result.expansion = definition.campaign == campaign_id::other_worlds;
   apply_briefing(result, theatre_briefing(name));
+  return result;
+}
+theatre load_prototype(std::string_view const name) {
+  /// The store's objects, roof included, its briefing, and its buildings as scenery
+  if(name != prototype_worlds[0]) throw std::invalid_argument{"unknown prototype world '" + std::string{name} + "'"};
+  auto const scenery{resources::cobworks_scenery_asset()};
+  auto result{decode_theatre(resources::cobworks_world_asset())};
+  result.expansion = true;
+  apply_briefing(result, resources::cobworks_briefing_asset());
+  result.scenery = std::make_shared<resources::world_scenery const>(
+    resources::parse_world_scenery({reinterpret_cast<char const*>(scenery.data()), scenery.size()}));
   return result;
 }
 

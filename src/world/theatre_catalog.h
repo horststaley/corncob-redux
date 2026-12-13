@@ -204,4 +204,10 @@ theatre_group group_for(std::string_view name);
 theatre load_theatre(std::string_view name);
 std::span<uint8_t const> theatre_briefing(std::string_view name);
 
+// COBWORKS, GEN-94's store, while it is a prototype: in no menu, career or saved game, only for corncob_capture. A
+// prototype's name starts with "prototype/".
+inline std::array<std::string_view, 1> constexpr prototype_worlds{"prototype/cobworks"};
+// Throws std::invalid_argument for a name not in prototype_worlds.
+theatre load_prototype(std::string_view name);
+
 } // namespace corncob::world

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <type_traits>
 #include <unordered_map>
 #include <variant>
 #include <vector>
@@ -73,6 +74,26 @@ struct disc_cloud {
   std::vector<coloured_disc> discs;
 };
 using primitive = std::variant<polygon, wireframe, point_cloud, disc_cloud>;
+
+// Calls `cover(point, radius)` for every corner, point and disc in a shape: radius 0, but for a disc half its diameter,
+// rounded up, since it is drawn with half the diameter as radius and so an odd one reaches past the halved integer.
+template<typename cover_function>
+void for_each_extent(primitive const &shape, cover_function &&cover) {
+  std::visit([&](auto const &drawn){
+    using shape_type = std::decay_t<decltype(drawn)>;
+    if constexpr(std::is_same_v<shape_type, polygon>) {
+      for(auto const &vertex : drawn.vertices) cover(vertex, 0);
+    } else if constexpr(std::is_same_v<shape_type, wireframe>) {
+      for(auto const &line : drawn.lines) {
+        for(auto const &vertex : line.vertices) cover(vertex, 0);
+      }
+    } else if constexpr(std::is_same_v<shape_type, point_cloud>) {
+      for(auto const &point : drawn.points) cover(point.position, 0);
+    } else {
+      for(auto const &disc : drawn.discs) cover(disc.position, (disc.diameter + 1) / 2);
+    }
+  }, shape);
+}
 
 // The box around a model's shapes, in the model's own axes and units.
 struct model_bounds {
