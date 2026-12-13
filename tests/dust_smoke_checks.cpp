@@ -279,6 +279,19 @@ void field_checks() {
       return wake;
     }};
     for(unsigned int frame{0}; frame != 60; ++frame) left.observe(white_sands, {}, smoking_landing(20 + frame / 30.0), 20 + frame / 30.0);
+    // A break in the path, as after the map, where the clock stood still, changes nothing already put out.
+    {
+      auto going{left};
+      going.observe(white_sands, {}, smoking_landing(21.99), 21.99);
+      auto broken{left};
+      broken.lapse();
+      broken.observe(white_sands, {}, smoking_landing(21.99), 21.99);
+      auto const before{field(white_sands, {}, going, smoking_landing(21.99), 21.99)};
+      auto const after{field(white_sands, {}, broken, smoking_landing(21.99), 21.99)};
+      require(before.size() == after.size() && std::ranges::equal(before, after, [](auto const &p, auto const &q){
+                return (p.centre - q.centre).length() < 1 && p.radius == q.radius && p.seed == q.seed;
+              }), "a break in the aircraft's path changed its trail");
+    }
     auto const flown{field(white_sands, {}, left, smoking_landing(21.99), 21.99)};
     left.observe(white_sands, {}, std::nullopt, 22);
     auto const lingering{field(white_sands, {}, left, std::nullopt, 22)};
@@ -293,6 +306,19 @@ void field_checks() {
     require(still.at(static_cast<int64_t>(std::floor(22.5 / graphics::smoke_memory::step))) && !after_boarding.empty()
             && std::ranges::all_of(after_boarding, [&](auto const &puff){return puff.centre.x > runway.x - 20'000 + 3'000;}),
             "boarding another aircraft wiped the last one's trail, or the new one trailed it");
+    // Boarding yet another before that has faded keeps both earlier paths' trails.
+    auto second{rolling({runway.x - 20'000, runway.y + 30'000, runway.z}, 6'000, true)};
+    second.aircraft = 1;
+    second.damage = 30;
+    auto twice{left};
+    twice.observe(white_sands, {}, second, 22.5);
+    auto third{boarded};
+    third.aircraft = 2;
+    twice.observe(white_sands, {}, third, 22.6);
+    auto const both{field(white_sands, {}, twice, third, 22.6)};
+    require(std::ranges::any_of(both, [&](auto const &puff){return std::abs(puff.centre.y - runway.y) < 5'000;})
+            && std::ranges::any_of(both, [&](auto const &puff){return std::abs(puff.centre.y - runway.y - 30'000) < 5'000;}),
+            "a second break in the path wiped the first one's trail");
     left.observe(white_sands, {}, std::nullopt, 23);
     require(density(field(white_sands, {}, left, std::nullopt, 23)) < density(lingering), "a left aircraft's trail did not fade");
     left.observe(white_sands, {}, std::nullopt, 25.5);

@@ -47,6 +47,7 @@ public:
   static double constexpr span{3.2};                                           // Seconds it keeps them for, more than any trail reaches back.
   static double constexpr lasting{30};                                         // Seconds it keeps a touchdown or explosion for.
   static unsigned int constexpr most_events{48};
+  static unsigned int constexpr most_paths{16};                                // Paths that broke off it keeps at a time.
   // The aircraft at a step of the grid, between the frames on either side of it.
   struct sample {
     vec3<double> position;
@@ -86,8 +87,10 @@ public:
   void lapse() noexcept {lapsed = true;}
   // The aircraft at step `index` of the grid, index * step seconds into the session, if it is remembered.
   sample const *at(int64_t index) const noexcept;
-  // The same on the path before the present one broke off, such as another aircraft's, kept as long as its trails last.
-  sample const *left_at(int64_t index) const noexcept;
+  // The same on the paths that broke off before the present one, such as another aircraft's, each kept as long as its
+  // trails last: `path` counts back from the newest, 0, to left_paths() - 1.
+  size_t left_paths() const noexcept {return left.size();}
+  sample const *left_at(size_t path, int64_t index) const noexcept;
   std::span<event const> events() const noexcept {return remembered;}
   std::span<wisp const> wisps() const noexcept {return trailing;}
   // When the wreck or bomb crater in a slot was first seen burning at rest, or minus infinity if it was already burning
@@ -113,8 +116,12 @@ private:
   };
   int64_t first{0};                                                            // The step of samples' first.
   std::deque<sample> samples;
-  int64_t left_first{0};                                                       // The same for the path before.
-  std::deque<sample> left;
+  // A path that broke off: the step of its first sample, and its samples.
+  struct path {
+    int64_t first;
+    std::deque<sample> samples;
+  };
+  std::vector<path> left;                                                      // The oldest first.
   std::vector<event> remembered;
   std::vector<wisp> trailing;
   std::vector<track> tracks;
