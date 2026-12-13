@@ -186,10 +186,13 @@ a high sun, and flies the White Sands landing with them.
 propeller disc and wingtip vapour off and on from the chase camera and from
 outside, in hard pulls, and on the White Sands landing.
 
-CI's `base-comparison` job checks that a change leaves every existing capture
-as it was: it draws every camera of the capture jobs, 90 cameras with six stills
-from the landing among them, with the base commit's capture tool and with the
-change's, and expects the same bytes. It draws them with each look that came
+CI's `base-comparison` job checks that a change leaves the captures of the
+looks before time-of-day skies as they were: it draws the cameras of those
+looks' capture jobs, 90 cameras with six stills from the landing among them,
+with the base commit's capture tool and with the change's, and expects the
+same bytes. The scenes that only the time-of-day sky, propeller and vapour,
+every-look, README screenshot and COBWORKS jobs draw are not among the 90.
+It draws them with each look that came
 before time-of-day skies alone, with all of those but clouds and with all of
 them together at 3840×2160, and with none, all but clouds and all of them at
 1920×1080, 1366×768 and 640×350, on the CPU renderer and on the GPU renderer with the original and the replacement
@@ -202,11 +205,13 @@ count and any capture that differs. The clouds, time-of-day sky and propeller
 and vapour jobs each ran a copy of this comparison until it became one job; a
 new look adds its cameras and its look to it.
 
-CI's `capture-tools` job builds the capture tool once for all of these jobs,
-with the base commit's beside it, and runs the test suite with the GPU renderer
-on software OpenGL. A pull request that leaves the tool byte for byte the
-base's, and changes nothing else the capture jobs read, skips them: they would
-draw what the base's own run drew. A push to master runs them all.
+CI's `capture-tools` job builds the capture tool and `render_thread_checks`
+once for all of these jobs, with the base commit's beside them, and runs the
+test suite with the GPU renderer on software OpenGL. A pull request that
+leaves both tools byte for byte the base's, and changes nothing outside
+`src/`, `tests/`, `cmake/` and `CMakeLists.txt`, skips the capture jobs: they
+would draw what the base's own run drew. A push to master runs them all, and
+when `capture-tools` fails they fail with it.
 
 [readme](readme) holds the README's screenshots, original look beside GPU
 mode, with the scenes CI's `readme-screenshots` job captures them from.

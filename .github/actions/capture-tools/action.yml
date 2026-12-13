@@ -1,9 +1,13 @@
 name: Fetch the capture tools
 description: >-
-  Puts the corncob_capture and render_thread_checks that the capture-tools job built, and the base commit's
-  corncob_capture, where a capture job's steps run them, and installs what they run with.
+  Puts the corncob_capture and render_thread_checks that the capture-tools job built, the base commit's
+  corncob_capture and the test suite's report where a capture job's steps expect them, and installs what the tools
+  run with. Fails if the capture-tools job did not succeed.
 
 inputs:
+  built:
+    description: How the capture-tools job ended, which the job gives as needs.capture-tools.result
+    required: true
   packages:
     description: The apt packages the job's own steps need besides, separated by spaces
     default: ''
@@ -11,6 +15,18 @@ inputs:
 runs:
   using: composite
   steps:
+    # A capture job runs whenever capture-tools did not decide to skip it, so that it fails when capture-tools fails:
+    # GitHub counts a skipped job as a passed check. Asking how that job ended, not only for its artifact, also keeps a
+    # re-run from picking up the tools of an earlier attempt.
+    - name: Check that the capture tools were built
+      shell: bash
+      env:
+        BUILT: ${{ inputs.built }}
+      run: |
+        if [[ $BUILT != success ]]; then
+          echo "::error::The capture-tools job ended with \"${BUILT:-no result}\", so there are no capture tools to run this job with: see that job's log."
+          exit 1
+        fi
     # The tools link their compiler's runtime and Boost statically, so they need no compiler here: only libpng, and EGL
     # with Mesa's software OpenGL for the GPU renderer. What the runner's image already has is not asked of apt again.
     - name: Install what the capture tools run with
@@ -23,21 +39,30 @@ runs:
           dpkg-query -W -f='${Status}' "$package" 2> /dev/null | grep -q 'install ok installed' || missing+=("$package")
         done
         if (( ${#missing[@]} )); then
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends "${missing[@]}"
+          # As .github/scripts/install-linux-dependencies.sh does: nothing is installed from the runner image's Microsoft
+          # source, so a refusal from it should not fail the update, and apt is tried again if it fails.
+          mapfile -t microsoft < <(grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2> /dev/null || true)
+          if (( ${#microsoft[@]} )); then
+            sudo rm "${microsoft[@]}"
+          fi
+          retry="$GITHUB_WORKSPACE/.github/scripts/retry.sh"
+          "$retry" sudo apt-get -o Acquire::Retries=3 update -qq
+          "$retry" sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends "${missing[@]}"
         fi
     - name: Download the capture tools
       uses: actions/download-artifact@v8
       with:
         name: capture-tools
         path: ${{ runner.temp }}/capture-tools
-    # An artifact keeps no file modes. The paths are those the tools had when each job built its own.
+    # An artifact keeps no file modes. The paths are those the tools and the report had when each job built and tested
+    # its own; the jobs whose artifacts held build/tests.xml still upload it from there.
     - name: Put the tools where the steps run them
       shell: bash
       run: |
         tools="$RUNNER_TEMP/capture-tools"
         mkdir -p build
         install -m 755 "$tools/corncob_capture" "$tools/render_thread_checks" build/
+        install -m 644 "$tools/tests.xml" build/tests.xml
         if [[ -f "$tools/base/corncob_capture" ]]; then
           mkdir -p "$RUNNER_TEMP/base-build"
           install -m 755 "$tools/base/corncob_capture" "$RUNNER_TEMP/base-build/corncob_capture"

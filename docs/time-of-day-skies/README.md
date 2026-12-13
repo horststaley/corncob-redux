@@ -99,9 +99,9 @@ sun stay as they were with every combination; flies GEN-49's White Sands
 landing with them off and on, with haze and with every other look, and checks
 every frame byte-identical; and times frames at 1920×1080 and 3840×2160 looking
 into Dusk's sunset. Its artifact, `time-of-day-skies`, holds them all. That
-every other capture draws byte for byte as the base commit's with them off is
-checked by CI's `base-comparison` job, which [capture.md](../capture.md)
-describes.
+the cameras of the capture jobs before it draw byte for byte as the base
+commit's with them off is checked by CI's `base-comparison` job, which
+[capture.md](../capture.md) describes.
 
 | Scene | Arguments |
 | --- | --- |

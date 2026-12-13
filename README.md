@@ -318,8 +318,9 @@ reference and clearly labelled.
 CI builds and tests Debug and Release on Linux, Windows and macOS, and uploads
 the packages as workflow artifacts. Its capture jobs draw each modern look off
 and on with the screenshot tool and check that the looks change nothing but
-the picture; a pull request that leaves the screenshot tool as it was skips
-them. Documentation-only changes skip CI.
+the picture; a pull request that leaves the capture tools byte for byte as
+they were, and changes only their sources, skips them. Documentation-only
+changes skip CI.
 Packages contain the game executable with its embedded assets; tests and the
 screenshot tool are excluded.
 

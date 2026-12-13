@@ -203,6 +203,8 @@ jobs:
   # fetch them with .github/actions/capture-tools instead of each building its own; it also runs the test suite where
   # the GPU renderer has a context. A pull request that leaves the tools byte for byte the base's, and changes nothing
   # else those jobs read, skips them: they could only draw again what master's own run drew. A push to master runs them all.
+  # The others run unless it decided on "skip", so when it fails they fail with it, in the action's first step: a job
+  # skipped because the job it needs failed would count as a passed check.
   capture-tools:
     name: linux-x86_64 / RelWithDebInfo capture tools and tests
     runs-on: ubuntu-24.04
@@ -217,6 +219,12 @@ jobs:
       CMAKE_BUILD_PARALLEL_LEVEL: 3
       # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
       LIBGL_ALWAYS_SOFTWARE: 'true'
+      # How this commit and the base are each configured, from nothing.
+      CONFIGURE: >-
+        -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+        -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON
+        -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+        -DCMAKE_PREFIX_PATH=${{ github.workspace }}/.cache/boost
       # The commit this one is compared with: a pull request's base, the master commit before a push, or master.
       BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000' && github.event.before || 'origin/master' }}
     outputs:
@@ -261,11 +269,7 @@ jobs:
           ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
             --prefix="$GITHUB_WORKSPACE/.cache/boost" install
       - name: Configure
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
+        run: cmake -S . -B build $CONFIGURE
       - name: Build
         run: |
           ccache --zero-stats
@@ -282,6 +286,8 @@ jobs:
           logs="$RUNNER_TEMP/capture-tools/test-logs"
           mkdir "$logs"
           ctest --test-dir build --output-on-failure --parallel 3 --timeout 300 --output-junit tests.xml
+          # The report goes with the tools, to the capture jobs whose artifacts hold it.
+          cp build/tests.xml "$RUNNER_TEMP/capture-tools/"
           # What the building shadows job's summary shows of the shadow checks.
           grep -E 'Control tower|Tower.s shadow' build/Testing/Temporary/LastTest.log > "$logs/building-shadows.txt" || true
           # The capture jobs keep what their looks' checks print; the GPU renderer's must have run, not been skipped for
@@ -300,7 +306,9 @@ jobs:
           checked time-of-day-skies -R '^time_of_day_' --verbose
           checked prop-vapour -R '^prop_vapour_' --verbose
       # In this tree and this build directory, after the tests: Ninja rebuilds only what differs between the two commits,
-      # and the same sources give the same bytes, which the next step relies on.
+      # and the same sources give the same bytes, which the next step relies on. The base is configured without this
+      # commit's CMakeCache.txt, which would hand it this commit's value for an option whose default the change alters,
+      # and so make the base's tools this commit's.
       - name: Build the base's capture tools
         id: base
         run: |
@@ -308,7 +316,8 @@ jobs:
           base=$(git rev-parse --verify "$BASE_REF^{commit}")
           echo "sha=$base" >> "$GITHUB_OUTPUT"
           git checkout --quiet --detach "$base"
-          cmake -S . -B build
+          rm build/CMakeCache.txt
+          cmake -S . -B build $CONFIGURE
           cmake --build build --target corncob_capture render_thread_checks
           ccache --show-stats
           mkdir "$RUNNER_TEMP/capture-tools/base" "$RUNNER_TEMP/base-checks"
@@ -379,15 +388,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Every camera, look, size and renderer of the capture jobs, drawn with the base's capture tool and with this commit's:
-  # the two must give the same bytes. The clouds, time-of-day sky and propeller and vapour jobs each ran a copy of this;
+  # The cameras of the capture jobs that came before time-of-day skies, 90 of them, with the looks, sizes and renderers
+  # those jobs draw, drawn with the base's capture tool and with this commit's: the two must give the same bytes. The
+  # scenes that only the time-of-day sky, propeller and vapour, every-look, README screenshot and COBWORKS jobs draw
+  # are not among them. The clouds, time-of-day sky and propeller and vapour jobs each ran a copy of this;
   # a job for a new look adds its cameras and its look here instead of bringing another.
   base-comparison:
     name: linux-x86_64 / RelWithDebInfo captures unchanged from the base
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     needs: capture-tools
-    if: needs.capture-tools.outputs.captures == 'run'
+    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -395,8 +406,9 @@ jobs:
     env:
       # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
       LIBGL_ALWAYS_SOFTWARE: 'true'
-      # What the branch is compared with: the base it would merge into, or the commit before a push.
-      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+      # What the branch is compared with: the commit capture-tools built the base's capture tool from, which is the
+      # base a pull request would merge into, the commit before a push, or master for a run started by hand.
+      BASE_SHA: ${{ needs.capture-tools.outputs.base }}
       WHITE_SANDS: --world=white_sands --flight --cockpit --hold --seed=7
       # GEN-21's White Sands short-final camera.
       TIMING: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
@@ -411,13 +423,13 @@ jobs:
           fetch-depth: 0
       - name: Fetch the capture tools
         uses: ./.github/actions/capture-tools
+        with:
+          built: ${{ needs.capture-tools.result }}
       - name: Unpack the base's tree
-        if: env.BASE_SHA != ''
         run: |
           mkdir "$RUNNER_TEMP/base"
           git archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/base"
       - name: Compare every capture with the base
-        if: env.BASE_SHA != ''
         run: |
           capture=build/corncob_capture
           base="$RUNNER_TEMP/base-build/corncob_capture"
@@ -629,7 +641,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: needs.capture-tools.outputs.captures == 'run'
+    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -645,6 +657,8 @@ jobs:
           persist-credentials: false
       - name: Fetch the capture tools
         uses: ./.github/actions/capture-tools
+        with:
+          built: ${{ needs.capture-tools.result }}
       - name: Capture and time runway detail off and on
         run: |
           mkdir captures
@@ -704,7 +718,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: needs.capture-tools.outputs.captures == 'run'
+    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -722,6 +736,8 @@ jobs:
           persist-credentials: false
       - name: Fetch the capture tools
         uses: ./.github/actions/capture-tools
+        with:
+          built: ${{ needs.capture-tools.result }}
       - name: Capture haze off and on in each kind of theatre
         run: |
           mkdir captures
@@ -800,7 +816,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: needs.capture-tools.outputs.captures == 'run'
+    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -818,6 +834,8 @@ jobs:
           persist-credentials: false
       - name: Fetch the capture tools
         uses: ./.github/actions/capture-tools
+        with:
+          built: ${{ needs.capture-tools.result }}
       - name: Capture sun lighting off and on in each kind of theatre
         run: |
           mkdir captures
@@ -901,7 +919,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: needs.capture-tools.outputs.captures == 'run'
+    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -921,6 +939,8 @@ jobs:
           persist-credentials: false
       - name: Fetch the capture tools
         uses: ./.github/actions/capture-tools
+        with:
+          built: ${{ needs.capture-tools.result }}
       - name: Capture smooth edges off and on
         run: |
           mkdir captures
@@ -1044,7 +1064,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: needs.capture-tools.outputs.captures == 'run'
+    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -1062,6 +1082,8 @@ jobs:
           persist-credentials: false
       - name: Fetch the capture tools
         uses: ./.github/actions/capture-tools
+        with:
+          built: ${{ needs.capture-tools.result }}
       - name: Capture sun lighting and smooth edges with haze off, beside haze on
         run: |
           mkdir captures
@@ -1168,7 +1190,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: needs.capture-tools.outputs.captures == 'run'
+    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -1196,6 +1218,8 @@ jobs:
           persist-credentials: false
       - name: Fetch the capture tools
         uses: ./.github/actions/capture-tools
+        with:
+          built: ${{ needs.capture-tools.result }}
       - name: Capture glow off and on
         run: |
           mkdir captures
@@ -1343,7 +1367,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: needs.capture-tools.outputs.captures == 'run'
+    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -1367,6 +1391,8 @@ jobs:
           ref: ${{ needs.capture-tools.outputs.base }}
       - name: Fetch the capture tools
         uses: ./.github/actions/capture-tools
+        with:
+          built: ${{ needs.capture-tools.result }}
       - name: Test
         # Several runs, side by side, so that the threads drawing each frame wait on each other often and under load:
         # a lost wake-up would hang a run past its timeout.
@@ -1523,7 +1549,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: needs.capture-tools.outputs.captures == 'run'
+    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -1542,6 +1568,7 @@ jobs:
       - name: Fetch the capture tools
         uses: ./.github/actions/capture-tools
         with:
+          built: ${{ needs.capture-tools.result }}
           packages: ffmpeg python3-numpy python3-pil
       - name: Render the landing in stock Redux, with the modern looks and with the GPU renderer, twice each
         run: |
@@ -1694,7 +1721,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     needs: capture-tools
-    if: needs.capture-tools.outputs.captures == 'run'
+    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -1722,6 +1749,8 @@ jobs:
           fetch-depth: 0
       - name: Fetch the capture tools
         uses: ./.github/actions/capture-tools
+        with:
+          built: ${{ needs.capture-tools.result }}
       - name: Unpack the base's tree
         if: env.BASE_SHA != ''
         run: |
@@ -1963,7 +1992,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: needs.capture-tools.outputs.captures == 'run'
+    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -1984,6 +2013,7 @@ jobs:
       - name: Fetch the capture tools
         uses: ./.github/actions/capture-tools
         with:
+          built: ${{ needs.capture-tools.result }}
           packages: python3-numpy python3-pil
       - name: Keep what the GPU renderer's checks printed
         run: |
@@ -2215,7 +2245,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: needs.capture-tools.outputs.captures == 'run'
+    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -2245,6 +2275,8 @@ jobs:
           persist-credentials: false
       - name: Fetch the capture tools
         uses: ./.github/actions/capture-tools
+        with:
+          built: ${{ needs.capture-tools.result }}
       - name: Check shadows off matches the base
         if: github.event_name == 'pull_request'
         run: |
@@ -2387,7 +2419,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     needs: capture-tools
-    if: needs.capture-tools.outputs.captures == 'run'
+    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -2426,6 +2458,7 @@ jobs:
       - name: Fetch the capture tools
         uses: ./.github/actions/capture-tools
         with:
+          built: ${{ needs.capture-tools.result }}
           packages: python3-pil
       - name: Show what the shadow checks measured
         run: tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/capture-tools/test-logs/building-shadows.txt"
@@ -2635,7 +2668,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     needs: capture-tools
-    if: needs.capture-tools.outputs.captures == 'run'
+    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -2656,6 +2689,7 @@ jobs:
       - name: Fetch the capture tools
         uses: ./.github/actions/capture-tools
         with:
+          built: ${{ needs.capture-tools.result }}
           packages: ffmpeg python3-numpy python3-pil
       - name: Render the landing with the GPU renderer, replacement models off and on
         run: |
@@ -2829,7 +2863,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     needs: capture-tools
-    if: needs.capture-tools.outputs.captures == 'run'
+    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -2859,6 +2893,7 @@ jobs:
       - name: Fetch the capture tools
         uses: ./.github/actions/capture-tools
         with:
+          built: ${{ needs.capture-tools.result }}
           packages: ffmpeg python3-numpy python3-pil
       - name: Write the comparison script
         run: |
@@ -3098,7 +3133,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     needs: capture-tools
-    if: needs.capture-tools.outputs.captures == 'run'
+    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -3126,6 +3161,7 @@ jobs:
       - name: Fetch the capture tools
         uses: ./.github/actions/capture-tools
         with:
+          built: ${{ needs.capture-tools.result }}
           packages: python3-numpy python3-pil
       - name: Check sharp instruments off matches the base
         if: github.event_name == 'pull_request'
@@ -3388,7 +3424,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     needs: capture-tools
-    if: needs.capture-tools.outputs.captures == 'run'
+    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -3416,6 +3452,7 @@ jobs:
       - name: Fetch the capture tools
         uses: ./.github/actions/capture-tools
         with:
+          built: ${{ needs.capture-tools.result }}
           packages: ffmpeg python3-numpy python3-pil
       - name: Keep what the cloud checks printed
         run: |
@@ -3565,7 +3602,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     needs: capture-tools
-    if: needs.capture-tools.outputs.captures == 'run'
+    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -3596,6 +3633,7 @@ jobs:
       - name: Fetch the capture tools
         uses: ./.github/actions/capture-tools
         with:
+          built: ${{ needs.capture-tools.result }}
           packages: ffmpeg python3-numpy python3-pil
       - name: Keep what the time-of-day sky checks printed
         run: |
@@ -3768,7 +3806,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: needs.capture-tools.outputs.captures == 'run'
+    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -3783,6 +3821,7 @@ jobs:
       - name: Fetch the capture tools
         uses: ./.github/actions/capture-tools
         with:
+          built: ${{ needs.capture-tools.result }}
           packages: python3-pil
       - name: Capture the README's screenshots
         run: |
@@ -3823,7 +3862,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: needs.capture-tools.outputs.captures == 'run'
+    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -3841,6 +3880,7 @@ jobs:
       - name: Fetch the capture tools
         uses: ./.github/actions/capture-tools
         with:
+          built: ${{ needs.capture-tools.result }}
           packages: python3-pil
       - name: Capture the store's stills
         run: |
@@ -4030,7 +4070,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 200
     needs: capture-tools
-    if: needs.capture-tools.outputs.captures == 'run'
+    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -4063,6 +4103,7 @@ jobs:
       - name: Fetch the capture tools
         uses: ./.github/actions/capture-tools
         with:
+          built: ${{ needs.capture-tools.result }}
           packages: ffmpeg python3-numpy python3-pil
       - name: Keep what the propeller and vapour checks printed
         run: |
@@ -4256,7 +4297,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     needs: capture-tools
-    if: needs.capture-tools.outputs.captures == 'run'
+    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -4285,6 +4326,7 @@ jobs:
       - name: Fetch the capture tools
         uses: ./.github/actions/capture-tools
         with:
+          built: ${{ needs.capture-tools.result }}
           packages: ffmpeg python3-numpy python3-pil
       - name: Unpack the base's tree
         if: env.BASE_SHA != ''

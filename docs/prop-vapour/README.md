@@ -91,9 +91,10 @@ White Sands landing with the look off and on from the cockpit, where every frame
 is the same, and from the chase camera, side by side, as video and key frames,
 in the original colours and with every other look but time-of-day skies. And
 it times frames of the chase still and the pull at 1920×1080 and 3840×2160. Its
-artifact, `prop-vapour`, holds them all. That every other capture draws byte
-for byte as the base commit's with the look off is checked by CI's
-`base-comparison` job, which [capture.md](../capture.md) describes.
+artifact, `prop-vapour`, holds them all. That the cameras of the capture jobs
+before time-of-day skies draw byte for byte as the base commit's with the look
+off is checked by CI's `base-comparison` job, which
+[capture.md](../capture.md) describes.
 
 | Scene | Arguments |
 | --- | --- |
