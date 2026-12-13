@@ -89,18 +89,11 @@ the CPU renderer draws each the same with the look on, that the same frames draw
 the same vapour, and that the cockpit is the same with it on. It flies GEN-49's
 White Sands landing with the look off and on from the cockpit, where every frame
 is the same, and from the chase camera, side by side, as video and key frames,
-in the original colours and with every other look but time-of-day skies. It
-checks that every camera of the capture jobs before time-of-day skies draws byte
-for byte as the base commit's with the look off, with each of their looks alone
-and all together at 3840×2160 and with none and
-all of them at 1920×1080, 1366×768 and 640×350, on the CPU renderer and on the
-GPU renderer with the original and the replacement models, or the original
-models alone while a change redraws the replacement models. While a change
-redraws a look on purpose, as GEN-73 redraws the aircraft and building shadows,
-that comparison skips the combinations that turn the look on, and its summary counts what it skipped.
-And it times frames
-of the chase still and the pull at 1920×1080 and 3840×2160. Its artifact,
-`prop-vapour`, holds them all.
+in the original colours and with every other look but time-of-day skies. And
+it times frames of the chase still and the pull at 1920×1080 and 3840×2160. Its
+artifact, `prop-vapour`, holds them all. That every other capture draws byte
+for byte as the base commit's with the look off is checked by CI's
+`base-comparison` job, which [capture.md](../capture.md) describes.
 
 | Scene | Arguments |
 | --- | --- |

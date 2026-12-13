@@ -1,0 +1,45 @@
+name: Fetch the capture tools
+description: >-
+  Puts the corncob_capture and render_thread_checks that the capture-tools job built, and the base commit's
+  corncob_capture, where a capture job's steps run them, and installs what they run with.
+
+inputs:
+  packages:
+    description: The apt packages the job's own steps need besides, separated by spaces
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    # The tools link their compiler's runtime and Boost statically, so they need no compiler here: only libpng, and EGL
+    # with Mesa's software OpenGL for the GPU renderer. What the runner's image already has is not asked of apt again.
+    - name: Install what the capture tools run with
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        missing=()
+        for package in libpng16-16t64 libegl1 libegl-mesa0 libgl1-mesa-dri $PACKAGES; do
+          dpkg-query -W -f='${Status}' "$package" 2> /dev/null | grep -q 'install ok installed' || missing+=("$package")
+        done
+        if (( ${#missing[@]} )); then
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends "${missing[@]}"
+        fi
+    - name: Download the capture tools
+      uses: actions/download-artifact@v8
+      with:
+        name: capture-tools
+        path: ${{ runner.temp }}/capture-tools
+    # An artifact keeps no file modes. The paths are those the tools had when each job built its own.
+    - name: Put the tools where the steps run them
+      shell: bash
+      run: |
+        tools="$RUNNER_TEMP/capture-tools"
+        mkdir -p build
+        install -m 755 "$tools/corncob_capture" "$tools/render_thread_checks" build/
+        if [[ -f "$tools/base/corncob_capture" ]]; then
+          mkdir -p "$RUNNER_TEMP/base-build"
+          install -m 755 "$tools/base/corncob_capture" "$RUNNER_TEMP/base-build/corncob_capture"
+        fi
+        build/corncob_capture --help > /dev/null

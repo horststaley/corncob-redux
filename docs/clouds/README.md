@@ -90,16 +90,10 @@ the GPU renderer, with the replacement models, in the original colours, with haz
 sun lighting, both, and every other modern look on together, as `SCENE-LOOK-off.png`, `SCENE-LOOK-on.png` and a half-size
 `SCENE-LOOK-beside.png` with clouds off on the left; flies GEN-49's White Sands
 landing with clouds off and on, side by side, as video and key frames, in the
-original colours and with every other look; checks that every camera of the
-other capture jobs, 84 cameras with six stills from the landing among them, draws byte for
-byte as the base commit's with clouds off, with each look alone and all together
-at 3840×2160 and with none and all of them at 1920×1080, 1366×768 and 640×350,
-on the CPU renderer and on the GPU renderer with the original and the replacement
-models, or the original models alone while a change redraws the replacement
-models (the monochrome display on the CPU, which alone draws it); and times
-frames at 1920×1080 and 3840×2160. While a change redraws a look on purpose,
-as GEN-73 redraws the aircraft and building shadows, that comparison skips the
-combinations that turn the look on, and its summary counts what it skipped. Its artifact, `clouds`, holds them all.
+original colours and with every other look; and times frames at 1920×1080 and
+3840×2160. Its artifact, `clouds`, holds them all. That every other capture
+draws byte for byte as the base commit's with clouds off is checked by CI's
+`base-comparison` job, which [capture.md](../capture.md) describes.
 Time-of-day skies, which came after, are off in all of them.
 
 | Scene | Arguments |
