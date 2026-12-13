@@ -304,6 +304,14 @@ void embedded_checks() {
   resources::geometry_bank const geometry{resources::engine_data_asset()};
   auto const saved{game::session{geometry, store}.snapshot()};
   require(saved.scenery == store.scenery && saved.forcefields == world::forcefield_rule::target_orbs, "a saved store lost its scenery or its roof's rule");
+  // the airstrip is home: it has the one control tower, which each turn sets the world's start, here the airstrip's own
+  require(count(world::object_type::control_tower) == 1 && !world::multiple_airfields(store), "the store's airstrip has not one tower");
+  require(game::session{geometry, store}.results().has(game::sortie_status::home), "the store's airstrip is not home");
+  auto moved{store};
+  moved.start.x += 100'000;
+  game::session turned{geometry, moved};
+  turned.advance({});
+  require(turned.snapshot().start == store.start, "the store's tower doesn't set its start to the airstrip's");
   // the tower's briefing: one airfield, so the central one's section, with the six missions and the first one's start
   game::tower_briefing const tower{store.briefing, world::central_airfield};
   auto const start{tower.selected_start()};

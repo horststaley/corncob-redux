@@ -1,13 +1,13 @@
 {
   "reference": "COBWORKS, Home & Yard: GEN-94's store, a giant home-improvement store to fly through",
-  "origin": "Original work made for the horststaley/corncob-redux fork by tools/make_cobworks.py, which writes every file: the store's scenery, its layout and its briefing's text take nothing from the original game's assets or from any real store's name, logo or sign. The briefing's first line, its sun, gravity, air, stars and atmosphere, is Morning's, from the original's morning.twr, so that the aircraft flies as it does there. The objects place the original game's own object types, drawn with its own models, as the original's worlds place them: the runway pieces and ends, the aircraft, the UFOs, the orbs, the aliens, the ground vehicles, the missions' targets and the roof's forcefield slabs; those models stay the original's and none is copied here. With replacement models on, as in the GPU stills, the fork's own replacement models in assets/models stand in where it has one, such as the orb.",
+  "origin": "Original work made for the horststaley/corncob-redux fork by tools/make_cobworks.py, which writes every file: the store's scenery, its layout and its briefing's text take nothing from the original game's assets or from any real store's name, logo or sign. The briefing's first line, its sun, gravity, air, stars and atmosphere, is Morning's, from the original's morning.twr, so that the aircraft flies as it does there. The objects place the original game's own object types, drawn with its own models, as the original's worlds place them: the runway pieces and ends, the control tower and its doorway, the aircraft, the UFOs, the orbs, the aliens, the ground vehicles, the missions' targets and the roof's forcefield slabs; those models stay the original's and none is copied here. With replacement models on, as in the GPU stills, the fork's own replacement models in assets/models stand in where it has one, such as the orb.",
   "generator": "tools/make_cobworks.py",
   "files": [
     {
       "path": "cobworks.cct",
-      "source": "the store's objects: the airstrip in the garden centre, the aircraft, two UFOs, tool rental's orb, caged aliens, roaming vehicles, the six missions' orbs and targets, and the roof's forcefield slabs",
-      "bytes": 3106,
-      "sha256": "2cd505895ce7d81b4600af28af0634ea5f5e0d030aeb8312870123a0055f6681"
+      "source": "the store's objects: the airstrip in the garden centre and its control tower, the aircraft, two UFOs, tool rental's orb, caged aliens, roaming vehicles, the six missions' orbs and targets, and the roof's forcefield slabs",
+      "bytes": 3152,
+      "sha256": "a51c34fd18fddf00fddbe6758742b58c7cc73e08b59fb16343f5896b79ac98a4"
     },
     {
       "path": "cobworks.twr",

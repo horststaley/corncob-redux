@@ -19,11 +19,12 @@ here are original work. The briefing's first line, the sun, gravity, air, stars
 and atmosphere, is Morning's, from the original's `morning.twr`, so that the
 aircraft flies as it does there. The objects are the original game's own, drawn
 with its own models, as its worlds place them: the runway pieces and ends, the
-aircraft, the UFOs, the orbs, the aliens, the ground vehicles, the missions'
+control tower and its doorway, the aircraft, the UFOs, the orbs, the aliens, the ground vehicles, the missions'
 targets and the roof's forcefield slabs. With replacement models on, as in the GPU half of the
 pictures here, the fork's replacement models stand in for the original's where
-it has one, such as its orb, as they do in every world. The build-out gives the
-aliens and the vacuums original models of their own.
+it has one, such as its orb, as they do in every world. The aliens and the
+vacuums keep the original's models for now; a later change gives them original
+models of their own, used in this world alone.
 [assets/worlds/cobworks/provenance.json](../../assets/worlds/cobworks/provenance.json)
 lists each file.
 
@@ -167,7 +168,7 @@ change to the docs alone does not.
 
 ![The garden doors from the garden: COBWORKS, Home & Yard on the wall above them, the orange band along the wall's top and the roof floating over it](garden-doors.jpg)
 
-![The whole store from above: the orange and white roof over the walls, the garden centre and its airstrip, the car park with its cars, the road and its roundabout, the strip of units and the trees along the road](overview.jpg)
+![The whole store from above: the orange and white roof over the walls, the garden centre with its airstrip and control tower, the car park with its cars, the road and its roundabout, the strip of units and the trees along the road](overview.jpg)
 
 ![The approach from the road: the roundabout, the tall COBWORKS sign by the road, the car park full of cars and the store behind](road.jpg)
 
@@ -209,8 +210,8 @@ the road, the overview and the main aisle, which see the most.
 [tests/world_scenery_checks.cpp](../../tests/world_scenery_checks.cpp) holds
 those three views to that budget, the missions' objects included; other views
 were measured, not tested. At 1920x1080 here,
-the approach from the road draws 2,421 polygons on the CPU renderer in 4.1 ms
-a frame, and 2,795 on the GPU in 7.4 ms.
+the approach from the road draws 2,427 polygons on the CPU renderer in 3.8 ms
+a frame, and 2,817 on the GPU in 7.6 ms.
 
 ## Missions
 
@@ -247,7 +248,7 @@ too until Gap Run clears them.
 | Camera and horizon | The gap shows the sky and the horizon all round the store at the walls' tops, and through the garden doors and the entrance. Inside, the roof and the walls hide the rest, and the cockpit's artificial horizon works as ever. The chase camera stays out of the walls, the shelving and the roof's slabs. |
 | Space sequence | Unchanged: above half the atmosphere's height, 7,680 here. The roof at 1,200 does not stop a climb: an aircraft that climbs through it from inside is damaged and climbs on. Outside, over the garden centre, or out through the gap, it can climb to space unhurt, as in any expansion theatre. |
 | Modern looks | All of them. Sun lighting lights the faces inside by the sun, as if there were no roof. Clouds, with that look, take their layer from the world's sky and air, the same in every session: COBWORKS' clouds have their bases from about 1,050 up, over the walls' tops, so none drifts into the store, though one may drift through the gap under the roof. A test holds them there. |
-| Frame times | Down the main aisle at 1920x1080 here, the CPU renderer draws 2,284 polygons in about 4.4 ms a frame. That compares with about 1.5 ms for a view across Milk Runs. Mesa's software OpenGL draws the GPU's 2,658 in about 7.8 ms, 1.9 ms of it the missions' orbs. Pieces out of view are left out, and distant shelving, beds, cages and signs are drawn plainer. [Frame times](#frame-times) gives the steps. |
+| Frame times | Down the main aisle at 1920x1080 here, the CPU renderer draws 2,290 polygons in about 4.3 ms a frame. That compares with about 1.5 ms for a view across Milk Runs. Mesa's software OpenGL draws the GPU's 2,680 in about 7.8 ms, 1.9 ms of it the missions' orbs. Pieces out of view are left out, and distant shelving, beds, cages and signs are drawn plainer. [Frame times](#frame-times) gives the steps. |
 | Risk | The roof goes with tool rental's orb, so once it is destroyed the store is open to the sky; the missions can count on that or end with it. |
 
 The frame times are this machine's, with the CPU renderer's threads on 24
@@ -259,7 +260,8 @@ Each renderer's mean frame time at 1920x1080, in milliseconds, on this
 machine's 24 cores, with Mesa's llvmpipe as the GPU. The looks are off, as in
 CI's timing.
 
-Each step's polygons are those the GPU renderer drew.
+Each step's polygons are those the GPU renderer drew. The last step, the
+missions, includes the airstrip's control tower and its doorway, 22 polygons.
 
 | View | Step | CPU | GPU | Polygons |
 | --- | --- | --- | --- | --- |
@@ -267,21 +269,21 @@ Each step's polygons are those the GPU renderer drew.
 | | culling | 4.26 | 8.76 | 3,037 |
 | | far models | 4.30 | 5.47 | 2,307 |
 | | the outside | 4.25 | 5.52 | 2,504 |
-| | the missions | 4.38 | 7.78 | 2,658 |
+| | the missions | 4.27 | 7.85 | 2,680 |
 | From the garden doors, looking away into the garden | the prototype | 1.72 | 4.53 | 4,116 |
 | | culling | 1.67 | 4.42 | 1,118 |
 | | far models | 1.32 | 4.02 | 734 |
 | | the outside | 1.44 | 4.04 | 805 |
-| | the missions | 1.27 | 4.23 | 959 |
+| | the missions | 1.43 | 4.26 | 981 |
 | The overview, from high to the south-west | the prototype | 2.36 | 7.68 | 4,116 |
 | | culling | 2.49 | 7.69 | 3,951 |
 | | far models | 1.87 | 5.42 | 1,705 |
 | | the outside | 1.98 | 5.78 | 2,224 |
-| | the missions | 1.86 | 6.81 | 2,378 |
+| | the missions | 1.74 | 6.69 | 2,400 |
 | The approach from the road | the outside | 3.70 | 6.72 | 2,641 |
-| | the missions | 4.13 | 7.37 | 2,795 |
+| | the missions | 3.80 | 7.58 | 2,817 |
 | A pass over the car park | the outside | 2.97 | 4.79 | 2,192 |
-| | the missions | 3.22 | 5.78 | 2,346 |
+| | the missions | 3.14 | 5.37 | 2,368 |
 
 The missions' cost on the GPU is their six orbs. The GPU renderer draws the
 fork's replacement orb, which it draws in every world, with its panel lines as
@@ -334,7 +336,7 @@ hardware GPU does the last two parts itself.
 
 `cobworks-aisle` is a scripted flight down the store, as `white-sands-landing`
 is a landing at White Sands ([docs/frame-times.md](../frame-times.md)). It
-starts over the airstrip, 600 short of the garden doors, at 150 and full
+starts over the airstrip, 600 short of the garden doors, at 150 and half
 throttle, flies in through them and holds 150 down the middle of the main aisle,
 past the departments' shelving, signs, cages and the Pest Control orb, for 31
 seconds, ending about 500 short of the east wall. Its pilot works the stick
@@ -379,11 +381,14 @@ behind its fence, has beds of plants either side of the airstrip, and the UFOs
 fly over it alone. The vacuums roam the main aisle and the centre aisle. The
 airstrip, seven runway pieces and two ends like White Sands', runs down the
 garden centre toward the garden doors, so that an aircraft taking off flies
-straight into the store.
+straight into the store. Its control tower stands north of it, as White Sands'
+stands by its runway, and makes the airstrip home, as the original's towers do
+within about 2,700 of themselves: a landing or a crash landing there counts as
+at home, and a pilot on foot there needs no rescue van.
 
-In the prototype, the original's aliens stand in the cages and its ground
-vehicles in the aisles, to show where they go and how big they are; the
-build-out gives them their own original models.
+The original's aliens stand in the cages and its ground vehicles in the aisles,
+with the original's models for now; a later change gives them original models
+of their own.
 
 ## The sign
 

@@ -291,7 +291,7 @@ time on that clock.
 holding 150 m: from just outside the garden doors, over the airstrip, in
 through them and past the departments' shelving, signs and cages, to about
 500 m short of the east wall after 31 seconds. Its pilot holds the height with
-the stick alone, the throttle open, and never flares.
+the stick alone, the throttle at half, and never flares.
 
 The landing in stock Redux and with the modern looks (haze, sun lighting, smooth
 edges and glow), at 1920x1080 and 30 fps, 32 seconds long, encoded with ffmpeg:

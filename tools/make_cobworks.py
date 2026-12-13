@@ -944,6 +944,7 @@ def garden(scenery):
 RUNWAY_Y = (GARDEN_DOORS[0] + GARDEN_DOORS[1]) / 2
 RUNWAY_EAST = -350
 RUNWAY_PIECE = 327.68
+TOWER_TO_START = (-1280.71, -160)           # Where a control tower sets the world's start, from itself, as the original's does.
 ROOF_ORANGE, ROOF_WHITE = 0x2139, 0x7139    # A forcefield's flags, as the original's give them, at qualities 2 and 7.
 OBJECT_TYPES = {name: index for index, name in enumerate('''generator_orb mindbender aircraft radar_dish radar_base runway_piece
     control_tower ground_crew shard_2 shard incendiary_fragment kla_site ground_vehicle vehicle_site forcefield_z1 forcefield_x
@@ -980,6 +981,13 @@ def objects():
     add('runway_end_1', RUNWAY_EAST - RUNWAY_PIECE * (pieces + 1), RUNWAY_Y, 0, 0x111)
     parked = RUNWAY_EAST - RUNWAY_PIECE * pieces
     add('aircraft', parked, RUNWAY_Y, 7.2, 0x11)
+    start = (STORE_X + parked + 120, STORE_Y + RUNWAY_Y, 7.2)
+    # The control tower and its doorway, north of the airstrip, with White Sands' tower's flags and timer. A tower is
+    # what makes an airstrip home, and each turn it sets the world's start TOWER_TO_START from itself, so it stands
+    # where that start is the airstrip's own.
+    tower = (start[0] - STORE_X - TOWER_TO_START[0], start[1] - STORE_Y - TOWER_TO_START[1])
+    add('control_tower', *tower, 160, 0x1b9, timer=32002)
+    add('tower_doorway', tower[0], tower[1] - 20, 0, 0x11)
     # Two UFOs over the garden centre.
     add('saucer', -2400, 800, 400, 0x11f9)
     add('saucer', -1200, 2500, 520, 0x11f9)
@@ -1008,7 +1016,6 @@ def objects():
         add('generator_orb', x, y, 112, ORB_FLAGS | mission.quality << 12)
         for kind, x, y, z in mission.targets:
             add(kind, x, y, z, *TARGETS[kind])
-    start = (STORE_X + parked + 120, STORE_Y + RUNWAY_Y, 7.2)
     return result, start
 
 
@@ -1170,8 +1177,8 @@ def files():
 
 
 SOURCES = {
-    'cobworks.cct': 'the store\'s objects: the airstrip in the garden centre, the aircraft, two UFOs, tool rental\'s orb, '
-                    'caged aliens, roaming vehicles, the six missions\' orbs and targets, and the roof\'s forcefield slabs',
+    'cobworks.cct': 'the store\'s objects: the airstrip in the garden centre and its control tower, the aircraft, two UFOs, '
+                    'tool rental\'s orb, caged aliens, roaming vehicles, the six missions\' orbs and targets, and the roof\'s forcefield slabs',
     'cobworks.twr': 'the store\'s sky, atmosphere and briefing, with its six missions',
     'cobworks.scenery': 'the store\'s floor, walls, shelving, signs, cages, tool rental and garden centre, and round it the '
                         'car park and its cars, the roads, the road sign, the units, the loading dock, the lumber yard, '
@@ -1188,8 +1195,8 @@ def provenance(contents):
                   'air, stars and atmosphere, is Morning\'s, from the original\'s morning.twr, so that the aircraft flies '
                   'as it does there. The objects place the original game\'s own object types, '
                   'drawn with its own models, as the original\'s worlds place them: the runway pieces and ends, the '
-                  'aircraft, the UFOs, the orbs, the aliens, the ground vehicles, the missions\' targets and the roof\'s '
-                  'forcefield slabs; '
+                  'control tower and its doorway, the aircraft, the UFOs, the orbs, the aliens, the ground vehicles, '
+                  'the missions\' targets and the roof\'s forcefield slabs; '
                   'those models stay the original\'s and none is copied here. With replacement models on, as in the GPU '
                   'stills, the fork\'s own replacement models in assets/models stand in where it has one, such as the orb.',
         'generator': 'tools/make_cobworks.py',
