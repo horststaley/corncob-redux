@@ -462,7 +462,13 @@ frame_finisher::frame_finisher(gl_api const &api, GLint const major) :
   try {
     for(unsigned int kind{0}; kind != program_count; ++kind) {
       GLuint const vertex{compile(api, gl::vertex_shader, version, sources[kind].vertex, false)};
-      GLuint const fragment{compile(api, gl::fragment_shader, version, sources[kind].fragment, true)};
+      GLuint fragment{0};
+      try {
+        fragment = compile(api, gl::fragment_shader, version, sources[kind].fragment, true);
+      } catch(...) {
+        api.DeleteShader(vertex);
+        throw;
+      }
       GLuint const id{api.CreateProgram()};
       programs[kind] = id;
       api.AttachShader(id, vertex);
@@ -542,8 +548,9 @@ GLuint frame_finisher::target(GLuint const texture) {
   api.BindFramebuffer(gl::framebuffer, framebuffer);
   api.FramebufferTexture2D(gl::framebuffer, gl::colour_attachment0, gl::texture_2d, texture, 0);
   if(texture == firsts) api.FramebufferRenderbuffer(gl::framebuffer, gl::depth_attachment, gl::renderbuffer, first_depth);
-  if(api.CheckFramebufferStatus(gl::framebuffer) != gl::framebuffer_complete) throw std::runtime_error{"a GPU frame-finishing target is incomplete"};
+  // Kept even if incomplete, so that release deletes it.
   targets.emplace_back(texture, framebuffer);
+  if(api.CheckFramebufferStatus(gl::framebuffer) != gl::framebuffer_complete) throw std::runtime_error{"a GPU frame-finishing target is incomplete"};
   return framebuffer;
 }
 
