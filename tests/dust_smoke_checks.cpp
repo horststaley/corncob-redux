@@ -292,6 +292,27 @@ void field_checks() {
                 return (p.centre - q.centre).length() < 1 && p.radius == q.radius && p.seed == q.seed;
               }), "a break in the aircraft's path changed its trail");
     }
+    // A jump, as through a portal, within the step of the clock the last frame was in: the broken path keeps that step.
+    {
+      graphics::smoke_memory long_flown;
+      for(unsigned int frame{0}; frame != 150; ++frame) long_flown.observe(white_sands, {}, smoking_landing(17 + frame / 30.0), 17 + frame / 30.0);
+      auto going{long_flown};
+      going.observe(white_sands, {}, smoking_landing(21.99), 21.99);
+      auto jumped{smoking_landing(21.99)};
+      jumped.position.y += 300'000;
+      for(auto &wheel : jumped.wheels) wheel.y += 300'000;
+      long_flown.observe(white_sands, {}, jumped, 21.99);
+      auto near_path{[&](std::vector<graphics::smoke_puff> const &puffs){
+        std::vector<graphics::smoke_puff> result;
+        for(auto const &puff : puffs) if(std::abs(puff.centre.y - runway.y) < 100'000) result.push_back(puff);
+        return result;
+      }};
+      auto const before{near_path(field(white_sands, {}, going, smoking_landing(21.99), 21.99))};
+      auto const after{near_path(field(white_sands, {}, long_flown, jumped, 21.99))};
+      require(!before.empty() && before.size() == after.size() && std::ranges::equal(before, after, [](auto const &p, auto const &q){
+                return (p.centre - q.centre).length() < 1 && p.radius == q.radius && p.seed == q.seed;
+              }), "a jump took the broken path's last step");
+    }
     auto const flown{field(white_sands, {}, left, smoking_landing(21.99), 21.99)};
     left.observe(white_sands, {}, std::nullopt, 22);
     auto const lingering{field(white_sands, {}, left, std::nullopt, 22)};
@@ -319,6 +340,27 @@ void field_checks() {
     require(std::ranges::any_of(both, [&](auto const &puff){return std::abs(puff.centre.y - runway.y) < 5'000;})
             && std::ranges::any_of(both, [&](auto const &puff){return std::abs(puff.centre.y - runway.y - 30'000) < 5'000;}),
             "a second break in the path wiped the first one's trail");
+    // Boarding another after a while unobserved keeps the steps between as they were drawn, along the path then flown,
+    // when yet another is boarded.
+    {
+      auto gap{left};
+      gap.observe(white_sands, {}, second, 23);
+      auto kept{gap};
+      kept.observe(white_sands, {}, second, 23.5);
+      gap.observe(white_sands, {}, third, 23.5);
+      auto near_second{[&](std::vector<graphics::smoke_puff> const &puffs){
+        std::vector<graphics::smoke_puff> result;
+        for(auto const &puff : puffs) if(std::abs(puff.centre.y - runway.y - 30'000) < 5'000) result.push_back(puff);
+        return result;
+      }};
+      auto const flying_on{near_second(field(white_sands, {}, kept, second, 23.5))};
+      auto const switched{near_second(field(white_sands, {}, gap, third, 23.5))};
+      require(switched.size() > flying_on.size() / 2 && std::ranges::all_of(switched, [&](auto const &puff){
+                return std::ranges::any_of(flying_on, [&](auto const &other){
+                  return (puff.centre - other.centre).length() < 1 && puff.radius == other.radius && puff.seed == other.seed;
+                });
+              }), "the steps before an aircraft was boarded were drawn again along another's course");
+    }
     left.observe(white_sands, {}, std::nullopt, 23);
     require(density(field(white_sands, {}, left, std::nullopt, 23)) < density(lingering), "a left aircraft's trail did not fade");
     left.observe(white_sands, {}, std::nullopt, 25.5);

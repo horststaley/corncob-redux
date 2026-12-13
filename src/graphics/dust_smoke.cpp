@@ -156,6 +156,10 @@ void smoke_memory::observe(world::theatre const &theatre, std::span<paving const
     int64_t index{continuous ? static_cast<int64_t>(std::floor(*last / step)) + 1 : newest};
     // A path that breaks off is kept apart, so that what was put out along it fades where it was.
     if(!samples.empty() && (!continuous || index != first + static_cast<int64_t>(samples.size()))) {
+      // The new path takes up from the step after the broken one, which keeps its own last step. The steps between,
+      // which the memory has not, are kept as they were drawn, where the aircraft would have been on its present course,
+      // so that they stay where they were put.
+      if(!continuous) index = std::max(first + static_cast<int64_t>(samples.size()), newest - static_cast<int64_t>(std::ceil(span / step)));
       left.push_back({first, std::exchange(samples, {})});
       if(left.size() > most_paths) left.erase(left.begin());
     }

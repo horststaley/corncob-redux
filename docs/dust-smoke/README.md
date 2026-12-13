@@ -83,8 +83,10 @@ vehicle's path again where it landed, and what was put out before fades where
 it was. It notes when it first sees each wreck
 burning at rest and each bomb crater, so that their plumes rise from then. It notes only the frames that draw dust
 and smoke: after frames that do not, with the look off or on the map, it joins
-no path across what it did not see. This memory changes nothing but what is
-drawn.
+no path across what it did not see. The trail over what it did not see lies
+along the course of the aircraft in the frame after, as that frame drew it, and
+stays there, even if you then board another. This memory changes nothing but
+what is drawn.
 
 A frame drawn with no memory, such as a single capture or the first frame
 after loading, places the trail and the wheels' dust along the aircraft's
