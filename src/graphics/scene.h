@@ -158,6 +158,9 @@ private:
   // Draws a model's shapes, resources::primitive, in order: an original model's painter list or a replacement model's.
   void draw_shapes(auto const &shapes, maths::rotation const &matrix, view_point const &origin,
                    std::span<view_parameters const> views, glow_rule const &glows = {});
+  // A world's own buildings and fittings, by both renderers.
+  void draw_scenery(resources::world_scenery const &scenery, camera const &observer, maths::rotation const &rotation,
+                    std::span<view_parameters const> views);
   void draw_runway(auto const &shapes, maths::rotation const &matrix, view_point const &origin, std::span<view_parameters const> views);
   void draw_figure(figure_shapes const &shapes, maths::rotation const &rotation, view_point const &origin,
                    std::span<view_parameters const> views);

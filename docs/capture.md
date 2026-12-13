@@ -38,6 +38,9 @@ Angles are **degrees**; positive pitch looks down. `--at` aims the camera at a
 world position; `--bank` adds roll to that view. `--mission N` selects a
 zero-based mission start, and `--slalom` selects the recovered slalom course.
 Use `--size=1280x720` for quick previews and omit it for native 4K output.
+`--world=prototype/bigbox-roofless` and `--world=prototype/bigbox-enclosed`
+load the two prototypes of GEN-94's store, which no menu offers; see
+[bigbox](bigbox).
 
 The player starts at the mission or theatre spawn unless `--eye` or `--pilot`
 sets their position. An explicit `--pilot` separates the player from the

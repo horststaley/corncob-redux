@@ -59,3 +59,16 @@ icon theme; `corncob-icon-1024.png` is the master the others are scaled from.
 `python3 tools/make_icon.py --check` confirms, with Pillow 11.2 or later, that
 each file holds, pixel for pixel, what the generator draws; it is a
 development tool, not a build dependency.
+
+# GEN-94's store
+
+`worlds/bigbox/` holds the prototypes of GEN-94's store, a giant
+home-improvement store to fly through: its objects (`prototype.cct`), its
+briefing (`prototype.twr`), and its buildings and fittings, roofless and
+enclosed, as [world scenery](../docs/world-scenery.md) (`roofless.scenery`,
+`enclosed.scenery`). It is original work made for this fork, written by
+`tools/make_bigbox.py`, and takes nothing from the original game's assets or
+from any real store. [worlds/bigbox/provenance.json](worlds/bigbox/provenance.json)
+lists every file and its SHA-256; `python3 tools/make_bigbox.py --check`
+confirms that each holds what the script writes. [docs/bigbox](../docs/bigbox)
+shows the store.

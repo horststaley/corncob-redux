@@ -38,4 +38,10 @@ std::span<uint8_t const> tower_doorway_model_asset() noexcept;
 std::span<uint8_t const> experimental_aircraft_model_asset() noexcept;
 std::span<uint8_t const> rescue_van_model_asset() noexcept;
 
+// GEN-94's store, as the prototypes of its two versions: see docs/bigbox.
+std::span<uint8_t const> bigbox_prototype_asset() noexcept;
+std::span<uint8_t const> bigbox_prototype_briefing_asset() noexcept;
+std::span<uint8_t const> bigbox_roofless_scenery_asset() noexcept;
+std::span<uint8_t const> bigbox_enclosed_scenery_asset() noexcept;
+
 } // namespace corncob::resources

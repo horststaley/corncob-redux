@@ -204,4 +204,10 @@ theatre_group group_for(std::string_view name);
 theatre load_theatre(std::string_view name);
 std::span<uint8_t const> theatre_briefing(std::string_view name);
 
+// The worlds GEN-94's store is drawn from while the owner chooses between its versions: in no menu, career or saved
+// game, only for corncob_capture. A prototype's name starts with "prototype/".
+inline std::array<std::string_view, 2> constexpr prototype_worlds{"prototype/bigbox-roofless", "prototype/bigbox-enclosed"};
+// Throws std::invalid_argument for a name not in prototype_worlds.
+theatre load_prototype(std::string_view name);
+
 } // namespace corncob::world

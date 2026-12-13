@@ -5,7 +5,7 @@
 *.cct binary
 
 # Preserve original embedded briefing bytes, including DOS CRLF
-assets/*.twr binary
+assets/**/*.twr binary
 
 *.ogg binary
 

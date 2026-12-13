@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -9,6 +10,10 @@
 #include <vector>
 #include "maths/continuous.h"
 #include "maths/fixed.h"
+
+namespace corncob::resources {
+struct world_scenery;
+} // namespace corncob::resources
 
 namespace corncob::world {
 
@@ -195,6 +200,8 @@ struct theatre {
   std::vector<mission_start> missions;
   bool training{false};
   bool slalom{false};
+  // The world's own buildings and fittings, which only change what is drawn; none for the original worlds.
+  std::shared_ptr<resources::world_scenery const> scenery{};
 };
 
 bool in_active_neighbourhood(maths::world_position const &position, maths::world_position const &observer) noexcept;
