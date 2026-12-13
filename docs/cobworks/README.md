@@ -27,7 +27,7 @@ expansion's own world each shut an orb, about 112 up, inside walls of
 forcefield about 328 high and cap it with a level slab of forcefield floating
 above them, with open air between the walls' tops and the slab. That slab is
 the original's `forcefield_z` object, 655.36 units square, drawn as a flat
-coloured square, solid to the aircraft.
+coloured square, which hurts an aircraft that touches it.
 
 COBWORKS' roof is forty of those slabs, eight by five, edge to edge over the
 store, alternately orange and white: the original's forcefield in its second
@@ -37,11 +37,12 @@ between the walls and the roof, and an aircraft can fly in or out through the
 gap. They are the original's objects, placed in the store's CCT as the
 original's worlds place them, so they behave as the original's do:
 
-- they are solid: an aircraft that touches one is damaged, two hits at a time
-  and at most once in 200 ticks, as by any forcefield, and cannot pass through;
-- they are as thin as the original's, so the gap is 170 clear between the
-  walls' tops at 1,000 and the slabs' undersides;
-- shots reveal and damage them, as they do any forcefield;
+- they do not stop an aircraft: one that touches a slab is damaged, two hits
+  at a time and at most once in 200 ticks, as by any forcefield, and flies on
+  through it, as through the original's;
+- they are as thin as the original's, 60 units for that damage, so the gap is
+  170 clear between the walls' tops at 1,000 and the slabs' undersides;
+- shots reveal them, as they do any forcefield, but do not damage them;
 - when the orb in tool rental is destroyed, the whole roof goes, as the
   original's orbs' roofs do.
 
@@ -127,10 +128,10 @@ and CI's `cobworks` job takes them again on every change.
 
 | | |
 | --- | --- |
-| Roof's collision | None to build: the slabs are the original's forcefields, with their own collision, damage and behaviour, unchanged. |
+| Roof's collision | None to build for the roof as the original's is: the slabs keep the original's forcefield contact, which damages an aircraft but does not stop it. A roof that stops an aircraft, as a building does, would be new engine work, the same box collision the walls and shelving need. |
 | Walls, shelving, signs and cages | The build-out's new engine work: they are scenery, which nothing collides with yet, so in the prototype an aircraft passes through them. They must stop an aircraft as the original's buildings do. |
 | Camera and horizon | The gap shows the sky and the horizon all round the store at the walls' tops, and through the garden doors and the entrance; inside, the roof and the walls hide the rest, and the cockpit's artificial horizon works as ever. The chase camera keeps out of the original's solid objects but, as in the original, not out of forcefields, so near the roof it can rise through the slabs and look down on the aircraft through them; the build-out must keep it under the roof inside the store, and out of the walls and the shelving. |
-| Space sequence | Unchanged: above half the atmosphere's height, 7,680 here. Inside, the roof at 1,200 stops an aircraft long before; outside, over the garden centre, or out through the gap, it can climb to space as in any expansion theatre. |
+| Space sequence | Unchanged: above half the atmosphere's height, 7,680 here. The roof at 1,200 does not stop a climb: an aircraft that climbs through it from inside is damaged and climbs on. Outside, over the garden centre, or out through the gap, it can climb to space unhurt, as in any expansion theatre. |
 | Modern looks | All of them. Sun lighting lights the faces inside by the sun, as if there were no roof. Clouds start about 1,000 up, near the roof's height; the build-out must check that none drifts into the store. |
 | CPU renderer | 3,868 polygons in view down the main aisle, at about 5 ms a frame at 1920x1080 here, against about 1.2 ms for a view across Milk Runs; Mesa's software OpenGL draws the GPU's frame in about 9 ms. |
 | Risk | The roof goes with the orb, as in the original, so once the orb is destroyed the store is open to the sky; the missions can count on that or end with it. |

@@ -144,8 +144,8 @@ void rendering_checks() {
   }};
   render::framebuffer with;
   render::framebuffer without;
-  std::array<render::rgba_pixel, 16> with_colours{};
-  std::array<render::rgba_pixel, 16> without_colours{};
+  std::array<render::rgba_pixel, 16> with_colours;
+  std::array<render::rgba_pixel, 16> without_colours;
   auto const drawn{draw(store, with, with_colours)};
   auto const plain{draw(bare, without, without_colours)};
   require(drawn.objects == plain.objects, "the scenery changed the objects drawn");

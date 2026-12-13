@@ -18,7 +18,8 @@ docs/cobworks describes the store and docs/world-scenery.md the scenery's format
     python3 tools/make_cobworks.py --pictures docs/cobworks   # also draws the floor plan and the sign, with Pillow
 
 Positions are in the game's world units, which corncob_capture calls metres: the aircraft is about 52 of them long,
-with a wingspan of about 58, and turns, banked hard, in a circle about 600 across.
+with a wingspan of about 58, and in the store, banked 80 degrees with the stick full back, makes a U-turn 390 to 450
+across; docs/cobworks/README.md gives the figures.
 """
 import argparse
 import hashlib
