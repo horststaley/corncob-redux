@@ -20,6 +20,7 @@
 #include "platform/gpu_context.h"
 #include "platform/joystick.h"
 #include "platform/key_codes.h"
+#include "platform/physical_keys.h"
 #include "platform/storage.h"
 #include "platform/window_mode.h"
 #include "audio/effects.h"
@@ -477,6 +478,7 @@ auto main(int const argc, char const *const argv[])->int {
     glfwDestroyWindow,
   };
   if(!window) return startup_failure("cannot create the Corncob window");
+  corncob::platform::track_physical_shift(window.get());
   if(automatic_scale && !compositor_sizing) {
     if(auto *monitor{glfwGetPrimaryMonitor()}) {
       int x{0};
@@ -1100,7 +1102,10 @@ auto main(int const argc, char const *const argv[])->int {
     }};
     if(!inspect && front.in_flight()) {
       if(glfwGetWindowAttrib(window.get(), GLFW_FOCUSED)) {
-        auto held{[&window](int const key){return glfwGetKey(window.get(), key) == GLFW_PRESS;}};
+        auto held{[&window](int const key){
+          if(auto const shift{corncob::platform::physical_shift(key)}) return *shift;
+          return glfwGetKey(window.get(), key) == GLFW_PRESS;
+        }};
         bool const walking{game->player() == corncob::game::player_mode::on_foot && !game->remote_control()};
         auto down{[&](corncob::game::control_id const id){
           auto const found{std::ranges::find(preferences.bindings, id, &corncob::game::control_binding::id)};
