@@ -498,7 +498,7 @@ void session::keep_aircraft_out_of_solids(maths::world_position const &before, f
   }
   if(!hit) hit = lodged;
   if(!hit) return;
-  auto const &[time, axis, low_side, low, high]{*hit};
+  auto const &[_, axis, low_side, low, high]{*hit};
   aircraft.position[axis] = static_cast<int32_t>(std::clamp<int64_t>(low_side ? low[axis] : high[axis], std::numeric_limits<int32_t>::min(), std::numeric_limits<int32_t>::max()));
   if(low_side ? aircraft.velocity[axis] > 0 : aircraft.velocity[axis] < 0) {
     aircraft.velocity[axis] = static_cast<int16_t>(maths::negate(aircraft.velocity[axis]) >> 1);
