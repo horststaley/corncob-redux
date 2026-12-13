@@ -544,13 +544,15 @@ void cpu_checks() {
     }
     std::cout << name << ": the cpu draws the same with dust and smoke on\n";
   }
-  // The session tells the camera of the aircraft flown, undamaged, and of none while the player is on foot.
+  // The session tells the drawn view of the aircraft flown, undamaged, and of none while the player is on foot; the camera
+  // gameplay reads for every object it updates does not carry it.
   resources::geometry_bank geometry{resources::engine_data_asset()};
   game::session session{geometry, world::load_theatre("white_sands")};
-  require(!session.camera().wake, "a pilot on foot trailed an aircraft's dust and smoke");
+  require(!session.render_camera().wake, "a pilot on foot trailed an aircraft's dust and smoke");
   session.begin_scripted_flight({-600'000, -8'000, 30'000}, {.heading{32'768}, .pitch{0}, .roll{0}}, 4'000, 160, false, 7);
-  auto const wake{session.camera().wake};
+  auto const wake{session.render_camera().wake};
   require(wake && wake->damage == 0 && !wake->on_ground, "a flight's camera did not carry its aircraft, flying and undamaged");
+  require(!session.camera().wake, "the camera gameplay reads carried the aircraft's dust and smoke");
   require(wake->velocity.x < -1'000 && std::abs(wake->velocity.y) < 100, "the aircraft's velocity in world units a second is not along its heading");
   require(std::abs(wake->wheels[0].z - wake->wheels[1].z) < 50 && std::hypot(wake->wheels[0].x - wake->wheels[1].x, wake->wheels[0].y - wake->wheels[1].y) > 100
           && wake->wheels[0].z < wake->position.z, "the aircraft's wheels are not level, apart and beneath it");

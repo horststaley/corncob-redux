@@ -966,7 +966,6 @@ graphics::camera session::camera() const {
     .elapsed{fast_ticks / timing::pit_frequency},
     // Flown by remote control from the ground, it is still the player's aircraft.
     .flown{flown(on_foot && !remote)},
-    .wake{wake()},
   };
 }
 std::optional<graphics::flown_aircraft> session::flown(bool const on_foot) const {
@@ -1024,6 +1023,9 @@ std::optional<world::placed_object> session::body(bool const on_foot) const {
 }
 graphics::camera session::render_camera(bool const replacement_models) const {
   auto observer{camera()};
+  // Only a drawn view carries the aircraft's dust and smoke: the simulation reads the camera for every object it
+  // updates each step, and turning the wheels for each of those reads slowed it.
+  if(!builder && !map) observer.wake = wake();
   if(!chase_view || map || builder) return observer;
   bool const on_foot{mode != player_mode::in_aircraft && (!controlled_aircraft || theatre.objects[*controlled_aircraft].has(world::object_flag::present))};
   auto const origin{observer.position};
