@@ -4,8 +4,8 @@ GEN-94 adds a new Other Worlds theatre: COBWORKS, Home & Yard, a giant
 home-improvement store you fly through, orange and white, with its
 departments, tall shelving, aisle and department signs, aliens locked in
 cages, alien vacuums roaming the aisles like shopping carts, the orb in tool
-rental, and the airstrip in the garden centre outside, the only place UFOs
-fly. Its name is original, and nothing in it uses a real store's name, logo,
+rental that holds up the roof, the airstrip in the garden centre outside, the
+only place UFOs fly, and six missions in and round the store. Its name is original, and nothing in it uses a real store's name, logo,
 sign or slogan.
 
 The store is the world `other_worlds/cobworks`, last in the Other Worlds menu,
@@ -19,8 +19,8 @@ here are original work. The briefing's first line, the sun, gravity, air, stars
 and atmosphere, is Morning's, from the original's `morning.twr`, so that the
 aircraft flies as it does there. The objects are the original game's own, drawn
 with its own models, as its worlds place them: the runway pieces and ends, the
-aircraft, the UFOs, the orb, the aliens, the ground vehicles and the roof's
-forcefield slabs. With replacement models on, as in the GPU half of the
+aircraft, the UFOs, the orbs, the aliens, the ground vehicles, the missions'
+targets and the roof's forcefield slabs. With replacement models on, as in the GPU half of the
 pictures here, the fork's replacement models stand in for the original's where
 it has one, such as its orb, as they do in every world. The build-out gives the
 aliens and the vacuums original models of their own.
@@ -159,6 +159,7 @@ change to the docs alone does not.
 | The approach from the road: the roundabout, the road sign and the store beyond the car park, 60 up | [road.jpg](road.jpg) |
 | A pass over the car park, 120 up, east along its rows | [car-park.jpg](car-park.jpg) |
 | The loading dock and its lorries on the north wall, from the north-east | [loading-dock.jpg](loading-dock.jpg) |
+| Gap Run's start: the gap under the roof, and the KLA and AAA sites on the walls' corners | [gap-run.jpg](gap-run.jpg) |
 
 ![Down the main aisle: the shelving and its signs either side, the orange and white roof above and the sky between the roof and the walls](main-aisle.jpg)
 
@@ -206,9 +207,35 @@ The outside's polygon budget is that no view of the store and what is round
 it draws more than 3,000 polygons. The heaviest views are the approach from
 the road, the overview and the main aisle, which see the most.
 [tests/world_scenery_checks.cpp](../../tests/world_scenery_checks.cpp) holds
-the store to that budget. At 1920x1080 here, the approach from the road draws
-2,393 polygons on the CPU renderer in 3.7 ms a frame, and 2,641 on the GPU in
-6.7 ms.
+the store to that budget, the missions' objects included. At 1920x1080 here,
+the approach from the road draws 2,421 polygons on the CPU renderer in 4.1 ms
+a frame, and 2,795 on the GPU in 7.4 ms.
+
+## Missions
+
+Six missions, as the owner chose them, each in the tower's briefing with its
+direction and distance from the airstrip and a start in the air, as the
+original's missions have. Each has its own orb at its spot, and the orb's
+quality is its goal, as in the original's worlds. The whole site is one
+neighbourhood to the original's goals, so each kind of goal is one mission's
+alone. The floor plan numbers each mission's orb.
+
+| | Mission | Goal: the orb's quality | What it sends you after | Start |
+| --- | --- | --- | --- | --- |
+| 1 | Aisle Patrol | 3: the ground vehicles and their sites | the three vacuums roaming the aisles, and two vacuum docks in the front aisle that send out more; the orb is in the front aisle by the entrance | in through the garden doors, at 300, east along the main aisle |
+| 2 | Garden Party | 5: the saucers and their sites | the two UFOs over the garden centre and a UFO pad at its north-west corner; the orb is in its south-west corner | over the airstrip, at 400, heading for the garden doors |
+| 3 | Gap Run | 2: the KLA and AAA sites | KLA and AAA sites on the walls' tops at the four corners and over the loading dock, in the gap under the roof; the orb is on the loading dock | south of the store at 1,085, level with the gap, heading north for it |
+| 4 | Parking Enforcement | 1: the fuel dumps and tets | four tets in the car park's free bays, and four fuel tankers, two on the loading dock and two in the lumber yard; the orb is among the tets | over the access road at 600, above the road sign, heading north |
+| 5 | Pest Control | 7: the aliens | the aliens in the cages, which stir only for a pilot on foot and fall only to bullets; the orb is on the main aisle, opposite the cages in tools | at the east end of the main aisle, at 300, heading west |
+| 6 | Next Door | 6: the mindbenders | three mindbenders on the units' forecourt; the orb is at its west end | over the road from the west, at 300, heading east |
+
+Tool rental's orb, quality 0, is the seventh: destroying it is its own goal,
+and the roof stands for it alone ([the rule](#the-one-rule-cobworks-changes-what-takes-the-roof-down)).
+The targets are the original's objects, with the flags and timers its worlds
+give each kind; the sites and the vacuums are at quality 1, so that the store
+is not the hardest place to fly. The KLA and AAA sites on the walls see the
+whole site, as the original's do theirs, so they fire on the other missions
+too until Gap Run clears them.
 
 ## What each part costs and risks
 
@@ -219,7 +246,7 @@ the store to that budget. At 1920x1080 here, the approach from the road draws
 | Camera and horizon | The gap shows the sky and the horizon all round the store at the walls' tops, and through the garden doors and the entrance. Inside, the roof and the walls hide the rest, and the cockpit's artificial horizon works as ever. The chase camera stays out of the walls, the shelving and the roof's slabs. |
 | Space sequence | Unchanged: above half the atmosphere's height, 7,680 here. The roof at 1,200 does not stop a climb: an aircraft that climbs through it from inside is damaged and climbs on. Outside, over the garden centre, or out through the gap, it can climb to space unhurt, as in any expansion theatre. |
 | Modern looks | All of them. Sun lighting lights the faces inside by the sun, as if there were no roof. Clouds start about 1,000 up, near the roof's height; the build-out must check that none drifts into the store. |
-| Frame times | Down the main aisle at 1920x1080 here, the CPU renderer draws 2,059 polygons in about 4.3 ms a frame. That compares with about 1.5 ms for a view across Milk Runs. Mesa's software OpenGL draws the GPU's 2,307 in about 5.5 ms. Pieces out of view are left out, and distant shelving, beds, cages and signs are drawn plainer. [Frame times](#frame-times) gives the steps. |
+| Frame times | Down the main aisle at 1920x1080 here, the CPU renderer draws 2,284 polygons in about 4.4 ms a frame. That compares with about 1.5 ms for a view across Milk Runs. Mesa's software OpenGL draws the GPU's 2,658 in about 7.8 ms, 1.9 ms of it the missions' orbs. Pieces out of view are left out, and distant shelving, beds, cages and signs are drawn plainer. [Frame times](#frame-times) gives the steps. |
 | Risk | The roof goes with tool rental's orb, so once it is destroyed the store is open to the sky; the missions can count on that or end with it. |
 
 The frame times are this machine's, with the CPU renderer's threads on 24
@@ -239,16 +266,29 @@ Each step's polygons are those the GPU renderer drew.
 | | culling | 4.26 | 8.76 | 3,037 |
 | | far models | 4.30 | 5.47 | 2,307 |
 | | the outside | 4.25 | 5.52 | 2,504 |
+| | the missions | 4.38 | 7.78 | 2,658 |
 | From the garden doors, looking away into the garden | the prototype | 1.72 | 4.53 | 4,116 |
 | | culling | 1.67 | 4.42 | 1,118 |
 | | far models | 1.32 | 4.02 | 734 |
 | | the outside | 1.44 | 4.04 | 805 |
+| | the missions | 1.27 | 4.23 | 959 |
 | The overview, from high to the south-west | the prototype | 2.36 | 7.68 | 4,116 |
 | | culling | 2.49 | 7.69 | 3,951 |
 | | far models | 1.87 | 5.42 | 1,705 |
 | | the outside | 1.98 | 5.78 | 2,224 |
+| | the missions | 1.86 | 6.81 | 2,378 |
 | The approach from the road | the outside | 3.70 | 6.72 | 2,641 |
+| | the missions | 4.13 | 7.37 | 2,795 |
 | A pass over the car park | the outside | 2.97 | 4.79 | 2,192 |
+| | the missions | 3.22 | 5.78 | 2,346 |
+
+The missions' cost on the GPU is their six orbs. The GPU renderer draws the
+fork's replacement orb, which it draws in every world, with its panel lines as
+thin strokes, and has no far model for it, so on llvmpipe each orb costs about
+0.3 ms wherever it is, behind a wall or not. Down the main aisle, moving the
+six away brings the frame back from 7.8 ms to 5.9; without replacement models
+it is 5.8. The orb is shared by every world, so this change leaves it as it
+is; a hardware GPU draws the strokes itself.
 
 The far models, in [tools/make_cobworks.py](../../tools/make_cobworks.py), are
 plainer stand-ins drawn from a distance:
@@ -291,11 +331,11 @@ hardware GPU does the last two parts itself.
 
 ## Floor plan
 
-![The store from above: the garden centre and its airstrip on the left, the store on the right with the main aisle across its middle, lumber, tools, paint and tool rental north of it, lighting, bath and toilets, plumbing and hardware south of it, and the car park below](floor-plan.png)
+![The store from above: the garden centre and its airstrip on the left, the store on the right with the main aisle across its middle, lumber, tools, paint and tool rental north of it, lighting, bath and toilets, plumbing and hardware south of it, the car park, the roads and the units below, the loading dock above and the lumber yard to the right, and the six missions' orbs, numbered, with their targets](floor-plan.png)
 
 North of the main aisle are lumber, by the garden doors, then tools, paint and,
-in the north-east corner, tool rental, where the orb stands among the rental
-machines. South of it are lighting, bath and toilets, with toilets on show
+in the north-east corner, tool rental, where its orb, the one the roof stands
+for, stands beside the rental machines. South of it are lighting, bath and toilets, with toilets on show
 along the main aisle, plumbing and hardware. The entrance is in the south wall,
 on the car park, and a centre aisle runs north from it across the main aisle;
 there are no checkouts. The locked cages stand at the ends of the shelving on

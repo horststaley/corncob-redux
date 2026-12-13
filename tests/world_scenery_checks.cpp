@@ -2,6 +2,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <initializer_list>
 #include <iostream>
 #include <iterator>
 #include <memory>
@@ -247,8 +248,28 @@ void embedded_checks() {
   require(std::ranges::all_of(scenery.pieces, [&](auto const &piece){return piece.model < scenery.models.size();}), "a piece places no model");
   require(scenery.colours[6] && !scenery.colours[2] && !scenery.colours[11], "the store's colours are not its own");
   auto const count{[&](world::object_type const type){return std::ranges::count(store.objects, type, &world::placed_object::type);}};
-  require(count(world::object_type::generator_orb) == 1, "the store has not one orb");
   require(count(world::object_type::saucer) == 2, "the store has not two UFOs");
+  // the missions: tool rental's orb, whose goal is itself and which the roof stands for, and one orb for each of the six
+  // other goals, each with something to go after; the whole site is one neighbourhood to them, so one of each
+  std::array<unsigned int, 8> orbs{};
+  for(auto const &object : store.objects) {
+    if(object.type == world::object_type::generator_orb) ++orbs[object.quality()];
+    require(world::in_active_neighbourhood(object.position, store.objects.front().position), "an object is outside the store's neighbourhood");
+  }
+  require(orbs == std::array<unsigned int, 8>{1, 1, 1, 1, 0, 1, 1, 1}, "the store hasn't one orb for each of its goals");
+  auto const all{[&](std::initializer_list<world::object_type> const types){
+    return std::ranges::count_if(store.objects, [&](auto const &object){return std::ranges::contains(types, object.type);});
+  }};
+  using type = world::object_type;
+  require(all({type::tet, type::fuel_dump}) > 0 && all({type::kla_site, type::aaa_site}) > 0 && all({type::ground_vehicle, type::vehicle_site}) > 0
+    && all({type::saucer, type::saucer_site}) > 0 && all({type::mindbender}) > 0 && all({type::alien}) > 0, "a mission has nothing to go after");
+  std::vector<std::string> titles;
+  for(auto const &mission : store.missions) {
+    titles.push_back(mission.title);
+    require(world::in_active_neighbourhood(mission.position, store.objects.front().position), "a mission starts outside the store's neighbourhood");
+  }
+  require(titles == std::vector<std::string>{"Aisle Patrol", "Garden Party", "Gap Run", "Parking Enforcement", "Pest Control", "Next Door"},
+    "the store's missions are not the six the owner chose");
   // the roof: forcefield slabs edge to edge over the walls, at one height, every one of them high above the floor
   std::vector<world::placed_object> roof;
   std::ranges::copy_if(store.objects, std::back_inserter(roof), [](auto const &object){return object.type == world::object_type::forcefield_z;});

@@ -6,9 +6,9 @@ signs and cages, and the garden centre outside with its airstrip. Its buildings 
 original's worlds are, so that both renderers draw them:
 
 - cobworks.cct: the objects, the airstrip, the aircraft, the orb in tool rental, the UFOs over the garden, the aliens in
-  the cages, the roaming vehicles, and the roof: the original's own forcefield slabs, the kind that roof its orbs'
-  enclosures, floating over the walls with a gap between;
-- cobworks.twr: the sky, atmosphere and briefing;
+  the cages, the roaming vehicles, the six missions' orbs and targets, and the roof: the original's own forcefield
+  slabs, the kind that roof its orbs' enclosures, floating over the walls with a gap between;
+- cobworks.twr: the sky, atmosphere and briefing, with the six missions;
 - cobworks.scenery: the store's floor, walls, shelving, signs, cages, tool rental and garden centre, as world scenery.
 
 docs/cobworks describes the store and docs/world-scenery.md the scenery's format. Run from the repository root:
@@ -1002,6 +1002,12 @@ def objects():
     add('ground_vehicle', 1500, 1700, 0, 0x1819, timer=1)
     add('ground_vehicle', 3200, 1600, 0, 0x1819, timer=1, attitude=(128, 0, 0))
     add('ground_vehicle', 2600, 900, 0, 0x1819, timer=1, attitude=(64, 0, 0))
+    # The missions' own orbs, and what each sends the player after.
+    for mission in MISSIONS:
+        x, y = mission.orb
+        add('generator_orb', x, y, 112, ORB_FLAGS | mission.quality << 12)
+        for kind, x, y, z in mission.targets:
+            add(kind, x, y, z, *TARGETS[kind])
     start = (STORE_X + parked + 120, STORE_Y + RUNWAY_Y, 7.2)
     return result, start
 
@@ -1031,6 +1037,106 @@ def theatre():
     return bytes(output)
 
 
+# The six missions, as the owner chose them, each with its own orb at its spot. An orb's quality is its goal, as in the
+# original: 1 the fuel dumps and tets near it, 2 the KLA and AAA sites, 3 the ground vehicles and their sites, 5 the
+# saucers and their sites, 6 the mindbenders, 7 the aliens. The whole site is one neighbourhood to those goals, so each
+# kind of goal is one mission's alone. Tool rental's orb, at quality 0, is the one the roof stands for. A mission starts
+# in the air, as the original's do: x, y and height, and its heading, 0 east and 90 north.
+class Mission:
+    def __init__(self, name, quality, orb, start, difficulty, text, targets):
+        self.name, self.quality, self.orb, self.start, self.difficulty, self.text = name, quality, orb, start, difficulty, text
+        self.targets = targets
+
+
+ORB_FLAGS = 0x00b9                        # An orb's flags, as the original's give them, but for its quality.
+# Each target's flags and timer, as the original's worlds give that kind, at a low quality: KLA and AAA sites at 1, as
+# are the vehicle sites, whose vehicles roam the aisles at 1 already.
+TARGETS = {'vehicle_site': (0x1019, 1), 'saucer_site': (0x10b9, 1), 'kla_site': (0x1019, 1), 'aaa_site': (0x10f9, 32000),
+           'tet': (0x00b9, 32000), 'fuel_dump': (0x00b9, 32000), 'mindbender': (0x00b9, 32000)}
+# The far row's free bays, their middles; and where the wall tops' corners are, at the walls' middle line.
+FREE_ROW_Y = -WALL - (-PARKING - WALL) * 0.75
+WALL_TOP = HEIGHT + 36
+CORNERS = [(-WALL / 2, -WALL / 2), (WIDTH + WALL / 2, -WALL / 2), (-WALL / 2, DEPTH + WALL / 2), (WIDTH + WALL / 2, DEPTH + WALL / 2)]
+MISSIONS = [
+    Mission('Aisle Patrol', 3, (2000, 200), (-600, (GARDEN_DOORS[0] + GARDEN_DOORS[1]) / 2, 300, 0), 2, '''
+  Vacuums are loose in the aisles. Three are roaming the store, and two
+charging docks in the front aisle, by the entrance, send out more as
+they go. Get every one of them, and the docks.
+  You come in through the garden doors, at 300, along the main aisle.
+The front aisle runs along the south wall, inside the entrance, past
+the orb. Mind the shelving: it is solid, and it hurts.''',
+            [('vehicle_site', 1000, 200, 0), ('vehicle_site', 4200, 200, 0)]),
+    Mission('Garden Party', 5, (-3450, 700), (-3000, RUNWAY_Y, 400, 0), 2, '''
+  Two UFOs hang over the garden centre, and a third would land on the
+pad at its north-west corner, by the fence. Bring down both and blast
+the pad.
+  You start over the airstrip, heading for the garden doors. The orb
+waits in the south-west corner of the garden centre.''',
+            [('saucer_site', -3450, 2600, 5)]),
+    Mission('Gap Run', 2, (4000, 3500), (ACCESS_X, -1300, 1085, 90), 4, '''
+  KLA and AAA sites stand on the tops of the walls, at all four corners
+and over the loading dock, in the gap under the roof. Take them all.
+  You start south of the store at 1085, level with the gap between the
+walls at 1000 and the roof at 1200, heading north for it. The roof
+hurts to touch, and the walls more. The orb stands on the loading
+dock, between the lorries.
+  The roof itself stands for tool rental's orb, in the north-east
+corner of the store. Destroy that and the roof goes.''',
+            [('kla_site', *CORNERS[0], HEIGHT), ('aaa_site', *CORNERS[1], WALL_TOP),
+             ('aaa_site', *CORNERS[2], WALL_TOP), ('kla_site', *CORNERS[3], HEIGHT),
+             ('kla_site', 3500, DEPTH + WALL / 2, HEIGHT), ('aaa_site', 4500, DEPTH + WALL / 2, WALL_TOP)]),
+    Mission('Parking Enforcement', 1, (4000, FREE_ROW_Y), (ACCESS_X, -3300, 600, 90), 1, '''
+  Tets are parked in the far row of the car park, and fuel tankers wait
+at the loading dock and in the lumber yard. Blow them all up.
+  You start over the access road at 600, above the store's sign,
+heading north for the entrance. The orb is in the car park's far row,
+among the tets.''',
+            [('tet', 3652, FREE_ROW_Y, 17), ('tet', 3752, FREE_ROW_Y, 17), ('tet', 4252, FREE_ROW_Y, 17),
+             ('tet', 4352, FREE_ROW_Y, 17), ('fuel_dump', 3750, 3400, 31), ('fuel_dump', 4750, 3400, 31),
+             ('fuel_dump', 5900, 2000, 31), ('fuel_dump', 5900, 2500, 31)]),
+    Mission('Pest Control', 7, (1750, 1420), (4800, sum(MAIN_AISLE) / 2, 300, 180), 3, '''
+  Aliens are in the cages along the main aisle. They only stir for a
+pilot on foot, and only bullets stop them: land, get out and clear
+them with your pistol.
+  You start at the east end of the main aisle, heading west. The orb
+is on the main aisle, opposite the cages in tools.''',
+            []),
+    Mission('Next Door', 6, (3200, -2530), (-2000, ROAD_Y, 300, 0), 3, '''
+  Mindbenders have moved into the units across the road. Close in and
+the world starts to swim. Destroy all three.
+  You start over the road from the west, heading east. The orb stands
+at the west end of the units' forecourt.''',
+            [('mindbender', 3700, -2520, 17), ('mindbender', 4300, -2520, 17), ('mindbender', 4900, -2520, 17)]),
+]
+
+
+def compass(dx, dy):
+    """A direction as the original's briefings give one, such as North North East."""
+    points = ['East', 'East North East', 'North East', 'North North East', 'North', 'North North West', 'North West',
+              'West North West', 'West', 'West South West', 'South West', 'South South West', 'South', 'South South East',
+              'South East', 'East South East']
+    return points[round(math.degrees(math.atan2(dy, dx)) / 22.5) % 16]
+
+
+def mission_briefing(mission, home):
+    """A mission as the original's tower briefings give one: its name, direction, distance and difficulty from the
+    airstrip, its start, and its story."""
+    dx, dy = mission.orb[0] - home[0], mission.orb[1] - home[1]
+    miles = max(1, round(math.hypot(dx, dy) / 1609))
+    x, y, z, heading = mission.start
+    start = (round((STORE_X + x) * 100), round((STORE_Y + y) * 100), round(z * 100), round(heading * 65536 / 360) % 65536)
+    return f'''
+ Mission Code Name : {mission.name}
+ Direction         : {compass(dx, dy)}
+ Distance          : {miles} mile{"s" if miles != 1 else ""}
+ Difficulty        : {mission.difficulty}
+Sxyth {start[0]} {start[1]} {start[2]} {start[3]}
+------------------------------------------------------------------------{mission.text}
+------------------------------------------------------------------------
+
+'''
+
+
 # The first line, the sun, gravity, air, stars and atmosphere, is Morning's (the original's morning.twr), so that the
 # aircraft flies, turns and reaches space as it does there; the rest is the store's own.
 BRIEFING = '''X 14000 150 14 -48 6000 0 6000
@@ -1038,8 +1144,15 @@ COBWORKS, Home & Yard
   A giant home-improvement
 store to fly through, with
 its airstrip in the garden
-centre. GEN-94's prototype.
-'''
+centre, six jobs round it,
+and a roof that stands for
+the orb in tool rental.
+
+------------------------------------------------------------------------
+---------------- Welcome to the Garden Centre Airstrip -----------------
+------------------------------------------------------------------------
+
+''' + ''.join(mission_briefing(mission, (RUNWAY_EAST - RUNWAY_PIECE * 7, RUNWAY_Y)) for mission in MISSIONS)
 
 
 def files():
@@ -1053,9 +1166,9 @@ def files():
 
 
 SOURCES = {
-    'cobworks.cct': 'the store\'s objects: the airstrip in the garden centre, the aircraft, two UFOs, the orb, caged aliens, '
-                    'roaming vehicles and the roof\'s forcefield slabs',
-    'cobworks.twr': 'the store\'s sky, atmosphere and briefing',
+    'cobworks.cct': 'the store\'s objects: the airstrip in the garden centre, the aircraft, two UFOs, tool rental\'s orb, '
+                    'caged aliens, roaming vehicles, the six missions\' orbs and targets, and the roof\'s forcefield slabs',
+    'cobworks.twr': 'the store\'s sky, atmosphere and briefing, with its six missions',
     'cobworks.scenery': 'the store\'s floor, walls, shelving, signs, cages, tool rental and garden centre, and round it the '
                         'car park and its cars, the roads, the road sign, the units, the loading dock, the lumber yard, '
                         'garden stock and trees',
@@ -1071,7 +1184,8 @@ def provenance(contents):
                   'air, stars and atmosphere, is Morning\'s, from the original\'s morning.twr, so that the aircraft flies '
                   'as it does there. The objects place the original game\'s own object types, '
                   'drawn with its own models, as the original\'s worlds place them: the runway pieces and ends, the '
-                  'aircraft, the UFOs, the orb, the aliens, the ground vehicles and the roof\'s forcefield slabs; '
+                  'aircraft, the UFOs, the orbs, the aliens, the ground vehicles, the missions\' targets and the roof\'s '
+                  'forcefield slabs; '
                   'those models stay the original\'s and none is copied here. With replacement models on, as in the GPU '
                   'stills, the fork\'s own replacement models in assets/models stand in where it has one, such as the orb.',
         'generator': 'tools/make_cobworks.py',
@@ -1090,10 +1204,11 @@ def draw_text(draw, rectangles, ox, oy, fill):
 
 
 def floor_plan(path):
-    """The store from above: departments, shelving, aisles, cages, tool rental and the garden centre's airstrip."""
+    """The store from above: departments, shelving, aisles, cages, tool rental and the garden centre's airstrip; round
+    it the car park, the roads, the units, the loading dock and the lumber yard; and the missions, each orb numbered."""
     from PIL import Image, ImageDraw
     scale = 0.25
-    left, right, bottom, top = GARDEN[0] - 100, WIDTH + 100, PARKING - 100, DEPTH + 200
+    left, right, bottom, top = GARDEN[0] - 100, YARD[1] + 100, UNITS[1] - 150, DEPTH + WALL + DOCK[2] + 100
     size = (round((right - left) * scale), round((top - bottom) * scale))
     image = Image.new('RGB', size, (245, 245, 240))
     draw = ImageDraw.Draw(image)
@@ -1115,8 +1230,24 @@ def floor_plan(path):
         draw_text(draw, rectangles, ox, oy, colour)
 
     orange = ORANGE_RGB
+    grey, dark = (190, 190, 185), (60, 60, 60)
+    rect(left, bottom, right, top, (205, 225, 190))
     rect(GARDEN[0], 0, GARDEN[1], DEPTH, (150, 200, 130), outline=orange, width=3)
     rect(0, PARKING, WIDTH, 0, (90, 90, 90))
+    rect(ROAD_ENDS[0], ROAD_Y - ROAD_WIDTH / 2, right, ROAD_Y + ROAD_WIDTH / 2, dark)
+    rect(ACCESS_X - ROAD_WIDTH / 2, ROAD_Y, ACCESS_X + ROAD_WIDTH / 2, PARKING, dark)
+    draw.ellipse([at(ACCESS_X - ROUNDABOUT, ROAD_Y + ROUNDABOUT), at(ACCESS_X + ROUNDABOUT, ROAD_Y - ROUNDABOUT)], fill=dark)
+    draw.ellipse([at(ACCESS_X - ROUNDABOUT / 2, ROAD_Y + ROUNDABOUT / 2), at(ACCESS_X + ROUNDABOUT / 2, ROAD_Y - ROUNDABOUT / 2)], fill=(150, 200, 130))
+    west, south, count, width, depth = UNITS
+    rect(west, south + depth, west + count * width, south + depth + 180, grey)
+    for index in range(count):
+        rect(west + index * width, south, west + (index + 1) * width, south + depth, (150, 150, 150), outline=(90, 90, 90), width=2)
+    rect(DOCK[0], DEPTH + WALL, DOCK[1], DEPTH + WALL + DOCK[2], (120, 120, 120))
+    rect(YARD[0], YARD[2], YARD[1], YARD[3], grey)
+    for column in range(3):
+        for row in range(4):
+            x, y = YARD[0] + 100 + column * 160, YARD[2] + 200 + row * 260
+            rect(x, y, x + 60, y + 160, (180, 140, 90))
     rect(0, 0, WIDTH, DEPTH, (215, 215, 210), outline=(120, 120, 120), width=5)
     rect(-8, GARDEN_DOORS[0], 8, GARDEN_DOORS[1], (245, 245, 240))
     rect(ENTRANCE[0], -8, ENTRANCE[1], 8, (245, 245, 240))
@@ -1150,6 +1281,16 @@ def floor_plan(path):
             rect(x - 30, y - 20, x + 30, y + 20, (200, 40, 40))
         elif kind == 'alien':
             draw.ellipse([at(x - 18, y + 18), at(x + 18, y - 18)], fill=(40, 170, 40))
+        elif kind in MARKS:
+            colour, shape = MARKS[kind]
+            if shape == 'triangle':
+                draw.polygon([at(x, y + 45), at(x + 45, y - 35), at(x - 45, y - 35)], fill=colour, outline=(0, 0, 0))
+            elif shape == 'square':
+                rect(x - 35, y - 35, x + 35, y + 35, colour, outline=(0, 0, 0), width=2)
+            else:
+                draw.ellipse([at(x - 35, y + 35), at(x + 35, y - 35)], fill=colour, outline=(0, 0, 0))
+    for number, mission in enumerate(MISSIONS, 1):
+        label(str(number), *mission.orb, cell=4, colour=(255, 255, 255), back=None)
     for name, west, east, south, north, height, colours in DEPARTMENTS:
         y = (north + MAIN_AISLE[1]) / 2 + 150 if south == MAIN_AISLE[1] else (south + MAIN_AISLE[0]) / 2 - 150
         label(name, (west + east) / 2, y if height else north - 120)
@@ -1159,21 +1300,37 @@ def floor_plan(path):
     label('GARDEN DOORS', -400, GARDEN_DOORS[1] + 90, cell=2, back=None)
     label('ENTRANCE', sum(ENTRANCE) / 2, -120, cell=2, colour=(255, 255, 255), back=None)
     label('CAR PARK', WIDTH / 2 + 1300, PARKING / 2, colour=(255, 255, 255), back=None)
-    # The key: cages, the orb, UFOs, vacuums, aliens, shelving.
+    label('UNITS', UNITS[0] + UNITS[2] * UNITS[3] / 2, UNITS[1] + UNITS[4] / 2, cell=2, back=None)
+    label('LOADING DOCK', sum(DOCK[:2]) / 2, DEPTH + WALL + DOCK[2] - 70, cell=2, colour=(255, 255, 255), back=None)
+    label('LUMBER YARD', sum(YARD[:2]) / 2, YARD[3] - 100, cell=2, back=None)
+    # The key: shelving, cages, the orbs, UFOs, vacuums, aliens and the missions' targets; then the missions, by their
+    # orbs' numbers, the tool rental orb that the roof stands for being unnumbered.
     key = [('SHELVING', orange, 'rect'), ('CAGE', (0, 0, 0), 'cage'), ('ORB', (170, 60, 200), 'ellipse'),
            ('UFO', (60, 160, 60), 'ellipse'), ('VACUUM', (200, 40, 40), 'rect'), ('ALIEN', (40, 170, 40), 'ellipse')]
-    kx, ky = 20, size[1] - 30
-    for text, colour, shape in key:
-        if shape == 'rect':
-            draw.rectangle([kx, ky, kx + 18, ky + 18], fill=colour)
-        elif shape == 'cage':
-            draw.rectangle([kx, ky, kx + 18, ky + 18], outline=colour, width=2)
-        else:
-            draw.ellipse([kx, ky, kx + 18, ky + 18], fill=colour)
-        rectangles, width = text_rectangles(text, 2)
-        draw_text(draw, rectangles, kx + 26, ky + 2, (20, 20, 20))
-        kx += 26 + width + 30
+    key += [(text, *MARKS[kind]) for kind, text in (('vehicle_site', 'VACUUM DOCK'), ('saucer_site', 'UFO PAD'), ('kla_site', 'KLA'),
+                                                    ('aaa_site', 'AAA'), ('tet', 'TET'), ('fuel_dump', 'FUEL'), ('mindbender', 'MINDBENDER'))]
+    missions = [f'{number} {mission.name.upper()}' for number, mission in enumerate(MISSIONS, 1)]
+    for row, entries in enumerate((key[:7], key[7:], [(text, None, None) for text in missions])):
+        kx, ky = 20, size[1] - 30 * (3 - row)
+        for text, colour, shape in entries:
+            if shape in ('rect', 'square'):
+                draw.rectangle([kx, ky, kx + 18, ky + 18], fill=colour)
+            elif shape == 'cage':
+                draw.rectangle([kx, ky, kx + 18, ky + 18], outline=colour, width=2)
+            elif shape == 'triangle':
+                draw.polygon([(kx + 9, ky), (kx + 18, ky + 18), (kx, ky + 18)], fill=colour)
+            elif shape:
+                draw.ellipse([kx, ky, kx + 18, ky + 18], fill=colour)
+            rectangles, width = text_rectangles(text, 2)
+            draw_text(draw, rectangles, kx + (26 if shape else 0), ky + 2, (20, 20, 20))
+            kx += (26 if shape else 0) + width + 30
     image.save(path, optimize=True)
+
+
+# How the floor plan marks each mission's targets.
+MARKS = {'vehicle_site': ((200, 40, 40), 'square'), 'saucer_site': ((60, 160, 60), 'square'), 'kla_site': ((230, 60, 30), 'triangle'),
+         'aaa_site': ((40, 90, 220), 'triangle'), 'tet': ((120, 60, 160), 'square'), 'fuel_dump': ((20, 20, 20), 'ellipse'),
+         'mindbender': ((240, 110, 200), 'ellipse')}
 
 
 def sign_mockup(path, name, line):
