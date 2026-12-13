@@ -45,7 +45,9 @@ WIDTH, DEPTH, HEIGHT = 5200, 3200, 1000
 WALL = 20
 BAND = 100                                # The orange band along the top of the walls, outside.
 ROOF_GAP = 200                            # Between the walls' tops and the roof's slabs.
-ROOF_SLAB = 655.36                        # A forcefield slab's width, 32766 of the original's 2-centimetre model units.
+ROOF_PITCH = 655.30                       # Between slabs' centres. A slab is 655.32 wide, 32766 of the original's
+                                          # 2-centimetre model units, and its contact box is open at its edges, so
+                                          # they overlap by two hundredths, leaving no seam to fly up through.
 MAIN_AISLE = (1300, 2100)                 # The wide aisle from the garden doors to the east wall, room to turn in.
 GARDEN_DOORS = (1400, 2000, 600)          # In the west wall: south and north edges, and height.
 ENTRANCE = (2400, 2800, 400)              # In the south wall: west and east edges, and height.
@@ -585,12 +587,12 @@ def objects():
     # The roof: the slabs of forcefield the original's worlds roof their orbs' enclosures with, edge to edge over the
     # store, in orange and white, ROOF_GAP over the walls. Quality 2 colours a slab 6, the store's orange; quality 7
     # white. Like the original's, they stand while the orb does.
-    across = round((WIDTH + 2 * WALL) / ROOF_SLAB + 0.5)
-    along = round((DEPTH + 2 * WALL) / ROOF_SLAB + 0.5)
+    across = round((WIDTH + 2 * WALL) / ROOF_PITCH + 0.5)
+    along = round((DEPTH + 2 * WALL) / ROOF_PITCH + 0.5)
     for column in range(across):
         for row in range(along):
-            x = WIDTH / 2 + (column - (across - 1) / 2) * ROOF_SLAB
-            y = DEPTH / 2 + (row - (along - 1) / 2) * ROOF_SLAB
+            x = WIDTH / 2 + (column - (across - 1) / 2) * ROOF_PITCH
+            y = DEPTH / 2 + (row - (along - 1) / 2) * ROOF_PITCH
             add('forcefield_z', x, y, HEIGHT + ROOF_GAP, ROOF_ORANGE if (column + row) % 2 == 0 else ROOF_WHITE)
     # An alien in every cage, and vehicles roaming the aisles.
     _, cages = layout()

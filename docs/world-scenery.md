@@ -49,7 +49,8 @@ applies to everything the world draws, its objects included, and nowhere
 else.
 
 The game reads a world's scenery when it loads the world, and refuses
-scenery with any mistake, naming the line and what is wrong with it.
+scenery with any mistake, naming the line and what is wrong with it, and
+scenery with no statements at all, empty or only comments, as empty.
 [tests/world_scenery_checks.cpp](../tests/world_scenery_checks.cpp) checks the
 format, that the original worlds have no scenery, and that the CPU renderer
 draws a world's scenery in its own colours.

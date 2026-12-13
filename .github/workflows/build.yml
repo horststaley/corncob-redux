@@ -4708,13 +4708,19 @@ jobs:
           mkdir -p turn
           build/corncob_capture --world=prototype/cobworks --flight --pilot=9000,9400,650 --attitude=0,0,-80 --speed=5000 \
             --stick=0,512 --frames=41 --fps=4 --size=320x200 --renderer=cpu --output=turn/%04d.png | grep '^frame=' > stills/u-turn.txt
+          # fails unless the aircraft turns through 180 degrees in 390 to 450 across, as docs/cobworks/README.md says
+          turn=$(awk '{ split($2, p, "[=,]"); split($3, a, "[=,]");
+                        if (NR == 1) { y0 = p[3]; z0 = p[4] } if (p[3] > y) y = p[3];
+                        if (!done && a[2] >= 180 && a[2] < 270) { done = 1; across = y - y0;
+                          result = sprintf("- 180 degrees after %.2f s, %.0f across, %.0f lower", (NR - 1) / 4, across, z0 - p[4]) } }
+                      END { if (!done) { print "the aircraft never turned through 180 degrees" > "/dev/stderr"; exit 1 }
+                            if (across < 390 || across > 450) { print result ", not 390 to 450 across" > "/dev/stderr"; exit 1 }
+                            print result }' stills/u-turn.txt)
           {
             echo
             echo 'A U-turn in the main aisle, from `stills/u-turn.txt`, a frame every quarter second:'
             echo
-            awk '{ split($2, p, "[=,]"); split($3, a, "[=,]");
-                   if (NR == 1) { y0 = p[3]; z0 = p[4] } if (p[3] > y) y = p[3];
-                   if (!done && a[2] >= 180 && a[2] < 270) { done = 1; printf "- 180 degrees after %.2f s, %.0f across, %.0f lower\n", (NR - 1) / 4, y - y0, z0 - p[4] } }' stills/u-turn.txt
+            echo "$turn"
           } | tee -a stills/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Upload stills
         if: always()
