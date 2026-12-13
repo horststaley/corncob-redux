@@ -471,8 +471,8 @@ void field_checks() {
     graphics::smoke_memory runway_seen;
     runway_seen.observe(theatre, std::span{&paved, 1}, std::nullopt, 10);
     require(field(theatre, {}, runway_seen, std::nullopt, 10).empty(), "a vehicle on a runway's paving raised dust");
-    // A runway raised overhead, as on Quari, is not under its wheels.
-    graphics::paving const raised{.centre{-560'000, -8'000, 30'000}, .extents{20'000, 3'000, 100}};
+    // A runway raised overhead, as Quari's lowest are 60 metres up in boxes 80 metres high, is not under its wheels.
+    graphics::paving const raised{.centre{-560'000, -8'000, 6'000}, .extents{20'000, 3'000, 8'000}};
     graphics::smoke_memory under_seen;
     under_seen.observe(theatre, std::span{&raised, 1}, std::nullopt, 10);
     require(field(theatre, {}, under_seen, std::nullopt, 10).empty() != sand, "a vehicle under a raised runway raised no dust off sand, or some on grass");

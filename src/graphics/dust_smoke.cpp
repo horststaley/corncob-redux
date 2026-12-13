@@ -85,10 +85,12 @@ double reach(vec3<double> const &before, vec3<double> const &after, double const
   return std::max(before.length(), after.length()) * seconds * 2 + 2'000;
 }
 
+// Whether `position` is on a runway's paving: within its footprint and within 10 metres of its surface, so that one
+// raised overhead, as on Quari, is not.
 bool paved(std::span<paving const> const runways, vec3<double> const &position) noexcept {
   return std::ranges::any_of(runways, [&](paving const &runway){
     return std::abs(position.x - runway.centre.x) < runway.extents.x && std::abs(position.y - runway.centre.y) < runway.extents.y
-           && std::abs(position.z - runway.centre.z) < runway.extents.z;
+           && std::abs(position.z - runway.centre.z) < 1'000;
   });
 }
 
