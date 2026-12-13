@@ -147,7 +147,7 @@ change to the docs alone does not.
 | Camera and horizon | The gap shows the sky and the horizon all round the store at the walls' tops, and through the garden doors and the entrance. Inside, the roof and the walls hide the rest, and the cockpit's artificial horizon works as ever. The chase camera stays out of the walls, the shelving and the roof's slabs. |
 | Space sequence | Unchanged: above half the atmosphere's height, 7,680 here. The roof at 1,200 does not stop a climb: an aircraft that climbs through it from inside is damaged and climbs on. Outside, over the garden centre, or out through the gap, it can climb to space unhurt, as in any expansion theatre. |
 | Modern looks | All of them. Sun lighting lights the faces inside by the sun, as if there were no roof. Clouds start about 1,000 up, near the roof's height; the build-out must check that none drifts into the store. |
-| Frame times | Down the main aisle at 1920x1080 here, the CPU renderer draws 2,789 polygons in about 4.3 ms a frame. That compares with about 1.5 ms for a view across Milk Runs. Mesa's software OpenGL draws the GPU's 3,037 in about 8.8 ms. Pieces out of view are left out. [Frame times](#frame-times) says what the time goes on. |
+| Frame times | Down the main aisle at 1920x1080 here, the CPU renderer draws 2,059 polygons in about 4.3 ms a frame. That compares with about 1.5 ms for a view across Milk Runs. Mesa's software OpenGL draws the GPU's 2,307 in about 5.5 ms. Pieces out of view are left out, and distant shelving, beds, cages and signs are drawn plainer. [Frame times](#frame-times) gives the steps. |
 | Risk | The roof goes with the orb, as in the original, so once the orb is destroyed the store is open to the sky; the missions can count on that or end with it. |
 
 The frame times are this machine's, with the CPU renderer's threads on 24
@@ -159,23 +159,54 @@ Each renderer's mean frame time at 1920x1080, in milliseconds, on this
 machine's 24 cores, with Mesa's llvmpipe as the GPU. The looks are off, as in
 CI's timing.
 
-| View | Before culling: CPU | GPU | After culling: CPU | GPU | Polygons, before and after |
-| --- | --- | --- | --- | --- | --- |
-| Down the main aisle, CI's view | 4.75 | 8.95 | 4.26 | 8.76 | 4,116 and 3,037 on the GPU |
-| From the garden doors, looking away into the garden | 1.72 | 4.53 | 1.67 | 4.42 | 4,116 and 1,118 |
-| The overview, from high to the south-west | 2.36 | 7.68 | 2.49 | 7.69 | 4,116 and 3,951 |
+Each step's polygons are those the GPU renderer drew.
+
+| View | Step | CPU | GPU | Polygons |
+| --- | --- | --- | --- | --- |
+| Down the main aisle, CI's view | the prototype | 4.75 | 8.95 | 4,116 |
+| | culling | 4.26 | 8.76 | 3,037 |
+| | far models | 4.30 | 5.47 | 2,307 |
+| From the garden doors, looking away into the garden | the prototype | 1.72 | 4.53 | 4,116 |
+| | culling | 1.67 | 4.42 | 1,118 |
+| | far models | 1.32 | 4.02 | 734 |
+| The overview, from high to the south-west | the prototype | 2.36 | 7.68 | 4,116 |
+| | culling | 2.49 | 7.69 | 3,951 |
+| | far models | 1.87 | 5.42 | 1,705 |
+
+The far models, in [tools/make_cobworks.py](../../tools/make_cobworks.py), are
+plainer stand-ins drawn from a distance:
+
+- **Shelving**, from 1,500 units off: a band of the goods' colours along each
+  shelf, without the bays, beams and uprights.
+- **The garden centre's fences and beds**, from 1,500: the fence posts as flat
+  slats, and the beds as plain green blocks, without their plants.
+- **Cages**, from 1,000: the frame and corner bars alone.
+- **Signs**, once each cell of their letters is about two pixels high at
+  1920x1080: the board without its letters. That is 5,000 units off for a
+  department's sign and 3,000 for an aisle's number.
+
+The distances are measured from the nearest point a model reaches.
+
+Plain lines for the far shelving's frame would cost more than they save. The
+GPU renderer draws a thin stroke pixel by pixel, as the CPU renderer does, and
+the aisle's frame took 14.5 ms with them.
 
 With nothing to draw, Morning takes 2.3 ms on the GPU, and Milk Runs, with
 7,019 polygons, 4.6 ms.
 
-On llvmpipe, the GPU's frame down the main aisle splits like this:
+Before the far models, the GPU's frame down the main aisle split like this on
+llvmpipe:
 
 - **2.4 ms on the CPU, clipping each polygon** as the CPU renderer clips it,
   so that both fill the same pixels.
 - **3.3 ms in llvmpipe's vertex work and binning.**
 - **2.7 ms in its fill and the readback.**
 
-Uploading the frame's vertices takes 0.2 ms of it. The cost grows with the
+Uploading the frame's vertices takes 0.2 ms of it. Keeping the store's
+scenery in a buffer on the GPU, uploaded once, would save at most that much.
+It would also have to leave out the CPU renderer's clipping, so that the two
+renderers might no longer fill the same pixels. The far models were the
+better step, and the buffer was dropped. The cost grows with the
 size of the frame: looking away, 1.3 ms at 320x180 against 4.4 ms at
 1920x1080. So llvmpipe is drawing the store's large, near polygons in
 software, on the CPU. CI's runner, with few cores, takes about 24 ms. A

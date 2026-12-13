@@ -24,6 +24,10 @@ struct scenery_model {
   std::vector<primitive> shapes;                                               // in paint order, in model units around the piece's position
   std::vector<scenery_box> boxes;
   double reach{0};                                                             // the furthest any shape reaches from the piece's position, in model units
+  // The simpler model drawn in its place once the eye is far_distance world units beyond the model's reach, as the
+  // original's objects have far models.
+  std::optional<unsigned int> far_model;
+  double far_distance{0};
 };
 struct scenery_piece {
   unsigned int model;                                                          // its index in world_scenery::models

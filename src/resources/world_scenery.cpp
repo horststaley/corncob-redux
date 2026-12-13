@@ -75,6 +75,19 @@ world_scenery parse_world_scenery(std::string_view const text) {
         .position{coordinate(2), coordinate(3), coordinate(4)},
         .attitude{.heading{static_cast<maths::angle>(std::lround(static_cast<double>(degrees) * 65536.0 / 360.0))}},
       });
+    } else if(keyword == "far") {
+      if(line.size() != 3) throw statement.fail("far takes the name of the model drawn from afar and the distance it is drawn from");
+      if(!open_model) throw statement.fail("far follows the model it belongs to");
+      auto &model{result.models[*open_model]};
+      if(model.far_model) throw statement.fail("the model has a far model already");
+      auto const far{named(line[1])};
+      if(far == result.models.end() || far - result.models.begin() == static_cast<std::ptrdiff_t>(*open_model)) {
+        throw statement.fail(std::format("no model is named \"{}\" before this one", line[1]));
+      }
+      // a piece's boxes are its own model's, wherever it is seen from
+      if(!far->boxes.empty()) throw statement.fail("a far model has no boxes");
+      model.far_model = static_cast<unsigned int>(far - result.models.begin());
+      model.far_distance = static_cast<double>(statement.value(2, 1, 1 << 30, "a distance in world units"));
     } else if(keyword == "solid" || keyword == "camera_block") {
       if(line.size() != 7) throw statement.fail(std::format("{} takes its lowest corner x y z and its highest", keyword));
       if(!open_model) throw statement.fail("a box follows the model it belongs to");

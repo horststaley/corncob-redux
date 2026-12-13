@@ -61,6 +61,10 @@ PARKING = -1500                           # The car park, south of the store.
 FLOOR_TILE = (1300, 800)                  # The floor's pieces, each within a model's reach.
 RACK_DEPTH, AISLE_WIDTH = 60, 240
 RACK_PITCH = RACK_DEPTH + AISLE_WIDTH        # Between the middles of neighbouring runs of shelving.
+# How far away each kind of model gives way to its far model: plainer, with fewer polygons, as the original's objects'.
+# Distances are from the nearest a model reaches; a sign's letters go once each cell of them is about two pixels high at
+# 1920x1080, 500 cells away.
+FAR_SHELVING, FAR_GARDEN, FAR_CAGE, FAR_SIGN_CELLS = 1500, 1500, 1000, 500
 SIGN_NAME, SIGN_LINE = 'COBWORKS', 'HOME & YARD'
 RENTAL = (200, 300)                       # Tool rental's counter and machines, from the department's south-west corner.
 RENTAL_COUNTER = [((0, 0), (500, 40)), ((0, 40), (40, 400))]
@@ -167,6 +171,12 @@ class Model:
         self.title = title
         self.shapes = []
         self.boxes = []
+        self.distant = None                   # (the far model, the distance it is drawn from)
+        self.anchor = None                    # a far model's middle: its near model's, so that both stand alike
+
+    def far(self, model, distance):
+        """Draw `model`, written before this one, in this one's place from `distance` away."""
+        self.distant = (model, distance)
 
     def solid(self, low, high):
         """A box that stops the aircraft, the walking pilot and the chase camera."""
@@ -209,7 +219,10 @@ class Model:
         return width
 
     def centre(self):
-        """The middle of the model's shapes, or of its boxes if it has none, in whole units."""
+        """The middle of the model's shapes, or of its boxes if it has none, in whole units; a far model's is its near
+        model's."""
+        if self.anchor is not None:
+            return self.anchor
         points = [p for shape in self.shapes for p in shape[3]] or [p for box in self.boxes for p in box[1:]]
         return tuple(round((min(p[axis] for p in points) + max(p[axis] for p in points)) / 2) for axis in (0, 1, 2))
 
@@ -224,6 +237,9 @@ class Model:
             # boxes are never drawn, so they may reach further than a shape
             corners = '  '.join(' '.join(str(round((c - o) * 50)) for c, o in zip(p, (cx, cy, cz))) for p in (low, high))
             lines.append(f'{kind}  {corners}')
+        if self.distant:
+            model, distance = self.distant
+            lines.append(f'far {model.name} {round(distance * 100)}')
         return lines
 
 
@@ -253,6 +269,13 @@ class Scenery:
                  '# Made for Corncob Redux by tools/make_cobworks.py; see docs/cobworks and docs/world-scenery.md.',
                  'scenery 1']
         lines += [f'colour {index} {r} {g} {b}' for index, (r, g, b) in sorted(PALETTE.items())]
+        # from the last model back, so that a far model's own far model takes the middle it was given
+        for model in reversed(self.models.values()):
+            if model.distant:
+                far = model.distant[0]
+                assert list(self.models).index(far.name) < list(self.models).index(model.name), model.name
+                assert far.anchor in (None, model.centre()), far.name
+                far.anchor = model.centre()
         for model in self.models.values():
             lines += [''] + model.written()
         lines.append('')
@@ -338,10 +361,23 @@ def slug(name):
 def rack(scenery, department, height, colours, length):
     """A double-sided run of shelving, `length` long north to south: orange uprights and beams, a dark back, and goods."""
     name = f'rack_{slug(department)}_{length}'
-    model, new = scenery.model(name, f'a run of {department.lower()} shelving, {length} long')
-    if not new:
+    if name in scenery.models:
         return name
     half = RACK_DEPTH / 2
+    # From afar, a band of the goods' colours along each shelf, without the bays, beams and uprights.
+    far, _ = scenery.model(f'{name}_far', f'a run of {department.lower()} shelving, {length} long, from afar')
+    far.polygon(BLACK, [(0, 0, 0), (0, length, 0), (0, length, height), (0, 0, height)])
+    for side in (-1, 1):
+        face = side * (half - 4)
+        for index in range(4):
+            level = height * index / 4
+            far.polygon(colours[(index * 3 + (side > 0)) % len(colours)],
+                        [(face, 0, level + 3), (face, length, level + 3), (face, length, level + height / 5), (face, 0, level + height / 5)])
+    far.polygon(ORANGE, [(-half, 0, height), (half, 0, height), (half, length, height), (-half, length, height)])
+    for end in (0, length):
+        far.polygon(DARK_GREY, [(-half, end, 0), (half, end, 0), (half, end, height), (-half, end, height)])
+    model, _ = scenery.model(name, f'a run of {department.lower()} shelving, {length} long')
+    model.far(far, FAR_SHELVING)
     model.solid((-half, 0, 0), (half, length, height))
     model.polygon(BLACK, [(0, 0, 0), (0, length, 0), (0, length, height), (0, 0, height)])
     levels = [height * i / 4 for i in range(4)]
@@ -377,15 +413,24 @@ def rack(scenery, department, height, colours, length):
 def lumber_rack(scenery, height, length):
     """A cantilever rack of lumber: orange columns with arms, stacked with pale planks."""
     name = f'rack_lumber_{length}'
-    model, new = scenery.model(name, f'a cantilever rack of lumber, {length} long')
-    if not new:
+    if name in scenery.models:
         return name
+    reach = RACK_DEPTH / 2
+    # From afar, the planks' faces alone.
+    far, _ = scenery.model(f'{name}_far', f'a cantilever rack of lumber, {length} long, from afar')
+    for level in range(4):
+        z = level * height / 4 + 4
+        for side in (-1, 1):
+            far.polygon(WOOD, [(side * reach, 0, z), (side * reach, length, z), (side * reach, length, z + height / 4 - 18), (side * reach, 0, z + height / 4 - 18)])
+    for end in (0, length):
+        far.polygon(ORANGE, [(-4, end, 0), (4, end, 0), (4, end, height), (-4, end, height)])
+    model, _ = scenery.model(name, f'a cantilever rack of lumber, {length} long')
+    model.far(far, FAR_SHELVING)
     model.solid((-RACK_DEPTH / 2, 0, 0), (RACK_DEPTH / 2, length, height))
     columns = max(2, round(length / 150) + 1)
     for c in range(columns):
         y = c * (length - 6) / (columns - 1)
         model.box((-4, y, 0), (4, y + 6, height), ORANGE)
-    reach = RACK_DEPTH / 2
     for level in range(4):
         z = level * height / 4 + 4
         for side in (-1, 1):
@@ -396,9 +441,18 @@ def lumber_rack(scenery, height, length):
 
 def cage(scenery):
     """A locked cage for an alien: black bars on an orange frame."""
+    size, tall = 70, 80
+    if 'cage' in scenery.models:
+        return 'cage'
+    # From afar, its frame and corner bars.
+    far, _ = scenery.model('cage_far', 'a locked cage, from afar')
+    for z in (0, tall):
+        far.line(ORANGE, [(-size / 2, -size / 2, z), (size / 2, -size / 2, z), (size / 2, size / 2, z), (-size / 2, size / 2, z), (-size / 2, -size / 2, z)])
+    for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+        far.line(BLACK, [(x * size / 2, y * size / 2, 0), (x * size / 2, y * size / 2, tall)])
     model, new = scenery.model('cage', 'a locked cage, an alien inside')
+    model.far(far, FAR_CAGE)
     if new:
-        size, tall = 70, 80
         for z in (0, tall):
             model.line(ORANGE, [(-size / 2, -size / 2, z), (size / 2, -size / 2, z), (size / 2, size / 2, z),
                                 (-size / 2, size / 2, z), (-size / 2, -size / 2, z)])
@@ -414,24 +468,32 @@ def cage(scenery):
 def board(scenery, text, name, cell, base, posts=False, beam=0):
     """A sign: an orange board with white letters on both faces, `base` up, on two posts from the floor or on an orange
     beam `beam` long."""
-    model, new = scenery.model(name, f'the sign "{text}"')
-    if not new:
+    if name in scenery.models:
         return name
     _, width = text_rectangles(text, cell)
     margin = cell * 2
     length = width + margin * 2
     tall = cell * 7 + margin * 2
     half = length / 2
+    # From afar, the board without its letters.
+    far, _ = scenery.model(f'{name}_far', f'the sign "{text}", from afar')
+    model, _ = scenery.model(name, f'the sign "{text}"')
+    model.far(far, cell * FAR_SIGN_CELLS)
+    def mount(each):
+        if posts:
+            for x in (-half * 0.7, half * 0.7):
+                each.box((x - 3, -2, 0), (x + 3, 2, base), DARK_GREY)
+        if beam:
+            each.box((-beam / 2, -4, base - 6), (beam / 2, 4, base), ORANGE)
+
+    far.box((-half, -3, base), (half, 3, base + tall), ORANGE, top=WHITE)
+    mount(far)
     model.box((-half, -3, base), (half, 3, base + tall), ORANGE, top=WHITE)
     for side in (-1, 1):
         y = side * 3.5
         start = -half + margin if side < 0 else half - margin
         model.text(text, WHITE, (start, y, base + tall - margin), (1 if side < 0 else -1, 0), cell)
-    if posts:
-        for x in (-half * 0.7, half * 0.7):
-            model.box((x - 3, -2, 0), (x + 3, 2, base), DARK_GREY)
-    if beam:
-        model.box((-beam / 2, -4, base - 6), (beam / 2, 4, base), ORANGE)
+    mount(model)
     return name
 
 
@@ -554,14 +616,33 @@ def tool_rental(scenery, west, east, south):
 def garden(scenery):
     """The garden centre, outside to the west: a fence, beds of plants either side of the airstrip, and benches."""
     west, east = GARDEN
+    span = (DEPTH + 2 * (WALL + 40)) / 4
+    # From afar, the fences' posts as flat slats and the beds as plain blocks of green, without their plants.
+    far, _ = scenery.model('garden_fence_far', 'a stretch of the garden centre\'s fence, from afar')
+    for x in range(0, 1201, 100):
+        far.polygon(ORANGE, [(x - 3, 0, 0), (x + 3, 0, 0), (x + 3, 0, 60), (x - 3, 0, 60)])
+    for z in (20, 40, 60):
+        far.line(BLACK, [(0, 0, z), (1200, 0, z)])
+    far_side, _ = scenery.model('garden_fence_side_far', 'a stretch of the garden centre\'s fence, north to south, from afar')
+    for post in range(11):
+        y = post * span / 10
+        far_side.polygon(ORANGE, [(0, y - 3, 0), (0, y + 3, 0), (0, y + 3, 60), (0, y - 3, 60)])
+    for z in (20, 40, 60):
+        far_side.line(BLACK, [(0, 0, z), (0, span, z)])
+    far_beds, _ = scenery.model('garden_beds_far', 'beds of plants and a bench of pots, from afar')
+    for row in range(4):
+        y = row * 220
+        far_beds.box((0, y, 0), (900, y + 120, 30), DARK_GREY, top=LIGHT_GREEN)
+    far_beds.box((0, 900, 0), (900, 960, 30), ORANGE, top=RED)
     model, new = scenery.model('garden_fence', 'a stretch of the garden centre\'s fence')
+    model.far(far, FAR_GARDEN)
     if new:
         for x in range(0, 1201, 100):
             model.box((x - 3, -3, 0), (x + 3, 3, 60), ORANGE)
         for z in (20, 40, 60):
             model.line(BLACK, [(0, 0, z), (1200, 0, z)])
-    span = (DEPTH + 2 * (WALL + 40)) / 4
     side, new = scenery.model('garden_fence_side', 'a stretch of the garden centre\'s fence, north to south')
+    side.far(far_side, FAR_GARDEN)
     if new:
         for post in range(11):
             y = post * span / 10
@@ -574,6 +655,7 @@ def garden(scenery):
     for stretch in range(4):
         scenery.place('garden_fence_side', (west, -WALL - 40 + stretch * span, 0))
     beds, new = scenery.model('garden_beds', 'beds of plants and a bench of pots')
+    beds.far(far_beds, FAR_GARDEN)
     if new:
         for row in range(4):
             y = row * 220

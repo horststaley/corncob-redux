@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <iterator>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -130,6 +131,50 @@ void box_checks() {
   refused("scenery 1\nmodel a\nsolid  0 0 1  1 1 1\n", "scenery line 3: a box's highest corner is above its lowest on every axis");
   refused("scenery 1\nmodel a\nsolid  0 0 0  1 1 1\nplace a 0 0 0 45\n", "scenery line 4: a model with boxes turns by whole quarter turns alone");
   refused("scenery 1\nmodel a\nsolid  0 0 0  1073741825 1 1\n", "a box's corner must be a whole number");
+}
+
+void far_checks() {
+  /// A model's far model, drawn in its place from afar: named before it, without boxes of its own
+  auto const scenery{resources::parse_world_scenery(
+    "scenery 1\n"
+    "model shelf_far\n"
+    "polygon 6  0 0 0  100 0 0  100 0 100\n"
+    "model shelf\n"
+    "polygon 6  0 0 0  100 0 0  100 0 100\n"
+    "line 0  0 0 0  0 0 100\n"
+    "far shelf_far 150000\n"
+    "solid  0 0 0  100 10 100\n"
+    "place shelf 0 0 0 0\n")};
+  require(scenery.models[1].far_model == 0u && scenery.models[1].far_distance == 150'000 && !scenery.models[0].far_model, "a far model was misread");
+  refused("scenery 1\nfar a 100\n", "scenery line 2: far follows the model it belongs to");
+  refused("scenery 1\nmodel a\npoint 1  0 0 0\nfar b 100\n", "scenery line 4: no model is named \"b\" before this one");
+  refused("scenery 1\nmodel a\npoint 1  0 0 0\nfar a 100\n", "no model is named \"a\" before this one");
+  refused("scenery 1\nmodel a\npoint 1  0 0 0\nmodel b\npoint 1  0 0 0\nfar a 100\nfar a 200\n", "scenery line 7: the model has a far model already");
+  refused("scenery 1\nmodel a\npoint 1  0 0 0\nsolid  0 0 0  1 1 1\nmodel b\npoint 1  0 0 0\nfar a 100\n", "scenery line 7: a far model has no boxes");
+  refused("scenery 1\nmodel a\npoint 1  0 0 0\nmodel b\npoint 1  0 0 0\nfar a 0\n", "a distance in world units must be a whole number from 1");
+  refused("scenery 1\nmodel a\npoint 1  0 0 0\nmodel b\npoint 1  0 0 0\nfar a\n", "far takes the name of the model drawn from afar");
+
+  // down the main aisle from the garden doors, the store's far shelving and signs draw their far models: 2,079
+  // polygons against 2,809 with every piece near
+  resources::geometry_bank geometry{resources::engine_data_asset()};
+  auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
+  auto const store{world::load_theatre("other_worlds/cobworks")};
+  auto near_only{store};
+  auto plain_scenery{*store.scenery};
+  for(auto &model : plain_scenery.models) model.far_model.reset();
+  near_only.scenery = std::make_shared<resources::world_scenery const>(std::move(plain_scenery));
+  auto polygons{[&](world::theatre const &theatre){
+    graphics::scene_settings settings;
+    settings.resolution = {640, 350};
+    graphics::scene_renderer renderer{geometry, cockpit};
+    renderer.configure(settings);
+    maths::random_source random{7};
+    graphics::camera const eye{.position{820'000, 970'000, 10'000}, .cockpit{false}};
+    renderer.initialise(eye.position, random);
+    render::framebuffer frame;
+    return renderer.render(theatre, eye, 0, 0, random, frame).polygons;
+  }};
+  require(polygons(store) + 500 < polygons(near_only), "the store's far models were not drawn from afar");
 }
 
 void solid_checks() {
@@ -266,6 +311,7 @@ void rendering_checks() {
 int main() try {
   format_checks();
   box_checks();
+  far_checks();
   solid_checks();
   embedded_checks();
   rendering_checks();

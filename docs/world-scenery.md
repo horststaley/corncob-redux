@@ -50,8 +50,13 @@ place lamp 830000 950000 0 0
 | `model NAME` | Starts a model. The shape statements that follow it, up to the next `model` or `place`, are its shapes, drawn in that order. Each name is given once, and each model has at least one shape. |
 | `polygon`, `line`, `point`, `disc` | A shape of the model, as in a [replacement model](replacement-models.md#file-format): coordinates in model units, two centimetres each, from -32768 to 32767, around the piece's position, +x and +y along the world's x and y and +z up before its heading turns it. A shape's colour is 0 to 255; scenery takes none of the original's colour variables, which are set as each object is drawn, after the scenery. |
 | `solid X0 Y0 Z0 X1 Y1 Z1` | A solid box of the model, from its lowest corner to its highest, in model units around the piece's position, as a shape's coordinates are. Boxes are never drawn, so their coordinates may go beyond a shape's, up to ±2<sup>30</sup>. |
+| `far NAME DISTANCE` | The model's far model: the model named `NAME`, which comes before it and has no boxes, is drawn in its place once the eye is `DISTANCE` world units beyond the furthest the model reaches. The far model can have a far model of its own. A model has one far model at most. |
 | `camera_block X0 Y0 Z0 X1 Y1 Z1` | A box of the model that keeps the chase camera out and nothing else, given as a solid box is. |
 | `place NAME X Y Z HEADING` | A piece of scenery: the model named `NAME`, which comes before it, at world position `X Y Z`, in the world's units as objects' positions are, turned by `HEADING` degrees, -360 to 360. |
+
+A far model is drawn as if it were the model itself: at the same piece's position and heading. The original's
+objects have far models the same way, simpler models for when they are seen from afar. A piece's boxes are always
+its own model's.
 
 A model has at least one shape or box. A model with boxes turns by whole
 quarter turns alone, so that its boxes keep their sides along the world's

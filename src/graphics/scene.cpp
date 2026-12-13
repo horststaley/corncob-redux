@@ -374,15 +374,19 @@ void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camer
       && bottom * oriented.x + view.focal_y * oriented.z >= -radius * std::hypot(bottom, view.focal_y);
   }};
   for(auto const &piece : scenery.pieces) {
-    auto const &model{scenery.models[piece.model]};
-    if(model.shapes.empty()) continue;
     auto const relative{(view_point{piece.position} - view_point{observer.position}) * 0.5};
-    // model units are two world units; the draw distance is in kilometres, 50,000 model units each
-    if(settings.draw_distance > 0 && relative.length() - model.reach > settings.draw_distance * 50'000) continue;
+    // model units are two world units; a piece whose nearest shape can be no nearer than its model's far distance draws
+    // the far model, and that model's own from further
+    double const distance{relative.length()};
+    auto const *model{&scenery.models[piece.model]};
+    while(model->far_model && (distance - model->reach) * 2 >= model->far_distance) model = &scenery.models[*model->far_model];
+    if(model->shapes.empty()) continue;
+    // the draw distance is in kilometres, 50,000 model units each
+    if(settings.draw_distance > 0 && distance - model->reach > settings.draw_distance * 50'000) continue;
     auto const origin{rotate(rotation, relative)};
     // A piece out of every view draws nothing; one in any is offered to them all, each recording in its own.
-    if(std::ranges::none_of(views, [&](view_parameters const &view){return reaches(view, origin, model.reach);})) continue;
-    draw_shapes(std::span{model.shapes}, maths::compose(rotation, maths::make_inverse_rotation(piece.attitude)), origin, views);
+    if(std::ranges::none_of(views, [&](view_parameters const &view){return reaches(view, origin, model->reach);})) continue;
+    draw_shapes(std::span{model->shapes}, maths::compose(rotation, maths::make_inverse_rotation(piece.attitude)), origin, views);
   }
 }
 
