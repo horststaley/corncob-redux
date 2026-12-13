@@ -1241,6 +1241,8 @@ auto main(int const argc, char const *const argv[])->int {
 #ifndef NDEBUG
     if(inspect) {
       if(!cockpit_preview) {
+        // The aircraft's dust and smoke, which only the drawn view carries.
+        observer.wake = game->render_camera().wake;
         renderer->preview(game->world(), observer, frame_number,
           static_cast<uint16_t>(static_cast<uint64_t>(now * 1'193'182.0 / 1024.0)), game->random_stream(), frame);
       }
