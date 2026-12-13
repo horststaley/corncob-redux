@@ -47,7 +47,7 @@ place lamp 830000 950000 0 0
 | --- | --- |
 | `scenery 1` | The first statement: the format's version. |
 | `colour INDEX RED GREEN BLUE` | Sets palette colour `INDEX`, 0 to 15, to this red, green and blue, 0 to 63 each, as a theatre's own sky and ground colours are given, for this world. Colours 2 and 11 are each tile's ground and sky and cannot be set. Each colour is set at most once. |
-| `model NAME` | Starts a model. The shape statements that follow it, up to the next `model` or `place`, are its shapes, drawn in that order. Each name is given once, and each model has at least one shape. |
+| `model NAME` | Starts a model. The shape statements that follow it, up to the next `model` or `place`, are its shapes, drawn in that order. Each name is given once, and each model has at least one shape or box. |
 | `polygon`, `line`, `point`, `disc` | A shape of the model, as in a [replacement model](replacement-models.md#file-format): coordinates in model units, two centimetres each, from -32768 to 32767, around the piece's position, +x and +y along the world's x and y and +z up before its heading turns it. A shape's colour is 0 to 255; scenery takes none of the original's colour variables, which are set as each object is drawn, after the scenery. |
 | `solid X0 Y0 Z0 X1 Y1 Z1` | A solid box of the model, from its lowest corner to its highest, in model units around the piece's position, as a shape's coordinates are. Boxes are never drawn, so their coordinates may go beyond a shape's, up to ±2<sup>30</sup>. |
 | `far NAME DISTANCE` | The model's far model: the model named `NAME`, which comes before it and has no boxes, is drawn in its place once the eye is `DISTANCE` world units beyond the furthest the model reaches. The far model can have a far model of its own. A model has one far model at most. |
@@ -64,7 +64,8 @@ axes, as the original's collision boxes do.
 
 ## Solid boxes and camera blocks
 
-A solid box stops the player's aircraft as the original's buildings do:
+A solid box stops the player's aircraft as the original's buildings do, whether
+the player flies it, flies it by remote control or has ejected from it:
 
 - **The aircraft bounces back** off the face it came through, at half its
   speed across that face.
@@ -74,7 +75,10 @@ A solid box stops the player's aircraft as the original's buildings do:
   aircraft already past 75 hits through a building; a solid box doesn't.
 
 The test point is the aircraft's middle, kept 20 units off the box, about half
-the aircraft's length. A walking pilot stops 3 units from a box's sides.
+the aircraft's length. Its path over each step is tested, not just where it
+ends, so a fast aircraft can't pass through a box in one step. A walking pilot stops 3 units from a box's sides. One
+who has come down inside a box, as on shelving after ejecting, may walk on,
+and so out of it.
 
 The chase camera stops where the line from the aircraft first enters a solid
 box or a camera block, 2 units short of it, so that no wall comes between the

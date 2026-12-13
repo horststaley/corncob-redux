@@ -174,7 +174,7 @@ private:
   void find_surfaces();
   void check_aircraft_entry();
   void check_aircraft_collisions(flight::time_step step);
-  void keep_aircraft_out_of_solids(flight::time_step step);
+  void keep_aircraft_out_of_solids(maths::world_position const &before, flight::time_step step);
   void keep_person_out_of_solids(maths::world_position const &before);
   void enter_portal(world::placed_object &portal, flight::time_step step);
   bool at_home(uint16_t maximum_distance = 4200) const;

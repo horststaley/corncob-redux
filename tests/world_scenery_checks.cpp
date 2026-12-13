@@ -14,6 +14,7 @@
 #include <vector>
 #include "game/flight_scene.h"
 #include "game/session.h"
+#include "game/tower_briefing.h"
 #include "graphics/clouds.h"
 #include "graphics/scene.h"
 #include "maths/random.h"
@@ -21,6 +22,7 @@
 #include "resources/cockpit_mask.h"
 #include "resources/geometry_bank.h"
 #include "resources/world_scenery.h"
+#include "world/airfields.h"
 #include "world/theatre_catalog.h"
 
 namespace {
@@ -127,6 +129,12 @@ void box_checks() {
   require(placed(2, {940, 1900, 300}, {1020, 2000, 200'300}), "a box turned a half was misplaced");
   require(placed(3, {1000, 1940, 300}, {1100, 2020, 200'300}), "a box turned back a quarter was misplaced");
   require(placed(4, {-10, -10, -10}, {10, 10, 10}) && boxes[4].camera_only, "the camera's block was misplaced");
+  // a walker stops 3 units (300) off a solid box's sides, but one already in it, as after coming down on it, walks on
+  std::array const walls{boxes[0], boxes[4]};
+  auto steps{[&](int32_t const from, int32_t const to){return resources::steps_into(walls, {from, 2050, 720}, {to, 2050, 720}, 300);}};
+  require(steps(600, 700) && !steps(600, 650), "a walker went into a solid box, or stopped short of its clearance");
+  require(!steps(1000, 1020) && !steps(1000, 1400) && !steps(1400, 1500), "a walker in a solid box could not walk out of it");
+  require(!resources::steps_into(walls, {-50, 0, 0}, {0, 0, 0}, 300), "the camera's block stopped a walker");
 
   refused("scenery 1\nsolid  0 0 0  1 1 1\n", "scenery line 2: a box follows the model it belongs to");
   refused("scenery 1\nmodel a\nsolid  0 0 0  1 1\n", "solid takes its lowest corner x y z and its highest");
@@ -202,15 +210,21 @@ void solid_checks() {
   auto const store{world::load_theatre("other_worlds/cobworks")};
   int32_t constexpr east_wall{1'320'000};                                      // the east wall's inner face, 13,200 units east
   int32_t constexpr clearance{2000};
-  auto fly{[&](world::theatre const &theatre){
+  auto fly{[&](world::theatre const &theatre, int32_t const start = 1'290'000, int16_t const speed = 5000, bool const experimental = false,
+                bool const eject = false, bool const native = false){
     // east down the main aisle, 300 units short of the east wall, 500 up
     game::session sortie{geometry, theatre};
-    sortie.begin_scripted_flight({1'290'000, 970'000, 50'000}, {}, 5000, 160, false, 7);
+    sortie.begin_scripted_flight({start, 970'000, 50'000}, {}, speed, 160, false, 7, experimental);
     sortie.set_invincible(false);
+    if(eject) sortie.press(game::action::eject);
     int32_t furthest{0};
     bool bounced{false};
     for(unsigned int frame{0}; frame != 6 * 60; ++frame) {
-      sortie.advance_time({}, 1.0 / 60);
+      if(native) {
+        sortie.advance({});
+      } else {
+        sortie.advance_time({}, 1.0 / 60);
+      }
       furthest = std::max(furthest, sortie.craft().position.x);
       bounced = bounced || sortie.craft().velocity.x < 0;
     }
@@ -222,6 +236,12 @@ void solid_checks() {
   auto bare{store};
   bare.scenery.reset();
   require(std::get<0>(fly(bare)) > east_wall, "the aircraft stopped short of a wall that is not there");
+  // the experimental aircraft at full speed, 10 units short of the wall, in the original's steps: each takes it about 81
+  // units, further than the wall and the aircraft's clearance either side of it, 60, reach
+  require(std::get<0>(fly(store, east_wall - clearance - 1000, 32'767, true, false, true)) <= east_wall - clearance, "a fast aircraft went through the east wall");
+  // an aircraft flying on after its pilot ejects meets the wall as one flown does, as with the original's buildings
+  require(std::get<0>(fly(bare, 1'290'000, 5000, false, true)) > east_wall && std::get<0>(fly(store, 1'290'000, 5000, false, true)) <= east_wall - clearance,
+          "an aircraft left to fly on went through the east wall");
 
   auto chase{[&](maths::world_position const &position, maths::angles const attitude){
     game::session sortie{geometry, store};
@@ -280,6 +300,15 @@ void embedded_checks() {
           "the store's roof is not level, over its walls");
   require(!std::ranges::contains(scenery.models, std::string{"roof"}, &resources::scenery_model::name), "the store's scenery has a roof of its own");
   require(world::load_theatre("other_worlds/cobworks").scenery == store.scenery, "the store's scenery is parsed again for every copy");
+  // a sortie's saved world, as a trainee's is kept, keeps the store's scenery and the rule for its roof
+  resources::geometry_bank const geometry{resources::engine_data_asset()};
+  auto const saved{game::session{geometry, store}.snapshot()};
+  require(saved.scenery == store.scenery && saved.forcefields == world::forcefield_rule::target_orbs, "a saved store lost its scenery or its roof's rule");
+  // the tower's briefing: one airfield, so the central one's section, with the six missions and the first one's start
+  game::tower_briefing const tower{store.briefing, world::central_airfield};
+  auto const start{tower.selected_start()};
+  require(std::ranges::count_if(tower.lines(), [](std::string const &line){return line.contains("Mission Code Name");}) == 6
+          && start && start->title == "Aisle Patrol" && start->position == store.missions.front().position, "the tower doesn't show the store's missions");
   // Its clouds, with the modern look: their layer, from the world's sky and air, is the same in every session, and
   // each cloud's base is within 6,000 of it; the lowest stays over the walls' tops at 1,000, out of the store.
   auto const clouds{graphics::theatre_clouds(store)};

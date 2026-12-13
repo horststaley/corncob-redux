@@ -1088,9 +1088,9 @@ corner of the store. Destroy that and the roof goes.''',
     Mission('Parking Enforcement', 1, (4000, FREE_ROW_Y), (ACCESS_X, -3300, 600, 90), 1, '''
   Tets are parked in the far row of the car park, and fuel tankers wait
 at the loading dock and in the lumber yard. Blow them all up.
-  You start over the access road at 600, above the store's sign,
-heading north for the entrance. The orb is in the car park's far row,
-among the tets.''',
+  You start south of the road at 600, heading north up the access road,
+over the roundabout and the store's sign, for the entrance. The orb is
+in the car park's far row, among the tets.''',
             [('tet', 3652, FREE_ROW_Y, 17), ('tet', 3752, FREE_ROW_Y, 17), ('tet', 4252, FREE_ROW_Y, 17),
              ('tet', 4352, FREE_ROW_Y, 17), ('fuel_dump', 3750, 3400, 31), ('fuel_dump', 4750, 3400, 31),
              ('fuel_dump', 5900, 2000, 31), ('fuel_dump', 5900, 2500, 31)]),
@@ -1138,7 +1138,10 @@ Sxyth {start[0]} {start[1]} {start[2]} {start[3]}
 
 
 # The first line, the sun, gravity, air, stars and atmosphere, is Morning's (the original's morning.twr), so that the
-# aircraft flies, turns and reaches space as it does there; the rest is the store's own.
+# aircraft flies, turns and reaches space as it does there; the rest is the store's own. As in the original's, the
+# world's description is followed by a section for each of the nine airfields, each ending at a form feed; the tower
+# shows a world with one airfield the fifth, the central one's, so the missions are there and the others are empty.
+AIRFIELDS, CENTRAL_AIRFIELD = 9, 4
 BRIEFING = '''X 14000 150 14 -48 6000 0 6000
 COBWORKS, Home & Yard
   A giant home-improvement
@@ -1147,12 +1150,13 @@ its airstrip in the garden
 centre, six jobs round it,
 and a roof that stands for
 the orb in tool rental.
-
+''' + ''.join('\f\n' if airfield != CENTRAL_AIRFIELD else '''\f
 ------------------------------------------------------------------------
 ---------------- Welcome to the Garden Centre Airstrip -----------------
 ------------------------------------------------------------------------
 
 ''' + ''.join(mission_briefing(mission, (RUNWAY_EAST - RUNWAY_PIECE * 7, RUNWAY_Y)) for mission in MISSIONS)
+                  for airfield in range(AIRFIELDS)) + '\f\n'
 
 
 def files():

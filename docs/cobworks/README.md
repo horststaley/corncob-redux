@@ -207,7 +207,8 @@ The outside's polygon budget is that no view of the store and what is round
 it draws more than 3,000 polygons. The heaviest views are the approach from
 the road, the overview and the main aisle, which see the most.
 [tests/world_scenery_checks.cpp](../../tests/world_scenery_checks.cpp) holds
-the store to that budget, the missions' objects included. At 1920x1080 here,
+those three views to that budget, the missions' objects included; other views
+were measured, not tested. At 1920x1080 here,
 the approach from the road draws 2,421 polygons on the CPU renderer in 4.1 ms
 a frame, and 2,795 on the GPU in 7.4 ms.
 
@@ -225,7 +226,7 @@ alone. The floor plan numbers each mission's orb.
 | 1 | Aisle Patrol | 3: the ground vehicles and their sites | the three vacuums roaming the aisles, and two vacuum docks in the front aisle that send out more; the orb is in the front aisle by the entrance | in through the garden doors, at 300, east along the main aisle |
 | 2 | Garden Party | 5: the saucers and their sites | the two UFOs over the garden centre and a UFO pad at its north-west corner; the orb is in its south-west corner | over the airstrip, at 400, heading for the garden doors |
 | 3 | Gap Run | 2: the KLA and AAA sites | KLA and AAA sites on the walls' tops at the four corners and over the loading dock, in the gap under the roof; the orb is on the loading dock | south of the store at 1,085, level with the gap, heading north for it |
-| 4 | Parking Enforcement | 1: the fuel dumps and tets | four tets in the car park's free bays, and four fuel tankers, two on the loading dock and two in the lumber yard; the orb is among the tets | over the access road at 600, above the road sign, heading north |
+| 4 | Parking Enforcement | 1: the fuel dumps and tets | four tets in the car park's free bays, and four fuel tankers, two on the loading dock and two in the lumber yard; the orb is among the tets | south of the road at 600, heading north up the access road, over the roundabout and the road sign |
 | 5 | Pest Control | 7: the aliens | the aliens in the cages, which stir only for a pilot on foot and fall only to bullets; the orb is on the main aisle, opposite the cages in tools | at the east end of the main aisle, at 300, heading west |
 | 6 | Next Door | 6: the mindbenders | three mindbenders on the units' forecourt; the orb is at its west end | over the road from the west, at 300, heading east |
 

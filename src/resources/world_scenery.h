@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -53,5 +54,8 @@ struct solid_box {
 };
 // Every placed box, in the order the pieces are placed.
 std::vector<solid_box> solid_boxes(world_scenery const &scenery);
+// Whether a walker going from `before` to `after` steps into a solid box, coming closer than `clearance` to its sides.
+// One already that close to a box, as a pilot who has come down on shelving is, may walk on, and so out of it.
+bool steps_into(std::span<solid_box const> boxes, maths::world_position const &before, maths::world_position const &after, int32_t clearance);
 
 } // namespace corncob::resources

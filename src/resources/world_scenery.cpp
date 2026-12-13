@@ -142,4 +142,15 @@ std::vector<solid_box> solid_boxes(world_scenery const &scenery) {
   return result;
 }
 
+bool steps_into(std::span<solid_box const> const boxes, maths::world_position const &before, maths::world_position const &after, int32_t const clearance) {
+  auto within{[&](solid_box const &box, maths::world_position const &position){
+    for(unsigned int axis{0}; axis != 3; ++axis) {
+      int64_t const margin{axis == 2 ? 0 : clearance};
+      if(position[axis] <= box.low[axis] - margin || position[axis] >= box.high[axis] + margin) return false;
+    }
+    return true;
+  }};
+  return std::ranges::any_of(boxes, [&](solid_box const &box){return !box.camera_only && within(box, after) && !within(box, before);});
+}
+
 } // namespace corncob::resources
