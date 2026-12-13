@@ -1818,6 +1818,204 @@ void lost_frame_checks(corncob::gpu::world_renderer &gpu, corncob::gpu::world_re
 
 } // anonymous namespace
 
+// Forwards to another backend, but fails to finish one frame on the card, as a graphics card that loses a frame would.
+class failing_finish final : public graphics::world_backend {
+private:
+  graphics::world_backend &inner;
+  unsigned int const lost;
+  unsigned int completed{0};
+
+protected:
+  void render(graphics::world_frame const &frame, graphics::view_drawing const &drawing, render::framebuffer &output) override {
+    if(!inner.draw(frame, drawing, output)) throw std::runtime_error{inner.failure()};
+  }
+  bool finishes() const noexcept override {return inner.finishes_frames();}
+  void keep(graphics::world_frame const &frame, graphics::view_drawing const &drawing) override {
+    if(!inner.draw_kept(frame, drawing)) throw std::runtime_error{inner.failure()};
+  }
+  void complete(graphics::frame_finish const &finish) override {
+    if(completed++ == lost) throw std::runtime_error{"the test backend lost a frame"};
+    if(!inner.finish_kept(finish)) throw std::runtime_error{inner.failure()};
+  }
+  void hand_back(render::framebuffer &output) override {
+    if(!inner.read_finished(output)) throw std::runtime_error{inner.failure()};
+  }
+
+public:
+  failing_finish(graphics::world_backend &inner, unsigned int const lost) : inner{inner}, lost{lost} {}
+};
+
+void direct_checks(corncob::gpu::world_renderer &gpu, corncob::gpu::world_renderer &other) {
+  /// Finishing each frame on the GPU, shadows, glow, cockpit and all, gives exactly the frame finishing it on the
+  /// processor does, read back whole, with every look on or off, by day and by night, in the original colours with
+  /// their shadows under clouds, through fades and the palette's cycling, across changes of size; and leaves the
+  /// simulation as it was. Previews drawn through render in between come out the same too. When the card fails to
+  /// finish one, that frame and the rest are drawn on the processor from where it began, as if the GPU had given up
+  /// before it.
+  resources::geometry_bank geometry{resources::engine_data_asset()};
+  auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
+  require(gpu.finishes_frames(), "the GPU renderer cannot finish frames on the card here");
+  graphics::scene_settings every_look;
+  every_look.renderer = graphics::renderer_kind::gpu;
+  every_look.runway_detail = every_look.haze = every_look.sun_lighting = every_look.smooth_edges = every_look.glow = true;
+  every_look.living_people = every_look.aircraft_shadows = every_look.building_shadows = every_look.sharp_instruments = true;
+  every_look.clouds = every_look.time_of_day_skies = every_look.replacement_models = every_look.prop_vapour = true;
+  auto glow_alone{every_look};
+  glow_alone.smooth_edges = glow_alone.sun_lighting = glow_alone.haze = false;
+  graphics::scene_settings indexed_shadows;
+  indexed_shadows.renderer = graphics::renderer_kind::gpu;
+  indexed_shadows.aircraft_shadows = indexed_shadows.building_shadows = indexed_shadows.clouds = true;
+  graphics::scene_settings no_look;
+  no_look.renderer = graphics::renderer_kind::gpu;
+  no_look.replacement_models = false;
+  struct configuration {
+    char const *name;
+    char const *theatre;
+    graphics::scene_settings settings;
+    bool chase{false};
+    bool cycling{false};                                                       // The palette's cycling, as the mindbender's, rather than a fade.
+  };
+  for(auto const &[name, theatre_name, chosen, chase, cycling] : {configuration{"every look", "white_sands", every_look},
+                                                                  configuration{"every look at midnight", "other_worlds/midnight", every_look},
+                                                                  configuration{"glow alone at dusk", "dusk", glow_alone},
+                                                                  configuration{"every look from the chase view", "white_sands", every_look, true},
+                                                                  configuration{"shadows and clouds in the original colours", "white_sands", indexed_shadows},
+                                                                  configuration{"shadows and clouds in cycling colours", "white_sands", indexed_shadows, false, true},
+                                                                  configuration{"no look", "white_sands", no_look}}) {
+    auto theatre{[&]{
+      auto result{world::load_theatre(theatre_name)};
+      auto const plane{std::ranges::find_if(result.objects, [](auto const &object){return object.type == world::object_type::aircraft && object.position.z < 1000;})};
+      require(plane != result.objects.end(), "the direct fixture has no parked aircraft");
+      result.start = maths::world_position{plane->position};
+      result.start.y += 3000;
+      return result;
+    }};
+    game::session processor{geometry, theatre()};
+    game::session card{geometry, theatre()};
+    auto settings{chosen};
+    settings.resolution = {640, 350};
+    graphics::scene_renderer processor_renderer{geometry, cockpit};
+    graphics::scene_renderer card_renderer{geometry, cockpit};
+    for(auto *const renderer : {&processor_renderer, &card_renderer}) renderer->configure(settings);
+    processor_renderer.attach(&other);
+    card_renderer.attach(&gpu);
+    card_renderer.finish_on_gpu(true);
+    processor_renderer.initialise(processor.camera().position, processor.random_stream());
+    card_renderer.initialise(card.camera().position, card.random_stream());
+    render::framebuffer processor_frame;
+    render::framebuffer card_frame;
+    unsigned int frames{0};
+    unsigned int finished{0};
+    auto draw{[&](game::session &session, graphics::scene_renderer &renderer, render::framebuffer &frame, bool const on_card){
+      graphics::instrument_telemetry const telemetry{
+        .aircraft{session.craft()},
+        .controls{},
+      };
+      auto const *const panel{session.player() == game::player_mode::in_aircraft ? &telemetry : nullptr};
+      auto eye{session.render_camera()};
+      if(cycling) {
+        eye.palette_phase = {static_cast<uint16_t>(session.frame_number() * 700), static_cast<uint16_t>(session.frame_number() * 1300), static_cast<uint16_t>(session.frame_number() * 2100)};
+      } else {
+        eye.palette_brightness = static_cast<uint8_t>(255 - session.frame_number() % 64);
+      }
+      if(!on_card) {
+        renderer.render(session.world(), eye, session.frame_number(), static_cast<uint16_t>(session.timer()), session.random_stream(), frame, panel);
+      } else if(session.frame_number() % 7 == 3) {
+        // A preview, as a paused frame is drawn, finished on the card and read back by render.
+        renderer.render(session.world(), eye, session.frame_number(), static_cast<uint16_t>(session.timer()), session.random_stream(), frame, panel);
+      } else {
+        require(renderer.render_kept(session.world(), eye, session.frame_number(), static_cast<uint16_t>(session.timer()), session.random_stream(), frame, panel),
+                "a frame the GPU draws was not finished on the card");
+        require(renderer.read_kept(frame), "a frame finished on the card could not be read back");
+        ++finished;
+      }
+    }};
+    auto draw_processor{[&]{draw(processor, processor_renderer, processor_frame, false);}};
+    auto draw_card{[&]{
+      draw(card, card_renderer, card_frame, true);
+      require(same_frame(card_frame, processor_frame), "a frame finished on the card differs from the same frame finished on the processor");
+      ++frames;
+    }};
+    auto step{[&](game::input_state const &input){
+      processor.advance(input, std::function_ref<void()>{draw_processor});
+      card.advance(input, std::function_ref<void()>{draw_card});
+      require(same_simulation(processor, card), "finishing frames on the card changed the simulation");
+    }};
+    for(unsigned int ready{0}; ready != 8 && processor.player() == game::player_mode::on_foot; ++ready) step({});
+    require(processor.player() == game::player_mode::in_aircraft, "the direct fixture pilot could not board");
+    world::mission_start const approach{
+      .title{"Approach"},
+      .position{maths::world_position{-500'000, -8'000, 20'000}},
+      .heading{32'768},
+    };
+    processor.relocate(approach);
+    card.relocate(approach);
+    for(unsigned int n{0}; n != 6; ++n) {
+      processor.press(game::action::throttle_down);
+      card.press(game::action::throttle_down);
+    }
+    if(chase) {
+      processor.press(game::action::third_person);
+      card.press(game::action::third_person);
+    }
+    for(unsigned int n{0}; n != 90 && !processor.finished(); ++n) {
+      // Each size takes the card's targets and glow's grid made again.
+      if(n == 30 || n == 60) {
+        settings.resolution = n == 30 ? render::video_size{1000, 562} : render::video_size{800, 450};
+        processor_renderer.configure(settings);
+        card_renderer.configure(settings);
+      }
+      int16_t const pitch{std::bit_cast<int16_t>(processor.craft().attitude.pitch)};
+      step({.stick{.pitch{static_cast<int16_t>(std::clamp((pitch + 600) / 8, -256, 256))}}});
+    }
+    require(gpu.failure().empty() && other.failure().empty(), "a GPU renderer failed while finishing frames on the card");
+    std::cout << "Frames finished on the card with " << name << ": " << frames << " frames, " << finished << " of them kept there, each exactly as finished on the processor\n";
+  }
+  // A frame the card fails to finish is drawn on the processor from where it began, as are the frames after it.
+  {
+    auto theatre{world::load_theatre("white_sands")};
+    game::session processor{geometry, theatre};
+    game::session card{geometry, theatre};
+    auto settings{every_look};
+    settings.resolution = {640, 350};
+    failing_finish failing{gpu, 5};
+    graphics::scene_renderer processor_renderer{geometry, cockpit};
+    graphics::scene_renderer card_renderer{geometry, cockpit};
+    for(auto *const renderer : {&processor_renderer, &card_renderer}) renderer->configure(settings);
+    processor_renderer.attach(&other);
+    card_renderer.attach(&failing);
+    card_renderer.finish_on_gpu(true);
+    processor_renderer.initialise(processor.camera().position, processor.random_stream());
+    card_renderer.initialise(card.camera().position, card.random_stream());
+    render::framebuffer processor_frame;
+    render::framebuffer card_frame;
+    unsigned int frames{0};
+    bool lost{false};
+    auto draw_processor{[&]{
+      // From the frame the card loses, the processor draws, as it does once the GPU has given up.
+      if(frames == 5) processor_renderer.attach(nullptr);
+      processor_renderer.render(processor.world(), processor.render_camera(), processor.frame_number(), static_cast<uint16_t>(processor.timer()), processor.random_stream(), processor_frame);
+    }};
+    auto draw_card{[&]{
+      if(card_renderer.render_kept(card.world(), card.render_camera(), card.frame_number(), static_cast<uint16_t>(card.timer()), card.random_stream(), card_frame)) {
+        require(card_renderer.read_kept(card_frame), "a frame finished on the card could not be read back");
+      } else {
+        lost = true;
+      }
+      require(lost == (frames >= 5), "only the frame the card lost, and those after it, were drawn on the processor");
+      require(same_frame(card_frame, processor_frame), "a frame drawn after the card lost one differs");
+      ++frames;
+    }};
+    for(unsigned int n{0}; n != 12; ++n) {
+      processor.advance({}, std::function_ref<void()>{draw_processor});
+      card.advance({}, std::function_ref<void()>{draw_card});
+      require(same_simulation(processor, card), "losing a frame on the card changed the simulation");
+    }
+    require(lost && !failing.failure().empty(), "the test backend never lost its frame");
+    std::cout << "A frame the card failed to finish, and the " << frames - 6 << " after it, came out as the processor draws them\n";
+  }
+}
+
 int main(int argc, char const *const argv[]) try {
   if(argc != 3) throw std::invalid_argument{"usage: gpu_checks settings|rendering SCRATCH"};
   std::string_view const mode{argv[1]};
@@ -1863,7 +2061,8 @@ int main(int argc, char const *const argv[]) try {
   auto const other{std::make_unique<corncob::gpu::world_renderer>(*other_context)};
   deferred_checks(*gpu, *other);
   lost_frame_checks(*gpu, *other);
-  std::cout << "GPU renderer scene, look, shadow, lit ball, fringe, replacement model, batch, stroke, ball, unchanged simulation, deferred readback and lost frame checks passed\n";
+  direct_checks(*gpu, *other);
+  std::cout << "GPU renderer scene, look, shadow, lit ball, fringe, replacement model, batch, stroke, ball, unchanged simulation, deferred readback, lost frame and direct presentation checks passed\n";
   return EXIT_SUCCESS;
 #else
   std::cout << "Skipped: built without EGL\n";

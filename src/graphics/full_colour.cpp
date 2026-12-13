@@ -16,13 +16,13 @@ double constexpr pi{3.141592653589793};
 double constexpr model_units_per_km{50'000};
 // Glow spreads over cells about a pixel of the original display wide: a tight glow close to its source and a wide
 // one around it, blurred by these radii in cells. Light from sources is multiplied by the gain before it saturates.
-int constexpr glow_tight_radius{2};
-int constexpr glow_wide_radius{8};
-double constexpr glow_tight_share{0.5};
-double constexpr glow_gain{6.0};
+int constexpr glow_tight_radius{glow_spread::tight_radius};
+int constexpr glow_wide_radius{glow_spread::wide_radius};
+double constexpr glow_tight_share{glow_spread::tight_share};
+double constexpr glow_gain{glow_spread::gain};
 // How much of the way to its strength a glow reaches, 1 - exp(-light), encoded as pixels are, by steps of the square
 // root of light, which are finest close to no light, where the encoded glow grows fastest.
-unsigned int constexpr glow_curve_steps_per_root{1024};
+unsigned int constexpr glow_curve_steps_per_root{glow_spread::curve_steps_per_root};
 std::array<double, 4 * glow_curve_steps_per_root + 1> const glow_curve{[]{
   std::array<double, 4 * glow_curve_steps_per_root + 1> result{};
   for(unsigned int i{0}; i != result.size(); ++i) {
@@ -198,6 +198,12 @@ glow_profile theatre_glow(world::theatre const &theatre, colour_table const &pal
   return {.strength{0.25 + 0.2 * std::clamp(1.0 - sun_elevation / 20.0, 0.0, 1.0)}};
 }
 
+std::vector<float> glow_spread::levels(glow_profile const &profile) {
+  std::vector<float> result(glow_curve.size());
+  for(size_t i{0}; i != result.size(); ++i) result[i] = static_cast<float>(std::min(255.0, profile.strength * glow_curve[i] * 256));
+  return result;
+}
+
 channel_tables interpolate_effects(std::array<std::array<uint8_t, 64>, 3> const &levels) {
   /// Palette colours expand six-bit levels as (level << 2) | (level >> 4)
   auto expanded{[](unsigned int const level){return (level << 2) | (level >> 4);}};
@@ -324,6 +330,28 @@ void colour_target::mark_glow(perspective_view const &view, int const x, int con
   marked.bottom = std::max(marked.bottom, y + 1);
 }
 
+unsigned int colour_target::shadow_haze(perspective_view const &view, int const x, int const y, double const reciprocal_depth) const noexcept {
+  return haze_at(view, x, y, reciprocal_depth);
+}
+
+void colour_target::shadow_tones(uint8_t const floor, std::span<render::rgba_pixel, 257> const floors, std::span<render::rgba_pixel, 257> const blacks) const noexcept {
+  /// As darken shades towards them under each weight of haze
+  for(unsigned int veil{0}; veil != floors.size(); ++veil) {
+    floors[veil] = show(blend(palette[floor & 15u], air.horizon, veil));
+    blacks[veil] = show(blend({0, 0, 0}, air.horizon, veil));
+  }
+}
+
+void colour_target::shaded_palette(std::span<render::rgba_pixel, 16> const colours, std::span<render::rgba_pixel, 256> const shaded) const noexcept {
+  /// As overlay_shaded shows each colour, whole, under each level of shadow
+  for(unsigned int colour{0}; colour != colours.size(); ++colour) {
+    colours[colour] = shown[colour];
+    for(unsigned int level{0}; level != 16; ++level) {
+      shaded[level * 16 + colour] = shaded_colour(shown[colour], level_strength(level), shown[ground_shadow::shade], show({0, 0, 0}));
+    }
+  }
+}
+
 void colour_target::darken(perspective_view const &view, int const x, int const y, double const reciprocal_depth, unsigned int const strength,
                            uint8_t const floor) noexcept {
   /// Only the surface's own light dims: the haze between the eye and the shadow stays as it was
@@ -438,6 +466,10 @@ colour_target::horizon_split colour_target::split_row(perspective_view const &vi
 
 void colour_target::bloom(perspective_view const &view, glow_profile const &profile) {
   /// Spread each source's light over a coarse grid, a pixel of the original display to a cell, and brighten the view by it
+  // Each multiply-add rounds as glow_spread::multiply_add says, wherever the compiler might otherwise fuse one or not.
+#ifdef __clang__
+#pragma clang fp contract(off)
+#endif // __clang__
   if(!sources) return;
   // The sources still showing: those drawn over since, such as a sun behind scenery, no longer glow.
   auto const &marked{sources->marked};
@@ -482,9 +514,9 @@ void colour_target::bloom(perspective_view const &view, glow_profile const &prof
       auto const &pixel{pixels[x]};
       size_t const index{cell_row + static_cast<size_t>((x - grid_left) / cell)};
       float const weight{static_cast<float>(strengths[x]) * per_pixel};
-      light[0][index] += static_cast<float>(linear_levels[pixel.red]) * weight;
-      light[1][index] += static_cast<float>(linear_levels[pixel.green]) * weight;
-      light[2][index] += static_cast<float>(linear_levels[pixel.blue]) * weight;
+      light[0][index] = glow_spread::multiply_add(static_cast<float>(linear_levels[pixel.red]), weight, light[0][index]);
+      light[1][index] = glow_spread::multiply_add(static_cast<float>(linear_levels[pixel.green]), weight, light[1][index]);
+      light[2][index] = glow_spread::multiply_add(static_cast<float>(linear_levels[pixel.blue]), weight, light[2][index]);
     }
   }
   // Three box blurs, which approach a Gaussian, each a running sum along the rows and then down the columns.
@@ -522,8 +554,7 @@ void colour_target::bloom(perspective_view const &view, glow_profile const &prof
     half_along[x] = static_cast<float>(u - half_before[x]);
   }
   // How far a glow brightens towards white, out of 256, by the steps of glow_curve.
-  std::vector<float> curve(glow_curve.size());
-  for(size_t i{0}; i != curve.size(); ++i) curve[i] = static_cast<float>(std::min(255.0, profile.strength * glow_curve[i] * 256));
+  auto const curve{glow_spread::levels(profile)};
   // A tight glow close to each source and a wide one around it, the light of both saturating smoothly.
   std::array<std::vector<uint32_t>, 3> added;
   float const steps{static_cast<float>(glow_curve_steps_per_root)};
@@ -547,13 +578,13 @@ void colour_target::bloom(perspective_view const &view, glow_profile const &prof
       for(size_t x{0}; x != columns; ++x) {
         size_t const h{half_before[x]};
         size_t const next{std::min(h + 1, half_columns - 1)};
-        float const top_value{upper[h] + (upper[next] - upper[h]) * half_along[x]};
-        float const bottom_value{lower[h] + (lower[next] - lower[h]) * half_along[x]};
-        float const spread{top_value + (bottom_value - top_value) * down};
+        float const top_value{glow_spread::multiply_add(upper[next] - upper[h], half_along[x], upper[h])};
+        float const bottom_value{glow_spread::multiply_add(lower[next] - lower[h], half_along[x], lower[h])};
+        float const spread{glow_spread::multiply_add(bottom_value - top_value, down, top_value)};
         float const amount{static_cast<float>(glow_gain) * (static_cast<float>(glow_tight_share) * tight[y * columns + x] + static_cast<float>(1.0 - glow_tight_share) * spread)};
         float const step{std::sqrt(amount) * steps};
         auto const index{static_cast<size_t>(step)};
-        float const encoded{index + 1 < curve.size() ? curve[index] + (curve[index + 1] - curve[index]) * (step - static_cast<float>(index)) : curve.back()};
+        float const encoded{index + 1 < curve.size() ? glow_spread::multiply_add(curve[index + 1] - curve[index], step - static_cast<float>(index), curve[index]) : curve.back()};
         auto const glow{static_cast<uint32_t>(encoded + 0.5f)};
         added[channel][y * columns + x] = glow;
         any = any || glow != 0;

@@ -23,6 +23,8 @@ public:
   void add(render::frame_record const &record);
   // Draws it, at a size to read in a frame of this size; font is the 8-pixel-high interface font.
   void draw(render::framebuffer &frame, std::span<uint8_t const> font) const;
+  // What draw puts over the frame's top left corner, pixel for pixel, for a frame shown from the graphics card.
+  render::framebuffer image(unsigned int frame_width, unsigned int frame_height, std::span<uint8_t const> font) const;
 };
 
 } // namespace corncob::graphics

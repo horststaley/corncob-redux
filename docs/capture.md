@@ -118,7 +118,11 @@ built where EGL is found. It draws `--haze`, `--sun-lighting`,
 long building shadows fade out along the ground. With it, `--replacement-models=off` draws the
 original models in place of the [replacement models](replacement-models.md),
 which the tool draws unless told not to, as the game does while the GPU draws;
-the CPU renderer draws no replacement models.
+the CPU renderer draws no replacement models. It finishes each frame on the
+graphics card, as the game does to [present it from there](gpu-renderer/README.md#presenting-each-frame-from-the-graphics-card),
+and reads the finished frame back; `--direct-present=off` reads the views back
+for the processor to finish instead, as the game does with `--direct-present off`.
+Both give the same picture, byte for byte.
 `--brightness N` fades the palette as the game's fades do,
 `--palette-phase R,G,B` cycles it as the mindbender does, and `--monochrome`
 renders for the monochrome display. After any object

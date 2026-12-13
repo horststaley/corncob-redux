@@ -1,12 +1,14 @@
 #pragma once
 
 #include <array>
+#include <memory>
 #include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string>
 #include <vector>
 #include "graphics/world_backend.h"
+#include "gpu/frame_finisher.h"
 #include "gpu/gl_api.h"
 
 namespace corncob::gpu {
@@ -19,7 +21,7 @@ private:
   gl_api api;
   std::string description;
   GLuint framebuffer{0};
-  GLuint colour{0};
+  GLuint colour{0};                                                            // A texture, which finishing a frame on the GPU reads.
   GLuint depth{0};
   render::video_size target{0, 0};
   // More of each pixel, beside its colour, in the outputs after it, each a texture made when first needed and sized with
@@ -182,6 +184,10 @@ private:
   std::array<readback, 2> readbacks{};
   // The frame begun whose views the targets still hold, unread, if any.
   std::uint64_t unread{0};
+  // Finishing frames on the GPU, where the context can, or why it can't; and the views of the frame kept for it.
+  std::unique_ptr<frame_finisher> finisher;
+  std::string finishing_problem;
+  frame_finisher::kept_views kept;
 
   void resize(render::video_size size);
   void prepare_output(output_kind kind);
@@ -207,6 +213,10 @@ private:
   void submit(graphics::world_frame const &frame, graphics::view_drawing const &drawing, render::framebuffer &output, std::uint64_t ticket) override;
   void collect(std::uint64_t ticket) override;
   void drop(std::uint64_t ticket) noexcept override;
+  bool finishes() const noexcept override;
+  void keep(graphics::world_frame const &frame, graphics::view_drawing const &drawing) override;
+  void complete(graphics::frame_finish const &finish) override;
+  void hand_back(render::framebuffer &output) override;
 
 public:
   // Compiles its shaders in the context; throws std::runtime_error saying why it cannot draw.
@@ -216,6 +226,12 @@ public:
   world_renderer &operator=(world_renderer const &) = delete;
   // The context's renderer and version, for reports.
   std::string const &device() const noexcept {return description;}
+  // Why frames can't be finished on the card, so that they are read back for the processor to finish; nothing if they can.
+  std::string const &finishing_failure() const noexcept {return finishing_problem;}
+  // The last frame finished on the GPU, as a texture in its context whose first row is the frame's top, and its size;
+  // none before the first.
+  GLuint finished_texture() const noexcept {return finisher ? finisher->texture() : 0;}
+  render::video_size finished_size() const noexcept {return finisher ? finisher->size() : render::video_size{0, 0};}
 };
 
 } // namespace corncob::gpu

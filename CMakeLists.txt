@@ -312,6 +312,8 @@ embed_resource(cobworks_scenery worlds/cobworks/cobworks.scenery)
 add_library(corncob_gpu STATIC
   src/gpu/gl_api.cpp
   src/gpu/gl_api.h
+  src/gpu/frame_finisher.cpp
+  src/gpu/frame_finisher.h
   src/gpu/world_renderer.cpp
   src/gpu/world_renderer.h
 )

@@ -773,11 +773,13 @@ std::vector<scene_renderer::shadow_cast> scene_renderer::cast_shadows(shadow_pla
   return casts;
 }
 
-void scene_renderer::draw_shadows(std::span<shadow_cast const> const casts, std::span<view_parameters const> const views, bool const full_colour) {
-  /// Darken what the shadows cover, in each view, as its depth shows it
+void scene_renderer::draw_shadows(std::span<shadow_cast const> const casts, std::span<view_parameters const> const views, bool const full_colour,
+                                  std::vector<shadow_fragment> *const fragments) {
+  /// Darken what the shadows cover, in each view, as its depth shows it, or record it for the backend to
+  if(fragments) fragments->clear();
   if(casts.empty()) return;
   // The GPU's views in the palette's colours show through indexed.colour, but take the indexed frame's shades.
-  shadows.resize(indexed.width, indexed.height, full_colour);
+  shadows.resize(indexed.width, indexed.height, full_colour, fragments);
   shadows.veil(cloud_clearness);
   for(auto const &shadow : casts) {
     shadows.begin_caster(shadow.strength);
@@ -855,6 +857,7 @@ struct scene_renderer::frame_state {
   std::vector<uint8_t> cloud_clearness;
   std::uint64_t ticket{0};
   bool deferred{false};
+  bool kept{false};                                                            // Kept on the GPU, to be finished there.
   bool read{false};                                                            // Deferred, whether its views are back.
   glow_sources glow;
   colour_target view_colour;
@@ -908,6 +911,15 @@ void scene_renderer::exchange_buffers(frame_state &state) noexcept {
 render_statistics scene_renderer::render(world::theatre const &theatre, camera const &observer, unsigned int const frame,
                                         uint16_t const timer, random_source &simulation_random, render::framebuffer &output, instrument_telemetry const *const telemetry) {
   drop_waiting();
+  // Finished on the GPU, the frame is read back whole, as the processor would have finished it.
+  if(keeps(observer)) {
+    if(render_kept(theatre, observer, frame, timer, simulation_random, output, telemetry) && !read_kept(output)) {
+      // Lost on its way back, the frame is drawn again from where it began, as the CPU draws it.
+      lose_kept();
+      return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
+    }
+    return statistics;
+  }
   auto &state{spare_frame()};
   if(!draw_frame(theatre, observer, frame, timer, state, output, telemetry, false)) {
     // Should the GPU fail, this frame and the rest are drawn as the CPU draws them; only presentation state differs.
@@ -915,8 +927,46 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
     fall_back();
     return render(theatre, observer, frame, timer, simulation_random, output, telemetry);
   }
-  finish_frame(state, output);
+  static_cast<void>(finish_frame(state, output));
   return statistics;
+}
+
+void scene_renderer::finish_on_gpu(bool const value) noexcept {
+  finishing_on_gpu = value;
+}
+
+bool scene_renderer::keeps(camera const &observer) const noexcept {
+  return finishing_on_gpu && gpu_active(observer) && backend->finishes_frames();
+}
+
+bool scene_renderer::render_kept(world::theatre const &theatre, camera const &observer, unsigned int const frame, uint16_t const timer,
+                                 random_source &simulation_random, render::framebuffer &output, instrument_telemetry const *const telemetry) {
+  if(!keeps(observer)) {
+    render(theatre, observer, frame, timer, simulation_random, output, telemetry);
+    return false;
+  }
+  drop_waiting();
+  // Should the GPU fail to finish it, the CPU draws it again from where it began, as render_deferred does.
+  kept_random = visual_random;
+  kept_detail = detail;
+  auto &state{spare_frame()};
+  if(!draw_frame(theatre, observer, frame, timer, state, output, telemetry, false, true) || !finish_frame(state, output)) {
+    lose_kept();
+    render(theatre, observer, frame, timer, simulation_random, output, telemetry);
+    return false;
+  }
+  return true;
+}
+
+void scene_renderer::lose_kept() {
+  visual_random = kept_random;
+  detail = kept_detail;
+  indexed.colour = nullptr;
+  fall_back();
+}
+
+bool scene_renderer::read_kept(render::framebuffer &output) {
+  return backend && backend->read_finished(output);
 }
 
 render_statistics scene_renderer::render_deferred(world::theatre const &theatre, camera const &observer, unsigned int const frame,
@@ -947,7 +997,7 @@ render_statistics scene_renderer::render_deferred(world::theatre const &theatre,
   auto finishing{std::exchange(slots.waiting, std::move(drawn))};
   if(finishing) {
     exchange_buffers(*finishing);
-    finish_frame(*finishing, output);
+    static_cast<void>(finish_frame(*finishing, output));
   }
   slots.spare = std::move(finishing);
   return statistics;
@@ -973,13 +1023,16 @@ void show_palette(colour_table &colours, vec3<uint16_t> const &phase, uint8_t co
 } // anonymous namespace
 
 bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &observer, unsigned int const frame, uint16_t const timer,
-                                frame_state &state, render::framebuffer &output, instrument_telemetry const *const telemetry, bool const deferred) {
+                                frame_state &state, render::framebuffer &output, instrument_telemetry const *const telemetry, bool const deferred,
+                                bool const kept) {
   /// Keep authored indexed artwork separate from the configurable 3D rendering surface.
   auto &random{visual_random};
   auto const size{settings.resolution};
-  // A deferred frame draws into its own output, which reaches the caller's when it is finished.
+  // A deferred frame draws into its own output, which reaches the caller's when it is finished; a kept frame's own
+  // output takes what the processor draws over and around its views, which stay on the GPU.
   state.deferred = deferred;
-  auto &target{deferred ? state.target : output};
+  state.kept = kept;
+  auto &target{deferred || kept ? state.target : output};
   indexed.width = target.width = size.width;
   indexed.height = target.height = size.height;
   indexed.monochrome = video == render::video_mode::hercules;
@@ -1331,7 +1384,28 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   }
   render::mark_frame(render::frame_part::scene);
   cloud_clearness.clear();
-  if(gpu) {
+  if(gpu && kept) {
+    // The backend keeps the views, and with them what finishing the frame on the GPU needs of them; around and over them
+    // the frame's own output shows only what the processor draws, and elsewhere nothing.
+    for(auto const &view : views) {
+      for(int y{view.bounds.top}; y < view.bounds.bottom; ++y) {
+        auto const row{target.pixels.begin() + static_cast<ptrdiff_t>(static_cast<size_t>(y) * size.width)};
+        std::fill(row + view.bounds.left, row + view.bounds.right, render::rgba_pixel{0, 0, 0, 0});
+      }
+    }
+    std::ranges::fill(indexed.pixels, 0);
+    auto shown{palette};
+    palette_effects(shown);
+    bool const casting{!plan.landings.empty()};
+    world_frame drawn{size, views, rotation, shown, frame, gpu_colour ? &view_colour : nullptr, sky_colours, glowing ? &state.glow : nullptr,
+                      std::span<float>{}, std::span<uint8_t>{}, clouds ? &*clouds : nullptr, std::span<uint8_t>{},
+                      time_of_day ? &*time_of_day : nullptr, details ? &*details : nullptr, smoke ? &*smoke : nullptr, ground ? &*ground : nullptr};
+    drawn.keep_depths = casting;
+    drawn.keep_indices = casting && !gpu_colour;
+    drawn.keep_clearness = (clouds || smoke || details) && casting;
+    if(!backend->draw_kept(drawn, drawing)) return false;
+    render::mark_frame(render::frame_part::draw);
+  } else if(gpu) {
     // The backend draws the views from the recording; the cockpit panel and gunsight go around and over them as ever.
     std::ranges::fill(indexed.pixels, 0);
     auto shown{palette};
@@ -1448,14 +1522,40 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   return true;
 }
 
-void scene_renderer::finish_frame(frame_state &state, render::framebuffer &output) {
-  auto &target{state.deferred ? state.target : output};
+bool scene_renderer::finish_frame(frame_state &state, render::framebuffer &output) {
+  auto &target{state.deferred || state.kept ? state.target : output};
   std::span<view_parameters const> const views{state.view_storage.data(), state.views};
   palette = state.palette;
-  draw_shadows(state.casts, views, state.full_colour);
+  // Kept on the GPU, the shadows' pixels are recorded for it to darken where its views show them, by the colours they
+  // darken towards, worked out now, before the palette's effects are applied to the palette below; it spreads the glow.
+  frame_finish finished{};
+  std::array<render::rgba_pixel, 257> shadow_floors{};
+  std::array<render::rgba_pixel, 257> shadow_blacks{};
+  std::array<render::rgba_pixel, 16> shown_colours{};
+  std::array<render::rgba_pixel, 256> shaded_colours{};
+  std::vector<float> glow_levels;
+  draw_shadows(state.casts, views, state.full_colour, state.kept ? &shadow_fragments : nullptr);
+  if(state.kept) {
+    finished.shadows = shadow_fragments;
+    finished.full_colour = state.full_colour;
+    if(state.full_colour) {
+      state.view_colour.shadow_tones(ground_shadow::shade, shadow_floors, shadow_blacks);
+      finished.shadow_floors = shadow_floors;
+      finished.shadow_blacks = shadow_blacks;
+    } else {
+      state.view_colour.shaded_palette(shown_colours, shaded_colours);
+      finished.shown = shown_colours;
+      finished.shaded = shaded_colours;
+    }
+  }
   render::mark_frame(render::frame_part::shadows);
   if(state.glowing) {
-    for(auto const &view : views) state.view_colour.bloom(view, state.glow_spread);
+    if(state.kept) {
+      glow_levels = glow_spread::levels(state.glow_spread);
+      finished.glow_levels = glow_levels;
+    } else {
+      for(auto const &view : views) state.view_colour.bloom(view, state.glow_spread);
+    }
   }
   render::mark_frame(render::frame_part::glow);
   if(state.gunsight) draw_gunsight(indexed, visual_random, views.front().bounds, *state.gunsight, state.gunsight_scale);
@@ -1526,11 +1626,18 @@ void scene_renderer::finish_frame(frame_state &state, render::framebuffer &outpu
   render::mark_frame(render::frame_part::cockpit);
   // The indexed frame outlives the frame, and is handed on; it must not keep pointing at its view_colour.
   indexed.colour = nullptr;
+  if(state.kept) {
+    finished.layer = &target;
+    bool const done{backend->finish_kept(finished)};
+    render::mark_frame(render::frame_part::readback);
+    return done;
+  }
   if(state.deferred) {
     std::swap(output.pixels, target.pixels);
     output.width = target.width;
     output.height = target.height;
   }
+  return true;
 }
 
 render_statistics scene_renderer::preview(world::theatre const &theatre, camera const &observer, unsigned int const frame,

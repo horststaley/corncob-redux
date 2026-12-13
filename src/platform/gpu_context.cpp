@@ -30,7 +30,29 @@ public:
   }
 };
 
+class shared_context final : public gpu::gl_context {
+private:
+  GLFWwindow &window;
+
+public:
+  explicit shared_context(GLFWwindow &window) :
+    window{window} {
+  }
+  void make_current() override {
+    if(glfwGetCurrentContext() != &window) glfwMakeContextCurrent(&window);
+  }
+  void release() noexcept override {}
+  gpu::gl_loader loader() const noexcept override {
+    return [](char const *const name){return reinterpret_cast<gpu::gl_procedure>(glfwGetProcAddress(name));};
+  }
+};
+
 } // anonymous namespace
+
+std::unique_ptr<gpu::gl_context> make_window_gpu_context(GLFWwindow &window) {
+  if(glfwGetWindowAttrib(&window, GLFW_OPENGL_PROFILE) != GLFW_OPENGL_CORE_PROFILE) throw std::logic_error{"the window's context is not a core profile one"};
+  return std::make_unique<shared_context>(window);
+}
 
 std::unique_ptr<gpu::gl_context> make_gpu_context(GLFWwindow &presenting) {
   /// The presenting window keeps its own context and hints; this one is never shown
