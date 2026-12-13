@@ -4761,6 +4761,7 @@ jobs:
           AIRFIELD="--flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7"
           NIGHT="--world=other_worlds/midnight --flight --hold --seed=7"
           SHADOWS="--world=white_sands --seed=7 --hold"
+          COBWORKS="--world=prototype/cobworks --seed=7 --advance=0 --hold --flight"
           # The replacement models job's rescue van, looked at from where that job looks at it.
           van_index=$VAN_INDEX
           van_eye=$VAN_EYE
@@ -4873,6 +4874,21 @@ jobs:
             # above. Its pulls are sequences, whose vapour needs the frames before them.
             "chase-dusk|--world=dusk --flight --chase --advance=1 --seed=7"
             "chase-night|--world=other_worlds/midnight --flight --chase --advance=1 --seed=7"
+            # The every-look job's GEN-90 scenes that no camera above draws: Morning's and Dusk's towers from above, with
+            # their long shadows, and the Other Worlds' Morning and Dusk; its pulls are sequences.
+            "morning-tower|--world=morning --flight --hold --seed=7 --eye=-4800,850,900 --at=-7209,850,0"
+            "dusk-tower|--world=dusk --flight --hold --seed=7 --eye=-4800,-1000,900 --at=-7209,-1000,0"
+            "other-morning-chase|--world=other_worlds/morning --flight --chase --advance=1 --seed=7"
+            "other-dusk-sun|--world=other_worlds/dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7"
+            # The COBWORKS job's stills, from tools/cobworks_stills.py
+            "cobworks-main-aisle|$COBWORKS --eye=8150,9700,150 --at=9800,9700,250 --fov=80"
+            "cobworks-roof-from-inside|$COBWORKS --eye=8600,9300,450 --at=11500,10600,1050 --fov=80"
+            "cobworks-garden-doors|$COBWORKS --eye=6500,9100,300 --at=8000,9700,550 --fov=80"
+            "cobworks-overview|$COBWORKS --eye=5000,4400,3200 --at=10600,9600,600 --fov=70"
+            "cobworks-tools-aisle|$COBWORKS --eye=9600,9600,140 --at=9600,10900,100 --fov=80"
+            "cobworks-tool-rental|$COBWORKS --eye=11400,9700,300 --at=12850,10650,112 --fov=80"
+            "cobworks-takeoff|$COBWORKS --eye=6200,9700,60 --at=8000,9700,250 --fov=80"
+            "cobworks-entrance|$COBWORKS --eye=10600,6700,60 --at=10600,8000,500 --fov=80"
           )
           looks=(
             "none|"
