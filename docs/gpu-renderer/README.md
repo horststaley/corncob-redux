@@ -93,6 +93,9 @@ drawn, a frame late. The other way round, the frame still being read back when
 flight ends, a menu, the map or the builder opens or the game pauses is never
 shown: what comes next, drawn at once, comes when it would have, in its place.
 
+The M3's times here were measured before [dust and smoke](../dust-smoke) came,
+which every look now includes.
+
 ## Pictures
 
 The pictures in this folder are CI's captures of the White Sands landing drawn by both renderers: key frames and enlarged crops; [the screenshot tool's page](../capture.md) gives the scenes they show and how CI captured them.
