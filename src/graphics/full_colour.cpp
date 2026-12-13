@@ -19,6 +19,7 @@ double constexpr model_units_per_km{50'000};
 int constexpr glow_tight_radius{glow_spread::tight_radius};
 int constexpr glow_wide_radius{glow_spread::wide_radius};
 double constexpr glow_tight_share{glow_spread::tight_share};
+static_assert(glow_tight_share == 0.5, "bloom's amount rounds as the GPU's only while both shares are exact halves");
 double constexpr glow_gain{glow_spread::gain};
 // How much of the way to its strength a glow reaches, 1 - exp(-light), encoded as pixels are, by steps of the square
 // root of light, which are finest close to no light, where the encoded glow grows fastest.
@@ -581,6 +582,8 @@ void colour_target::bloom(perspective_view const &view, glow_profile const &prof
         float const top_value{glow_spread::multiply_add(upper[next] - upper[h], half_along[x], upper[h])};
         float const bottom_value{glow_spread::multiply_add(lower[next] - lower[h], half_along[x], lower[h])};
         float const spread{glow_spread::multiply_add(bottom_value - top_value, down, top_value)};
+        // The shares are halves, so the products are exact: this rounds alike whether a product is fused into the sum or
+        // not, as the GPU's, which never fuses it, does.
         float const amount{static_cast<float>(glow_gain) * (static_cast<float>(glow_tight_share) * tight[y * columns + x] + static_cast<float>(1.0 - glow_tight_share) * spread)};
         float const step{std::sqrt(amount) * steps};
         auto const index{static_cast<size_t>(step)};

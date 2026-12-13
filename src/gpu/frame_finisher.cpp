@@ -348,6 +348,7 @@ void main() {
   vec3 top = madd(sub(wide_at(next, above), wide_at(h, above)), vec3(along), wide_at(h, above));
   vec3 bottom = madd(sub(wide_at(next, below), wide_at(h, below)), vec3(along), wide_at(h, below));
   vec3 spread = madd(sub(bottom, top), vec3(down), top);
+  // The shares are halves, so the products are exact, and the processor rounds this alike, fused or not.
   vec3 amount = mul(vec3(gain), add(mul(vec3(tight_share), texelFetch(tight, at, 0).rgb), mul(vec3(wide_share), spread)));
   result = vec4(encode(amount.r), encode(amount.g), encode(amount.b), 0.0) / 255.0;
 }
