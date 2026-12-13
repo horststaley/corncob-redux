@@ -658,9 +658,11 @@ def provenance(contents):
     return json.dumps({
         'reference': 'COBWORKS, Home & Yard: GEN-94\'s store, a giant home-improvement store to fly through',
         'origin': 'Original work made for the horststaley/corncob-redux fork by tools/make_cobworks.py, which writes every '
-                  'file; it takes nothing from the original game\'s assets or from any real store\'s name, logo or sign. '
-                  'The roof is the original\'s own forcefield object, placed by the world\'s objects as the original\'s '
-                  'worlds place it; its model stays the original\'s and is not copied here.',
+                  'file: the store\'s scenery, its layout and briefing take nothing from the original game\'s assets or '
+                  'from any real store\'s name, logo or sign. The objects place the original game\'s own object types, '
+                  'drawn with its own models, as the original\'s worlds place them: the runway pieces and ends, the '
+                  'aircraft, the UFOs, the orb, the aliens, the ground vehicles and the roof\'s forcefield slabs; '
+                  'those models stay the original\'s and none is copied here.',
         'generator': 'tools/make_cobworks.py',
         'files': [{'path': name, 'source': SOURCES[name], 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
                   for name, data in contents.items()],

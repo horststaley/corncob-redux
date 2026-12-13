@@ -11,11 +11,16 @@ sign or slogan.
 This folder holds the store as a prototype, before its build-out. The store is
 not in any menu yet: it is the world `prototype/cobworks`, which only
 [corncob_capture](../capture.md) loads, and the build-out makes it
-`other_worlds/cobworks`, with its own career files. Every model in it is
-original work, written by [tools/make_cobworks.py](../../tools/make_cobworks.py)
-in the world's own formats: its objects in a CCT, its briefing in a TWR, and
-its buildings and fittings as [world scenery](../world-scenery.md), flat
-polygons that both renderers draw.
+`other_worlds/cobworks`, with its own career files. It is written by
+[tools/make_cobworks.py](../../tools/make_cobworks.py) in the world's own
+formats: its objects in a CCT, its briefing in a TWR, and its buildings and
+fittings as [world scenery](../world-scenery.md), flat polygons that both
+renderers draw. The scenery, the layout, the briefing and the pictures here
+are original work. The objects are the original game's own, drawn with its
+own models, as its worlds place them: the runway pieces and ends, the
+aircraft, the UFOs, the orb, the aliens, the ground vehicles and the roof's
+forcefield slabs. The build-out gives the aliens and the vacuums original
+models of their own.
 [assets/worlds/cobworks/provenance.json](../../assets/worlds/cobworks/provenance.json)
 lists each file.
 
