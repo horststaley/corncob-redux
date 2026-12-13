@@ -14,7 +14,8 @@ the looks before and with every look on, and checks that every look on changes
 each one. It also checks that each scene draws byte for byte as the base
 commit's on the CPU renderer, with no look and with every look, and on the GPU
 renderer with both sets of looks given by their flags, but for the captures a
-change redraws on purpose, which it keeps beside the base's. The `pull` scenes
+change redraws on purpose, in the scenes it names, which it keeps beside the
+base's. The `pull` scenes
 are sequences of 45 frames, 1.5 seconds, of which the last is kept. These 17
 were captured at commit 5941a12 (run 49003033556), and those GEN-90 changed at
 commit 5603782 (run 49040610525): Morning's final approach and chase camera,

@@ -2325,9 +2325,12 @@ jobs:
           redrawn=$(python3 tools/base_comparison_flags.py --redrawn base)
           # In the indexed view, the full-colour haze view, with sun lighting on as well, with smooth edges and glow on too, in
           # full colour without haze, and with living people, skipped while this commit redraws them.
+          skipped=""
           for look in "" "--haze" "--haze --sun-lighting" "--haze --sun-lighting --smooth-edges --glow" "--sun-lighting --smooth-edges" \
               "--living-people --haze --sun-lighting"; do
-            for flag in $redrawn; do [[ " $look " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $look " == *" --renderer=gpu "* ) ]] && continue 2; done
+            for flag in $redrawn; do
+              [[ " $look " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $look " == *" --renderer=gpu "* ) ]] && skipped+=" $look" && continue 2
+            done
             for world in white_sands morning dusk wasteland; do
               for camera in "$RUNWAY" "$LOW_PASS" "$LANDING" "$HIGH" "$MIRROR" "--flight --cockpit --advance=2" "--chase --advance=1" \
                   "--flight --hold --eye=-5100,-80,50 --at=-9400,-80,0"; do
@@ -2343,7 +2346,7 @@ jobs:
             done
           done
           people="and with living people"
-          [[ -z $redrawn ]] || people="but with living people skipped, since this commit redraws them"
+          [[ $skipped != *--living-people* ]] || people="but with living people skipped, since this commit redraws them"
           echo "Shadows off matched the base in $count captures across four theatres, in sixteen colours, in four full-colour looks $people" | tee identity/summary.txt >> "$GITHUB_STEP_SUMMARY"
           rm identity/*.png
       - name: Check shadows on match at each thread count
@@ -5311,10 +5314,15 @@ jobs:
           mkdir -p every-look/scenes every-look/changes "$RUNNER_TEMP/frames" "$RUNNER_TEMP/compare"
           # The looks this commit redraws on purpose, while it is not the base: see the script.
           redrawn=""
-          if [[ -n $BASE_SHA ]]; then redrawn=$(python3 tools/base_comparison_flags.py --redrawn "$RUNNER_TEMP/base"); fi
-          # Whether the script names a look drawn with these flags as redrawn, on their renderer.
+          redrawn_scenes=""
+          if [[ -n $BASE_SHA ]]; then
+            redrawn=$(python3 tools/base_comparison_flags.py --redrawn "$RUNNER_TEMP/base")
+            redrawn_scenes=$(python3 tools/base_comparison_flags.py --redrawn-scenes "$RUNNER_TEMP/base")
+          fi
+          # Whether the script names the scene, and a look drawn with these flags, as redrawn, on their renderer.
           redraws() {
             local flag
+            [[ " $redrawn_scenes " == *" $name "* ]] || return 1
             for flag in $redrawn; do
               [[ " $* " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $* " == *" --renderer=gpu "* ) ]] && return 0
             done
@@ -5379,8 +5387,8 @@ jobs:
               for looks in "cpu-none|" "cpu-every-look|${EVERY_LOOK#--renderer=gpu --replacement-models=on }" "gpu-before|$BEFORE" "gpu-every-look|$EVERY_LOOK"; do
                 shoot "$base" "$RUNNER_TEMP/compare/base" $arguments --size=$SIZE ${looks#*|}
                 shoot "$capture" "$RUNNER_TEMP/compare/branch" $arguments --size=$SIZE ${looks#*|}
-                # A look this commit redraws may draw differently, with the same capture output: kept as the base's beside
-                # this commit's, the base on the left.
+                # A look this commit redraws may draw differently in a scene it names, with the same capture output: kept as
+                # the base's beside this commit's, the base on the left.
                 if redraws ${looks#*|} && ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
                     && cmp -s "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; then
                   cp "$RUNNER_TEMP/compare/base.png" "every-look/changes/$name-${looks%%|*}-base.png"

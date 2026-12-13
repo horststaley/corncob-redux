@@ -117,6 +117,7 @@ std::vector<shadow_step> long_shadow_steps(double strength, vec3<double> const &
 unsigned int shadow_level(unsigned int coverage) noexcept;
 render::rgba_pixel shaded_colour(render::rgba_pixel colour, unsigned int strength, render::rgba_pixel shade, render::rgba_pixel black) noexcept;
 std::vector<vec3<double>> disc_shadow(vec3<double> const &centre, double radius, vec3<double> const &direction);
+std::vector<vec3<double>> disc_outline(vec3<double> const &centre, double radius, vec3<double> const &direction);
 std::vector<vec3<double>> clip_to_rectangle(std::span<vec3<double> const> polygon, double x_min, double x_max, double y_min, double y_max);
 
 inline unsigned int level_strength(unsigned int const level) noexcept {

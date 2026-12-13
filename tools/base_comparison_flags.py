@@ -5,7 +5,8 @@ CI's capture jobs draw each scene with the base commit's corncob_capture and wit
 bytes. A change that redraws part of the default picture on purpose names here the flags that leave that part out of
 both, and what they leave out. A change that redraws a look itself names, in REDRAWN, the look flags whose comparisons
 the jobs skip, which --redrawn prints; a flag written gpu:FLAG is skipped only in the GPU renderer's captures, those with
---renderer=gpu, and compared as ever on the CPU's. Both apply only while this file differs from the base's copy, so they
+--renderer=gpu, and compared as ever on the CPU's; the every-look job lets only the scenes REDRAWN_SCENES names, which
+--redrawn-scenes prints, draw them differently. These apply only while this file differs from the base's copy, so they
 lapse by themselves once the change is the base, and every comparison is whole again.
 """
 
@@ -22,12 +23,18 @@ LEFT_OUT = ""
 REDRAWN = ("gpu:--building-shadows", "gpu:--time-of-day-skies")
 REDRAWN_WHY = ("building shadows and time-of-day skies on the GPU renderer, where this change fades long building shadows out along "
                "the ground and keeps Dusk's red sun red")
+# Of the every-look job's scenes, those under a low sun, Morning's and Dusk's; the rest still match the base.
+REDRAWN_SCENES = ("morning-view", "morning-sun", "morning-chase", "dusk-view", "dusk-sun", "pull-dusk", "airfield", "dusk-chase",
+                  "morning-tower", "dusk-tower", "other-morning-chase", "other-dusk-sun")
 
 
 def main():
     mine = pathlib.Path(__file__)
     base = pathlib.Path(ARGS.base_tree, "tools", mine.name)
     if base.is_file() and filecmp.cmp(mine, base, shallow=False):
+        return
+    if ARGS.redrawn_scenes:
+        print(" ".join(REDRAWN_SCENES))
         return
     if ARGS.redrawn:
         printed = " ".join(REDRAWN)
@@ -50,5 +57,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base_tree", help="the base commit's checked-out tree")
     parser.add_argument("--redrawn", action="store_true", help="print the look flags whose comparisons to skip instead")
+    parser.add_argument("--redrawn-scenes", action="store_true", help="print the every-look job's scenes that may draw those looks differently instead")
     ARGS = parser.parse_args()
     main()

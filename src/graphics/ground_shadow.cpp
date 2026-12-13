@@ -176,6 +176,22 @@ std::vector<vec3<double>> disc_shadow(vec3<double> const &centre, double const r
   return result;
 }
 
+std::vector<vec3<double>> disc_outline(vec3<double> const &centre, double const radius, vec3<double> const &direction) {
+  /// A ball's outline as the sunlight meets it: the octagon around centre square to the sunlight, which flattens to
+  /// disc_shadow's ellipse
+  double const across{std::hypot(direction.x, direction.y)};
+  vec3<double> const along{across > 1e-9 ? vec3<double>{direction.x / across, direction.y / across, 0.0} : vec3<double>{1.0, 0.0, 0.0}};
+  vec3<double> const side{-along.y, along.x, 0.0};
+  // Square to the sunlight in its vertical plane, rising towards the far end of the shadow.
+  vec3<double> const up{along * -direction.z + vec3<double>{0.0, 0.0, across}};
+  std::vector<vec3<double>> result;
+  for(unsigned int n{0}; n != 8; ++n) {
+    double const angle{n * std::numbers::pi / 4.0};
+    result.push_back(centre + up * (std::cos(angle) * radius) + side * (std::sin(angle) * radius));
+  }
+  return result;
+}
+
 std::vector<vec3<double>> clip_above(std::span<vec3<double> const> const polygon, double const surface) {
   /// The part of a polygon at or above the surface's height
   std::vector<vec3<double>> result;

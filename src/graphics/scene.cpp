@@ -687,6 +687,14 @@ std::vector<scene_renderer::shadow_cast> scene_renderer::cast_shadows(shadow_pla
     // a face lies between its top and the step before's, the higher the farther along the ground.
     std::vector<std::vector<std::vector<view_point>>> steps(fade.size());
     auto step_top{[&](size_t const step){return plane + fade[step].top * 50.0;}};
+    auto slice{[&](std::vector<view_point> points){
+      for(size_t step{0}; step != fade.size() && !points.empty(); ++step) {
+        auto part{clip_below(points, step_top(step))};
+        points = clip_above(points, step_top(step));
+        for(auto &point : part) point = flatten(point, sunlight, plane);
+        if(!part.empty()) steps[step].push_back(std::move(part));
+      }
+    }};
     // Lines and points cast nothing; discs, such as heads, cast ellipses.
     auto cast_shape{[&](resources::primitive const &drawing){
       if(auto const *shape{std::get_if<resources::polygon>(&drawing)}) {
@@ -697,12 +705,7 @@ std::vector<scene_renderer::shadow_cast> scene_renderer::cast_shadows(shadow_pla
           if(rests_on(points, plane, resting)) return;
         }
         if(!fade.empty()) {
-          for(size_t step{0}; step != fade.size() && !points.empty(); ++step) {
-            auto slice{clip_below(points, step_top(step))};
-            points = clip_above(points, step_top(step));
-            for(auto &point : slice) point = flatten(point, sunlight, plane);
-            if(!slice.empty()) steps[step].push_back(std::move(slice));
-          }
+          slice(std::move(points));
           return;
         }
         for(auto &point : points) point = flatten(point, sunlight, plane);
@@ -715,12 +718,16 @@ std::vector<scene_renderer::shadow_cast> scene_renderer::cast_shadows(shadow_pla
             cast(std::move(shadow));
             continue;
           }
-          // A disc casts whole, in the step its centre lies in.
-          double const centre{placed(disc.position).z};
-          for(size_t step{0}; step != fade.size(); ++step) {
-            if(centre > step_top(step)) continue;
+          // A disc casts whole in the step it lies in; one across steps, its outline sliced as a face is.
+          view_point const centre{placed(disc.position)};
+          double const reach{disc.diameter * 0.5 * std::hypot(sunlight.x, sunlight.y)};
+          size_t step{0};
+          while(step != fade.size() && centre.z - reach > step_top(step)) ++step;
+          if(step == fade.size()) continue;
+          if(centre.z + reach <= step_top(step)) {
             steps[step].push_back(std::move(shadow));
-            break;
+          } else {
+            slice(disc_outline(centre, disc.diameter * 0.5, sunlight));
           }
         }
       }
@@ -735,6 +742,9 @@ std::vector<scene_renderer::shadow_cast> scene_renderer::cast_shadows(shadow_pla
       for(auto &points : steps[step]) cast(std::move(points));
     }
   }
+  // A fading shadow's far steps are cast after every stronger shadow, as the strongest claims a pixel first; the
+  // landings come strongest first, so without a fade this keeps their order.
+  std::ranges::stable_sort(casts, std::ranges::greater{}, &shadow_cast::coverage);
   return casts;
 }
 

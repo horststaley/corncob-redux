@@ -193,6 +193,23 @@ void helper_checks() {
   require(graphics::long_shadow_steps(1.0, sun(45.0)).front().top > 320.0, "a high sun's tower shadow faded");
   require(graphics::long_shadow_steps(1.0, sun(7.6)).back().top < 320.0, "a low sun's tower shadow ran on to the horizon");
   require(graphics::long_shadow_steps(0.0, sun(7.6)).empty(), "a shadow of no strength had steps");
+  // With the sun overhead every part casts beneath itself, whole, at full strength.
+  auto const overhead{graphics::long_shadow_steps(1.0, {0.0, 0.0, -1.0})};
+  require(overhead.size() == ground_shadow::full_coverage && overhead.front().top > 1e9, "an overhead sun faded a shadow");
+  // A ball's outline, square to the sunlight, flattens to its shadow's ellipse, so a ball across a fade's steps slices.
+  vec3<double> const ball{3.0, -4.0, 20.0};
+  for(auto const &direction : {sun(45.0), sun(7.6), vec3<double>{0.0, 0.0, -1.0}}) {
+    auto const outline{graphics::disc_outline(ball, 10.0, direction)};
+    auto const shadow{graphics::disc_shadow(graphics::flatten(ball, direction, 5.0), 10.0, direction)};
+    require(outline.size() == shadow.size(), "a ball's outline and its shadow differ in corners");
+    for(size_t n{0}; n != outline.size(); ++n) {
+      auto const offset{outline[n] - ball};
+      auto const flat{graphics::flatten(outline[n], direction, 5.0)};
+      require(near(offset.length(), 10.0) && near(offset.x * direction.x + offset.y * direction.y + offset.z * direction.z, 0.0)
+                && near(flat.x, shadow[n].x) && near(flat.y, shadow[n].y) && near(flat.z, shadow[n].z),
+              "a ball's outline is not square to the sunlight, or does not flatten to its shadow");
+    }
+  }
 
   graphics::shadow_mask mask;
   mask.resize(16, 8, true);
