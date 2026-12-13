@@ -2246,7 +2246,8 @@ jobs:
             "$TIMING" "--world=morning $airfield" "--world=other_worlds/midnight $airfield"
             "--world=morning --flight --chase --advance=1 --seed=7" "$TIMING --palette-phase=9000,20000,40000"
           )
-          looks=("" "--aircraft-shadows --building-shadows --clouds"
+          # Full colour without living people too, should a change ever skip that look's comparisons.
+          looks=("" "--aircraft-shadows --building-shadows --clouds" "--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --building-shadows"
                  "--runway-detail --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --building-shadows --living-people --sharp-instruments --clouds --time-of-day-skies --prop-vapour")
           count=0
           for scene in "${scenes[@]}"; do

@@ -41,7 +41,7 @@ void frame_time_overlay::draw(render::framebuffer &frame, std::span<uint8_t cons
 
 render::framebuffer frame_time_overlay::image(unsigned int const frame_width, unsigned int const frame_height, std::span<uint8_t const> const font) const {
   /// The readout is drawn at a whole multiple of its own pixels: twice them from 1080 rows, four times from 2160
-  render::framebuffer picture;
+  render::framebuffer picture{.width{0}, .height{0}, .pixels{}};
   if(frame_width == 0 || frame_height == 0) return picture;
   unsigned int const width{columns * 8 + 8};
   unsigned int const height{text_rows * 8 + graph_height + 12};
