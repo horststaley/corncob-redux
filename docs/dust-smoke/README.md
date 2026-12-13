@@ -23,9 +23,9 @@ random numbers, recordings and saved missions are the same with them on or off.
 | Touchdown | A burst of dust under each main wheel, billowing up and out along the first moments on the ground. It is bigger the harder and faster the landing. On a runway it is paler and thinner, more like tyre smoke. | Fades over 5 s |
 | Roll-out and take-off run | Two dust trails from the main wheels while rolling faster than 4 m/s, thicker with speed. They are thickest on sand, thinner on other ground and thinnest on a runway. | Each puff 2.5 s |
 | Vehicles on sand | Ground vehicles and the rescue van raise a dust trail while driving on sand: White Sands, Quari and the Wasteland. They raise none on grass, ice, dark ground or a runway's paving, and none while standing still. Dust already raised stays where it rose when the vehicle turns, stops or is destroyed, and fades there. | Each puff up to 2.2 s, about 200 m of trail at most |
-| A damaged aircraft | A smoke trail from the aircraft you fly, starting with the second hit. It is light grey at first, then thicker and darker up to black smoke at 25 hits. | Each puff 3 s |
-| Burning wrecks | A black plume rising from every wreck whose fires burn, greying as it rises and leaning with the wind. It lasts as long as the fires, which in the original burn on. A wreck still moving, such as a generator orb collapsing, has none until it comes to rest. | Each puff 18 s |
-| Bomb craters | Thinner, paler smoke from a fresh bomb crater, which fades as the crater does. A crater placed with the scenery, such as the Slalom's pond, does not smoke, nor does a planted charge's, which never fades; its explosion's smoke is its own. | Each puff 12 s |
+| A damaged aircraft | A smoke trail from the aircraft you fly, starting with the second hit. It is light grey at first, then thicker and darker up to black smoke at 25 hits. When you eject or the aircraft is lost, it puts out no more, and its trail and wheels' dust fade where they were. | Each puff 3 s |
+| Burning wrecks | A black plume rising from every wreck whose fires burn, greying as it rises and leaning with the wind. It lasts as long as the fires, which in the original burn on. A wreck still moving, such as a generator orb collapsing, has none until it comes to rest. A new wreck's plume rises from then, its column growing as it burns. | Each puff 18 s |
+| Bomb craters | Thinner, paler smoke from a fresh bomb crater, which fades as the crater does. A crater placed with the scenery, such as the Slalom's pond, does not smoke, nor does a planted charge's, which never fades; its explosion's smoke is its own. A new crater's smoke rises from when it is made. | Each puff 12 s |
 | Explosions | A dark cloud left where an explosion was, drifting and spreading as it fades. | 22 s |
 | Burning fragments | A short wisp behind each incendiary fragment, which stays and fades where it was when the fragment lands. | Each puff 1 s |
 
@@ -70,7 +70,8 @@ therefore always show the same dust and smoke, on any machine.
 Touchdowns and explosions are seen only as they happen, so the renderer
 remembers them for 30 seconds, at most 48 at a time. It also remembers where
 your aircraft was over the last 3.2 seconds, so that its trails follow the path
-it actually flew. Between two frames it takes that path as a straight line,
+it actually flew, and keeps that path once you eject or the aircraft is lost,
+so that what it put out fades where it was. Between two frames it takes that path as a straight line,
 sampled on a 0.05-second grid of the game's clock. Along a straight path the
 trail is the same at any frame rate. Through a turn it follows the chord
 between the frames, so at another frame rate it can lie a little differently.
@@ -78,7 +79,8 @@ In the same way it remembers each puff a vehicle or burning fragment puts out,
 where its source was at that moment, until the puff fades. A move further than
 twice what the speed allows, plus 20 metres, is a jump, through a portal or to
 another mission's start, not a path: the memory starts that aircraft's or
-vehicle's path again where it landed. It notes only the frames that draw dust
+vehicle's path again where it landed. It notes when it first sees each wreck
+burning at rest and each bomb crater, so that their plumes rise from then. It notes only the frames that draw dust
 and smoke: after frames that do not, with the look off or on the map, it joins
 no path across what it did not see. This memory changes nothing but what is
 drawn.
@@ -87,7 +89,9 @@ A frame drawn with no memory, such as a single capture or the first frame
 after loading, places the trail and the wheels' dust along the aircraft's
 present course instead, and a vehicle's or fragment's puffs along its present
 course. It shows no touchdown burst or explosion smoke, since
-it never saw them happen. An explosion lasts about a sixth of a second, so at
+it never saw them happen, and every wreck's and crater's plume whole, as if it
+had burned all along; so does a frame after frames that did not draw the look
+for a wreck or crater it first sees then. An explosion lasts about a sixth of a second, so at
 fewer than about six frames a second one can come and go between two frames
 and leave no smoke, or take the place of one the last frame showed at the same
 moment of its own and be taken for it.
@@ -124,6 +128,9 @@ landing, and frames with no dust or smoke, are drawn as before.
   one's shading shows over its neighbour's.
 - A trail seen from inside the cockpit thins its puffs near the eye, so that
   the newest one, around the eye itself, does not fill the view.
+- A touchdown in a gap of more than a second between two frames, as when the
+  game stalls just then, is not seen happen, so it raises no burst; the
+  roll-out's dust follows as ever.
 
 ## Captures
 
@@ -183,7 +190,8 @@ and smoke off above and on below. The replacement models were rebuilt after
 them on the original's look (GEN-74): where they show White Sands' tower or the
 rescue van, it is the earlier replacement. Their "every look" is every look of
 that time: time-of-day skies and the propeller discs and vapour came after them
-and are off.
+and are off. In the bombing key frames the crater's smoke is whole from the
+start, as it was then; a new crater's smoke now rises from when it is made.
 
 **`radar-wreck`**, haze and sun lighting: the radar's wreck burning, its plume
 leaning with the wind over the original's own black smoke.

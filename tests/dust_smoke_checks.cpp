@@ -225,6 +225,34 @@ void field_checks() {
     falling.objects[radar[0]].velocity = {0, 0, -200};
     require(field(falling, radar, empty, std::nullopt, 30).empty(), "a falling wreck's plume moved with it");
   }
+  // A wreck first seen burning in a frame that follows on from another rises from then, its column growing as it burns;
+  // one already burning when first seen, as in a single frame, has its whole column. So does a fresh bomb crater.
+  {
+    auto highest_over{[&](std::vector<graphics::smoke_puff> const &puffs){
+      double result{0};
+      for(auto const &puff : puffs) result = std::max(result, puff.centre.z - base.z);
+      return result;
+    }};
+    graphics::smoke_memory kindling;
+    kindling.observe(white_sands, {}, std::nullopt, 29.5);
+    kindling.observe(white_sands, {}, std::nullopt, 29.6, radar);
+    auto const young{field(white_sands, radar, kindling, std::nullopt, 30)};
+    std::cout << "A wreck burning for 0.4 s: " << young.size() << " puffs, rising " << highest_over(young) / 100 << " m\n";
+    require(!young.empty() && highest_over(young) < 1'000 && density(young) < density(plume) * 0.2, "a wreck just set burning had a whole column");
+    kindling.observe(white_sands, {}, std::nullopt, 50, radar);
+    require(same(field(white_sands, radar, kindling, std::nullopt, 50), field(white_sands, radar, empty, std::nullopt, 50)),
+            "a wreck burning for 20 s did not have its whole column");
+    graphics::smoke_memory already;
+    already.observe(white_sands, {}, std::nullopt, 30, radar);
+    require(same(field(white_sands, radar, already, std::nullopt, 30), plume), "a wreck already burning when first seen had no whole column");
+    auto bombed{white_sands};
+    bombed.objects.push_back(crater_at(-560'000, -8'000));
+    graphics::smoke_memory bombing;
+    bombing.observe(white_sands, {}, std::nullopt, 9.5);
+    bombing.observe(bombed, {}, std::nullopt, 9.6);
+    auto const fresh{field(bombed, {}, bombing, std::nullopt, 10)};
+    require(density(fresh) < density(field(bombed, {}, empty, std::nullopt, 10)) * 0.2, "a crater just made had a whole column of smoke");
+  }
 
   // A damaged aircraft trails smoke, more the more it is damaged; an undamaged one trails none, in the air raises no
   // dust, and on the ground raises dust only when it rolls fast enough.
@@ -241,6 +269,26 @@ void field_checks() {
   auto const sand_dust{field(white_sands, {}, empty, rolling(runway, 5'000, true), 10)};
   auto const paving_dust{field(white_sands, {}, empty, rolling(runway, 5'000, true, true), 10)};
   require(!sand_dust.empty() && density(paving_dust) < density(sand_dust), "rolling on the runway raised as much dust as on the sand");
+  // Left or lost, as when the pilot ejects or the aircraft is destroyed, the aircraft puts out no more, but its trail and
+  // dust stay where they were put out and fade as they would have; a frame that follows on from none has none of them.
+  {
+    graphics::smoke_memory left;
+    auto smoking_landing{[&](double const at){
+      auto wake{rolling({runway.x - 6'000 * (at - 20), runway.y, runway.z}, 6'000, true)};
+      wake.damage = 30;
+      return wake;
+    }};
+    for(unsigned int frame{0}; frame != 60; ++frame) left.observe(white_sands, {}, smoking_landing(20 + frame / 30.0), 20 + frame / 30.0);
+    auto const flown{field(white_sands, {}, left, smoking_landing(21.99), 21.99)};
+    left.observe(white_sands, {}, std::nullopt, 22);
+    auto const lingering{field(white_sands, {}, left, std::nullopt, 22)};
+    std::cout << "A trail and dust as the aircraft was left: " << flown.size() << " puffs, " << lingering.size() << " just after\n";
+    require(lingering.size() > flown.size() / 2, "an aircraft's trail and dust vanished when it was left");
+    left.observe(white_sands, {}, std::nullopt, 23);
+    require(density(field(white_sands, {}, left, std::nullopt, 23)) < density(lingering), "a left aircraft's trail did not fade");
+    left.observe(white_sands, {}, std::nullopt, 25.5);
+    require(field(white_sands, {}, left, std::nullopt, 25.5).empty(), "a left aircraft's trail never faded");
+  }
 
   // The memory: a touchdown seen between two frames, then dust where it happened; an explosion, then smoke; a clock
   // that goes back forgets them.

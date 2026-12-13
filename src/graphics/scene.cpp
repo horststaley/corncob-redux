@@ -1315,7 +1315,7 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
         paved.push_back({vec3<double>{object.position}, vec3<double>{definition.collision_extents}});
       }
     }
-    smoke_history.observe(theatre, paved, observer.wake, observer.elapsed);
+    smoke_history.observe(theatre, paved, observer.wake, observer.elapsed, burning);
     double const range{smoke_frame::visible(settings.draw_distance)};
     auto const puffs{dust_smoke_field(theatre, burning, smoke_history, observer.wake, view_point{observer.position}, observer.elapsed, range)};
     smoke = frame_dust_smoke(theatre, palette, view_colour.effect_tables(), puffs, observer.position, rotation, view_point{sun_relative},

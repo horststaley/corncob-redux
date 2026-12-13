@@ -37,9 +37,10 @@ struct paving {
 };
 
 // What the renderer remembers from frame to frame of the dust and smoke it draws, on the game's clock: the player's
-// aircraft at each step of a fixed grid, so that its trails follow the path it flew; the puffs vehicles and burning
-// fragments have put out, where they were, so that those stay where they were raised; and the touchdowns and explosions
-// it has shown, whose dust and smoke linger. It changes nothing but what is drawn.
+// aircraft at each step of a fixed grid, so that its trails follow the path it flew and linger once it is left or
+// lost; the puffs vehicles and burning fragments have put out, where they were, so that those stay where they were
+// raised; the touchdowns and explosions it has shown, whose dust and smoke linger; and when each wreck and bomb crater
+// was first seen burning, so that its plume rises from then. It changes nothing but what is drawn.
 class smoke_memory {
 public:
   static double constexpr step{0.05};                                          // Seconds of the game's clock between samples of the aircraft.
@@ -75,10 +76,11 @@ public:
     std::array<double, 3> colour;                                              // Its own colour: a vehicle's dust takes its ground's.
     bool dust;                                                                 // A vehicle's dust, or a fragment's smoke.
   };
-  // Notes what a frame `seconds` into the session shows, with the runways' paving in `runways`. A clock that goes back,
-  // as a new session's does, forgets everything; a gap of more than a second, or a jump further than the aircraft or a
-  // vehicle could have gone, forgets its path.
-  void observe(world::theatre const &theatre, std::span<paving const> runways, std::optional<aircraft_wake> const &wake, double seconds);
+  // Notes what a frame `seconds` into the session shows, with the runways' paving in `runways` and the wrecks that burn
+  // at the indices `burning` names. A clock that goes back, as a new session's does, forgets everything; a gap of more
+  // than a second, or a jump further than the aircraft or a vehicle could have gone, forgets its path.
+  void observe(world::theatre const &theatre, std::span<paving const> runways, std::optional<aircraft_wake> const &wake, double seconds,
+               std::span<unsigned int const> burning = {});
   // Notes a frame that does not draw dust and smoke, so is not observed: the next frame that does is not taken to follow
   // on from the last, so it joins nothing across what it did not see, such as a vehicle taking another's slot.
   void lapse() noexcept {lapsed = true;}
@@ -86,6 +88,9 @@ public:
   sample const *at(int64_t index) const noexcept;
   std::span<event const> events() const noexcept {return remembered;}
   std::span<wisp const> wisps() const noexcept {return trailing;}
+  // When the wreck or bomb crater in a slot was first seen burning at rest, or minus infinity if it was already burning
+  // when first seen, as by a frame that follows on from none, or its plume whole.
+  double kindled(unsigned int slot, bool crater) const noexcept;
 
 private:
   // A vehicle or burning fragment in its slot of the theatre's objects, as the last frame that showed it did.
@@ -97,11 +102,19 @@ private:
     double seen{0};                                                            // When that frame was.
     uint16_t timer{0};                                                         // A fragment's, counting down from its start.
   };
+  // A wreck burning at rest or a bomb crater in its slot, and when it was first seen.
+  struct fire {
+    unsigned int slot;
+    bool crater;
+    uint16_t timer;                                                            // A crater's, counting down from its lifetime.
+    double since;
+  };
   int64_t first{0};                                                            // The step of samples' first.
   std::deque<sample> samples;
   std::vector<event> remembered;
   std::vector<wisp> trailing;
   std::vector<track> tracks;
+  std::vector<fire> fires;
   std::vector<std::pair<unsigned int, uint16_t>> exploding;                    // The explosions the last frame showed: their slots and timers.
   std::optional<double> last;                                                  // The last frame's time and aircraft.
   std::optional<aircraft_wake> last_wake;
@@ -127,7 +140,9 @@ render::rgba_pixel ground_colour(world::theatre const &theatre, vec3<double> con
 // the wrecks that burn, the objects at the indices `burning` names, thinner smoke over fresh bomb craters, trails behind
 // burning fragments and dust behind vehicles on sand, which `memory` keeps, a damaged aircraft's smoke and its wheels'
 // dust, and the dust and smoke `memory` keeps of touchdowns and explosions. Every puff comes from its source, its step on the clock and the
-// theatre's wind alone, so that the same moment always shows the same dust and smoke.
+// theatre's wind alone, so that the same moment always shows the same dust and smoke; the memory says only which steps
+// a source has put out: a plume none before its wreck or crater was first seen burning, and the aircraft, once it is
+// left or lost, none after.
 std::vector<smoke_puff> dust_smoke_field(world::theatre const &theatre, std::span<unsigned int const> burning, smoke_memory const &memory,
                                          std::optional<aircraft_wake> const &wake, vec3<double> const &eye, double seconds, double range);
 

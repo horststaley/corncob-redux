@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <utility>
 #include "game/timing.h"
 #include "graphics/clouds.h"
@@ -90,6 +91,14 @@ bool paved(std::span<paving const> const runways, vec3<double> const &position) 
   });
 }
 
+// A bomb's crater, which smokes: a crater placed with the scenery, such as the Slalom's pond, does not. Nor does a
+// planted charge's, marked special, whose timer the game holds still so that it never fades; its explosion's smoke is
+// its own.
+bool blast_crater(world::placed_object const &object) noexcept {
+  return object.has(world::object_flag::present) && object.type == world::object_type::crater && object.pose == world::model_pose::blast_crater
+         && !object.has(world::object_flag::special);
+}
+
 } // anonymous namespace
 
 bool sandy(render::rgba_pixel const &ground) noexcept {
@@ -131,7 +140,7 @@ render::rgba_pixel ground_colour(world::theatre const &theatre, vec3<double> con
 }
 
 void smoke_memory::observe(world::theatre const &theatre, std::span<paving const> const runways, std::optional<aircraft_wake> const &wake,
-                           double const seconds) {
+                           double const seconds, std::span<unsigned int const> const burning) {
   /// Samples between this frame and the last on the grid, so that frames at other times give the same path
   if(last && seconds < *last) {
     *this = {};
@@ -142,9 +151,8 @@ void smoke_memory::observe(world::theatre const &theatre, std::span<paving const
   bool const continuous{follows && last_wake && wake && wake->aircraft == last_wake->aircraft && seconds - *last <= 1.0
                         && (wake->position - last_wake->position).length() <= reach(last_wake->velocity, wake->velocity, seconds - *last)};
   auto const newest{static_cast<int64_t>(std::floor(seconds / step))};
-  if(!wake) {
-    samples.clear();
-  } else {
+  // Without the aircraft, left or lost, its path is kept as long as its trails could last.
+  if(wake) {
     int64_t index{continuous ? static_cast<int64_t>(std::floor(*last / step)) + 1 : newest};
     if(!continuous || index != first + static_cast<int64_t>(samples.size())) samples.clear();
     if(samples.empty()) first = index;
@@ -164,11 +172,11 @@ void smoke_memory::observe(world::theatre const &theatre, std::span<paving const
         .runway{share < 0.5 ? before.runway : wake->runway},
       });
     }
-    auto const oldest{newest - static_cast<int64_t>(std::ceil(span / step))};
-    while(!samples.empty() && first < oldest) {
-      samples.pop_front();
-      ++first;
-    }
+  }
+  auto const oldest{newest - static_cast<int64_t>(std::ceil(span / step))};
+  while(!samples.empty() && first < oldest) {
+    samples.pop_front();
+    ++first;
   }
   // A touchdown: the wheels on the ground that were not in the last frame, as hard as they press and as fast as it goes.
   if(continuous && !last_wake->on_ground && wake->on_ground) {
@@ -208,6 +216,23 @@ void smoke_memory::observe(world::theatre const &theatre, std::span<paving const
     });
   }
   exploding = std::move(shown);
+  // Wrecks burning at rest and bomb craters: when each was first seen, so that its plume rises from then. One seen
+  // before keeps its time; a crater whose timer, which counts down from its lifetime, has gone up is another. One first
+  // seen in a frame that follows on from none, or after frames that did not draw the look, may have burned for as long
+  // as it might, its plume whole.
+  std::vector<fire> lit;
+  auto note{[&](unsigned int const slot, bool const crater, uint16_t const timer){
+    auto const before{std::ranges::find_if(fires, [&](fire const &item){return item.slot == slot && item.crater == crater && (!crater || timer <= item.timer);})};
+    lit.push_back({slot, crater, timer, before != fires.end() ? before->since : follows ? seconds : -std::numeric_limits<double>::infinity()});
+  }};
+  for(auto const index : burning) {
+    if(index < theatre.objects.size() && theatre.objects[index].velocity == maths::fixed_vector{0, 0, 0}) note(index, false, 0);
+  }
+  for(unsigned int index{0}; index != theatre.objects.size(); ++index) {
+    auto const &object{theatre.objects[index]};
+    if(blast_crater(object)) note(index, true, object.timer);
+  }
+  fires = std::move(lit);
   // Vehicles and burning fragments: the puffs each puts out on its grid of the clock since the last frame, where it was
   // between the two; for one not seen going there, those it would have put out before on its present course. A vehicle
   // puts out puffs the more often the faster it goes, halving their period up to three times so that they still
@@ -271,6 +296,11 @@ void smoke_memory::observe(world::theatre const &theatre, std::span<paving const
   lapsed = false;
 }
 
+double smoke_memory::kindled(unsigned int const slot, bool const crater) const noexcept {
+  auto const found{std::ranges::find_if(fires, [&](fire const &item){return item.slot == slot && item.crater == crater;})};
+  return found != fires.end() ? found->since : -std::numeric_limits<double>::infinity();
+}
+
 smoke_memory::sample const *smoke_memory::at(int64_t const index) const noexcept {
   if(index < first || index >= first + static_cast<int64_t>(samples.size())) return nullptr;
   return &samples[static_cast<size_t>(index - first)];
@@ -296,7 +326,7 @@ std::vector<smoke_puff> dust_smoke_field(world::theatre const &theatre, std::spa
 
   // A burning wreck's plume, rising, leaning with the wind and spreading as it goes, black at first and greying; a fresh
   // bomb crater's thinner, paler smoke, which fades as the crater does.
-  auto plume{[&](uint32_t const source, vec3<double> const &base, double const strength, bool const smoulder){
+  auto plume{[&](uint32_t const source, vec3<double> const &base, double const strength, bool const smoulder, double const since){
     double const period{smoulder ? 0.4 : 0.25};
     double const life{smoulder ? 12.0 : 18.0};
     double const start{smoulder ? 150.0 : 260.0};
@@ -304,6 +334,7 @@ std::vector<smoke_puff> dust_smoke_field(world::theatre const &theatre, std::spa
     std::array<double, 3> const young{smoulder ? std::array<double, 3>{92, 88, 82} : std::array<double, 3>{30, 28, 27}};
     std::array<double, 3> const old{smoulder ? std::array<double, 3>{128, 124, 118} : std::array<double, 3>{88, 86, 84}};
     emissions(period, life, seconds, [&](int64_t const index, double const age){
+      if(seconds - age < since) return;
       sequence random{puff_seed(source, index)};
       double const radius{start + growth * age * random.between(0.8, 1.2)};
       double const share{age / life};
@@ -323,18 +354,15 @@ std::vector<smoke_puff> dust_smoke_field(world::theatre const &theatre, std::spa
     // The plume is drawn from where the wreck is now, so a wreck still moving, such as a generator orb collapsing, has
     // none until it comes to rest: otherwise the whole column would move with it.
     if(!near(base, 15'000) || object.velocity != maths::fixed_vector{0, 0, 0}) continue;
-    plume(scramble(0x9a1e00u ^ index), {base.x, base.y, std::max(base.z, 0.0)}, 1, false);
+    plume(scramble(0x9a1e00u ^ index), {base.x, base.y, std::max(base.z, 0.0)}, 1, false, memory.kindled(index, false));
   }
   for(unsigned int index{0}; index != theatre.objects.size(); ++index) {
     auto const &object{theatre.objects[index]};
-    // A bomb's crater only: a crater placed with the scenery, such as the Slalom's pond, does not smoke. Nor does a planted
-    // charge's, marked special, whose timer the game holds still so that it never fades; its explosion's smoke is its own.
-    if(!object.has(world::object_flag::present) || object.type != world::object_type::crater || object.pose != world::model_pose::blast_crater
-       || object.has(world::object_flag::special)) continue;
+    if(!blast_crater(object)) continue;
     // A crater's timer runs down from its lifetime; its smoke thins out over the last 1500 steps of it.
     vec3<double> const position{vec3<double>{object.position}};
     double const strength{std::clamp(object.timer / 1500.0, 0.0, 1.0)};
-    if(strength > 0 && near(position, 10'000)) plume(scramble(0xc4a7e4u ^ index), {position.x, position.y, 0}, strength, true);
+    if(strength > 0 && near(position, 10'000)) plume(scramble(0xc4a7e4u ^ index), {position.x, position.y, 0}, strength, true, memory.kindled(index, true));
   }
 
   // What vehicles and burning fragments put out, as the memory has it: a vehicle's dust, starting behind it and spreading
@@ -367,22 +395,26 @@ std::vector<smoke_puff> dust_smoke_field(world::theatre const &theatre, std::spa
   // the memory reaches, where it would have been on its present course.
   // Its trails reach back to where it was 3 seconds ago, which the memory has, or as far as it flew in them.
   auto const trailed{[&]{
-    if(near(wake->position, trail_life * wake->velocity.length() + 5'000)) return true;
+    if(wake && near(wake->position, trail_life * wake->velocity.length() + 5'000)) return true;
     auto const newest{static_cast<int64_t>(std::floor(seconds / smoke_memory::step))};
     for(auto index{newest - static_cast<int64_t>(std::ceil(trail_life / smoke_memory::step))}; index <= newest; ++index) {
       if(auto const *const sample{memory.at(index)}; sample && near(sample->position, 5'000)) return true;
     }
     return false;
   }};
-  if(wake && trailed()) {
-    auto then{[&](int64_t const index, double const age){
+  if(trailed()) {
+    // Once the aircraft is left or lost, only what the memory has of its path.
+    auto then{[&](int64_t const index, double const age) -> std::optional<smoke_memory::sample> {
       if(auto const *const sample{memory.at(index)}) return *sample;
+      if(!wake) return std::nullopt;
       auto const back{wake->velocity * age};
       return smoke_memory::sample{wake->position - back, vec3<double>{wake->velocity}, {wake->wheels[0] - back, wake->wheels[1] - back}, wake->damage, wake->on_ground,
                                   wake->runway};
     }};
     emissions(smoke_memory::step, trail_life, seconds, [&](int64_t const index, double const age){
-      auto const sample{then(index, age)};
+      auto const remembered{then(index, age)};
+      if(!remembered) return;
+      auto const &sample{*remembered};
       double const damage{std::clamp((static_cast<double>(sample.damage) - 1) / 24, 0.0, 1.0)};
       if(damage <= 0) return;
       sequence random{puff_seed(0x5a0c3du, index)};
@@ -397,7 +429,9 @@ std::vector<smoke_puff> dust_smoke_field(world::theatre const &theatre, std::spa
     });
     double constexpr dust_life{2.5};
     emissions(smoke_memory::step, dust_life, seconds, [&](int64_t const index, double const age){
-      auto const sample{then(index, age)};
+      auto const remembered{then(index, age)};
+      if(!remembered) return;
+      auto const &sample{*remembered};
       double const speed{std::hypot(sample.velocity.x, sample.velocity.y)};
       if(!sample.on_ground || speed < 400) return;
       sequence random{puff_seed(0xd057u, index)};
