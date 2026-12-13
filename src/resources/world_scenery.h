@@ -16,7 +16,7 @@ namespace corncob::resources {
 struct scenery_model {
   std::string name;
   std::vector<primitive> shapes;                                               // in paint order, in model units around the piece's position
-  model_bounds bounds;
+  double reach{0};                                                             // the furthest any shape reaches from the piece's position, in model units
 };
 struct scenery_piece {
   unsigned int model;                                                          // its index in world_scenery::models

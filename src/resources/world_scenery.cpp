@@ -5,10 +5,41 @@
 #include <limits>
 #include <optional>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
+#include <variant>
 #include "resources/model_text.h"
 
 namespace corncob::resources {
+
+namespace {
+
+double shape_reach(std::vector<primitive> const &shapes) {
+  /// The furthest any corner, point or disc's edge lies from the model's origin, unclamped, for the draw distance
+  double result{0};
+  auto cover{[&result](maths::fixed_vector const &point, double const radius){
+    result = std::max(result, std::hypot(static_cast<double>(point.x), static_cast<double>(point.y), static_cast<double>(point.z)) + radius);
+  }};
+  for(auto const &shape : shapes) {
+    std::visit([&](auto const &drawn){
+      using shape_type = std::decay_t<decltype(drawn)>;
+      if constexpr(std::is_same_v<shape_type, polygon>) {
+        for(auto const &vertex : drawn.vertices) cover(vertex, 0);
+      } else if constexpr(std::is_same_v<shape_type, wireframe>) {
+        for(auto const &line : drawn.lines) {
+          for(auto const &vertex : line.vertices) cover(vertex, 0);
+        }
+      } else if constexpr(std::is_same_v<shape_type, point_cloud>) {
+        for(auto const &point : drawn.points) cover(point.position, 0);
+      } else {
+        for(auto const &disc : drawn.discs) cover(disc.position, (disc.diameter + 1) / 2);
+      }
+    }, shape);
+  }
+  return result;
+}
+
+} // anonymous namespace
 
 world_scenery parse_world_scenery(std::string_view const text) {
   /// Statements one to a line: palette colours, then models, each followed by its shapes, and the pieces that place them
@@ -22,7 +53,7 @@ world_scenery parse_world_scenery(std::string_view const text) {
     if(!open_model) return;
     auto &model{result.models[*open_model]};
     if(model.shapes.empty()) throw std::invalid_argument{std::format("scenery line {}: model \"{}\" has no shapes", open_model_line, model.name)};
-    model.bounds = shape_bounds(model.shapes);
+    model.reach = shape_reach(model.shapes);
   }};
   while(position <= text.size()) {
     auto const end{std::min(text.find('\n', position), text.size())};

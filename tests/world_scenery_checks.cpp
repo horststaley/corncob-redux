@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <iterator>
@@ -54,7 +55,10 @@ void format_checks() {
     "place shelf 0 0 0 -90\n")};
   require(scenery.models.size() == 2 && scenery.models[0].name == "shelf" && scenery.models[1].name == "lamp", "the models were misread");
   require(scenery.models[0].shapes.size() == 2 && std::holds_alternative<resources::polygon>(scenery.models[0].shapes[0]), "a model's shapes were misread");
-  require(scenery.models[0].bounds.high == maths::fixed_vector{100, 0, 100}, "a model's bounds were misread");
+  require(std::abs(scenery.models[0].reach - std::hypot(100.0, 0.0, 100.0)) < 1e-9 && scenery.models[1].reach == 520, "a model's reach was misread");
+  // a disc reaches past what a model's 16-bit box holds; the draw distance must still see all of it
+  auto const wide{resources::parse_world_scenery("scenery 1\nmodel wide\ndisc 14 20000  -30000 0 0\nplace wide 0 0 0 0\n")};
+  require(wide.models[0].reach == 40'000, "a wide disc's reach was clamped");
   require(scenery.pieces.size() == 3, "the pieces were misread");
   require(scenery.pieces[1].model == 1 && scenery.pieces[1].position == maths::world_position{300, 400, 500}, "a piece was misread");
   require(scenery.pieces[1].attitude.heading == 16'384 && scenery.pieces[2].attitude.heading == 49'152, "a piece's heading was misread");
@@ -109,7 +113,7 @@ void embedded_checks() {
   require(roof.size() == 40, "the store's roof is not its forty slabs");
   require(std::ranges::all_of(roof, [&](auto const &object){return object.position.z == roof.front().position.z && object.position.z >= 100'000;}),
           "the store's roof is not level, over its walls");
-  require(!std::ranges::contains(scenery.models, "roof", &resources::scenery_model::name), "the store's scenery has a roof of its own");
+  require(!std::ranges::contains(scenery.models, std::string{"roof"}, &resources::scenery_model::name), "the store's scenery has a roof of its own");
   try {
     world::load_prototype("prototype/unknown");
   } catch(std::invalid_argument const&) {

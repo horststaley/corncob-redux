@@ -29,16 +29,16 @@ lists each file.
 ## The roof
 
 The store is enclosed, under the roof the original's theatres put over their
-orbs. Milk Runs, Midnight, Wasteland, Tundra, Quari, Iceworld and the
-expansion's own world each roof an orb, about 112 up, with a level slab of
-forcefield, most often at 328. Where forcefield walls stand round the orb, as
-in Midnight, Quari, Iceworld and the expansion's own world, they are 328 high
-and the slab closes the box flush on their tops; in Tundra, and over some of
-the orbs in Milk Runs and Wasteland, the slab floats over the orb with no walls
-at all, sometimes higher, at 436 or 442. The gap between the store's walls and
-its roof is the store's own, as the owner asked, not the original's. That slab
-is the original's `forcefield_z` object, 655.36 units square, drawn as a flat
-coloured square, which hurts an aircraft that touches it.
+orbs. Milk Runs, Midnight, Wasteland, Tundra, Quari, Iceworld and Arrakis
+each roof an orb, about 112 up, with a level slab of forcefield, most often at
+328. Where forcefield walls stand round the orb, as in Midnight, Quari and
+Iceworld, they are 328 high and the slab closes the box flush on their tops;
+in Tundra and Arrakis, and over some of the orbs in Milk Runs and Wasteland,
+the slab floats over the orb with no walls at all, sometimes higher, at 436 or
+442. The gap between the store's walls and its roof is the store's own, as the
+owner asked, not the original's. That slab is the original's `forcefield_z`
+object, 655.36 units square, drawn as a flat coloured square, which hurts an
+aircraft that touches it.
 
 COBWORKS' roof is forty of those slabs, eight by five, edge to edge over the
 store, alternately orange and white: the original's forcefield in its second
@@ -114,7 +114,9 @@ corncob_capture --world=prototype/cobworks --flight --pilot=9000,9400,650 \
 In each picture GPU mode, with haze, sun lighting, smooth edges and glow, is on
 the left, and the CPU renderer's original look, in sixteen colours, on the
 right. [tools/cobworks_stills.py](../../tools/cobworks_stills.py) takes them,
-and CI's `cobworks` job takes them again on every change.
+and CI's `cobworks` job takes them again on every run of the Build workflow,
+which a change to the code, the assets, the tools or the workflows starts; a
+change to the docs alone does not.
 
 | View | Picture |
 | --- | --- |

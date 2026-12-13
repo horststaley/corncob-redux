@@ -363,10 +363,7 @@ void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camer
     auto const relative{(view_point{piece.position} - view_point{observer.position}) * 0.5};
     if(settings.draw_distance > 0) {
       // model units are two world units; the draw distance is in kilometres, 50,000 model units each
-      auto const &[low, high]{model.bounds};
-      auto const furthest{[](int16_t const a, int16_t const b){return std::max(std::abs(double{a}), std::abs(double{b}));}};
-      double const reach{std::hypot(furthest(low.x, high.x), furthest(low.y, high.y), furthest(low.z, high.z))};
-      if(relative.length() - reach > settings.draw_distance * 50'000) continue;
+      if(relative.length() - model.reach > settings.draw_distance * 50'000) continue;
     }
     draw_shapes(std::span{model.shapes}, maths::compose(rotation, maths::make_inverse_rotation(piece.attitude)), rotate(rotation, relative), views);
   }
