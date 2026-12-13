@@ -12,10 +12,17 @@
 namespace corncob::resources {
 
 // A world's own buildings and fittings, drawn by both renderers: docs/world-scenery.md describes its text format.
-// Scenery is presentation alone: collisions, flight, enemies and saved worlds never see it.
+// Its solid boxes stop the player's aircraft and the walking pilot and keep the chase camera out; enemies, weapons and
+// saved worlds never see scenery.
+struct scenery_box {
+  vec3<int32_t> low{0, 0, 0};                                                  // model units around the piece's position, before its heading
+  vec3<int32_t> high{0, 0, 0};
+  bool camera_only{false};                                                     // keeps the chase camera out, and nothing else
+};
 struct scenery_model {
   std::string name;
   std::vector<primitive> shapes;                                               // in paint order, in model units around the piece's position
+  std::vector<scenery_box> boxes;
   double reach{0};                                                             // the furthest any shape reaches from the piece's position, in model units
 };
 struct scenery_piece {
@@ -33,5 +40,14 @@ struct world_scenery {
 
 // Reads a world's scenery; throws std::invalid_argument naming the line and what is wrong with it.
 world_scenery parse_world_scenery(std::string_view text);
+
+// A piece's box where it stands in the world, in world units, its sides along the world's axes.
+struct solid_box {
+  maths::world_position low{0, 0, 0};
+  maths::world_position high{0, 0, 0};
+  bool camera_only{false};
+};
+// Every placed box, in the order the pieces are placed.
+std::vector<solid_box> solid_boxes(world_scenery const &scenery);
 
 } // namespace corncob::resources

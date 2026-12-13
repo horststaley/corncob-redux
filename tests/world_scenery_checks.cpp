@@ -7,8 +7,10 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <variant>
 #include <vector>
+#include "game/session.h"
 #include "graphics/scene.h"
 #include "maths/random.h"
 #include "resources/assets.h"
@@ -19,6 +21,7 @@
 
 namespace {
 
+namespace game = corncob::game;
 namespace graphics = corncob::graphics;
 namespace maths = corncob::maths;
 namespace render = corncob::render;
@@ -90,6 +93,82 @@ void format_checks() {
   refused("scenery 1\nmodel a\ntype 6\n", "scenery line 3: unknown statement \"type\"");
   // a piece's model must come before it; shapes after a place statement belong to no model
   refused("scenery 1\nmodel a\npoint 1  0 0 0\nplace a 0 0 0 0\npoint 2  0 0 0\n", "scenery line 5: a shape follows the model it belongs to");
+}
+
+void box_checks() {
+  /// Solid boxes and the camera's blocks: read in model units, placed in world units, turned by whole quarter turns
+  auto const scenery{resources::parse_world_scenery(
+    "scenery 1\n"
+    "model rack\n"
+    "polygon 6  0 0 0  100 0 0  100 0 100\n"
+    "solid  -10 0 0  30 50 100000\n"                                           // boxes reach past a shape's 16 bits
+    "model roof\n"
+    "camera_block  -5 -5 -5  5 5 5\n"                                          // a model of boxes alone draws nothing
+    "place rack 1000 2000 300 0\n"
+    "place rack 1000 2000 300 90\n"
+    "place rack 1000 2000 300 180\n"
+    "place rack 1000 2000 300 -90\n"
+    "place roof 0 0 0 0\n")};
+  require(scenery.models[0].boxes.size() == 1 && !scenery.models[0].boxes[0].camera_only && scenery.models[1].boxes[0].camera_only
+          && scenery.models[1].shapes.empty(), "a model's boxes were misread");
+  require(scenery.models[0].reach == std::hypot(100.0, 0.0, 100.0), "a box counted toward a model's reach");
+  auto const boxes{resources::solid_boxes(scenery)};
+  require(boxes.size() == 5, "the placed boxes were misread");
+  auto placed{[&](size_t const index, maths::world_position const &low, maths::world_position const &high){
+    return boxes[index].low == low && boxes[index].high == high;
+  }};
+  // x -10 to 30 and y 0 to 50, doubled into world units and turned: a quarter turn takes x to y and y to minus x
+  require(placed(0, {980, 2000, 300}, {1060, 2100, 200'300}), "an unturned box was misplaced");
+  require(placed(1, {900, 1980, 300}, {1000, 2060, 200'300}), "a box turned a quarter was misplaced");
+  require(placed(2, {940, 1900, 300}, {1020, 2000, 200'300}), "a box turned a half was misplaced");
+  require(placed(3, {1000, 1940, 300}, {1100, 2020, 200'300}), "a box turned back a quarter was misplaced");
+  require(placed(4, {-10, -10, -10}, {10, 10, 10}) && boxes[4].camera_only, "the camera's block was misplaced");
+
+  refused("scenery 1\nsolid  0 0 0  1 1 1\n", "scenery line 2: a box follows the model it belongs to");
+  refused("scenery 1\nmodel a\nsolid  0 0 0  1 1\n", "solid takes its lowest corner x y z and its highest");
+  refused("scenery 1\nmodel a\ncamera_block  0 0 0  1 1 1 1\n", "camera_block takes its lowest corner");
+  refused("scenery 1\nmodel a\nsolid  0 0 1  1 1 1\n", "scenery line 3: a box's highest corner is above its lowest on every axis");
+  refused("scenery 1\nmodel a\nsolid  0 0 0  1 1 1\nplace a 0 0 0 45\n", "scenery line 4: a model with boxes turns by whole quarter turns alone");
+  refused("scenery 1\nmodel a\nsolid  0 0 0  1073741825 1 1\n", "a box's corner must be a whole number");
+}
+
+void solid_checks() {
+  /// In the store, the walls stop the aircraft and keep the chase camera in, and the roof keeps the camera under it
+  resources::geometry_bank geometry{resources::engine_data_asset()};
+  auto const store{world::load_theatre("other_worlds/cobworks")};
+  int32_t constexpr east_wall{1'320'000};                                      // the east wall's inner face, 13,200 units east
+  int32_t constexpr clearance{2000};
+  auto fly{[&](world::theatre const &theatre){
+    // east down the main aisle, 300 units short of the east wall, 500 up
+    game::session sortie{geometry, theatre};
+    sortie.begin_scripted_flight({1'290'000, 970'000, 50'000}, {}, 5000, 160, false, 7);
+    sortie.set_invincible(false);
+    int32_t furthest{0};
+    bool bounced{false};
+    for(unsigned int frame{0}; frame != 6 * 60; ++frame) {
+      sortie.advance_time({}, 1.0 / 60);
+      furthest = std::max(furthest, sortie.craft().position.x);
+      bounced = bounced || sortie.craft().velocity.x < 0;
+    }
+    return std::tuple{furthest, bounced, sortie.aircraft_damage().total};
+  }};
+  auto const [furthest, bounced, damage]{fly(store)};
+  require(furthest <= east_wall - clearance && bounced, "the east wall did not stop the aircraft");
+  require(damage >= 75, "the east wall did not damage the aircraft as a building does");
+  auto bare{store};
+  bare.scenery.reset();
+  require(std::get<0>(fly(bare)) > east_wall, "the aircraft stopped short of a wall that is not there");
+
+  auto chase{[&](maths::world_position const &position, maths::angles const attitude){
+    game::session sortie{geometry, store};
+    sortie.begin_scripted_flight(position, attitude, 5000, 160, false, 7);
+    sortie.press(game::action::third_person);
+    return sortie.render_camera().position;
+  }};
+  // heading west, 100 units from the east wall: the camera, 110 behind, stays inside
+  require(chase({1'310'000, 970'000, 50'000}, {.heading{32'768}}).x < east_wall, "the chase camera went through the east wall");
+  // nose down 30 degrees, 80 units under the roof: the camera, behind and above, stays under the roof's slabs at 1,200
+  require(chase({1'100'000, 970'000, 112'000}, {.heading{32'768}, .pitch{5461}}).z < 117'000, "the chase camera went through the roof");
 }
 
 void embedded_checks() {
@@ -179,6 +258,8 @@ void rendering_checks() {
 
 int main() try {
   format_checks();
+  box_checks();
+  solid_checks();
   embedded_checks();
   rendering_checks();
   std::cout << "World scenery format, COBWORKS and rendering checks passed\n";

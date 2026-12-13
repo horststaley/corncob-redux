@@ -32,7 +32,9 @@ world_scenery parse_world_scenery(std::string_view const text) {
   auto finish_model{[&]{
     if(!open_model) return;
     auto &model{result.models[*open_model]};
-    if(model.shapes.empty()) throw std::invalid_argument{std::format("scenery line {}: model \"{}\" has no shapes", open_model_line, model.name)};
+    if(model.shapes.empty() && model.boxes.empty()) {
+      throw std::invalid_argument{std::format("scenery line {}: model \"{}\" has no shapes or boxes", open_model_line, model.name)};
+    }
     model.reach = shape_reach(model.shapes);
   }};
   model_text::for_each_statement(text, "scenery", "scenery", "scenery", [&](model_text::statement const &statement){
@@ -66,11 +68,24 @@ world_scenery parse_world_scenery(std::string_view const text) {
         return static_cast<int32_t>(statement.value(index, std::numeric_limits<int32_t>::min(), std::numeric_limits<int32_t>::max(), "a position"));
       }};
       auto const degrees{statement.value(5, -360, 360, "a heading in degrees")};
+      // a box keeps its sides along the world's axes, as the original's collision boxes do
+      if(!model->boxes.empty() && degrees % 90 != 0) throw statement.fail("a model with boxes turns by whole quarter turns alone");
       result.pieces.push_back({
         .model{static_cast<unsigned int>(model - result.models.begin())},
         .position{coordinate(2), coordinate(3), coordinate(4)},
         .attitude{.heading{static_cast<maths::angle>(std::lround(static_cast<double>(degrees) * 65536.0 / 360.0))}},
       });
+    } else if(keyword == "solid" || keyword == "camera_block") {
+      if(line.size() != 7) throw statement.fail(std::format("{} takes its lowest corner x y z and its highest", keyword));
+      if(!open_model) throw statement.fail("a box follows the model it belongs to");
+      scenery_box box{.camera_only{keyword == "camera_block"}};
+      for(size_t axis{0}; axis != 3; ++axis) {
+        // boxes are never drawn, so they may reach further than a shape, as far as a world's coordinates go
+        box.low[axis] = static_cast<int32_t>(statement.value(1 + axis, -(1 << 30), 1 << 30, "a box's corner"));
+        box.high[axis] = static_cast<int32_t>(statement.value(4 + axis, -(1 << 30), 1 << 30, "a box's corner"));
+        if(box.low[axis] >= box.high[axis]) throw statement.fail("a box's highest corner is above its lowest on every axis");
+      }
+      result.models[*open_model].boxes.push_back(box);
     } else if(!model_text::is_shape(keyword)) {
       throw statement.fail(std::format("unknown statement \"{}\"", keyword));
     } else if(!open_model) {
@@ -82,6 +97,35 @@ world_scenery parse_world_scenery(std::string_view const text) {
     }
   });
   finish_model();
+  return result;
+}
+
+std::vector<solid_box> solid_boxes(world_scenery const &scenery) {
+  /// Model units are two world units; a quarter turn takes x to y and y to minus x, as the renderer turns a piece
+  std::vector<solid_box> result;
+  for(auto const &piece : scenery.pieces) {
+    auto const quarters{static_cast<unsigned int>((static_cast<uint16_t>(piece.attitude.heading) + 8192u) / 16384u % 4)};
+    for(auto const &box : scenery.models[piece.model].boxes) {
+      auto turned{[&](int64_t const x, int64_t const y){
+        switch(quarters) {
+        case 1: return std::pair{-y, x};
+        case 2: return std::pair{-x, -y};
+        case 3: return std::pair{y, -x};
+        default: return std::pair{x, y};
+        }
+      }};
+      auto const [ax, ay]{turned(box.low.x, box.low.y)};
+      auto const [bx, by]{turned(box.high.x, box.high.y)};
+      auto world{[&](unsigned int const axis, int64_t const offset){
+        return static_cast<int32_t>(std::clamp<int64_t>(piece.position[axis] + 2 * offset, std::numeric_limits<int32_t>::min(), std::numeric_limits<int32_t>::max()));
+      }};
+      result.push_back({
+        .low{world(0, std::min(ax, bx)), world(1, std::min(ay, by)), world(2, box.low.z)},
+        .high{world(0, std::max(ax, bx)), world(1, std::max(ay, by)), world(2, box.high.z)},
+        .camera_only{box.camera_only},
+      });
+    }
+  }
   return result;
 }
 

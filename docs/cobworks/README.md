@@ -98,7 +98,9 @@ So the aircraft can turn inside in three ways:
   it, or the aircraft climbs over the shelving.
 
 A 240-wide aisle leaves 91 units either side of the wings flying straight
-down it; turning inside one is not possible, and is not meant to be.
+down it; turning inside one is not possible, and is not meant to be. The
+shelving is solid, and the aircraft's middle keeps 20 units off it, so the
+aircraft has the middle 200 of an aisle to fly in.
 
 These figures come from corncob_capture, flying the original's flight model in
 the store with the stick held, for example:
@@ -140,9 +142,9 @@ change to the docs alone does not.
 
 | | |
 | --- | --- |
-| Roof's collision | None to build for the roof as the original's is: the slabs keep the original's forcefield contact, which damages an aircraft but does not stop it. A roof that stops an aircraft, as a building does, would be new engine work, the same box collision the walls and shelving need. |
-| Walls, shelving, signs and cages | The build-out's new engine work: they are scenery, which nothing collides with yet, so in the prototype an aircraft passes through them. They must stop an aircraft as the original's buildings do. |
-| Camera and horizon | The gap shows the sky and the horizon all round the store at the walls' tops, and through the garden doors and the entrance; inside, the roof and the walls hide the rest, and the cockpit's artificial horizon works as ever. The chase camera keeps out of the original's solid objects but, as in the original, not out of forcefields, so near the roof it can rise through the slabs and look down on the aircraft through them; the build-out must keep it under the roof inside the store, and out of the walls and the shelving. |
+| Roof's collision | The slabs keep the original's forcefield contact, which damages an aircraft but doesn't stop it, as the owner asked. A camera block over them keeps the chase camera under the roof inside the store and above it outside. The block stays after the orb is destroyed, so the camera then stays below 1,170 inside, though the roof has gone. |
+| Walls and shelving | Solid boxes in the store's [scenery](../world-scenery.md#solid-boxes-and-camera-blocks). They stop an aircraft as the original's buildings do: it bounces back at half speed and takes their 75 hits, at most once in 200 ticks. They stay solid however damaged it is. The aircraft's middle keeps 20 units off them, so it flies down a 240-wide aisle in the middle 200. A walking pilot stops at them, and the chase camera stays on the aircraft's side of them. Signs, cages, the toilets and tool rental's counter and machines aren't solid. |
+| Camera and horizon | The gap shows the sky and the horizon all round the store at the walls' tops, and through the garden doors and the entrance. Inside, the roof and the walls hide the rest, and the cockpit's artificial horizon works as ever. The chase camera stays out of the walls, the shelving and the roof's slabs. |
 | Space sequence | Unchanged: above half the atmosphere's height, 7,680 here. The roof at 1,200 does not stop a climb: an aircraft that climbs through it from inside is damaged and climbs on. Outside, over the garden centre, or out through the gap, it can climb to space unhurt, as in any expansion theatre. |
 | Modern looks | All of them. Sun lighting lights the faces inside by the sun, as if there were no roof. Clouds start about 1,000 up, near the roof's height; the build-out must check that none drifts into the store. |
 | CPU renderer | 3,868 polygons in view down the main aisle, at about 5 ms a frame at 1920x1080 here, against about 1.2 ms for a view across Milk Runs; Mesa's software OpenGL draws the GPU's frame in about 9 ms. |

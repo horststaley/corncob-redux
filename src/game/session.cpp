@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <numbers>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include "maths/continuous.h"
@@ -29,12 +30,42 @@ int16_t timed_word(int16_t const value, flight::time_step const step) noexcept {
   return maths::word(static_cast<int32_t>(value) * step.elapsed / step.normal);
 }
 maths::world_position outside_models(world::theatre const &theatre, resources::geometry_bank const &geometry, bool const replacements,
-  std::optional<unsigned int> const subject, maths::world_position const &origin, maths::world_position const &camera) {
+  std::span<resources::solid_box const> const solids, std::optional<unsigned int> const subject, maths::world_position const &origin,
+  maths::world_position const &camera) {
   /// Draw a chase camera back towards its subject until it is outside every solid model's box, as the renderer places it
   double constexpr clearance{100};                                             // Model units, two world units each.
   vec3<double> const start{origin};
   vec3<double> const path{vec3<double>{camera} - start};
   double fraction{1};
+  // The world's scenery boxes, such as walls, stop the camera where the line from its subject first enters one, so that
+  // nothing of them comes between the camera and its subject; a box around the subject is left alone.
+  for(auto const &box : solids) {
+    vec3<double> const low{box.low};
+    vec3<double> const high{box.high};
+    auto within{[&](double const margin){
+      for(unsigned int axis{0}; axis != 3; ++axis) {
+        if(start[axis] <= low[axis] - margin || start[axis] >= high[axis] + margin) return false;
+      }
+      return true;
+    }};
+    if(within(0)) continue;
+    double const margin{within(2 * clearance) ? 0 : 2 * clearance};
+    double entry{0};
+    double leave{fraction};
+    for(unsigned int axis{0}; axis != 3 && entry <= leave; ++axis) {
+      double const near{low[axis] - margin};
+      double const far{high[axis] + margin};
+      if(path[axis] == 0) {
+        if(start[axis] <= near || start[axis] >= far) leave = -1;
+        continue;
+      }
+      double const a{(near - start[axis]) / path[axis]};
+      double const b{(far - start[axis]) / path[axis]};
+      entry = std::max(entry, std::min(a, b));
+      leave = std::min(leave, std::max(a, b));
+    }
+    if(entry < leave) fraction = std::max(entry - 1e-6, 0.0);
+  }
   // Each pass stops short of every box holding the point. The camera only comes nearer, and a box's
   // stretch of the line is a single interval, so no box stops it twice; passes cannot outnumber the boxes.
   for(size_t pass{0}; pass <= theatre.objects.size(); ++pass) {
@@ -99,6 +130,7 @@ session::session(resources::geometry_bank const &geometry, world::theatre theatr
   enemies{geometry, this->theatre, weapons},
   random{weapons.random_stream()},
   particles{geometry.initial_particles()} {
+  if(this->theatre.scenery) solids = resources::solid_boxes(*this->theatre.scenery);
   if(this->theatre.slalom) course.emplace(this->theatre.start.x);
   /// READUNIV starts the pilot on foot three thousand centimetres south of the stored start
   atmosphere = {
@@ -378,6 +410,59 @@ void session::check_aircraft_collisions(flight::time_step const step) {
     }
   }
   aircraft_contacts = std::move(contacts);
+}
+
+void session::keep_aircraft_out_of_solids(flight::time_step const step) {
+  /// A world's solid scenery, such as walls and shelving, stops the aircraft as the original's buildings do: it bounces
+  /// back at half speed and takes their 75 hits, at most once in 200 ticks, as a forcefield's. Unlike a building's, the
+  /// box stays solid however damaged the aircraft is.
+  if(solids.empty() || mode != player_mode::in_aircraft || airframe_destroyed) return;
+  int32_t constexpr clearance{2000};                                           // Twenty units, about half the aircraft's length.
+  for(auto const &box : solids) {
+    if(box.camera_only) continue;
+    // the face the aircraft is least far inside, the one it came through
+    std::optional<std::pair<unsigned int, bool>> face;
+    int64_t least{0};
+    for(unsigned int axis{0}; axis != 3; ++axis) {
+      int64_t const below{static_cast<int64_t>(aircraft.position[axis]) - (static_cast<int64_t>(box.low[axis]) - clearance)};
+      int64_t const above{static_cast<int64_t>(box.high[axis]) + clearance - aircraft.position[axis]};
+      if(below <= 0 || above <= 0) {
+        face.reset();
+        break;
+      }
+      if(!face || std::min(below, above) < least) {
+        least = std::min(below, above);
+        face = std::pair{axis, below <= above};
+      }
+    }
+    if(!face) continue;
+    auto const [axis, low_side]{*face};
+    aircraft.position[axis] = low_side ? box.low[axis] - clearance : box.high[axis] + clearance;
+    if(low_side ? aircraft.velocity[axis] > 0 : aircraft.velocity[axis] < 0) {
+      aircraft.velocity[axis] = static_cast<int16_t>(maths::negate(aircraft.velocity[axis]) >> 1);
+    }
+    if(last_solid_damage && fast_ticks - *last_solid_damage < 200) continue;
+    last_solid_damage = fast_ticks;
+    flight::apply_damage(damage, aircraft, 75, random, step);
+    notice = "Aircraft damaged - E ejects";
+  }
+}
+
+void session::keep_person_out_of_solids(maths::world_position const &before) {
+  /// The walking pilot stops at a solid box's side, three units off it
+  int32_t constexpr clearance{300};
+  for(auto const &box : solids) {
+    if(box.camera_only) continue;
+    bool inside{true};
+    for(unsigned int axis{0}; axis != 3; ++axis) {
+      int32_t const margin{axis == 2 ? 0 : clearance};
+      if(person.position[axis] <= box.low[axis] - margin || person.position[axis] >= box.high[axis] + margin) inside = false;
+    }
+    if(!inside) continue;
+    person.position.x = before.x;
+    person.position.y = before.y;
+    return;
+  }
 }
 
 void session::enter_aircraft(unsigned int const index) {
@@ -881,12 +966,15 @@ void session::advance_step(input_state const &requested, flight::time_step const
     head_angles = {};
   }
   update_aircraft(flight_input, step);
+  keep_aircraft_out_of_solids(step);
   if(mode == player_mode::on_foot) {
+    auto const before{person.position};
     if(step.seconds > 0) {
       update_person_elapsed(flight_input, step);
     } else {
       update_person(flight_input, step);
     }
+    keep_person_out_of_solids(before);
     check_aircraft_entry();
   }
   bool const rocket_ready{rocket_timer.advance(aircraft, static_cast<uint16_t>(fast_ticks >> 6), static_cast<uint16_t>(step.elapsed), static_cast<uint16_t>(step.normal))};
@@ -1051,7 +1139,7 @@ graphics::camera session::render_camera(bool const replacement_models) const {
   // Drawing back towards a subject raised to that floor keeps the camera above it.
   auto lifted{origin};
   lifted.z = std::max(lifted.z, floor + 200);
-  observer.position = outside_models(theatre, geometry, replacement_models, on_foot ? std::nullopt : controlled_aircraft, lifted, observer.position);
+  observer.position = outside_models(theatre, geometry, replacement_models, solids, on_foot ? std::nullopt : controlled_aircraft, lifted, observer.position);
   auto const target{add(origin, ahead)};
   auto const direction{vec3<double>{target} - vec3<double>{observer.position}};
   auto angle{[](double const radians){

@@ -6,9 +6,14 @@ that both the CPU renderer and the GPU renderer draw it. GEN-94's store,
 [COBWORKS](cobworks), is the first world with scenery. The original worlds have
 none, and draw exactly as before.
 
-Scenery only changes what is drawn. Collisions, flight, enemies, saved
-missions and careers never see it, and the map view shows the world's objects
-alone. Each renderer draws a world's scenery before its objects, and the depth
+Scenery mostly changes only what is drawn. A model can also give boxes:
+
+- **Solid boxes** stop the player's aircraft and the walking pilot, and keep
+  the chase camera out.
+- **Camera blocks** keep the chase camera out, and nothing else.
+
+Enemies, weapons, saved missions and careers never see scenery, and the map
+view shows the world's objects alone. Each renderer draws a world's scenery before its objects, and the depth
 buffer sorts the two. The modern looks treat it as they treat the original
 models: haze fades it, sun lighting shades its faces and smooth edges blend
 them. It casts no shadows, and none of it glows.
@@ -42,7 +47,31 @@ place lamp 830000 950000 0 0
 | `colour INDEX RED GREEN BLUE` | Sets palette colour `INDEX`, 0 to 15, to this red, green and blue, 0 to 63 each, as a theatre's own sky and ground colours are given, for this world. Colours 2 and 11 are each tile's ground and sky and cannot be set. Each colour is set at most once. |
 | `model NAME` | Starts a model. The shape statements that follow it, up to the next `model` or `place`, are its shapes, drawn in that order. Each name is given once, and each model has at least one shape. |
 | `polygon`, `line`, `point`, `disc` | A shape of the model, as in a [replacement model](replacement-models.md#file-format): coordinates in model units, two centimetres each, from -32768 to 32767, around the piece's position, +x and +y along the world's x and y and +z up before its heading turns it. A shape's colour is 0 to 255; scenery takes none of the original's colour variables, which are set as each object is drawn, after the scenery. |
+| `solid X0 Y0 Z0 X1 Y1 Z1` | A solid box of the model, from its lowest corner to its highest, in model units around the piece's position, as a shape's coordinates are. Boxes are never drawn, so their coordinates may go beyond a shape's, up to ±2<sup>30</sup>. |
+| `camera_block X0 Y0 Z0 X1 Y1 Z1` | A box of the model that keeps the chase camera out and nothing else, given as a solid box is. |
 | `place NAME X Y Z HEADING` | A piece of scenery: the model named `NAME`, which comes before it, at world position `X Y Z`, in the world's units as objects' positions are, turned by `HEADING` degrees, -360 to 360. |
+
+A model has at least one shape or box. A model with boxes turns by whole
+quarter turns alone, so that its boxes keep their sides along the world's
+axes, as the original's collision boxes do.
+
+## Solid boxes and camera blocks
+
+A solid box stops the player's aircraft as the original's buildings do:
+
+- **The aircraft bounces back** off the face it came through, at half its
+  speed across that face.
+- **It takes the original's 75 hits** for flying into a building. It takes
+  them at most once every 200 ticks, as a forcefield does its damage.
+- **The box stays solid** however damaged the aircraft is. The original lets an
+  aircraft already past 75 hits through a building; a solid box doesn't.
+
+The test point is the aircraft's middle, kept 20 units off the box, about half
+the aircraft's length. A walking pilot stops 3 units from a box's sides.
+
+The chase camera stops where the line from the aircraft first enters a solid
+box or a camera block, 2 units short of it, so that no wall comes between the
+camera and the aircraft. A box around the aircraft is left alone.
 
 Pieces are drawn in the order they are placed. A colour set by the scenery
 applies to everything the world draws, its objects included, and nowhere
@@ -53,4 +82,6 @@ scenery with any mistake, naming the line and what is wrong with it, and
 scenery with no statements at all, empty or only comments, as empty.
 [tests/world_scenery_checks.cpp](../tests/world_scenery_checks.cpp) checks the
 format, that the original worlds have no scenery, and that the CPU renderer
-draws a world's scenery in its own colours.
+draws a world's scenery in its own colours. It also checks that solid boxes
+are placed and turned as written, and that in COBWORKS the east wall stops the
+aircraft and the walls and roof keep the chase camera in.

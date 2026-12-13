@@ -45,6 +45,8 @@ WIDTH, DEPTH, HEIGHT = 5200, 3200, 1000
 WALL = 20
 BAND = 100                                # The orange band along the top of the walls, outside.
 ROOF_GAP = 200                            # Between the walls' tops and the roof's slabs.
+SLAB = 655.32                             # A forcefield_z slab's width: 32766 of the original's model units.
+ROOF_THICKNESS = 30                       # How far a slab's collision box reaches above and below it.
 ROOF_PITCH = 655.30                       # Between slabs' centres. A slab is 655.32 wide, 32766 of the original's
                                           # 2-centimetre model units, and its contact box is open at its edges, so
                                           # they overlap by two hundredths, leaving no seam to fly up through.
@@ -164,6 +166,15 @@ class Model:
         self.name = name
         self.title = title
         self.shapes = []
+        self.boxes = []
+
+    def solid(self, low, high):
+        """A box that stops the aircraft, the walking pilot and the chase camera."""
+        self.boxes.append(('solid', low, high))
+
+    def camera_block(self, low, high):
+        """A box that keeps the chase camera out, and nothing else."""
+        self.boxes.append(('camera_block', low, high))
 
     def polygon(self, colour, points):
         self.shapes.append(('polygon', colour, None, points))
@@ -198,17 +209,21 @@ class Model:
         return width
 
     def centre(self):
-        """The middle of the model, in whole units."""
-        points = [p for shape in self.shapes for p in shape[3]]
+        """The middle of the model's shapes, or of its boxes if it has none, in whole units."""
+        points = [p for shape in self.shapes for p in shape[3]] or [p for box in self.boxes for p in box[1:]]
         return tuple(round((min(p[axis] for p in points) + max(p[axis] for p in points)) / 2) for axis in (0, 1, 2))
 
     def written(self):
-        assert self.shapes, self.name
+        assert self.shapes or self.boxes, self.name
         cx, cy, cz = self.centre()
         lines = [f'model {self.name}  # {self.title}']
         for kind, colour, diameter, points in self.shapes:
             corners = '  '.join(vertex((x - cx, y - cy, z - cz)) for x, y, z in points)
             lines.append(f'{kind} {colour} {diameter}  {corners}' if diameter else f'{kind} {colour}  {corners}')
+        for kind, low, high in self.boxes:
+            # boxes are never drawn, so they may reach further than a shape
+            corners = '  '.join(' '.join(str(round((c - o) * 50)) for c, o in zip(p, (cx, cy, cz))) for p in (low, high))
+            lines.append(f'{kind}  {corners}')
         return lines
 
 
@@ -278,6 +293,7 @@ def walls(scenery):
             return model
         (x0, y0, z0), (x1, y1, z1) = low, high
         model.box((x0, y0, z0), (x1, y1, z1), LIGHT_GREY)
+        model.solid(low, high)
         if z1 > band:
             # The orange band, just outside the wall's outer face.
             if outside in ('south', 'north'):
@@ -326,6 +342,7 @@ def rack(scenery, department, height, colours, length):
     if not new:
         return name
     half = RACK_DEPTH / 2
+    model.solid((-half, 0, 0), (half, length, height))
     model.polygon(BLACK, [(0, 0, 0), (0, length, 0), (0, length, height), (0, 0, height)])
     levels = [height * i / 4 for i in range(4)]
     bays = max(1, round(length / 120))
@@ -363,6 +380,7 @@ def lumber_rack(scenery, height, length):
     model, new = scenery.model(name, f'a cantilever rack of lumber, {length} long')
     if not new:
         return name
+    model.solid((-RACK_DEPTH / 2, 0, 0), (RACK_DEPTH / 2, length, height))
     columns = max(2, round(length / 150) + 1)
     for c in range(columns):
         y = c * (length - 6) / (columns - 1)
@@ -461,9 +479,20 @@ def layout():
     return departments, cages
 
 
+def roof_space(scenery):
+    """The roof's slabs, as a box the chase camera keeps out of, so that it stays under the roof inside the store and
+    above it outside: the slabs themselves are the original's forcefields, which it passes through."""
+    model, _ = scenery.model('roof_space', 'the roof, which the chase camera keeps out of')
+    half_x, half_y = roof_extent()
+    roof = HEIGHT + ROOF_GAP
+    model.camera_block((WIDTH / 2 - half_x, DEPTH / 2 - half_y, roof - ROOF_THICKNESS), (WIDTH / 2 + half_x, DEPTH / 2 + half_y, roof + ROOF_THICKNESS))
+    scenery.place('roof_space', (0, 0, 0))
+
+
 def store(scenery):
     floor(scenery)
     walls(scenery)
+    roof_space(scenery)
     # The store's name over the entrance, and over the garden doors for the airstrip.
     scenery.place(store_sign(scenery, 'sign_south', 'south'), ((ENTRANCE[0] + ENTRANCE[1]) / 2, -WALL, ENTRANCE[2] + 25))
     scenery.place(store_sign(scenery, 'sign_west', 'west'), (-WALL, (GARDEN_DOORS[0] + GARDEN_DOORS[1]) / 2, GARDEN_DOORS[2] + 6))
@@ -571,6 +600,17 @@ OBJECT_TYPES = {name: index for index, name in enumerate('''generator_orb mindbe
     small_wire_forcefield_z alien portal small_step_forcefield filled_small_step_forcefield'''.split())}
 
 
+def roof_slabs():
+    """How many slabs the roof has across the store and along it."""
+    return round((WIDTH + 2 * WALL) / ROOF_PITCH + 0.5), round((DEPTH + 2 * WALL) / ROOF_PITCH + 0.5)
+
+
+def roof_extent():
+    """How far the roof's slabs reach from the store's middle, across it and along it."""
+    across, along = roof_slabs()
+    return (across - 1) * ROOF_PITCH / 2 + SLAB / 2, (along - 1) * ROOF_PITCH / 2 + SLAB / 2
+
+
 def objects():
     """The objects, with the flags, timers and heights the expansion's own worlds give each kind."""
     result = []
@@ -594,8 +634,7 @@ def objects():
     # The roof: the slabs of forcefield the original's worlds roof their orbs' enclosures with, edge to edge over the
     # store, in orange and white, ROOF_GAP over the walls. Quality 2 colours a slab 6, the store's orange; quality 7
     # white. Like the original's, they stand while the orb does.
-    across = round((WIDTH + 2 * WALL) / ROOF_PITCH + 0.5)
-    along = round((DEPTH + 2 * WALL) / ROOF_PITCH + 0.5)
+    across, along = roof_slabs()
     for column in range(across):
         for row in range(along):
             x = WIDTH / 2 + (column - (across - 1) / 2) * ROOF_PITCH
