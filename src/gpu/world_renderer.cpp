@@ -1661,6 +1661,8 @@ void world_renderer::release() noexcept {
   work_framebuffer = fringe_framebuffer = work_colour = 0;
   work_size = {0, 0};
   cloud_framebuffer = 0;
+  for(auto &slot : readbacks) forget(slot);
+  unread = 0;
 }
 
 void world_renderer::resize(render::video_size const size) {
@@ -1765,8 +1767,7 @@ void world_renderer::prepare_clouds() {
   check_gl(api, "preparing the GPU renderer's cloud target");
 }
 
-void world_renderer::render(graphics::world_frame const &frame, view_drawing const &drawing, render::framebuffer &output) {
-  current const made_current{context};
+std::vector<bool> world_renderer::draw_views(graphics::world_frame const &frame, view_drawing const &drawing) {
   resize(frame.size);
   auto const *const look{frame.full_colour};
   bool const smooth{look && look->smooth_edges};
@@ -2073,69 +2074,200 @@ void world_renderer::render(graphics::world_frame const &frame, view_drawing con
   }
   api.BindVertexArray(0);
   api.UseProgram(0);
-  render::mark_frame(render::frame_part::draw);
-  api.PixelStorei(gl::pack_alignment, 4);
-  api.PixelStorei(gl::pack_row_length, static_cast<GLint>(frame.size.width));
-  api.BindFramebuffer(gl::framebuffer, framebuffer);
-  // Each view of an output, in a frame of the target's size.
-  auto read{[&](GLenum const attachment, GLenum const format, GLenum const type, auto *const pixels){
-    api.ReadBuffer(attachment);
+  return glowing;
+}
+
+world_renderer::frame_reads world_renderer::plan_reads(graphics::world_frame const &frame, render::framebuffer &output, std::vector<bool> const &glowing) const {
+  /// Each view of the colour, then the depth and palette indices where the scene casts the frame's shadows, then the
+  /// glow of the views where anything glows, each in a frame of the target's size
+  frame_reads plan;
+  plan.size = frame.size;
+  plan.output = &output;
+  auto const pixels{static_cast<std::size_t>(frame.size.width) * frame.size.height};
+  if(output.pixels.size() != pixels) throw std::runtime_error{"the output does not match the frame"};
+  auto add{[&](unsigned int const buffer, GLenum const format, GLenum const type, unsigned int const bytes, std::byte *const destination,
+               graphics::clip_rectangle const &bounds){
+    auto const offset{(static_cast<std::size_t>(bounds.top) * frame.size.width + static_cast<unsigned int>(bounds.left)) * bytes};
+    plan.reads.push_back({buffer, gl::colour_attachment0 + buffer, format, type, bytes, bounds, destination, offset});
+  }};
+  auto each_view{[&](unsigned int const buffer, GLenum const format, GLenum const type, unsigned int const bytes, void *const destination){
     for(auto const &view : frame.views) {
       auto const &bounds{view.bounds};
       if(bounds.right <= bounds.left || bounds.bottom <= bounds.top) continue;
-      auto *const first{pixels + static_cast<std::size_t>(bounds.top) * frame.size.width + static_cast<unsigned int>(bounds.left)};
-      api.ReadPixels(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, format, type, first);
+      add(buffer, format, type, bytes, static_cast<std::byte *>(destination), bounds);
     }
   }};
-  read(gl::colour_attachment0, gl::rgba, gl::unsigned_byte_type, output.pixels.data());
-  // How much of each pixel shows through its clouds, from the views' alpha, which shows whole again.
+  each_view(0, gl::rgba, gl::unsigned_byte_type, 4, output.pixels.data());
+  for(auto const &view : frame.views) plan.views.push_back(view.bounds);
+  // How much of each pixel shows through its clouds, propeller discs and vapour comes from the views' alpha, which shows
+  // whole again.
   if(!frame.cloud_clearness.empty()) {
-    if(frame.cloud_clearness.size() != output.pixels.size()) throw std::runtime_error{"the cloud clearness does not match the frame"};
-    std::ranges::fill(frame.cloud_clearness, uint8_t{255});
-    if(veiled) {
-      for(auto const &view : frame.views) {
-        auto const &bounds{view.bounds};
+    if(frame.cloud_clearness.size() != pixels) throw std::runtime_error{"the cloud clearness does not match the frame"};
+    plan.clearness = frame.cloud_clearness;
+    plan.veiled = (frame.clouds && !frame.clouds->puffs.empty()) || (frame.prop_vapour && !frame.prop_vapour->triangles.empty());
+  }
+  // Each view's depth and palette indices, where the scene casts the frame's shadows.
+  if(!frame.surface_depths.empty()) {
+    if(frame.surface_depths.size() != pixels) throw std::runtime_error{"the depth buffer does not match the frame"};
+    each_view(depth_output, gl::red, gl::float_type, 4, frame.surface_depths.data());
+  }
+  if(!frame.surface_colours.empty()) {
+    if(frame.surface_colours.size() != pixels) throw std::runtime_error{"the indexed frame does not match the frame"};
+    each_view(index_output, gl::red, gl::unsigned_byte_type, 1, frame.surface_colours.data());
+  }
+  if(frame.glow) {
+    // The glow of the views where anything glows, marked as a whole, as a band's are, for bloom to find the sources in;
+    // record_glow cleared the rest.
+    auto &sources{*frame.glow};
+    if(sources.width != frame.size.width || sources.strengths.size() != pixels) throw std::runtime_error{"the glow sources do not match the frame"};
+    plan.glow = &sources;
+    for(unsigned int index{0}; index != frame.views.size(); ++index) {
+      if(!glowing[index]) continue;
+      auto const &bounds{frame.views[index].bounds};
+      add(glow_output, gl::red, gl::unsigned_byte_type, 1, reinterpret_cast<std::byte *>(sources.strengths.data()), bounds);
+      plan.glowing.push_back(bounds);
+    }
+  }
+  return plan;
+}
+
+void world_renderer::read_pixels(frame_reads const &plan, readback *const slot) {
+  /// Into the frame itself, or into the slot's copies, at the same places; either way, waiting for the GPU to finish
+  /// drawing them
+  if(slot) {
+    auto const pixels{static_cast<std::size_t>(plan.size.width) * plan.size.height};
+    for(auto const &read : plan.reads) slot->copies[read.buffer].resize(pixels * read.bytes);
+  }
+  api.PixelStorei(gl::pack_row_length, static_cast<GLint>(plan.size.width));
+  api.BindFramebuffer(gl::framebuffer, framebuffer);
+  for(auto const &read : plan.reads) {
+    api.ReadBuffer(read.attachment);
+    api.PixelStorei(gl::pack_alignment, read.bytes == 4 ? 4 : 1);
+    auto const &bounds{read.bounds};
+    auto *const first{(slot ? slot->copies[read.buffer].data() : read.destination) + read.offset};
+    api.ReadPixels(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, read.format, read.type, first);
+  }
+  api.ReadBuffer(gl::colour_attachment0);
+  api.PixelStorei(gl::pack_row_length, 0);
+  api.BindFramebuffer(gl::framebuffer, 0);
+}
+
+void world_renderer::settle(frame_reads const &plan) {
+  if(!plan.clearness.empty()) {
+    std::ranges::fill(plan.clearness, uint8_t{255});
+    if(plan.veiled) {
+      auto &pixels{plan.output->pixels};
+      for(auto const &bounds : plan.views) {
         for(int y{bounds.top}; y < bounds.bottom; ++y) {
           for(int x{bounds.left}; x < bounds.right; ++x) {
-            auto const index{static_cast<std::size_t>(y) * frame.size.width + static_cast<unsigned int>(x)};
-            frame.cloud_clearness[index] = output.pixels[index].alpha;
-            output.pixels[index].alpha = 255;
+            auto const index{static_cast<std::size_t>(y) * plan.size.width + static_cast<unsigned int>(x)};
+            plan.clearness[index] = pixels[index].alpha;
+            pixels[index].alpha = 255;
           }
         }
       }
     }
   }
-  // Each view's depth and palette indices, where the scene casts the frame's shadows.
-  if(shadows) {
-    if(frame.surface_depths.size() != output.pixels.size()) throw std::runtime_error{"the depth buffer does not match the frame"};
-    read(gl::colour_attachment0 + depth_output, gl::red, gl::float_type, frame.surface_depths.data());
-  }
-  if(indices) {
-    if(frame.surface_colours.size() != output.pixels.size()) throw std::runtime_error{"the indexed frame does not match the frame"};
-    api.PixelStorei(gl::pack_alignment, 1);
-    read(gl::colour_attachment0 + index_output, gl::red, gl::unsigned_byte_type, frame.surface_colours.data());
-  }
-  api.ReadBuffer(gl::colour_attachment0);
-  if(frame.glow) {
-    // The glow of the views where anything glows, marked as a whole, as a band's are, for bloom to find the sources in;
-    // record_glow cleared the rest.
-    auto &sources{*frame.glow};
-    if(sources.width != frame.size.width || sources.strengths.size() != output.pixels.size()) throw std::runtime_error{"the glow sources do not match the frame"};
-    api.ReadBuffer(gl::colour_attachment1);
-    api.PixelStorei(gl::pack_alignment, 1);
-    for(unsigned int index{0}; index != frame.views.size(); ++index) {
-      if(!glowing[index]) continue;
-      auto const &bounds{frame.views[index].bounds};
-      auto *const first{sources.strengths.data() + static_cast<std::size_t>(bounds.top) * frame.size.width + static_cast<unsigned int>(bounds.left)};
-      api.ReadPixels(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, gl::red, gl::unsigned_byte_type, first);
-      auto &marked{sources.marked};
+  if(plan.glow) {
+    auto &marked{plan.glow->marked};
+    for(auto const &bounds : plan.glowing) {
       marked = {std::min(marked.left, bounds.left), std::min(marked.top, bounds.top), std::max(marked.right, bounds.right), std::max(marked.bottom, bounds.bottom)};
     }
-    api.ReadBuffer(gl::colour_attachment0);
   }
-  api.PixelStorei(gl::pack_row_length, 0);
-  api.BindFramebuffer(gl::framebuffer, 0);
+}
+
+void world_renderer::render(graphics::world_frame const &frame, view_drawing const &drawing, render::framebuffer &output) {
+  current const made_current{context};
+  keep_unread();
+  auto const glowing{draw_views(frame, drawing)};
+  render::mark_frame(render::frame_part::draw);
+  auto const plan{plan_reads(frame, output, glowing)};
+  read_pixels(plan, nullptr);
+  settle(plan);
   check_gl(api, "drawing the 3D views");
+}
+
+void world_renderer::forget(readback &slot) noexcept {
+  if(slot.ticket == unread) unread = 0;
+  slot.ticket = 0;
+  slot.reads = {};
+  slot.kept = false;
+  slot.copies = {};
+}
+
+void world_renderer::keep_unread() {
+  /// A frame begun whose views would be drawn over before it is finished is read back now, into copies of its own
+  if(unread == 0) return;
+  auto const slot{std::ranges::find(readbacks, unread, &readback::ticket)};
+  unread = 0;
+  if(slot == readbacks.end()) return;
+  render::mark_frame(render::frame_part::scene);
+  read_pixels(slot->reads, &*slot);
+  slot->kept = true;
+  check_gl(api, "keeping the 3D views of a frame not yet finished");
+  render::mark_frame(render::frame_part::readback);
+}
+
+void world_renderer::submit(graphics::world_frame const &frame, view_drawing const &drawing, render::framebuffer &output, std::uint64_t const ticket) {
+  /// Draws the views and has the GPU start on them at once, leaving them to be read back when the frame is finished; with
+  /// no slot free, the frame begun longest ago is forgotten
+  current const made_current{context};
+  keep_unread();
+  auto const glowing{draw_views(frame, drawing)};
+  render::mark_frame(render::frame_part::draw);
+  auto plan{plan_reads(frame, output, glowing)};
+  api.Flush();
+  check_gl(api, "drawing the 3D views");
+  auto slot{std::ranges::find(readbacks, std::uint64_t{0}, &readback::ticket)};
+  if(slot == readbacks.end()) {
+    slot = std::ranges::min_element(readbacks, {}, &readback::ticket);
+    forget(*slot);
+  }
+  slot->ticket = ticket;
+  slot->reads = std::move(plan);
+  unread = ticket;
+}
+
+void world_renderer::collect(std::uint64_t const ticket) {
+  /// Reads the frame's views back into it, waiting for the GPU to finish them, or copies them from where they were kept;
+  /// frames begun before it are forgotten
+  current const made_current{context};
+  readback *slot{nullptr};
+  for(auto &each : readbacks) {
+    if(each.ticket == ticket) {
+      slot = &each;
+    } else if(each.ticket != 0 && each.ticket < ticket) {
+      forget(each);
+    }
+  }
+  if(!slot) throw std::runtime_error{"the GPU renderer has no frame begun to finish"};
+  auto const &plan{slot->reads};
+  if(slot->kept) {
+    for(auto const &read : plan.reads) {
+      auto const &bounds{read.bounds};
+      auto const row{static_cast<std::size_t>(plan.size.width) * read.bytes};
+      auto const width{static_cast<std::size_t>(bounds.right - bounds.left) * read.bytes};
+      auto const *const kept{slot->copies[read.buffer].data()};
+      for(int y{0}; y != bounds.bottom - bounds.top; ++y) {
+        auto const at{read.offset + static_cast<std::size_t>(y) * row};
+        std::copy_n(kept + at, width, read.destination + at);
+      }
+    }
+  } else if(unread == ticket) {
+    read_pixels(plan, nullptr);
+    unread = 0;
+  } else {
+    throw std::runtime_error{"the GPU renderer no longer has the frame to finish"};
+  }
+  settle(plan);
+  forget(*slot);
+  check_gl(api, "reading the 3D views back");
+}
+
+void world_renderer::drop(std::uint64_t const ticket) noexcept {
+  for(auto &slot : readbacks) {
+    if(slot.ticket == ticket) forget(slot);
+  }
 }
 
 } // namespace corncob::gpu

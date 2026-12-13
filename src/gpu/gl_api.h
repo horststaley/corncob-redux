@@ -162,7 +162,8 @@ inline GLenum constexpr one{1};
   X(void, EnableVertexAttribArray, GLuint) \
   X(void, VertexAttribPointer, GLuint, GLint, GLenum, GLboolean, GLsizei, void const *) \
   X(void, VertexAttribIPointer, GLuint, GLint, GLenum, GLsizei, void const *) \
-  X(void, DrawArrays, GLenum, GLint, GLsizei)
+  X(void, DrawArrays, GLenum, GLint, GLsizei) \
+  X(void, Flush, void)
 
 using gl_procedure = void (*)();
 using gl_loader = gl_procedure (*)(char const *name);

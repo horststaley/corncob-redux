@@ -4691,12 +4691,17 @@ jobs:
           # Every look starts on while the GPU draws, so no look's flag is given.
           run gpu-looks-on --renderer gpu
           run gpu-before-gen-77 --renderer gpu --living-people off --time-of-day-skies off --prop-vapour off --replacement-models off --aircraft-shadows off --building-shadows off
+          # GEN-71: the GPU's frames are read back at once unless asked to be read back a frame late.
+          run gpu-looks-on-late --renderer gpu --deferred-readback on
           # Every frame timed and summed up; the scene's 32 seconds flown; each renderer's own parts timed.
           python3 tools/check_frame_times.py frame-times/cpu.csv --renderer cpu --describes 'scene white-sands-landing' \
             --lasting 31 --timed scene draw cockpit copy upload swap --untimed geometry readback overlay
-          python3 tools/check_frame_times.py frame-times/gpu-looks-off.csv --renderer gpu --describes 'haze off' \
+          python3 tools/check_frame_times.py frame-times/gpu-looks-off.csv --renderer gpu --describes 'haze off' --describes 'deferred readback off' \
             --lasting 31 --timed scene geometry draw readback cockpit copy upload swap --untimed overlay
-          python3 tools/check_frame_times.py frame-times/gpu-looks-on.csv --renderer gpu \
+          python3 tools/check_frame_times.py frame-times/gpu-looks-on.csv --renderer gpu --describes 'deferred readback off' \
+            --describes 'looks: runway-detail on haze on sun-lighting on smooth-edges on glow on living-people on aircraft-shadows on replacement-models on sharp-instruments on building-shadows on clouds on time-of-day-skies on prop-vapour on' \
+            --lasting 31 --timed scene geometry draw readback shadows glow cockpit copy upload swap --untimed overlay
+          python3 tools/check_frame_times.py frame-times/gpu-looks-on-late.csv --renderer gpu --describes 'deferred readback on' \
             --describes 'looks: runway-detail on haze on sun-lighting on smooth-edges on glow on living-people on aircraft-shadows on replacement-models on sharp-instruments on building-shadows on clouds on time-of-day-skies on prop-vapour on' \
             --lasting 31 --timed scene geometry draw readback shadows glow cockpit copy upload swap --untimed overlay
           python3 tools/check_frame_times.py frame-times/gpu-before-gen-77.csv --renderer gpu \
@@ -4712,7 +4717,7 @@ jobs:
             echo '### Frame times on Mesa software OpenGL'
             echo
             echo 'The White Sands landing at 1280x700 under Xvfb; no graphics card, so only the log is checked, not the speed.'
-            for name in cpu gpu-looks-off gpu-looks-on gpu-before-gen-77; do
+            for name in cpu gpu-looks-off gpu-looks-on gpu-before-gen-77 gpu-looks-on-late; do
               echo
               echo "#### $name"
               echo

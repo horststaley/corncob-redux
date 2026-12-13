@@ -26,8 +26,9 @@ def main():
     if not rows or rows[0].split(",") != HEADER:
         fail("the header line is missing or wrong")
     description = comments[0] if comments else ""
-    if ARGS.describes and ARGS.describes not in description:
-        fail(f"the description does not say {ARGS.describes!r}: {description}")
+    for text in ARGS.describes:
+        if text not in description:
+            fail(f"the description does not say {text!r}: {description}")
     frames = []
     for number, line in enumerate(rows[1:]):
         fields = line.split(",")
@@ -112,7 +113,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log")
     parser.add_argument("--renderer", choices=["cpu", "gpu"], required=True, help="the renderer every frame must name")
-    parser.add_argument("--describes", default="", help="text the log's description must contain")
+    parser.add_argument("--describes", action="append", default=[], help="text the log's description must contain; repeatable")
     parser.add_argument("--lasting", type=float, default=0, help="seconds by which the last frame must start")
     parser.add_argument("--timed", nargs="*", default=[], help="parts some frame must time")
     parser.add_argument("--untimed", nargs="*", default=[], help="parts no frame may time")
