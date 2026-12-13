@@ -214,7 +214,7 @@ void scene_renderer::set_palette(world::theatre const &theatre, maths::world_pos
       .blue{component(20)},
     };
   }
-  // A world with its own scenery may set other colours for itself, such as GEN-94's store's orange.
+  // a world with its own scenery may set other colours for itself, such as the store's orange
   if(theatre.scenery) {
     for(size_t index{0}; index != palette.size(); ++index) {
       auto const &colour{theatre.scenery->colours[index]};
@@ -353,6 +353,23 @@ void scene_renderer::draw_shapes(auto const &shapes, maths::rotation const &matr
     }, model_shape);
   }
   if(indexed.colour) drawing.set_glow(0);
+}
+
+void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camera const &observer, maths::rotation const &rotation,
+                                  std::span<view_parameters const> const views) {
+  /// A world's own buildings and fittings, each piece turned by its heading; the depth buffer sorts them from the objects
+  for(auto const &piece : scenery.pieces) {
+    auto const &model{scenery.models[piece.model]};
+    auto const relative{(view_point{piece.position} - view_point{observer.position}) * 0.5};
+    if(settings.draw_distance > 0) {
+      // model units are two world units; the draw distance is in kilometres, 50,000 model units each
+      auto const &[low, high]{model.bounds};
+      auto const furthest{[](int16_t const a, int16_t const b){return std::max(std::abs(double{a}), std::abs(double{b}));}};
+      double const reach{std::hypot(furthest(low.x, high.x), furthest(low.y, high.y), furthest(low.z, high.z))};
+      if(relative.length() - reach > settings.draw_distance * 50'000) continue;
+    }
+    draw_shapes(std::span{model.shapes}, maths::compose(rotation, maths::make_inverse_rotation(piece.attitude)), rotate(rotation, relative), views);
+  }
 }
 
 void scene_renderer::draw_runway(auto const &shapes, maths::rotation const &matrix, view_point const &origin,
@@ -574,22 +591,6 @@ bool scene_renderer::gpu_active(camera const &observer) const noexcept {
 bool scene_renderer::dark_sky() const noexcept {
   /// Night: the sky colour is dark enough to show the stars, darken the sun and cast no shadows
   return (palette[11].red >> 2) + (palette[11].green >> 2) + (palette[11].blue >> 2) <= 48;
-}
-
-void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camera const &observer, maths::rotation const &rotation,
-                                  std::span<view_parameters const> const views) {
-  /// A world's own buildings and fittings, each piece turned by its heading; the depth buffer sorts them from the objects
-  for(auto const &piece : scenery.pieces) {
-    auto const &model{scenery.models[piece.model]};
-    auto const relative{(view_point{piece.position} - view_point{observer.position}) * 0.5};
-    if(settings.draw_distance > 0) {
-      // Model units are two world units; the draw distance is in kilometres, 50,000 model units each.
-      auto const &[low, high]{model.bounds};
-      double const reach{std::max(view_point{low}.length(), view_point{high}.length())};
-      if(relative.length() - reach > settings.draw_distance * 50'000) continue;
-    }
-    draw_shapes(std::span{model.shapes}, maths::compose(rotation, maths::make_inverse_rotation(piece.attitude)), rotate(rotation, relative), views);
-  }
 }
 
 bool scene_renderer::beyond_draw_distance(world::placed_object const &object, camera const &observer) const noexcept {
@@ -1013,7 +1014,7 @@ render_statistics scene_renderer::render(world::theatre const &theatre, camera c
   }};
   // Replacement models are the GPU renderer's alone: the CPU renderer, collisions and gameplay keep the original models.
   auto const *const replacements{gpu && settings.replacement_models ? &resources::embedded_replacements() : nullptr};
-  // A world's own scenery is drawn by both renderers, before its objects. The map shows the objects alone.
+  // a world's own scenery is drawn by both renderers, before its objects; the map shows the objects alone
   if(theatre.scenery && !observer.map_mode) draw_scenery(*theatre.scenery, observer, rotation, views);
   for(auto const &item : visible) {
     auto const &object{*item.object};

@@ -1,22 +1,24 @@
 #!/usr/bin/env python3
-"""Writes GEN-94's store, a giant home-improvement store to fly through, in assets/worlds/bigbox.
+"""Writes COBWORKS, Home & Yard, GEN-94's giant home-improvement store to fly through, in assets/worlds/cobworks.
 
 The store is original work made for Corncob Redux: an orange and white big-box store, its departments, shelving,
-signs and cages, and the garden centre outside with its airstrip. It is drawn from flat polygons, as the original's
-worlds are, so that both renderers draw it. These are the prototypes the owner chooses between (GEN-94, card 934):
+signs and cages, and the garden centre outside with its airstrip. Its buildings are drawn from flat polygons, as the
+original's worlds are, so that both renderers draw them:
 
-- roofless.scenery: the store open to the sky, its walls and tall shelving with nothing above;
-- enclosed.scenery: the same store under a roof, with its lights on the ceiling.
+- cobworks.cct: the objects, the airstrip, the aircraft, the orb in tool rental, the UFOs over the garden, the aliens in
+  the cages, the roaming vehicles, and the roof: the original's own forcefield slabs, the kind that roof its orbs'
+  enclosures, floating over the walls with a gap between;
+- cobworks.twr: the sky, atmosphere and briefing;
+- cobworks.scenery: the store's floor, walls, shelving, signs, cages, tool rental and garden centre, as world scenery.
 
-Both share prototype.cct, the objects (the airstrip, the aircraft, the orb in tool rental, the UFOs over the garden,
-the aliens in the cages and the roaming vehicles), and prototype.twr, the briefing. docs/bigbox describes the store and
-docs/world-scenery.md the scenery's format. Run from the repository root:
+docs/cobworks describes the store and docs/world-scenery.md the scenery's format. Run from the repository root:
 
-    python3 tools/make_bigbox.py              # writes the world's files and their provenance
-    python3 tools/make_bigbox.py --check      # checks that the files hold what this script writes
-    python3 tools/make_bigbox.py --pictures docs/bigbox   # also draws the floor plan and the name mock-ups, with Pillow
+    python3 tools/make_cobworks.py              # writes the world's files and their provenance
+    python3 tools/make_cobworks.py --check      # checks that the files hold what this script writes
+    python3 tools/make_cobworks.py --pictures docs/cobworks   # also draws the floor plan and the sign, with Pillow
 
-Positions are in the game's world units, which corncob_capture calls metres: the aircraft is about 52 of them long.
+Positions are in the game's world units, which corncob_capture calls metres: the aircraft is about 52 of them long,
+with a wingspan of about 58, and turns, banked hard, in a circle about 600 across.
 """
 import argparse
 import hashlib
@@ -26,7 +28,7 @@ import struct
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-FOLDER = ROOT / 'assets' / 'worlds' / 'bigbox'
+FOLDER = ROOT / 'assets' / 'worlds' / 'cobworks'
 
 # EGA palette indices. The scenery sets 6 to the store's orange and 5 to a pale wood; 2 and 11 are the tiles' own.
 BLACK, BLUE, GREEN, CYAN, RED, WOOD, ORANGE, LIGHT_GREY = 0, 1, 2, 3, 4, 5, 6, 7
@@ -35,31 +37,36 @@ PALETTE = {ORANGE: (63, 25, 0), WOOD: (54, 42, 26)}
 SKY = (36, 50, 63)
 GROUND = (17, 33, 13)
 
-# The store's interior, from its south-west corner: east along x, north along y. Its walls stand outside it.
+# The store's interior, from its south-west corner: east along x, north along y. Its walls stand outside it. The walls
+# are 1000 high, so that over shelving about 300 high there is room to turn, and the roof floats 200 over them.
 STORE_X, STORE_Y = 8000, 8000
-WIDTH, DEPTH, HEIGHT = 4800, 3000, 400
+WIDTH, DEPTH, HEIGHT = 5200, 3200, 1000
 WALL = 20
-MAIN_AISLE = (1300, 1700)                 # The wide aisle from the garden doors to the east wall.
-GARDEN_DOORS = (1300, 1700, 300)          # In the west wall: south and north edges, and height.
-ENTRANCE = (2200, 2600, 220)              # In the south wall: west and east edges, and height.
-CENTRE_AISLE = (2300, 2500)               # North and south from the entrance, across the main aisle.
-FRONT_AISLE = 300                         # Along the south wall, inside the entrance.
+BAND = 100                                # The orange band along the top of the walls, outside.
+ROOF_GAP = 200                            # Between the walls' tops and the roof's slabs.
+ROOF_SLAB = 655.36                        # A forcefield slab's width, 32766 of the original's 2-centimetre model units.
+MAIN_AISLE = (1300, 2100)                 # The wide aisle from the garden doors to the east wall, room to turn in.
+GARDEN_DOORS = (1400, 2000, 600)          # In the west wall: south and north edges, and height.
+ENTRANCE = (2400, 2800, 400)              # In the south wall: west and east edges, and height.
+CENTRE_AISLE = (2400, 2800)               # North and south from the entrance, across the main aisle.
+FRONT_AISLE = 400                         # Along the south wall, inside the entrance.
 BACK_AISLE = 2800                         # Along the north wall.
 GARDEN = (-3600, 0)                       # The garden centre, west of the store, as deep as the store.
 PARKING = -1500                           # The car park, south of the store.
-RACK_DEPTH, AISLE_WIDTH = 60, 200
+FLOOR_TILE = (1300, 800)                  # The floor's pieces, each within a model's reach.
+RACK_DEPTH, AISLE_WIDTH = 60, 240
 SIGN_NAME, SIGN_LINE = 'COBWORKS', 'HOME & YARD'
 
 # Departments: name, west and east edges, south and north edges, shelf height and the colours of their goods.
 DEPARTMENTS = [
-    ('LUMBER', 0, 1000, MAIN_AISLE[1], BACK_AISLE, 220, [WOOD]),
-    ('TOOLS', 1000, CENTRE_AISLE[0], MAIN_AISLE[1], BACK_AISLE, 180, [RED, YELLOW, BLACK, LIGHT_RED]),
-    ('PAINT', CENTRE_AISLE[1], 3500, MAIN_AISLE[1], BACK_AISLE, 180, [WHITE, LIGHT_BLUE, PINK, YELLOW, LIGHT_GREEN, LIGHT_RED]),
-    ('TOOL RENTAL', 3500, WIDTH, MAIN_AISLE[1], DEPTH, 0, []),
-    ('LIGHTING', 0, 1300, FRONT_AISLE, MAIN_AISLE[0], 150, [WHITE, YELLOW]),
-    ('BATH & TOILETS', 1300, CENTRE_AISLE[0], FRONT_AISLE, MAIN_AISLE[0], 120, [WHITE, LIGHT_BLUE]),
-    ('PLUMBING', CENTRE_AISLE[1], 3600, FRONT_AISLE, MAIN_AISLE[0], 180, [LIGHT_GREY, CYAN, WHITE]),
-    ('HARDWARE', 3600, WIDTH, FRONT_AISLE, MAIN_AISLE[0], 180, [LIGHT_GREY, DARK_GREY, YELLOW]),
+    ('LUMBER', 0, 1100, MAIN_AISLE[1], BACK_AISLE, 320, [WOOD]),
+    ('TOOLS', 1100, CENTRE_AISLE[0], MAIN_AISLE[1], BACK_AISLE, 280, [RED, YELLOW, BLACK, LIGHT_RED]),
+    ('PAINT', CENTRE_AISLE[1], 3900, MAIN_AISLE[1], BACK_AISLE, 280, [WHITE, LIGHT_BLUE, PINK, YELLOW, LIGHT_GREEN, LIGHT_RED]),
+    ('TOOL RENTAL', 3900, WIDTH, MAIN_AISLE[1], DEPTH, 0, []),
+    ('LIGHTING', 0, 1400, FRONT_AISLE, MAIN_AISLE[0], 240, [WHITE, YELLOW]),
+    ('BATH & TOILETS', 1400, CENTRE_AISLE[0], FRONT_AISLE, MAIN_AISLE[0], 160, [WHITE, LIGHT_BLUE]),
+    ('PLUMBING', CENTRE_AISLE[1], 4000, FRONT_AISLE, MAIN_AISLE[0], 280, [LIGHT_GREY, CYAN, WHITE]),
+    ('HARDWARE', 4000, WIDTH, FRONT_AISLE, MAIN_AISLE[0], 280, [LIGHT_GREY, DARK_GREY, YELLOW]),
 ]
 CAGES_PER_DEPARTMENT = {'TOOLS': 4, 'LIGHTING': 2, 'PLUMBING': 1, 'HARDWARE': 1}
 
@@ -143,7 +150,7 @@ def text_rectangles(text, cell):
 
 class Model:
     """A scenery model, drawn in world units around wherever is handy and written in model units, 50 to each, around
-    the middle of its plan, which its pieces are placed at, so that it stays within the 655 units a model reaches."""
+    its middle, which its pieces are placed at, so that it stays within the 655 units a model reaches."""
 
     def __init__(self, name, title):
         self.name = name
@@ -183,16 +190,16 @@ class Model:
         return width
 
     def centre(self):
-        """The middle of the model's plan, in whole units."""
+        """The middle of the model, in whole units."""
         points = [p for shape in self.shapes for p in shape[3]]
-        return tuple(round((min(p[axis] for p in points) + max(p[axis] for p in points)) / 2) for axis in (0, 1)) + (0,)
+        return tuple(round((min(p[axis] for p in points) + max(p[axis] for p in points)) / 2) for axis in (0, 1, 2))
 
     def written(self):
         assert self.shapes, self.name
-        cx, cy, _ = self.centre()
+        cx, cy, cz = self.centre()
         lines = [f'model {self.name}  # {self.title}']
         for kind, colour, diameter, points in self.shapes:
-            corners = '  '.join(vertex((x - cx, y - cy, z)) for x, y, z in points)
+            corners = '  '.join(vertex((x - cx, y - cy, z - cz)) for x, y, z in points)
             lines.append(f'{kind} {colour} {diameter}  {corners}' if diameter else f'{kind} {colour}  {corners}')
         return lines
 
@@ -220,33 +227,34 @@ class Scenery:
 
     def written(self, title):
         lines = [f'# {title}',
-                 '# Made for Corncob Redux by tools/make_bigbox.py; see docs/bigbox and docs/world-scenery.md.',
+                 '# Made for Corncob Redux by tools/make_cobworks.py; see docs/cobworks and docs/world-scenery.md.',
                  'scenery 1']
         lines += [f'colour {index} {r} {g} {b}' for index, (r, g, b) in sorted(PALETTE.items())]
         for model in self.models.values():
             lines += [''] + model.written()
         lines.append('')
         for name, (x, y, z) in self.pieces:
-            cx, cy, _ = self.models[name].centre()
-            lines.append(f'place {name} {round((STORE_X + x + cx) * 100)} {round((STORE_Y + y + cy) * 100)} {round(z * 100)} 0')
+            cx, cy, cz = self.models[name].centre()
+            lines.append(f'place {name} {round((STORE_X + x + cx) * 100)} {round((STORE_Y + y + cy) * 100)} {round((z + cz) * 100)} 0')
         return '\n'.join(lines) + '\n'
 
 
 def floor(scenery):
     """The store's floor, the car park and its bays, in pieces no wider than a model can reach."""
-    for x in range(0, WIDTH, 1200):
-        for y in range(0, DEPTH, 1000):
+    across, along = FLOOR_TILE
+    for x in range(0, WIDTH, across):
+        for y in range(0, DEPTH, along):
             model, new = scenery.model('floor', 'a stretch of the store\'s grey floor')
             if new:
-                model.polygon(DARK_GREY, [(0, 0, 0), (1200, 0, 0), (1200, 1000, 0), (0, 1000, 0)])
+                model.polygon(DARK_GREY, [(0, 0, 0), (across, 0, 0), (across, along, 0), (0, along, 0)])
             scenery.place('floor', (x, y, 0))
     strip = (-PARKING - WALL) / 2
-    for x in range(0, WIDTH, 1200):
+    for x in range(0, WIDTH, across):
         for y in (-WALL - strip, -WALL - strip * 2):
             model, new = scenery.model('car_park', 'a strip of the car park, with white lines for a row of its bays')
             if new:
-                model.polygon(BLACK, [(0, 0, 0), (1200, 0, 0), (1200, strip, 0), (0, strip, 0)])
-                for bay in range(0, 1200, 100):
+                model.polygon(BLACK, [(0, 0, 0), (across, 0, 0), (across, strip, 0), (0, strip, 0)])
+                for bay in range(0, across, 100):
                     model.polygon(WHITE, [(bay, strip / 2 - 100, 0.3), (bay + 4, strip / 2 - 100, 0.3),
                                           (bay + 4, strip / 2 + 100, 0.3), (bay, strip / 2 + 100, 0.3)])
             scenery.place('car_park', (x, y, 0))
@@ -254,7 +262,7 @@ def floor(scenery):
 
 def walls(scenery):
     """The walls, grey with an orange band outside, with the garden doors to the west and the entrance to the south."""
-    band = HEIGHT - 40
+    band = HEIGHT - BAND
 
     def wall(name, title, low, high, outside):
         model, new = scenery.model(name, title)
@@ -297,23 +305,6 @@ def walls(scenery):
     run('wall_north', 'the north wall', -WALL, WIDTH + WALL, DEPTH, 'north', [])
     run('wall_west', 'the west wall, on the garden', 0, DEPTH, 0, 'west', [GARDEN_DOORS])
     run('wall_east', 'the east wall', 0, DEPTH, WIDTH, 'east', [])
-
-
-def roof(scenery):
-    """The enclosed store's roof: grey outside, with long white lights below it and a steel truss between them."""
-    for x in range(0, WIDTH, 1200):
-        for y in range(0, DEPTH, 1000):
-            model, new = scenery.model('roof', 'a stretch of the roof, its lights and trusses')
-            if new:
-                model.polygon(DARK_GREY, [(-WALL, -WALL, HEIGHT + 1), (1200 + WALL, -WALL, HEIGHT + 1),
-                                          (1200 + WALL, 1000 + WALL, HEIGHT + 1), (-WALL, 1000 + WALL, HEIGHT + 1)])
-                model.polygon(LIGHT_GREY, [(0, 0, HEIGHT), (1200, 0, HEIGHT), (1200, 1000, HEIGHT), (0, 1000, HEIGHT)])
-                for row in range(100, 1000, 200):
-                    model.line(DARK_GREY, [(0, row + 100, HEIGHT - 1), (1200, row + 100, HEIGHT - 1)])
-                    for light in range(50, 1200, 300):
-                        model.polygon(WHITE, [(light, row - 6, HEIGHT - 2), (light + 200, row - 6, HEIGHT - 2),
-                                              (light + 200, row + 6, HEIGHT - 2), (light, row + 6, HEIGHT - 2)])
-            scenery.place('roof', (x, y, 0))
 
 
 def rack(scenery, department, height, colours, length):
@@ -418,7 +409,7 @@ def store_sign(scenery, name, facing):
     model, new = scenery.model(name, f'the store\'s sign, facing {facing}')
     if not new:
         return name
-    cell, small = 9, 4
+    cell, small = 18, 8
     _, width = text_rectangles(SIGN_NAME, cell)
     _, line_width = text_rectangles(SIGN_LINE, small)
     length = width + cell * 6
@@ -459,11 +450,9 @@ def layout():
     return departments, cages
 
 
-def store(scenery, roofed):
+def store(scenery):
     floor(scenery)
     walls(scenery)
-    if roofed:
-        roof(scenery)
     # The store's name over the entrance, and over the garden doors for the airstrip.
     scenery.place(store_sign(scenery, 'sign_south', 'south'), ((ENTRANCE[0] + ENTRANCE[1]) / 2, -WALL, ENTRANCE[2] + 25))
     scenery.place(store_sign(scenery, 'sign_west', 'west'), (-WALL, (GARDEN_DOORS[0] + GARDEN_DOORS[1]) / 2, GARDEN_DOORS[2] + 6))
@@ -478,12 +467,12 @@ def store(scenery, roofed):
         # Each aisle's number, on a beam across its end on the main aisle, from the top of one run to the next.
         edge = start + 2 if north_side else end - 2
         for x in racks[:-1]:
-            scenery.place(board(scenery, f'{aisle_number}', f'aisle_{aisle_number}', 4, height + 6, beam=pitch),
+            scenery.place(board(scenery, f'{aisle_number}', f'aisle_{aisle_number}', 6, height + 6, beam=pitch),
                           (x + pitch / 2, edge, 0))
             aisle_number += 1
         # The department's sign, on posts before its middle run, facing the main aisle.
         middle = racks[len(racks) // 2] - (pitch / 2 if len(racks) % 2 == 0 else 0)
-        sign = board(scenery, name, f'department_{name.lower().replace(" & ", "_").replace(" ", "_")}', 6, height + 40, posts=True)
+        sign = board(scenery, name, f'department_{name.lower().replace(" & ", "_").replace(" ", "_")}', 10, height + 60, posts=True)
         scenery.place(sign, (middle, start - 80 if north_side else end + 80, 0))
     for position in cages:
         scenery.place(cage(scenery), position + (0,))
@@ -518,7 +507,7 @@ def tool_rental(scenery, west, east, south, north):
                 model.box((x, y, 0), (x + 60, y + 50, 30), YELLOW if (row + column) % 2 else ORANGE, top=DARK_GREY)
                 model.box((x + 10, y + 10, 30), (x + 30, y + 40, 55), DARK_GREY)
     scenery.place('tool_rental', (west + 200, south + 300, 0))
-    scenery.place(board(scenery, 'TOOL RENTAL', 'department_tool_rental', 6, 220, posts=True), ((west + east) / 2, south + 160, 0))
+    scenery.place(board(scenery, 'TOOL RENTAL', 'department_tool_rental', 10, 300, posts=True), ((west + east) / 2, south + 160, 0))
 
 
 def garden(scenery):
@@ -531,17 +520,19 @@ def garden(scenery):
         model.line(BLACK, [(0, 0, 20), (1200, 0, 20)])
         model.line(BLACK, [(0, 0, 40), (1200, 0, 40)])
         model.line(BLACK, [(0, 0, 60), (1200, 0, 60)])
+    span = (DEPTH + 2 * (WALL + 40)) / 4
     side, new = scenery.model('garden_fence_side', 'a stretch of the garden centre\'s fence, north to south')
     if new:
-        for y in range(0, 1001, 100):
+        for post in range(11):
+            y = post * span / 10
             side.box((-3, y - 3, 0), (3, y + 3, 60), ORANGE)
         for z in (20, 40, 60):
-            side.line(BLACK, [(0, 0, z), (0, 1000, z)])
+            side.line(BLACK, [(0, 0, z), (0, span, z)])
     for x in range(west, east, 1200):
         scenery.place('garden_fence', (x, -WALL - 40, 0))
         scenery.place('garden_fence', (x, DEPTH + WALL + 40, 0))
-    for y in (0, 1900):
-        scenery.place('garden_fence_side', (west, y, 0))
+    for stretch in range(4):
+        scenery.place('garden_fence_side', (west, -WALL - 40 + stretch * span, 0))
     beds, new = scenery.model('garden_beds', 'beds of plants and a bench of pots')
     if new:
         for row in range(4):
@@ -551,14 +542,15 @@ def garden(scenery):
                 beds.disc(GREEN if (plant // 60 + row) % 2 else LIGHT_GREEN, 40, (plant + 20, y + 60, 30))
         beds.box((0, 900, 0), (900, 960, 30), ORANGE, top=RED)
     for x in (west + 300, west + 1400, west + 2500):
-        scenery.place('garden_beds', (x, 100, 0))
-        scenery.place('garden_beds', (x, 1900, 0))
+        scenery.place('garden_beds', (x, 150, 0))
+        scenery.place('garden_beds', (x, DEPTH - 1110, 0))
 
 
 # The objects: the airstrip down the garden centre's middle, toward the garden doors, and the aliens.
 RUNWAY_Y = (GARDEN_DOORS[0] + GARDEN_DOORS[1]) / 2
 RUNWAY_EAST = -350
 RUNWAY_PIECE = 327.68
+ROOF_ORANGE, ROOF_WHITE = 0x2139, 0x7139    # A forcefield's flags, as the original's give them, at qualities 2 and 7.
 OBJECT_TYPES = {name: index for index, name in enumerate('''generator_orb mindbender aircraft radar_dish radar_base runway_piece
     control_tower ground_crew shard_2 shard incendiary_fragment kla_site ground_vehicle vehicle_site forcefield_z1 forcefield_x
     forcefield_y forcefield_z puff explosion bomb missile aa_shell aaa_site kla flotsam_1 flotsam_2 fuel_dump internal_aircraft
@@ -584,17 +576,27 @@ def objects():
     parked = RUNWAY_EAST - RUNWAY_PIECE * pieces
     add('aircraft', parked, RUNWAY_Y, 7.2, 0x11)
     # Two UFOs over the garden centre.
-    add('saucer', -2400, 700, 300, 0x11f9)
-    add('saucer', -1200, 2300, 420, 0x11f9)
+    add('saucer', -2400, 800, 400, 0x11f9)
+    add('saucer', -1200, 2500, 520, 0x11f9)
     # The orb in tool rental.
-    add('generator_orb', 4500, 2620, 112, 0x10b9)
+    add('generator_orb', 4850, 2650, 112, 0x10b9)
+    # The roof: the slabs of forcefield the original's worlds roof their orbs' enclosures with, edge to edge over the
+    # store, in orange and white, ROOF_GAP over the walls. Quality 2 colours a slab 6, the store's orange; quality 7
+    # white. Like the original's, they stand while the orb does.
+    across = round((WIDTH + 2 * WALL) / ROOF_SLAB + 0.5)
+    along = round((DEPTH + 2 * WALL) / ROOF_SLAB + 0.5)
+    for column in range(across):
+        for row in range(along):
+            x = WIDTH / 2 + (column - (across - 1) / 2) * ROOF_SLAB
+            y = DEPTH / 2 + (row - (along - 1) / 2) * ROOF_SLAB
+            add('forcefield_z', x, y, HEIGHT + ROOF_GAP, ROOF_ORANGE if (column + row) % 2 == 0 else ROOF_WHITE)
     # Aliens in the first cage of each department that has them, and vehicles roaming the aisles.
     _, cages = layout()
     for x, y in cages[::2]:
         add('alien', x, y, 0, 0x135)
-    add('ground_vehicle', 1500, 1500, 0, 0x1819, timer=1)
-    add('ground_vehicle', 3000, 1460, 0, 0x1819, timer=1, attitude=(128, 0, 0))
-    add('ground_vehicle', 2400, 800, 0, 0x1819, timer=1, attitude=(64, 0, 0))
+    add('ground_vehicle', 1500, 1700, 0, 0x1819, timer=1)
+    add('ground_vehicle', 3200, 1600, 0, 0x1819, timer=1, attitude=(128, 0, 0))
+    add('ground_vehicle', 2600, 900, 0, 0x1819, timer=1, attitude=(64, 0, 0))
     start = (STORE_X + parked + 120, STORE_Y + RUNWAY_Y, 7.2)
     return result, start
 
@@ -625,7 +627,7 @@ def theatre():
 
 
 BRIEFING = '''X 14000 150 14 -48 6000 0 6000
-COBWORKS (prototype)
+COBWORKS, Home & Yard
   A giant home-improvement
 store to fly through, with
 its airstrip in the garden
@@ -634,31 +636,31 @@ centre. GEN-94's prototype.
 
 
 def files():
-    roofless, enclosed = Scenery(), Scenery()
-    store(roofless, roofed=False)
-    store(enclosed, roofed=True)
+    scenery = Scenery()
+    store(scenery)
     return {
-        'prototype.cct': theatre(),
-        'prototype.twr': BRIEFING.replace('\n', '\r\n').encode('ascii'),
-        'roofless.scenery': roofless.written('GEN-94\'s store, roofless: walls and tall shelving with the sky above').encode('ascii'),
-        'enclosed.scenery': enclosed.written('GEN-94\'s store, enclosed: the same store under a roof, with its lights').encode('ascii'),
+        'cobworks.cct': theatre(),
+        'cobworks.twr': BRIEFING.replace('\n', '\r\n').encode('ascii'),
+        'cobworks.scenery': scenery.written('COBWORKS, Home & Yard: the store\'s buildings, under its roof of forcefields').encode('ascii'),
     }
 
 
 SOURCES = {
-    'prototype.cct': 'the store\'s objects: the airstrip in the garden centre, the aircraft, two UFOs, the orb, caged aliens and roaming vehicles',
-    'prototype.twr': 'the store\'s sky, atmosphere and briefing',
-    'roofless.scenery': 'the store open to the sky: floor, walls, shelving, signs, cages, tool rental, garden centre and car park',
-    'enclosed.scenery': 'the same store under a roof with its lights and trusses',
+    'cobworks.cct': 'the store\'s objects: the airstrip in the garden centre, the aircraft, two UFOs, the orb, caged aliens, '
+                    'roaming vehicles and the roof\'s forcefield slabs',
+    'cobworks.twr': 'the store\'s sky, atmosphere and briefing',
+    'cobworks.scenery': 'the store\'s floor, walls, shelving, signs, cages, tool rental, garden centre and car park',
 }
 
 
 def provenance(contents):
     return json.dumps({
-        'reference': 'GEN-94\'s store, a giant home-improvement store to fly through, as the prototypes of its two versions',
-        'origin': 'Original work made for the horststaley/corncob-redux fork by tools/make_bigbox.py, which writes every file; '
-                  'it takes nothing from the original game\'s assets or from any real store\'s name, logo or sign.',
-        'generator': 'tools/make_bigbox.py',
+        'reference': 'COBWORKS, Home & Yard: GEN-94\'s store, a giant home-improvement store to fly through',
+        'origin': 'Original work made for the horststaley/corncob-redux fork by tools/make_cobworks.py, which writes every '
+                  'file; it takes nothing from the original game\'s assets or from any real store\'s name, logo or sign. '
+                  'The roof is the original\'s own forcefield object, placed by the world\'s objects as the original\'s '
+                  'worlds place it; its model stays the original\'s and is not copied here.',
+        'generator': 'tools/make_cobworks.py',
         'files': [{'path': name, 'source': SOURCES[name], 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
                   for name, data in contents.items()],
     }, indent=2) + '\n'
@@ -757,12 +759,8 @@ def floor_plan(path):
     image.save(path, optimize=True)
 
 
-# The three names proposed for the store (GEN-94), each with its line, the first recommended.
-NAMES = [('cobworks', 'COBWORKS', 'HOME & YARD'), ('hangar-9', 'HANGAR 9', 'HOME SUPPLY'), ('plank-and-bolt', 'PLANK & BOLT', 'HOME IMPROVEMENT')]
-
-
 def sign_mockup(path, name, line):
-    """A name's sign as the store would wear it: white letters on an orange panel, on the grey wall under its band."""
+    """The store's sign as it wears it: white letters on an orange panel, on the grey wall under its band."""
     from PIL import Image, ImageDraw
     orange = tuple(round(v * 255 / 63) for v in PALETTE[ORANGE])
     width, height = 1600, 640
@@ -790,17 +788,16 @@ def sign_mockup(path, name, line):
 
 
 def pictures(folder):
-    """The floor plan, and a mock-up of each proposed name's sign."""
+    """The floor plan, and a mock-up of the store's sign."""
     folder.mkdir(parents=True, exist_ok=True)
     floor_plan(folder / 'floor-plan.png')
-    for stem, name, line in NAMES:
-        sign_mockup(folder / f'sign-{stem}.png', name, line)
+    sign_mockup(folder / 'sign-cobworks.png', SIGN_NAME, SIGN_LINE)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--check', action='store_true', help='check the files instead of writing them')
-    parser.add_argument('--pictures', type=pathlib.Path, help='also draw the floor plan and the name mock-ups into this folder, with Pillow')
+    parser.add_argument('--pictures', type=pathlib.Path, help='also draw the floor plan and the sign into this folder, with Pillow')
     args = parser.parse_args()
     contents = files()
     written = dict(contents)
@@ -808,9 +805,9 @@ def main():
     if args.check:
         stale = [name for name, data in written.items() if not (FOLDER / name).is_file() or (FOLDER / name).read_bytes() != data]
         if stale:
-            print('Not as tools/make_bigbox.py writes them: ' + ', '.join(stale), file=sys.stderr)
+            print('Not as tools/make_cobworks.py writes them: ' + ', '.join(stale), file=sys.stderr)
             return 1
-        print(f'All {len(written)} files in assets/worlds/bigbox are as tools/make_bigbox.py writes them.')
+        print(f'All {len(written)} files in assets/worlds/cobworks are as tools/make_cobworks.py writes them.')
         return 0
     FOLDER.mkdir(parents=True, exist_ok=True)
     for name, data in written.items():

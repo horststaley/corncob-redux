@@ -2,10 +2,12 @@
 #include <array>
 #include <cstdlib>
 #include <iostream>
+#include <iterator>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <variant>
+#include <vector>
 #include "graphics/scene.h"
 #include "maths/random.h"
 #include "resources/assets.h"
@@ -70,8 +72,9 @@ void format_checks() {
   refused("scenery 1\ncolour 6 1 2\n", "colour takes a palette colour");
   refused("scenery 1\ncolour 6 1 2 3\ncolour 6 1 2 3\n", "scenery line 3: the colour is set twice");
   refused("scenery 1\npolygon 6  0 0 0  1 0 0  1 1 0\n", "scenery line 2: a shape follows the model it belongs to");
-  refused("scenery 1\nmodel a\nmodel b\npoint 1  0 0 0\n", "scenery model \"a\" has no shapes");
-  refused("scenery 1\nmodel a\n", "scenery model \"a\" has no shapes");
+  refused("scenery 1\nmodel a\nmodel b\npoint 1  0 0 0\n", "scenery line 2: model \"a\" has no shapes");
+  refused("scenery 1\nmodel a\n", "scenery line 2: model \"a\" has no shapes");
+  refused("scenery 1\nmodel a\npolygon 0x44ce  0 0 0  1 0 0  0 1 0\n", "scenery line 3: scenery's colours are 0 to 255, never a colour variable");
   refused("scenery 1\nmodel a\npoint 1  0 0 0\nmodel a\n", "scenery line 4: the model is named twice");
   refused("scenery 1\nmodel a b\n", "model takes one name");
   refused("scenery 1\nplace a 0 0 0 0\n", "scenery line 2: no model is named \"a\" before it is placed");
@@ -81,33 +84,32 @@ void format_checks() {
   refused("scenery 1\nmodel a\npolygon 1  0 0 0  1 0 0\n", "polygon needs at least 3 corners");
   refused("scenery 1\nmodel a\npoint 1  0 0 40000\n", "a coordinate must be a whole number from -32768 to 32767");
   refused("scenery 1\nmodel a\ntype 6\n", "scenery line 3: unknown statement \"type\"");
-  // A piece's model must come before it; shapes after a place statement belong to no model.
+  // a piece's model must come before it; shapes after a place statement belong to no model
   refused("scenery 1\nmodel a\npoint 1  0 0 0\nplace a 0 0 0 0\npoint 2  0 0 0\n", "scenery line 5: a shape follows the model it belongs to");
 }
 
 void embedded_checks() {
-  /// The original worlds have no scenery; both prototypes of GEN-94's store share its objects and differ in their roof
+  /// The original worlds have no scenery; COBWORKS has, with its orb, its UFOs and its roof of the original's forcefields
   for(auto const group : {world::theatre_group::earth, world::theatre_group::other_worlds, world::theatre_group::practice}) {
     for(auto const &definition : world::theatres(group)) {
       require(!world::load_theatre(definition.name).scenery, "an original world has scenery");
     }
   }
-  auto const roofless{world::load_prototype(world::prototype_worlds[0])};
-  auto const enclosed{world::load_prototype(world::prototype_worlds[1])};
-  for(auto const *theatre : {&roofless, &enclosed}) {
-    require(theatre->scenery && !theatre->scenery->pieces.empty() && theatre->expansion, "a prototype has no scenery");
-    auto const &scenery{*theatre->scenery};
-    require(std::ranges::all_of(scenery.pieces, [&](auto const &piece){return piece.model < scenery.models.size();}), "a piece places no model");
-    require(scenery.colours[6] && !scenery.colours[2] && !scenery.colours[11], "a prototype's colours are not the store's");
-    require(std::ranges::any_of(theatre->objects, [](auto const &object){return object.type == world::object_type::generator_orb;}), "a prototype has no orb");
-    require(std::ranges::count(theatre->objects, world::object_type::saucer, &world::placed_object::type) == 2, "a prototype has not two UFOs");
-  }
-  require(roofless.objects.size() == enclosed.objects.size() && roofless.start == enclosed.start, "the prototypes' objects differ");
-  auto const has_roof{[](world::theatre const &theatre){
-    return std::ranges::contains(theatre.scenery->models, "roof", &resources::scenery_model::name);
-  }};
-  require(has_roof(enclosed) && !has_roof(roofless), "only the enclosed store has a roof");
-  require(enclosed.scenery->pieces.size() > roofless.scenery->pieces.size(), "the enclosed store adds no roof");
+  auto const store{world::load_prototype(world::prototype_worlds[0])};
+  require(store.scenery && !store.scenery->pieces.empty() && store.expansion, "the store has no scenery");
+  auto const &scenery{*store.scenery};
+  require(std::ranges::all_of(scenery.pieces, [&](auto const &piece){return piece.model < scenery.models.size();}), "a piece places no model");
+  require(scenery.colours[6] && !scenery.colours[2] && !scenery.colours[11], "the store's colours are not its own");
+  auto const count{[&](world::object_type const type){return std::ranges::count(store.objects, type, &world::placed_object::type);}};
+  require(count(world::object_type::generator_orb) == 1, "the store has not one orb");
+  require(count(world::object_type::saucer) == 2, "the store has not two UFOs");
+  // the roof: forcefield slabs edge to edge over the walls, at one height, every one of them high above the floor
+  std::vector<world::placed_object> roof;
+  std::ranges::copy_if(store.objects, std::back_inserter(roof), [](auto const &object){return object.type == world::object_type::forcefield_z;});
+  require(roof.size() == 40, "the store's roof is not its forty slabs");
+  require(std::ranges::all_of(roof, [&](auto const &object){return object.position.z == roof.front().position.z && object.position.z >= 100'000;}),
+          "the store's roof is not level, over its walls");
+  require(!std::ranges::contains(scenery.models, "roof", &resources::scenery_model::name), "the store's scenery has a roof of its own");
   try {
     world::load_prototype("prototype/unknown");
   } catch(std::invalid_argument const&) {
@@ -123,7 +125,7 @@ void rendering_checks() {
   auto const store{world::load_prototype(world::prototype_worlds[0])};
   auto bare{store};
   bare.scenery.reset();
-  // Down the main aisle from inside the garden doors, 100 units up, looking east.
+  // down the main aisle from inside the garden doors, 100 units up, looking east
   graphics::camera const eye{
     .position{820'000, 950'000, 10'000},
     .attitude{.heading{0}, .pitch{0}, .roll{0}},
@@ -148,7 +150,7 @@ void rendering_checks() {
   auto const plain{draw(bare, without, without_colours)};
   require(drawn.objects == plain.objects, "the scenery changed the objects drawn");
   require(drawn.polygons > plain.polygons + 1000, "the store's scenery was not drawn");
-  // The renderer hands on the palette as the display shows it, a touch darker than the set colours.
+  // the renderer hands on the palette as the display shows it, a touch darker than the set colours
   auto const &store_orange{with_colours[6]};
   require(store_orange.red > 240 && store_orange.green > 90 && store_orange.green < 105 && store_orange.blue == 0, "the store's orange is not in its palette");
   require(without_colours[6].red < 180 && without_colours[6].green < 90, "a world without scenery lost the EGA brown");

@@ -201,7 +201,7 @@ struct theatre {
   bool training{false};
   bool slalom{false};
   // The world's own buildings and fittings, which only change what is drawn; none for the original worlds.
-  std::shared_ptr<resources::world_scenery const> scenery{};
+  std::shared_ptr<resources::world_scenery const> scenery;
 };
 
 bool in_active_neighbourhood(maths::world_position const &position, maths::world_position const &observer) noexcept;

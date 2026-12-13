@@ -1,0 +1,25 @@
+{
+  "reference": "COBWORKS, Home & Yard: GEN-94's store, a giant home-improvement store to fly through",
+  "origin": "Original work made for the horststaley/corncob-redux fork by tools/make_cobworks.py, which writes every file; it takes nothing from the original game's assets or from any real store's name, logo or sign. The roof is the original's own forcefield object, placed by the world's objects as the original's worlds place it; its model stays the original's and is not copied here.",
+  "generator": "tools/make_cobworks.py",
+  "files": [
+    {
+      "path": "cobworks.cct",
+      "source": "the store's objects: the airstrip in the garden centre, the aircraft, two UFOs, the orb, caged aliens, roaming vehicles and the roof's forcefield slabs",
+      "bytes": 2416,
+      "sha256": "1fb290bd6c76a3342ad8948469951dca3abb9c702d44d755d2f0148c828d984b"
+    },
+    {
+      "path": "cobworks.twr",
+      "source": "the store's sky, atmosphere and briefing",
+      "bytes": 168,
+      "sha256": "9af16b399f88fa25c6a22bf513bb30bf3fa89ae0352e048ddc0f27e45c5506a8"
+    },
+    {
+      "path": "cobworks.scenery",
+      "source": "the store's floor, walls, shelving, signs, cages, tool rental, garden centre and car park",
+      "bytes": 174805,
+      "sha256": "fcf95d872577dd930a5309f1c9d576b44a2b07f8f6f18d36781171bc109fc09a"
+    }
+  ]
+}

@@ -19,7 +19,7 @@ std::optional<int64_t> number(std::string_view word);
 // One line of a model's text, numbered from 1, to read and to name in what is wrong with it.
 struct statement {
   std::span<std::string_view const> words;
-  std::string_view source;                                                     // What the text is, such as "replacement model".
+  std::string_view source;                                                     // what the text is, such as "replacement model"
   unsigned int line;
 
   std::invalid_argument fail(std::string_view problem) const;

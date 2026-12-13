@@ -14,13 +14,14 @@ world_scenery parse_world_scenery(std::string_view const text) {
   /// Statements one to a line: palette colours, then models, each followed by its shapes, and the pieces that place them
   world_scenery result;
   bool started{false};
-  std::optional<size_t> open_model;                                            // The model that shape statements add to.
+  std::optional<size_t> open_model;                                            // the model that shape statements add to
+  unsigned int open_model_line{0};
   unsigned int line_number{0};
   size_t position{0};
   auto finish_model{[&]{
     if(!open_model) return;
     auto &model{result.models[*open_model]};
-    if(model.shapes.empty()) throw std::invalid_argument{std::format("scenery model \"{}\" has no shapes", model.name)};
+    if(model.shapes.empty()) throw std::invalid_argument{std::format("scenery line {}: model \"{}\" has no shapes", open_model_line, model.name)};
     model.bounds = shape_bounds(model.shapes);
   }};
   while(position <= text.size()) {
@@ -44,7 +45,7 @@ world_scenery parse_world_scenery(std::string_view const text) {
       auto const index{static_cast<size_t>(statement.value(1, 0, 15, "a palette colour"))};
       if(index == 2 || index == 11) throw statement.fail("colours 2 and 11 are each tile's own ground and sky");
       if(result.colours[index]) throw statement.fail("the colour is set twice");
-      std::array<uint8_t, 3> value{};
+      std::array<uint8_t, 3> value{0, 0, 0};
       for(size_t channel{0}; channel != 3; ++channel) value[channel] = static_cast<uint8_t>(statement.value(2 + channel, 0, 63, "a colour's channel"));
       result.colours[index] = value;
     } else if(keyword == "model") {
@@ -52,6 +53,7 @@ world_scenery parse_world_scenery(std::string_view const text) {
       if(named(line[1]) != result.models.end()) throw statement.fail("the model is named twice");
       finish_model();
       open_model = result.models.size();
+      open_model_line = line_number;
       result.models.emplace_back().name = line[1];
     } else if(keyword == "place") {
       if(line.size() != 6) throw statement.fail("place takes a model's name, its position x y z and its heading");
@@ -74,6 +76,8 @@ world_scenery parse_world_scenery(std::string_view const text) {
         throw statement.fail(std::format("unknown statement \"{}\"", keyword));
       }
       if(!open_model) throw statement.fail("a shape follows the model it belongs to");
+      // the original's colour variables are set as each object is drawn, so scenery, drawn before the objects, takes none
+      if(*model_text::number(line[1]) > 255) throw statement.fail("scenery's colours are 0 to 255, never a colour variable");
     }
   }
   if(!started) throw std::invalid_argument{"scenery is empty"};

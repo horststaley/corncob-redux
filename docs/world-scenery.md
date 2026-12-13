@@ -2,8 +2,8 @@
 
 A world made for the fork can carry its own scenery: buildings, shelving, signs
 and other fittings, drawn from flat polygons as the original's models are, so
-that both the CPU renderer and the GPU renderer draw it. GEN-94's store
-([bigbox](bigbox)) is the first world with scenery. The original worlds have
+that both the CPU renderer and the GPU renderer draw it. GEN-94's store,
+[COBWORKS](cobworks), is the first world with scenery. The original worlds have
 none, and draw exactly as before.
 
 Scenery only changes what is drawn. Collisions, flight, enemies, saved
@@ -41,7 +41,7 @@ place lamp 830000 950000 0 0
 | `scenery 1` | The first statement: the format's version. |
 | `colour INDEX RED GREEN BLUE` | Sets palette colour `INDEX`, 0 to 15, to this red, green and blue, 0 to 63 each, as a theatre's own sky and ground colours are given, for this world. Colours 2 and 11 are each tile's ground and sky and cannot be set. Each colour is set at most once. |
 | `model NAME` | Starts a model. The shape statements that follow it, up to the next `model` or `place`, are its shapes, drawn in that order. Each name is given once, and each model has at least one shape. |
-| `polygon`, `line`, `point`, `disc` | A shape of the model, as in a [replacement model](replacement-models.md#file-format): coordinates in model units, two centimetres each, from -32768 to 32767, around the piece's position, +x and +y along the world's x and y and +z up before its heading turns it. |
+| `polygon`, `line`, `point`, `disc` | A shape of the model, as in a [replacement model](replacement-models.md#file-format): coordinates in model units, two centimetres each, from -32768 to 32767, around the piece's position, +x and +y along the world's x and y and +z up before its heading turns it. A shape's colour is 0 to 255; scenery takes none of the original's colour variables, which are set as each object is drawn, after the scenery. |
 | `place NAME X Y Z HEADING` | A piece of scenery: the model named `NAME`, which comes before it, at world position `X Y Z`, in the world's units as objects' positions are, turned by `HEADING` degrees, -360 to 360. |
 
 Pieces are drawn in the order they are placed. A colour set by the scenery

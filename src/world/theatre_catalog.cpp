@@ -94,13 +94,12 @@ theatre load_theatre(std::string_view const name) {
   return result;
 }
 theatre load_prototype(std::string_view const name) {
-  /// Both versions share the store's objects and briefing; only their scenery differs, with and without the roof
-  auto const scenery{name == prototype_worlds[0] ? resources::bigbox_roofless_scenery_asset()
-                     : name == prototype_worlds[1] ? resources::bigbox_enclosed_scenery_asset()
-                     : throw std::invalid_argument{"unknown prototype world '" + std::string{name} + "'"}};
-  auto result{decode_theatre(resources::bigbox_prototype_asset())};
+  /// The store's objects, roof included, its briefing, and its buildings as scenery
+  if(name != prototype_worlds[0]) throw std::invalid_argument{"unknown prototype world '" + std::string{name} + "'"};
+  auto const scenery{resources::cobworks_scenery_asset()};
+  auto result{decode_theatre(resources::cobworks_world_asset())};
   result.expansion = true;
-  apply_briefing(result, resources::bigbox_prototype_briefing_asset());
+  apply_briefing(result, resources::cobworks_briefing_asset());
   result.scenery = std::make_shared<resources::world_scenery const>(
     resources::parse_world_scenery({reinterpret_cast<char const*>(scenery.data()), scenery.size()}));
   return result;

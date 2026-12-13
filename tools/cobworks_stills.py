@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Capture the stills of COBWORKS, GEN-94's store, with corncob_capture, the GPU renderer beside the CPU renderer.
+
+Each view is captured twice, in GPU mode with the modern looks and with the CPU renderer as the original draws, and the
+two are put side by side: GPU on the left, CPU on the right. docs/cobworks lists the views. Run from the repository
+root, with a corncob_capture built with the GPU renderer:
+
+    python3 tools/cobworks_stills.py build/corncob_capture docs/cobworks
+"""
+
+import argparse
+import pathlib
+import subprocess
+import tempfile
+
+from PIL import Image, ImageDraw
+
+SIZE = (1920, 1080)
+WORLD = 'prototype/cobworks'
+RENDERERS = {
+    # GPU mode with the modern looks that the store's flat polygons take: haze, sun lighting, smooth edges and glow.
+    'GPU': ['--renderer=gpu', '--replacement-models=on', '--haze', '--sun-lighting', '--smooth-edges', '--glow'],
+    # The original look: the CPU renderer in sixteen colours.
+    'CPU': ['--renderer=cpu'],
+}
+COMMON = ['--seed=7', '--advance=0', '--hold', '--flight']
+# Each view: its name, what it shows, and its camera, positions in the world's units.
+VIEWS = [
+    ('main-aisle', 'down the main aisle from just inside the garden doors, 150 up',
+     ['--eye=8150,9700,150', '--at=9800,9700,250', '--fov=80']),
+    ('roof-from-inside', 'the roof and the gap over the walls, from inside, 450 up',
+     ['--eye=8600,9300,450', '--at=11500,10600,1050', '--fov=80']),
+    ('garden-doors', 'the garden doors, the sign, the walls and the roof floating over them, from the garden',
+     ['--eye=6500,9100,300', '--at=8000,9700,550', '--fov=80']),
+    ('overview', 'the whole store from 3,200 up, to the north-east',
+     ['--eye=5000,4400,3200', '--at=10600,9600,600', '--fov=70']),
+    ('tools-aisle', 'down an aisle in tools, from over the main aisle, 140 up',
+     ['--eye=9600,9600,140', '--at=9600,10900,100', '--fov=80']),
+    ('tool-rental', 'the orb in tool rental, from over the main aisle',
+     ['--eye=11400,9700,300', '--at=12850,10650,112', '--fov=80']),
+    ('takeoff', 'the garden doors and the sign from the airstrip, 60 up, as after a takeoff',
+     ['--eye=6200,9700,60', '--at=8000,9700,250', '--fov=80']),
+    ('entrance', 'the entrance and the sign from the car park, 60 up',
+     ['--eye=10600,6700,60', '--at=10600,8000,500', '--fov=80']),
+]
+
+
+def capture(tool, arguments, output):
+    subprocess.run([tool, *arguments, f'--size={SIZE[0]}x{SIZE[1]}', f'--output={output}'], check=True, stdout=subprocess.DEVNULL)
+    return Image.open(output).convert('RGB')
+
+
+def caption(image, text):
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([0, 0, 12 + len(text) * 6, 22], fill=(0, 0, 0))
+    draw.text((6, 5), text, fill=(255, 255, 255))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser.add_argument('capture', help='the corncob_capture executable')
+    parser.add_argument('output', type=pathlib.Path, help='the folder the stills go in, such as docs/cobworks')
+    args = parser.parse_args()
+    args.output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as scratch:
+        for view, _, camera in VIEWS:
+            pair = Image.new('RGB', (SIZE[0], SIZE[1] // 2))
+            for index, (renderer, looks) in enumerate(RENDERERS.items()):
+                frame = capture(args.capture, [f'--world={WORLD}', *COMMON, *camera, *looks], pathlib.Path(scratch) / 'frame.png')
+                frame = frame.resize((SIZE[0] // 2, SIZE[1] // 2), Image.Resampling.LANCZOS)
+                caption(frame, f'{view}, {renderer}')
+                pair.paste(frame, (index * SIZE[0] // 2, 0))
+            path = args.output / f'{view}.jpg'
+            pair.save(path, quality=88, subsampling=0, optimize=True, progressive=True)
+            print(f'{path.name}: {pair.width}x{pair.height}, {path.stat().st_size} bytes')
+
+
+if __name__ == '__main__':
+    main()

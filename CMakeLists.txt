@@ -294,11 +294,10 @@ embed_resource(survey_marker_model models/survey_marker.model)
 embed_resource(tower_doorway_model models/tower_doorway.model)
 embed_resource(experimental_aircraft_model models/experimental_aircraft.model)
 embed_resource(rescue_van_model models/rescue_van.model)
-# GEN-94's store, made for the fork by tools/make_bigbox.py: see docs/bigbox.
-embed_resource(bigbox_prototype worlds/bigbox/prototype.cct)
-embed_resource(bigbox_prototype_briefing worlds/bigbox/prototype.twr)
-embed_resource(bigbox_roofless_scenery worlds/bigbox/roofless.scenery)
-embed_resource(bigbox_enclosed_scenery worlds/bigbox/enclosed.scenery)
+# COBWORKS, GEN-94's store, made for the fork by tools/make_cobworks.py: see docs/cobworks.
+embed_resource(cobworks_world worlds/cobworks/cobworks.cct)
+embed_resource(cobworks_briefing worlds/cobworks/cobworks.twr)
+embed_resource(cobworks_scenery worlds/cobworks/cobworks.scenery)
 
 
 # The optional GPU world renderer loads OpenGL from whichever context it is given, so it links no GL library.

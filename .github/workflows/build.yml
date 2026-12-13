@@ -4609,8 +4609,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  bigbox-prototypes:
-    name: linux-x86_64 / RelWithDebInfo GEN-94 store prototypes
+  cobworks:
+    name: linux-x86_64 / RelWithDebInfo GEN-94 store, COBWORKS
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
@@ -4636,8 +4636,8 @@ jobs:
             libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-pil
           echo CC=gcc-16 >> "$GITHUB_ENV"
           echo CXX=g++-16 >> "$GITHUB_ENV"
-      - name: Check that the store's files are as tools/make_bigbox.py writes them
-        run: python3 tools/make_bigbox.py --check
+      - name: Check that the store's files are as tools/make_cobworks.py writes them
+        run: python3 tools/make_cobworks.py --check
       - name: Restore compiler cache
         uses: actions/cache@v5
         with:
@@ -4672,15 +4672,15 @@ jobs:
             "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
       - name: Build
         run: cmake --build build --target corncob_capture
-      - name: Capture the prototypes' stills
+      - name: Capture the store's stills
         run: |
-          # The views are in the script and docs/bigbox/README.md; the pictures checked in there are these.
-          python3 tools/bigbox_stills.py build/corncob_capture stills | tee stills.txt
-          cp docs/bigbox/floor-plan.png docs/bigbox/sign-*.png stills/
+          # The views are in the script and docs/cobworks/README.md; the pictures checked in there are these.
+          python3 tools/cobworks_stills.py build/corncob_capture stills | tee stills.txt
+          cp docs/cobworks/floor-plan.png docs/cobworks/sign-cobworks.png stills/
           {
-            echo '### GEN-94 store prototypes'
+            echo '### COBWORKS, GEN-94 store'
             echo
-            echo 'Roofless on the left, enclosed on the right, from the views in `tools/bigbox_stills.py`.'
+            echo 'GPU on the left, CPU on the right, from the views in `tools/cobworks_stills.py`.'
             echo
             echo '| Still | Size |'
             echo '| --- | --- |'
@@ -4690,25 +4690,37 @@ jobs:
         run: |
           {
             echo
-            echo '| Prototype | Renderer | Polygons | Mean ms | 99th percentile ms |'
-            echo '| --- | --- | --- | --- | --- |'
-            for prototype in roofless enclosed; do
-              for renderer in cpu gpu; do
-                line=$(build/corncob_capture --world=prototype/bigbox-$prototype --seed=7 --advance=0 --hold --flight \
-                  --eye=8150,9500,100 --at=9500,9500,80 --fov=80 --size=1920x1080 --renderer=$renderer --time-frames=60 \
-                  --output=timing.png | grep -v '^GPU renderer' | tr '\n' ' ')
-                polygons=$(grep -o 'polygons=[0-9]*' <<< "$line" | cut -d= -f2)
-                mean=$(grep -o 'mean_ms=[0-9.]*' <<< "$line" | cut -d= -f2)
-                p99=$(grep -o 'p99_ms=[0-9.]*' <<< "$line" | cut -d= -f2)
-                echo "| $prototype | $renderer | $polygons | $mean | $p99 |"
-              done
+            echo '| Renderer | Polygons | Mean ms | 99th percentile ms |'
+            echo '| --- | --- | --- | --- |'
+            for renderer in cpu gpu; do
+              line=$(build/corncob_capture --world=prototype/cobworks --seed=7 --advance=0 --hold --flight \
+                --eye=8150,9700,150 --at=9800,9700,250 --fov=80 --size=1920x1080 --renderer=$renderer --time-frames=60 \
+                --output=timing.png | grep -v '^GPU renderer' | tr '\n' ' ')
+              polygons=$(grep -o 'polygons=[0-9]*' <<< "$line" | cut -d= -f2)
+              mean=$(grep -o 'mean_ms=[0-9.]*' <<< "$line" | cut -d= -f2)
+              p99=$(grep -o 'p99_ms=[0-9.]*' <<< "$line" | cut -d= -f2)
+              echo "| $renderer | $polygons | $mean | $p99 |"
             done
+          } | tee -a stills/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Fly a U-turn in the main aisle
+        run: |
+          # Banked 80 degrees, stick full back, from the main aisle's south side 650 up: how wide a U-turn is inside.
+          mkdir -p turn
+          build/corncob_capture --world=prototype/cobworks --flight --pilot=9000,9400,650 --attitude=0,0,-80 --speed=5000 \
+            --stick=0,512 --frames=41 --fps=4 --size=320x200 --renderer=cpu --output=turn/%04d.png | grep '^frame=' > stills/u-turn.txt
+          {
+            echo
+            echo 'A U-turn in the main aisle, from `stills/u-turn.txt`, a frame every quarter second:'
+            echo
+            awk '{ split($2, p, "[=,]"); split($3, a, "[=,]");
+                   if (NR == 1) { y0 = p[3]; z0 = p[4] } if (p[3] > y) y = p[3];
+                   if (!done && a[2] >= 180 && a[2] < 270) { done = 1; printf "- 180 degrees after %.2f s, %.0f across, %.0f lower\n", (NR - 1) / 4, y - y0, z0 - p[4] } }' stills/u-turn.txt
           } | tee -a stills/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Upload stills
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: bigbox-prototypes
+          name: cobworks
           path: stills/
           if-no-files-found: error
           retention-days: 14

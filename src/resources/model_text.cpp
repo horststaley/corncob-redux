@@ -56,7 +56,7 @@ bool read_shape(statement const &line, std::vector<primitive> &shapes) {
   auto const parsed{number(line.words[1])};
   if(!parsed || *parsed < 0 || *parsed > std::numeric_limits<colour_reference>::max()) throw line.fail("a colour is 0 to 255, or an original colour variable from 0x100 to 0xffff");
   auto const shade{static_cast<colour_reference>(*parsed)};
-  // Corners from word `first` on, three numbers each.
+  // corners from word `first` on, three numbers each
   auto corners{[&](size_t const first, size_t const minimum){
     if(line.words.size() < first || (line.words.size() - first) % 3 != 0) throw line.fail("corners take three numbers each, x y z");
     if((line.words.size() - first) / 3 < minimum) throw line.fail(std::format("{} needs at least {} corners", keyword, minimum));
