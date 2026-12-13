@@ -22,7 +22,7 @@ random numbers, recordings and saved missions are the same with them on or off.
 | --- | --- | --- |
 | Touchdown | A burst of dust under each main wheel, billowing up and out along the first moments on the ground. It is bigger the harder and faster the landing. On a runway it is paler and thinner, more like tyre smoke. | Fades over 5 s |
 | Roll-out and take-off run | Two dust trails from the main wheels while rolling faster than 4 m/s, thicker with speed. They are thickest on sand, thinner on other ground and thinnest on a runway. | Each puff 2.5 s |
-| Vehicles on sand | Ground vehicles and the rescue van raise a dust trail while driving on sand: White Sands, Quari and the Wasteland. They raise none on grass, ice, dark ground or a runway's paving, and none while standing still. Dust already raised stays where it rose when the vehicle turns, stops or is destroyed, and fades there. | Each puff up to 2.2 s, about 200 m of trail at most |
+| Vehicles on sand | Ground vehicles and the rescue van raise a dust trail while driving on sand: White Sands, Quari and the Wasteland. They raise none on grass, ice, dark ground or a runway's paving, and none while standing still. A runway raised overhead, as on Quari, is not paving under their wheels. Dust already raised stays where it rose when the vehicle turns, stops or is destroyed, and fades there. | Each puff up to 2.2 s, about 200 m of trail at most |
 | A damaged aircraft | A smoke trail from the aircraft you fly, starting with the second hit. It is light grey at first, then thicker and darker up to black smoke at 25 hits. When you eject, board another aircraft or lose this one, it puts out no more, and its trail and wheels' dust fade where they were. | Each puff 3 s |
 | Burning wrecks | A black plume rising from every wreck whose fires burn, greying as it rises and leaning with the wind. It lasts as long as the fires, which in the original burn on. A wreck still moving, such as a generator orb collapsing, has none until it comes to rest. A new wreck's plume rises from then, its column growing as it burns. | Each puff 18 s |
 | Bomb craters | Thinner, paler smoke from a fresh bomb crater, which fades as the crater does. A crater placed with the scenery, such as the Slalom's pond, does not smoke, nor does a planted charge's, which never fades; its explosion's smoke is its own. A new crater's smoke rises from when it is made. | Each puff 12 s |
@@ -91,7 +91,8 @@ what is drawn.
 A frame drawn with no memory, such as a single capture or the first frame
 after loading, places the trail and the wheels' dust along the aircraft's
 present course instead, and a vehicle's or fragment's puffs along its present
-course. It shows no touchdown burst or explosion smoke, since
+course. The trail and dust stay where that frame put them, so they fade there
+if you then eject or board another aircraft. It shows no touchdown burst or explosion smoke, since
 it never saw them happen, and every wreck's and crater's plume whole, as if it
 had burned all along; so does a frame after frames that did not draw the look
 for a wreck or crater it first sees then. An explosion lasts about a sixth of a second, so at

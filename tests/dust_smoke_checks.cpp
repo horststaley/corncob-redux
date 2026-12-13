@@ -269,6 +269,15 @@ void field_checks() {
   auto const sand_dust{field(white_sands, {}, empty, rolling(runway, 5'000, true), 10)};
   auto const paving_dust{field(white_sands, {}, empty, rolling(runway, 5'000, true, true), 10)};
   require(!sand_dust.empty() && density(paving_dust) < density(sand_dust), "rolling on the runway raised as much dust as on the sand");
+  // A trail first seen whole, as when the look is turned on, stays where it was drawn once the aircraft is left.
+  {
+    graphics::smoke_memory fresh;
+    fresh.observe(white_sands, {}, flying(ahead, 30), 10);
+    auto const drawn{field(white_sands, {}, fresh, flying(ahead, 30), 10)};
+    fresh.observe(white_sands, {}, std::nullopt, 10.01);
+    auto const kept{field(white_sands, {}, fresh, std::nullopt, 10.01)};
+    require(!drawn.empty() && kept.size() + 1 >= drawn.size(), "a trail first seen whole vanished when the aircraft was left");
+  }
   // Left or lost, as when the pilot ejects or the aircraft is destroyed, the aircraft puts out no more, but its trail and
   // dust stay where they were put out and fade as they would have; a frame that follows on from none has none of them.
   {
@@ -462,6 +471,11 @@ void field_checks() {
     graphics::smoke_memory runway_seen;
     runway_seen.observe(theatre, std::span{&paved, 1}, std::nullopt, 10);
     require(field(theatre, {}, runway_seen, std::nullopt, 10).empty(), "a vehicle on a runway's paving raised dust");
+    // A runway raised overhead, as on Quari, is not under its wheels.
+    graphics::paving const raised{.centre{-560'000, -8'000, 30'000}, .extents{20'000, 3'000, 100}};
+    graphics::smoke_memory under_seen;
+    under_seen.observe(theatre, std::span{&raised, 1}, std::nullopt, 10);
+    require(field(theatre, {}, under_seen, std::nullopt, 10).empty() != sand, "a vehicle under a raised runway raised no dust off sand, or some on grass");
     theatre.objects.back().velocity = {0, 0, 0};
     graphics::smoke_memory parked;
     parked.observe(theatre, {}, std::nullopt, 10);

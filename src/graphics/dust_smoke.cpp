@@ -87,7 +87,8 @@ double reach(vec3<double> const &before, vec3<double> const &after, double const
 
 bool paved(std::span<paving const> const runways, vec3<double> const &position) noexcept {
   return std::ranges::any_of(runways, [&](paving const &runway){
-    return std::abs(position.x - runway.centre.x) < runway.extents.x && std::abs(position.y - runway.centre.y) < runway.extents.y;
+    return std::abs(position.x - runway.centre.x) < runway.extents.x && std::abs(position.y - runway.centre.y) < runway.extents.y
+           && std::abs(position.z - runway.centre.z) < runway.extents.z;
   });
 }
 
@@ -154,13 +155,13 @@ void smoke_memory::observe(world::theatre const &theatre, std::span<paving const
   auto const oldest{newest - static_cast<int64_t>(std::ceil(span / step))};
   // Without the aircraft, left or lost, its path is kept as long as its trails could last.
   if(wake) {
-    int64_t index{continuous ? static_cast<int64_t>(std::floor(*last / step)) + 1 : newest};
+    // A path that starts afresh takes up from the step after the last path's last, which that path keeps, or as far back
+    // as its trails reach. The steps the memory has not are kept as they are drawn, where the aircraft would have been on
+    // its present course, so that they stay where they were put.
+    auto const &latest{present.samples.empty() && !left.empty() ? left.back() : present};
+    int64_t index{continuous ? static_cast<int64_t>(std::floor(*last / step)) + 1 : latest.samples.empty() ? oldest : std::max(latest.end(), oldest)};
     // A path that breaks off is kept apart, so that what was put out along it fades where it was.
     if(!present.samples.empty() && (!continuous || index != present.end())) {
-      // The new path takes up from the step after the broken one, which keeps its own last step. The steps between,
-      // which the memory has not, are kept as they were drawn, where the aircraft would have been on its present course,
-      // so that they stay where they were put.
-      if(!continuous) index = std::max(present.end(), oldest);
       left.push_back(std::exchange(present, {}));
       if(left.size() > most_paths) left.erase(left.begin());
     }
