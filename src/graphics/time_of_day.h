@@ -12,7 +12,8 @@
 namespace corncob::graphics {
 
 // How a theatre's time of day colours its sky, from its own sky and sun: around a low sun, a warm glow, a warm band
-// along the horizon beneath it and the sun's disc in a matching colour; by night, nothing but faint stars.
+// along the horizon beneath it and the sun's disc in a matching colour, unless it is already red; by night, nothing but
+// faint stars.
 struct sky_tones {
   double low{0};                                                               // How low the sun stands: 1 at 10 degrees up or lower, 0 at 30 or higher, and by night.
   bool night{false};

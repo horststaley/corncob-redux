@@ -34,7 +34,9 @@ sky_tones theatre_sky_tones(world::theatre const &theatre, colour_table const &p
   auto const &sun{palette[theatre.sky.sun_colour & 15u]};
   result.glow = mix(sun, warm_glow, 0.5);
   result.band = mix(sun, warm_band, 0.6);
-  // The disc takes a paler glow, the more the lower the sun; a channel the sun's colour lacks stays dark.
+  // A sun already redder than a sunset's glow, as Dusk's red sun, keeps its own colour, the original's.
+  if(sun.green * warm_glow.red < warm_glow.green * sun.red) return result;
+  // Another disc takes a paler glow, the more the lower the sun; a channel the sun's colour lacks stays dark.
   auto const disc{mix(sun, mix(result.glow, {255, 255, 255}, 0.3), result.low)};
   std::array const from{sun.red, sun.green, sun.blue};
   std::array const to{disc.red, disc.green, disc.blue};

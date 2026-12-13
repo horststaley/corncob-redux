@@ -12,8 +12,13 @@ either renderer, with no dither or see-through grey. With haze they fade into
 it far off, and with smooth edges their outlines blend into the ground over
 about a pixel. A tall building's shadow is long: the White
 Sands tower, 320 metres tall, lays one as long as itself, 320 metres, under its
-45 degree sun, and much longer under Morning's and Dusk's low suns. They fade
-out between 8 and 12 kilometres away. There are none at night or with the sun
+45 degree sun, and much longer under Morning's and Dusk's low suns. While the
+GPU renderer draws, a shadow also fades out along the ground, in its own steps of
+shade, between 400 and 800 metres from the part of the building that casts it
+(GEN-90): under a low sun the tower's shadow then ends, rather than running on
+for 1.4 km in the Morning and 2.4 km at Dusk as a thin line towards the horizon.
+White Sands' tower's, 320 metres long under its 45 degree sun, lies within 400
+metres and is drawn whole; the CPU renderer draws every shadow as before. They fade out between 8 and 12 kilometres away. There are none at night or with the sun
 on the horizon.
 
 They fall only on the ground and the runways lying on it. Flat things, such as

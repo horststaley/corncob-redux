@@ -33,6 +33,17 @@ struct ground_shadow {
   static double constexpr static_full_reach{8000.0};                           // Metres to full strength.
   static double constexpr static_reach{12000.0};                               // Metres where they vanish.
   static double constexpr resting_height{0.25};                                // Metres above the surface that a face lies on it within.
+  // While the GPU draws, a static object's shadow also fades out along the ground with its distance from the part of the
+  // object that casts it, so that under a low sun a tall tower's shadow ends rather than running to the horizon.
+  static double constexpr long_full_reach{400.0};                              // Metres to full strength.
+  static double constexpr long_reach{800.0};                                   // Metres where it vanishes.
+};
+
+// A step of a static shadow's fade along the ground: its coverage, in steps of ground_shadow::full_coverage, cast by the
+// part of its caster up to `top` metres above the surface it lands on, from the step before's top, or the surface.
+struct shadow_step {
+  unsigned int coverage;
+  double top;
 };
 
 // One shading pass per frame: each pixel darkens at most once, however many shadow polygons cover it. The indexed frame
@@ -97,13 +108,16 @@ bool casts_static_shadow(world::object_type type, bool slalom) noexcept;
 double static_shadow_reach(double distance) noexcept;
 bool rests_on(std::span<vec3<double> const> points, double surface, double tolerance) noexcept;
 std::vector<vec3<double>> clip_above(std::span<vec3<double> const> polygon, double surface);
+std::vector<vec3<double>> clip_below(std::span<vec3<double> const> polygon, double height);
 std::optional<vec3<double>> shadow_direction(world::sky_parameters const &sky, bool dark_sky) noexcept;
 vec3<double> flatten(vec3<double> const &point, vec3<double> const &direction, double surface) noexcept;
 double shadow_strength(double height) noexcept;
 unsigned int shadow_coverage(double strength) noexcept;
+std::vector<shadow_step> long_shadow_steps(double strength, vec3<double> const &direction);
 unsigned int shadow_level(unsigned int coverage) noexcept;
 render::rgba_pixel shaded_colour(render::rgba_pixel colour, unsigned int strength, render::rgba_pixel shade, render::rgba_pixel black) noexcept;
 std::vector<vec3<double>> disc_shadow(vec3<double> const &centre, double radius, vec3<double> const &direction);
+std::vector<vec3<double>> disc_outline(vec3<double> const &centre, double radius, vec3<double> const &direction);
 std::vector<vec3<double>> clip_to_rectangle(std::span<vec3<double> const> polygon, double x_min, double x_max, double y_min, double y_max);
 
 inline unsigned int level_strength(unsigned int const level) noexcept {

@@ -571,8 +571,8 @@ bool scene_renderer::beyond_draw_distance(world::placed_object const &object, ca
 }
 
 scene_renderer::shadow_plan scene_renderer::plan_shadows(world::theatre const &theatre, camera const &observer,
-                                                        std::span<shadow_caster const> const casters) const {
-  /// Where each caster's shadow lands, if anywhere
+                                                        std::span<shadow_caster const> const casters, bool const fading) const {
+  /// Where each caster's shadow lands, if anywhere; with `fading`, as while the GPU draws, static shadows fade out along the ground
   shadow_plan plan;
   auto const sunlight{shadow_direction(theatre.sky, dark_sky())};
   if(!sunlight || casters.empty()) return plan;
@@ -593,13 +593,15 @@ scene_renderer::shadow_plan scene_renderer::plan_shadows(world::theatre const &t
     plan.platforms.push_back({static_cast<double>(top), centre.x - extents.x, centre.x + extents.x, centre.y - extents.y, centre.y + extents.y});
   }
   // Each caster lands on the highest surface the sunlight through its origin reaches. A static object stands on the
-  // ground, whatever the height of its origin, which may be its middle, and casts there in full, fading out far off.
+  // ground, whatever the height of its origin, which may be its middle, and casts there in full, fading out far off,
+  // and while fading, along the ground too.
   view_point const eye{observer.position};
   for(auto const &caster : casters) {
     view_point const position{caster.object.position};
     if(caster.fixed) {
-      unsigned int const coverage{shadow_coverage(static_shadow_reach(std::hypot(position.x - eye.x, position.y - eye.y) / 100.0))};
-      if(coverage != 0) plan.landings.push_back({&caster, std::nullopt, coverage});
+      double const strength{static_shadow_reach(std::hypot(position.x - eye.x, position.y - eye.y) / 100.0)};
+      unsigned int const coverage{shadow_coverage(strength)};
+      if(coverage != 0) plan.landings.push_back({&caster, std::nullopt, coverage, fading ? long_shadow_steps(strength, *sunlight) : std::vector<shadow_step>{}});
       continue;
     }
     std::optional<double> surface;
@@ -624,10 +626,10 @@ std::vector<scene_renderer::shadow_cast> scene_renderer::cast_shadows(shadow_pla
   auto const &sunlight{plan.sunlight};
   auto const &platforms{plan.platforms};
   view_point const eye{observer.position};
-  for(auto const &[caster_pointer, surface, coverage] : plan.landings) {
+  for(auto const &[caster_pointer, surface, coverage, fade] : plan.landings) {
     auto const &caster{*caster_pointer};
     // In the same steps as the indexed frame's levels, so that full colour shades a partial shadow as sixteen colours do.
-    auto &shadow{casts.emplace_back(level_strength(shadow_level(coverage)), coverage)};
+    casts.emplace_back(level_strength(shadow_level(coverage)), coverage);
     view_point const position{caster.object.position};
     double const surface_z{surface.value_or(0.0)};
     auto const inverse{maths::make_inverse_rotation(caster.object.attitude)};
@@ -641,7 +643,7 @@ std::vector<scene_renderer::shadow_cast> scene_renderer::cast_shadows(shadow_pla
     auto on_surface{[&](maths::fixed_vector const &vertex){return flatten(placed(vertex), sunlight, plane);}};
     auto draw{[&](std::vector<view_point> points){
       for(auto &point : points) point = rotate(rotation, point);
-      shadow.polygons.push_back(std::move(points));
+      casts.back().polygons.push_back(std::move(points));
     }};
     // On a platform, the shadow covers every platform top at that height, so it carries on across the seams between
     // runway pieces; the mask keeps overlapping tops from darkening a pixel twice. Tops wholly clear of it are skipped.
@@ -681,6 +683,18 @@ std::vector<scene_renderer::shadow_cast> scene_renderer::cast_shadows(shadow_pla
     auto standing{[&](auto const &disc){
       return caster.object.type != world::object_type::survey_marker && placed(disc.position).z + disc.diameter * 0.5 > plane + resting;
     }};
+    // A fading shadow's steps, each cast once the caster's shapes are sliced, in its own strength: each step's slice of
+    // a face lies between its top and the step before's, the higher the farther along the ground.
+    std::vector<std::vector<std::vector<view_point>>> steps(fade.size());
+    auto step_top{[&](size_t const step){return plane + fade[step].top * 50.0;}};
+    auto slice{[&](std::vector<view_point> points){
+      for(size_t step{0}; step != fade.size() && !points.empty(); ++step) {
+        auto part{clip_below(points, step_top(step))};
+        points = clip_above(points, step_top(step));
+        for(auto &point : part) point = flatten(point, sunlight, plane);
+        if(!part.empty()) steps[step].push_back(std::move(part));
+      }
+    }};
     // Lines and points cast nothing; discs, such as heads, cast ellipses.
     auto cast_shape{[&](resources::primitive const &drawing){
       if(auto const *shape{std::get_if<resources::polygon>(&drawing)}) {
@@ -690,20 +704,47 @@ std::vector<scene_renderer::shadow_cast> scene_renderer::cast_shadows(shadow_pla
           points = clip_above(points, plane);
           if(rests_on(points, plane, resting)) return;
         }
+        if(!fade.empty()) {
+          slice(std::move(points));
+          return;
+        }
         for(auto &point : points) point = flatten(point, sunlight, plane);
         cast(std::move(points));
       } else if(auto const *cloud{std::get_if<resources::disc_cloud>(&drawing)}) {
         for(auto const &disc : cloud->discs) {
-          if(!caster.fixed || standing(disc)) cast(disc_shadow(on_surface(disc.position), disc.diameter * 0.5, sunlight));
+          if(caster.fixed && !standing(disc)) continue;
+          auto shadow{disc_shadow(on_surface(disc.position), disc.diameter * 0.5, sunlight)};
+          if(fade.empty()) {
+            cast(std::move(shadow));
+            continue;
+          }
+          // A disc casts whole in the step it lies in; one across steps, its outline sliced as a face is.
+          view_point const centre{placed(disc.position)};
+          double const reach{disc.diameter * 0.5 * std::hypot(sunlight.x, sunlight.y)};
+          size_t step{0};
+          while(step != fade.size() && centre.z - reach > step_top(step)) ++step;
+          if(step == fade.size()) continue;
+          if(centre.z + reach <= step_top(step)) {
+            steps[step].push_back(std::move(shadow));
+          } else {
+            slice(disc_outline(centre, disc.diameter * 0.5, sunlight));
+          }
         }
       }
     }};
     if(caster.replacement) {
       for(auto const &shape : caster.replacement->shapes) cast_shape(shape);
-      continue;
+    } else {
+      for(auto const &command : geometry.commands(caster.model, model_octant(sunlight, inverse))) cast_shape(geometry.drawing(command.primitive_index));
     }
-    for(auto const &command : geometry.commands(caster.model, model_octant(sunlight, inverse))) cast_shape(geometry.drawing(command.primitive_index));
+    for(size_t step{0}; step != steps.size(); ++step) {
+      casts.emplace_back(level_strength(shadow_level(fade[step].coverage)), fade[step].coverage);
+      for(auto &points : steps[step]) cast(std::move(points));
+    }
   }
+  // A fading shadow's far steps are cast after every stronger shadow, as the strongest claims a pixel first; the
+  // landings come strongest first, so without a fade this keeps their order.
+  std::ranges::stable_sort(casts, std::ranges::greater{}, &shadow_cast::coverage);
   return casts;
 }
 
@@ -1193,7 +1234,7 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
       draw_model(item->model, model_octant(item->relative, inverse), matrix, origin, views.first(1));
     }
   }
-  auto const plan{shadowed ? plan_shadows(theatre, observer, casters) : shadow_plan{}};
+  auto const plan{shadowed ? plan_shadows(theatre, observer, casters, gpu) : shadow_plan{}};
   // Clouds are the GPU renderer's alone: the CPU renderer never draws them. They are shown through the palette's
   // effects, a fade or colour cycling, in the original colours as in full colour, where they are hazed as the view is.
   // They are made ready with the rest of the scene.

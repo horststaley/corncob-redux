@@ -191,8 +191,9 @@ std::ostream &operator<<(std::ostream &stream, render::rgba_pixel const &colour)
 }
 
 void tone_checks() {
-  /// Each theatre's tones come from its own sky and sun: Morning's and Dusk's low suns warm their skies, Dusk's the more;
-  /// high suns and night skies warm nothing; and each star keeps its own of the space sequence's three colours
+  /// Each theatre's tones come from its own sky and sun: Morning's and Dusk's low suns warm their skies, Dusk's the more,
+  /// and Morning's yellow disc pales towards its glow while Dusk's red one keeps the original's colour; high suns and night
+  /// skies warm nothing; and each star keeps its own of the space sequence's three colours
   std::cout << std::fixed << std::setprecision(2);
   auto tones{[](std::string_view const name){
     noting_backend backend;
@@ -211,7 +212,11 @@ void tone_checks() {
   require(!morning.night && morning.low > 0.5 && morning.low < 1 && dusk.low == 1, "Morning's and Dusk's suns are not low, Dusk's the lower");
   for(auto const &warm : {morning, dusk}) {
     require(warm.glow.red > warm.glow.blue + 100 && warm.band.red > warm.band.blue + 100 && warm.band.green < warm.glow.green, "a low sun's sky is not warm");
-    require(warm.sun_disc != unchanged, "a low sun's disc kept its colour");
+  }
+  require(morning.sun_disc != unchanged, "Morning's low yellow sun kept its colour");
+  require(dusk.sun_disc == unchanged, "Dusk's red sun lost the original's colour");
+  for(auto const name : {"other_worlds/morning", "other_worlds/dusk"}) {
+    require(tones(name).sun_disc == (name == std::string_view{"other_worlds/dusk"} ? unchanged : morning.sun_disc), "an Other Worlds copy's disc differs from its original's");
   }
   for(auto const name : {"white_sands", "wasteland"}) {
     auto const high{tones(name)};
@@ -385,8 +390,9 @@ void scene_checks(corncob::gpu::world_renderer &gpu) {
 }
 
 void drawing_checks(corncob::gpu::world_renderer &gpu) {
-  /// Drawn straight from a recording: the sky around a low sun warms, and the sun's disc, drawn without haze, takes the
-  /// sky's colour; but whatever is drawn over the sky, a wall or a hazed disc, keeps its own
+  /// Drawn straight from a recording: the sky around a low sun warms, and Morning's yellow sun's disc, drawn without haze,
+  /// takes the sky's colour, while Dusk's red one keeps the original's; whatever is drawn over the sky, a wall or a hazed
+  /// disc, keeps its own
   unsigned int constexpr width{200};
   unsigned int constexpr height{100};
   std::array<graphics::perspective_view, 2> const views{{{
@@ -404,51 +410,54 @@ void drawing_checks(corncob::gpu::world_renderer &gpu) {
     .centre_y{70},
     .rear{true},
   }}};
-  auto const dusk{world::load_theatre("dusk")};
-  graphics::colour_table const palette{render::ega_palette};
-  graphics::sky_frame const sky{
-    .tones{graphics::theatre_sky_tones(dusk, palette)},
-    .sun{0.99, 0, 0.14},
-    .eye_height{10'000},
-  };
-  require(sky.tones.low == 1, "Dusk's sun is not low");
-  // A wall at the left, a disc of the sun's colour drawn without haze straight ahead, and one with haze at the right.
-  auto draw{[&](bool const skies){
-    render::framebuffer output;
-    output.width = width;
-    output.height = height;
-    output.pixels.assign(width * height, {});
-    graphics::colour_target target{output, palette, graphics::palette_effect_tables([](graphics::colour_table &){}), false, graphics::theatre_haze(dusk, palette)};
-    auto const colours{target.sky_colours(10'000, palette[2], !skies)};
-    graphics::view_drawing drawing;
-    drawing.begin(views);
-    drawing.set_haze(false);
-    drawing.in(views[0]).disc({1000, 0, 140}, 60, dusk.sky.sun_colour);
-    drawing.set_haze(true);
-    drawing.clear_depth_buffer();
-    std::array const wall{graphics::view_point{1000, 900, 600}, graphics::view_point{1000, 500, 600}, graphics::view_point{1000, 500, -100},
-                          graphics::view_point{1000, 900, -100}};
-    drawing.in(views[0]).polygon(wall, 4);
-    drawing.in(views[0]).disc({1000, -600, 140}, 60, dusk.sky.sun_colour);
-    graphics::world_frame const frame{{width, height}, views, maths::make_rotation({}), palette, 0, &target, colours, nullptr, {}, {}, nullptr, {},
-                                      skies ? &sky : nullptr};
-    require(gpu.draw(frame, drawing, output), "the gpu renderer could not draw time-of-day skies");
-    return output;
-  }};
-  auto const plain{draw(false)};
-  auto const warmed{draw(true)};
-  auto at{[&](render::framebuffer const &output, int const x, int const y){return output.pixels[static_cast<size_t>(y) * width + static_cast<unsigned int>(x)];}};
-  // The sun's disc straight ahead lies at (100, 56), the wall spans x 10..50, the hazed disc lies at (160, 56).
-  auto const sun_before{at(plain, 100, 56)};
-  auto const sun_after{at(warmed, 100, 56)};
-  std::cout << "Dusk's sun disc " << sun_before << " becomes " << sun_after << "; the sky beside it " << at(plain, 100, 30) << " becomes " << at(warmed, 100, 30) << '\n';
-  require(!same_colour(sun_before, sun_after), "the sun's disc kept its colour");
-  require(at(warmed, 100, 30).red - at(warmed, 100, 30).blue > at(plain, 100, 30).red - at(plain, 100, 30).blue, "the sky beside a low sun did not warm");
-  for(int y{12}; y != 78; ++y) {
-    for(int x{12}; x != 48; ++x) require(same_colour(at(plain, x, y), at(warmed, x, y)), "time-of-day skies changed a wall drawn over the sky");
+  for(auto const name : {"dusk", "morning"}) {
+    auto const theatre{world::load_theatre(name)};
+    graphics::colour_table const palette{render::ega_palette};
+    graphics::sky_frame const sky{
+      .tones{graphics::theatre_sky_tones(theatre, palette)},
+      .sun{0.99, 0, 0.14},
+      .eye_height{10'000},
+    };
+    require(sky.tones.low > 0.5, "the sun is not low");
+    // A wall at the left, a disc of the sun's colour drawn without haze straight ahead, and one with haze at the right.
+    auto draw{[&](bool const skies){
+      render::framebuffer output;
+      output.width = width;
+      output.height = height;
+      output.pixels.assign(width * height, {});
+      graphics::colour_target target{output, palette, graphics::palette_effect_tables([](graphics::colour_table &){}), false, graphics::theatre_haze(theatre, palette)};
+      auto const colours{target.sky_colours(10'000, palette[2], !skies)};
+      graphics::view_drawing drawing;
+      drawing.begin(views);
+      drawing.set_haze(false);
+      drawing.in(views[0]).disc({1000, 0, 140}, 60, theatre.sky.sun_colour);
+      drawing.set_haze(true);
+      drawing.clear_depth_buffer();
+      std::array const wall{graphics::view_point{1000, 900, 600}, graphics::view_point{1000, 500, 600}, graphics::view_point{1000, 500, -100},
+                            graphics::view_point{1000, 900, -100}};
+      drawing.in(views[0]).polygon(wall, 4);
+      drawing.in(views[0]).disc({1000, -600, 140}, 60, theatre.sky.sun_colour);
+      graphics::world_frame const frame{{width, height}, views, maths::make_rotation({}), palette, 0, &target, colours, nullptr, {}, {}, nullptr, {},
+                                        skies ? &sky : nullptr};
+      require(gpu.draw(frame, drawing, output), "the gpu renderer could not draw time-of-day skies");
+      return output;
+    }};
+    auto const plain{draw(false)};
+    auto const warmed{draw(true)};
+    auto at{[&](render::framebuffer const &output, int const x, int const y){return output.pixels[static_cast<size_t>(y) * width + static_cast<unsigned int>(x)];}};
+    // The sun's disc straight ahead lies at (100, 56), the wall spans x 10..50, the hazed disc lies at (160, 56).
+    auto const sun_before{at(plain, 100, 56)};
+    auto const sun_after{at(warmed, 100, 56)};
+    std::cout << name << "'s sun disc " << sun_before << " becomes " << sun_after << "; the sky beside it " << at(plain, 100, 30) << " becomes " << at(warmed, 100, 30) << '\n';
+    bool const red{name == std::string_view{"dusk"}};
+    require(same_colour(sun_before, sun_after) == red, red ? "Dusk's red sun lost the original's colour" : "Morning's sun disc kept its colour");
+    require(at(warmed, 100, 30).red - at(warmed, 100, 30).blue > at(plain, 100, 30).red - at(plain, 100, 30).blue, "the sky beside a low sun did not warm");
+    for(int y{12}; y != 78; ++y) {
+      for(int x{12}; x != 48; ++x) require(same_colour(at(plain, x, y), at(warmed, x, y)), "time-of-day skies changed a wall drawn over the sky");
+    }
+    require(!same_colour(at(plain, 30, 5), at(warmed, 30, 5)), "the sky above the wall did not warm");
+    require(same_colour(at(plain, 160, 56), at(warmed, 160, 56)), "time-of-day skies changed a hazed disc");
   }
-  require(!same_colour(at(plain, 30, 5), at(warmed, 30, 5)), "the sky above the wall did not warm");
-  require(same_colour(at(plain, 160, 56), at(warmed, 160, 56)), "time-of-day skies changed a hazed disc");
 }
 
 #endif // CORNCOB_HEADLESS_GPU

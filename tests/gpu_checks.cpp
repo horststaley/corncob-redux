@@ -864,6 +864,29 @@ void building_shadow_checks(corncob::gpu::world_renderer &gpu) {
       if(reshaped) require(moved > 20, "the replacement radar's shadow did not follow its shape on the gpu");
     }
   }
+  // Under Dusk's sun, 7.6 degrees up, the tower's shadow would lie 2.4 km south across the desert, as the CPU draws it; on
+  // the GPU it fades out along the ground and ends within 800 m of the tower.
+  auto theatre{white_sands};
+  theatre.objects.clear();
+  for(auto const &object : white_sands.objects) if(object.type == world::object_type::control_tower) theatre.objects.push_back(object);
+  require(!theatre.objects.empty(), "White Sands has no tower");
+  theatre.sky.sun_angle = world::load_theatre("dusk").sky.sun_angle;
+  auto const at{theatre.objects.front().position};
+  // From 3 km up, above the middle of the CPU's shadow, a little to its west.
+  auto const above{aim({at.x - 50'000, at.y - 120'000, 300'000}, {at.x, at.y - 120'000, 0})};
+  for(modern_look const settings : {modern_look{}, modern_look{.haze = true, .sun_lighting = true, .smooth_edges = true, .glow = true}}) {
+    auto shadowed{settings};
+    shadowed.buildings = true;
+    auto const cpu_count{std::ranges::count(changes(render_with(theatre, above, nullptr, graphics::renderer_kind::cpu, ega, false, false, settings).output,
+                                                    render_with(theatre, above, nullptr, graphics::renderer_kind::cpu, ega, false, false, shadowed).output), true)};
+    auto const count{std::ranges::count(changes(render_with(theatre, above, &gpu, graphics::renderer_kind::gpu, ega, false, false, settings).output,
+                                                render_with(theatre, above, &gpu, graphics::renderer_kind::gpu, ega, false, false, shadowed).output), true)};
+    require(gpu.failure().empty(), "the gpu renderer failed to draw a low sun's building shadows");
+    std::cout << "The tower's shadow under a low sun" << (settings.haze ? ", with every look" : "") << ": " << count << " view pixels shadowed on the gpu, "
+              << cpu_count << " on the cpu\n";
+    require(cpu_count > 500 && count > cpu_count / 10, "the tower cast no shadow under a low sun");
+    require(count * 2 < cpu_count, "the tower's long shadow under a low sun did not end on the gpu");
+  }
 }
 
 void lit_ball_checks(corncob::gpu::world_renderer &gpu) {

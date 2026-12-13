@@ -9,16 +9,19 @@ controls, or with its flag, stays off.
 
 ## Captures
 
-CI's `every-look` job captures 17 scenes at 1920×1080 on the GPU renderer, with
+CI's `every-look` job captures 22 scenes at 1920×1080 on the GPU renderer, with
 the looks before and with every look on, and checks that every look on changes
 each one. It also checks that each scene draws byte for byte as the base
 commit's on the CPU renderer, with no look and with every look, and on the GPU
-renderer with both sets of looks given by their flags: turning the looks on by
-default changes no look's drawing. The `pull` scenes are sequences of 45
-frames, 1.5 seconds, of which the last is kept. These were captured at commit
-5941a12 (run 49003033556). Each pair has the looks before on the left and every
-look on on the right, at half size; six scenes follow at full size with every
-look on.
+renderer with both sets of looks given by their flags, but for the captures a
+change redraws on purpose, in the scenes it names, which it keeps beside the
+base's. The `pull` scenes
+are sequences of 45 frames, 1.5 seconds, of which the last is kept. These 17
+were captured at commit 5941a12 (run 49003033556), and those GEN-90 changed at
+commit 5603782 (run 49040610525): Morning's final approach and chase camera,
+Dusk's final approach and sun, the pull at Dusk and Morning's airfield. Each
+pair has the looks before on the left and every look on on the right, at half
+size; six scenes follow at full size with every look on.
 
 All of it was drawn with Mesa's software OpenGL (llvmpipe), not on a real
 graphics card.
@@ -98,11 +101,61 @@ Sands' crew, the White Sands tower, and the airfield from above:
 
 ## How they sit together
 
-Most scenes sit well together: the shadows, replacement models, living people,
-propeller disc and vapour keep the flat, palette-coloured look of the rest, and
-by night little changes but the replacement models and the disc. Two things
-look less settled, Dusk's sun under time-of-day skies and the tower's long
-shadow under a low sun; GEN-90 takes them up.
+The shadows, replacement models, living people, propeller disc and vapour keep
+the flat, palette-coloured look of the rest, and by night little changes but
+the replacement models and the disc. Two things sat less well when every look
+first started on (GEN-77), and GEN-90 settled them:
+
+- **Dusk's sun.** Time-of-day skies paled every low sun's disc towards its
+  glow and white, which turned Dusk's red sun, part of the original's dusk,
+  peach inside an orange glow. A sun already redder than the sunset's glow
+  now keeps its own colour, so Dusk's stays red while the sky around it
+  warms; the Morning's yellow sun pales to gold as before.
+- **Long shadows under a low sun.** The tower's shadow, 1.4 km long in the
+  Morning and 2.4 km at Dusk, showed from afar as a thin line running to the
+  horizon. While the GPU draws, a building's shadow now fades out along the
+  ground between 400 and 800 metres from the part that casts it, in its own
+  steps of shade, and ends. White Sands' tower, 320 metres long under its 45
+  degree sun, is drawn whole, and the CPU renderer draws every shadow as
+  before.
+
+### GEN-90, before and after
+
+CI's `every-look` job at commit 5603782 (run 49040610525) kept the 11 GPU
+captures with every look on that GEN-90 changed, the base's (7d8ffce) on the
+left and GEN-90's on the right, at half size. Its other 77 captures were byte
+for byte the base's, among them every one on the CPU renderer and every White
+Sands and Midnight scene. The scenes are the ones above, the chase camera at
+Dusk, Morning's and Dusk's towers from 900 metres up, east of them, and the
+Other Worlds' copies of Morning and Dusk.
+
+Dusk's sun, and the Other Worlds' Dusk:
+
+![Into Dusk's setting sun with every look on, before and after GEN-90](gen-90-dusk-sun.jpg)
+
+![Into the Other Worlds' Dusk sun with every look on, before and after GEN-90](gen-90-other-dusk-sun.jpg)
+
+The tower's shadow: the Morning's chase camera and its Other Worlds copy, the
+pull at Dusk, the towers from above, the chase camera at Dusk, the final
+approaches and Morning's airfield:
+
+![The chase camera on Morning, before and after GEN-90](gen-90-morning-chase.jpg)
+
+![The chase camera on the Other Worlds' Morning, before and after GEN-90](gen-90-other-morning-chase.jpg)
+
+![A hard pull at Dusk, before and after GEN-90](gen-90-pull-dusk.jpg)
+
+![Morning's tower and its shadow from above, before and after GEN-90](gen-90-morning-tower.jpg)
+
+![Dusk's tower and its shadow from above, before and after GEN-90](gen-90-dusk-tower.jpg)
+
+![The chase camera at Dusk, before and after GEN-90](gen-90-dusk-chase.jpg)
+
+![Dusk's final approach, before and after GEN-90](gen-90-dusk-view.jpg)
+
+![Morning's final approach, before and after GEN-90](gen-90-morning-view.jpg)
+
+![Morning's airfield, before and after GEN-90](gen-90-airfield.jpg)
 
 ## Frame times
 
