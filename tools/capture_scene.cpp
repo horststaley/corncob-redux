@@ -380,7 +380,7 @@ int main(int argc, char **argv) try {
   corncob::resources::geometry_bank geometry{corncob::resources::engine_data_asset(), slalom};
   auto const world_name{scene ? std::string{scene->world} : args["world"].as<std::string>()};
   auto theatre{slalom ? w::generate_slalom(geometry)
-               : world_name.starts_with("prototype/") ? w::load_prototype(world_name)
+               : std::ranges::contains(w::prototype_worlds, std::string_view{world_name}) ? w::load_prototype(world_name)
                : w::load_theatre(world_name)};
   for(auto const &[name, copy] : {std::pair{"place-object", false}, {"copy-object", true}}) {
     if(args.contains(name)) {

@@ -14,26 +14,9 @@ namespace corncob::resources {
 replacement_model parse_replacement_model(std::string_view const text) {
   /// Statements one to a line, in the order they are drawn; docs/replacement-models.md is the format's reference
   replacement_model result;
-  bool started{false};
-  unsigned int line_number{0};
-  size_t position{0};
-  while(position <= text.size()) {
-    auto const end{std::min(text.find('\n', position), text.size())};
-    auto const line{model_text::words(text.substr(position, end - position))};
-    position = end + 1;
-    ++line_number;
-    if(line.empty()) continue;
-    model_text::statement const statement{
-      .words{line},
-      .source{"replacement model"},
-      .line{line_number},
-    };
+  model_text::for_each_statement(text, "replacement model", "a model", "model", [&](model_text::statement const &statement){
+    auto const line{statement.words};
     auto const keyword{line.front()};
-    if(!started) {
-      if(keyword != "model" || line.size() != 2 || line[1] != "1") throw statement.fail("a model starts with \"model 1\"");
-      started = true;
-      continue;
-    }
     if(keyword == "type") {
       if(line.size() != 2) throw statement.fail("type takes one object type number");
       auto const type{static_cast<world::object_type>(statement.value(1, 0, std::to_underlying(world::object_type::count) - 1, "an object type"))};
@@ -47,8 +30,7 @@ replacement_model parse_replacement_model(std::string_view const text) {
     } else if(!model_text::read_shape(statement, result.shapes)) {
       throw statement.fail(std::format("unknown statement \"{}\"", keyword));
     }
-  }
-  if(!started) throw std::invalid_argument{"replacement model is empty"};
+  });
   if(result.types.empty()) throw std::invalid_argument{"replacement model names no object type"};
   if(result.replaces.empty()) throw std::invalid_argument{"replacement model names no original model it replaces"};
   if(result.shapes.empty()) throw std::invalid_argument{"replacement model has no shapes"};

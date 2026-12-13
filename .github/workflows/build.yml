@@ -4627,6 +4627,9 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      # The check needs only Python, so a stale file fails the job before the toolchain is installed.
+      - name: Check that the store's files are as tools/make_cobworks.py writes them
+        run: python3 tools/make_cobworks.py --check
       - name: Install dependencies
         run: |
           sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
@@ -4636,8 +4639,6 @@ jobs:
             libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-pil
           echo CC=gcc-16 >> "$GITHUB_ENV"
           echo CXX=g++-16 >> "$GITHUB_ENV"
-      - name: Check that the store's files are as tools/make_cobworks.py writes them
-        run: python3 tools/make_cobworks.py --check
       - name: Restore compiler cache
         uses: actions/cache@v5
         with:

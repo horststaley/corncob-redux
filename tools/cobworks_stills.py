@@ -15,6 +15,8 @@ import tempfile
 
 from PIL import Image, ImageDraw
 
+from readme_screenshots import save
+
 SIZE = (1920, 1080)
 WORLD = 'prototype/cobworks'
 RENDERERS = {
@@ -70,9 +72,7 @@ def main():
                 frame = frame.resize((SIZE[0] // 2, SIZE[1] // 2), Image.Resampling.LANCZOS)
                 caption(frame, f'{view}, {renderer}')
                 pair.paste(frame, (index * SIZE[0] // 2, 0))
-            path = args.output / f'{view}.jpg'
-            pair.save(path, quality=88, subsampling=0, optimize=True, progressive=True)
-            print(f'{path.name}: {pair.width}x{pair.height}, {path.stat().st_size} bytes')
+            save(pair, args.output / f'{view}.jpg')
 
 
 if __name__ == '__main__':

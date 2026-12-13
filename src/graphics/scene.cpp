@@ -192,6 +192,7 @@ unsigned int scene_settings::drawing_threads() const noexcept {
 void scene_renderer::set_palette(world::theatre const &theatre, maths::world_position const &position) {
   /// Restore EGA colours, then unpack the theatre's native six-bit sky and ground RGB values
   palette = render::ega_palette;
+  auto eight_bits{[](unsigned int const six_bits){return static_cast<uint8_t>((six_bits << 2) | (six_bits >> 4));}};
   // in 64 bits: a position within the origin's distance of the world's edge would overflow 32
   auto tile{[](int64_t const coordinate){return static_cast<int>(std::clamp<int64_t>((coordinate - world::theatre::origin) / world::theatre::tile_size, 0, 7));}};
   int const tile_x{tile(position.x)};
@@ -199,10 +200,7 @@ void scene_renderer::set_palette(world::theatre const &theatre, maths::world_pos
   uint64_t packed{0};
   for(auto const byte : theatre.tiles[static_cast<unsigned int>(tile_y) * world::theatre::columns + static_cast<unsigned int>(tile_x)].packed_colours) packed = (packed << 8) | byte;
   if(packed != 0) {
-    auto component{[packed](unsigned int const shift){
-      unsigned int const value{static_cast<unsigned int>((packed >> shift) & 63u)};
-      return static_cast<uint8_t>((value << 2) | (value >> 4));
-    }};
+    auto component{[&](unsigned int const shift){return eight_bits(static_cast<unsigned int>((packed >> shift) & 63u));}};
     palette[2] = {
       .red{component(14)},
       .green{component(8)},
@@ -219,11 +217,10 @@ void scene_renderer::set_palette(world::theatre const &theatre, maths::world_pos
     for(size_t index{0}; index != palette.size(); ++index) {
       auto const &colour{theatre.scenery->colours[index]};
       if(!colour) continue;
-      auto channel{[&](size_t const which){return static_cast<uint8_t>(((*colour)[which] << 2) | ((*colour)[which] >> 4));}};
       palette[index] = {
-        .red{channel(0)},
-        .green{channel(1)},
-        .blue{channel(2)},
+        .red{eight_bits((*colour)[0])},
+        .green{eight_bits((*colour)[1])},
+        .blue{eight_bits((*colour)[2])},
       };
     }
   }
@@ -361,10 +358,8 @@ void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camer
   for(auto const &piece : scenery.pieces) {
     auto const &model{scenery.models[piece.model]};
     auto const relative{(view_point{piece.position} - view_point{observer.position}) * 0.5};
-    if(settings.draw_distance > 0) {
-      // model units are two world units; the draw distance is in kilometres, 50,000 model units each
-      if(relative.length() - model.reach > settings.draw_distance * 50'000) continue;
-    }
+    // model units are two world units; the draw distance is in kilometres, 50,000 model units each
+    if(settings.draw_distance > 0 && relative.length() - model.reach > settings.draw_distance * 50'000) continue;
     draw_shapes(std::span{model.shapes}, maths::compose(rotation, maths::make_inverse_rotation(piece.attitude)), rotate(rotation, relative), views);
   }
 }

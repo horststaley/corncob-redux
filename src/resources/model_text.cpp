@@ -48,10 +48,42 @@ int64_t statement::value(size_t const index, int64_t const minimum, int64_t cons
   return *parsed;
 }
 
+void for_each_statement(std::string_view const text, std::string_view const source, std::string_view const kind,
+                        std::string_view const header, std::function_ref<void(statement const &)> const read) {
+  /// One statement to a line, numbered from 1, blank lines and comments counted but skipped
+  bool started{false};
+  unsigned int line_number{0};
+  size_t position{0};
+  while(position <= text.size()) {
+    auto const end{std::min(text.find('\n', position), text.size())};
+    auto const line{words(text.substr(position, end - position))};
+    position = end + 1;
+    ++line_number;
+    if(line.empty()) continue;
+    statement const current{
+      .words{line},
+      .source{source},
+      .line{line_number},
+    };
+    if(started) {
+      read(current);
+    } else if(line.front() != header || line.size() != 2 || line[1] != "1") {
+      throw current.fail(std::format("{} starts with \"{} 1\"", kind, header));
+    } else {
+      started = true;
+    }
+  }
+  if(!started) throw std::invalid_argument{std::format("{} is empty", source)};
+}
+
+bool is_shape(std::string_view const keyword) {
+  return keyword == "polygon" || keyword == "line" || keyword == "point" || keyword == "disc";
+}
+
 bool read_shape(statement const &line, std::vector<primitive> &shapes) {
   /// The shapes common to every model the fork describes in text, drawn in the order they are written
   auto const keyword{line.words.front()};
-  if(keyword != "polygon" && keyword != "line" && keyword != "point" && keyword != "disc") return false;
+  if(!is_shape(keyword)) return false;
   if(line.words.size() < 2) throw line.fail("a shape needs a colour");
   auto const parsed{number(line.words[1])};
   if(!parsed || *parsed < 0 || *parsed > std::numeric_limits<colour_reference>::max()) throw line.fail("a colour is 0 to 255, or an original colour variable from 0x100 to 0xffff");

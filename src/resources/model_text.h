@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -27,6 +28,13 @@ struct statement {
   int64_t value(size_t index, int64_t minimum, int64_t maximum, std::string_view what) const;
 };
 
+// Hands `read` each statement of `text` after its first, which must be "`header` 1"; `kind` names what the text starts, such
+// as "a model". Text with no statements at all is refused as empty.
+void for_each_statement(std::string_view text, std::string_view source, std::string_view kind, std::string_view header,
+                        std::function_ref<void(statement const &)> read);
+
+// Whether a statement's first word starts a polygon, line, point or disc.
+bool is_shape(std::string_view keyword);
 // Reads a polygon, line, point or disc statement onto `shapes`; false, leaving them as they were, for any other statement.
 bool read_shape(statement const &line, std::vector<primitive> &shapes);
 

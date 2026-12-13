@@ -58,7 +58,12 @@ GARDEN = (-3600, 0)                       # The garden centre, west of the store
 PARKING = -1500                           # The car park, south of the store.
 FLOOR_TILE = (1300, 800)                  # The floor's pieces, each within a model's reach.
 RACK_DEPTH, AISLE_WIDTH = 60, 240
+RACK_PITCH = RACK_DEPTH + AISLE_WIDTH        # Between the middles of neighbouring runs of shelving.
 SIGN_NAME, SIGN_LINE = 'COBWORKS', 'HOME & YARD'
+RENTAL = (200, 300)                       # Tool rental's counter and machines, from the department's south-west corner.
+RENTAL_COUNTER = [((0, 0), (500, 40)), ((0, 40), (40, 400))]
+RENTAL_MACHINES = [(120 + column * 100, 200 + row * 120, (row + column) % 2) for row in range(3) for column in range(4)]
+TOILETS = [50 + i * 100 for i in range(5)]  # Along the toilet display, which stands east of bath's runs on the main aisle.
 
 # Departments: name, west and east edges, south and north edges, shelf height and the colours of their goods.
 DEPARTMENTS = [
@@ -275,12 +280,11 @@ def walls(scenery):
         model.box((x0, y0, z0), (x1, y1, z1), LIGHT_GREY)
         if z1 > band:
             # The orange band, just outside the wall's outer face.
-            offset = {'south': (0, -0.5), 'north': (0, 0.5), 'west': (-0.5, 0), 'east': (0.5, 0)}[outside]
             if outside in ('south', 'north'):
-                y = (y0 if outside == 'south' else y1) + offset[1]
+                y = y0 - 0.5 if outside == 'south' else y1 + 0.5
                 model.polygon(ORANGE, [(x0, y, band), (x1, y, band), (x1, y, z1), (x0, y, z1)])
             else:
-                x = (x0 if outside == 'west' else x1) + offset[0]
+                x = x0 - 0.5 if outside == 'west' else x1 + 0.5
                 model.polygon(ORANGE, [(x, y0, band), (x, y1, band), (x, y1, z1), (x, y0, z1)])
         return model
 
@@ -310,9 +314,14 @@ def walls(scenery):
     run('wall_east', 'the east wall', 0, DEPTH, WIDTH, 'east', [])
 
 
+def slug(name):
+    """A department's name as part of a model's name: "BATH & TOILETS" is bath_toilets."""
+    return name.lower().replace(' & ', '_').replace(' ', '_')
+
+
 def rack(scenery, department, height, colours, length):
     """A double-sided run of shelving, `length` long north to south: orange uprights and beams, a dark back, and goods."""
-    name = f'rack_{department.lower().replace(" & ", "_").replace(" ", "_")}_{length}'
+    name = f'rack_{slug(department)}_{length}'
     model, new = scenery.model(name, f'a run of {department.lower()} shelving, {length} long')
     if not new:
         return name
@@ -422,11 +431,10 @@ def store_sign(scenery, name, facing):
     # The panel, set out from the wall, in the panel's own axes: u along it, the wall behind it.
     def at(u, z, depth):
         return (across[0] * u + out[0] * depth, across[1] * u + out[1] * depth, z)
-    base = 0
-    model.polygon(ORANGE, [at(-length / 2, base, 2), at(length / 2, base, 2), at(length / 2, base + tall, 2), at(-length / 2, base + tall, 2)])
-    model.polygon(WHITE, [at(-length / 2 - 3, base - 3, 1), at(length / 2 + 3, base - 3, 1),
-                          at(length / 2 + 3, base + tall + 3, 1), at(-length / 2 - 3, base + tall + 3, 1)])
-    top = base + tall - cell * 2
+    model.polygon(ORANGE, [at(-length / 2, 0, 2), at(length / 2, 0, 2), at(length / 2, tall, 2), at(-length / 2, tall, 2)])
+    model.polygon(WHITE, [at(-length / 2 - 3, -3, 1), at(length / 2 + 3, -3, 1),
+                          at(length / 2 + 3, tall + 3, 1), at(-length / 2 - 3, tall + 3, 1)])
+    top = tall - cell * 2
     start = at(-width / 2, top, 3)
     model.text(SIGN_NAME, WHITE, start, across, cell)
     start = at(-line_width / 2, top - cell * 7 - cell * 1.5, 3)
@@ -444,10 +452,9 @@ def layout():
             continue
         north_side = south == MAIN_AISLE[1]
         start, end = (south + 100, north) if north_side else (south, north - 100)
-        pitch = RACK_DEPTH + AISLE_WIDTH
-        count = int((east - west - AISLE_WIDTH) // pitch)
-        first = west + (east - west - (count * pitch - AISLE_WIDTH)) / 2 + RACK_DEPTH / 2
-        racks = [first + i * pitch for i in range(count)]
+        count = int((east - west - AISLE_WIDTH) // RACK_PITCH)
+        first = west + (east - west - (count * RACK_PITCH - AISLE_WIDTH)) / 2 + RACK_DEPTH / 2
+        racks = [first + i * RACK_PITCH for i in range(count)]
         departments.append((name, height, colours, racks, start, end, north_side))
         for i in range(CAGES_PER_DEPARTMENT.get(name, 0)):
             cages.append((racks[i % count] + (AISLE_WIDTH / 2 if i >= count else 0), start - 50 if north_side else end + 50))
@@ -461,7 +468,6 @@ def store(scenery):
     scenery.place(store_sign(scenery, 'sign_south', 'south'), ((ENTRANCE[0] + ENTRANCE[1]) / 2, -WALL, ENTRANCE[2] + 25))
     scenery.place(store_sign(scenery, 'sign_west', 'west'), (-WALL, (GARDEN_DOORS[0] + GARDEN_DOORS[1]) / 2, GARDEN_DOORS[2] + 6))
     departments, cages = layout()
-    pitch = RACK_DEPTH + AISLE_WIDTH
     aisle_number = 1
     for name, height, colours, racks, start, end, north_side in departments:
         # Runs of shelving north to south, with an aisle wide enough to fly down between each two.
@@ -471,19 +477,24 @@ def store(scenery):
         # Each aisle's number, on a beam across its end on the main aisle, from the top of one run to the next.
         edge = start + 2 if north_side else end - 2
         for x in racks[:-1]:
-            scenery.place(board(scenery, f'{aisle_number}', f'aisle_{aisle_number}', 6, height + 6, beam=pitch),
-                          (x + pitch / 2, edge, 0))
+            scenery.place(board(scenery, f'{aisle_number}', f'aisle_{aisle_number}', 6, height + 6, beam=RACK_PITCH),
+                          (x + RACK_PITCH / 2, edge, 0))
             aisle_number += 1
         # The department's sign, on posts before its middle run, facing the main aisle.
-        middle = racks[len(racks) // 2] - (pitch / 2 if len(racks) % 2 == 0 else 0)
-        sign = board(scenery, name, f'department_{name.lower().replace(" & ", "_").replace(" ", "_")}', 10, height + 60, posts=True)
+        middle = racks[len(racks) // 2] - (RACK_PITCH / 2 if len(racks) % 2 == 0 else 0)
+        sign = board(scenery, name, f'department_{slug(name)}', 10, height + 60, posts=True)
         scenery.place(sign, (middle, start - 80 if north_side else end + 80, 0))
     for position in cages:
         scenery.place(cage(scenery), position + (0,))
-    bath = next(d for d in departments if d[0] == 'BATH & TOILETS')
-    scenery.place(toilets(scenery), (bath[3][0] + RACK_DEPTH, bath[5] + 30, 0))
-    tool_rental(scenery, *next(d[1:5] for d in DEPARTMENTS if d[0] == 'TOOL RENTAL'))
+    scenery.place(toilets(scenery), toilets_position(departments) + (0,))
+    tool_rental(scenery, *next(d[1:4] for d in DEPARTMENTS if d[0] == 'TOOL RENTAL'))
     garden(scenery)
+
+
+def toilets_position(departments):
+    """Where the toilet display stands: east of bath's runs, along the main aisle."""
+    bath = next(d for d in departments if d[0] == 'BATH & TOILETS')
+    return (bath[3][0] + RACK_DEPTH, bath[5] + 30)
 
 
 def toilets(scenery):
@@ -491,26 +502,23 @@ def toilets(scenery):
     model, new = scenery.model('toilet_display', 'a platform of toilets on show')
     if new:
         model.box((0, 0, 0), (500, 60, 10), ORANGE, top=LIGHT_GREY)
-        for i in range(5):
-            x = 50 + i * 100
+        for x in TOILETS:
             model.box((x - 10, 18, 10), (x + 10, 34, 26), WHITE)
             model.box((x - 14, 10, 26), (x + 14, 36, 34), WHITE, top=LIGHT_BLUE)
             model.box((x - 16, 36, 10), (x + 16, 46, 56), WHITE)
     return 'toilet_display'
 
 
-def tool_rental(scenery, west, east, south, north):
+def tool_rental(scenery, west, east, south):
     """Tool rental: an orange counter, rental machines in rows and room for the orb."""
     model, new = scenery.model('tool_rental', 'tool rental\'s counter and machines')
     if new:
-        model.box((0, 0, 0), (500, 40, 50), ORANGE, top=WHITE)
-        model.box((0, 40, 0), (40, 400, 50), ORANGE, top=WHITE)
-        for row in range(3):
-            for column in range(4):
-                x, y = 120 + column * 100, 200 + row * 120
-                model.box((x, y, 0), (x + 60, y + 50, 30), YELLOW if (row + column) % 2 else ORANGE, top=DARK_GREY)
-                model.box((x + 10, y + 10, 30), (x + 30, y + 40, 55), DARK_GREY)
-    scenery.place('tool_rental', (west + 200, south + 300, 0))
+        for (x0, y0), (x1, y1) in RENTAL_COUNTER:
+            model.box((x0, y0, 0), (x1, y1, 50), ORANGE, top=WHITE)
+        for x, y, yellow in RENTAL_MACHINES:
+            model.box((x, y, 0), (x + 60, y + 50, 30), YELLOW if yellow else ORANGE, top=DARK_GREY)
+            model.box((x + 10, y + 10, 30), (x + 30, y + 40, 55), DARK_GREY)
+    scenery.place('tool_rental', (west + RENTAL[0], south + RENTAL[1], 0))
     scenery.place(board(scenery, 'TOOL RENTAL', 'department_tool_rental', 10, 300, posts=True), ((west + east) / 2, south + 160, 0))
 
 
@@ -521,9 +529,8 @@ def garden(scenery):
     if new:
         for x in range(0, 1201, 100):
             model.box((x - 3, -3, 0), (x + 3, 3, 60), ORANGE)
-        model.line(BLACK, [(0, 0, 20), (1200, 0, 20)])
-        model.line(BLACK, [(0, 0, 40), (1200, 0, 40)])
-        model.line(BLACK, [(0, 0, 60), (1200, 0, 60)])
+        for z in (20, 40, 60):
+            model.line(BLACK, [(0, 0, z), (1200, 0, z)])
     span = (DEPTH + 2 * (WALL + 40)) / 4
     side, new = scenery.model('garden_fence_side', 'a stretch of the garden centre\'s fence, north to south')
     if new:
@@ -677,6 +684,15 @@ def provenance(contents):
     }, indent=2) + '\n'
 
 
+ORANGE_RGB = tuple(round(v * 255 / 63) for v in PALETTE[ORANGE])
+
+
+def draw_text(draw, rectangles, ox, oy, fill):
+    """Letters from text_rectangles, their top left at (ox, oy) in pixels."""
+    for l, r, t, b in rectangles:
+        draw.rectangle([ox + l, oy + t, ox + r - 1, oy + b - 1], fill=fill)
+
+
 def floor_plan(path):
     """The store from above: departments, shelving, aisles, cages, tool rental and the garden centre's airstrip."""
     from PIL import Image, ImageDraw
@@ -700,36 +716,31 @@ def floor_plan(path):
         oy -= cell * 7 // 2
         if back:
             draw.rectangle([ox - cell * 2, oy - cell * 2, ox + width + cell * 2, oy + cell * 9], fill=back, outline=orange, width=2)
-        for l, r, t, b in rectangles:
-            draw.rectangle([ox + l, oy + t, ox + r - 1, oy + b - 1], fill=colour)
+        draw_text(draw, rectangles, ox, oy, colour)
 
-    orange = tuple(round(v * 255 / 63) for v in PALETTE[ORANGE])
+    orange = ORANGE_RGB
     rect(GARDEN[0], 0, GARDEN[1], DEPTH, (150, 200, 130), outline=orange, width=3)
     rect(0, PARKING, WIDTH, 0, (90, 90, 90))
     rect(0, 0, WIDTH, DEPTH, (215, 215, 210), outline=(120, 120, 120), width=5)
     rect(-8, GARDEN_DOORS[0], 8, GARDEN_DOORS[1], (245, 245, 240))
     rect(ENTRANCE[0], -8, ENTRANCE[1], 8, (245, 245, 240))
     rect(0, MAIN_AISLE[0], WIDTH, MAIN_AISLE[1], (235, 235, 230))
-    for name, west, east, south, north, height, colours in DEPARTMENTS:
-        if height == 0:
-            rect(west + 200, south + 300, west + 700, south + 340, orange)
-            rect(west + 200, south + 340, west + 240, south + 700, orange)
-            for row in range(3):
-                for column in range(4):
-                    x, y = west + 320 + column * 100, south + 500 + row * 120
-                    rect(x, y, x + 60, y + 50, (230, 190, 60))
-            continue
+    west, _, south = next(d[1:4] for d in DEPARTMENTS if d[0] == 'TOOL RENTAL')
+    rx, ry = west + RENTAL[0], south + RENTAL[1]
+    for (x0, y0), (x1, y1) in RENTAL_COUNTER:
+        rect(rx + x0, ry + y0, rx + x1, ry + y1, orange)
+    for x, y, _ in RENTAL_MACHINES:
+        rect(rx + x, ry + y, rx + x + 60, ry + y + 50, (230, 190, 60))
     departments, cages = layout()
     for name, height, colours, racks, start, end, north_side in departments:
         for x in racks:
             rect(x - RACK_DEPTH / 2, start, x + RACK_DEPTH / 2, end, orange)
     for x, y in cages:
         rect(x - 35, y - 35, x + 35, y + 35, None, outline=(0, 0, 0), width=2)
-    bath = next(d for d in departments if d[0] == 'BATH & TOILETS')
-    rect(bath[3][0] + RACK_DEPTH, bath[5] + 30, bath[3][0] + RACK_DEPTH + 500, bath[5] + 90, orange)
-    for i in range(5):
-        x = bath[3][0] + RACK_DEPTH + 50 + i * 100
-        draw.ellipse([at(x - 16, bath[5] + 82), at(x + 16, bath[5] + 38)], fill=(255, 255, 255), outline=(0, 0, 0))
+    tx, ty = toilets_position(departments)
+    rect(tx, ty, tx + 500, ty + 60, orange)
+    for x in TOILETS:
+        draw.ellipse([at(tx + x - 16, ty + 52), at(tx + x + 16, ty + 8)], fill=(255, 255, 255), outline=(0, 0, 0))
     for item in objects()[0]:
         kind = next(k for k, v in OBJECT_TYPES.items() if v == item['type'])
         x, y = item['position'][0] - STORE_X, item['position'][1] - STORE_Y
@@ -764,8 +775,7 @@ def floor_plan(path):
         else:
             draw.ellipse([kx, ky, kx + 18, ky + 18], fill=colour)
         rectangles, width = text_rectangles(text, 2)
-        for l, r, t, b in rectangles:
-            draw.rectangle([kx + 26 + l, ky + 2 + t, kx + 26 + r - 1, ky + 2 + b - 1], fill=(20, 20, 20))
+        draw_text(draw, rectangles, kx + 26, ky + 2, (20, 20, 20))
         kx += 26 + width + 30
     image.save(path, optimize=True)
 
@@ -773,7 +783,7 @@ def floor_plan(path):
 def sign_mockup(path, name, line):
     """The store's sign as it wears it: white letters on an orange panel, on the grey wall under its band."""
     from PIL import Image, ImageDraw
-    orange = tuple(round(v * 255 / 63) for v in PALETTE[ORANGE])
+    orange = ORANGE_RGB
     width, height = 1600, 640
     image = Image.new('RGB', (width, height), (170, 170, 170))
     draw = ImageDraw.Draw(image)
@@ -786,12 +796,8 @@ def sign_mockup(path, name, line):
     left, top = (width - panel[0]) // 2, 150
     draw.rectangle([left - 8, top - 8, left + panel[0] + 8, top + panel[1] + 8], fill=(255, 255, 255))
     draw.rectangle([left, top, left + panel[0], top + panel[1]], fill=orange)
-    ox, oy = left + (panel[0] - text_width) // 2, top + cell * 2
-    for l, r, t, b in rectangles:
-        draw.rectangle([ox + l, oy + t, ox + r - 1, oy + b - 1], fill=(255, 255, 255))
-    ox, oy = left + (panel[0] - line_width) // 2, top + cell * 7 + cell * 3
-    for l, r, t, b in line_rectangles:
-        draw.rectangle([ox + l, oy + t, ox + r - 1, oy + b - 1], fill=(255, 255, 255))
+    draw_text(draw, rectangles, left + (panel[0] - text_width) // 2, top + cell * 2, (255, 255, 255))
+    draw_text(draw, line_rectangles, left + (panel[0] - line_width) // 2, top + cell * 7 + cell * 3, (255, 255, 255))
     # The entrance below it.
     door = (width // 2 - 160, top + panel[1] + 60)
     draw.rectangle([door[0], door[1], door[0] + 320, height - 40], fill=(40, 40, 40))
