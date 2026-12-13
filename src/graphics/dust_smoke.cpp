@@ -154,7 +154,11 @@ void smoke_memory::observe(world::theatre const &theatre, std::span<paving const
   // Without the aircraft, left or lost, its path is kept as long as its trails could last.
   if(wake) {
     int64_t index{continuous ? static_cast<int64_t>(std::floor(*last / step)) + 1 : newest};
-    if(!continuous || index != first + static_cast<int64_t>(samples.size())) samples.clear();
+    // A path that breaks off is kept apart, so that what was put out along it fades where it was.
+    if(!samples.empty() && (!continuous || index != first + static_cast<int64_t>(samples.size()))) {
+      left = std::exchange(samples, {});
+      left_first = first;
+    }
     if(samples.empty()) first = index;
     for(; index <= newest; ++index) {
       double const at{static_cast<double>(index) * step};
@@ -177,6 +181,10 @@ void smoke_memory::observe(world::theatre const &theatre, std::span<paving const
   while(!samples.empty() && first < oldest) {
     samples.pop_front();
     ++first;
+  }
+  while(!left.empty() && left_first < oldest) {
+    left.pop_front();
+    ++left_first;
   }
   // A touchdown: the wheels on the ground that were not in the last frame, as hard as they press and as fast as it goes.
   if(continuous && !last_wake->on_ground && wake->on_ground) {
@@ -306,6 +314,11 @@ smoke_memory::sample const *smoke_memory::at(int64_t const index) const noexcept
   return &samples[static_cast<size_t>(index - first)];
 }
 
+smoke_memory::sample const *smoke_memory::left_at(int64_t const index) const noexcept {
+  if(index < left_first || index >= left_first + static_cast<int64_t>(left.size())) return nullptr;
+  return &left[static_cast<size_t>(index - left_first)];
+}
+
 std::vector<smoke_puff> dust_smoke_field(world::theatre const &theatre, std::span<unsigned int const> burning, smoke_memory const &memory,
                                          std::optional<aircraft_wake> const &wake, vec3<double> const &eye, double const seconds, double const range) {
   /// Each source puts out puffs on a fixed grid of the clock, each drawing its own numbers from its source and step
@@ -392,61 +405,65 @@ std::vector<smoke_puff> dust_smoke_field(world::theatre const &theatre, std::spa
 
   // The player's aircraft: smoke trailing behind it once damaged, thicker and darker the more it is, and dust from its
   // wheels as it rolls. Each puff starts where the aircraft was at its step of the clock, as the memory has it, or, before
-  // the memory reaches, where it would have been on its present course.
+  // the memory reaches, where it would have been on its present course. Once the aircraft is left or lost, only what
+  // the memory has of its path; a path that broke off, such as the last aircraft's, puts out its own puffs as well, and
+  // the present course is not taken back over its steps.
   // Its trails reach back to where it was 3 seconds ago, which the memory has, or as far as it flew in them.
   auto const trailed{[&]{
     if(wake && near(wake->position, trail_life * wake->velocity.length() + 5'000)) return true;
     auto const newest{static_cast<int64_t>(std::floor(seconds / smoke_memory::step))};
     for(auto index{newest - static_cast<int64_t>(std::ceil(trail_life / smoke_memory::step))}; index <= newest; ++index) {
-      if(auto const *const sample{memory.at(index)}; sample && near(sample->position, 5'000)) return true;
+      for(auto const *const sample : {memory.at(index), memory.left_at(index)}) {
+        if(sample && near(sample->position, 5'000)) return true;
+      }
     }
     return false;
   }};
   if(trailed()) {
-    // Once the aircraft is left or lost, only what the memory has of its path.
-    auto then{[&](int64_t const index, double const age) -> std::optional<smoke_memory::sample> {
-      if(auto const *const sample{memory.at(index)}) return *sample;
-      if(!wake) return std::nullopt;
-      auto const back{wake->velocity * age};
-      return smoke_memory::sample{wake->position - back, vec3<double>{wake->velocity}, {wake->wheels[0] - back, wake->wheels[1] - back}, wake->damage, wake->on_ground,
-                                  wake->runway};
+    auto each{[&](int64_t const index, double const age, auto const &put){
+      if(auto const *const sample{memory.at(index)}) {
+        put(*sample, 0u);
+      } else if(wake && !memory.left_at(index)) {
+        auto const back{wake->velocity * age};
+        put(smoke_memory::sample{wake->position - back, vec3<double>{wake->velocity}, {wake->wheels[0] - back, wake->wheels[1] - back}, wake->damage,
+                                 wake->on_ground, wake->runway}, 0u);
+      }
+      if(auto const *const sample{memory.left_at(index)}) put(*sample, 0x1ef7u);
     }};
     emissions(smoke_memory::step, trail_life, seconds, [&](int64_t const index, double const age){
-      auto const remembered{then(index, age)};
-      if(!remembered) return;
-      auto const &sample{*remembered};
-      double const damage{std::clamp((static_cast<double>(sample.damage) - 1) / 24, 0.0, 1.0)};
-      if(damage <= 0) return;
-      sequence random{puff_seed(0x5a0c3du, index)};
-      double const radius{(80 + 160 * damage) + (120 + 160 * damage) * age * random.between(0.8, 1.2)};
-      vec3<double> centre{sample.position + wind * age};
-      centre.z += 100 * age;
-      centre.x += random.between(-0.25, 0.25) * radius;
-      centre.y += random.between(-0.25, 0.25) * radius;
-      centre.z += random.between(-0.25, 0.25) * radius;
-      double const density{(0.25 + 0.6 * damage) * smoothstep(0, 0.1, age) * (1 - smoothstep(0.3, 1, age / trail_life))};
-      add(centre, radius, 1, density, blend({150, 148, 145}, {32, 30, 29}, damage), random);
+      each(index, age, [&](smoke_memory::sample const &sample, uint32_t const path){
+        double const damage{std::clamp((static_cast<double>(sample.damage) - 1) / 24, 0.0, 1.0)};
+        if(damage <= 0) return;
+        sequence random{puff_seed(0x5a0c3du ^ path, index)};
+        double const radius{(80 + 160 * damage) + (120 + 160 * damage) * age * random.between(0.8, 1.2)};
+        vec3<double> centre{sample.position + wind * age};
+        centre.z += 100 * age;
+        centre.x += random.between(-0.25, 0.25) * radius;
+        centre.y += random.between(-0.25, 0.25) * radius;
+        centre.z += random.between(-0.25, 0.25) * radius;
+        double const density{(0.25 + 0.6 * damage) * smoothstep(0, 0.1, age) * (1 - smoothstep(0.3, 1, age / trail_life))};
+        add(centre, radius, 1, density, blend({150, 148, 145}, {32, 30, 29}, damage), random);
+      });
     });
     double constexpr dust_life{2.5};
     emissions(smoke_memory::step, dust_life, seconds, [&](int64_t const index, double const age){
-      auto const remembered{then(index, age)};
-      if(!remembered) return;
-      auto const &sample{*remembered};
-      double const speed{std::hypot(sample.velocity.x, sample.velocity.y)};
-      if(!sample.on_ground || speed < 400) return;
-      sequence random{puff_seed(0xd057u, index)};
-      for(auto const &wheel : sample.wheels) {
-        auto const ground{ground_colour(theatre, wheel)};
-        double const surface{sample.runway ? 0.35 : sandy(ground) ? 1.0 : 0.6};
-        double const amount{surface * std::clamp((speed - 400) / 3500, 0.0, 1.0)};
-        double const radius{200 + 260 * age * random.between(0.8, 1.2)};
-        vec3<double> centre{wheel + wind * age};
-        centre.x += random.between(-0.3, 0.3) * radius;
-        centre.y += random.between(-0.3, 0.3) * radius;
-        centre.z = wheel.z + radius * 0.35 + 50 * age;
-        double const density{0.5 * amount * smoothstep(0, 0.1, age) * (1 - smoothstep(0.25, 1, age / dust_life))};
-        add(centre, radius, 0.55, density, dust_colour(ground), random);
-      }
+      each(index, age, [&](smoke_memory::sample const &sample, uint32_t const path){
+        double const speed{std::hypot(sample.velocity.x, sample.velocity.y)};
+        if(!sample.on_ground || speed < 400) return;
+        sequence random{puff_seed(0xd057u ^ path, index)};
+        for(auto const &wheel : sample.wheels) {
+          auto const ground{ground_colour(theatre, wheel)};
+          double const surface{sample.runway ? 0.35 : sandy(ground) ? 1.0 : 0.6};
+          double const amount{surface * std::clamp((speed - 400) / 3500, 0.0, 1.0)};
+          double const radius{200 + 260 * age * random.between(0.8, 1.2)};
+          vec3<double> centre{wheel + wind * age};
+          centre.x += random.between(-0.3, 0.3) * radius;
+          centre.y += random.between(-0.3, 0.3) * radius;
+          centre.z = wheel.z + radius * 0.35 + 50 * age;
+          double const density{0.5 * amount * smoothstep(0, 0.1, age) * (1 - smoothstep(0.25, 1, age / dust_life))};
+          add(centre, radius, 0.55, density, dust_colour(ground), random);
+        }
+      });
     });
   }
 

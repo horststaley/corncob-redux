@@ -38,7 +38,7 @@ struct paving {
 
 // What the renderer remembers from frame to frame of the dust and smoke it draws, on the game's clock: the player's
 // aircraft at each step of a fixed grid, so that its trails follow the path it flew and linger once it is left or
-// lost; the puffs vehicles and burning fragments have put out, where they were, so that those stay where they were
+// lost, or its path breaks off, as when another aircraft is boarded; the puffs vehicles and burning fragments have put out, where they were, so that those stay where they were
 // raised; the touchdowns and explosions it has shown, whose dust and smoke linger; and when each wreck and bomb crater
 // was first seen burning, so that its plume rises from then. It changes nothing but what is drawn.
 class smoke_memory {
@@ -86,6 +86,8 @@ public:
   void lapse() noexcept {lapsed = true;}
   // The aircraft at step `index` of the grid, index * step seconds into the session, if it is remembered.
   sample const *at(int64_t index) const noexcept;
+  // The same on the path before the present one broke off, such as another aircraft's, kept as long as its trails last.
+  sample const *left_at(int64_t index) const noexcept;
   std::span<event const> events() const noexcept {return remembered;}
   std::span<wisp const> wisps() const noexcept {return trailing;}
   // When the wreck or bomb crater in a slot was first seen burning at rest, or minus infinity if it was already burning
@@ -111,6 +113,8 @@ private:
   };
   int64_t first{0};                                                            // The step of samples' first.
   std::deque<sample> samples;
+  int64_t left_first{0};                                                       // The same for the path before.
+  std::deque<sample> left;
   std::vector<event> remembered;
   std::vector<wisp> trailing;
   std::vector<track> tracks;

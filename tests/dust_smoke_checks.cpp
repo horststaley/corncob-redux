@@ -284,6 +284,15 @@ void field_checks() {
     auto const lingering{field(white_sands, {}, left, std::nullopt, 22)};
     std::cout << "A trail and dust as the aircraft was left: " << flown.size() << " puffs, " << lingering.size() << " just after\n";
     require(lingering.size() > flown.size() / 2, "an aircraft's trail and dust vanished when it was left");
+    // Boarding another aircraft starts its own path; the last one's trail and dust still fade where they were.
+    auto boarded{rolling({runway.x - 20'000, runway.y + 3'000, runway.z}, 0, true)};
+    boarded.aircraft = 1;
+    auto still{left};
+    still.observe(white_sands, {}, boarded, 22.5);
+    auto const after_boarding{field(white_sands, {}, still, boarded, 22.5)};
+    require(still.at(static_cast<int64_t>(std::floor(22.5 / graphics::smoke_memory::step))) && !after_boarding.empty()
+            && std::ranges::all_of(after_boarding, [&](auto const &puff){return puff.centre.x > runway.x - 20'000 + 3'000;}),
+            "boarding another aircraft wiped the last one's trail, or the new one trailed it");
     left.observe(white_sands, {}, std::nullopt, 23);
     require(density(field(white_sands, {}, left, std::nullopt, 23)) < density(lingering), "a left aircraft's trail did not fade");
     left.observe(white_sands, {}, std::nullopt, 25.5);

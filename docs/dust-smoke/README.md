@@ -23,7 +23,7 @@ random numbers, recordings and saved missions are the same with them on or off.
 | Touchdown | A burst of dust under each main wheel, billowing up and out along the first moments on the ground. It is bigger the harder and faster the landing. On a runway it is paler and thinner, more like tyre smoke. | Fades over 5 s |
 | Roll-out and take-off run | Two dust trails from the main wheels while rolling faster than 4 m/s, thicker with speed. They are thickest on sand, thinner on other ground and thinnest on a runway. | Each puff 2.5 s |
 | Vehicles on sand | Ground vehicles and the rescue van raise a dust trail while driving on sand: White Sands, Quari and the Wasteland. They raise none on grass, ice, dark ground or a runway's paving, and none while standing still. Dust already raised stays where it rose when the vehicle turns, stops or is destroyed, and fades there. | Each puff up to 2.2 s, about 200 m of trail at most |
-| A damaged aircraft | A smoke trail from the aircraft you fly, starting with the second hit. It is light grey at first, then thicker and darker up to black smoke at 25 hits. When you eject or the aircraft is lost, it puts out no more, and its trail and wheels' dust fade where they were. | Each puff 3 s |
+| A damaged aircraft | A smoke trail from the aircraft you fly, starting with the second hit. It is light grey at first, then thicker and darker up to black smoke at 25 hits. When you eject, board another aircraft or lose this one, it puts out no more, and its trail and wheels' dust fade where they were. | Each puff 3 s |
 | Burning wrecks | A black plume rising from every wreck whose fires burn, greying as it rises and leaning with the wind. It lasts as long as the fires, which in the original burn on. A wreck still moving, such as a generator orb collapsing, has none until it comes to rest. A new wreck's plume rises from then, its column growing as it burns. | Each puff 18 s |
 | Bomb craters | Thinner, paler smoke from a fresh bomb crater, which fades as the crater does. A crater placed with the scenery, such as the Slalom's pond, does not smoke, nor does a planted charge's, which never fades; its explosion's smoke is its own. A new crater's smoke rises from when it is made. | Each puff 12 s |
 | Explosions | A dark cloud left where an explosion was, drifting and spreading as it fades. | 22 s |
@@ -70,8 +70,8 @@ therefore always show the same dust and smoke, on any machine.
 Touchdowns and explosions are seen only as they happen, so the renderer
 remembers them for 30 seconds, at most 48 at a time. It also remembers where
 your aircraft was over the last 3.2 seconds, so that its trails follow the path
-it actually flew, and keeps that path once you eject or the aircraft is lost,
-so that what it put out fades where it was. Between two frames it takes that path as a straight line,
+it actually flew, and keeps that path once you eject, board another aircraft or
+the aircraft is lost, so that what it put out fades where it was. Between two frames it takes that path as a straight line,
 sampled on a 0.05-second grid of the game's clock. Along a straight path the
 trail is the same at any frame rate. Through a turn it follows the chord
 between the frames, so at another frame rate it can lie a little differently.
@@ -79,7 +79,8 @@ In the same way it remembers each puff a vehicle or burning fragment puts out,
 where its source was at that moment, until the puff fades. A move further than
 twice what the speed allows, plus 20 metres, is a jump, through a portal or to
 another mission's start, not a path: the memory starts that aircraft's or
-vehicle's path again where it landed. It notes when it first sees each wreck
+vehicle's path again where it landed, and what was put out before fades where
+it was. It notes when it first sees each wreck
 burning at rest and each bomb crater, so that their plumes rise from then. It notes only the frames that draw dust
 and smoke: after frames that do not, with the look off or on the map, it joins
 no path across what it did not see. This memory changes nothing but what is
