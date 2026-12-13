@@ -1112,7 +1112,7 @@ is on the main aisle, opposite the cages in tools.''',
   Mindbenders have moved into the units across the road. Close in and
 the world starts to swim. Destroy all three.
   You start over the road from the west, heading east. The orb stands
-at the west end of the units' forecourt.''',
+on the grass just west of the units' forecourt.''',
             [('mindbender', 3700, -2520, 17), ('mindbender', 4300, -2520, 17), ('mindbender', 4900, -2520, 17)]),
 ]
 

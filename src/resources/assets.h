@@ -38,7 +38,7 @@ std::span<uint8_t const> tower_doorway_model_asset() noexcept;
 std::span<uint8_t const> experimental_aircraft_model_asset() noexcept;
 std::span<uint8_t const> rescue_van_model_asset() noexcept;
 
-// COBWORKS, GEN-94's store, as its prototype: see docs/cobworks.
+// COBWORKS, GEN-94's store, the Other World other_worlds/cobworks: see docs/cobworks.
 std::span<uint8_t const> cobworks_world_asset() noexcept;
 std::span<uint8_t const> cobworks_briefing_asset() noexcept;
 std::span<uint8_t const> cobworks_scenery_asset() noexcept;

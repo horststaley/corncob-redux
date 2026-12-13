@@ -229,7 +229,7 @@ alone. The floor plan numbers each mission's orb.
 | 3 | Gap Run | 2: the KLA and AAA sites | KLA and AAA sites on the walls' tops at the four corners and over the loading dock, in the gap under the roof; the orb is on the loading dock | south of the store at 1,085, level with the gap, heading north for it |
 | 4 | Parking Enforcement | 1: the fuel dumps and tets | four tets in the car park's free bays, and four fuel tankers, two on the loading dock and two in the lumber yard; the orb is among the tets | south of the road at 600, heading north up the access road, over the roundabout and the road sign |
 | 5 | Pest Control | 7: the aliens | the aliens in the cages, which stir only for a pilot on foot and fall only to bullets; the orb is on the main aisle, opposite the cages in tools | at the east end of the main aisle, at 300, heading west |
-| 6 | Next Door | 6: the mindbenders | three mindbenders on the units' forecourt; the orb is at its west end | over the road from the west, at 300, heading east |
+| 6 | Next Door | 6: the mindbenders | three mindbenders on the units' forecourt; the orb is on the grass just west of it | over the road from the west, at 300, heading east |
 
 Tool rental's orb, quality 0, is the seventh: destroying it is its own goal,
 and the roof stands for it alone ([the rule](#the-one-rule-cobworks-changes-what-takes-the-roof-down)).
