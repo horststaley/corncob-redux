@@ -62,6 +62,7 @@ flat out float shadow_nearest;
 flat out uint shadow_data;
 void main() {
   gl_Position = vec4((vec2(pixel) + 0.5) / frame_size * 2.0 - 1.0, 0.0, 1.0);
+  gl_PointSize = 1.0;
   shadow_nearest = nearest;
   shadow_data = data;
 }

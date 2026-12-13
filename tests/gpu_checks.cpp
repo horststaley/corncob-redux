@@ -1814,10 +1814,6 @@ void lost_frame_checks(corncob::gpu::world_renderer &gpu, corncob::gpu::world_re
   std::cout << "A frame lost while drawing late: the next " << compared << " frames, each as the CPU draws them at once\n";
 }
 
-#endif // CORNCOB_HEADLESS_GPU
-
-} // anonymous namespace
-
 // Forwards to another backend, but fails to finish one frame on the card, as a graphics card that loses a frame would.
 class failing_finish final : public graphics::world_backend {
 private:
@@ -2015,6 +2011,10 @@ void direct_checks(corncob::gpu::world_renderer &gpu, corncob::gpu::world_render
     std::cout << "A frame the card failed to finish, and the " << frames - 6 << " after it, came out as the processor draws them\n";
   }
 }
+
+#endif // CORNCOB_HEADLESS_GPU
+
+} // anonymous namespace
 
 int main(int argc, char const *const argv[]) try {
   if(argc != 3) throw std::invalid_argument{"usage: gpu_checks settings|rendering SCRATCH"};
