@@ -357,12 +357,32 @@ void scene_renderer::draw_shapes(auto const &shapes, maths::rotation const &matr
 void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camera const &observer, maths::rotation const &rotation,
                                   std::span<view_parameters const> const views) {
   /// A world's own buildings and fittings, each piece turned by its heading; the depth buffer sorts them from the objects
+  // Whether a sphere round a piece, in camera space, reaches into a view: the view's own clipping planes, as
+  // depth_raster's clip_distance gives them, moved out by a margin of pixels that covers what is drawn past a shape's
+  // edge, a smooth edge's fringe, a stroke's width or a point's or a small disc's least size.
+  auto reaches{[](view_parameters const &view, view_point const &centre, double const radius){
+    double const margin{8 * std::max(1.0, view.pixel_scale)};
+    view_point const oriented{view.rear ? -centre.x : centre.x, centre.y, centre.z};
+    double const left{view.centre_x - view.bounds.left + margin};
+    double const right{view.bounds.right - view.centre_x + margin};
+    double const top{view.centre_y - view.bounds.top + margin};
+    double const bottom{view.bounds.bottom - view.centre_y + margin};
+    return oriented.x - 1.0 >= -radius
+      && left * oriented.x - view.focal_x * oriented.y >= -radius * std::hypot(left, view.focal_x)
+      && right * oriented.x + view.focal_x * oriented.y >= -radius * std::hypot(right, view.focal_x)
+      && top * oriented.x - view.focal_y * oriented.z >= -radius * std::hypot(top, view.focal_y)
+      && bottom * oriented.x + view.focal_y * oriented.z >= -radius * std::hypot(bottom, view.focal_y);
+  }};
   for(auto const &piece : scenery.pieces) {
     auto const &model{scenery.models[piece.model]};
+    if(model.shapes.empty()) continue;
     auto const relative{(view_point{piece.position} - view_point{observer.position}) * 0.5};
     // model units are two world units; the draw distance is in kilometres, 50,000 model units each
     if(settings.draw_distance > 0 && relative.length() - model.reach > settings.draw_distance * 50'000) continue;
-    draw_shapes(std::span{model.shapes}, maths::compose(rotation, maths::make_inverse_rotation(piece.attitude)), rotate(rotation, relative), views);
+    auto const origin{rotate(rotation, relative)};
+    // A piece out of every view draws nothing; one in any is offered to them all, each recording in its own.
+    if(std::ranges::none_of(views, [&](view_parameters const &view){return reaches(view, origin, model.reach);})) continue;
+    draw_shapes(std::span{model.shapes}, maths::compose(rotation, maths::make_inverse_rotation(piece.attitude)), origin, views);
   }
 }
 

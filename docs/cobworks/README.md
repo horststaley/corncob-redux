@@ -147,11 +147,39 @@ change to the docs alone does not.
 | Camera and horizon | The gap shows the sky and the horizon all round the store at the walls' tops, and through the garden doors and the entrance. Inside, the roof and the walls hide the rest, and the cockpit's artificial horizon works as ever. The chase camera stays out of the walls, the shelving and the roof's slabs. |
 | Space sequence | Unchanged: above half the atmosphere's height, 7,680 here. The roof at 1,200 does not stop a climb: an aircraft that climbs through it from inside is damaged and climbs on. Outside, over the garden centre, or out through the gap, it can climb to space unhurt, as in any expansion theatre. |
 | Modern looks | All of them. Sun lighting lights the faces inside by the sun, as if there were no roof. Clouds start about 1,000 up, near the roof's height; the build-out must check that none drifts into the store. |
-| CPU renderer | 3,868 polygons in view down the main aisle, at about 5 ms a frame at 1920x1080 here, against about 1.2 ms for a view across Milk Runs; Mesa's software OpenGL draws the GPU's frame in about 9 ms. |
+| Frame times | Down the main aisle at 1920x1080 here, the CPU renderer draws 2,789 polygons in about 4.3 ms a frame. That compares with about 1.5 ms for a view across Milk Runs. Mesa's software OpenGL draws the GPU's 3,037 in about 8.8 ms. Pieces out of view are left out. [Frame times](#frame-times) says what the time goes on. |
 | Risk | The roof goes with the orb, as in the original, so once the orb is destroyed the store is open to the sky; the missions can count on that or end with it. |
 
 The frame times are this machine's, with the CPU renderer's threads on 24
 cores; CI's job times both renderers on its runner.
+
+## Frame times
+
+Each renderer's mean frame time at 1920x1080, in milliseconds, on this
+machine's 24 cores, with Mesa's llvmpipe as the GPU. The looks are off, as in
+CI's timing.
+
+| View | Before culling: CPU | GPU | After culling: CPU | GPU | Polygons, before and after |
+| --- | --- | --- | --- | --- | --- |
+| Down the main aisle, CI's view | 4.75 | 8.95 | 4.26 | 8.76 | 4,116 and 3,037 on the GPU |
+| From the garden doors, looking away into the garden | 1.72 | 4.53 | 1.67 | 4.42 | 4,116 and 1,118 |
+| The overview, from high to the south-west | 2.36 | 7.68 | 2.49 | 7.69 | 4,116 and 3,951 |
+
+With nothing to draw, Morning takes 2.3 ms on the GPU, and Milk Runs, with
+7,019 polygons, 4.6 ms.
+
+On llvmpipe, the GPU's frame down the main aisle splits like this:
+
+- **2.4 ms on the CPU, clipping each polygon** as the CPU renderer clips it,
+  so that both fill the same pixels.
+- **3.3 ms in llvmpipe's vertex work and binning.**
+- **2.7 ms in its fill and the readback.**
+
+Uploading the frame's vertices takes 0.2 ms of it. The cost grows with the
+size of the frame: looking away, 1.3 ms at 320x180 against 4.4 ms at
+1920x1080. So llvmpipe is drawing the store's large, near polygons in
+software, on the CPU. CI's runner, with few cores, takes about 24 ms. A
+hardware GPU does the last two parts itself.
 
 ## Floor plan
 

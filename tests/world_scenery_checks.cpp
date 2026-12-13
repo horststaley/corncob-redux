@@ -217,14 +217,14 @@ void rendering_checks() {
     },
     .cockpit{false},
   };
-  auto draw{[&](world::theatre const &theatre, render::framebuffer &frame, std::array<render::rgba_pixel, 16> &colours){
+  auto draw{[&](world::theatre const &theatre, render::framebuffer &frame, std::array<render::rgba_pixel, 16> &colours, graphics::camera const &view){
     graphics::scene_settings settings;
     settings.resolution = {640, 350};
     graphics::scene_renderer renderer{geometry, cockpit};
     renderer.configure(settings);
     maths::random_source random{7};
-    renderer.initialise(eye.position, random);
-    auto const statistics{renderer.render(theatre, eye, 0, 0, random, frame)};
+    renderer.initialise(view.position, random);
+    auto const statistics{renderer.render(theatre, view, 0, 0, random, frame)};
     colours = renderer.colours();
     return statistics;
   }};
@@ -232,8 +232,8 @@ void rendering_checks() {
   render::framebuffer without;
   std::array<render::rgba_pixel, 16> with_colours;
   std::array<render::rgba_pixel, 16> without_colours;
-  auto const drawn{draw(store, with, with_colours)};
-  auto const plain{draw(bare, without, without_colours)};
+  auto const drawn{draw(store, with, with_colours, eye)};
+  auto const plain{draw(bare, without, without_colours, eye)};
   require(drawn.objects == plain.objects, "the scenery changed the objects drawn");
   require(drawn.polygons > plain.polygons + 1000, "the store's scenery was not drawn");
   // the renderer hands on the palette as the display shows it, a touch darker than the set colours
@@ -252,6 +252,13 @@ void rendering_checks() {
   require(!std::ranges::equal(with.pixels, without.pixels, [](render::rgba_pixel const &a, render::rgba_pixel const &b){
     return a.red == b.red && a.green == b.green && a.blue == b.blue;
   }), "the store's scenery drew nothing");
+  // 1,500 units east of the store, looking east, away from it: no piece is in view, so none is drawn
+  graphics::camera const away{
+    .position{1'470'000, 950'000, 10'000},
+    .cockpit{false},
+  };
+  require(draw(store, with, with_colours, away).polygons == draw(bare, without, without_colours, away).polygons,
+          "scenery out of view was drawn");
 }
 
 } // anonymous namespace

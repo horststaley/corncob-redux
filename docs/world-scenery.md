@@ -13,7 +13,9 @@ Scenery mostly changes only what is drawn. A model can also give boxes:
 - **Camera blocks** keep the chase camera out, and nothing else.
 
 Enemies, weapons, saved missions and careers never see scenery, and the map
-view shows the world's objects alone. Each renderer draws a world's scenery before its objects, and the depth
+view shows the world's objects alone. A piece that lies wholly outside every
+view, by a sphere of its reach a few pixels wider than the view, is left out
+before it is drawn. Each renderer draws a world's scenery before its objects, and the depth
 buffer sorts the two. The modern looks treat it as they treat the original
 models: haze fades it, sun lighting shades its faces and smooth edges blend
 them. It casts no shadows, and none of it glows.
@@ -84,4 +86,5 @@ scenery with no statements at all, empty or only comments, as empty.
 format, that the original worlds have no scenery, and that the CPU renderer
 draws a world's scenery in its own colours. It also checks that solid boxes
 are placed and turned as written, and that in COBWORKS the east wall stops the
-aircraft and the walls and roof keep the chase camera in.
+aircraft and the walls and roof keep the chase camera in, and that a view away
+from the store draws none of it.
