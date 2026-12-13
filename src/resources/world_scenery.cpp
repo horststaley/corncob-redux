@@ -150,9 +150,27 @@ bool steps_into(std::span<solid_box const> const boxes, maths::world_position co
     }
     return true;
   }};
-  // into the clearance from outside it, or into the box itself from outside the box, as from within the clearance
+  auto crosses{[&](solid_box const &box){
+    // the step's path meets the box, ending in it or cutting across a corner of it
+    double enter{0};
+    double leave{1};
+    for(unsigned int axis{0}; axis != 3; ++axis) {
+      double const start{static_cast<double>(before[axis])};
+      double const travel{static_cast<double>(after[axis]) - start};
+      if(travel == 0) {
+        if(start <= box.low[axis] || start >= box.high[axis]) return false;
+        continue;
+      }
+      double const first{(box.low[axis] - start) / travel};
+      double const last{(box.high[axis] - start) / travel};
+      enter = std::max(enter, std::min(first, last));
+      leave = std::min(leave, std::max(first, last));
+    }
+    return enter < leave;
+  }};
+  // into the clearance from outside it, or into or across the box itself from outside the box, as from within the clearance
   return std::ranges::any_of(boxes, [&](solid_box const &box){
-    return !box.camera_only && ((within(box, after, clearance) && !within(box, before, clearance)) || (within(box, after, 0) && !within(box, before, 0)));
+    return !box.camera_only && ((within(box, after, clearance) && !within(box, before, clearance)) || (!within(box, before, 0) && crosses(box)));
   });
 }
 

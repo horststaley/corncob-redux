@@ -138,6 +138,10 @@ void box_checks() {
   // away, but not into it
   require(steps(700, 1000) && !steps(700, 750) && !steps(700, 650), "a walker by a solid box walked into it, or could not walk on beside it");
   require(!resources::steps_into(walls, {-50, 0, 0}, {0, 0, 0}, 300), "the camera's block stopped a walker");
+  // nor across a corner of it, both ends of the step outside it
+  std::array const corner{resources::solid_box{.low{0, 0, 0}, .high{10'000, 10'000, 10'000}}};
+  require(resources::steps_into(corner, {-10, 20, 5000}, {20, -10, 5000}, 300) && !resources::steps_into(corner, {-10, 20, 5000}, {-10, -10, 5000}, 300),
+          "a walker cut across a solid box's corner, or was stopped beside it");
 
   refused("scenery 1\nsolid  0 0 0  1 1 1\n", "scenery line 2: a box follows the model it belongs to");
   refused("scenery 1\nmodel a\nsolid  0 0 0  1 1\n", "solid takes its lowest corner x y z and its highest");
@@ -261,6 +265,26 @@ void solid_checks() {
       }
     }
     require(standing > 1'290'000 && standing <= east_wall - clearance, "the aircraft left to fly on stood beyond where the east wall set it back");
+  }
+
+  // a fast step north-east meets a wall to the east first and one to the north only beyond it: it bounces off the first
+  // alone, whichever box comes first in the scenery
+  {
+    auto const walls{std::make_shared<resources::world_scenery const>(resources::parse_world_scenery(
+      "scenery 1\n"
+      "model north\n"
+      "solid  -25000 0 -5000  25000 1000 5000\n"
+      "model east\n"
+      "solid  0 -25000 -5000  1000 25000 5000\n"
+      "place north -2000000 -1994000 50000 0\n"
+      "place east -1996000 -2000000 50000 0\n"))};
+    auto corner{store};
+    corner.scenery = walls;
+    game::session sortie{geometry, corner};
+    sortie.begin_scripted_flight({-2'000'000, -2'000'000, 50'000}, {.heading{8192}}, 32'767, 160, false, 7, true);
+    sortie.advance({});
+    require(sortie.craft().velocity.x < 0 && sortie.craft().velocity.y > 0 && sortie.craft().position.x == -1'998'000,
+            "a fast aircraft bounced off a wall beyond the one it met");
   }
 
   auto chase{[&](maths::world_position const &position, maths::angles const attitude){
