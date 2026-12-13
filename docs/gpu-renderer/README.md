@@ -103,7 +103,7 @@ back took: a radio message, which shows over the last frame; a paused frame,
 and the mission builder's, drawn through the same path as a preview; and the
 screenshot tool's captures. The ending's first page is the last indexed
 frame, which the processor redraws, as before. Should the window's core
-profile context not be made, the game says so and presents from the processor
+profile context not be made, or not present, the game says so and presents from the processor
 as with `--direct-present off`; should the card fail to finish a frame, that
 frame and the rest are drawn on the processor, from where it began.
 

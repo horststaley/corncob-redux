@@ -505,6 +505,22 @@ auto main(int const argc, char const *const argv[])->int {
     direct_present = false;
     std::cerr << "No OpenGL core profile context could be made for the window, so frames are presented from the processor\n";
   }
+  if(made) {
+    // A core profile context presents through a shader of its own; should that not be made, the window is made again
+    // as it is without presenting directly.
+    glfwMakeContextCurrent(made);
+    try {
+      corncob::platform::framebuffer_presenter const trial{*made, aspect};
+    } catch(std::exception const &error) {
+      std::cerr << "The window's OpenGL core profile context cannot present (" << error.what() << "), so frames are presented from the processor\n";
+      direct_present = false;
+    }
+    glfwMakeContextCurrent(nullptr);
+    if(!direct_present) {
+      glfwDestroyWindow(made);
+      made = nullptr;
+    }
+  }
   if(!made) made = make_window(false);
   std::unique_ptr<GLFWwindow, decltype(&glfwDestroyWindow)> const window{made, glfwDestroyWindow};
   if(!window) return startup_failure("cannot create the Corncob window");
