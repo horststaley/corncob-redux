@@ -175,5 +175,7 @@ card, only how much more work every look is:
 The `frame-times` job flies the White Sands landing in the game under Xvfb,
 also on software OpenGL: the GPU default with every look on ran at 147.02 ms a
 frame on average (6.8 fps), against 119.40 ms (8.4 fps) with the GPU default
-before. [Frame times](../frame-times.md) says how to measure them on your own
-computer.
+before. Both jobs measured these at 5941a12, before
+[dust and smoke](../dust-smoke) came (GEN-59); they now turn them on with every
+look and the GPU default, so their numbers there include them.
+[Frame times](../frame-times.md) says how to measure them on your own computer.
