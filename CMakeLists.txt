@@ -329,6 +329,8 @@ add_library(corncob_platform STATIC
   src/platform/window_mode.h
   src/platform/joystick.cpp
   src/platform/joystick.h
+  src/platform/physical_keys.cpp
+  src/platform/physical_keys.h
   src/platform/audio_output.cpp
   src/platform/audio_output.h
   src/platform/framebuffer_presenter.cpp
