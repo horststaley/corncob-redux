@@ -23,7 +23,11 @@ replacement_model parse_replacement_model(std::string_view const text) {
     position = end + 1;
     ++line_number;
     if(line.empty()) continue;
-    model_text::statement const statement{.words{line}, .source{"replacement model"}, .line{line_number}};
+    model_text::statement const statement{
+      .words{line},
+      .source{"replacement model"},
+      .line{line_number},
+    };
     auto const keyword{line.front()};
     if(!started) {
       if(keyword != "model" || line.size() != 2 || line[1] != "1") throw statement.fail("a model starts with \"model 1\"");

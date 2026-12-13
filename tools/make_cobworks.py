@@ -669,7 +669,8 @@ def provenance(contents):
                   'as it does there. The objects place the original game\'s own object types, '
                   'drawn with its own models, as the original\'s worlds place them: the runway pieces and ends, the '
                   'aircraft, the UFOs, the orb, the aliens, the ground vehicles and the roof\'s forcefield slabs; '
-                  'those models stay the original\'s and none is copied here.',
+                  'those models stay the original\'s and none is copied here. With replacement models on, as in the GPU '
+                  'stills, the fork\'s own replacement models in assets/models stand in where it has one, such as the orb.',
         'generator': 'tools/make_cobworks.py',
         'files': [{'path': name, 'source': SOURCES[name], 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
                   for name, data in contents.items()],

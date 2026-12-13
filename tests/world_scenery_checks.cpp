@@ -132,7 +132,11 @@ void rendering_checks() {
   // down the main aisle from inside the garden doors, 100 units up, looking east
   graphics::camera const eye{
     .position{820'000, 950'000, 10'000},
-    .attitude{.heading{0}, .pitch{0}, .roll{0}},
+    .attitude{
+      .heading{0},
+      .pitch{0},
+      .roll{0},
+    },
     .cockpit{false},
   };
   auto draw{[&](world::theatre const &theatre, render::framebuffer &frame, std::array<render::rgba_pixel, 16> &colours){

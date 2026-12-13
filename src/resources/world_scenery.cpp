@@ -61,7 +61,11 @@ world_scenery parse_world_scenery(std::string_view const text) {
     position = end + 1;
     ++line_number;
     if(line.empty()) continue;
-    model_text::statement const statement{.words{line}, .source{"scenery"}, .line{line_number}};
+    model_text::statement const statement{
+      .words{line},
+      .source{"scenery"},
+      .line{line_number},
+    };
     auto const keyword{line.front()};
     if(!started) {
       if(keyword != "scenery" || line.size() != 2 || line[1] != "1") throw statement.fail("scenery starts with \"scenery 1\"");

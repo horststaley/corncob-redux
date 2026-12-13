@@ -70,16 +70,29 @@ bool read_shape(statement const &line, std::vector<primitive> &shapes) {
     return points;
   }};
   if(keyword == "polygon") {
-    shapes.emplace_back(polygon{.vertices{corners(2, 3)}, .colour{shade}});
+    shapes.emplace_back(polygon{
+      .vertices{corners(2, 3)},
+      .colour{shade},
+    });
   } else if(keyword == "line") {
-    shapes.emplace_back(wireframe{.lines{polyline{.vertices{corners(2, 2)}, .colour{shade}}}});
+    shapes.emplace_back(wireframe{.lines{polyline{
+      .vertices{corners(2, 2)},
+      .colour{shade},
+    }}});
   } else if(keyword == "point") {
     if(line.words.size() != 5) throw line.fail("point takes a colour and one corner, x y z");
-    shapes.emplace_back(point_cloud{.points{coloured_point{.position{maths::fixed_vector{corners(2, 1).front()}}, .colour{shade}}}});
+    shapes.emplace_back(point_cloud{.points{coloured_point{
+      .position{maths::fixed_vector{corners(2, 1).front()}},
+      .colour{shade},
+    }}});
   } else {
     if(line.words.size() != 6) throw line.fail("disc takes a colour, a diameter and its centre, x y z");
     auto const diameter{static_cast<uint16_t>(line.value(2, 1, std::numeric_limits<uint16_t>::max(), "a diameter"))};
-    shapes.emplace_back(disc_cloud{.discs{coloured_disc{.position{maths::fixed_vector{corners(3, 1).front()}}, .diameter{diameter}, .colour{shade}}}});
+    shapes.emplace_back(disc_cloud{.discs{coloured_disc{
+      .position{maths::fixed_vector{corners(3, 1).front()}},
+      .diameter{diameter},
+      .colour{shade},
+    }}});
   }
   return true;
 }
