@@ -4889,6 +4889,11 @@ jobs:
             "cobworks-tool-rental|$COBWORKS --eye=11400,9700,300 --at=12850,10650,112 --fov=80"
             "cobworks-takeoff|$COBWORKS --eye=6200,9700,60 --at=8000,9700,250 --fov=80"
             "cobworks-entrance|$COBWORKS --eye=10600,6700,60 --at=10600,8000,500 --fov=80"
+            # The README screenshots job's stills that no camera above draws, from tools/readme_screenshots.py: the hero,
+            # the glow pair and the Dusk airfield without the cockpit; its other pairs are among those above
+            "readme-hero|--world=white_sands --seed=7 --hold --flight --external --pilot=-7100,-80,40 --attitude=180,0,-20 --eye=-6950,-260,60 --at=-7150,-60,40 --fov=50"
+            "readme-glow|--world=other_worlds/midnight --seed=7 --hold --flight --eye=-8000,-80,60 --at=-8600,-80,0 --fire=both --advance=1.5"
+            "readme-airfield-dusk|--world=dusk --seed=7 --hold --flight --eye=-8790,-130,14 --at=-8600,-20,9"
           )
           looks=(
             "none|"

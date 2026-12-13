@@ -142,11 +142,11 @@ The job also:
   as video and key frames, checking that the flight and what is drawn are the
   same;
 - checks that every still camera of the other capture jobs draws byte for
-  byte as the base commit's with dust and smoke off. That is 106 cameras, with
+  byte as the base commit's with dust and smoke off. That is 109 cameras, with
   six stills from the landing, the clouds job's six own views, the time-of-day
   skies job's New Atkinsville and Thin, the propellers and vapour job's
-  stills, the every-look job's GEN-90 scenes and the COBWORKS job's eight
-  stills among them, each once (the pulls are sequences, whose vapour needs the
+  stills, the every-look job's GEN-90 scenes, the COBWORKS job's eight
+  stills and the README screenshots job's stills among them, each once (the pulls are sequences, whose vapour needs the
   frames before them),
   with each look alone and all together at 3840×2160 and with none and all
   of them at 1920×1080, 1366×768 and 640×350. They run on the CPU renderer
