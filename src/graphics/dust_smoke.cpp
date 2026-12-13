@@ -151,19 +151,20 @@ void smoke_memory::observe(world::theatre const &theatre, std::span<paving const
   bool const continuous{follows && last_wake && wake && wake->aircraft == last_wake->aircraft && seconds - *last <= 1.0
                         && (wake->position - last_wake->position).length() <= reach(last_wake->velocity, wake->velocity, seconds - *last)};
   auto const newest{static_cast<int64_t>(std::floor(seconds / step))};
+  auto const oldest{newest - static_cast<int64_t>(std::ceil(span / step))};
   // Without the aircraft, left or lost, its path is kept as long as its trails could last.
   if(wake) {
     int64_t index{continuous ? static_cast<int64_t>(std::floor(*last / step)) + 1 : newest};
     // A path that breaks off is kept apart, so that what was put out along it fades where it was.
-    if(!samples.empty() && (!continuous || index != first + static_cast<int64_t>(samples.size()))) {
+    if(!present.samples.empty() && (!continuous || index != present.end())) {
       // The new path takes up from the step after the broken one, which keeps its own last step. The steps between,
       // which the memory has not, are kept as they were drawn, where the aircraft would have been on its present course,
       // so that they stay where they were put.
-      if(!continuous) index = std::max(first + static_cast<int64_t>(samples.size()), newest - static_cast<int64_t>(std::ceil(span / step)));
-      left.push_back({first, std::exchange(samples, {})});
+      if(!continuous) index = std::max(present.end(), oldest);
+      left.push_back(std::exchange(present, {}));
       if(left.size() > most_paths) left.erase(left.begin());
     }
-    if(samples.empty()) first = index;
+    if(present.samples.empty()) present.first = index;
     for(; index <= newest; ++index) {
       double const at{static_cast<double>(index) * step};
       double const share{continuous && seconds > *last ? std::clamp((at - *last) / (seconds - *last), 0.0, 1.0) : 1.0};
@@ -171,7 +172,7 @@ void smoke_memory::observe(world::theatre const &theatre, std::span<paving const
       // With no last frame to go from, the step before this frame is where the aircraft was on its present course.
       auto const back{continuous ? vec3<double>{0, 0, 0} : wake->velocity * (seconds - at)};
       auto between{[share](vec3<double> const &from, vec3<double> const &to){return from + (to - from) * share;}};
-      samples.push_back({
+      present.samples.push_back({
         .position{between(before.position, wake->position) - back},
         .velocity{between(before.velocity, wake->velocity)},
         .wheels{between(before.wheels[0], wake->wheels[0]) - back, between(before.wheels[1], wake->wheels[1]) - back},
@@ -181,17 +182,8 @@ void smoke_memory::observe(world::theatre const &theatre, std::span<paving const
       });
     }
   }
-  auto const oldest{newest - static_cast<int64_t>(std::ceil(span / step))};
-  while(!samples.empty() && first < oldest) {
-    samples.pop_front();
-    ++first;
-  }
-  for(auto &broken : left) {
-    while(!broken.samples.empty() && broken.first < oldest) {
-      broken.samples.pop_front();
-      ++broken.first;
-    }
-  }
+  present.trim(oldest);
+  for(auto &broken : left) broken.trim(oldest);
   std::erase_if(left, [](path const &broken){return broken.samples.empty();});
   // A touchdown: the wheels on the ground that were not in the last frame, as hard as they press and as fast as it goes.
   if(continuous && !last_wake->on_ground && wake->on_ground) {
@@ -317,15 +309,12 @@ double smoke_memory::kindled(unsigned int const slot, bool const crater) const n
 }
 
 smoke_memory::sample const *smoke_memory::at(int64_t const index) const noexcept {
-  if(index < first || index >= first + static_cast<int64_t>(samples.size())) return nullptr;
-  return &samples[static_cast<size_t>(index - first)];
+  return present.at(index);
 }
 
 smoke_memory::sample const *smoke_memory::left_at(size_t const path, int64_t const index) const noexcept {
   if(path >= left.size()) return nullptr;
-  auto const &broken{left[left.size() - 1 - path]};
-  if(index < broken.first || index >= broken.first + static_cast<int64_t>(broken.samples.size())) return nullptr;
-  return &broken.samples[static_cast<size_t>(index - broken.first)];
+  return left[left.size() - 1 - path].at(index);
 }
 
 std::vector<smoke_puff> dust_smoke_field(world::theatre const &theatre, std::span<unsigned int const> burning, smoke_memory const &memory,

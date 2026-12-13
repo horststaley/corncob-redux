@@ -114,14 +114,24 @@ private:
     uint16_t timer;                                                            // A crater's, counting down from its lifetime.
     double since;
   };
-  int64_t first{0};                                                            // The step of samples' first.
-  std::deque<sample> samples;
-  // A path that broke off: the step of its first sample, and its samples.
+  // A path of the aircraft: the step of its first sample, and its samples.
   struct path {
-    int64_t first;
+    int64_t first{0};
     std::deque<sample> samples;
+    int64_t end() const noexcept {return first + static_cast<int64_t>(samples.size());}
+    sample const *at(int64_t const index) const noexcept {
+      return index < first || index >= end() ? nullptr : &samples[static_cast<size_t>(index - first)];
+    }
+    // Forgets the samples before step `oldest`.
+    void trim(int64_t const oldest) {
+      while(!samples.empty() && first < oldest) {
+        samples.pop_front();
+        ++first;
+      }
+    }
   };
-  std::vector<path> left;                                                      // The oldest first.
+  path present;
+  std::vector<path> left;                                                      // Paths that broke off, the oldest first.
   std::vector<event> remembered;
   std::vector<wisp> trailing;
   std::vector<track> tracks;
