@@ -112,6 +112,13 @@ handler matches 256; connected cases cover objective credit, delayed transfer,
 repair, and a damaging portal followed by a repair portal.
 
 The original autopilot includes pitch-by-speed feedback and altitude capture.
+It also rolls the wings level: just after the wing-damage term, the controls
+routine adds the bank, negated and limited to +-25, to the roll rate (a double word
+holding it in both words, not sign-extended, shifted right by 2), about 5 degrees a
+second. It reads the bank from the effective angles at 0xe97 (`orveceff`), not the
+aircraft's own at 0xb11. Inverted, the pitch feedback's dive through a half loop
+does most of the levelling. 512 whole controls passes with the autopilot engaged
+match, with unrelated angles at 0xb11.
 Optional beginner aerodynamics adds the original weaker PITCHLOCK correction.
 When both are enabled, the two original calls remain. The standalone engine defaults to advanced; MOAG creates pilots with beginner
 aerodynamics. The unified launcher follows MOAG; `--flight-model advanced`
@@ -480,7 +487,7 @@ CTest runs are C++ only; checks do not merely compare two translations of a form
 | --- | --- |
 | Fixed maths | All 65,536 sine inputs; 8,228 airflow angles; 512 forward/inverse rotation sets; 512 physics and fast vertex transforms each; 128 matrix compositions |
 | Landing maths | 1,024 magnitudes; 256 wheel clearances; 512 suspension/brake passes; 512 invulnerable bounce cases |
-| Flight | 256 force passes, including intermediate accumulators; 128 position integrations; 512 controls and attitude passes each |
+| Flight | 256 force passes, including intermediate accumulators; 128 position integrations; 512 controls and attitude passes each, and 512 controls passes with the autopilot engaged |
 | Portals | 512 unchanged destination/PRNG cases and 256 complete timer/colour updates; connected delayed objective transfer and damage/repair |
 | Rocket recharge | 1,024 native BIOS-clock updates, including time advance, wrapping and readiness; connected discharge/recharge/reignition |
 | Autopilot/beginner | 512 feedback cases covering both models, stall state and engagement combinations |
