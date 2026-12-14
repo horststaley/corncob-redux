@@ -198,6 +198,20 @@ the original reads a stationary aircraft: an angle of an eighth turn, stalled.
 The instruments, sound and anything inspecting the aircraft see that; the force
 and control laws still get the original's own reading, so no trajectory changes.
 
+Above that crawl, the original's fixed-point arithmetic shapes the ground roll
+itself. Its rotations of the velocity between the world and the aircraft round
+down, its accelerations and moves are whole units, and its rotation of the
+attitude loses turns of a few units. Together they slow the takeoff roll and the
+rollout, settle the aircraft lower on its suspension, and hold the tail where the
+ground pitch law leaves it. Integrated exactly, the roll reached 1000 units of
+airspeed an eighth sooner, rode 20 units higher on a suspension bouncing half as
+much again, and rolled out two fifths farther at idle. In ground contact, each
+elapsed step therefore takes the reference pass's own change of velocity,
+attitude and position, as its share of a reference interval, as the landing
+pass's spring and brakes already did. The landing pass measures its change from
+its own projection of the body's velocity, which the reference pass leaves as it
+is, so the rounding isn't taken twice. Airborne flight is unchanged.
+
 Holding T multiplies elapsed game time by ten, using the same bounded integration
 steps. It accelerates enemies, projectiles, production, expiry and the sortie
 clock along with the player. Its binding is configurable for flying and walking.

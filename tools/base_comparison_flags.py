@@ -6,33 +6,55 @@ bytes. A change that redraws part of the default picture on purpose names here t
 both, and what they leave out. A change that redraws a look itself names, in REDRAWN, the look flags whose comparisons
 the jobs skip, which --redrawn prints; a flag written gpu:FLAG is skipped only in the GPU renderer's captures, those with
 --renderer=gpu, and compared as ever on the CPU's; the every-look job lets only the scenes REDRAWN_SCENES names, which
---redrawn-scenes prints, draw them differently. These apply only while this file differs from the base's copy, so they
-lapse by themselves once the change is the base, and every comparison is whole again.
+--redrawn-scenes prints, draw them differently. A change that redraws a flight itself names it in REDRAWN_FLIGHTS: the
+base comparison draws the captures that fly it beside the base's instead of comparing them, the every-look job keeps
+them beside the base's when their picture or text differs, the render-threads job compares them only with this commit's
+own, and the other jobs leave them out; --redrawn-flight tells whether a capture's flags fly one. These apply only while
+this file differs from the base's copy, so they lapse by themselves once the change is the base, and every comparison is
+whole again.
 """
 
 import argparse
 import filecmp
 import os
 import pathlib
+import sys
 
 # Nothing of the default picture is redrawn.
 FLAGS = ""
 LEFT_OUT = ""
-# On the GPU, building shadows fade out along the ground, and time-of-day skies keep Dusk's red sun red; the every-look
-# job shows them beside the base's.
-REDRAWN = ("gpu:--building-shadows", "gpu:--time-of-day-skies")
-REDRAWN_WHY = ("building shadows and time-of-day skies on the GPU renderer, where this change fades long building shadows out along "
-               "the ground and keeps Dusk's red sun red")
-# Of the every-look job's scenes, those under a low sun, Morning's and Dusk's; the rest still match the base.
-REDRAWN_SCENES = ("morning-view", "morning-sun", "morning-chase", "dusk-view", "dusk-sun", "pull-dusk", "airfield", "dusk-chase",
-                  "morning-tower", "dusk-tower", "other-morning-chase", "other-dusk-sun")
+# No look is redrawn.
+REDRAWN = ()
+REDRAWN_WHY = ""
+REDRAWN_SCENES = ()
+# The ground roll takes the original's own arithmetic, so the captures that fly it are redrawn: the takeoff roll from the
+# theatre's start, the aircraft neither held nor placed, and the scripted landing just after touchdown. A capture flies
+# one when it has every flag of an entry's first set and none of its second; a flag ending in = matches any value.
+REDRAWN_FLIGHTS = (
+    (("--flight", "--advance="), ("--hold", "--pilot=", "--scene=")),
+    (("--scene=white-sands-landing", "--advance=29.5"), ()),
+)
+
+
+def has(flags, flag):
+    return any(given.startswith(flag) if flag.endswith("=") else given == flag for given in flags)
+
+
+def redrawn_flight(arguments):
+    flags = arguments.split()
+    return any(all(has(flags, flag) for flag in needed) and not any(has(flags, flag) for flag in absent)
+               for needed, absent in REDRAWN_FLIGHTS)
 
 
 def main():
     mine = pathlib.Path(__file__)
     base = pathlib.Path(ARGS.base_tree, "tools", mine.name)
     if base.is_file() and filecmp.cmp(mine, base, shallow=False):
+        if ARGS.redrawn_flight is not None:
+            sys.exit(1)
         return
+    if ARGS.redrawn_flight is not None:
+        sys.exit(0 if redrawn_flight(ARGS.redrawn_flight) else 1)
     if ARGS.redrawn_scenes:
         print(" ".join(REDRAWN_SCENES))
         return
@@ -58,5 +80,7 @@ if __name__ == "__main__":
     parser.add_argument("base_tree", help="the base commit's checked-out tree")
     parser.add_argument("--redrawn", action="store_true", help="print the look flags whose comparisons to skip instead")
     parser.add_argument("--redrawn-scenes", action="store_true", help="print the every-look job's scenes that may draw those looks differently instead")
+    parser.add_argument("--redrawn-flight", metavar="FLAGS",
+                        help="exit with 0 if a capture with these flags flies a flight this change redraws, and 1 if not, instead")
     ARGS = parser.parse_args()
     main()

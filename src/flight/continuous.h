@@ -9,6 +9,7 @@ struct continuous_state {
   maths::motion_fraction motion;
   vec3<double> response{0, 0, 0};
   vec3<double> acceleration{0, 0, 0};
+  bool rolled{false};                                                          // the force pass took the ground's own arithmetic
   double rocket_fraction{0};
   double previous_step{0};
   // The control laws' rate estimates, measured over steps that together last at least a minimum window.
