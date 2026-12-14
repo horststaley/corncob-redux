@@ -127,6 +127,20 @@ m::world_position position(vec3<double> const &value) {
 m::world_position position(std::string const &text) {
   return position(triple(text));
 }
+// The object types --without-types names, as --list-objects numbers them.
+std::vector<bool> object_types(std::string const &text) {
+  std::string spaced{text};
+  std::replace(spaced.begin(), spaced.end(), ',', ' ');
+  std::istringstream stream{spaced};
+  std::vector<bool> result(std::to_underlying(w::object_type::count));
+  unsigned int type;
+  while(stream >> type) {
+    if(type >= result.size()) throw std::runtime_error{"--without-types names a type above " + std::to_string(result.size() - 1)};
+    result[type] = true;
+  }
+  if(!stream.eof()) throw std::runtime_error{"--without-types needs object type numbers separated by commas: " + text};
+  return result;
+}
 m::angle angle(double degrees) {
   if(!std::isfinite(degrees)) {
     throw std::runtime_error{"Angle must be finite"};
@@ -276,6 +290,7 @@ int main(int argc, char **argv) try {
   add("without-panel-indicators", "leave the carried bombs unlit and the throttle's knob undrawn in the cockpit panel, for comparing captures across a change to them");
   add("dust-smoke", "draw the optional dust and smoke; the GPU renderer draws them, the CPU renderer never does");
   add("damage", po::value<unsigned int>(), "draw the aircraft's smoke as if it had taken N hits, 0..200; the simulation's damage is unchanged");
+  add("without-types", po::value<std::string>(), "leave objects of these comma-separated types, numbered as --list-objects prints them, undrawn, for comparing captures across a change to how they are drawn");
   add("instrument-readings", "print each frame's needles and control marks as the panel draws them");
   add("time-frames", po::value<unsigned int>(), "after capturing, or after the last of --frames, render the same scene N more times and report frame times");
   add("render-threads", po::value<unsigned int>()->default_value(0), "threads drawing each frame; 0 picks by the machine's cores and the frame's size");
@@ -542,9 +557,14 @@ int main(int argc, char **argv) try {
       }
     }
   }
+  auto const left_out{args.contains("without-types") ? object_types(args["without-types"].as<std::string>()) : std::vector<bool>{}};
   // The world and camera to draw for the session's current state.
   auto view{[&]{
     auto display{g::capture_access::display(game, external)};
+    // Only the drawing leaves them out: the session simulates them as ever.
+    for(auto &object : display.objects) {
+      if(!left_out.empty() && left_out[std::to_underlying(object.type)]) object.flags = static_cast<uint16_t>(object.flags & ~std::to_underlying(w::object_flag::present));
+    }
     auto const tracked_delta{args.contains("track")
                                  ? display.objects.at(args["track"].as<unsigned int>()).position - tracked_start
                                  : m::world_position{0, 0, 0}};

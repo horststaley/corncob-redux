@@ -4679,10 +4679,13 @@ jobs:
           capture=build/corncob_capture
           base="$RUNNER_TEMP/base-build/corncob_capture"
           mkdir -p every-look/scenes every-look/changes "$RUNNER_TEMP/frames" "$RUNNER_TEMP/compare"
-          # The looks this commit redraws on purpose, while it is not the base: see the script.
+          # What this commit redraws on purpose, while it is not the base: see the script. Both sides of the comparisons
+          # with the base leave out what WITHOUT names; the looks it redraws may differ in the scenes it names.
+          without=""
           redrawn=""
           redrawn_scenes=""
           if [[ -n $BASE_SHA ]]; then
+            without=$(python3 tools/base_comparison_flags.py "$RUNNER_TEMP/base")
             redrawn=$(python3 tools/base_comparison_flags.py --redrawn "$RUNNER_TEMP/base")
             redrawn_scenes=$(python3 tools/base_comparison_flags.py --redrawn-scenes "$RUNNER_TEMP/base")
           fi
@@ -4768,8 +4771,8 @@ jobs:
             # No look draws differently from the base: the CPU renderer with none and every look, and the GPU with both sets.
             if [[ -n $BASE_SHA ]]; then
               for looks in "cpu-none|" "cpu-every-look|${base_every_look#--renderer=gpu --replacement-models=on }" "gpu-before|$BEFORE" "gpu-every-look|$base_every_look"; do
-                shoot "$base" "$RUNNER_TEMP/compare/base" $arguments --size=$SIZE ${looks#*|}
-                shoot "$capture" "$RUNNER_TEMP/compare/branch" $arguments --size=$SIZE ${looks#*|}
+                shoot "$base" "$RUNNER_TEMP/compare/base" $arguments --size=$SIZE ${looks#*|} $without
+                shoot "$capture" "$RUNNER_TEMP/compare/branch" $arguments --size=$SIZE ${looks#*|} $without
                 # A look this commit redraws may draw differently in a scene it names, with the same capture output: kept as
                 # the base's beside this commit's, the base on the left.
                 # A redrawn look keeps the capture output; a redrawn flight may change either, as what it passes changes.
