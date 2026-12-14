@@ -152,20 +152,19 @@ The job also:
   of the White Sands runway, each with dust and smoke off and on side by side
   as video and key frames, checking that the flight and what is drawn are the
   same;
-- checks that every still camera of the other capture jobs draws byte for
-  byte as the base commit's with dust and smoke off. That is 109 cameras, with
-  six stills from the landing, the clouds job's six own views, the time-of-day
-  skies job's New Atkinsville and Thin, the propellers and vapour job's
-  stills, the every-look job's GEN-90 scenes, the COBWORKS job's eight
-  stills and the README screenshots job's stills among them, each once (the pulls are sequences, whose vapour needs the
-  frames before them),
-  with each look alone and all together at 3840×2160 and with none and all
-  of them at 1920×1080, 1366×768 and 640×350. They run on the CPU renderer
-  and on the GPU renderer with the original and the replacement models; the
-  monochrome display runs on the CPU only, since it alone draws it;
 - times frames of the landing's roll-out at 1920×1080 and 3840×2160.
 
 Its artifact, `dust-smoke`, holds them all.
+
+That every still camera of the other capture jobs draws byte for byte as the
+base commit's with dust and smoke off is checked by CI's `base-comparison` job,
+which [capture.md](../capture.md) describes; dust and smoke joined it as a
+look of their own, with the cameras of the jobs that came after its first 90:
+the time-of-day skies job's New Atkinsville and Thin, the propellers and vapour
+job's stills, the every-look job's GEN-90 scenes, the COBWORKS job's eight
+stills and the README screenshots job's stills, 109 cameras in all. The
+`capture-tools` job runs the dust and smoke checks with the rest of the test
+suite; this job keeps what they print as `tests.txt`.
 
 | Scene | Arguments |
 | --- | --- |
