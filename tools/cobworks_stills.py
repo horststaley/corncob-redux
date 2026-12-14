@@ -50,7 +50,8 @@ VIEWS = [
      ['--eye=8100,7350,120', '--at=11000,7450,0', '--fov=80']),
     ('loading-dock', 'the loading dock and its lorries on the north wall, and the lumber yard, from the north-east',
      ['--eye=13500,12000,200', '--at=11900,11300,40', '--fov=80']),
-    ('gap-run', 'Gap Run\'s start: the gap under the roof, and the KLA and AAA sites on the walls\' corners',
+    ('gap-run', 'Gap Run\'s targets: the gap under the roof at the store\'s south-east corner and the site on that corner, '
+                'from outside, just above the roof',
      ['--eye=14100,7000,1300', '--at=13210,7990,1036', '--fov=80']),
 ]
 

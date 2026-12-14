@@ -160,7 +160,7 @@ change to the docs alone does not.
 | The approach from the road: the roundabout, the road sign and the store beyond the car park, 60 up | [road.jpg](road.jpg) |
 | A pass over the car park, 120 up, east along its rows | [car-park.jpg](car-park.jpg) |
 | The loading dock and its lorries on the north wall, from the north-east | [loading-dock.jpg](loading-dock.jpg) |
-| Gap Run's start: the gap under the roof, and the KLA and AAA sites on the walls' corners | [gap-run.jpg](gap-run.jpg) |
+| Gap Run's targets: the gap under the roof at the store's south-east corner and the site on that corner, from outside, just above the roof | [gap-run.jpg](gap-run.jpg) |
 
 ![Down the main aisle: the shelving and its signs either side, the orange and white roof above and the sky between the roof and the walls](main-aisle.jpg)
 
