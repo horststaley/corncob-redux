@@ -1044,9 +1044,10 @@ def alien_model():
         model.line(BLACK, [(0.4, side * 0.8, 12.3), (0.6, side * 1.9, 14.6)])
         model.disc(WHITE, 1.5, (0.6, side * 1.9, 14.9))
         model.disc(BLACK, 0.6, (1.3, side * 1.9, 14.9))
-        # an arm from the shoulder, down and forward, with a hand
-        model.line(ALIEN_COLOUR, [(0, side * 3.5, 7.5), (1.2, side * 4.4, 6.2), (1.8, side * 4.5, 5)])
-        model.disc(ALIEN_COLOUR, 1.2, (1.8, side * 4.5, 4.6))
+        # an arm from the shoulder, down and forward, with a hand: black, as the legs are, since in the body's colour
+        # it would vanish against the body on the CPU renderer, which draws them in the one palette colour
+        model.line(BLACK, [(0, side * 3.5, 7.5), (1.2, side * 4.4, 6.2), (1.8, side * 4.5, 5)])
+        model.disc(BLACK, 1.2, (1.8, side * 4.5, 4.6))
     # the price tag on a string from its right hand, orange with a white edge
     model.line(BLACK, [(1.8, -4.5, 4.4), (2.0, -4.5, 3.6)])
     tag = [(1.5, -4.6, 3.6), (2.5, -4.6, 3.6), (2.5, -4.6, 2.0), (1.5, -4.6, 2.0)]

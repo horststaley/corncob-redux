@@ -24,8 +24,8 @@
     {
       "path": "alien.model",
       "source": "the store's own model of the original's alien, a caged alien, drawn in its place in this world alone",
-      "bytes": 2522,
-      "sha256": "8c767cb169f017522a7040f6677e15c10981dd53a867165cda9a5f18d9a9a38e"
+      "bytes": 2502,
+      "sha256": "5cd5b483a8a5d4ee3d4fc7a5b4b4fb25ae2250fc470e5bd195b90529301b18bc"
     },
     {
       "path": "vacuum.model",
