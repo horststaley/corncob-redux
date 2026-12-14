@@ -1958,11 +1958,12 @@ jobs:
             "all|--haze --sun-lighting --smooth-edges --glow"
           )
           compared=0
+          skipped=()
           for camera in "${cameras[@]}"; do
             name=${camera%%|*}
             arguments=${camera#*|}
             # Skips a flight this commit redraws, which the base-comparison job keeps beside the base's.
-            python3 tools/base_comparison_flags.py --redrawn-flight="$arguments" "$RUNNER_TEMP/base" && continue
+            python3 tools/base_comparison_flags.py --redrawn-flight="$arguments" "$RUNNER_TEMP/base" && skipped+=("$name") && continue
             for look in "${looks[@]}"; do
               flags=${look#*|}
               $base $arguments $flags $without --output="$RUNNER_TEMP/compare/base.png" > /dev/null
@@ -1975,8 +1976,12 @@ jobs:
             done
           done
           echo "### Living people off" | tee captures/unchanged.md >> "$GITHUB_STEP_SUMMARY"
-          echo "$compared captures, ${#cameras[@]} cameras with ${#looks[@]} combinations of looks at 3840x2160, are byte-identical to the base ($BASE_SHA) with living people off." \
-            | tee -a captures/unchanged.md >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "$compared captures, $((${#cameras[@]} - ${#skipped[@]})) cameras with ${#looks[@]} combinations of looks at 3840x2160, are byte-identical to the base ($BASE_SHA) with living people off."
+            if [[ ${#skipped[@]} != 0 ]]; then
+              echo "Skipped, as flights this change redraws, which the base-comparison job keeps beside the base's: ${skipped[*]}."
+            fi
+          } | tee -a captures/unchanged.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time living people off and on
         run: |
           capture=build/corncob_capture
@@ -4555,7 +4560,8 @@ jobs:
             if [[ -n $BASE_SHA ]]; then
               echo "$compared captures are byte-identical to the base ($BASE_SHA), with the same capture output: each scene on the CPU"
               echo 'renderer with no look and with every look, and on the GPU renderer with the looks before and with every look,'
-              echo "but for the ${#changed[@]} that this commit redraws on purpose, with the same capture output, in changes/ as"
+              echo "but for the ${#changed[@]} that this commit redraws on purpose (a redrawn look with the same capture output; a redrawn flight's"
+              echo "may change, as what it passes changes), in changes/ as"
               echo 'SCENE-LOOKS-base.png, SCENE-LOOKS.png and SCENE-LOOKS-pair.png, the base on the left:'
               echo
               for item in "${changed[@]}"; do echo "- $item"; done
