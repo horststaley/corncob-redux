@@ -116,6 +116,61 @@ unsigned int barely_moving_checks() {
   return steady;
 }
 
+unsigned int standstill_checks() {
+  /// Rolled to a stop on the brakes, the aircraft shows level airflow and no stall until a flight pass runs again
+  namespace flight = corncob::flight;
+  namespace maths = corncob::maths;
+  double constexpr step{1.0 / 60};
+  unsigned int stops{0};
+  for(int16_t const speed : {int16_t{150}, int16_t{400}, int16_t{1200}}) {
+    for(int16_t const pitch : {int16_t{0}, int16_t{-1500}, int16_t{1500}}) {
+      flight::aircraft_state aircraft;
+      aircraft.attitude.pitch = std::bit_cast<maths::angle>(pitch);
+      aircraft.world_to_body = maths::make_rotation(aircraft.attitude);
+      aircraft.body_to_world = maths::make_inverse_rotation(aircraft.attitude);
+      aircraft.body_velocity = maths::fixed_vector{speed, 0, 0};
+      aircraft.velocity = maths::transform(aircraft.body_to_world, aircraft.body_velocity);
+      aircraft.on_ground = true;
+      flight::angular_response response;
+      flight::landing_state landing{
+        .runway{true},
+        .stopped{false},
+      };
+      flight::continuous_state state;
+      flight::atmosphere const environment;
+      flight::control_input const controls{
+        .brakes{true},
+      };
+      auto result{flight::landing_result::contact};
+      for(unsigned int i{0}; i != 6000 && result == flight::landing_result::contact; ++i) {
+        aircraft.world_to_body = maths::make_rotation(aircraft.attitude);
+        aircraft.body_to_world = maths::make_inverse_rotation(aircraft.attitude);
+        flight::controls_elapsed(aircraft, response, state, controls, environment, step, nullptr);
+        aircraft.world_to_body = maths::make_rotation(aircraft.attitude);
+        aircraft.body_to_world = maths::make_inverse_rotation(aircraft.attitude);
+        flight::forces_elapsed(aircraft, state, environment, step);
+        if(!flight::find_wheel_height(aircraft, landing)) break;
+        result = flight::landing_elapsed(aircraft, response, landing, state, controls, step);
+        if(result == flight::landing_result::contact) flight::position_elapsed(aircraft, state, step);
+      }
+      if(result != flight::landing_result::stopped) {
+        throw std::runtime_error{"rolling on the brakes from " + std::to_string(speed) + " did not come to a stop"};
+      }
+      if(aircraft.stalled || aircraft.angle_of_attack != 0 || !aircraft.ground_reading) {
+        throw std::runtime_error{"the stall light showed at a standstill after rolling from " + std::to_string(speed)};
+      }
+      // opening the throttle runs a flight pass again, which gets the force pass's own reading back
+      auto const own{*aircraft.ground_reading};
+      flight::restore_attack_reading(aircraft);
+      if(aircraft.ground_reading || aircraft.angle_of_attack != own.angle || aircraft.stalled != own.stalled) {
+        throw std::runtime_error{"the standstill reading reached a flight law"};
+      }
+      ++stops;
+    }
+  }
+  return stops;
+}
+
 } // anonymous namespace
 
 int main(int const argc, char const *const argv[]) {
@@ -197,7 +252,9 @@ int main(int const argc, char const *const argv[]) {
   }
   auto const steady{barely_moving_checks()};
   if(steady < 1000) throw std::runtime_error{"brake hold spent too little time at near-zero airspeed to test it"};
+  auto const stops{standstill_checks()};
   std::cout << magnitudes << " native magnitudes, " << wheels << " wheel tests and " << contacts << " landing passes match; "
-    << steady << " elapsed steps at near-zero ground airspeed keep a steady angle of attack" << std::endl;
+    << steady << " elapsed steps at near-zero ground airspeed keep a steady angle of attack; "
+    << stops << " stops on the brakes show no stall" << std::endl;
   return EXIT_SUCCESS;
 }
