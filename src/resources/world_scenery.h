@@ -76,6 +76,9 @@ struct step_path {
   bounds frame(solid_box const &box, int64_t across, int64_t up) const noexcept;
   // When and through which face the path first comes into bounds it begins outside, if it does within the step.
   std::optional<path_entry> entry(point const &low, point const &high) const noexcept;
+  // When and through which face the path first meets a box: its clearance, `across` on x and y and `up` on z, from
+  // outside it; the box itself from within the clearance; nothing from inside the box.
+  std::optional<path_entry> meets(solid_box const &box, int64_t across, int64_t up) const noexcept;
 };
 // Whether a point is strictly inside bounds; one on a face is outside.
 bool inside(step_path::point const &position, step_path::point const &low, step_path::point const &high) noexcept;

@@ -42,37 +42,18 @@ maths::world_position outside_models(world::theatre const &theatre, resources::g
   auto real{[](resources::step_path::point const &value){
     return vec3<double>{static_cast<double>(value[0]), static_cast<double>(value[1]), static_cast<double>(value[2])};
   }};
-  vec3<double> const path{solids.empty() ? vec3<double>{camera} - start : real(line.travel)};
+  vec3<double> const path{theatre.scenery ? real(line.travel) : vec3<double>{camera} - start};
   double fraction{1};
   // The world's scenery boxes, such as walls, stop the camera where the line from its subject first enters one, so that
-  // nothing of them comes between the camera and its subject; a box around the subject is left alone.
+  // nothing of them comes between the camera and its subject; a box around the subject is left alone, and a subject
+  // closer than the clearance keeps the camera just outside the box.
+  auto const margin{static_cast<int64_t>(2 * clearance)};
   for(auto const &box : solids) {
-    auto const [box_low, box_high]{line.frame(box, 0, 0)};
-    vec3<double> const low{real(box_low)};
-    vec3<double> const high{real(box_high)};
-    auto within{[&](double const margin){
-      for(unsigned int axis{0}; axis != 3; ++axis) {
-        if(start[axis] <= low[axis] - margin || start[axis] >= high[axis] + margin) return false;
-      }
-      return true;
-    }};
-    if(within(0)) continue;
-    double const margin{within(2 * clearance) ? 0 : 2 * clearance};
-    double entry{0};
-    double leave{fraction};
-    for(unsigned int axis{0}; axis != 3 && entry <= leave; ++axis) {
-      double const near{low[axis] - margin};
-      double const far{high[axis] + margin};
-      if(path[axis] == 0) {
-        if(start[axis] <= near || start[axis] >= far) leave = -1;
-        continue;
-      }
-      double const a{(near - start[axis]) / path[axis]};
-      double const b{(far - start[axis]) / path[axis]};
-      entry = std::max(entry, std::min(a, b));
-      leave = std::min(leave, std::max(a, b));
-    }
-    if(entry < leave) fraction = std::max(entry - 1e-6, 0.0);
+    auto const solid{line.frame(box, 0, 0)};
+    if(resources::inside(line.start, solid.low, solid.high)) continue;
+    auto const near{line.frame(box, margin, margin)};
+    auto const [low, high]{resources::inside(line.start, near.low, near.high) ? solid : near};
+    if(auto const met{line.entry(low, high)}; met && met->time < fraction) fraction = std::max(met->time - 1e-6, 0.0);
   }
   // Each pass stops short of every box holding the point. The camera only comes nearer, and a box's
   // stretch of the line is a single interval, so no box stops it twice; passes cannot outnumber the boxes.
@@ -431,25 +412,17 @@ void session::keep_aircraft_out_of_solids(maths::world_position const &before, f
   resources::step_path const path{before, aircraft.position};
   struct contact {
     resources::path_entry entry;
-    resources::step_path::point low;
-    resources::step_path::point high;
+    resources::step_path::bounds near;                                         // the box grown by the clearance
   };
   // the first box the step's own path meets, so that a box beyond it, which the aircraft never reaches, plays no part
   std::optional<contact> hit;
   std::optional<contact> lodged;
   for(auto const &box : solids) {
     if(box.camera_only) continue;
-    auto const [solid_low, solid_high]{path.frame(box, 0, 0)};
-    auto const [low, high]{path.frame(box, clearance, clearance)};
-    std::optional<resources::path_entry> found;
-    if(!resources::inside(path.start, low, high)) {
-      found = path.entry(low, high);
-    } else if(!resources::inside(path.start, solid_low, solid_high)) {
-      // already within the clearance but not the box itself: stopped if the path reaches the box, however fast
-      found = path.entry(solid_low, solid_high);
-    }
-    if(found) {
-      if(!hit || found->time < hit->entry.time) hit = contact{.entry{*found}, .low{low}, .high{high}};
+    auto const near{path.frame(box, clearance, clearance)};
+    auto const &[low, high]{near};
+    if(auto const found{path.meets(box, clearance, clearance)}) {
+      if(!hit || found->time < hit->entry.time) hit = contact{.entry{*found}, .near{near}};
     } else if(!lodged && resources::inside(path.reached, low, high)) {
       // still in, as when it began there: the face it is least far inside
       int64_t least{0};
@@ -458,7 +431,7 @@ void session::keep_aircraft_out_of_solids(maths::world_position const &before, f
         int64_t const above{high[axis] - path.reached[axis]};
         if(!lodged || std::min(below, above) < least) {
           least = std::min(below, above);
-          lodged = contact{.entry{.time{0}, .axis{axis}, .low_side{below <= above}}, .low{low}, .high{high}};
+          lodged = contact{.entry{.time{0}, .axis{axis}, .low_side{below <= above}}, .near{near}};
         }
       }
     }
@@ -466,14 +439,14 @@ void session::keep_aircraft_out_of_solids(maths::world_position const &before, f
   bool const swept{hit.has_value()};
   if(!swept) hit = lodged;
   if(!hit) return;
-  auto const &[entry, low, high]{*hit};
+  auto const &[entry, near]{*hit};
   // where the path met the box, so that the rest of the step, which might reach past another, is not flown; one lodged
   // in a box is pushed out across the face it is least far inside
   for(unsigned int other{0}; swept && other != 3; ++other) {
     if(other != entry.axis) aircraft.position[other] = maths::dword(path.start[other] + std::llround(entry.time * static_cast<double>(path.travel[other])));
   }
   auto const axis{entry.axis};
-  aircraft.position[axis] = maths::dword(entry.low_side ? low[axis] : high[axis]);
+  aircraft.position[axis] = maths::dword(entry.low_side ? near.low[axis] : near.high[axis]);
   if(entry.low_side ? aircraft.velocity[axis] > 0 : aircraft.velocity[axis] < 0) {
     aircraft.velocity[axis] = static_cast<int16_t>(maths::negate(aircraft.velocity[axis]) >> 1);
     // The original's buildings bounce the aircraft before its flight step, which takes the airflow from the new velocity;

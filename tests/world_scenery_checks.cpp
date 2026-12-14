@@ -255,10 +255,11 @@ void solid_checks() {
       if(!bounced && sortie.craft().velocity.x < 0) airflow_turned = sortie.craft().scaled_body_velocity.x < 0;
       bounced = bounced || sortie.craft().velocity.x < 0;
     }
-    return std::tuple{furthest, bounced && airflow_turned, sortie.aircraft_damage().total};
+    return std::tuple{furthest, bounced, sortie.aircraft_damage().total, airflow_turned};
   }};
-  auto const [furthest, bounced, damage]{fly(store)};
-  require(furthest <= east_wall - clearance && bounced, "the east wall did not stop the aircraft, or its airflow did not turn with the bounce");
+  auto const [furthest, bounced, damage, airflow_turned]{fly(store)};
+  require(furthest <= east_wall - clearance && bounced, "the east wall did not stop the aircraft");
+  require(airflow_turned, "the aircraft's airflow did not turn with the wall's bounce");
   require(damage >= 75, "the east wall did not damage the aircraft as a building does");
   auto bare{store};
   bare.scenery.reset();

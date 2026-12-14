@@ -101,10 +101,8 @@ world_scenery parse_world_scenery(std::string_view const text) {
       // a box is whole where it stands, never split by the world's ends nor cut short at them
       for(auto const &box : model->boxes) {
         auto const [low, high]{placed(box, piece)};
-        if(std::ranges::any_of(low, [](int64_t const value){return value < std::numeric_limits<int32_t>::min();})
-           || std::ranges::any_of(high, [](int64_t const value){return value > std::numeric_limits<int32_t>::max();})) {
-          throw statement.fail("the model's boxes reach past the world's ends from here");
-        }
+        auto const within{[](int64_t const value){return std::in_range<int32_t>(value);}};
+        if(!std::ranges::all_of(low, within) || !std::ranges::all_of(high, within)) throw statement.fail("the model's boxes reach past the world's ends from here");
       }
       result.pieces.push_back(piece);
     } else if(keyword == "far") {
@@ -147,14 +145,14 @@ world_scenery parse_world_scenery(std::string_view const text) {
 
 std::vector<solid_box> solid_boxes(world_scenery const &scenery) {
   /// Each box's corners in the world, which the reader has checked are within its coordinates
+  auto narrowed{[](step_path::point const &corner){
+    return maths::world_position{static_cast<int32_t>(corner[0]), static_cast<int32_t>(corner[1]), static_cast<int32_t>(corner[2])};
+  }};
   std::vector<solid_box> result;
   for(auto const &piece : scenery.pieces) {
     for(auto const &box : scenery.models[piece.model].boxes) {
       auto const [low, high]{placed(box, piece)};
-      auto world{[](step_path::point const &corner){
-        return maths::world_position{static_cast<int32_t>(corner[0]), static_cast<int32_t>(corner[1]), static_cast<int32_t>(corner[2])};
-      }};
-      result.push_back({.low{world(low)}, .high{world(high)}, .camera_only{box.camera_only}});
+      result.push_back({.low{narrowed(low)}, .high{narrowed(high)}, .camera_only{box.camera_only}});
     }
   }
   return result;
@@ -208,19 +206,22 @@ bool inside(step_path::point const &position, step_path::point const &low, step_
   return true;
 }
 
+std::optional<path_entry> step_path::meets(solid_box const &box, int64_t const across, int64_t const up) const noexcept {
+  auto const near{frame(box, across, up)};
+  if(!inside(start, near.low, near.high)) return entry(near.low, near.high);
+  // already within the clearance: met if the path reaches the box itself, however fast; one inside the box meets none
+  auto const solid{frame(box, 0, 0)};
+  if(inside(start, solid.low, solid.high)) return std::nullopt;
+  return entry(solid.low, solid.high);
+}
+
 bool steps_into(std::span<solid_box const> const boxes, maths::world_position const &before, maths::world_position const &after, int32_t const clearance) {
   step_path const path{before, after};
   return std::ranges::any_of(boxes, [&](solid_box const &box){
     if(box.camera_only) return false;
-    auto const [near_low, near_high]{path.frame(box, clearance, 0)};
-    auto const [low, high]{path.frame(box, 0, 0)};
     // into or across the clearance from outside it, or into or across the box itself from within the clearance
-    auto const enters{[&](step_path::point const &from, step_path::point const &to){
-      auto const entry{path.entry(from, to)};
-      return entry && entry->time < 1;
-    }};
-    if(!inside(path.start, near_low, near_high)) return enters(near_low, near_high);
-    return !inside(path.start, low, high) && enters(low, high);
+    auto const met{path.meets(box, clearance, 0)};
+    return met && met->time < 1;
   });
 }
 
