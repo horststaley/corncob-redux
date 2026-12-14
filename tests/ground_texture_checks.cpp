@@ -93,7 +93,7 @@ vec3<double> sun_of(world::theatre const &theatre) {
 
 void settings_checks(std::filesystem::path const &scratch) {
   /// The ground texture is a modern look of its own: off while the CPU draws, on while the GPU does unless chosen off, as
-  /// every look is; saved, flagged as --ground-texture, and a row in Options after Propellers and vapour
+  /// every look is; saved, flagged as --ground-texture, and a row in Options after Dust and smoke
   using game::look_id;
   auto const &entry{game::modern_looks[std::to_underlying(look_id::ground_texture)]};
   require(entry.id == look_id::ground_texture && entry.value == &graphics::scene_settings::ground_texture && !entry.cpu_default,
