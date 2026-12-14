@@ -170,6 +170,9 @@ void box_checks() {
   refused("scenery 1\nmodel a\nsolid  0 0 1  1 1 1\n", "scenery line 3: a box's highest corner is above its lowest on every axis");
   refused("scenery 1\nmodel a\nsolid  0 0 0  1 1 1\nplace a 0 0 0 45\n", "scenery line 4: a model with boxes turns by whole quarter turns alone");
   refused("scenery 1\nmodel a\nsolid  0 0 0  1073741825 1 1\n", "a box's corner must be a whole number");
+  refused("scenery 1\nmodel a\nsolid  -1073741824 0 0  1 1 1\n", "scenery line 3: a box is half the world across at most");
+  require(resources::parse_world_scenery("scenery 1\nmodel a\nsolid  -536870912 0 0  536870912 1 1\n").models[0].boxes.size() == 1,
+          "a box half the world across was refused");
 }
 
 void far_checks() {

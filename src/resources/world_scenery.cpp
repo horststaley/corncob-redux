@@ -127,6 +127,8 @@ world_scenery parse_world_scenery(std::string_view const text) {
         box.low[axis] = static_cast<int32_t>(statement.value(1 + axis, -(1 << 30), 1 << 30, "a box's corner"));
         box.high[axis] = static_cast<int32_t>(statement.value(4 + axis, -(1 << 30), 1 << 30, "a box's corner"));
         if(box.low[axis] >= box.high[axis]) throw statement.fail("a box's highest corner is above its lowest on every axis");
+        // a model unit is two world units: half the world across at most, so that a step meets the box from either side
+        if(static_cast<int64_t>(box.high[axis]) - box.low[axis] > 1 << 30) throw statement.fail("a box is half the world across at most");
       }
       result.models[*open_model].boxes.push_back(box);
     } else if(!model_text::is_shape(keyword)) {
