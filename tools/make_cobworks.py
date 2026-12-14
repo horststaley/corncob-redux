@@ -9,7 +9,9 @@ original's worlds are, so that both renderers draw them:
   the cages, the roaming vehicles, the six missions' orbs and targets, and the roof: the original's own forcefield
   slabs, the kind that roof its orbs' enclosures, floating over the walls with a gap between;
 - cobworks.twr: the sky, atmosphere and briefing, with the six missions;
-- cobworks.scenery: the store's floor, walls, shelving, signs, cages, tool rental and garden centre, as world scenery.
+- cobworks.scenery: the store's floor, walls, shelving, signs, cages, tool rental and garden centre, as world scenery;
+- alien.model and vacuum.model: the store's own models of the aliens and the roaming vehicles, which both renderers
+  draw in their place in this world alone, in the replacement models' format (docs/replacement-models.md).
 
 docs/cobworks describes the store and docs/world-scenery.md the scenery's format. Run from the repository root:
 
