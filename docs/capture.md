@@ -106,7 +106,15 @@ panel draws them, or exactly where the readings fall with
 `--sharp-instruments`. `--without-panel-indicators` leaves the cockpit panel's
 carried bombs unlit and its throttle knob undrawn, in the image and in the
 `instruments` line, so that captures can be compared across a change to how
-they are drawn.
+they are drawn. `--without-types TYPES` leaves the objects of those types,
+comma-separated and numbered as `--list-objects` prints them, undrawn while the
+session still simulates them, for the same purpose: `--without-types=11,23,24,57`
+leaves out the KLA sites, AAA sites, KLAs and aliens. That includes the camera's
+own aircraft or walker, its shadow and its propeller disc, and the cockpit
+radar's dots for those objects. With `--dust-smoke`, a left-out object's own
+fire and explosion smoke go with it, and a left-out runway no longer keeps
+vehicles from raising dust on it; the dust and smoke of the player's aircraft
+still show. In the cockpit, the propeller the panel draws at low throttle stays.
 `--renderer=gpu` draws the 3D views with the GPU renderer, through a headless
 EGL context that needs no display; on Linux, Mesa's software OpenGL
 (llvmpipe) serves where there is no graphics card. It fails, rather than
