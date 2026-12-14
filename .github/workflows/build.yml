@@ -631,18 +631,17 @@ jobs:
             local id=$1
             shift
             for flag in $redrawn; do [[ " $* " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $* " == *" --renderer=gpu "* ) ]] && skipped=$((skipped + 1)) && return; done
+            # A flight this commit redraws is drawn once beside the base's instead, with no look on the CPU.
+            [[ $flight == redrawn && $id != *-none-cpu ]] && return
             # Both at once: a capture leaves cores idle, and a pair of the CPU renderer's takes 0.7 times as long on four
             # cores as one after the other.
             $base "$@" $without --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt" &
             local base_pid=$!
             $capture "$@" $without --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
             wait "$base_pid"
-            # A flight this commit redraws is drawn beside the base's instead, the base's picture kept with no look on the CPU.
             if [[ $flight == redrawn ]]; then
-              if [[ $id == *-none-cpu ]]; then
-                cp "$RUNNER_TEMP/compare/base.png" "base-comparison/redrawn-$id-base.png"
-                cp "$RUNNER_TEMP/compare/branch.png" "base-comparison/redrawn-$id.png"
-              fi
+              cp "$RUNNER_TEMP/compare/base.png" "base-comparison/redrawn-$id-base.png"
+              cp "$RUNNER_TEMP/compare/branch.png" "base-comparison/redrawn-$id.png"
               flights=$((flights + 1))
               return
             fi
@@ -684,8 +683,8 @@ jobs:
             if [[ $skipped != 0 ]]; then echo "$skipped captures of those, with looks this change redraws, were skipped."; fi
             if [[ -n $unknown ]]; then echo "The base's capture tool does not know $unknown yet, so the comparison leaves them out."; fi
             if [[ $flights != 0 ]]; then
-              echo "$flights captures of those fly the ground roll, which this change redraws: each camera's is kept beside the base's, with"
-              echo "no look on the CPU renderer, as redrawn-CAMERA-none-cpu-base.png and redrawn-CAMERA-none-cpu.png."
+              echo "$flights cameras fly the ground roll, which this change redraws: each is drawn once beside the base's instead, with no"
+              echo "look on the CPU renderer, as redrawn-CAMERA-none-cpu-base.png and redrawn-CAMERA-none-cpu.png."
             fi
           } | tee base-comparison/unchanged.md >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the count, and any capture that differs
@@ -1512,6 +1511,7 @@ jobs:
           )
           declare -A sizes=([3840x2160]="1 2 3 4 8 0" [1366x768]="1 3 4 7")
           compared=0
+          own=0
           failed=0
           for size in 3840x2160 1366x768; do
             for scene in "${scenes[@]}"; do
@@ -1519,7 +1519,8 @@ jobs:
               arguments=${scene#*|}
               # A flight this commit redraws is held to this commit's own picture on one thread instead.
               reference=$base
-              python3 tools/base_comparison_flags.py --redrawn-flight="$arguments" base-tree && reference="$capture --render-threads=1"
+              held=0
+              python3 tools/base_comparison_flags.py --redrawn-flight="$arguments" base-tree && reference="$capture --render-threads=1" && held=1
               for look in "${looks[@]}"; do
                 look_name=${look%%|*}
                 flags=${look#*|}
@@ -1529,6 +1530,7 @@ jobs:
                 for threads in ${sizes[$size]}; do
                   $capture $arguments $flags $without --size=$size --render-threads=$threads --output="identity/$id-$threads.png" > /dev/null
                   compared=$((compared + 1))
+                  own=$((own + held))
                   if cmp -s "identity/$id-base.png" "identity/$id-$threads.png"; then
                     rm "identity/$id-$threads.png"
                   else
@@ -1540,12 +1542,18 @@ jobs:
               done
             done
           done
-          # Examples, each the same picture from the base as from every thread count: every look by day, glow at night
+          # Examples, each the same picture from the reference as from every thread count: every look by day, glow at night
           # and glow around a combat sortie's explosions.
           cp identity/3840x2160-day-all-base.png captures/day-all-looks.png
           cp identity/1366x768-night-glow-base.png captures/night-glow.png
           cp identity/1366x768-combat-haze-glow-base.png captures/combat-haze-glow.png
-          echo "$compared captures compared with the base, $failed differing" | tee -a captures/summary.md "$GITHUB_STEP_SUMMARY"
+          {
+            echo "$((compared - own)) captures compared with the base, $failed of all $compared differing"
+            if [[ $own != 0 ]]; then
+              echo "$own captures of flights this change redraws were compared with this commit's own picture on one thread instead:"
+              echo "their -base.png files are that picture, not the base's."
+            fi
+          } | tee -a captures/summary.md "$GITHUB_STEP_SUMMARY"
           test "$failed" -eq 0
       - name: Time 4K frames at 1, 2 and 4 threads
         run: |
