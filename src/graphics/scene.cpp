@@ -966,7 +966,9 @@ void scene_renderer::lose_kept() {
 }
 
 bool scene_renderer::read_kept(render::framebuffer &output) {
-  return backend && backend->read_finished(output);
+  bool const read{backend && backend->read_finished(output)};
+  render::mark_frame(render::frame_part::readback);
+  return read;
 }
 
 render_statistics scene_renderer::render_deferred(world::theatre const &theatre, camera const &observer, unsigned int const frame,

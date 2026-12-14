@@ -606,10 +606,14 @@ int main(int argc, char **argv) try {
     renderer.finish_on_gpu(args["direct-present"].as<std::string>() == "on");
     if(!renderer.gpu_active(eye)) throw std::runtime_error{"the GPU renderer does not draw the monochrome display, which keeps the CPU renderer"};
   }
-  // The scene redraws a frame on the CPU when the GPU renderer fails while drawing it, which a capture must not do.
+  bool const finishing{gpu_renderer && args["direct-present"].as<std::string>() == "on"};
+  // The scene redraws a frame on the CPU when the GPU renderer fails while drawing it, which a capture must not do; nor
+  // may a capture asked to finish its frames on the card read the views back for the processor to finish instead.
   auto const confirm_gpu{[&]{
     if(gpu_renderer && !gpu_renderer->failure().empty()) throw std::runtime_error{"the GPU renderer failed: " + gpu_renderer->failure()};
+    if(finishing && !gpu_renderer->finishes_frames()) throw std::runtime_error{"the GPU renderer cannot finish frames on the card: " + gpu_renderer->finishing_failure()};
   }};
+  confirm_gpu();
 #else
   if(settings.renderer == gr::renderer_kind::gpu) {
     throw std::runtime_error{"this capture tool was built without EGL, so it has no GPU renderer"};

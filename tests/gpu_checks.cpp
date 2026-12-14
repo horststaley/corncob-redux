@@ -763,7 +763,7 @@ public:
 
 // Throws naming every kind of draw that broke them, once each.
 void check(std::string_view const checks) {
-  if(draws == 0) throw std::runtime_error{"no draw was checked"};
+  if(std::exchange(draws, 0) == 0) throw std::runtime_error{std::string{checks} + ": no draw was checked"};
   if(failures.empty()) return;
   std::string all;
   for(auto const &each : failures) all += "\n  " + each;

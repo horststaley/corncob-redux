@@ -1321,7 +1321,7 @@ auto main(int const argc, char const *const argv[])->int {
     }
     // A frame finished on the graphics card is shown from there, with the readout drawn beside it and put over it.
     bool const from_card{flight_frame_kept && !inspect && gpu_renderer && gpu_renderer->finished_texture() != 0};
-    corncob::render::framebuffer readout;
+    corncob::render::framebuffer readout{.width{0}, .height{0}, .pixels{}};
     if(state.frame_times_shown) {
       if(from_card) {
         readout = frame_overlay.image(gpu_renderer->finished_size().width, gpu_renderer->finished_size().height, interface_assets.file("font8.bin"));
