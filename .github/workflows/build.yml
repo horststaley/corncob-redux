@@ -449,7 +449,7 @@ jobs:
           NIGHT="--world=other_worlds/midnight --flight --hold --seed=7"
           SHADOWS="--world=white_sands --seed=7 --hold"
           RESCUE="--world=white_sands --pilot=900,600,7.2 --attitude=0,0,0 --hold --rescue-at=0.2 --seed=7 --fov=60"
-          COBWORKS="--world=prototype/cobworks --seed=7 --advance=0 --hold --flight"
+          COBWORKS="--world=other_worlds/cobworks --seed=7 --advance=0 --hold --flight"
           # The replacement models job's rescue van, looked at from where that job looks at it.
           van=$($capture $RESCUE --advance=3 --size=640x350 --list-objects --output="$RUNNER_TEMP/compare/van.png" | grep -m1 ' type=48 ' || true)
           if [[ -z $van ]]; then
@@ -580,11 +580,15 @@ jobs:
             "cobworks-main-aisle|$COBWORKS --eye=8150,9700,150 --at=9800,9700,250 --fov=80"
             "cobworks-roof-from-inside|$COBWORKS --eye=8600,9300,450 --at=11500,10600,1050 --fov=80"
             "cobworks-garden-doors|$COBWORKS --eye=6500,9100,300 --at=8000,9700,550 --fov=80"
-            "cobworks-overview|$COBWORKS --eye=5000,4400,3200 --at=10600,9600,600 --fov=70"
+            "cobworks-overview|$COBWORKS --eye=4000,2500,3000 --at=10600,9000,300 --fov=70"
             "cobworks-tools-aisle|$COBWORKS --eye=9600,9600,140 --at=9600,10900,100 --fov=80"
             "cobworks-tool-rental|$COBWORKS --eye=11400,9700,300 --at=12850,10650,112 --fov=80"
             "cobworks-takeoff|$COBWORKS --eye=6200,9700,60 --at=8000,9700,250 --fov=80"
             "cobworks-entrance|$COBWORKS --eye=10600,6700,60 --at=10600,8000,500 --fov=80"
+            "cobworks-road|$COBWORKS --eye=10600,5100,60 --at=10600,8000,250 --fov=80"
+            "cobworks-car-park|$COBWORKS --eye=8100,7350,120 --at=11000,7450,0 --fov=80"
+            "cobworks-loading-dock|$COBWORKS --eye=13500,12000,200 --at=11900,11300,40 --fov=80"
+            "cobworks-gap-run|$COBWORKS --eye=14100,7000,1300 --at=13210,7990,1036 --fov=80"
             # The README screenshots job's stills that no camera above draws, from tools/readme_screenshots.py: the hero,
             # the glow pair and the Dusk airfield without the cockpit; its other pairs are among those above
             "readme-hero|--world=white_sands --seed=7 --hold --flight --external --pilot=-7100,-80,40 --attitude=180,0,-20 --eye=-6950,-260,60 --at=-7150,-60,40 --fov=50"
@@ -623,6 +627,15 @@ jobs:
               done
             fi
           done
+          # A world the base's capture tool does not know by its name yet is left out until it is in the base: COBWORKS,
+          # an Other World from GEN-94's second part on, which rebuilds the store the base knew as prototype/cobworks.
+          missing=""
+          if ! grep -q '"other_worlds/cobworks"' "$RUNNER_TEMP/base/src/world/theatre_catalog.h"; then
+            missing="COBWORKS as other_worlds/cobworks"
+            for index in "${!cameras[@]}"; do
+              if [[ ${cameras[index]} == cobworks-* ]]; then unset 'cameras[index]'; fi
+            done
+          fi
           # The CPU renderer, the GPU renderer with the original models and with the replacement models.
           renderers=("cpu|" "gpu|--renderer=gpu --replacement-models=off" "gpu-replacement-models|--renderer=gpu --replacement-models=on")
           # Without the replacement models while this commit redraws them: see the script.
@@ -690,6 +703,7 @@ jobs:
             echo "1920x1080, 1366x768 and 640x350, on the CPU renderer and on the GPU renderer with $models."
             if [[ $skipped != 0 ]]; then echo "$skipped captures of those, with looks this change redraws, were skipped."; fi
             if [[ -n $unknown ]]; then echo "The base's capture tool does not know $unknown yet, so the comparison leaves them out."; fi
+            if [[ -n $missing ]]; then echo "The base's capture tool does not know $missing yet, so the comparison leaves it out."; fi
             if [[ $flights != 0 ]]; then
               echo "$flights cameras fly the ground roll, which this change redraws: each is drawn once beside the base's instead, with no"
               echo "look on the CPU renderer, as redrawn-CAMERA-none-cpu-base.png and redrawn-CAMERA-none-cpu.png."
@@ -4187,7 +4201,7 @@ jobs:
             echo '| Renderer | Polygons | Mean ms | 99th percentile ms |'
             echo '| --- | --- | --- | --- |'
             for renderer in cpu gpu; do
-              line=$(build/corncob_capture --world=prototype/cobworks --seed=7 --advance=0 --hold --flight \
+              line=$(build/corncob_capture --world=other_worlds/cobworks --seed=7 --advance=0 --hold --flight \
                 --eye=8150,9700,150 --at=9800,9700,250 --fov=80 --size=1920x1080 --renderer=$renderer --time-frames=60 \
                 --output=timing.png | grep -v '^GPU renderer' | tr '\n' ' ')
               polygons=$(grep -o 'polygons=[0-9]*' <<< "$line" | cut -d= -f2)
@@ -4200,7 +4214,7 @@ jobs:
         run: |
           # Banked 80 degrees, stick full back, from the main aisle's south side 650 up: how wide a U-turn is inside.
           mkdir -p turn
-          build/corncob_capture --world=prototype/cobworks --flight --pilot=9000,9400,650 --attitude=0,0,-80 --speed=5000 \
+          build/corncob_capture --world=other_worlds/cobworks --flight --pilot=9000,9400,650 --attitude=0,0,-80 --speed=5000 \
             --stick=0,512 --frames=41 --fps=4 --size=320x200 --renderer=cpu --output=turn/%04d.png | grep '^frame=' > stills/u-turn.txt
           # fails unless the aircraft turns through 180 degrees in 390 to 450 across, as docs/cobworks/README.md says
           turn=$(awk '{ split($2, p, "[=,]"); split($3, a, "[=,]");
@@ -4215,6 +4229,27 @@ jobs:
             echo 'A U-turn in the main aisle, from `stills/u-turn.txt`, a frame every quarter second:'
             echo
             echo "$turn"
+          } | tee -a stills/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Fly the scripted store flight
+        run: |
+          # cobworks-aisle, as the game's --scene flies it, a frame every half second with each renderer: both must fly
+          # the same path, down the main aisle's middle at about 150, ending short of the east wall.
+          for renderer in cpu gpu; do
+            mkdir -p aisle-$renderer
+            build/corncob_capture --scene=cobworks-aisle --frames=62 --fps=2 --size=320x180 --renderer=$renderer \
+              --output=aisle-$renderer/%04d.png | grep '^frame=' | cut -d' ' -f1-6 > stills/aisle-flight-$renderer.txt
+          done
+          cmp stills/aisle-flight-cpu.txt stills/aisle-flight-gpu.txt
+          flight=$(awk '{ split($2, p, "[=,]");
+                          if (p[3] < 9680 || p[3] > 9720 || p[4] < 120 || p[4] > 200) { print "frame " NR - 1 " left the aisle: " $2 > "/dev/stderr"; exit 1 }
+                          x = p[2] }
+                        END { if (NR != 62 || x < 12500 || x > 13000) { print NR " frames, ending at x " x > "/dev/stderr"; exit 1 }
+                              printf "- %d frames on both renderers, the same path, ending at x %.0f", NR, x }' stills/aisle-flight-cpu.txt)
+          {
+            echo
+            echo 'The scripted flight down the main aisle, `cobworks-aisle`, from `stills/aisle-flight-*.txt`:'
+            echo
+            echo "$flight"
           } | tee -a stills/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Upload stills
         if: always()

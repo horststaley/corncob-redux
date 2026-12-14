@@ -25,6 +25,7 @@ struct flight_scene {
   unsigned int lead_in;                                                        // updates at 60 per second
   double aim_x, slope, flare_height, flare_time;
   double duration;                                                             // seconds from frame 0 that the game's --scene flies
+  double hold_height{0};                                                       // metres; above zero, a level flight at that height
 
   maths::world_position start_position() const;
   maths::angles start_attitude() const;
@@ -34,8 +35,9 @@ std::span<flight_scene const> flight_scenes() noexcept;
 // The scene of that name, or none.
 flight_scene const *find_flight_scene(std::string_view name) noexcept;
 
-// Flies the live flight model down a straight glide path, flares and lands, with stick and throttle alone.
-// Its inputs depend only on the aircraft's state, so the flight repeats exactly from the same start.
+// Flies the live flight model down a straight glide path, flares and lands, with stick and throttle alone; or, for a
+// scene with a hold height, flies level at that height. Its inputs depend only on the aircraft's state, so the flight
+// repeats exactly from the same start.
 class approach_pilot {
 private:
   flight_scene const &scene;

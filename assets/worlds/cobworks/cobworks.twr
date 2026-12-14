@@ -3,4 +3,107 @@ COBWORKS, Home & Yard
   A giant home-improvement
 store to fly through, with
 its airstrip in the garden
-centre. GEN-94's prototype.
+centre, six jobs round it,
+and a roof that stands for
+the orb in tool rental.
+
+
+
+
+
+------------------------------------------------------------------------
+---------------- Welcome to the Garden Centre Airstrip -----------------
+------------------------------------------------------------------------
+
+
+ Mission Code Name : Aisle Patrol
+ Direction         : East South East
+ Distance          : 3 miles
+ Difficulty        : 2
+Sxyth 740000 970000 30000 0
+------------------------------------------------------------------------
+  Vacuums are loose in the aisles. Three are roaming the store, and two
+charging docks in the front aisle, by the entrance, send out more as
+they go. Get every one of them, and the docks.
+  You come in through the garden doors, at 300, along the main aisle.
+The front aisle runs along the south wall, inside the entrance, past
+the orb. Mind the shelving: it is solid, and it hurts.
+------------------------------------------------------------------------
+
+
+ Mission Code Name : Garden Party
+ Direction         : South West
+ Distance          : 1 mile
+ Difficulty        : 2
+Sxyth 500000 970000 40000 0
+------------------------------------------------------------------------
+  Two UFOs hang over the garden centre, and a third would land on the
+pad at its north-west corner, by the fence. Bring down both and blast
+the pad.
+  You start over the airstrip, heading for the garden doors. The orb
+waits in the south-west corner of the garden centre.
+------------------------------------------------------------------------
+
+
+ Mission Code Name : Gap Run
+ Direction         : East North East
+ Distance          : 4 miles
+ Difficulty        : 4
+Sxyth 1060000 670000 108500 16384
+------------------------------------------------------------------------
+  KLA and AAA sites stand on the tops of the walls, at all four corners
+and over the loading dock, in the gap under the roof. Take them all.
+  You start south of the store at 1085, level with the gap between the
+walls at 1000 and the roof at 1200, heading north for it. The roof
+hurts to touch, and the walls more. The orb stands on the loading
+dock, between the lorries.
+  The roof itself stands for tool rental's orb, in the north-east
+corner of the store. Destroy that and the roof goes.
+------------------------------------------------------------------------
+
+
+ Mission Code Name : Parking Enforcement
+ Direction         : East South East
+ Distance          : 4 miles
+ Difficulty        : 1
+Sxyth 1060000 470000 60000 16384
+------------------------------------------------------------------------
+  Tets are parked in the far row of the car park, and fuel tankers wait
+at the loading dock and in the lumber yard. Blow them all up.
+  You start south of the road at 600, heading north up the access road,
+over the roundabout and the store's sign, for the entrance. The orb is
+in the car park's far row, among the tets.
+------------------------------------------------------------------------
+
+
+ Mission Code Name : Pest Control
+ Direction         : East
+ Distance          : 3 miles
+ Difficulty        : 3
+Sxyth 1280000 970000 30000 32768
+------------------------------------------------------------------------
+  Aliens are in the cages along the main aisle. They only stir for a
+pilot on foot, and only bullets stop them: the cannon's, low down
+the aisle, or your pistol's, on foot.
+  You start at the east end of the main aisle, heading west. The orb
+is on the main aisle, opposite the cages in tools.
+------------------------------------------------------------------------
+
+
+ Mission Code Name : Next Door
+ Direction         : South East
+ Distance          : 4 miles
+ Difficulty        : 3
+Sxyth 600000 570000 30000 0
+------------------------------------------------------------------------
+  Mindbenders have moved into the units across the road. Close in and
+the world starts to swim. Destroy all three.
+  You start over the road from the west, heading east. The orb stands
+on the grass just west of the units' forecourt.
+------------------------------------------------------------------------
+
+
+
+
+
+

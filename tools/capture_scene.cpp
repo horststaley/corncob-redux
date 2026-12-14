@@ -215,10 +215,10 @@ int main(int argc, char **argv) try {
   add("help,h", "show options");
   add("list-theatres", "list embedded world identifiers");
   add("output", po::value<std::string>(), "write a PNG using the live Redux renderer; with --frames, a pattern such as frames/%04d.png");
-  add("scene", po::value<std::string>(), "fly a named scene from the cockpit: white-sands-landing");
+  add("scene", po::value<std::string>(), "fly a named scene from the cockpit: white-sands-landing or cobworks-aisle");
   add("frames", po::value<unsigned int>(), "render N frames along the flight, at --fps, from the capture time on");
   add("fps", po::value<unsigned int>()->default_value(30), "frames per simulated second for --frames; divides 60");
-  add("world", po::value<std::string>()->default_value("morning"), "embedded theatre identifier, or a GEN-94 prototype/ world");
+  add("world", po::value<std::string>()->default_value("morning"), "embedded theatre identifier");
   add("slalom", "use the source-only slalom course");
   add("mission", po::value<unsigned int>(), "start at a zero-based mission index");
   add("eye", po::value<std::string>(), "camera X,Y,Z; defaults to the player after simulation");
@@ -294,7 +294,6 @@ int main(int argc, char **argv) try {
         std::cout << t.name << "  " << t.title << '\n';
       }
     }
-    for(auto const name : w::prototype_worlds) std::cout << name << "  GEN-94 prototype\n";
     return EXIT_SUCCESS;
   }
   if(!args.contains("output")) {
@@ -384,9 +383,7 @@ int main(int argc, char **argv) try {
   bool const slalom{args.contains("slalom")};
   corncob::resources::geometry_bank geometry{corncob::resources::engine_data_asset(), slalom};
   auto const world_name{scene ? std::string{scene->world} : args["world"].as<std::string>()};
-  auto theatre{slalom ? w::generate_slalom(geometry)
-               : std::ranges::contains(w::prototype_worlds, std::string_view{world_name}) ? w::load_prototype(world_name)
-               : w::load_theatre(world_name)};
+  auto theatre{slalom ? w::generate_slalom(geometry) : w::load_theatre(world_name)};
   for(auto const &[name, copy] : {std::pair{"place-object", false}, {"copy-object", true}}) {
     if(args.contains(name)) {
       for(auto const &placement : args[name].as<std::vector<std::string>>()) {

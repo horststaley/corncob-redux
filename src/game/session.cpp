@@ -1,9 +1,11 @@
 #include "session.h"
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <numbers>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include "maths/continuous.h"
@@ -29,12 +31,37 @@ int16_t timed_word(int16_t const value, flight::time_step const step) noexcept {
   return maths::word(static_cast<int32_t>(value) * step.elapsed / step.normal);
 }
 maths::world_position outside_models(world::theatre const &theatre, resources::geometry_bank const &geometry, bool const replacements,
-  std::optional<unsigned int> const subject, maths::world_position const &origin, maths::world_position const &camera) {
+  std::span<resources::solid_box const> const solids, std::optional<unsigned int> const subject, maths::world_position const &origin,
+  maths::world_position const &camera) {
   /// Draw a chase camera back towards its subject until it is outside every solid model's box, as the renderer places it
   double constexpr clearance{100};                                             // Model units, two world units each.
   vec3<double> const start{origin};
-  vec3<double> const path{vec3<double>{camera} - start};
+  // A world with scenery takes the line the short way across the world's ends, as the game's arithmetic wraps the chase
+  // camera's offset and as its walls are tested against a step, and takes each object into that line's frame; the
+  // original worlds keep their line and objects as they were.
+  resources::step_path const line{origin, camera};
+  auto real{[](resources::step_path::point const &value){
+    return vec3<double>{static_cast<double>(value[0]), static_cast<double>(value[1]), static_cast<double>(value[2])};
+  }};
+  auto framed{[&](maths::world_position const &position){
+    if(!theatre.scenery) return vec3<double>{position};
+    resources::step_path::point result;
+    for(unsigned int axis{0}; axis != 3; ++axis) result[axis] = line.start[axis] + maths::dword(static_cast<int64_t>(position[axis]) - line.start[axis]);
+    return real(result);
+  }};
+  vec3<double> const path{theatre.scenery ? real(line.travel) : vec3<double>{camera} - start};
   double fraction{1};
+  // The world's scenery boxes, such as walls, stop the camera where the line from its subject first enters one, so that
+  // nothing of them comes between the camera and its subject; a box around the subject is left alone, and a subject
+  // closer than the clearance keeps the camera just outside the box.
+  auto const margin{static_cast<int64_t>(2 * clearance)};
+  for(auto const &box : solids) {
+    auto const solid{line.frame(box, 0, 0)};
+    if(resources::inside(line.start, solid.low, solid.high)) continue;
+    auto const near{line.frame(box, margin, margin)};
+    auto const [low, high]{resources::inside(line.start, near.low, near.high) ? solid : near};
+    if(auto const met{line.entry(low, high)}; met && met->time < fraction) fraction = std::max(met->time - 1e-6, 0.0);
+  }
   // Each pass stops short of every box holding the point. The camera only comes nearer, and a box's
   // stretch of the line is a single interval, so no box stops it twice; passes cannot outnumber the boxes.
   for(size_t pass{0}; pass <= theatre.objects.size(); ++pass) {
@@ -56,7 +83,7 @@ maths::world_position outside_models(world::theatre const &theatre, resources::g
       auto const &bounds{replacement ? replacement->bounds : geometry.bounds(drawn)};
       vec3<double> const box_low{bounds.low};
       vec3<double> const box_high{bounds.high};
-      vec3<double> const centre{object.position};
+      vec3<double> const centre{framed(object.position)};
       double const reach{2 * vec3<double>{std::max(-box_low.x, box_high.x) + clearance, std::max(-box_low.y, box_high.y) + clearance, std::max(-box_low.z, box_high.z) + clearance}.length()};
       if(std::abs(point.x - centre.x) > reach || std::abs(point.y - centre.y) > reach || std::abs(point.z - centre.z) > reach) continue;
       // The renderer turns a model's vertices by the inverse of its attitude; its transpose takes world offsets back.
@@ -87,7 +114,7 @@ maths::world_position outside_models(world::theatre const &theatre, resources::g
     fraction = nearest;
   }
   auto const result{start + path * fraction};
-  return {static_cast<int32_t>(std::lround(result.x)), static_cast<int32_t>(std::lround(result.y)), static_cast<int32_t>(std::lround(result.z))};
+  return {maths::dword(std::llround(result.x)), maths::dword(std::llround(result.y)), maths::dword(std::llround(result.z))};
 }
 
 } // anonymous namespace
@@ -99,6 +126,7 @@ session::session(resources::geometry_bank const &geometry, world::theatre theatr
   enemies{geometry, this->theatre, weapons},
   random{weapons.random_stream()},
   particles{geometry.initial_particles()} {
+  if(this->theatre.scenery) solids = resources::solid_boxes(*this->theatre.scenery);
   if(this->theatre.slalom) course.emplace(this->theatre.start.x);
   /// READUNIV starts the pilot on foot three thousand centimetres south of the stored start
   atmosphere = {
@@ -378,6 +406,129 @@ void session::check_aircraft_collisions(flight::time_step const step) {
     }
   }
   aircraft_contacts = std::move(contacts);
+}
+
+void session::keep_aircraft_out_of_solids(maths::world_position const &before, flight::time_step const step) {
+  /// A world's solid scenery, such as walls and shelving, stops the aircraft as the original's buildings do: it bounces
+  /// back at half speed and takes their 75 hits, at most once in 200 ticks, as a forcefield's. Unlike a building's, the
+  /// box stays solid however damaged the aircraft is. As with buildings, that is the controlled aircraft, flown, remote
+  /// or left to fly on after an ejection.
+  if(solids.empty() || !controlled_aircraft || airframe_destroyed) return;
+  int64_t constexpr clearance{2000};                                           // Twenty units, about half the aircraft's length.
+  // the step from where it began, as the game's arithmetic wraps it at the ends of the world, each box in its frame
+  resources::step_path const path{before, aircraft.position};
+  struct contact {
+    resources::path_entry entry;
+    resources::step_path::bounds near;                                         // the box grown by the clearance
+  };
+  // the first box the step's own path meets, so that a box beyond it, which the aircraft never reaches, plays no part
+  std::optional<contact> hit;
+  // whether the step ends in a box it began in, which its path therefore never meets
+  bool lodged{false};
+  for(auto const &box : solids) {
+    if(box.camera_only) continue;
+    // a step that ends just on the face of a box's clearance has not gone into it, as a walker's has not
+    if(auto const found{path.meets(box, clearance, clearance)}; found && found->time < 1) {
+      if(!hit || found->time < hit->entry.time) hit = contact{.entry{*found}, .near{path.frame(box, clearance, clearance)}};
+    } else if(auto const solid{path.frame(box, 0, 0)}; resources::inside(path.reached, solid.low, solid.high)) {
+      lodged = true;
+    }
+  }
+  // whether a point is in a box
+  auto in_box{[&](resources::step_path::point const &at) {
+    return std::ranges::any_of(solids, [&](resources::solid_box const &box) {
+      auto const solid{path.frame(box, 0, 0)};
+      return !box.camera_only && resources::inside(at, solid.low, solid.high);
+    });
+  }};
+  // where the path met the box, so that the rest of the step, which might reach past another, is not flown
+  resources::step_path::point to{path.reached};
+  if(hit) {
+    for(unsigned int axis{0}; axis != 3; ++axis) {
+      to[axis] = axis == hit->entry.axis ? (hit->entry.low_side ? hit->near.low[axis] : hit->near.high[axis])
+                                         : path.start[axis] + std::llround(hit->entry.time * static_cast<double>(path.travel[axis]));
+    }
+  }
+  // the way out of the boxes from a point in them, along an axis, one way: out of the boxes it is in by the nearest
+  // face of their clearance, and on past the far face of the clearance of any it passes through that it was not in,
+  // so that it jumps over none, whatever order the boxes are placed in; where it is, if it is in none
+  auto leave{[&](resources::step_path::point const &from, unsigned int const axis, bool const low_side) {
+    auto const beyond{[low_side](int64_t const face, int64_t const at) { return low_side ? face < at : face > at; }};
+    auto at{from};
+    for(bool moved{true}; moved;) {
+      moved = false;
+      for(bool const passing : {false, true}) {
+        std::optional<int64_t> next;
+        for(auto const &box : solids) {
+          if(box.camera_only) continue;
+          auto const solid{path.frame(box, 0, 0)};
+          bool across{passing ? low_side ? at[axis] < solid.high[axis] && solid.high[axis] <= from[axis]
+                                         : from[axis] <= solid.low[axis] && solid.low[axis] < at[axis]
+                              : solid.low[axis] < at[axis] && at[axis] < solid.high[axis]};
+          for(unsigned int other{0}; across && other != 3; ++other) {
+            if(other != axis) across = solid.low[other] < from[other] && from[other] < solid.high[other];
+          }
+          if(!across) continue;
+          // the face of its clearance, the box grown by it in the same frame
+          int64_t const face{low_side ? solid.low[axis] - clearance : solid.high[axis] + clearance};
+          // the nearest way out of the boxes it is in, the farthest past those it has passed through
+          if(beyond(face, at[axis]) && (!next || beyond(face, *next) == passing)) next = face;
+        }
+        if(next) {
+          at[axis] = *next;
+          moved = true;
+          break;
+        }
+      }
+    }
+    return at;
+  }};
+  // One still in a box it began in, or that the box its step meets would set back into another box, as where boxes
+  // overlap, is pushed out of them all instead, from where it is in them: along the axis and the way that clears them
+  // soonest. Boxes are solid together, so no box sets it back into another, and no way out passes through one.
+  std::optional<resources::path_entry> entry;
+  if(hit) entry = hit->entry;
+  if(lodged || (hit && in_box(to))) {
+    resources::step_path::point const from{in_box(path.reached) ? path.reached : to};
+    entry.reset();
+    int64_t least{0};
+    for(unsigned int axis{0}; axis != 3; ++axis) {
+      for(bool const low_side : {true, false}) {
+        auto const way{leave(from, axis, low_side)};
+        int64_t const distance{std::abs(way[axis] - from[axis])};
+        if(distance == 0) continue;
+        if(!entry || distance < least) {
+          least = distance;
+          entry = resources::path_entry{.time{0}, .axis{axis}, .low_side{low_side}};
+          to = way;
+        }
+      }
+    }
+  }
+  if(!entry) return;
+  for(unsigned int axis{0}; axis != 3; ++axis) aircraft.position[axis] = maths::dword(to[axis]);
+  auto const axis{entry->axis};
+  if(entry->low_side ? aircraft.velocity[axis] > 0 : aircraft.velocity[axis] < 0) {
+    aircraft.velocity[axis] = static_cast<int16_t>(maths::negate(aircraft.velocity[axis]) >> 1);
+    // The original's buildings bounce the aircraft before its flight step, which takes the airflow from the new velocity;
+    // a wall bounces it after, so the airflow, which the weapons fired this step read, is taken again here.
+    aircraft.body_velocity = maths::transform(aircraft.world_to_body, aircraft.velocity);
+    for(unsigned int part{0}; part != 3; ++part) aircraft.scaled_body_velocity[part] = static_cast<int16_t>(aircraft.body_velocity[part] >> 4);
+  }
+  // an abandoned aircraft is drawn, and boarded, where it was set back to
+  retain_aircraft();
+  if(last_solid_damage && fast_ticks - *last_solid_damage < 200) return;
+  last_solid_damage = fast_ticks;
+  flight::apply_damage(damage, aircraft, 75, random, step);
+  notice = "Aircraft damaged - E ejects";
+}
+
+void session::keep_person_out_of_solids(maths::world_position const &before) {
+  /// The walking pilot stops at a solid box's side, three units off it, unless already in it, so as to walk out
+  int32_t constexpr clearance{300};
+  if(!resources::steps_into(solids, before, person.position, clearance)) return;
+  person.position.x = before.x;
+  person.position.y = before.y;
 }
 
 void session::enter_aircraft(unsigned int const index) {
@@ -835,6 +986,7 @@ void session::advance_step(input_state const &requested, flight::time_step const
   angular.stability_damage = damage.stability;
   looking = look_mode || input.view.modifier;
   auto flight_input{input};
+  auto const person_before{person.position};                                   // before a capture's approach moves the pilot too
   if(mode == player_mode::on_foot && effects.capture_pending) {
     remote = false;
     auto const delta{effects.approach_target - person.position};
@@ -880,13 +1032,16 @@ void session::advance_step(input_state const &requested, flight::time_step const
   } else {
     head_angles = {};
   }
+  auto const aircraft_before{aircraft.position};
   update_aircraft(flight_input, step);
+  keep_aircraft_out_of_solids(aircraft_before, step);
   if(mode == player_mode::on_foot) {
     if(step.seconds > 0) {
       update_person_elapsed(flight_input, step);
     } else {
       update_person(flight_input, step);
     }
+    keep_person_out_of_solids(person_before);
     check_aircraft_entry();
   }
   bool const rocket_ready{rocket_timer.advance(aircraft, static_cast<uint16_t>(fast_ticks >> 6), static_cast<uint16_t>(step.elapsed), static_cast<uint16_t>(step.normal))};
@@ -1051,7 +1206,7 @@ graphics::camera session::render_camera(bool const replacement_models) const {
   // Drawing back towards a subject raised to that floor keeps the camera above it.
   auto lifted{origin};
   lifted.z = std::max(lifted.z, floor + 200);
-  observer.position = outside_models(theatre, geometry, replacement_models, on_foot ? std::nullopt : controlled_aircraft, lifted, observer.position);
+  observer.position = outside_models(theatre, geometry, replacement_models, solids, on_foot ? std::nullopt : controlled_aircraft, lifted, observer.position);
   auto const target{add(origin, ahead)};
   auto const direction{vec3<double>{target} - vec3<double>{observer.position}};
   auto angle{[](double const radians){
@@ -1257,6 +1412,8 @@ world::theatre session::snapshot() const {
   result.briefing = theatre.briefing;
   result.missions = theatre.missions;
   result.training = theatre.training;
+  result.scenery = theatre.scenery;
+  result.forcefields = theatre.forcefields;
   for(unsigned int i{0}; i != theatre.objects.size(); ++i) {
     auto const &object{theatre.objects[i]};
     auto const &definition{geometry.definition(object.type)};

@@ -60,7 +60,7 @@ int main(int const argc, char const *const argv[]) {
       ++worlds;
     }
   }
-  require(worlds == 20, "missing distributed worlds");
+  require(worlds == 20 + world::fork_worlds_catalog.size(), "missing distributed worlds, or the fork's own");
   auto const flatland{world::load_theatre("other_worlds/flatland")};
   auto const iceworld{world::load_theatre("other_worlds/iceworld")};
   require(flatland.environment.atmosphere_height == 1500 && flatland.environment.sea_level_density == 10000, "Flatland atmosphere is wrong");
@@ -123,7 +123,8 @@ int main(int const argc, char const *const argv[]) {
     front->command(accept);
     launch = front->take_launch();
   }
-  require(launch && launch->theatre == "other_worlds/whtsands", "expansion menu launched the wrong world");
+  // the last of the list, after White Sands: the fork's own world
+  require(launch && launch->theatre == world::theatres(world::theatre_group::other_worlds).back().name, "expansion menu launched the wrong world");
   // The menus reopen on the campaign chosen last, so the pilot's expansion theatres are still listed after a restart.
   require(game::preferences::load(scratch / "redux.cfg").world_group == world::theatre_group::other_worlds, "the chosen campaign was not saved");
   // The opening still shows the Earth title, with its own music, though the restored campaign's menus follow.

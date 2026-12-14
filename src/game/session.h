@@ -21,6 +21,7 @@
 #include "graphics/scene.h"
 #include "resources/geometry_bank.h"
 #include "resources/radio_messages.h"
+#include "resources/world_scenery.h"
 #include "world/world.h"
 
 namespace corncob::game {
@@ -104,6 +105,8 @@ private:
   resources::particle_animation particles;
   uint32_t last_wall_damage{0};
   std::vector<unsigned int> aircraft_contacts;
+  std::vector<resources::solid_box> solids;                                    // the world's scenery boxes, where they stand
+  std::optional<uint32_t> last_solid_damage;
   uint16_t sortie_flags{0};
   uint16_t aircraft_losses{0};
   world::object_type fatal_contact{world::object_type::count};
@@ -171,6 +174,8 @@ private:
   void find_surfaces();
   void check_aircraft_entry();
   void check_aircraft_collisions(flight::time_step step);
+  void keep_aircraft_out_of_solids(maths::world_position const &before, flight::time_step step);
+  void keep_person_out_of_solids(maths::world_position const &before);
   void enter_portal(world::placed_object &portal, flight::time_step step);
   bool at_home(uint16_t maximum_distance = 4200) const;
   void enter_aircraft(unsigned int index);

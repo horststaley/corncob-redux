@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw
 from readme_screenshots import save
 
 SIZE = (1920, 1080)
-WORLD = 'prototype/cobworks'
+WORLD = 'other_worlds/cobworks'
 RENDERERS = {
     # GPU mode with the modern looks that the store's flat polygons take: haze, sun lighting, smooth edges and glow.
     'GPU': ['--renderer=gpu', '--replacement-models=on', '--haze', '--sun-lighting', '--smooth-edges', '--glow'],
@@ -34,8 +34,8 @@ VIEWS = [
      ['--eye=8600,9300,450', '--at=11500,10600,1050', '--fov=80']),
     ('garden-doors', 'the garden doors, the sign, the walls and the roof floating over them, from the garden',
      ['--eye=6500,9100,300', '--at=8000,9700,550', '--fov=80']),
-    ('overview', 'the whole store from 3,200 up, to the north-east',
-     ['--eye=5000,4400,3200', '--at=10600,9600,600', '--fov=70']),
+    ('overview', 'the whole store and what is round it from 3,000 up, to the north-east',
+     ['--eye=4000,2500,3000', '--at=10600,9000,300', '--fov=70']),
     ('tools-aisle', 'down an aisle in tools, from over the main aisle, 140 up',
      ['--eye=9600,9600,140', '--at=9600,10900,100', '--fov=80']),
     ('tool-rental', 'the orb in tool rental, from over the main aisle',
@@ -44,6 +44,15 @@ VIEWS = [
      ['--eye=6200,9700,60', '--at=8000,9700,250', '--fov=80']),
     ('entrance', 'the entrance and the sign from the car park, 60 up',
      ['--eye=10600,6700,60', '--at=10600,8000,500', '--fov=80']),
+    ('road', 'the approach from the road: the roundabout, the road sign and the store beyond the car park, 60 up',
+     ['--eye=10600,5100,60', '--at=10600,8000,250', '--fov=80']),
+    ('car-park', 'a pass over the car park, 120 up, east along its rows',
+     ['--eye=8100,7350,120', '--at=11000,7450,0', '--fov=80']),
+    ('loading-dock', 'the loading dock and its lorries on the north wall, and the lumber yard, from the north-east',
+     ['--eye=13500,12000,200', '--at=11900,11300,40', '--fov=80']),
+    ('gap-run', 'Gap Run\'s targets: the gap under the roof at the store\'s south-east corner and the site on that corner, '
+                'from outside, just above the roof',
+     ['--eye=14100,7000,1300', '--at=13210,7990,1036', '--fov=80']),
 ]
 
 

@@ -6,9 +6,9 @@ signs and cages, and the garden centre outside with its airstrip. Its buildings 
 original's worlds are, so that both renderers draw them:
 
 - cobworks.cct: the objects, the airstrip, the aircraft, the orb in tool rental, the UFOs over the garden, the aliens in
-  the cages, the roaming vehicles, and the roof: the original's own forcefield slabs, the kind that roof its orbs'
-  enclosures, floating over the walls with a gap between;
-- cobworks.twr: the sky, atmosphere and briefing;
+  the cages, the roaming vehicles, the six missions' orbs and targets, and the roof: the original's own forcefield
+  slabs, the kind that roof its orbs' enclosures, floating over the walls with a gap between;
+- cobworks.twr: the sky, atmosphere and briefing, with the six missions;
 - cobworks.scenery: the store's floor, walls, shelving, signs, cages, tool rental and garden centre, as world scenery.
 
 docs/cobworks describes the store and docs/world-scenery.md the scenery's format. Run from the repository root:
@@ -24,6 +24,7 @@ across; docs/cobworks/README.md gives the figures.
 import argparse
 import hashlib
 import json
+import math
 import pathlib
 import struct
 import sys
@@ -45,6 +46,8 @@ WIDTH, DEPTH, HEIGHT = 5200, 3200, 1000
 WALL = 20
 BAND = 100                                # The orange band along the top of the walls, outside.
 ROOF_GAP = 200                            # Between the walls' tops and the roof's slabs.
+SLAB = 655.32                             # A forcefield_z slab's width: 32766 of the original's model units.
+ROOF_THICKNESS = 30                       # How far a slab's collision box reaches above and below it.
 ROOF_PITCH = 655.30                       # Between slabs' centres. A slab is 655.32 wide, 32766 of the original's
                                           # 2-centimetre model units, and its contact box is open at its edges, so
                                           # they overlap by two hundredths, leaving no seam to fly up through.
@@ -59,6 +62,10 @@ PARKING = -1500                           # The car park, south of the store.
 FLOOR_TILE = (1300, 800)                  # The floor's pieces, each within a model's reach.
 RACK_DEPTH, AISLE_WIDTH = 60, 240
 RACK_PITCH = RACK_DEPTH + AISLE_WIDTH        # Between the middles of neighbouring runs of shelving.
+# How far away each kind of model gives way to its far model: plainer, with fewer polygons, as the original's objects'.
+# Distances are from the nearest a model reaches; a sign's letters go once each cell of them is about two pixels high at
+# 1920x1080, 500 cells away.
+FAR_SHELVING, FAR_GARDEN, FAR_CAGE, FAR_SIGN_CELLS = 1500, 1500, 1000, 500
 SIGN_NAME, SIGN_LINE = 'COBWORKS', 'HOME & YARD'
 RENTAL = (200, 300)                       # Tool rental's counter and machines, from the department's south-west corner.
 RENTAL_COUNTER = [((0, 0), (500, 40)), ((0, 40), (40, 400))]
@@ -164,6 +171,21 @@ class Model:
         self.name = name
         self.title = title
         self.shapes = []
+        self.boxes = []
+        self.distant = None                   # (the far model, the distance it is drawn from)
+        self.anchor = None                    # a far model's middle: its near model's, so that both stand alike
+
+    def far(self, model, distance):
+        """Draw `model`, written before this one, in this one's place from `distance` away."""
+        self.distant = (model, distance)
+
+    def solid(self, low, high):
+        """A box that stops the aircraft, the walking pilot and the chase camera."""
+        self.boxes.append(('solid', low, high))
+
+    def camera_block(self, low, high):
+        """A box that keeps the chase camera out, and nothing else."""
+        self.boxes.append(('camera_block', low, high))
 
     def polygon(self, colour, points):
         self.shapes.append(('polygon', colour, None, points))
@@ -198,17 +220,27 @@ class Model:
         return width
 
     def centre(self):
-        """The middle of the model, in whole units."""
-        points = [p for shape in self.shapes for p in shape[3]]
+        """The middle of the model's shapes, or of its boxes if it has none, in whole units; a far model's is its near
+        model's."""
+        if self.anchor is not None:
+            return self.anchor
+        points = [p for shape in self.shapes for p in shape[3]] or [p for box in self.boxes for p in box[1:]]
         return tuple(round((min(p[axis] for p in points) + max(p[axis] for p in points)) / 2) for axis in (0, 1, 2))
 
     def written(self):
-        assert self.shapes, self.name
+        assert self.shapes or self.boxes, self.name
         cx, cy, cz = self.centre()
         lines = [f'model {self.name}  # {self.title}']
         for kind, colour, diameter, points in self.shapes:
             corners = '  '.join(vertex((x - cx, y - cy, z - cz)) for x, y, z in points)
             lines.append(f'{kind} {colour} {diameter}  {corners}' if diameter else f'{kind} {colour}  {corners}')
+        for kind, low, high in self.boxes:
+            # boxes are never drawn, so they may reach further than a shape
+            corners = '  '.join(' '.join(str(round((c - o) * 50)) for c, o in zip(p, (cx, cy, cz))) for p in (low, high))
+            lines.append(f'{kind}  {corners}')
+        if self.distant:
+            model, distance = self.distant
+            lines.append(f'far {model.name} {round(distance * 100)}')
         return lines
 
 
@@ -238,6 +270,13 @@ class Scenery:
                  '# Made for Corncob Redux by tools/make_cobworks.py; see docs/cobworks and docs/world-scenery.md.',
                  'scenery 1']
         lines += [f'colour {index} {r} {g} {b}' for index, (r, g, b) in sorted(PALETTE.items())]
+        # from the last model back, so that a far model's own far model takes the middle it was given
+        for model in reversed(self.models.values()):
+            if model.distant:
+                far = model.distant[0]
+                assert list(self.models).index(far.name) < list(self.models).index(model.name), model.name
+                assert far.anchor in (None, model.centre()), far.name
+                far.anchor = model.centre()
         for model in self.models.values():
             lines += [''] + model.written()
         lines.append('')
@@ -278,6 +317,7 @@ def walls(scenery):
             return model
         (x0, y0, z0), (x1, y1, z1) = low, high
         model.box((x0, y0, z0), (x1, y1, z1), LIGHT_GREY)
+        model.solid(low, high)
         if z1 > band:
             # The orange band, just outside the wall's outer face.
             if outside in ('south', 'north'):
@@ -322,10 +362,24 @@ def slug(name):
 def rack(scenery, department, height, colours, length):
     """A double-sided run of shelving, `length` long north to south: orange uprights and beams, a dark back, and goods."""
     name = f'rack_{slug(department)}_{length}'
-    model, new = scenery.model(name, f'a run of {department.lower()} shelving, {length} long')
-    if not new:
+    if name in scenery.models:
         return name
     half = RACK_DEPTH / 2
+    # From afar, a band of the goods' colours along each shelf, without the bays, beams and uprights.
+    far, _ = scenery.model(f'{name}_far', f'a run of {department.lower()} shelving, {length} long, from afar')
+    far.polygon(BLACK, [(0, 0, 0), (0, length, 0), (0, length, height), (0, 0, height)])
+    for side in (-1, 1):
+        face = side * (half - 4)
+        for index in range(4):
+            level = height * index / 4
+            far.polygon(colours[(index * 3 + (side > 0)) % len(colours)],
+                        [(face, 0, level + 3), (face, length, level + 3), (face, length, level + height / 5), (face, 0, level + height / 5)])
+    far.polygon(ORANGE, [(-half, 0, height), (half, 0, height), (half, length, height), (-half, length, height)])
+    for end in (0, length):
+        far.polygon(DARK_GREY, [(-half, end, 0), (half, end, 0), (half, end, height), (-half, end, height)])
+    model, _ = scenery.model(name, f'a run of {department.lower()} shelving, {length} long')
+    model.far(far, FAR_SHELVING)
+    model.solid((-half, 0, 0), (half, length, height))
     model.polygon(BLACK, [(0, 0, 0), (0, length, 0), (0, length, height), (0, 0, height)])
     levels = [height * i / 4 for i in range(4)]
     bays = max(1, round(length / 120))
@@ -360,14 +414,24 @@ def rack(scenery, department, height, colours, length):
 def lumber_rack(scenery, height, length):
     """A cantilever rack of lumber: orange columns with arms, stacked with pale planks."""
     name = f'rack_lumber_{length}'
-    model, new = scenery.model(name, f'a cantilever rack of lumber, {length} long')
-    if not new:
+    if name in scenery.models:
         return name
+    reach = RACK_DEPTH / 2
+    # From afar, the planks' faces alone.
+    far, _ = scenery.model(f'{name}_far', f'a cantilever rack of lumber, {length} long, from afar')
+    for level in range(4):
+        z = level * height / 4 + 4
+        for side in (-1, 1):
+            far.polygon(WOOD, [(side * reach, 0, z), (side * reach, length, z), (side * reach, length, z + height / 4 - 18), (side * reach, 0, z + height / 4 - 18)])
+    for end in (0, length):
+        far.polygon(ORANGE, [(-4, end, 0), (4, end, 0), (4, end, height), (-4, end, height)])
+    model, _ = scenery.model(name, f'a cantilever rack of lumber, {length} long')
+    model.far(far, FAR_SHELVING)
+    model.solid((-RACK_DEPTH / 2, 0, 0), (RACK_DEPTH / 2, length, height))
     columns = max(2, round(length / 150) + 1)
     for c in range(columns):
         y = c * (length - 6) / (columns - 1)
         model.box((-4, y, 0), (4, y + 6, height), ORANGE)
-    reach = RACK_DEPTH / 2
     for level in range(4):
         z = level * height / 4 + 4
         for side in (-1, 1):
@@ -378,42 +442,60 @@ def lumber_rack(scenery, height, length):
 
 def cage(scenery):
     """A locked cage for an alien: black bars on an orange frame."""
-    model, new = scenery.model('cage', 'a locked cage, an alien inside')
-    if new:
-        size, tall = 70, 80
-        for z in (0, tall):
-            model.line(ORANGE, [(-size / 2, -size / 2, z), (size / 2, -size / 2, z), (size / 2, size / 2, z),
-                                (-size / 2, size / 2, z), (-size / 2, -size / 2, z)])
-        for step in range(0, 8):
-            t = -size / 2 + step * size / 7
-            for a, b in (((t, -size / 2), (t, size / 2)), ((-size / 2, t), (size / 2, t))):
-                model.line(BLACK, [(a[0], a[1], 0), (a[0], a[1], tall)])
-                model.line(BLACK, [(b[0], b[1], 0), (b[0], b[1], tall)])
-        model.line(YELLOW, [(-6, -size / 2 - 1, tall * 0.55), (6, -size / 2 - 1, tall * 0.55)])
+    size, tall = 70, 80
+    if 'cage' in scenery.models:
+        return 'cage'
+    # From afar, its frame and corner bars.
+    far, _ = scenery.model('cage_far', 'a locked cage, from afar')
+    for z in (0, tall):
+        far.line(ORANGE, [(-size / 2, -size / 2, z), (size / 2, -size / 2, z), (size / 2, size / 2, z), (-size / 2, size / 2, z), (-size / 2, -size / 2, z)])
+    for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+        far.line(BLACK, [(x * size / 2, y * size / 2, 0), (x * size / 2, y * size / 2, tall)])
+    model, _ = scenery.model('cage', 'a locked cage, an alien inside')
+    model.far(far, FAR_CAGE)
+    for z in (0, tall):
+        model.line(ORANGE, [(-size / 2, -size / 2, z), (size / 2, -size / 2, z), (size / 2, size / 2, z),
+                            (-size / 2, size / 2, z), (-size / 2, -size / 2, z)])
+    for step in range(0, 8):
+        t = -size / 2 + step * size / 7
+        for a, b in (((t, -size / 2), (t, size / 2)), ((-size / 2, t), (size / 2, t))):
+            model.line(BLACK, [(a[0], a[1], 0), (a[0], a[1], tall)])
+            model.line(BLACK, [(b[0], b[1], 0), (b[0], b[1], tall)])
+    model.line(YELLOW, [(-6, -size / 2 - 1, tall * 0.55), (6, -size / 2 - 1, tall * 0.55)])
     return 'cage'
 
 
-def board(scenery, text, name, cell, base, posts=False, beam=0):
-    """A sign: an orange board with white letters on both faces, `base` up, on two posts from the floor or on an orange
-    beam `beam` long."""
-    model, new = scenery.model(name, f'the sign "{text}"')
-    if not new:
+def board(scenery, text, name, cell, base, posts=False, beam=0, pole=False):
+    """A sign: an orange board with white letters on both faces, `base` up, on two posts from the floor, on one pole,
+    or on an orange beam `beam` long."""
+    if name in scenery.models:
         return name
     _, width = text_rectangles(text, cell)
     margin = cell * 2
     length = width + margin * 2
     tall = cell * 7 + margin * 2
     half = length / 2
+    # From afar, the board without its letters.
+    far, _ = scenery.model(f'{name}_far', f'the sign "{text}", from afar')
+    model, _ = scenery.model(name, f'the sign "{text}"')
+    model.far(far, cell * FAR_SIGN_CELLS)
+    def mount(each):
+        if pole:
+            each.box((-5, -5, 0), (5, 5, base), LIGHT_GREY)
+        if posts:
+            for x in (-half * 0.7, half * 0.7):
+                each.box((x - 3, -2, 0), (x + 3, 2, base), DARK_GREY)
+        if beam:
+            each.box((-beam / 2, -4, base - 6), (beam / 2, 4, base), ORANGE)
+
+    far.box((-half, -3, base), (half, 3, base + tall), ORANGE, top=WHITE)
+    mount(far)
     model.box((-half, -3, base), (half, 3, base + tall), ORANGE, top=WHITE)
     for side in (-1, 1):
         y = side * 3.5
         start = -half + margin if side < 0 else half - margin
         model.text(text, WHITE, (start, y, base + tall - margin), (1 if side < 0 else -1, 0), cell)
-    if posts:
-        for x in (-half * 0.7, half * 0.7):
-            model.box((x - 3, -2, 0), (x + 3, 2, base), DARK_GREY)
-    if beam:
-        model.box((-beam / 2, -4, base - 6), (beam / 2, 4, base), ORANGE)
+    mount(model)
     return name
 
 
@@ -461,9 +543,288 @@ def layout():
     return departments, cages
 
 
+# The outside, around the store, in the store's coordinates. The access road runs south from the entrance across the
+# car park's edge to a roundabout on a road from west to east; a strip of small units faces that road; the loading dock
+# is on the north wall and the lumber yard east of the store. The car park keeps rows of bays free near the entrance,
+# and the dock, yard and units their forecourts, for what the missions place.
+ROAD_WIDTH = 120
+ROAD_Y = -2300                            # The road from west to east, south of the car park.
+ROAD_ENDS = (-4800, 9600)
+ACCESS_X = (ENTRANCE[0] + ENTRANCE[1]) / 2  # The access road, from the roundabout to the car park, on the entrance's line.
+ROUNDABOUT = 300                          # Its ring's radius; the island's is half of it.
+UNITS = (3400, -2800, 6, 300, 200)        # The strip of units: west end, south side, how many, each one's width and depth.
+DOCK = (3000, 5000, 600)                  # The loading dock's apron on the north wall: west and east ends, depth.
+YARD = (5260, 6460, 200, 3000)            # The lumber yard, east of the store: west and east, south and north.
+CAR_COLOURS = [RED, BLUE, WHITE, LIGHT_GREY, YELLOW, CYAN, BLACK, LIGHT_RED]
+UNIT_COLOURS = [RED, BLUE, YELLOW, CYAN, LIGHT_GREEN, PINK]
+FREE_BAYS = range(36, 44)                 # Bays in the car park's far row kept free, for targets.
+FAR_OUTSIDE = 1500
+
+
+def octagon(radius, z):
+    return [(radius * math.cos(math.pi / 8 + i * math.pi / 4), radius * math.sin(math.pi / 8 + i * math.pi / 4), z) for i in range(8)]
+
+
+def far_pair(scenery, name, title):
+    """A model and, written before it, its far model, both new; the far model is drawn from FAR_OUTSIDE off."""
+    far, _ = scenery.model(f'{name}_far', f'{title}, from afar')
+    model, _ = scenery.model(name, title)
+    model.far(far, FAR_OUTSIDE)
+    return model, far
+
+
+def car(scenery, colour):
+    """A parked car, nose north: a body and a cabin with blue windows. From afar a block, and further off its roof alone."""
+    name = f'car_{colour}'
+    if name not in scenery.models:
+        roof, _ = scenery.model(f'{name}_roof', 'a parked car, from far off')
+        roof.polygon(colour, [(-20, -45, 22), (20, -45, 22), (20, 45, 22), (-20, 45, 22)])
+        model, far = far_pair(scenery, name, 'a parked car')
+        far.box((-20, -45, 3), (20, 45, 22), colour)
+        far.far(roof, FAR_OUTSIDE * 2)
+        model.box((-20, -45, 3), (20, 45, 16), colour)
+        model.box((-17, -22, 16), (17, 18, 28), LIGHT_BLUE, top=colour)
+    return name
+
+
+def light_pole(scenery):
+    """A car park's light: a grey pole and a lamp head."""
+    if 'light_pole' not in scenery.models:
+        model, far = far_pair(scenery, 'light_pole', 'a car park\'s light on its pole')
+        far.polygon(DARK_GREY, [(-2, 0, 0), (2, 0, 0), (2, 0, 150), (-2, 0, 150)])
+        far.polygon(WHITE, [(-12, -4, 153), (12, -4, 153), (12, 4, 153), (-12, 4, 153)])
+        model.box((-2, -2, 0), (2, 2, 150), DARK_GREY)
+        model.box((-12, -4, 150), (12, 4, 156), LIGHT_GREY, top=WHITE)
+    return 'light_pole'
+
+
+def trolley_bay(scenery):
+    """A shelter for the shopping trolleys: an orange back and a grey roof on two posts."""
+    model, new = scenery.model('trolley_bay', 'a trolley bay')
+    if new:
+        model.polygon(ORANGE, [(-50, 10, 0), (50, 10, 0), (50, 10, 40), (-50, 10, 40)])
+        model.polygon(LIGHT_GREY, [(-52, -12, 42), (52, -12, 42), (52, 12, 42), (-52, 12, 42)])
+        for x in (-50, 50):
+            model.polygon(DARK_GREY, [(x, -10, 0), (x, 10, 0), (x, 10, 42), (x, -10, 42)])
+    return 'trolley_bay'
+
+
+def car_park(scenery):
+    """Cars in most of the bays, lights between and along the rows, trolley bays near the entrance."""
+    strip = (-PARKING - WALL) / 2
+    rows = [-WALL - strip / 2, -WALL - strip * 1.5]
+    for row, y in enumerate(rows):
+        for bay in range(WIDTH // 100):
+            if row == 1 and bay in FREE_BAYS:
+                continue
+            # About two bays in three are taken, the same ones every time.
+            if (bay * 37 + row * 11) % 10 >= 7:
+                continue
+            scenery.place(car(scenery, CAR_COLOURS[(bay * 5 + row * 3) % len(CAR_COLOURS)]), (bay * 100 + 52, y, 0))
+    for x in range(325, WIDTH, 650):
+        scenery.place(light_pole(scenery), (x, -WALL - strip, 0))
+        scenery.place(light_pole(scenery), (x, PARKING + 10, 0))
+    for x in (ACCESS_X - 400, ACCESS_X + 400):
+        for y in rows:
+            scenery.place(trolley_bay(scenery), (x, y + 140, 0))
+
+
+def road(scenery, length, along_x):
+    """A stretch of road `length` long, with white dashes down its middle; from afar the asphalt alone."""
+    name = f'road_{"ew" if along_x else "ns"}_{round(length)}'
+    if name not in scenery.models:
+        model, far = far_pair(scenery, name, f'a stretch of road, {round(length)} long')
+        half = ROAD_WIDTH / 2
+
+        def flat(each, a0, a1, b0, b1, z, colour):
+            corners = [(a0, b0), (a1, b0), (a1, b1), (a0, b1)]
+            each.polygon(colour, [((a, b, z) if along_x else (b, a, z)) for a, b in corners])
+        for each in (far, model):
+            flat(each, 0, length, -half, half, 0.2, BLACK)
+        for start in range(40, int(length) - 60, 200):
+            flat(model, start, start + 60, -1.5, 1.5, 0.4, WHITE)
+    return name
+
+
+def roads(scenery):
+    """The road from west to east through the roundabout, and the access road north from it to the car park."""
+    def run(start, end, along_x, fixed):
+        position = start
+        while position < end:
+            length = min(1200, end - position)
+            scenery.place(road(scenery, length, along_x), ((position, fixed, 0) if along_x else (fixed, position, 0)))
+            position += length
+    run(ROAD_ENDS[0], ACCESS_X - ROUNDABOUT + 20, True, ROAD_Y)
+    run(ACCESS_X + ROUNDABOUT - 20, ROAD_ENDS[1], True, ROAD_Y)
+    run(ROAD_Y + ROUNDABOUT - 20, PARKING, False, ACCESS_X)
+    model, new = scenery.model('roundabout', 'the roundabout, with a planter on its island')
+    if new:
+        model.polygon(BLACK, octagon(ROUNDABOUT, 0.2))
+        model.polygon(WHITE, octagon(ROUNDABOUT / 2 + 10, 0.4))
+        model.polygon(LIGHT_GREEN, octagon(ROUNDABOUT / 2, 0.6))
+        model.box((-30, -30, 0.6), (30, 30, 20), ORANGE, top=LIGHT_GREEN)
+    scenery.place('roundabout', (ACCESS_X, ROAD_Y, 0))
+    # The store's name on a tall sign by the access road, facing the road both ways.
+    scenery.place(board(scenery, SIGN_NAME, 'sign_road', 14, 300, pole=True), (ACCESS_X + 260, ROAD_Y + 520, 0))
+
+
+def units(scenery):
+    """A strip of small units across the road from the car park, each with a coloured fascia, a window and a door, and
+    a forecourt before them; no names."""
+    west, south, count, width, depth = UNITS
+    for index in range(count):
+        colour = UNIT_COLOURS[index % len(UNIT_COLOURS)]
+        name = f'unit_{colour}'
+        if name not in scenery.models:
+            model, far = far_pair(scenery, name, 'a small unit')
+            for each in (far, model):
+                each.box((0, 0, 0), (width, depth, 120), LIGHT_GREY, top=DARK_GREY)
+                each.polygon(colour, [(0, depth + 0.5, 95), (width, depth + 0.5, 95), (width, depth + 0.5, 115), (0, depth + 0.5, 115)])
+            model.polygon(LIGHT_BLUE, [(20, depth + 0.5, 10), (200, depth + 0.5, 10), (200, depth + 0.5, 80), (20, depth + 0.5, 80)])
+            model.polygon(DARK_GREY, [(220, depth + 0.5, 0), (270, depth + 0.5, 0), (270, depth + 0.5, 80), (220, depth + 0.5, 80)])
+            model.solid((0, 0, 0), (width, depth, 120))
+        scenery.place(name, (west + index * width, south, 0))
+    model, new = scenery.model('forecourt', 'a stretch of the units\' forecourt')
+    if new:
+        model.polygon(LIGHT_GREY, [(0, 0, 0.1), (width * count / 2, 0, 0.1), (width * count / 2, 180, 0.1), (0, 180, 0.1)])
+    for half in range(2):
+        scenery.place('forecourt', (west + half * width * count / 2, south + depth, 0))
+
+
+def lorry(scenery, colour):
+    """A lorry backed up to the dock, cab to the north: a white trailer and a coloured cab."""
+    name = f'lorry_{colour}'
+    if name not in scenery.models:
+        model, far = far_pair(scenery, name, 'a lorry at the loading dock')
+        far.box((-25, -100, 6), (25, 150, 75), WHITE, top=LIGHT_GREY)
+        model.box((-25, -100, 12), (25, 100, 75), WHITE, top=LIGHT_GREY)
+        model.box((-25, 105, 6), (25, 150, 60), colour)
+        model.polygon(LIGHT_BLUE, [(-20, 150.5, 35), (20, 150.5, 35), (20, 150.5, 55), (-20, 150.5, 55)])
+        model.solid((-25, -100, 0), (25, 150, 75))
+    return name
+
+
+def loading_dock(scenery):
+    """On the north wall, toward tool rental: a grey apron, four roller doors, lorries at two and stacks of pallets."""
+    west, east, depth = DOCK
+    apron, new = scenery.model('dock_apron', 'a stretch of the loading dock\'s apron')
+    if new:
+        apron.polygon(DARK_GREY, [(0, 0, 0.1), ((east - west) / 2, 0, 0.1), ((east - west) / 2, depth, 0.1), (0, depth, 0.1)])
+    for half in range(2):
+        scenery.place('dock_apron', (west + half * (east - west) / 2, DEPTH + WALL, 0))
+    door, new = scenery.model('dock_door', 'a roller door at the loading dock, with an orange lintel')
+    if new:
+        y = DEPTH + WALL + 0.5
+        door.polygon(DARK_GREY, [(-60, y, 0), (60, y, 0), (60, y, 140), (-60, y, 140)])
+        door.polygon(ORANGE, [(-70, y + 0.2, 140), (70, y + 0.2, 140), (70, y + 0.2, 155), (-70, y + 0.2, 155)])
+    doors = [west + (east - west) * (i + 0.5) / 4 for i in range(4)]
+    for x in doors:
+        scenery.place('dock_door', (x, 0, 0))
+    for x, colour in ((doors[0], RED), (doors[2], BLUE)):
+        scenery.place(lorry(scenery, colour), (x, DEPTH + WALL + 110, 0))
+    stacks, new = scenery.model('pallets', 'pallets stacked in threes')
+    if new:
+        for i in range(3):
+            stacks.box((i * 50, 0, 0), (i * 50 + 40, 40, 30 + 10 * i), WOOD)
+    for x in (doors[1] - 70, doors[3] - 70):
+        scenery.place('pallets', (x, DEPTH + WALL + depth - 100, 0))
+
+
+def lumber_yard(scenery):
+    """East of the store: stacks of lumber and of blocks on a grey yard, room left for what the missions place."""
+    west, east, south, north = YARD
+    yard, new = scenery.model('yard', 'a stretch of the lumber yard')
+    if new:
+        yard.polygon(LIGHT_GREY, [(0, 0, 0.1), (east - west, 0, 0.1), (east - west, (north - south) / 4, 0.1), (0, (north - south) / 4, 0.1)])
+    for quarter in range(4):
+        scenery.place('yard', (west, south + quarter * (north - south) / 4, 0))
+    lumber, new = scenery.model('lumber_stack', 'a stack of lumber')
+    if new:
+        lumber.box((0, 0, 0), (60, 160, 50), WOOD, sides={'south': LIGHT_GREY, 'north': LIGHT_GREY})
+        lumber.solid((0, 0, 0), (60, 160, 50))
+    blocks, new = scenery.model('block_stack', 'a stack of blocks on a pallet')
+    if new:
+        blocks.box((0, 0, 0), (80, 80, 40), LIGHT_GREY, top=WHITE)
+    for column in range(3):
+        for row in range(4):
+            scenery.place('lumber_stack', (west + 100 + column * 160, south + 200 + row * 260, 0))
+    for row in range(6):
+        scenery.place('block_stack', (east - 260, south + 1500 + row * 180, 0))
+
+
+def garden_stock(scenery):
+    """In the garden centre: sheds for sale along its north fence, planters and stacks of pavers along its south."""
+    west, _ = GARDEN
+    shed, new = scenery.model('shed', 'a garden shed for sale')
+    if new:
+        shed.box((0, 0, 0), (100, 80, 60), WOOD)
+        shed.polygon(DARK_GREY, [(0, -5, 55), (100, -5, 55), (100, 40, 85), (0, 40, 85)])
+        shed.polygon(DARK_GREY, [(0, 85, 55), (100, 85, 55), (100, 40, 85), (0, 40, 85)])
+        shed.polygon(DARK_GREY, [(40, -0.5, 0), (60, -0.5, 0), (60, -0.5, 45), (40, -0.5, 45)])
+        shed.solid((0, 0, 0), (100, 80, 85))
+    for x in range(west + 200, -300, 400):
+        scenery.place('shed', (x, DEPTH + 80, 0))
+    planter, new = scenery.model('planter', 'a planter for sale, planted')
+    if new:
+        planter.box((0, 0, 0), (60, 30, 20), ORANGE, top=LIGHT_GREEN)
+    pavers, new = scenery.model('pavers', 'a stack of pavers')
+    if new:
+        pavers.box((0, 0, 0), (50, 50, 30), LIGHT_GREY)
+    for index, x in enumerate(range(west + 150, -200, 300)):
+        scenery.place('pavers' if index % 3 == 2 else 'planter', (x, 40, 0))
+
+
+def tree(scenery):
+    """A tree: a trunk as two crossed slats and a round crown. From afar, its crown alone."""
+    if 'tree' not in scenery.models:
+        model, far = far_pair(scenery, 'tree', 'a tree')
+        for each in (far, model):
+            each.disc(LIGHT_GREEN, 90, (0, 0, 95))
+        model.polygon(WOOD, [(-4, 0, 0), (4, 0, 0), (4, 0, 70), (-4, 0, 70)])
+        model.polygon(WOOD, [(0, -4, 0), (0, 4, 0), (0, 4, 70), (0, -4, 70)])
+        model.disc(GREEN, 60, (10, 8, 120))
+    return 'tree'
+
+
+def trees(scenery):
+    """Trees along both sides of the road, along the car park's south edge and behind the units."""
+    for x in range(ROAD_ENDS[0] + 200, ROAD_ENDS[1], 500):
+        if abs(x - ACCESS_X) < ROUNDABOUT + 200:
+            continue
+        scenery.place(tree(scenery), (x, ROAD_Y + 170, 0))
+        if not UNITS[0] - 100 < x < UNITS[0] + UNITS[2] * UNITS[3] + 100:
+            scenery.place(tree(scenery), (x, ROAD_Y - 170, 0))
+    for x in range(200, WIDTH, 400):
+        if abs(x - ACCESS_X) > ROAD_WIDTH:
+            scenery.place(tree(scenery), (x, PARKING - 60, 0))
+    for index in range(UNITS[2] + 1):
+        scenery.place(tree(scenery), (UNITS[0] + index * UNITS[3], UNITS[1] - 80, 0))
+
+
+def outside(scenery):
+    car_park(scenery)
+    roads(scenery)
+    units(scenery)
+    loading_dock(scenery)
+    lumber_yard(scenery)
+    garden_stock(scenery)
+    trees(scenery)
+
+
+def roof_space(scenery):
+    """The roof's slabs, as a box the chase camera keeps out of, so that it stays under the roof inside the store and
+    above it outside: the slabs themselves are the original's forcefields, which it passes through."""
+    model, _ = scenery.model('roof_space', 'the roof, which the chase camera keeps out of')
+    half_x, half_y = roof_extent()
+    roof = HEIGHT + ROOF_GAP
+    model.camera_block((WIDTH / 2 - half_x, DEPTH / 2 - half_y, roof - ROOF_THICKNESS), (WIDTH / 2 + half_x, DEPTH / 2 + half_y, roof + ROOF_THICKNESS))
+    scenery.place('roof_space', (0, 0, 0))
+
+
 def store(scenery):
     floor(scenery)
     walls(scenery)
+    roof_space(scenery)
     # The store's name over the entrance, and over the garden doors for the airstrip.
     scenery.place(store_sign(scenery, 'sign_south', 'south'), ((ENTRANCE[0] + ENTRANCE[1]) / 2, -WALL, ENTRANCE[2] + 25))
     scenery.place(store_sign(scenery, 'sign_west', 'west'), (-WALL, (GARDEN_DOORS[0] + GARDEN_DOORS[1]) / 2, GARDEN_DOORS[2] + 6))
@@ -489,6 +850,7 @@ def store(scenery):
     scenery.place(toilets(scenery), toilets_position(departments) + (0,))
     tool_rental(scenery, *next(d[1:4] for d in DEPARTMENTS if d[0] == 'TOOL RENTAL'))
     garden(scenery)
+    outside(scenery)
 
 
 def toilets_position(departments):
@@ -525,14 +887,33 @@ def tool_rental(scenery, west, east, south):
 def garden(scenery):
     """The garden centre, outside to the west: a fence, beds of plants either side of the airstrip, and benches."""
     west, east = GARDEN
+    span = (DEPTH + 2 * (WALL + 40)) / 4
+    # From afar, the fences' posts as flat slats and the beds as plain blocks of green, without their plants.
+    far, _ = scenery.model('garden_fence_far', 'a stretch of the garden centre\'s fence, from afar')
+    for x in range(0, 1201, 100):
+        far.polygon(ORANGE, [(x - 3, 0, 0), (x + 3, 0, 0), (x + 3, 0, 60), (x - 3, 0, 60)])
+    for z in (20, 40, 60):
+        far.line(BLACK, [(0, 0, z), (1200, 0, z)])
+    far_side, _ = scenery.model('garden_fence_side_far', 'a stretch of the garden centre\'s fence, north to south, from afar')
+    for post in range(11):
+        y = post * span / 10
+        far_side.polygon(ORANGE, [(0, y - 3, 0), (0, y + 3, 0), (0, y + 3, 60), (0, y - 3, 60)])
+    for z in (20, 40, 60):
+        far_side.line(BLACK, [(0, 0, z), (0, span, z)])
+    far_beds, _ = scenery.model('garden_beds_far', 'beds of plants and a bench of pots, from afar')
+    for row in range(4):
+        y = row * 220
+        far_beds.box((0, y, 0), (900, y + 120, 30), DARK_GREY, top=LIGHT_GREEN)
+    far_beds.box((0, 900, 0), (900, 960, 30), ORANGE, top=RED)
     model, new = scenery.model('garden_fence', 'a stretch of the garden centre\'s fence')
+    model.far(far, FAR_GARDEN)
     if new:
         for x in range(0, 1201, 100):
             model.box((x - 3, -3, 0), (x + 3, 3, 60), ORANGE)
         for z in (20, 40, 60):
             model.line(BLACK, [(0, 0, z), (1200, 0, z)])
-    span = (DEPTH + 2 * (WALL + 40)) / 4
     side, new = scenery.model('garden_fence_side', 'a stretch of the garden centre\'s fence, north to south')
+    side.far(far_side, FAR_GARDEN)
     if new:
         for post in range(11):
             y = post * span / 10
@@ -545,6 +926,7 @@ def garden(scenery):
     for stretch in range(4):
         scenery.place('garden_fence_side', (west, -WALL - 40 + stretch * span, 0))
     beds, new = scenery.model('garden_beds', 'beds of plants and a bench of pots')
+    beds.far(far_beds, FAR_GARDEN)
     if new:
         for row in range(4):
             y = row * 220
@@ -561,6 +943,7 @@ def garden(scenery):
 RUNWAY_Y = (GARDEN_DOORS[0] + GARDEN_DOORS[1]) / 2
 RUNWAY_EAST = -350
 RUNWAY_PIECE = 327.68
+TOWER_TO_START = (-1280.71, -160)           # Where a control tower sets the world's start, from itself, as the original's does.
 ROOF_ORANGE, ROOF_WHITE = 0x2139, 0x7139    # A forcefield's flags, as the original's give them, at qualities 2 and 7.
 OBJECT_TYPES = {name: index for index, name in enumerate('''generator_orb mindbender aircraft radar_dish radar_base runway_piece
     control_tower ground_crew shard_2 shard incendiary_fragment kla_site ground_vehicle vehicle_site forcefield_z1 forcefield_x
@@ -569,6 +952,17 @@ OBJECT_TYPES = {name: index for index, name in enumerate('''generator_orb mindbe
     barrage_balloon bee_swarm mortar destroyed_generator_orb wire_forcefield_z1 wire_forcefield_x wire_forcefield_y
     wire_forcefield_z rescue_van shell saucer saucer_site tet objective_saucer small_wire_forcefield_x small_wire_forcefield_y
     small_wire_forcefield_z alien portal small_step_forcefield filled_small_step_forcefield'''.split())}
+
+
+def roof_slabs():
+    """How many slabs the roof has across the store and along it."""
+    return round((WIDTH + 2 * WALL) / ROOF_PITCH + 0.5), round((DEPTH + 2 * WALL) / ROOF_PITCH + 0.5)
+
+
+def roof_extent():
+    """How far the roof's slabs reach from the store's middle, across it and along it."""
+    across, along = roof_slabs()
+    return (across - 1) * ROOF_PITCH / 2 + SLAB / 2, (along - 1) * ROOF_PITCH / 2 + SLAB / 2
 
 
 def objects():
@@ -586,16 +980,23 @@ def objects():
     add('runway_end_1', RUNWAY_EAST - RUNWAY_PIECE * (pieces + 1), RUNWAY_Y, 0, 0x111)
     parked = RUNWAY_EAST - RUNWAY_PIECE * pieces
     add('aircraft', parked, RUNWAY_Y, 7.2, 0x11)
+    start = (STORE_X + parked + 120, STORE_Y + RUNWAY_Y, 7.2)
+    # The control tower and its doorway, north of the airstrip, with White Sands' tower's flags and timer. A tower is
+    # what makes an airstrip home, and each turn it sets the world's start TOWER_TO_START from itself, so it stands
+    # where that start is the airstrip's own.
+    tower = (start[0] - STORE_X - TOWER_TO_START[0], start[1] - STORE_Y - TOWER_TO_START[1])
+    add('control_tower', *tower, 160, 0x1b9, timer=32002)
+    add('tower_doorway', tower[0], tower[1] - 20, 0, 0x11)
     # Two UFOs over the garden centre.
     add('saucer', -2400, 800, 400, 0x11f9)
     add('saucer', -1200, 2500, 520, 0x11f9)
-    # The orb in tool rental.
-    add('generator_orb', 4850, 2650, 112, 0x10b9)
+    # The orb in tool rental, at quality 0: destroying it is its goal, and the only orb the roof stands for (the world's
+    # forcefield rule, target_orbs, counts no other).
+    add('generator_orb', 4850, 2650, 112, ORB_FLAGS)
     # The roof: the slabs of forcefield the original's worlds roof their orbs' enclosures with, edge to edge over the
     # store, in orange and white, ROOF_GAP over the walls. Quality 2 colours a slab 6, the store's orange; quality 7
-    # white. Like the original's, they stand while the orb does.
-    across = round((WIDTH + 2 * WALL) / ROOF_PITCH + 0.5)
-    along = round((DEPTH + 2 * WALL) / ROOF_PITCH + 0.5)
+    # white. They stand while tool rental's orb does.
+    across, along = roof_slabs()
     for column in range(across):
         for row in range(along):
             x = WIDTH / 2 + (column - (across - 1) / 2) * ROOF_PITCH
@@ -608,7 +1009,12 @@ def objects():
     add('ground_vehicle', 1500, 1700, 0, 0x1819, timer=1)
     add('ground_vehicle', 3200, 1600, 0, 0x1819, timer=1, attitude=(128, 0, 0))
     add('ground_vehicle', 2600, 900, 0, 0x1819, timer=1, attitude=(64, 0, 0))
-    start = (STORE_X + parked + 120, STORE_Y + RUNWAY_Y, 7.2)
+    # The missions' own orbs, and what each sends the player after.
+    for mission in MISSIONS:
+        x, y = mission.orb
+        add('generator_orb', x, y, 112, ORB_FLAGS | mission.quality << 12)
+        for kind, x, y, z in mission.targets:
+            add(kind, x, y, z, *TARGETS[kind])
     return result, start
 
 
@@ -637,15 +1043,126 @@ def theatre():
     return bytes(output)
 
 
+# The six missions, as the owner chose them, each with its own orb at its spot. An orb's quality is its goal, as in the
+# original: 1 the fuel dumps and tets near it, 2 the KLA and AAA sites, 3 the ground vehicles and their sites, 5 the
+# saucers and their sites, 6 the mindbenders, 7 the aliens. The whole site is one neighbourhood to those goals, so each
+# kind of goal is one mission's alone. Tool rental's orb, at quality 0, is the one the roof stands for. A mission starts
+# in the air, as the original's do: x, y and height, and its heading, 0 east and 90 north.
+class Mission:
+    def __init__(self, name, quality, orb, start, difficulty, text, targets):
+        self.name, self.quality, self.orb, self.start, self.difficulty, self.text = name, quality, orb, start, difficulty, text
+        self.targets = targets
+
+
+ORB_FLAGS = 0x00b9                        # An orb's flags, as the original's give them, but for its quality.
+# Each target's flags and timer, as the original's worlds give that kind, at a low quality: KLA and AAA sites at 1, as
+# are the vehicle sites, whose vehicles roam the aisles at 1 already.
+TARGETS = {'vehicle_site': (0x1019, 1), 'saucer_site': (0x10b9, 1), 'kla_site': (0x1019, 1), 'aaa_site': (0x10f9, 32000),
+           'tet': (0x00b9, 32000), 'fuel_dump': (0x00b9, 32000), 'mindbender': (0x00b9, 32000)}
+# The far row's free bays, their middles; and where the wall tops' corners are, at the walls' middle line.
+FREE_ROW_Y = -WALL - (-PARKING - WALL) * 0.75
+WALL_TOP = HEIGHT + 36
+CORNERS = [(-WALL / 2, -WALL / 2), (WIDTH + WALL / 2, -WALL / 2), (-WALL / 2, DEPTH + WALL / 2), (WIDTH + WALL / 2, DEPTH + WALL / 2)]
+MISSIONS = [
+    Mission('Aisle Patrol', 3, (2000, 200), (-600, (GARDEN_DOORS[0] + GARDEN_DOORS[1]) / 2, 300, 0), 2, '''
+  Vacuums are loose in the aisles. Three are roaming the store, and two
+charging docks in the front aisle, by the entrance, send out more as
+they go. Get every one of them, and the docks.
+  You come in through the garden doors, at 300, along the main aisle.
+The front aisle runs along the south wall, inside the entrance, past
+the orb. Mind the shelving: it is solid, and it hurts.''',
+            [('vehicle_site', 1000, 200, 0), ('vehicle_site', 4200, 200, 0)]),
+    Mission('Garden Party', 5, (-3450, 700), (-3000, RUNWAY_Y, 400, 0), 2, '''
+  Two UFOs hang over the garden centre, and a third would land on the
+pad at its north-west corner, by the fence. Bring down both and blast
+the pad.
+  You start over the airstrip, heading for the garden doors. The orb
+waits in the south-west corner of the garden centre.''',
+            [('saucer_site', -3450, 2600, 5)]),
+    Mission('Gap Run', 2, (4000, 3500), (ACCESS_X, -1300, 1085, 90), 4, '''
+  KLA and AAA sites stand on the tops of the walls, at all four corners
+and over the loading dock, in the gap under the roof. Take them all.
+  You start south of the store at 1085, level with the gap between the
+walls at 1000 and the roof at 1200, heading north for it. The roof
+hurts to touch, and the walls more. The orb stands on the loading
+dock, between the lorries.
+  The roof itself stands for tool rental's orb, in the north-east
+corner of the store. Destroy that and the roof goes.''',
+            [('kla_site', *CORNERS[0], HEIGHT), ('aaa_site', *CORNERS[1], WALL_TOP),
+             ('aaa_site', *CORNERS[2], WALL_TOP), ('kla_site', *CORNERS[3], HEIGHT),
+             ('kla_site', 3500, DEPTH + WALL / 2, HEIGHT), ('aaa_site', 4500, DEPTH + WALL / 2, WALL_TOP)]),
+    Mission('Parking Enforcement', 1, (4000, FREE_ROW_Y), (ACCESS_X, -3300, 600, 90), 1, '''
+  Tets are parked in the far row of the car park, and fuel tankers wait
+at the loading dock and in the lumber yard. Blow them all up.
+  You start south of the road at 600, heading north up the access road,
+over the roundabout and the store's sign, for the entrance. The orb is
+in the car park's far row, among the tets.''',
+            [('tet', 3652, FREE_ROW_Y, 17), ('tet', 3752, FREE_ROW_Y, 17), ('tet', 4252, FREE_ROW_Y, 17),
+             ('tet', 4352, FREE_ROW_Y, 17), ('fuel_dump', 3750, 3400, 31), ('fuel_dump', 4750, 3400, 31),
+             ('fuel_dump', 5900, 2000, 31), ('fuel_dump', 5900, 2500, 31)]),
+    Mission('Pest Control', 7, (1750, 1420), (4800, sum(MAIN_AISLE) / 2, 300, 180), 3, '''
+  Aliens are in the cages along the main aisle. They only stir for a
+pilot on foot, and only bullets stop them: the cannon's, low down
+the aisle, or your pistol's, on foot.
+  You start at the east end of the main aisle, heading west. The orb
+is on the main aisle, opposite the cages in tools.''',
+            []),
+    Mission('Next Door', 6, (3200, -2530), (-2000, ROAD_Y, 300, 0), 3, '''
+  Mindbenders have moved into the units across the road. Close in and
+the world starts to swim. Destroy all three.
+  You start over the road from the west, heading east. The orb stands
+on the grass just west of the units' forecourt.''',
+            [('mindbender', 3700, -2520, 17), ('mindbender', 4300, -2520, 17), ('mindbender', 4900, -2520, 17)]),
+]
+
+
+def compass(dx, dy):
+    """A direction as the original's briefings give one, such as North North East."""
+    points = ['East', 'East North East', 'North East', 'North North East', 'North', 'North North West', 'North West',
+              'West North West', 'West', 'West South West', 'South West', 'South South West', 'South', 'South South East',
+              'South East', 'East South East']
+    return points[round(math.degrees(math.atan2(dy, dx)) / 22.5) % 16]
+
+
+def mission_briefing(mission, home):
+    """A mission as the original's tower briefings give one: its name, direction, distance and difficulty from the
+    airstrip, its start, and its story."""
+    dx, dy = mission.orb[0] - home[0], mission.orb[1] - home[1]
+    miles = max(1, round(math.hypot(dx, dy) / 1609))
+    x, y, z, heading = mission.start
+    start = (round((STORE_X + x) * 100), round((STORE_Y + y) * 100), round(z * 100), round(heading * 65536 / 360) % 65536)
+    return f'''
+ Mission Code Name : {mission.name}
+ Direction         : {compass(dx, dy)}
+ Distance          : {miles} mile{"s" if miles != 1 else ""}
+ Difficulty        : {mission.difficulty}
+Sxyth {start[0]} {start[1]} {start[2]} {start[3]}
+------------------------------------------------------------------------{mission.text}
+------------------------------------------------------------------------
+
+'''
+
+
 # The first line, the sun, gravity, air, stars and atmosphere, is Morning's (the original's morning.twr), so that the
-# aircraft flies, turns and reaches space as it does there; the rest is the store's own.
+# aircraft flies, turns and reaches space as it does there; the rest is the store's own. As in the original's, the
+# world's description is followed by a section for each of the nine airfields, each ending at a form feed; the tower
+# shows a world with one airfield the fifth, the central one's, so the missions are there and the others are empty.
+AIRFIELDS, CENTRAL_AIRFIELD = 9, 4
 BRIEFING = '''X 14000 150 14 -48 6000 0 6000
 COBWORKS, Home & Yard
   A giant home-improvement
 store to fly through, with
 its airstrip in the garden
-centre. GEN-94's prototype.
-'''
+centre, six jobs round it,
+and a roof that stands for
+the orb in tool rental.
+''' + ''.join('\f\n' if airfield != CENTRAL_AIRFIELD else '''\f
+------------------------------------------------------------------------
+---------------- Welcome to the Garden Centre Airstrip -----------------
+------------------------------------------------------------------------
+
+''' + ''.join(mission_briefing(mission, (RUNWAY_EAST - RUNWAY_PIECE * 7, RUNWAY_Y)) for mission in MISSIONS)
+                  for airfield in range(AIRFIELDS)) + '\f\n'
 
 
 def files():
@@ -659,10 +1176,12 @@ def files():
 
 
 SOURCES = {
-    'cobworks.cct': 'the store\'s objects: the airstrip in the garden centre, the aircraft, two UFOs, the orb, caged aliens, '
-                    'roaming vehicles and the roof\'s forcefield slabs',
-    'cobworks.twr': 'the store\'s sky, atmosphere and briefing',
-    'cobworks.scenery': 'the store\'s floor, walls, shelving, signs, cages, tool rental, garden centre and car park',
+    'cobworks.cct': 'the store\'s objects: the airstrip in the garden centre and its control tower, the aircraft, two UFOs, '
+                    'tool rental\'s orb, caged aliens, roaming vehicles, the six missions\' orbs and targets, and the roof\'s forcefield slabs',
+    'cobworks.twr': 'the store\'s sky, atmosphere and briefing, with its six missions',
+    'cobworks.scenery': 'the store\'s floor, walls, shelving, signs, cages, tool rental and garden centre, and round it the '
+                        'car park and its cars, the roads, the road sign, the units, the loading dock, the lumber yard, '
+                        'garden stock and trees',
 }
 
 
@@ -675,7 +1194,8 @@ def provenance(contents):
                   'air, stars and atmosphere, is Morning\'s, from the original\'s morning.twr, so that the aircraft flies '
                   'as it does there. The objects place the original game\'s own object types, '
                   'drawn with its own models, as the original\'s worlds place them: the runway pieces and ends, the '
-                  'aircraft, the UFOs, the orb, the aliens, the ground vehicles and the roof\'s forcefield slabs; '
+                  'control tower and its doorway, the aircraft, the UFOs, the orbs, the aliens, the ground vehicles, '
+                  'the missions\' targets and the roof\'s forcefield slabs; '
                   'those models stay the original\'s and none is copied here. With replacement models on, as in the GPU '
                   'stills, the fork\'s own replacement models in assets/models stand in where it has one, such as the orb.',
         'generator': 'tools/make_cobworks.py',
@@ -694,10 +1214,11 @@ def draw_text(draw, rectangles, ox, oy, fill):
 
 
 def floor_plan(path):
-    """The store from above: departments, shelving, aisles, cages, tool rental and the garden centre's airstrip."""
+    """The store from above: departments, shelving, aisles, cages, tool rental and the garden centre's airstrip; round
+    it the car park, the roads, the units, the loading dock and the lumber yard; and the missions, each orb numbered."""
     from PIL import Image, ImageDraw
     scale = 0.25
-    left, right, bottom, top = GARDEN[0] - 100, WIDTH + 100, PARKING - 100, DEPTH + 200
+    left, right, bottom, top = GARDEN[0] - 100, YARD[1] + 100, UNITS[1] - 150, DEPTH + WALL + DOCK[2] + 100
     size = (round((right - left) * scale), round((top - bottom) * scale))
     image = Image.new('RGB', size, (245, 245, 240))
     draw = ImageDraw.Draw(image)
@@ -719,8 +1240,24 @@ def floor_plan(path):
         draw_text(draw, rectangles, ox, oy, colour)
 
     orange = ORANGE_RGB
+    grey, dark = (190, 190, 185), (60, 60, 60)
+    rect(left, bottom, right, top, (205, 225, 190))
     rect(GARDEN[0], 0, GARDEN[1], DEPTH, (150, 200, 130), outline=orange, width=3)
     rect(0, PARKING, WIDTH, 0, (90, 90, 90))
+    rect(ROAD_ENDS[0], ROAD_Y - ROAD_WIDTH / 2, right, ROAD_Y + ROAD_WIDTH / 2, dark)
+    rect(ACCESS_X - ROAD_WIDTH / 2, ROAD_Y, ACCESS_X + ROAD_WIDTH / 2, PARKING, dark)
+    draw.ellipse([at(ACCESS_X - ROUNDABOUT, ROAD_Y + ROUNDABOUT), at(ACCESS_X + ROUNDABOUT, ROAD_Y - ROUNDABOUT)], fill=dark)
+    draw.ellipse([at(ACCESS_X - ROUNDABOUT / 2, ROAD_Y + ROUNDABOUT / 2), at(ACCESS_X + ROUNDABOUT / 2, ROAD_Y - ROUNDABOUT / 2)], fill=(150, 200, 130))
+    west, south, count, width, depth = UNITS
+    rect(west, south + depth, west + count * width, south + depth + 180, grey)
+    for index in range(count):
+        rect(west + index * width, south, west + (index + 1) * width, south + depth, (150, 150, 150), outline=(90, 90, 90), width=2)
+    rect(DOCK[0], DEPTH + WALL, DOCK[1], DEPTH + WALL + DOCK[2], (120, 120, 120))
+    rect(YARD[0], YARD[2], YARD[1], YARD[3], grey)
+    for column in range(3):
+        for row in range(4):
+            x, y = YARD[0] + 100 + column * 160, YARD[2] + 200 + row * 260
+            rect(x, y, x + 60, y + 160, (180, 140, 90))
     rect(0, 0, WIDTH, DEPTH, (215, 215, 210), outline=(120, 120, 120), width=5)
     rect(-8, GARDEN_DOORS[0], 8, GARDEN_DOORS[1], (245, 245, 240))
     rect(ENTRANCE[0], -8, ENTRANCE[1], 8, (245, 245, 240))
@@ -754,6 +1291,16 @@ def floor_plan(path):
             rect(x - 30, y - 20, x + 30, y + 20, (200, 40, 40))
         elif kind == 'alien':
             draw.ellipse([at(x - 18, y + 18), at(x + 18, y - 18)], fill=(40, 170, 40))
+        elif kind in MARKS:
+            colour, shape = MARKS[kind]
+            if shape == 'triangle':
+                draw.polygon([at(x, y + 45), at(x + 45, y - 35), at(x - 45, y - 35)], fill=colour, outline=(0, 0, 0))
+            elif shape == 'square':
+                rect(x - 35, y - 35, x + 35, y + 35, colour, outline=(0, 0, 0), width=2)
+            else:
+                draw.ellipse([at(x - 35, y + 35), at(x + 35, y - 35)], fill=colour, outline=(0, 0, 0))
+    for number, mission in enumerate(MISSIONS, 1):
+        label(str(number), *mission.orb, cell=4, colour=(255, 255, 255), back=None)
     for name, west, east, south, north, height, colours in DEPARTMENTS:
         y = (north + MAIN_AISLE[1]) / 2 + 150 if south == MAIN_AISLE[1] else (south + MAIN_AISLE[0]) / 2 - 150
         label(name, (west + east) / 2, y if height else north - 120)
@@ -763,21 +1310,37 @@ def floor_plan(path):
     label('GARDEN DOORS', -400, GARDEN_DOORS[1] + 90, cell=2, back=None)
     label('ENTRANCE', sum(ENTRANCE) / 2, -120, cell=2, colour=(255, 255, 255), back=None)
     label('CAR PARK', WIDTH / 2 + 1300, PARKING / 2, colour=(255, 255, 255), back=None)
-    # The key: cages, the orb, UFOs, vacuums, aliens, shelving.
+    label('UNITS', UNITS[0] + UNITS[2] * UNITS[3] / 2, UNITS[1] + UNITS[4] / 2, cell=2, back=None)
+    label('LOADING DOCK', sum(DOCK[:2]) / 2, DEPTH + WALL + DOCK[2] - 70, cell=2, colour=(255, 255, 255), back=None)
+    label('LUMBER YARD', sum(YARD[:2]) / 2, YARD[3] - 100, cell=2, back=None)
+    # The key: shelving, cages, the orbs, UFOs, vacuums, aliens and the missions' targets; then the missions, by their
+    # orbs' numbers, the tool rental orb that the roof stands for being unnumbered.
     key = [('SHELVING', orange, 'rect'), ('CAGE', (0, 0, 0), 'cage'), ('ORB', (170, 60, 200), 'ellipse'),
            ('UFO', (60, 160, 60), 'ellipse'), ('VACUUM', (200, 40, 40), 'rect'), ('ALIEN', (40, 170, 40), 'ellipse')]
-    kx, ky = 20, size[1] - 30
-    for text, colour, shape in key:
-        if shape == 'rect':
-            draw.rectangle([kx, ky, kx + 18, ky + 18], fill=colour)
-        elif shape == 'cage':
-            draw.rectangle([kx, ky, kx + 18, ky + 18], outline=colour, width=2)
-        else:
-            draw.ellipse([kx, ky, kx + 18, ky + 18], fill=colour)
-        rectangles, width = text_rectangles(text, 2)
-        draw_text(draw, rectangles, kx + 26, ky + 2, (20, 20, 20))
-        kx += 26 + width + 30
+    key += [(text, *MARKS[kind]) for kind, text in (('vehicle_site', 'VACUUM DOCK'), ('saucer_site', 'UFO PAD'), ('kla_site', 'KLA'),
+                                                    ('aaa_site', 'AAA'), ('tet', 'TET'), ('fuel_dump', 'FUEL'), ('mindbender', 'MINDBENDER'))]
+    missions = [f'{number} {mission.name.upper()}' for number, mission in enumerate(MISSIONS, 1)]
+    for row, entries in enumerate((key[:7], key[7:], [(text, None, None) for text in missions])):
+        kx, ky = 20, size[1] - 30 * (3 - row)
+        for text, colour, shape in entries:
+            if shape in ('rect', 'square'):
+                draw.rectangle([kx, ky, kx + 18, ky + 18], fill=colour)
+            elif shape == 'cage':
+                draw.rectangle([kx, ky, kx + 18, ky + 18], outline=colour, width=2)
+            elif shape == 'triangle':
+                draw.polygon([(kx + 9, ky), (kx + 18, ky + 18), (kx, ky + 18)], fill=colour)
+            elif shape:
+                draw.ellipse([kx, ky, kx + 18, ky + 18], fill=colour)
+            rectangles, width = text_rectangles(text, 2)
+            draw_text(draw, rectangles, kx + (26 if shape else 0), ky + 2, (20, 20, 20))
+            kx += (26 if shape else 0) + width + 30
     image.save(path, optimize=True)
+
+
+# How the floor plan marks each mission's targets.
+MARKS = {'vehicle_site': ((200, 40, 40), 'square'), 'saucer_site': ((60, 160, 60), 'square'), 'kla_site': ((230, 60, 30), 'triangle'),
+         'aaa_site': ((40, 90, 220), 'triangle'), 'tet': ((120, 60, 160), 'square'), 'fuel_dump': ((20, 20, 20), 'ellipse'),
+         'mindbender': ((240, 110, 200), 'ellipse')}
 
 
 def sign_mockup(path, name, line):

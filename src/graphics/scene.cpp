@@ -357,12 +357,43 @@ void scene_renderer::draw_shapes(auto const &shapes, maths::rotation const &matr
 void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camera const &observer, maths::rotation const &rotation,
                                   std::span<view_parameters const> const views) {
   /// A world's own buildings and fittings, each piece turned by its heading; the depth buffer sorts them from the objects
+  // Whether a sphere round a piece, in camera space, reaches into a view: the view's own clipping planes, as
+  // depth_raster's clip_distance gives them, moved out by a margin of pixels that covers what is drawn past a shape's
+  // edge, a smooth edge's fringe, a stroke's width or a point's or a small disc's least size. A disc is as wide on the
+  // screen as across, by the horizontal focal length, which the orb's distortion can make the longer.
+  auto reaches{[](view_parameters const &view, view_point const &centre, double const radius){
+    double const margin{8 * std::max(1.0, view.pixel_scale)};
+    double const upright{std::max(view.focal_x, view.focal_y)};
+    view_point const oriented{view.rear ? -centre.x : centre.x, centre.y, centre.z};
+    double const left{view.centre_x - view.bounds.left + margin};
+    double const right{view.bounds.right - view.centre_x + margin};
+    double const top{view.centre_y - view.bounds.top + margin};
+    double const bottom{view.bounds.bottom - view.centre_y + margin};
+    return oriented.x - 1.0 >= -radius
+      && left * oriented.x - view.focal_x * oriented.y >= -radius * std::hypot(left, view.focal_x)
+      && right * oriented.x + view.focal_x * oriented.y >= -radius * std::hypot(right, view.focal_x)
+      && top * oriented.x - view.focal_y * oriented.z >= -radius * std::hypot(top, upright)
+      && bottom * oriented.x + view.focal_y * oriented.z >= -radius * std::hypot(bottom, upright);
+  }};
   for(auto const &piece : scenery.pieces) {
-    auto const &model{scenery.models[piece.model]};
-    auto const relative{(view_point{piece.position} - view_point{observer.position}) * 0.5};
-    // model units are two world units; the draw distance is in kilometres, 50,000 model units each
-    if(settings.draw_distance > 0 && relative.length() - model.reach > settings.draw_distance * 50'000) continue;
-    draw_shapes(std::span{model.shapes}, maths::compose(rotation, maths::make_inverse_rotation(piece.attitude)), rotate(rotation, relative), views);
+    // the short way from the eye, across the world's ends where they lie between, as a piece's boxes are met
+    view_point const offset{static_cast<double>(maths::dword(static_cast<int64_t>(piece.position.x) - observer.position.x)),
+                            static_cast<double>(maths::dword(static_cast<int64_t>(piece.position.y) - observer.position.y)),
+                            static_cast<double>(maths::dword(static_cast<int64_t>(piece.position.z) - observer.position.z))};
+    auto const relative{offset * 0.5};
+    // model units are two world units; a piece whose nearest shape can be no nearer than its model's far distance draws
+    // the far model, and that model's own from further
+    double const distance{relative.length()};
+    auto const *model{&scenery.models[piece.model]};
+    // the draw distance is in kilometres, 50,000 model units each, and holds the piece's own model, whatever stands in
+    // its place from afar
+    if(settings.draw_distance > 0 && distance - model->reach > settings.draw_distance * 50'000) continue;
+    while(model->far_model && (distance - model->reach) * 2 >= model->far_distance) model = &scenery.models[*model->far_model];
+    if(model->shapes.empty()) continue;
+    auto const origin{rotate(rotation, relative)};
+    // A piece out of every view draws nothing; one in any is offered to them all, each recording in its own.
+    if(std::ranges::none_of(views, [&](view_parameters const &view){return reaches(view, origin, model->reach);})) continue;
+    draw_shapes(std::span{model->shapes}, maths::compose(rotation, maths::make_inverse_rotation(piece.attitude)), origin, views);
   }
 }
 

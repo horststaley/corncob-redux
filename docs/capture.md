@@ -38,8 +38,8 @@ Angles are **degrees**; positive pitch looks down. `--at` aims the camera at a
 world position; `--bank` adds roll to that view. `--mission N` selects a
 zero-based mission start, and `--slalom` selects the recovered slalom course.
 Use `--size=1280x720` for quick previews and omit it for native 4K output.
-`--world=prototype/cobworks` loads COBWORKS, GEN-94's store, as a prototype
-that no menu offers yet; see [cobworks](cobworks).
+`--world=other_worlds/cobworks` loads COBWORKS, Home & Yard, the store that
+the fork adds to Other Worlds; see [cobworks](cobworks).
 
 The player starts at the mission or theatre spawn unless `--eye` or `--pilot`
 sets their position. An explicit `--pilot` separates the player from the
@@ -201,7 +201,7 @@ propeller disc and wingtip vapour off and on from the chase camera and from
 outside, in hard pulls, and on the White Sands landing.
 
 CI's `base-comparison` job checks that a change leaves the captures of the
-looks as they were: it draws the still cameras of the other capture jobs, 112
+looks as they were: it draws the still cameras of the other capture jobs, 116
 cameras with six stills from the landing among them, with the base commit's
 capture tool and with the change's, and expects the same bytes. Only sequences,
 such as the propeller and vapour pulls, are not among them. It draws them with
@@ -212,8 +212,9 @@ renderer with the original and the replacement models, or the original models
 alone while a change redraws the replacement models (the monochrome display on
 the CPU, which alone draws it). A look the base's capture tool does not know
 yet, as dust and smoke and the ground texture until they are in the base, is
-left out, and its summary says so. While a change redraws a look on purpose, as
-GEN-73 redraws the aircraft and building shadows, the comparison skips the
+left out, and its summary says so; so are COBWORKS's 12 cameras while the base
+does not know `other_worlds/cobworks`. While a change redraws a look on purpose,
+as GEN-73 redraws the aircraft and building shadows, the comparison skips the
 combinations that turn the look on, and its summary counts what it skipped. Its
 artifact, `base-comparison`, holds the count and any capture that differs. The
 clouds, time-of-day sky, propeller and vapour, dust and smoke and ground texture
@@ -286,6 +287,12 @@ camera follows the player without the cockpit panel. With a scene, the times
 for `--advance` and scheduled actions count from the end of its lead-in, and
 held weapons and `--rocket` start there too, so frame 0 is at the `--advance`
 time on that clock.
+
+`cobworks-aisle` flies east down the main aisle of COBWORKS, the GEN-94 store,
+holding 150 m: from just outside the garden doors, over the airstrip, in
+through them and past the departments' shelving, signs and cages, to about
+500 m short of the east wall after 31 seconds. Its pilot holds the height with
+the stick alone, the throttle at half, and never flares.
 
 The landing in stock Redux and with the modern looks (haze, sun lighting, smooth
 edges and glow), at 1920x1080 and 30 fps, 32 seconds long, encoded with ffmpeg:

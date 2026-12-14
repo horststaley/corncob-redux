@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -12,11 +13,22 @@
 namespace corncob::resources {
 
 // A world's own buildings and fittings, drawn by both renderers: docs/world-scenery.md describes its text format.
-// Scenery is presentation alone: collisions, flight, enemies and saved worlds never see it.
+// Its solid boxes stop the player's aircraft and the walking pilot and keep the chase camera out; enemies and weapons
+// never see scenery, and a saved world's file never holds it, the world taking it again from its theatre when loaded.
+struct scenery_box {
+  vec3<int32_t> low{0, 0, 0};                                                  // model units around the piece's position, before its heading
+  vec3<int32_t> high{0, 0, 0};
+  bool camera_only{false};                                                     // keeps the chase camera out, and nothing else
+};
 struct scenery_model {
   std::string name;
   std::vector<primitive> shapes;                                               // in paint order, in model units around the piece's position
+  std::vector<scenery_box> boxes;
   double reach{0};                                                             // the furthest any shape reaches from the piece's position, in model units
+  // The simpler model drawn in its place once the eye is far_distance world units beyond the model's reach, as the
+  // original's objects have far models.
+  std::optional<unsigned int> far_model;
+  double far_distance{0};
 };
 struct scenery_piece {
   unsigned int model;                                                          // its index in world_scenery::models
@@ -33,5 +45,46 @@ struct world_scenery {
 
 // Reads a world's scenery; throws std::invalid_argument naming the line and what is wrong with it.
 world_scenery parse_world_scenery(std::string_view text);
+
+// A piece's box where it stands in the world, in world units, its sides along the world's axes.
+struct solid_box {
+  maths::world_position low{0, 0, 0};
+  maths::world_position high{0, 0, 0};
+  bool camera_only{false};
+};
+// Every placed box, in the order the pieces are placed.
+std::vector<solid_box> solid_boxes(world_scenery const &scenery);
+// Where in a step, from 0 at its start to 1 at its end, and through which face its path first comes into a box.
+struct path_entry {
+  double time{0};
+  unsigned int axis{0};
+  bool low_side{false};                                                        // in through the box's low side on that axis
+};
+// A step from one position to the next, its travel wrapped as the game's arithmetic wraps it at the ends of the world, so
+// that a step across those ends is the short step it is; boxes are tested in its frame.
+struct step_path {
+  using point = std::array<int64_t, 3>;
+  struct bounds {
+    point low{};
+    point high{};
+  };
+  point start{};
+  point travel{};
+  point reached{};                                                             // start and travel, unwrapped
+  step_path(maths::world_position const &before, maths::world_position const &after) noexcept;
+  // A box's low and high corners taken into the step's frame, grown by `across` on x and y and by `up` on z.
+  bounds frame(solid_box const &box, int64_t across, int64_t up) const noexcept;
+  // When and through which face the path first comes into bounds it begins outside, if it does within the step.
+  std::optional<path_entry> entry(point const &low, point const &high) const noexcept;
+  // When and through which face the path first meets a box: its clearance, `across` on x and y and `up` on z, from
+  // outside it; the box itself from within the clearance; nothing from inside the box.
+  std::optional<path_entry> meets(solid_box const &box, int64_t across, int64_t up) const noexcept;
+};
+// Whether a point is strictly inside bounds; one on a face is outside.
+bool inside(step_path::point const &position, step_path::point const &low, step_path::point const &high) noexcept;
+// Whether a walker going from `before` to `after` steps into a solid box, coming closer than `clearance` to its sides.
+// One already that close may walk on beside it or away, but not into it or across a corner; one already in it, as a pilot who has come down
+// on shelving is, may walk on, and so out of it.
+bool steps_into(std::span<solid_box const> boxes, maths::world_position const &before, maths::world_position const &after, int32_t clearance);
 
 } // namespace corncob::resources

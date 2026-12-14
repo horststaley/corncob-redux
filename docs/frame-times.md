@@ -23,6 +23,10 @@ two keys reach the game: Alt+F, for the readout, and Escape, which ends the
 flight early and closes the game, keeping the log so far. No other key, the
 mouse or switching to another window opens a menu or changes anything.
 
+`--scene cobworks-aisle` flies the same way down the main aisle of COBWORKS,
+the GEN-94 store, for 31 seconds (see
+[docs/cobworks](cobworks/README.md#the-scripted-flight)).
+
 ## The parts of a frame
 
 Each frame is split into these parts, in this order; they add up to the frame.

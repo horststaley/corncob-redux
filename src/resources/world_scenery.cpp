@@ -1,10 +1,13 @@
 #include "world_scenery.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <limits>
 #include <optional>
 #include <stdexcept>
+#include <utility>
+#include "maths/integer.h"
 #include "resources/model_text.h"
 
 namespace corncob::resources {
@@ -22,6 +25,26 @@ double shape_reach(std::vector<primitive> const &shapes) {
   return result;
 }
 
+step_path::bounds placed(scenery_box const &box, scenery_piece const &piece) {
+  /// Model units are two world units; a quarter turn takes x to y and y to minus x, as the renderer turns a piece
+  auto const quarters{static_cast<unsigned int>((static_cast<uint16_t>(piece.attitude.heading) + 8192u) / 16384u % 4)};
+  auto turned{[&](int64_t const x, int64_t const y){
+    switch(quarters) {
+    case 1: return std::pair{-y, x};
+    case 2: return std::pair{-x, -y};
+    case 3: return std::pair{y, -x};
+    default: return std::pair{x, y};
+    }
+  }};
+  auto const [ax, ay]{turned(box.low.x, box.low.y)};
+  auto const [bx, by]{turned(box.high.x, box.high.y)};
+  auto world{[&](unsigned int const axis, int64_t const offset){return piece.position[axis] + 2 * offset;}};
+  return {
+    .low{world(0, std::min(ax, bx)), world(1, std::min(ay, by)), world(2, box.low.z)},
+    .high{world(0, std::max(ax, bx)), world(1, std::max(ay, by)), world(2, box.high.z)},
+  };
+}
+
 } // anonymous namespace
 
 world_scenery parse_world_scenery(std::string_view const text) {
@@ -32,7 +55,9 @@ world_scenery parse_world_scenery(std::string_view const text) {
   auto finish_model{[&]{
     if(!open_model) return;
     auto &model{result.models[*open_model]};
-    if(model.shapes.empty()) throw std::invalid_argument{std::format("scenery line {}: model \"{}\" has no shapes", open_model_line, model.name)};
+    if(model.shapes.empty() && model.boxes.empty()) {
+      throw std::invalid_argument{std::format("scenery line {}: model \"{}\" has no shapes or boxes", open_model_line, model.name)};
+    }
     model.reach = shape_reach(model.shapes);
   }};
   model_text::for_each_statement(text, "scenery", "scenery", "scenery", [&](model_text::statement const &statement){
@@ -66,11 +91,46 @@ world_scenery parse_world_scenery(std::string_view const text) {
         return static_cast<int32_t>(statement.value(index, std::numeric_limits<int32_t>::min(), std::numeric_limits<int32_t>::max(), "a position"));
       }};
       auto const degrees{statement.value(5, -360, 360, "a heading in degrees")};
-      result.pieces.push_back({
+      // a box keeps its sides along the world's axes, as the original's collision boxes do
+      if(!model->boxes.empty() && degrees % 90 != 0) throw statement.fail("a model with boxes turns by whole quarter turns alone");
+      scenery_piece const piece{
         .model{static_cast<unsigned int>(model - result.models.begin())},
         .position{coordinate(2), coordinate(3), coordinate(4)},
         .attitude{.heading{static_cast<maths::angle>(std::lround(static_cast<double>(degrees) * 65536.0 / 360.0))}},
-      });
+      };
+      // a box is whole where it stands, never split by the world's ends nor cut short at them
+      for(auto const &box : model->boxes) {
+        auto const [low, high]{placed(box, piece)};
+        auto const within{[](int64_t const value){return std::in_range<int32_t>(value);}};
+        if(!std::ranges::all_of(low, within) || !std::ranges::all_of(high, within)) throw statement.fail("the model's boxes reach past the world's ends from here");
+      }
+      result.pieces.push_back(piece);
+    } else if(keyword == "far") {
+      if(line.size() != 3) throw statement.fail("far takes the name of the model drawn from afar and the distance it is drawn from");
+      if(!open_model) throw statement.fail("far follows the model it belongs to");
+      auto &model{result.models[*open_model]};
+      if(model.far_model) throw statement.fail("the model has a far model already");
+      auto const far{named(line[1])};
+      if(far == result.models.end() || far - result.models.begin() == static_cast<std::ptrdiff_t>(*open_model)) {
+        throw statement.fail(std::format("no model is named \"{}\" before this one", line[1]));
+      }
+      // a piece's boxes are its own model's, wherever it is seen from
+      if(!far->boxes.empty()) throw statement.fail("a far model has no boxes");
+      model.far_model = static_cast<unsigned int>(far - result.models.begin());
+      model.far_distance = static_cast<double>(statement.value(2, 1, 1 << 30, "a distance in world units"));
+    } else if(keyword == "solid" || keyword == "camera_block") {
+      if(line.size() != 7) throw statement.fail(std::format("{} takes its lowest corner x y z and its highest", keyword));
+      if(!open_model) throw statement.fail("a box follows the model it belongs to");
+      scenery_box box{.camera_only{keyword == "camera_block"}};
+      for(unsigned int axis{0}; axis != 3; ++axis) {
+        // boxes are never drawn, so they may reach further than a shape, as far as a world's coordinates go
+        box.low[axis] = static_cast<int32_t>(statement.value(1 + axis, -(1 << 30), 1 << 30, "a box's corner"));
+        box.high[axis] = static_cast<int32_t>(statement.value(4 + axis, -(1 << 30), 1 << 30, "a box's corner"));
+        if(box.low[axis] >= box.high[axis]) throw statement.fail("a box's highest corner is above its lowest on every axis");
+        // a model unit is two world units: half the world across at most, so that a step meets the box from either side
+        if(static_cast<int64_t>(box.high[axis]) - box.low[axis] > 1 << 30) throw statement.fail("a box is half the world across at most");
+      }
+      result.models[*open_model].boxes.push_back(box);
     } else if(!model_text::is_shape(keyword)) {
       throw statement.fail(std::format("unknown statement \"{}\"", keyword));
     } else if(!open_model) {
@@ -83,6 +143,89 @@ world_scenery parse_world_scenery(std::string_view const text) {
   });
   finish_model();
   return result;
+}
+
+std::vector<solid_box> solid_boxes(world_scenery const &scenery) {
+  /// Each box's corners in the world, which the reader has checked are within its coordinates
+  auto narrowed{[](step_path::point const &corner){
+    return maths::world_position{static_cast<int32_t>(corner[0]), static_cast<int32_t>(corner[1]), static_cast<int32_t>(corner[2])};
+  }};
+  std::vector<solid_box> result;
+  for(auto const &piece : scenery.pieces) {
+    for(auto const &box : scenery.models[piece.model].boxes) {
+      auto const [low, high]{placed(box, piece)};
+      result.push_back({.low{narrowed(low)}, .high{narrowed(high)}, .camera_only{box.camera_only}});
+    }
+  }
+  return result;
+}
+
+step_path::step_path(maths::world_position const &before, maths::world_position const &after) noexcept : start{before.x, before.y, before.z} {
+  for(unsigned int axis{0}; axis != 3; ++axis) {
+    travel[axis] = maths::dword(static_cast<int64_t>(after[axis]) - before[axis]);
+    reached[axis] = start[axis] + travel[axis];
+  }
+}
+
+step_path::bounds step_path::frame(solid_box const &box, int64_t const across, int64_t const up) const noexcept {
+  // shifted by the multiple of 2^32 that brings the box's middle nearest the step's middle: a box as wide as half the
+  // world, as wide as a reader's box goes, is met from either side by any step that is not itself half the world long
+  bounds result;
+  for(unsigned int axis{0}; axis != 3; ++axis) {
+    int64_t const offset{(static_cast<int64_t>(box.low[axis]) + box.high[axis]) / 2 - (start[axis] + travel[axis] / 2)};
+    int64_t const shift{maths::dword(offset) - offset};
+    int64_t const margin{axis == 2 ? up : across};
+    result.low[axis] = box.low[axis] + shift - margin;
+    result.high[axis] = box.high[axis] + shift + margin;
+  }
+  return result;
+}
+
+std::optional<path_entry> step_path::entry(point const &low, point const &high) const noexcept {
+  std::optional<path_entry> result;
+  double enter{-std::numeric_limits<double>::infinity()};
+  double leave{std::numeric_limits<double>::infinity()};
+  for(unsigned int axis{0}; axis != 3; ++axis) {
+    if(travel[axis] == 0) {
+      if(start[axis] <= low[axis] || start[axis] >= high[axis]) leave = -1;
+      continue;
+    }
+    double const first{static_cast<double>((travel[axis] > 0 ? low[axis] : high[axis]) - start[axis]) / static_cast<double>(travel[axis])};
+    double const last{static_cast<double>((travel[axis] > 0 ? high[axis] : low[axis]) - start[axis]) / static_cast<double>(travel[axis])};
+    if(first > enter) {
+      enter = first;
+      result = path_entry{.time{first}, .axis{axis}, .low_side{travel[axis] > 0}};
+    }
+    leave = std::min(leave, last);
+  }
+  if(!(enter < leave && enter >= 0 && enter <= 1)) result.reset();
+  return result;
+}
+
+bool inside(step_path::point const &position, step_path::point const &low, step_path::point const &high) noexcept {
+  for(unsigned int axis{0}; axis != 3; ++axis) {
+    if(position[axis] <= low[axis] || position[axis] >= high[axis]) return false;
+  }
+  return true;
+}
+
+std::optional<path_entry> step_path::meets(solid_box const &box, int64_t const across, int64_t const up) const noexcept {
+  auto const near{frame(box, across, up)};
+  if(!inside(start, near.low, near.high)) return entry(near.low, near.high);
+  // already within the clearance: met if the path reaches the box itself, however fast; one inside the box meets none
+  auto const solid{frame(box, 0, 0)};
+  if(inside(start, solid.low, solid.high)) return std::nullopt;
+  return entry(solid.low, solid.high);
+}
+
+bool steps_into(std::span<solid_box const> const boxes, maths::world_position const &before, maths::world_position const &after, int32_t const clearance) {
+  step_path const path{before, after};
+  return std::ranges::any_of(boxes, [&](solid_box const &box){
+    if(box.camera_only) return false;
+    // into or across the clearance from outside it, or into or across the box itself from within the clearance
+    auto const met{path.meets(box, clearance, 0)};
+    return met && met->time < 1;
+  });
 }
 
 } // namespace corncob::resources

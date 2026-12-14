@@ -87,6 +87,20 @@ actor_census actors::census(maths::world_position const &centre) const {
   }
   return result;
 }
+bool actors::orbs_down(actor_census const &local) noexcept {
+  /// The original's rule: none of the neighbourhood's orbs stands, and one lies destroyed
+  using enum world::object_type;
+  return local[std::to_underlying(generator_orb)] == 0 && local[std::to_underlying(destroyed_generator_orb)] != 0;
+}
+bool actors::target_orbs_down(maths::world_position const &centre) const {
+  /// A fork world's opt-in rule: the census's own orbs, but only those whose goal is their own destruction
+  actor_census result{};
+  for(auto const &object : theatre.objects) {
+    if(object.has(world::object_flag::present) && object.has(world::object_flag::updates)
+      && (object.quality() == 0 || object.quality() == 4) && world::in_active_neighbourhood(object.position, centre)) count_actor(object, result);
+  }
+  return orbs_down(result);
+}
 void actors::update_launcher(world::placed_object &object, actor_context const&/*context*/, flight::time_step const step) {
   /// Site countdowns use the previous census, updating its population immediately when a constructor is attempted
   using enum world::object_type;
@@ -693,8 +707,7 @@ actor_effects const &actors::advance(actor_context const &context, flight::time_
       break;
     }
     if(!theatre.slalom && (definition.properties & std::to_underlying(world::object_property::forcefield)) != 0) {
-      auto const local{census(object.position)};
-      if(local[std::to_underlying(generator_orb)] == 0 && local[std::to_underlying(destroyed_generator_orb)] != 0) {
+      if(theatre.forcefields == world::forcefield_rule::any_orb ? orbs_down(census(object.position)) : target_orbs_down(object.position)) {
         object.flags = 0;
       } else if(object.type == forcefield_x || object.type == forcefield_y || object.type == forcefield_z || object.type == forcefield_z1) {
         // quality zero only reveals its far model for eight frames after contact; the nearby barrier always remains visible

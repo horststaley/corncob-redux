@@ -188,10 +188,22 @@ inline std::array<theatre_definition, 3> constexpr practice_catalog{
     .required{false},
   },
 };
+// Worlds made for the fork, in the Other Worlds campaign and menu after the original's own, and after the practice
+// worlds in the campaign's list, so that the original's worlds keep their places in it.
+inline std::array<theatre_definition, 1> constexpr fork_worlds_catalog{
+  theatre_definition{
+    .name{"other_worlds/cobworks"},
+    .title{"COBWORKS, Home & Yard"},
+    .dos_name{"cobworks"},
+    .reserve_aircraft{3},
+    .campaign{campaign_id::other_worlds},
+    .required{false},
+  },
+};
 // The theatre menus list a title in 27 columns, and a saved theatre's header keeps its first 27 characters.
 inline size_t constexpr title_columns{27};
 static_assert([]{
-  for(auto const &catalog : {std::span<theatre_definition const>{theatre_catalog}, std::span<theatre_definition const>{other_worlds_catalog}, std::span<theatre_definition const>{practice_catalog}}) {
+  for(auto const &catalog : {std::span<theatre_definition const>{theatre_catalog}, std::span<theatre_definition const>{other_worlds_catalog}, std::span<theatre_definition const>{practice_catalog}, std::span<theatre_definition const>{fork_worlds_catalog}}) {
     for(auto const &definition : catalog) if(definition.title.size() > title_columns) return false;
   }
   return true;
@@ -203,11 +215,5 @@ theatre_definition const &find_theatre(std::string_view name);
 theatre_group group_for(std::string_view name);
 theatre load_theatre(std::string_view name);
 std::span<uint8_t const> theatre_briefing(std::string_view name);
-
-// COBWORKS, GEN-94's store, while it is a prototype: in no menu, career or saved game, only for corncob_capture. A
-// prototype's name starts with "prototype/".
-inline std::array<std::string_view, 1> constexpr prototype_worlds{"prototype/cobworks"};
-// Throws std::invalid_argument for a name not in prototype_worlds.
-theatre load_prototype(std::string_view name);
 
 } // namespace corncob::world
