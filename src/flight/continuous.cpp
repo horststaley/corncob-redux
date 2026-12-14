@@ -121,7 +121,8 @@ void forces_elapsed(aircraft_state &aircraft, continuous_state &state, atmospher
   if(start.on_ground) {
     // On the ground the reference pass's own velocity change is spread over the step, as landing_elapsed spreads its own:
     // its fixed-point rotations and whole-unit accelerations slow the roll and keep the suspension settled. The wheels
-    // take any sideslip at once, as that pass's does.
+    // take any sideslip at once, as that pass's does. The airflow the controls read keeps that pass's own sample, taken
+    // as the step began.
     auto body_start{maths::transform(start.world_to_body, start.velocity)};
     auto const slip{body_start.y != 0 ? rotation.apply({0, body.y, 0}) : vec3<double>{0, 0, 0}};
     body_start.y = 0;
@@ -131,7 +132,6 @@ void forces_elapsed(aircraft_state &aircraft, continuous_state &state, atmospher
       double const body_change{static_cast<double>(evaluated.body_velocity[axis]) - body_start[axis]};
       aircraft.velocity[axis] = maths::word(maths::dword(static_cast<int64_t>(start.velocity[axis]) + maths::accumulate(change * ratio + slip[axis] * (ratio - 1), state.motion.velocity[axis])));
       aircraft.body_velocity[axis] = maths::word(maths::dword(static_cast<int64_t>(body_start[axis]) + static_cast<int64_t>(std::trunc(body_change * ratio))));
-      aircraft.scaled_body_velocity[axis] = static_cast<int16_t>(aircraft.body_velocity[axis] >> 4);
       state.acceleration[axis] = evaluated.acceleration[axis];
       aircraft.acceleration[axis] = maths::word(maths::dword(static_cast<int64_t>(std::trunc((change + slip[axis]) * ratio))));
     }

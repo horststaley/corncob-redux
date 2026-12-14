@@ -372,10 +372,33 @@ void ground_roll_checks(resources::geometry_bank &geometry) {
         flight::continuous_state reference;
         flight::forces_elapsed(whole, reference, {}, game::timing::seconds_per_step);
         flight::advance_forces(native, {}, {});
-        require(whole.velocity == native.velocity && whole.body_velocity == native.body_velocity,
+        require(whole.velocity == native.velocity && whole.body_velocity == native.body_velocity
+                && whole.scaled_body_velocity == native.scaled_body_velocity,
                 "rolling, a reference interval slipped otherwise than the original's pass");
       }
     }
+  }
+  {
+    // The controls read the airflow the original's force pass sampled, so a whole interval's next turn is the original's.
+    flight::aircraft_state native;
+    native.on_ground = true;
+    native.throttle = 200;
+    native.world_to_body = maths::make_rotation(native.attitude);
+    native.body_to_world = maths::make_inverse_rotation(native.attitude);
+    native.velocity = {845, 0, 0};
+    native.body_velocity = maths::transform(native.world_to_body, native.velocity);
+    auto elapsed{native};
+    flight::angular_response native_response;
+    auto elapsed_response{native_response};
+    flight::continuous_state state;
+    flight::control_input const input{.roll{300}, .pitch{500}, .rudder{100}};
+    flight::advance_forces(native, {}, {});
+    flight::forces_elapsed(elapsed, state, {}, game::timing::seconds_per_step);
+    flight::advance_controls(native, native_response, input, {}, {}, nullptr);
+    flight::controls_elapsed(elapsed, elapsed_response, state, input, {}, game::timing::seconds_per_step, nullptr);
+    require(elapsed.scaled_body_velocity == native.scaled_body_velocity && elapsed.attitude.heading == native.attitude.heading
+            && elapsed.attitude.pitch == native.attitude.pitch && elapsed.attitude.roll == native.attitude.roll,
+            "rolling, the controls read another airflow than the original's force pass sampled");
   }
   auto const original{fly_ground_roll(geometry, std::nullopt, false)};
   auto const braked_original{fly_ground_roll(geometry, std::nullopt, true)};
