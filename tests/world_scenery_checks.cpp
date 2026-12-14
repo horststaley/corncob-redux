@@ -430,6 +430,25 @@ void solid_checks() {
     back.advance({});
     require(back.craft().position.x == -2'000'000 - clearance && back.craft().velocity.x < 0,
             "an aircraft lodged in a box was pushed out of it into an overlapping box");
+    // pushed out the way that clears the boxes it is in soonest, whatever order they are placed in: here west, past the
+    // nearer of two faces, rather than through a third box beyond the farther, or up or down
+    auto ordered{store};
+    ordered.scenery = std::make_shared<resources::world_scenery const>(resources::parse_world_scenery(
+      "scenery 1\n"
+      "model long\n"
+      "solid  0 -25000 -5000  500000 25000 5000\n"
+      "model short\n"
+      "solid  500 -25000 -5000  250000 25000 5000\n"
+      "model west\n"
+      "solid  -200000 -25000 -5000  -500 25000 5000\n"
+      "place long -2000000 0 50000 0\n"
+      "place short -2000000 0 50000 0\n"
+      "place west -2000000 0 50000 0\n"));
+    game::session soonest{geometry, ordered};
+    soonest.begin_scripted_flight({-2'000'000 + 1000, 0, 50'000}, {}, 32'767, 160, false, 7);
+    soonest.advance({});
+    require(soonest.craft().position.x == -2'000'000 - 1000 && soonest.craft().velocity.x < 0,
+            "an aircraft in overlapping boxes was pushed out by the order they are placed in, not the soonest way");
     // and one that leaves the box it began in and meets a separate box stops at that box, as any other aircraft does
     auto apart{store};
     apart.scenery = std::make_shared<resources::world_scenery const>(resources::parse_world_scenery(

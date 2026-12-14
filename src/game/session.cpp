@@ -449,9 +449,23 @@ void session::keep_aircraft_out_of_solids(maths::world_position const &before, f
                                          : path.start[axis] + std::llround(hit->entry.time * static_cast<double>(path.travel[axis]));
     }
   }
+  // of the boxes a point is in, the clearance round the one whose face is nearest along an axis, one way, whatever order
+  // the boxes are placed in
+  auto nearest_way_out{[&](resources::step_path::point const &at, unsigned int const axis, bool const low_side) {
+    std::optional<resources::step_path::bounds> result;
+    for(auto const &box : solids) {
+      if(box.camera_only) continue;
+      auto const solid{path.frame(box, 0, 0)};
+      if(!resources::inside(at, solid.low, solid.high)) continue;
+      auto const near{path.frame(box, clearance, clearance)};
+      if(!result || (low_side ? near.low[axis] > result->low[axis] : near.high[axis] < result->high[axis])) result = near;
+    }
+    return result;
+  }};
   // One still in a box it began in, or that the box its step meets would set back into another box, as where boxes
   // overlap, is pushed out of them all instead, from where it is in them: along the axis and the way that clears every box
-  // in turn soonest, to the clearance of the last. Boxes are solid together, so no box sets it back into another.
+  // in turn soonest, each time to the nearest face of a box it is still in, to the clearance of the last. Boxes are solid
+  // together, so no box sets it back into another.
   if(lodged || (hit && box_at(to))) {
     resources::step_path::point const from{lodged || box_at(path.reached) ? path.reached : to};
     std::optional<contact> out;
@@ -461,7 +475,7 @@ void session::keep_aircraft_out_of_solids(maths::world_position const &before, f
         auto at{from};
         std::optional<resources::step_path::bounds> last;
         for(size_t passed{0}; passed <= solids.size(); ++passed) {
-          auto const near{box_at(at)};
+          auto const near{nearest_way_out(at, axis, low_side)};
           if(!near) break;
           last = near;
           at[axis] = low_side ? near->low[axis] : near->high[axis];
