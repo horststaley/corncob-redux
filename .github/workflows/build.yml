@@ -626,6 +626,7 @@ jobs:
           fi
           compared=0
           skipped=0
+          flights=0
           compare() {
             local id=$1
             shift
@@ -636,6 +637,15 @@ jobs:
             local base_pid=$!
             $capture "$@" $without --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
             wait "$base_pid"
+            # A flight this commit redraws is drawn beside the base's instead, the base's picture kept with no look on the CPU.
+            if [[ $flight == redrawn ]]; then
+              if [[ $id == *-none-cpu ]]; then
+                cp "$RUNNER_TEMP/compare/base.png" "base-comparison/redrawn-$id-base.png"
+                cp "$RUNNER_TEMP/compare/branch.png" "base-comparison/redrawn-$id.png"
+              fi
+              flights=$((flights + 1))
+              return
+            fi
             if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
                 || ! cmp -s "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; then
               echo "The $id capture differs from the base: $*" >&2
@@ -648,6 +658,8 @@ jobs:
           for camera in "${cameras[@]}"; do
             name=${camera%%|*}
             arguments=${camera#*|}
+            flight=compared
+            python3 tools/base_comparison_flags.py --redrawn-flight="$arguments" "$RUNNER_TEMP/base" && flight=redrawn
             for renderer in "${renderers[@]}"; do
               # The monochrome display only on the CPU, which alone draws it.
               [[ ${renderer%%|*} == cpu || $arguments != *--monochrome* ]] || continue
@@ -671,6 +683,10 @@ jobs:
             echo "1920x1080, 1366x768 and 640x350, on the CPU renderer and on the GPU renderer with $models."
             if [[ $skipped != 0 ]]; then echo "$skipped captures of those, with looks this change redraws, were skipped."; fi
             if [[ -n $unknown ]]; then echo "The base's capture tool does not know $unknown yet, so the comparison leaves them out."; fi
+            if [[ $flights != 0 ]]; then
+              echo "$flights captures of those fly the ground roll, which this change redraws: each camera's is kept beside the base's, with"
+              echo "no look on the CPU renderer, as redrawn-CAMERA-none-cpu-base.png and redrawn-CAMERA-none-cpu.png."
+            fi
           } | tee base-comparison/unchanged.md >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the count, and any capture that differs
         if: always()
@@ -1501,11 +1517,14 @@ jobs:
             for scene in "${scenes[@]}"; do
               name=${scene%%|*}
               arguments=${scene#*|}
+              # A flight this commit redraws is held to this commit's own picture on one thread instead.
+              reference=$base
+              python3 tools/base_comparison_flags.py --redrawn-flight="$arguments" base-tree && reference="$capture --render-threads=1"
               for look in "${looks[@]}"; do
                 look_name=${look%%|*}
                 flags=${look#*|}
                 id="$size-$name-$look_name"
-                $base $arguments $flags $without --size=$size --output="identity/$id-base.png" > /dev/null
+                $reference $arguments $flags $without --size=$size --output="identity/$id-base.png" > /dev/null
                 sha256sum "identity/$id-base.png" >> captures/identity.txt
                 for threads in ${sizes[$size]}; do
                   $capture $arguments $flags $without --size=$size --render-threads=$threads --output="identity/$id-$threads.png" > /dev/null
@@ -1934,6 +1953,8 @@ jobs:
           for camera in "${cameras[@]}"; do
             name=${camera%%|*}
             arguments=${camera#*|}
+            # Skips a flight this commit redraws, which the base-comparison job keeps beside the base's.
+            python3 tools/base_comparison_flags.py --redrawn-flight="$arguments" "$RUNNER_TEMP/base" && continue
             for look in "${looks[@]}"; do
               flags=${look#*|}
               $base $arguments $flags $without --output="$RUNNER_TEMP/compare/base.png" > /dev/null
@@ -2097,6 +2118,8 @@ jobs:
                  "--aircraft-shadows" "--haze --aircraft-shadows" "--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people")
           count=0
           for scene in "${scenes[@]}"; do
+            # Skips a flight this commit redraws, which the base-comparison job keeps beside the base's.
+            python3 tools/base_comparison_flags.py --redrawn-flight="$scene" base && continue
             for look in "${looks[@]}"; do
               for flag in $redrawn; do [[ " $scene $look " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $scene $look " == *" --renderer=gpu "* ) ]] && continue 2; done
               $old $scene $look $without --output=identical/old.png > identical/old.txt
@@ -2130,6 +2153,8 @@ jobs:
           # GEN-61's replacement models change White Sands and the objects of its types elsewhere, so this compares with
           # them off; the replacement-models job draws them.
           for scene in "${scenes[@]}"; do
+            # Skips a flight this commit redraws, which the base-comparison job keeps beside the base's.
+            python3 tools/base_comparison_flags.py --redrawn-flight="$scene" base && continue
             arguments="$scene --renderer=gpu --replacement-models=off --size=1920x1080"
             for flag in $redrawn; do [[ " $arguments " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $arguments " == *" --renderer=gpu "* ) ]] && continue 2; done
             $old $arguments $without --output=identical/old.png > identical/old.txt
@@ -2167,6 +2192,8 @@ jobs:
           skipped=0
           # GEN-68 draws each pass's smooth-edge fringes together at its end, which must change no pixel.
           for scene in "${scenes[@]}"; do
+            # Skips a flight this commit redraws, which the base-comparison job keeps beside the base's.
+            python3 tools/base_comparison_flags.py --redrawn-flight="$scene" base && continue
             for look in "${looks[@]}"; do
               arguments="$scene $look --renderer=gpu --replacement-models=${models%% *} --size=1920x1080"
               for flag in $redrawn; do [[ " $arguments " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $arguments " == *" --renderer=gpu "* ) ]] && skipped=$((skipped + 1)) && continue 2; done
@@ -2343,6 +2370,8 @@ jobs:
               for camera in "$RUNWAY" "$LOW_PASS" "$LANDING" "$HIGH" "$MIRROR" "--flight --cockpit --advance=2" "--chase --advance=1" \
                   "--flight --hold --eye=-5100,-80,50 --at=-9400,-80,0"; do
                 args="--world=$world --seed=7 $camera $look --size=1920x1080"
+                # Skips a flight this commit redraws, which the base-comparison job keeps beside the base's.
+                python3 tools/base_comparison_flags.py --redrawn-flight="$args" base && continue
                 "$RUNNER_TEMP/base-build/corncob_capture" $args $without --output=identity/base.png > /dev/null
                 build/corncob_capture $args $without --output=identity/off.png > /dev/null
                 if ! cmp identity/base.png identity/off.png; then
@@ -2542,7 +2571,11 @@ jobs:
           gpu_looks=("--renderer=gpu --replacement-models=off" "${MODERN/=on/=${models%% *}}" "${MODERN/=on/=off} --sharp-instruments")
           cpu=0
           gpu=0
+          compared_cameras=0
           for camera in "${cameras[@]}"; do
+            # Skips a flight this commit redraws, which the base-comparison job keeps beside the base's.
+            python3 tools/base_comparison_flags.py --redrawn-flight="$camera" "$RUNNER_TEMP/base" && continue
+            compared_cameras=$((compared_cameras + 1))
             for look in "${looks[@]}" "${gpu_looks[@]}"; do
               for flag in $redrawn; do [[ " $look " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $look " == *" --renderer=gpu "* ) ]] && continue 2; done
               $base $camera $look $without --size=1920x1080 --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
@@ -2557,7 +2590,10 @@ jobs:
           {
             echo '### Building shadows off'
             echo
-            echo "$cpu CPU and $gpu GPU captures, ${#cameras[@]} cameras with $((cpu / ${#cameras[@]})) combinations of looks on the CPU renderer and $((gpu / ${#cameras[@]})) on the GPU renderer at 1920x1080, are byte-identical to the base ($BASE_SHA) with building shadows off."
+            echo "$cpu CPU and $gpu GPU captures, $compared_cameras cameras with $((cpu / compared_cameras)) combinations of looks on the CPU renderer and $((gpu / compared_cameras)) on the GPU renderer at 1920x1080, are byte-identical to the base ($BASE_SHA) with building shadows off."
+            if (( compared_cameras != ${#cameras[@]} )); then
+              echo "The other $(( ${#cameras[@]} - compared_cameras )) fly the ground roll, which this change redraws; the base-comparison job keeps them beside the base's."
+            fi
           } | tee captures/unchanged.md >> "$GITHUB_STEP_SUMMARY"
       - name: Check building shadows on match at each thread count
         run: |
@@ -3225,6 +3261,8 @@ jobs:
           for world in white_sands morning dusk wasteland other_worlds/midnight; do
             for camera in "--flight --cockpit --advance=2" "--flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0" \
                 "--flight --cockpit --pilot=-4150,-7120,250 --attitude=60,-10,-35 --speed=9000 --advance=1.5" "--chase --advance=1"; do
+              # Skips a flight this commit redraws, which the base-comparison job keeps beside the base's.
+              python3 tools/base_comparison_flags.py --redrawn-flight="--world=$world --seed=7 $camera" base && continue
               for look in "" "--haze" "--haze --sun-lighting --smooth-edges --glow" "--aircraft-shadows --living-people" "--monochrome" \
                   "--brightness=100" "--palette-phase=9000,20000,40000"; do
                 for flag in $redrawn; do [[ " $look " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $look " == *" --renderer=gpu "* ) ]] && continue 2; done
@@ -4401,6 +4439,7 @@ jobs:
           # Whether the script names the scene, and a look drawn with these flags, as redrawn, on their renderer.
           redraws() {
             local flag
+            [[ $flight == redrawn ]] && return 0
             [[ " $redrawn_scenes " == *" $name "* ]] || return 1
             for flag in $redrawn; do
               [[ " $* " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $* " == *" --renderer=gpu "* ) ]] && return 0
@@ -4457,6 +4496,9 @@ jobs:
           for scene in "${scenes[@]}"; do
             name=${scene%%|*}
             arguments=${scene#*|}
+            # A flight this commit redraws may draw differently in every look, kept like a redrawn look's.
+            flight=compared
+            if [[ -n $BASE_SHA ]] && python3 tools/base_comparison_flags.py --redrawn-flight="$arguments" "$RUNNER_TEMP/base"; then flight=redrawn; fi
             stem="every-look/scenes/$name"
             shoot "$capture" "$stem-before" $arguments --size=$SIZE $BEFORE
             shoot "$capture" "$stem-every-look" $arguments --size=$SIZE $EVERY_LOOK
