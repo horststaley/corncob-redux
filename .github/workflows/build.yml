@@ -449,7 +449,7 @@ jobs:
           NIGHT="--world=other_worlds/midnight --flight --hold --seed=7"
           SHADOWS="--world=white_sands --seed=7 --hold"
           RESCUE="--world=white_sands --pilot=900,600,7.2 --attitude=0,0,0 --hold --rescue-at=0.2 --seed=7 --fov=60"
-          COBWORKS="--world=prototype/cobworks --seed=7 --advance=0 --hold --flight"
+          COBWORKS="--world=other_worlds/cobworks --seed=7 --advance=0 --hold --flight"
           # The replacement models job's rescue van, looked at from where that job looks at it.
           van=$($capture $RESCUE --advance=3 --size=640x350 --list-objects --output="$RUNNER_TEMP/compare/van.png" | grep -m1 ' type=48 ' || true)
           if [[ -z $van ]]; then
@@ -623,6 +623,15 @@ jobs:
               done
             fi
           done
+          # A world the base's capture tool does not know by its name yet is left out until it is in the base: COBWORKS,
+          # an Other World from GEN-94's second part on, which rebuilds the store the base knew as prototype/cobworks.
+          missing=""
+          if ! grep -q '"other_worlds/cobworks"' "$RUNNER_TEMP/base/src/world/theatre_catalog.h"; then
+            missing="COBWORKS as other_worlds/cobworks"
+            for index in "${!cameras[@]}"; do
+              if [[ ${cameras[index]} == cobworks-* ]]; then unset 'cameras[index]'; fi
+            done
+          fi
           # The CPU renderer, the GPU renderer with the original models and with the replacement models.
           renderers=("cpu|" "gpu|--renderer=gpu --replacement-models=off" "gpu-replacement-models|--renderer=gpu --replacement-models=on")
           # Without the replacement models while this commit redraws them: see the script.
@@ -690,6 +699,7 @@ jobs:
             echo "1920x1080, 1366x768 and 640x350, on the CPU renderer and on the GPU renderer with $models."
             if [[ $skipped != 0 ]]; then echo "$skipped captures of those, with looks this change redraws, were skipped."; fi
             if [[ -n $unknown ]]; then echo "The base's capture tool does not know $unknown yet, so the comparison leaves them out."; fi
+            if [[ -n $missing ]]; then echo "The base's capture tool does not know $missing yet, so the comparison leaves it out."; fi
             if [[ $flights != 0 ]]; then
               echo "$flights cameras fly the ground roll, which this change redraws: each is drawn once beside the base's instead, with no"
               echo "look on the CPU renderer, as redrawn-CAMERA-none-cpu-base.png and redrawn-CAMERA-none-cpu.png."
