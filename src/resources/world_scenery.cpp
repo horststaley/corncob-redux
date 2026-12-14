@@ -168,11 +168,11 @@ step_path::step_path(maths::world_position const &before, maths::world_position 
 }
 
 step_path::bounds step_path::frame(solid_box const &box, int64_t const across, int64_t const up) const noexcept {
-  // shifted by the multiple of 2^32 that brings the box's middle nearest the start, so that a box as wide as half the
-  // world, as wide as a reader's box goes, is met from either side
+  // shifted by the multiple of 2^32 that brings the box's middle nearest the step's middle: a box as wide as half the
+  // world, as wide as a reader's box goes, is met from either side by any step that is not itself half the world long
   bounds result;
   for(unsigned int axis{0}; axis != 3; ++axis) {
-    int64_t const offset{(static_cast<int64_t>(box.low[axis]) + box.high[axis]) / 2 - start[axis]};
+    int64_t const offset{(static_cast<int64_t>(box.low[axis]) + box.high[axis]) / 2 - (start[axis] + travel[axis] / 2)};
     int64_t const shift{maths::dword(offset) - offset};
     int64_t const margin{axis == 2 ? up : across};
     result.low[axis] = box.low[axis] + shift - margin;

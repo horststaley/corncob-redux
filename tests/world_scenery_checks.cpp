@@ -163,6 +163,9 @@ void box_checks() {
   std::array const wide{resources::solid_box{.low{-(1 << 30), 0, 0}, .high{1 << 30, 10'000, 10'000}}};
   require(resources::steps_into(wide, {(1 << 30) + 400, 5000, 720}, {(1 << 30) - 100, 5000, 720}, 300)
           && resources::steps_into(wide, {-(1 << 30) - 400, 5000, 720}, {-(1 << 30) + 100, 5000, 720}, 300), "a box half the world wide was missed");
+  // and by a long step, whose start is nearer the box's copy across the world's ends than the one it goes into
+  std::array const ahead{resources::solid_box{.low{-500'000'000, 0, 0}, .high{1'647'483'648, 5000, 5000}}};
+  require(resources::steps_into(ahead, {-2'000'000'000, 2500, 720}, {-100'000'000, 2500, 720}, 0), "a long step into a box half the world wide was missed");
 
   refused("scenery 1\nsolid  0 0 0  1 1 1\n", "scenery line 2: a box follows the model it belongs to");
   refused("scenery 1\nmodel a\nsolid  0 0 0  1 1\n", "solid takes its lowest corner x y z and its highest");
