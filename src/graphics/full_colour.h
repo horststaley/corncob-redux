@@ -120,8 +120,9 @@ public:
     output->pixels[index] = shown[colour & 15u];
     if(sources) sources->strengths[index] = 0;
   }
-  // A pixel of a view drawn in the palette's colours, shaded by a shadow of `level`, as the indexed frame shows it. Where
-  // clouds over it let only `clear` out of 255 of it show, only that share of the pixel changes, and the clouds stay.
+  // A pixel of a view drawn in the palette's colours, shaded by a shadow of `level`, as the indexed frame shows it, the
+  // ground texture's variation kept. Where clouds over it let only `clear` out of 255 of it show, only that share of the
+  // pixel changes, and the clouds stay.
   void overlay_shaded(size_t index, uint8_t colour, unsigned int level, unsigned int clear) noexcept;
   // Light the pixels written next as a face with this unit normal, in camera space, turned towards the eye.
   void light_face(vec3<double> const &normal) noexcept;

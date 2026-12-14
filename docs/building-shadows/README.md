@@ -63,7 +63,7 @@ puts the two side by side, off on the left, at half size. `-cpu-` is the
 original renderer in sixteen colours; `-lit-` the original renderer with
 `--haze --sun-lighting --smooth-edges`; `-gpu-` GPU mode with the replacement
 models and every other look on but sharp instruments, which draws only the
-cockpit panel, and the clouds, time-of-day skies, the propeller discs and vapour and dust and smoke, which came
+cockpit panel, and the clouds, time-of-day skies, the propeller discs and vapour, dust and smoke and the ground texture, which came
 after these pictures; before GEN-77 the game started GPU mode with these looks
 and the clouds, but without the replacement models, living people and aircraft
 shadows, and it now starts every look on:

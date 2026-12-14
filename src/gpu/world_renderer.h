@@ -94,6 +94,21 @@ private:
     // Dust and smoke's: the ground's height below the eye, and the most they veil a building, vehicle or aircraft.
     GLint ground{-1};
     GLint see_through{-1};
+    // The ground texture's, as graphics::ground_frame gives them.
+    GLint ground_texture{-1};
+    GLint ground_block{-1};
+    GLint ground_eye{-1};
+    GLint ground_amounts{-1};
+    GLint ground_warm{-1};
+    GLint ground_cool{-1};
+    GLint ground_ripples{-1};
+    GLint ground_relief{-1};
+    GLint ground_light{-1};
+    GLint ground_ambient{-1};
+    GLint ground_diffuse{-1};
+    GLint ground_brightest{-1};
+    GLint ground_fade{-1};
+    GLint ground_colour{-1};
   };
   enum shader_kind : unsigned int {
     background_shader,
@@ -174,6 +189,8 @@ private:
   void prepare_work();
   void prepare_clouds();
   void prepare_smoke();
+  // Sets the background shader's ground texture for the frame: its own, or none.
+  void set_ground(program const &uniforms, graphics::world_frame const &frame);
   void release() noexcept;
   void forget(readback &slot) noexcept;
   // Draws the frame's views into the target, returning which of them glow.

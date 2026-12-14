@@ -92,8 +92,8 @@ to Applications, with `/Applications/Corncob.app` in place of `./corncob/Corncob
 below):
 
 ```sh
-off=(--runway-detail off --haze off --sun-lighting off --smooth-edges off --glow off --living-people off --aircraft-shadows off --building-shadows off --sharp-instruments off --clouds off --time-of-day-skies off --prop-vapour off --dust-smoke off --replacement-models off)
-on=(--runway-detail on --haze on --sun-lighting on --smooth-edges on --glow on --living-people on --aircraft-shadows on --building-shadows on --sharp-instruments on --clouds on --time-of-day-skies on --prop-vapour on --dust-smoke on --replacement-models on)
+off=(--runway-detail off --haze off --sun-lighting off --smooth-edges off --glow off --living-people off --aircraft-shadows off --building-shadows off --sharp-instruments off --clouds off --time-of-day-skies off --prop-vapour off --dust-smoke off --ground-texture off --replacement-models off)
+on=(--runway-detail on --haze on --sun-lighting on --smooth-edges on --glow on --living-people on --aircraft-shadows on --building-shadows on --sharp-instruments on --clouds on --time-of-day-skies on --prop-vapour on --dust-smoke on --ground-texture on --replacement-models on)
 mkdir -p frame-times
 ./corncob/Corncob.app/Contents/MacOS/Corncob --scene white-sands-landing --frame-times frame-times/cpu-looks-off.csv --renderer cpu "${off[@]}"
 ./corncob/Corncob.app/Contents/MacOS/Corncob --scene white-sands-landing --frame-times frame-times/cpu-looks-on.csv --renderer cpu "${on[@]}"

@@ -91,6 +91,7 @@ enum class look_id : uint8_t {
   time_of_day_skies,
   prop_vapour,
   dust_smoke,
+  ground_texture,
 };
 struct look_entry {
   look_id id;
@@ -98,7 +99,7 @@ struct look_entry {
   bool graphics::scene_settings::*value;
   bool cpu_default;
 };
-inline constexpr std::array<look_entry, 14> modern_looks{{
+inline constexpr std::array<look_entry, 15> modern_looks{{
   {look_id::runway_detail, "runway_detail", &graphics::scene_settings::runway_detail, false},
   {look_id::haze, "haze", &graphics::scene_settings::haze, false},
   {look_id::sun_lighting, "sun_lighting", &graphics::scene_settings::sun_lighting, false},
@@ -113,6 +114,7 @@ inline constexpr std::array<look_entry, 14> modern_looks{{
   {look_id::time_of_day_skies, "time_of_day_skies", &graphics::scene_settings::time_of_day_skies, false},
   {look_id::prop_vapour, "prop_vapour", &graphics::scene_settings::prop_vapour, false},
   {look_id::dust_smoke, "dust_smoke", &graphics::scene_settings::dust_smoke, false},
+  {look_id::ground_texture, "ground_texture", &graphics::scene_settings::ground_texture, false},
 }};
 static_assert([]{
   for(size_t i{0}; i < modern_looks.size(); ++i) if(static_cast<size_t>(modern_looks[i].id) != i) return false;
