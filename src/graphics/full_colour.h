@@ -154,10 +154,10 @@ public:
   void overlay_shaded(size_t index, uint8_t colour, unsigned int level, unsigned int clear) noexcept;
   // What darken and overlay_shaded shade by, for a renderer that shades the frame elsewhere: haze's weight out of 256 on
   // a pixel at a reciprocal depth, as darken veils it; for each such weight, the colours darken shades towards; and each
-  // palette colour as shown, then shaded at each level, 16 to a level.
+  // palette colour as shown, and black as shown after them, then each colour shaded at each level, 16 to a level.
   unsigned int shadow_haze(perspective_view const &view, int x, int y, double reciprocal_depth) const noexcept;
   void shadow_tones(uint8_t floor, std::span<render::rgba_pixel, 257> floors, std::span<render::rgba_pixel, 257> blacks) const noexcept;
-  void shaded_palette(std::span<render::rgba_pixel, 16> colours, std::span<render::rgba_pixel, 256> shaded) const noexcept;
+  void shaded_palette(std::span<render::rgba_pixel, 17> colours, std::span<render::rgba_pixel, 256> shaded) const noexcept;
   // Light the pixels written next as a face with this unit normal, in camera space, turned towards the eye.
   void light_face(vec3<double> const &normal) noexcept;
   void unlit_face() noexcept {face = {256, 256, 256};}

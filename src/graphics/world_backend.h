@@ -82,8 +82,8 @@ struct frame_finish {
   // towards, and black, as colour_target::darken shades towards them.
   std::span<render::rgba_pixel const> shadow_floors;
   std::span<render::rgba_pixel const> shadow_blacks;
-  // In the palette's colours, each index as shown, and shaded at each level, 16 to a level, as colour_target::overlay_shaded
-  // shows them.
+  // In the palette's colours, each index as shown, and black as shown after them, and each index shaded at each level, 16
+  // to a level, as colour_target::overlay_shaded shows them.
   std::span<render::rgba_pixel const> shown;
   std::span<render::rgba_pixel const> shaded;
   // With glow on, how far a glow brightens towards white, out of 256, by steps of the square root of its light, as

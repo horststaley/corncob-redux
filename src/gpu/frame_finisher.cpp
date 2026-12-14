@@ -107,6 +107,8 @@ uniform bool shadowing;
 uniform bool full_colour;
 uniform bool veiled;
 uniform uint kept_light;
+uniform uint shadow_levels;
+uniform int shade_index;
 out vec4 result;
 uvec4 tone(int x, int y) {return levels(texelFetch(tones, ivec2(x, y), 0));}
 int brightness(uvec3 c) {return 299 * int(c.r) + 587 * int(c.g) + 114 * int(c.b);}
@@ -141,7 +143,8 @@ void main() {
         uvec4 ground = tone(colour, 2);
         uvec4 dark = tone(int(min(shadow, 15u)) * 16 + colour, 3);
         if(clear >= 255u) {
-          pixel = dark;
+          // The pixel as drawn, its colour's but where the ground texture varies it, shaded as the processor shades it.
+          pixel.rgb = shaded(pixel.rgb, min(shadow, shadow_levels) * 256u / shadow_levels, tone(shade_index, 2).rgb, tone(16, 2).rgb);
         } else {
           pixel.rgb = uvec3(channel(pixel.r, ground.r, dark.r, clear), channel(pixel.g, ground.g, dark.g, clear), channel(pixel.b, ground.b, dark.b, clear));
         }
@@ -849,6 +852,8 @@ void frame_finisher::finish(kept_views const &kept, graphics::frame_finish const
   api.Uniform1i(uniform(resolve_program, "full_colour"), finish.full_colour ? 1 : 0);
   api.Uniform1i(uniform(resolve_program, "veiled"), kept.veiled ? 1 : 0);
   api.Uniform1ui(uniform(resolve_program, "kept_light"), graphics::ground_shadow::kept_light);
+  api.Uniform1ui(uniform(resolve_program, "shadow_levels"), graphics::ground_shadow::levels);
+  api.Uniform1i(uniform(resolve_program, "shade_index"), graphics::ground_shadow::shade);
   draw(resolve_program, frame);
   upload_layer(*finish.layer);
   api.BindFramebuffer(gl::framebuffer, target(composed));

@@ -2249,9 +2249,11 @@ jobs:
             "--world=white_sands --flight --hold --seed=7 --eye=-5500,-150,70 --at=-5898.2,160,60 --fov=60 --destroy=37,38 --advance=2"
             "--world=white_sands --flight --chase --advance=1 --seed=7 --damage=30"
           )
-          # Full colour without living people too, should a change ever skip that look's comparisons.
-          looks=("" "--aircraft-shadows --building-shadows --clouds" "--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --building-shadows --dust-smoke"
-                 "--runway-detail --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --building-shadows --living-people --sharp-instruments --clouds --time-of-day-skies --prop-vapour --dust-smoke")
+          # Full colour without living people too, should a change ever skip that look's comparisons; and GEN-62's ground
+          # texture, which shadows shade as it varies the ground, in the palette's colours as in full colour.
+          looks=("" "--aircraft-shadows --building-shadows --clouds" "--aircraft-shadows --building-shadows --clouds --ground-texture"
+                 "--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --building-shadows --dust-smoke --ground-texture"
+                 "--runway-detail --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --building-shadows --living-people --sharp-instruments --clouds --time-of-day-skies --prop-vapour --dust-smoke --ground-texture")
           count=0
           for scene in "${scenes[@]}"; do
             for look in "${looks[@]}"; do

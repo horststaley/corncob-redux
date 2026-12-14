@@ -343,9 +343,10 @@ void colour_target::shadow_tones(uint8_t const floor, std::span<render::rgba_pix
   }
 }
 
-void colour_target::shaded_palette(std::span<render::rgba_pixel, 16> const colours, std::span<render::rgba_pixel, 256> const shaded) const noexcept {
-  /// As overlay_shaded shows each colour, whole, under each level of shadow
-  for(unsigned int colour{0}; colour != colours.size(); ++colour) {
+void colour_target::shaded_palette(std::span<render::rgba_pixel, 17> const colours, std::span<render::rgba_pixel, 256> const shaded) const noexcept {
+  /// As overlay_shaded shows each colour, whole, under each level of shadow; and black, which it shades towards
+  colours[16] = show({0, 0, 0});
+  for(unsigned int colour{0}; colour != 16; ++colour) {
     colours[colour] = shown[colour];
     for(unsigned int level{0}; level != 16; ++level) {
       shaded[level * 16 + colour] = shaded_colour(shown[colour], level_strength(level), shown[ground_shadow::shade], show({0, 0, 0}));

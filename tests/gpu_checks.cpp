@@ -2035,11 +2035,13 @@ void direct_checks(corncob::gpu::world_renderer &gpu, corncob::gpu::world_render
   every_look.runway_detail = every_look.haze = every_look.sun_lighting = every_look.smooth_edges = every_look.glow = true;
   every_look.living_people = every_look.aircraft_shadows = every_look.building_shadows = every_look.sharp_instruments = true;
   every_look.clouds = every_look.time_of_day_skies = every_look.replacement_models = every_look.prop_vapour = every_look.dust_smoke = true;
+  every_look.ground_texture = true;
   auto glow_alone{every_look};
   glow_alone.smooth_edges = glow_alone.sun_lighting = glow_alone.haze = false;
+  // The ground texture varies the palette's colours too, and shadows shade each pixel as it varies them.
   graphics::scene_settings indexed_shadows;
   indexed_shadows.renderer = graphics::renderer_kind::gpu;
-  indexed_shadows.aircraft_shadows = indexed_shadows.building_shadows = indexed_shadows.clouds = true;
+  indexed_shadows.aircraft_shadows = indexed_shadows.building_shadows = indexed_shadows.clouds = indexed_shadows.ground_texture = true;
   graphics::scene_settings no_look;
   no_look.renderer = graphics::renderer_kind::gpu;
   no_look.replacement_models = false;
@@ -2054,8 +2056,8 @@ void direct_checks(corncob::gpu::world_renderer &gpu, corncob::gpu::world_render
                                                                   configuration{"every look at midnight", "other_worlds/midnight", every_look},
                                                                   configuration{"glow alone at dusk", "dusk", glow_alone},
                                                                   configuration{"every look from the chase view", "white_sands", every_look, true},
-                                                                  configuration{"shadows and clouds in the original colours", "white_sands", indexed_shadows},
-                                                                  configuration{"shadows and clouds in cycling colours", "white_sands", indexed_shadows, false, true},
+                                                                  configuration{"shadows, clouds and the ground texture in the original colours", "white_sands", indexed_shadows},
+                                                                  configuration{"shadows, clouds and the ground texture in cycling colours", "white_sands", indexed_shadows, false, true},
                                                                   configuration{"no look", "white_sands", no_look}}) {
     auto theatre{[&]{
       auto result{world::load_theatre(theatre_name)};

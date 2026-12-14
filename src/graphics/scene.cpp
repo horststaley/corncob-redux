@@ -1531,7 +1531,7 @@ bool scene_renderer::finish_frame(frame_state &state, render::framebuffer &outpu
   frame_finish finished{};
   std::array<render::rgba_pixel, 257> shadow_floors{};
   std::array<render::rgba_pixel, 257> shadow_blacks{};
-  std::array<render::rgba_pixel, 16> shown_colours{};
+  std::array<render::rgba_pixel, 17> shown_colours{};
   std::array<render::rgba_pixel, 256> shaded_colours{};
   std::vector<float> glow_levels;
   draw_shadows(state.casts, views, state.full_colour, state.kept ? &shadow_fragments : nullptr);

@@ -78,7 +78,8 @@ where it drew the views:
   views' depth and the clouds, dust and smoke over it, keeps the strongest that shows on each
   pixel and the first's haze or level, and shades the pixel as the processor
   does, in whole numbers: towards the colours the processor works out for each
-  weight of haze, or to the palette's shaded colours.
+  weight of haze, or in the palette's colours by the shadow's level, the ground
+  texture's variation kept.
 - **Glow** spreads on the card as the processor spreads it, over a grid of
   cells starting at each glowing view's corner. Its sums are added in the
   processor's order, each rounded as the processor rounds it: multiply-adds
