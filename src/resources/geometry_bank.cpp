@@ -3,6 +3,7 @@
 #include <optional>
 #include <stdexcept>
 #include <utility>
+#include "resources/actor_tables.h"
 #include "resources/binary_reader.h"
 #include "resources/colour_rules.h"
 #include "resources/source_models.h"
@@ -507,6 +508,28 @@ void geometry_bank::prepare_colours(world::placed_object const &object, unsigned
       break;
     }
     colours[rule.address] = static_cast<uint8_t>(value);
+  }
+  // The KLA, KLA site, AAA site and alien handlers write their model's colour from their quality's table before it is
+  // drawn; the KLA's is its lock colour on alternate 512-tick phases while its target is inside its lock angle.
+  unsigned int const quality{object.quality()};
+  switch(object.type) {
+  case world::object_type::kla:
+    {
+      auto const &parameters{kla_qualities[quality]};
+      colours[0x2dc9] = static_cast<uint8_t>(object.target_locked && (timer & 512u) != 0 ? parameters.lock_colour : parameters.colour);
+    }
+    break;
+  case world::object_type::kla_site:
+    colours[0x72ee] = static_cast<uint8_t>(kla_site_qualities[quality].colour);
+    break;
+  case world::object_type::aaa_site:
+    colours[0x3b50] = static_cast<uint8_t>(aaa_qualities[quality].colour);
+    break;
+  case world::object_type::alien:
+    colours[0x2e31] = static_cast<uint8_t>(alien_qualities[quality].colour);
+    break;
+  default:
+    break;
   }
   if(object.shard_colour && (object.type == world::object_type::shard || object.type == world::object_type::shard_2)) {
     model_address constexpr shard_colour_address{0x71cf};

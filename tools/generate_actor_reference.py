@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Record KLA steering with the radar drawing call supplied its measured relative-vector inputs."""
+"""Record KLA steering, and the colour it leaves for its model, with the radar drawing call supplied its measured relative-vector inputs."""
 import hashlib
 import json
 from pathlib import Path
@@ -13,6 +13,11 @@ from generate_flight_reference import put
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def put_code(native, offset, value):
+    """Write a word variable the original keeps in its code segment, such as the flash clock at CS:0043."""
+    native.mem_write(LOAD_ADDRESS + offset, struct.pack('<H', value))
+
+
 def signed(value):
     return (value + 32768) % 65536 - 32768
 
@@ -21,7 +26,9 @@ def main():
     exe = (ROOT.parent / 'corncob-reverse/installs/deluxe_dnk/3.EXE').read_bytes()
     assert hashlib.sha256(exe).hexdigest() == EXPECTED_SHA256
     rng = random.Random(0x4143544f)
-    output = bytearray(b'CORNACT1' + struct.pack('<I', 512))
+    # A separate stream for the flash clock leaves every steering case as it was recorded before colours were.
+    clocks = random.Random(0x434c4b52)
+    output = bytearray(b'CORNACT2' + struct.pack('<I', 512))
     for i in range(512):
         native = load(exe)
         record = bytearray(74)
@@ -47,20 +54,25 @@ def main():
         native.mem_write(LOAD_ADDRESS + 0xab2b - 512, b'\xc3')
         native.hook_add(UC_HOOK_CODE, lambda uc, a, n, _: uc.reg_write(UC_X86_REG_EFLAGS, uc.reg_read(UC_X86_REG_EFLAGS) & ~1),
             begin=LOAD_ADDRESS + 0xab2b - 512, end=LOAD_ADDRESS + 0xab2b - 512)
+        clock = clocks.randrange(65536)
+        put_code(native, 0x43, clock)
+        native.mem_write(DATA_ADDRESS + 0x2dc9, b'\xff')
         native.reg_write(UC_X86_REG_SI, 0xf800)
         native.reg_write(UC_X86_REG_EFLAGS, 2)
         run(native, 0xabd2)
         output.extend(record)
-        output.extend(struct.pack('<3iH', *target, elapsed))
+        output.extend(struct.pack('<3iHH', *target, elapsed, clock))
         output.extend(native.mem_read(DATA_ADDRESS + 0xf800, 74))
+        output.extend(native.mem_read(DATA_ADDRESS + 0x2dc9, 1))
     (ROOT / 'tests/reference/actors.bin').write_bytes(output)
     (ROOT / 'tests/reference/actors.json').write_text(json.dumps({
         'reference_sha256': EXPECTED_SHA256, 'fixture_sha256': hashlib.sha256(output).hexdigest(),
         'kla_cases': 512, 'routine': '0xabd2 DBALLTIM',
         'stubs': ['0xab2b RADARPROCESS: supplies scaled target vector and native VMAG horizontal distance; no radar pixels/audio'],
-        'scope': 'Launch rest, quality-specific steering, native speed relaxation/noise, angular errors and low-ground avoidance'
+        'scope': 'Launch rest, quality-specific steering, native speed relaxation/noise, angular errors, low-ground avoidance '
+                 'and the model colour at 0x2dc9: quality colour, or lock colour while locked on and CS:0043 has bit 0x200'
     }, indent=2) + '\n')
-    print('Recorded 512 native KLA steering passes')
+    print('Recorded 512 native KLA steering passes and model colours')
 
 
 if __name__ == '__main__':

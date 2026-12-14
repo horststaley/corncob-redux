@@ -144,6 +144,8 @@ struct placed_object {
   model_pose pose{model_pose::normal};
   std::optional<uint8_t> portal_colour{};
   std::optional<uint8_t> shard_colour{};
+  // A KLA's last steering pass found its target within its quality's lock angle, so it flashes its lock colour.
+  bool target_locked{false};
   uint8_t aircraft_parking_flags{0};
   maths::fixed_vector collision_extents{0, 0, 0};
   maths::motion_fraction fraction{};

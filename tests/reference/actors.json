@@ -1,10 +1,10 @@
 {
   "reference_sha256": "c411dde7d18e1dc19d718327b70d1e69321448520344d3baa4a0c8e68a71e81e",
-  "fixture_sha256": "7d22cfb337f48434ecf2c37e74c8eec7ae6f9f9adb80c7a297531bce49ff7eab",
+  "fixture_sha256": "d4eb6dd37da3cfbb9854e3936666be1c89f06baec433212f42fe203ac444b92e",
   "kla_cases": 512,
   "routine": "0xabd2 DBALLTIM",
   "stubs": [
     "0xab2b RADARPROCESS: supplies scaled target vector and native VMAG horizontal distance; no radar pixels/audio"
   ],
-  "scope": "Launch rest, quality-specific steering, native speed relaxation/noise, angular errors and low-ground avoidance"
+  "scope": "Launch rest, quality-specific steering, native speed relaxation/noise, angular errors, low-ground avoidance and the model colour at 0x2dc9: quality colour, or lock colour while locked on and CS:0043 has bit 0x200"
 }
