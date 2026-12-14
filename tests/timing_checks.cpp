@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <iostream>
 #include <optional>
@@ -328,6 +329,35 @@ ground_roll fly_ground_roll(resources::geometry_bank &geometry, std::optional<ca
 }
 void ground_roll_checks(resources::geometry_bank &geometry) {
   /// On the ground the original's own arithmetic sets the pace of the roll and the bounce of the suspension, at any frame time
+  for(auto const variant : {flight::aircraft_variant::standard, flight::aircraft_variant::experimental}) {
+    // A whole reference interval rolls each aircraft as far as the original's pass, its rounding down included.
+    for(int16_t const speed : {int16_t{-4001}, int16_t{-7}, int16_t{3}, int16_t{2999}, int16_t{32000}}) {
+      flight::aircraft_state native;
+      native.variant = variant;
+      native.on_ground = true;
+      native.position = {1000, -2000, 700};
+      native.velocity = {speed, static_cast<int16_t>(-speed / 3), static_cast<int16_t>(speed % 17)};
+      native.acceleration = {static_cast<int16_t>(speed % 9), -5, 3};
+      auto elapsed{native};
+      flight::continuous_state state;
+      state.rolled = true;
+      for(unsigned int axis{0}; axis < 3; ++axis) state.acceleration[axis] = native.acceleration[axis];
+      flight::advance_position(native, {});
+      flight::position_elapsed(elapsed, state, game::timing::seconds_per_step);
+      require(elapsed.position == native.position, "rolling, a reference interval moved the aircraft otherwise than the original's pass");
+    }
+  }
+  for(double const seconds : {1.0 / 60, 1.0 / 144, 0.001}) {
+    // The wheels take any sideslip in the step it appears, as the original's pass does.
+    flight::aircraft_state aircraft;
+    aircraft.on_ground = true;
+    aircraft.world_to_body = maths::make_rotation(aircraft.attitude);
+    aircraft.body_to_world = maths::make_inverse_rotation(aircraft.attitude);
+    aircraft.velocity = aircraft.body_velocity = {3000, 100, 0};
+    flight::continuous_state state;
+    flight::forces_elapsed(aircraft, state, {}, seconds);
+    require(aircraft.body_velocity.y == 0 && aircraft.velocity.y == 0, "rolling, the wheels let the aircraft slip sideways");
+  }
   auto const original{fly_ground_roll(geometry, std::nullopt, false)};
   auto const braked_original{fly_ground_roll(geometry, std::nullopt, true)};
   std::array<cadence, 5> const frame_times{{
@@ -346,6 +376,8 @@ void ground_roll_checks(resources::geometry_bank &geometry) {
             "the suspension rode at another height or bounced harder than the original's");
     require(std::abs(roll.distance - original.distance) <= original.distance / 10 && std::abs(braked.distance - braked_original.distance) <= braked_original.distance / 10,
             "the rollout ran farther or shorter than the original's");
+    require(std::abs(roll.stop - original.stop) <= original.stop / 10 && std::abs(braked.stop - braked_original.stop) <= braked_original.stop / 10,
+            "the rollout took longer or shorter than the original's");
   }
 }
 void interaction_and_animation_checks(resources::geometry_bank &geometry) {
@@ -479,6 +511,32 @@ void damage_impulse_checks() {
     if(!baseline) baseline = impulse;
     for(unsigned int axis{0}; axis < 3; ++axis) require(std::abs(impulse[axis] - (*baseline)[axis]) < 2, "damage jitter weakened at higher simulation frequencies");
   }
+  // Rolling, a whole reference interval turns as the original's pass does, its damage noise included.
+  unsigned int shaken{0};
+  for(uint32_t seed{1}; seed != 65; ++seed) {
+    flight::aircraft_state native;
+    native.on_ground = true;
+    native.attitude.pitch = std::bit_cast<maths::angle>(int16_t{-1347});
+    native.body_velocity = {3000, 0, 0};
+    native.scaled_body_velocity = {187, 0, 0};
+    native.world_to_body = maths::make_rotation(native.attitude);
+    native.body_to_world = maths::make_inverse_rotation(native.attitude);
+    native.velocity = maths::transform(native.body_to_world, native.body_velocity);
+    auto elapsed{native};
+    flight::angular_response native_response;
+    native_response.stability_damage = 120;
+    native_response.pitch = native_response.yaw = native_response.roll = 1 << 16;
+    auto elapsed_response{native_response};
+    maths::random_source native_random{seed};
+    maths::random_source elapsed_random{seed};
+    flight::continuous_state state;
+    flight::advance_controls(native, native_response, {}, {}, {}, &native_random);
+    flight::controls_elapsed(elapsed, elapsed_response, state, {}, {}, game::timing::seconds_per_step, &elapsed_random);
+    require(elapsed.attitude.heading == native.attitude.heading && elapsed.attitude.pitch == native.attitude.pitch
+      && elapsed.attitude.roll == native.attitude.roll, "rolling, damage noise turned the aircraft otherwise than the original's pass");
+    if(native.attitude.heading != 0 || native.attitude.roll != 0) ++shaken;
+  }
+  require(shaken != 0, "rolling, damage noise never turned the aircraft");
 }
 
 void contact_checks(resources::geometry_bank &geometry) {

@@ -3,6 +3,8 @@
 #include <bit>
 #include <cmath>
 #include <cstdlib>
+#include <optional>
+#include <tuple>
 #include "game/timing.h"
 
 namespace corncob::flight {
@@ -41,6 +43,10 @@ void controls_elapsed(aircraft_state &aircraft, angular_response &response, cont
   // Holding off, a zero forecast never protects; holding on, the original's own still-protecting test scales each target.
   bool const decide{state.protection_hold <= 1e-9};
   if(!decide && !response.stall_protection) evaluation.previous_angle_of_attack = maths::word(aircraft.angle_of_attack * 2);
+  // Rolling with damage, the reference pass turns by rates its noise has already shaken: it is evaluated again below with
+  // the same draws, which the rates then take as their impulse.
+  auto const unshaken{aircraft.on_ground && random && response.stability_damage != 0
+    ? std::optional{std::tuple{evaluation, next, *random}} : std::nullopt};
   advance_controls(evaluation, next, input, environment, {}, nullptr);
   if(decide) {
     // The phase carries over, so decisions keep to one per reference interval whatever the steps' lengths.
@@ -79,6 +85,11 @@ void controls_elapsed(aircraft_state &aircraft, angular_response &response, cont
   if(aircraft.on_ground) {
     // Rolling, the reference pass's own turn is spread over the step: its fixed-point rotation keeps the attitude where
     // a small rate can't move it.
+    if(unshaken) {
+      auto [shaken, rates, replay]{*unshaken};
+      advance_controls(shaken, rates, input, environment, {}, &replay);
+      evaluation.attitude = shaken.attitude;
+    }
     maths::turn(aircraft.attitude.heading, maths::word(evaluation.attitude.heading - aircraft.attitude.heading) * ratio, state.motion.angles.x);
     maths::turn(aircraft.attitude.pitch, maths::word(evaluation.attitude.pitch - aircraft.attitude.pitch) * ratio, state.motion.angles.y);
     maths::turn(aircraft.attitude.roll, maths::word(evaluation.attitude.roll - aircraft.attitude.roll) * ratio, state.motion.angles.z);
@@ -106,14 +117,18 @@ void forces_elapsed(aircraft_state &aircraft, continuous_state &state, atmospher
     state.rocket_fraction = std::max(0.0, remaining) - aircraft.rocket_ticks;
     aircraft.rocket = remaining > 0;
   }
+  state.rolled = start.on_ground;
   if(start.on_ground) {
     // On the ground the reference pass's own velocity change is spread over the step, as landing_elapsed spreads its own:
-    // its fixed-point rotations and whole-unit accelerations slow the roll and keep the suspension settled.
-    auto const body_start{maths::transform(start.world_to_body, start.velocity)};
+    // its fixed-point rotations and whole-unit accelerations slow the roll and keep the suspension settled. The wheels
+    // take any sideslip at once, as that pass's does.
+    auto body_start{maths::transform(start.world_to_body, start.velocity)};
+    auto const slip{body_start.y != 0 ? rotation.apply({0, body.y, 0}) : vec3<double>{0, 0, 0}};
+    body_start.y = 0;
     for(unsigned int axis{0}; axis < 3; ++axis) {
-      double const change{static_cast<double>(evaluated.velocity[axis]) - start.velocity[axis]};
+      double const change{evaluated.velocity[axis] - (start.velocity[axis] - slip[axis])};
       double const body_change{static_cast<double>(evaluated.body_velocity[axis]) - body_start[axis]};
-      aircraft.velocity[axis] = maths::word(maths::dword(static_cast<int64_t>(start.velocity[axis]) + maths::accumulate(change * ratio, state.motion.velocity[axis])));
+      aircraft.velocity[axis] = maths::word(maths::dword(static_cast<int64_t>(start.velocity[axis]) + maths::accumulate(change * ratio - slip[axis], state.motion.velocity[axis])));
       aircraft.body_velocity[axis] = maths::word(maths::dword(static_cast<int64_t>(body_start[axis]) + static_cast<int64_t>(std::trunc(body_change * ratio))));
       aircraft.scaled_body_velocity[axis] = static_cast<int16_t>(aircraft.body_velocity[axis] >> 4);
       state.acceleration[axis] = evaluated.acceleration[axis];
@@ -175,8 +190,9 @@ landing_result landing_elapsed(aircraft_state &aircraft, angular_response &respo
 
 void position_elapsed(aircraft_state &aircraft, continuous_state &state, double const seconds) {
   double const ratio{seconds / game::timing::seconds_per_step};
-  if(aircraft.on_ground) {
+  if(state.rolled) {
     // Rolling, the reference pass's own whole-unit move is spread over the step: its rounding down holds the wheels down.
+    // The force pass decides, so the step that touches down or lifts off moves by the acceleration it took.
     unsigned int const shift{aircraft.variant == aircraft_variant::experimental ? 2u : 4u};
     vec3<double> distance{0, 0, 0};
     for(unsigned int axis{0}; axis < 3; ++axis) {
