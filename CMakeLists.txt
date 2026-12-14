@@ -10,6 +10,10 @@ elseif(WIN32)
   enable_language(RC)
 endif()
 
+# No source here is a C++ module. Scanning for them adds a step to every C++ compile, and the flags it compiles with
+# (-fmodules-ts, -fdeps-format) are ones ccache will not cache.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+
 option(BUILD_TESTING "Build automated tests" OFF)
 include(CTest)
 include(FetchContent)

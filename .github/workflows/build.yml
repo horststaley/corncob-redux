@@ -13,6 +13,7 @@ on:
       - 'scripts/**'
       - 'tools/**'
       - '.github/workflows/**'
+      - '.github/actions/**'
       - '.github/scripts/**'
       - '.github/keys/**'
   pull_request:
@@ -100,7 +101,7 @@ jobs:
         run: .github/scripts/mirror-glfw.sh
 
       - name: Restore compiler cache
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
           path: .cache/ccache
           key: ccache-${{ matrix.platform }}-${{ matrix.configuration }}-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
@@ -142,7 +143,18 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             "${extra[@]}"
       - name: Build
-        run: cmake --build build
+        run: |
+          ccache --zero-stats
+          cmake --build build
+          ccache --show-stats
+      # Only master's caches are kept. A pull request restores the newest of them, and can read no other pull request's;
+      # one of its own for each job and commit would crowd master's out of the repository's 10 GB.
+      - name: Save compiler cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: actions/cache/save@v5
+        with:
+          path: .cache/ccache
+          key: ccache-${{ matrix.platform }}-${{ matrix.configuration }}-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
       - name: Test
         run: ctest --test-dir build --output-on-failure --parallel 3 --timeout 180 --output-junit tests.xml
       - name: Package and check installed executable
@@ -187,11 +199,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  runway-detail:
-    name: linux-x86_64 / RelWithDebInfo runway detail captures
+  # The capture jobs. The first builds corncob_capture once, and the base commit's beside it, for all the others, which
+  # fetch them with .github/actions/capture-tools instead of each building its own; it also runs the test suite where
+  # the GPU renderer has a context. A pull request that leaves the tools byte for byte the base's, and changes nothing
+  # else those jobs read, skips them: they could only draw again what master's own run drew. A push to master runs them all.
+  # The others run unless it succeeded and decided on "skip", so when it fails they fail with it, in the action's first
+  # step, even if it fails after deciding: a job skipped because the job it needs failed would count as a passed check.
+  capture-tools:
+    name: linux-x86_64 / RelWithDebInfo capture tools and tests
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
+    # An explicit shell runs each step with pipefail, so a failing test fails its pipeline.
     defaults:
       run:
         shell: bash
@@ -199,22 +217,33 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
       CCACHE_MAXSIZE: 500M
       CMAKE_BUILD_PARALLEL_LEVEL: 3
-      # Short final to White Sands: 634 m before the threshold, 50 m up, looking down the runway.
-      CAMERA: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
-      # The same runway from 800 m up, 4.2 km out.
-      ALTITUDE_CAMERA: --world=white_sands --flight --cockpit --hold --eye=-1500,-80,800 --at=-6400,-80,0 --seed=7
+      # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
+      LIBGL_ALWAYS_SOFTWARE: 'true'
+      # How this commit and the base are each configured, from nothing.
+      CONFIGURE: >-
+        -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+        -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON
+        -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+        -DCMAKE_PREFIX_PATH=${{ github.workspace }}/.cache/boost
+      # The commit this one is compared with: a pull request's base, the master commit before a push, or master.
+      BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000' && github.event.before || 'origin/master' }}
+    outputs:
+      # The base commit, and whether the capture jobs run: "run" or "skip".
+      base: ${{ steps.base.outputs.sha }}
+      captures: ${{ steps.decide.outputs.captures }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Install dependencies
         run: |
           .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache libpng-dev \
             libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols
+            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri
           .github/scripts/mirror-glfw.sh
       - name: Restore compiler cache
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
           path: .cache/ccache
           key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
@@ -240,15 +269,397 @@ jobs:
           ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
             --prefix="$GITHUB_WORKSPACE/.cache/boost" install
       - name: Configure
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-      # The full test suite runs in the platform builds and in the capture jobs with software OpenGL
-      # (landing, gpu-renderer, clouds, sharp-instruments), so this job builds only the capture tool.
+        run: cmake -S . -B build $CONFIGURE
       - name: Build
-        run: cmake --build build --target corncob_capture
+        run: |
+          ccache --zero-stats
+          cmake --build build
+          cmake --build build --target corncob_capture
+          ccache --show-stats
+          mkdir "$RUNNER_TEMP/capture-tools"
+          cp build/corncob_capture build/render_thread_checks "$RUNNER_TEMP/capture-tools/"
+          # What a capture job must have installed to run the tool.
+          ldd build/corncob_capture
+      # The whole suite, once for every capture job: the platform builds have no EGL, so the GPU renderer's tests run here.
+      # Each test has the longest of the times the capture jobs' own runs gave it.
+      - name: Test
+        run: |
+          logs="$RUNNER_TEMP/capture-tools/test-logs"
+          mkdir "$logs"
+          ctest --test-dir build --output-on-failure --parallel 3 --timeout 600 --output-junit tests.xml
+          # The report goes with the tools, to the capture jobs whose artifacts hold it.
+          cp build/tests.xml "$RUNNER_TEMP/capture-tools/"
+          # What the building shadows job's summary shows of the shadow checks.
+          grep -E 'Control tower|Tower.s shadow' build/Testing/Temporary/LastTest.log > "$logs/building-shadows.txt" || true
+          # The capture jobs keep what their looks' checks print; the GPU renderer's must have run, not been skipped for
+          # want of a context.
+          checked() {
+            local log=$1
+            shift
+            ctest --test-dir build --output-on-failure "$@" | tee "$logs/$log.txt"
+            if grep -q Skipped "$logs/$log.txt"; then
+              echo "A test was skipped: see $log.txt" >&2
+              exit 1
+            fi
+          }
+          checked gpu-renderer -R '^gpu_renderer$' --verbose
+          checked clouds -R '^cloud_' --verbose
+          checked time-of-day-skies -R '^time_of_day_' --verbose
+          checked prop-vapour -R '^prop_vapour_' --verbose
+      # In this tree and this build directory, after the tests: Ninja rebuilds only what differs between the two commits,
+      # and the same sources give the same bytes, which the next step relies on. The base is configured without this
+      # commit's CMakeCache.txt, which would hand it this commit's value for an option whose default the change alters,
+      # and so make the base's tools this commit's.
+      - name: Build the base's capture tools
+        id: base
+        run: |
+          head=$(git rev-parse HEAD)
+          base=$(git rev-parse --verify "$BASE_REF^{commit}")
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+          git checkout --quiet --detach "$base"
+          rm build/CMakeCache.txt
+          cmake -S . -B build $CONFIGURE
+          cmake --build build --target corncob_capture render_thread_checks
+          ccache --show-stats
+          mkdir "$RUNNER_TEMP/capture-tools/base" "$RUNNER_TEMP/base-checks"
+          cp build/corncob_capture "$RUNNER_TEMP/capture-tools/base/"
+          cp build/render_thread_checks "$RUNNER_TEMP/base-checks/"
+          git checkout --quiet --detach "$head"
+      # Only master's caches are kept. A pull request restores the newest of them, and can read no other pull request's;
+      # one of its own for each job and commit would crowd master's out of the repository's 10 GB.
+      - name: Save compiler cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: actions/cache/save@v5
+        with:
+          path: .cache/ccache
+          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
+      # The capture jobs run corncob_capture and render_thread_checks, the scripts in tools/, and files under docs/; the
+      # assets are embedded in the tools. So a pull request draws what its base drew when both tools are the base's byte
+      # for byte and it changes nothing outside src/, tests/, cmake/ and CMakeLists.txt, which reach a capture job only
+      # through the tools. Anything else it changes is taken to be read by a capture job: assets/, docs/, this workflow,
+      # and tools/, where corncob_capture's own source lies beside the scripts.
+      - name: Decide whether the capture jobs run
+        id: decide
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: |
+          tools="$RUNNER_TEMP/capture-tools"
+          captures=run
+          if [[ $GITHUB_EVENT_NAME != pull_request ]]; then
+            why="this is not a pull request"
+          elif ! cmp -s "$tools/corncob_capture" "$tools/base/corncob_capture"; then
+            why="corncob_capture is not the base's"
+          elif ! cmp -s "$tools/render_thread_checks" "$RUNNER_TEMP/base-checks/render_thread_checks"; then
+            why="render_thread_checks is not the base's"
+          else
+            others=$(git diff --name-only "$BASE" HEAD -- . ':(exclude)src' ':(exclude)tests' ':(exclude)cmake' ':(exclude)CMakeLists.txt')
+            if [[ -n $others ]]; then
+              why="the change reaches beyond the tools' sources, to $(head -n 5 <<< "$others" | xargs)"
+              if (( $(wc -l <<< "$others") > 5 )); then why+=" and more"; fi
+            else
+              captures=skip
+            fi
+          fi
+          echo "captures=$captures" >> "$GITHUB_OUTPUT"
+          {
+            echo '### Capture jobs'
+            echo
+            if [[ $captures == skip ]]; then
+              echo "Skipped: corncob_capture and render_thread_checks are byte for byte the base's ($BASE), and the change"
+              echo "reaches nothing else the capture jobs read, so they would draw what the base's own run drew."
+            else
+              echo "They run: $why."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the capture tools
+        if: steps.decide.outputs.captures == 'run'
+        uses: actions/upload-artifact@v7
+        with:
+          name: capture-tools
+          path: ${{ runner.temp }}/capture-tools/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tests-linux-x86_64-RelWithDebInfo
+          path: build/tests.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The cameras of the capture jobs that came before time-of-day skies, 90 of them, with the looks, sizes and renderers
+  # those jobs draw, drawn with the base's capture tool and with this commit's: the two must give the same bytes. The
+  # scenes that only the time-of-day sky, propeller and vapour, every-look, README screenshot and COBWORKS jobs draw
+  # are not among them. The clouds, time-of-day sky and propeller and vapour jobs each ran a copy of this;
+  # a job for a new look adds its cameras and its look here instead of bringing another.
+  base-comparison:
+    name: linux-x86_64 / RelWithDebInfo captures unchanged from the base
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
+    # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
+    defaults:
+      run:
+        shell: bash
+    env:
+      # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
+      LIBGL_ALWAYS_SOFTWARE: 'true'
+      # What the branch is compared with: the commit capture-tools built the base's capture tool from, which is the
+      # base a pull request would merge into, the commit before a push, or master for a run started by hand.
+      BASE_SHA: ${{ needs.capture-tools.outputs.base }}
+      WHITE_SANDS: --world=white_sands --flight --cockpit --hold --seed=7
+      # GEN-21's White Sands short-final camera.
+      TIMING: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
+      # The modern looks the base is compared with: all of them before time-of-day skies, and those without clouds, as
+      # the clouds job compared them; with --renderer=gpu the capture tool draws the replacement models unless turned off.
+      ALL_LOOKS: --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows --clouds
+      ALL_BUT_CLOUDS: --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
+        with:
+          built: ${{ needs.capture-tools.result }}
+      - name: Unpack the base's tree
+        run: |
+          mkdir "$RUNNER_TEMP/base"
+          git archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/base"
+      - name: Compare every capture with the base
+        run: |
+          capture=build/corncob_capture
+          base="$RUNNER_TEMP/base-build/corncob_capture"
+          # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
+          without=$(python3 tools/base_comparison_flags.py "$RUNNER_TEMP/base")
+          # Skips the looks it redraws on purpose, while it is not the base: see the script.
+          redrawn=$(python3 tools/base_comparison_flags.py --redrawn "$RUNNER_TEMP/base")
+          mkdir "$RUNNER_TEMP/compare" base-comparison
+          # Every camera of the other capture jobs, each once, without the size, renderer and models those jobs give it,
+          # and stills from GEN-49's landing.
+          VIEW="--flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
+          AIRFIELD="--flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7"
+          CLEAR="--world=white_sands --flight --hold --seed=7"
+          NIGHT="--world=other_worlds/midnight --flight --hold --seed=7"
+          SHADOWS="--world=white_sands --seed=7 --hold"
+          RESCUE="--world=white_sands --pilot=900,600,7.2 --attitude=0,0,0 --hold --rescue-at=0.2 --seed=7 --fov=60"
+          # The replacement models job's rescue van, looked at from where that job looks at it.
+          van=$($capture $RESCUE --advance=3 --size=640x350 --list-objects --output="$RUNNER_TEMP/compare/van.png" | grep -m1 ' type=48 ' || true)
+          if [[ -z $van ]]; then
+            echo "The rescue van did not come" >&2
+            exit 1
+          fi
+          van_index=${van%% *}
+          IFS=, read -r van_x van_y van_z <<< "${van##*position=}"
+          van_eye=$(python3 -c "import sys; x, y, z = map(float, sys.argv[1:]); print(f'--eye={x + 22:.2f},{y - 22:.2f},{z + 10:.2f} --at={x:.2f},{y:.2f},{z + 2:.2f}')" "$van_x" "$van_y" "$van_z")
+          cameras=(
+            # The haze, sun lighting, smooth edges, glow and render threads jobs
+            "view-day|--world=morning $VIEW"
+            "view-dusk|--world=dusk $VIEW"
+            "view-night|--world=other_worlds/midnight $VIEW"
+            "view-other-worlds|--world=other_worlds/exp $VIEW"
+            "view-iceworld|--world=other_worlds/iceworld $VIEW"
+            "view-wasteland|--world=wasteland $VIEW"
+            "view-fade|--world=morning $VIEW --brightness=100"
+            "view-cycling|--world=morning $VIEW --palette-phase=9000,20000,40000"
+            "view-monochrome|--world=morning $VIEW --monochrome"
+            "airfield-day|--world=morning $AIRFIELD"
+            "airfield-dusk|--world=dusk $AIRFIELD"
+            "airfield-night|--world=other_worlds/midnight $AIRFIELD"
+            "airfield-other-worlds|--world=other_worlds/exp $AIRFIELD"
+            "fade|--world=morning $AIRFIELD --brightness=100"
+            "cycling|--world=morning $AIRFIELD --palette-phase=9000,20000,40000"
+            "monochrome|--world=morning $AIRFIELD --monochrome"
+            "day-enemies|--world=morning --flight --cockpit --hold --eye=-1150,-22350,180 --at=-650,-21580,170 --seed=7"
+            "dusk-enemies|--world=dusk --flight --cockpit --hold --eye=-3700,-25300,300 --at=-3000,-23900,300 --seed=7"
+            "night-enemies|--world=other_worlds/midnight --flight --cockpit --hold --eye=-13500,450,950 --at=-13947,300,800 --seed=7"
+            "other-worlds-enemies|--world=other_worlds/exp --flight --cockpit --hold --eye=43700,-300,300 --at=44400,-100,150 --seed=7"
+            "banked|--world=dusk --flight --cockpit --hold --eye=-4600,-80,600 --at=-9400,-2000,900 --bank=35 --seed=7"
+            "day-sun|--world=morning --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,-5080,1270 --seed=7"
+            "dusk-sun|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7"
+            "front-of-sun|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7 --place-object=51:-4605,170,150:90,0,0 --place-object=14:-4585,240,172:0,0,0"
+            "mirror|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,-5080,420 --seed=7"
+            "explosion|--world=morning --flight --eye=-4150,-7120,250 --at=-3590,-6740,10 --bank=-35 --fire=both --advance=2 --hold --seed=7"
+            "chase|--world=morning --flight --chase --advance=1 --seed=7"
+            "foot|--world=morning --hold --gunsight --eye=-8790,-130,2 --at=-8600,-20,2 --seed=7"
+            "clear|--world=dusk --flight --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
+            "combat|--world=morning --flight --cockpit --advance=6 --fire=both --seed=7"
+            # The runway detail, GPU renderer and GPU looks jobs
+            "approach|$TIMING"
+            "approach-fade|$TIMING --brightness=100"
+            "approach-cycling|$TIMING --palette-phase=9000,20000,40000"
+            "altitude|$WHITE_SANDS --eye=-1500,-80,800 --at=-6400,-80,0"
+            "horizon|$WHITE_SANDS --eye=6000,-80,600 --at=-6400,-80,0"
+            "flare|$WHITE_SANDS --eye=-6000,-80,8 --at=-9400,-80,4"
+            "rollout|$WHITE_SANDS --eye=-6600,-80,2.5 --at=-9400,-80,2"
+            "white-sands-banked|$WHITE_SANDS --eye=-2500,-400,300 --at=-6400,-80,0 --bank=20"
+            "on-its-side|$WHITE_SANDS --eye=-4600,-80,600 --attitude=0,-45,-90"
+            "low-pass|--world=white_sands --flight --hold --pilot=-6300,-80,15 --attitude=180,0,0 --external --eye=-6230,-150,22 --at=-6300,-60,0 --seed=7"
+            "mirror-pilot|--world=morning --flight --cockpit --hold --pilot=-8580,-50,9 --attitude=0,0,0 --seed=7"
+            # The living people job
+            "walk|--world=white_sands --pilot=-5600,-60,7.2 --attitude=180,0,0 --walk --advance=0.5 --chase --seed=7"
+            "walk-fast|--world=white_sands --pilot=-5600,-60,7.2 --attitude=180,0,0 --walk-fast --advance=0.2 --chase --seed=7"
+            "walk-up|--world=white_sands --pilot=-5760,-75,7.2 --attitude=0,0,0 --walk --advance=0.25 --chase --seed=7"
+            "fall|--world=morning --flight --pilot=-6000,0,800 --attitude=180,0,0 --eject-at=0.2 --advance=1.4 --chase --seed=7"
+            "parachute|--world=morning --flight --pilot=-6000,0,600 --attitude=180,0,0 --eject-at=0.2 --parachute-at=1.5 --advance=4 --chase --seed=7"
+            "close|--world=white_sands --flight --cockpit --hold --eye=-5690,-60,8 --at=-5719.5,-80.7,3 --seed=7"
+            # The aircraft shadows and sharp instruments jobs
+            "shadow-runway|$SHADOWS --flight --external --pilot=-5600,-80,7.2 --attitude=180,0,0 --eye=-5560,-120,12 --at=-5600,-70,0"
+            "shadow-landing|$SHADOWS --flight --chase --pilot=-5800,-80,10 --attitude=180,-3,0"
+            "shadow-high|$SHADOWS --flight --external --pilot=-2000,-80,300 --attitude=180,0,0 --eye=-2000,-250,330 --at=-2000,-80,250"
+            "shadow-final|$SHADOWS --flight --eye=-5100,-80,50 --at=-9400,-80,0"
+            "flying|--world=white_sands --seed=7 --flight --cockpit --advance=2"
+            "chase-white-sands|--world=white_sands --seed=7 --chase --advance=1"
+            "sharp-banked|--world=morning --flight --cockpit --pilot=-4150,-7120,250 --attitude=60,-10,-35 --speed=9000 --advance=1.5"
+            # The replacement models job, and the runway ends it captured until their replacement went (GEN-74)
+            "replacement-airfield|--world=white_sands --flight --cockpit --hold --eye=-5300,500,120 --at=-6900,-100,20 --seed=7"
+            "tower|$CLEAR --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
+            "tower-top|$CLEAR --eye=-7060,-60,360 --at=-7209,160,300 --fov=50"
+            "tower-night|$NIGHT --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
+            "aircraft|$CLEAR --pilot=-7700,-80,40 --attitude=180,0,0 --external --eye=-7655,-125,52 --at=-7700,-80,40 --fov=60"
+            "aircraft-chase|--world=white_sands --flight --chase --advance=1 --seed=7"
+            "aircraft-parked|--world=morning --flight --hold --seed=7 --eye=-8790,-130,14 --at=-8600,-20,9"
+            "runway-end|$CLEAR --eye=-5560,-80,25 --at=-5900,-80,0 --fov=60"
+            "runway-end-night|$NIGHT --eye=-5560,-80,25 --at=-5900,-80,0 --fov=60"
+            "runway-end-short|$CLEAR --eye=-9690,-80,25 --at=-9400,-80,0 --fov=60"
+            "generator-orb|$CLEAR --eye=860,-70,120 --at=526.6,264.1,70 --fov=60"
+            "generator-orb-wreck|$CLEAR --eye=860,-70,120 --at=526.6,264.1,70 --fov=60 --destroy=47 --advance=2"
+            "radar|$CLEAR --eye=-5768,30,60 --at=-5898.2,160,40 --fov=60"
+            "radar-wreck|$CLEAR --eye=-5768,30,60 --at=-5898.2,160,40 --fov=60 --destroy=37,38 --advance=2"
+            "platform|$CLEAR --eye=-6700,-291,70 --at=-6770,-221,25 --fov=60"
+            "survey-marker|$CLEAR --eye=45,-45,30 --at=0,0,0 --fov=60"
+            "tower-doorway|$CLEAR --eye=-7194,95,9 --at=-7209,140,6 --fov=50"
+            "experimental-aircraft|$CLEAR --eye=-8575,-35,18 --at=-8609.7,0,5 --fov=60"
+            "rescue-van|$RESCUE --advance=3 $van_eye"
+            "rescue-van-wreck|$RESCUE --advance=4 --destroy=$van_index --destroy-at=3 $van_eye"
+            # The building shadows job
+            "building-tower|$CLEAR --eye=-6800,320,260 --at=-7209,320,0 --fov=70"
+            "building-radar|$CLEAR --eye=-5780,100,90 --at=-5898,220,0 --fov=60"
+            "overview|$CLEAR --eye=-4600,-80,600 --at=-7200,100,0"
+            "overview-night|$NIGHT --eye=-4600,-80,600 --at=-7200,100,0"
+            # The clouds job
+            "cloud-beside|$WHITE_SANDS --eye=-8222,700,1874 --at=-8222,1949,1874"
+            "cloud-above|$WHITE_SANDS --eye=-11222,1949,3500 --at=-8222,1949,1874"
+            "cloud-inside|$WHITE_SANDS --eye=-8222,1949,1874 --attitude=180,0,0"
+            "airfield-through-cloud|$WHITE_SANDS --eye=-8222,2800,2300 --at=-8222,-80,0"
+            "drifted|$TIMING --advance=30"
+            "night-high|--world=other_worlds/midnight --flight --cockpit --hold --eye=-4600,-80,900 --at=-9400,-80,700 --seed=7"
+            # GEN-49's landing, from the landing videos and building shadows jobs
+            "landing-start|--scene=white-sands-landing"
+            "landing|--scene=white-sands-landing --advance=12"
+            "landing-tower|--scene=white-sands-landing --advance=20"
+            "landing-flare|--scene=white-sands-landing --advance=28"
+            "landing-touchdown|--scene=white-sands-landing --advance=29.5"
+            "landing-chase|--scene=white-sands-landing --chase --advance=26"
+          )
+          looks=(
+            "none|"
+            "runway-detail|--runway-detail"
+            "haze|--haze"
+            "sun-lighting|--sun-lighting"
+            "haze-sun-lighting|--haze --sun-lighting"
+            "smooth-edges|--smooth-edges"
+            "glow|--glow"
+            "aircraft-shadows|--aircraft-shadows"
+            "living-people|--living-people"
+            "sharp-instruments|--sharp-instruments"
+            "building-shadows|--building-shadows"
+            "clouds|--clouds"
+            "all-but-clouds|$ALL_BUT_CLOUDS"
+            "all|$ALL_LOOKS"
+          )
+          # The CPU renderer, the GPU renderer with the original models and with the replacement models.
+          renderers=("cpu|" "gpu|--renderer=gpu --replacement-models=off" "gpu-replacement-models|--renderer=gpu --replacement-models=on")
+          # Without the replacement models while this commit redraws them: see the script.
+          models="the original and the replacement models"
+          compared_models=$(python3 tools/base_comparison_models.py "$RUNNER_TEMP/base")
+          if [[ $compared_models == off ]]; then
+            unset 'renderers[2]'
+            models="the original models"
+          fi
+          compared=0
+          skipped=0
+          compare() {
+            local id=$1
+            shift
+            for flag in $redrawn; do [[ " $* " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $* " == *" --renderer=gpu "* ) ]] && skipped=$((skipped + 1)) && return; done
+            # Both at once: a capture leaves cores idle, and a pair of the CPU renderer's takes 0.7 times as long on four
+            # cores as one after the other.
+            $base "$@" $without --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt" &
+            local base_pid=$!
+            $capture "$@" $without --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
+            wait "$base_pid"
+            if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
+                || ! cmp -s "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; then
+              echo "The $id capture differs from the base: $*" >&2
+              cp "$RUNNER_TEMP/compare/base.png" "base-comparison/differs-$id-base.png"
+              cp "$RUNNER_TEMP/compare/branch.png" "base-comparison/differs-$id-branch.png"
+              exit 1
+            fi
+            compared=$((compared + 1))
+          }
+          for camera in "${cameras[@]}"; do
+            name=${camera%%|*}
+            arguments=${camera#*|}
+            for renderer in "${renderers[@]}"; do
+              # The monochrome display only on the CPU, which alone draws it.
+              [[ ${renderer%%|*} == cpu || $arguments != *--monochrome* ]] || continue
+              # Each look alone, all but clouds and all together at 3840x2160 ...
+              for look in "${looks[@]}"; do
+                compare "$name-${look%%|*}-${renderer%%|*}" $arguments ${look#*|} ${renderer#*|}
+              done
+              # ... and none, all but clouds and all of them at the other jobs' other sizes.
+              for size in 1920x1080 1366x768 640x350; do
+                for look in "none|" "all-but-clouds|$ALL_BUT_CLOUDS" "all|$ALL_LOOKS"; do
+                  compare "$name-${look%%|*}-${renderer%%|*}-$size" $arguments ${look#*|} ${renderer#*|} --size=$size
+                done
+              done
+            done
+          done
+          {
+            echo '### Captures unchanged from the base'
+            echo
+            echo "$compared captures are byte-identical to the base ($BASE_SHA), with the same capture output: ${#cameras[@]} cameras,"
+            echo "every camera of the other capture jobs, each with ${#looks[@]} combinations of looks at 3840x2160 and with none, all but clouds and all of them at"
+            echo "1920x1080, 1366x768 and 640x350, on the CPU renderer and on the GPU renderer with $models."
+            if [[ $skipped != 0 ]]; then echo "$skipped captures of those, with looks this change redraws, were skipped."; fi
+          } | tee base-comparison/unchanged.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the count, and any capture that differs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: base-comparison
+          path: base-comparison/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  runway-detail:
+    name: linux-x86_64 / RelWithDebInfo runway detail captures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
+    # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Short final to White Sands: 634 m before the threshold, 50 m up, looking down the runway.
+      CAMERA: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
+      # The same runway from 800 m up, 4.2 km out.
+      ALTITUDE_CAMERA: --world=white_sands --flight --cockpit --hold --eye=-1500,-80,800 --at=-6400,-80,0 --seed=7
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
+        with:
+          built: ${{ needs.capture-tools.result }}
       - name: Capture and time runway detail off and on
         run: |
           mkdir captures
@@ -307,14 +718,13 @@ jobs:
     name: linux-x86_64 / RelWithDebInfo haze captures
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
         shell: bash
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
-      CCACHE_MAXSIZE: 500M
-      CMAKE_BUILD_PARALLEL_LEVEL: 3
       # From 120 m up, 4.8 km east of the home airfield, looking west along its runway towards the horizon.
       VIEW: --flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7
       # Climbing and banked to the right over the Dusk airfield, with the rear-view mirror.
@@ -325,48 +735,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Install dependencies
-        run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache libpng-dev \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols
-          .github/scripts/mirror-glfw.sh
-      - name: Restore compiler cache
-        uses: actions/cache@v5
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
         with:
-          path: .cache/ccache
-          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
-            ccache-linux-x86_64-RelWithDebInfo-capture-
-      - name: Restore Boost
-        id: boost
-        uses: actions/cache@v5
-        with:
-          path: .cache/boost
-          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
-      - name: Build Boost
-        if: steps.boost.outputs.cache-hit != 'true'
-        run: |
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
-            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
-          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
-          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/boost_1_90_0"
-          ./bootstrap.sh --with-libraries=program_options
-          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
-          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
-            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
-      - name: Configure
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-      # The full test suite runs in the platform builds and in the capture jobs with software OpenGL
-      # (landing, gpu-renderer, clouds, sharp-instruments), so this job builds only the capture tool.
-      - name: Build
-        run: cmake --build build --target corncob_capture
+          built: ${{ needs.capture-tools.result }}
       - name: Capture haze off and on in each kind of theatre
         run: |
           mkdir captures
@@ -444,14 +816,13 @@ jobs:
     name: linux-x86_64 / RelWithDebInfo sun lighting captures
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
         shell: bash
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
-      CCACHE_MAXSIZE: 500M
-      CMAKE_BUILD_PARALLEL_LEVEL: 3
       # 14 m up beside the home airfield's parked aircraft, looking east past them to the control tower.
       AIRFIELD: --flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7
       # Climbing and banked to the right over the Dusk airfield, with the rear-view mirror.
@@ -462,48 +833,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Install dependencies
-        run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache libpng-dev \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols
-          .github/scripts/mirror-glfw.sh
-      - name: Restore compiler cache
-        uses: actions/cache@v5
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
         with:
-          path: .cache/ccache
-          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
-            ccache-linux-x86_64-RelWithDebInfo-capture-
-      - name: Restore Boost
-        id: boost
-        uses: actions/cache@v5
-        with:
-          path: .cache/boost
-          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
-      - name: Build Boost
-        if: steps.boost.outputs.cache-hit != 'true'
-        run: |
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
-            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
-          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
-          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/boost_1_90_0"
-          ./bootstrap.sh --with-libraries=program_options
-          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
-          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
-            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
-      - name: Configure
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-      # The full test suite runs in the platform builds and in the capture jobs with software OpenGL
-      # (landing, gpu-renderer, clouds, sharp-instruments), so this job builds only the capture tool.
-      - name: Build
-        run: cmake --build build --target corncob_capture
+          built: ${{ needs.capture-tools.result }}
       - name: Capture sun lighting off and on in each kind of theatre
         run: |
           mkdir captures
@@ -586,14 +919,13 @@ jobs:
     name: linux-x86_64 / RelWithDebInfo smooth edges captures
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
         shell: bash
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
-      CCACHE_MAXSIZE: 500M
-      CMAKE_BUILD_PARALLEL_LEVEL: 3
       # From 120 m up, 4.8 km east of the home airfield, looking west along its runway towards the horizon.
       VIEW: --flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7
       # Climbing and banked to the right over the Dusk airfield, with the rear-view mirror.
@@ -606,48 +938,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Install dependencies
-        run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache libpng-dev \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols
-          .github/scripts/mirror-glfw.sh
-      - name: Restore compiler cache
-        uses: actions/cache@v5
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
         with:
-          path: .cache/ccache
-          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
-            ccache-linux-x86_64-RelWithDebInfo-capture-
-      - name: Restore Boost
-        id: boost
-        uses: actions/cache@v5
-        with:
-          path: .cache/boost
-          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
-      - name: Build Boost
-        if: steps.boost.outputs.cache-hit != 'true'
-        run: |
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
-            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
-          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
-          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/boost_1_90_0"
-          ./bootstrap.sh --with-libraries=program_options
-          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
-          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
-            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
-      - name: Configure
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-      # The full test suite runs in the platform builds and in the capture jobs with software OpenGL
-      # (landing, gpu-renderer, clouds, sharp-instruments), so this job builds only the capture tool.
-      - name: Build
-        run: cmake --build build --target corncob_capture
+          built: ${{ needs.capture-tools.result }}
       - name: Capture smooth edges off and on
         run: |
           mkdir captures
@@ -770,14 +1064,13 @@ jobs:
     name: linux-x86_64 / RelWithDebInfo lighting and smooth edges without haze
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
         shell: bash
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
-      CCACHE_MAXSIZE: 500M
-      CMAKE_BUILD_PARALLEL_LEVEL: 3
       # GEN-44's camera 14 m up beside the home airfield's parked aircraft, looking east past them to the control tower.
       AIRFIELD: --flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7
       # Climbing and banked to the right over the Dusk airfield, with the rear-view mirror.
@@ -788,48 +1081,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Install dependencies
-        run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache libpng-dev \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols
-          .github/scripts/mirror-glfw.sh
-      - name: Restore compiler cache
-        uses: actions/cache@v5
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
         with:
-          path: .cache/ccache
-          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
-            ccache-linux-x86_64-RelWithDebInfo-capture-
-      - name: Restore Boost
-        id: boost
-        uses: actions/cache@v5
-        with:
-          path: .cache/boost
-          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
-      - name: Build Boost
-        if: steps.boost.outputs.cache-hit != 'true'
-        run: |
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
-            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
-          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
-          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/boost_1_90_0"
-          ./bootstrap.sh --with-libraries=program_options
-          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
-          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
-            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
-      - name: Configure
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-      # The full test suite runs in the platform builds and in the capture jobs with software OpenGL
-      # (landing, gpu-renderer, clouds, sharp-instruments), so this job builds only the capture tool.
-      - name: Build
-        run: cmake --build build --target corncob_capture
+          built: ${{ needs.capture-tools.result }}
       - name: Capture sun lighting and smooth edges with haze off, beside haze on
         run: |
           mkdir captures
@@ -935,14 +1190,13 @@ jobs:
     name: linux-x86_64 / RelWithDebInfo glow captures
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
         shell: bash
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
-      CCACHE_MAXSIZE: 500M
-      CMAKE_BUILD_PARALLEL_LEVEL: 3
       # From 120 m up, 4.8 km east of the home airfield, looking west along its runway towards the horizon.
       VIEW: --flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7
       # From the same place, looking at the sun: south and up in Atkinsville's morning, north and low at Dusk.
@@ -963,48 +1217,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Install dependencies
-        run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache libpng-dev \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols
-          .github/scripts/mirror-glfw.sh
-      - name: Restore compiler cache
-        uses: actions/cache@v5
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
         with:
-          path: .cache/ccache
-          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
-            ccache-linux-x86_64-RelWithDebInfo-capture-
-      - name: Restore Boost
-        id: boost
-        uses: actions/cache@v5
-        with:
-          path: .cache/boost
-          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
-      - name: Build Boost
-        if: steps.boost.outputs.cache-hit != 'true'
-        run: |
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
-            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
-          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
-          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/boost_1_90_0"
-          ./bootstrap.sh --with-libraries=program_options
-          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
-          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
-            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
-      - name: Configure
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-      # The full test suite runs in the platform builds and in the capture jobs with software OpenGL
-      # (landing, gpu-renderer, clouds, sharp-instruments), so this job builds only the capture tool.
-      - name: Build
-        run: cmake --build build --target corncob_capture
+          built: ${{ needs.capture-tools.result }}
       - name: Capture glow off and on
         run: |
           mkdir captures
@@ -1151,14 +1367,13 @@ jobs:
     name: linux-x86_64 / RelWithDebInfo render threads captures
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
         shell: bash
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
-      CCACHE_MAXSIZE: 500M
-      CMAKE_BUILD_PARALLEL_LEVEL: 3
       # The cameras of the modern-look jobs above.
       VIEW: --flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7
       BANKED: --world=dusk --flight --cockpit --hold --eye=-4600,-80,600 --at=-9400,-2000,900 --bank=35 --seed=7
@@ -1168,62 +1383,22 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      # The commit this one is compared with: a pull request's base, the master commit before a push, or master.
+      # The commit this one is compared with, whose capture tool the capture-tools job built: a pull request's base, the
+      # master commit before a push, or master.
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
           path: base-tree
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000' && github.event.before || 'master' }}
-      - name: Install dependencies
-        run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache libpng-dev \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols
-          .github/scripts/mirror-glfw.sh
-      - name: Restore compiler cache
-        uses: actions/cache@v5
+          ref: ${{ needs.capture-tools.outputs.base }}
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
         with:
-          path: .cache/ccache
-          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
-            ccache-linux-x86_64-RelWithDebInfo-capture-
-      - name: Restore Boost
-        id: boost
-        uses: actions/cache@v5
-        with:
-          path: .cache/boost
-          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
-      - name: Build Boost
-        if: steps.boost.outputs.cache-hit != 'true'
-        run: |
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
-            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
-          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
-          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/boost_1_90_0"
-          ./bootstrap.sh --with-libraries=program_options
-          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
-          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
-            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
-      - name: Configure
-        run: |
-          for tree in . base-tree; do
-            cmake -S "$tree" -B "$tree/build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-              -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-              "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-          done
-      - name: Build
-        run: |
-          cmake --build build --target corncob_capture render_thread_checks
-          cmake --build base-tree/build --target corncob_capture
-          echo "Comparing $(git rev-parse HEAD) with base $(git -C base-tree rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+          built: ${{ needs.capture-tools.result }}
       - name: Test
         # Several runs, side by side, so that the threads drawing each frame wait on each other often and under load:
         # a lost wake-up would hang a run past its timeout.
         run: |
-          ctest --test-dir build --output-on-failure --timeout 300 --output-junit tests.xml -R '^render_threads$'
+          echo "Comparing $(git rev-parse HEAD) with base $(git -C base-tree rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
           for round in 1 2 3 4 5 6 7 8 9 10; do
             pids=()
             for copy in 1 2 3; do
@@ -1237,7 +1412,7 @@ jobs:
       - name: Compare captures with the base at each thread count
         run: |
           mkdir -p captures identity
-          base=base-tree/build/corncob_capture
+          base="$RUNNER_TEMP/base-build/corncob_capture"
           capture=build/corncob_capture
           # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
           without=$(python3 tools/base_comparison_flags.py base-tree)
@@ -1311,7 +1486,7 @@ jobs:
           test "$failed" -eq 0
       - name: Time 4K frames at 1, 2 and 4 threads
         run: |
-          base=base-tree/build/corncob_capture
+          base="$RUNNER_TEMP/base-build/corncob_capture"
           capture=build/corncob_capture
           # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
           without=$(python3 tools/base_comparison_flags.py base-tree)
@@ -1374,14 +1549,13 @@ jobs:
     name: linux-x86_64 / RelWithDebInfo landing videos
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
         shell: bash
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
-      CCACHE_MAXSIZE: 500M
-      CMAKE_BUILD_PARALLEL_LEVEL: 3
       # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
       LIBGL_ALWAYS_SOFTWARE: 'true'
       # The named White Sands landing from the cockpit at 1920x1080: FRAMES frames at FPS per second, 32 s.
@@ -1392,50 +1566,11 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Install dependencies
-        run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache libpng-dev ffmpeg \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-numpy python3-pil
-          .github/scripts/mirror-glfw.sh
-      - name: Restore compiler cache
-        uses: actions/cache@v5
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
         with:
-          path: .cache/ccache
-          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
-            ccache-linux-x86_64-RelWithDebInfo-capture-
-      - name: Restore Boost
-        id: boost
-        uses: actions/cache@v5
-        with:
-          path: .cache/boost
-          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
-      - name: Build Boost
-        if: steps.boost.outputs.cache-hit != 'true'
-        run: |
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
-            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
-          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
-          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/boost_1_90_0"
-          ./bootstrap.sh --with-libraries=program_options
-          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
-          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
-            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
-      - name: Configure
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-      - name: Build
-        run: |
-          cmake --build build
-          cmake --build build --target corncob_capture
-      - name: Test
-        run: ctest --test-dir build --output-on-failure --parallel 3 --timeout 180 --output-junit tests.xml
+          built: ${{ needs.capture-tools.result }}
+          packages: ffmpeg python3-numpy python3-pil
       - name: Render the landing in stock Redux, with the modern looks and with the GPU renderer, twice each
         run: |
           capture=build/corncob_capture
@@ -1586,14 +1721,13 @@ jobs:
     name: linux-x86_64 / RelWithDebInfo living people captures
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
         shell: bash
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
-      CCACHE_MAXSIZE: 500M
-      CMAKE_BUILD_PARALLEL_LEVEL: 3
       # What the branch is compared with: the base it would merge into, or the commit before a push.
       BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
       # The pilot on foot in the chase view, 120 m east of a White Sands crew member and running west along the runway
@@ -1614,58 +1748,15 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Install dependencies
-        run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache libpng-dev \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols
-          .github/scripts/mirror-glfw.sh
-      - name: Restore compiler cache
-        uses: actions/cache@v5
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
         with:
-          path: .cache/ccache
-          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
-            ccache-linux-x86_64-RelWithDebInfo-capture-
-      - name: Restore Boost
-        id: boost
-        uses: actions/cache@v5
-        with:
-          path: .cache/boost
-          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
-      - name: Build Boost
-        if: steps.boost.outputs.cache-hit != 'true'
-        run: |
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
-            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
-          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
-          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/boost_1_90_0"
-          ./bootstrap.sh --with-libraries=program_options
-          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
-          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
-            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
-      - name: Configure
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-      # The full test suite runs in the platform builds and in the capture jobs with software OpenGL
-      # (landing, gpu-renderer, clouds, sharp-instruments), so this job builds only the capture tool.
-      - name: Build
-        run: cmake --build build --target corncob_capture
-      - name: Build the base's capture tool
+          built: ${{ needs.capture-tools.result }}
+      - name: Unpack the base's tree
         if: env.BASE_SHA != ''
         run: |
           mkdir "$RUNNER_TEMP/base"
           git archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/base"
-          cmake -S "$RUNNER_TEMP/base" -B "$RUNNER_TEMP/base-build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-          cmake --build "$RUNNER_TEMP/base-build" --target corncob_capture
       - name: Capture living people off and on
         run: |
           mkdir captures
@@ -1901,14 +1992,13 @@ jobs:
     name: linux-x86_64 / RelWithDebInfo GPU renderer captures
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
         shell: bash
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
-      CCACHE_MAXSIZE: 500M
-      CMAKE_BUILD_PARALLEL_LEVEL: 3
       # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
       LIBGL_ALWAYS_SOFTWARE: 'true'
       WHITE_SANDS: --world=white_sands --flight --cockpit --hold --seed=7
@@ -1921,57 +2011,14 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Install dependencies
-        run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache libpng-dev \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-numpy python3-pil
-          .github/scripts/mirror-glfw.sh
-      - name: Restore compiler cache
-        uses: actions/cache@v5
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
         with:
-          path: .cache/ccache
-          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
-            ccache-linux-x86_64-RelWithDebInfo-capture-
-      - name: Restore Boost
-        id: boost
-        uses: actions/cache@v5
-        with:
-          path: .cache/boost
-          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
-      - name: Build Boost
-        if: steps.boost.outputs.cache-hit != 'true'
+          built: ${{ needs.capture-tools.result }}
+          packages: python3-numpy python3-pil
+      - name: Keep what the GPU renderer's checks printed
         run: |
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
-            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
-          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
-          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/boost_1_90_0"
-          ./bootstrap.sh --with-libraries=program_options
-          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
-          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
-            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
-      - name: Configure
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-      - name: Build
-        run: |
-          cmake --build build
-          cmake --build build --target corncob_capture
-      - name: Test
-        run: |
-          ctest --test-dir build --output-on-failure --parallel 3 --timeout 180 --output-junit tests.xml
-          # The GPU renderer's own test must have run here, not been skipped for want of a context.
-          ctest --test-dir build -R '^gpu_renderer$' --output-on-failure | tee gpu-test.txt
-          if grep -q Skipped gpu-test.txt; then
-            echo "The GPU renderer test was skipped" >&2
-            exit 1
-          fi
+          cp "$RUNNER_TEMP/capture-tools/test-logs/gpu-renderer.txt" gpu-test.txt
       - name: Check out the base commit
         if: github.event_name == 'pull_request'
         uses: actions/checkout@v6
@@ -1979,14 +2026,6 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
           persist-credentials: false
-      - name: Build the base commit's capture tool
-        if: github.event_name == 'pull_request'
-        run: |
-          cmake -S base -B "$RUNNER_TEMP/base-build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-          cmake --build "$RUNNER_TEMP/base-build" --target corncob_capture
       - name: Check that the CPU renderer draws exactly as the base commit's
         if: github.event_name == 'pull_request'
         run: |
@@ -2206,14 +2245,13 @@ jobs:
     name: linux-x86_64 / RelWithDebInfo aircraft shadow captures
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
         shell: bash
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
-      CCACHE_MAXSIZE: 500M
-      CMAKE_BUILD_PARALLEL_LEVEL: 3
       # White Sands' sun is 45 degrees up. Each camera is captured with shadows off and on.
       COMMON: --world=white_sands --seed=7 --hold
       RUNWAY: --flight --external --pilot=-5600,-80,7.2 --attitude=180,0,0 --eye=-5560,-120,12 --at=-5600,-70,0
@@ -2236,54 +2274,10 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
           persist-credentials: false
-      - name: Install dependencies
-        run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache libpng-dev \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols
-          .github/scripts/mirror-glfw.sh
-      - name: Restore compiler cache
-        uses: actions/cache@v5
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
         with:
-          path: .cache/ccache
-          key: ccache-linux-x86_64-RelWithDebInfo-shadows-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            ccache-linux-x86_64-RelWithDebInfo-shadows-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
-            ccache-linux-x86_64-RelWithDebInfo-shadows-
-      - name: Restore Boost
-        id: boost
-        uses: actions/cache@v5
-        with:
-          path: .cache/boost
-          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
-      - name: Build Boost
-        if: steps.boost.outputs.cache-hit != 'true'
-        run: |
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
-            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
-          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
-          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/boost_1_90_0"
-          ./bootstrap.sh --with-libraries=program_options
-          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
-          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
-            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
-      - name: Configure
-        run: |
-          configure() {
-            cmake -S "$1" -B "$2" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-              -DBUILD_TESTING="$3" -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-              "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-          }
-          configure . build OFF
-          if [[ -d base ]]; then configure base build-base OFF; fi
-      # The full test suite runs in the platform builds and in the capture jobs with software OpenGL
-      # (landing, gpu-renderer, clouds, sharp-instruments), so this job builds only the capture tool.
-      - name: Build
-        run: |
-          cmake --build build --target corncob_capture
-          if [[ -d base ]]; then cmake --build build-base --target corncob_capture; fi
+          built: ${{ needs.capture-tools.result }}
       - name: Check shadows off matches the base
         if: github.event_name == 'pull_request'
         run: |
@@ -2305,7 +2299,7 @@ jobs:
               for camera in "$RUNWAY" "$LOW_PASS" "$LANDING" "$HIGH" "$MIRROR" "--flight --cockpit --advance=2" "--chase --advance=1" \
                   "--flight --hold --eye=-5100,-80,50 --at=-9400,-80,0"; do
                 args="--world=$world --seed=7 $camera $look --size=1920x1080"
-                build-base/corncob_capture $args $without --output=identity/base.png > /dev/null
+                "$RUNNER_TEMP/base-build/corncob_capture" $args $without --output=identity/base.png > /dev/null
                 build/corncob_capture $args $without --output=identity/off.png > /dev/null
                 if ! cmp identity/base.png identity/off.png; then
                   echo "Shadows off differs from the base: $args" >&2
@@ -2425,14 +2419,13 @@ jobs:
     name: linux-x86_64 / RelWithDebInfo building shadow captures
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
         shell: bash
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
-      CCACHE_MAXSIZE: 500M
-      CMAKE_BUILD_PARALLEL_LEVEL: 3
       # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
       LIBGL_ALWAYS_SOFTWARE: 'true'
       # What the branch is compared with: the base it would merge into, or the commit before a push.
@@ -2463,63 +2456,18 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Install dependencies
-        run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache libpng-dev \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-pil
-          .github/scripts/mirror-glfw.sh
-      - name: Restore compiler cache
-        uses: actions/cache@v5
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
         with:
-          path: .cache/ccache
-          key: ccache-linux-x86_64-RelWithDebInfo-buildings-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            ccache-linux-x86_64-RelWithDebInfo-buildings-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
-            ccache-linux-x86_64-RelWithDebInfo-buildings-
-            ccache-linux-x86_64-RelWithDebInfo-capture-
-      - name: Restore Boost
-        id: boost
-        uses: actions/cache@v5
-        with:
-          path: .cache/boost
-          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
-      - name: Build Boost
-        if: steps.boost.outputs.cache-hit != 'true'
-        run: |
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
-            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
-          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
-          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/boost_1_90_0"
-          ./bootstrap.sh --with-libraries=program_options
-          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
-          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
-            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
-      - name: Configure
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-      - name: Build
-        run: |
-          cmake --build build
-          cmake --build build --target corncob_capture
-      - name: Test the shadows, with the GPU renderer on software OpenGL
-        run: |
-          ctest --test-dir build --output-on-failure --timeout 600 -R 'aircraft_shadows|gpu_renderer' --output-junit tests.xml
-          grep -E 'Control tower|Tower.s shadow' build/Testing/Temporary/LastTest.log | tee -a "$GITHUB_STEP_SUMMARY" || true
-      - name: Build the base's capture tool
+          built: ${{ needs.capture-tools.result }}
+          packages: python3-pil
+      - name: Show what the shadow checks measured
+        run: tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/capture-tools/test-logs/building-shadows.txt"
+      - name: Unpack the base's tree
         if: env.BASE_SHA != ''
         run: |
           mkdir "$RUNNER_TEMP/base"
           git archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/base"
-          cmake -S "$RUNNER_TEMP/base" -B "$RUNNER_TEMP/base-build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-          cmake --build "$RUNNER_TEMP/base-build" --target corncob_capture
       - name: Compare captures with the base, building shadows off
         if: env.BASE_SHA != ''
         run: |
@@ -2720,14 +2668,13 @@ jobs:
     name: linux-x86_64 / RelWithDebInfo GPU replacement models
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
         shell: bash
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
-      CCACHE_MAXSIZE: 500M
-      CMAKE_BUILD_PARALLEL_LEVEL: 3
       # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
       LIBGL_ALWAYS_SOFTWARE: 'true'
       # GEN-49's White Sands landing from the cockpit at 1920x1080: FRAMES frames at FPS per second, 32 s.
@@ -2740,46 +2687,11 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Install dependencies
-        run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache libpng-dev ffmpeg \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-numpy python3-pil
-          .github/scripts/mirror-glfw.sh
-      - name: Restore compiler cache
-        uses: actions/cache@v5
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
         with:
-          path: .cache/ccache
-          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
-            ccache-linux-x86_64-RelWithDebInfo-capture-
-      - name: Restore Boost
-        id: boost
-        uses: actions/cache@v5
-        with:
-          path: .cache/boost
-          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
-      - name: Build Boost
-        if: steps.boost.outputs.cache-hit != 'true'
-        run: |
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
-            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
-          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
-          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/boost_1_90_0"
-          ./bootstrap.sh --with-libraries=program_options
-          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
-          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
-            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
-      - name: Configure
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-      - name: Build
-        run: cmake --build build --target corncob_capture
+          built: ${{ needs.capture-tools.result }}
+          packages: ffmpeg python3-numpy python3-pil
       - name: Render the landing with the GPU renderer, replacement models off and on
         run: |
           capture=build/corncob_capture
@@ -2951,14 +2863,13 @@ jobs:
     name: linux-x86_64 / RelWithDebInfo GPU renderer modern looks
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
         shell: bash
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
-      CCACHE_MAXSIZE: 500M
-      CMAKE_BUILD_PARALLEL_LEVEL: 3
       # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
       LIBGL_ALWAYS_SOFTWARE: 'true'
       # The modern looks the GPU renderer draws, as NAME|FLAGS separated by semicolons; sun lighting alone is lighting
@@ -2980,46 +2891,11 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Install dependencies
-        run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache libpng-dev ffmpeg \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-numpy python3-pil
-          .github/scripts/mirror-glfw.sh
-      - name: Restore compiler cache
-        uses: actions/cache@v5
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
         with:
-          path: .cache/ccache
-          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
-            ccache-linux-x86_64-RelWithDebInfo-capture-
-      - name: Restore Boost
-        id: boost
-        uses: actions/cache@v5
-        with:
-          path: .cache/boost
-          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
-      - name: Build Boost
-        if: steps.boost.outputs.cache-hit != 'true'
-        run: |
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
-            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
-          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
-          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/boost_1_90_0"
-          ./bootstrap.sh --with-libraries=program_options
-          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
-          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
-            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
-      - name: Configure
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-      - name: Build
-        run: cmake --build build --target corncob_capture
+          built: ${{ needs.capture-tools.result }}
+          packages: ffmpeg python3-numpy python3-pil
       - name: Write the comparison script
         run: |
           mkdir -p looks
@@ -3257,14 +3133,13 @@ jobs:
     name: linux-x86_64 / RelWithDebInfo sharp instrument captures
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
         shell: bash
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
-      CCACHE_MAXSIZE: 500M
-      CMAKE_BUILD_PARALLEL_LEVEL: 3
       # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
       LIBGL_ALWAYS_SOFTWARE: 'true'
       # GEN-21's White Sands short-final camera from the cockpit, for frame times.
@@ -3284,61 +3159,16 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
           persist-credentials: false
-      - name: Install dependencies
-        run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache libpng-dev \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-numpy python3-pil
-          .github/scripts/mirror-glfw.sh
-      - name: Restore compiler cache
-        uses: actions/cache@v5
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
         with:
-          path: .cache/ccache
-          key: ccache-linux-x86_64-RelWithDebInfo-sharp-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            ccache-linux-x86_64-RelWithDebInfo-sharp-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
-            ccache-linux-x86_64-RelWithDebInfo-sharp-
-            ccache-linux-x86_64-RelWithDebInfo-capture-
-      - name: Restore Boost
-        id: boost
-        uses: actions/cache@v5
-        with:
-          path: .cache/boost
-          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
-      - name: Build Boost
-        if: steps.boost.outputs.cache-hit != 'true'
-        run: |
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
-            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
-          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
-          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/boost_1_90_0"
-          ./bootstrap.sh --with-libraries=program_options
-          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
-          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
-            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
-      - name: Configure
-        run: |
-          configure() {
-            cmake -S "$1" -B "$2" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-              -DBUILD_TESTING="$3" -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-              "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-          }
-          configure . build ON
-          if [[ -d base ]]; then configure base build-base OFF; fi
-      - name: Build
-        run: |
-          cmake --build build
-          cmake --build build --target corncob_capture
-          if [[ -d base ]]; then cmake --build build-base --target corncob_capture; fi
-      - name: Test
-        run: ctest --test-dir build --output-on-failure --parallel 3 --timeout 300 --output-junit tests.xml
+          built: ${{ needs.capture-tools.result }}
+          packages: python3-numpy python3-pil
       - name: Check sharp instruments off matches the base
         if: github.event_name == 'pull_request'
         run: |
           mkdir -p identity
-          old=build-base/corncob_capture
+          old="$RUNNER_TEMP/base-build/corncob_capture"
           new=build/corncob_capture
           # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
           without=$(python3 tools/base_comparison_flags.py base)
@@ -3594,18 +3424,15 @@ jobs:
     name: linux-x86_64 / RelWithDebInfo cloud captures
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
         shell: bash
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
-      CCACHE_MAXSIZE: 500M
-      CMAKE_BUILD_PARALLEL_LEVEL: 3
       # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
       LIBGL_ALWAYS_SOFTWARE: 'true'
-      # What the branch is compared with: the base it would merge into, or the commit before a push.
-      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
       WHITE_SANDS: --world=white_sands --flight --cockpit --hold --seed=7
       # GEN-21's White Sands short-final camera, for frame times.
       TIMING: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
@@ -3623,70 +3450,15 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          fetch-depth: 0
-      - name: Install dependencies
-        run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache libpng-dev ffmpeg \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-numpy python3-pil
-          .github/scripts/mirror-glfw.sh
-      - name: Restore compiler cache
-        uses: actions/cache@v5
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
         with:
-          path: .cache/ccache
-          key: ccache-linux-x86_64-RelWithDebInfo-clouds-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            ccache-linux-x86_64-RelWithDebInfo-clouds-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
-            ccache-linux-x86_64-RelWithDebInfo-clouds-
-            ccache-linux-x86_64-RelWithDebInfo-capture-
-      - name: Restore Boost
-        id: boost
-        uses: actions/cache@v5
-        with:
-          path: .cache/boost
-          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
-      - name: Build Boost
-        if: steps.boost.outputs.cache-hit != 'true'
-        run: |
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
-            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
-          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
-          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/boost_1_90_0"
-          ./bootstrap.sh --with-libraries=program_options
-          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
-          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
-            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
-      - name: Configure
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-      - name: Build
-        run: |
-          cmake --build build
-          cmake --build build --target corncob_capture
-      - name: Test
+          built: ${{ needs.capture-tools.result }}
+          packages: ffmpeg python3-numpy python3-pil
+      - name: Keep what the cloud checks printed
         run: |
           mkdir -p clouds
-          ctest --test-dir build --output-on-failure --parallel 3 --timeout 180 --output-junit tests.xml
-          # The cloud checks print each theatre's layer and what the clouds change; the GPU's must have run, not been skipped.
-          ctest --test-dir build -R '^cloud_' --output-on-failure --verbose | tee clouds/tests.txt
-          if grep -q Skipped clouds/tests.txt; then
-            echo "A cloud test was skipped" >&2
-            exit 1
-          fi
-      - name: Build the base's capture tool
-        if: env.BASE_SHA != ''
-        run: |
-          mkdir "$RUNNER_TEMP/base"
-          git archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/base"
-          cmake -S "$RUNNER_TEMP/base" -B "$RUNNER_TEMP/base-build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-          cmake --build "$RUNNER_TEMP/base-build" --target corncob_capture
+          cp "$RUNNER_TEMP/capture-tools/test-logs/clouds.txt" clouds/tests.txt
       - name: Capture key scenes with clouds off and on
         run: |
           capture=build/corncob_capture
@@ -3782,192 +3554,6 @@ jobs:
           done
           echo "GEN-49's landing flew the same path and drew the same objects with clouds off and on, with the original colours and with every look but time-of-day skies." \
             | tee clouds/landing.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Compare every existing capture with the base, clouds off
-        if: env.BASE_SHA != ''
-        run: |
-          capture=build/corncob_capture
-          base="$RUNNER_TEMP/base-build/corncob_capture"
-          # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
-          without=$(python3 tools/base_comparison_flags.py "$RUNNER_TEMP/base")
-          # Skips the looks it redraws on purpose, while it is not the base: see the script.
-          redrawn=$(python3 tools/base_comparison_flags.py --redrawn "$RUNNER_TEMP/base")
-          mkdir "$RUNNER_TEMP/compare"
-          # Every camera of the other capture jobs, each once, without the size, renderer and models those jobs give it,
-          # and stills from GEN-49's landing.
-          VIEW="--flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
-          AIRFIELD="--flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7"
-          CLEAR="--world=white_sands --flight --hold --seed=7"
-          NIGHT="--world=other_worlds/midnight --flight --hold --seed=7"
-          SHADOWS="--world=white_sands --seed=7 --hold"
-          RESCUE="--world=white_sands --pilot=900,600,7.2 --attitude=0,0,0 --hold --rescue-at=0.2 --seed=7 --fov=60"
-          # The replacement models job's rescue van, looked at from where that job looks at it.
-          van=$($capture $RESCUE --advance=3 --size=640x350 --list-objects --output="$RUNNER_TEMP/compare/van.png" | grep -m1 ' type=48 ' || true)
-          if [[ -z $van ]]; then
-            echo "The rescue van did not come" >&2
-            exit 1
-          fi
-          van_index=${van%% *}
-          IFS=, read -r van_x van_y van_z <<< "${van##*position=}"
-          van_eye=$(python3 -c "import sys; x, y, z = map(float, sys.argv[1:]); print(f'--eye={x + 22:.2f},{y - 22:.2f},{z + 10:.2f} --at={x:.2f},{y:.2f},{z + 2:.2f}')" "$van_x" "$van_y" "$van_z")
-          cameras=(
-            # The haze, sun lighting, smooth edges, glow and render threads jobs
-            "view-day|--world=morning $VIEW"
-            "view-dusk|--world=dusk $VIEW"
-            "view-night|--world=other_worlds/midnight $VIEW"
-            "view-other-worlds|--world=other_worlds/exp $VIEW"
-            "view-iceworld|--world=other_worlds/iceworld $VIEW"
-            "view-wasteland|--world=wasteland $VIEW"
-            "view-fade|--world=morning $VIEW --brightness=100"
-            "view-cycling|--world=morning $VIEW --palette-phase=9000,20000,40000"
-            "view-monochrome|--world=morning $VIEW --monochrome"
-            "airfield-day|--world=morning $AIRFIELD"
-            "airfield-dusk|--world=dusk $AIRFIELD"
-            "airfield-night|--world=other_worlds/midnight $AIRFIELD"
-            "airfield-other-worlds|--world=other_worlds/exp $AIRFIELD"
-            "fade|--world=morning $AIRFIELD --brightness=100"
-            "cycling|--world=morning $AIRFIELD --palette-phase=9000,20000,40000"
-            "monochrome|--world=morning $AIRFIELD --monochrome"
-            "day-enemies|--world=morning --flight --cockpit --hold --eye=-1150,-22350,180 --at=-650,-21580,170 --seed=7"
-            "dusk-enemies|--world=dusk --flight --cockpit --hold --eye=-3700,-25300,300 --at=-3000,-23900,300 --seed=7"
-            "night-enemies|--world=other_worlds/midnight --flight --cockpit --hold --eye=-13500,450,950 --at=-13947,300,800 --seed=7"
-            "other-worlds-enemies|--world=other_worlds/exp --flight --cockpit --hold --eye=43700,-300,300 --at=44400,-100,150 --seed=7"
-            "banked|--world=dusk --flight --cockpit --hold --eye=-4600,-80,600 --at=-9400,-2000,900 --bank=35 --seed=7"
-            "day-sun|--world=morning --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,-5080,1270 --seed=7"
-            "dusk-sun|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7"
-            "front-of-sun|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7 --place-object=51:-4605,170,150:90,0,0 --place-object=14:-4585,240,172:0,0,0"
-            "mirror|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,-5080,420 --seed=7"
-            "explosion|--world=morning --flight --eye=-4150,-7120,250 --at=-3590,-6740,10 --bank=-35 --fire=both --advance=2 --hold --seed=7"
-            "chase|--world=morning --flight --chase --advance=1 --seed=7"
-            "foot|--world=morning --hold --gunsight --eye=-8790,-130,2 --at=-8600,-20,2 --seed=7"
-            "clear|--world=dusk --flight --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
-            "combat|--world=morning --flight --cockpit --advance=6 --fire=both --seed=7"
-            # The runway detail, GPU renderer and GPU looks jobs
-            "approach|$TIMING"
-            "approach-fade|$TIMING --brightness=100"
-            "approach-cycling|$TIMING --palette-phase=9000,20000,40000"
-            "altitude|$WHITE_SANDS --eye=-1500,-80,800 --at=-6400,-80,0"
-            "horizon|$WHITE_SANDS --eye=6000,-80,600 --at=-6400,-80,0"
-            "flare|$WHITE_SANDS --eye=-6000,-80,8 --at=-9400,-80,4"
-            "rollout|$WHITE_SANDS --eye=-6600,-80,2.5 --at=-9400,-80,2"
-            "white-sands-banked|$WHITE_SANDS --eye=-2500,-400,300 --at=-6400,-80,0 --bank=20"
-            "on-its-side|$WHITE_SANDS --eye=-4600,-80,600 --attitude=0,-45,-90"
-            "low-pass|--world=white_sands --flight --hold --pilot=-6300,-80,15 --attitude=180,0,0 --external --eye=-6230,-150,22 --at=-6300,-60,0 --seed=7"
-            "mirror-pilot|--world=morning --flight --cockpit --hold --pilot=-8580,-50,9 --attitude=0,0,0 --seed=7"
-            # The living people job
-            "walk|--world=white_sands --pilot=-5600,-60,7.2 --attitude=180,0,0 --walk --advance=0.5 --chase --seed=7"
-            "walk-fast|--world=white_sands --pilot=-5600,-60,7.2 --attitude=180,0,0 --walk-fast --advance=0.2 --chase --seed=7"
-            "walk-up|--world=white_sands --pilot=-5760,-75,7.2 --attitude=0,0,0 --walk --advance=0.25 --chase --seed=7"
-            "fall|--world=morning --flight --pilot=-6000,0,800 --attitude=180,0,0 --eject-at=0.2 --advance=1.4 --chase --seed=7"
-            "parachute|--world=morning --flight --pilot=-6000,0,600 --attitude=180,0,0 --eject-at=0.2 --parachute-at=1.5 --advance=4 --chase --seed=7"
-            "close|--world=white_sands --flight --cockpit --hold --eye=-5690,-60,8 --at=-5719.5,-80.7,3 --seed=7"
-            # The aircraft shadows and sharp instruments jobs
-            "shadow-runway|$SHADOWS --flight --external --pilot=-5600,-80,7.2 --attitude=180,0,0 --eye=-5560,-120,12 --at=-5600,-70,0"
-            "shadow-landing|$SHADOWS --flight --chase --pilot=-5800,-80,10 --attitude=180,-3,0"
-            "shadow-high|$SHADOWS --flight --external --pilot=-2000,-80,300 --attitude=180,0,0 --eye=-2000,-250,330 --at=-2000,-80,250"
-            "shadow-final|$SHADOWS --flight --eye=-5100,-80,50 --at=-9400,-80,0"
-            "flying|--world=white_sands --seed=7 --flight --cockpit --advance=2"
-            "chase-white-sands|--world=white_sands --seed=7 --chase --advance=1"
-            "sharp-banked|--world=morning --flight --cockpit --pilot=-4150,-7120,250 --attitude=60,-10,-35 --speed=9000 --advance=1.5"
-            # The replacement models job, and the runway ends it captured until their replacement went (GEN-74)
-            "replacement-airfield|--world=white_sands --flight --cockpit --hold --eye=-5300,500,120 --at=-6900,-100,20 --seed=7"
-            "tower|$CLEAR --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
-            "tower-top|$CLEAR --eye=-7060,-60,360 --at=-7209,160,300 --fov=50"
-            "tower-night|$NIGHT --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
-            "aircraft|$CLEAR --pilot=-7700,-80,40 --attitude=180,0,0 --external --eye=-7655,-125,52 --at=-7700,-80,40 --fov=60"
-            "aircraft-chase|--world=white_sands --flight --chase --advance=1 --seed=7"
-            "aircraft-parked|--world=morning --flight --hold --seed=7 --eye=-8790,-130,14 --at=-8600,-20,9"
-            "runway-end|$CLEAR --eye=-5560,-80,25 --at=-5900,-80,0 --fov=60"
-            "runway-end-night|$NIGHT --eye=-5560,-80,25 --at=-5900,-80,0 --fov=60"
-            "runway-end-short|$CLEAR --eye=-9690,-80,25 --at=-9400,-80,0 --fov=60"
-            "generator-orb|$CLEAR --eye=860,-70,120 --at=526.6,264.1,70 --fov=60"
-            "generator-orb-wreck|$CLEAR --eye=860,-70,120 --at=526.6,264.1,70 --fov=60 --destroy=47 --advance=2"
-            "radar|$CLEAR --eye=-5768,30,60 --at=-5898.2,160,40 --fov=60"
-            "radar-wreck|$CLEAR --eye=-5768,30,60 --at=-5898.2,160,40 --fov=60 --destroy=37,38 --advance=2"
-            "platform|$CLEAR --eye=-6700,-291,70 --at=-6770,-221,25 --fov=60"
-            "survey-marker|$CLEAR --eye=45,-45,30 --at=0,0,0 --fov=60"
-            "tower-doorway|$CLEAR --eye=-7194,95,9 --at=-7209,140,6 --fov=50"
-            "experimental-aircraft|$CLEAR --eye=-8575,-35,18 --at=-8609.7,0,5 --fov=60"
-            "rescue-van|$RESCUE --advance=3 $van_eye"
-            "rescue-van-wreck|$RESCUE --advance=4 --destroy=$van_index --destroy-at=3 $van_eye"
-            # The building shadows job
-            "building-tower|$CLEAR --eye=-6800,320,260 --at=-7209,320,0 --fov=70"
-            "building-radar|$CLEAR --eye=-5780,100,90 --at=-5898,220,0 --fov=60"
-            "overview|$CLEAR --eye=-4600,-80,600 --at=-7200,100,0"
-            "overview-night|$NIGHT --eye=-4600,-80,600 --at=-7200,100,0"
-            # GEN-49's landing, from the landing videos and building shadows jobs
-            "landing-start|--scene=white-sands-landing"
-            "landing|--scene=white-sands-landing --advance=12"
-            "landing-tower|--scene=white-sands-landing --advance=20"
-            "landing-flare|--scene=white-sands-landing --advance=28"
-            "landing-touchdown|--scene=white-sands-landing --advance=29.5"
-            "landing-chase|--scene=white-sands-landing --chase --advance=26"
-          )
-          looks=(
-            "none|"
-            "runway-detail|--runway-detail"
-            "haze|--haze"
-            "sun-lighting|--sun-lighting"
-            "haze-sun-lighting|--haze --sun-lighting"
-            "smooth-edges|--smooth-edges"
-            "glow|--glow"
-            "aircraft-shadows|--aircraft-shadows"
-            "living-people|--living-people"
-            "sharp-instruments|--sharp-instruments"
-            "building-shadows|--building-shadows"
-            "all|$ALL_LOOKS"
-          )
-          # The CPU renderer, the GPU renderer with the original models and with the replacement models.
-          renderers=("cpu|" "gpu|--renderer=gpu --replacement-models=off" "gpu-replacement-models|--renderer=gpu --replacement-models=on")
-          # Without the replacement models while this commit redraws them: see the script.
-          models="the original and the replacement models"
-          compared_models=$(python3 tools/base_comparison_models.py "$RUNNER_TEMP/base")
-          if [[ $compared_models == off ]]; then
-            unset 'renderers[2]'
-            models="the original models"
-          fi
-          compared=0
-          skipped=0
-          compare() {
-            local id=$1
-            shift
-            for flag in $redrawn; do [[ " $* " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $* " == *" --renderer=gpu "* ) ]] && skipped=$((skipped + 1)) && return; done
-            $base "$@" $without --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
-            $capture "$@" $without --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
-            if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
-                || ! cmp -s "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; then
-              echo "The $id capture differs from the base with clouds off: $*" >&2
-              cp "$RUNNER_TEMP/compare/base.png" "clouds/differs-$id-base.png"
-              cp "$RUNNER_TEMP/compare/branch.png" "clouds/differs-$id-branch.png"
-              exit 1
-            fi
-            compared=$((compared + 1))
-          }
-          for camera in "${cameras[@]}"; do
-            name=${camera%%|*}
-            arguments=${camera#*|}
-            for renderer in "${renderers[@]}"; do
-              # The monochrome display only on the CPU, which alone draws it.
-              [[ ${renderer%%|*} == cpu || $arguments != *--monochrome* ]] || continue
-              # Each look alone and all together at 3840x2160 ...
-              for look in "${looks[@]}"; do
-                compare "$name-${look%%|*}-${renderer%%|*}" $arguments ${look#*|} ${renderer#*|}
-              done
-              # ... and none and all of them at the other jobs' other sizes.
-              for size in 1920x1080 1366x768 640x350; do
-                for look in "none|" "all|$ALL_LOOKS"; do
-                  compare "$name-${look%%|*}-${renderer%%|*}-$size" $arguments ${look#*|} ${renderer#*|} --size=$size
-                done
-              done
-            done
-          done
-          {
-            echo '### Clouds off'
-            echo
-            echo "$compared captures are byte-identical to the base ($BASE_SHA) with clouds off, with the same capture output: ${#cameras[@]} cameras,"
-            echo "every camera of the other capture jobs, each with ${#looks[@]} combinations of looks at 3840x2160 and with none and all of them at"
-            echo "1920x1080, 1366x768 and 640x350, on the CPU renderer and on the GPU renderer with $models."
-            if [[ $skipped != 0 ]]; then echo "$skipped captures of those, with looks this change redraws, were skipped."; fi
-          } | tee clouds/unchanged.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time clouds off and on at 1920x1080 and 3840x2160
         run: |
           capture=build/corncob_capture
@@ -4016,18 +3602,15 @@ jobs:
     name: linux-x86_64 / RelWithDebInfo time-of-day sky captures
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
         shell: bash
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
-      CCACHE_MAXSIZE: 500M
-      CMAKE_BUILD_PARALLEL_LEVEL: 3
       # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
       LIBGL_ALWAYS_SOFTWARE: 'true'
-      # What the branch is compared with: the base it would merge into, or the commit before a push.
-      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
       WHITE_SANDS: --world=white_sands --flight --cockpit --hold --seed=7
       # GEN-21's White Sands short-final camera.
       TIMING: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
@@ -4048,71 +3631,15 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          fetch-depth: 0
-      - name: Install dependencies
-        run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache libpng-dev ffmpeg \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-numpy python3-pil
-          .github/scripts/mirror-glfw.sh
-      - name: Restore compiler cache
-        uses: actions/cache@v5
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
         with:
-          path: .cache/ccache
-          key: ccache-linux-x86_64-RelWithDebInfo-time-of-day-skies-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            ccache-linux-x86_64-RelWithDebInfo-time-of-day-skies-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
-            ccache-linux-x86_64-RelWithDebInfo-time-of-day-skies-
-            ccache-linux-x86_64-RelWithDebInfo-clouds-
-            ccache-linux-x86_64-RelWithDebInfo-capture-
-      - name: Restore Boost
-        id: boost
-        uses: actions/cache@v5
-        with:
-          path: .cache/boost
-          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
-      - name: Build Boost
-        if: steps.boost.outputs.cache-hit != 'true'
-        run: |
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
-            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
-          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
-          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/boost_1_90_0"
-          ./bootstrap.sh --with-libraries=program_options
-          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
-          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
-            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
-      - name: Configure
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-      - name: Build
-        run: |
-          cmake --build build
-          cmake --build build --target corncob_capture
-      - name: Test
+          built: ${{ needs.capture-tools.result }}
+          packages: ffmpeg python3-numpy python3-pil
+      - name: Keep what the time-of-day sky checks printed
         run: |
           mkdir -p time-of-day-skies
-          ctest --test-dir build --output-on-failure --parallel 3 --timeout 180 --output-junit tests.xml
-          # The time-of-day sky checks print each theatre's tones and what they change; the GPU's must have run, not been skipped.
-          ctest --test-dir build -R '^time_of_day_' --output-on-failure --verbose | tee time-of-day-skies/tests.txt
-          if grep -q Skipped time-of-day-skies/tests.txt; then
-            echo "A time-of-day sky test was skipped" >&2
-            exit 1
-          fi
-      - name: Build the base's capture tool
-        if: env.BASE_SHA != ''
-        run: |
-          mkdir "$RUNNER_TEMP/base"
-          git archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/base"
-          cmake -S "$RUNNER_TEMP/base" -B "$RUNNER_TEMP/base-build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-          cmake --build "$RUNNER_TEMP/base-build" --target corncob_capture
+          cp "$RUNNER_TEMP/capture-tools/test-logs/time-of-day-skies.txt" time-of-day-skies/tests.txt
       - name: Capture key scenes with time-of-day skies off and on
         run: |
           capture=build/corncob_capture
@@ -4232,200 +3759,6 @@ jobs:
             echo "GEN-49's landing flew the same path and drew the same objects with time-of-day skies off and on, with haze and with every"
             echo "look, and all $FRAMES frames of each are byte-identical: White Sands' sun is high, so its sky has nothing to warm."
           } | tee time-of-day-skies/landing.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Compare every existing capture with the base, time-of-day skies off
-        if: env.BASE_SHA != ''
-        run: |
-          capture=build/corncob_capture
-          base="$RUNNER_TEMP/base-build/corncob_capture"
-          # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
-          without=$(python3 tools/base_comparison_flags.py "$RUNNER_TEMP/base")
-          # Skips the looks it redraws on purpose, while it is not the base: see the script.
-          redrawn=$(python3 tools/base_comparison_flags.py --redrawn "$RUNNER_TEMP/base")
-          mkdir "$RUNNER_TEMP/compare"
-          # Every camera of the other capture jobs, each once, without the size, renderer and models those jobs give it,
-          # and stills from GEN-49's landing.
-          VIEW="--flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
-          AIRFIELD="--flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7"
-          CLEAR="--world=white_sands --flight --hold --seed=7"
-          NIGHT="--world=other_worlds/midnight --flight --hold --seed=7"
-          SHADOWS="--world=white_sands --seed=7 --hold"
-          RESCUE="--world=white_sands --pilot=900,600,7.2 --attitude=0,0,0 --hold --rescue-at=0.2 --seed=7 --fov=60"
-          # The replacement models job's rescue van, looked at from where that job looks at it.
-          van=$($capture $RESCUE --advance=3 --size=640x350 --list-objects --output="$RUNNER_TEMP/compare/van.png" | grep -m1 ' type=48 ' || true)
-          if [[ -z $van ]]; then
-            echo "The rescue van did not come" >&2
-            exit 1
-          fi
-          van_index=${van%% *}
-          IFS=, read -r van_x van_y van_z <<< "${van##*position=}"
-          van_eye=$(python3 -c "import sys; x, y, z = map(float, sys.argv[1:]); print(f'--eye={x + 22:.2f},{y - 22:.2f},{z + 10:.2f} --at={x:.2f},{y:.2f},{z + 2:.2f}')" "$van_x" "$van_y" "$van_z")
-          cameras=(
-            # The haze, sun lighting, smooth edges, glow and render threads jobs
-            "view-day|--world=morning $VIEW"
-            "view-dusk|--world=dusk $VIEW"
-            "view-night|--world=other_worlds/midnight $VIEW"
-            "view-other-worlds|--world=other_worlds/exp $VIEW"
-            "view-iceworld|--world=other_worlds/iceworld $VIEW"
-            "view-wasteland|--world=wasteland $VIEW"
-            "view-fade|--world=morning $VIEW --brightness=100"
-            "view-cycling|--world=morning $VIEW --palette-phase=9000,20000,40000"
-            "view-monochrome|--world=morning $VIEW --monochrome"
-            "airfield-day|--world=morning $AIRFIELD"
-            "airfield-dusk|--world=dusk $AIRFIELD"
-            "airfield-night|--world=other_worlds/midnight $AIRFIELD"
-            "airfield-other-worlds|--world=other_worlds/exp $AIRFIELD"
-            "fade|--world=morning $AIRFIELD --brightness=100"
-            "cycling|--world=morning $AIRFIELD --palette-phase=9000,20000,40000"
-            "monochrome|--world=morning $AIRFIELD --monochrome"
-            "day-enemies|--world=morning --flight --cockpit --hold --eye=-1150,-22350,180 --at=-650,-21580,170 --seed=7"
-            "dusk-enemies|--world=dusk --flight --cockpit --hold --eye=-3700,-25300,300 --at=-3000,-23900,300 --seed=7"
-            "night-enemies|--world=other_worlds/midnight --flight --cockpit --hold --eye=-13500,450,950 --at=-13947,300,800 --seed=7"
-            "other-worlds-enemies|--world=other_worlds/exp --flight --cockpit --hold --eye=43700,-300,300 --at=44400,-100,150 --seed=7"
-            "banked|--world=dusk --flight --cockpit --hold --eye=-4600,-80,600 --at=-9400,-2000,900 --bank=35 --seed=7"
-            "day-sun|--world=morning --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,-5080,1270 --seed=7"
-            "dusk-sun|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7"
-            "front-of-sun|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7 --place-object=51:-4605,170,150:90,0,0 --place-object=14:-4585,240,172:0,0,0"
-            "mirror|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,-5080,420 --seed=7"
-            "explosion|--world=morning --flight --eye=-4150,-7120,250 --at=-3590,-6740,10 --bank=-35 --fire=both --advance=2 --hold --seed=7"
-            "chase|--world=morning --flight --chase --advance=1 --seed=7"
-            "foot|--world=morning --hold --gunsight --eye=-8790,-130,2 --at=-8600,-20,2 --seed=7"
-            "clear|--world=dusk --flight --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
-            "combat|--world=morning --flight --cockpit --advance=6 --fire=both --seed=7"
-            # The runway detail, GPU renderer and GPU looks jobs
-            "approach|$TIMING"
-            "approach-fade|$TIMING --brightness=100"
-            "approach-cycling|$TIMING --palette-phase=9000,20000,40000"
-            "altitude|$WHITE_SANDS --eye=-1500,-80,800 --at=-6400,-80,0"
-            "horizon|$WHITE_SANDS --eye=6000,-80,600 --at=-6400,-80,0"
-            "flare|$WHITE_SANDS --eye=-6000,-80,8 --at=-9400,-80,4"
-            "rollout|$WHITE_SANDS --eye=-6600,-80,2.5 --at=-9400,-80,2"
-            "white-sands-banked|$WHITE_SANDS --eye=-2500,-400,300 --at=-6400,-80,0 --bank=20"
-            "on-its-side|$WHITE_SANDS --eye=-4600,-80,600 --attitude=0,-45,-90"
-            "low-pass|--world=white_sands --flight --hold --pilot=-6300,-80,15 --attitude=180,0,0 --external --eye=-6230,-150,22 --at=-6300,-60,0 --seed=7"
-            "mirror-pilot|--world=morning --flight --cockpit --hold --pilot=-8580,-50,9 --attitude=0,0,0 --seed=7"
-            # The living people job
-            "walk|--world=white_sands --pilot=-5600,-60,7.2 --attitude=180,0,0 --walk --advance=0.5 --chase --seed=7"
-            "walk-fast|--world=white_sands --pilot=-5600,-60,7.2 --attitude=180,0,0 --walk-fast --advance=0.2 --chase --seed=7"
-            "walk-up|--world=white_sands --pilot=-5760,-75,7.2 --attitude=0,0,0 --walk --advance=0.25 --chase --seed=7"
-            "fall|--world=morning --flight --pilot=-6000,0,800 --attitude=180,0,0 --eject-at=0.2 --advance=1.4 --chase --seed=7"
-            "parachute|--world=morning --flight --pilot=-6000,0,600 --attitude=180,0,0 --eject-at=0.2 --parachute-at=1.5 --advance=4 --chase --seed=7"
-            "close|--world=white_sands --flight --cockpit --hold --eye=-5690,-60,8 --at=-5719.5,-80.7,3 --seed=7"
-            # The aircraft shadows and sharp instruments jobs
-            "shadow-runway|$SHADOWS --flight --external --pilot=-5600,-80,7.2 --attitude=180,0,0 --eye=-5560,-120,12 --at=-5600,-70,0"
-            "shadow-landing|$SHADOWS --flight --chase --pilot=-5800,-80,10 --attitude=180,-3,0"
-            "shadow-high|$SHADOWS --flight --external --pilot=-2000,-80,300 --attitude=180,0,0 --eye=-2000,-250,330 --at=-2000,-80,250"
-            "shadow-final|$SHADOWS --flight --eye=-5100,-80,50 --at=-9400,-80,0"
-            "flying|--world=white_sands --seed=7 --flight --cockpit --advance=2"
-            "chase-white-sands|--world=white_sands --seed=7 --chase --advance=1"
-            "sharp-banked|--world=morning --flight --cockpit --pilot=-4150,-7120,250 --attitude=60,-10,-35 --speed=9000 --advance=1.5"
-            # The replacement models job, and the runway ends it captured until their replacement went (GEN-74)
-            "replacement-airfield|--world=white_sands --flight --cockpit --hold --eye=-5300,500,120 --at=-6900,-100,20 --seed=7"
-            "tower|$CLEAR --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
-            "tower-top|$CLEAR --eye=-7060,-60,360 --at=-7209,160,300 --fov=50"
-            "tower-night|$NIGHT --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
-            "aircraft|$CLEAR --pilot=-7700,-80,40 --attitude=180,0,0 --external --eye=-7655,-125,52 --at=-7700,-80,40 --fov=60"
-            "aircraft-chase|--world=white_sands --flight --chase --advance=1 --seed=7"
-            "aircraft-parked|--world=morning --flight --hold --seed=7 --eye=-8790,-130,14 --at=-8600,-20,9"
-            "runway-end|$CLEAR --eye=-5560,-80,25 --at=-5900,-80,0 --fov=60"
-            "runway-end-night|$NIGHT --eye=-5560,-80,25 --at=-5900,-80,0 --fov=60"
-            "runway-end-short|$CLEAR --eye=-9690,-80,25 --at=-9400,-80,0 --fov=60"
-            "generator-orb|$CLEAR --eye=860,-70,120 --at=526.6,264.1,70 --fov=60"
-            "generator-orb-wreck|$CLEAR --eye=860,-70,120 --at=526.6,264.1,70 --fov=60 --destroy=47 --advance=2"
-            "radar|$CLEAR --eye=-5768,30,60 --at=-5898.2,160,40 --fov=60"
-            "radar-wreck|$CLEAR --eye=-5768,30,60 --at=-5898.2,160,40 --fov=60 --destroy=37,38 --advance=2"
-            "platform|$CLEAR --eye=-6700,-291,70 --at=-6770,-221,25 --fov=60"
-            "survey-marker|$CLEAR --eye=45,-45,30 --at=0,0,0 --fov=60"
-            "tower-doorway|$CLEAR --eye=-7194,95,9 --at=-7209,140,6 --fov=50"
-            "experimental-aircraft|$CLEAR --eye=-8575,-35,18 --at=-8609.7,0,5 --fov=60"
-            "rescue-van|$RESCUE --advance=3 $van_eye"
-            "rescue-van-wreck|$RESCUE --advance=4 --destroy=$van_index --destroy-at=3 $van_eye"
-            # The building shadows job
-            "building-tower|$CLEAR --eye=-6800,320,260 --at=-7209,320,0 --fov=70"
-            "building-radar|$CLEAR --eye=-5780,100,90 --at=-5898,220,0 --fov=60"
-            "overview|$CLEAR --eye=-4600,-80,600 --at=-7200,100,0"
-            "overview-night|$NIGHT --eye=-4600,-80,600 --at=-7200,100,0"
-            # The clouds job
-            "cloud-beside|$WHITE_SANDS --eye=-8222,700,1874 --at=-8222,1949,1874"
-            "cloud-above|$WHITE_SANDS --eye=-11222,1949,3500 --at=-8222,1949,1874"
-            "cloud-inside|$WHITE_SANDS --eye=-8222,1949,1874 --attitude=180,0,0"
-            "airfield-through-cloud|$WHITE_SANDS --eye=-8222,2800,2300 --at=-8222,-80,0"
-            "drifted|$TIMING --advance=30"
-            "night-high|--world=other_worlds/midnight --flight --cockpit --hold --eye=-4600,-80,900 --at=-9400,-80,700 --seed=7"
-            # GEN-49's landing, from the landing videos and building shadows jobs
-            "landing-start|--scene=white-sands-landing"
-            "landing|--scene=white-sands-landing --advance=12"
-            "landing-tower|--scene=white-sands-landing --advance=20"
-            "landing-flare|--scene=white-sands-landing --advance=28"
-            "landing-touchdown|--scene=white-sands-landing --advance=29.5"
-            "landing-chase|--scene=white-sands-landing --chase --advance=26"
-          )
-          looks=(
-            "none|"
-            "runway-detail|--runway-detail"
-            "haze|--haze"
-            "sun-lighting|--sun-lighting"
-            "haze-sun-lighting|--haze --sun-lighting"
-            "smooth-edges|--smooth-edges"
-            "glow|--glow"
-            "aircraft-shadows|--aircraft-shadows"
-            "living-people|--living-people"
-            "sharp-instruments|--sharp-instruments"
-            "building-shadows|--building-shadows"
-            "clouds|--clouds"
-            "all|$ALL_LOOKS"
-          )
-          # The CPU renderer, the GPU renderer with the original models and with the replacement models.
-          renderers=("cpu|" "gpu|--renderer=gpu --replacement-models=off" "gpu-replacement-models|--renderer=gpu --replacement-models=on")
-          # Without the replacement models while this commit redraws them: see the script.
-          models="the original and the replacement models"
-          compared_models=$(python3 tools/base_comparison_models.py "$RUNNER_TEMP/base")
-          if [[ $compared_models == off ]]; then
-            unset 'renderers[2]'
-            models="the original models"
-          fi
-          compared=0
-          skipped=0
-          compare() {
-            local id=$1
-            shift
-            for flag in $redrawn; do [[ " $* " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $* " == *" --renderer=gpu "* ) ]] && skipped=$((skipped + 1)) && return; done
-            $base "$@" $without --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
-            $capture "$@" $without --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
-            if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
-                || ! cmp -s "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; then
-              echo "The $id capture differs from the base with time-of-day skies off: $*" >&2
-              cp "$RUNNER_TEMP/compare/base.png" "time-of-day-skies/differs-$id-base.png"
-              cp "$RUNNER_TEMP/compare/branch.png" "time-of-day-skies/differs-$id-branch.png"
-              exit 1
-            fi
-            compared=$((compared + 1))
-          }
-          for camera in "${cameras[@]}"; do
-            name=${camera%%|*}
-            arguments=${camera#*|}
-            for renderer in "${renderers[@]}"; do
-              # The monochrome display only on the CPU, which alone draws it.
-              [[ ${renderer%%|*} == cpu || $arguments != *--monochrome* ]] || continue
-              # Each look alone and all together at 3840x2160 ...
-              for look in "${looks[@]}"; do
-                compare "$name-${look%%|*}-${renderer%%|*}" $arguments ${look#*|} ${renderer#*|}
-              done
-              # ... and none and all of them at the other jobs' other sizes.
-              for size in 1920x1080 1366x768 640x350; do
-                for look in "none|" "all|$ALL_LOOKS"; do
-                  compare "$name-${look%%|*}-${renderer%%|*}-$size" $arguments ${look#*|} ${renderer#*|} --size=$size
-                done
-              done
-            done
-          done
-          {
-            echo '### Time-of-day skies off'
-            echo
-            echo "$compared captures are byte-identical to the base ($BASE_SHA) with time-of-day skies off, with the same capture output: ${#cameras[@]} cameras,"
-            echo "every camera of the other capture jobs, each with ${#looks[@]} combinations of looks at 3840x2160 and with none and all of them at"
-            echo "1920x1080, 1366x768 and 640x350, on the CPU renderer and on the GPU renderer with $models."
-            if [[ $skipped != 0 ]]; then echo "$skipped captures of those, with looks this change redraws, were skipped."; fi
-          } | tee time-of-day-skies/unchanged.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time time-of-day skies off and on at 1920x1080 and 3840x2160
         run: |
           capture=build/corncob_capture
@@ -4473,60 +3806,24 @@ jobs:
     name: linux-x86_64 / RelWithDebInfo README screenshots
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
         shell: bash
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
-      CCACHE_MAXSIZE: 500M
-      CMAKE_BUILD_PARALLEL_LEVEL: 3
       # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
       LIBGL_ALWAYS_SOFTWARE: 'true'
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Install dependencies
-        run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache libpng-dev \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-pil
-          .github/scripts/mirror-glfw.sh
-      - name: Restore compiler cache
-        uses: actions/cache@v5
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
         with:
-          path: .cache/ccache
-          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
-            ccache-linux-x86_64-RelWithDebInfo-capture-
-      - name: Restore Boost
-        id: boost
-        uses: actions/cache@v5
-        with:
-          path: .cache/boost
-          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
-      - name: Build Boost
-        if: steps.boost.outputs.cache-hit != 'true'
-        run: |
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
-            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
-          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
-          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/boost_1_90_0"
-          ./bootstrap.sh --with-libraries=program_options
-          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
-          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
-            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
-      - name: Configure
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-      - name: Build
-        run: cmake --build build --target corncob_capture
+          built: ${{ needs.capture-tools.result }}
+          packages: python3-pil
       - name: Capture the README's screenshots
         run: |
           # The scenes are in the script and docs/readme/README.md; the README shows the pictures checked in there.
@@ -4565,14 +3862,13 @@ jobs:
     name: linux-x86_64 / RelWithDebInfo GEN-94 store, COBWORKS
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
         shell: bash
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
-      CCACHE_MAXSIZE: 500M
-      CMAKE_BUILD_PARALLEL_LEVEL: 3
       # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
       LIBGL_ALWAYS_SOFTWARE: 'true'
     steps:
@@ -4582,46 +3878,11 @@ jobs:
       # The check needs only Python, so a stale file fails the job before the toolchain is installed.
       - name: Check that the store's files are as tools/make_cobworks.py writes them
         run: python3 tools/make_cobworks.py --check
-      - name: Install dependencies
-        run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache libpng-dev \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-pil
-          .github/scripts/mirror-glfw.sh
-      - name: Restore compiler cache
-        uses: actions/cache@v5
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
         with:
-          path: .cache/ccache
-          key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
-            ccache-linux-x86_64-RelWithDebInfo-capture-
-      - name: Restore Boost
-        id: boost
-        uses: actions/cache@v5
-        with:
-          path: .cache/boost
-          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
-      - name: Build Boost
-        if: steps.boost.outputs.cache-hit != 'true'
-        run: |
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
-            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
-          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
-          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/boost_1_90_0"
-          ./bootstrap.sh --with-libraries=program_options
-          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
-          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
-            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
-      - name: Configure
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-      - name: Build
-        run: cmake --build build --target corncob_capture
+          built: ${{ needs.capture-tools.result }}
+          packages: python3-pil
       - name: Capture the store's stills
         run: |
           # The views are in the script and docs/cobworks/README.md; the pictures checked in there are these.
@@ -4706,8 +3967,9 @@ jobs:
             libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
             libwayland-dev libxkbcommon-dev wayland-protocols libgl1-mesa-dri xvfb xauth
           .github/scripts/mirror-glfw.sh
+      # The cache the linux-x86_64 / Release build saves on master: the same compiler, flags and sources.
       - name: Restore compiler cache
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
           path: .cache/ccache
           key: ccache-linux-x86_64-Release-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
@@ -4808,18 +4070,15 @@ jobs:
     name: linux-x86_64 / RelWithDebInfo propeller and vapour captures
     runs-on: ubuntu-24.04
     timeout-minutes: 200
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
         shell: bash
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
-      CCACHE_MAXSIZE: 500M
-      CMAKE_BUILD_PARALLEL_LEVEL: 3
       # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
       LIBGL_ALWAYS_SOFTWARE: 'true'
-      # What the branch is compared with: the base it would merge into, or the commit before a push.
-      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
       WHITE_SANDS: --world=white_sands --flight --cockpit --hold --seed=7
       # GEN-21's White Sands short-final camera.
       TIMING: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
@@ -4842,71 +4101,15 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          fetch-depth: 0
-      - name: Install dependencies
-        run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache libpng-dev ffmpeg \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-numpy python3-pil
-          .github/scripts/mirror-glfw.sh
-      - name: Restore compiler cache
-        uses: actions/cache@v5
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
         with:
-          path: .cache/ccache
-          key: ccache-linux-x86_64-RelWithDebInfo-prop-vapour-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            ccache-linux-x86_64-RelWithDebInfo-prop-vapour-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
-            ccache-linux-x86_64-RelWithDebInfo-prop-vapour-
-            ccache-linux-x86_64-RelWithDebInfo-clouds-
-            ccache-linux-x86_64-RelWithDebInfo-capture-
-      - name: Restore Boost
-        id: boost
-        uses: actions/cache@v5
-        with:
-          path: .cache/boost
-          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
-      - name: Build Boost
-        if: steps.boost.outputs.cache-hit != 'true'
-        run: |
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
-            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
-          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
-          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/boost_1_90_0"
-          ./bootstrap.sh --with-libraries=program_options
-          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
-          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
-            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
-      - name: Configure
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-      - name: Build
-        run: |
-          cmake --build build
-          cmake --build build --target corncob_capture
-      - name: Test
+          built: ${{ needs.capture-tools.result }}
+          packages: ffmpeg python3-numpy python3-pil
+      - name: Keep what the propeller and vapour checks printed
         run: |
           mkdir -p prop-vapour
-          ctest --test-dir build --output-on-failure --parallel 3 --timeout 180 --output-junit tests.xml
-          # The checks print the loads flights pull and what the discs and vapour change; the GPU's must have run, not been skipped.
-          ctest --test-dir build -R '^prop_vapour_' --output-on-failure --verbose | tee prop-vapour/tests.txt
-          if grep -q Skipped prop-vapour/tests.txt; then
-            echo "A propeller and vapour test was skipped" >&2
-            exit 1
-          fi
-      - name: Build the base's capture tool
-        if: env.BASE_SHA != ''
-        run: |
-          mkdir "$RUNNER_TEMP/base"
-          git archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/base"
-          cmake -S "$RUNNER_TEMP/base" -B "$RUNNER_TEMP/base-build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-          cmake --build "$RUNNER_TEMP/base-build" --target corncob_capture
+          cp "$RUNNER_TEMP/capture-tools/test-logs/prop-vapour.txt" prop-vapour/tests.txt
       - name: Capture key scenes with propellers and vapour off and on
         run: |
           capture=build/corncob_capture
@@ -5039,199 +4242,6 @@ jobs:
             echo "GEN-49's landing flew the same path and drew the same objects with propellers and vapour off and on, with the original colours"
             echo 'and with every look: from the cockpit every frame was the same, and from the chase camera the disc showed.'
           } | tee prop-vapour/landing.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Compare every existing capture with the base, propellers and vapour off
-        if: env.BASE_SHA != ''
-        run: |
-          capture=build/corncob_capture
-          base="$RUNNER_TEMP/base-build/corncob_capture"
-          # Leaves out of both sides what this commit redraws on purpose, while it is not the base: see the script.
-          without=$(python3 tools/base_comparison_flags.py "$RUNNER_TEMP/base")
-          # Skips the looks it redraws on purpose, while it is not the base: see the script.
-          redrawn=$(python3 tools/base_comparison_flags.py --redrawn "$RUNNER_TEMP/base")
-          mkdir "$RUNNER_TEMP/compare"
-          # Every camera of the capture jobs before time-of-day skies, each once, without the size, renderer and models
-          # those jobs give it, and stills from GEN-49's landing.
-          VIEW="--flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
-          AIRFIELD="--flight --cockpit --hold --eye=-8790,-130,14 --at=-8600,-20,9 --seed=7"
-          CLEAR="--world=white_sands --flight --hold --seed=7"
-          NIGHT="--world=other_worlds/midnight --flight --hold --seed=7"
-          SHADOWS="--world=white_sands --seed=7 --hold"
-          RESCUE="--world=white_sands --pilot=900,600,7.2 --attitude=0,0,0 --hold --rescue-at=0.2 --seed=7 --fov=60"
-          # The replacement models job's rescue van, looked at from where that job looks at it.
-          van=$($capture $RESCUE --advance=3 --size=640x350 --list-objects --output="$RUNNER_TEMP/compare/van.png" | grep -m1 ' type=48 ' || true)
-          if [[ -z $van ]]; then
-            echo "The rescue van did not come" >&2
-            exit 1
-          fi
-          van_index=${van%% *}
-          IFS=, read -r van_x van_y van_z <<< "${van##*position=}"
-          van_eye=$(python3 -c "import sys; x, y, z = map(float, sys.argv[1:]); print(f'--eye={x + 22:.2f},{y - 22:.2f},{z + 10:.2f} --at={x:.2f},{y:.2f},{z + 2:.2f}')" "$van_x" "$van_y" "$van_z")
-          cameras=(
-            # The haze, sun lighting, smooth edges, glow and render threads jobs
-            "view-day|--world=morning $VIEW"
-            "view-dusk|--world=dusk $VIEW"
-            "view-night|--world=other_worlds/midnight $VIEW"
-            "view-other-worlds|--world=other_worlds/exp $VIEW"
-            "view-iceworld|--world=other_worlds/iceworld $VIEW"
-            "view-wasteland|--world=wasteland $VIEW"
-            "view-fade|--world=morning $VIEW --brightness=100"
-            "view-cycling|--world=morning $VIEW --palette-phase=9000,20000,40000"
-            "view-monochrome|--world=morning $VIEW --monochrome"
-            "airfield-day|--world=morning $AIRFIELD"
-            "airfield-dusk|--world=dusk $AIRFIELD"
-            "airfield-night|--world=other_worlds/midnight $AIRFIELD"
-            "airfield-other-worlds|--world=other_worlds/exp $AIRFIELD"
-            "fade|--world=morning $AIRFIELD --brightness=100"
-            "cycling|--world=morning $AIRFIELD --palette-phase=9000,20000,40000"
-            "monochrome|--world=morning $AIRFIELD --monochrome"
-            "day-enemies|--world=morning --flight --cockpit --hold --eye=-1150,-22350,180 --at=-650,-21580,170 --seed=7"
-            "dusk-enemies|--world=dusk --flight --cockpit --hold --eye=-3700,-25300,300 --at=-3000,-23900,300 --seed=7"
-            "night-enemies|--world=other_worlds/midnight --flight --cockpit --hold --eye=-13500,450,950 --at=-13947,300,800 --seed=7"
-            "other-worlds-enemies|--world=other_worlds/exp --flight --cockpit --hold --eye=43700,-300,300 --at=44400,-100,150 --seed=7"
-            "banked|--world=dusk --flight --cockpit --hold --eye=-4600,-80,600 --at=-9400,-2000,900 --bank=35 --seed=7"
-            "day-sun|--world=morning --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,-5080,1270 --seed=7"
-            "dusk-sun|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7"
-            "front-of-sun|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7 --place-object=51:-4605,170,150:90,0,0 --place-object=14:-4585,240,172:0,0,0"
-            "mirror|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,-5080,420 --seed=7"
-            "explosion|--world=morning --flight --eye=-4150,-7120,250 --at=-3590,-6740,10 --bank=-35 --fire=both --advance=2 --hold --seed=7"
-            "chase|--world=morning --flight --chase --advance=1 --seed=7"
-            "foot|--world=morning --hold --gunsight --eye=-8790,-130,2 --at=-8600,-20,2 --seed=7"
-            "clear|--world=dusk --flight --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
-            "combat|--world=morning --flight --cockpit --advance=6 --fire=both --seed=7"
-            # The runway detail, GPU renderer and GPU looks jobs
-            "approach|$TIMING"
-            "approach-fade|$TIMING --brightness=100"
-            "approach-cycling|$TIMING --palette-phase=9000,20000,40000"
-            "altitude|$WHITE_SANDS --eye=-1500,-80,800 --at=-6400,-80,0"
-            "horizon|$WHITE_SANDS --eye=6000,-80,600 --at=-6400,-80,0"
-            "flare|$WHITE_SANDS --eye=-6000,-80,8 --at=-9400,-80,4"
-            "rollout|$WHITE_SANDS --eye=-6600,-80,2.5 --at=-9400,-80,2"
-            "white-sands-banked|$WHITE_SANDS --eye=-2500,-400,300 --at=-6400,-80,0 --bank=20"
-            "on-its-side|$WHITE_SANDS --eye=-4600,-80,600 --attitude=0,-45,-90"
-            "low-pass|--world=white_sands --flight --hold --pilot=-6300,-80,15 --attitude=180,0,0 --external --eye=-6230,-150,22 --at=-6300,-60,0 --seed=7"
-            "mirror-pilot|--world=morning --flight --cockpit --hold --pilot=-8580,-50,9 --attitude=0,0,0 --seed=7"
-            # The living people job
-            "walk|--world=white_sands --pilot=-5600,-60,7.2 --attitude=180,0,0 --walk --advance=0.5 --chase --seed=7"
-            "walk-fast|--world=white_sands --pilot=-5600,-60,7.2 --attitude=180,0,0 --walk-fast --advance=0.2 --chase --seed=7"
-            "walk-up|--world=white_sands --pilot=-5760,-75,7.2 --attitude=0,0,0 --walk --advance=0.25 --chase --seed=7"
-            "fall|--world=morning --flight --pilot=-6000,0,800 --attitude=180,0,0 --eject-at=0.2 --advance=1.4 --chase --seed=7"
-            "parachute|--world=morning --flight --pilot=-6000,0,600 --attitude=180,0,0 --eject-at=0.2 --parachute-at=1.5 --advance=4 --chase --seed=7"
-            "close|--world=white_sands --flight --cockpit --hold --eye=-5690,-60,8 --at=-5719.5,-80.7,3 --seed=7"
-            # The aircraft shadows and sharp instruments jobs
-            "shadow-runway|$SHADOWS --flight --external --pilot=-5600,-80,7.2 --attitude=180,0,0 --eye=-5560,-120,12 --at=-5600,-70,0"
-            "shadow-landing|$SHADOWS --flight --chase --pilot=-5800,-80,10 --attitude=180,-3,0"
-            "shadow-high|$SHADOWS --flight --external --pilot=-2000,-80,300 --attitude=180,0,0 --eye=-2000,-250,330 --at=-2000,-80,250"
-            "shadow-final|$SHADOWS --flight --eye=-5100,-80,50 --at=-9400,-80,0"
-            "flying|--world=white_sands --seed=7 --flight --cockpit --advance=2"
-            "chase-white-sands|--world=white_sands --seed=7 --chase --advance=1"
-            "sharp-banked|--world=morning --flight --cockpit --pilot=-4150,-7120,250 --attitude=60,-10,-35 --speed=9000 --advance=1.5"
-            # The replacement models job
-            "replacement-airfield|--world=white_sands --flight --cockpit --hold --eye=-5300,500,120 --at=-6900,-100,20 --seed=7"
-            "tower|$CLEAR --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
-            "tower-top|$CLEAR --eye=-7060,-60,360 --at=-7209,160,300 --fov=50"
-            "tower-night|$NIGHT --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
-            "aircraft|$CLEAR --pilot=-7700,-80,40 --attitude=180,0,0 --external --eye=-7655,-125,52 --at=-7700,-80,40 --fov=60"
-            "aircraft-chase|--world=white_sands --flight --chase --advance=1 --seed=7"
-            "aircraft-parked|--world=morning --flight --hold --seed=7 --eye=-8790,-130,14 --at=-8600,-20,9"
-            "runway-end|$CLEAR --eye=-5560,-80,25 --at=-5900,-80,0 --fov=60"
-            "runway-end-night|$NIGHT --eye=-5560,-80,25 --at=-5900,-80,0 --fov=60"
-            "runway-end-short|$CLEAR --eye=-9690,-80,25 --at=-9400,-80,0 --fov=60"
-            "generator-orb|$CLEAR --eye=860,-70,120 --at=526.6,264.1,70 --fov=60"
-            "generator-orb-wreck|$CLEAR --eye=860,-70,120 --at=526.6,264.1,70 --fov=60 --destroy=47 --advance=2"
-            "radar|$CLEAR --eye=-5768,30,60 --at=-5898.2,160,40 --fov=60"
-            "radar-wreck|$CLEAR --eye=-5768,30,60 --at=-5898.2,160,40 --fov=60 --destroy=37,38 --advance=2"
-            "platform|$CLEAR --eye=-6700,-291,70 --at=-6770,-221,25 --fov=60"
-            "survey-marker|$CLEAR --eye=45,-45,30 --at=0,0,0 --fov=60"
-            "tower-doorway|$CLEAR --eye=-7194,95,9 --at=-7209,140,6 --fov=50"
-            "experimental-aircraft|$CLEAR --eye=-8575,-35,18 --at=-8609.7,0,5 --fov=60"
-            "rescue-van|$RESCUE --advance=3 $van_eye"
-            "rescue-van-wreck|$RESCUE --advance=4 --destroy=$van_index --destroy-at=3 $van_eye"
-            # The building shadows job
-            "building-tower|$CLEAR --eye=-6800,320,260 --at=-7209,320,0 --fov=70"
-            "building-radar|$CLEAR --eye=-5780,100,90 --at=-5898,220,0 --fov=60"
-            "overview|$CLEAR --eye=-4600,-80,600 --at=-7200,100,0"
-            "overview-night|$NIGHT --eye=-4600,-80,600 --at=-7200,100,0"
-            # GEN-49's landing, from the landing videos and building shadows jobs
-            "landing-start|--scene=white-sands-landing"
-            "landing|--scene=white-sands-landing --advance=12"
-            "landing-tower|--scene=white-sands-landing --advance=20"
-            "landing-flare|--scene=white-sands-landing --advance=28"
-            "landing-touchdown|--scene=white-sands-landing --advance=29.5"
-            "landing-chase|--scene=white-sands-landing --chase --advance=26"
-            # The clouds job
-            "beside|$WHITE_SANDS --eye=-8222,700,1874 --at=-8222,1949,1874"
-            "above|$WHITE_SANDS --eye=-11222,1949,3500 --at=-8222,1949,1874"
-            "inside|$WHITE_SANDS --eye=-8222,1949,1874 --attitude=180,0,0"
-            "airfield-through-cloud|$WHITE_SANDS --eye=-8222,2800,2300 --at=-8222,-80,0"
-            "drifted|$TIMING --advance=30"
-          )
-          looks=(
-            "none|"
-            "runway-detail|--runway-detail"
-            "haze|--haze"
-            "sun-lighting|--sun-lighting"
-            "haze-sun-lighting|--haze --sun-lighting"
-            "smooth-edges|--smooth-edges"
-            "glow|--glow"
-            "aircraft-shadows|--aircraft-shadows"
-            "living-people|--living-people"
-            "sharp-instruments|--sharp-instruments"
-            "building-shadows|--building-shadows"
-            "clouds|--clouds"
-            "all|$ALL_LOOKS"
-          )
-          # The CPU renderer, the GPU renderer with the original models and with the replacement models.
-          renderers=("cpu|" "gpu|--renderer=gpu --replacement-models=off" "gpu-replacement-models|--renderer=gpu --replacement-models=on")
-          # Without the replacement models while this commit redraws them: see the script.
-          models="the original and the replacement models"
-          compared_models=$(python3 tools/base_comparison_models.py "$RUNNER_TEMP/base")
-          if [[ $compared_models == off ]]; then
-            unset 'renderers[2]'
-            models="the original models"
-          fi
-          compared=0
-          skipped=0
-          compare() {
-            local id=$1
-            shift
-            for flag in $redrawn; do [[ " $* " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $* " == *" --renderer=gpu "* ) ]] && skipped=$((skipped + 1)) && return; done
-            $base "$@" $without --output="$RUNNER_TEMP/compare/base.png" > "$RUNNER_TEMP/compare/base.txt"
-            $capture "$@" $without --output="$RUNNER_TEMP/compare/branch.png" > "$RUNNER_TEMP/compare/branch.txt"
-            if ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
-                || ! cmp -s "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; then
-              echo "The $id capture differs from the base with propellers and vapour off: $*" >&2
-              cp "$RUNNER_TEMP/compare/base.png" "prop-vapour/differs-$id-base.png"
-              cp "$RUNNER_TEMP/compare/branch.png" "prop-vapour/differs-$id-branch.png"
-              exit 1
-            fi
-            compared=$((compared + 1))
-          }
-          for camera in "${cameras[@]}"; do
-            name=${camera%%|*}
-            arguments=${camera#*|}
-            for renderer in "${renderers[@]}"; do
-              # The monochrome display only on the CPU, which alone draws it.
-              [[ ${renderer%%|*} == cpu || $arguments != *--monochrome* ]] || continue
-              # Each look alone and all together at 3840x2160 ...
-              for look in "${looks[@]}"; do
-                compare "$name-${look%%|*}-${renderer%%|*}" $arguments ${look#*|} ${renderer#*|}
-              done
-              # ... and none and all of them at the other jobs' other sizes.
-              for size in 1920x1080 1366x768 640x350; do
-                for look in "none|" "all|$ALL_LOOKS"; do
-                  compare "$name-${look%%|*}-${renderer%%|*}-$size" $arguments ${look#*|} ${renderer#*|} --size=$size
-                done
-              done
-            done
-          done
-          {
-            echo '### Propellers and vapour off'
-            echo
-            echo "$compared captures are byte-identical to the base ($BASE_SHA) with propellers and vapour off, with the same capture output: ${#cameras[@]} cameras,"
-            echo "every camera of the capture jobs before time-of-day skies, each with ${#looks[@]} combinations of looks at 3840x2160 and with none and all of them at"
-            echo "1920x1080, 1366x768 and 640x350, on the CPU renderer and on the GPU renderer with $models."
-            if [[ $skipped != 0 ]]; then echo "$skipped captures of those, with looks this change redraws, were skipped."; fi
-          } | tee prop-vapour/unchanged.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time propellers and vapour off and on at 1920x1080 and 3840x2160
         run: |
           capture=build/corncob_capture
@@ -5287,14 +4297,13 @@ jobs:
     name: linux-x86_64 / RelWithDebInfo every look on together captures
     runs-on: ubuntu-24.04
     timeout-minutes: 150
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
         shell: bash
     env:
-      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
-      CCACHE_MAXSIZE: 500M
-      CMAKE_BUILD_PARALLEL_LEVEL: 3
       # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
       LIBGL_ALWAYS_SOFTWARE: 'true'
       # What the branch is compared with: the base it would merge into, or the commit before a push.
@@ -5315,58 +4324,16 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Install dependencies
-        run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache libpng-dev ffmpeg \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri python3-numpy python3-pil
-          .github/scripts/mirror-glfw.sh
-      - name: Restore compiler cache
-        uses: actions/cache@v5
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
         with:
-          path: .cache/ccache
-          key: ccache-linux-x86_64-RelWithDebInfo-every-look-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
-          restore-keys: |
-            ccache-linux-x86_64-RelWithDebInfo-every-look-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
-            ccache-linux-x86_64-RelWithDebInfo-every-look-
-            ccache-linux-x86_64-RelWithDebInfo-prop-vapour-
-            ccache-linux-x86_64-RelWithDebInfo-capture-
-      - name: Restore Boost
-        id: boost
-        uses: actions/cache@v5
-        with:
-          path: .cache/boost
-          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
-      - name: Build Boost
-        if: steps.boost.outputs.cache-hit != 'true'
-        run: |
-          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
-            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
-          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
-          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/boost_1_90_0"
-          ./bootstrap.sh --with-libraries=program_options
-          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
-          ./b2 -j3 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
-            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
-      - name: Configure
-        run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-      - name: Build
-        run: cmake --build build --target corncob_capture
-      - name: Build the base's capture tool
+          built: ${{ needs.capture-tools.result }}
+          packages: ffmpeg python3-numpy python3-pil
+      - name: Unpack the base's tree
         if: env.BASE_SHA != ''
         run: |
           mkdir "$RUNNER_TEMP/base"
           git archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/base"
-          cmake -S "$RUNNER_TEMP/base" -B "$RUNNER_TEMP/base-build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=ON \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/.cache/boost"
-          cmake --build "$RUNNER_TEMP/base-build" --target corncob_capture
       - name: Capture the key scenes with the GPU's looks before and with every look on
         run: |
           capture=build/corncob_capture

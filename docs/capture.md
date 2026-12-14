@@ -176,17 +176,42 @@ with sharp instruments off and on, at 1920x1080 and 3840x2160.
 
 [clouds](clouds) describes CI's `clouds` job, which captures the clouds off and
 on from below, beside, above and inside them, flies the White Sands landing with
-them, and checks every existing capture unchanged with them off.
+them.
 
 [time-of-day-skies](time-of-day-skies) describes CI's `time-of-day-skies` job,
 which captures time-of-day skies off and on under a low sun, by night and under
-a high sun, flies the White Sands landing with them, and checks every existing
-capture unchanged with them off.
+a high sun, and flies the White Sands landing with them.
 
 [prop-vapour](prop-vapour) describes CI's `prop-vapour` job, which captures the
 propeller disc and wingtip vapour off and on from the chase camera and from
-outside, in hard pulls, and on the White Sands landing, and checks every
-existing capture unchanged with them off.
+outside, in hard pulls, and on the White Sands landing.
+
+CI's `base-comparison` job checks that a change leaves the captures of the
+looks before time-of-day skies as they were: it draws the cameras of those
+looks' capture jobs, 90 cameras with six stills from the landing among them,
+with the base commit's capture tool and with the change's, and expects the
+same bytes. The scenes that only the time-of-day sky, propeller and vapour,
+every-look, README screenshot and COBWORKS jobs draw are not among the 90.
+It draws them with each look that came
+before time-of-day skies alone, with all of those but clouds and with all of
+them together at 3840×2160, and with none, all but clouds and all of them at
+1920×1080, 1366×768 and 640×350, on the CPU renderer and on the GPU renderer with the original and the replacement
+models, or the original models alone while a change redraws the replacement
+models (the monochrome display on the CPU, which alone draws it). While a
+change redraws a look on purpose, as GEN-73 redraws the aircraft and building
+shadows, the comparison skips the combinations that turn the look on, and its
+summary counts what it skipped. Its artifact, `base-comparison`, holds the
+count and any capture that differs. The clouds, time-of-day sky and propeller
+and vapour jobs each ran a copy of this comparison until it became one job; a
+new look adds its cameras and its look to it.
+
+CI's `capture-tools` job builds the capture tool and `render_thread_checks`
+once for all of these jobs, with the base commit's beside them, and runs the
+test suite with the GPU renderer on software OpenGL. A pull request that
+leaves both tools byte for byte the base's, and changes nothing outside
+`src/`, `tests/`, `cmake/` and `CMakeLists.txt`, skips the capture jobs: they
+would draw what the base's own run drew. A push to master runs them all, and
+when `capture-tools` fails they fail with it.
 
 [readme](readme) holds the README's screenshots, original look beside GPU
 mode, with the scenes CI's `readme-screenshots` job captures them from.
