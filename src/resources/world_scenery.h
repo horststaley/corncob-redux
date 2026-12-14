@@ -6,7 +6,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 #include "maths/fixed.h"
 #include "resources/geometry_bank.h"
@@ -65,12 +64,16 @@ struct path_entry {
 // that a step across those ends is the short step it is; boxes are tested in its frame.
 struct step_path {
   using point = std::array<int64_t, 3>;
+  struct bounds {
+    point low{};
+    point high{};
+  };
   point start{};
   point travel{};
   point reached{};                                                             // start and travel, unwrapped
   step_path(maths::world_position const &before, maths::world_position const &after) noexcept;
   // A box's low and high corners taken into the step's frame, grown by `across` on x and y and by `up` on z.
-  std::pair<point, point> frame(solid_box const &box, int64_t across, int64_t up) const noexcept;
+  bounds frame(solid_box const &box, int64_t across, int64_t up) const noexcept;
   // When and through which face the path first comes into bounds it begins outside, if it does within the step.
   std::optional<path_entry> entry(point const &low, point const &high) const noexcept;
 };

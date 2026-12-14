@@ -60,7 +60,9 @@ its own model's.
 
 A model has at least one shape or box. A model with boxes turns by whole
 quarter turns alone, so that its boxes keep their sides along the world's
-axes, as the original's collision boxes do.
+axes, as the original's collision boxes do. Where a piece is placed, each of its
+boxes must lie within the world's coordinates, never reaching past the ends of
+the world, where they wrap.
 
 ## Solid boxes and camera blocks
 
@@ -83,7 +85,8 @@ A step across the ends of the world, where coordinates wrap, is tested as the
 short step it is, for the aircraft and the walking pilot alike. Where it is set back to is where an aircraft left to
 fly on after an ejection stands in the world, to be drawn and boarded.
 
-A walking pilot stops 3 units from a box's sides. One already within those 3
+A walking pilot stops 3 units from a box's sides, its step's path tested as the
+aircraft's is, so it can't cut across those 3 units at a corner. One already within those 3
 units, as after walking out of a box and turning round, may walk on beside it
 or away, but not into it or across a corner of it. That holds for a capture's
 pull toward a vehicle too. One who has come down inside a box, as on shelving
@@ -91,7 +94,8 @@ after ejecting, may walk on, and so out of it.
 
 The chase camera stops where the line from the aircraft first enters a solid
 box or a camera block, 2 units short of it, so that no wall comes between the
-camera and the aircraft. A box around the aircraft is left alone.
+camera and the aircraft. A box around the aircraft is left alone. In a world
+with scenery, the line across the ends of the world is the short one there.
 
 Pieces are drawn in the order they are placed. A colour set by the scenery
 applies to everything the world draws, its objects included, and nowhere

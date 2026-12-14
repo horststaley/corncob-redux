@@ -6,6 +6,7 @@
 #include <limits>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 #include "maths/integer.h"
 #include "resources/model_text.h"
 
@@ -22,6 +23,26 @@ double shape_reach(std::vector<primitive> const &shapes) {
     });
   }
   return result;
+}
+
+step_path::bounds placed(scenery_box const &box, scenery_piece const &piece) {
+  /// Model units are two world units; a quarter turn takes x to y and y to minus x, as the renderer turns a piece
+  auto const quarters{static_cast<unsigned int>((static_cast<uint16_t>(piece.attitude.heading) + 8192u) / 16384u % 4)};
+  auto turned{[&](int64_t const x, int64_t const y){
+    switch(quarters) {
+    case 1: return std::pair{-y, x};
+    case 2: return std::pair{-x, -y};
+    case 3: return std::pair{y, -x};
+    default: return std::pair{x, y};
+    }
+  }};
+  auto const [ax, ay]{turned(box.low.x, box.low.y)};
+  auto const [bx, by]{turned(box.high.x, box.high.y)};
+  auto world{[&](unsigned int const axis, int64_t const offset){return piece.position[axis] + 2 * offset;}};
+  return {
+    .low{world(0, std::min(ax, bx)), world(1, std::min(ay, by)), world(2, box.low.z)},
+    .high{world(0, std::max(ax, bx)), world(1, std::max(ay, by)), world(2, box.high.z)},
+  };
 }
 
 } // anonymous namespace
@@ -72,11 +93,20 @@ world_scenery parse_world_scenery(std::string_view const text) {
       auto const degrees{statement.value(5, -360, 360, "a heading in degrees")};
       // a box keeps its sides along the world's axes, as the original's collision boxes do
       if(!model->boxes.empty() && degrees % 90 != 0) throw statement.fail("a model with boxes turns by whole quarter turns alone");
-      result.pieces.push_back({
+      scenery_piece const piece{
         .model{static_cast<unsigned int>(model - result.models.begin())},
         .position{coordinate(2), coordinate(3), coordinate(4)},
         .attitude{.heading{static_cast<maths::angle>(std::lround(static_cast<double>(degrees) * 65536.0 / 360.0))}},
-      });
+      };
+      // a box is whole where it stands, never split by the world's ends nor cut short at them
+      for(auto const &box : model->boxes) {
+        auto const [low, high]{placed(box, piece)};
+        if(std::ranges::any_of(low, [](int64_t const value){return value < std::numeric_limits<int32_t>::min();})
+           || std::ranges::any_of(high, [](int64_t const value){return value > std::numeric_limits<int32_t>::max();})) {
+          throw statement.fail("the model's boxes reach past the world's ends from here");
+        }
+      }
+      result.pieces.push_back(piece);
     } else if(keyword == "far") {
       if(line.size() != 3) throw statement.fail("far takes the name of the model drawn from afar and the distance it is drawn from");
       if(!open_model) throw statement.fail("far follows the model it belongs to");
@@ -116,29 +146,15 @@ world_scenery parse_world_scenery(std::string_view const text) {
 }
 
 std::vector<solid_box> solid_boxes(world_scenery const &scenery) {
-  /// Model units are two world units; a quarter turn takes x to y and y to minus x, as the renderer turns a piece
+  /// Each box's corners in the world, which the reader has checked are within its coordinates
   std::vector<solid_box> result;
   for(auto const &piece : scenery.pieces) {
-    auto const quarters{static_cast<unsigned int>((static_cast<uint16_t>(piece.attitude.heading) + 8192u) / 16384u % 4)};
     for(auto const &box : scenery.models[piece.model].boxes) {
-      auto turned{[&](int64_t const x, int64_t const y){
-        switch(quarters) {
-        case 1: return std::pair{-y, x};
-        case 2: return std::pair{-x, -y};
-        case 3: return std::pair{y, -x};
-        default: return std::pair{x, y};
-        }
+      auto const [low, high]{placed(box, piece)};
+      auto world{[](step_path::point const &corner){
+        return maths::world_position{static_cast<int32_t>(corner[0]), static_cast<int32_t>(corner[1]), static_cast<int32_t>(corner[2])};
       }};
-      auto const [ax, ay]{turned(box.low.x, box.low.y)};
-      auto const [bx, by]{turned(box.high.x, box.high.y)};
-      auto world{[&](unsigned int const axis, int64_t const offset){
-        return static_cast<int32_t>(std::clamp<int64_t>(piece.position[axis] + 2 * offset, std::numeric_limits<int32_t>::min(), std::numeric_limits<int32_t>::max()));
-      }};
-      result.push_back({
-        .low{world(0, std::min(ax, bx)), world(1, std::min(ay, by)), world(2, box.low.z)},
-        .high{world(0, std::max(ax, bx)), world(1, std::max(ay, by)), world(2, box.high.z)},
-        .camera_only{box.camera_only},
-      });
+      result.push_back({.low{world(low)}, .high{world(high)}, .camera_only{box.camera_only}});
     }
   }
   return result;
@@ -151,15 +167,15 @@ step_path::step_path(maths::world_position const &before, maths::world_position 
   }
 }
 
-std::pair<step_path::point, step_path::point> step_path::frame(solid_box const &box, int64_t const across, int64_t const up) const noexcept {
+step_path::bounds step_path::frame(solid_box const &box, int64_t const across, int64_t const up) const noexcept {
   // shifted by the multiple of 2^32 that wraps the box's offset from the start
-  std::pair<point, point> result;
+  bounds result;
   for(unsigned int axis{0}; axis != 3; ++axis) {
     int64_t const offset{static_cast<int64_t>(box.low[axis]) - start[axis]};
     int64_t const shift{maths::dword(offset) - offset};
     int64_t const margin{axis == 2 ? up : across};
-    result.first[axis] = box.low[axis] + shift - margin;
-    result.second[axis] = box.high[axis] + shift + margin;
+    result.low[axis] = box.low[axis] + shift - margin;
+    result.high[axis] = box.high[axis] + shift + margin;
   }
   return result;
 }
@@ -198,11 +214,13 @@ bool steps_into(std::span<solid_box const> const boxes, maths::world_position co
     if(box.camera_only) return false;
     auto const [near_low, near_high]{path.frame(box, clearance, 0)};
     auto const [low, high]{path.frame(box, 0, 0)};
-    // into the clearance from outside it, or into or across the box itself from outside the box, as from within the clearance
-    if(inside(path.reached, near_low, near_high) && !inside(path.start, near_low, near_high)) return true;
-    if(inside(path.start, low, high)) return false;
-    auto const entry{path.entry(low, high)};
-    return entry && entry->time < 1;
+    // into or across the clearance from outside it, or into or across the box itself from within the clearance
+    auto const enters{[&](step_path::point const &from, step_path::point const &to){
+      auto const entry{path.entry(from, to)};
+      return entry && entry->time < 1;
+    }};
+    if(!inside(path.start, near_low, near_high)) return enters(near_low, near_high);
+    return !inside(path.start, low, high) && enters(low, high);
   });
 }
 

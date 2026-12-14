@@ -36,13 +36,20 @@ maths::world_position outside_models(world::theatre const &theatre, resources::g
   /// Draw a chase camera back towards its subject until it is outside every solid model's box, as the renderer places it
   double constexpr clearance{100};                                             // Model units, two world units each.
   vec3<double> const start{origin};
-  vec3<double> const path{vec3<double>{camera} - start};
+  // A world with scenery takes the line the short way across the world's ends, as the game's arithmetic wraps the chase
+  // camera's offset and as its walls are tested against a step; the original worlds keep their line as it was.
+  resources::step_path const line{origin, camera};
+  auto real{[](resources::step_path::point const &value){
+    return vec3<double>{static_cast<double>(value[0]), static_cast<double>(value[1]), static_cast<double>(value[2])};
+  }};
+  vec3<double> const path{solids.empty() ? vec3<double>{camera} - start : real(line.travel)};
   double fraction{1};
   // The world's scenery boxes, such as walls, stop the camera where the line from its subject first enters one, so that
   // nothing of them comes between the camera and its subject; a box around the subject is left alone.
   for(auto const &box : solids) {
-    vec3<double> const low{box.low};
-    vec3<double> const high{box.high};
+    auto const [box_low, box_high]{line.frame(box, 0, 0)};
+    vec3<double> const low{real(box_low)};
+    vec3<double> const high{real(box_high)};
     auto within{[&](double const margin){
       for(unsigned int axis{0}; axis != 3; ++axis) {
         if(start[axis] <= low[axis] - margin || start[axis] >= high[axis] + margin) return false;
@@ -119,7 +126,7 @@ maths::world_position outside_models(world::theatre const &theatre, resources::g
     fraction = nearest;
   }
   auto const result{start + path * fraction};
-  return {static_cast<int32_t>(std::lround(result.x)), static_cast<int32_t>(std::lround(result.y)), static_cast<int32_t>(std::lround(result.z))};
+  return {maths::dword(std::llround(result.x)), maths::dword(std::llround(result.y)), maths::dword(std::llround(result.z))};
 }
 
 } // anonymous namespace

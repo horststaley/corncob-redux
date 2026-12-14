@@ -130,6 +130,11 @@ void box_checks() {
   require(placed(2, {940, 1900, 300}, {1020, 2000, 200'300}), "a box turned a half was misplaced");
   require(placed(3, {1000, 1940, 300}, {1100, 2020, 200'300}), "a box turned back a quarter was misplaced");
   require(placed(4, {-10, -10, -10}, {10, 10, 10}) && boxes[4].camera_only, "the camera's block was misplaced");
+  // a box is whole where it stands: one that would reach past the world's ends is refused, not cut short there
+  refused("scenery 1\nmodel wall\nsolid -10 0 0 10 10 10\nplace wall 2147483647 0 0 0\n", "line 4: the model's boxes reach past the world's ends");
+  refused("scenery 1\nmodel wall\nsolid 0 0 0 10 10 10\nplace wall -2147483648 0 0 90\n", "line 4: the model's boxes reach past the world's ends");
+  require(resources::solid_boxes(resources::parse_world_scenery("scenery 1\nmodel wall\nsolid -10 0 0 10 10 10\nplace wall 2147483627 0 0 0\n"))[0].high.x
+            == std::numeric_limits<int32_t>::max(), "a box reaching just to the world's end was misplaced");
   // a walker stops 3 units (300) off a solid box's sides, but one already in it, as after coming down on it, walks on
   std::array const walls{boxes[0], boxes[4]};
   auto steps{[&](int32_t const from, int32_t const to){return resources::steps_into(walls, {from, 2050, 720}, {to, 2050, 720}, 300);}};
@@ -143,6 +148,9 @@ void box_checks() {
   std::array const corner{resources::solid_box{.low{0, 0, 0}, .high{10'000, 10'000, 10'000}}};
   require(resources::steps_into(corner, {-10, 20, 5000}, {20, -10, 5000}, 300) && !resources::steps_into(corner, {-10, 20, 5000}, {-10, -10, 5000}, 300),
           "a walker cut across a solid box's corner, or was stopped beside it");
+  // nor across the clearance at its corner, from beyond the clearance to beyond it again
+  require(resources::steps_into(corner, {-400, 100, 5000}, {100, -400, 5000}, 300) && !resources::steps_into(corner, {-400, 100, 5000}, {-301, -400, 5000}, 300),
+          "a walker cut across a solid box's clearance at its corner, or was stopped clear of it");
   // a step across the world's ends, where the game's arithmetic wraps, is the short step it is: it meets a box just
   // across them, and none on the far side of the world
   int32_t constexpr end{std::numeric_limits<int32_t>::max()};
@@ -331,6 +339,9 @@ void solid_checks() {
   require(chase({1'310'000, 970'000, 50'000}, {.heading{32'768}}).x < east_wall, "the chase camera went through the east wall");
   // nose down 30 degrees, 80 units under the roof: the camera, behind and above, stays under the roof's slabs at 1,200
   require(chase({1'100'000, 970'000, 112'000}, {.heading{32'768}, .pitch{5461}}).z < 117'000, "the chase camera went through the roof");
+  // heading east just past the world's end: the camera, behind across the end, is not drawn back to the store far away
+  require(chase({std::numeric_limits<int32_t>::min() + 48, 970'000, 50'000}, {}).x > std::numeric_limits<int32_t>::max() - 20'000,
+          "the chase camera's line across the world's ends met the store");
 }
 
 void embedded_checks() {
