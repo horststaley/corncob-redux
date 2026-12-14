@@ -11,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <utility>
 #include <variant>
 #include <vector>
 #include "game/flight_scene.h"
@@ -384,111 +385,62 @@ void solid_checks() {
     }
     require(north < -1'995'000, "a fast aircraft went through the thin north wall");
   }
-  // one lodged in a box, whose step goes on into a box overlapping it, is pushed out of the box it is in, not set back to
-  // the other's face inside it
-  {
-    auto overlapping{store};
-    overlapping.scenery = std::make_shared<resources::world_scenery const>(resources::parse_world_scenery(
-      "scenery 1\n"
-      "model first\n"
-      "solid  0 -25000 -5000  5000 25000 5000\n"
-      "model second\n"
-      "solid  2500 -25000 -5000  7500 25000 5000\n"
-      "place first -2000000 0 50000 0\n"
-      "place second -2000000 0 50000 0\n"));
-    game::session sortie{geometry, overlapping};
-    sortie.begin_scripted_flight({-2'000'000 + 2990, 0, 50'000}, {}, 5000, 160, false, 7);
+  // one step of an aircraft flying east from x along y 0, z 50,000, among boxes placed at x -2,000,000: where it ends,
+  // and the damage it has taken
+  auto pushed{[&](std::string const &boxes, int32_t const x, int16_t const speed, bool const invincible = true) {
+    auto world{store};
+    world.scenery = std::make_shared<resources::world_scenery const>(resources::parse_world_scenery("scenery 1\n" + boxes));
+    game::session sortie{geometry, world};
+    sortie.begin_scripted_flight({-2'000'000 + x, 0, 50'000}, {}, speed, 160, false, 7);
+    if(!invincible) sortie.set_invincible(false);
     sortie.advance({});
-    require(sortie.craft().position.x == -2'000'000 - clearance && sortie.craft().velocity.x < 0,
+    return std::pair{sortie.craft(), sortie.aircraft_damage().total};
+  }};
+  // two boxes, each spanning y and z round where it flies, from a low to a high x
+  auto two{[](std::string const &first, std::string const &second) {
+    return "model first\nsolid  " + first + "\nmodel second\nsolid  " + second +
+           "\nplace first -2000000 0 50000 0\nplace second -2000000 0 50000 0\n";
+  }};
+  {
+    // one lodged in a box, whose step goes on into a box overlapping it, is pushed out of the box it is in, not set back
+    // to the other's face inside it
+    auto const overlapping{pushed(two("0 -25000 -5000  5000 25000 5000", "2500 -25000 -5000  7500 25000 5000"), 2990, 5000).first};
+    require(overlapping.position.x == -2'000'000 - clearance && overlapping.velocity.x < 0,
             "an aircraft lodged in a box was set back into it, to an overlapping box's face");
     // and one that leaves the box it began in, its step going on into the overlapping box, is not set back into it either
-    auto leaving{store};
-    leaving.scenery = std::make_shared<resources::world_scenery const>(resources::parse_world_scenery(
-      "scenery 1\n"
-      "model first\n"
-      "solid  0 -25000 -5000  5000 25000 5000\n"
-      "model second\n"
-      "solid  4998 -25000 -5000  7500 25000 5000\n"
-      "place first -2000000 0 50000 0\n"
-      "place second -2000000 0 50000 0\n"));
-    game::session out{geometry, leaving};
-    out.begin_scripted_flight({-2'000'000 + 9990, 0, 50'000}, {}, 5000, 160, false, 7);
-    out.advance({});
-    require(out.craft().position.x >= -2'000'000 + 10'000, "an aircraft leaving a box was set back into it, to an overlapping box's face");
+    auto const leaving{pushed(two("0 -25000 -5000  5000 25000 5000", "4998 -25000 -5000  7500 25000 5000"), 9990, 5000).first};
+    require(leaving.position.x >= -2'000'000 + 10'000, "an aircraft leaving a box was set back into it, to an overlapping box's face");
     // one lodged in a box is pushed out of it the way that clears every box soonest, not into an overlapping box
-    auto near_low{store};
-    near_low.scenery = std::make_shared<resources::world_scenery const>(resources::parse_world_scenery(
-      "scenery 1\n"
-      "model first\n"
-      "solid  0 -25000 -5000  2500 25000 5000\n"
-      "model second\n"
-      "solid  2498 -25000 -5000  5000 25000 5000\n"
-      "place first -2000000 0 50000 0\n"
-      "place second -2000000 0 50000 0\n"));
-    game::session back{geometry, near_low};
-    back.begin_scripted_flight({-2'000'000 + 1000, 0, 50'000}, {}, 32'767, 160, false, 7);
-    back.advance({});
-    require(back.craft().position.x == -2'000'000 - clearance && back.craft().velocity.x < 0,
+    auto const near_low{pushed(two("0 -25000 -5000  2500 25000 5000", "2498 -25000 -5000  5000 25000 5000"), 1000, 32'767).first};
+    require(near_low.position.x == -2'000'000 - clearance && near_low.velocity.x < 0,
             "an aircraft lodged in a box was pushed out of it into an overlapping box");
     // pushed out the way that clears the boxes it is in soonest, whatever order they are placed in: here west, past the
     // nearer of two faces, rather than through a third box beyond the farther, or up or down
-    auto ordered{store};
-    ordered.scenery = std::make_shared<resources::world_scenery const>(resources::parse_world_scenery(
-      "scenery 1\n"
-      "model long\n"
-      "solid  0 -25000 -5000  500000 25000 5000\n"
-      "model short\n"
-      "solid  500 -25000 -5000  250000 25000 5000\n"
-      "model west\n"
-      "solid  -200000 -25000 -5000  -500 25000 5000\n"
-      "place long -2000000 0 50000 0\n"
-      "place short -2000000 0 50000 0\n"
-      "place west -2000000 0 50000 0\n"));
-    game::session soonest{geometry, ordered};
-    soonest.begin_scripted_flight({-2'000'000 + 1000, 0, 50'000}, {}, 32'767, 160, false, 7);
-    soonest.advance({});
-    require(soonest.craft().position.x == -2'000'000 - 1000 && soonest.craft().velocity.x < 0,
+    auto const ordered{pushed("model long\n"
+                                    "solid  0 -25000 -5000  500000 25000 5000\n"
+                                    "model short\n"
+                                    "solid  500 -25000 -5000  250000 25000 5000\n"
+                                    "model west\n"
+                                    "solid  -200000 -25000 -5000  -500 25000 5000\n"
+                                    "place long -2000000 0 50000 0\n"
+                                    "place short -2000000 0 50000 0\n"
+                                    "place west -2000000 0 50000 0\n",
+                                    1000, 32'767).first};
+    require(ordered.position.x == -2'000'000 - 1000 && ordered.velocity.x < 0,
             "an aircraft in overlapping boxes was pushed out by the order they are placed in, not the soonest way");
     // and its way out passes through no box: east, out of the first box, would jump a second just beyond it, so west
-    auto beyond{store};
-    beyond.scenery = std::make_shared<resources::world_scenery const>(resources::parse_world_scenery(
-      "scenery 1\n"
-      "model first\n"
-      "solid  -1000 -25000 -5000  500 25000 5000\n"
-      "model second\n"
-      "solid  1000 -25000 -5000  1250 25000 5000\n"
-      "place first -2000000 0 50000 0\n"
-      "place second -2000000 0 50000 0\n"));
-    game::session jump{geometry, beyond};
-    jump.begin_scripted_flight({-2'000'000 - 100, 0, 50'000}, {}, 32'767, 160, false, 7);
-    jump.advance({});
-    require(jump.craft().position.x == -2'000'000 - 4000 && jump.craft().velocity.x < 0,
+    auto const beyond{pushed(two("-1000 -25000 -5000  500 25000 5000", "1000 -25000 -5000  1250 25000 5000"), -100, 32'767).first};
+    require(beyond.position.x == -2'000'000 - 4000 && beyond.velocity.x < 0,
             "an aircraft pushed out of a box was pushed through another beyond it");
     // and one whose step ends just on the face of a box's clearance flies on, undamaged: a full-speed step from here is
     // 2,022 east
-    auto touching{store};
-    touching.scenery = std::make_shared<resources::world_scenery const>(resources::parse_world_scenery(
-      "scenery 1\nmodel wall\nsolid  2511 -25000 -5000  5000 25000 5000\nplace wall -2000000 0 50000 0\n"));
-    game::session touch{geometry, touching};
-    touch.begin_scripted_flight({-2'000'000 + 1000, 0, 50'000}, {}, 32'767, 160, false, 7);
-    touch.set_invincible(false);
-    touch.advance({});
-    require(touch.craft().position.x == -2'000'000 + 3022 && touch.craft().velocity.x > 0 && touch.aircraft_damage().total == 0,
+    auto const [touching, damage]{
+      pushed("model wall\nsolid  2511 -25000 -5000  5000 25000 5000\nplace wall -2000000 0 50000 0\n", 1000, 32'767, false)};
+    require(touching.position.x == -2'000'000 + 3022 && touching.velocity.x > 0 && damage == 0,
             "an aircraft whose step ended just on the face of a box's clearance was set back or damaged");
     // and one that leaves the box it began in and meets a separate box stops at that box, as any other aircraft does
-    auto apart{store};
-    apart.scenery = std::make_shared<resources::world_scenery const>(resources::parse_world_scenery(
-      "scenery 1\n"
-      "model first\n"
-      "solid  0 -25000 -5000  5000 25000 5000\n"
-      "model second\n"
-      "solid  6500 -25000 -5000  9000 25000 5000\n"
-      "place first -2000000 0 50000 0\n"
-      "place second -2000000 0 50000 0\n"));
-    game::session separate{geometry, apart};
-    separate.begin_scripted_flight({-2'000'000 + 9990, 0, 50'000}, {}, 32'767, 160, false, 7);
-    separate.advance({});
-    require(separate.craft().position.x == -2'000'000 + 13'000 - clearance && separate.craft().velocity.x < 0,
+    auto const separate{pushed(two("0 -25000 -5000  5000 25000 5000", "6500 -25000 -5000  9000 25000 5000"), 9990, 32'767).first};
+    require(separate.position.x == -2'000'000 + 13'000 - clearance && separate.velocity.x < 0,
             "an aircraft that left the box it began in went past a separate box, or was set back into the first");
   }
   // a step across the world's ends, where the flight's coordinates wrap, meets no wall on the far side of the world, but
