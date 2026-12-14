@@ -401,6 +401,20 @@ void solid_checks() {
     sortie.advance({});
     require(sortie.craft().position.x == -2'000'000 - clearance && sortie.craft().velocity.x < 0,
             "an aircraft lodged in a box was set back into it, to an overlapping box's face");
+    // and one that leaves the box it began in, its step going on into the overlapping box, is not set back into it either
+    auto leaving{store};
+    leaving.scenery = std::make_shared<resources::world_scenery const>(resources::parse_world_scenery(
+      "scenery 1\n"
+      "model first\n"
+      "solid  0 -25000 -5000  5000 25000 5000\n"
+      "model second\n"
+      "solid  4998 -25000 -5000  7500 25000 5000\n"
+      "place first -2000000 0 50000 0\n"
+      "place second -2000000 0 50000 0\n"));
+    game::session out{geometry, leaving};
+    out.begin_scripted_flight({-2'000'000 + 9990, 0, 50'000}, {}, 5000, 160, false, 7);
+    out.advance({});
+    require(out.craft().position.x >= -2'000'000 + 10'000, "an aircraft leaving a box was set back into it, to an overlapping box's face");
   }
   // a step across the world's ends, where the flight's coordinates wrap, meets no wall on the far side of the world, but
   // does meet one just across them

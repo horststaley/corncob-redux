@@ -424,27 +424,39 @@ void session::keep_aircraft_out_of_solids(maths::world_position const &before, f
   // the first box the step's own path meets, so that a box beyond it, which the aircraft never reaches, plays no part
   std::optional<contact> hit;
   std::optional<contact> lodged;
+  std::optional<contact> started;
+  // pushed out across the face of its clearance it is least far inside
+  auto pushed_out{[&](resources::step_path::bounds const &near){
+    auto const &[low, high]{near};
+    std::optional<contact> result;
+    int64_t least{0};
+    for(unsigned int axis{0}; axis != 3; ++axis) {
+      int64_t const below{path.reached[axis] - low[axis]};
+      int64_t const above{high[axis] - path.reached[axis]};
+      if(!result || std::min(below, above) < least) {
+        least = std::min(below, above);
+        result = contact{.entry{.time{0}, .axis{axis}, .low_side{below <= above}}, .near{near}};
+      }
+    }
+    return *result;
+  }};
   for(auto const &box : solids) {
     if(box.camera_only) continue;
     auto const near{path.frame(box, clearance, clearance)};
-    auto const &[low, high]{near};
     if(auto const found{path.meets(box, clearance, clearance)}) {
       if(!hit || found->time < hit->entry.time) hit = contact{.entry{*found}, .near{near}};
     } else if(auto const solid{path.frame(box, 0, 0)}; !lodged && resources::inside(path.reached, solid.low, solid.high)) {
-      // still in the box itself, as when it began there, so pushed out across the face of its clearance it is least far
-      // inside; one only within the clearance, as when it began there, flies on unless it goes for the box
-      int64_t least{0};
-      for(unsigned int axis{0}; axis != 3; ++axis) {
-        int64_t const below{path.reached[axis] - low[axis]};
-        int64_t const above{high[axis] - path.reached[axis]};
-        if(!lodged || std::min(below, above) < least) {
-          least = std::min(below, above);
-          lodged = contact{.entry{.time{0}, .axis{axis}, .low_side{below <= above}}, .near{near}};
-        }
-      }
+      // still in the box itself, as when it began there; one only within the clearance, as when it began there, flies on
+      // unless it goes for the box
+      lodged = pushed_out(near);
+    } else if(!started && resources::inside(path.start, solid.low, solid.high)) {
+      // began in the box itself and left it: free unless its step goes on into another box
+      started = pushed_out(near);
     }
   }
-  // one lodged in a box is pushed out of it first, before any box its step goes on to meet, which another step meets
+  // one lodged in a box, or that began in one and whose step goes on into another, is pushed out of the box it is in
+  // first, before any box its step meets, which another step meets
+  if(!lodged && hit) lodged = started;
   bool const swept{!lodged && hit};
   if(lodged) hit = lodged;
   if(!hit) return;

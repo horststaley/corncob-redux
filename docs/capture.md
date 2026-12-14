@@ -201,7 +201,7 @@ propeller disc and wingtip vapour off and on from the chase camera and from
 outside, in hard pulls, and on the White Sands landing.
 
 CI's `base-comparison` job checks that a change leaves the captures of the
-looks as they were: it draws the still cameras of the other capture jobs, 112
+looks as they were: it draws the still cameras of the other capture jobs, 116
 cameras with six stills from the landing among them, with the base commit's
 capture tool and with the change's, and expects the same bytes. Only sequences,
 such as the propeller and vapour pulls, are not among them. It draws them with
@@ -212,8 +212,9 @@ renderer with the original and the replacement models, or the original models
 alone while a change redraws the replacement models (the monochrome display on
 the CPU, which alone draws it). A look the base's capture tool does not know
 yet, as dust and smoke and the ground texture until they are in the base, is
-left out, and its summary says so. While a change redraws a look on purpose, as
-GEN-73 redraws the aircraft and building shadows, the comparison skips the
+left out, and its summary says so; so are COBWORKS's 12 cameras while the base
+does not know `other_worlds/cobworks`. While a change redraws a look on purpose,
+as GEN-73 redraws the aircraft and building shadows, the comparison skips the
 combinations that turn the look on, and its summary counts what it skipped. Its
 artifact, `base-comparison`, holds the count and any capture that differs. The
 clouds, time-of-day sky, propeller and vapour, dust and smoke and ground texture
