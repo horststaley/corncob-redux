@@ -140,11 +140,7 @@ void forces_elapsed(aircraft_state &aircraft, continuous_state &state, atmospher
   vec3<double> acceleration{aircraft.body_force};
   acceleration /= 65536.0;
   auto next{body + acceleration * ratio};
-  if(aircraft.on_ground) {
-    next.y = 0;
-  } else {
-    next.y = std::clamp(next.y, -9500.0, 9500.0);
-  }
+  next.y = std::clamp(next.y, -9500.0, 9500.0);
   next.z = std::clamp(next.z, -9600.0, 9600.0);
   auto const world{rotation.apply(next)};
   state.acceleration = rotation.apply(acceleration);
