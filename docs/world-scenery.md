@@ -77,8 +77,8 @@ the player flies it, flies it by remote control or has ejected from it:
 The test point is the aircraft's middle, kept 20 units off the box, about half
 the aircraft's length. Its path over each step is tested, not just where it
 ends, so a fast aircraft can't pass through a box in one step, even from
-within those 20 units. It bounces off the first box its path meets, and no
-box beyond. Where it is set back to is where an aircraft left to
+within those 20 units. It stops where its path first meets a box and
+bounces off that box alone, so the rest of the step never reaches another. Where it is set back to is where an aircraft left to
 fly on after an ejection stands in the world, to be drawn and boarded.
 
 A walking pilot stops 3 units from a box's sides. One already within those 3

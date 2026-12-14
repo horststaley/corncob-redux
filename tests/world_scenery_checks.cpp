@@ -5,6 +5,7 @@
 #include <initializer_list>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -267,24 +268,37 @@ void solid_checks() {
     require(standing > 1'290'000 && standing <= east_wall - clearance, "the aircraft left to fly on stood beyond where the east wall set it back");
   }
 
-  // a fast step north-east meets a wall to the east first and one to the north only beyond it: it bounces off the first
-  // alone, whichever box comes first in the scenery
+  // a fast step north-east meets a wall to the east first and a thin one to the north only beyond it: it stops where it
+  // met the first, bounced off it alone, whichever box comes first in the scenery, and never passes the second
   {
     auto const walls{std::make_shared<resources::world_scenery const>(resources::parse_world_scenery(
       "scenery 1\n"
       "model north\n"
-      "solid  -25000 0 -5000  25000 1000 5000\n"
+      "solid  -25000 0 -5000  25000 250 5000\n"
       "model east\n"
       "solid  0 -25000 -5000  1000 25000 5000\n"
-      "place north -2000000 -1994000 50000 0\n"
+      "place north -2000000 -1995500 50000 0\n"
       "place east -1996000 -2000000 50000 0\n"))};
     auto corner{store};
     corner.scenery = walls;
     game::session sortie{geometry, corner};
     sortie.begin_scripted_flight({-2'000'000, -2'000'000, 50'000}, {.heading{8192}}, 32'767, 160, false, 7, true);
     sortie.advance({});
-    require(sortie.craft().velocity.x < 0 && sortie.craft().velocity.y > 0 && sortie.craft().position.x == -1'998'000,
-            "a fast aircraft bounced off a wall beyond the one it met");
+    require(sortie.craft().velocity.x < 0 && sortie.craft().velocity.y > 0 && sortie.craft().position.x == -1'998'000
+            && sortie.craft().position.y < -1'995'500, "a fast aircraft bounced off a wall beyond the one it met, or flew past it");
+    int32_t north{sortie.craft().position.y};
+    for(unsigned int step{0}; step != 60; ++step) {
+      sortie.advance({});
+      north = std::max(north, sortie.craft().position.y);
+    }
+    require(north < -1'995'000, "a fast aircraft went through the thin north wall");
+  }
+  // a step across the world's end, where the flight's coordinates wrap, meets no wall on the far side of the world
+  {
+    game::session sortie{geometry, store};
+    sortie.begin_scripted_flight({std::numeric_limits<int32_t>::max() - 2000, 970'000, 50'000}, {}, 32'767, 160, false, 7, true);
+    sortie.advance({});
+    require(sortie.craft().position.x < 0, "a step across the world's end met a wall on the far side of the world");
   }
 
   auto chase{[&](maths::world_position const &position, maths::angles const attitude){
