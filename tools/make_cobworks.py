@@ -1103,8 +1103,8 @@ in the car park's far row, among the tets.''',
              ('fuel_dump', 5900, 2000, 31), ('fuel_dump', 5900, 2500, 31)]),
     Mission('Pest Control', 7, (1750, 1420), (4800, sum(MAIN_AISLE) / 2, 300, 180), 3, '''
   Aliens are in the cages along the main aisle. They only stir for a
-pilot on foot, and only bullets stop them: land, get out and clear
-them with your pistol.
+pilot on foot, and only bullets stop them: the cannon's, low down
+the aisle, or your pistol's, on foot.
   You start at the east end of the main aisle, heading west. The orb
 is on the main aisle, opposite the cages in tools.''',
             []),

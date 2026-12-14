@@ -422,11 +422,16 @@ void session::keep_aircraft_out_of_solids(maths::world_position const &before, f
   if(solids.empty() || !controlled_aircraft || airframe_destroyed) return;
   int64_t constexpr clearance{2000};                                           // Twenty units, about half the aircraft's length.
   using bounds = std::array<int64_t, 3>;
-  auto const after{aircraft.position};
-  // the step's travel on each axis, as the flight's own arithmetic wraps it at the ends of the world
-  std::array<double, 3> travel{};
-  for(unsigned int axis{0}; axis != 3; ++axis) travel[axis] = maths::dword(static_cast<int64_t>(after[axis]) - before[axis]);
-  auto within{[](maths::world_position const &position, bounds const &low, bounds const &high){
+  // the step from where it began, its travel wrapped as the flight's own arithmetic wraps it at the ends of the world, and
+  // each box taken into that frame, so that a step across those ends is the short step it is
+  bounds const start{before.x, before.y, before.z};
+  bounds travel{};
+  bounds reached{};
+  for(unsigned int axis{0}; axis != 3; ++axis) {
+    travel[axis] = maths::dword(static_cast<int64_t>(aircraft.position[axis]) - before[axis]);
+    reached[axis] = start[axis] + travel[axis];
+  }
+  auto within{[](bounds const &position, bounds const &low, bounds const &high){
     for(unsigned int axis{0}; axis != 3; ++axis) {
       if(position[axis] <= low[axis] || position[axis] >= high[axis]) return false;
     }
@@ -445,13 +450,12 @@ void session::keep_aircraft_out_of_solids(maths::world_position const &before, f
     double enter{-std::numeric_limits<double>::infinity()};
     double leave{std::numeric_limits<double>::infinity()};
     for(unsigned int axis{0}; axis != 3; ++axis) {
-      double const start{static_cast<double>(before[axis])};
       if(travel[axis] == 0) {
-        if(start <= static_cast<double>(low[axis]) || start >= static_cast<double>(high[axis])) leave = -1;
+        if(start[axis] <= low[axis] || start[axis] >= high[axis]) leave = -1;
         continue;
       }
-      double const first{(static_cast<double>(travel[axis] > 0 ? low[axis] : high[axis]) - start) / travel[axis]};
-      double const last{(static_cast<double>(travel[axis] > 0 ? high[axis] : low[axis]) - start) / travel[axis]};
+      double const first{static_cast<double>((travel[axis] > 0 ? low[axis] : high[axis]) - start[axis]) / static_cast<double>(travel[axis])};
+      double const last{static_cast<double>((travel[axis] > 0 ? high[axis] : low[axis]) - start[axis]) / static_cast<double>(travel[axis])};
       if(first > enter) {
         enter = first;
         result = contact{.time{first}, .axis{axis}, .low_side{travel[axis] > 0}, .low{}, .high{}};
@@ -466,18 +470,22 @@ void session::keep_aircraft_out_of_solids(maths::world_position const &before, f
   std::optional<contact> lodged;
   for(auto const &box : solids) {
     if(box.camera_only) continue;
-    bounds const solid_low{box.low.x, box.low.y, box.low.z};
-    bounds const solid_high{box.high.x, box.high.y, box.high.z};
+    bounds solid_low{};
+    bounds solid_high{};
     bounds low{};
     bounds high{};
     for(unsigned int axis{0}; axis != 3; ++axis) {
+      int64_t const offset{static_cast<int64_t>(box.low[axis]) - start[axis]};
+      int64_t const shift{maths::dword(offset) - offset};
+      solid_low[axis] = box.low[axis] + shift;
+      solid_high[axis] = box.high[axis] + shift;
       low[axis] = solid_low[axis] - clearance;
       high[axis] = solid_high[axis] + clearance;
     }
     std::optional<contact> found;
-    if(!within(before, low, high)) {
+    if(!within(start, low, high)) {
       found = entered(low, high);
-    } else if(!within(before, solid_low, solid_high)) {
+    } else if(!within(start, solid_low, solid_high)) {
       // already within the clearance but not the box itself: stopped if the path reaches the box, however fast
       found = entered(solid_low, solid_high);
     }
@@ -485,12 +493,12 @@ void session::keep_aircraft_out_of_solids(maths::world_position const &before, f
       found->low = low;
       found->high = high;
       if(!hit || found->time < hit->time) hit = found;
-    } else if(!lodged && within(after, low, high)) {
+    } else if(!lodged && within(reached, low, high)) {
       // still in, as when it began there: the face it is least far inside
       int64_t least{0};
       for(unsigned int axis{0}; axis != 3; ++axis) {
-        int64_t const below{after[axis] - low[axis]};
-        int64_t const above{high[axis] - after[axis]};
+        int64_t const below{reached[axis] - low[axis]};
+        int64_t const above{high[axis] - reached[axis]};
         if(!lodged || std::min(below, above) < least) {
           least = std::min(below, above);
           lodged = contact{.time{0}, .axis{axis}, .low_side{below <= above}, .low{low}, .high{high}};
@@ -505,9 +513,9 @@ void session::keep_aircraft_out_of_solids(maths::world_position const &before, f
   // where the path met the box, so that the rest of the step, which might reach past another, is not flown; one lodged
   // in a box is pushed out across the face it is least far inside
   for(unsigned int other{0}; swept && other != 3; ++other) {
-    if(other != axis) aircraft.position[other] = maths::dword(before[other] + std::llround(time * travel[other]));
+    if(other != axis) aircraft.position[other] = maths::dword(start[other] + std::llround(time * static_cast<double>(travel[other])));
   }
-  aircraft.position[axis] = static_cast<int32_t>(std::clamp<int64_t>(low_side ? low[axis] : high[axis], std::numeric_limits<int32_t>::min(), std::numeric_limits<int32_t>::max()));
+  aircraft.position[axis] = maths::dword(low_side ? low[axis] : high[axis]);
   if(low_side ? aircraft.velocity[axis] > 0 : aircraft.velocity[axis] < 0) {
     aircraft.velocity[axis] = static_cast<int16_t>(maths::negate(aircraft.velocity[axis]) >> 1);
   }

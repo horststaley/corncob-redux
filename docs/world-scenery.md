@@ -78,7 +78,9 @@ The test point is the aircraft's middle, kept 20 units off the box, about half
 the aircraft's length. Its path over each step is tested, not just where it
 ends, so a fast aircraft can't pass through a box in one step, even from
 within those 20 units. It stops where its path first meets a box and
-bounces off that box alone, so the rest of the step never reaches another. Where it is set back to is where an aircraft left to
+bounces off that box alone, so the rest of the step never reaches another.
+A step across the ends of the world, where coordinates wrap, is tested as the
+short step it is, for the aircraft and the walking pilot alike. Where it is set back to is where an aircraft left to
 fly on after an ejection stands in the world, to be drawn and boarded.
 
 A walking pilot stops 3 units from a box's sides. One already within those 3

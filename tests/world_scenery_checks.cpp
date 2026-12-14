@@ -143,6 +143,14 @@ void box_checks() {
   std::array const corner{resources::solid_box{.low{0, 0, 0}, .high{10'000, 10'000, 10'000}}};
   require(resources::steps_into(corner, {-10, 20, 5000}, {20, -10, 5000}, 300) && !resources::steps_into(corner, {-10, 20, 5000}, {-10, -10, 5000}, 300),
           "a walker cut across a solid box's corner, or was stopped beside it");
+  // a step across the world's ends, where the game's arithmetic wraps, is the short step it is: it meets a box just
+  // across them, and none on the far side of the world
+  int32_t constexpr end{std::numeric_limits<int32_t>::max()};
+  int32_t constexpr start{std::numeric_limits<int32_t>::min()};
+  std::array const far{resources::solid_box{.low{1'320'000, 0, 0}, .high{1'322'000, 10'000, 10'000}}};
+  std::array const across{resources::solid_box{.low{start + 50, 0, 0}, .high{start + 1000, 10'000, 10'000}}};
+  require(!resources::steps_into(far, {end - 5, 5000, 720}, {start + 94, 5000, 720}, 300)
+          && resources::steps_into(across, {end - 5, 5000, 720}, {start + 94, 5000, 720}, 300), "a walker's step across the world's ends was misread");
 
   refused("scenery 1\nsolid  0 0 0  1 1 1\n", "scenery line 2: a box follows the model it belongs to");
   refused("scenery 1\nmodel a\nsolid  0 0 0  1 1\n", "solid takes its lowest corner x y z and its highest");
@@ -293,12 +301,24 @@ void solid_checks() {
     }
     require(north < -1'995'000, "a fast aircraft went through the thin north wall");
   }
-  // a step across the world's end, where the flight's coordinates wrap, meets no wall on the far side of the world
+  // a step across the world's ends, where the flight's coordinates wrap, meets no wall on the far side of the world, but
+  // does meet one just across them
   {
     game::session sortie{geometry, store};
     sortie.begin_scripted_flight({std::numeric_limits<int32_t>::max() - 2000, 970'000, 50'000}, {}, 32'767, 160, false, 7, true);
     sortie.advance({});
     require(sortie.craft().position.x < 0, "a step across the world's end met a wall on the far side of the world");
+    auto seam{store};
+    seam.scenery = std::make_shared<resources::world_scenery const>(resources::parse_world_scenery(
+      "scenery 1\n"
+      "model wall\n"
+      "solid  0 -25000 -5000  1000 25000 5000\n"
+      "place wall -2147482648 0 50000 0\n"));
+    game::session across{geometry, seam};
+    across.begin_scripted_flight({std::numeric_limits<int32_t>::max() - 2000, 0, 50'000}, {}, 32'767, 160, false, 7, true);
+    across.advance({});
+    require(across.craft().position.x == std::numeric_limits<int32_t>::max() - 999 && across.craft().velocity.x < 0,
+            "a fast aircraft went through a wall just across the world's end");
   }
 
   auto chase{[&](maths::world_position const &position, maths::angles const attitude){

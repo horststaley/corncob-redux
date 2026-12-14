@@ -1,10 +1,12 @@
 #include "world_scenery.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <limits>
 #include <optional>
 #include <stdexcept>
+#include "maths/integer.h"
 #include "resources/model_text.h"
 
 namespace corncob::resources {
@@ -143,34 +145,50 @@ std::vector<solid_box> solid_boxes(world_scenery const &scenery) {
 }
 
 bool steps_into(std::span<solid_box const> const boxes, maths::world_position const &before, maths::world_position const &after, int32_t const clearance) {
-  auto within{[](solid_box const &box, maths::world_position const &position, int64_t const margin){
-    for(unsigned int axis{0}; axis != 3; ++axis) {
-      int64_t const across{axis == 2 ? 0 : margin};
-      if(position[axis] <= box.low[axis] - across || position[axis] >= box.high[axis] + across) return false;
-    }
-    return true;
-  }};
-  auto crosses{[&](solid_box const &box){
-    // the step's path meets the box, ending in it or cutting across a corner of it
-    double enter{0};
-    double leave{1};
-    for(unsigned int axis{0}; axis != 3; ++axis) {
-      double const start{static_cast<double>(before[axis])};
-      double const travel{static_cast<double>(after[axis]) - start};
-      if(travel == 0) {
-        if(start <= box.low[axis] || start >= box.high[axis]) return false;
-        continue;
-      }
-      double const first{(box.low[axis] - start) / travel};
-      double const last{(box.high[axis] - start) / travel};
-      enter = std::max(enter, std::min(first, last));
-      leave = std::min(leave, std::max(first, last));
-    }
-    return enter < leave;
-  }};
-  // into the clearance from outside it, or into or across the box itself from outside the box, as from within the clearance
+  // the step from where it began, its travel wrapped as the game's arithmetic wraps it at the ends of the world, and each
+  // box taken into that frame, so that a step across those ends is the short step it is
+  std::array<int64_t, 3> const start{before.x, before.y, before.z};
+  std::array<int64_t, 3> travel{};
+  std::array<int64_t, 3> reached{};
+  for(unsigned int axis{0}; axis != 3; ++axis) {
+    travel[axis] = maths::dword(static_cast<int64_t>(after[axis]) - before[axis]);
+    reached[axis] = start[axis] + travel[axis];
+  }
   return std::ranges::any_of(boxes, [&](solid_box const &box){
-    return !box.camera_only && ((within(box, after, clearance) && !within(box, before, clearance)) || (!within(box, before, 0) && crosses(box)));
+    if(box.camera_only) return false;
+    std::array<int64_t, 3> low{};
+    std::array<int64_t, 3> high{};
+    for(unsigned int axis{0}; axis != 3; ++axis) {
+      int64_t const offset{static_cast<int64_t>(box.low[axis]) - start[axis]};
+      int64_t const shift{maths::dword(offset) - offset};
+      low[axis] = box.low[axis] + shift;
+      high[axis] = box.high[axis] + shift;
+    }
+    auto within{[&](std::array<int64_t, 3> const &position, int64_t const margin){
+      for(unsigned int axis{0}; axis != 3; ++axis) {
+        int64_t const across{axis == 2 ? 0 : margin};
+        if(position[axis] <= low[axis] - across || position[axis] >= high[axis] + across) return false;
+      }
+      return true;
+    }};
+    auto crosses{[&]{
+      // the step's path meets the box, ending in it or cutting across a corner of it
+      double enter{0};
+      double leave{1};
+      for(unsigned int axis{0}; axis != 3; ++axis) {
+        if(travel[axis] == 0) {
+          if(start[axis] <= low[axis] || start[axis] >= high[axis]) return false;
+          continue;
+        }
+        double const first{static_cast<double>(low[axis] - start[axis]) / static_cast<double>(travel[axis])};
+        double const last{static_cast<double>(high[axis] - start[axis]) / static_cast<double>(travel[axis])};
+        enter = std::max(enter, std::min(first, last));
+        leave = std::min(leave, std::max(first, last));
+      }
+      return enter < leave;
+    }};
+    // into the clearance from outside it, or into or across the box itself from outside the box, as from within the clearance
+    return (within(reached, clearance) && !within(start, clearance)) || (!within(start, 0) && crosses());
   });
 }
 
