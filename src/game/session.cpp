@@ -37,10 +37,17 @@ maths::world_position outside_models(world::theatre const &theatre, resources::g
   double constexpr clearance{100};                                             // Model units, two world units each.
   vec3<double> const start{origin};
   // A world with scenery takes the line the short way across the world's ends, as the game's arithmetic wraps the chase
-  // camera's offset and as its walls are tested against a step; the original worlds keep their line as it was.
+  // camera's offset and as its walls are tested against a step, and takes each object into that line's frame; the
+  // original worlds keep their line and objects as they were.
   resources::step_path const line{origin, camera};
   auto real{[](resources::step_path::point const &value){
     return vec3<double>{static_cast<double>(value[0]), static_cast<double>(value[1]), static_cast<double>(value[2])};
+  }};
+  auto framed{[&](maths::world_position const &position){
+    if(!theatre.scenery) return vec3<double>{position};
+    resources::step_path::point result;
+    for(unsigned int axis{0}; axis != 3; ++axis) result[axis] = line.start[axis] + maths::dword(static_cast<int64_t>(position[axis]) - line.start[axis]);
+    return real(result);
   }};
   vec3<double> const path{theatre.scenery ? real(line.travel) : vec3<double>{camera} - start};
   double fraction{1};
@@ -76,7 +83,7 @@ maths::world_position outside_models(world::theatre const &theatre, resources::g
       auto const &bounds{replacement ? replacement->bounds : geometry.bounds(drawn)};
       vec3<double> const box_low{bounds.low};
       vec3<double> const box_high{bounds.high};
-      vec3<double> const centre{object.position};
+      vec3<double> const centre{framed(object.position)};
       double const reach{2 * vec3<double>{std::max(-box_low.x, box_high.x) + clearance, std::max(-box_low.y, box_high.y) + clearance, std::max(-box_low.z, box_high.z) + clearance}.length()};
       if(std::abs(point.x - centre.x) > reach || std::abs(point.y - centre.y) > reach || std::abs(point.z - centre.z) > reach) continue;
       // The renderer turns a model's vertices by the inverse of its attitude; its transpose takes world offsets back.

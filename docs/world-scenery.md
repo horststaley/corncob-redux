@@ -98,7 +98,8 @@ after ejecting, may walk on, and so out of it.
 The chase camera stops where the line from the aircraft first enters a solid
 box or a camera block, 2 units short of it, so that no wall comes between the
 camera and the aircraft. A box around the aircraft is left alone. In a world
-with scenery, the line across the ends of the world is the short one there.
+with scenery, the line across the ends of the world is the short one there,
+and the objects that keep the camera out are measured along it.
 
 Pieces are drawn in the order they are placed. A colour set by the scenery
 applies to everything the world draws, its objects included, and nowhere

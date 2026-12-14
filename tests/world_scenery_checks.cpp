@@ -343,6 +343,30 @@ void solid_checks() {
   require(chase({1'310'000, 970'000, 50'000}, {.heading{32'768}}).x < east_wall, "the chase camera went through the east wall");
   // nose down 30 degrees, 80 units under the roof: the camera, behind and above, stays under the roof's slabs at 1,200
   require(chase({1'100'000, 970'000, 112'000}, {.heading{32'768}, .pitch{5461}}).z < 117'000, "the chase camera went through the roof");
+  // a parked aircraft where the camera would sit draws it back towards the subject alike away from the world's ends and
+  // across them, the aircraft just across the end from the subject
+  auto parked_behind{[&](maths::world_position const &position){
+    auto chase_in{[&](world::theatre const &theatre){
+      game::session sortie{geometry, theatre};
+      sortie.begin_scripted_flight(position, {}, 5000, 160, false, 7);
+      sortie.press(game::action::third_person);
+      auto const camera{sortie.render_camera().position};
+      return std::array{maths::dword(static_cast<int64_t>(camera.x) - position.x), camera.y - position.y, camera.z - position.z};
+    }};
+    auto const clear{chase_in(store)};
+    auto crowded{store};
+    crowded.objects.push_back({
+      .position{maths::dword(static_cast<int64_t>(position.x) + clear[0]), position.y + clear[1], position.z + clear[2] - 300},
+      .attitude{},
+      .type{world::object_type::aircraft},
+      .flags{1},
+    });
+    return std::pair{clear, chase_in(crowded)};
+  }};
+  auto const [away_clear, away_pulled]{parked_behind({1'000'000, 3'000'000, 50'000})};
+  auto const [across_clear, across_pulled]{parked_behind({std::numeric_limits<int32_t>::min() + 5000, 3'000'000, 50'000})};
+  require(away_pulled[0] > away_clear[0] + 100 && across_clear == away_clear && across_pulled == away_pulled,
+          "a parked aircraft just across the world's end did not keep the chase camera out as it does elsewhere");
   // heading east just past the world's end: the camera, behind across the end, is not drawn back to the store far away
   require(chase({std::numeric_limits<int32_t>::min() + 48, 970'000, 50'000}, {}).x > std::numeric_limits<int32_t>::max() - 20'000,
           "the chase camera's line across the world's ends met the store");
