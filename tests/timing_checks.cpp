@@ -348,15 +348,34 @@ void ground_roll_checks(resources::geometry_bank &geometry) {
     }
   }
   for(double const seconds : {1.0 / 60, 1.0 / 144, 0.001}) {
-    // The wheels take any sideslip in the step it appears, as the original's pass does.
-    flight::aircraft_state aircraft;
-    aircraft.on_ground = true;
-    aircraft.world_to_body = maths::make_rotation(aircraft.attitude);
-    aircraft.body_to_world = maths::make_inverse_rotation(aircraft.attitude);
-    aircraft.velocity = aircraft.body_velocity = {3000, 100, 0};
-    flight::continuous_state state;
-    flight::forces_elapsed(aircraft, state, {}, seconds);
-    require(aircraft.body_velocity.y == 0 && aircraft.velocity.y == 0, "rolling, the wheels let the aircraft slip sideways");
+    // The wheels take any sideslip in the step it appears, as the original's pass does, whichever way the aircraft points.
+    for(maths::angles const attitude : {maths::angles{}, maths::angles{.heading{8192}, .pitch{std::bit_cast<maths::angle>(int16_t{-1347})}, .roll{3000}},
+                                        maths::angles{.heading{std::bit_cast<maths::angle>(int16_t{-8192})}, .pitch{0}, .roll{0}}}) {
+      for(int16_t const slip : {int16_t{100}, int16_t{-2500}}) {
+        flight::aircraft_state aircraft;
+        aircraft.on_ground = true;
+        aircraft.attitude = attitude;
+        aircraft.world_to_body = maths::make_rotation(aircraft.attitude);
+        aircraft.body_to_world = maths::make_inverse_rotation(aircraft.attitude);
+        aircraft.body_velocity = {3000, slip, 0};
+        aircraft.velocity = maths::transform(aircraft.body_to_world, aircraft.body_velocity);
+        auto const start{aircraft};
+        flight::continuous_state state;
+        flight::forces_elapsed(aircraft, state, {}, seconds);
+        // What is left is the fixed-point rotation's own error: the original's pass leaves up to 3 units here too.
+        require(aircraft.body_velocity.y == 0 && std::abs(maths::transform(aircraft.world_to_body, aircraft.velocity).y) <= 4,
+                "rolling, the wheels let the aircraft slip sideways");
+        if(seconds != 1.0 / 60) continue;
+        // A whole reference interval takes the original's pass exactly, its slip included.
+        auto whole{start};
+        auto native{start};
+        flight::continuous_state reference;
+        flight::forces_elapsed(whole, reference, {}, game::timing::seconds_per_step);
+        flight::advance_forces(native, {}, {});
+        require(whole.velocity == native.velocity && whole.body_velocity == native.body_velocity,
+                "rolling, a reference interval slipped otherwise than the original's pass");
+      }
+    }
   }
   auto const original{fly_ground_roll(geometry, std::nullopt, false)};
   auto const braked_original{fly_ground_roll(geometry, std::nullopt, true)};

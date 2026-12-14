@@ -126,13 +126,14 @@ void forces_elapsed(aircraft_state &aircraft, continuous_state &state, atmospher
     auto const slip{body_start.y != 0 ? rotation.apply({0, body.y, 0}) : vec3<double>{0, 0, 0}};
     body_start.y = 0;
     for(unsigned int axis{0}; axis < 3; ++axis) {
-      double const change{evaluated.velocity[axis] - (start.velocity[axis] - slip[axis])};
+      // The slip goes at once and the rest over the step; over a whole reference interval this is the pass's own change.
+      double const change{static_cast<double>(evaluated.velocity[axis]) - start.velocity[axis]};
       double const body_change{static_cast<double>(evaluated.body_velocity[axis]) - body_start[axis]};
-      aircraft.velocity[axis] = maths::word(maths::dword(static_cast<int64_t>(start.velocity[axis]) + maths::accumulate(change * ratio - slip[axis], state.motion.velocity[axis])));
+      aircraft.velocity[axis] = maths::word(maths::dword(static_cast<int64_t>(start.velocity[axis]) + maths::accumulate(change * ratio + slip[axis] * (ratio - 1), state.motion.velocity[axis])));
       aircraft.body_velocity[axis] = maths::word(maths::dword(static_cast<int64_t>(body_start[axis]) + static_cast<int64_t>(std::trunc(body_change * ratio))));
       aircraft.scaled_body_velocity[axis] = static_cast<int16_t>(aircraft.body_velocity[axis] >> 4);
       state.acceleration[axis] = evaluated.acceleration[axis];
-      aircraft.acceleration[axis] = maths::word(maths::dword(static_cast<int64_t>(std::trunc(change * ratio))));
+      aircraft.acceleration[axis] = maths::word(maths::dword(static_cast<int64_t>(std::trunc((change + slip[axis]) * ratio))));
     }
     return;
   }
