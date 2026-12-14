@@ -226,6 +226,29 @@ void far_checks() {
   require(viewed({400'000, 250'000, 300'000}, {.heading{6'000}, .pitch{4'500}}) <= 3000, "the overview is over the polygon budget");
   require(viewed({1'060'000, 510'000, 6'000}, {.heading{16'384}}) <= 3000, "the approach from the road is over the polygon budget");
   require(viewed({815'000, 970'000, 15'000}, {}) <= 3000, "the main aisle is over the polygon budget");
+
+  // the draw distance holds a piece's own model: a far model reaching less than it is drawn as far as the model would be
+  auto const tiny{std::make_shared<resources::world_scenery const>(resources::parse_world_scenery(
+    "scenery 1\nmodel dot\npolygon 6  -5 0 0  5 0 0  0 0 10\nmodel wide\npolygon 6  -1000 0 0  1000 0 0  0 0 1000\nfar dot 2\n"
+    "place wide 0 0 0 0\n"))};
+  auto far_drawn{[&](int32_t const x){
+    world::theatre theatre;
+    theatre.scenery = tiny;
+    graphics::scene_settings settings;
+    settings.resolution = {640, 350};
+    settings.draw_distance = 1;
+    graphics::scene_renderer renderer{geometry, cockpit};
+    renderer.configure(settings);
+    maths::random_source random{7};
+    graphics::camera const eye{.position{x, 0, 400}, .attitude{.heading{32'768}}, .cockpit{false}};
+    renderer.initialise(eye.position, random);
+    render::framebuffer frame;
+    auto const with{renderer.render(theatre, eye, 0, 0, random, frame).polygons};
+    theatre.scenery.reset();
+    return with - renderer.render(theatre, eye, 0, 0, random, frame).polygons;
+  }};
+  // 50,020 model units off, the wide model's nearest shape 49,020, within the kilometre; 52,000 off, 51,000, beyond it
+  require(far_drawn(100'040) == 1 && far_drawn(104'000) == 0, "a far model was held to the draw distance by its own reach");
 }
 
 void solid_checks() {
@@ -269,6 +292,15 @@ void solid_checks() {
   require(std::get<0>(fly(store, east_wall - clearance - 1000, 32'767, true, false, true)) <= east_wall - clearance, "a fast aircraft went through the east wall");
   // and from just inside the clearance, 19 units short of the wall, where the step begins already that close to it
   require(std::get<0>(fly(store, east_wall - clearance + 100, 32'767, true, false, true)) <= east_wall - clearance, "a fast aircraft near the east wall went through it");
+  // one within those 20 units flying away from the wall flies on, neither set back nor damaged
+  {
+    game::session away{geometry, store};
+    away.begin_scripted_flight({east_wall - 1000, 970'000, 50'000}, {.heading{32'768}}, 5000, 160, false, 7);
+    away.set_invincible(false);
+    away.advance({});
+    require(away.craft().position.x > east_wall - clearance && away.craft().position.x < east_wall - 1000 && away.aircraft_damage().total == 0,
+            "an aircraft flying away from a wall within its clearance was set back or damaged");
+  }
   // an aircraft flying on after its pilot ejects meets the wall as one flown does, as with the original's buildings
   require(std::get<0>(fly(bare, 1'290'000, 5000, false, true)) > east_wall && std::get<0>(fly(store, 1'290'000, 5000, false, true)) <= east_wall - clearance,
           "an aircraft left to fly on went through the east wall");

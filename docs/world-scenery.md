@@ -59,7 +59,8 @@ place lamp 830000 950000 0 0
 
 A far model is drawn as if it were the model itself: at the same piece's position and heading. The original's
 objects have far models the same way, simpler models for when they are seen from afar. A piece's boxes are always
-its own model's.
+its own model's, and the draw distance is measured from the furthest its own model reaches, whatever stands in its
+place from afar.
 
 A model has at least one shape or box. A model with boxes turns by whole
 quarter turns alone, so that its boxes keep their sides along the world's
@@ -82,7 +83,8 @@ the player flies it, flies it by remote control or has ejected from it:
 The test point is the aircraft's middle, kept 20 units off the box, about half
 the aircraft's length. Its path over each step is tested, not just where it
 ends, so a fast aircraft can't pass through a box in one step, even from
-within those 20 units. It stops where its path first meets a box and
+within those 20 units; one already within them flies on, untouched, unless it goes
+for the box itself. It stops where its path first meets a box and
 bounces off that box alone, so the rest of the step never reaches another.
 A step across the ends of the world, where coordinates wrap, is tested as the
 short step it is, for the aircraft and the walking pilot alike. Where it is set back to is where an aircraft left to

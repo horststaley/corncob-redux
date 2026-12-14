@@ -430,8 +430,9 @@ void session::keep_aircraft_out_of_solids(maths::world_position const &before, f
     auto const &[low, high]{near};
     if(auto const found{path.meets(box, clearance, clearance)}) {
       if(!hit || found->time < hit->entry.time) hit = contact{.entry{*found}, .near{near}};
-    } else if(!lodged && resources::inside(path.reached, low, high)) {
-      // still in, as when it began there: the face it is least far inside
+    } else if(auto const solid{path.frame(box, 0, 0)}; !lodged && resources::inside(path.reached, solid.low, solid.high)) {
+      // still in the box itself, as when it began there, so pushed out across the face of its clearance it is least far
+      // inside; one only within the clearance, as when it began there, flies on unless it goes for the box
       int64_t least{0};
       for(unsigned int axis{0}; axis != 3; ++axis) {
         int64_t const below{path.reached[axis] - low[axis]};

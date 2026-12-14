@@ -379,10 +379,11 @@ void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camer
     // the far model, and that model's own from further
     double const distance{relative.length()};
     auto const *model{&scenery.models[piece.model]};
+    // the draw distance is in kilometres, 50,000 model units each, and holds the piece's own model, whatever stands in
+    // its place from afar
+    if(settings.draw_distance > 0 && distance - model->reach > settings.draw_distance * 50'000) continue;
     while(model->far_model && (distance - model->reach) * 2 >= model->far_distance) model = &scenery.models[*model->far_model];
     if(model->shapes.empty()) continue;
-    // the draw distance is in kilometres, 50,000 model units each
-    if(settings.draw_distance > 0 && distance - model->reach > settings.draw_distance * 50'000) continue;
     auto const origin{rotate(rotation, relative)};
     // A piece out of every view draws nothing; one in any is offered to them all, each recording in its own.
     if(std::ranges::none_of(views, [&](view_parameters const &view){return reaches(view, origin, model->reach);})) continue;
