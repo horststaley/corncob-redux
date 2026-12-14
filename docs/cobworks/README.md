@@ -410,7 +410,8 @@ but this world draws them with models of its own, original work made by
 [replacement models'](../replacement-models.md#a-worlds-own-models) format:
 [alien.model](../../assets/worlds/cobworks/alien.model) and
 [vacuum.model](../../assets/worlds/cobworks/vacuum.model). Both renderers draw
-them, whether replacement models are on or off, and no other world does.
+them, in the view and on the map alike, whether replacement models are on or
+off, and no other world does.
 
 - **The alien** is a squat, six-sided figure on three black legs, with two eyes
   on stalks, arms out and a price tag hanging from its right hand. Its body is
@@ -421,8 +422,8 @@ them, whether replacement models are on or off, and no other world does.
   as the original's ground vehicle is, and the lamp blinks when the original's
   would.
 
-Each replaces the original's near model, the one the original draws at every
-distance, and stays within that model's bounds, give or take a little, so the
+Each replaces the original's near model, the one Redux draws at every
+distance, though the original switched to plainer ones far off, and stays within that model's bounds, give or take a little, so the
 chase camera sees the object it always did; the original's hits are unchanged.
 Neither is animated, as the original's are not.
 

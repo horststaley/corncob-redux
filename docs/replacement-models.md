@@ -164,8 +164,9 @@ drawn in that world alone. [COBWORKS](cobworks/README.md#the-aliens-and-the-vacu
 draws its aliens and ground vehicles so. A world's own models differ from the
 replacements above in two ways:
 
-- **Both renderers draw them**, whatever the replacement models setting, so the
-  world looks the same in CPU mode and in GPU mode. The format's shapes and
+- **Both renderers draw them**, whatever the replacement models setting, and the
+  map draws them too, so the world looks the same in CPU mode, in GPU mode and
+  on the map. The format's shapes and
   colours are the original engine's, so the CPU renderer draws them as it does
   the original's.
 - **They come first.** Where a world's own model and a replacement both stand

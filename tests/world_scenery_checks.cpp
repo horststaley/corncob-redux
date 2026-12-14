@@ -676,8 +676,9 @@ void rendering_checks() {
   };
   require(draw(store, with, with_colours, away).polygons == draw(bare, without, without_colours, away).polygons,
           "scenery out of view was drawn");
-  // the CPU renderer draws the store's own alien in a cage in tools, from just outside it, and without the store's
-  // models the original's, which has no polygons, in its place
+  // the CPU renderer draws the store's own aliens and vacuums, here from just outside a cage in tools, and without the
+  // store's models the original's in their place, the alien's with no polygons; as every object in range is drawn
+  // wherever the camera looks, the count holds all eight aliens and three vacuums
   graphics::camera const cage{
     .position{948'000, 1'007'000, 2'000},
     .attitude{.heading{static_cast<maths::angle>(16'384)}},
