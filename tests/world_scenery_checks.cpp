@@ -449,6 +449,17 @@ void solid_checks() {
     soonest.advance({});
     require(soonest.craft().position.x == -2'000'000 - 1000 && soonest.craft().velocity.x < 0,
             "an aircraft in overlapping boxes was pushed out by the order they are placed in, not the soonest way");
+    // and one whose step ends just on the face of a box's clearance flies on, undamaged: a full-speed step from here is
+    // 2,022 east
+    auto touching{store};
+    touching.scenery = std::make_shared<resources::world_scenery const>(resources::parse_world_scenery(
+      "scenery 1\nmodel wall\nsolid  2511 -25000 -5000  5000 25000 5000\nplace wall -2000000 0 50000 0\n"));
+    game::session touch{geometry, touching};
+    touch.begin_scripted_flight({-2'000'000 + 1000, 0, 50'000}, {}, 32'767, 160, false, 7);
+    touch.set_invincible(false);
+    touch.advance({});
+    require(touch.craft().position.x == -2'000'000 + 3022 && touch.craft().velocity.x > 0 && touch.aircraft_damage().total == 0,
+            "an aircraft whose step ended just on the face of a box's clearance was set back or damaged");
     // and one that leaves the box it began in and meets a separate box stops at that box, as any other aircraft does
     auto apart{store};
     apart.scenery = std::make_shared<resources::world_scenery const>(resources::parse_world_scenery(

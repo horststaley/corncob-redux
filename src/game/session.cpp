@@ -427,7 +427,8 @@ void session::keep_aircraft_out_of_solids(maths::world_position const &before, f
   bool lodged{false};
   for(auto const &box : solids) {
     if(box.camera_only) continue;
-    if(auto const found{path.meets(box, clearance, clearance)}) {
+    // a step that ends just on the face of a box's clearance has not gone into it, as a walker's has not
+    if(auto const found{path.meets(box, clearance, clearance)}; found && found->time < 1) {
       if(!hit || found->time < hit->entry.time) hit = contact{.entry{*found}, .near{path.frame(box, clearance, clearance)}};
     } else if(auto const solid{path.frame(box, 0, 0)}; resources::inside(path.reached, solid.low, solid.high)) {
       lodged = true;
