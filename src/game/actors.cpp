@@ -133,6 +133,7 @@ void actors::update_launcher(world::placed_object &object, actor_context const&/
 }
 void actors::update_kla(world::placed_object &object, actor_context const &context, flight::time_step const step) {
   /// KLAs launch vertically, wait through their hundred-frame rest and then steer rather than teleporting their velocity
+  object.target_locked = false;
   if(object.timer >= 23'900) return;
   object.motion.gravity = static_cast<int16_t>(static_cast<uint16_t>(object.motion.gravity) & 0xff00u);
   object.motion.dispersion = 0;
@@ -157,6 +158,7 @@ void actors::update_kla(world::placed_object &object, actor_context const &conte
   }
   unsigned int const error{static_cast<unsigned int>(std::max(std::abs(static_cast<int>(pitch_error)), std::abs(static_cast<int>(heading_error))))};
   int target_speed{parameters.normal_target_speed};
+  object.target_locked = error <= parameters.lock_angle_limit;
   if(error <= parameters.lock_angle_limit && target->distance >= 200) {
     target_speed = parameters.locked_target_speed;
   } else if(error > parameters.lock_angle_limit) target_speed = parameters.off_axis_target_speed;

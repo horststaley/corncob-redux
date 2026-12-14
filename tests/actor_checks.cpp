@@ -2,7 +2,10 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
+#include <variant>
 #include "game/actors.h"
+#include "resources/actor_tables.h"
 #include "resources/assets.h"
 #include "tests/reference_reader.h"
 
@@ -18,15 +21,56 @@ uint16_t word(std::array<uint8_t, 74> const &data, unsigned int const offset) {
   /// Read original little-endian words without alignment or aliasing assumptions
   return static_cast<uint16_t>(data[offset] | (data[offset + 1] << 8));
 }
+void quality_colour_checks(corncob::resources::geometry_bank &geometry) {
+  /// KLA sites, AAA sites and aliens draw their models in the colour their quality's table gives, as their handlers set
+  namespace resources = corncob::resources;
+  using enum corncob::world::object_type;
+  for(auto const type : {kla_site, aaa_site, alien}) {
+    for(unsigned int quality{0}; quality != 8; ++quality) {
+      corncob::world::placed_object object;
+      object.type = type;
+      object.flags = static_cast<uint16_t>(quality << 12);
+      geometry.prepare_colours(object, 0, 0, 0, false);
+      unsigned int const wanted{type == kla_site ? resources::kla_site_qualities[quality].colour
+        : type == aaa_site ? resources::aaa_qualities[quality].colour : resources::alien_qualities[quality].colour};
+      bool drawn{false};
+      for(unsigned int octant{0}; octant != 8; ++octant) {
+        for(auto const &command : geometry.commands(geometry.definition(type).models.near, octant)) {
+          auto const in_quality_colour{[&](resources::colour_reference const colour){
+            drawn = drawn || ((colour >> 8) != 0 && geometry.colour(colour) == wanted);
+          }};
+          std::visit([&](auto const &shape){
+            using shape_type = std::decay_t<decltype(shape)>;
+            if constexpr(std::is_same_v<shape_type, resources::polygon>) {
+              in_quality_colour(shape.colour);
+            } else if constexpr(std::is_same_v<shape_type, resources::wireframe>) {
+              for(auto const &line : shape.lines) in_quality_colour(line.colour);
+            } else if constexpr(std::is_same_v<shape_type, resources::point_cloud>) {
+              for(auto const &point : shape.points) in_quality_colour(point.colour);
+            } else {
+              for(auto const &disc : shape.discs) in_quality_colour(disc.colour);
+            }
+          }, geometry.drawing(command.primitive_index));
+        }
+      }
+      if(!drawn) {
+        throw std::runtime_error{"type " + std::to_string(std::to_underlying(type)) + " quality " + std::to_string(quality)
+          + " draws no face in its quality colour " + std::to_string(wanted)};
+      }
+    }
+  }
+}
 
 } // anonymous namespace
 
 int main(int const argc, char const *const argv[]) {
-  /// Exercise the live KLA actor handler with original native reference steering passes
+  /// Exercise the live KLA actor handler with original native reference steering passes and the colours they leave
   if(argc != 2) throw std::invalid_argument{"actor_checks requires a fixture path"};
-  corncob::tests::reference_reader input{argv[1], "CORNACT1"};
+  corncob::tests::reference_reader input{argv[1], "CORNACT2"};
   auto const cases{input.dword()};
   corncob::resources::geometry_bank geometry{corncob::resources::engine_data_asset()};
+  quality_colour_checks(geometry);
+  unsigned int flashes{0};
   for(unsigned int i{0}; i != cases; ++i) {
     auto const initial{record(input)};
     corncob::maths::world_position const target{input.signed_dword(), input.signed_dword(), input.signed_dword()};
@@ -34,7 +78,9 @@ int main(int const argc, char const *const argv[]) {
       .elapsed{input.signed_word()},
       .normal{5},
     };
+    uint16_t const clock{input.word()};
     auto const expected{record(input)};
+    uint8_t const expected_colour{input.byte()};
     corncob::world::theatre theatre;
     corncob::game::combat weapons{geometry, theatre};
     corncob::game::actors actors{geometry, theatre, weapons};
@@ -67,7 +113,16 @@ int main(int const argc, char const *const argv[]) {
           + ": expected " + std::to_string(wanted) + ", got " + std::to_string(actual[field])};
       }
     }
+    // The model is drawn with the colour the pass leaves: its quality's, or its lock colour while it flashes.
+    geometry.prepare_colours(object, 0, clock, 0, false);
+    if(geometry.colour(0x2dc9) != expected_colour) {
+      throw std::runtime_error{"native KLA case " + std::to_string(i) + " colour: expected " + std::to_string(expected_colour)
+        + ", got " + std::to_string(geometry.colour(0x2dc9))};
+    }
+    if(geometry.colour(0x2dc9) != corncob::resources::kla_qualities[object.quality()].colour) ++flashes;
   }
-  std::cout << cases << " native KLA steering passes match" << std::endl;
+  if(flashes == 0) throw std::runtime_error{"no native KLA case flashed its lock colour"};
+  std::cout << cases << " native KLA steering passes and model colours match, " << flashes << " flashing;"
+    " KLA sites, AAA sites and aliens draw their quality colours" << std::endl;
   return EXIT_SUCCESS;
 }

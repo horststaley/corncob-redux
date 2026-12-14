@@ -494,7 +494,7 @@ CTest runs are C++ only; checks do not merely compare two translations of a form
 | Joystick | 512 SPKE/JOYTD response cases, plus keyboard/button/head-view integration |
 | Person | 512 free-fall damping and 512 parachute swing cases |
 | Motion/collision | 512 generic movement, 512 strict boxes, 512 fast and 512 ordinary projectile contacts |
-| Damage/actors | 256 aircraft damage passes; 512 KLA and 512 living saucer passes; 512 vehicle updates with capture/rescue flags and PRNG continuation; 1,536 AAA/balloon/bee/alien updates, including shell initialization; 768 launch-site passes and 133 complete child constructors, including exhausted pools; 768 orb/objective/mindbender passes without stubs; 256 mortar passes and 104 complete emitted particles |
+| Damage/actors | 256 aircraft damage passes; 512 KLA passes with the model colour each leaves, and 512 living saucer passes; 512 vehicle updates with capture/rescue flags and PRNG continuation; 1,536 AAA/balloon/bee/alien updates, including shell initialization; 768 launch-site passes and 133 complete child constructors, including exhausted pools; 768 orb/objective/mindbender passes without stubs; 256 mortar passes and 104 complete emitted particles |
 | Destruction | 992 hit callbacks and 128 paired contacts; complete object/models, 130 score bytes, 3,916 emitted effects and PRNG continuation |
 | Scenery | 512 parked-aircraft handlers, 256 tower reset cases, 576 complete permanent handlers, 512 local interaction ranges and connected tower/boarding/contact checks |
 | Debris/training | 192 complete debris/shard/explosion constructor runs; 512 shard colour/PRNG cases; 2,157 generated placements from 32 training runs |
