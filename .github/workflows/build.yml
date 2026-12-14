@@ -203,8 +203,8 @@ jobs:
   # fetch them with .github/actions/capture-tools instead of each building its own; it also runs the test suite where
   # the GPU renderer has a context. A pull request that leaves the tools byte for byte the base's, and changes nothing
   # else those jobs read, skips them: they could only draw again what master's own run drew. A push to master runs them all.
-  # The others run unless it decided on "skip", so when it fails they fail with it, in the action's first step: a job
-  # skipped because the job it needs failed would count as a passed check.
+  # The others run unless it succeeded and decided on "skip", so when it fails they fail with it, in the action's first
+  # step, even if it fails after deciding: a job skipped because the job it needs failed would count as a passed check.
   capture-tools:
     name: linux-x86_64 / RelWithDebInfo capture tools and tests
     runs-on: ubuntu-24.04
@@ -281,11 +281,12 @@ jobs:
           # What a capture job must have installed to run the tool.
           ldd build/corncob_capture
       # The whole suite, once for every capture job: the platform builds have no EGL, so the GPU renderer's tests run here.
+      # Each test has the longest of the times the capture jobs' own runs gave it.
       - name: Test
         run: |
           logs="$RUNNER_TEMP/capture-tools/test-logs"
           mkdir "$logs"
-          ctest --test-dir build --output-on-failure --parallel 3 --timeout 300 --output-junit tests.xml
+          ctest --test-dir build --output-on-failure --parallel 3 --timeout 600 --output-junit tests.xml
           # The report goes with the tools, to the capture jobs whose artifacts hold it.
           cp build/tests.xml "$RUNNER_TEMP/capture-tools/"
           # What the building shadows job's summary shows of the shadow checks.
@@ -301,7 +302,7 @@ jobs:
               exit 1
             fi
           }
-          checked gpu-renderer -R '^gpu_renderer$'
+          checked gpu-renderer -R '^gpu_renderer$' --verbose
           checked clouds -R '^cloud_' --verbose
           checked time-of-day-skies -R '^time_of_day_' --verbose
           checked prop-vapour -R '^prop_vapour_' --verbose
@@ -334,9 +335,9 @@ jobs:
           key: ccache-linux-x86_64-RelWithDebInfo-capture-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
       # The capture jobs run corncob_capture and render_thread_checks, the scripts in tools/, and files under docs/; the
       # assets are embedded in the tools. So a pull request draws what its base drew when both tools are the base's byte
-      # for byte and it changes only what they and the tests above are built from: src/, tests/, cmake/ and
-      # CMakeLists.txt. Anything else it changes (tools/, assets/, docs/, this workflow) is taken to be read by a
-      # capture job.
+      # for byte and it changes nothing outside src/, tests/, cmake/ and CMakeLists.txt, which reach a capture job only
+      # through the tools. Anything else it changes is taken to be read by a capture job: assets/, docs/, this workflow,
+      # and tools/, where corncob_capture's own source lies beside the scripts.
       - name: Decide whether the capture jobs run
         id: decide
         env:
@@ -398,7 +399,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     needs: capture-tools
-    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -641,7 +642,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -718,7 +719,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -816,7 +817,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -919,7 +920,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -1064,7 +1065,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -1190,7 +1191,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -1367,7 +1368,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -1549,7 +1550,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -1721,7 +1722,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     needs: capture-tools
-    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -1992,7 +1993,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -2245,7 +2246,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -2419,7 +2420,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     needs: capture-tools
-    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -2668,7 +2669,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     needs: capture-tools
-    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -2863,7 +2864,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     needs: capture-tools
-    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -3133,7 +3134,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     needs: capture-tools
-    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -3424,7 +3425,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     needs: capture-tools
-    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -3602,7 +3603,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     needs: capture-tools
-    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -3806,7 +3807,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -3862,7 +3863,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -4070,7 +4071,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 200
     needs: capture-tools
-    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:
@@ -4297,7 +4298,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     needs: capture-tools
-    if: ${{ !cancelled() && needs.capture-tools.outputs.captures != 'skip' }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
     # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
     defaults:
       run:

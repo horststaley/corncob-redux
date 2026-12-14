@@ -15,9 +15,9 @@ inputs:
 runs:
   using: composite
   steps:
-    # A capture job runs whenever capture-tools did not decide to skip it, so that it fails when capture-tools fails:
-    # GitHub counts a skipped job as a passed check. Asking how that job ended, not only for its artifact, also keeps a
-    # re-run from picking up the tools of an earlier attempt.
+    # A capture job runs unless capture-tools succeeded and decided to skip it, so that it fails when capture-tools
+    # fails: GitHub counts a skipped job as a passed check. Asking how that job ended, not only for its artifact, also
+    # keeps a re-run from picking up the tools of an earlier attempt.
     - name: Check that the capture tools were built
       shell: bash
       env:
