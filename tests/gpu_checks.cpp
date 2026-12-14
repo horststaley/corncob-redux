@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <functional>
 #include <iostream>
@@ -592,6 +593,184 @@ void replacement_drawing_checks() {
 }
 
 #ifdef CORNCOB_HEADLESS_GPU
+
+// Every draw the renderers make in these checks first has each sampler its program uses looked at, as macOS's
+// OpenGL looks at it: a texture on the sampler's unit, given its first level, of a kind the sampler can read, filtered
+// as that kind must be, and not attached to the framebuffer drawn to. Elsewhere a draw that breaks these just reads
+// zero or something undefined, which the pictures needn't show; macOS says so in its log.
+namespace sampling {
+
+namespace gl = corncob::gpu;
+
+struct procedures {
+  void (CORNCOB_GL_CALL *draw_arrays)(gl::GLenum, gl::GLint, gl::GLsizei){nullptr};
+  void (CORNCOB_GL_CALL *get_integer)(gl::GLenum, gl::GLint *){nullptr};
+  void (CORNCOB_GL_CALL *get_program)(gl::GLuint, gl::GLenum, gl::GLint *){nullptr};
+  void (CORNCOB_GL_CALL *get_active_uniform)(gl::GLuint, gl::GLuint, gl::GLsizei, gl::GLsizei *, gl::GLint *, gl::GLenum *, gl::GLchar *){nullptr};
+  gl::GLint (CORNCOB_GL_CALL *get_uniform_location)(gl::GLuint, gl::GLchar const *){nullptr};
+  void (CORNCOB_GL_CALL *get_uniform)(gl::GLuint, gl::GLint, gl::GLint *){nullptr};
+  void (CORNCOB_GL_CALL *active_texture)(gl::GLenum){nullptr};
+  void (CORNCOB_GL_CALL *get_level_parameter)(gl::GLenum, gl::GLint, gl::GLenum, gl::GLint *){nullptr};
+  void (CORNCOB_GL_CALL *get_parameter)(gl::GLenum, gl::GLenum, gl::GLint *){nullptr};
+  void (CORNCOB_GL_CALL *get_attachment)(gl::GLenum, gl::GLenum, gl::GLenum, gl::GLint *){nullptr};
+};
+
+procedures loaded;
+gl::gl_loader real_loader{nullptr};
+std::vector<std::string> failures;
+unsigned long draws{0};
+
+enum class reading {floats, unsigned_integers, integers};
+
+reading read_as(gl::GLint const format) {
+  switch(format) {
+  case 0x8232: case 0x8234: case 0x8236: case 0x8238: case 0x823A: case 0x823C: case 0x8D70: case 0x8D71: case 0x8D76: case 0x8D77: case 0x8D7C:
+  case 0x8D7D: case 0x906F:
+    return reading::unsigned_integers;
+  case 0x8231: case 0x8233: case 0x8235: case 0x8237: case 0x8239: case 0x823B: case 0x8D82: case 0x8D83: case 0x8D88: case 0x8D89: case 0x8D8E:
+  case 0x8D8F:
+    return reading::integers;
+  default:
+    return reading::floats;
+  }
+}
+
+char const *named(reading const kind) {
+  return kind == reading::floats ? "float" : kind == reading::unsigned_integers ? "unsigned integer" : "integer";
+}
+
+void fail(std::string const &failure) {
+  if(std::ranges::find(failures, failure) == failures.end()) failures.push_back(failure);
+}
+
+void CORNCOB_GL_CALL checked_draw_arrays(gl::GLenum const mode, gl::GLint const first, gl::GLsizei const count) {
+  ++draws;
+  gl::GLint program{0};
+  loaded.get_integer(0x8B8D, &program);  // CURRENT_PROGRAM
+  gl::GLint active{0};
+  loaded.get_integer(0x84E0, &active);  // ACTIVE_TEXTURE
+  gl::GLint drawn_to{0};
+  loaded.get_integer(0x8CA6, &drawn_to);  // DRAW_FRAMEBUFFER_BINDING
+  gl::GLint uniforms{0};
+  if(program != 0) loaded.get_program(static_cast<gl::GLuint>(program), 0x8B86, &uniforms);  // ACTIVE_UNIFORMS
+  std::vector<std::pair<gl::GLint, reading>> units;
+  std::string names;
+  std::vector<std::string> found;
+  for(gl::GLint index{0}; index != uniforms; ++index) {
+    std::array<gl::GLchar, 128> name{};
+    gl::GLsizei length{0};
+    gl::GLint size{0};
+    gl::GLenum type{0};
+    loaded.get_active_uniform(static_cast<gl::GLuint>(program), static_cast<gl::GLuint>(index), static_cast<gl::GLsizei>(name.size()), &length, &size, &type, name.data());
+    reading expected{};
+    if(type == 0x8B5E) expected = reading::floats;  // SAMPLER_2D
+    else if(type == 0x8DD2) expected = reading::unsigned_integers;  // UNSIGNED_INT_SAMPLER_2D
+    else if(type == 0x8DCA) expected = reading::integers;  // INT_SAMPLER_2D
+    else continue;
+    names += std::string{names.empty() ? "" : ", "} + name.data();
+    gl::GLint unit{0};
+    loaded.get_uniform(static_cast<gl::GLuint>(program), loaded.get_uniform_location(static_cast<gl::GLuint>(program), name.data()), &unit);
+    auto const where{std::string{name.data()} + " (a " + named(expected) + " sampler on unit " + std::to_string(unit) + ")"};
+    for(auto const &[other, kind] : units) {
+      if(other == unit && kind != expected) found.push_back(where + " shares its unit with a sampler of another kind");
+    }
+    units.emplace_back(unit, expected);
+    loaded.active_texture(0x84C0 + static_cast<gl::GLenum>(unit));
+    gl::GLint texture{0};
+    loaded.get_integer(0x8069, &texture);  // TEXTURE_BINDING_2D
+    if(texture == 0) {
+      found.push_back(where + " has no texture bound");
+      continue;
+    }
+    gl::GLint width{0};
+    gl::GLint format{0};
+    loaded.get_level_parameter(0x0DE1, 0, 0x1000, &width);  // TEXTURE_WIDTH
+    loaded.get_level_parameter(0x0DE1, 0, 0x1003, &format);  // TEXTURE_INTERNAL_FORMAT
+    if(width == 0) {
+      found.push_back(where + " has texture " + std::to_string(texture) + ", never given its first level");
+      continue;
+    }
+    if(read_as(format) != expected) {
+      found.push_back(where + " has texture " + std::to_string(texture) + ", of " + named(read_as(format)) + " format 0x" + std::format("{:x}", format));
+    }
+    gl::GLint minifying{0};
+    gl::GLint magnifying{0};
+    gl::GLint base{0};
+    gl::GLint top{0};
+    loaded.get_parameter(0x0DE1, 0x2801, &minifying);  // TEXTURE_MIN_FILTER
+    loaded.get_parameter(0x0DE1, 0x2800, &magnifying);  // TEXTURE_MAG_FILTER
+    loaded.get_parameter(0x0DE1, 0x813C, &base);  // TEXTURE_BASE_LEVEL
+    loaded.get_parameter(0x0DE1, 0x813D, &top);  // TEXTURE_MAX_LEVEL
+    bool const mipmapped{minifying != 0x2600 && minifying != 0x2601};  // NEAREST, LINEAR
+    if(mipmapped && top != base) found.push_back(where + " has texture " + std::to_string(texture) + ", filtered between levels it may not have");
+    if(read_as(format) != reading::floats && ((minifying != 0x2600 && minifying != 0x2700) || magnifying != 0x2600)) {  // NEAREST, NEAREST_MIPMAP_NEAREST
+      found.push_back(where + " has texture " + std::to_string(texture) + ", an integer one filtered linearly");
+    }
+    if(drawn_to != 0) {
+      std::array<gl::GLenum, 10> attachments{0x8D00, 0x8D20};  // DEPTH_ATTACHMENT, STENCIL_ATTACHMENT
+      for(gl::GLenum colour{0}; colour != 8; ++colour) attachments[2 + colour] = 0x8CE0 + colour;  // COLOR_ATTACHMENT0
+      for(auto const attachment : attachments) {
+        gl::GLint kind{0};
+        loaded.get_attachment(0x8CA9, attachment, 0x8CD0, &kind);  // DRAW_FRAMEBUFFER, FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE
+        if(kind != 0x1702) continue;  // TEXTURE
+        gl::GLint attached{0};
+        loaded.get_attachment(0x8CA9, attachment, 0x8CD1, &attached);  // FRAMEBUFFER_ATTACHMENT_OBJECT_NAME
+        if(attached == texture) found.push_back(where + " has texture " + std::to_string(texture) + ", attached to the framebuffer drawn to");
+      }
+    }
+  }
+  loaded.active_texture(static_cast<gl::GLenum>(active));
+  for(auto const &each : found) fail("a draw with the program sampling " + names + ": " + each);
+  loaded.draw_arrays(mode, first, count);
+}
+
+gl::gl_procedure look_up(char const *const name) {
+  if(std::string_view{name} == "glDrawArrays") return reinterpret_cast<gl::gl_procedure>(&checked_draw_arrays);
+  return real_loader(name);
+}
+
+template<typename procedure>
+void load(procedure &into, char const *const name) {
+  into = reinterpret_cast<procedure>(real_loader(name));
+  if(!into) throw std::runtime_error{std::string{"the headless context has no "} + name};
+}
+
+// The context the renderers draw in, its draws checked.
+class checked_context final : public gl::gl_context {
+private:
+  std::unique_ptr<gl::gl_context> context;
+
+public:
+  explicit checked_context(std::unique_ptr<gl::gl_context> checked) :
+    context{std::move(checked)} {
+    if(real_loader && real_loader != context->loader()) throw std::logic_error{"checked contexts have one loader"};
+    real_loader = context->loader();
+    load(loaded.draw_arrays, "glDrawArrays");
+    load(loaded.get_integer, "glGetIntegerv");
+    load(loaded.get_program, "glGetProgramiv");
+    load(loaded.get_active_uniform, "glGetActiveUniform");
+    load(loaded.get_uniform_location, "glGetUniformLocation");
+    load(loaded.get_uniform, "glGetUniformiv");
+    load(loaded.active_texture, "glActiveTexture");
+    load(loaded.get_level_parameter, "glGetTexLevelParameteriv");
+    load(loaded.get_parameter, "glGetTexParameteriv");
+    load(loaded.get_attachment, "glGetFramebufferAttachmentParameteriv");
+  }
+  void make_current() override {context->make_current();}
+  void release() noexcept override {context->release();}
+  gl::gl_loader loader() const noexcept override {return &look_up;}
+};
+
+// Throws naming every kind of draw that broke them, once each.
+void check(std::string_view const checks) {
+  if(draws == 0) throw std::runtime_error{"no draw was checked"};
+  if(failures.empty()) return;
+  std::string all;
+  for(auto const &each : failures) all += "\n  " + each;
+  throw std::runtime_error{std::string{checks} + ": " + std::to_string(failures.size()) + " kinds of draw sample what they can't read:" + all};
+}
+
+} // namespace sampling
 
 // At 1280x700 the panel is drawn at double size below row 400; the mirror spans x 336..944, rows 508..690.
 bool in_view(unsigned int const x, unsigned int const y) {
@@ -2039,7 +2218,7 @@ int main(int argc, char const *const argv[]) try {
   // Only a missing context skips the test; once there is one, a renderer that can't be built, a shader that won't
   // compile say, fails it.
   try {
-    context = corncob::gpu::make_headless_context();
+    context = std::make_unique<sampling::checked_context>(corncob::gpu::make_headless_context());
   } catch(std::exception const &error) {
     std::cout << "Skipped: no headless OpenGL 3.3 context: " << error.what() << '\n';
     return 77;
@@ -2057,11 +2236,13 @@ int main(int argc, char const *const argv[]) try {
   stroke_checks(*gpu);
   simulation_checks(*gpu);
   // A second renderer, in a context of its own, draws the frames to compare with at once.
-  auto other_context{corncob::gpu::make_headless_context()};
+  sampling::check("GPU renderer scene to simulation checks");
+  auto other_context{std::make_unique<sampling::checked_context>(corncob::gpu::make_headless_context())};
   auto const other{std::make_unique<corncob::gpu::world_renderer>(*other_context)};
   deferred_checks(*gpu, *other);
   lost_frame_checks(*gpu, *other);
   direct_checks(*gpu, *other);
+  sampling::check("GPU renderer deferred, lost frame and direct presentation checks");
   std::cout << "GPU renderer scene, look, shadow, lit ball, fringe, replacement model, batch, stroke, ball, unchanged simulation, deferred readback, lost frame and direct presentation checks passed\n";
   return EXIT_SUCCESS;
 #else

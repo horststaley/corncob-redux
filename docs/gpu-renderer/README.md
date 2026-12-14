@@ -93,7 +93,11 @@ where it drew the views:
 
 Every frame is the same, byte for byte, as the processor finishes it; CI
 compares the captures with every look on and off against the base commit's,
-finished on the card and on the processor. The window then
+finished on the card and on the processor. Its checks also look, before every
+draw, at each sampler the drawing program has: there must be a texture on its
+unit, given its first level, of a kind the sampler can read and not the one
+drawn to, even where the program reads none of it then. macOS's OpenGL logs
+such a texture as unloadable and reads zeros from it; Mesa says nothing. The window then
 shows the finished frame straight from the card. The frame-time readout,
 Alt+F, is drawn on the processor, as before, and shown over the frame.
 

@@ -837,7 +837,9 @@ void frame_finisher::finish(kept_views const &kept, graphics::frame_finish const
   bind(0, kept.colour);
   bind(1, strengths);
   bind(2, firsts);
-  bind(3, kept.indices);
+  // Full colour, or a frame without shadows, keeps no indices and reads none; but the sampler must still find
+  // something it can read on its unit, or macOS logs the texture as unloadable.
+  bind(3, kept.indices != 0 ? kept.indices : kept.colour);
   api.Uniform1i(uniform(resolve_program, "colours"), 0);
   api.Uniform1i(uniform(resolve_program, "strengths"), 1);
   api.Uniform1i(uniform(resolve_program, "firsts"), 2);

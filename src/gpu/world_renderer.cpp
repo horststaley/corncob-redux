@@ -1932,6 +1932,17 @@ world_renderer::world_renderer(gl_context &context) :
     auto const srgb{graphics::colour_target::srgb_level_table()};
     api.ActiveTexture(gl::texture0 + srgb_table);
     api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::r8ui), 256, 256, 0, gl::red_integer, gl::unsigned_byte_type, srgb.data());
+    // The others are filled only for the frames that read them. Till then a texel each: every sampler a program has
+    // must find something it can read on its unit, read or not, or macOS logs the texture as unloadable.
+    std::array<uint8_t, 4> const nothing{};
+    for(unsigned int const table : {effects_table, sky_table, split_table}) {
+      api.ActiveTexture(gl::texture0 + table);
+      if(table == split_table) {
+        api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::r32i), 1, 1, 0, gl::red_integer, gl::int_type, nothing.data());
+      } else {
+        api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::rgba8), 1, 1, 0, gl::rgba, gl::unsigned_byte_type, nothing.data());
+      }
+    }
     api.ActiveTexture(gl::texture0);
     check_gl(api, "preparing the GPU renderer");
     // Where frames can't be finished on the card, they are read back for the processor to finish, as before.

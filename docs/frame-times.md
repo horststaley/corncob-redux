@@ -116,7 +116,10 @@ zip -r frame-times.zip frame-times
 Each line opens the game, flies the landing for about 35 seconds and closes
 it. The game opens as you last left it, fullscreen or in a window: leave it at
 the size you play at, and add `--fullscreen` to each line if you play
-fullscreen but last left it in a window. While it flies, keep the game's
+fullscreen but last left it in a window. To compare two builds, or two
+computers, at one size instead, add `--windowed --resolution 1920x1080 --scale 1`
+to each line: each frame is drawn at 1920x1080, in a window of that size
+(in points, on a Mac). While it flies, keep the game's
 window in front and uncovered, as when you play, and close other busy
 programs first. The `system_profiler` line, for Macs alone, notes the
 display's resolution and refresh rate, and nothing else about it.
