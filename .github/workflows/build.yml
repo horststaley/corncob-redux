@@ -4529,9 +4529,18 @@ jobs:
                 shoot "$capture" "$RUNNER_TEMP/compare/branch" $arguments --size=$SIZE ${looks#*|}
                 # A look this commit redraws may draw differently in a scene it names, with the same capture output: kept as
                 # the base's beside this commit's, the base on the left.
-                # A redrawn look keeps the capture output; a redrawn flight may change it, as what it passes changes.
-                if redraws ${looks#*|} && ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
-                    && { [[ $flight == redrawn ]] || cmp -s "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; }; then
+                # A redrawn look keeps the capture output; a redrawn flight may change either, as what it passes changes.
+                kept=no
+                if redraws ${looks#*|}; then
+                  if [[ $flight == redrawn ]]; then
+                    { cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
+                        && cmp -s "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; } || kept=yes
+                  elif ! cmp -s "$RUNNER_TEMP/compare/base.png" "$RUNNER_TEMP/compare/branch.png" \
+                      && cmp -s "$RUNNER_TEMP/compare/base.txt" "$RUNNER_TEMP/compare/branch.txt"; then
+                    kept=yes
+                  fi
+                fi
+                if [[ $kept == yes ]]; then
                   cp "$RUNNER_TEMP/compare/base.png" "every-look/changes/$name-${looks%%|*}-base.png"
                   cp "$RUNNER_TEMP/compare/branch.png" "every-look/changes/$name-${looks%%|*}.png"
                   ffmpeg -hide_banner -loglevel error -y -i "$RUNNER_TEMP/compare/base.png" -i "$RUNNER_TEMP/compare/branch.png" \
