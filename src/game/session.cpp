@@ -423,51 +423,64 @@ void session::keep_aircraft_out_of_solids(maths::world_position const &before, f
   };
   // the first box the step's own path meets, so that a box beyond it, which the aircraft never reaches, plays no part
   std::optional<contact> hit;
-  std::optional<contact> lodged;
-  std::optional<contact> started;
-  // pushed out across the face of its clearance it is least far inside
-  auto pushed_out{[&](resources::step_path::bounds const &near){
-    auto const &[low, high]{near};
-    std::optional<contact> result;
-    int64_t least{0};
-    for(unsigned int axis{0}; axis != 3; ++axis) {
-      int64_t const below{path.reached[axis] - low[axis]};
-      int64_t const above{high[axis] - path.reached[axis]};
-      if(!result || std::min(below, above) < least) {
-        least = std::min(below, above);
-        result = contact{.entry{.time{0}, .axis{axis}, .low_side{below <= above}}, .near{near}};
-      }
-    }
-    return *result;
-  }};
+  // whether the step ends in a box it began in, which its path therefore never meets
+  bool lodged{false};
   for(auto const &box : solids) {
     if(box.camera_only) continue;
-    auto const near{path.frame(box, clearance, clearance)};
     if(auto const found{path.meets(box, clearance, clearance)}) {
-      if(!hit || found->time < hit->entry.time) hit = contact{.entry{*found}, .near{near}};
-    } else if(auto const solid{path.frame(box, 0, 0)}; !lodged && resources::inside(path.reached, solid.low, solid.high)) {
-      // still in the box itself, as when it began there; one only within the clearance, as when it began there, flies on
-      // unless it goes for the box
-      lodged = pushed_out(near);
-    } else if(!started && resources::inside(path.start, solid.low, solid.high)) {
-      // began in the box itself and left it: free unless its step goes on into another box
-      started = pushed_out(near);
+      if(!hit || found->time < hit->entry.time) hit = contact{.entry{*found}, .near{path.frame(box, clearance, clearance)}};
+    } else if(auto const solid{path.frame(box, 0, 0)}; resources::inside(path.reached, solid.low, solid.high)) {
+      lodged = true;
     }
   }
-  // one lodged in a box, or that began in one and whose step goes on into another, is pushed out of the box it is in
-  // first, before any box its step meets, which another step meets
-  if(!lodged && hit) lodged = started;
-  bool const swept{!lodged && hit};
-  if(lodged) hit = lodged;
-  if(!hit) return;
-  auto const &[entry, near]{*hit};
-  // where the path met the box, so that the rest of the step, which might reach past another, is not flown; one lodged
-  // in a box is pushed out across the face it is least far inside
-  for(unsigned int other{0}; swept && other != 3; ++other) {
-    if(other != entry.axis) aircraft.position[other] = maths::dword(path.start[other] + std::llround(entry.time * static_cast<double>(path.travel[other])));
+  // the clearance round the first box a point is in, if it is in one
+  auto box_at{[&](resources::step_path::point const &at) -> std::optional<resources::step_path::bounds> {
+    for(auto const &box : solids) {
+      if(box.camera_only) continue;
+      if(auto const solid{path.frame(box, 0, 0)}; resources::inside(at, solid.low, solid.high)) return path.frame(box, clearance, clearance);
+    }
+    return std::nullopt;
+  }};
+  // where the path met the box, so that the rest of the step, which might reach past another, is not flown
+  resources::step_path::point to{path.reached};
+  if(hit) {
+    for(unsigned int axis{0}; axis != 3; ++axis) {
+      to[axis] = axis == hit->entry.axis ? (hit->entry.low_side ? hit->near.low[axis] : hit->near.high[axis])
+                                         : path.start[axis] + std::llround(hit->entry.time * static_cast<double>(path.travel[axis]));
+    }
   }
+  // One still in a box it began in, or that the box its step meets would set back into another box, as where boxes
+  // overlap, is pushed out of them all instead, from where it is in them: along the axis and the way that clears every box
+  // in turn soonest, to the clearance of the last. Boxes are solid together, so no box sets it back into another.
+  if(lodged || (hit && box_at(to))) {
+    resources::step_path::point const from{lodged || box_at(path.reached) ? path.reached : to};
+    std::optional<contact> out;
+    int64_t least{0};
+    for(unsigned int axis{0}; axis != 3; ++axis) {
+      for(bool const low_side : {true, false}) {
+        auto at{from};
+        std::optional<resources::step_path::bounds> last;
+        for(size_t passed{0}; passed <= solids.size(); ++passed) {
+          auto const near{box_at(at)};
+          if(!near) break;
+          last = near;
+          at[axis] = low_side ? near->low[axis] : near->high[axis];
+        }
+        if(!last || box_at(at)) continue;
+        int64_t const distance{std::abs(at[axis] - from[axis])};
+        if(!out || distance < least) {
+          least = distance;
+          out = contact{.entry{.time{0}, .axis{axis}, .low_side{low_side}}, .near{*last}};
+          to = at;
+        }
+      }
+    }
+    hit = out;
+  }
+  if(!hit) return;
+  auto const &entry{hit->entry};
+  for(unsigned int axis{0}; axis != 3; ++axis) aircraft.position[axis] = maths::dword(to[axis]);
   auto const axis{entry.axis};
-  aircraft.position[axis] = maths::dword(entry.low_side ? near.low[axis] : near.high[axis]);
   if(entry.low_side ? aircraft.velocity[axis] > 0 : aircraft.velocity[axis] < 0) {
     aircraft.velocity[axis] = static_cast<int16_t>(maths::negate(aircraft.velocity[axis]) >> 1);
     // The original's buildings bounce the aircraft before its flight step, which takes the airflow from the new velocity;

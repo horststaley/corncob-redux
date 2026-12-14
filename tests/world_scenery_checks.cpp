@@ -415,6 +415,36 @@ void solid_checks() {
     out.begin_scripted_flight({-2'000'000 + 9990, 0, 50'000}, {}, 5000, 160, false, 7);
     out.advance({});
     require(out.craft().position.x >= -2'000'000 + 10'000, "an aircraft leaving a box was set back into it, to an overlapping box's face");
+    // one lodged in a box is pushed out of it the way that clears every box soonest, not into an overlapping box
+    auto near_low{store};
+    near_low.scenery = std::make_shared<resources::world_scenery const>(resources::parse_world_scenery(
+      "scenery 1\n"
+      "model first\n"
+      "solid  0 -25000 -5000  2500 25000 5000\n"
+      "model second\n"
+      "solid  2498 -25000 -5000  5000 25000 5000\n"
+      "place first -2000000 0 50000 0\n"
+      "place second -2000000 0 50000 0\n"));
+    game::session back{geometry, near_low};
+    back.begin_scripted_flight({-2'000'000 + 1000, 0, 50'000}, {}, 32'767, 160, false, 7);
+    back.advance({});
+    require(back.craft().position.x == -2'000'000 - clearance && back.craft().velocity.x < 0,
+            "an aircraft lodged in a box was pushed out of it into an overlapping box");
+    // and one that leaves the box it began in and meets a separate box stops at that box, as any other aircraft does
+    auto apart{store};
+    apart.scenery = std::make_shared<resources::world_scenery const>(resources::parse_world_scenery(
+      "scenery 1\n"
+      "model first\n"
+      "solid  0 -25000 -5000  5000 25000 5000\n"
+      "model second\n"
+      "solid  6500 -25000 -5000  9000 25000 5000\n"
+      "place first -2000000 0 50000 0\n"
+      "place second -2000000 0 50000 0\n"));
+    game::session separate{geometry, apart};
+    separate.begin_scripted_flight({-2'000'000 + 9990, 0, 50'000}, {}, 32'767, 160, false, 7);
+    separate.advance({});
+    require(separate.craft().position.x == -2'000'000 + 13'000 - clearance && separate.craft().velocity.x < 0,
+            "an aircraft that left the box it began in went past a separate box, or was set back into the first");
   }
   // a step across the world's ends, where the flight's coordinates wrap, meets no wall on the far side of the world, but
   // does meet one just across them
