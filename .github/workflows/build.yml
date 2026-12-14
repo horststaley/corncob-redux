@@ -580,11 +580,15 @@ jobs:
             "cobworks-main-aisle|$COBWORKS --eye=8150,9700,150 --at=9800,9700,250 --fov=80"
             "cobworks-roof-from-inside|$COBWORKS --eye=8600,9300,450 --at=11500,10600,1050 --fov=80"
             "cobworks-garden-doors|$COBWORKS --eye=6500,9100,300 --at=8000,9700,550 --fov=80"
-            "cobworks-overview|$COBWORKS --eye=5000,4400,3200 --at=10600,9600,600 --fov=70"
+            "cobworks-overview|$COBWORKS --eye=4000,2500,3000 --at=10600,9000,300 --fov=70"
             "cobworks-tools-aisle|$COBWORKS --eye=9600,9600,140 --at=9600,10900,100 --fov=80"
             "cobworks-tool-rental|$COBWORKS --eye=11400,9700,300 --at=12850,10650,112 --fov=80"
             "cobworks-takeoff|$COBWORKS --eye=6200,9700,60 --at=8000,9700,250 --fov=80"
             "cobworks-entrance|$COBWORKS --eye=10600,6700,60 --at=10600,8000,500 --fov=80"
+            "cobworks-road|$COBWORKS --eye=10600,5100,60 --at=10600,8000,250 --fov=80"
+            "cobworks-car-park|$COBWORKS --eye=8100,7350,120 --at=11000,7450,0 --fov=80"
+            "cobworks-loading-dock|$COBWORKS --eye=13500,12000,200 --at=11900,11300,40 --fov=80"
+            "cobworks-gap-run|$COBWORKS --eye=14100,7000,1300 --at=13210,7990,1036 --fov=80"
             # The README screenshots job's stills that no camera above draws, from tools/readme_screenshots.py: the hero,
             # the glow pair and the Dusk airfield without the cockpit; its other pairs are among those above
             "readme-hero|--world=white_sands --seed=7 --hold --flight --external --pilot=-7100,-80,40 --attitude=180,0,-20 --eye=-6950,-260,60 --at=-7150,-60,40 --fov=50"
