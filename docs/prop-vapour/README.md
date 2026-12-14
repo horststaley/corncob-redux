@@ -82,18 +82,18 @@ not drawn.
 CI's `prop-vapour` job captures ten scenes with the look off and on at
 3840×2160 on the GPU renderer, with the replacement models, in the original
 colours, with haze and sun lighting, and with every other modern look on
-together but time-of-day skies, which came after this job, as `SCENE-LOOK-off.png`, `SCENE-LOOK-on.png` and a half-size
+together but time-of-day skies and dust and smoke, which came after this job, as `SCENE-LOOK-off.png`, `SCENE-LOOK-on.png` and a half-size
 `SCENE-LOOK-beside.png` with the look off on the left. The `pull` scenes are
 sequences of 45 frames, 1.5 seconds, of which the last is kept. It checks that
 the CPU renderer draws each the same with the look on, that the same frames draw
 the same vapour, and that the cockpit is the same with it on. It flies GEN-49's
 White Sands landing with the look off and on from the cockpit, where every frame
 is the same, and from the chase camera, side by side, as video and key frames,
-in the original colours and with every other look but time-of-day skies. And
-it times frames of the chase still and the pull at 1920×1080 and 3840×2160. Its
-artifact, `prop-vapour`, holds them all. That the cameras of the capture jobs
-before time-of-day skies draw byte for byte as the base commit's with the look
-off is checked by CI's `base-comparison` job, which
+in the original colours and with every other look but time-of-day skies and
+dust and smoke. And it times frames of the chase still and the pull at 1920×1080
+and 3840×2160. Its artifact, `prop-vapour`, holds them all. That the cameras of
+the capture jobs before time-of-day skies draw byte for byte as the base
+commit's with the look off is checked by CI's `base-comparison` job, which
 [capture.md](../capture.md) describes.
 
 | Scene | Arguments |
@@ -139,7 +139,7 @@ curving away behind both wingtips.
 ![A hard pull at night, the look off and on](pull-night-pair.png)
 
 GEN-49's White Sands landing from the chase camera, five key frames, the look
-off above and on below, with every other look on but time-of-day skies. The scripted pilot flies the
+off above and on below, with every other look on but time-of-day skies and dust and smoke. The scripted pilot flies the
 approach at low throttle and closes it for the flare, so the disc shows faintly
 in the first two frames and not after; no turn on the approach is hard enough
 for vapour.

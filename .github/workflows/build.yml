@@ -306,6 +306,7 @@ jobs:
           checked clouds -R '^cloud_' --verbose
           checked time-of-day-skies -R '^time_of_day_' --verbose
           checked prop-vapour -R '^prop_vapour_' --verbose
+          checked dust-smoke -R '^dust_smoke_' --verbose
       # In this tree and this build directory, after the tests: Ninja rebuilds only what differs between the two commits,
       # and the same sources give the same bytes, which the next step relies on. The base is configured without this
       # commit's CMakeCache.txt, which would hand it this commit's value for an option whose default the change alters,
@@ -389,11 +390,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The cameras of the capture jobs that came before time-of-day skies, 90 of them, with the looks, sizes and renderers
-  # those jobs draw, drawn with the base's capture tool and with this commit's: the two must give the same bytes. The
-  # scenes that only the time-of-day sky, propeller and vapour, every-look, README screenshot and COBWORKS jobs draw
-  # are not among them. The clouds, time-of-day sky and propeller and vapour jobs each ran a copy of this;
-  # a job for a new look adds its cameras and its look here instead of bringing another.
+  # The still cameras of the other capture jobs, 109 of them, with the looks, sizes and renderers those jobs draw, drawn
+  # with the base's capture tool and with this commit's: the two must give the same bytes. The clouds, time-of-day sky,
+  # propeller and vapour and dust and smoke jobs each ran a copy of this; a job for a new look adds its cameras and its
+  # look here instead of bringing another.
   base-comparison:
     name: linux-x86_64 / RelWithDebInfo captures unchanged from the base
     runs-on: ubuntu-24.04
@@ -413,8 +413,9 @@ jobs:
       WHITE_SANDS: --world=white_sands --flight --cockpit --hold --seed=7
       # GEN-21's White Sands short-final camera.
       TIMING: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
-      # The modern looks the base is compared with: all of them before time-of-day skies, and those without clouds, as
-      # the clouds job compared them; with --renderer=gpu the capture tool draws the replacement models unless turned off.
+      # The modern looks the base is compared with together: all of them before time-of-day skies, and those without
+      # clouds, as the clouds job compared them; the later looks each alone. With --renderer=gpu the capture tool draws
+      # the replacement models unless turned off.
       ALL_LOOKS: --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows --clouds
       ALL_BUT_CLOUDS: --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows
     steps:
@@ -447,6 +448,7 @@ jobs:
           NIGHT="--world=other_worlds/midnight --flight --hold --seed=7"
           SHADOWS="--world=white_sands --seed=7 --hold"
           RESCUE="--world=white_sands --pilot=900,600,7.2 --attitude=0,0,0 --hold --rescue-at=0.2 --seed=7 --fov=60"
+          COBWORKS="--world=prototype/cobworks --seed=7 --advance=0 --hold --flight"
           # The replacement models job's rescue van, looked at from where that job looks at it.
           van=$($capture $RESCUE --advance=3 --size=640x350 --list-objects --output="$RUNNER_TEMP/compare/van.png" | grep -m1 ' type=48 ' || true)
           if [[ -z $van ]]; then
@@ -555,6 +557,35 @@ jobs:
             "landing-flare|--scene=white-sands-landing --advance=28"
             "landing-touchdown|--scene=white-sands-landing --advance=29.5"
             "landing-chase|--scene=white-sands-landing --chase --advance=26"
+            # The time-of-day skies job's two night theatres that no camera above draws, from 900 m up; its other cameras
+            # are among those above
+            "new-atkinsville|--world=other_worlds/newatkin --flight --cockpit --hold --eye=-4600,-80,900 --at=-9400,-80,700 --seed=7"
+            "thin|--world=other_worlds/thin --flight --cockpit --hold --eye=-4600,-80,900 --at=-9400,-80,700 --seed=7"
+            # The propellers and vapour job's stills that no camera above draws: its chase camera at dusk and at night; its
+            # White Sands chase (aircraft-chase), view from outside (aircraft), Morning chase and low pass are among those
+            # above. Its pulls are sequences, whose vapour needs the frames before them.
+            "chase-dusk|--world=dusk --flight --chase --advance=1 --seed=7"
+            "chase-night|--world=other_worlds/midnight --flight --chase --advance=1 --seed=7"
+            # The every-look job's GEN-90 scenes that no camera above draws: Morning's and Dusk's towers from above, with
+            # their long shadows, and the Other Worlds' Morning and Dusk; its pulls are sequences.
+            "morning-tower|--world=morning --flight --hold --seed=7 --eye=-4800,850,900 --at=-7209,850,0"
+            "dusk-tower|--world=dusk --flight --hold --seed=7 --eye=-4800,-1000,900 --at=-7209,-1000,0"
+            "other-morning-chase|--world=other_worlds/morning --flight --chase --advance=1 --seed=7"
+            "other-dusk-sun|--world=other_worlds/dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7"
+            # The COBWORKS job's stills, from tools/cobworks_stills.py
+            "cobworks-main-aisle|$COBWORKS --eye=8150,9700,150 --at=9800,9700,250 --fov=80"
+            "cobworks-roof-from-inside|$COBWORKS --eye=8600,9300,450 --at=11500,10600,1050 --fov=80"
+            "cobworks-garden-doors|$COBWORKS --eye=6500,9100,300 --at=8000,9700,550 --fov=80"
+            "cobworks-overview|$COBWORKS --eye=5000,4400,3200 --at=10600,9600,600 --fov=70"
+            "cobworks-tools-aisle|$COBWORKS --eye=9600,9600,140 --at=9600,10900,100 --fov=80"
+            "cobworks-tool-rental|$COBWORKS --eye=11400,9700,300 --at=12850,10650,112 --fov=80"
+            "cobworks-takeoff|$COBWORKS --eye=6200,9700,60 --at=8000,9700,250 --fov=80"
+            "cobworks-entrance|$COBWORKS --eye=10600,6700,60 --at=10600,8000,500 --fov=80"
+            # The README screenshots job's stills that no camera above draws, from tools/readme_screenshots.py: the hero,
+            # the glow pair and the Dusk airfield without the cockpit; its other pairs are among those above
+            "readme-hero|--world=white_sands --seed=7 --hold --flight --external --pilot=-7100,-80,40 --attitude=180,0,-20 --eye=-6950,-260,60 --at=-7150,-60,40 --fov=50"
+            "readme-glow|--world=other_worlds/midnight --seed=7 --hold --flight --eye=-8000,-80,60 --at=-8600,-80,0 --fire=both --advance=1.5"
+            "readme-airfield-dusk|--world=dusk --seed=7 --hold --flight --eye=-8790,-130,14 --at=-8600,-20,9"
           )
           looks=(
             "none|"
@@ -569,9 +600,21 @@ jobs:
             "sharp-instruments|--sharp-instruments"
             "building-shadows|--building-shadows"
             "clouds|--clouds"
+            # Time-of-day skies colour haze's sky gradient, and change nothing without it.
+            "time-of-day-skies|--haze --time-of-day-skies"
+            "prop-vapour|--prop-vapour"
+            "dust-smoke|--dust-smoke"
             "all-but-clouds|$ALL_BUT_CLOUDS"
             "all|$ALL_LOOKS"
           )
+          # A look the base's capture tool does not know yet is left out until it is in the base: dust and smoke (GEN-59).
+          unknown=""
+          if ! grep -q '"dust-smoke"' "$RUNNER_TEMP/base/tools/capture_scene.cpp"; then
+            unknown="dust and smoke"
+            for index in "${!looks[@]}"; do
+              if [[ ${looks[index]} == dust-smoke\|* ]]; then unset 'looks[index]'; fi
+            done
+          fi
           # The CPU renderer, the GPU renderer with the original models and with the replacement models.
           renderers=("cpu|" "gpu|--renderer=gpu --replacement-models=off" "gpu-replacement-models|--renderer=gpu --replacement-models=on")
           # Without the replacement models while this commit redraws them: see the script.
@@ -627,6 +670,7 @@ jobs:
             echo "every camera of the other capture jobs, each with ${#looks[@]} combinations of looks at 3840x2160 and with none, all but clouds and all of them at"
             echo "1920x1080, 1366x768 and 640x350, on the CPU renderer and on the GPU renderer with $models."
             if [[ $skipped != 0 ]]; then echo "$skipped captures of those, with looks this change redraws, were skipped."; fi
+            if [[ -n $unknown ]]; then echo "The base's capture tool does not know $unknown yet, so the comparison leaves them out."; fi
           } | tee base-comparison/unchanged.md >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the count, and any capture that differs
         if: always()
@@ -2431,9 +2475,10 @@ jobs:
       # What the branch is compared with: the base it would merge into, or the commit before a push.
       BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
       # GPU mode with the replacement models and every other look on but sharp instruments, which draws only the cockpit
-      # panel and which the identity check below covers, and the clouds and time-of-day skies, which came after this job:
-      # what building shadows are added to there. The game starts GPU mode with these looks and the clouds, but without
-      # the replacement models, living people and aircraft shadows.
+      # panel and which the identity check below covers, and the clouds, time-of-day skies, the propeller discs and vapour
+      # and dust and smoke, which came after this job: what building shadows are added to there. Before GEN-77 the game
+      # started GPU mode with these looks and the clouds, but without the replacement models, living people and aircraft
+      # shadows; it now starts every look on.
       MODERN: --renderer=gpu --replacement-models=on --runway-detail --haze --sun-lighting --smooth-edges --glow --living-people --aircraft-shadows
       # Full colour on the CPU renderer.
       LIT: --haze --sun-lighting --smooth-edges
@@ -3440,11 +3485,12 @@ jobs:
       LANDING: --scene=white-sands-landing --size=1920x1080
       FPS: 30
       FRAMES: 960
-      # Every other modern look but time-of-day skies, which came after this job; with --renderer=gpu the capture tool
-      # draws the replacement models unless turned off.
+      # Every other modern look but time-of-day skies, the propeller discs and vapour and dust and smoke, which came after this job; with
+      # --renderer=gpu the capture tool draws the replacement models unless turned off.
       ALL_LOOKS: --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows
       # The looks the clouds are captured with, as NAME|FLAGS separated by semicolons: the original colours, haze and sun
-      # lighting alone and together, and every look on but time-of-day skies.
+      # lighting alone and together, and every look on but time-of-day skies, the propeller discs and vapour and dust and
+      # smoke.
       LOOKS: plain|;haze|--haze;sun-lighting|--sun-lighting;haze-sun-lighting|--haze --sun-lighting;all-looks|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows
     steps:
       - uses: actions/checkout@v6
@@ -3552,7 +3598,7 @@ jobs:
               -frames:v 1 -update 1 "clouds/landing/key-frames-$name.png"
             rm -r frames keys
           done
-          echo "GEN-49's landing flew the same path and drew the same objects with clouds off and on, with the original colours and with every look but time-of-day skies." \
+          echo "GEN-49's landing flew the same path and drew the same objects with clouds off and on, with the original colours and with every look but time-of-day skies, the propeller discs and vapour and dust and smoke." \
             | tee clouds/landing.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time clouds off and on at 1920x1080 and 3840x2160
         run: |
@@ -3620,11 +3666,12 @@ jobs:
       LANDING: --scene=white-sands-landing --size=1920x1080
       FPS: 30
       FRAMES: 960
-      # Every other modern look; with --renderer=gpu the capture tool draws the replacement models unless turned off.
+      # Every other modern look but the propeller discs and vapour and dust and smoke, which came after this job; with --renderer=gpu the
+      # capture tool draws the replacement models unless turned off.
       ALL_LOOKS: --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows --clouds
       # The looks time-of-day skies are captured with, as NAME|FLAGS separated by semicolons: haze alone, with sun lighting,
-      # and every look on, which they change; the original colours and sun lighting alone, without the haze they need,
-      # which they leave as they were.
+      # and every look on but the propeller discs and vapour and dust and smoke, which they change; the original colours
+      # and sun lighting alone, without the haze they need, which they leave as they were.
       LOOKS: haze|--haze;haze-sun-lighting|--haze --sun-lighting;all-looks|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows --clouds
       HAZELESS: plain|;sun-lighting|--sun-lighting
     steps:
@@ -3757,7 +3804,7 @@ jobs:
           done
           {
             echo "GEN-49's landing flew the same path and drew the same objects with time-of-day skies off and on, with haze and with every"
-            echo "look, and all $FRAMES frames of each are byte-identical: White Sands' sun is high, so its sky has nothing to warm."
+            echo "look but the propeller discs and vapour and dust and smoke, and all $FRAMES frames of each are byte-identical: White Sands' sun is high, so its sky has nothing to warm."
           } | tee time-of-day-skies/landing.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time time-of-day skies off and on at 1920x1080 and 3840x2160
         run: |
@@ -4005,9 +4052,11 @@ jobs:
       - name: Fly the White Sands landing with each renderer and check the logs
         run: |
           # The owner's recipe in docs/frame-times.md: CPU, GPU with every look off, GPU with every look on as it starts
-          # (GEN-77), and GPU with master's default before that, which started six looks off.
+          # (GEN-77), and GPU with master's default before that, which started six looks off, and dust and smoke, which
+          # started off too.
           off=(--runway-detail off --haze off --sun-lighting off --smooth-edges off --glow off --living-people off
-            --aircraft-shadows off --building-shadows off --sharp-instruments off --clouds off --time-of-day-skies off --prop-vapour off --replacement-models off)
+            --aircraft-shadows off --building-shadows off --sharp-instruments off --clouds off --time-of-day-skies off --prop-vapour off --dust-smoke off
+            --replacement-models off)
           mkdir -p frame-times saves
           run() {
             local name=$1
@@ -4021,7 +4070,8 @@ jobs:
           run gpu-looks-off --renderer gpu "${off[@]}"
           # Every look starts on while the GPU draws, so no look's flag is given.
           run gpu-looks-on --renderer gpu
-          run gpu-before-gen-77 --renderer gpu --living-people off --time-of-day-skies off --prop-vapour off --replacement-models off --aircraft-shadows off --building-shadows off
+          run gpu-before-gen-77 --renderer gpu --living-people off --time-of-day-skies off --prop-vapour off --replacement-models off --aircraft-shadows off --building-shadows off \
+            --dust-smoke off
           # GEN-71: the GPU's frames are read back at once unless asked to be read back a frame late.
           run gpu-looks-on-late --renderer gpu --deferred-readback on
           # Every frame timed and summed up; the scene's 32 seconds flown; each renderer's own parts timed.
@@ -4030,13 +4080,13 @@ jobs:
           python3 tools/check_frame_times.py frame-times/gpu-looks-off.csv --renderer gpu --describes 'haze off' --describes 'deferred readback off' \
             --lasting 31 --timed scene geometry draw readback cockpit copy upload swap --untimed overlay
           python3 tools/check_frame_times.py frame-times/gpu-looks-on.csv --renderer gpu --describes 'deferred readback off' \
-            --describes 'looks: runway-detail on haze on sun-lighting on smooth-edges on glow on living-people on aircraft-shadows on replacement-models on sharp-instruments on building-shadows on clouds on time-of-day-skies on prop-vapour on' \
+            --describes 'looks: runway-detail on haze on sun-lighting on smooth-edges on glow on living-people on aircraft-shadows on replacement-models on sharp-instruments on building-shadows on clouds on time-of-day-skies on prop-vapour on dust-smoke on' \
             --lasting 31 --timed scene geometry draw readback shadows glow cockpit copy upload swap --untimed overlay
           python3 tools/check_frame_times.py frame-times/gpu-looks-on-late.csv --renderer gpu --describes 'deferred readback on' \
-            --describes 'looks: runway-detail on haze on sun-lighting on smooth-edges on glow on living-people on aircraft-shadows on replacement-models on sharp-instruments on building-shadows on clouds on time-of-day-skies on prop-vapour on' \
+            --describes 'looks: runway-detail on haze on sun-lighting on smooth-edges on glow on living-people on aircraft-shadows on replacement-models on sharp-instruments on building-shadows on clouds on time-of-day-skies on prop-vapour on dust-smoke on' \
             --lasting 31 --timed scene geometry draw readback shadows glow cockpit copy upload swap --untimed overlay
           python3 tools/check_frame_times.py frame-times/gpu-before-gen-77.csv --renderer gpu \
-            --describes 'looks: runway-detail on haze on sun-lighting on smooth-edges on glow on living-people off aircraft-shadows off replacement-models off sharp-instruments on building-shadows off clouds on time-of-day-skies off prop-vapour off' \
+            --describes 'looks: runway-detail on haze on sun-lighting on smooth-edges on glow on living-people off aircraft-shadows off replacement-models off sharp-instruments on building-shadows off clouds on time-of-day-skies off prop-vapour off dust-smoke off' \
             --lasting 31 --timed scene geometry draw readback glow cockpit copy upload swap --untimed overlay
           # A scene leaves no career, theatre or settings behind.
           if [[ -n "$(find saves -type f)" ]]; then
@@ -4091,11 +4141,11 @@ jobs:
       LANDING: --scene=white-sands-landing --size=1920x1080
       FPS: 30
       FRAMES: 960
-      # Every other modern look but time-of-day skies, which came after this job; with --renderer=gpu the replacement models
-      # are on unless turned off.
+      # Every other modern look but time-of-day skies and dust and smoke, which came after this job; with --renderer=gpu the
+      # replacement models are on unless turned off.
       ALL_LOOKS: --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows --clouds
       # The looks the discs and vapour are captured with, as NAME|FLAGS separated by semicolons: the original colours,
-      # haze and sun lighting together, and every look on but time-of-day skies.
+      # haze and sun lighting together, and every look on but time-of-day skies and dust and smoke.
       LOOKS: plain|;haze-sun-lighting|--haze --sun-lighting;all-looks|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows --clouds
     steps:
       - uses: actions/checkout@v6
@@ -4240,7 +4290,8 @@ jobs:
           done
           {
             echo "GEN-49's landing flew the same path and drew the same objects with propellers and vapour off and on, with the original colours"
-            echo 'and with every look: from the cockpit every frame was the same, and from the chase camera the disc showed.'
+            echo 'and with every look but time-of-day skies and dust and smoke: from the cockpit every frame was the same, and from the chase'
+            echo 'camera the disc showed.'
           } | tee prop-vapour/landing.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time propellers and vapour off and on at 1920x1080 and 3840x2160
         run: |
@@ -4308,12 +4359,13 @@ jobs:
       LIBGL_ALWAYS_SOFTWARE: 'true'
       # What the branch is compared with: the base it would merge into, or the commit before a push.
       BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-      # The GPU's looks before GEN-77, every look but the six that started off, and every look on, as the game now starts
-      # them with the GPU. The capture tool takes each look by its flag, not from the game's defaults.
+      # The GPU's looks before GEN-77, every look but the six that started off and dust and smoke, which started off too, and
+      # every look on, as the game now starts them with the GPU. The capture tool takes each look by its flag, not from the
+      # game's defaults.
       BEFORE: --renderer=gpu --replacement-models=off --runway-detail --haze --sun-lighting --smooth-edges --glow --sharp-instruments --clouds
       EVERY_LOOK: >-
         --renderer=gpu --replacement-models=on --runway-detail --haze --sun-lighting --smooth-edges --glow --living-people --sharp-instruments --clouds
-        --aircraft-shadows --building-shadows --time-of-day-skies --prop-vapour
+        --aircraft-shadows --building-shadows --time-of-day-skies --prop-vapour --dust-smoke
       VIEW: --flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7
       # A full pull from an 80 degree bank, 600 m up at 9000 units of airflow, drawn 30 times a second for 1.5 s from the
       # chase camera, as the propeller and vapour job pulls; its last frame is kept.
@@ -4394,6 +4446,12 @@ jobs:
               "$tool" "$@" --output="$name.png" > "$name.txt"
             fi
           }
+          # The base's capture tool draws every look but those it does not know yet: dust and smoke, until they are in the
+          # base (GEN-59), are left out of the comparison with it on both sides.
+          base_every_look=$EVERY_LOOK
+          if [[ -n $BASE_SHA ]] && ! grep -q '"dust-smoke"' "$RUNNER_TEMP/base/tools/capture_scene.cpp"; then
+            base_every_look=${EVERY_LOOK/ --dust-smoke/}
+          fi
           compared=0
           changed=()
           for scene in "${scenes[@]}"; do
@@ -4411,7 +4469,7 @@ jobs:
               -filter_complex "[0]scale=960:-1:flags=area[a];[1]scale=960:-1:flags=area[b];[a][b]hstack" -frames:v 1 -update 1 "$stem-pair.png"
             # No look draws differently from the base: the CPU renderer with none and every look, and the GPU with both sets.
             if [[ -n $BASE_SHA ]]; then
-              for looks in "cpu-none|" "cpu-every-look|${EVERY_LOOK#--renderer=gpu --replacement-models=on }" "gpu-before|$BEFORE" "gpu-every-look|$EVERY_LOOK"; do
+              for looks in "cpu-none|" "cpu-every-look|${base_every_look#--renderer=gpu --replacement-models=on }" "gpu-before|$BEFORE" "gpu-every-look|$base_every_look"; do
                 shoot "$base" "$RUNNER_TEMP/compare/base" $arguments --size=$SIZE ${looks#*|}
                 shoot "$capture" "$RUNNER_TEMP/compare/branch" $arguments --size=$SIZE ${looks#*|}
                 # A look this commit redraws may draw differently in a scene it names, with the same capture output: kept as
@@ -4441,8 +4499,8 @@ jobs:
             echo '### Every look on together'
             echo
             echo "${#scenes[@]} key scenes at $SIZE on the GPU renderer, with the GPU's looks before GEN-77 (every look but living people,"
-            echo 'aircraft and building shadows, replacement models, time-of-day skies and propellers and vapour) and with every look on: each'
-            echo 'changes, as SCENE-before.png, SCENE-every-look.png and SCENE-pair.png, the looks before on the left.'
+            echo 'aircraft and building shadows, replacement models, time-of-day skies, propellers and vapour and dust and smoke) and with every'
+            echo 'look on: each changes, as SCENE-before.png, SCENE-every-look.png and SCENE-pair.png, the looks before on the left.'
             if [[ -n $BASE_SHA ]]; then
               echo "$compared captures are byte-identical to the base ($BASE_SHA), with the same capture output: each scene on the CPU"
               echo 'renderer with no look and with every look, and on the GPU renderer with the looks before and with every look,'
@@ -4450,6 +4508,9 @@ jobs:
               echo 'SCENE-LOOKS-base.png, SCENE-LOOKS.png and SCENE-LOOKS-pair.png, the base on the left:'
               echo
               for item in "${changed[@]}"; do echo "- $item"; done
+              if [[ $base_every_look != "$EVERY_LOOK" ]]; then
+                echo "Dust and smoke, which the base's capture tool does not know yet, are off in those comparisons."
+              fi
             fi
           } | tee every-look/scenes.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time the GPU's looks before and every look on
@@ -4493,5 +4554,219 @@ jobs:
         with:
           name: every-look
           path: every-look/
+          if-no-files-found: error
+          retention-days: 14
+
+  dust-smoke:
+    name: linux-x86_64 / RelWithDebInfo dust and smoke captures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
+    # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
+    defaults:
+      run:
+        shell: bash
+    env:
+      # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
+      LIBGL_ALWAYS_SOFTWARE: 'true'
+      CLEAR: --world=white_sands --flight --hold --seed=7
+      # The replacement models job's rescue van, called on foot.
+      RESCUE: --world=white_sands --pilot=900,600,7.2 --attitude=0,0,0 --hold --rescue-at=0.2 --seed=7 --fov=60
+      # GEN-49's White Sands landing at 1920x1080: FRAMES frames at FPS per second, 32 s.
+      LANDING: --scene=white-sands-landing --size=1920x1080
+      FPS: 30
+      FRAMES: 960
+      # A bomb dropped on the White Sands runway, watched from beside it: its explosion and its crater's smoke.
+      BOMBING: --world=white_sands --flight --pilot=-6000,-80,150 --attitude=180,0,0 --bomb-at=0.2 --seed=7 --eye=-5800,-250,40 --at=-6052,-80,15 --fov=60
+      # The landing rolling out from the chase camera, its wheels raising dust, for frame times.
+      ROLLOUT: --scene=white-sands-landing --chase --advance=31
+      # Every other modern look, the clouds, time-of-day skies and propeller discs and vapour among them; with --renderer=gpu
+      # the capture tool draws the replacement models unless turned off.
+      ALL_LOOKS: --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows --clouds --time-of-day-skies --prop-vapour
+      # The looks dust and smoke are captured with, as NAME|FLAGS separated by semicolons: the original colours, haze and
+      # sun lighting together, and every look on.
+      LOOKS: plain|;haze-sun-lighting|--haze --sun-lighting;all-looks|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --living-people --runway-detail --sharp-instruments --building-shadows --clouds --time-of-day-skies --prop-vapour
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
+        with:
+          built: ${{ needs.capture-tools.result }}
+          packages: ffmpeg python3-numpy python3-pil
+      - name: Keep what the dust and smoke checks printed
+        run: |
+          mkdir -p dust-smoke
+          cp "$RUNNER_TEMP/capture-tools/test-logs/dust-smoke.txt" dust-smoke/tests.txt
+      - name: Find the rescue van
+        run: |
+          capture=build/corncob_capture
+          mkdir -p "$RUNNER_TEMP/van"
+          # The replacement models job's rescue van, looked at from where that job looks at it, driving over the sand.
+          van=$($capture $RESCUE --advance=3 --size=640x350 --list-objects --output="$RUNNER_TEMP/van/van.png" | grep -m1 ' type=48 ' || true)
+          if [[ -z $van ]]; then
+            echo "The rescue van did not come" >&2
+            exit 1
+          fi
+          IFS=, read -r van_x van_y van_z <<< "${van##*position=}"
+          echo "VAN_EYE=$(python3 -c "import sys; x, y, z = map(float, sys.argv[1:]); print(f'--eye={x + 22:.2f},{y - 22:.2f},{z + 10:.2f} --at={x:.2f},{y:.2f},{z + 2:.2f}')" "$van_x" "$van_y" "$van_z")" >> "$GITHUB_ENV"
+      - name: Capture key scenes with dust and smoke off and on
+        run: |
+          capture=build/corncob_capture
+          mkdir -p dust-smoke/scenes "$RUNNER_TEMP/cpu"
+          # Single captures remember nothing from earlier frames, so they show what a frame shows from its present state
+          # alone: plumes, crater smoke, trails and the dust behind wheels, but no touchdown burst or explosion smoke,
+          # which the landing and bombing below show.
+          scenes=(
+            # The White Sands radar and generator orb wrecked, their fires burning: plumes rising and leaning with the wind.
+            "radar-wreck|$CLEAR --eye=-5500,-150,70 --at=-5898.2,160,60 --fov=60 --destroy=37,38 --advance=2"
+            "generator-orb-wreck|$CLEAR --eye=860,-70,120 --at=526.6,264.1,70 --fov=60 --destroy=47 --advance=2"
+            # A bomb's crater on the runway, 6 s after it fell.
+            "crater|$BOMBING --advance=6"
+            # The aircraft from the chase camera, lightly damaged and badly damaged.
+            "trail-light|--world=white_sands --flight --chase --advance=1 --seed=7 --damage=6"
+            "trail-heavy|--world=white_sands --flight --chase --advance=1 --seed=7 --damage=30"
+            # GEN-49's landing rolling out, its wheels raising dust.
+            "rollout|$ROLLOUT"
+            # The rescue van driving over the sand.
+            "rescue-van|$RESCUE --advance=3 $VAN_EYE"
+            # Midnight's smoke stays dark; a fade dims it with everything else.
+            "night|--world=other_worlds/midnight --flight --chase --advance=1 --seed=7 --damage=30"
+            "fade|$CLEAR --eye=-5500,-150,70 --at=-5898.2,160,60 --fov=60 --destroy=37,38 --advance=2 --brightness=100"
+          )
+          IFS=';' read -r -a looks <<< "$LOOKS"
+          for scene in "${scenes[@]}"; do
+            name=${scene%%|*}
+            arguments=${scene#*|}
+            for look in "${looks[@]}"; do
+              stem="dust-smoke/scenes/$name-${look%%|*}"
+              $capture $arguments ${look#*|} --renderer=gpu --output="$stem-off.png" > "$stem-off.txt"
+              $capture $arguments ${look#*|} --renderer=gpu --dust-smoke --output="$stem-on.png" > "$stem-on.txt"
+              # Dust and smoke draw the same objects and shapes, and show.
+              cmp "$stem-off.txt" "$stem-on.txt"
+              rm "$stem-on.txt"
+              if cmp -s "$stem-off.png" "$stem-on.png"; then
+                echo "Dust and smoke changed nothing in the $name capture with ${look%%|*}" >&2
+                exit 1
+              fi
+              # The CPU renderer never draws them.
+              $capture $arguments ${look#*|} --output="$RUNNER_TEMP/cpu/off.png" > /dev/null
+              $capture $arguments ${look#*|} --dust-smoke --output="$RUNNER_TEMP/cpu/on.png" > /dev/null
+              if ! cmp -s "$RUNNER_TEMP/cpu/off.png" "$RUNNER_TEMP/cpu/on.png"; then
+                echo "The CPU renderer drew dust or smoke in the $name capture with ${look%%|*}" >&2
+                exit 1
+              fi
+              # Off on the left, on on the right, at half size.
+              ffmpeg -hide_banner -loglevel error -y -i "$stem-off.png" -i "$stem-on.png" \
+                -filter_complex "[0]scale=1920:-1:flags=area[a];[1]scale=1920:-1:flags=area[b];[a][b]hstack" -frames:v 1 -update 1 "$stem-beside.png"
+            done
+          done
+          # The same moment draws the same dust and smoke.
+          $capture $CLEAR --eye=-5500,-150,70 --at=-5898.2,160,60 --fov=60 --destroy=37,38 --advance=2 --renderer=gpu --dust-smoke \
+            --output="$RUNNER_TEMP/cpu/again.png" > /dev/null
+          cmp dust-smoke/scenes/radar-wreck-plain-on.png "$RUNNER_TEMP/cpu/again.png"
+          {
+            echo '### Dust and smoke off and on'
+            echo
+            echo "${#scenes[@]} scenes with ${#looks[@]} combinations of looks at 3840x2160 on the GPU renderer: dust and smoke change every one, draw"
+            echo 'the same objects and shapes, and the CPU renderer draws each the same with them on as off. The radar wreck drew the same'
+            echo 'smoke twice.'
+          } | tee dust-smoke/scenes.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Fly GEN-49's landing and drop a bomb with dust and smoke off and on
+        run: |
+          capture=build/corncob_capture
+          mkdir -p dust-smoke/landing dust-smoke/bombing
+          # sRGB frames as BT.709 video, tagged in the filter, as the landing job does.
+          yuv='scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1'
+          # Renders `frames` frames with dust and smoke off and on into frames/off and frames/on, checks they change
+          # neither the flight nor what is drawn, and puts them side by side, off on the left, as `video`.
+          sequence() {
+            local video=$1 track=$2 frames=$3
+            shift 3
+            for mode in "off|" "on|--dust-smoke"; do
+              mkdir -p "frames/${mode%%|*}"
+              $capture "$@" --frames=$frames --fps=$FPS --renderer=gpu ${mode#*|} --output="frames/${mode%%|*}/%04d.png" > "$track-${mode%%|*}.txt"
+            done
+            cmp "$track-off.txt" "$track-on.txt"
+            ffmpeg -hide_banner -loglevel error -y -framerate $FPS -i frames/off/%04d.png -framerate $FPS -i frames/on/%04d.png \
+              -filter_complex "[0][1]hstack,$yuv" -c:v libx264 -preset medium -crf 16 -movflags +faststart "$video"
+          }
+          # Key frames `keys` of the last sequence, dust and smoke off above and on below, as `strip`.
+          key_frames() {
+            local strip=$1 keys=$2
+            for mode in off on; do
+              mkdir -p "keys/$mode"
+              for key in $keys; do cp "frames/$mode/$(printf %04d "$key").png" "keys/$mode/"; done
+              ffmpeg -hide_banner -loglevel error -y -pattern_type glob -i "keys/$mode/*.png" \
+                -vf "scale=480:-1:flags=area,tile=$(wc -w <<< "$keys")x1" -frames:v 1 -update 1 "keys/strip-$mode.png"
+            done
+            ffmpeg -hide_banner -loglevel error -y -i keys/strip-off.png -i keys/strip-on.png -filter_complex vstack=inputs=2 \
+              -frames:v 1 -update 1 "$strip"
+            rm -r frames keys
+          }
+          # The landing from the cockpit, its mirror showing the dust behind, and from the chase camera, in the original
+          # colours and with every other look.
+          for view in "cockpit|" "chase|--chase"; do
+            for look in "plain|" "all-looks|$ALL_LOOKS"; do
+              name=${view%%|*}-${look%%|*}
+              sequence "dust-smoke/landing/landing-$name.mp4" "dust-smoke/landing/track-$name" $FRAMES $LANDING ${view#*|} ${look#*|}
+              # Key frames: low over the runway at 28 s, touchdown, one and two seconds after it, and the roll-out.
+              touchdown=$(grep -m1 ' ground=1' "dust-smoke/landing/track-$name-off.txt" | sed 's/^frame=\([0-9]*\) .*/\1/' || true)
+              touchdown=${touchdown:-$((29 * FPS))}
+              keys=$(printf '%s\n' $((28 * FPS)) $touchdown $((touchdown + FPS)) $((touchdown + 2 * FPS)) $((FRAMES - 1)) | sort -n -u | xargs)
+              key_frames "dust-smoke/landing/key-frames-$name.png" "$keys"
+            done
+          done
+          # The bomb, 25 s: its explosion, then the smoke it leaves drifting and fading, over the crater's.
+          sequence dust-smoke/bombing/bombing.mp4 dust-smoke/bombing/track 750 $BOMBING --size=1920x1080
+          key_frames dust-smoke/bombing/key-frames.png "$((2 * FPS)) $((5 * FPS)) $((8 * FPS)) $((12 * FPS)) $((18 * FPS)) $((24 * FPS))"
+          {
+            echo "GEN-49's landing flew the same path and drew the same objects with dust and smoke off and on, from the cockpit and the chase"
+            echo 'camera, with the original colours and with every look; so did the bombing.'
+          } | tee dust-smoke/landing.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Time dust and smoke off and on at 1920x1080 and 3840x2160
+        run: |
+          capture=build/corncob_capture
+          mkdir -p dust-smoke/timing
+          # Alternate the modes so drift on the shared runner affects both alike; each run's first frame is its PNG.
+          modes=("off|" "on|--dust-smoke" "all-looks-off|$ALL_LOOKS" "all-looks-on|$ALL_LOOKS --dust-smoke")
+          for size in 1920x1080 3840x2160; do
+            for round in 1 2 3 4 5; do
+              for mode in "${modes[@]}"; do
+                $capture $ROLLOUT ${mode#*|} --size=$size --renderer=gpu --replacement-models=off --time-frames=100 \
+                  --output=dust-smoke/timing/frame.png | tail -n 1 > "dust-smoke/timing/$size-${mode%%|*}-$round.txt"
+              done
+            done
+          done
+          rm dust-smoke/timing/frame.png
+          python3 - "$ROLLOUT" "$(nproc)" <<'PY' | tee dust-smoke/timing.md >> "$GITHUB_STEP_SUMMARY"
+          import pathlib, re, statistics, sys
+          keys = ('mean_ms', 'p50_ms', 'p90_ms', 'p99_ms')
+          def median(name):
+              rounds = [dict(re.findall(r'(\w+)=([\d.]+)', path.read_text())) for path in sorted(pathlib.Path('dust-smoke/timing').glob(f'{name}-[1-5].txt'))]
+              return {key: statistics.median(float(r[key]) for r in rounds) for key in keys}
+          print('### Dust and smoke frame times\n')
+          print(f'Camera: `{sys.argv[1]}`, GEN-49\'s landing rolling out from the chase camera, its wheels raising dust, on the GPU renderer')
+          print(f'with the original models. It draws with Mesa software OpenGL (llvmpipe) on the {sys.argv[2]}-core runner, its time')
+          print('including reading the views back, so these say nothing about a graphics card. Median of five alternating rounds of')
+          print('100 frames; differences are from the same settings with dust and smoke off.\n')
+          print('| Size | Looks | Dust and smoke | mean | p50 | p90 | p99 |\n| --- | --- | --- | ---: | ---: | ---: | ---: |')
+          for size in ('1920x1080', '3840x2160'):
+              for looks, prefix in (('none', ''), ('all', 'all-looks-')):
+                  off = median(f'{size}-{prefix}off')
+                  on = median(f'{size}-{prefix}on')
+                  print(f'| {size} | {looks} | off | ' + ' | '.join(f'{off[k]:.2f} ms' for k in keys) + ' |')
+                  print(f'| {size} | {looks} | on | ' + ' | '.join(f'{on[k]:.2f} ms ({on[k] - off[k]:+.2f}, {(on[k] - off[k]) / off[k] * 100:+.0f}%)' for k in keys) + ' |')
+          PY
+      - name: Upload captures, videos and timings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dust-smoke
+          path: |
+            dust-smoke/
+            build/tests.xml
           if-no-files-found: error
           retention-days: 14

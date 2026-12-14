@@ -27,10 +27,10 @@ where it is saved and takes effect at once, or with `--renderer gpu`. While
 it draws, every modern look starts on: runway detail, haze and the sky
 gradient, sun lighting, smooth edges, glow, living people, the aircraft and
 building shadows, sharp instruments, the replacement models, and the
-[clouds](../clouds), [time-of-day skies](../time-of-day-skies) and
-[propeller discs and vapour](../prop-vapour), which it alone draws; a new look
-starts on with it when it comes; [every look on together](../every-look) shows
-them so at the key scenes. A look you turn off in Options and controls stays off,
+[clouds](../clouds), [time-of-day skies](../time-of-day-skies),
+[propeller discs and vapour](../prop-vapour) and [dust and smoke](../dust-smoke),
+which it alone draws; a new look starts on with it when it comes;
+[every look on together](../every-look) shows them so at the key scenes. A look you turn off in Options and controls stays off,
 and one you turn on stays on with either renderer, saved as your choice; a flag
 such as `--glow off` chooses for that run. Options shows a look the GPU turns
 on by itself as "On (GPU default)". Settings saved before this keep each look saved as on, while one
@@ -92,6 +92,9 @@ the CPU drawing is drawn at once, and shows again while the frame after it is
 drawn, a frame late. The other way round, the frame still being read back when
 flight ends, a menu, the map or the builder opens or the game pauses is never
 shown: what comes next, drawn at once, comes when it would have, in its place.
+
+The M3's times here were measured before [dust and smoke](../dust-smoke) came,
+which every look now includes.
 
 ## Pictures
 

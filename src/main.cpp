@@ -184,6 +184,7 @@ auto main(int const argc, char const *const argv[])->int {
     ("time-of-day-skies", boost::program_options::value<std::string>(), "sunrise and sunset colours around a low sun and faint stars by night, over haze's sky gradient, drawn by the GPU renderer only: on or off (default off, or on while the GPU draws)")
     ("prop-vapour", boost::program_options::value<std::string>(), "a blurred propeller disc and wingtip vapour in hard turns on your aircraft, drawn by the GPU renderer only: on or off (default off, or on while the GPU draws)")
     ("replacement-models", boost::program_options::value<std::string>(), "the GPU renderer's models of White Sands' objects and aircraft, in the original's look with more detail: on or off (default off, or on while the GPU draws)")
+    ("dust-smoke", boost::program_options::value<std::string>(), "dust at touchdown and behind vehicles on sand, and smoke from damage and fires, drawn by the GPU renderer only: on or off (default off, or on while the GPU draws)")
     ("mouse-sensitivity", boost::program_options::value<double>(), "walking mouse sensitivity, 1..200 (default 24)")
     ("sustained-fire", boost::program_options::value<std::string>(), "aircraft guns keep firing at full rate instead of slowing to half after about 32 rounds: on or off (default off)")
     ("slalom", "launch the recovered source-only slalom course with player weapons disabled")
@@ -1240,6 +1241,8 @@ auto main(int const argc, char const *const argv[])->int {
 #ifndef NDEBUG
     if(inspect) {
       if(!cockpit_preview) {
+        // The aircraft's dust and smoke, which only the drawn view carries.
+        observer.wake = game->render_camera().wake;
         renderer->preview(game->world(), observer, frame_number,
           static_cast<uint16_t>(static_cast<uint64_t>(now * 1'193'182.0 / 1024.0)), game->random_stream(), frame);
       }
