@@ -126,13 +126,13 @@ void forces_elapsed(aircraft_state &aircraft, continuous_state &state, atmospher
     auto body_start{maths::transform(start.world_to_body, start.velocity)};
     auto const slip{body_start.y != 0 ? rotation.apply({0, body.y, 0}) : vec3<double>{0, 0, 0}};
     body_start.y = 0;
+    state.acceleration = vec3<double>{evaluated.acceleration};
     for(unsigned int axis{0}; axis < 3; ++axis) {
       // The slip goes at once and the rest over the step; over a whole reference interval this is the pass's own change.
       double const change{static_cast<double>(evaluated.velocity[axis]) - start.velocity[axis]};
       double const body_change{static_cast<double>(evaluated.body_velocity[axis]) - body_start[axis]};
       aircraft.velocity[axis] = maths::word(maths::dword(static_cast<int64_t>(start.velocity[axis]) + maths::accumulate(change * ratio + slip[axis] * (ratio - 1), state.motion.velocity[axis])));
       aircraft.body_velocity[axis] = maths::word(maths::dword(static_cast<int64_t>(body_start[axis]) + static_cast<int64_t>(std::trunc(body_change * ratio))));
-      state.acceleration[axis] = evaluated.acceleration[axis];
       aircraft.acceleration[axis] = maths::word(maths::dword(static_cast<int64_t>(std::trunc((change + slip[axis]) * ratio))));
     }
     return;
@@ -193,7 +193,7 @@ void position_elapsed(aircraft_state &aircraft, continuous_state &state, double 
     unsigned int const shift{aircraft.variant == aircraft_variant::experimental ? 2u : 4u};
     vec3<double> distance{0, 0, 0};
     for(unsigned int axis{0}; axis < 3; ++axis) {
-      int16_t const acceleration{maths::word(maths::dword(static_cast<int64_t>(std::trunc(state.acceleration[axis]))))};
+      auto const acceleration{static_cast<int16_t>(state.acceleration[axis])};
       int16_t const velocity{maths::word((acceleration >> 1) + aircraft.velocity[axis])};
       distance[axis] = (velocity >> shift) * ratio;
     }

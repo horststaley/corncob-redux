@@ -6,10 +6,11 @@ bytes. A change that redraws part of the default picture on purpose names here t
 both, and what they leave out. A change that redraws a look itself names, in REDRAWN, the look flags whose comparisons
 the jobs skip, which --redrawn prints; a flag written gpu:FLAG is skipped only in the GPU renderer's captures, those with
 --renderer=gpu, and compared as ever on the CPU's; the every-look job lets only the scenes REDRAWN_SCENES names, which
---redrawn-scenes prints, draw them differently. A change that redraws a flight itself names it in REDRAWN_FLIGHTS, and the
-jobs draw the captures that fly it beside the base's instead of comparing them; --redrawn-flight tells whether a capture's
-flags fly one. These apply only while this file differs from the base's copy, so they lapse by themselves once the change
-is the base, and every comparison is whole again.
+--redrawn-scenes prints, draw them differently. A change that redraws a flight itself names it in REDRAWN_FLIGHTS: the
+base comparison and the every-look job draw the captures that fly it beside the base's instead of comparing them, the
+render-threads job compares them only with this commit's own, and the other jobs leave them out; --redrawn-flight tells
+whether a capture's flags fly one. These apply only while this file differs from the base's copy, so they lapse by
+themselves once the change is the base, and every comparison is whole again.
 """
 
 import argparse
