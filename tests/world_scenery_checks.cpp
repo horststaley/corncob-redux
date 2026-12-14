@@ -270,6 +270,18 @@ void far_checks() {
   auto const with{renderer.render(seam, eye, 0, 0, random, frame).polygons};
   seam.scenery.reset();
   require(with == renderer.render(seam, eye, 0, 0, random, frame).polygons + 1, "a piece across the world's ends was not drawn");
+
+  // the orb's distortion draws a disc wider by its horizontal focal length than the view's height allows for: one just
+  // above the view, reaching down into it, is still drawn
+  auto const billboard{std::make_shared<resources::world_scenery const>(resources::parse_world_scenery(
+    "scenery 1\nmodel billboard\ndisc 6 4000  0 0 0\nplace billboard 2000 0 5582 0\n"))};
+  world::theatre distorted;
+  distorted.scenery = billboard;
+  graphics::camera const dazed{.position{0, 0, 0}, .attitude{}, .orb_distortion{35}};
+  renderer.initialise(dazed.position, random);
+  auto const discs{renderer.render(distorted, dazed, 172, 0, random, frame).discs};
+  distorted.scenery.reset();
+  require(discs > renderer.render(distorted, dazed, 172, 0, random, frame).discs, "a disc the orb's distortion widens into view was not drawn");
 }
 
 void solid_checks() {

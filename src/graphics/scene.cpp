@@ -359,9 +359,11 @@ void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camer
   /// A world's own buildings and fittings, each piece turned by its heading; the depth buffer sorts them from the objects
   // Whether a sphere round a piece, in camera space, reaches into a view: the view's own clipping planes, as
   // depth_raster's clip_distance gives them, moved out by a margin of pixels that covers what is drawn past a shape's
-  // edge, a smooth edge's fringe, a stroke's width or a point's or a small disc's least size.
+  // edge, a smooth edge's fringe, a stroke's width or a point's or a small disc's least size. A disc is as wide on the
+  // screen as across, by the horizontal focal length, which the orb's distortion can make the longer.
   auto reaches{[](view_parameters const &view, view_point const &centre, double const radius){
     double const margin{8 * std::max(1.0, view.pixel_scale)};
+    double const upright{std::max(view.focal_x, view.focal_y)};
     view_point const oriented{view.rear ? -centre.x : centre.x, centre.y, centre.z};
     double const left{view.centre_x - view.bounds.left + margin};
     double const right{view.bounds.right - view.centre_x + margin};
@@ -370,8 +372,8 @@ void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camer
     return oriented.x - 1.0 >= -radius
       && left * oriented.x - view.focal_x * oriented.y >= -radius * std::hypot(left, view.focal_x)
       && right * oriented.x + view.focal_x * oriented.y >= -radius * std::hypot(right, view.focal_x)
-      && top * oriented.x - view.focal_y * oriented.z >= -radius * std::hypot(top, view.focal_y)
-      && bottom * oriented.x + view.focal_y * oriented.z >= -radius * std::hypot(bottom, view.focal_y);
+      && top * oriented.x - view.focal_y * oriented.z >= -radius * std::hypot(top, upright)
+      && bottom * oriented.x + view.focal_y * oriented.z >= -radius * std::hypot(bottom, upright);
   }};
   for(auto const &piece : scenery.pieces) {
     // the short way from the eye, across the world's ends where they lie between, as a piece's boxes are met
