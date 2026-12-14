@@ -42,5 +42,8 @@ std::span<uint8_t const> rescue_van_model_asset() noexcept;
 std::span<uint8_t const> cobworks_world_asset() noexcept;
 std::span<uint8_t const> cobworks_briefing_asset() noexcept;
 std::span<uint8_t const> cobworks_scenery_asset() noexcept;
+// Its own models of the original's alien and ground vehicle, drawn in their place in this world alone.
+std::span<uint8_t const> cobworks_alien_model_asset() noexcept;
+std::span<uint8_t const> cobworks_vacuum_model_asset() noexcept;
 
 } // namespace corncob::resources

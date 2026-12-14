@@ -156,3 +156,24 @@ The format is plain text rather than a subset of glTF for these reasons:
 
 The models are embedded in the executable at build time, like the original
 assets, so the game reads no model files at runtime.
+
+## A world's own models
+
+A fork world can bring models of its own in the same format, made for it and
+drawn in that world alone. [COBWORKS](cobworks/README.md#the-aliens-and-the-vacuums)
+draws its aliens and ground vehicles so. A world's own models differ from the
+replacements above in two ways:
+
+- **Both renderers draw them**, whatever the replacement models setting, so the
+  world looks the same in CPU mode and in GPU mode. The format's shapes and
+  colours are the original engine's, so the CPU renderer draws them as it does
+  the original's.
+- **They come first.** Where a world's own model and a replacement both stand
+  in for the same original model, the world's own is drawn.
+
+Like the replacements, they change only the picture; hits, flight and saved
+missions use the original's models. The chase camera keeps clear of the model
+drawn, as it does of a replacement. A world lists its models in
+`src/world/theatre_catalog.cpp`, which parses them once, when the world is
+first loaded, and the theatre carries them, as it does its
+[scenery](world-scenery.md).

@@ -23,8 +23,9 @@ control tower and its doorway, the aircraft, the UFOs, the orbs, the aliens, the
 targets and the roof's forcefield slabs. With replacement models on, as in the GPU half of the
 pictures here, the fork's replacement models stand in for the original's where
 it has one, such as its orb, as they do in every world. The aliens and the
-vacuums keep the original's models for now; a later change gives them original
-models of their own, used in this world alone.
+ground vehicles are drawn with the store's own models instead, on both
+renderers and whatever the setting, in this world alone:
+[the aliens and the vacuums](#the-aliens-and-the-vacuums) shows them.
 [assets/worlds/cobworks/provenance.json](../../assets/worlds/cobworks/provenance.json)
 lists each file.
 
@@ -155,6 +156,8 @@ change to the docs alone does not.
 | The whole store and what is round it, from 3,000 up | [overview.jpg](overview.jpg) |
 | Down an aisle in tools, from over the main aisle, 140 up | [tools-aisle.jpg](tools-aisle.jpg) |
 | The orb in tool rental, from over the main aisle | [tool-rental.jpg](tool-rental.jpg) |
+| An alien in its cage in tools, from the main aisle | [caged-alien.jpg](caged-alien.jpg) |
+| A vacuum setting off east down the main aisle | [vacuum.jpg](vacuum.jpg) |
 | The garden doors and the sign from the airstrip, 60 up, as after a takeoff | [takeoff.jpg](takeoff.jpg) |
 | The entrance and the sign from the car park, 60 up | [entrance.jpg](entrance.jpg) |
 | The approach from the road: the roundabout, the road sign and the store beyond the car park, 60 up | [road.jpg](road.jpg) |
@@ -210,8 +213,9 @@ the road, the overview and the main aisle, which see the most.
 [tests/world_scenery_checks.cpp](../../tests/world_scenery_checks.cpp) holds
 those three views to that budget, the missions' objects included; other views
 were measured, not tested. At 1920x1080 here,
-the approach from the road draws 2,427 polygons on the CPU renderer in 3.8 ms
-a frame, and 2,817 on the GPU in 7.6 ms.
+the approach from the road draws 2,730 polygons on the CPU renderer in 4.4 ms
+a frame, and 3,120 on the GPU in 8.3 ms; the budget is the CPU renderer's, as
+the GPU also counts the strokes of the fork's replacement orbs.
 
 ## Missions
 
@@ -248,7 +252,7 @@ too until Gap Run clears them.
 | Camera and horizon | The gap shows the sky and the horizon all round the store at the walls' tops, and through the garden doors and the entrance. Inside, the roof and the walls hide the rest, and the cockpit's artificial horizon works as ever. The chase camera stays out of the walls, the shelving and the roof's slabs. |
 | Space sequence | Unchanged: above half the atmosphere's height, 7,680 here. The roof at 1,200 does not stop a climb: an aircraft that climbs through it from inside is damaged and climbs on. Outside, over the garden centre, or out through the gap, it can climb to space unhurt, as in any expansion theatre. |
 | Modern looks | All of them. Sun lighting lights the faces inside by the sun, as if there were no roof. Clouds, with that look, take their layer from the world's sky and air, the same in every session: COBWORKS' clouds have their bases from about 1,050 up, over the walls' tops, so none drifts into the store, though one may drift through the gap under the roof. A test holds them there. |
-| Frame times | Down the main aisle at 1920x1080 here, the CPU renderer draws 2,290 polygons in about 4.3 ms a frame. That compares with about 1.5 ms for a view across Milk Runs. Mesa's software OpenGL draws the GPU's 2,680 in about 7.8 ms, 1.9 ms of it the missions' orbs. Pieces out of view are left out, and distant shelving, beds, cages and signs are drawn plainer. [Frame times](#frame-times) gives the steps. |
+| Frame times | Down the main aisle at 1920x1080 here, the CPU renderer draws 2,593 polygons in about 4.5 ms a frame. That compares with about 1.5 ms for a view across Milk Runs. Mesa's software OpenGL draws the GPU's 2,983 in about 7.3 ms, about 1.9 ms of it the missions' orbs. Pieces out of view are left out, and distant shelving, beds, cages and signs are drawn plainer. [Frame times](#frame-times) gives the steps. |
 | Risk | The roof goes with tool rental's orb, so once it is destroyed the store is open to the sky; the missions can count on that or end with it. |
 
 The frame times are this machine's, with the CPU renderer's threads on 24
@@ -260,8 +264,12 @@ Each renderer's mean frame time at 1920x1080, in milliseconds, on this
 machine's 24 cores, with Mesa's llvmpipe as the GPU. The looks are off, as in
 CI's timing.
 
-Each step's polygons are those the GPU renderer drew. The last step, the
-missions, includes the airstrip's control tower and its doorway, 22 polygons.
+Each step's polygons are those the GPU renderer drew. The missions' step
+includes the airstrip's control tower and its doorway, 22 polygons. The last
+step, the store's models, draws the eight aliens and the three vacuums with
+their own models, 27 and 30 polygons each, in every view, as the original
+draws every object in range; it costs about 300 polygons and, within this
+machine's noise, no time.
 
 | View | Step | CPU | GPU | Polygons |
 | --- | --- | --- | --- | --- |
@@ -270,20 +278,25 @@ missions, includes the airstrip's control tower and its doorway, 22 polygons.
 | | far models | 4.30 | 5.47 | 2,307 |
 | | the outside | 4.25 | 5.52 | 2,504 |
 | | the missions | 4.27 | 7.85 | 2,680 |
+| | the store's models | 4.54 | 7.33 | 2,983 |
 | From the garden doors, looking away into the garden | the prototype | 1.72 | 4.53 | 4,116 |
 | | culling | 1.67 | 4.42 | 1,118 |
 | | far models | 1.32 | 4.02 | 734 |
 | | the outside | 1.44 | 4.04 | 805 |
 | | the missions | 1.43 | 4.26 | 981 |
+| | the store's models | 1.23 | 3.96 | 1,284 |
 | The overview, from high to the south-west | the prototype | 2.36 | 7.68 | 4,116 |
 | | culling | 2.49 | 7.69 | 3,951 |
 | | far models | 1.87 | 5.42 | 1,705 |
 | | the outside | 1.98 | 5.78 | 2,224 |
 | | the missions | 1.74 | 6.69 | 2,400 |
+| | the store's models | 1.91 | 6.67 | 2,703 |
 | The approach from the road | the outside | 3.70 | 6.72 | 2,641 |
 | | the missions | 3.80 | 7.58 | 2,817 |
+| | the store's models | 4.38 | 8.33 | 3,120 |
 | A pass over the car park | the outside | 2.97 | 4.79 | 2,192 |
 | | the missions | 3.14 | 5.37 | 2,368 |
+| | the store's models | 3.55 | 6.48 | 2,671 |
 
 The missions' cost on the GPU is their six orbs. The GPU renderer draws the
 fork's replacement orb, which it draws in every world, with its panel lines as
@@ -387,8 +400,31 @@ within about 2,700 of themselves: a landing or a crash landing there counts as
 at home, and a pilot on foot there needs no rescue van.
 
 The original's aliens stand in the cages and its ground vehicles in the aisles,
-with the original's models for now; a later change gives them original models
-of their own.
+drawn as [the store's own](#the-aliens-and-the-vacuums).
+
+## The aliens and the vacuums
+
+The aliens and the ground vehicles are the original's objects, with its rules,
+but this world draws them with models of its own, original work made by
+[tools/make_cobworks.py](../../tools/make_cobworks.py) in the
+[replacement models'](../replacement-models.md#a-worlds-own-models) format:
+[alien.model](../../assets/worlds/cobworks/alien.model) and
+[vacuum.model](../../assets/worlds/cobworks/vacuum.model). Both renderers draw
+them, whether replacement models are on or off, and no other world does.
+
+- **The alien** is a squat, six-sided figure on three black legs, with two eyes
+  on stalks, arms out and a price tag hanging from its right hand. Its body is
+  coloured by its quality, as the original's alien is.
+- **The vacuum** is a canister vacuum on four small wheels, with its hose arched
+  over its lid to a floor head at the front, a single eye on top of the hose and
+  a lamp on a stalk at the back. Its body and wheels are coloured by quality,
+  as the original's ground vehicle is, and the lamp blinks when the original's
+  would.
+
+Each replaces the original's near model, the one the original draws at every
+distance, and stays within that model's bounds, give or take a little, so the
+chase camera sees the object it always did; the original's hits are unchanged.
+Neither is animated, as the original's are not.
 
 ## The sign
 

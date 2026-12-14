@@ -23,6 +23,7 @@
 #include "resources/assets.h"
 #include "resources/cockpit_mask.h"
 #include "resources/geometry_bank.h"
+#include "resources/replacement_models.h"
 #include "resources/world_scenery.h"
 #include "world/airfields.h"
 #include "world/theatre_catalog.h"
@@ -508,7 +509,9 @@ void embedded_checks() {
   for(auto const group : {world::theatre_group::earth, world::theatre_group::other_worlds, world::theatre_group::practice}) {
     for(auto const &definition : world::theatres(group)) {
       auto const forks_own{std::ranges::contains(world::fork_worlds_catalog, definition.name, &world::theatre_definition::name)};
-      require(!world::load_theatre(definition.name).scenery == !forks_own, "an original world has scenery, or the fork's has none");
+      auto const loaded{world::load_theatre(definition.name)};
+      require(!loaded.scenery == !forks_own, "an original world has scenery, or the fork's has none");
+      require(!loaded.models == !forks_own, "an original world has models of its own, or the fork's has none");
     }
   }
   auto const store{world::load_theatre("other_worlds/cobworks")};
@@ -547,10 +550,31 @@ void embedded_checks() {
           "the store's roof is not level, over its walls");
   require(!std::ranges::contains(scenery.models, std::string{"roof"}, &resources::scenery_model::name), "the store's scenery has a roof of its own");
   require(world::load_theatre("other_worlds/cobworks").scenery == store.scenery, "the store's scenery is parsed again for every copy");
-  // a sortie's saved world, as a trainee's is kept, keeps the store's scenery and the rule for its roof
+  // its own models: a caged alien and a roaming vacuum, each drawn only in place of its original's model, near enough
+  // to be drawn, and within about the original's size, which its hits keep
   resources::geometry_bank const geometry{resources::engine_data_asset()};
+  require(store.models && store.models->all().size() == 2, "the store has not its two models");
+  auto const alien{geometry.definition(world::object_type::alien).models};
+  auto const vehicle{geometry.definition(world::object_type::ground_vehicle).models};
+  auto const *const caged{store.models->find(world::object_type::alien, alien.near)};
+  auto const *const vacuum{store.models->find(world::object_type::ground_vehicle, vehicle.near)};
+  require(caged && vacuum && caged != vacuum, "the store's aliens or vacuums are drawn with the original's models");
+  require(!store.models->find(world::object_type::alien, alien.far) && !store.models->find(world::object_type::ground_vehicle, vehicle.far)
+          && !store.models->find(world::object_type::vehicle_site, geometry.definition(world::object_type::vehicle_site).models.near),
+          "the store's models stand in for more than the aliens and the vacuums");
+  auto const within{[&](resources::replacement_model const &model, resources::model_address const original, int const margin){
+    auto const &bounds{geometry.bounds(original)};
+    for(unsigned int axis{0}; axis != 3; ++axis) {
+      if(model.bounds.low[axis] < bounds.low[axis] - margin || model.bounds.high[axis] > bounds.high[axis] + margin) return false;
+    }
+    return true;
+  }};
+  require(within(*caged, alien.near, 100) && within(*vacuum, vehicle.near, 100), "a model of the store's is not about its original's size");
+  require(world::load_theatre("other_worlds/cobworks").models == store.models, "the store's models are parsed again for every copy");
+  // a sortie's saved world, as a trainee's is kept, keeps the store's scenery, its models and the rule for its roof
   auto const saved{game::session{geometry, store}.snapshot()};
-  require(saved.scenery == store.scenery && saved.forcefields == world::forcefield_rule::target_orbs, "a saved store lost its scenery or its roof's rule");
+  require(saved.scenery == store.scenery && saved.models == store.models && saved.forcefields == world::forcefield_rule::target_orbs,
+          "a saved store lost its scenery, its models or its roof's rule");
   // the airstrip is home: it has the one control tower, which each turn sets the world's start, here the airstrip's own
   require(count(world::object_type::control_tower) == 1 && !world::multiple_airfields(store), "the store's airstrip has not one tower");
   require(game::session{geometry, store}.results().has(game::sortie_status::home), "the store's airstrip is not home");
@@ -652,6 +676,18 @@ void rendering_checks() {
   };
   require(draw(store, with, with_colours, away).polygons == draw(bare, without, without_colours, away).polygons,
           "scenery out of view was drawn");
+  // the CPU renderer draws the store's own alien in a cage in tools, from just outside it, and without the store's
+  // models the original's, which has no polygons, in its place
+  graphics::camera const cage{
+    .position{948'000, 1'007'000, 2'000},
+    .attitude{.heading{static_cast<maths::angle>(16'384)}},
+    .cockpit{false},
+  };
+  auto original{store};
+  original.models.reset();
+  auto const own{draw(store, with, with_colours, cage)};
+  auto const theirs{draw(original, without, without_colours, cage)};
+  require(own.objects == theirs.objects && own.polygons > theirs.polygons + 30, "the CPU renderer did not draw the store's own alien");
 }
 
 } // anonymous namespace

@@ -13,6 +13,7 @@
 
 namespace corncob::resources {
 struct world_scenery;
+class replacement_bank;
 } // namespace corncob::resources
 
 namespace corncob::world {
@@ -215,6 +216,10 @@ struct theatre {
   // chase camera; never in a saved world's file, but taken again from the theatre when one is loaded. None for the
   // original worlds.
   std::shared_ptr<resources::world_scenery const> scenery;
+  // The world's own models of original objects, drawn in their place in this world alone by both renderers, for the
+  // picture only, as docs/replacement-models.md describes; taken again from the theatre with its scenery. None for the
+  // original worlds.
+  std::shared_ptr<resources::replacement_bank const> models;
   // Always any_orb for the original worlds.
   forcefield_rule forcefields{forcefield_rule::any_orb};
 };
