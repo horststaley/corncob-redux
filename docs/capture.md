@@ -181,8 +181,7 @@ with sharp instruments off and on, at 1920x1080 and 3840x2160.
 
 [ground-texture](ground-texture) describes CI's `ground-texture` job, which
 captures the ground texture off and on low over White Sands and in each theatre,
-flies the White Sands landing with it, and checks every existing capture
-unchanged with it off.
+and flies the White Sands landing with it.
 
 [clouds](clouds) describes CI's `clouds` job, which captures the clouds off and
 on from below, beside, above and inside them, flies the White Sands landing with
@@ -202,7 +201,7 @@ propeller disc and wingtip vapour off and on from the chase camera and from
 outside, in hard pulls, and on the White Sands landing.
 
 CI's `base-comparison` job checks that a change leaves the captures of the
-looks as they were: it draws the still cameras of the other capture jobs, 109
+looks as they were: it draws the still cameras of the other capture jobs, 112
 cameras with six stills from the landing among them, with the base commit's
 capture tool and with the change's, and expects the same bytes. Only sequences,
 such as the propeller and vapour pulls, are not among them. It draws them with
@@ -212,14 +211,14 @@ those at 1920×1080, 1366×768 and 640×350, on the CPU renderer and on the GPU
 renderer with the original and the replacement models, or the original models
 alone while a change redraws the replacement models (the monochrome display on
 the CPU, which alone draws it). A look the base's capture tool does not know
-yet, as dust and smoke until they are in the base, is left out, and its summary
-says so. While a change redraws a look on purpose, as GEN-73 redraws the
-aircraft and building shadows, the comparison skips the combinations that turn
-the look on, and its summary counts what it skipped. Its artifact,
-`base-comparison`, holds the count and any capture that differs. The clouds,
-time-of-day sky, propeller and vapour and dust and smoke jobs each ran a copy of
-this comparison until it became one job; a new look adds its cameras and its
-look to it.
+yet, as dust and smoke and the ground texture until they are in the base, is
+left out, and its summary says so. While a change redraws a look on purpose, as
+GEN-73 redraws the aircraft and building shadows, the comparison skips the
+combinations that turn the look on, and its summary counts what it skipped. Its
+artifact, `base-comparison`, holds the count and any capture that differs. The
+clouds, time-of-day sky, propeller and vapour, dust and smoke and ground texture
+jobs each ran a copy of this comparison until it became one job; a new look
+adds its cameras and its look to it.
 
 CI's `capture-tools` job builds the capture tool and `render_thread_checks`
 once for all of these jobs, with the base commit's beside them, and runs the

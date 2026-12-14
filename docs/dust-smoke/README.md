@@ -162,7 +162,8 @@ which [capture.md](../capture.md) describes; dust and smoke joined it as a
 look of their own, with the cameras of the jobs that came after its first 90:
 the time-of-day skies job's New Atkinsville and Thin, the propellers and vapour
 job's stills, the every-look job's GEN-90 scenes, the COBWORKS job's eight
-stills and the README screenshots job's stills, 109 cameras in all. The
+stills and the README screenshots job's stills, 109 cameras in all; the ground
+texture added three more of the time-of-day skies job's (GEN-62). The
 `capture-tools` job runs the dust and smoke checks with the rest of the test
 suite; this job keeps what they print as `tests.txt`.
 

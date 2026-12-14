@@ -81,19 +81,20 @@ CI's `ground-texture` job captures thirteen scenes with the texture off and on
 at 3840×2160 on the GPU renderer, with the replacement models, in the original
 colours, with haze, sun lighting, both, and every other modern look on together,
 as `SCENE-LOOK-off.png`, `SCENE-LOOK-on.png` and a half-size
-`SCENE-LOOK-beside.png` with the texture off on the left; flies GEN-49's White
-Sands landing with it off and on, side by side, as video and key frames, in the
-original colours and with every other look; checks that every camera of the
-other capture jobs draws byte for byte as the base commit's with the texture
-off, with each look alone and all together at 3840×2160 and with none and all of
-them at 1920×1080, 1366×768 and 640×350, and the propeller and vapour job's
-pulls, 45 frames each, with none and all of them at 1920×1080, on the CPU
-renderer and on the GPU renderer with the original and the replacement models,
-or the original models alone while a change redraws the replacement models (the
-monochrome display on the CPU, which alone draws it); and times frames at 1920×1080 and 3840×2160.
-While a change redraws a look on purpose, as GEN-73 redraws the aircraft and
-building shadows, that comparison skips the combinations that turn the look on,
-and its summary counts what it skipped. Its artifact, `ground-texture`, holds them all.
+`SCENE-LOOK-beside.png` with the texture off on the left, and checks that the
+CPU renderer draws each the same with it on; flies GEN-49's White Sands landing
+with it off and on, side by side, as video and key frames, in the original
+colours and with every other look; and times frames at 1920×1080 and
+3840×2160. Its artifact, `ground-texture`, holds them all. The `capture-tools`
+job runs the ground texture checks with the rest of the test suite; this job
+keeps what they print as `tests.txt`.
+
+That every still camera of the other capture jobs draws byte for byte as the
+base commit's with the texture off is checked by CI's `base-comparison` job,
+which [capture.md](../capture.md) describes; the ground texture joined it as a
+look of its own, with three more of the time-of-day skies job's cameras, Dusk's
+sun faded, colour-cycled and faded to black, 112 cameras in all. Sequences, such
+as the propeller and vapour job's pulls, are not among them.
 
 | Scene | Arguments |
 | --- | --- |
@@ -114,8 +115,9 @@ and its summary counts what it skipped. Its artifact, `ground-texture`, holds th
 `night` is checked to stay the same with the texture on: Midnight's ground is
 too dark to take one.
 
-In CI every capture compared with the base drew byte for byte as the base's
-with the texture off; the job's `unchanged.md` counts them. On Mesa's software
+In CI, before that comparison became `base-comparison`'s, every capture this
+job compared with the base drew byte for byte as the base's with the texture
+off. On Mesa's software
 OpenGL, with no graphics card, the texture added 24 to 26 ms a frame at
 1920×1080 and 103 to 112 ms at 3840×2160 on short final, the time of the
 software rasteriser filling every ground pixel; the job's `timing.md` has the
@@ -167,11 +169,12 @@ show and the fine grain has faded out.
 ![Midnight, the ground texture off and on](night-pair.png)
 
 GEN-49's White Sands landing, five key frames, the texture off above and on
-below, in the original colours and with every other look on:
+below, in the original colours and with every other look on but
+[dust and smoke](../dust-smoke), which came after these pictures:
 
 ![Landing key frames in the original colours, the ground texture off above, on below](landing-key-frames-plain.png)
 
-![Landing key frames with every other look, the ground texture off above, on below](landing-key-frames-all-looks.png)
+![Landing key frames with every other look but dust and smoke, the ground texture off above, on below](landing-key-frames-all-looks.png)
 
 ## Not seen on a graphics card
 
