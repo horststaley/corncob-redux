@@ -85,7 +85,7 @@ the aircraft's length. Its path over each step is tested, not just where it
 ends, so a fast aircraft can't pass through a box in one step, even from
 within those 20 units; one already within them flies on, untouched, unless it goes
 for the box itself. It stops where its path first meets a box and
-bounces off that box alone, so the rest of the step never reaches another.
+bounces off that box alone, so the rest of the step never reaches another. One inside a box itself is pushed out of that box first, across the face it is least far inside, before any box overlapping it.
 A step across the ends of the world, where coordinates wrap, is tested as the
 short step it is, for the aircraft and the walking pilot alike. Where it is set back to is where an aircraft left to
 fly on after an ejection stands in the world, to be drawn and boarded.

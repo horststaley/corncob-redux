@@ -444,8 +444,9 @@ void session::keep_aircraft_out_of_solids(maths::world_position const &before, f
       }
     }
   }
-  bool const swept{hit.has_value()};
-  if(!swept) hit = lodged;
+  // one lodged in a box is pushed out of it first, before any box its step goes on to meet, which another step meets
+  bool const swept{!lodged && hit};
+  if(lodged) hit = lodged;
   if(!hit) return;
   auto const &[entry, near]{*hit};
   // where the path met the box, so that the rest of the step, which might reach past another, is not flown; one lodged
