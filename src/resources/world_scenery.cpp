@@ -144,51 +144,65 @@ std::vector<solid_box> solid_boxes(world_scenery const &scenery) {
   return result;
 }
 
-bool steps_into(std::span<solid_box const> const boxes, maths::world_position const &before, maths::world_position const &after, int32_t const clearance) {
-  // the step from where it began, its travel wrapped as the game's arithmetic wraps it at the ends of the world, and each
-  // box taken into that frame, so that a step across those ends is the short step it is
-  std::array<int64_t, 3> const start{before.x, before.y, before.z};
-  std::array<int64_t, 3> travel{};
-  std::array<int64_t, 3> reached{};
+step_path::step_path(maths::world_position const &before, maths::world_position const &after) noexcept : start{before.x, before.y, before.z} {
   for(unsigned int axis{0}; axis != 3; ++axis) {
     travel[axis] = maths::dword(static_cast<int64_t>(after[axis]) - before[axis]);
     reached[axis] = start[axis] + travel[axis];
   }
+}
+
+std::pair<step_path::point, step_path::point> step_path::frame(solid_box const &box, int64_t const across, int64_t const up) const noexcept {
+  // shifted by the multiple of 2^32 that wraps the box's offset from the start
+  std::pair<point, point> result;
+  for(unsigned int axis{0}; axis != 3; ++axis) {
+    int64_t const offset{static_cast<int64_t>(box.low[axis]) - start[axis]};
+    int64_t const shift{maths::dword(offset) - offset};
+    int64_t const margin{axis == 2 ? up : across};
+    result.first[axis] = box.low[axis] + shift - margin;
+    result.second[axis] = box.high[axis] + shift + margin;
+  }
+  return result;
+}
+
+std::optional<path_entry> step_path::entry(point const &low, point const &high) const noexcept {
+  std::optional<path_entry> result;
+  double enter{-std::numeric_limits<double>::infinity()};
+  double leave{std::numeric_limits<double>::infinity()};
+  for(unsigned int axis{0}; axis != 3; ++axis) {
+    if(travel[axis] == 0) {
+      if(start[axis] <= low[axis] || start[axis] >= high[axis]) leave = -1;
+      continue;
+    }
+    double const first{static_cast<double>((travel[axis] > 0 ? low[axis] : high[axis]) - start[axis]) / static_cast<double>(travel[axis])};
+    double const last{static_cast<double>((travel[axis] > 0 ? high[axis] : low[axis]) - start[axis]) / static_cast<double>(travel[axis])};
+    if(first > enter) {
+      enter = first;
+      result = path_entry{.time{first}, .axis{axis}, .low_side{travel[axis] > 0}};
+    }
+    leave = std::min(leave, last);
+  }
+  if(!(enter < leave && enter >= 0 && enter <= 1)) result.reset();
+  return result;
+}
+
+bool inside(step_path::point const &position, step_path::point const &low, step_path::point const &high) noexcept {
+  for(unsigned int axis{0}; axis != 3; ++axis) {
+    if(position[axis] <= low[axis] || position[axis] >= high[axis]) return false;
+  }
+  return true;
+}
+
+bool steps_into(std::span<solid_box const> const boxes, maths::world_position const &before, maths::world_position const &after, int32_t const clearance) {
+  step_path const path{before, after};
   return std::ranges::any_of(boxes, [&](solid_box const &box){
     if(box.camera_only) return false;
-    std::array<int64_t, 3> low{};
-    std::array<int64_t, 3> high{};
-    for(unsigned int axis{0}; axis != 3; ++axis) {
-      int64_t const offset{static_cast<int64_t>(box.low[axis]) - start[axis]};
-      int64_t const shift{maths::dword(offset) - offset};
-      low[axis] = box.low[axis] + shift;
-      high[axis] = box.high[axis] + shift;
-    }
-    auto within{[&](std::array<int64_t, 3> const &position, int64_t const margin){
-      for(unsigned int axis{0}; axis != 3; ++axis) {
-        int64_t const across{axis == 2 ? 0 : margin};
-        if(position[axis] <= low[axis] - across || position[axis] >= high[axis] + across) return false;
-      }
-      return true;
-    }};
-    auto crosses{[&]{
-      // the step's path meets the box, ending in it or cutting across a corner of it
-      double enter{0};
-      double leave{1};
-      for(unsigned int axis{0}; axis != 3; ++axis) {
-        if(travel[axis] == 0) {
-          if(start[axis] <= low[axis] || start[axis] >= high[axis]) return false;
-          continue;
-        }
-        double const first{static_cast<double>(low[axis] - start[axis]) / static_cast<double>(travel[axis])};
-        double const last{static_cast<double>(high[axis] - start[axis]) / static_cast<double>(travel[axis])};
-        enter = std::max(enter, std::min(first, last));
-        leave = std::min(leave, std::max(first, last));
-      }
-      return enter < leave;
-    }};
+    auto const [near_low, near_high]{path.frame(box, clearance, 0)};
+    auto const [low, high]{path.frame(box, 0, 0)};
     // into the clearance from outside it, or into or across the box itself from outside the box, as from within the clearance
-    return (within(reached, clearance) && !within(start, clearance)) || (!within(start, 0) && crosses());
+    if(inside(path.reached, near_low, near_high) && !inside(path.start, near_low, near_high)) return true;
+    if(inside(path.start, low, high)) return false;
+    auto const entry{path.entry(low, high)};
+    return entry && entry->time < 1;
   });
 }
 

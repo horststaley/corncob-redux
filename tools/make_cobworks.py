@@ -451,18 +451,17 @@ def cage(scenery):
         far.line(ORANGE, [(-size / 2, -size / 2, z), (size / 2, -size / 2, z), (size / 2, size / 2, z), (-size / 2, size / 2, z), (-size / 2, -size / 2, z)])
     for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
         far.line(BLACK, [(x * size / 2, y * size / 2, 0), (x * size / 2, y * size / 2, tall)])
-    model, new = scenery.model('cage', 'a locked cage, an alien inside')
+    model, _ = scenery.model('cage', 'a locked cage, an alien inside')
     model.far(far, FAR_CAGE)
-    if new:
-        for z in (0, tall):
-            model.line(ORANGE, [(-size / 2, -size / 2, z), (size / 2, -size / 2, z), (size / 2, size / 2, z),
-                                (-size / 2, size / 2, z), (-size / 2, -size / 2, z)])
-        for step in range(0, 8):
-            t = -size / 2 + step * size / 7
-            for a, b in (((t, -size / 2), (t, size / 2)), ((-size / 2, t), (size / 2, t))):
-                model.line(BLACK, [(a[0], a[1], 0), (a[0], a[1], tall)])
-                model.line(BLACK, [(b[0], b[1], 0), (b[0], b[1], tall)])
-        model.line(YELLOW, [(-6, -size / 2 - 1, tall * 0.55), (6, -size / 2 - 1, tall * 0.55)])
+    for z in (0, tall):
+        model.line(ORANGE, [(-size / 2, -size / 2, z), (size / 2, -size / 2, z), (size / 2, size / 2, z),
+                            (-size / 2, size / 2, z), (-size / 2, -size / 2, z)])
+    for step in range(0, 8):
+        t = -size / 2 + step * size / 7
+        for a, b in (((t, -size / 2), (t, size / 2)), ((-size / 2, t), (size / 2, t))):
+            model.line(BLACK, [(a[0], a[1], 0), (a[0], a[1], tall)])
+            model.line(BLACK, [(b[0], b[1], 0), (b[0], b[1], tall)])
+    model.line(YELLOW, [(-6, -size / 2 - 1, tall * 0.55), (6, -size / 2 - 1, tall * 0.55)])
     return 'cage'
 
 
@@ -993,7 +992,7 @@ def objects():
     add('saucer', -1200, 2500, 520, 0x11f9)
     # The orb in tool rental, at quality 0: destroying it is its goal, and the only orb the roof stands for (the world's
     # forcefield rule, target_orbs, counts no other).
-    add('generator_orb', 4850, 2650, 112, 0x00b9)
+    add('generator_orb', 4850, 2650, 112, ORB_FLAGS)
     # The roof: the slabs of forcefield the original's worlds roof their orbs' enclosures with, edge to edge over the
     # store, in orange and white, ROOF_GAP over the walls. Quality 2 colours a slab 6, the store's orange; quality 7
     # white. They stand while tool rental's orb does.

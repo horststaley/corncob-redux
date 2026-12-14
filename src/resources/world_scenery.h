@@ -6,6 +6,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 #include "maths/fixed.h"
 #include "resources/geometry_bank.h"
@@ -54,6 +55,27 @@ struct solid_box {
 };
 // Every placed box, in the order the pieces are placed.
 std::vector<solid_box> solid_boxes(world_scenery const &scenery);
+// Where in a step, from 0 at its start to 1 at its end, and through which face its path first comes into a box.
+struct path_entry {
+  double time{0};
+  unsigned int axis{0};
+  bool low_side{false};                                                        // in through the box's low side on that axis
+};
+// A step from one position to the next, its travel wrapped as the game's arithmetic wraps it at the ends of the world, so
+// that a step across those ends is the short step it is; boxes are tested in its frame.
+struct step_path {
+  using point = std::array<int64_t, 3>;
+  point start{};
+  point travel{};
+  point reached{};                                                             // start and travel, unwrapped
+  step_path(maths::world_position const &before, maths::world_position const &after) noexcept;
+  // A box's low and high corners taken into the step's frame, grown by `across` on x and y and by `up` on z.
+  std::pair<point, point> frame(solid_box const &box, int64_t across, int64_t up) const noexcept;
+  // When and through which face the path first comes into bounds it begins outside, if it does within the step.
+  std::optional<path_entry> entry(point const &low, point const &high) const noexcept;
+};
+// Whether a point is strictly inside bounds; one on a face is outside.
+bool inside(step_path::point const &position, step_path::point const &low, step_path::point const &high) noexcept;
 // Whether a walker going from `before` to `after` steps into a solid box, coming closer than `clearance` to its sides.
 // One already that close may walk on beside it or away, but not into it or across a corner; one already in it, as a pilot who has come down
 // on shelving is, may walk on, and so out of it.
