@@ -55,7 +55,7 @@ struct world_frame {
   ground_frame const *ground{nullptr};                                         // With the ground texture on, the texture of the views' ground.
   // Drawn to be finished by the backend itself, what it keeps of the views for that instead of handing it back: the
   // depth and, in the palette's colours, the palette indices the frame's shadows land on, and how much of each pixel
-  // shows through its clouds, propeller discs and vapour.
+  // shows through its clouds, dust, smoke, propeller discs and vapour.
   bool keep_depths{false};
   bool keep_indices{false};
   bool keep_clearness{false};

@@ -1855,7 +1855,7 @@ void direct_checks(corncob::gpu::world_renderer &gpu, corncob::gpu::world_render
   every_look.renderer = graphics::renderer_kind::gpu;
   every_look.runway_detail = every_look.haze = every_look.sun_lighting = every_look.smooth_edges = every_look.glow = true;
   every_look.living_people = every_look.aircraft_shadows = every_look.building_shadows = every_look.sharp_instruments = true;
-  every_look.clouds = every_look.time_of_day_skies = every_look.replacement_models = every_look.prop_vapour = true;
+  every_look.clouds = every_look.time_of_day_skies = every_look.replacement_models = every_look.prop_vapour = every_look.dust_smoke = true;
   auto glow_alone{every_look};
   glow_alone.smooth_edges = glow_alone.sun_lighting = glow_alone.haze = false;
   graphics::scene_settings indexed_shadows;

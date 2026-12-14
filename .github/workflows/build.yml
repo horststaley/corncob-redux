@@ -2245,15 +2245,18 @@ jobs:
           scenes=(
             "$TIMING" "--world=morning $airfield" "--world=other_worlds/midnight $airfield"
             "--world=morning --flight --chase --advance=1 --seed=7" "$TIMING --palette-phase=9000,20000,40000"
+            # GEN-59's smoke: the White Sands radar's fire, beside its building's shadow, and a badly damaged aircraft's trail.
+            "--world=white_sands --flight --hold --seed=7 --eye=-5500,-150,70 --at=-5898.2,160,60 --fov=60 --destroy=37,38 --advance=2"
+            "--world=white_sands --flight --chase --advance=1 --seed=7 --damage=30"
           )
           # Full colour without living people too, should a change ever skip that look's comparisons.
-          looks=("" "--aircraft-shadows --building-shadows --clouds" "--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --building-shadows"
-                 "--runway-detail --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --building-shadows --living-people --sharp-instruments --clouds --time-of-day-skies --prop-vapour")
+          looks=("" "--aircraft-shadows --building-shadows --clouds" "--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --building-shadows --dust-smoke"
+                 "--runway-detail --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --building-shadows --living-people --sharp-instruments --clouds --time-of-day-skies --prop-vapour --dust-smoke")
           count=0
           for scene in "${scenes[@]}"; do
             for look in "${looks[@]}"; do
-              for flag in $redrawn; do [[ " $look " == *" $flag "* ]] && continue 2; done
               arguments="$scene $look --renderer=gpu --replacement-models=${models%% *} --size=1920x1080"
+              for flag in $redrawn; do [[ " $arguments " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $arguments " == *" --renderer=gpu "* ) ]] && continue 2; done
               $old $arguments $without --output=identical/old.png > identical/old.txt
               $new $arguments $without --direct-present=off --output=identical/new.png > identical/new.txt
               if ! cmp identical/old.png identical/new.png || ! cmp identical/old.txt identical/new.txt; then

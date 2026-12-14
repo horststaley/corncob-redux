@@ -75,7 +75,7 @@ where it drew the views:
   it does there: in full colour its strength and the haze over the surface it
   lies on, and in the sixteen colours its level. A pixel that a shadow recorded
   before it would always outdo is left out. The card tests each against the
-  views' depth and the clouds over it, keeps the strongest that shows on each
+  views' depth and the clouds, dust and smoke over it, keeps the strongest that shows on each
   pixel and the first's haze or level, and shades the pixel as the processor
   does, in whole numbers: towards the colours the processor works out for each
   weight of haze, or to the palette's shaded colours.
