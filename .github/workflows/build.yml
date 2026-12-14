@@ -23,10 +23,18 @@ on:
 permissions:
   contents: read
 
-# Preserve each master push; replace obsolete runs on a pull request.
+# A pull request's newer run replaces its older ones. A run on master is never stopped once it has started, but only
+# the newest of those waiting behind it is kept: merges in quick succession run the first and the last, not each one
+# between.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref == 'refs/heads/master' && github.sha || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+env:
+  # Whether the steps that only report frame times run. They check nothing, and measure Mesa's software OpenGL on a
+  # shared runner, so a pull request leaves them out; a push to master measures, as does a run started by hand on any
+  # branch.
+  FRAME_TIMES: ${{ github.event_name != 'pull_request' }}
 
 jobs:
   build:
@@ -2709,6 +2717,7 @@ jobs:
           PY
           sha256sum captures/*.png > captures/sha256.txt
       - name: Time building shadows off and on at 1920x1080 and 3840x2160
+        if: env.FRAME_TIMES == 'true'
         run: |
           capture=build/corncob_capture
           mkdir -p timing
@@ -2910,6 +2919,7 @@ jobs:
           done
           sha256sum stills/*.png | tee stills/summary.txt
       - name: Time the GPU renderer with replacement models off and on at 1920x1080 and 3840x2160
+        if: env.FRAME_TIMES == 'true'
         run: |
           capture=build/corncob_capture
           mkdir -p timing
@@ -3190,6 +3200,7 @@ jobs:
             fi
           done
       - name: Time each look with each renderer at 1920x1080 and 3840x2160
+        if: env.FRAME_TIMES == 'true'
         run: |
           capture=build/corncob_capture
           mkdir -p looks/timing
@@ -3474,6 +3485,7 @@ jobs:
           PY
           sha256sum captures/*.png | tee -a captures/summary.md
       - name: Time sharp instruments off and on
+        if: env.FRAME_TIMES == 'true'
         run: |
           mkdir -p timing
           capture=build/corncob_capture
@@ -3660,6 +3672,7 @@ jobs:
           echo "GEN-49's landing flew the same path and drew the same objects with clouds off and on, with the original colours and with every look but time-of-day skies, the propeller discs and vapour, dust and smoke and the ground texture." \
             | tee clouds/landing.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time clouds off and on at 1920x1080 and 3840x2160
+        if: env.FRAME_TIMES == 'true'
         run: |
           capture=build/corncob_capture
           mkdir -p clouds/timing
@@ -3866,6 +3879,7 @@ jobs:
             echo "look but the propeller discs and vapour, dust and smoke and the ground texture, and all $FRAMES frames of each are byte-identical: White Sands' sun is high, so its sky has nothing to warm."
           } | tee time-of-day-skies/landing.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time time-of-day skies off and on at 1920x1080 and 3840x2160
+        if: env.FRAME_TIMES == 'true'
         run: |
           capture=build/corncob_capture
           mkdir -p time-of-day-skies/timing
@@ -4042,6 +4056,7 @@ jobs:
           echo "GEN-49's landing flew the same path and drew the same objects with the ground texture off and on, with the original colours and with every look." \
             | tee ground-texture/landing.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time the ground texture off and on at 1920x1080 and 3840x2160
+        if: env.FRAME_TIMES == 'true'
         run: |
           capture=build/corncob_capture
           mkdir -p ground-texture/timing
@@ -4181,6 +4196,7 @@ jobs:
             while read -r name size rest; do echo "| ${name%:} | $size $rest |"; done < stills.txt
           } | tee stills/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time both renderers in the main aisle
+        if: env.FRAME_TIMES == 'true'
         run: |
           {
             echo
@@ -4530,6 +4546,7 @@ jobs:
             echo 'and from the chase camera the disc showed.'
           } | tee prop-vapour/landing.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time propellers and vapour off and on at 1920x1080 and 3840x2160
+        if: env.FRAME_TIMES == 'true'
         run: |
           capture=build/corncob_capture
           mkdir -p prop-vapour/timing
@@ -4770,6 +4787,7 @@ jobs:
             fi
           } | tee every-look/scenes.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time the GPU's looks before and every look on
+        if: env.FRAME_TIMES == 'true'
         run: |
           capture=build/corncob_capture
           mkdir -p every-look/timing
@@ -4984,6 +5002,7 @@ jobs:
             echo 'camera, with the original colours and with every look but the ground texture; so did the bombing.'
           } | tee dust-smoke/landing.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time dust and smoke off and on at 1920x1080 and 3840x2160
+        if: env.FRAME_TIMES == 'true'
         run: |
           capture=build/corncob_capture
           mkdir -p dust-smoke/timing
