@@ -122,7 +122,7 @@ world_scenery parse_world_scenery(std::string_view const text) {
       if(line.size() != 7) throw statement.fail(std::format("{} takes its lowest corner x y z and its highest", keyword));
       if(!open_model) throw statement.fail("a box follows the model it belongs to");
       scenery_box box{.camera_only{keyword == "camera_block"}};
-      for(size_t axis{0}; axis != 3; ++axis) {
+      for(unsigned int axis{0}; axis != 3; ++axis) {
         // boxes are never drawn, so they may reach further than a shape, as far as a world's coordinates go
         box.low[axis] = static_cast<int32_t>(statement.value(1 + axis, -(1 << 30), 1 << 30, "a box's corner"));
         box.high[axis] = static_cast<int32_t>(statement.value(4 + axis, -(1 << 30), 1 << 30, "a box's corner"));

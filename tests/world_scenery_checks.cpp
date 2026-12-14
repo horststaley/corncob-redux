@@ -204,7 +204,7 @@ void far_checks() {
     graphics::scene_renderer renderer{geometry, cockpit};
     renderer.configure(settings);
     maths::random_source random{7};
-    graphics::camera const eye{.position{820'000, 970'000, 10'000}, .cockpit{false}};
+    graphics::camera const eye{.position{820'000, 970'000, 10'000}, .attitude{}, .cockpit{false}};
     renderer.initialise(eye.position, random);
     render::framebuffer frame;
     return renderer.render(theatre, eye, 0, 0, random, frame).polygons;
@@ -549,6 +549,7 @@ void rendering_checks() {
   // 1,500 units east of the store, looking east, away from it: no piece is in view, so none is drawn
   graphics::camera const away{
     .position{1'470'000, 950'000, 10'000},
+    .attitude{},
     .cockpit{false},
   };
   require(draw(store, with, with_colours, away).polygons == draw(bare, without, without_colours, away).polygons,
