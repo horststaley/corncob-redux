@@ -60,7 +60,7 @@ place lamp 830000 950000 0 0
 A far model is drawn as if it were the model itself: at the same piece's position and heading. The original's
 objects have far models the same way, simpler models for when they are seen from afar. A piece's boxes are always
 its own model's, and the draw distance is measured from the furthest its own model reaches, whatever stands in its
-place from afar.
+place from afar. A piece just across the world's ends from the eye is drawn as near as it is.
 
 A model has at least one shape or box. A model with boxes turns by whole
 quarter turns alone, so that its boxes keep their sides along the world's

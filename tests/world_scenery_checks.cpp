@@ -159,6 +159,10 @@ void box_checks() {
   std::array const across{resources::solid_box{.low{start + 50, 0, 0}, .high{start + 1000, 10'000, 10'000}}};
   require(!resources::steps_into(far, {end - 5, 5000, 720}, {start + 94, 5000, 720}, 300)
           && resources::steps_into(across, {end - 5, 5000, 720}, {start + 94, 5000, 720}, 300), "a walker's step across the world's ends was misread");
+  // a box as wide as a reader's box goes, half the world, is met from either side
+  std::array const wide{resources::solid_box{.low{-(1 << 30), 0, 0}, .high{1 << 30, 10'000, 10'000}}};
+  require(resources::steps_into(wide, {(1 << 30) + 400, 5000, 720}, {(1 << 30) - 100, 5000, 720}, 300)
+          && resources::steps_into(wide, {-(1 << 30) - 400, 5000, 720}, {-(1 << 30) + 100, 5000, 720}, 300), "a box half the world wide was missed");
 
   refused("scenery 1\nsolid  0 0 0  1 1 1\n", "scenery line 2: a box follows the model it belongs to");
   refused("scenery 1\nmodel a\nsolid  0 0 0  1 1\n", "solid takes its lowest corner x y z and its highest");
@@ -249,6 +253,23 @@ void far_checks() {
   }};
   // 50,020 model units off, the wide model's nearest shape 49,020, within the kilometre; 52,000 off, 51,000, beyond it
   require(far_drawn(100'040) == 1 && far_drawn(104'000) == 0, "a far model was held to the draw distance by its own reach");
+
+  // a piece just across the world's ends from the eye is drawn, as near as it is
+  auto const across{std::make_shared<resources::world_scenery const>(resources::parse_world_scenery(
+    "scenery 1\nmodel dot\npolygon 6  -5 0 0  5 0 0  0 0 10\nplace dot -2147483600 0 0 0\n"))};
+  world::theatre seam;
+  seam.scenery = across;
+  graphics::scene_settings settings;
+  settings.resolution = {640, 350};
+  graphics::scene_renderer renderer{geometry, cockpit};
+  renderer.configure(settings);
+  maths::random_source random{7};
+  graphics::camera const eye{.position{std::numeric_limits<int32_t>::max() - 48, 0, 10}, .attitude{}, .cockpit{false}};
+  renderer.initialise(eye.position, random);
+  render::framebuffer frame;
+  auto const with{renderer.render(seam, eye, 0, 0, random, frame).polygons};
+  seam.scenery.reset();
+  require(with == renderer.render(seam, eye, 0, 0, random, frame).polygons + 1, "a piece across the world's ends was not drawn");
 }
 
 void solid_checks() {

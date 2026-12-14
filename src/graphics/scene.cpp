@@ -374,7 +374,11 @@ void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camer
       && bottom * oriented.x + view.focal_y * oriented.z >= -radius * std::hypot(bottom, view.focal_y);
   }};
   for(auto const &piece : scenery.pieces) {
-    auto const relative{(view_point{piece.position} - view_point{observer.position}) * 0.5};
+    // the short way from the eye, across the world's ends where they lie between, as a piece's boxes are met
+    view_point const offset{static_cast<double>(maths::dword(static_cast<int64_t>(piece.position.x) - observer.position.x)),
+                            static_cast<double>(maths::dword(static_cast<int64_t>(piece.position.y) - observer.position.y)),
+                            static_cast<double>(maths::dword(static_cast<int64_t>(piece.position.z) - observer.position.z))};
+    auto const relative{offset * 0.5};
     // model units are two world units; a piece whose nearest shape can be no nearer than its model's far distance draws
     // the far model, and that model's own from further
     double const distance{relative.length()};
