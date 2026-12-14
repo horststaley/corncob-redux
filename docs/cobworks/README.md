@@ -17,14 +17,15 @@ fittings as [world scenery](../world-scenery.md), flat polygons that both
 renderers draw. The scenery, the layout, the briefing's text and the pictures
 here are original work. The briefing's first line, the sun, gravity, air, stars
 and atmosphere, is Morning's, from the original's `morning.twr`, so that the
-aircraft flies as it does there. The objects are the original game's own, drawn
-with its own models, as its worlds place them: the runway pieces and ends, the
-control tower and its doorway, the aircraft, the UFOs, the orbs, the aliens, the ground vehicles, the missions'
-targets and the roof's forcefield slabs. With replacement models on, as in the GPU half of the
-pictures here, the fork's replacement models stand in for the original's where
-it has one, such as its orb, as they do in every world. The aliens and the
-ground vehicles are drawn with the store's own models instead, on both
-renderers and whatever the setting, in this world alone:
+aircraft flies as it does there. The objects are the original game's own, as
+its worlds place them: the runway pieces and ends, the control tower and its
+doorway, the aircraft, the UFOs, the orbs, the aliens, the ground vehicles, the
+missions' targets and the roof's forcefield slabs. All but the aliens and the
+ground vehicles are drawn with the original's models; with replacement models
+on, as in the GPU half of the pictures here, the fork's replacement models
+stand in for the original's where it has one, such as its orb, as they do in
+every world. The aliens and the ground vehicles are drawn with the store's own
+models, on both renderers and whatever the setting, in this world alone:
 [the aliens and the vacuums](#the-aliens-and-the-vacuums) shows them.
 [assets/worlds/cobworks/provenance.json](../../assets/worlds/cobworks/provenance.json)
 lists each file.
