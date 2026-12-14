@@ -243,6 +243,7 @@ void solid_checks() {
     if(eject) sortie.press(game::action::eject);
     int32_t furthest{0};
     bool bounced{false};
+    bool airflow_turned{false};
     for(unsigned int frame{0}; frame != 6 * 60; ++frame) {
       if(native) {
         sortie.advance({});
@@ -250,12 +251,14 @@ void solid_checks() {
         sortie.advance_time({}, 1.0 / 60);
       }
       furthest = std::max(furthest, sortie.craft().position.x);
+      // the airflow the weapons read turns with the bounce in the same step
+      if(!bounced && sortie.craft().velocity.x < 0) airflow_turned = sortie.craft().scaled_body_velocity.x < 0;
       bounced = bounced || sortie.craft().velocity.x < 0;
     }
-    return std::tuple{furthest, bounced, sortie.aircraft_damage().total};
+    return std::tuple{furthest, bounced && airflow_turned, sortie.aircraft_damage().total};
   }};
   auto const [furthest, bounced, damage]{fly(store)};
-  require(furthest <= east_wall - clearance && bounced, "the east wall did not stop the aircraft");
+  require(furthest <= east_wall - clearance && bounced, "the east wall did not stop the aircraft, or its airflow did not turn with the bounce");
   require(damage >= 75, "the east wall did not damage the aircraft as a building does");
   auto bare{store};
   bare.scenery.reset();

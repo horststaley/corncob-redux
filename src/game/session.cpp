@@ -476,6 +476,10 @@ void session::keep_aircraft_out_of_solids(maths::world_position const &before, f
   aircraft.position[axis] = maths::dword(entry.low_side ? low[axis] : high[axis]);
   if(entry.low_side ? aircraft.velocity[axis] > 0 : aircraft.velocity[axis] < 0) {
     aircraft.velocity[axis] = static_cast<int16_t>(maths::negate(aircraft.velocity[axis]) >> 1);
+    // The original's buildings bounce the aircraft before its flight step, which takes the airflow from the new velocity;
+    // a wall bounces it after, so the airflow, which the weapons fired this step read, is taken again here.
+    aircraft.body_velocity = maths::transform(aircraft.world_to_body, aircraft.velocity);
+    for(unsigned int part{0}; part != 3; ++part) aircraft.scaled_body_velocity[part] = static_cast<int16_t>(aircraft.body_velocity[part] >> 4);
   }
   // an abandoned aircraft is drawn, and boarded, where it was set back to
   retain_aircraft();
