@@ -13,8 +13,8 @@
 namespace corncob::resources {
 
 // A world's own buildings and fittings, drawn by both renderers: docs/world-scenery.md describes its text format.
-// Its solid boxes stop the player's aircraft and the walking pilot and keep the chase camera out; enemies, weapons and
-// saved worlds never see scenery.
+// Its solid boxes stop the player's aircraft and the walking pilot and keep the chase camera out; enemies and weapons
+// never see scenery, and a saved world's file never holds it, the world taking it again from its theatre when loaded.
 struct scenery_box {
   vec3<int32_t> low{0, 0, 0};                                                  // model units around the piece's position, before its heading
   vec3<int32_t> high{0, 0, 0};

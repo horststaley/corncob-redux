@@ -209,7 +209,9 @@ struct theatre {
   std::vector<mission_start> missions;
   bool training{false};
   bool slalom{false};
-  // The world's own buildings and fittings, which only change what is drawn; none for the original worlds.
+  // The world's own buildings and fittings, drawn, and with boxes that stop the player's aircraft, the walking pilot and the
+  // chase camera; never in a saved world's file, but taken again from the theatre when one is loaded. None for the
+  // original worlds.
   std::shared_ptr<resources::world_scenery const> scenery;
   // Always any_orb for the original worlds.
   forcefield_rule forcefields{forcefield_rule::any_orb};

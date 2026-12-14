@@ -12,8 +12,11 @@ Scenery mostly changes only what is drawn. A model can also give boxes:
   the chase camera out.
 - **Camera blocks** keep the chase camera out, and nothing else.
 
-Enemies, weapons, saved missions and careers never see scenery, and the map
-view shows the world's objects alone. A piece that lies wholly outside every
+Enemies and weapons never see scenery, and the map view shows the world's
+objects alone. A saved world's file never holds it: a career's saved world
+takes its scenery, and the world's forcefield rule, again from its theatre when
+it is loaded, and a trainee's world, kept in memory, keeps them, so the walls
+stand and stop the aircraft as before. A piece that lies wholly outside every
 view, by a sphere of its reach a few pixels wider than the view, is left out
 before it is drawn. Each renderer draws a world's scenery before its objects, and the depth
 buffer sorts the two. The modern looks treat it as they treat the original
