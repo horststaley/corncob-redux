@@ -109,7 +109,10 @@ carried bombs unlit and its throttle knob undrawn, in the image and in the
 they are drawn. `--without-types TYPES` leaves the objects of those types,
 comma-separated and numbered as `--list-objects` prints them, undrawn while the
 session still simulates them, for the same purpose: `--without-types=11,23,24,57`
-leaves out the KLA sites, AAA sites, KLAs and aliens.
+leaves out the KLA sites, AAA sites, KLAs and aliens. That includes the camera's
+own aircraft or walker, its shadow and its propeller disc, and the cockpit
+radar's dots for those objects; the dust and smoke the aircraft raises still
+show.
 `--renderer=gpu` draws the 3D views with the GPU renderer, through a headless
 EGL context that needs no display; on Linux, Mesa's software OpenGL
 (llvmpipe) serves where there is no graphics card. It fails, rather than

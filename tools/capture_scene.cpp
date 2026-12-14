@@ -4,6 +4,7 @@
 #endif // NDEBUG
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -129,16 +130,19 @@ m::world_position position(std::string const &text) {
 }
 // The object types --without-types names, as --list-objects numbers them.
 std::vector<bool> object_types(std::string const &text) {
-  std::string spaced{text};
-  std::replace(spaced.begin(), spaced.end(), ',', ' ');
-  std::istringstream stream{spaced};
   std::vector<bool> result(std::to_underlying(w::object_type::count));
-  unsigned int type;
-  while(stream >> type) {
+  for(size_t start{0}; start <= text.size();) {
+    size_t const end{std::min(text.find(',', start), text.size())};
+    std::string_view const token{std::string_view{text}.substr(start, end - start)};
+    unsigned int type{0};
+    auto const [last, error]{std::from_chars(token.data(), token.data() + token.size(), type)};
+    if(token.empty() || error != std::errc{} || last != token.data() + token.size()) {
+      throw std::runtime_error{"--without-types needs object type numbers separated by commas: " + text};
+    }
     if(type >= result.size()) throw std::runtime_error{"--without-types names a type above " + std::to_string(result.size() - 1)};
     result[type] = true;
+    start = end + 1;
   }
-  if(!stream.eof()) throw std::runtime_error{"--without-types needs object type numbers separated by commas: " + text};
   return result;
 }
 m::angle angle(double degrees) {
@@ -290,7 +294,7 @@ int main(int argc, char **argv) try {
   add("without-panel-indicators", "leave the carried bombs unlit and the throttle's knob undrawn in the cockpit panel, for comparing captures across a change to them");
   add("dust-smoke", "draw the optional dust and smoke; the GPU renderer draws them, the CPU renderer never does");
   add("damage", po::value<unsigned int>(), "draw the aircraft's smoke as if it had taken N hits, 0..200; the simulation's damage is unchanged");
-  add("without-types", po::value<std::string>(), "leave objects of these comma-separated types, numbered as --list-objects prints them, undrawn, for comparing captures across a change to how they are drawn");
+  add("without-types", po::value<std::string>(), "leave objects of these comma-separated types, numbered as --list-objects prints them, undrawn, the camera's own aircraft or walker and their radar dots included, for comparing captures across a change to how they are drawn");
   add("instrument-readings", "print each frame's needles and control marks as the panel draws them");
   add("time-frames", po::value<unsigned int>(), "after capturing, or after the last of --frames, render the same scene N more times and report frame times");
   add("render-threads", po::value<unsigned int>()->default_value(0), "threads drawing each frame; 0 picks by the machine's cores and the frame's size");
@@ -583,6 +587,13 @@ int main(int argc, char **argv) try {
       eye.gunsight = eye.cockpit || args.contains("gunsight");
       // An external camera shows the aircraft as an ordinary object, with its own shadow.
       if(args.contains("external") && eye.body && eye.body->type == w::object_type::aircraft) eye.body.reset();
+    }
+    // The camera keeps its own copies of the player's aircraft or walker, drawn and shadowed whatever the world's say.
+    if(!left_out.empty()) {
+      auto const left{[&](w::object_type const type){return left_out[std::to_underlying(type)];}};
+      if(eye.subject && left(eye.subject->type)) eye.subject.reset();
+      if(eye.body && left(eye.body->type)) eye.body.reset();
+      if(eye.flown && left(display.objects.at(eye.flown->object).type)) eye.flown.reset();
     }
     // The hits the aircraft's smoke shows, on the camera alone: the session's own damage, which collisions read, is untouched.
     if(args.contains("damage") && eye.wake) eye.wake->damage = args["damage"].as<unsigned int>();
