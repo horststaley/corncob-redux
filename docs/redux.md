@@ -197,6 +197,9 @@ second. Between elapsed steps the aircraft therefore shows still air there, as
 the original reads a stationary aircraft: an angle of an eighth turn, stalled.
 The instruments, sound and anything inspecting the aircraft see that; the force
 and control laws still get the original's own reading, so no trajectory changes.
+Once the brakes bring the aircraft to a full stop it runs no flight pass until the
+throttle rises, so the last reading would stay up; as in the original, a
+standstill instead shows level airflow and no stall.
 
 Above that crawl, the original's fixed-point arithmetic shapes the ground roll
 itself. Its rotations of the velocity between the world and the aircraft round

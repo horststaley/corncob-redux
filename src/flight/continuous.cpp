@@ -175,7 +175,13 @@ landing_result landing_elapsed(aircraft_state &aircraft, angular_response &respo
     aircraft.velocity.x = aircraft.velocity.y = 0;
     state.motion.velocity.x = state.motion.velocity.y = 0;
   }
-  if(std::abs(static_cast<int>(aircraft.body_velocity.x)) < ground_attack_airspeed) {
+  if(result == landing_result::stopped) {
+    // Brought to a stop, the aircraft runs no pass until the throttle rises, so whatever it shows now stays up. The
+    // original showed no stall at a standstill: show level airflow until the next pass reads the angle.
+    aircraft.ground_reading = attack_reading{aircraft.angle_of_attack, aircraft.previous_angle_of_attack, aircraft.stalled};
+    aircraft.angle_of_attack = aircraft.previous_angle_of_attack = 0;
+    aircraft.stalled = false;
+  } else if(std::abs(static_cast<int>(aircraft.body_velocity.x)) < ground_attack_airspeed) {
     // Barely moving on the ground, the angle is short steps' rounding and suspension bounce: show still air, as the
     // reference routine reads a stationary aircraft, until the next pass reads the angle.
     aircraft.ground_reading = attack_reading{aircraft.angle_of_attack, aircraft.previous_angle_of_attack, aircraft.stalled};
