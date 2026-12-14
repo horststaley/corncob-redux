@@ -449,6 +449,21 @@ void solid_checks() {
     soonest.advance({});
     require(soonest.craft().position.x == -2'000'000 - 1000 && soonest.craft().velocity.x < 0,
             "an aircraft in overlapping boxes was pushed out by the order they are placed in, not the soonest way");
+    // and its way out passes through no box: east, out of the first box, would jump a second just beyond it, so west
+    auto beyond{store};
+    beyond.scenery = std::make_shared<resources::world_scenery const>(resources::parse_world_scenery(
+      "scenery 1\n"
+      "model first\n"
+      "solid  -1000 -25000 -5000  500 25000 5000\n"
+      "model second\n"
+      "solid  1000 -25000 -5000  1250 25000 5000\n"
+      "place first -2000000 0 50000 0\n"
+      "place second -2000000 0 50000 0\n"));
+    game::session jump{geometry, beyond};
+    jump.begin_scripted_flight({-2'000'000 - 100, 0, 50'000}, {}, 32'767, 160, false, 7);
+    jump.advance({});
+    require(jump.craft().position.x == -2'000'000 - 4000 && jump.craft().velocity.x < 0,
+            "an aircraft pushed out of a box was pushed through another beyond it");
     // and one whose step ends just on the face of a box's clearance flies on, undamaged: a full-speed step from here is
     // 2,022 east
     auto touching{store};

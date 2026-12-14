@@ -450,43 +450,65 @@ void session::keep_aircraft_out_of_solids(maths::world_position const &before, f
                                          : path.start[axis] + std::llround(hit->entry.time * static_cast<double>(path.travel[axis]));
     }
   }
-  // of the boxes a point is in, the clearance round the one whose face is nearest along an axis, one way, whatever order
-  // the boxes are placed in
-  auto nearest_way_out{[&](resources::step_path::point const &at, unsigned int const axis, bool const low_side) {
-    std::optional<resources::step_path::bounds> result;
-    for(auto const &box : solids) {
-      if(box.camera_only) continue;
-      auto const solid{path.frame(box, 0, 0)};
-      if(!resources::inside(at, solid.low, solid.high)) continue;
-      auto const near{path.frame(box, clearance, clearance)};
-      if(!result || (low_side ? near.low[axis] > result->low[axis] : near.high[axis] < result->high[axis])) result = near;
+  // the way out of the boxes from a point in them, along an axis, one way: out of the boxes it is in by the nearest
+  // face of their clearance, and on past the far face of the clearance of any it passes through that it was not in,
+  // so that it jumps over none, whatever order the boxes are placed in
+  struct way_out {
+    resources::step_path::point at;
+    resources::step_path::bounds near;
+  };
+  auto leave{[&](resources::step_path::point const &from, unsigned int const axis, bool const low_side) {
+    auto const beyond{[low_side](int64_t const face, int64_t const at) { return low_side ? face < at : face > at; }};
+    std::optional<way_out> result;
+    auto at{from};
+    for(bool moved{true}; moved;) {
+      moved = false;
+      for(bool const passing : {false, true}) {
+        std::optional<way_out> next;
+        for(auto const &box : solids) {
+          if(box.camera_only) continue;
+          auto const solid{path.frame(box, 0, 0)};
+          bool across{passing ? low_side ? at[axis] < solid.high[axis] && solid.high[axis] <= from[axis]
+                                         : from[axis] <= solid.low[axis] && solid.low[axis] < at[axis]
+                              : solid.low[axis] < at[axis] && at[axis] < solid.high[axis]};
+          for(unsigned int other{0}; across && other != 3; ++other) {
+            if(other != axis) across = solid.low[other] < from[other] && from[other] < solid.high[other];
+          }
+          if(!across) continue;
+          auto const near{path.frame(box, clearance, clearance)};
+          auto const face{low_side ? near.low[axis] : near.high[axis]};
+          // the nearest way out of the boxes it is in, the farthest past those it has passed through
+          if(beyond(face, at[axis]) && (!next || beyond(face, next->at[axis]) == passing)) {
+            next = way_out{.at{at}, .near{near}};
+            next->at[axis] = face;
+          }
+        }
+        if(next) {
+          result = next;
+          at = next->at;
+          moved = true;
+          break;
+        }
+      }
     }
     return result;
   }};
   // One still in a box it began in, or that the box its step meets would set back into another box, as where boxes
-  // overlap, is pushed out of them all instead, from where it is in them: along the axis and the way that clears every box
-  // in turn soonest, each time to the nearest face of a box it is still in, to the clearance of the last. Boxes are solid
-  // together, so no box sets it back into another.
+  // overlap, is pushed out of them all instead, from where it is in them: along the axis and the way that clears them
+  // soonest. Boxes are solid together, so no box sets it back into another, and no way out passes through one.
   if(lodged || (hit && box_at(to))) {
     resources::step_path::point const from{lodged || box_at(path.reached) ? path.reached : to};
     std::optional<contact> out;
     int64_t least{0};
     for(unsigned int axis{0}; axis != 3; ++axis) {
       for(bool const low_side : {true, false}) {
-        auto at{from};
-        std::optional<resources::step_path::bounds> last;
-        for(size_t passed{0}; passed <= solids.size(); ++passed) {
-          auto const near{nearest_way_out(at, axis, low_side)};
-          if(!near) break;
-          last = near;
-          at[axis] = low_side ? near->low[axis] : near->high[axis];
-        }
-        if(!last || box_at(at)) continue;
-        int64_t const distance{std::abs(at[axis] - from[axis])};
+        auto const way{leave(from, axis, low_side)};
+        if(!way) continue;
+        int64_t const distance{std::abs(way->at[axis] - from[axis])};
         if(!out || distance < least) {
           least = distance;
-          out = contact{.entry{.time{0}, .axis{axis}, .low_side{low_side}}, .near{*last}};
-          to = at;
+          out = contact{.entry{.time{0}, .axis{axis}, .low_side{low_side}}, .near{way->near}};
+          to = way->at;
         }
       }
     }
