@@ -2,8 +2,10 @@
 #include <array>
 #include <cmath>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string_view>
+#include "flight/continuous.h"
 #include "game/session.h"
 #include "game/timing.h"
 #include "resources/assets.h"
@@ -254,6 +256,98 @@ void stall_edge_checks(resources::geometry_bank &geometry, cadence const &frames
   // A frame is shorter than the original's step, so its pitch rate changes no more; scaling a held target slammed the nose.
   require(response.rate <= original.rate, "the stall protection moved the nose faster than the original's");
 }
+struct ground_roll {
+  double to_1000{-1};                                                          // seconds from a standstill at full throttle
+  double to_3000{-1};
+  double height{0};                                                            // mean and spread of the height rolling above 32 units
+  double bounce{0};
+  double stop{-1};                                                             // idle from 2500 units: seconds and distance to below 32, or a stop
+  double distance{0};
+};
+ground_roll fly_ground_roll(resources::geometry_bank &geometry, std::optional<cadence> const &frames, bool const brakes) {
+  /// Roll from a standstill at full throttle, then at idle from 2500 units of forward airspeed, at a cadence or the reference step
+  ground_roll roll;
+  auto advance{[&](game::session &sortie, double const seconds, game::input_state const &input, auto const &each) {
+    double now{0};
+    if(!frames) {
+      for(; now < seconds; now += game::timing::seconds_per_step) {
+        sortie.advance(input);
+        each(now + game::timing::seconds_per_step, game::timing::seconds_per_step);
+      }
+      return;
+    }
+    run(seconds, *frames, [&](double dt, double at, unsigned int){
+      sortie.advance_time(input, dt);
+      each(at, dt);
+    });
+  }};
+  auto start{[&]{
+    return world::generate_training(geometry, {
+      .kla{0},
+      .vehicles{0},
+      .aaa{0}
+    });
+  }};
+  game::session takeoff{geometry, start()};
+  takeoff.set_invincible(true);
+  for(int i{0}; i < 9; ++i) takeoff.press(game::action::throttle_up);
+  double time{0};
+  double sum{0};
+  double squares{0};
+  advance(takeoff, 9, {}, [&](double const now, double const dt) {
+    auto const &aircraft{takeoff.craft()};
+    if(roll.to_1000 < 0 && aircraft.body_velocity.x >= 1000) roll.to_1000 = now;
+    if(roll.to_3000 < 0 && aircraft.body_velocity.x >= 3000) roll.to_3000 = now;
+    if(!aircraft.on_ground || aircraft.body_velocity.x < flight::ground_attack_airspeed) return;
+    time += dt;
+    sum += aircraft.position.z * dt;
+    squares += static_cast<double>(aircraft.position.z) * aircraft.position.z * dt;
+  });
+  require(time > 0, "the ground roll never rolled");
+  roll.height = sum / time;
+  roll.bounce = std::sqrt(std::max(0.0, squares / time - roll.height * roll.height));
+  game::session rollout{geometry, start()};
+  rollout.set_invincible(true);
+  for(int i{0}; i < 9; ++i) rollout.press(game::action::throttle_up);
+  advance(rollout, 6, {}, [](double, double){});
+  require(rollout.craft().on_ground && rollout.craft().body_velocity.x >= 2500, "the rollout's run-up did not reach its speed");
+  // From the same speed as the original's run-up reached, so that both roll out alike.
+  for(int i{0}; i < 9; ++i) rollout.press(game::action::throttle_down);
+  int32_t const from{rollout.craft().position.x};
+  double const speed{static_cast<double>(rollout.craft().body_velocity.x)};
+  advance(rollout, 15, {.stick{.brakes{brakes}}}, [&](double const now, double){
+    auto const &aircraft{rollout.craft()};
+    // A stopped aircraft keeps the forward airspeed of its last pass.
+    bool const stopped{aircraft.velocity.x == 0 && aircraft.velocity.y == 0};
+    if(roll.stop >= 0 || (aircraft.body_velocity.x >= flight::ground_attack_airspeed && !stopped)) return;
+    roll.stop = now;
+    roll.distance = std::abs(aircraft.position.x - from) * 2500 / speed;
+  });
+  require(roll.stop >= 0, "the rollout never slowed to a crawl");
+  return roll;
+}
+void ground_roll_checks(resources::geometry_bank &geometry) {
+  /// On the ground the original's own arithmetic sets the pace of the roll and the bounce of the suspension, at any frame time
+  auto const original{fly_ground_roll(geometry, std::nullopt, false)};
+  auto const braked_original{fly_ground_roll(geometry, std::nullopt, true)};
+  std::array<cadence, 5> const frame_times{{
+    {1.0 / 30 + 0.00004, 1.0 / 30 + 0.00004, 1.0 / 30 + 0.00004, 1.0 / 30 + 0.00004},
+    {1.0 / 60 + 0.00004, 1.0 / 60 + 0.00004, 1.0 / 60 + 0.00004, 1.0 / 60 + 0.00004}, {0.0169, 0.0164, 0.01672, 0.01661},
+    {1.0 / 144, 1.0 / 144, 1.0 / 144, 1.0 / 144}, {0.001, 0.001, 0.001, 0.001}
+  }};
+  for(auto const &frames : frame_times) {
+    auto const roll{fly_ground_roll(geometry, frames, false)};
+    auto const braked{fly_ground_roll(geometry, frames, true)};
+    // Without the original's rounding, the roll reached 1000 and 3000 units an eighth sooner and rode 20 units higher on a
+    // suspension bouncing half as much again; it rolled out two fifths farther at idle and three tenths farther braking.
+    require(std::abs(roll.to_1000 - original.to_1000) <= original.to_1000 / 20 && std::abs(roll.to_3000 - original.to_3000) <= original.to_3000 / 20,
+            "the ground roll gathered speed at another pace than the original's");
+    require(std::abs(roll.height - original.height) <= 4 && std::abs(roll.bounce - original.bounce) <= original.bounce / 5,
+            "the suspension rode at another height or bounced harder than the original's");
+    require(std::abs(roll.distance - original.distance) <= original.distance / 10 && std::abs(braked.distance - braked_original.distance) <= braked_original.distance / 10,
+            "the rollout ran farther or shorter than the original's");
+  }
+}
 void interaction_and_animation_checks(resources::geometry_bank &geometry) {
   for(unsigned int n{0}; n < 3; ++n) {
     auto theatre{world::generate_training(geometry, {
@@ -486,6 +580,7 @@ int main(int argc, char const *const argv[]) {
     pedestrian_checks(geometry);
     flight_checks(geometry);
     stall_forecast_checks(geometry);
+    ground_roll_checks(geometry);
     production_and_motion_checks(geometry);
     interaction_and_animation_checks(geometry);
     contact_checks(geometry);
