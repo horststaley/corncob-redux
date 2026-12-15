@@ -4757,10 +4757,14 @@ jobs:
             fi
           }
           # The base's capture tool draws every look but those it does not know yet: dust and smoke (GEN-59) and the ground
-          # texture (GEN-62), until they are in the base, are left out of the comparison with it on both sides.
+          # texture (GEN-62), until they are in the base, are left out of the comparison with it on both sides. So are the
+          # replacement models while this commit redraws them: see the script.
           base_every_look=$EVERY_LOOK
           unknown=""
+          compared_models="on off"
           if [[ -n $BASE_SHA ]]; then
+            compared_models=$(python3 tools/base_comparison_models.py "$RUNNER_TEMP/base")
+            base_every_look=${base_every_look/--replacement-models=on/--replacement-models=${compared_models%% *}}
             for look in "dust-smoke|dust and smoke" "ground-texture|the ground texture"; do
               if ! grep -q "\"${look%%|*}\"" "$RUNNER_TEMP/base/tools/capture_scene.cpp"; then
                 base_every_look=${base_every_look/ --${look%%|*}/}
@@ -4788,7 +4792,7 @@ jobs:
               -filter_complex "[0]scale=960:-1:flags=area[a];[1]scale=960:-1:flags=area[b];[a][b]hstack" -frames:v 1 -update 1 "$stem-pair.png"
             # No look draws differently from the base: the CPU renderer with none and every look, and the GPU with both sets.
             if [[ -n $BASE_SHA ]]; then
-              for looks in "cpu-none|" "cpu-every-look|${base_every_look#--renderer=gpu --replacement-models=on }" "gpu-before|$BEFORE" "gpu-every-look|$base_every_look"; do
+              for looks in "cpu-none|" "cpu-every-look|${base_every_look#--renderer=gpu --replacement-models=* }" "gpu-before|$BEFORE" "gpu-every-look|$base_every_look"; do
                 shoot "$base" "$RUNNER_TEMP/compare/base" $arguments --size=$SIZE ${looks#*|} $without
                 shoot "$capture" "$RUNNER_TEMP/compare/branch" $arguments --size=$SIZE ${looks#*|} $without
                 # A look this commit redraws may draw differently in a scene it names, with the same capture output: kept as
@@ -4840,6 +4844,9 @@ jobs:
               echo
               for item in "${changed[@]}"; do echo "- $item"; done
               if [[ -n $unknown ]]; then echo "The base's capture tool does not know $unknown yet, so those comparisons leave them out."; fi
+              if [[ $compared_models == off ]]; then
+                echo 'This commit redraws the replacement models, so the comparisons with every look drew them off on both sides.'
+              fi
             fi
           } | tee every-look/scenes.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time the GPU's looks before and every look on
