@@ -33,6 +33,7 @@ replacement_model parse_replacement_model(std::string_view const text) {
   /// Statements one to a line, in the order they are drawn; docs/replacement-models.md is the format's reference
   replacement_model result;
   bool hinged{false};                                                          // Whether the shapes being read belong to the last part.
+  unsigned int hinge_line{0};                                                  // The line that part's hinge is on.
   model_text::for_each_statement(text, "replacement model", "a model", "model", [&](model_text::statement const &statement){
     auto const line{statement.words};
     auto const keyword{line.front()};
@@ -59,6 +60,7 @@ replacement_model parse_replacement_model(std::string_view const text) {
       if(part.from == part.to) throw statement.fail("the two ends of a hinge's line are one point");
       result.parts.push_back(part);
       hinged = true;
+      hinge_line = statement.line;
     } else if(keyword == "end") {
       if(line.size() != 1) throw statement.fail("end takes nothing");
       if(!hinged) throw statement.fail("end without a hinge");
@@ -80,7 +82,7 @@ replacement_model parse_replacement_model(std::string_view const text) {
       throw statement.fail(std::format("unknown statement \"{}\"", keyword));
     }
   });
-  if(hinged) throw std::invalid_argument{"replacement model's last hinge has no end"};
+  if(hinged) throw std::invalid_argument{std::format("replacement model line {}: hinge has no end", hinge_line)};
   if(result.types.empty()) throw std::invalid_argument{"replacement model names no object type"};
   if(result.replaces.empty()) throw std::invalid_argument{"replacement model names no original model it replaces"};
   if(result.shapes.empty()) throw std::invalid_argument{"replacement model has no shapes"};

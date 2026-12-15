@@ -60,10 +60,10 @@ or parked with its flaps left down.
 The surfaces follow the controls at a steady rate, since a key holds a control
 either at rest or at its full travel: the ailerons, elevators and rudder go
 from rest to their full travel in a sixth of a second, and the flaps go down or
-up in one second. They show the stick and pedals the aircraft takes, so they
-are at rest while the keyboard looks around instead, and they take no account
-of the autopilot, stall protection or damage, which turn the aircraft without
-moving the stick. An aircraft the player has left keeps its flaps as they were.
+up in one second. They show the stick and pedals the aircraft takes: while the
+keyboard looks around instead, the ailerons and elevators are at rest, and the
+rudder still follows the pedals. They take no account of the autopilot, stall
+protection or damage, which turn the aircraft without moving the stick. An aircraft the player has left keeps its flaps as they were.
 Other aircraft, the experimental aircraft and the original models, which a
 damaged aircraft keeps, have no moving surfaces.
 
@@ -182,7 +182,8 @@ wings this way.
 
 Each statement is checked as the model is read. A model that breaks a rule is
 refused with the line and the reason, as in
-`replacement model line 4: polygon needs at least 3 corners`. A model must name
+`replacement model line 4: polygon needs at least 3 corners`. A hinge with no
+`end` is refused with the line it starts on. A model must name
 at least one type, one original model and one shape, and two models may not
 both stand in for the same original model of the same type.
 

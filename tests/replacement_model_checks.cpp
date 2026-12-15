@@ -178,7 +178,9 @@ void hinge_checks() {
             && same(all, 0) && same(all, 7), "the controls together did not each turn their own parts");
 
   std::string const hinge{"hinge elevator 25  0 0 0  0 10 0\n"};
-  refused(head + hinge + "point 0  1 2 3\n", "last hinge has no end");
+  refused(head + hinge + "point 0  1 2 3\n", "replacement model line 4: hinge has no end");
+  // The unclosed hinge is named, not the last line or an earlier, closed one.
+  refused(head + hinge + "point 0  1 2 3\nend\n\n" + hinge + "point 0  1 2 3\npoint 0  4 5 6\n", "replacement model line 8: hinge has no end");
   refused(head + "point 0  1 2 3\nend\n", "line 5: end without a hinge");
   refused(head + hinge + "end\n", "line 5: a hinge turns no shapes");
   refused(head + hinge + "point 0  1 2 3\n" + hinge, "line 6: a hinge starts before the last one's end");
