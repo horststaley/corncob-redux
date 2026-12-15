@@ -1217,6 +1217,20 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   }};
   // Replacement models are the GPU renderer's alone: the CPU renderer, collisions and gameplay keep the original models.
   auto const *const replacements{gpu && settings.replacement_models ? &resources::embedded_replacements() : nullptr};
+  // The player's aircraft shows its controls on its replacement model, whose control surfaces follow them from frame to
+  // frame, drawn or not, so that a change of view finds them where they are.
+  std::optional<resources::control_positions> controls;
+  if(replacements && observer.surfaces) {
+    controls = surface_positions.follow(*observer.surfaces, observer.elapsed);
+  } else {
+    surface_positions.reset();
+  }
+  auto turned_by_controls{[&](world::placed_object const &object){
+    if(!controls || std::ranges::all_of(*controls, [](double const position){return position == 0;})) return false;
+    // Flown in person, the aircraft is the camera's subject; by remote control or left parked, one of the theatre's objects.
+    if(observer.subject && &object == &*observer.subject) return object.type != world::object_type::ground_crew;
+    return observer.surfaces->object < theatre.objects.size() && &object == &theatre.objects[observer.surfaces->object];
+  }};
   // a world's own scenery is drawn by both renderers, before its objects; the map shows the objects alone
   if(theatre.scenery && !observer.map_mode) draw_scenery(*theatre.scenery, observer, rotation, views);
   for(auto const &item : visible) {
@@ -1237,6 +1251,8 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
       } else {
         draw_runway(painter_list(geometry, geometry.commands(item.model, model_octant(item.relative, inverse))), matrix, origin, views);
       }
+    } else if(replacement && !replacement->parts.empty() && turned_by_controls(object)) {
+      draw_shapes(resources::posed_shapes(*replacement, *controls), matrix, origin, views, object_glow(object.type, item.model));
     } else if(replacement) {
       draw_shapes(std::span{replacement->shapes}, matrix, origin, views, object_glow(object.type, item.model));
     } else {

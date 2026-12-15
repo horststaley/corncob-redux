@@ -198,6 +198,8 @@ add_library(corncob_core STATIC
   src/graphics/clouds.h
   src/graphics/time_of_day.cpp
   src/graphics/time_of_day.h
+  src/graphics/control_surfaces.cpp
+  src/graphics/control_surfaces.h
   src/graphics/prop_vapour.cpp
   src/graphics/prop_vapour.h
   src/graphics/dust_smoke.cpp

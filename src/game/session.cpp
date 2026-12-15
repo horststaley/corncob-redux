@@ -1033,6 +1033,8 @@ void session::advance_step(input_state const &requested, flight::time_step const
     head_angles = {};
   }
   auto const aircraft_before{aircraft.position};
+  // Presentation only: the aircraft's control surfaces show the stick and pedals it takes, which is none left parked.
+  surface_stick = mode == player_mode::in_aircraft || remote ? flight_input.stick : flight::control_input{};
   update_aircraft(flight_input, step);
   keep_aircraft_out_of_solids(aircraft_before, step);
   if(mode == player_mode::on_foot) {
@@ -1159,6 +1161,14 @@ std::optional<graphics::aircraft_wake> session::wake() const {
   }
   return result;
 }
+std::optional<graphics::surface_demand> session::surfaces() const {
+  /// The controls of the aircraft flown, in person or remotely, or left with its flaps as they were: read here, never written
+  if(!controlled_aircraft || airframe_destroyed) return std::nullopt;
+  return graphics::surface_demand{
+    .controls{graphics::held_controls(surface_stick.roll, surface_stick.pitch, surface_stick.rudder, aircraft.flaps)},
+    .object{*controlled_aircraft},
+  };
+}
 std::optional<world::placed_object> session::body(bool const on_foot) const {
   /// A presentation-only copy of the walker or the occupied aircraft, never inserted into the simulation or saved world
   if(on_foot) {
@@ -1180,7 +1190,10 @@ graphics::camera session::render_camera(bool const replacement_models) const {
   auto observer{camera()};
   // Only a drawn view carries the aircraft's dust and smoke: the simulation reads the camera for every object it
   // updates each step, and turning the wheels for each of those reads slowed it.
-  if(!builder && !map) observer.wake = wake();
+  if(!builder && !map) {
+    observer.wake = wake();
+    observer.surfaces = surfaces();
+  }
   if(!chase_view || map || builder) return observer;
   bool const on_foot{mode != player_mode::in_aircraft && (!controlled_aircraft || theatre.objects[*controlled_aircraft].has(world::object_flag::present))};
   auto const origin{observer.position};

@@ -7,6 +7,7 @@
 #include <span>
 #include "maths/fixed.h"
 #include "graphics/band_workers.h"
+#include "graphics/control_surfaces.h"
 #include "graphics/depth_raster.h"
 #include "graphics/dust_smoke.h"
 #include "graphics/full_colour.h"
@@ -49,6 +50,7 @@ struct camera {
   double elapsed{0};                                                           // Seconds of the session's game clock, which drift the clouds.
   std::optional<flown_aircraft> flown{};                                       // The aircraft the player flies, if any: its propeller disc and vapour.
   std::optional<aircraft_wake> wake{};                                         // The player's aircraft, which raises dust and trails smoke.
+  std::optional<surface_demand> surfaces{};                                    // The aircraft the player flies or has left: where its controls hold its control surfaces.
 };
 
 struct render_statistics {
@@ -142,6 +144,7 @@ private:
                   std::span<render::rgba_pixel const> sky);
   stride_state stride;
   wingtip_vapour vapour;                                                       // The flown aircraft's path, while the GPU draws its vapour.
+  surface_motion surface_positions;                                            // The player's aircraft's control surfaces, while the GPU draws its replacement model.
   // A living crew member's heading as last drawn, and the frame that drew it.
   struct drawn_crew {
     crew_turn turn;

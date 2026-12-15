@@ -130,6 +130,7 @@ private:
   player_mode mode{player_mode::on_foot};
   bool reentry_allowed{false};
   bool remote{false};
+  flight::control_input surface_stick{};                                       // Presentation only: the stick and pedals as the aircraft last took them.
   bool rear{true};
   bool cockpit{true};
   bool chase_view{false};
@@ -184,6 +185,7 @@ private:
   std::optional<world::placed_object> body(bool on_foot) const;
   std::optional<graphics::flown_aircraft> flown(bool on_foot) const;
   std::optional<graphics::aircraft_wake> wake() const;
+  std::optional<graphics::surface_demand> surfaces() const;
 
 public:
   session(resources::geometry_bank const &geometry, world::theatre theatre, bool reserve_aircraft = false);

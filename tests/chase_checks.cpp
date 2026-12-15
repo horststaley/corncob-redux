@@ -178,6 +178,44 @@ void boarding_checks(r::geometry_bank const &geometry) {
   }
 }
 
+void surface_checks(r::geometry_bank const &geometry) {
+  /// The drawn view carries the stick, pedals and flaps of the aircraft flown, for its control surfaces, and of none other
+  w::theatre theatre;
+  theatre.start.z = 720;
+  theatre.objects.push_back({
+    .position{0, -3000, 720},
+    .attitude{},
+    .type{w::object_type::aircraft},
+    .flags{1}
+  });
+  g::session game{geometry, theatre};
+  require(!game.render_camera().surfaces, "a pilot with no aircraft has control surfaces");
+  game.advance({});
+  require(game.player() == g::player_mode::in_aircraft, "the nearby aircraft was not boarded");
+  auto at{[&](r::model_control const control){return game.render_camera().surfaces.value().controls[std::to_underlying(control)];}};
+  using enum r::model_control;
+  require(game.render_camera().surfaces && game.render_camera().surfaces->object == 0 && at(aileron) == 0 && at(elevator) == 0 && at(rudder) == 0 && at(flaps) == 0,
+    "the boarded aircraft's controls are not at rest");
+  // Only a drawn view carries them, as it does the wake.
+  require(!game.camera().surfaces, "the simulation's own camera carries the control surfaces");
+  g::input_state const held{.stick{.roll{512}, .pitch{-256}, .rudder{-512}}};
+  game.advance_time(held, 1.0 / 60);
+  game.press(g::action::toggle_flaps);
+  require(at(aileron) == 1 && at(elevator) == -0.5 && at(rudder) == -1 && at(flaps) == 1, "the stick, pedals and flaps did not reach the control surfaces");
+  game.press(g::action::third_person);
+  require(game.render_camera().external && at(aileron) == 1 && at(flaps) == 1, "the chase view lost the control surfaces");
+  // Looking around takes the keyboard's stick from the aircraft, and so from its surfaces; the pedals stay.
+  auto looking{held};
+  looking.view.modifier = true;
+  game.advance_time(looking, 1.0 / 60);
+  require(at(aileron) == 0 && at(elevator) == 0 && at(rudder) == -1, "the surfaces showed a stick the aircraft did not take");
+  // Left on the ground, the aircraft keeps its flaps as they were, and takes no stick.
+  game.press(g::action::eject);
+  game.advance_time(held, 1.0 / 60);
+  require(game.player() == g::player_mode::on_foot && game.render_camera().surfaces && at(aileron) == 0 && at(elevator) == 0 && at(rudder) == 0 && at(flaps) == 1,
+    "the aircraft left parked did not keep its flaps down and its other controls at rest");
+}
+
 void parked_checks(r::geometry_bank const &geometry) {
   // A parked aircraft where the chase camera would sit draws the camera back towards the subject, outside its model.
   w::theatre theatre;
@@ -415,6 +453,7 @@ int main() {
   simulation_checks(geometry);
   attitude_checks(geometry);
   boarding_checks(geometry);
+  surface_checks(geometry);
   parked_checks(geometry);
   rendering_checks(geometry);
   auto const bindings{g::default_bindings()};
@@ -423,5 +462,5 @@ int main() {
     require(found != bindings.end() && found->key == key && found->context == g::control_context::both, "F6/F7 defaults do not work in both contexts");
   }
   require(std::ranges::none_of(bindings, [](auto const &b){return b.matches_key(297);}), "F8 was not left free");
-  std::cout << "Third-person cameras, player visuals, isolation and bindings passed\n";
+  std::cout << "Third-person cameras, player visuals, control surfaces, isolation and bindings passed\n";
 }

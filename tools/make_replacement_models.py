@@ -21,6 +21,9 @@ RADAR_COLOUR = 0x2dc2                 # The radar dish, which flashes while the 
 PLATFORM_COLOUR = 0x6386              # The platform's steps, by their quality.
 EXPERIMENTAL_COLOUR = 0x67b0          # The experimental aircraft.
 
+# The controls that turn a model's hinged parts on the aircraft the player flies.
+AILERON, ELEVATOR, RUDDER, FLAPS = 'aileron', 'elevator', 'rudder', 'flaps'
+
 # The original models these stand in for.
 TOWER = 0x4256
 AIRCRAFT = 0x4aa9
@@ -49,6 +52,14 @@ class Model:
 
     def disc(self, colour, diameter, centre):
         self.lines.append(f'disc {colour_text(colour)} {diameter}  {vertex(centre)}')
+
+    def hinge(self, control, degrees, start, end):
+        """Starts a part that a control turns: the shapes up to end(), by these degrees at the control's full travel,
+        right-handed about the line from start to end."""
+        self.lines.append(f'hinge {control} {degrees}  {vertex(start)}  {vertex(end)}')
+
+    def end(self):
+        self.lines.append('end')
 
     def comment(self, text):
         self.lines.append(f'# {text}')
@@ -89,19 +100,79 @@ def shade(points):
     return LIGHT_GREY if centre_z >= -abs(centre_y) * 0.4 else DARK_GREY
 
 
-def wing_panel(m, colour, sections):
-    """A wing or tailplane with thickness between section outlines: (leading x, trailing x, y, z, thickness)."""
+CREST = 0.3                           # How far back from its front edge a wing is thickest, as a fraction of its chord.
+
+
+def wing_panel(m, colour, sections, surfaces=()):
+    """A wing or tailplane with thickness between section outlines, each (rear x, front x, y, z, thickness), from the root
+    out. Each surface, (control, degrees, inner, outer, chord), is a control surface cut from the wing's rear edge:
+    between those distances out from the centre line, which must lie within one pair of sections so that its hinge is
+    straight, and that fraction of the wing's chord deep. It turns by those degrees at the control's full travel,
+    right-handed about its hinge from its inner end to its outer one."""
+    side = 1 if sections[-1][2] > 0 else -1
+    sections = list(sections)
+    # A section at each end of each surface, between the two it lies within.
+    for _, _, inner, outer, _ in surfaces:
+        for span in (inner, outer):
+            if any(abs(section[2]) == span for section in sections):
+                continue
+            index = next(i for i, section in enumerate(sections) if abs(section[2]) > span)
+            a, b = sections[index - 1], sections[index]
+            between = list(mix(a, b, (span - abs(a[2])) / (abs(b[2]) - abs(a[2]))))
+            between[2] = side * span
+            sections.insert(index, tuple(between))
     outlines = []
-    for leading, trailing, y, z, thickness in sections:
-        chord = trailing - leading
-        crest = leading + 0.3 * chord
-        outlines.append([(leading, y, z), (crest, y, z + thickness), (trailing, y, z), (crest, y, z - thickness * 0.6)])
-    for a, b in zip(outlines, outlines[1:]):
-        for i in range(4):
-            j = (i + 1) % 4
-            m.polygon(colour, [a[i], a[j], b[j], b[i]])
+    for rear, front, y, z, thickness in sections:
+        crest = front - CREST * (front - rear)
+        outlines.append([(rear, y, z), (crest, y, z + thickness), (front, y, z), (crest, y, z - thickness * 0.6)])
+
+    def hinge(outline, chord):
+        """The top and bottom of a surface's hinge at a section, on the wing's skin."""
+        assert chord < 1 - CREST, chord
+        return mix(outline[0], outline[1], chord / (1 - CREST)), mix(outline[0], outline[3], chord / (1 - CREST))
+
+    def surface_between(a, b):
+        return next((s for s in surfaces if s[2] <= abs(a[2]) and abs(b[2]) <= s[3]), None)
+
+    cut = [surface_between(a, b) for a, b in zip(sections, sections[1:])]
+    assert sorted(s for s in cut if s) == sorted(surfaces), 'each surface lies within one pair of sections'
+    for index, (a, b) in enumerate(zip(outlines, outlines[1:])):
+        surface = cut[index]
+        if not surface:
+            for i in range(4):
+                j = (i + 1) % 4
+                m.polygon(colour, [a[i], a[j], b[j], b[i]])
+            continue
+        # The wing ends at the hinge here. The well the surface sits in is dark, to show as a gap when the surface turns
+        # out of it, and comes before the skin, which hides it while the surface is at rest.
+        (top_a, bottom_a), (top_b, bottom_b) = hinge(a, surface[4]), hinge(b, surface[4])
+        m.polygon(DARK_GREY, [top_a, top_b, bottom_b, bottom_a])
+        if index == 0 or not cut[index - 1]:
+            m.polygon(DARK_GREY, [a[0], top_a, bottom_a])
+        if index + 1 == len(cut) or not cut[index + 1]:
+            m.polygon(DARK_GREY, [b[0], top_b, bottom_b])
+        m.polygon(colour, [top_a, a[1], b[1], top_b])
+        m.polygon(colour, [a[1], a[2], b[2], b[1]])
+        m.polygon(colour, [a[2], a[3], b[3], b[2]])
+        m.polygon(colour, [a[3], bottom_a, bottom_b, b[3]])
     m.polygon(colour, outlines[0])
     m.polygon(colour, outlines[-1])
+    # The surfaces: each a wedge from its hinge to the wing's rear edge, outlined in black above and below.
+    for index, (a, b) in enumerate(zip(outlines, outlines[1:])):
+        surface = cut[index]
+        if not surface:
+            continue
+        control, degrees, _, _, chord = surface
+        (top_a, bottom_a), (top_b, bottom_b) = hinge(a, chord), hinge(b, chord)
+        m.hinge(control, degrees, mix(top_a, bottom_a, 0.5), mix(top_b, bottom_b, 0.5))
+        m.polygon(DARK_GREY, [top_a, top_b, bottom_b, bottom_a])
+        m.polygon(colour, [a[0], top_a, top_b, b[0]])
+        m.polygon(colour, [bottom_a, a[0], b[0], bottom_b])
+        m.polygon(colour, [a[0], top_a, bottom_a])
+        m.polygon(colour, [b[0], top_b, bottom_b])
+        for lift, edge_a, edge_b in ((1, top_a, top_b), (-1, bottom_a, bottom_b)):
+            m.line(BLACK, [(x, y, z + lift) for x, y, z in (a[0], edge_a, edge_b, b[0])])
+        m.end()
 
 
 def aircraft():
@@ -139,7 +210,8 @@ def aircraft():
             for i in range(6):
                 m.polygon(CYAN if i in (1, 2, 3, 4) else DARK_GREY, [previous[i], previous[i + 1], section[i + 1], section[i]])
         previous = section
-    m.comment('Gull wings, as the original: from the root down to the bend, then up to the tip.')
+    m.comment('Gull wings, as the original: from the root down to the bend, then up to the tip. Each has a flap from the')
+    m.comment('bend out and an aileron beyond it. A stick to the right raises the right aileron and lowers the left.')
     for side in (1, -1):
         wing_panel(m, WING_COLOUR, [
             (-360, 360, side * 110, 0, 34),
@@ -147,22 +219,41 @@ def aircraft():
             (-120, 360, side * 900, -60, 22),
             (-60, 360, side * 1400, 0, 14),
             (40, 330, side * 1440, 0, 8),
+        ], [
+            (FLAPS, -side * 40, 375, 890, 0.27),
+            (AILERON, -25, 910, 1390, 0.25),
         ])
-    m.comment('Tailplane, in the wing colour.')
+    m.comment('Tailplane, in the wing colour, with elevators that a pull on the stick raises.')
     for side in (1, -1):
         wing_panel(m, WING_COLOUR, [
             (-1789, -1598, side * 20, 0, 12),
             (-1778, -1700, side * 520, 0, 8),
             (-1765, -1722, side * 545, 0, 4),
+        ], [
+            (ELEVATOR, side * 25, 55, 520, 0.45),
         ])
-    m.comment('Fin and rudder, with a rounded top and a black hinge line.')
-    fin = [(-1478, 0), (-1538, 375), (-1575, 435), (-1598, 450), (-1620, 450), (-1650, 430), (-1680, 360), (-1680, 0)]
-    for side in (12, -12):
-        m.polygon(LIGHT_GREY, [(x, side, z) for x, z in fin])
-    for (x0, z0), (x1, z1) in zip(fin, fin[1:]):
-        m.polygon(LIGHT_GREY, [(x0, 12, z0), (x1, 12, z1), (x1, -12, z1), (x0, -12, z0)])
+    m.comment('Fin, with a rounded top, and its dark face behind the rudder.')
+    hinge, foot = -1610, 24               # The rudder's foot clears the fuselage, which is that high at the rudder's rear.
+    fin = [(-1478, 0), (-1538, 375), (-1575, 435), (-1598, 450), (hinge, 450), (hinge, 0)]
+    rudder = [(hinge, foot), (hinge, 450), (-1620, 450), (-1650, 430), (-1680, 360), (-1680, foot)]
+
+    def slab(outline, edges):
+        """Both sides of a flat piece of the fin, and its rim along these many of its outline's edges."""
+        for side in (12, -12):
+            m.polygon(LIGHT_GREY, [(x, side, z) for x, z in outline])
+        for (x0, z0), (x1, z1) in list(zip(outline, outline[1:] + outline[:1]))[:edges]:
+            m.polygon(LIGHT_GREY, [(x0, 12, z0), (x1, 12, z1), (x1, -12, z1), (x0, -12, z0)])
+
+    hinge_face = [(hinge, 12, foot), (hinge, 12, 450), (hinge, -12, 450), (hinge, -12, foot)]
+    m.polygon(DARK_GREY, hinge_face)
+    slab(fin, 4)
+    m.comment('Rudder, which left rudder turns to the left, with a black line along its hinge and its foot.')
+    m.hinge(RUDDER, -30, (hinge, 0, foot), (hinge, 0, 450))
+    m.polygon(DARK_GREY, hinge_face)
+    slab(rudder[1:] + rudder[:1], 5)
     for side in (13, -13):
-        m.line(BLACK, [(-1622, side, 30), (-1622, side, 440)])
+        m.line(BLACK, [(-1680, side, foot), (hinge, side, foot), (hinge, side, 450)])
+    m.end()
     return m
 
 
@@ -491,7 +582,7 @@ def models():
 def main():
     folder = pathlib.Path(__file__).resolve().parent.parent / 'assets' / 'models'
     for name, model in models().items():
-        (folder / f'{name}.model').write_text(model.text())
+        (folder / f'{name}.model').write_text(model.text(), encoding='ascii', newline='\n')
 
 
 if __name__ == '__main__':
