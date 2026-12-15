@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <functional>
 #include <iostream>
@@ -592,6 +593,184 @@ void replacement_drawing_checks() {
 }
 
 #ifdef CORNCOB_HEADLESS_GPU
+
+// Every draw the renderers make in these checks first has each sampler its program uses looked at, as macOS's
+// OpenGL looks at it: a texture on the sampler's unit, given its first level, of a kind the sampler can read, filtered
+// as that kind must be, and not attached to the framebuffer drawn to. Elsewhere a draw that breaks these just reads
+// zero or something undefined, which the pictures needn't show; macOS says so in its log.
+namespace sampling {
+
+namespace gl = corncob::gpu;
+
+struct procedures {
+  void (CORNCOB_GL_CALL *draw_arrays)(gl::GLenum, gl::GLint, gl::GLsizei){nullptr};
+  void (CORNCOB_GL_CALL *get_integer)(gl::GLenum, gl::GLint *){nullptr};
+  void (CORNCOB_GL_CALL *get_program)(gl::GLuint, gl::GLenum, gl::GLint *){nullptr};
+  void (CORNCOB_GL_CALL *get_active_uniform)(gl::GLuint, gl::GLuint, gl::GLsizei, gl::GLsizei *, gl::GLint *, gl::GLenum *, gl::GLchar *){nullptr};
+  gl::GLint (CORNCOB_GL_CALL *get_uniform_location)(gl::GLuint, gl::GLchar const *){nullptr};
+  void (CORNCOB_GL_CALL *get_uniform)(gl::GLuint, gl::GLint, gl::GLint *){nullptr};
+  void (CORNCOB_GL_CALL *active_texture)(gl::GLenum){nullptr};
+  void (CORNCOB_GL_CALL *get_level_parameter)(gl::GLenum, gl::GLint, gl::GLenum, gl::GLint *){nullptr};
+  void (CORNCOB_GL_CALL *get_parameter)(gl::GLenum, gl::GLenum, gl::GLint *){nullptr};
+  void (CORNCOB_GL_CALL *get_attachment)(gl::GLenum, gl::GLenum, gl::GLenum, gl::GLint *){nullptr};
+};
+
+procedures loaded;
+gl::gl_loader real_loader{nullptr};
+std::vector<std::string> failures;
+unsigned long draws{0};
+
+enum class reading {floats, unsigned_integers, integers};
+
+reading read_as(gl::GLint const format) {
+  switch(format) {
+  case 0x8232: case 0x8234: case 0x8236: case 0x8238: case 0x823A: case 0x823C: case 0x8D70: case 0x8D71: case 0x8D76: case 0x8D77: case 0x8D7C:
+  case 0x8D7D: case 0x906F:
+    return reading::unsigned_integers;
+  case 0x8231: case 0x8233: case 0x8235: case 0x8237: case 0x8239: case 0x823B: case 0x8D82: case 0x8D83: case 0x8D88: case 0x8D89: case 0x8D8E:
+  case 0x8D8F:
+    return reading::integers;
+  default:
+    return reading::floats;
+  }
+}
+
+char const *named(reading const kind) {
+  return kind == reading::floats ? "float" : kind == reading::unsigned_integers ? "unsigned integer" : "integer";
+}
+
+void fail(std::string const &failure) {
+  if(std::ranges::find(failures, failure) == failures.end()) failures.push_back(failure);
+}
+
+void CORNCOB_GL_CALL checked_draw_arrays(gl::GLenum const mode, gl::GLint const first, gl::GLsizei const count) {
+  ++draws;
+  gl::GLint program{0};
+  loaded.get_integer(0x8B8D, &program);  // CURRENT_PROGRAM
+  gl::GLint active{0};
+  loaded.get_integer(0x84E0, &active);  // ACTIVE_TEXTURE
+  gl::GLint drawn_to{0};
+  loaded.get_integer(0x8CA6, &drawn_to);  // DRAW_FRAMEBUFFER_BINDING
+  gl::GLint uniforms{0};
+  if(program != 0) loaded.get_program(static_cast<gl::GLuint>(program), 0x8B86, &uniforms);  // ACTIVE_UNIFORMS
+  std::vector<std::pair<gl::GLint, reading>> units;
+  std::string names;
+  std::vector<std::string> found;
+  for(gl::GLint index{0}; index != uniforms; ++index) {
+    std::array<gl::GLchar, 128> name{};
+    gl::GLsizei length{0};
+    gl::GLint size{0};
+    gl::GLenum type{0};
+    loaded.get_active_uniform(static_cast<gl::GLuint>(program), static_cast<gl::GLuint>(index), static_cast<gl::GLsizei>(name.size()), &length, &size, &type, name.data());
+    reading expected{};
+    if(type == 0x8B5E) expected = reading::floats;  // SAMPLER_2D
+    else if(type == 0x8DD2) expected = reading::unsigned_integers;  // UNSIGNED_INT_SAMPLER_2D
+    else if(type == 0x8DCA) expected = reading::integers;  // INT_SAMPLER_2D
+    else continue;
+    names += std::string{names.empty() ? "" : ", "} + name.data();
+    gl::GLint unit{0};
+    loaded.get_uniform(static_cast<gl::GLuint>(program), loaded.get_uniform_location(static_cast<gl::GLuint>(program), name.data()), &unit);
+    auto const where{std::string{name.data()} + " (a " + named(expected) + " sampler on unit " + std::to_string(unit) + ")"};
+    for(auto const &[other, kind] : units) {
+      if(other == unit && kind != expected) found.push_back(where + " shares its unit with a sampler of another kind");
+    }
+    units.emplace_back(unit, expected);
+    loaded.active_texture(0x84C0 + static_cast<gl::GLenum>(unit));
+    gl::GLint texture{0};
+    loaded.get_integer(0x8069, &texture);  // TEXTURE_BINDING_2D
+    if(texture == 0) {
+      found.push_back(where + " has no texture bound");
+      continue;
+    }
+    gl::GLint width{0};
+    gl::GLint format{0};
+    loaded.get_level_parameter(0x0DE1, 0, 0x1000, &width);  // TEXTURE_WIDTH
+    loaded.get_level_parameter(0x0DE1, 0, 0x1003, &format);  // TEXTURE_INTERNAL_FORMAT
+    if(width == 0) {
+      found.push_back(where + " has texture " + std::to_string(texture) + ", never given its first level");
+      continue;
+    }
+    if(read_as(format) != expected) {
+      found.push_back(where + " has texture " + std::to_string(texture) + ", of " + named(read_as(format)) + " format 0x" + std::format("{:x}", format));
+    }
+    gl::GLint minifying{0};
+    gl::GLint magnifying{0};
+    gl::GLint base{0};
+    gl::GLint top{0};
+    loaded.get_parameter(0x0DE1, 0x2801, &minifying);  // TEXTURE_MIN_FILTER
+    loaded.get_parameter(0x0DE1, 0x2800, &magnifying);  // TEXTURE_MAG_FILTER
+    loaded.get_parameter(0x0DE1, 0x813C, &base);  // TEXTURE_BASE_LEVEL
+    loaded.get_parameter(0x0DE1, 0x813D, &top);  // TEXTURE_MAX_LEVEL
+    bool const mipmapped{minifying != 0x2600 && minifying != 0x2601};  // NEAREST, LINEAR
+    if(mipmapped && top != base) found.push_back(where + " has texture " + std::to_string(texture) + ", filtered between levels it may not have");
+    if(read_as(format) != reading::floats && ((minifying != 0x2600 && minifying != 0x2700) || magnifying != 0x2600)) {  // NEAREST, NEAREST_MIPMAP_NEAREST
+      found.push_back(where + " has texture " + std::to_string(texture) + ", an integer one filtered linearly");
+    }
+    if(drawn_to != 0) {
+      std::array<gl::GLenum, 10> attachments{0x8D00, 0x8D20};  // DEPTH_ATTACHMENT, STENCIL_ATTACHMENT
+      for(gl::GLenum colour{0}; colour != 8; ++colour) attachments[2 + colour] = 0x8CE0 + colour;  // COLOR_ATTACHMENT0
+      for(auto const attachment : attachments) {
+        gl::GLint kind{0};
+        loaded.get_attachment(0x8CA9, attachment, 0x8CD0, &kind);  // DRAW_FRAMEBUFFER, FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE
+        if(kind != 0x1702) continue;  // TEXTURE
+        gl::GLint attached{0};
+        loaded.get_attachment(0x8CA9, attachment, 0x8CD1, &attached);  // FRAMEBUFFER_ATTACHMENT_OBJECT_NAME
+        if(attached == texture) found.push_back(where + " has texture " + std::to_string(texture) + ", attached to the framebuffer drawn to");
+      }
+    }
+  }
+  loaded.active_texture(static_cast<gl::GLenum>(active));
+  for(auto const &each : found) fail("a draw with the program sampling " + names + ": " + each);
+  loaded.draw_arrays(mode, first, count);
+}
+
+gl::gl_procedure look_up(char const *const name) {
+  if(std::string_view{name} == "glDrawArrays") return reinterpret_cast<gl::gl_procedure>(&checked_draw_arrays);
+  return real_loader(name);
+}
+
+template<typename procedure>
+void load(procedure &into, char const *const name) {
+  into = reinterpret_cast<procedure>(real_loader(name));
+  if(!into) throw std::runtime_error{std::string{"the headless context has no "} + name};
+}
+
+// The context the renderers draw in, its draws checked.
+class checked_context final : public gl::gl_context {
+private:
+  std::unique_ptr<gl::gl_context> context;
+
+public:
+  explicit checked_context(std::unique_ptr<gl::gl_context> checked) :
+    context{std::move(checked)} {
+    if(real_loader && real_loader != context->loader()) throw std::logic_error{"checked contexts have one loader"};
+    real_loader = context->loader();
+    load(loaded.draw_arrays, "glDrawArrays");
+    load(loaded.get_integer, "glGetIntegerv");
+    load(loaded.get_program, "glGetProgramiv");
+    load(loaded.get_active_uniform, "glGetActiveUniform");
+    load(loaded.get_uniform_location, "glGetUniformLocation");
+    load(loaded.get_uniform, "glGetUniformiv");
+    load(loaded.active_texture, "glActiveTexture");
+    load(loaded.get_level_parameter, "glGetTexLevelParameteriv");
+    load(loaded.get_parameter, "glGetTexParameteriv");
+    load(loaded.get_attachment, "glGetFramebufferAttachmentParameteriv");
+  }
+  void make_current() override {context->make_current();}
+  void release() noexcept override {context->release();}
+  gl::gl_loader loader() const noexcept override {return &look_up;}
+};
+
+// Throws naming every kind of draw that broke them, once each.
+void check(std::string_view const checks) {
+  if(std::exchange(draws, 0) == 0) throw std::runtime_error{std::string{checks} + ": no draw was checked"};
+  if(failures.empty()) return;
+  std::string all;
+  for(auto const &each : failures) all += "\n  " + each;
+  throw std::runtime_error{std::string{checks} + ": " + std::to_string(failures.size()) + " kinds of draw sample what they can't read:" + all};
+}
+
+} // namespace sampling
 
 // At 1280x700 the panel is drawn at double size below row 400; the mirror spans x 336..944, rows 508..690.
 bool in_view(unsigned int const x, unsigned int const y) {
@@ -1814,6 +1993,206 @@ void lost_frame_checks(corncob::gpu::world_renderer &gpu, corncob::gpu::world_re
   std::cout << "A frame lost while drawing late: the next " << compared << " frames, each as the CPU draws them at once\n";
 }
 
+// Forwards to another backend, but fails to finish one frame on the card, as a graphics card that loses a frame would.
+class failing_finish final : public graphics::world_backend {
+private:
+  graphics::world_backend &inner;
+  unsigned int const lost;
+  unsigned int completed{0};
+
+protected:
+  void render(graphics::world_frame const &frame, graphics::view_drawing const &drawing, render::framebuffer &output) override {
+    if(!inner.draw(frame, drawing, output)) throw std::runtime_error{inner.failure()};
+  }
+  bool finishes() const noexcept override {return inner.finishes_frames();}
+  void keep(graphics::world_frame const &frame, graphics::view_drawing const &drawing) override {
+    if(!inner.draw_kept(frame, drawing)) throw std::runtime_error{inner.failure()};
+  }
+  void complete(graphics::frame_finish const &finish) override {
+    if(completed++ == lost) throw std::runtime_error{"the test backend lost a frame"};
+    if(!inner.finish_kept(finish)) throw std::runtime_error{inner.failure()};
+  }
+  void hand_back(render::framebuffer &output) override {
+    if(!inner.read_finished(output)) throw std::runtime_error{inner.failure()};
+  }
+
+public:
+  failing_finish(graphics::world_backend &inner, unsigned int const lost) : inner{inner}, lost{lost} {}
+};
+
+void direct_checks(corncob::gpu::world_renderer &gpu, corncob::gpu::world_renderer &other) {
+  /// Finishing each frame on the GPU, shadows, glow, cockpit and all, gives exactly the frame finishing it on the
+  /// processor does, read back whole, with every look on or off, by day and by night, in the original colours with
+  /// their shadows under clouds, through fades and the palette's cycling, across changes of size; and leaves the
+  /// simulation as it was. Previews drawn through render in between come out the same too. When the card fails to
+  /// finish one, that frame and the rest are drawn on the processor from where it began, as if the GPU had given up
+  /// before it.
+  resources::geometry_bank geometry{resources::engine_data_asset()};
+  auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
+  require(gpu.finishes_frames(), "the GPU renderer cannot finish frames on the card here");
+  graphics::scene_settings every_look;
+  every_look.renderer = graphics::renderer_kind::gpu;
+  every_look.runway_detail = every_look.haze = every_look.sun_lighting = every_look.smooth_edges = every_look.glow = true;
+  every_look.living_people = every_look.aircraft_shadows = every_look.building_shadows = every_look.sharp_instruments = true;
+  every_look.clouds = every_look.time_of_day_skies = every_look.replacement_models = every_look.prop_vapour = every_look.dust_smoke = true;
+  every_look.ground_texture = true;
+  auto glow_alone{every_look};
+  glow_alone.smooth_edges = glow_alone.sun_lighting = glow_alone.haze = false;
+  // The ground texture varies the palette's colours too, and shadows shade each pixel as it varies them.
+  graphics::scene_settings indexed_shadows;
+  indexed_shadows.renderer = graphics::renderer_kind::gpu;
+  indexed_shadows.aircraft_shadows = indexed_shadows.building_shadows = indexed_shadows.clouds = indexed_shadows.ground_texture = true;
+  graphics::scene_settings no_look;
+  no_look.renderer = graphics::renderer_kind::gpu;
+  no_look.replacement_models = false;
+  struct configuration {
+    char const *name;
+    char const *theatre;
+    graphics::scene_settings settings;
+    bool chase{false};
+    bool cycling{false};                                                       // The palette's cycling, as the mindbender's, rather than a fade.
+  };
+  for(auto const &[name, theatre_name, chosen, chase, cycling] : {configuration{"every look", "white_sands", every_look},
+                                                                  configuration{"every look at midnight", "other_worlds/midnight", every_look},
+                                                                  configuration{"glow alone at dusk", "dusk", glow_alone},
+                                                                  configuration{"every look from the chase view", "white_sands", every_look, true},
+                                                                  configuration{"shadows, clouds and the ground texture in the original colours", "white_sands", indexed_shadows},
+                                                                  configuration{"shadows, clouds and the ground texture in cycling colours", "white_sands", indexed_shadows, false, true},
+                                                                  configuration{"no look", "white_sands", no_look}}) {
+    auto theatre{[&]{
+      auto result{world::load_theatre(theatre_name)};
+      auto const plane{std::ranges::find_if(result.objects, [](auto const &object){return object.type == world::object_type::aircraft && object.position.z < 1000;})};
+      require(plane != result.objects.end(), "the direct fixture has no parked aircraft");
+      result.start = maths::world_position{plane->position};
+      result.start.y += 3000;
+      return result;
+    }};
+    game::session processor{geometry, theatre()};
+    game::session card{geometry, theatre()};
+    auto settings{chosen};
+    settings.resolution = {640, 350};
+    graphics::scene_renderer processor_renderer{geometry, cockpit};
+    graphics::scene_renderer card_renderer{geometry, cockpit};
+    for(auto *const renderer : {&processor_renderer, &card_renderer}) renderer->configure(settings);
+    processor_renderer.attach(&other);
+    card_renderer.attach(&gpu);
+    card_renderer.finish_on_gpu(true);
+    processor_renderer.initialise(processor.camera().position, processor.random_stream());
+    card_renderer.initialise(card.camera().position, card.random_stream());
+    render::framebuffer processor_frame;
+    render::framebuffer card_frame;
+    unsigned int frames{0};
+    unsigned int finished{0};
+    auto draw{[&](game::session &session, graphics::scene_renderer &renderer, render::framebuffer &frame, bool const on_card){
+      graphics::instrument_telemetry const telemetry{
+        .aircraft{session.craft()},
+        .controls{},
+      };
+      auto const *const panel{session.player() == game::player_mode::in_aircraft ? &telemetry : nullptr};
+      auto eye{session.render_camera()};
+      if(cycling) {
+        eye.palette_phase = {static_cast<uint16_t>(session.frame_number() * 700), static_cast<uint16_t>(session.frame_number() * 1300), static_cast<uint16_t>(session.frame_number() * 2100)};
+      } else {
+        eye.palette_brightness = static_cast<uint8_t>(255 - session.frame_number() % 64);
+      }
+      if(!on_card) {
+        renderer.render(session.world(), eye, session.frame_number(), static_cast<uint16_t>(session.timer()), session.random_stream(), frame, panel);
+      } else if(session.frame_number() % 7 == 3) {
+        // A preview, as a paused frame is drawn, finished on the card and read back by render.
+        renderer.render(session.world(), eye, session.frame_number(), static_cast<uint16_t>(session.timer()), session.random_stream(), frame, panel);
+      } else {
+        require(renderer.render_kept(session.world(), eye, session.frame_number(), static_cast<uint16_t>(session.timer()), session.random_stream(), frame, panel),
+                "a frame the GPU draws was not finished on the card");
+        require(renderer.read_kept(frame), "a frame finished on the card could not be read back");
+        ++finished;
+      }
+    }};
+    auto draw_processor{[&]{draw(processor, processor_renderer, processor_frame, false);}};
+    auto draw_card{[&]{
+      draw(card, card_renderer, card_frame, true);
+      require(same_frame(card_frame, processor_frame), "a frame finished on the card differs from the same frame finished on the processor");
+      ++frames;
+    }};
+    auto step{[&](game::input_state const &input){
+      processor.advance(input, std::function_ref<void()>{draw_processor});
+      card.advance(input, std::function_ref<void()>{draw_card});
+      require(same_simulation(processor, card), "finishing frames on the card changed the simulation");
+    }};
+    for(unsigned int ready{0}; ready != 8 && processor.player() == game::player_mode::on_foot; ++ready) step({});
+    require(processor.player() == game::player_mode::in_aircraft, "the direct fixture pilot could not board");
+    world::mission_start const approach{
+      .title{"Approach"},
+      .position{maths::world_position{-500'000, -8'000, 20'000}},
+      .heading{32'768},
+    };
+    processor.relocate(approach);
+    card.relocate(approach);
+    for(unsigned int n{0}; n != 6; ++n) {
+      processor.press(game::action::throttle_down);
+      card.press(game::action::throttle_down);
+    }
+    if(chase) {
+      processor.press(game::action::third_person);
+      card.press(game::action::third_person);
+    }
+    for(unsigned int n{0}; n != 90 && !processor.finished(); ++n) {
+      // Each size takes the card's targets and glow's grid made again.
+      if(n == 30 || n == 60) {
+        settings.resolution = n == 30 ? render::video_size{1000, 562} : render::video_size{800, 450};
+        processor_renderer.configure(settings);
+        card_renderer.configure(settings);
+      }
+      int16_t const pitch{std::bit_cast<int16_t>(processor.craft().attitude.pitch)};
+      step({.stick{.pitch{static_cast<int16_t>(std::clamp((pitch + 600) / 8, -256, 256))}}});
+    }
+    require(gpu.failure().empty() && other.failure().empty(), "a GPU renderer failed while finishing frames on the card");
+    std::cout << "Frames finished on the card with " << name << ": " << frames << " frames, " << finished << " of them kept there, each exactly as finished on the processor\n";
+  }
+  // A frame the card fails to finish is drawn on the processor from where it began, as are the frames after it.
+  {
+    auto theatre{world::load_theatre("white_sands")};
+    game::session processor{geometry, theatre};
+    game::session card{geometry, theatre};
+    auto settings{every_look};
+    settings.resolution = {640, 350};
+    failing_finish failing{gpu, 5};
+    graphics::scene_renderer processor_renderer{geometry, cockpit};
+    graphics::scene_renderer card_renderer{geometry, cockpit};
+    for(auto *const renderer : {&processor_renderer, &card_renderer}) renderer->configure(settings);
+    processor_renderer.attach(&other);
+    card_renderer.attach(&failing);
+    card_renderer.finish_on_gpu(true);
+    processor_renderer.initialise(processor.camera().position, processor.random_stream());
+    card_renderer.initialise(card.camera().position, card.random_stream());
+    render::framebuffer processor_frame;
+    render::framebuffer card_frame;
+    unsigned int frames{0};
+    bool lost{false};
+    auto draw_processor{[&]{
+      // From the frame the card loses, the processor draws, as it does once the GPU has given up.
+      if(frames == 5) processor_renderer.attach(nullptr);
+      processor_renderer.render(processor.world(), processor.render_camera(), processor.frame_number(), static_cast<uint16_t>(processor.timer()), processor.random_stream(), processor_frame);
+    }};
+    auto draw_card{[&]{
+      if(card_renderer.render_kept(card.world(), card.render_camera(), card.frame_number(), static_cast<uint16_t>(card.timer()), card.random_stream(), card_frame)) {
+        require(card_renderer.read_kept(card_frame), "a frame finished on the card could not be read back");
+      } else {
+        lost = true;
+      }
+      require(lost == (frames >= 5), "only the frame the card lost, and those after it, were drawn on the processor");
+      require(same_frame(card_frame, processor_frame), "a frame drawn after the card lost one differs");
+      ++frames;
+    }};
+    for(unsigned int n{0}; n != 12; ++n) {
+      processor.advance({}, std::function_ref<void()>{draw_processor});
+      card.advance({}, std::function_ref<void()>{draw_card});
+      require(same_simulation(processor, card), "losing a frame on the card changed the simulation");
+    }
+    require(lost && !failing.failure().empty(), "the test backend never lost its frame");
+    std::cout << "A frame the card failed to finish, and the " << frames - 6 << " after it, came out as the processor draws them\n";
+  }
+}
+
 #endif // CORNCOB_HEADLESS_GPU
 
 } // anonymous namespace
@@ -1841,7 +2220,7 @@ int main(int argc, char const *const argv[]) try {
   // Only a missing context skips the test; once there is one, a renderer that can't be built, a shader that won't
   // compile say, fails it.
   try {
-    context = corncob::gpu::make_headless_context();
+    context = std::make_unique<sampling::checked_context>(corncob::gpu::make_headless_context());
   } catch(std::exception const &error) {
     std::cout << "Skipped: no headless OpenGL 3.3 context: " << error.what() << '\n';
     return 77;
@@ -1859,11 +2238,14 @@ int main(int argc, char const *const argv[]) try {
   stroke_checks(*gpu);
   simulation_checks(*gpu);
   // A second renderer, in a context of its own, draws the frames to compare with at once.
-  auto other_context{corncob::gpu::make_headless_context()};
+  sampling::check("GPU renderer scene to simulation checks");
+  auto other_context{std::make_unique<sampling::checked_context>(corncob::gpu::make_headless_context())};
   auto const other{std::make_unique<corncob::gpu::world_renderer>(*other_context)};
   deferred_checks(*gpu, *other);
   lost_frame_checks(*gpu, *other);
-  std::cout << "GPU renderer scene, look, shadow, lit ball, fringe, replacement model, batch, stroke, ball, unchanged simulation, deferred readback and lost frame checks passed\n";
+  direct_checks(*gpu, *other);
+  sampling::check("GPU renderer deferred, lost frame and direct presentation checks");
+  std::cout << "GPU renderer scene, look, shadow, lit ball, fringe, replacement model, batch, stroke, ball, unchanged simulation, deferred readback, lost frame and direct presentation checks passed\n";
   return EXIT_SUCCESS;
 #else
   std::cout << "Skipped: built without EGL\n";

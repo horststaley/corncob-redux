@@ -5,15 +5,18 @@
 
 namespace corncob::graphics {
 
-void shadow_mask::resize(unsigned int const frame_width, unsigned int const frame_height, bool const full_colour) {
-  /// A new frame size starts with nothing shaded; only the full-colour view needs coverage per pixel
-  /// (Each frame's shadows end with clear(), so nothing is shaded on entry.)
+void shadow_mask::resize(unsigned int const frame_width, unsigned int const frame_height, bool const full_colour,
+                         std::vector<shadow_fragment> *const recorded) {
+  /// A new frame size starts with nothing shaded; only the full-colour view, or recording, needs a slot per pixel
+  /// (Each frame's shadows end with clear(), so nothing is shaded or recorded on entry.)
   size_t const size{static_cast<size_t>(frame_width) * frame_height};
   if(frame_width != width || covered.size() != size) {
     width = frame_width;
     covered.assign(size, 0);
   }
-  if(!full_colour) {
+  by_strength = full_colour;
+  fragments = recorded;
+  if(!full_colour && !recorded) {
     slot = {};
   } else if(slot.size() != size) {
     slot.assign(size, 0);
@@ -23,6 +26,11 @@ void shadow_mask::clear() {
   /// Only the rows and pixels shadows reached need clearing
   for(auto const &pixel : shaded) slot[pixel.index] = 0;
   shaded.clear();
+  if(fragments) {
+    for(auto const &fragment : *fragments) slot[static_cast<size_t>(fragment.y) * width + fragment.x] = 0;
+  }
+  fragments = nullptr;
+  earlier.clear();
   clearness = {};
   if(first_row > last_row) return;
   std::fill(covered.begin() + static_cast<ptrdiff_t>(static_cast<size_t>(first_row) * width),
@@ -40,6 +48,31 @@ void shadow_mask::cover(size_t const index, unsigned int const coverage, double 
   }
   auto &pixel{shaded[slot[index] - 1]};
   pixel.strength = static_cast<uint16_t>(std::max(static_cast<unsigned int>(pixel.strength), veiled(index, (caster_strength * std::min(255u, coverage) + 127) / 255)));
+}
+
+shadow_fragment *shadow_mask::record(unsigned int const x, unsigned int const y, double const reciprocal_depth, unsigned int const coverage) {
+  /// The pixel's fragments go on in the order recorded, each showing where it is no nearer than the views' depth: the
+  /// first to show gives the pixel its veil or level, and in full colour the strongest to show its strength
+  uint32_t const value{by_strength ? (caster_strength * std::min(255u, coverage) + 127) / 255 : coverage};
+  if(by_strength ? coverage == 0 : value == 0) return nullptr;
+  float const nearest{shadow_nearest(reciprocal_depth)};
+  auto &last{slot[static_cast<size_t>(y) * width + x]};
+  for(uint32_t at{last}; at != 0; at = earlier[at - 1]) {
+    auto const &before{(*fragments)[at - 1]};
+    if(before.nearest >= nearest && (!by_strength || (before.data & 0xffffu) >= value)) return nullptr;
+  }
+  fragments->push_back({static_cast<uint16_t>(x), static_cast<uint16_t>(y), nearest, value});
+  earlier.push_back(last);
+  last = static_cast<uint32_t>(fragments->size());
+  return &fragments->back();
+}
+
+float shadow_nearest(double const reciprocal_depth) noexcept {
+  /// depth_raster::shadow shows a shadow where reciprocal_depth * 1.0001 >= the buffer's single-precision depth
+  double const limit{reciprocal_depth * 1.0001};
+  auto nearest{static_cast<float>(limit)};
+  if(static_cast<double>(nearest) > limit) nearest = std::nextafter(nearest, -std::numeric_limits<float>::infinity());
+  return nearest;
 }
 
 bool casts_shadow(world::object_type const type) noexcept {

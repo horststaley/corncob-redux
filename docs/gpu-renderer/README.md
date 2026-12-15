@@ -9,13 +9,14 @@ they are on, haze and the sky gradient, sun lighting, with haze or without
 it, smooth edges, glow, aircraft and building shadows and living people, as the original
 renderer draws them; the cockpit panel, instruments and gunsight are drawn
 over it exactly as before. Smooth edges blend each edge's fringe, found by the
-original renderer's own code, in linear light, and glow spreads on the
-processor from the lights the graphics card marks, as it does from the
-original renderer's. Aircraft and building shadows are cast on the processor, by the
-original renderer's own code, onto the depth and colours the graphics card
-hands back with the frame, so they cover the same pixels. It draws
-in a hidden window of its own and hands each finished frame to the game's
-window, which is unchanged. If no OpenGL 3.3 context can be made, or drawing
+original renderer's own code, in linear light, and glow spreads from the
+lights the graphics card marks, as it does from the original renderer's.
+Aircraft and building shadows are cast on the processor, by the
+original renderer's own code, onto the depth and colours of the views, so they
+cover the same pixels. By default it draws in the game window's own OpenGL
+context, finishes each frame there and the window shows it from there: see
+[presenting each frame from the graphics card](#presenting-each-frame-from-the-graphics-card).
+If no OpenGL 3.3 context can be made, or drawing
 fails, the original renderer draws instead and the game says why: Options shows
 "GPU unavailable, using CPU". The map and the monochrome display keep the
 original renderer. It changes only what is drawn. It has been tested only with Mesa's software OpenGL
@@ -53,11 +54,73 @@ together at its end. Each shape also marks the pixels it drew with its place in
 the drawing order, and a fringe leaves out each pixel that a shape after it
 drew over, so the picture is the same as if each fringe were drawn in its turn.
 
+## Presenting each frame from the graphics card
+
+Once the card has drawn a frame's views, the rest of the frame used to be
+finished on the processor: the views came back, with their depth, and in the
+sixteen colours their palette indices, and the processor darkened the shadows
+on them, spread their glow, and put the gunsight and the cockpit around and
+over them, before handing the whole frame back to the window. Reading the views
+back means waiting for the card to finish them, about 4 to 6 ms a frame on an
+Apple M3, and the frame then crosses to the card a second time.
+
+With `--direct-present on`, the default, nothing of a flight frame comes back.
+The game's window has an OpenGL core profile context (4.1 on macOS, 3.3
+elsewhere), the GPU renderer draws in it, and the card finishes the frame
+where it drew the views:
+
+- **Shadows** are still cast on the processor, by the original renderer's own
+  code, polygon by polygon, but instead of testing each pixel against the depth
+  read back, it records the pixel, the depth at most which it shows, and what
+  it does there: in full colour its strength and the haze over the surface it
+  lies on, and in the sixteen colours its level. A pixel that a shadow recorded
+  before it would always outdo is left out. The card tests each against the
+  views' depth and the clouds, dust and smoke over it, keeps the strongest that shows on each
+  pixel and the first's haze or level, and shades the pixel as the processor
+  does, in whole numbers: towards the colours the processor works out for each
+  weight of haze, or in the palette's colours by the shadow's level, the ground
+  texture's variation kept.
+- **Glow** spreads on the card as the processor spreads it, over a grid of
+  cells starting at each glowing view's corner. Its sums are added in the
+  processor's order, each rounded as the processor rounds it: multiply-adds
+  fuse into one rounding where the processor's do (on Apple silicon, say),
+  which takes OpenGL 4.0 there, and the square roots are corrected to the
+  nearest. Beyond a light's reach its glow is exactly none, so the whole-view
+  grid gives what the processor's grid around the lights gives.
+- **The cockpit** panel, its instruments, sharp or not, and the gunsight are
+  still drawn on the processor, into a layer of the frame's size that is clear
+  where the views show. Only the rows that changed since the last frame go to
+  the card, mostly the needles', and the card puts the layer over the views.
+
+Every frame is the same, byte for byte, as the processor finishes it; CI
+compares the captures with every look on and off against the base commit's,
+finished on the card and on the processor. Its checks also look, before every
+draw, at each sampler the drawing program has: there must be a texture on its
+unit, given its first level, of a kind the sampler can read and not the one
+drawn to, even where the program reads none of it then. macOS's OpenGL logs
+such a texture as unloadable and reads zeros from it; Mesa says nothing. The window then
+shows the finished frame straight from the card. The frame-time readout,
+Alt+F, is drawn on the processor, as before, and shown over the frame.
+
+What still needs the frame on the processor reads the finished frame back,
+once, as a picture of the frame's size, about as long as reading the views
+back took: a radio message, which shows over the last frame; a paused frame,
+and the mission builder's, drawn through the same path as a preview; and the
+screenshot tool's captures. The ending's first page is the last indexed
+frame, which the processor redraws, as before. Should the window's core
+profile context not be made, or not present, the game says so and presents from the processor
+as with `--direct-present off`; should the card fail to finish a frame, that
+frame and the rest are drawn on the processor, from where it began.
+
+With `--direct-present off`, the GPU renderer draws in a hidden window of its
+own, reads each frame's views back and the processor finishes them, as before;
+only then does `--deferred-readback` apply.
+
 ## Reading each frame back a frame late
 
-Each frame's views come back from the graphics card to the processor, which
-casts the shadows on them, spreads their glow and draws the cockpit around
-them. Reading them back as soon as they are drawn means waiting for the card
+With `--direct-present off`, each frame's views come back from the graphics
+card to the processor, which casts the shadows on them, spreads their glow and
+draws the cockpit around them. Reading them back as soon as they are drawn means waiting for the card
 to finish them: about 4 to 6 ms a frame on an Apple M3 with every look on. So,
 with `--deferred-readback on`, the processor has the card start on a frame's
 views and goes on without them: it finishes the frame before, and works out the next frame's

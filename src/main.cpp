@@ -174,7 +174,8 @@ auto main(int const argc, char const *const argv[])->int {
     ("smooth-edges", boost::program_options::value<std::string>(), "anti-aliased polygon, line and disc edges: on or off (default off, or on while the GPU draws)")
     ("glow", boost::program_options::value<std::string>(), "a soft glow around the sun, explosions, flames and lights: on or off (default off, or on while the GPU draws)")
     ("render-threads", boost::program_options::value<std::string>(), "threads drawing each 3D frame: auto (the machine's cores, up to 8, fewer at small resolutions) or 1..64; 1 draws on the main thread alone (default auto)")
-    ("deferred-readback", boost::program_options::value<std::string>(), "on or off: whether the GPU renderer reads each frame back just before it draws the next, rather than waiting at once for the graphics card, so that each frame shows a frame (about 17 ms at 60 fps) later (default off)")
+    ("deferred-readback", boost::program_options::value<std::string>(), "on or off: with --direct-present off, whether the GPU renderer reads each frame back just before it draws the next, rather than waiting at once for the graphics card, so that each frame shows a frame (about 17 ms at 60 fps) later (default off)")
+    ("direct-present", boost::program_options::value<std::string>(), "on or off: whether the GPU renderer finishes each flight frame on the graphics card, shadows, glow and cockpit and all, and the window shows it from there, never reading it back; off reads the views back for the processor to finish, as before (default on)")
     ("living-people", boost::program_options::value<std::string>(), "ground crew and the pilot on foot as the original's flat figures, jointed so that they walk, turn and wave: on or off (default off, or on while the GPU draws)")
     ("renderer", boost::program_options::value<std::string>(), "3D views: cpu, or gpu to draw them with OpenGL 3.3, falling back to cpu if it cannot (default cpu). While the GPU draws, every modern look is on unless turned off with its flag or in Options")
     ("aircraft-shadows", boost::program_options::value<std::string>(), "aircraft, vehicle and walker shadows on the ground, a darker shade of what they fall on: on or off (default off, or on while the GPU draws)")
@@ -386,6 +387,12 @@ auto main(int const argc, char const *const argv[])->int {
     if(value != "on" && value != "off") return startup_failure("--deferred-readback must be on or off");
     deferred_readback = value == "on";
   }
+  bool direct_present{true};
+  if(arguments.contains("direct-present")) {
+    auto const &value{arguments["direct-present"].as<std::string>()};
+    if(value != "on" && value != "off") return startup_failure("--direct-present must be on or off");
+    direct_present = value == "on";
+  }
   if(arguments.contains("renderer")) {
     auto const &value{arguments["renderer"].as<std::string>()};
     if(value != "cpu" && value != "gpu") return startup_failure("--renderer must be cpu or gpu");
@@ -469,16 +476,53 @@ auto main(int const argc, char const *const argv[])->int {
     frame_log.open(arguments["frame-times"].as<std::string>());
     if(!frame_log) return startup_failure("cannot write the --frame-times file " + arguments["frame-times"].as<std::string>());
   }
-  glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
-  glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
-  glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
   bool const compositor_sizing{automatic_scale && glfwGetPlatform() == GLFW_PLATFORM_WAYLAND};
-  glfwWindowHint(GLFW_MAXIMIZED, compositor_sizing ? GLFW_TRUE : GLFW_FALSE);
-  std::unique_ptr<GLFWwindow, decltype(&glfwDestroyWindow)> const window{
-    glfwCreateWindow(display_width * scale, display_height * scale,
-                     "Corncob Redux", nullptr, nullptr),
-    glfwDestroyWindow,
-  };
+  // Presenting directly, the window's context is the core profile one the GPU renderer draws in (OpenGL 4.1 on macOS,
+  // 3.3 elsewhere), so that it can show what the renderer finished there; without one, an OpenGL 2.1 context shows
+  // every frame from the processor, as it does with --direct-present off.
+  auto make_window{[&](bool const core){
+    glfwDefaultWindowHints();
+    if(core) {
+#ifdef __APPLE__
+      glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
+      glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
+      glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
+#else
+      glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+      glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+#endif // __APPLE__
+      glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    } else {
+      glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
+      glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
+    }
+    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+    glfwWindowHint(GLFW_MAXIMIZED, compositor_sizing ? GLFW_TRUE : GLFW_FALSE);
+    return glfwCreateWindow(display_width * scale, display_height * scale, "Corncob Redux", nullptr, nullptr);
+  }};
+  GLFWwindow *made{direct_present ? make_window(true) : nullptr};
+  if(direct_present && !made) {
+    direct_present = false;
+    std::cerr << "No OpenGL core profile context could be made for the window, so frames are presented from the processor\n";
+  }
+  if(made) {
+    // A core profile context presents through a shader of its own; should that not be made, the window is made again
+    // as it is without presenting directly.
+    glfwMakeContextCurrent(made);
+    try {
+      corncob::platform::framebuffer_presenter const trial{*made, aspect};
+    } catch(std::exception const &error) {
+      std::cerr << "The window's OpenGL core profile context cannot present (" << error.what() << "), so frames are presented from the processor\n";
+      direct_present = false;
+    }
+    glfwMakeContextCurrent(nullptr);
+    if(!direct_present) {
+      glfwDestroyWindow(made);
+      made = nullptr;
+    }
+  }
+  if(!made) made = make_window(false);
+  std::unique_ptr<GLFWwindow, decltype(&glfwDestroyWindow)> const window{made, glfwDestroyWindow};
   if(!window) return startup_failure("cannot create the Corncob window");
   corncob::platform::track_physical_shift(window.get());
   if(automatic_scale && !compositor_sizing) {
@@ -846,6 +890,9 @@ auto main(int const argc, char const *const argv[])->int {
   bool audio_unavailable{false};
   std::unique_ptr<corncob::platform::audio_output> audio_output;
   corncob::platform::framebuffer_presenter presenter{*window, aspect};
+  // Presenting directly, the GPU renderer draws in the window's own context and finishes each flight frame there.
+  direct_present = direct_present && presenter.core_profile();
+  renderer->finish_on_gpu(direct_present);
   // The GPU renderer is made when first chosen, in its own context; once it fails, the CPU renderer draws instead.
   std::unique_ptr<corncob::gpu::gl_context> gpu_context;
   std::unique_ptr<corncob::gpu::world_renderer> gpu_renderer;
@@ -853,9 +900,12 @@ auto main(int const argc, char const *const argv[])->int {
   auto choose_renderer{[&]{
     if(preferences.scene.renderer == corncob::graphics::renderer_kind::gpu && !gpu_renderer && gpu_problem.empty()) {
       try {
-        gpu_context = corncob::platform::make_gpu_context(*window);
+        gpu_context = direct_present ? corncob::platform::make_window_gpu_context(*window) : corncob::platform::make_gpu_context(*window);
         gpu_renderer = std::make_unique<corncob::gpu::world_renderer>(*gpu_context);
         std::cout << "GPU renderer: " << gpu_renderer->device() << '\n';
+        if(direct_present && !gpu_renderer->finishing_failure().empty()) {
+          std::cerr << "Frames are read back for the processor to finish, rather than presented from the card: " << gpu_renderer->finishing_failure() << '\n';
+        }
       } catch(std::exception const &error) {
         gpu_renderer.reset();
         gpu_context.reset();
@@ -872,6 +922,9 @@ auto main(int const argc, char const *const argv[])->int {
   }};
   corncob::render::framebuffer flight_frame;
   bool flight_frame_valid{false};
+  // Whether the last flight frame stayed on the graphics card, finished there, for the window to show from there; the
+  // processor's flight_frame is then an older one, until read back.
+  bool flight_frame_kept{false};
   unsigned int frame_number{0};
   std::string titled_screen;
   // The title names the screen shown, or in flight the latest notice; it is set again only when that changes.
@@ -892,15 +945,18 @@ auto main(int const argc, char const *const argv[])->int {
   corncob::graphics::frame_time_overlay frame_overlay;
   double constexpr frame_warm_up{1.0};
   // Frames keep to a schedule of one every 60th of a second. The swap may wait for the display, but on macOS it often
-  // doesn't, so after it the loop waits for events until the frame's time is up: a frame that came late or a wait
-  // that overslept is made up by the next one, a frame more than a whole 60th behind starts the schedule afresh, and
-  // an event, such as the mouse moving, doesn't end the wait early.
+  // doesn't, so after it the loop waits for events until the frame's time is up: a wait that overslept by a little is
+  // made up by the next frame, and an event, such as the mouse moving, doesn't end the wait early. A frame that came
+  // late is not made up, but starts the schedule afresh from its end: making it up would start the frames after it at
+  // once, one after the other, and the second of two frames swapped within one refresh of the display waits for the
+  // next refresh in the swap.
   double frame_due{glfwGetTime()};
   auto wait_for_next_frame{[&frame_due]{
     double const period{1.0 / 60.0};
+    double constexpr oversleep{0.002};
     frame_due += period;
     double now{glfwGetTime()};
-    if(frame_due < now - period) frame_due = now;
+    if(frame_due < now - oversleep) frame_due = now;
     while(frame_due > now) {
       glfwWaitEventsTimeout(frame_due - now);
       now = glfwGetTime();
@@ -965,6 +1021,7 @@ auto main(int const argc, char const *const argv[])->int {
       renderer->attach(nullptr);
       renderer = std::make_unique<corncob::graphics::scene_renderer>(geometry, cockpit, video);
       renderer->configure(preferences.scene);
+      renderer->finish_on_gpu(direct_present);
       renderer->initialise(game->camera().position, game->random_stream());
       game->set_invincible(launch->invincible);
       if(launch->editing) game->begin_builder();
@@ -1066,8 +1123,12 @@ auto main(int const argc, char const *const argv[])->int {
         .slalom_progress{game->slalom_progress()},
       };
       auto const *const panel{!game->in_map() && game->player() == corncob::game::player_mode::in_aircraft ? &telemetry : nullptr};
+      flight_frame_kept = false;
       if(preview) {
         renderer->preview(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
+      } else if(direct_present && !game->in_builder()) {
+        // Nothing of it comes back unless something on the processor needs it, such as a radio message's backdrop.
+        flight_frame_kept = renderer->render_kept(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
       } else if(deferred_readback && flight_shown && !game->in_builder()) {
         renderer->render_deferred(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
       } else {
@@ -1092,7 +1153,7 @@ auto main(int const argc, char const *const argv[])->int {
         }
       }
       flight_frame_valid = true;
-      frame = flight_frame;
+      if(!flight_frame_kept) frame = flight_frame;
     }};
     auto update_audio{[&]{
       music.select(audio_unavailable || inspect ? corncob::audio::music_cue::silent : front.music());
@@ -1222,6 +1283,9 @@ auto main(int const argc, char const *const argv[])->int {
     if(front.in_flight() && !inspect && game->take_tower()) front.show_intelligence(game->world(), corncob::world::nearest_airfield(game->world(), game->camera().position));
     if(front.in_flight() && !inspect) {
       if(auto const notice{game->take_radio()}) {
+        // The message shows over the last frame, which the processor needs: read back, if it stayed on the card.
+        if(flight_frame_valid && flight_frame_kept) flight_frame_valid = renderer->read_kept(flight_frame);
+        flight_frame_kept = false;
         if(!flight_frame_valid) draw_flight(true);
         front.show_radio(*notice, flight_frame);
       }
@@ -1252,21 +1316,32 @@ auto main(int const argc, char const *const argv[])->int {
     {
       corncob::render::mark_frame(corncob::render::frame_part::other);
       draw_flight(game->is_paused());
-      frame = flight_frame;
+      if(!flight_frame_kept) frame = flight_frame;
       corncob::render::mark_frame(corncob::render::frame_part::copy);
     }
+    // A frame finished on the graphics card is shown from there, with the readout drawn beside it and put over it.
+    bool const from_card{flight_frame_kept && !inspect && gpu_renderer && gpu_renderer->finished_texture() != 0};
+    corncob::render::framebuffer readout{.width{0}, .height{0}, .pixels{}};
     if(state.frame_times_shown) {
-      frame_overlay.draw(frame, interface_assets.file("font8.bin"));
+      if(from_card) {
+        readout = frame_overlay.image(gpu_renderer->finished_size().width, gpu_renderer->finished_size().height, interface_assets.file("font8.bin"));
+      } else {
+        frame_overlay.draw(frame, interface_assets.file("font8.bin"));
+      }
       corncob::render::mark_frame(corncob::render::frame_part::overlay);
     }
     ++frame_number;
-    presenter.present(frame);
+    if(from_card) {
+      presenter.present(gpu_renderer->finished_texture(), gpu_renderer->finished_size(), state.frame_times_shown ? &readout : nullptr);
+    } else {
+      presenter.present(frame);
+    }
     flight_shown = drawn_live;
     wait_for_next_frame();
     if(frame_timer.running()) {
       auto record{frame_timer.end()};
-      record.width = frame.width;
-      record.height = frame.height;
+      record.width = from_card ? gpu_renderer->finished_size().width : frame.width;
+      record.height = from_card ? gpu_renderer->finished_size().height : frame.height;
       record.gpu = renderer->gpu_active(observer);
       frame_overlay.add(record);
       if(frame_log.is_open()) {
@@ -1274,9 +1349,10 @@ auto main(int const argc, char const *const argv[])->int {
           std::string description{std::format("renderer {}", preferences.scene.renderer == corncob::graphics::renderer_kind::gpu ? "gpu" : "cpu")};
           if(gpu_renderer) description += " (" + gpu_renderer->device() + ")";
           if(!gpu_problem.empty()) description += ", the GPU renderer unavailable: " + gpu_problem;
+          if(direct_present && gpu_renderer && !gpu_renderer->finishing_failure().empty()) description += ", frames read back: " + gpu_renderer->finishing_failure();
           if(scene) description += std::format(", scene {}", scene->name);
-          description += std::format(", render threads {}, deferred readback {}, looks:", preferences.scene.render_threads == 0 ? std::string{"auto"} : std::to_string(preferences.scene.render_threads),
-                                     deferred_readback ? "on" : "off");
+          description += std::format(", render threads {}, direct present {}, deferred readback {}, looks:", preferences.scene.render_threads == 0 ? std::string{"auto"} : std::to_string(preferences.scene.render_threads),
+                                     direct_present ? "on" : "off", deferred_readback && !direct_present ? "on" : "off");
           for(auto const &look : corncob::game::modern_looks) description += std::format(" {} {}", corncob::game::look_flag(look), preferences.scene.*look.value ? "on" : "off");
           corncob::render::write_log_header(frame_log, description);
         }

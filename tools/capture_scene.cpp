@@ -282,6 +282,7 @@ int main(int argc, char **argv) try {
   add("monochrome", "render for the monochrome (Hercules) display");
   add("renderer", po::value<std::string>()->default_value("cpu"), "cpu, or gpu to draw the 3D views with OpenGL in a headless EGL context");
   add("replacement-models", po::value<std::string>()->default_value("on"), "on or off: the GPU renderer's replacement models; the CPU renderer draws none");
+  add("direct-present", po::value<std::string>()->default_value("on"), "on or off: whether the GPU renderer finishes each frame on the graphics card, shadows, glow and cockpit and all, as the game does to present it from there, and the capture reads that back; off reads the views back for the processor to finish, as the game does with --direct-present off");
   add("brightness", po::value<unsigned int>(), "fade the palette to this brightness, 0..255, as the game's fades do");
   add("palette-phase", po::value<std::string>(), "cycle the palette by this red,green,blue phase, as the mindbender does");
   add("aircraft-shadows", "draw the optional aircraft shadows");
@@ -358,6 +359,9 @@ int main(int argc, char **argv) try {
     throw std::runtime_error{"--replacement-models must be on or off"};
   }
   settings.replacement_models = replacements == "on";
+  if(auto const &direct{args["direct-present"].as<std::string>()}; direct != "on" && direct != "off") {
+    throw std::runtime_error{"--direct-present must be on or off"};
+  }
   auto size{args["size"].as<std::string>()};
   std::replace(size.begin(), size.end(), 'x', ' ');
   std::istringstream dimensions{size};
@@ -627,12 +631,17 @@ int main(int argc, char **argv) try {
     gpu_renderer = std::make_unique<corncob::gpu::world_renderer>(*gpu_context);
     std::cerr << "GPU renderer: " << gpu_renderer->device() << '\n';
     renderer.attach(gpu_renderer.get());
+    renderer.finish_on_gpu(args["direct-present"].as<std::string>() == "on");
     if(!renderer.gpu_active(eye)) throw std::runtime_error{"the GPU renderer does not draw the monochrome display, which keeps the CPU renderer"};
   }
-  // The scene redraws a frame on the CPU when the GPU renderer fails while drawing it, which a capture must not do.
+  bool const finishing{gpu_renderer && args["direct-present"].as<std::string>() == "on"};
+  // The scene redraws a frame on the CPU when the GPU renderer fails while drawing it, which a capture must not do; nor
+  // may a capture asked to finish its frames on the card read the views back for the processor to finish instead.
   auto const confirm_gpu{[&]{
     if(gpu_renderer && !gpu_renderer->failure().empty()) throw std::runtime_error{"the GPU renderer failed: " + gpu_renderer->failure()};
+    if(finishing && !gpu_renderer->finishes_frames()) throw std::runtime_error{"the GPU renderer cannot finish frames on the card: " + gpu_renderer->finishing_failure()};
   }};
+  confirm_gpu();
 #else
   if(settings.renderer == gr::renderer_kind::gpu) {
     throw std::runtime_error{"this capture tool was built without EGL, so it has no GPU renderer"};

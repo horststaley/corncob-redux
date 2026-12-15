@@ -90,6 +90,20 @@ inline GLenum constexpr src_alpha{0x0302};
 inline GLenum constexpr one_minus_src_alpha{0x0303};
 inline GLenum constexpr zero{0};
 inline GLenum constexpr one{1};
+inline GLenum constexpr less{0x0201};
+inline GLenum constexpr func_add{0x8006};
+inline GLenum constexpr max{0x8008};
+inline GLenum constexpr r16f{0x822D};
+inline GLenum constexpr rgba32ui{0x8D70};
+inline GLenum constexpr rgba_integer{0x8D99};
+inline GLenum constexpr depth_component16{0x81A5};
+inline GLenum constexpr depth{0x1801};
+inline GLenum constexpr unpack_row_length{0x0CF2};
+inline GLenum constexpr texture_wrap_s{0x2802};
+inline GLenum constexpr texture_wrap_t{0x2803};
+inline GLenum constexpr clamp_to_edge{0x812F};
+inline GLenum constexpr cull_face{0x0B44};
+inline GLenum constexpr triangle_strip{0x0005};
 } // namespace gl
 
 #define CORNCOB_GL_FUNCTIONS(X) \
@@ -108,6 +122,8 @@ inline GLenum constexpr one{1};
   X(void, DepthFunc, GLenum) \
   X(void, BlendFunc, GLenum, GLenum) \
   X(void, BlendFuncSeparate, GLenum, GLenum, GLenum, GLenum) \
+  X(void, BlendEquation, GLenum) \
+  X(void, DepthMask, GLboolean) \
   X(void, ColorMask, GLboolean, GLboolean, GLboolean, GLboolean) \
   X(void, DrawBuffers, GLsizei, GLenum const *) \
   X(void, ReadBuffer, GLenum) \
@@ -142,6 +158,8 @@ inline GLenum constexpr one{1};
   X(void, Uniform1i, GLint, GLint) \
   X(void, Uniform1ui, GLint, GLuint) \
   X(void, Uniform1f, GLint, GLfloat) \
+  X(void, Uniform2i, GLint, GLint, GLint) \
+  X(void, Uniform4i, GLint, GLint, GLint, GLint, GLint) \
   X(void, Uniform2f, GLint, GLfloat, GLfloat) \
   X(void, Uniform3f, GLint, GLfloat, GLfloat, GLfloat) \
   X(void, Uniform4fv, GLint, GLsizei, GLfloat const *) \
@@ -152,6 +170,7 @@ inline GLenum constexpr one{1};
   X(void, BindTexture, GLenum, GLuint) \
   X(void, TexParameteri, GLenum, GLenum, GLint) \
   X(void, TexImage2D, GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, void const *) \
+  X(void, TexSubImage2D, GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void const *) \
   X(void, GenVertexArrays, GLsizei, GLuint *) \
   X(void, DeleteVertexArrays, GLsizei, GLuint const *) \
   X(void, BindVertexArray, GLuint) \

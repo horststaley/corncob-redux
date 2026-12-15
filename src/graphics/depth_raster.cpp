@@ -254,9 +254,18 @@ void depth_raster::shadow(std::span<view_point const> const vertices, unsigned i
   if(clipped.size() < 3 || coverage == 0) return;
   // Nearer scenery hides the shadow, while the surface it lies on does not. A shadow and a long runway polygon
   // beneath it can disagree by a few parts in 100,000 of depth, more than pixel()'s tolerance for coplanar artwork.
+  // Recording for a backend that holds the depth itself, every pixel in the view is recorded, to be tested there.
+  bool const recording{mask.recording()};
   auto visible{[&](int const x, int const y, double const reciprocal){
     return x >= view.bounds.left && x < view.bounds.right && y >= view.bounds.top && y < view.bounds.bottom && reciprocal > 0
-      && reciprocal * 1.0001 >= depth[static_cast<size_t>(y) * target.width + static_cast<unsigned int>(x)];
+      && (recording || reciprocal * 1.0001 >= depth[static_cast<size_t>(y) * target.width + static_cast<unsigned int>(x)]);
+  }};
+  // In full colour a recorded pixel takes haze's weight on the shadow, as the frame darkens it once the shadows are done.
+  auto record{[&](int const x, int const y, double const reciprocal, unsigned int const coverage){
+    auto *const fragment{mask.record(static_cast<unsigned int>(x), static_cast<unsigned int>(y), reciprocal, coverage)};
+    if(fragment && mask.full_colour() && target.colour) {
+      fragment->data |= target.colour->shadow_haze(view, x, y, static_cast<float>(reciprocal)) << 16;
+    }
   }};
   // In full colour every covered pixel takes the shadow's strength, which darkens it when the frame's shadows are done.
   // In sixteen colours the pixel takes its colour's shade, solidly, at the shadow's level, which the frame shows; the
@@ -264,6 +273,10 @@ void depth_raster::shadow(std::span<view_point const> const vertices, unsigned i
   auto shade{[&](int const x, int const y, double const reciprocal){
     if(!visible(x, y, reciprocal)) return;
     auto const index{static_cast<size_t>(y) * target.width + static_cast<unsigned int>(x)};
+    if(recording) {
+      record(x, y, reciprocal, mask.full_colour() ? 255 : shadow_level(coverage));
+      return;
+    }
     if(mask.full_colour()) {
       mask.cover(index, 255, reciprocal);
       return;
@@ -306,7 +319,13 @@ void depth_raster::shadow(std::span<view_point const> const vertices, unsigned i
     graphics::polygon_fringe(view, points, [&](int const x, int const y, double, double const fringe){
       double const reciprocal{(edge(b.x, b.y, c.x, c.y, x + 0.5, y + 0.5) * a.depth + edge(c.x, c.y, a.x, a.y, x + 0.5, y + 0.5) * b.depth
         + edge(a.x, a.y, b.x, b.y, x + 0.5, y + 0.5) * c.depth) / area};
-      if(visible(x, y, reciprocal)) mask.cover(static_cast<size_t>(y) * target.width + static_cast<unsigned int>(x), static_cast<unsigned int>(std::lround(std::clamp(fringe, 0.0, 1.0) * 255)), reciprocal);
+      if(!visible(x, y, reciprocal)) return;
+      auto const coverage{static_cast<unsigned int>(std::lround(std::clamp(fringe, 0.0, 1.0) * 255))};
+      if(recording) {
+        record(x, y, reciprocal, coverage);
+      } else {
+        mask.cover(static_cast<size_t>(y) * target.width + static_cast<unsigned int>(x), coverage, reciprocal);
+      }
     });
   }
 }

@@ -33,8 +33,16 @@ void frame_time_overlay::add(render::frame_record const &record) {
 }
 
 void frame_time_overlay::draw(render::framebuffer &frame, std::span<uint8_t const> const font) const {
+  auto const picture{image(frame.width, frame.height, font)};
+  for(unsigned int y{0}; y != picture.height; ++y) {
+    std::copy_n(picture.pixels.begin() + static_cast<ptrdiff_t>(y * picture.width), picture.width, frame.pixels.begin() + static_cast<ptrdiff_t>(y * frame.width));
+  }
+}
+
+render::framebuffer frame_time_overlay::image(unsigned int const frame_width, unsigned int const frame_height, std::span<uint8_t const> const font) const {
   /// The readout is drawn at a whole multiple of its own pixels: twice them from 1080 rows, four times from 2160
-  if(frame.width == 0 || frame.height == 0) return;
+  render::framebuffer picture{.width{0}, .height{0}, .pixels{}};
+  if(frame_width == 0 || frame_height == 0) return picture;
   unsigned int const width{columns * 8 + 8};
   unsigned int const height{text_rows * 8 + graph_height + 12};
   render::framebuffer panel;
@@ -70,12 +78,16 @@ void frame_time_overlay::draw(render::framebuffer &frame, std::span<uint8_t cons
     canvas.rectangle(x, bottom - bar, x + 1, bottom, total > render::frame_summary::stutter ? slow_bar : bar_colour);
     ++x;
   }
-  unsigned int const scale{std::max(1u, frame.height / 540)};
-  for(unsigned int y{0}; y != height * scale && y < frame.height; ++y) {
-    for(unsigned int column{0}; column != width * scale && column < frame.width; ++column) {
-      frame.pixels[y * frame.width + column] = panel.pixels[(y / scale) * width + column / scale];
+  unsigned int const scale{std::max(1u, frame_height / 540)};
+  picture.width = std::min(width * scale, frame_width);
+  picture.height = std::min(height * scale, frame_height);
+  picture.pixels.resize(static_cast<size_t>(picture.width) * picture.height);
+  for(unsigned int y{0}; y != picture.height; ++y) {
+    for(unsigned int column{0}; column != picture.width; ++column) {
+      picture.pixels[y * picture.width + column] = panel.pixels[(y / scale) * width + column / scale];
     }
   }
+  return picture;
 }
 
 } // namespace corncob::graphics

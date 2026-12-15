@@ -1910,7 +1910,7 @@ world_renderer::world_renderer(gl_context &context) :
     api.BindVertexArray(0);
     api.BindBuffer(gl::array_buffer, 0);
     api.GenFramebuffers(1, &framebuffer);
-    api.GenRenderbuffers(1, &colour);
+    api.GenTextures(1, &colour);
     api.GenRenderbuffers(1, &depth);
     // Tables are read by texel, one level each. Haze's weights and the levels never change; the others are filled each frame.
     api.GenTextures(static_cast<GLsizei>(tables.size()), tables.data());
@@ -1932,8 +1932,30 @@ world_renderer::world_renderer(gl_context &context) :
     auto const srgb{graphics::colour_target::srgb_level_table()};
     api.ActiveTexture(gl::texture0 + srgb_table);
     api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::r8ui), 256, 256, 0, gl::red_integer, gl::unsigned_byte_type, srgb.data());
+    // The others are filled only for the frames that read them. Till then a texel each: every sampler a program has
+    // must find something it can read on its unit, read or not, or macOS logs the texture as unloadable.
+    std::array<uint8_t, 4> const nothing{};
+    for(unsigned int const table : {effects_table, sky_table, split_table}) {
+      api.ActiveTexture(gl::texture0 + table);
+      if(table == split_table) {
+        api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::r32i), 1, 1, 0, gl::red_integer, gl::int_type, nothing.data());
+      } else {
+        api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::rgba8), 1, 1, 0, gl::rgba, gl::unsigned_byte_type, nothing.data());
+      }
+    }
     api.ActiveTexture(gl::texture0);
     check_gl(api, "preparing the GPU renderer");
+    // Where frames can't be finished on the card, they are read back for the processor to finish, as before.
+    if(frame_finisher::possible(major)) {
+      try {
+        finisher = std::make_unique<frame_finisher>(api, major);
+      } catch(std::exception const &error) {
+        finishing_problem = error.what();
+        static_cast<void>(api.GetError());
+      }
+    } else {
+      finishing_problem = "finishing frames on the GPU needs OpenGL 4.0 here, but " + description + " is older";
+    }
   } catch(...) {
     release();
     throw;
@@ -1968,11 +1990,11 @@ void world_renderer::release() noexcept {
     api.DeleteFramebuffers(1, &cloud_framebuffer);
     api.DeleteFramebuffers(1, &smoke_framebuffer);
   }
-  if(api.DeleteRenderbuffers) {
-    api.DeleteRenderbuffers(1, &colour);
-    api.DeleteRenderbuffers(1, &depth);
-  }
+  finisher.reset();
+  kept = {};
+  if(api.DeleteRenderbuffers) api.DeleteRenderbuffers(1, &depth);
   if(api.DeleteTextures) {
+    api.DeleteTextures(1, &colour);
     api.DeleteTextures(1, &work_colour);
     api.DeleteTextures(1, &smoke_layer);
     api.DeleteTextures(static_cast<GLsizei>(outputs.size()), outputs.data());
@@ -1999,13 +2021,19 @@ void world_renderer::resize(render::video_size const size) {
   }
   auto const width{static_cast<GLsizei>(size.width)};
   auto const height{static_cast<GLsizei>(size.height)};
-  api.BindRenderbuffer(gl::renderbuffer, colour);
-  api.RenderbufferStorage(gl::renderbuffer, gl::rgba8, width, height);
+  // The colour is a texture, which keeps its name when resized, so that finishing a frame on the GPU can read it.
+  api.ActiveTexture(gl::texture0);
+  api.BindTexture(gl::texture_2d, colour);
+  api.TexParameteri(gl::texture_2d, gl::texture_min_filter, static_cast<GLint>(gl::nearest));
+  api.TexParameteri(gl::texture_2d, gl::texture_mag_filter, static_cast<GLint>(gl::nearest));
+  api.TexParameteri(gl::texture_2d, gl::texture_max_level, 0);
+  api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::rgba8), width, height, 0, gl::rgba, gl::unsigned_byte_type, nullptr);
+  api.BindTexture(gl::texture_2d, 0);
   api.BindRenderbuffer(gl::renderbuffer, depth);
   api.RenderbufferStorage(gl::renderbuffer, gl::depth_component32f, width, height);
   api.BindRenderbuffer(gl::renderbuffer, 0);
   api.BindFramebuffer(gl::framebuffer, framebuffer);
-  api.FramebufferRenderbuffer(gl::framebuffer, gl::colour_attachment0, gl::renderbuffer, colour);
+  api.FramebufferTexture2D(gl::framebuffer, gl::colour_attachment0, gl::texture_2d, colour, 0);
   api.FramebufferRenderbuffer(gl::framebuffer, gl::depth_attachment, gl::renderbuffer, depth);
   if(api.CheckFramebufferStatus(gl::framebuffer) != gl::framebuffer_complete) throw std::runtime_error{"the GPU renderer's offscreen target is incomplete on " + description};
   check_gl(api, "sizing the GPU renderer's target");
@@ -2105,11 +2133,11 @@ void world_renderer::prepare_smoke() {
 }
 
 void world_renderer::prepare_clouds() {
-  /// Made when first needed: the target's colour renderbuffer, which keeps its name when resized, and the glow output
+  /// Made when first needed: the target's colour texture, which keeps its name when resized, and the glow output
   if(cloud_framebuffer != 0) return;
   api.GenFramebuffers(1, &cloud_framebuffer);
   api.BindFramebuffer(gl::framebuffer, cloud_framebuffer);
-  api.FramebufferRenderbuffer(gl::framebuffer, gl::colour_attachment0, gl::renderbuffer, colour);
+  api.FramebufferTexture2D(gl::framebuffer, gl::colour_attachment0, gl::texture_2d, colour, 0);
   if(api.CheckFramebufferStatus(gl::framebuffer) != gl::framebuffer_complete) throw std::runtime_error{"the GPU renderer's cloud target is incomplete on " + description};
   if(outputs[glow_output] != 0) attach_output(glow_output);
   check_gl(api, "preparing the GPU renderer's cloud target");
@@ -2148,16 +2176,17 @@ std::vector<bool> world_renderer::draw_views(graphics::world_frame const &frame,
   resize(frame.size);
   auto const *const look{frame.full_colour};
   bool const smooth{look && look->smooth_edges};
-  bool const shadows{!frame.surface_depths.empty()};
+  // Kept to be finished on the GPU, the frame keeps there what its shadows need, rather than handing it back.
+  bool const shadows{!frame.surface_depths.empty() || frame.keep_depths};
   auto const *const clouds{frame.clouds && !frame.clouds->puffs.empty() ? frame.clouds : nullptr};
   auto const *const details{frame.prop_vapour && !frame.prop_vapour->triangles.empty() ? frame.prop_vapour : nullptr};
   auto const *const smoke{frame.dust_smoke && !frame.dust_smoke->puffs.empty() ? frame.dust_smoke : nullptr};
   // With shadows landing beneath clouds, propeller discs, vapour, dust or smoke, each view's alpha keeps how much of each
   // pixel shows through them.
-  bool const veiled{(clouds || details || smoke) && !frame.cloud_clearness.empty()};
+  bool const veiled{(clouds || details || smoke) && (!frame.cloud_clearness.empty() || frame.keep_clearness)};
   // Clouds, discs, vapour, dust and smoke read the depth output, to be cut short or hidden by what is nearer.
   bool const depths{smooth || shadows || clouds || details || smoke};
-  bool const indices{!frame.surface_colours.empty()};
+  bool const indices{!frame.surface_colours.empty() || frame.keep_indices};
   if(frame.glow && outputs[glow_output] == 0) prepare_output(glow_output);
   if(depths && outputs[depth_output] == 0) prepare_output(depth_output);
   if(indices && outputs[index_output] == 0) prepare_output(index_output);
@@ -2697,6 +2726,43 @@ void world_renderer::drop(std::uint64_t const ticket) noexcept {
   for(auto &slot : readbacks) {
     if(slot.ticket == ticket) forget(slot);
   }
+}
+
+bool world_renderer::finishes() const noexcept {
+  return finisher != nullptr;
+}
+
+void world_renderer::keep(graphics::world_frame const &frame, view_drawing const &drawing) {
+  /// Draws the views and keeps them, and what finishing them needs, on the card, reading nothing back
+  current const made_current{context};
+  keep_unread();
+  auto const glowing{draw_views(frame, drawing)};
+  kept.size = frame.size;
+  kept.colour = colour;
+  kept.depths = frame.keep_depths ? outputs[depth_output] : 0;
+  kept.indices = frame.keep_indices ? outputs[index_output] : 0;
+  kept.glow = frame.glow ? outputs[glow_output] : 0;
+  kept.linear_levels = tables[linear_table];
+  kept.views.clear();
+  for(size_t index{0}; index != frame.views.size(); ++index) {
+    auto const &view{frame.views[index]};
+    kept.views.push_back({view.bounds, view.pixel_scale, index < glowing.size() && glowing[index]});
+  }
+  kept.veiled = frame.keep_clearness && ((frame.clouds && !frame.clouds->puffs.empty()) || (frame.prop_vapour && !frame.prop_vapour->triangles.empty()) ||
+                                         (frame.dust_smoke && !frame.dust_smoke->puffs.empty()));
+  check_gl(api, "drawing the 3D views");
+}
+
+void world_renderer::complete(graphics::frame_finish const &finish) {
+  current const made_current{context};
+  if(kept.colour == 0 || !finisher) throw std::runtime_error{"the GPU renderer has no views kept to finish"};
+  finisher->finish(kept, finish);
+}
+
+void world_renderer::hand_back(render::framebuffer &output) {
+  current const made_current{context};
+  if(!finisher) throw std::runtime_error{"the GPU renderer has finished no frame"};
+  finisher->read(output);
 }
 
 } // namespace corncob::gpu

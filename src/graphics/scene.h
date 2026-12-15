@@ -207,7 +207,16 @@ private:
   bool beyond_draw_distance(world::placed_object const &object, camera const &observer) const noexcept;
   shadow_plan plan_shadows(world::theatre const &theatre, camera const &observer, std::span<shadow_caster const> casters, bool fading) const;
   std::vector<shadow_cast> cast_shadows(shadow_plan const &plan, camera const &observer, maths::rotation const &rotation) const;
-  void draw_shadows(std::span<shadow_cast const> casts, std::span<view_parameters const> views, bool full_colour);
+  // With fragments, records the pixels the shadows would darken there, for the backend to darken them, instead.
+  void draw_shadows(std::span<shadow_cast const> casts, std::span<view_parameters const> views, bool full_colour,
+                    std::vector<shadow_fragment> *fragments = nullptr);
+  std::vector<shadow_fragment> shadow_fragments;                               // The last kept frame's, for the backend.
+  bool finishing_on_gpu{false};
+  // Where the frame kept on the GPU began: the random stream and the ground's dots, for the CPU to draw it again from.
+  random_source kept_random;
+  ground_field kept_detail;
+  // Puts the random stream and the ground's dots back to where the kept frame began, and falls back to the CPU.
+  void lose_kept();
   // A frame from drawing its views to finishing it: what finishing it needs, and its buffers while it waits.
   struct frame_state;
   // A frame whose views the GPU still draws, to be finished next, and one to draw the next frame with. A copy of the
@@ -225,11 +234,16 @@ private:
   // Forgets the frame left drawing, if any, telling the backend it will never be finished.
   void drop_waiting() noexcept;
   // Draws everything of a frame that reads the world, the camera or the random streams, and has the views drawn: by the
-  // CPU, by the GPU, or, deferred, begun on the GPU into the frame's own output. False if the GPU fails to draw it.
+  // CPU, by the GPU, or, deferred, begun on the GPU into the frame's own output, or, kept, kept on the GPU, to be
+  // finished there. False if the GPU fails to draw it.
   bool draw_frame(world::theatre const &theatre, camera const &observer, unsigned int frame, uint16_t timer, frame_state &state,
-                  render::framebuffer &output, instrument_telemetry const *telemetry, bool deferred);
-  // The rest, once the views are drawn: shadows, glow, the gunsight and the cockpit panel, into the output.
-  void finish_frame(frame_state &state, render::framebuffer &output);
+                  render::framebuffer &output, instrument_telemetry const *telemetry, bool deferred, bool kept = false);
+  // The rest, once the views are drawn: shadows, glow, the gunsight and the cockpit panel, into the output; or, kept, on
+  // the GPU, from the shadows' pixels and what the processor draws around and over the views, which the frame's own
+  // output keeps, leaving the caller's as it was. False if the GPU fails to finish it.
+  bool finish_frame(frame_state &state, render::framebuffer &output);
+  // Whether the next frame drawn for this camera would be kept on the GPU and finished there.
+  bool keeps(camera const &observer) const noexcept;
   // Swaps the buffers the views were drawn into with the frame's.
   void exchange_buffers(frame_state &state) noexcept;
 
@@ -260,6 +274,16 @@ public:
                                     uint16_t timer, random_source &random, render::framebuffer &output, instrument_telemetry const *telemetry = nullptr);
   render_statistics preview(world::theatre const &theatre, camera const &observer, unsigned int frame,
                             uint16_t timer, random_source const &random, render::framebuffer &output, instrument_telemetry const *telemetry = nullptr) const;
+  // Whether a backend that can finish frames itself, on the GPU, finishes them there, so that render reads back only the
+  // finished frame, and render_kept nothing at all. Off until turned on.
+  void finish_on_gpu(bool value) noexcept;
+  // As render, but a frame the GPU draws and can finish is kept there, finished, for the caller to show from the GPU or
+  // read back with read_kept, and the output is left as it was: true then. A frame drawn at once into the output, as
+  // render draws it, gives false.
+  bool render_kept(world::theatre const &theatre, camera const &observer, unsigned int frame, uint16_t timer,
+                   random_source &random, render::framebuffer &output, instrument_telemetry const *telemetry = nullptr);
+  // Reads the last frame kept on the GPU back into the output, as render would have drawn it; false if it can't.
+  bool read_kept(render::framebuffer &output);
 };
 
 } // namespace corncob::graphics

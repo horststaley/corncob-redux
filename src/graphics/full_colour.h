@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -50,6 +51,33 @@ struct glow_profile {
 };
 
 glow_profile theatre_glow(world::theatre const &theatre, colour_table const &palette);
+
+// How colour_target::bloom spreads glow, which the GPU renderer spreads it by too: over cells about a pixel of the
+// original display wide, a tight glow close to its source and a wide one around it, blurred by these radii in cells,
+// the light multiplied by the gain before it saturates by a curve in steps of the square root of the light.
+namespace glow_spread {
+inline int constexpr tight_radius{2};
+inline int constexpr wide_radius{8};
+inline double constexpr tight_share{0.5};
+inline double constexpr gain{6.0};
+inline unsigned int constexpr curve_steps_per_root{1024};
+// Whether its multiply-adds round once, fused, as they do where the processor fuses them fast, as on Apple silicon,
+// rather than after the multiplication too: a GPU spreading glow must round as the processor's spreading does.
+#if defined(__FP_FAST_FMAF) || defined(__ARM_FEATURE_FMA)
+inline bool constexpr fused{true};
+#else
+inline bool constexpr fused{false};
+#endif
+inline float multiply_add(float const a, float const b, float const c) noexcept {
+  if constexpr(fused) {
+    return std::fma(a, b, c);
+  } else {
+    return a * b + c;
+  }
+}
+// How far a glow of this profile brightens towards white, out of 256, at each step of that curve.
+std::vector<float> levels(glow_profile const &profile);
+} // namespace glow_spread
 
 // Each output pixel's glow, one byte each, and the bounds of the pixels marked; kept from frame to frame, so that
 // each frame clears only what the last one marked.
@@ -124,6 +152,12 @@ public:
   // ground texture's variation kept. Where clouds over it let only `clear` out of 255 of it show, only that share of the
   // pixel changes, and the clouds stay.
   void overlay_shaded(size_t index, uint8_t colour, unsigned int level, unsigned int clear) noexcept;
+  // What darken and overlay_shaded shade by, for a renderer that shades the frame elsewhere: haze's weight out of 256 on
+  // a pixel at a reciprocal depth, as darken veils it; for each such weight, the colours darken shades towards; and each
+  // palette colour as shown, and black as shown after them, then each colour shaded at each level, 16 to a level.
+  unsigned int shadow_haze(perspective_view const &view, int x, int y, double reciprocal_depth) const noexcept;
+  void shadow_tones(uint8_t floor, std::span<render::rgba_pixel, 257> floors, std::span<render::rgba_pixel, 257> blacks) const noexcept;
+  void shaded_palette(std::span<render::rgba_pixel, 17> colours, std::span<render::rgba_pixel, 256> shaded) const noexcept;
   // Light the pixels written next as a face with this unit normal, in camera space, turned towards the eye.
   void light_face(vec3<double> const &normal) noexcept;
   void unlit_face() noexcept {face = {256, 256, 256};}

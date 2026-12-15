@@ -9,6 +9,7 @@
 #include <vector>
 #include "vectorstorm/vector/vector3.h"
 #include "graphics/raster.h"
+#include "graphics/world_backend.h"
 #include "render/framebuffer.h"
 #include "world/world.h"
 
@@ -62,6 +63,11 @@ public:
 private:
   std::vector<uint8_t> covered;
   unsigned int width{0};
+  bool by_strength{false};                                                     // Full colour's shading, rather than the palette's.
+  // While recording, the fragments recorded for the backend to shade the frame by, and for each one the one recorded
+  // before it on its pixel, one past its place, or none; the last on each pixel is in `slot`.
+  std::vector<shadow_fragment> *fragments{nullptr};
+  std::vector<uint32_t> earlier;
   unsigned int first_row{std::numeric_limits<unsigned int>::max()};  // Rows shaded since the last clear; none while first > last.
   unsigned int last_row{0};
   // Full colour only.
@@ -71,8 +77,16 @@ private:
   std::span<uint8_t const> clearness;                                          // How much of each pixel shows through the clouds over it, out of 255; none for no clouds.
 
 public:
-  void resize(unsigned int frame_width, unsigned int frame_height, bool full_colour);
+  // While recording, shadows record each pixel they would shade into `recorded`, for a backend that tests them against
+  // its views' depth itself, rather than testing them against the depth buffer and shading here; nothing is shaded.
+  void resize(unsigned int frame_width, unsigned int frame_height, bool full_colour, std::vector<shadow_fragment> *recorded = nullptr);
   void clear();
+  bool recording() const noexcept {return fragments != nullptr;}
+  // Records a pixel that a shadow at `reciprocal_depth` would shade, wherever nothing nearer hides it: in full colour by
+  // `coverage` out of 255 of the current caster's strength, in the palette's colours at `coverage` as its level. Leaves
+  // out a pixel that could never change the frame: one that a pixel recorded before it, no nearer and no weaker, shows
+  // wherever it would show. Returns the fragment recorded, or none.
+  shadow_fragment *record(unsigned int x, unsigned int y, double reciprocal_depth, unsigned int coverage);
   // The caster whose polygons are drawn next shades by `strength`, out of 256, where it covers a pixel fully.
   void begin_caster(unsigned int const strength) noexcept {caster_strength = strength;}
   // The current caster covers a pixel by `coverage` out of 255, in full colour: the pixel takes the caster's strength in that
@@ -90,7 +104,7 @@ public:
   // How much of a pixel shows through the clouds over it, out of 255: all of it where there are none.
   unsigned int clear(size_t const index) const noexcept {return clearness.empty() ? 255u : clearness[index];}
   // Whether the frame is drawn in full colour, where shadows darken by coverage, a smooth edge's fringe included.
-  bool full_colour() const noexcept {return !slot.empty();}
+  bool full_colour() const noexcept {return by_strength;}
 
   bool claim(unsigned int const x, unsigned int const y) {
     /// True the first time a pixel is shaded since the last clear
@@ -129,6 +143,10 @@ inline colour_index shadowed_index(unsigned int const colour, unsigned int const
   /// An indexed pixel of palette colour `colour` under a shadow of `level`, until the frame is shown
   return static_cast<colour_index>((colour & 15u) | (std::min(level, ground_shadow::levels) << 4));
 }
+
+// The depth at most which a shadow at this reciprocal depth shows, in the depth buffer's single precision: the largest
+// that passes depth_raster::shadow's test.
+float shadow_nearest(double reciprocal_depth) noexcept;
 
 inline bool shadow_dithered(unsigned int const x, unsigned int const y, unsigned int const coverage) noexcept {
   /// A 4x4 Bayer matrix: coverage n shades exactly n pixels of every aligned block

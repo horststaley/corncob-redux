@@ -53,6 +53,45 @@ struct world_frame {
   prop_vapour_frame const *prop_vapour{nullptr};                               // With the look on, the discs and vapour to draw over the views.
   smoke_frame const *dust_smoke{nullptr};                                      // With dust and smoke on, the dust and smoke to draw over the views.
   ground_frame const *ground{nullptr};                                         // With the ground texture on, the texture of the views' ground.
+  // Drawn to be finished by the backend itself, what it keeps of the views for that instead of handing it back: the
+  // depth and, in the palette's colours, the palette indices the frame's shadows land on, and how much of each pixel
+  // shows through its clouds, dust, smoke, propeller discs and vapour.
+  bool keep_depths{false};
+  bool keep_indices{false};
+  bool keep_clearness{false};
+};
+
+// A pixel of a shadow, cast on the processor, which the backend finishing a frame itself shows where nothing nearer
+// hides it, in the order cast: a pixel takes its veil, in full colour, or its level, in the palette's colours, from the
+// first of its shadows it shows.
+struct shadow_fragment {
+  uint16_t x;
+  uint16_t y;
+  float nearest;                                                               // It shows where the views' depth is at most this.
+  // In full colour, its strength out of 256 before clouds veil it, and above it, from bit 16, haze's weight out of 256 on
+  // the surface it lies on; in the palette's colours, its level.
+  uint32_t data;
+};
+
+// What the processor hands a backend that finishes a frame itself, from the views it kept: the shadows to darken them
+// by, their glow to spread, and the pixels the processor draws over and around them.
+struct frame_finish {
+  std::span<shadow_fragment const> shadows;
+  bool full_colour{false};                                                     // Whether shadows darken by strength, rather than shading by level.
+  // In full colour, for each weight of haze from 0 to 256, the hazed, shown colour that what is nearly black lifts
+  // towards, and black, as colour_target::darken shades towards them.
+  std::span<render::rgba_pixel const> shadow_floors;
+  std::span<render::rgba_pixel const> shadow_blacks;
+  // In the palette's colours, each index as shown, and black as shown after them, and each index shaded at each level, 16
+  // to a level, as colour_target::overlay_shaded shows them.
+  std::span<render::rgba_pixel const> shown;
+  std::span<render::rgba_pixel const> shaded;
+  // With glow on, how far a glow brightens towards white, out of 256, by steps of the square root of its light, as
+  // colour_target::bloom spreads it; empty for none.
+  std::span<float const> glow_levels;
+  // Every pixel of the frame the processor draws, the cockpit panel, its instruments and the gunsight, over and around
+  // the views; alpha 0 where the views show instead.
+  render::framebuffer const *layer{nullptr};
 };
 
 // Draws a frame's views from their recording into the output's view rectangles, leaving every other pixel as it was.
@@ -84,6 +123,12 @@ protected:
   virtual void collect(std::uint64_t /*ticket*/) {}
   // Forgets a frame begun and never to be finished, without reading its views back.
   virtual void drop(std::uint64_t /*ticket*/) noexcept {}
+  // A backend that finishes frames itself, on the graphics card, says so; it then draws views it keeps, finishes them
+  // into a frame of its own, and hands that back on request.
+  virtual bool finishes() const noexcept {return false;}
+  virtual void keep(world_frame const & /*frame*/, view_drawing const & /*drawing*/) {}
+  virtual void complete(frame_finish const & /*finish*/) {}
+  virtual void hand_back(render::framebuffer & /*output*/) {}
 
 public:
   virtual ~world_backend() = default;
@@ -108,6 +153,20 @@ public:
   // Says a frame begun will never be finished, so that its views need not be kept.
   void abandon(std::uint64_t const ticket) noexcept {
     drop(ticket);
+  }
+  // Whether it can finish frames itself, so that nothing need be read back from the graphics card.
+  bool finishes_frames() const noexcept {return reason.empty() && finishes();}
+  // Draws a frame's views and keeps them on the card, for finish_kept to finish there, with whatever the processor
+  // draws: it hands nothing back. Either is false, having noted why, as draw is.
+  bool draw_kept(world_frame const &frame, view_drawing const &drawing) noexcept {
+    return attempt([&]{keep(frame, drawing);});
+  }
+  bool finish_kept(frame_finish const &finish) noexcept {
+    return attempt([&]{complete(finish);});
+  }
+  // Reads the frame it finished last back into the output, as the processor would have finished it.
+  bool read_finished(render::framebuffer &output) noexcept {
+    return attempt([&]{hand_back(output);});
   }
   // Why it stopped drawing, or nothing while it works.
   std::string const &failure() const noexcept {return reason;}
