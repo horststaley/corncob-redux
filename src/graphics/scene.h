@@ -175,7 +175,8 @@ private:
     world::placed_object object;
     resources::model_address model;
     std::optional<figure_shapes> figure;                                       // A living person casts their posed figure instead.
-    resources::replacement_model const *replacement{nullptr};                  // The GPU's model drawn in its place casts instead.
+    resources::replacement_model const *replacement{nullptr};                  // The model drawn in its place casts instead:
+                                                                               // a world's own, or the GPU's replacement.
     bool fixed{false};                                                         // A building or other static object.
   };
   // Where a frame's shadows fall: along the sunlight, onto the raised runways and walkable tops or the ground, each

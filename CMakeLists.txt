@@ -308,6 +308,8 @@ embed_resource(rescue_van_model models/rescue_van.model)
 embed_resource(cobworks_world worlds/cobworks/cobworks.cct)
 embed_resource(cobworks_briefing worlds/cobworks/cobworks.twr)
 embed_resource(cobworks_scenery worlds/cobworks/cobworks.scenery)
+embed_resource(cobworks_alien_model worlds/cobworks/alien.model)
+embed_resource(cobworks_vacuum_model worlds/cobworks/vacuum.model)
 
 
 # The optional GPU world renderer loads OpenGL from whichever context it is given, so it links no GL library.

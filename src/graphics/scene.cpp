@@ -1217,6 +1217,13 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   }};
   // Replacement models are the GPU renderer's alone: the CPU renderer, collisions and gameplay keep the original models.
   auto const *const replacements{gpu && settings.replacement_models ? &resources::embedded_replacements() : nullptr};
+  // A world's own models are drawn by both renderers, whatever the setting, in place of the original's or a replacement.
+  auto drawn{[&](world::object_type const type, resources::model_address const model) -> resources::replacement_model const * {
+    if(theatre.models) {
+      if(auto const *const own{theatre.models->find(type, model)}) return own;
+    }
+    return replacements ? replacements->find(type, model) : nullptr;
+  }};
   // The player's aircraft shows its controls on its replacement model, whose control surfaces follow them from frame to
   // frame, drawn or not, so that a change of view finds them where they are.
   std::optional<resources::control_positions> controls;
@@ -1243,7 +1250,7 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
     auto const matrix{geometry.definition(object.type).rotate_below_tier != 0 ? maths::compose(rotation, inverse) : rotation};
     auto const origin{rotate(rotation, item.relative)};
     // A stage that no replacement names, such as damage or a wreck, keeps its original model.
-    auto const *const replacement{replacements ? replacements->find(object.type, item.model) : nullptr};
+    auto const *const replacement{drawn(object.type, item.model)};
     std::optional<figure_shapes> figure;
     if(figured(object)) {
       figure = person(object);
@@ -1272,7 +1279,7 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   // In first person the player's own walker or aircraft is not drawn, but still casts its shadow.
   if(aircraft_shadowed && observer.body && !observer.external) {
     if(auto const item{as_player(*observer.body)}) {
-      auto const *const own{replacements ? replacements->find(observer.body->type, item->model) : nullptr};
+      auto const *const own{drawn(observer.body->type, item->model)};
       casters.push_back({*observer.body, item->model, figured(*observer.body) ? std::optional{person(*observer.body)} : std::nullopt, own});
     }
   }

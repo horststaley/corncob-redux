@@ -9,7 +9,9 @@ original's worlds are, so that both renderers draw them:
   the cages, the roaming vehicles, the six missions' orbs and targets, and the roof: the original's own forcefield
   slabs, the kind that roof its orbs' enclosures, floating over the walls with a gap between;
 - cobworks.twr: the sky, atmosphere and briefing, with the six missions;
-- cobworks.scenery: the store's floor, walls, shelving, signs, cages, tool rental and garden centre, as world scenery.
+- cobworks.scenery: the store's floor, walls, shelving, signs, cages, tool rental and garden centre, as world scenery;
+- alien.model and vacuum.model: the store's own models of the aliens and the roaming vehicles, which both renderers
+  draw in their place in this world alone, in the replacement models' format (docs/replacement-models.md).
 
 docs/cobworks describes the store and docs/world-scenery.md the scenery's format. Run from the repository root:
 
@@ -965,6 +967,132 @@ def roof_extent():
     return (across - 1) * ROOF_PITCH / 2 + SLAB / 2, (along - 1) * ROOF_PITCH / 2 + SLAB / 2
 
 
+# The store's own models of two of the original's objects, drawn in their place in this world alone, by both renderers.
+# They are in the replacement models' format (docs/replacement-models.md), in world units here and written in model
+# units, 50 to each, around the object's position: +x its front, +y its left, +z up. The colours from 0x100 up are the
+# original's colour variables, which the game sets for each object as it draws it.
+ALIEN_COLOUR = 0x2e31                     # The alien, by its quality.
+VEHICLE_BODY, VEHICLE_WHEELS = 0x601a, 0x601c  # The ground vehicle's body and wheels, by its quality.
+VEHICLE_LAMP = 0x601e                     # The lamp on the ground vehicle's aerial, which blinks.
+
+
+class ObjectModel:
+    """A model drawn for an original object type in place of the original models it names."""
+
+    def __init__(self, title, types, replaces):
+        self.title = title
+        self.types = types                # (number, name) of each object type
+        self.replaces = replaces          # the original models' addresses
+        self.lines = []
+
+    def polygon(self, colour, points):
+        self.lines.append(f'polygon {colour_text(colour)}  ' + '  '.join(vertex(p) for p in points))
+
+    def line(self, colour, points):
+        self.lines.append(f'line {colour_text(colour)}  ' + '  '.join(vertex(p) for p in points))
+
+    def disc(self, colour, diameter, centre):
+        self.lines.append(f'disc {colour_text(colour)} {round(diameter * 50)}  {vertex(centre)}')
+
+    def band(self, colour, below, above):
+        """The sides between two rings of as many corners, one above the other."""
+        for i in range(len(below)):
+            j = (i + 1) % len(below)
+            self.polygon(colour, [below[i], below[j], above[j], above[i]])
+
+    def written(self):
+        lines = [f'# {self.title}', '# Made for Corncob Redux by tools/make_cobworks.py; see docs/cobworks and '
+                 'docs/replacement-models.md.', 'model 1']
+        lines += [f'type {number}  # {name}' for number, name in self.types]
+        lines += [f'replaces {address:#06x}' for address in self.replaces]
+        return '\n'.join(lines + self.lines) + '\n'
+
+
+def colour_text(colour):
+    return f'{colour:#06x}' if colour >= 0x100 else str(colour)
+
+
+def ring(radius, z, x=0, sides=6):
+    """A ring's corners, from the front round to the left."""
+    return [(x + radius * math.cos(math.pi / sides + i * 2 * math.pi / sides),
+             radius * math.sin(math.pi / sides + i * 2 * math.pi / sides), z) for i in range(sides)]
+
+
+def alien_model():
+    """A caged alien: every locked item in the store is one. A squat, domed creature in its quality's colour, as the
+    original alien takes it, on three stubby legs, with two eyes on stalks, small arms and an orange price tag. It stands
+    within about the original's size, eight across and sixteen up, which its hits keep."""
+    model = ObjectModel('COBWORKS: a caged alien, drawn in place of the original alien in this world alone',
+                        [(57, 'alien')], [0x2ecc])
+    for angle in (0, 2 * math.pi / 3, 4 * math.pi / 3):
+        x, y = 2.2 * math.cos(angle), 2.2 * math.sin(angle)
+        # each leg two crossed slabs, so that it shows from every side, black on the store's dark grey floor
+        model.polygon(BLACK, [(x - 0.5, y, 0), (x + 0.5, y, 0), (x + 0.4, y, 3.2), (x - 0.4, y, 3.2)])
+        model.polygon(BLACK, [(x, y - 0.5, 0), (x, y + 0.5, 0), (x, y + 0.4, 3.2), (x, y - 0.4, 3.2)])
+    # six-sided, for few polygons: eight of them stand along the main aisle
+    bottom, waist, shoulders, top = ring(3.2, 3), ring(4, 6), ring(3, 9.5), ring(1.2, 12.5)
+    model.polygon(ALIEN_COLOUR, bottom)
+    model.band(ALIEN_COLOUR, bottom, waist)
+    model.band(ALIEN_COLOUR, waist, shoulders)
+    model.band(ALIEN_COLOUR, shoulders, top)
+    model.polygon(ALIEN_COLOUR, top)
+    model.line(BLACK, waist + waist[:1])
+    # a dark belt, and a mouth across its front
+    model.line(BLACK, [(2.5, -0.9, 10.2), (2.6, 0, 9.8), (2.5, 0.9, 10.2)])
+    for side in (1, -1):
+        # an eye on a stalk from the crown, white with a black pupil to the front
+        model.line(BLACK, [(0.4, side * 0.8, 12.3), (0.6, side * 1.9, 14.6)])
+        model.disc(WHITE, 1.5, (0.6, side * 1.9, 14.9))
+        model.disc(BLACK, 0.6, (1.3, side * 1.9, 14.9))
+        # an arm from the shoulder, down and forward, with a hand: black, as the legs are, since in the body's colour
+        # it would vanish against the body on the CPU renderer, which draws them in the one palette colour
+        model.line(BLACK, [(0, side * 3.5, 7.5), (1.2, side * 4.4, 6.2), (1.8, side * 4.5, 5)])
+        model.disc(BLACK, 1.2, (1.8, side * 4.5, 4.6))
+    # the price tag on a string from its right hand, orange with a white edge
+    model.line(BLACK, [(1.8, -4.5, 4.4), (2.0, -4.5, 3.6)])
+    tag = [(1.5, -4.6, 3.6), (2.5, -4.6, 3.6), (2.5, -4.6, 2.0), (1.5, -4.6, 2.0)]
+    model.polygon(ORANGE, tag)
+    model.line(WHITE, tag + tag[:1])
+    return model
+
+
+def vacuum_model():
+    """A roaming vacuum: the store's ground vehicles. A canister vacuum in its quality's colours, as the original
+    vehicle takes them, on four wheels, with a black bumper, a floor head in front on its hose, one big white eye on a
+    stalk over the hose, and the original's blinking lamp on a stalk. Black, not the floor's dark grey, shows on the store's floor. It
+    stands within about the original's size, 36 long and 42 up."""
+    model = ObjectModel('COBWORKS: a roaming vacuum, drawn in place of the original ground vehicle in this world alone',
+                        [(12, 'ground_vehicle')], [0x6088])
+    for x, y in ((5, 8), (5, -8), (-9, 8), (-9, -8)):
+        model.disc(VEHICLE_WHEELS, 4, (x, y, 2))
+    # the canister, a bumper round its foot, and a lid
+    foot, bumper, body, shoulder, lid = (ring(10.6, 2, -2), ring(10.6, 4.5, -2), ring(10, 4.5, -2), ring(10, 11, -2),
+                                         ring(7, 13.5, -2))
+    model.polygon(BLACK, foot)
+    model.band(BLACK, foot, bumper)
+    model.band(VEHICLE_BODY, body, shoulder)
+    model.band(VEHICLE_BODY, shoulder, lid)
+    model.polygon(VEHICLE_BODY, lid)
+    model.line(BLACK, shoulder + shoulder[:1])
+    model.line(BLACK, lid + lid[:1])
+    # the floor head in front, low and wide
+    model.polygon(BLACK, [(10, -7, 2.5), (16, -7, 2.5), (16, 7, 2.5), (10, 7, 2.5)])
+    for low, high in (((16, -7), (16, 7)), ((10, -7), (16, -7)), ((10, 7), (16, 7))):
+        model.polygon(ORANGE, [(*low, 0.5), (*high, 0.5), (*high, 2.5), (*low, 2.5)])
+    # its hose, from the back of the lid up over the top and down to the head, as two crossed ribbons
+    hose = [(-7, 0, 12.5), (-3, 0, 20), (10, 0, 15), (13, 0, 2.5)]
+    for a, b in zip(hose, hose[1:]):
+        model.polygon(BLACK, [(a[0], -0.8, a[2]), (b[0], -0.8, b[2]), (b[0], 0.8, b[2]), (a[0], 0.8, a[2])])
+        model.polygon(BLACK, [(a[0], 0, a[2] - 0.8), (b[0], 0, b[2] - 0.8), (b[0], 0, b[2] + 0.8), (a[0], 0, a[2] + 0.8)])
+    # one big eye on a short stalk over the hose, clear of it from the front and the sides, and the lamp on its stalk
+    model.line(BLACK, [(-1, 0, 19.5), (-1, 0, 21.5)])
+    model.disc(WHITE, 5, (-1, 0, 23.5))
+    model.disc(BLACK, 2, (1, 0, 23.5))
+    model.line(BLACK, [(-4, 0, 13.5), (-5, 0, 30)])
+    model.disc(VEHICLE_LAMP, 3, (-5, 0, 31))
+    return model
+
+
 def objects():
     """The objects, with the flags, timers and heights the expansion's own worlds give each kind."""
     result = []
@@ -1172,6 +1300,8 @@ def files():
         'cobworks.cct': theatre(),
         'cobworks.twr': BRIEFING.replace('\n', '\r\n').encode('ascii'),
         'cobworks.scenery': scenery.written('COBWORKS, Home & Yard: the store\'s buildings, under its roof of forcefields').encode('ascii'),
+        'alien.model': alien_model().written().encode('ascii'),
+        'vacuum.model': vacuum_model().written().encode('ascii'),
     }
 
 
@@ -1182,6 +1312,9 @@ SOURCES = {
     'cobworks.scenery': 'the store\'s floor, walls, shelving, signs, cages, tool rental and garden centre, and round it the '
                         'car park and its cars, the roads, the road sign, the units, the loading dock, the lumber yard, '
                         'garden stock and trees',
+    'alien.model': 'the store\'s own model of the original\'s alien, a caged alien, drawn in its place in this world alone',
+    'vacuum.model': 'the store\'s own model of the original\'s ground vehicle, a roaming vacuum, drawn in its place in this '
+                    'world alone',
 }
 
 
@@ -1192,12 +1325,13 @@ def provenance(contents):
                   'file: the store\'s scenery, its layout and its briefing\'s text take nothing from the original game\'s '
                   'assets or from any real store\'s name, logo or sign. The briefing\'s first line, its sun, gravity, '
                   'air, stars and atmosphere, is Morning\'s, from the original\'s morning.twr, so that the aircraft flies '
-                  'as it does there. The objects place the original game\'s own object types, '
-                  'drawn with its own models, as the original\'s worlds place them: the runway pieces and ends, the '
-                  'control tower and its doorway, the aircraft, the UFOs, the orbs, the aliens, the ground vehicles, '
-                  'the missions\' targets and the roof\'s forcefield slabs; '
-                  'those models stay the original\'s and none is copied here. With replacement models on, as in the GPU '
-                  'stills, the fork\'s own replacement models in assets/models stand in where it has one, such as the orb.',
+                  'as it does there. The objects place the original game\'s own object types, as the original\'s worlds '
+                  'place them: the runway pieces and ends, the control tower and its doorway, the aircraft, the UFOs, the '
+                  'orbs, the aliens, the ground vehicles, the missions\' targets and the roof\'s forcefield slabs. The '
+                  'aliens and the ground vehicles are drawn with the store\'s own models, alien.model and vacuum.model, '
+                  'original work made here, in this world alone; the rest with the original\'s own models, which stay the '
+                  'original\'s and none of which is copied here. With replacement models on, as in the GPU stills, the '
+                  'fork\'s own replacement models in assets/models stand in where it has one, such as the orb.',
         'generator': 'tools/make_cobworks.py',
         'files': [{'path': name, 'source': SOURCES[name], 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
                   for name, data in contents.items()],

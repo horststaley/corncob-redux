@@ -1,10 +1,13 @@
 #include "theatre_catalog.h"
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 #include "resources/assets.h"
 #include "resources/collection.h"
+#include "resources/replacement_models.h"
 #include "resources/world_scenery.h"
 
 namespace corncob::world {
@@ -17,13 +20,19 @@ resources::collection const &expansion() {
   return assets;
 }
 
-// A world made for the fork: its objects, its briefing and its scenery, embedded beside the original's, and what takes
-// its forcefields down.
+using embedded_asset = std::span<uint8_t const> (*)() noexcept;
+
+// COBWORKS' own models: its caged aliens and roaming vacuums
+std::array<embedded_asset, 2> constexpr cobworks_models{resources::cobworks_alien_model_asset, resources::cobworks_vacuum_model_asset};
+
+// A world made for the fork: its objects, its briefing, its scenery and its own models of original objects, embedded
+// beside the original's, and what takes its forcefields down.
 struct fork_world {
   std::string_view dos_name;
-  std::span<uint8_t const> (*objects)() noexcept;
-  std::span<uint8_t const> (*briefing)() noexcept;
-  std::span<uint8_t const> (*scenery)() noexcept;
+  embedded_asset objects;
+  embedded_asset briefing;
+  embedded_asset scenery;
+  std::span<embedded_asset const> models;
   forcefield_rule forcefields;
 };
 std::array<fork_world, 1> constexpr fork_worlds{
@@ -32,6 +41,7 @@ std::array<fork_world, 1> constexpr fork_worlds{
     .objects{resources::cobworks_world_asset},
     .briefing{resources::cobworks_briefing_asset},
     .scenery{resources::cobworks_scenery_asset},
+    .models{cobworks_models},
     // each of its missions has an orb; only tool rental's, whose goal is its own destruction, holds up the roof
     .forcefields{forcefield_rule::target_orbs},
   },
@@ -137,6 +147,17 @@ theatre load_theatre(std::string_view const name) {
         resources::parse_world_scenery({reinterpret_cast<char const*>(text.data()), text.size()}));
     }
     result.scenery = scenery;
+    static std::array<std::shared_ptr<resources::replacement_bank const>, fork_worlds.size()> banks;
+    auto &models{banks[static_cast<size_t>(fork - fork_worlds.data())]};
+    if(!models) {
+      std::vector<resources::replacement_model> parsed_models;
+      for(auto const asset : fork->models) {
+        auto const text{asset()};
+        parsed_models.push_back(resources::parse_replacement_model({reinterpret_cast<char const*>(text.data()), text.size()}));
+      }
+      models = std::make_shared<resources::replacement_bank const>(std::move(parsed_models));
+    }
+    result.models = models;
     result.forcefields = fork->forcefields;
   }
   return result;

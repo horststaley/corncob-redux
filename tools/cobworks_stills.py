@@ -53,6 +53,10 @@ VIEWS = [
     ('gap-run', 'Gap Run\'s targets: the gap under the roof at the store\'s south-east corner and the site on that corner, '
                 'from outside, just above the roof',
      ['--eye=14100,7000,1300', '--at=13210,7990,1036', '--fov=80']),
+    ('caged-alien', 'an alien in a cage in tools, the store\'s own model of it, from the main aisle, 20 up',
+     ['--eye=9480,10070,20', '--at=9450,10150,8', '--fov=40']),
+    ('vacuum', 'a vacuum roaming the main aisle, the store\'s own model of the ground vehicle, from in front of it, 28 up',
+     ['--eye=9580,9660,28', '--at=9500,9700,10', '--fov=50']),
 ]
 
 

@@ -454,6 +454,7 @@ std::optional<world::theatre> campaign_store::load_world(std::string_view const 
   result.briefing = std::move(original.briefing);
   result.missions = std::move(original.missions);
   result.scenery = std::move(original.scenery);
+  result.models = std::move(original.models);
   result.forcefields = original.forcefields;
   return result;
 }

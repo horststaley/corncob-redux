@@ -1,6 +1,6 @@
 {
   "reference": "COBWORKS, Home & Yard: GEN-94's store, a giant home-improvement store to fly through",
-  "origin": "Original work made for the horststaley/corncob-redux fork by tools/make_cobworks.py, which writes every file: the store's scenery, its layout and its briefing's text take nothing from the original game's assets or from any real store's name, logo or sign. The briefing's first line, its sun, gravity, air, stars and atmosphere, is Morning's, from the original's morning.twr, so that the aircraft flies as it does there. The objects place the original game's own object types, drawn with its own models, as the original's worlds place them: the runway pieces and ends, the control tower and its doorway, the aircraft, the UFOs, the orbs, the aliens, the ground vehicles, the missions' targets and the roof's forcefield slabs; those models stay the original's and none is copied here. With replacement models on, as in the GPU stills, the fork's own replacement models in assets/models stand in where it has one, such as the orb.",
+  "origin": "Original work made for the horststaley/corncob-redux fork by tools/make_cobworks.py, which writes every file: the store's scenery, its layout and its briefing's text take nothing from the original game's assets or from any real store's name, logo or sign. The briefing's first line, its sun, gravity, air, stars and atmosphere, is Morning's, from the original's morning.twr, so that the aircraft flies as it does there. The objects place the original game's own object types, as the original's worlds place them: the runway pieces and ends, the control tower and its doorway, the aircraft, the UFOs, the orbs, the aliens, the ground vehicles, the missions' targets and the roof's forcefield slabs. The aliens and the ground vehicles are drawn with the store's own models, alien.model and vacuum.model, original work made here, in this world alone; the rest with the original's own models, which stay the original's and none of which is copied here. With replacement models on, as in the GPU stills, the fork's own replacement models in assets/models stand in where it has one, such as the orb.",
   "generator": "tools/make_cobworks.py",
   "files": [
     {
@@ -20,6 +20,18 @@
       "source": "the store's floor, walls, shelving, signs, cages, tool rental and garden centre, and round it the car park and its cars, the roads, the road sign, the units, the loading dock, the lumber yard, garden stock and trees",
       "bytes": 254025,
       "sha256": "9b50c0be4f354c1840b972b6e52a1ba91f1dababc8c4b08366af781d7316e0fa"
+    },
+    {
+      "path": "alien.model",
+      "source": "the store's own model of the original's alien, a caged alien, drawn in its place in this world alone",
+      "bytes": 2502,
+      "sha256": "5cd5b483a8a5d4ee3d4fc7a5b4b4fb25ae2250fc470e5bd195b90529301b18bc"
+    },
+    {
+      "path": "vacuum.model",
+      "source": "the store's own model of the original's ground vehicle, a roaming vacuum, drawn in its place in this world alone",
+      "bytes": 2779,
+      "sha256": "f949dfeb37a431efd93f7e1dafd42870b61107ee13fa6860a75d0eb4df28a37a"
     }
   ]
 }
