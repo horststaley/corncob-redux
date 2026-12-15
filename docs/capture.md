@@ -95,8 +95,14 @@ GPU renderer draws. `--damage N`
 draws the aircraft's smoke as if it had taken N hits, 0 to 200; the
 simulation's own damage, which collisions read, is unchanged. `--stick
 ROLL,PITCH` holds the stick at that deflection throughout the simulation, each
--512 to 512 as the game's full deflection, positive pitch pulling up, for the
-aircraft without a scripted pilot; `--scene` refuses it. `--walk`
+-512 to 512 as the game's full deflection, positive roll to the right and
+positive pitch pulling up, for the aircraft without a scripted pilot;
+`--stick ROLL,PITCH,RUDDER` holds the pedals too, positive rudder to the left.
+`--flaps` starts the flight, which `--flight` begins, with the flaps down.
+`--scene` refuses both. The GPU renderer's replacement model of the player's
+aircraft shows them on its
+[control surfaces](replacement-models.md#control-surfaces), once the simulation
+has advanced and taken the stick. `--walk`
 holds the walk-forward control throughout the simulation and `--walk-fast`
 holds it with accelerated walking, for the pilot on foot.
 `--instrument-readings` prints, after the counts line or after each frame's
@@ -292,7 +298,7 @@ through the normal flight model and landing gear, so every run flies the same
 path. The scene sets its theatre, start, seed, flaps and throttle, and the
 camera is the cockpit with its panel, which shows the stick position and
 warning lights as the game does. `--world`, `--slalom`, `--mission`, `--pilot`,
-`--attitude`, `--speed`, `--seed`, `--experimental`, `--hold` and `--stick` are refused
+`--attitude`, `--speed`, `--seed`, `--experimental`, `--hold`, `--stick` and `--flaps` are refused
 with it; the look options, `--eye`, `--at` and `--chase` apply as usual.
 Weapons, `--rocket`, scheduled actions and object placement apply too, but
 they change the flight, so the named landing is the scene without them; after

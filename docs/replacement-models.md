@@ -23,7 +23,7 @@ aircraft, the radar and the generator orb gain more:
 | File | Object types | Replaces | What it adds |
 | --- | --- | --- | --- |
 | [control_tower.model](../assets/models/control_tower.model) | 6 `control_tower` | `0x4256` | The original's plain light grey block, white roof and black corners, with a dark grey plinth, faint joints between its concrete courses, and a low hatch and a small red warning light on the roof. |
-| [aircraft.model](../assets/models/aircraft.model) | 2 `aircraft`, 28 `internal_aircraft` | `0x4aa9` | A sixteen-sided fuselage, light above and dark below, a canopy, a spinner, exhaust stubs, a cowling panel line, thick wings and tailplane, and a rounded fin with a rudder line. |
+| [aircraft.model](../assets/models/aircraft.model) | 2 `aircraft`, 28 `internal_aircraft` | `0x4aa9` | A sixteen-sided fuselage, light above and dark below, a canopy, a spinner, exhaust stubs, a cowling panel line, thick wings and tailplane, a rounded fin, and control surfaces outlined in black that move with the controls: ailerons, flaps, elevators and a rudder. |
 | [generator_orb.model](../assets/models/generator_orb.model) | 0 `generator_orb` | `0x55aa` | The orb's three-sided base in three tiers, each set in from the one below, with vents, a door, dark panel lines, and three arms holding the orb, in dark grey since the base is black at White Sands. |
 | [radar_dish.model](../assets/models/radar_dish.model) | 3 `radar_dish` | `0x57dc` | The dish curved across and up and down, with a rim, ribs on its back, and a feed on three struts in front, in dark grey on the dish, which is black but while the radar sweeps. |
 | [radar_base.model](../assets/models/radar_base.model) | 4 `radar_base` | `0x5884` | The magenta base in two tiers, with a door, vents, black edges, a rail round its top and a turntable for the dish. |
@@ -43,6 +43,32 @@ replacement cannot draw. The runway ends keep theirs too, with the original's
 three threshold bars. A destroyed rescue van is the same van tipped on its
 side, so its replacement draws it. Shards, the small burning debris round the
 crashed aircraft, keep theirs too.
+
+## Control surfaces
+
+The aircraft the player flies shows its controls on its model wherever it is
+seen from outside: in the chase view, flown by remote control from the ground,
+or parked with its flaps left down.
+
+| Surface | Where | Moved by |
+| --- | --- | --- |
+| Ailerons | The outer part of each wing's rear edge | The stick to the left or right. The aileron on the side the stick is pushed to goes up, and the other one down. |
+| Elevators | The rear of the tailplane | The stick pulled or pushed. A pull raises both. |
+| Rudder | The rear of the fin | The rudder controls. Left rudder swings it to the left. |
+| Flaps | Each wing's rear edge from the bend out to the aileron | The flaps control. They go down, and up again. |
+
+The surfaces follow the controls at a steady rate, since a key holds a control
+either at rest or at its full travel: the ailerons, elevators and rudder go
+from rest to their full travel in a sixth of a second, and the flaps go down or
+up in one second. They show the stick and pedals the aircraft takes: while the
+keyboard looks around instead, the ailerons and elevators are at rest, and the
+rudder still follows the pedals. They take no account of the autopilot, stall
+protection or damage, which turn the aircraft without moving the stick. An aircraft the player has left keeps its flaps as they were.
+Other aircraft, the experimental aircraft and the original models, which a
+damaged aircraft keeps, have no moving surfaces.
+
+The surfaces change only the picture: the flight model reads the controls as
+it always has, and the aircraft's shadow is its model's at rest.
 
 Replacements go by object type, so a type's replacement is drawn wherever an
 object of that type uses the original model it replaces, in other theatres as
@@ -65,7 +91,9 @@ original does, and casts none.
 `replacement-models` job, drawn by the GPU renderer at 1920×1080 with the
 original models on the left and the replacements on the right: the tower
 (`tower.png`, `tower-top.png`), the player's aircraft from outside
-(`aircraft.png`) and from the chase camera (`aircraft-chase.png`), Atkinsville's
+(`aircraft.png`), from behind with the stick held to the right and back, left
+rudder and the flaps down (`aircraft-controls.png`, in the job's artifact) and
+from the chase camera (`aircraft-chase.png`), Atkinsville's
 parked aircraft (`aircraft-parked.png`), a generator orb
 (`generator-orb.png`), the radar dish on its base (`radar.png`), the platform
 (`platform.png`), a survey marker (`survey-marker.png`), the tower's doorway
@@ -94,6 +122,9 @@ polygon 7   1000 -1000 -8000   1000 -1000 8000   1000 1000 8000   1000 1000 -800
 line 0      1000 -1000 -8000   1000 -1000 8000
 point 14    0 0 9000
 disc 12 120 0 0 9200
+hinge rudder -30   -1610 0 24   -1610 0 450   # the shapes up to `end` turn about this line
+polygon 7   -1610 12 24   -1610 12 450   -1680 12 360   -1680 12 24
+end
 ```
 
 | Statement | Meaning |
@@ -105,6 +136,8 @@ disc 12 120 0 0 9200
 | `line COLOUR x y z  x y z ...` | A line through two or more points, at least one pixel wide. |
 | `point COLOUR x y z` | A single point. |
 | `disc COLOUR DIAMETER x y z` | A disc that always faces the camera, `DIAMETER` model units across, from 1 to 65535. |
+| `hinge CONTROL DEGREES x y z  x y z` | Starts a hinged part: the shapes that follow, up to `end`, turn together about the line through these two points as a control of the player's aircraft moves. `CONTROL` is `aileron`, `elevator`, `rudder` or `flaps`. `DEGREES`, from -90 to 90 and not 0, is how far the part turns at the control's full travel. |
+| `end` | Ends the hinged part. |
 
 Coordinates are the original's model units, two centimetres each, from -32768
 to 32767, around the object's position. +x is the object's front, +y its left
@@ -125,9 +158,33 @@ so each polygon should be flat and convex. A runway's model should start with
 its slab, a flat rectangle at z = 0, so that runway detail draws its joints
 between the slab and the markings and its stripes and edge lines on top.
 
+A hinged part is written as it lies with its control at rest, and is drawn that
+way on every object but the aircraft the player flies, in a replacement or in
+[a world's own model](#a-worlds-own-models), which both renderers turn. There, it turns about
+its hinge line by `DEGREES` times how far the control is moved: the stick to
+the right is 1 for `aileron` and to the left -1, a full pull 1 for `elevator`
+and a full push -1, full left rudder 1 for `rudder` and full right -1, and
+`flaps` 0 with the flaps up and 1 with them down. A positive angle turns
+right-handed about the line from its first point to its second: counter-clockwise
+seen from the second point looking back at the first. So a part behind a hinge
+line that runs out along the left wing, towards +y, rises by positive degrees,
+and one on the right wing, whose line runs towards -y, falls. The two ailerons
+therefore take the same degrees to move opposite ways, and the two elevators
+opposite degrees to move together. A part's shapes keep their place in the
+order the model is drawn in, and its points are turned to the nearest model
+unit. Parts cannot be nested, each needs at least one shape, and the model's
+size is its shapes' at rest.
+
+Where a part meets the rest of the model, give both a face along the hinge, in
+a darker colour, written before the skin around it: the skin hides them while
+the control is at rest, and they show as the gap when the part turns out of
+line. tools/make_replacement_models.py cuts the aircraft's surfaces from its
+wings this way.
+
 Each statement is checked as the model is read. A model that breaks a rule is
 refused with the line and the reason, as in
-`replacement model line 4: polygon needs at least 3 corners`. A model must name
+`replacement model line 4: polygon needs at least 3 corners`. A hinge with no
+`end` is refused with the line it starts on. A model must name
 at least one type, one original model and one shape, and two models may not
 both stand in for the same original model of the same type.
 

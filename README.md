@@ -198,7 +198,7 @@ its flag for one run.
 | [Propellers and vapour](docs/prop-vapour) | `--prop-vapour on\|off` | Propellers and vapour (GPU) | A blurred propeller disc on your aircraft that follows the throttle, and faint vapour from its wingtips in hard turns, drawn by the GPU renderer only. |
 | [Dust and smoke](docs/dust-smoke) | `--dust-smoke on\|off` | Dust and smoke (GPU) | Dust from wheels at touchdown and on the roll-out and from vehicles on sand, a smoke trail from a damaged aircraft, and plumes over burning wrecks and explosions, drawn by the GPU renderer only. |
 | [Ground texture](docs/ground-texture) | `--ground-texture on\|off` | Ground texture (GPU) | A subtle texture on the flat ground, drawn by the GPU renderer only: sand with ripples and low dunes at White Sands, grass in Atkinsville and Dusk, earth in Wasteland, fading with distance, so that height and speed read better near the ground. |
-| [Replacement models](docs/replacement-models) | `--replacement-models on\|off` | Replacement models (GPU) | More detailed White Sands objects and aircraft, in the original's look, drawn by the GPU renderer only. |
+| [Replacement models](docs/replacement-models) | `--replacement-models on\|off` | Replacement models (GPU) | More detailed White Sands objects and aircraft, in the original's look, drawn by the GPU renderer only. The player's aircraft moves its ailerons, elevators, rudder and flaps with the controls. |
 
 **GPU mode.** The [GPU renderer](docs/gpu-renderer) draws the 3D views with
 OpenGL 3.3 (4.1 on macOS) on the graphics card. Choose it with the **Renderer**

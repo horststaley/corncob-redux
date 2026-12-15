@@ -2941,13 +2941,18 @@ jobs:
           IFS=, read -r van_x van_y van_z <<< "${van##*position=}"
           van_eye=$(python3 -c "import sys; x, y, z = map(float, sys.argv[1:]); print(f'--eye={x + 22:.2f},{y - 22:.2f},{z + 10:.2f} --at={x:.2f},{y:.2f},{z + 2:.2f}')" "$van_x" "$van_y" "$van_z")
           echo "The rescue van is object $van_index at $van_x,$van_y,$van_z." | tee stills/van.txt
-          # GEN-51's tower, whole and its top; the player's aircraft from outside and from the chase camera, and
-          # Atkinsville's parked aircraft. Then GEN-61's: a generator orb, the radar dish on its base, the platform, a survey
-          # marker, the tower's doorway, the experimental aircraft, and the rescue van, whole and wrecked.
+          # The player's aircraft from behind and above its left wing, held where it is while a tenth of a second passes, in
+          # which it takes the stick it is given.
+          controls="--world=white_sands --flight --hold --seed=7 --size=1920x1080 --renderer=gpu --pilot=-7700,-80,40 --attitude=180,0,0 --external --eye=-7640,-112,66 --at=-7700,-80,40 --fov=50 --advance=0.1"
+          # GEN-51's tower, whole and its top; the player's aircraft from outside, from behind with its controls held over,
+          # which its control surfaces show, and from the chase camera, and Atkinsville's parked aircraft. Then GEN-61's: a
+          # generator orb, the radar dish on its base, the platform, a survey marker, the tower's doorway, the experimental
+          # aircraft, and the rescue van, whole and wrecked.
           views=(
             "tower|$clear --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
             "tower-top|$clear --eye=-7060,-60,360 --at=-7209,160,300 --fov=50"
             "aircraft|--world=white_sands --flight --hold --seed=7 --size=1920x1080 --renderer=gpu --pilot=-7700,-80,40 --attitude=180,0,0 --external --eye=-7655,-125,52 --at=-7700,-80,40 --fov=60"
+            "aircraft-controls|$controls --stick=512,512,512 --flaps"
             "aircraft-chase|--world=white_sands --flight --chase --advance=1 --seed=7 --size=1920x1080 --renderer=gpu"
             "aircraft-parked|--world=morning --flight --hold --seed=7 --size=1920x1080 --renderer=gpu --eye=-8790,-130,14 --at=-8600,-20,9"
             "generator-orb|$clear --eye=860,-70,120 --at=526.6,264.1,70 --fov=60"
@@ -2979,6 +2984,19 @@ jobs:
             ffmpeg -hide_banner -loglevel error -y -i "stills/$name-off.png" -i "stills/$name-on.png" \
               -filter_complex hstack -frames:v 1 -update 1 "stills/$name.png"
           done
+          # The replacement's control surfaces turn with the controls; the original has none to turn.
+          for models in off on; do
+            $capture $controls --replacement-models=$models --output="stills/aircraft-at-rest-$models.png" > /dev/null
+          done
+          if cmp -s stills/aircraft-controls-on.png stills/aircraft-at-rest-on.png; then
+            echo "The controls moved none of the replacement aircraft's control surfaces" >&2
+            exit 1
+          fi
+          if ! cmp -s stills/aircraft-controls-off.png stills/aircraft-at-rest-off.png; then
+            echo "The controls changed the original aircraft's picture" >&2
+            exit 1
+          fi
+          rm stills/aircraft-at-rest-*.png
           sha256sum stills/*.png | tee stills/summary.txt
       - name: Time the GPU renderer with replacement models off and on at 1920x1080 and 3840x2160
         if: env.FRAME_TIMES == 'true'
@@ -4793,10 +4811,14 @@ jobs:
             fi
           }
           # The base's capture tool draws every look but those it does not know yet: dust and smoke (GEN-59) and the ground
-          # texture (GEN-62), until they are in the base, are left out of the comparison with it on both sides.
+          # texture (GEN-62), until they are in the base, are left out of the comparison with it on both sides. So are the
+          # replacement models while this commit redraws them: see the script.
           base_every_look=$EVERY_LOOK
           unknown=""
+          compared_models="on off"
           if [[ -n $BASE_SHA ]]; then
+            compared_models=$(python3 tools/base_comparison_models.py "$RUNNER_TEMP/base")
+            base_every_look=${base_every_look/--replacement-models=on/--replacement-models=${compared_models%% *}}
             for look in "dust-smoke|dust and smoke" "ground-texture|the ground texture"; do
               if ! grep -q "\"${look%%|*}\"" "$RUNNER_TEMP/base/tools/capture_scene.cpp"; then
                 base_every_look=${base_every_look/ --${look%%|*}/}
@@ -4824,7 +4846,7 @@ jobs:
               -filter_complex "[0]scale=960:-1:flags=area[a];[1]scale=960:-1:flags=area[b];[a][b]hstack" -frames:v 1 -update 1 "$stem-pair.png"
             # No look draws differently from the base: the CPU renderer with none and every look, and the GPU with both sets.
             if [[ -n $BASE_SHA ]]; then
-              for looks in "cpu-none|" "cpu-every-look|${base_every_look#--renderer=gpu --replacement-models=on }" "gpu-before|$BEFORE" "gpu-every-look|$base_every_look"; do
+              for looks in "cpu-none|" "cpu-every-look|${base_every_look#--renderer=gpu --replacement-models=* }" "gpu-before|$BEFORE" "gpu-every-look|$base_every_look"; do
                 shoot "$base" "$RUNNER_TEMP/compare/base" $arguments --size=$SIZE ${looks#*|} $without
                 shoot "$capture" "$RUNNER_TEMP/compare/branch" $arguments --size=$SIZE ${looks#*|} $without
                 # A look this commit redraws may draw differently in a scene it names, with the same capture output: kept as
@@ -4876,6 +4898,9 @@ jobs:
               echo
               for item in "${changed[@]}"; do echo "- $item"; done
               if [[ -n $unknown ]]; then echo "The base's capture tool does not know $unknown yet, so those comparisons leave them out."; fi
+              if [[ $compared_models == off ]]; then
+                echo 'This commit redraws the replacement models, so the comparisons with every look drew them off on both sides.'
+              fi
             fi
           } | tee every-look/scenes.md >> "$GITHUB_STEP_SUMMARY"
       - name: Time the GPU's looks before and every look on

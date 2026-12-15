@@ -10,8 +10,9 @@ step; the platform, the magenta block by the runway, and the survey markers
 are the originals with thin black edges, the markers with a mark at their
 centre; and the rescue van is the original's red van, on wheels with hubs. The
 aircraft, the experimental aircraft, the radar and the generator orbs gain
-more: a rounded fuselage, a canopy, a spinner and exhausts on the aircraft, a
-curved dish with a rim, ribs and a feed on the radar, and bases in tiers with
+more: a rounded fuselage, a canopy, a spinner and exhausts on the aircraft,
+whose ailerons, elevators, rudder and flaps move with the controls of the one
+the player flies, a curved dish with a rim, ribs and a feed on the radar, and bases in tiers with
 vents and a door. The runway ends keep the original. Each is drawn only in
 place of the original model it names: damaged aircraft, burning wrecks and
 every other model stay the original. Collisions and the rest of the game use

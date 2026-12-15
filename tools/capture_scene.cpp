@@ -257,7 +257,8 @@ int main(int argc, char **argv) try {
   add("speed", po::value<int>()->default_value(5000), "initial original forward-airflow units");
   add("advance", po::value<double>()->default_value(0), "seconds of real simulation before capturing");
   add("hold", "hold player position/attitude while enemies and weapons advance");
-  add("stick", po::value<std::string>(), "hold the stick at ROLL,PITCH throughout the simulation, each -512..512 as the game's full deflection");
+  add("stick", po::value<std::string>(), "hold the stick at ROLL,PITCH, or the stick and pedals at ROLL,PITCH,RUDDER, throughout the simulation, each -512..512 as the game's full deflection");
+  add("flaps", "start the flight with the flaps down");
   add("fire", po::value<std::string>()->default_value("none"), "none, pistol, cannon, missile, or both");
   add("rocket", "hold rocket boost during simulation");
   add("walk", "walk forward on foot during simulation");
@@ -381,7 +382,7 @@ int main(int argc, char **argv) try {
     if(!scene) {
       throw std::runtime_error{"Unknown scene: " + name};
     }
-    for(auto const *key : {"world", "slalom", "mission", "pilot", "attitude", "speed", "seed", "experimental", "hold", "stick"}) {
+    for(auto const *key : {"world", "slalom", "mission", "pilot", "attitude", "speed", "seed", "experimental", "hold", "stick", "flaps"}) {
       if(args.contains(key) && !args[key].defaulted()) {
         throw std::runtime_error{std::string{"--scene sets its own flight; remove --"} + key};
       }
@@ -446,8 +447,11 @@ int main(int argc, char **argv) try {
     g::capture_access::setup(game, start, pose, true, false, scene->speed, scene->seed, scene->throttle, scene->flaps);
     pilot.emplace(*scene);
   } else {
+    if(args.contains("flaps") && !args.contains("flight")) {
+      throw std::runtime_error{"--flaps needs --flight"};
+    }
     g::capture_access::setup(game, start, pose, args.contains("flight"), args.contains("experimental"),
-                             static_cast<int16_t>(speed), args["seed"].as<uint32_t>());
+                             static_cast<int16_t>(speed), args["seed"].as<uint32_t>(), 160, args.contains("flaps"));
   }
   if(args.contains("damage") && args["damage"].as<unsigned int>() > 200) throw std::runtime_error{"--damage must be between 0 and 200"};
   auto const fire{args["fire"].as<std::string>()};
@@ -497,13 +501,23 @@ int main(int argc, char **argv) try {
     auto text{args["stick"].as<std::string>()};
     std::replace(text.begin(), text.end(), ',', ' ');
     std::istringstream stream{text};
-    long long roll{0};
-    long long pitch{0};
-    std::string extra;
-    if(!(stream >> roll >> pitch) || stream >> extra || roll < -512 || roll > 512 || pitch < -512 || pitch > 512) {
-      throw std::runtime_error{"--stick needs ROLL,PITCH, each a whole number from -512 to 512"};
+    std::vector<long long> values;
+    std::string word;
+    bool whole{true};
+    while(stream >> word) {
+      long long value{0};
+      auto const [end, error]{std::from_chars(word.data(), word.data() + word.size(), value)};
+      whole = whole && error == std::errc{} && end == word.data() + word.size() && value >= -512 && value <= 512;
+      values.push_back(value);
     }
-    held = corncob::flight::control_input{.roll{static_cast<int16_t>(roll)}, .pitch{static_cast<int16_t>(pitch)}};
+    if(!whole || values.size() < 2 || values.size() > 3) {
+      throw std::runtime_error{"--stick needs ROLL,PITCH or ROLL,PITCH,RUDDER, each a whole number from -512 to 512"};
+    }
+    held = corncob::flight::control_input{
+      .roll{static_cast<int16_t>(values[0])},
+      .pitch{static_cast<int16_t>(values[1])},
+      .rudder{static_cast<int16_t>(values.size() == 3 ? values[2] : 0)},
+    };
     stick = *held;
   }
   // One update of 1/60 s or less; a scene's pilot sets the stick from the aircraft's state before each one, or --stick
