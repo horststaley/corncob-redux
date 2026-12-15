@@ -1,8 +1,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <format>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
+#include <vector>
 #include "game/preferences.h"
 #include "game/session.h"
 #include "maths/continuous.h"
@@ -214,6 +217,83 @@ void surface_checks(r::geometry_bank const &geometry) {
   game.advance_time(held, 1.0 / 60);
   require(game.player() == g::player_mode::on_foot && game.render_camera().surfaces && at(aileron) == 0 && at(elevator) == 0 && at(rudder) == 0 && at(flaps) == 1,
     "the aircraft left parked did not keep its flaps down and its other controls at rest");
+}
+
+void surface_drawing_checks(r::geometry_bank &geometry) {
+  /// The renderer turns the hinged parts of the model drawn for the player's aircraft, and of no other, by its controls
+  // A world's own model of the aircraft, which the CPU renderer draws too: a red plate, and a yellow one hinged along
+  // its front edge that lies flat at rest and stands upright with the stick pulled right back.
+  auto const original{geometry.definition(w::object_type::aircraft).models.near};
+  auto const plates{r::parse_replacement_model(std::format(
+    "model 1\ntype 2\ntype 28\nreplaces {}\n"
+    "polygon 12  200 -100 0  200 100 0  0 100 0  0 -100 0\n"
+    "hinge elevator 90  0 0 0  0 100 0\n"
+    "polygon 14  -600 -300 0  -600 300 0  0 300 0  0 -300 0\n"
+    "end\n", original))};
+  w::theatre theatre;
+  theatre.start.z = 720;
+  theatre.objects.push_back({
+    .position{0, -3000, 720},
+    .attitude{},
+    .type{w::object_type::aircraft},
+    .flags{1}
+  });
+  theatre.models = std::make_shared<r::replacement_bank const>(std::vector{plates});
+  g::session game{geometry, theatre};
+  game.press(g::action::third_person);
+  game.advance({});
+  auto view{game.render_camera()};
+  require(game.player() == g::player_mode::in_aircraft && view.subject && view.subject->type == w::object_type::aircraft && view.surfaces,
+    "the chase view does not show the boarded aircraft with its controls");
+  view.gunsight = false;
+  auto const cockpit{r::decode_cockpit_mask(r::cockpit_asset())};
+  gr::scene_renderer renderer{geometry, cockpit};
+  renderer.configure({
+    .resolution{800, 600},
+    .ground_points{0}
+  });
+  corncob::render::framebuffer output;
+  m::random_source random;
+  // How much of the frame the yellow plate covers, drawn in this world at a time on the game's clock, with the
+  // elevator's control held this far, or with no controls at all.
+  auto yellow{[&](w::theatre const &world, gr::camera eye, double const seconds, std::optional<double> const elevator){
+    eye.elapsed = seconds;
+    if(elevator) {
+      eye.surfaces->controls = {};
+      eye.surfaces->controls[std::to_underlying(r::model_control::elevator)] = *elevator;
+    } else {
+      eye.surfaces.reset();
+    }
+    renderer.render(world, eye, 0, 0, random, output);
+    return std::ranges::count(renderer.indexed_frame().pixels, uint8_t{14});
+  }};
+  auto const &world{game.world()};
+  auto const rest{yellow(world, view, 100, 0)};
+  auto const pulled{yellow(world, view, 200, 1)};
+  require(rest > 50 && pulled > rest * 2, "a pull on the stick did not stand the hinged plate up");
+  // A twentieth of a second after the stick is let go, the plate is still most of the way up: it follows at its rate.
+  auto const falling{yellow(world, view, 200.05, 0)};
+  require(falling > rest + (pulled - rest) / 4 && falling < pulled, "the hinged plate jumped to its control instead of following it");
+  // A frame with no controls, as the map's are, draws it at rest and leaves it where it was for the next.
+  require(yellow(world, view, 200.06, std::nullopt) == rest, "a frame with no controls drew the hinged plate turned");
+  auto const later{yellow(world, view, 200.07, 0)};
+  require(later > rest && later < falling, "a frame with no controls made the hinged plate forget where it was");
+  require(yellow(world, view, 300, 0) == rest, "the hinged plate did not come back to rest");
+  // Flown by remote control or left parked, the aircraft is one of the theatre's objects: its plate turns, and that of
+  // no other object.
+  auto parked{world};
+  parked.objects.front() = *view.subject;
+  parked.objects.push_back(*view.subject);
+  parked.objects.back().position.y += 4000;
+  auto outside{view};
+  outside.subject.reset();
+  outside.surfaces->object = 0;
+  auto const both_rest{yellow(parked, outside, 400, 0)};
+  auto const one_pulled{yellow(parked, outside, 500, 1)};
+  outside.surfaces->object = 7;
+  require(both_rest > rest && one_pulled > both_rest + (pulled - rest) / 2 && one_pulled < both_rest + (pulled - rest) * 3 / 2,
+    "the controls did not turn the plate of the player's aircraft alone among the theatre's");
+  require(yellow(parked, outside, 600, 1) == both_rest, "the controls turned the plate of an aircraft that is not the player's");
 }
 
 void parked_checks(r::geometry_bank const &geometry) {
@@ -454,6 +534,7 @@ int main() {
   attitude_checks(geometry);
   boarding_checks(geometry);
   surface_checks(geometry);
+  surface_drawing_checks(geometry);
   parked_checks(geometry);
   rendering_checks(geometry);
   auto const bindings{g::default_bindings()};

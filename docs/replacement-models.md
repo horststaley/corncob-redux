@@ -159,7 +159,8 @@ its slab, a flat rectangle at z = 0, so that runway detail draws its joints
 between the slab and the markings and its stripes and edge lines on top.
 
 A hinged part is written as it lies with its control at rest, and is drawn that
-way on every object but the aircraft the player flies. There, it turns about
+way on every object but the aircraft the player flies, in a replacement or in
+[a world's own model](#a-worlds-own-models), which both renderers turn. There, it turns about
 its hinge line by `DEGREES` times how far the control is moved: the stick to
 the right is 1 for `aileron` and to the left -1, a full pull 1 for `elevator`
 and a full push -1, full left rudder 1 for `rudder` and full right -1, and
