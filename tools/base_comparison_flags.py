@@ -29,11 +29,14 @@ REDRAWN_WHY = ""
 REDRAWN_SCENES = ()
 # The chase view's gunsight marks where the aircraft's rounds go, some kilometres on or where they meet the ground, in
 # place of a point 300 m ahead of the nose, so the captures that show it are redrawn: the chase view of an aircraft
-# flown, in a flight or a scene, but not of a pilot who has left it, whose pistol's sight is where it was. A capture
-# flies one when it has every flag of an entry's first set and none of its second; a flag ending in = matches any value.
+# flown, in a flight or a scene, but not of a pilot who has left it, whose pistol's sight is where it was; and the chase
+# view from a theatre's own start, where every theatre but White Sands starts the pilot aboard, but not of a pilot
+# shown walking. A capture flies one when it has every flag of an entry's first set and none of its second; a flag
+# ending in = matches any value.
 REDRAWN_FLIGHTS = (
     (("--flight", "--chase"), ("--eject-at=",)),
     (("--scene=", "--chase"), ("--eject-at=",)),
+    (("--chase",), ("--flight", "--scene=", "--eject-at=", "--walk", "--walk-fast", "--world=white_sands")),
 )
 
 

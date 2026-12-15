@@ -2286,6 +2286,8 @@ jobs:
                  "--runway-detail --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --building-shadows --living-people --sharp-instruments --clouds --time-of-day-skies --prop-vapour --dust-smoke --ground-texture")
           count=0
           for scene in "${scenes[@]}"; do
+            # Skips a flight this commit redraws, which the base-comparison job keeps beside the base's.
+            python3 tools/base_comparison_flags.py --redrawn-flight="$scene" base && continue
             for look in "${looks[@]}"; do
               arguments="$scene $look --renderer=gpu --replacement-models=${models%% *} --size=1920x1080"
               for flag in $redrawn; do [[ " $arguments " == *" ${flag#gpu:} "* && ( $flag != gpu:* || " $arguments " == *" --renderer=gpu "* ) ]] && continue 2; done
