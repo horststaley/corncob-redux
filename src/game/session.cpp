@@ -77,9 +77,11 @@ maths::world_position outside_models(world::theatre const &theatre, resources::g
       auto const &definition{geometry.definition(object.type)};
       if((has(definition, world::object_property::temporary) && object.type != world::object_type::rescue_van) || has(definition, world::object_property::forcefield)
         || has(definition, world::object_property::runway) || has(definition, world::object_property::portal)) continue;
-      // The model the renderer draws for the object's state, such as a wreck, or the GPU's replacement for it.
+      // The model the renderer draws for the object's state, such as a wreck: the world's own model of it, which both
+      // renderers draw, or the GPU's replacement for it.
       auto const drawn{object.type == world::object_type::aircraft && (object.flags & 0x2000u) != 0 ? resources::geometry_bank::experimental_model : geometry.appearance(object).near};
-      auto const *const replacement{replacements ? resources::embedded_replacements().find(object.type, drawn) : nullptr};
+      auto const *replacement{theatre.models ? theatre.models->find(object.type, drawn) : nullptr};
+      if(!replacement && replacements) replacement = resources::embedded_replacements().find(object.type, drawn);
       auto const &bounds{replacement ? replacement->bounds : geometry.bounds(drawn)};
       vec3<double> const box_low{bounds.low};
       vec3<double> const box_high{bounds.high};
@@ -1413,6 +1415,7 @@ world::theatre session::snapshot() const {
   result.missions = theatre.missions;
   result.training = theatre.training;
   result.scenery = theatre.scenery;
+  result.models = theatre.models;
   result.forcefields = theatre.forcefields;
   for(unsigned int i{0}; i != theatre.objects.size(); ++i) {
     auto const &object{theatre.objects[i]};
