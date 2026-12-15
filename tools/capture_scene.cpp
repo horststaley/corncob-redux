@@ -289,6 +289,7 @@ int main(int argc, char **argv) try {
   add("aircraft-shadows", "draw the optional aircraft shadows");
   add("building-shadows", "draw the optional shadows of buildings and other static objects");
   add("sharp-instruments", "draw the optional sharp instruments in the cockpit panel");
+  add("chase-hud", "draw the optional HUD over --chase's view of the aircraft flown, as the game does by default");
   add("clouds", "draw the optional clouds; the GPU renderer draws them, the CPU renderer never does");
   add("time-of-day-skies", "draw the optional time-of-day skies over haze's sky gradient; the GPU renderer draws them, the CPU renderer never does");
   add("prop-vapour", "draw the optional propeller discs and wingtip vapour; the GPU renderer draws them, the CPU renderer never does");
@@ -350,6 +351,7 @@ int main(int argc, char **argv) try {
   settings.aircraft_shadows = args.contains("aircraft-shadows");
   settings.building_shadows = args.contains("building-shadows");
   settings.sharp_instruments = args.contains("sharp-instruments");
+  settings.chase_hud = args.contains("chase-hud");
   settings.clouds = args.contains("clouds");
   settings.time_of_day_skies = args.contains("time-of-day-skies");
   settings.prop_vapour = args.contains("prop-vapour");
@@ -681,6 +683,11 @@ int main(int argc, char **argv) try {
       .indicators{!args.contains("without-panel-indicators")}
     };
   }};
+  // The aircraft's readings reach the view that shows them: the cockpit's panel, or the HUD over --chase's view of the
+  // aircraft flown, to which the game hands them whenever the player flies.
+  auto const shows_readings{[&]{
+    return eye.cockpit || (settings.chase_hud && args.contains("chase") && game.player() == g::player_mode::in_aircraft);
+  }};
   // Each needle and control mark as the panel drew it: on its pixels, or exactly with sharp instruments.
   auto const readings{[&](std::string_view const prefix){
     if(!args.contains("instrument-readings")) return;
@@ -699,7 +706,7 @@ int main(int argc, char **argv) try {
     for(unsigned int i{0}; i != count; ++i) {
       auto const begin{std::chrono::steady_clock::now()};
       renderer.render(display, eye, game.frame_number(), static_cast<uint16_t>(game.timer()), game.random_stream(), frame,
-                      eye.cockpit ? &telemetry : nullptr);
+                      shows_readings() ? &telemetry : nullptr);
       milliseconds.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count());
     }
     confirm_gpu();
@@ -728,7 +735,7 @@ int main(int argc, char **argv) try {
       }
       auto const telemetry{panel()};
       auto const stats{renderer.render(display, eye, game.frame_number(), static_cast<uint16_t>(game.timer()),
-                                       game.random_stream(), frame, eye.cockpit ? &telemetry : nullptr)};
+                                       game.random_stream(), frame, shows_readings() ? &telemetry : nullptr)};
       // Each frame of a sequence asked of the GPU must be the GPU's, or the sequence stops.
       confirm_gpu();
       png(output(index), frame);
@@ -747,7 +754,7 @@ int main(int argc, char **argv) try {
   }
   auto const telemetry{panel()};
   auto stats{renderer.render(display, eye, game.frame_number(), static_cast<uint16_t>(game.timer()),
-                             game.random_stream(), frame, eye.cockpit ? &telemetry : nullptr)};
+                             game.random_stream(), frame, shows_readings() ? &telemetry : nullptr)};
   confirm_gpu();
   png(args["output"].as<std::string>(), frame);
   std::cout << frame.width << 'x' << frame.height << " objects=" << stats.objects << " polygons=" << stats.polygons

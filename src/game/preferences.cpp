@@ -176,6 +176,9 @@ preferences preferences::load(std::filesystem::path const &path) {
     } else if(name == "sustained_fire") {
       int value{0};
       if(row >> value) result.sustained_fire = value != 0;
+    } else if(name == "chase_hud") {
+      int value{0};
+      if(row >> value) result.scene.chase_hud = value != 0;
     } else if(name == "world_group") {
       std::string value;
       row >> value;
@@ -217,6 +220,7 @@ void preferences::save(std::filesystem::path const &path) const {
     << "\nwindow_resolution " << window_resolution << "\nfov " << scene.horizontal_fov << "\ndraw_distance " << scene.draw_distance
     << "\nground_points " << scene.ground_points << "\nground_range " << scene.ground_range << "\nrenderer " << (scene.renderer == graphics::renderer_kind::gpu ? "gpu" : "cpu")
     << "\nmouse_sensitivity " << mouse_sensitivity << "\ninvert_mouse " << invert_mouse << "\nsustained_fire " << sustained_fire
+    << "\nchase_hud " << scene.chase_hud
     << "\nworld_group " << world_group_names[std::to_underlying(world_group)] << '\n';
   for(auto const &look : modern_looks) {
     auto const &choice{looks[std::to_underlying(look.id)]};

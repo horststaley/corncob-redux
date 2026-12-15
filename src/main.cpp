@@ -189,6 +189,7 @@ auto main(int const argc, char const *const argv[])->int {
     ("dust-smoke", boost::program_options::value<std::string>(), "dust at touchdown and behind vehicles on sand, and smoke from damage and fires, drawn by the GPU renderer only: on or off (default off, or on while the GPU draws)")
     ("mouse-sensitivity", boost::program_options::value<double>(), "walking mouse sensitivity, 1..200 (default 24)")
     ("sustained-fire", boost::program_options::value<std::string>(), "aircraft guns keep firing at full rate instead of slowing to half after about 32 rounds: on or off (default off)")
+    ("chase-hud", boost::program_options::value<std::string>(), "a green HUD over the third-person view of the aircraft you fly, with its airspeed, altitude, gunsight and rear-view mirror: on or off (default on)")
     ("slalom", "launch the recovered source-only slalom course with player weapons disabled")
     ("skip-intro", "open the main menu without the title and story")
     ("theatre", boost::program_options::value<std::string>()->default_value("white_sands"), "world identifier; --list-theatres lists Earth, Other Worlds and practice scenarios")
@@ -371,6 +372,11 @@ auto main(int const argc, char const *const argv[])->int {
     auto const &value{arguments["sustained-fire"].as<std::string>()};
     if(value != "on" && value != "off") return startup_failure("--sustained-fire must be on or off");
     preferences.sustained_fire = value == "on";
+  }
+  if(arguments.contains("chase-hud")) {
+    auto const &value{arguments["chase-hud"].as<std::string>()};
+    if(value != "on" && value != "off") return startup_failure("--chase-hud must be on or off");
+    preferences.scene.chase_hud = value == "on";
   }
   if(arguments.contains("render-threads")) {
     auto const &value{arguments["render-threads"].as<std::string>()};

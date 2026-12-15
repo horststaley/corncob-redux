@@ -7,6 +7,7 @@
 #include <span>
 #include "maths/fixed.h"
 #include "graphics/band_workers.h"
+#include "graphics/chase_hud.h"
 #include "graphics/control_surfaces.h"
 #include "graphics/depth_raster.h"
 #include "graphics/dust_smoke.h"
@@ -51,6 +52,8 @@ struct camera {
   std::optional<flown_aircraft> flown{};                                       // The aircraft the player flies, if any: its propeller disc and vapour.
   std::optional<aircraft_wake> wake{};                                         // The player's aircraft, which raises dust and trails smoke.
   std::optional<surface_demand> surfaces{};                                    // The aircraft the player flies or has left: where its controls hold its control surfaces.
+  bool mirror{false};                                                          // The third-person view of an aircraft flown shows its rear-view mirror, if it shows its HUD.
+  bool rearward{false};                                                        // The whole view looks back, as a mirror shows it: the third-person view's mirror is drawn so.
 };
 
 struct render_statistics {
@@ -103,6 +106,7 @@ struct scene_settings {
   bool prop_vapour{false};                                                     // Presentation only: the GPU renderer draws propeller discs and wingtip vapour.
   bool dust_smoke{false};                                                      // Presentation only: the GPU renderer draws dust and smoke.
   bool ground_texture{false};                                                  // Presentation only: the GPU renderer draws a subtle texture on the flat ground.
+  bool chase_hud{false};                                                       // Presentation only: the third-person view of an aircraft flown shows its green HUD.
   // Whether the 3D view is drawn in full colour; modern looks that draw into it turn it on.
   bool full_colour() const noexcept {return haze || sun_lighting || smooth_edges || glow;}
 };
@@ -233,6 +237,19 @@ private:
     ~frame_slots();
   };
   frame_slots slots;
+  // The third-person view's rear-view mirror is a picture of its own, drawn by a renderer of its own on the processor,
+  // made when first shown; a copy of the renderer has its own copy of it.
+  struct mirror_view {
+    std::unique_ptr<scene_renderer> renderer;
+    mirror_view() noexcept;
+    mirror_view(mirror_view const &);
+    mirror_view &operator=(mirror_view const &);
+    ~mirror_view();
+  };
+  mirror_view mirror;
+  // Draws the mirror's picture for a frame, at a size: what is behind the aircraft, from the pilot's seat.
+  void draw_mirror(world::theatre const &theatre, camera const &observer, flight::aircraft_state const &aircraft, unsigned int frame, uint16_t timer,
+                   render::video_size size, render::framebuffer &output);
   frame_state &spare_frame();
   // Forgets the frame left drawing, if any, telling the backend it will never be finished.
   void drop_waiting() noexcept;

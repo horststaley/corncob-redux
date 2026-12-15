@@ -141,10 +141,10 @@ bool combat::shoot(weapon_origin const &origin, bool const cannon, flight::time_
   object = {
     .position{maths::world_position{origin.position}},
     .attitude{origin.attitude},
-    .velocity{maths::transform(origin.body_to_world, {maths::word(origin.forward_airflow + (cannon ? 700 : 4400)), 0, 0})},
+    .velocity{maths::transform(origin.body_to_world, {maths::word(origin.forward_airflow + (cannon ? round_flight::cannon_speed : round_flight::gun_speed)), 0, 0})},
     .type{world::object_type::bullets},
     .flags{static_cast<uint16_t>(origin.on_foot && origin.remote ? 1 : 9)},
-    .timer{lifetime(cannon ? 48 : 96, step)},
+    .timer{lifetime(cannon ? round_flight::cannon_steps : round_flight::gun_steps, step)},
     .collision_group{definition.collision_group},
     .collision_extents{maths::fixed_vector{definition.collision_extents}},
   };
@@ -692,7 +692,7 @@ void combat::move(maths::world_position const &observer, flight::time_step const
     if(step.clock_tick) --object.timer;
     for(unsigned int axis{0}; axis != 3; ++axis) {
       if(step.clock_tick) object.velocity[axis] = maths::word(object.velocity[axis] + random.below(40) - 20);
-      int16_t const displacement{maths::word(object.velocity[axis] - (axis == 2 ? 54 : 0))};
+      int16_t const displacement{maths::word(object.velocity[axis] - (axis == 2 ? round_flight::sink : 0))};
       if(step.seconds > 0) {
         object.position[axis] = maths::dword(static_cast<int64_t>(object.position[axis])
           + maths::accumulate((displacement + object.fraction.velocity[axis]) * step.seconds / timing::seconds_per_step, object.fraction.position[axis]));

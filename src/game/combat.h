@@ -10,6 +10,16 @@
 
 namespace corncob::game {
 
+// A round's flight, as BULSTRT starts it: along the nose at the airflow's speed and its own, each step sinking a little,
+// for as many steps of the simulation as it lasts.
+struct round_flight {
+  static int16_t constexpr gun_speed{4400};
+  static int16_t constexpr cannon_speed{700};
+  static int16_t constexpr sink{54};
+  static unsigned int constexpr gun_steps{96};
+  static unsigned int constexpr cannon_steps{48};
+};
+
 struct weapon_controls {
   bool gun{false};
   bool cannon{false};

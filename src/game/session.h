@@ -186,6 +186,7 @@ private:
   std::optional<graphics::flown_aircraft> flown(bool on_foot) const;
   std::optional<graphics::aircraft_wake> wake() const;
   std::optional<graphics::surface_demand> surfaces() const;
+  maths::world_position gun_aim() const;
 
 public:
   session(resources::geometry_bank const &geometry, world::theatre theatre, bool reserve_aircraft = false);

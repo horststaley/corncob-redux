@@ -1241,12 +1241,26 @@ graphics::camera session::render_camera(bool const replacement_models) const {
   }
   observer.external = true;
   observer.cockpit = observer.rear_view = false;
+  // The cockpit's rear view, with its key, is the third-person view's mirror, which that view's HUD shows.
+  observer.mirror = !on_foot && rear;
   observer.subject = observer.body;
-  // Show the weapon's direction, rather than the elevated camera's centre.
+  // Show where the weapon's rounds go, rather than the elevated camera's centre: the camera looks down on the aircraft's
+  // line of fire from above it, so a point near along that line shows below the ones farther along it, which the
+  // aircraft's guns reach.
   bool const pistol{on_foot && !remote};
-  auto const aim_axes{maths::make_inverse_rotation(pistol ? person.attitude : aircraft.attitude)};
-  observer.aim_point = add(pistol ? person.position : aircraft.position, maths::transform(aim_axes, {30000, 0, 0}));
+  observer.aim_point = pistol ? add(person.position, maths::transform(maths::make_inverse_rotation(person.attitude), {30000, 0, 0})) : gun_aim();
   return observer;
+}
+maths::world_position session::gun_aim() const {
+  /// Where the aircraft's machine guns' rounds meet the ground, or else are when they expire, were they fired now:
+  /// each step carries a round as far as combat::shoot starts it, less its sink, as combat::move moves it
+  vec3<double> step{maths::transform(aircraft.body_to_world, {maths::word(aircraft.scaled_body_velocity.x + round_flight::gun_speed), 0, 0})};
+  step.z -= round_flight::sink;
+  double steps{round_flight::gun_steps};
+  if(step.z < 0) steps = std::min(steps, std::max(aircraft.position.z, 0) / -step.z);
+  maths::world_position result;
+  for(unsigned int axis{0}; axis != 3; ++axis) result[axis] = maths::dword(static_cast<int64_t>(aircraft.position[axis]) + std::llround(step[axis] * steps));
+  return result;
 }
 world::theatre const &session::world() const noexcept {
   /// Expose the current live placements without transferring ownership

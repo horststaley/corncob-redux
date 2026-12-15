@@ -909,6 +909,9 @@ struct scene_renderer::frame_state {
   indexed_framebuffer panel;
   std::optional<std::vector<sharp_instruments::shape>> sharp_marks;
   std::shared_ptr<sharp_instruments const> sharp_dials;
+  hud_drawing hud;                                                             // The third-person view's HUD, if the frame shows it.
+  std::optional<clip_rectangle> mirror_bounds;                                 // Where its rear-view mirror goes, if it shows one,
+  render::framebuffer mirror;                                                  // and the mirror's picture, exactly that size.
   double scale{1.0};
   double panel_top{0};
   double panel_left{0};
@@ -922,6 +925,41 @@ scene_renderer::frame_slots &scene_renderer::frame_slots::operator=(frame_slots 
   return *this;
 }
 scene_renderer::frame_slots::~frame_slots() = default;
+
+scene_renderer::mirror_view::mirror_view() noexcept = default;
+scene_renderer::mirror_view::mirror_view(mirror_view const &other) : renderer{other.renderer ? std::make_unique<scene_renderer>(*other.renderer) : nullptr} {}
+scene_renderer::mirror_view &scene_renderer::mirror_view::operator=(mirror_view const &other) {
+  if(this != &other) renderer = other.renderer ? std::make_unique<scene_renderer>(*other.renderer) : nullptr;
+  return *this;
+}
+scene_renderer::mirror_view::~mirror_view() = default;
+
+void scene_renderer::draw_mirror(world::theatre const &theatre, camera const &observer, flight::aircraft_state const &aircraft, unsigned int const frame,
+                                 uint16_t const timer, render::video_size const size, render::framebuffer &output) {
+  /// As the cockpit's rear view shows it: from the pilot's seat, looking back along the aircraft, mirrored. The views of a
+  /// frame share one camera and may not overlap, so the mirror, which lies over the third-person view, is a frame of
+  /// its own, drawn here by the processor with the looks the processor draws, whichever renderer draws the view
+  auto chosen{settings};
+  chosen.resolution = size;
+  chosen.horizontal_fov = hud_mirror_fov;
+  chosen.renderer = renderer_kind::cpu;
+  // Threads of its own gain it little, small as it is.
+  chosen.render_threads = 1;
+  chosen.chase_hud = false;
+  bool const made{!mirror.renderer};
+  if(made) mirror.renderer = std::make_unique<scene_renderer>(geometry, cockpit, video);
+  mirror.renderer->configure(chosen);
+  random_source unused{visual_random};
+  if(made) mirror.renderer->initialise(aircraft.position, unused);
+  camera eye{observer};
+  eye.position = aircraft.position;
+  eye.attitude = aircraft.attitude;
+  eye.cockpit = eye.rear_view = eye.gunsight = eye.external = eye.mirror = false;
+  eye.rearward = true;
+  eye.subject.reset();
+  eye.aim_point.reset();
+  mirror.renderer->render(theatre, eye, frame, timer, unused, output);
+}
 
 void scene_renderer::drop_waiting() noexcept {
   if(slots.waiting && backend) backend->abandon(slots.waiting->ticket);
@@ -1078,6 +1116,18 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   auto &sharp_marks{state.sharp_marks};
   sharp_marks.reset();
   panel_marks.clear();
+  // The third-person view of an aircraft flown shows what its panel would, as a HUD over the view: its mirror's picture
+  // is drawn first, a frame of its own.
+  bool const hud{telemetry && settings.chase_hud && observer.external && !observer.cockpit && !observer.map_mode};
+  state.mirror_bounds.reset();
+  if(hud && observer.mirror) {
+    auto const bounds{hud_mirror_bounds({0, 0, static_cast<int>(size.width), static_cast<int>(size.height)})};
+    if(bounds.left < bounds.right && bounds.top < bounds.bottom && bounds.top >= 0) {
+      draw_mirror(theatre, observer, telemetry->aircraft, frame, timer,
+                  {static_cast<unsigned int>(bounds.right - bounds.left), static_cast<unsigned int>(bounds.bottom - bounds.top)}, state.mirror);
+      state.mirror_bounds = bounds;
+    }
+  }
   statistics = {};
   geometry.animate(frame);
   if(observer.particles) geometry.animate_particles(*observer.particles);
@@ -1115,6 +1165,7 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   }
   auto &view_storage{state.view_storage};
   view_storage = {observer.cockpit ? cockpit_view : full_view, rear_view};
+  view_storage[0].rear = observer.rearward;
   double const available{std::min(size.width / 640.0, size.height / 350.0)};
   double const scale{available >= 1.0 ? std::floor(available) : available};
   double const panel_top{size.height - 350.0 * scale};
@@ -1523,9 +1574,11 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   render::mark_frame(render::frame_part::glow);
   state.gunsight.reset();
   state.gunsight_scale = available * settings.gunsight_size;
+  // The HUD's own sight goes in the gunsight's place.
+  std::optional<panel_point> hud_sight;
   if(observer.gunsight || (telemetry && !observer.external)) {
     auto const &view{views.front()};
-    screen_point centre{static_cast<int>(view.centre_x), static_cast<int>(view.centre_y)};
+    panel_point centre{view.centre_x, view.centre_y};
     bool visible{true};
     if(observer.aim_point) {
       auto const aim{rotate(rotation, view_point{*observer.aim_point} - view_point{observer.position})};
@@ -1534,10 +1587,14 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
         double const x{view.centre_x - aim.y * view.focal_x / aim.x};
         double const y{view.centre_y - aim.z * view.focal_y / aim.x};
         visible = x >= view.bounds.left && x < view.bounds.right && y >= view.bounds.top && y < view.bounds.bottom;
-        if(visible) centre = {static_cast<int>(x), static_cast<int>(y)};
+        if(visible) centre = {x, y};
       }
     }
-    if(visible) state.gunsight = centre;
+    if(visible && hud) {
+      hud_sight = centre;
+    } else if(visible) {
+      state.gunsight = screen_point{static_cast<int>(centre.x), static_cast<int>(centre.y)};
+    }
   }
   // The panel takes from the drawing's random stream, so it is drawn now, in its own buffer; the gunsight and shadows,
   // drawn as the frame is finished, take nothing from it.
@@ -1577,6 +1634,8 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
     }
   }
   state.sharp_dials = sharp_dials;
+  state.hud = {};
+  if(hud) state.hud = lay_out_hud(read_hud(telemetry->aircraft), views.front().bounds, hud_sight, settings.gunsight_size, state.mirror_bounds.has_value());
   state.palette = palette;
   render::mark_frame(render::frame_part::cockpit);
   return true;
@@ -1682,6 +1741,17 @@ bool scene_renderer::finish_frame(frame_state &state, render::framebuffer &outpu
     auto const [top, bottom]{band_rows(band, bands, indexed.height)};
     for(auto y{static_cast<unsigned int>(top)}; y != static_cast<unsigned int>(bottom); ++y) finish(y);
     if(sharp_marks) state.sharp_dials->draw(target, panel, palette, indexed.monochrome, *sharp_marks, top, bottom);
+    // The mirror's picture lies over the view, every pixel of it, so a kept frame's layer shows it in the views' stead.
+    if(state.mirror_bounds && state.mirror.width == static_cast<unsigned int>(state.mirror_bounds->right - state.mirror_bounds->left)) {
+      auto const &glass{*state.mirror_bounds};
+      for(int y{std::max(top, glass.top)}; y < std::min(bottom, glass.bottom); ++y) {
+        auto const *const from{state.mirror.pixels.data() + static_cast<size_t>(y - glass.top) * state.mirror.width};
+        auto *const to{target.pixels.data() + static_cast<size_t>(y) * target.width + static_cast<size_t>(glass.left)};
+        for(unsigned int x{0}; x != state.mirror.width; ++x) to[x] = {from[x].red, from[x].green, from[x].blue, 255};
+      }
+    }
+    // The HUD goes over everything, fading with the palette; a kept frame's goes into its layer, for the card to blend.
+    draw_hud(target, state.hud, indexed.monochrome ? render::rgba_pixel{255, 255, 255} : hud_green, state.palette_brightness, state.kept, top, bottom);
   });
   render::mark_frame(render::frame_part::cockpit);
   // The indexed frame outlives the frame, and is handed on; it must not keep pointing at its view_colour.

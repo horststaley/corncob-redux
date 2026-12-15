@@ -252,6 +252,10 @@ What Redux improves over the original:
 - F7 follows behind your aircraft or on-foot character; F6 returns to the cockpit
   or first-person view. Both keys can be rebound. The cockpit's rear display
   now acts as a mirror.
+- Behind your aircraft, a green HUD shows its airspeed and altitude, which that
+  view otherwise lacks, a sight that marks where the guns' rounds go, and a
+  rear-view mirror that R turns off and on. Turn **Third-person HUD** off in
+  Options and controls, or with `--chase-hud off`.
 - Separate, saved music and sound-effects volumes. Alt+Enter switches fullscreen
   and restores the previous window size when returning.
 - Adjustable ground detail and field range give a clearer sense of movement,

@@ -76,6 +76,49 @@ keeps just outside the model itself. Only the drawn view moves; the logical
 camera, collisions and the models are unchanged, and the DOS game had no chase
 view.
 
+The chase view of an aircraft you fly shows a green HUD, which tells what the
+cockpit's panel would: so far the airspeed, boxed to the left of the view's
+middle, in miles an hour as the airspeed dial reads, and the altitude, boxed to
+the right, in feet to the nearest ten as the altimeter reads. Its strokes and
+lettering (`src/graphics/chase_hud.cpp`, in the sharp instruments' lettering)
+are drawn on the processor at the window's own resolution, scaled with the view
+as the gunsight is, with a thin dark edge that keeps the green legible over
+sand and sky, white on the monochrome display, and fading with the palette.
+A frame the GPU renderer finishes on the card takes them in the processor's
+layer, partly covering pixels and all, and the card blends them over its views
+exactly as the processor does. The HUD shows only there: not from the cockpit,
+on foot, flying by remote control, or on the map. It changes only what is drawn.
+Its sight, a small green cross open at its middle, takes the grey gunsight's
+place, at the size the gunsight's setting multiplies.
+
+The HUD also shows a rear-view mirror: what is behind the aircraft, from the
+pilot's seat, mirrored and with the same angle of view as the cockpit's rear
+view, in a framed box half as wide as the window, in the middle along its
+bottom edge, 72 of the original display's pixels high to the cockpit's 91. The
+rear view's key (R) turns it off and on, as it does the cockpit's, and the two
+share the one setting. The views of a frame share one camera and may not
+overlap, so the mirror, which lies over the chase view, is a frame of its own:
+a second renderer draws it on the processor (`scene_renderer::draw_mirror`),
+with the looks the processor draws, whichever renderer draws the view around
+it, so while the GPU draws, its mirror lacks the clouds, time-of-day skies,
+ground texture, dust, smoke and replacement models. A sight that would lie over
+the mirror, as in a steep dive, is left out.
+
+The chase view's sight for an aircraft's guns marks where their rounds go.
+The camera looks down on the line of fire from 26 m above it, so a point near
+along that line shows below the points farther along it, and the sight used to
+mark one 300 m ahead of the nose, below everything the rounds reached beyond
+it. It now marks where a machine-gun round fired at that moment would meet the
+ground, or else where it would expire, about 4.6 km on: straight along the nose
+at the airflow's speed and its own, less its sink, as `combat::shoot` starts it
+and `combat::move` carries it (`session::gun_aim`). Missiles fly close to the
+same line. The heavy cannon's rounds are slower, sink more and expire about
+500 m on, so they fall below the sight, as they fall below the cockpit's. The
+grey gunsight shows at the same place when the HUD is off; the pistol's, on
+foot, stays 300 m along the pilot's own line. Only the drawn sight moves.
+The saved `chase_hud` setting (Options row "Third-person HUD",
+`--chase-hud on|off`) is on unless you turn it off.
+
 The optional living people look (`--living-people`, on while the GPU
 draws) replaces that figure, and the standing and gesturing ground crew,
 with the same flat figures cut at the joints, in `graphics/living_people`: flat

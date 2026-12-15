@@ -120,6 +120,8 @@ endfunction()
 add_library(corncob_core STATIC
   src/graphics/band_workers.cpp
   src/graphics/band_workers.h
+  src/graphics/chase_hud.cpp
+  src/graphics/chase_hud.h
   src/graphics/depth_raster.cpp
   src/resources/documentation.cpp
   src/game/preferences.cpp
@@ -218,6 +220,8 @@ add_library(corncob_core STATIC
   src/graphics/scene.h
   src/graphics/sharp_instruments.cpp
   src/graphics/sharp_instruments.h
+  src/graphics/stroke_lettering.cpp
+  src/graphics/stroke_lettering.h
   src/graphics/view_drawing.cpp
   src/graphics/view_drawing.h
   src/graphics/world_backend.h
@@ -453,6 +457,9 @@ if(BUILD_TESTING)
   add_test(NAME gpu_renderer COMMAND gpu_checks rendering "${PROJECT_BINARY_DIR}/gpu-checks")
   set_tests_properties(gpu_renderer PROPERTIES SKIP_RETURN_CODE 77)
   corncob_check(ground_shadow_checks aircraft_shadows "${PROJECT_BINARY_DIR}/aircraft-shadow-checks")
+  corncob_check(chase_hud_checks chase_hud_settings settings "${PROJECT_BINARY_DIR}/chase-hud-checks")
+  add_test(NAME chase_hud_rendering COMMAND chase_hud_checks rendering)
+  add_test(NAME chase_hud_flight COMMAND chase_hud_checks flight)
   corncob_check(sharp_instruments_checks sharp_instrument_settings settings "${PROJECT_BINARY_DIR}/sharp-instrument-checks")
   add_test(NAME sharp_instrument_rendering COMMAND sharp_instruments_checks rendering)
   add_test(NAME sharp_instrument_flight COMMAND sharp_instruments_checks flight)
