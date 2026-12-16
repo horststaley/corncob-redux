@@ -90,7 +90,8 @@ struct frame_finish {
   // colour_target::bloom spreads it; empty for none.
   std::span<float const> glow_levels;
   // Every pixel of the frame the processor draws, the cockpit panel, its instruments and the gunsight, over and around
-  // the views; alpha 0 where the views show instead.
+  // the views; alpha 0 where the views show instead. A pixel of the third-person view's HUD has an alpha between, and
+  // goes over the views by that much of 255, as hud_blend blends it.
   render::framebuffer const *layer{nullptr};
 };
 

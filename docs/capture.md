@@ -254,6 +254,8 @@ mode, with the scenes CI's `readme-screenshots` job captures them from.
 
 `--chase` uses the live F7 camera and player model, both in flight and on foot.
 It needs no `--eye`, `--at` or `--external` setup; use `--flight` for the aircraft.
+`--chase-hud` draws the third-person view's HUD over it in flight, as the game
+does unless it is turned off; without the flag a capture shows none.
 
 [glow](glow) holds crops from the glow captures, haze alone beside haze with
 `--glow`, from the cameras in the `glow` job of

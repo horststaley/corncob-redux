@@ -43,6 +43,9 @@ vec3 madd(vec3 a, vec3 b, vec3 c) {
 }
 uint level(float v) {return uint(v * 255.0 + 0.5);}
 uvec4 levels(vec4 v) {return uvec4(v * 255.0 + 0.5);}
+// A pixel of the processor's layer that covers the views only in part, the third-person view's HUD, over them, as
+// graphics::hud_blend blends it.
+uvec3 blended(uvec3 under, uvec4 over) {return (under * (255u - over.a) + over.rgb * over.a + 127u) / 255u;}
 )"};
 
 std::string_view constexpr fullscreen{R"(
@@ -365,7 +368,12 @@ out vec4 result;
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   vec4 over = texelFetch(layer, at, 0);
-  result = over.a == 1.0 ? over : texelFetch(colours, at, 0);
+  if(over.a == 1.0) {
+    result = over;
+    return;
+  }
+  result = texelFetch(colours, at, 0);
+  if(over.a != 0.0) result.rgb = vec3(blended(levels(result).rgb, levels(over))) / 255.0;
 }
 )"};
 
@@ -401,6 +409,7 @@ void main() {
   ivec3 to = ivec3(across(min(k + 1, last_column), row));
   uvec3 glow = uvec3(((from << 16) + (to - from) * int(column.y)) >> 16);
   pixel.rgb += ((255u - pixel.rgb) * glow + 128u) >> 8u;
+  if(over.a != 0.0) pixel.rgb = blended(pixel.rgb, levels(over));
   result = vec4(pixel) / 255.0;
 }
 )"};

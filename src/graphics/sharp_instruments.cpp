@@ -3,6 +3,7 @@
 #include <cmath>
 #include <numbers>
 #include <utility>
+#include "graphics/stroke_lettering.h"
 
 namespace corncob::graphics {
 
@@ -19,43 +20,6 @@ panel_point on_ellipse(panel_point const &centre, panel_point const &radii, doub
   /// Clockwise from straight up, as the needles turn
   double const radians{degrees * std::numbers::pi / 180.0};
   return {centre.x + std::sin(radians) * radii.x, centre.y - std::cos(radians) * radii.y};
-}
-
-std::vector<polyline> glyph(char const letter) {
-  /// Stroke lettering drawn for these dials, on a grid 6 units high whose width glyph_width gives
-  switch(letter) {
-  case '0': return {{{1, 0}, {2, 0}, {3, 1}, {3, 5}, {2, 6}, {1, 6}, {0, 5}, {0, 1}, {1, 0}}};
-  case '1': return {{{0.5, 1}, {1.5, 0}, {1.5, 6}}};
-  case '2': return {{{0, 1}, {1, 0}, {2, 0}, {3, 1}, {3, 2}, {0, 6}, {3, 6}}};
-  case '3': return {{{0, 1}, {1, 0}, {2, 0}, {3, 1}, {3, 2}, {2, 3}, {1, 3}}, {{2, 3}, {3, 4}, {3, 5}, {2, 6}, {1, 6}, {0, 5}}};
-  case '4': return {{{2.5, 6}, {2.5, 0}, {0, 4}, {3, 4}}};
-  case '5': return {{{3, 0}, {0, 0}, {0, 2.5}, {2, 2.5}, {3, 3.5}, {3, 5}, {2, 6}, {1, 6}, {0, 5}}};
-  case '6': return {{{3, 1}, {2, 0}, {1, 0}, {0, 1}, {0, 5}, {1, 6}, {2, 6}, {3, 5}, {3, 4}, {2, 3}, {1, 3}, {0, 4}}};
-  case '7': return {{{0, 0}, {3, 0}, {3, 1}, {1, 6}}};
-  case '8': return {{{1, 0}, {2, 0}, {3, 1}, {3, 2}, {2, 3}, {1, 3}, {0, 2}, {0, 1}, {1, 0}}, {{1, 3}, {2, 3}, {3, 4}, {3, 5}, {2, 6}, {1, 6}, {0, 5}, {0, 4}, {1, 3}}};
-  case '9': return {{{0, 5}, {1, 6}, {2, 6}, {3, 5}, {3, 1}, {2, 0}, {1, 0}, {0, 1}, {0, 2}, {1, 3}, {2, 3}, {3, 2}}};
-  case 'C': return {{{4, 1}, {3, 0}, {1, 0}, {0, 1}, {0, 5}, {1, 6}, {3, 6}, {4, 5}}};
-  case 'H': return {{{0, 0}, {0, 6}}, {{4, 0}, {4, 6}}, {{0, 3}, {4, 3}}};
-  case 'N': return {{{0, 6}, {0, 0}, {4, 6}, {4, 0}}};
-  case 'E': return {{{3, 0}, {0, 0}, {0, 6}, {3, 6}}, {{0, 3}, {2, 3}}};
-  case 'S': return {{{3, 1}, {2, 0}, {1, 0}, {0, 1}, {0, 2}, {1, 3}, {2, 3}, {3, 4}, {3, 5}, {2, 6}, {1, 6}, {0, 5}}};
-  case 'W': return {{{0, 0}, {1.5, 6}, {3, 2}, {4.5, 6}, {6, 0}}};
-  default: return {};
-  }
-}
-
-double glyph_width(char const letter) noexcept {
-  /// The span of a glyph's strokes, which with the line's own width is the panel's lettering width
-  switch(letter) {
-  case 'C':
-  case 'H':
-  case 'N':
-    return 4;
-  case 'W':
-    return 6;
-  default:
-    return 3;
-  }
 }
 
 double length(double const x, double const y) noexcept {
@@ -217,9 +181,9 @@ sharp_instruments::sharp_instruments(panel_placement const &placement, unsigned 
   }};
   // Lettering centred where the panel letters each dial.
   auto letter{[&](char const value, panel_point const &centre){
-    double const left{centre.x - glyph_width(value) * 0.5};
+    double const left{centre.x - stroke_glyph_width(value) * 0.5};
     double const top{centre.y - 3};
-    for(auto const &points : glyph(value)) {
+    for(auto const &points : stroke_glyph(value)) {
       polyline placed;
       for(auto const &point : points) placed.push_back({left + point.x, top + point.y});
       stroke(placed, mark_width);

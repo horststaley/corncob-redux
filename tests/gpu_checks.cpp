@@ -2024,7 +2024,8 @@ void direct_checks(corncob::gpu::world_renderer &gpu, corncob::gpu::world_render
   /// Finishing each frame on the GPU, shadows, glow, cockpit and all, gives exactly the frame finishing it on the
   /// processor does, read back whole, with every look on or off, by day and by night, in the original colours with
   /// their shadows under clouds, through fades and the palette's cycling, across changes of size; and leaves the
-  /// simulation as it was. Previews drawn through render in between come out the same too. When the card fails to
+  /// simulation as it was; so does the third-person view's HUD, which the card blends over its views. Previews drawn
+  /// through render in between come out the same too. When the card fails to
   /// finish one, that frame and the rest are drawn on the processor from where it began, as if the GPU had given up
   /// before it.
   resources::geometry_bank geometry{resources::engine_data_asset()};
@@ -2045,6 +2046,11 @@ void direct_checks(corncob::gpu::world_renderer &gpu, corncob::gpu::world_render
   graphics::scene_settings no_look;
   no_look.renderer = graphics::renderer_kind::gpu;
   no_look.replacement_models = false;
+  // The third-person view's HUD, whose pixels the card blends over its views as the processor does.
+  auto with_hud{every_look};
+  with_hud.chase_hud = true;
+  auto hud_alone{no_look};
+  hud_alone.chase_hud = true;
   struct configuration {
     char const *name;
     char const *theatre;
@@ -2056,6 +2062,8 @@ void direct_checks(corncob::gpu::world_renderer &gpu, corncob::gpu::world_render
                                                                   configuration{"every look at midnight", "other_worlds/midnight", every_look},
                                                                   configuration{"glow alone at dusk", "dusk", glow_alone},
                                                                   configuration{"every look from the chase view", "white_sands", every_look, true},
+                                                                  configuration{"every look from the chase view with its HUD", "white_sands", with_hud, true},
+                                                                  configuration{"the chase view's HUD in the original colours", "white_sands", hud_alone, true},
                                                                   configuration{"shadows, clouds and the ground texture in the original colours", "white_sands", indexed_shadows},
                                                                   configuration{"shadows, clouds and the ground texture in cycling colours", "white_sands", indexed_shadows, false, true},
                                                                   configuration{"no look", "white_sands", no_look}}) {

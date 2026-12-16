@@ -127,7 +127,7 @@ std::string look_flag(look_entry const &look);
 struct preferences {
   static double constexpr minimum_mouse_sensitivity{1};
   static double constexpr maximum_mouse_sensitivity{200};
-  graphics::scene_settings scene;
+  graphics::scene_settings scene{.chase_hud{true}};                            // The third-person view's HUD is on unless turned off.
   bool window_resolution{true};
   bool fullscreen{false};
   double music_volume{100.0};

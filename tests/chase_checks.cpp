@@ -156,6 +156,60 @@ void attitude_checks(r::geometry_bank const &geometry) {
   }
 }
 
+void aim_checks(r::geometry_bank const &geometry) {
+  /// The chase view's sight marks where the aircraft's machine guns' rounds go, not a point near along their line, which
+  /// the camera above it sees below the rest: where a round fired now expires, in level flight, or where it meets the
+  /// ground, in a dive; the pistol's stays the short way ahead that it was
+  auto const theatre{w::load_theatre("morning")};
+  for(bool const diving : {false, true}) {
+    g::session game{geometry, theatre};
+    // Whichever way the nose pitches down, 20 degrees of it.
+    for(m::angle const pitch : {m::angle{3641}, static_cast<m::angle>(-3641)}) {
+      game.begin_scripted_flight({0, 0, 100'000}, {.heading{8000}, .pitch{diving ? pitch : m::angle{0}}}, 6000, 100, false, 7);
+      if(!diving || m::transform(game.craft().body_to_world, {1000, 0, 0}).z < -300) break;
+    }
+    game.press(g::action::third_person);
+    game.advance({});
+    // The guns fire every few steps: the aim is taken just before the step that fires.
+    auto const &objects{game.world().objects};
+    auto const fired{[](auto const &object){return object.type == w::object_type::bullets && object.flags != 0;}};
+    auto view{game.render_camera()};
+    auto start{vec3<double>{game.craft().position}};
+    for(unsigned int n{0}; n != 20 && std::ranges::none_of(objects, fired); ++n) {
+      view = game.render_camera();
+      start = vec3<double>{game.craft().position};
+      game.advance({.weapons{.gun{true}}});
+    }
+    auto const round{std::ranges::find_if(objects, fired)};
+    require(round != objects.end(), "the guns fired no round");
+    require(view.external && view.aim_point, "the chase view of an aircraft flown has no aim");
+    auto const aim{vec3<double>{*view.aim_point}};
+    double const range{(aim - start).length()};
+    // A round flies some kilometres: far enough that the camera, 26 m above its line, sees its end where it is aimed.
+    require(range > 200'000 && range < 600'000, "the aim is not along the rounds' flight");
+    require(diving == (view.aim_point->z == 0), "the aim is not on the ground in a dive, or is in level flight");
+    auto last{vec3<double>{round->position}};
+    unsigned int steps{0};
+    for(; steps != 200 && round->flags != 0 && round->type == w::object_type::bullets; ++steps) {
+      last = vec3<double>{round->position};
+      game.advance({});
+    }
+    double const miss{(last - aim).length()};
+    std::cout << std::format("A round fired {} flew {} steps and ended {:.0f} m from the aim {:.0f} m away\n", diving ? "in a dive" : "level", steps, miss / 100, range / 100);
+    require(steps > 10 && steps < 200, "the round did not fly, or never ended");
+    // Rounds wander a little as they fly, and leave the wings 7 m either side of the nose.
+    require(miss < range * 0.05, "a round ended away from where the chase view's sight marked");
+    require(diving == (last.z == 0), "the round did not end as the aim foresaw: on the ground in a dive, in the air in level flight");
+  }
+  // On foot the pistol's sight stays 300 m along the pilot's own line.
+  g::session walker{geometry, theatre};
+  walker.press(g::action::third_person);
+  walker.advance({});
+  auto const view{walker.render_camera()};
+  require(walker.player() == g::player_mode::on_foot && view.aim_point, "the on-foot chase view has no aim");
+  require(std::abs((vec3<double>{*view.aim_point} - vec3<double>{walker.pilot().position}).length() - 30'000) < 30, "the pistol's aim moved");
+}
+
 void boarding_checks(r::geometry_bank const &geometry) {
   for(uint16_t const variant : {uint16_t{0}, uint16_t{0x1000}, uint16_t{0x2000}}) {
     w::theatre theatre;
@@ -532,6 +586,7 @@ int main() {
   r::geometry_bank geometry{r::engine_data_asset()};
   simulation_checks(geometry);
   attitude_checks(geometry);
+  aim_checks(geometry);
   boarding_checks(geometry);
   surface_checks(geometry);
   surface_drawing_checks(geometry);
