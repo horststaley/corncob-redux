@@ -753,6 +753,20 @@ void rendering_checks() {
   auto const own{draw(store, with, with_colours, cage)};
   auto const theirs{draw(original, without, without_colours, cage)};
   require(own.objects == theirs.objects && own.polygons > theirs.polygons + 30, "the CPU renderer did not draw the store's own alien");
+  // the livery inside, in the CPU renderer's palette: looking level at the east wall from the main aisle, 700 off, the
+  // wall ahead is the store's orange at the band's height, 440, and white at the stripe's, 310
+  auto const ahead{[&](int32_t const height){
+    graphics::camera const view{.position{1'250'000, 970'000, height}, .attitude{}, .cockpit{false}};
+    draw(store, with, with_colours, view);
+    auto const &pixel{with.pixels[with.width * (with.height / 2) + with.width / 2]};
+    return std::pair{pixel, std::array{with_colours[6], with_colours[15]}};
+  }};
+  auto const same{[](render::rgba_pixel const &a, render::rgba_pixel const &b){
+    return a.red == b.red && a.green == b.green && a.blue == b.blue;
+  }};
+  auto const [band, band_colours]{ahead(44'000)};
+  auto const [stripe, stripe_colours]{ahead(31'000)};
+  require(same(band, band_colours[0]) && same(stripe, stripe_colours[1]), "the CPU renderer did not draw the livery on the inside walls");
 }
 
 } // anonymous namespace

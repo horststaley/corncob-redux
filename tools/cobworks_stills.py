@@ -62,6 +62,8 @@ VIEWS = [
      ['--eye=14100,7000,1300', '--at=13210,7990,1036', '--fov=80']),
     ('caged-alien', 'an alien in a cage in tools, the store\'s own model of it, from the main aisle, 20 up',
      ['--eye=9480,10070,20', '--at=9450,10150,8', '--fov=40']),
+    ('inside-walls', 'the store\'s livery on the inside walls, the south-east corner over hardware, 250 up',
+     ['--eye=11800,9300,250', '--at=13200,8300,350', '--fov=80']),
     ('vacuum', 'a vacuum roaming the main aisle, the store\'s own model of the ground vehicle, from in front of it, 28 up',
      ['--eye=9580,9660,28', '--at=9500,9700,10', '--fov=50']),
 ]

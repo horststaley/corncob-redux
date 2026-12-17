@@ -97,7 +97,7 @@ tower stands 320 high.
 | | First prototype | Now |
 | --- | --- | --- |
 | The store inside | 4,800 by 3,000 | 5,200 by 3,200 |
-| Walls | 400 high | 1,000 high, with an orange band along their top 100 outside |
+| Walls | 400 high | 1,000 high, with an orange band along their top 100 outside, and inside an orange band from 340 to 540 and a white stripe from 300 to 320 |
 | Roof | a flat ceiling at 400 | forcefield slabs at 1,200: a gap of 200, 170 clear |
 | Main aisle, garden doors to the east wall | 400 wide | 800 wide |
 | Garden doors | 400 wide, 300 high | 600 wide, 600 high |
@@ -153,6 +153,7 @@ change to the docs alone does not.
 | --- | --- |
 | A free flight's start: the aircraft on the runway, lined up for the garden doors, from the chase camera | [start.jpg](start.jpg) |
 | The free flight's aircraft and its three spares, parked beside the runway, from across it | [spares.jpg](spares.jpg) |
+| The livery on the inside walls: the south-east corner over hardware, 250 up | [inside-walls.jpg](inside-walls.jpg) |
 | Down the main aisle from just inside the garden doors, 150 up | [main-aisle.jpg](main-aisle.jpg) |
 | The roof and the gap over the walls, from inside, 450 up | [roof-from-inside.jpg](roof-from-inside.jpg) |
 | The garden doors, the sign, the walls and the roof floating over them, from the garden | [garden-doors.jpg](garden-doors.jpg) |
@@ -171,6 +172,8 @@ change to the docs alone does not.
 ![A free flight's start: the aircraft on the runway from behind, lined up for the garden doors under the store's sign](start.jpg)
 
 ![Four aircraft parked in a line beside the airstrip's runway, noses toward it, the garden centre's fence and trees behind](spares.jpg)
+
+![The store's south-east corner from inside: a wide orange band along both walls over the shelving, a white stripe below it at the shelves' tops](inside-walls.jpg)
 
 ![Down the main aisle: the shelving and its signs either side, the orange and white roof above and the sky between the roof and the walls](main-aisle.jpg)
 
@@ -222,7 +225,13 @@ those three views to that budget, the missions' objects included; other views
 were measured, not tested. At 1920x1080 here,
 the approach from the road draws 2,730 polygons on the CPU renderer in 4.4 ms
 a frame, and 3,120 on the GPU in 8.3 ms; the budget is the CPU renderer's, as
-the GPU also counts the strokes of the fork's replacement orbs.
+the GPU also counts the strokes of the fork's replacement orbs and the
+replacement aircraft. On master at 41042bd, before the spares and the livery,
+the approach draws 2,730 and 3,214, the main aisle 2,593 and 3,077,
+and the overview 2,233 and 2,718. With [the spares](#spare-aircraft) and
+[the livery inside](#the-livery-inside) the approach draws 2,831 on the CPU
+renderer and 4,278 on the GPU, the main aisle 2,688 and 4,135, and the overview
+2,335 and 3,782.
 
 ## Missions
 
@@ -442,6 +451,20 @@ The GPU renderer draws each with the fork's replacement aircraft, about 340
 polygons, at any distance, so the spares add about 1,030 polygons to the GPU's
 count in every view and 66 to the CPU's. The GPU's frame times on llvmpipe
 did not change measurably.
+
+## The livery inside
+
+The walls' inner faces wear the store's livery, all the way round: a wide
+orange band from 340 to 540, over the tallest shelving at 320, and a white
+stripe at shelf height, from 300 to 320. Over the entrance, whose top is at
+400, the band starts there; over the garden doors, at 600, there is none. Both
+are flat polygons in the palette's orange and white, half a unit inside each
+wall's face, as the band outside is half a unit outside it, so that the CPU
+renderer draws them in its sixteen colours as the GPU does;
+`world_scenery_checks` looks at the east wall with it. The outside keeps its
+look. They add two polygons to each of the walls' seventeen pieces that rise
+from the floor and the band to the one over the entrance, 35 in all, and no
+measurable time on either renderer.
 
 The original's aliens stand in the cages and its ground vehicles in the aisles,
 drawn as [the store's own](#the-aliens-and-the-vacuums).

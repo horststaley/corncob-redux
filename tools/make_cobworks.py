@@ -47,6 +47,8 @@ STORE_X, STORE_Y = 8000, 8000
 WIDTH, DEPTH, HEIGHT = 5200, 3200, 1000
 WALL = 20
 BAND = 100                                # The orange band along the top of the walls, outside.
+LIVERY_BAND = (340, 540)                  # Inside, a wide orange band along the walls over the shelving, ...
+LIVERY_STRIPE = (300, 320)                # ... and a white stripe at the height of the tallest shelves.
 ROOF_GAP = 200                            # Between the walls' tops and the roof's slabs.
 SLAB = 655.32                             # A forcefield_z slab's width: 32766 of the original's model units.
 ROOF_THICKNESS = 30                       # How far a slab's collision box reaches above and below it.
@@ -310,7 +312,8 @@ def floor(scenery):
 
 
 def walls(scenery):
-    """The walls, grey with an orange band outside, with the garden doors to the west and the entrance to the south."""
+    """The walls, grey with an orange band outside and the store's livery inside, with the garden doors to the west and
+    the entrance to the south."""
     band = HEIGHT - BAND
 
     def wall(name, title, low, high, outside):
@@ -328,6 +331,17 @@ def walls(scenery):
             else:
                 x = x0 - 0.5 if outside == 'west' else x1 + 0.5
                 model.polygon(ORANGE, [(x, y0, band), (x, y1, band), (x, y1, z1), (x, y0, z1)])
+        # The livery, just inside the wall's inner face, where the wall reaches it: not over the garden doors.
+        for colour, (bottom, top) in ((ORANGE, LIVERY_BAND), (WHITE, LIVERY_STRIPE)):
+            bottom = max(bottom, z0)
+            if top <= bottom:
+                continue
+            if outside in ('south', 'north'):
+                y = y1 + 0.5 if outside == 'south' else y0 - 0.5
+                model.polygon(colour, [(x0, y, bottom), (x1, y, bottom), (x1, y, top), (x0, y, top)])
+            else:
+                x = x1 + 0.5 if outside == 'west' else x0 - 0.5
+                model.polygon(colour, [(x, y0, bottom), (x, y1, bottom), (x, y1, top), (x, y0, top)])
         return model
 
     # Each wall is cut into pieces of at most 1200 along it, each placed at its own west or south end.

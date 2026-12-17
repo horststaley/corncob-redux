@@ -602,6 +602,7 @@ jobs:
             "cobworks-gap-run|$COBWORKS --eye=14100,7000,1300 --at=13210,7990,1036 --fov=80"
             "cobworks-caged-alien|$COBWORKS --eye=9480,10070,20 --at=9450,10150,8 --fov=40"
             "cobworks-vacuum|$COBWORKS --eye=9580,9660,28 --at=9500,9700,10 --fov=50"
+            "cobworks-inside-walls|$COBWORKS --eye=11800,9300,250 --at=13200,8300,350 --fov=80"
             # The README screenshots job's stills that no camera above draws, from tools/readme_screenshots.py: the hero,
             # the glow pair and the Dusk airfield without the cockpit; its other pairs are among those above
             "readme-hero|--world=white_sands --seed=7 --hold --flight --external --pilot=-7100,-80,40 --attitude=180,0,-20 --eye=-6950,-260,60 --at=-7150,-60,40 --fov=50"
