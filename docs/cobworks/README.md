@@ -151,6 +151,7 @@ change to the docs alone does not.
 
 | View | Picture |
 | --- | --- |
+| A free flight's start: the aircraft on the runway, lined up for the garden doors, from the chase camera | [start.jpg](start.jpg) |
 | Down the main aisle from just inside the garden doors, 150 up | [main-aisle.jpg](main-aisle.jpg) |
 | The roof and the gap over the walls, from inside, 450 up | [roof-from-inside.jpg](roof-from-inside.jpg) |
 | The garden doors, the sign, the walls and the roof floating over them, from the garden | [garden-doors.jpg](garden-doors.jpg) |
@@ -165,6 +166,8 @@ change to the docs alone does not.
 | A pass over the car park, 120 up, east along its rows | [car-park.jpg](car-park.jpg) |
 | The loading dock and its lorries on the north wall, from the north-east | [loading-dock.jpg](loading-dock.jpg) |
 | Gap Run's targets: the gap under the roof at the store's south-east corner and the site on that corner, from outside, just above the roof | [gap-run.jpg](gap-run.jpg) |
+
+![A free flight's start: the aircraft on the runway from behind, lined up for the garden doors under the store's sign](start.jpg)
 
 ![Down the main aisle: the shelving and its signs either side, the orange and white roof above and the sky between the roof and the walls](main-aisle.jpg)
 
@@ -399,6 +402,23 @@ straight into the store. Its control tower stands north of it, as White Sands'
 stands by its runway, and makes the airstrip home, as the original's towers do
 within about 2,700 of themselves: a landing or a crash landing there counts as
 at home, and a pilot on foot there needs no rescue van.
+
+## The free flight's start
+
+A free flight starts on the airstrip as the original's worlds' do. The pilot
+starts on foot at the world's start, beside the runway, and boards the aircraft
+parked there, which the original's rules move 80 south onto the runway's centre
+line, heading east for the garden doors. With the throttle open and the stick a
+little back, it leaves the ground about 730 down the runway, with some 1,450
+of it still ahead, and flies on toward the doors. The six missions keep their starts in the air.
+
+The tower sets the start each turn, 1,280.71 west and 160 south of itself. The
+original's towers stand 240 north of their runways' centre lines, so that their
+start is 80 north of it, beside the runway. COBWORKS' tower stood only 160
+north, which put the start on the centre line and the boarded aircraft 80 south
+of it, on the grass. It now stands 240 north, as the original's do.
+`world_scenery_checks` flies the takeoff from the pilot's start on foot, and
+CI's `cobworks` job flies it with both renderers, which must fly the same path.
 
 The original's aliens stand in the cages and its ground vehicles in the aisles,
 drawn as [the store's own](#the-aliens-and-the-vacuums).

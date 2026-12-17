@@ -946,6 +946,8 @@ RUNWAY_Y = (GARDEN_DOORS[0] + GARDEN_DOORS[1]) / 2
 RUNWAY_EAST = -350
 RUNWAY_PIECE = 327.68
 TOWER_TO_START = (-1280.71, -160)           # Where a control tower sets the world's start, from itself, as the original's does.
+BOARDING = 80                             # How far south of the start the original moves the aircraft its pilot boards first,
+                                          # turning it east: the start is that far north of the runway's centre line.
 ROOF_ORANGE, ROOF_WHITE = 0x2139, 0x7139    # A forcefield's flags, as the original's give them, at qualities 2 and 7.
 OBJECT_TYPES = {name: index for index, name in enumerate('''generator_orb mindbender aircraft radar_dish radar_base runway_piece
     control_tower ground_crew shard_2 shard incendiary_fragment kla_site ground_vehicle vehicle_site forcefield_z1 forcefield_x
@@ -1108,10 +1110,12 @@ def objects():
     add('runway_end_1', RUNWAY_EAST - RUNWAY_PIECE * (pieces + 1), RUNWAY_Y, 0, 0x111)
     parked = RUNWAY_EAST - RUNWAY_PIECE * pieces
     add('aircraft', parked, RUNWAY_Y, 7.2, 0x11)
-    start = (STORE_X + parked + 120, STORE_Y + RUNWAY_Y, 7.2)
+    # A free flight's start, beside the runway as the original's are: its pilot boards the aircraft parked there, which
+    # the original then moves onto the centre line, heading east for the garden doors.
+    start = (STORE_X + parked + 120, STORE_Y + RUNWAY_Y + BOARDING, 7.2)
     # The control tower and its doorway, north of the airstrip, with White Sands' tower's flags and timer. A tower is
     # what makes an airstrip home, and each turn it sets the world's start TOWER_TO_START from itself, so it stands
-    # where that start is the airstrip's own.
+    # where that start is the airstrip's own: 240 north of the runway's centre line, as the original's towers stand.
     tower = (start[0] - STORE_X - TOWER_TO_START[0], start[1] - STORE_Y - TOWER_TO_START[1])
     add('control_tower', *tower, 160, 0x1b9, timer=32002)
     add('tower_doorway', tower[0], tower[1] - 20, 0, 0x11)

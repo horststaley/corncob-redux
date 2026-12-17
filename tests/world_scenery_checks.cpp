@@ -596,6 +596,30 @@ void embedded_checks() {
           "the store is not an Other World, or completing the campaign needs it");
 }
 
+void free_flight_checks() {
+  // A free flight in the store starts as the original's do: its pilot on foot at the world's start, beside the runway,
+  // boards the aircraft parked there, which the original moves onto the runway's centre line, heading east for the
+  // garden doors; with its throttle open and the stick a little back, it leaves the ground over the runway.
+  resources::geometry_bank const geometry{resources::engine_data_asset()};
+  auto const store{world::load_theatre("other_worlds/cobworks")};
+  auto const end{[&](world::object_type const type){
+    return maths::world_position{std::ranges::find(store.objects, type, &world::placed_object::type)->position};
+  }};
+  auto const east{end(world::object_type::runway_end)};
+  auto const west{end(world::object_type::runway_end_1)};
+  require(east.y == west.y && west.x < store.start.x && store.start.x < east.x && store.start.y == east.y + 8'000,
+          "the store's start is not beside its runway, as the original's are");
+  game::session flight{geometry, store};
+  for(unsigned int frame{0}; frame != 8 && flight.player() == game::player_mode::on_foot; ++frame) flight.advance({});
+  auto const &craft{flight.craft()};
+  require(flight.player() == game::player_mode::in_aircraft && craft.on_ground && craft.attitude.heading == 0
+          && craft.position.x == store.start.x && craft.position.y == east.y, "a free flight in the store does not start on its runway, lined up");
+  game::input_state const takeoff{.stick{.pitch{100}}, .throttle_up{true}};
+  for(unsigned int frame{0}; frame != 1200 && craft.on_ground; ++frame) flight.advance(takeoff);
+  require(!craft.on_ground && craft.position.x < east.x && craft.position.y == east.y && flight.aircraft_damage().total == 0,
+          "a free flight in the store does not take off down its runway");
+}
+
 void flight_checks() {
   // The scripted store flight: in through the garden doors and down the main aisle's middle at about 150, unhurt, to
   // short of the east wall, as the game's --scene and CI's job fly it.
@@ -700,6 +724,7 @@ int main() try {
   solid_checks();
   embedded_checks();
   rendering_checks();
+  free_flight_checks();
   flight_checks();
   std::cout << "World scenery format, COBWORKS and rendering checks passed\n";
   return EXIT_SUCCESS;

@@ -99,7 +99,10 @@ ROLL,PITCH` holds the stick at that deflection throughout the simulation, each
 positive pitch pulling up, for the aircraft without a scripted pilot;
 `--stick ROLL,PITCH,RUDDER` holds the pedals too, positive rudder to the left.
 `--flaps` starts the flight, which `--flight` begins, with the flaps down.
-`--scene` refuses both. The GPU renderer's replacement model of the player's
+`--scene` refuses both. `--throttle-up` holds the throttle-up control
+throughout the simulation, opening the throttle as the game's key does, as for
+a takeoff from a world's start on foot, whose aircraft is boarded at idle;
+`--scene` refuses it too. The GPU renderer's replacement model of the player's
 aircraft shows them on its
 [control surfaces](replacement-models.md#control-surfaces), once the simulation
 has advanced and taken the stick. `--walk`
@@ -219,7 +222,7 @@ propeller disc and wingtip vapour off and on from the chase camera and from
 outside, in hard pulls, and on the White Sands landing.
 
 CI's `base-comparison` job checks that a change leaves the captures of the
-looks as they were: it draws the still cameras of the other capture jobs, 118
+looks as they were: it draws the still cameras of the other capture jobs, 119
 cameras with six stills from the landing among them, with the base commit's
 capture tool and with the change's, and expects the same bytes. Only sequences,
 such as the propeller and vapour pulls, are not among them. It draws them with
@@ -230,7 +233,7 @@ renderer with the original and the replacement models, or the original models
 alone while a change redraws the replacement models (the monochrome display on
 the CPU, which alone draws it). A look the base's capture tool does not know
 yet, as dust and smoke and the ground texture until they are in the base, is
-left out, and its summary says so; so are COBWORKS's 14 cameras while the base
+left out, and its summary says so; so are COBWORKS's 15 cameras while the base
 does not know `other_worlds/cobworks`, or while a change redraws the store, its
 files in `assets/worlds/cobworks` differing from the base's, as the COBWORKS job
 shows. While a change redraws a look on purpose,
@@ -300,7 +303,7 @@ through the normal flight model and landing gear, so every run flies the same
 path. The scene sets its theatre, start, seed, flaps and throttle, and the
 camera is the cockpit with its panel, which shows the stick position and
 warning lights as the game does. `--world`, `--slalom`, `--mission`, `--pilot`,
-`--attitude`, `--speed`, `--seed`, `--experimental`, `--hold`, `--stick` and `--flaps` are refused
+`--attitude`, `--speed`, `--seed`, `--experimental`, `--hold`, `--stick`, `--flaps` and `--throttle-up` are refused
 with it; the look options, `--eye`, `--at` and `--chase` apply as usual.
 Weapons, `--rocket`, scheduled actions and object placement apply too, but
 they change the flight, so the named landing is the scene without them; after
