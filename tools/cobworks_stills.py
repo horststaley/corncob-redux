@@ -33,6 +33,8 @@ FREE_FLIGHT = ['--seed=7', '--pilot=5476.24,9750,7.2', '--advance=0.5', '--chase
 VIEWS = [
     ('start', 'a free flight\'s start: the aircraft on the runway, lined up for the garden doors, from the chase camera',
      ['--fov=80'], FREE_FLIGHT),
+    ('spares', 'the free flight\'s aircraft and its three spares, parked beside the runway, from across it',
+     ['--eye=5620,9620,30', '--at=5330,9790,4', '--fov=70']),
     ('main-aisle', 'down the main aisle from just inside the garden doors, 150 up',
      ['--eye=8150,9700,150', '--at=9800,9700,250', '--fov=80']),
     ('roof-from-inside', 'the roof and the gap over the walls, from inside, 450 up',

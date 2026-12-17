@@ -587,6 +587,7 @@ jobs:
             "other-dusk-sun|--world=other_worlds/dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7"
             # The COBWORKS job's stills, from tools/cobworks_stills.py
             "cobworks-start|$COBWORKS_START --fov=80"
+            "cobworks-spares|$COBWORKS --eye=5620,9620,30 --at=5330,9790,4 --fov=70"
             "cobworks-main-aisle|$COBWORKS --eye=8150,9700,150 --at=9800,9700,250 --fov=80"
             "cobworks-roof-from-inside|$COBWORKS --eye=8600,9300,450 --at=11500,10600,1050 --fov=80"
             "cobworks-garden-doors|$COBWORKS --eye=6500,9100,300 --at=8000,9700,550 --fov=80"

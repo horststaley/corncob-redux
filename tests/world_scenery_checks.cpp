@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <initializer_list>
@@ -7,6 +8,7 @@
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <numbers>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -620,6 +622,44 @@ void free_flight_checks() {
           "a free flight in the store does not take off down its runway");
 }
 
+void spare_checks() {
+  // The airstrip's aircraft are parked as the original's airfields park theirs: west from the start along its line, 72
+  // apart, nose to the south-east and tail down, beside the runway; the first is a free flight's, the others spares.
+  resources::geometry_bank const geometry{resources::engine_data_asset()};
+  auto const store{world::load_theatre("other_worlds/cobworks")};
+  std::vector<maths::world_position> parked;
+  for(auto const &object : store.objects) {
+    if(object.type != world::object_type::aircraft) continue;
+    require(object.flags == 0x11 && object.attitude.heading == 57'344 && object.attitude.pitch == 64'000 && object.attitude.roll == 0,
+            "an aircraft by the store's airstrip is not parked as the original's are");
+    parked.push_back(maths::world_position{object.position});
+  }
+  require(parked.size() == 4, "the store's airstrip has not its aircraft and three spares");
+  for(unsigned int index{0}; index != parked.size(); ++index) {
+    require(parked[index] == maths::world_position{store.start.x - static_cast<int32_t>(index) * 7'200, store.start.y, store.start.z},
+            "an aircraft by the store's airstrip is not in the original's line from the start");
+  }
+  // a pilot who takes off, bails out over the runway and lands walks back to a spare, and boards it where it stands
+  game::session flight{geometry, store};
+  for(unsigned int frame{0}; frame != 8 && flight.player() == game::player_mode::on_foot; ++frame) flight.advance({});
+  auto const &craft{flight.craft()};
+  game::input_state const takeoff{.stick{.pitch{100}}, .throttle_up{true}};
+  for(unsigned int frame{0}; frame != 1200 && craft.position.z < 6'000; ++frame) flight.advance(takeoff);
+  flight.press(game::action::eject);
+  flight.press(game::action::parachute);
+  for(unsigned int frame{0}; frame != 1200 && !flight.pilot().standing; ++frame) flight.advance({});
+  require(flight.player() == game::player_mode::on_foot && flight.pilot().standing && flight.pilot().position.x > parked.front().x,
+          "the pilot did not bail out and land by the runway");
+  auto const &spare{parked[1]};
+  for(unsigned int frame{0}; frame != 3600 && flight.player() == game::player_mode::on_foot; ++frame) {
+    auto const &pilot{flight.pilot()};
+    double const bearing{std::atan2(spare.y - pilot.position.y, spare.x - pilot.position.x) * 32'768 / std::numbers::pi};
+    auto const turn{static_cast<int16_t>(std::lround(bearing) - std::bit_cast<int16_t>(pilot.attitude.heading))};
+    flight.advance({.walk_forward{true}, .look_yaw{turn}});
+  }
+  require(flight.player() == game::player_mode::in_aircraft && craft.position == spare, "the pilot could not walk to a spare and board it");
+}
+
 void flight_checks() {
   // The scripted store flight: in through the garden doors and down the main aisle's middle at about 150, unhurt, to
   // short of the east wall, as the game's --scene and CI's job fly it.
@@ -725,6 +765,7 @@ int main() try {
   embedded_checks();
   rendering_checks();
   free_flight_checks();
+  spare_checks();
   flight_checks();
   std::cout << "World scenery format, COBWORKS and rendering checks passed\n";
   return EXIT_SUCCESS;

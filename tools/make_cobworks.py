@@ -948,6 +948,10 @@ RUNWAY_PIECE = 327.68
 TOWER_TO_START = (-1280.71, -160)           # Where a control tower sets the world's start, from itself, as the original's does.
 BOARDING = 80                             # How far south of the start the original moves the aircraft its pilot boards first,
                                           # turning it east: the start is that far north of the runway's centre line.
+SPARES = 3                                # Aircraft parked by the airstrip besides the one a free flight boards.
+PARKING_SPACING = 72                      # Between parked aircraft, as the original lines them up west from the start.
+PARKED = (224, 250, 0)                    # A parked aircraft's attitude, as the original's worlds store it: nose to the
+                                          # south-east, toward the runway, and its tail on the ground.
 ROOF_ORANGE, ROOF_WHITE = 0x2139, 0x7139    # A forcefield's flags, as the original's give them, at qualities 2 and 7.
 OBJECT_TYPES = {name: index for index, name in enumerate('''generator_orb mindbender aircraft radar_dish radar_base runway_piece
     control_tower ground_crew shard_2 shard incendiary_fragment kla_site ground_vehicle vehicle_site forcefield_z1 forcefield_x
@@ -1108,11 +1112,14 @@ def objects():
     for i in range(1, pieces + 1):
         add('runway_piece', RUNWAY_EAST - RUNWAY_PIECE * i, RUNWAY_Y, 0, 0x111)
     add('runway_end_1', RUNWAY_EAST - RUNWAY_PIECE * (pieces + 1), RUNWAY_Y, 0, 0x111)
-    parked = RUNWAY_EAST - RUNWAY_PIECE * pieces
-    add('aircraft', parked, RUNWAY_Y, 7.2, 0x11)
     # A free flight's start, beside the runway as the original's are: its pilot boards the aircraft parked there, which
     # the original then moves onto the centre line, heading east for the garden doors.
-    start = (STORE_X + parked + 120, STORE_Y + RUNWAY_Y + BOARDING, 7.2)
+    start = (STORE_X + RUNWAY_EAST - RUNWAY_PIECE * pieces + 120, STORE_Y + RUNWAY_Y + BOARDING, 7.2)
+    # The aircraft, parked west from the start along its line, as the original's worlds park theirs and as the
+    # original lines them up each turn near the tower: the first is the one a free flight's pilot boards, the others
+    # spares, for a pilot who bails out or crashes to walk to and board.
+    for spare in range(SPARES + 1):
+        add('aircraft', start[0] - STORE_X - PARKING_SPACING * spare, start[1] - STORE_Y, 7.2, 0x11, attitude=PARKED)
     # The control tower and its doorway, north of the airstrip, with White Sands' tower's flags and timer. A tower is
     # what makes an airstrip home, and each turn it sets the world's start TOWER_TO_START from itself, so it stands
     # where that start is the airstrip's own: 240 north of the runway's centre line, as the original's towers stand.

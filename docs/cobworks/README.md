@@ -152,6 +152,7 @@ change to the docs alone does not.
 | View | Picture |
 | --- | --- |
 | A free flight's start: the aircraft on the runway, lined up for the garden doors, from the chase camera | [start.jpg](start.jpg) |
+| The free flight's aircraft and its three spares, parked beside the runway, from across it | [spares.jpg](spares.jpg) |
 | Down the main aisle from just inside the garden doors, 150 up | [main-aisle.jpg](main-aisle.jpg) |
 | The roof and the gap over the walls, from inside, 450 up | [roof-from-inside.jpg](roof-from-inside.jpg) |
 | The garden doors, the sign, the walls and the roof floating over them, from the garden | [garden-doors.jpg](garden-doors.jpg) |
@@ -168,6 +169,8 @@ change to the docs alone does not.
 | Gap Run's targets: the gap under the roof at the store's south-east corner and the site on that corner, from outside, just above the roof | [gap-run.jpg](gap-run.jpg) |
 
 ![A free flight's start: the aircraft on the runway from behind, lined up for the garden doors under the store's sign](start.jpg)
+
+![Four aircraft parked in a line beside the airstrip's runway, noses toward it, the garden centre's fence and trees behind](spares.jpg)
 
 ![Down the main aisle: the shelving and its signs either side, the orange and white roof above and the sky between the roof and the walls](main-aisle.jpg)
 
@@ -419,6 +422,26 @@ north, which put the start on the centre line and the boarded aircraft 80 south
 of it, on the grass. It now stands 240 north, as the original's do.
 `world_scenery_checks` flies the takeoff from the pilot's start on foot, and
 CI's `cobworks` job flies it with both renderers, which must fly the same path.
+
+## Spare aircraft
+
+Three spares are parked beside the airstrip, as the original's airfields park
+theirs: the original's aircraft, with the flags its worlds give a parked one,
+in a line west from the start, 72 apart, nose to the south-east toward the
+runway and tail down. The first in the line is the one a free flight boards.
+The original lines up the aircraft by a tower this way each turn while the
+pilot is within about 2,700 of it, so the line is where they stand in play
+too. They stand 20 clear of the runway's edge, behind the start and away from
+the takeoff, and far from the tower.
+
+A pilot who bails out or crashes walks to one and boards it where it stands,
+then taxis onto the runway. `world_scenery_checks` takes off, bails out over
+the runway, lands, walks back and boards the first spare.
+
+The GPU renderer draws each with the fork's replacement aircraft, about 340
+polygons, at any distance, so the spares add about 1,030 polygons to the GPU's
+count in every view and 66 to the CPU's. The GPU's frame times on llvmpipe
+did not change measurably.
 
 The original's aliens stand in the cages and its ground vehicles in the aisles,
 drawn as [the store's own](#the-aliens-and-the-vacuums).
