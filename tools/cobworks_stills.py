@@ -26,8 +26,15 @@ RENDERERS = {
     'CPU': ['--renderer=cpu'],
 }
 COMMON = ['--seed=7', '--advance=0', '--hold', '--flight']
-# Each view: its name, what it shows, and its camera, positions in the world's units.
+# A free flight's start: the pilot on foot 30 south of the world's start, as the game puts them, boards the aircraft
+# parked there, which is moved onto the runway, and the view is the chase camera's half a second later.
+FREE_FLIGHT = ['--seed=7', '--pilot=5476.24,9750,7.2', '--advance=0.5', '--chase']
+# Each view: its name, what it shows, its camera, positions in the world's units, and what it starts from if not COMMON.
 VIEWS = [
+    ('start', 'a free flight\'s start: the aircraft on the runway, lined up for the garden doors, from the chase camera',
+     ['--fov=80'], FREE_FLIGHT),
+    ('spares', 'the free flight\'s aircraft and its three spares, parked beside the runway, from across it',
+     ['--eye=5620,9620,30', '--at=5330,9790,4', '--fov=70']),
     ('main-aisle', 'down the main aisle from just inside the garden doors, 150 up',
      ['--eye=8150,9700,150', '--at=9800,9700,250', '--fov=80']),
     ('roof-from-inside', 'the roof and the gap over the walls, from inside, 450 up',
@@ -55,6 +62,8 @@ VIEWS = [
      ['--eye=14100,7000,1300', '--at=13210,7990,1036', '--fov=80']),
     ('caged-alien', 'an alien in a cage in tools, the store\'s own model of it, from the main aisle, 20 up',
      ['--eye=9480,10070,20', '--at=9450,10150,8', '--fov=40']),
+    ('inside-walls', 'the store\'s livery on the inside walls, the south-east corner over hardware, 250 up',
+     ['--eye=11800,9300,250', '--at=13200,8300,350', '--fov=80']),
     ('vacuum', 'a vacuum roaming the main aisle, the store\'s own model of the ground vehicle, from in front of it, 28 up',
      ['--eye=9580,9660,28', '--at=9500,9700,10', '--fov=50']),
 ]
@@ -78,10 +87,11 @@ def main():
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as scratch:
-        for view, _, camera in VIEWS:
+        for view, _, camera, *start in VIEWS:
             pair = Image.new('RGB', (SIZE[0], SIZE[1] // 2))
             for index, (renderer, looks) in enumerate(RENDERERS.items()):
-                frame = capture(args.capture, [f'--world={WORLD}', *COMMON, *camera, *looks], pathlib.Path(scratch) / 'frame.png')
+                arguments = [f'--world={WORLD}', *(start[0] if start else COMMON), *camera, *looks]
+                frame = capture(args.capture, arguments, pathlib.Path(scratch) / 'frame.png')
                 frame = frame.resize((SIZE[0] // 2, SIZE[1] // 2), Image.Resampling.LANCZOS)
                 caption(frame, f'{view}, {renderer}')
                 pair.paste(frame, (index * SIZE[0] // 2, 0))

@@ -458,6 +458,7 @@ jobs:
           SHADOWS="--world=white_sands --seed=7 --hold"
           RESCUE="--world=white_sands --pilot=900,600,7.2 --attitude=0,0,0 --hold --rescue-at=0.2 --seed=7 --fov=60"
           COBWORKS="--world=other_worlds/cobworks --seed=7 --advance=0 --hold --flight"
+          COBWORKS_START="--world=other_worlds/cobworks --seed=7 --pilot=5476.24,9750,7.2 --advance=0.5 --chase"
           # The replacement models job's rescue van, looked at from where that job looks at it.
           van=$($capture $RESCUE --advance=3 --size=640x350 --list-objects --output="$RUNNER_TEMP/compare/van.png" | grep -m1 ' type=48 ' || true)
           if [[ -z $van ]]; then
@@ -585,6 +586,8 @@ jobs:
             "other-morning-chase|--world=other_worlds/morning --flight --chase --advance=1 --seed=7"
             "other-dusk-sun|--world=other_worlds/dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-4600,4920,820 --seed=7"
             # The COBWORKS job's stills, from tools/cobworks_stills.py
+            "cobworks-start|$COBWORKS_START --fov=80"
+            "cobworks-spares|$COBWORKS --eye=5620,9620,30 --at=5330,9790,4 --fov=70"
             "cobworks-main-aisle|$COBWORKS --eye=8150,9700,150 --at=9800,9700,250 --fov=80"
             "cobworks-roof-from-inside|$COBWORKS --eye=8600,9300,450 --at=11500,10600,1050 --fov=80"
             "cobworks-garden-doors|$COBWORKS --eye=6500,9100,300 --at=8000,9700,550 --fov=80"
@@ -599,6 +602,7 @@ jobs:
             "cobworks-gap-run|$COBWORKS --eye=14100,7000,1300 --at=13210,7990,1036 --fov=80"
             "cobworks-caged-alien|$COBWORKS --eye=9480,10070,20 --at=9450,10150,8 --fov=40"
             "cobworks-vacuum|$COBWORKS --eye=9580,9660,28 --at=9500,9700,10 --fov=50"
+            "cobworks-inside-walls|$COBWORKS --eye=11800,9300,250 --at=13200,8300,350 --fov=80"
             # The README screenshots job's stills that no camera above draws, from tools/readme_screenshots.py: the hero,
             # the glow pair and the Dusk airfield without the cockpit; its other pairs are among those above
             "readme-hero|--world=white_sands --seed=7 --hold --flight --external --pilot=-7100,-80,40 --attitude=180,0,-20 --eye=-6950,-260,60 --at=-7150,-60,40 --fov=50"
@@ -4313,6 +4317,33 @@ jobs:
             echo 'A U-turn in the main aisle, from `stills/u-turn.txt`, a frame every quarter second:'
             echo
             echo "$turn"
+          } | tee -a stills/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Take off from the airstrip as a free flight
+        run: |
+          # The pilot on foot where a free flight puts them, 30 south of the world's start at 5476.24,9780, boards the
+          # aircraft parked there, which is moved onto the runway's centre line, Y 9700, heading east; with the throttle
+          # open and the stick a little back it must leave the ground over the runway, short of its east end at X 7650,
+          # flying the same path with each renderer.
+          for renderer in cpu gpu; do
+            mkdir -p takeoff-$renderer
+            build/corncob_capture --world=other_worlds/cobworks --seed=7 --pilot=5476.24,9750,7.2 --throttle-up --stick=0,100 \
+              --frames=33 --fps=2 --size=320x180 --renderer=$renderer --output=takeoff-$renderer/%04d.png \
+              | grep '^frame=' | cut -d' ' -f1-6 > stills/takeoff-flight-$renderer.txt
+          done
+          cmp stills/takeoff-flight-cpu.txt stills/takeoff-flight-gpu.txt
+          flight=$(awk '{ split($2, p, "[=,]"); split($3, a, "[=,]"); split($6, g, "=");
+                          if (NR == 1) next
+                          if (p[3] != 9700 || a[2] != 0) { print "frame " NR - 1 " left the runway'"'"'s centre line: " $2 " " $3 > "/dev/stderr"; exit 1 }
+                          if (NR == 2 && (g[2] != 1 || p[2] < 5470 || p[2] > 5480)) { print "the aircraft was not boarded at the start: " $0 > "/dev/stderr"; exit 1 }
+                          if (!off && g[2] == 0) { off = p[2]; if (off >= 7650) { print "it left the ground past the runway, at X " off > "/dev/stderr"; exit 1 } }
+                          z = p[4] }
+                        END { if (!off || z < 20) { print "the aircraft did not take off" > "/dev/stderr"; exit 1 }
+                              printf "- on the runway from the start, off the ground at X %.0f, %.0f short of its east end, and %.0f up %.1f s in", off, 7650 - off, z, (NR - 1) / 2 }' stills/takeoff-flight-cpu.txt)
+          {
+            echo
+            echo 'A free flight'"'"'s takeoff from the airstrip, from `stills/takeoff-flight-*.txt`:'
+            echo
+            echo "$flight"
           } | tee -a stills/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Fly the scripted store flight
         run: |

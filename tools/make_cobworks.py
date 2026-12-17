@@ -47,6 +47,8 @@ STORE_X, STORE_Y = 8000, 8000
 WIDTH, DEPTH, HEIGHT = 5200, 3200, 1000
 WALL = 20
 BAND = 100                                # The orange band along the top of the walls, outside.
+LIVERY_BAND = (340, 540)                  # Inside, a wide orange band along the walls over the shelving, ...
+LIVERY_STRIPE = (300, 320)                # ... and a white stripe at the height of the tallest shelves.
 ROOF_GAP = 200                            # Between the walls' tops and the roof's slabs.
 SLAB = 655.32                             # A forcefield_z slab's width: 32766 of the original's model units.
 ROOF_THICKNESS = 30                       # How far a slab's collision box reaches above and below it.
@@ -310,7 +312,8 @@ def floor(scenery):
 
 
 def walls(scenery):
-    """The walls, grey with an orange band outside, with the garden doors to the west and the entrance to the south."""
+    """The walls, grey with an orange band outside and the store's livery inside, with the garden doors to the west and
+    the entrance to the south."""
     band = HEIGHT - BAND
 
     def wall(name, title, low, high, outside):
@@ -328,6 +331,17 @@ def walls(scenery):
             else:
                 x = x0 - 0.5 if outside == 'west' else x1 + 0.5
                 model.polygon(ORANGE, [(x, y0, band), (x, y1, band), (x, y1, z1), (x, y0, z1)])
+        # The livery, just inside the wall's inner face, where the wall reaches it: not over the garden doors.
+        for colour, (bottom, top) in ((ORANGE, LIVERY_BAND), (WHITE, LIVERY_STRIPE)):
+            bottom = max(bottom, z0)
+            if top <= bottom:
+                continue
+            if outside in ('south', 'north'):
+                y = y1 + 0.5 if outside == 'south' else y0 - 0.5
+                model.polygon(colour, [(x0, y, bottom), (x1, y, bottom), (x1, y, top), (x0, y, top)])
+            else:
+                x = x1 + 0.5 if outside == 'west' else x0 - 0.5
+                model.polygon(colour, [(x, y0, bottom), (x, y1, bottom), (x, y1, top), (x, y0, top)])
         return model
 
     # Each wall is cut into pieces of at most 1200 along it, each placed at its own west or south end.
@@ -946,6 +960,12 @@ RUNWAY_Y = (GARDEN_DOORS[0] + GARDEN_DOORS[1]) / 2
 RUNWAY_EAST = -350
 RUNWAY_PIECE = 327.68
 TOWER_TO_START = (-1280.71, -160)           # Where a control tower sets the world's start, from itself, as the original's does.
+BOARDING = 80                             # How far south of the start the original moves the aircraft its pilot boards first,
+                                          # turning it east: the start is that far north of the runway's centre line.
+SPARES = 3                                # Aircraft parked by the airstrip besides the one a free flight boards.
+PARKING_SPACING = 72                      # Between parked aircraft, as the original lines them up west from the start.
+PARKED = (224, 250, 0)                    # A parked aircraft's attitude, as the original's worlds store it: nose to the
+                                          # south-east, toward the runway, and its tail on the ground.
 ROOF_ORANGE, ROOF_WHITE = 0x2139, 0x7139    # A forcefield's flags, as the original's give them, at qualities 2 and 7.
 OBJECT_TYPES = {name: index for index, name in enumerate('''generator_orb mindbender aircraft radar_dish radar_base runway_piece
     control_tower ground_crew shard_2 shard incendiary_fragment kla_site ground_vehicle vehicle_site forcefield_z1 forcefield_x
@@ -1106,12 +1126,17 @@ def objects():
     for i in range(1, pieces + 1):
         add('runway_piece', RUNWAY_EAST - RUNWAY_PIECE * i, RUNWAY_Y, 0, 0x111)
     add('runway_end_1', RUNWAY_EAST - RUNWAY_PIECE * (pieces + 1), RUNWAY_Y, 0, 0x111)
-    parked = RUNWAY_EAST - RUNWAY_PIECE * pieces
-    add('aircraft', parked, RUNWAY_Y, 7.2, 0x11)
-    start = (STORE_X + parked + 120, STORE_Y + RUNWAY_Y, 7.2)
+    # A free flight's start, beside the runway as the original's are: its pilot boards the aircraft parked there, which
+    # the original then moves onto the centre line, heading east for the garden doors.
+    start = (STORE_X + RUNWAY_EAST - RUNWAY_PIECE * pieces + 120, STORE_Y + RUNWAY_Y + BOARDING, 7.2)
+    # The aircraft, parked west from the start along its line, as the original's worlds park theirs and as the
+    # original lines them up each turn near the tower: the first is the one a free flight's pilot boards, the others
+    # spares, for a pilot who bails out or crashes to walk to and board.
+    for spare in range(SPARES + 1):
+        add('aircraft', start[0] - STORE_X - PARKING_SPACING * spare, start[1] - STORE_Y, 7.2, 0x11, attitude=PARKED)
     # The control tower and its doorway, north of the airstrip, with White Sands' tower's flags and timer. A tower is
     # what makes an airstrip home, and each turn it sets the world's start TOWER_TO_START from itself, so it stands
-    # where that start is the airstrip's own.
+    # where that start is the airstrip's own: 240 north of the runway's centre line, as the original's towers stand.
     tower = (start[0] - STORE_X - TOWER_TO_START[0], start[1] - STORE_Y - TOWER_TO_START[1])
     add('control_tower', *tower, 160, 0x1b9, timer=32002)
     add('tower_doorway', tower[0], tower[1] - 20, 0, 0x11)

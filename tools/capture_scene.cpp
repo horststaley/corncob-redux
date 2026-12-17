@@ -261,6 +261,7 @@ int main(int argc, char **argv) try {
   add("flaps", "start the flight with the flaps down");
   add("fire", po::value<std::string>()->default_value("none"), "none, pistol, cannon, missile, or both");
   add("rocket", "hold rocket boost during simulation");
+  add("throttle-up", "hold the throttle-up control during simulation, opening the throttle as the game's key does");
   add("walk", "walk forward on foot during simulation");
   add("walk-fast", "walk forward with accelerated walking during simulation");
   add("destroy", po::value<std::string>(), "comma-separated object indices hit by the original damage handler");
@@ -384,7 +385,7 @@ int main(int argc, char **argv) try {
     if(!scene) {
       throw std::runtime_error{"Unknown scene: " + name};
     }
-    for(auto const *key : {"world", "slalom", "mission", "pilot", "attitude", "speed", "seed", "experimental", "hold", "stick", "flaps"}) {
+    for(auto const *key : {"world", "slalom", "mission", "pilot", "attitude", "speed", "seed", "experimental", "hold", "stick", "flaps", "throttle-up"}) {
       if(args.contains(key) && !args[key].defaulted()) {
         throw std::runtime_error{std::string{"--scene sets its own flight; remove --"} + key};
       }
@@ -460,7 +461,8 @@ int main(int argc, char **argv) try {
   if(fire != "none" && fire != "pistol" && fire != "cannon" && fire != "missile" && fire != "both") {
     throw std::runtime_error{"Invalid --fire"};
   }
-  g::input_state const input{.walk_forward{args.contains("walk") || args.contains("walk-fast")},
+  g::input_state const input{.throttle_up{args.contains("throttle-up")},
+                             .walk_forward{args.contains("walk") || args.contains("walk-fast")},
                              .accelerated_walking{args.contains("walk-fast")},
                              .weapons{
     .gun{fire == "pistol"},

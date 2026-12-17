@@ -97,7 +97,7 @@ tower stands 320 high.
 | | First prototype | Now |
 | --- | --- | --- |
 | The store inside | 4,800 by 3,000 | 5,200 by 3,200 |
-| Walls | 400 high | 1,000 high, with an orange band along their top 100 outside |
+| Walls | 400 high | 1,000 high, with an orange band along their top 100 outside, and inside an orange band from 340 to 540 and a white stripe from 300 to 320 |
 | Roof | a flat ceiling at 400 | forcefield slabs at 1,200: a gap of 200, 170 clear |
 | Main aisle, garden doors to the east wall | 400 wide | 800 wide |
 | Garden doors | 400 wide, 300 high | 600 wide, 600 high |
@@ -151,6 +151,9 @@ change to the docs alone does not.
 
 | View | Picture |
 | --- | --- |
+| A free flight's start: the aircraft on the runway, lined up for the garden doors, from the chase camera | [start.jpg](start.jpg) |
+| The free flight's aircraft and its three spares, parked beside the runway, from across it | [spares.jpg](spares.jpg) |
+| The livery on the inside walls: the south-east corner over hardware, 250 up | [inside-walls.jpg](inside-walls.jpg) |
 | Down the main aisle from just inside the garden doors, 150 up | [main-aisle.jpg](main-aisle.jpg) |
 | The roof and the gap over the walls, from inside, 450 up | [roof-from-inside.jpg](roof-from-inside.jpg) |
 | The garden doors, the sign, the walls and the roof floating over them, from the garden | [garden-doors.jpg](garden-doors.jpg) |
@@ -165,6 +168,12 @@ change to the docs alone does not.
 | A pass over the car park, 120 up, east along its rows | [car-park.jpg](car-park.jpg) |
 | The loading dock and its lorries on the north wall, from the north-east | [loading-dock.jpg](loading-dock.jpg) |
 | Gap Run's targets: the gap under the roof at the store's south-east corner and the site on that corner, from outside, just above the roof | [gap-run.jpg](gap-run.jpg) |
+
+![A free flight's start: the aircraft on the runway from behind, lined up for the garden doors under the store's sign](start.jpg)
+
+![Four aircraft parked in a line beside the airstrip's runway, noses toward it, the garden centre's fence and trees behind](spares.jpg)
+
+![The store's south-east corner from inside: a wide orange band along both walls over the shelving, a white stripe below it at the shelves' tops](inside-walls.jpg)
 
 ![Down the main aisle: the shelving and its signs either side, the orange and white roof above and the sky between the roof and the walls](main-aisle.jpg)
 
@@ -216,7 +225,13 @@ those three views to that budget, the missions' objects included; other views
 were measured, not tested. At 1920x1080 here,
 the approach from the road draws 2,730 polygons on the CPU renderer in 4.4 ms
 a frame, and 3,120 on the GPU in 8.3 ms; the budget is the CPU renderer's, as
-the GPU also counts the strokes of the fork's replacement orbs.
+the GPU also counts the strokes of the fork's replacement orbs and the
+replacement aircraft. On master at 41042bd, before the spares and the livery,
+the approach draws 2,730 and 3,214, the main aisle 2,593 and 3,077,
+and the overview 2,233 and 2,718. With [the spares](#spare-aircraft) and
+[the livery inside](#the-livery-inside) the approach draws 2,831 on the CPU
+renderer and 4,278 on the GPU, the main aisle 2,688 and 4,135, and the overview
+2,335 and 3,782.
 
 ## Missions
 
@@ -399,6 +414,57 @@ straight into the store. Its control tower stands north of it, as White Sands'
 stands by its runway, and makes the airstrip home, as the original's towers do
 within about 2,700 of themselves: a landing or a crash landing there counts as
 at home, and a pilot on foot there needs no rescue van.
+
+## The free flight's start
+
+A free flight starts on the airstrip as the original's worlds' do. The pilot
+starts on foot at the world's start, beside the runway, and boards the aircraft
+parked there, which the original's rules move 80 south onto the runway's centre
+line, heading east for the garden doors. With the throttle open and the stick a
+little back, it leaves the ground about 730 down the runway, with some 1,450
+of it still ahead, and flies on toward the doors. The six missions keep their starts in the air.
+
+The tower sets the start each turn, 1,280.71 west and 160 south of itself. The
+original's towers stand 240 north of their runways' centre lines, so that their
+start is 80 north of it, beside the runway. COBWORKS' tower stood only 160
+north, which put the start on the centre line and the boarded aircraft 80 south
+of it, on the grass. It now stands 240 north, as the original's do.
+`world_scenery_checks` flies the takeoff from the pilot's start on foot, and
+CI's `cobworks` job flies it with both renderers, which must fly the same path.
+
+## Spare aircraft
+
+Three spares are parked beside the airstrip, as the original's airfields park
+theirs: the original's aircraft, with the flags its worlds give a parked one,
+in a line west from the start, 72 apart, nose to the south-east toward the
+runway and tail down. The first in the line is the one a free flight boards.
+The original lines up the aircraft by a tower this way each turn while the
+pilot is within about 2,700 of it, so the line is where they stand in play
+too. They stand 20 clear of the runway's edge, behind the start and away from
+the takeoff, and far from the tower.
+
+A pilot who bails out or crashes walks to one and boards it where it stands,
+then taxis onto the runway. `world_scenery_checks` takes off, bails out over
+the runway, lands, walks back and boards the first spare.
+
+The GPU renderer draws each with the fork's replacement aircraft, about 340
+polygons, at any distance, so the spares add about 1,030 polygons to the GPU's
+count in every view and 66 to the CPU's. The GPU's frame times on llvmpipe
+did not change measurably.
+
+## The livery inside
+
+The walls' inner faces wear the store's livery, all the way round: a wide
+orange band from 340 to 540, over the tallest shelving at 320, and a white
+stripe at shelf height, from 300 to 320. Over the entrance, whose top is at
+400, the band starts there; over the garden doors, at 600, there is none. Both
+are flat polygons in the palette's orange and white, half a unit inside each
+wall's face, as the band outside is half a unit outside it, so that the CPU
+renderer draws them in its sixteen colours as the GPU does;
+`world_scenery_checks` looks at the east wall with it. The outside keeps its
+look. They add two polygons to each of the walls' seventeen pieces that rise
+from the floor and the band to the one over the entrance, 35 in all, and no
+measurable time on either renderer.
 
 The original's aliens stand in the cages and its ground vehicles in the aisles,
 drawn as [the store's own](#the-aliens-and-the-vacuums).
