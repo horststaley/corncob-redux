@@ -175,7 +175,7 @@ graphics::scene_settings view_settings() {
   graphics::scene_settings settings;
   settings.resolution = {screen_width, screen_height};
   settings.render_threads = 1;
-  // The original's ground dots, a tenth of what the PC draws by default.
+  // The original's ground dots, an eighth of what the PC draws by default.
   settings.ground_points = graphics::scene_settings::original_ground_points;
   return settings;
 }
@@ -299,7 +299,8 @@ int run() {
 
   auto current{start_flight(geometry, cockpit)};
   debugf("Flight started: %s\n", memory_line().c_str());
-  render::framebuffer frame{.width{screen_width}, .height{screen_height}, .pixels{}};
+  // Black until the first frame is drawn, which a pause pressed while the ROM starts can put off.
+  render::framebuffer frame{.width{screen_width}, .height{screen_height}, .pixels = std::vector<render::rgba_pixel>(screen_width * screen_height)};
   render::frame_timer timer;
   render::active_frame_timer = &timer;
   benchmark bench;

@@ -102,7 +102,7 @@ What was turned off or simplified to get these:
 - The CPU renderer, drawing at 320x240 rather than the original's 640x350,
   with one thread. The RDP isn't used.
 - The original look: none of the modern looks, which the CPU renderer leaves
-  off anyway, and the original's 80 ground dots, a tenth of the PC's default.
+  off anyway, and the original's 80 ground dots, an eighth of the PC's default.
 - A 16-bit display, so the frame's colours lose their low bits.
 - No sound or music.
 - GCC's `-O2`. `-O3` and `-ffast-math` were no faster, and `-Os` was 8 to 15%
