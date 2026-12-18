@@ -1,8 +1,9 @@
 #include "graphics/band_workers.h"
 #include <libdragon.h>
 
-// The N64 has one processor and no threads, so the renderer always draws on the main thread alone (one drawing thread
-// makes no pool) and no pool is ever made. These definitions stand in for the PC's only so that the game links.
+// The N64 has one processor and no threads to share drawing with, so the renderer always draws on the game's one thread
+// (one drawing thread makes no pool) and no pool is ever made. These definitions stand in for the PC's only so that the
+// game links.
 namespace corncob::graphics {
 
 band_workers::band_workers(unsigned int const threads) {
