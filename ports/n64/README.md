@@ -48,7 +48,8 @@ frame timer (`--frame-times` on the PC), over two flights:
    from the cockpit.
 2. **Over the airfield**: the PC's scripted `white-sands-landing` flight, from
    1.5 km out, low over the airfield's buildings, past the tower, to the
-   touchdown and rollout, 32 seconds.
+   touchdown and rollout: 32 seconds of game time, which take about 160 at
+   the speed the N64 runs it (below).
 
 Each flight's first 2 seconds are left out. The results stay on the screen,
 and go to the emulator's log, until Start: each flight's mean frame rate, its
@@ -88,10 +89,13 @@ of the time in clearing memory, mostly the renderer's per-frame buffers: the
 Collision tests take 11% over the airfield, 25% on the runway, and malloc,
 free and the interrupt switching around newlib's locks about 9%.
 
-The simulation costs about 230 ms of each second of game time, as it steps
-the world 60 times a second whatever the frame rate. For 20 frames a second,
-everything else in a frame would have to fit in about 38 ms, a tenth of
-today's 386 ms.
+A frame moves the game on by at most 0.1 s, as on the PC, so at two frames a
+second the game runs at about a fifth of its real speed, in slow motion. Each
+frame's 0.1 s is six of the simulation's steps of 1/60 s, at about 18.5 ms a
+step: the simulation alone needs about 1.1 s of the N64's time for each second
+of the game's, so even with nothing drawn it couldn't keep up with real time.
+At 20 frames a second its three steps a frame would take about 55 ms, more
+than the whole 50 ms a frame has, before anything is drawn.
 
 What was turned off or simplified to get these:
 
@@ -124,13 +128,15 @@ cockpit and the world's two files.
 
 ## What a full port would take
 
-- **Speed, first.** Two frames a second is a tenth of what flying needs. The
-  world's drawing would have to move to the RDP, through the renderer's
-  `world_backend`, which the PC's GPU renderer already draws through, and the
-  scene's placing and clipping, done in doubles, to the RSP or to fixed
-  point. The cockpit panel and the frame's last pass would go to the RDP as
-  well. The simulation's collision tests would need a faster search, keeping
-  the PC's results the same.
+- **Speed, first.** Two frames a second, at a fifth of the game's speed, is
+  far from what flying needs. The simulation would have to run at least
+  twice as fast just to keep up with real time, and several times faster to
+  leave room for drawing: its collision tests would need a faster search,
+  keeping the PC's results the same, and its maths, in doubles, fixed point
+  or floats. The world's drawing would have to move to the RDP, through the
+  renderer's `world_backend`, which the PC's GPU renderer already draws
+  through, and the scene's placing and clipping to the RSP or to fixed point.
+  The cockpit panel and the frame's last pass would go to the RDP as well.
 - **Memory**: the Expansion Pak, or the renderer's buffers made at the frame's
   size (above).
 - **Missions and campaigns**: the front end's pages are keyboard pages;
