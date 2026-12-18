@@ -89,13 +89,37 @@ game::input_state controller_input(joypad_inputs_t const &pad, bool const walkin
   }
   input.weapons.gun = held.z;
   input.weapons.missile = held.r;
+  // Holding a direction looks that way, as the PC's Ctrl and an arrow key do.
   input.view = {
     .left{static_cast<bool>(held.d_left)},
     .right{static_cast<bool>(held.d_right)},
     .up{static_cast<bool>(held.d_up)},
     .down{static_cast<bool>(held.d_down)},
+    .modifier{held.d_left || held.d_right || held.d_up || held.d_down},
   };
   return input;
+}
+
+// The controller is read at every vertical blank, many to a frame, and the buttons pressed are kept until the game takes
+// them, so that a press between two frames isn't lost.
+uint16_t volatile buttons_pressed{0};
+
+void read_controller(void *) {
+  joypad_poll();
+  buttons_pressed = buttons_pressed | joypad_get_buttons_pressed(JOYPAD_PORT_1).raw;
+}
+
+struct controller {
+  joypad_inputs_t pad;                                                         // As it is now.
+  joypad_buttons_t pressed;                                                    // Since the last take.
+};
+
+controller take_controller() noexcept {
+  disable_interrupts();
+  controller const taken{joypad_get_inputs(JOYPAD_PORT_1), {.raw = buttons_pressed}};
+  buttons_pressed = 0;
+  enable_interrupts();
+  return taken;
 }
 
 // Copies the renderer's frame to the display's, 16 bits a pixel, centred.
@@ -163,8 +187,8 @@ flight start_flight(resources::geometry_bank &geometry, resources::cockpit_mask 
   // White Sands' pilot starts on foot, where the only aircraft is the experimental one, which the game doesn't put the pilot
   // in. A free flight here starts as the PC's does when the pilot takes a reserve aircraft: in it, on the runway at the start.
   made.game = std::make_unique<game::session>(geometry, world::load_theatre(scene ? scene->world : world_name), !scene);
-  // A new pilot's flight model on the PC.
-  made.game->set_beginner_flight(true);
+  // A new pilot's flight model on the PC; a scripted flight keeps the default one, as the PC's do.
+  if(!scene) made.game->set_beginner_flight(true);
   if(scene) {
     made.scripted = std::make_unique<game::scripted_flight>(*scene);
     made.scripted->start(*made.game);
@@ -300,9 +324,7 @@ int run() {
 
   for(;;) {
     timer.begin();
-    joypad_poll();
-    auto const pad{joypad_get_inputs(JOYPAD_PORT_1)};
-    auto const pressed{joypad_get_buttons_pressed(JOYPAD_PORT_1)};
+    auto const [pad, pressed]{take_controller()};
     auto &game{*current.game};
     bool const benchmarking{bench.running()};
     if(showing_results) {
@@ -368,7 +390,9 @@ int run() {
       .damage{&flying.aircraft_damage()},
     };
     auto const *const panel{flying.player() == game::player_mode::in_aircraft ? &telemetry : nullptr};
-    if(!showing_results) {
+    // Paused, the last frame stays as it was drawn, and the renderer too. (The PC draws a paused frame with preview, which
+    // makes buffers of its own, more than the Expansion Pak has room for beside the flight's.)
+    if(!paused && !showing_results) {
       last_polygons = current.renderer->render(flying.world(), observer, flying.frame_number(), static_cast<uint16_t>(flying.timer()),
                                                flying.random_stream(), frame, panel).polygons;
     }
@@ -445,6 +469,7 @@ int main() {
   assertf(filesystem == DFS_ESUCCESS, "The cartridge's file system cannot be read (%d)", filesystem);
   display_init(RESOLUTION_320x240, DEPTH_16_BPP, 3, GAMMA_NONE, FILTERS_RESAMPLE);
   joypad_init();
+  vi_install_vblank_handler(read_controller, nullptr);
   if(!is_memory_expanded()) {
     // The renderer's frame buffers need more than the 4 MB a console has without the Expansion Pak: see README.md.
     surface_t *const surface{display_get()};

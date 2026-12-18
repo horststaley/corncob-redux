@@ -32,7 +32,7 @@ game doesn't put the pilot in.
 | C left / C right | Rudder | |
 | C up | Flaps | |
 | C down | Cockpit or third-person view | Cockpit or third-person view |
-| D-pad | Look around | Look around |
+| D-pad | Look around (hold) | Look around (hold) |
 | Start | Pause menu; after a crash, fly again | |
 
 The pause menu has four items: resume, fly again from the runway, the frame
@@ -60,25 +60,25 @@ milliseconds of the frame's parts.
 Measured in ares v148 on Linux, with the Expansion Pak, by the benchmark ROM.
 ares counts the N64's own cycles, so the rates are the console's as ares
 models it, however fast the PC running ares is. They haven't been checked on a
-real console.
+real console. Runs differ by a few percent.
 
 | Where | Frame rate | Frame time | Polygons |
 | --- | --- | --- | --- |
-| On the runway, in the cockpit, the airfield ahead | 2.1 to 2.2 fps | 460 to 480 ms | 304 |
-| Over the airfield, on the scripted landing past the tower | 2.1 fps | 476 ms mean, 1% low 506 ms | 292 mean |
-| The busiest view: the landing's slowest second and busiest frame | 2.0 fps | worst frame 510 ms | 304 |
+| On the runway, in the cockpit, the airfield ahead | 2.1 fps | 486 ms | 304 |
+| Over the airfield, on the scripted landing past the tower | 2.0 fps | 497 ms mean, 1% low 547 ms | 294 mean |
+| The busiest view: the landing's slowest second and busiest frame | 1.8 fps | worst frame 549 ms | 304 |
 
 White Sands has no town; its airfield, with the tower, hangars and fuel
 dumps, is its only built-up place, so the landing over it stands for the
 town.
 
-Where a frame's 476 ms go over the airfield, by the frame timer's parts:
+Where a frame's 497 ms go over the airfield, by the frame timer's parts:
 
 | Part | ms |
 | --- | --- |
 | Simulation | 111 |
-| Scene: placing, sorting and clipping the world's objects | 136 |
-| Drawing the world's polygons | 127 |
+| Scene: placing, sorting and clipping the world's objects | 131 |
+| Drawing the world's polygons | 153 |
 | Cockpit: the panel, and the indexed frame turned to colours | 77 |
 | Copy to the display | 24 |
 
@@ -91,7 +91,7 @@ free and the interrupt switching around newlib's locks about 9%.
 The simulation costs about 230 ms of each second of game time, as it steps
 the world 60 times a second whatever the frame rate. For 20 frames a second,
 everything else in a frame would have to fit in about 38 ms, a tenth of
-today's 364 ms.
+today's 386 ms.
 
 What was turned off or simplified to get these:
 
