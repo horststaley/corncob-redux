@@ -36,6 +36,28 @@ unsigned int constexpr screen_width{320};
 unsigned int constexpr screen_height{240};
 char constexpr world_name[]{"white_sands"};
 
+// libdragon's main thread has a stack of 64 KB, too little for a frame, so the game runs on a thread of its own with
+// this much. Its untouched part keeps a pattern, so that the deepest the game has reached can be read.
+int constexpr game_stack_bytes{256 * 1024};
+int constexpr unmarked_stack_bytes{8 * 1024};                                  // Left unmarked at either end: the marking's own frame, and slack.
+uint32_t constexpr stack_pattern{0x5ca1ab1e};
+uintptr_t stack_top{0};
+uintptr_t stack_marked{0};                                                    // The lowest address marked.
+
+[[gnu::noinline]] void mark_stack() noexcept {
+  int here;
+  stack_top = reinterpret_cast<uintptr_t>(&here);
+  stack_marked = stack_top - game_stack_bytes + unmarked_stack_bytes;
+  for(uintptr_t address{stack_marked}; address < stack_top - unmarked_stack_bytes; address += 4) *reinterpret_cast<uint32_t volatile *>(address) = stack_pattern;
+}
+
+// The most of the game's stack used so far, in bytes, near enough: from the top of the stack to its deepest mark overwritten.
+unsigned int stack_used() noexcept {
+  uintptr_t address{stack_marked};
+  while(address < stack_top - unmarked_stack_bytes && *reinterpret_cast<uint32_t volatile *>(address) == stack_pattern) address += 4;
+  return static_cast<unsigned int>(stack_top - address);
+}
+
 double seconds_now() noexcept {
   return static_cast<double>(get_ticks_us()) / 1e6;
 }
@@ -110,8 +132,8 @@ void text(surface_t &surface, int const x, int const y, std::string const &line,
 std::string memory_line() {
   heap_stats_t heap;
   sys_get_heap_stats(&heap);
-  return std::string{"RAM "} + std::to_string(get_memory_size() >> 20) + " MB, heap " + std::to_string(heap.used / 1024) + " of "
-    + std::to_string(heap.total / 1024) + " KB used";
+  return std::to_string(get_memory_size() >> 20) + " MB: heap " + std::to_string(heap.used / 1024) + "/"
+    + std::to_string(heap.total / 1024) + " KB, stack " + std::to_string(stack_used() / 1024) + " KB";
 }
 
 std::string fixed(double const value, int const decimals = 1) {
@@ -138,7 +160,9 @@ graphics::scene_settings view_settings() {
 
 flight start_flight(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, game::flight_scene const *const scene = nullptr) {
   flight made;
-  made.game = std::make_unique<game::session>(geometry, world::load_theatre(scene ? scene->world : world_name));
+  // White Sands' pilot starts on foot, where the only aircraft is the experimental one, which the game doesn't put the pilot
+  // in. A free flight here starts as the PC's does when the pilot takes a reserve aircraft: in it, on the runway at the start.
+  made.game = std::make_unique<game::session>(geometry, world::load_theatre(scene ? scene->world : world_name), !scene);
   // A new pilot's flight model on the PC.
   made.game->set_beginner_flight(true);
   if(scene) {
@@ -182,6 +206,11 @@ public:
     second_frames = 0;
     for(auto &result : results) result = {.name{result.name}};
   }
+  // Starts timing a stage from now, once its flight is ready.
+  void stage_ready(double const now) noexcept {
+    stage_start = second_start = now;
+    second_frames = 0;
+  }
   // Records a frame drawn; true when the stage is over and the next must begin.
   bool record(render::frame_record const &frame, unsigned int const polygons, double const now, bool const scene_finished) {
     auto &result{results[current == stage::runway ? 0 : 1]};
@@ -210,15 +239,18 @@ public:
   }
 };
 
-std::array<std::string, 2> summary_lines(stage_result const &result) {
+// A stage's results as the results screen shows them, 39 characters a line at most, to fit the screen's 320 pixels.
+std::array<std::string, 5> summary_lines(stage_result const &result) {
   auto const summary{render::summarise(result.frames, 0)};
   auto const part{[&](render::frame_part const which){return fixed(summary.parts[static_cast<std::size_t>(which)], 0);}};
   using enum render::frame_part;
   return {
-    std::string{result.name} + ": " + fixed(summary.mean > 0 ? 1000 / summary.mean : 0) + " fps, slowest s "
-      + fixed(result.slowest_second),
-    "  ms: sim " + part(simulation) + " scene " + part(scene) + " draw " + part(draw) + " pit " + part(cockpit) + " copy " + part(copy)
-      + " wait " + part(swap),
+    std::string{result.name} + ": " + fixed(summary.mean > 0 ? 1000 / summary.mean : 0) + " fps",
+    "  slowest second " + fixed(result.slowest_second) + " fps",
+    "  polygons: mean " + std::to_string(result.frames.empty() ? 0u : result.polygons / static_cast<unsigned int>(result.frames.size()))
+      + ", busiest " + std::to_string(result.busiest_polygons),
+    "  ms: sim " + part(simulation) + " scene " + part(scene) + " draw " + part(draw),
+    "      pit " + part(cockpit) + " copy " + part(copy) + " wait " + part(swap),
   };
 }
 
@@ -352,9 +384,7 @@ int run() {
           text(*surface, 8, y, line);
           y += 12;
         }
-        text(*surface, 8, y, "  polygons: mean " + std::to_string(result.frames.empty() ? 0u : result.polygons / static_cast<unsigned int>(result.frames.size()))
-          + ", busiest " + std::to_string(result.busiest_polygons));
-        y += 20;
+        y += 8;
       }
       text(*surface, 8, 220, "Start: fly");
     } else {
@@ -365,7 +395,10 @@ int run() {
       if(show_rate || benchmarking) {
         text(*surface, 4, 4, fixed(shown_rate) + " fps " + fixed(shown_milliseconds, 0) + " ms" + (benchmarking ? "  benchmark" : ""));
       }
-      if(!flying.message().empty()) text(*surface, 4, 16, flying.message(), graphics_make_color(255, 255, 255, 255));
+      // The PC's notices name its keys after a dash, which the N64 leaves off.
+      if(auto const message{flying.message().substr(0, flying.message().find(" - "))}; !message.empty()) {
+        text(*surface, 4, 16, message, graphics_make_color(255, 255, 255, 255));
+      }
       if(flying.finished() && !benchmarking) text(*surface, 92, 60, "Start: fly again");
       if(paused) {
         graphics_draw_box(surface, 96, 40, 128, 16 + 12 * static_cast<int>(menu.size()), graphics_make_color(0, 0, 0, 255));
@@ -393,6 +426,7 @@ int run() {
       if(bench.record(record, last_polygons, shown, scene_finished)) {
         if(bench.flying_scene()) {
           current = start_flight(geometry, cockpit, landing);
+          bench.stage_ready(seconds_now());
         } else {
           report(bench.outcome());
           showing_results = true;
@@ -411,10 +445,24 @@ int main() {
   assertf(filesystem == DFS_ESUCCESS, "The cartridge's file system cannot be read (%d)", filesystem);
   display_init(RESOLUTION_320x240, DEPTH_16_BPP, 3, GAMMA_NONE, FILTERS_RESAMPLE);
   joypad_init();
-  try {
-    return run();
-  } catch(std::exception const &error) {
-    assertf(false, "%s", error.what());
+  if(!is_memory_expanded()) {
+    // The renderer's frame buffers need more than the 4 MB a console has without the Expansion Pak: see README.md.
+    surface_t *const surface{display_get()};
+    graphics_fill_screen(surface, graphics_make_color(0, 0, 0, 255));
+    text(*surface, 40, 112, "This ROM needs the Expansion Pak.");
+    display_show(surface);
+    for(;;) wait_ms(1000);
   }
-  return 1;
+  kernel_init();
+  // The game never returns; the main thread only gives way to it.
+  kthread_new("game", game_stack_bytes, 1, [](void *) {
+    mark_stack();
+    try {
+      return run();
+    } catch(std::exception const &error) {
+      assertf(false, "%s", error.what());
+    }
+    return 1;
+  }, nullptr);
+  for(;;) kthread_yield();
 }

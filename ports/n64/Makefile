@@ -18,7 +18,7 @@ N64_MKDFS_ROOT := $(BUILD_DIR)/filesystem
 include $(N64_INST)/include/n64.mk
 
 N64_ROM_TITLE = "Corncob Redux"
-N64_ROM_EXPANSIONPAK = unused
+N64_ROM_EXPANSIONPAK = required
 N64_ROM_CONTROLLER1 = n64
 
 # The game's own sources: corncob_core's, as CMakeLists.txt lists them, but for the threads that draw bands of rows, which
@@ -36,7 +36,8 @@ ASSETS := cockpit.img engine.dat front_end.dat documentation.dat other_worlds.da
 
 # The game is C++26, compiled as the PC's release builds compile it; the platform layer is GNU C++, as libdragon's headers
 # want, and keeps its checks. On the N64 newlib makes int32_t a long; the PC's is an int, and the game's code mixes the
-# two in std::min and std::max, so it is an int here too. The include folder stands in for the threads' locks.
+# two in std::min and std::max, so it is an int here too. The include folder stands in for the threads' locks. -O3 and -Os
+# were no faster in ares (README.md).
 CORNCOB_CXXFLAGS := -march=vr4300 -mtune=vr4300 -mabi=o64 -I$(PORT)/include -I$(N64_INCLUDEDIR) -include ktls.h \
   -I$(REPO)/src -I$(REPO) -DN64 -DVECTORSTORM_NO_BOOST -DLIBDRAGON_PREVIEW=$(LIBDRAGON_PREVIEW) \
   -U__INT32_TYPE__ -D__INT32_TYPE__=int -U__UINT32_TYPE__ '-D__UINT32_TYPE__=unsigned int' \
@@ -51,10 +52,11 @@ DFS_FILES := $(addprefix $(N64_MKDFS_ROOT)/,$(ASSETS))
 all: corncob.z64
 .PHONY: all clean
 
+# The MIPS compiler sees an unset optional (session.cpp) and a sort past two entries (scene.cpp) that the code rules out.
 $(CORE_OBJECTS): $(BUILD_DIR)/game/%.o: $(REPO)/src/%.cpp
 	@mkdir -p $(dir $@)
 	@echo "    [CXX] src/$*.cpp"
-	$(N64_CXX) -c -std=c++26 -DNDEBUG $(CORNCOB_CXXFLAGS) -o $@ $<
+	$(N64_CXX) -c -std=c++26 -DNDEBUG $(CORNCOB_CXXFLAGS) -Wno-maybe-uninitialized -Wno-array-bounds -o $@ $<
 
 $(PORT_OBJECTS): $(BUILD_DIR)/port/%.o: $(PORT)/src/%.cpp
 	@mkdir -p $(dir $@)
