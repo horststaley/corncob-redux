@@ -1,0 +1,420 @@
+// Corncob Redux on the Nintendo 64: a trial of free flight in White Sands, drawn by the game's own CPU renderer.
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <exception>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+#include <libdragon.h>
+#include "game/flight_scene.h"
+#include "game/joystick.h"
+#include "game/session.h"
+#include "graphics/scene.h"
+#include "render/frame_timing.h"
+#include "render/framebuffer.h"
+#include "resources/assets.h"
+#include "resources/cockpit_mask.h"
+#include "resources/geometry_bank.h"
+#include "world/theatre_catalog.h"
+
+// The frame timer's clock. The C++ library's steady clock reads the time of day, which libdragon keeps to the second,
+// so the link sends it here instead (--wrap), to the processor's tick counter.
+extern "C" std::chrono::steady_clock::time_point __wrap__ZNSt6chrono3_V212steady_clock3nowEv() noexcept {
+  return std::chrono::steady_clock::time_point{std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::microseconds{get_ticks_us()})};
+}
+
+namespace {
+
+using namespace corncob;
+
+unsigned int constexpr screen_width{320};
+unsigned int constexpr screen_height{240};
+char constexpr world_name[]{"white_sands"};
+
+double seconds_now() noexcept {
+  return static_cast<double>(get_ticks_us()) / 1e6;
+}
+
+// The analog stick's reach: a stick reads up to about 85 each way, and 80 is a full deflection.
+int16_t stick_axis(int const value) noexcept {
+  return static_cast<int16_t>(std::clamp(value * 32'767 / 80, -32'767, 32'767));
+}
+
+// The controller in flight and on foot:
+//   stick: pitch and roll (on foot: walk and turn)  A: throttle up (on foot: jump)  B: throttle down  Z: guns
+//   R: missiles  L: wheel brakes  C left/right: rudder  C up: flaps  C down: cockpit or third person
+//   D-pad: look around  Start: the pause menu
+game::input_state controller_input(joypad_inputs_t const &pad, bool const walking) noexcept {
+  game::input_state input;
+  auto const &held{pad.btn};
+  if(walking) {
+    input.walk_forward = pad.stick_y > 24;
+    input.walk_backward = pad.stick_y < -24;
+    input.stick.roll = static_cast<int16_t>(game::joystick_axis(stick_axis(pad.stick_x)));
+    input.jump = held.a;
+  } else {
+    input.stick.rudder = static_cast<int16_t>((held.c_left - held.c_right) * 512);
+    input.stick.brakes = held.l;
+    input.throttle_up = held.a;
+    input.throttle_down = held.b;
+    // Pulling the stick back, towards the player, raises the nose.
+    game::apply_joystick(input, {.axes{stick_axis(pad.stick_x), stick_axis(-pad.stick_y)}}, false);
+  }
+  input.weapons.gun = held.z;
+  input.weapons.missile = held.r;
+  input.view = {
+    .left{static_cast<bool>(held.d_left)},
+    .right{static_cast<bool>(held.d_right)},
+    .up{static_cast<bool>(held.d_up)},
+    .down{static_cast<bool>(held.d_down)},
+  };
+  return input;
+}
+
+// Copies the renderer's frame to the display's, 16 bits a pixel, centred.
+void present(render::framebuffer const &frame, surface_t &surface) noexcept {
+  auto *const target{static_cast<uint16_t *>(surface.buffer)};
+  unsigned int const stride{surface.stride / 2u};
+  unsigned int const width{std::min<unsigned int>(frame.width, surface.width)};
+  unsigned int const height{std::min<unsigned int>(frame.height, surface.height)};
+  unsigned int const left{(surface.width - width) / 2};
+  unsigned int const top{(surface.height - height) / 2};
+  // Most neighbouring pixels share a colour, from the sixteen of the original's palette.
+  uint32_t last_colour{0xffff'ffff};
+  uint16_t last_pixel{0};
+  for(unsigned int y{0}; y != height; ++y) {
+    auto const *source{&frame.pixels[y * frame.width]};
+    auto *row{target + (top + y) * stride + left};
+    for(unsigned int x{0}; x != width; ++x) {
+      auto const pixel{source[x]};
+      uint32_t const colour{static_cast<uint32_t>(pixel.red) << 16 | static_cast<uint32_t>(pixel.green) << 8 | pixel.blue};
+      if(colour != last_colour) {
+        last_colour = colour;
+        last_pixel = static_cast<uint16_t>((pixel.red >> 3) << 11 | (pixel.green >> 3) << 6 | (pixel.blue >> 3) << 1 | 1);
+      }
+      row[x] = last_pixel;
+    }
+  }
+}
+
+void text(surface_t &surface, int const x, int const y, std::string const &line, uint32_t const colour = graphics_make_color(255, 255, 85, 255)) {
+  graphics_set_color(colour, graphics_make_color(0, 0, 0, 255));
+  graphics_draw_text(&surface, x, y, line.c_str());
+}
+
+std::string memory_line() {
+  heap_stats_t heap;
+  sys_get_heap_stats(&heap);
+  return std::string{"RAM "} + std::to_string(get_memory_size() >> 20) + " MB, heap " + std::to_string(heap.used / 1024) + " of "
+    + std::to_string(heap.total / 1024) + " KB used";
+}
+
+std::string fixed(double const value, int const decimals = 1) {
+  std::array<char, 32> buffer;
+  std::snprintf(buffer.data(), buffer.size(), "%.*f", decimals, value);
+  return buffer.data();
+}
+
+// One flight: its session, its renderer and, while the benchmark flies it, its scripted pilot.
+struct flight {
+  std::unique_ptr<game::session> game;
+  std::unique_ptr<graphics::scene_renderer> renderer;
+  std::unique_ptr<game::scripted_flight> scripted;
+};
+
+graphics::scene_settings view_settings() {
+  graphics::scene_settings settings;
+  settings.resolution = {screen_width, screen_height};
+  settings.render_threads = 1;
+  // The original's ground dots, a tenth of what the PC draws by default.
+  settings.ground_points = graphics::scene_settings::original_ground_points;
+  return settings;
+}
+
+flight start_flight(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, game::flight_scene const *const scene = nullptr) {
+  flight made;
+  made.game = std::make_unique<game::session>(geometry, world::load_theatre(scene ? scene->world : world_name));
+  // A new pilot's flight model on the PC.
+  made.game->set_beginner_flight(true);
+  if(scene) {
+    made.scripted = std::make_unique<game::scripted_flight>(*scene);
+    made.scripted->start(*made.game);
+  }
+  made.renderer = std::make_unique<graphics::scene_renderer>(geometry, cockpit, render::video_mode::ega_low);
+  made.renderer->configure(view_settings());
+  made.renderer->initialise(made.game->camera().position, made.game->random_stream());
+  return made;
+}
+
+// The benchmark's stages, each timed by itself, and what each found.
+struct stage_result {
+  char const *name;
+  std::vector<render::frame_record> frames;
+  double slowest_second{0};                                                    // Frames per second in its slowest whole second.
+  unsigned int busiest_polygons{0};
+  unsigned int polygons{0};                                                    // Summed over its frames.
+};
+
+class benchmark {
+private:
+  enum class stage {runway, airfield, done};
+  stage current{stage::done};
+  double stage_start{0};
+  std::array<stage_result, 2> results{{{.name{"Runway start"}}, {.name{"Over the airfield"}}}};
+  unsigned int second_frames{0};
+  double second_start{0};
+
+public:
+  static double constexpr runway_seconds{12};
+  static double constexpr warm_up{2};
+
+  bool running() const noexcept {return current != stage::done;}
+  bool flying_scene() const noexcept {return current == stage::airfield;}
+  std::span<stage_result const> outcome() const noexcept {return results;}
+  void begin(double const now) noexcept {
+    current = stage::runway;
+    stage_start = second_start = now;
+    second_frames = 0;
+    for(auto &result : results) result = {.name{result.name}};
+  }
+  // Records a frame drawn; true when the stage is over and the next must begin.
+  bool record(render::frame_record const &frame, unsigned int const polygons, double const now, bool const scene_finished) {
+    auto &result{results[current == stage::runway ? 0 : 1]};
+    if(now - stage_start >= warm_up) {
+      result.frames.push_back(frame);
+      result.polygons += polygons;
+      result.busiest_polygons = std::max(result.busiest_polygons, polygons);
+      ++second_frames;
+      if(now - second_start >= 1.0) {
+        double const rate{second_frames / (now - second_start)};
+        if(result.slowest_second == 0 || rate < result.slowest_second) result.slowest_second = rate;
+        second_frames = 0;
+        second_start = now;
+      }
+    } else {
+      second_start = now;
+      second_frames = 0;
+    }
+    bool const over{current == stage::runway ? now - stage_start >= runway_seconds : scene_finished};
+    if(over) {
+      current = current == stage::runway ? stage::airfield : stage::done;
+      stage_start = second_start = now;
+      second_frames = 0;
+    }
+    return over;
+  }
+};
+
+std::array<std::string, 2> summary_lines(stage_result const &result) {
+  auto const summary{render::summarise(result.frames, 0)};
+  auto const part{[&](render::frame_part const which){return fixed(summary.parts[static_cast<std::size_t>(which)], 0);}};
+  using enum render::frame_part;
+  return {
+    std::string{result.name} + ": " + fixed(summary.mean > 0 ? 1000 / summary.mean : 0) + " fps, slowest s "
+      + fixed(result.slowest_second),
+    "  ms: sim " + part(simulation) + " scene " + part(scene) + " draw " + part(draw) + " pit " + part(cockpit) + " copy " + part(copy)
+      + " wait " + part(swap),
+  };
+}
+
+void report(std::span<stage_result const> results) {
+  debugf("Corncob N64 benchmark, %s\n", memory_line().c_str());
+  for(auto const &result : results) {
+    auto const summary{render::summarise(result.frames, 0)};
+    debugf("%s: %u frames, mean %.2f ms (%.2f fps), 1%% low %.2f ms, worst %.2f ms, slowest second %.2f fps, polygons mean %u max %u\n",
+           result.name, static_cast<unsigned int>(summary.frames), summary.mean, summary.mean > 0 ? 1000 / summary.mean : 0, summary.low_1, summary.worst,
+           result.slowest_second, result.frames.empty() ? 0u : result.polygons / static_cast<unsigned int>(result.frames.size()), result.busiest_polygons);
+    debugf("  mean parts (ms):");
+    for(std::size_t part{0}; part != render::frame_part_count; ++part) {
+      if(summary.parts[part] > 0.005) debugf(" %s %.2f", std::string{render::frame_part_names[part]}.c_str(), summary.parts[part]);
+    }
+    debugf("\n");
+  }
+}
+
+int run() {
+  resources::geometry_bank geometry{resources::engine_data_asset()};
+  auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
+  auto const *const landing{game::find_flight_scene("white-sands-landing")};
+  assertf(landing, "No white-sands-landing scene");
+
+  auto current{start_flight(geometry, cockpit)};
+  debugf("Flight started: %s\n", memory_line().c_str());
+  render::framebuffer frame{.width{screen_width}, .height{screen_height}, .pixels{}};
+  render::frame_timer timer;
+  render::active_frame_timer = &timer;
+  benchmark bench;
+  bool showing_results{false};
+  bool show_rate{true};
+  bool paused{false};
+  unsigned int menu_choice{0};
+  std::array<char const *, 4> constexpr menu{"Resume", "Fly again", "Frame rate", "Benchmark"};
+  // The frame rate shown: frames counted over the last half second.
+  unsigned int rate_frames{0};
+  double rate_start{seconds_now()};
+  double shown_rate{0};
+  double shown_milliseconds{0};
+  unsigned int last_polygons{0};
+#ifdef CORNCOB_N64_BENCHMARK
+  // A benchmark ROM flies the benchmark as soon as it starts.
+  bench.begin(seconds_now());
+#endif // CORNCOB_N64_BENCHMARK
+  double previous_now{seconds_now()};
+
+  for(;;) {
+    timer.begin();
+    joypad_poll();
+    auto const pad{joypad_get_inputs(JOYPAD_PORT_1)};
+    auto const pressed{joypad_get_buttons_pressed(JOYPAD_PORT_1)};
+    auto &game{*current.game};
+    bool const benchmarking{bench.running()};
+    if(showing_results) {
+      // The benchmark's results stay up until Start.
+      if(pressed.start) {
+        showing_results = false;
+        current = start_flight(geometry, cockpit);
+      }
+    } else if(paused) {
+      if(pressed.d_up) menu_choice = (menu_choice + static_cast<unsigned int>(menu.size()) - 1) % static_cast<unsigned int>(menu.size());
+      if(pressed.d_down) menu_choice = (menu_choice + 1) % static_cast<unsigned int>(menu.size());
+      if(pressed.start || pressed.b) paused = false;
+      if(pressed.a) {
+        paused = false;
+        if(menu_choice == 1) current = start_flight(geometry, cockpit);
+        if(menu_choice == 2) show_rate = !show_rate;
+        if(menu_choice == 3) {
+          current = start_flight(geometry, cockpit);
+          bench.begin(seconds_now());
+        }
+      }
+      if(!paused) current.game->suspend_clock();
+    } else if(!benchmarking && pressed.start) {
+      if(game.finished()) {
+        current = start_flight(geometry, cockpit);
+      } else {
+        paused = true;
+        menu_choice = 0;
+      }
+    }
+    auto &flying{*current.game};
+    game::input_state input;
+    if(!paused && !showing_results && !benchmarking) {
+      bool const walking{flying.player() == game::player_mode::on_foot && !flying.remote_control()};
+      input = controller_input(pad, walking);
+      if(pressed.c_up) flying.press(game::action::toggle_flaps);
+      if(pressed.c_down) flying.press(flying.render_camera().external ? game::action::first_person : game::action::third_person);
+    }
+    render::mark_frame(render::frame_part::input);
+    double const now{seconds_now()};
+    double const elapsed{std::min(now - previous_now, 0.1)};
+    previous_now = now;
+    if(!paused && !showing_results) {
+      if(current.scripted) {
+        current.scripted->advance(flying, elapsed);
+        input = {.stick{current.scripted->stick()}};
+      } else {
+        flying.update_frame(now, input);
+      }
+    }
+    render::mark_frame(render::frame_part::simulation);
+    auto const observer{flying.render_camera()};
+    graphics::instrument_telemetry const telemetry{
+      .aircraft{flying.craft()},
+      .controls{input.stick},
+      .paused{flying.is_paused() || paused},
+      .completed{flying.statistics().objectives_completed != 0},
+      .autopilot{flying.autopilot_engaged()},
+      .low_altitude{flying.low_altitude_warning()},
+      .timer{static_cast<uint16_t>(flying.timer())},
+      .bombs{flying.bomb_supply()},
+      .rocket_colour{flying.rocket_indicator_colour()},
+      .damage{&flying.aircraft_damage()},
+    };
+    auto const *const panel{flying.player() == game::player_mode::in_aircraft ? &telemetry : nullptr};
+    if(!showing_results) {
+      last_polygons = current.renderer->render(flying.world(), observer, flying.frame_number(), static_cast<uint16_t>(flying.timer()),
+                                               flying.random_stream(), frame, panel).polygons;
+    }
+    surface_t *const surface{display_get()};
+    render::mark_frame(render::frame_part::swap);
+    if(showing_results) {
+      graphics_fill_screen(surface, graphics_make_color(0, 0, 0, 255));
+      text(*surface, 8, 8, "Corncob Redux N64 benchmark");
+      text(*surface, 8, 20, memory_line());
+      int y{40};
+      for(auto const &result : bench.outcome()) {
+        for(auto const &line : summary_lines(result)) {
+          text(*surface, 8, y, line);
+          y += 12;
+        }
+        text(*surface, 8, y, "  polygons: mean " + std::to_string(result.frames.empty() ? 0u : result.polygons / static_cast<unsigned int>(result.frames.size()))
+          + ", busiest " + std::to_string(result.busiest_polygons));
+        y += 20;
+      }
+      text(*surface, 8, 220, "Start: fly");
+    } else {
+      present(frame, *surface);
+    }
+    render::mark_frame(render::frame_part::copy);
+    if(!showing_results) {
+      if(show_rate || benchmarking) {
+        text(*surface, 4, 4, fixed(shown_rate) + " fps " + fixed(shown_milliseconds, 0) + " ms" + (benchmarking ? "  benchmark" : ""));
+      }
+      if(!flying.message().empty()) text(*surface, 4, 16, flying.message(), graphics_make_color(255, 255, 255, 255));
+      if(flying.finished() && !benchmarking) text(*surface, 92, 60, "Start: fly again");
+      if(paused) {
+        graphics_draw_box(surface, 96, 40, 128, 16 + 12 * static_cast<int>(menu.size()), graphics_make_color(0, 0, 0, 255));
+        for(unsigned int item{0}; item != menu.size(); ++item) {
+          std::string line{item == menu_choice ? "> " : "  "};
+          line += menu[item];
+          if(item == 2) line += show_rate ? ": on" : ": off";
+          text(*surface, 104, 48 + 12 * static_cast<int>(item), line, item == menu_choice ? graphics_make_color(255, 255, 85, 255) : graphics_make_color(255, 255, 255, 255));
+        }
+      }
+    }
+    render::mark_frame(render::frame_part::overlay);
+    display_show(surface);
+    auto const record{timer.end()};
+    double const shown{seconds_now()};
+    ++rate_frames;
+    if(shown - rate_start >= 0.5) {
+      shown_rate = rate_frames / (shown - rate_start);
+      shown_milliseconds = (shown - rate_start) * 1000 / rate_frames;
+      rate_frames = 0;
+      rate_start = shown;
+    }
+    if(benchmarking && !showing_results) {
+      bool const scene_finished{current.scripted && current.scripted->finished()};
+      if(bench.record(record, last_polygons, shown, scene_finished)) {
+        if(bench.flying_scene()) {
+          current = start_flight(geometry, cockpit, landing);
+        } else {
+          report(bench.outcome());
+          showing_results = true;
+        }
+      }
+    }
+  }
+}
+
+} // anonymous namespace
+
+int main() {
+  debug_init_isviewer();
+  debug_init_usblog();
+  int const filesystem{dfs_init(DFS_DEFAULT_LOCATION)};
+  assertf(filesystem == DFS_ESUCCESS, "The cartridge's file system cannot be read (%d)", filesystem);
+  display_init(RESOLUTION_320x240, DEPTH_16_BPP, 3, GAMMA_NONE, FILTERS_RESAMPLE);
+  joypad_init();
+  try {
+    return run();
+  } catch(std::exception const &error) {
+    assertf(false, "%s", error.what());
+  }
+  return 1;
+}
