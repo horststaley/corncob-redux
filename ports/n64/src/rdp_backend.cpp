@@ -516,8 +516,8 @@ void rdp_backend::complete(graphics::frame_finish const &finish) {
   clip_rectangle const whole{0, 0, static_cast<int>(depth.width), static_cast<int>(depth.height)};
   auto const around{outside(whole, views)};
   rdpq_set_scissor(0, 0, whole.right, whole.bottom);
-  // What the panel misses, around the views, is black.
-  rdpq_set_mode_fill(RGBA32(0, 0, 0, 255));
+  // What the panel misses, around the views, shows index 0: black, but for the palette's cycling.
+  rdpq_set_mode_fill(shown(cockpit.colours.empty() ? render::rgba_pixel{0, 0, 0} : cockpit.colours[0]));
   for(auto const &piece : around) rdpq_fill_rectangle(piece.left, piece.top, piece.right, piece.bottom);
   if(cockpit.panel) {
     // The panel's rows [200, 350) take these of the frame's pixels, each the panel pixel under its top-left corner.

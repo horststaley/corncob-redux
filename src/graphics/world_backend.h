@@ -77,7 +77,8 @@ struct shadow_fragment {
 // pixels in the palette's indices, as the original's 640x350 cockpit image lays them out, of which rows [200, 350) show;
 // where its top-left corner goes on the frame and how many of the frame's pixels each of its own spans; each index as
 // shown; and the gunsight's strokes, the frame's pixels lit in index 7, already clipped to the view. Any of the frame's
-// pixels outside the views that the panel misses are black.
+// pixels outside the views that the panel misses show index 0, as the processor shows them: black, but for the
+// palette's cycling.
 struct cockpit_finish {
   indexed_framebuffer const *panel{nullptr};                                   // None without the cockpit.
   double left{0};

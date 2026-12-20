@@ -237,9 +237,12 @@ them for a week, as `corncob-redux-n64`.
   polygons, lines as thin ribbons, ground dots as squares, discs as fans, and
   the stars without depth. A stippled colour lights half its pixels by chance,
   as the CPU renderer's does, through the RDP's comparison of a half alpha
-  with noise. Then it draws the cockpit around the views from the panel's own
-  pixels, which the renderer now works out once rather than every frame, and
-  the gunsight over them, so that nothing of the frame passes through the CPU.
+  with noise. Then it draws the cockpit around the views and the gunsight over
+  them, so that the CPU no longer turns the frame into colours or copies it to
+  the display. The renderer now works the panel's pixels out from the cockpit's
+  mask once rather than every frame, but still copies them for each frame's
+  instruments, and the backend still remakes the panel's image at 320x240 on
+  the CPU for each frame (see [what the next step needs](#what-the-next-step-needs)).
   If the backend can't draw a frame, the CPU renderer draws it, and the rest,
   as before, and the reason goes to the emulator's log.
 - **Depth**: the RDP keeps depth to 14 bits, and finer far away than near, so

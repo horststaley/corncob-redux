@@ -540,7 +540,7 @@ int run() {
       }
     }
     render::mark_frame(render::frame_part::copy);
-    if(!showing_results) {
+    if(!showing_results && !paused) {
       if(show_rate || benchmarking) {
         text.text(4, 4, fixed(shown_rate) + " fps " + fixed(shown_milliseconds, 0) + " ms" + (benchmarking ? "  benchmark" : ""));
       }
@@ -549,14 +549,15 @@ int run() {
         text.text(4, 16, message, graphics_make_color(255, 255, 255, 255));
       }
       if(flying.finished() && !benchmarking) text.text(92, 60, "Start: fly again");
-      if(paused) {
-        overlay::box(96, 40, 128, 16 + 12 * static_cast<int>(menu.size()), RGBA32(0, 0, 0, 255));
-        for(unsigned int item{0}; item != menu.size(); ++item) {
-          std::string line{item == menu_choice ? "> " : "  "};
-          line += menu[item];
-          if(item == 2) line += show_rate ? ": on" : ": off";
-          text.text(104, 48 + 12 * static_cast<int>(item), line, item == menu_choice ? graphics_make_color(255, 255, 85, 255) : graphics_make_color(255, 255, 255, 255));
-        }
+    }
+    // Paused, the frame shown keeps the text it was drawn with, which isn't drawn over it again; only the menu is.
+    if(paused) {
+      overlay::box(96, 40, 128, 16 + 12 * static_cast<int>(menu.size()), RGBA32(0, 0, 0, 255));
+      for(unsigned int item{0}; item != menu.size(); ++item) {
+        std::string line{item == menu_choice ? "> " : "  "};
+        line += menu[item];
+        if(item == 2) line += show_rate ? ": on" : ": off";
+        text.text(104, 48 + 12 * static_cast<int>(item), line, item == menu_choice ? graphics_make_color(255, 255, 85, 255) : graphics_make_color(255, 255, 255, 255));
       }
     }
     render::mark_frame(render::frame_part::overlay);

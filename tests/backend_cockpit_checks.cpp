@@ -102,9 +102,9 @@ protected:
           return static_cast<int>(x) >= view.left && static_cast<int>(x) < view.right && static_cast<int>(y) >= view.top && static_cast<int>(y) < view.bottom;
         })};
         if(in_view) continue;
-        // Outside the views, the panel's pixel under the frame's pixel's top-left corner, of its rows [200, 350), or black.
+        // Outside the views, the panel's pixel under the frame's pixel's top-left corner, of its rows [200, 350), or index 0.
         auto &pixel{finished.pixels[static_cast<size_t>(y) * finished.width + x]};
-        pixel = render::rgba_pixel{0, 0, 0, 255};
+        pixel = shown(0);
         if(!drawn.panel) continue;
         int const px{static_cast<int>(std::floor((x - drawn.left) / drawn.scale))};
         int const py{static_cast<int>(std::floor((y - drawn.top) / drawn.scale))};
@@ -140,8 +140,9 @@ bool same_finish(render::framebuffer const &layer, render::framebuffer const &co
 
 void cockpit_checks() {
   /// A backend drawing the cockpit itself, from the panel's own pixels, finishes every frame as the processor's layer
-  /// shows it, panel, instruments and gunsight, at the N64's size and the PC's, through fades, frame after frame, in the
-  /// cockpit and on foot; and is handed the layer instead when sharp instruments draw over the panel
+  /// shows it, panel, instruments and gunsight, at the N64's size and the PC's, through fades and the palette's cycling,
+  /// frame after frame, in the cockpit and on foot; and is handed the layer instead when sharp instruments draw over the
+  /// panel
   resources::geometry_bank geometry{resources::engine_data_asset()};
   auto const mask{resources::decode_cockpit_mask(resources::cockpit_asset())};
   struct configuration {
@@ -185,7 +186,9 @@ void cockpit_checks() {
       render::framebuffer cockpit_frame;
       unsigned int view_pixels{0};
       for(unsigned int frame{0}; frame != 4; ++frame) {
-        eye.palette_brightness = static_cast<uint8_t>(255 - frame * 50);
+        // Two frames fading, then two in the palette's cycling, which colours index 0 too.
+        eye.palette_brightness = static_cast<uint8_t>(frame < 2 ? 255 - frame * 100 : 255);
+        eye.palette_phase = {static_cast<uint16_t>(frame < 2 ? 0 : 0x8000), static_cast<uint16_t>(frame < 2 ? 0 : 0x3000 * frame), 0};
         eye.position.x -= 2'000;
         require(by_layer.render_kept(theatre, eye, frame, static_cast<uint16_t>(frame * 30), layer_random, layer_frame, panel),
                 "a frame the layer's backend keeps was drawn at once");
