@@ -192,7 +192,7 @@ private:
     std::array<corner const *, 3> const corners{&a, &b, &c};
     for(unsigned int n{0}; n != 3; ++n) {
       auto const &handed{corners[n]->handed};
-      if(slots_known && slots[n] == handed) continue;
+      if(slots_known && slots[n][0] == handed[0] && slots[n][1] == handed[1]) continue;
       rspq_write(RDPQ_OVL_ID, RDPQ_CMD_TRIANGLE_DATA, 32 * n, handed[0], handed[1], 0, 0, 0, 0);
       slots[n] = handed;
     }

@@ -7,6 +7,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <mutex>
+#include <numeric>
 #include <numbers>
 #include <optional>
 #include <ranges>
@@ -1280,11 +1281,20 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
     if(auto item{as_player(*observer.subject)}) visible.push_back(*item);
   }
   if(!observer.map_mode) {
-    std::ranges::stable_sort(visible, [](visible_object const &lhs, visible_object const &rhs){
+    // Sorting the objects' places gives the order sorting the objects would, moving less.
+    std::vector<uint32_t> order(visible.size());
+    std::iota(order.begin(), order.end(), 0u);
+    std::ranges::stable_sort(order, [&visible](uint32_t const left, uint32_t const right){
+      auto const &lhs{visible[left]};
+      auto const &rhs{visible[right]};
       // Paint ground surfaces first; depth testing resolves solid intersections, while authored overlay order survives.
       if(lhs.ground_first != rhs.ground_first) return lhs.ground_first;
       return lhs.distance > rhs.distance;
     });
+    std::vector<visible_object> sorted;
+    sorted.reserve(visible.size());
+    for(auto const index : order) sorted.push_back(visible[index]);
+    visible.swap(sorted);
   }
   if(observer.map_mode) {
     // survey markers blink independently of the stopped actor timers

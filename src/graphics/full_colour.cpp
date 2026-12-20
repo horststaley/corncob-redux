@@ -4,6 +4,8 @@
 #include <cassert>
 #include <cmath>
 #include <cstring>
+#include <optional>
+#include <utility>
 #include <vector>
 #include "graphics/depth_raster.h"
 
@@ -207,6 +209,9 @@ std::vector<float> glow_spread::levels(glow_profile const &profile) {
 
 channel_tables interpolate_effects(std::array<std::array<uint8_t, 64>, 3> const &levels) {
   /// Palette colours expand six-bit levels as (level << 2) | (level >> 4)
+  // The effects change seldom from frame to frame: the tables for the levels last given are kept, on each thread.
+  thread_local std::optional<std::pair<std::array<std::array<uint8_t, 64>, 3>, channel_tables>> last;
+  if(last && last->first == levels) return last->second;
   auto expanded{[](unsigned int const level){return (level << 2) | (level >> 4);}};
   channel_tables result{};
   for(unsigned int value{0}; value != 256; ++value) {
@@ -221,6 +226,7 @@ channel_tables interpolate_effects(std::array<std::array<uint8_t, 64>, 3> const 
       result[channel][value] = static_cast<uint8_t>(std::lround(low + (high - low) * fraction));
     }
   }
+  last.emplace(levels, result);
   return result;
 }
 
