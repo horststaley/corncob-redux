@@ -200,10 +200,14 @@ void recolour_button(indexed_framebuffer &target, cockpit_button const button, c
     },
   };
   auto const &region{regions.at(std::to_underlying(button))};
+  // A colour recoloured to itself leaves the button as it was.
+  if(source == destination) return;
   for(int y{region.top}; y <= region.bottom; ++y) {
     for(int x{region.left}; x < region.right; ++x) {
       auto &pixel{target.pixels[static_cast<unsigned int>(y) * 640 + static_cast<unsigned int>(x)]};
-      if(pixel == source) pixel = destination;
+      if(pixel != source) continue;
+      pixel = destination;
+      if(target.written) target.written->add(y, x, x + 1);
     }
   }
 }

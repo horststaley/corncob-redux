@@ -32,6 +32,51 @@ namespace {
 
 using namespace corncob;
 
+#ifdef CORNCOB_N64_PROFILE
+// A profile of the benchmark's flight over the airfield: every millisecond the timer's interrupt counts the address the
+// game was interrupted at, with the return address it held, which for a function that calls nothing is its caller's. The
+// counts go to the emulator's log when the benchmark ends, for tools to name from the ELF's symbols.
+extern "C" uint32_t interrupt_exception_frame;
+namespace profile {
+struct entry {
+  uint32_t address;
+  uint32_t caller;
+  uint32_t count;
+};
+bool volatile sampling{false};
+std::array<entry, 32768> table{};
+unsigned int samples{0};
+unsigned int lost{0};
+void sample(int) noexcept {
+  if(!sampling || !interrupt_exception_frame) return;
+  auto const *const regs{reinterpret_cast<reg_block_t const *>(interrupt_exception_frame + 32)};
+  uint32_t const address{regs->epc};
+  auto const caller{static_cast<uint32_t>(regs->ra)};
+  ++samples;
+  uint32_t const slot{((address >> 2) ^ (caller * 40503u)) * 2654435761u};
+  for(unsigned int probe{0}; probe != table.size(); ++probe) {
+    auto &item{table[(slot + probe) & (table.size() - 1)]};
+    if(item.count == 0) {
+      item = {address, caller, 1};
+      return;
+    }
+    if(item.address == address && item.caller == caller) {
+      ++item.count;
+      return;
+    }
+  }
+  ++lost;
+}
+void report() noexcept {
+  debugf("Profile: %u samples, %u lost\n", samples, lost);
+  for(auto const &item : table) {
+    if(item.count) debugf("P %08lx %08lx %lu\n", static_cast<unsigned long>(item.address), static_cast<unsigned long>(item.caller), static_cast<unsigned long>(item.count));
+  }
+  debugf("Profile end\n");
+}
+} // namespace profile
+#endif // CORNCOB_N64_PROFILE
+
 unsigned int constexpr screen_width{320};
 unsigned int constexpr screen_height{240};
 char constexpr world_name[]{"white_sands"};
@@ -426,10 +471,21 @@ int run() {
   // A benchmark ROM flies the benchmark as soon as it starts.
   bench.begin(seconds_now());
 #endif // CORNCOB_N64_BENCHMARK
+#ifdef CORNCOB_N64_STILLS
+  double flight_now{seconds_now()};                                           // The flight's own clock, a tenth of a second a frame.
+#else
   double previous_now{seconds_now()};
+#endif // CORNCOB_N64_STILLS
+#ifdef CORNCOB_N64_PROFILE
+  timer_init();
+  new_timer(TICKS_FROM_MS(1), TF_CONTINUOUS, profile::sample);
+#endif // CORNCOB_N64_PROFILE
 
   for(;;) {
     timer.begin();
+#ifdef CORNCOB_N64_PROFILE
+    profile::sampling = bench.flying_scene();
+#endif // CORNCOB_N64_PROFILE
     auto const [pad, pressed]{take_controller()};
     auto &game{*current.game};
     bool const benchmarking{bench.running()};
@@ -473,15 +529,22 @@ int run() {
       if(pressed.c_down) flying.press(flying.render_camera().external ? game::action::first_person : game::action::third_person);
     }
     render::mark_frame(render::frame_part::input);
+#ifdef CORNCOB_N64_STILLS
+    // A still is of the same moment however fast the frames come: each moves the flight on by a tenth of a second.
+    double const elapsed{0.1};
+    flight_now += elapsed;
+#else
     double const now{seconds_now()};
     double const elapsed{std::min(now - previous_now, 0.1)};
+    double const flight_now{now};
     previous_now = now;
+#endif // CORNCOB_N64_STILLS
     if(!paused && !showing_results) {
       if(current.scripted) {
         current.scripted->advance(flying, elapsed);
         input = {.stick{current.scripted->stick()}};
       } else {
-        flying.update_frame(now, input);
+        flying.update_frame(flight_now, input);
       }
     }
     render::mark_frame(render::frame_part::simulation);
@@ -585,7 +648,8 @@ int run() {
     if(benchmarking && !showing_results) {
 #ifdef CORNCOB_N64_STILLS
       // A stills ROM writes these frames of the benchmark to the emulator's log: each frame moves its flight on by the same
-      // tenth of a second however fast the ROM runs, so the same frame shows the same view whatever draws it.
+      // tenth of a second however fast the ROM runs, so the same frame shows the same view whatever draws it, though a stage
+      // that ends after so many seconds may still end at another frame.
       unsigned int const shown_frame{bench.frame_in_stage() + 1};
       debugf("%s frame %u: %u polygons\n", bench.flying_scene() ? "Airfield" : "Runway", shown_frame, last_polygons);
       std::array<unsigned int, 8> constexpr airfield_stills{40, 80, 120, 160, 200, 240, 280, 300};
@@ -602,6 +666,10 @@ int run() {
           bench.stage_ready(seconds_now());
         } else {
           report(bench.outcome());
+#ifdef CORNCOB_N64_PROFILE
+          profile::sampling = false;
+          profile::report();
+#endif // CORNCOB_N64_PROFILE
           showing_results = true;
         }
       }

@@ -54,6 +54,7 @@ void raster::raw_pixel(int const x, int const y, colour_index colour, bool const
   auto &pixel{target.pixels[index]};
   pixel = !target.monochrome && operation == pixel_operation::high_plane ? static_cast<uint8_t>((pixel & 7u) | (colour & 8u)) : static_cast<uint8_t>(colour & 15u);
   if(target.colour) target.colour->overlay(index, target.monochrome ? drawn : pixel);
+  if(target.written) target.written->add(y, x, x + 1);
 }
 void raster::span(int const y, int const left, int const right, colour_index const colour, uint8_t const mask) noexcept {
   /// Native horizontal spans include the left pixel and exclude the right pixel and bottom border
@@ -65,6 +66,7 @@ void raster::span(int const y, int const left, int const right, colour_index con
   auto *const pixels{target.pixels.data() + static_cast<unsigned int>(y) * target.width};
   if(!target.monochrome && !target.colour && mask == 0xff && operation == pixel_operation::replace) {
     std::fill(pixels + first, pixels + last, colour & 15u);
+    if(target.written) target.written->add(y, first, last);
     return;
   }
   for(int x{first}; x != last; ++x) {

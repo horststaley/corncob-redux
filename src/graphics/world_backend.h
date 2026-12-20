@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <exception>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -86,6 +87,10 @@ struct cockpit_finish {
   double scale{1};
   std::span<render::rgba_pixel const> colours;
   std::span<clip_rectangle const> gunsight;
+  // The panel is this one, made once, but for these pixels, which the instruments drew over it this frame: what a backend
+  // made of the panel for a frame before, it need only make again there and where that frame's were drawn.
+  std::shared_ptr<indexed_framebuffer const> base;
+  drawn_rows const *drawn{nullptr};
 };
 
 // What the processor hands a backend that finishes a frame itself, from the views it kept: the shadows to darken them

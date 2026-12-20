@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <vector>
 #include <surface.h>
 #include "graphics/world_backend.h"
@@ -31,15 +32,36 @@ protected:
   void hand_back(render::framebuffer &output) override;
 
 private:
+  // Where the panel goes on the frame: the frame's pixels it covers, and which of the panel's pixels each takes.
+  struct panel_layout {
+    std::shared_ptr<graphics::indexed_framebuffer const> base;                 // The panel without its instruments.
+    double left{0};
+    double top{0};
+    double scale{0};
+    graphics::clip_rectangle covered{};
+    unsigned int stride{0};
+    std::vector<unsigned int> columns;                                         // The panel's column for each column covered,
+    std::vector<unsigned int> rows;                                            // and its row for each row.
+    // For each of the panel's columns, and each of its rows, the first column (or row) covered that takes it, and the
+    // first after, which take the next; as many as take none.
+    std::vector<unsigned int> column_starts;
+    std::vector<unsigned int> row_starts;
+
+    bool same(graphics::cockpit_finish const &cockpit, graphics::clip_rectangle const &area) const noexcept;
+  };
   // What the RDP reads from memory after the CPU has moved on, kept until it may have.
   struct frame_memory {
     std::vector<uint8_t> panel;                                                // The panel's pixels as the frame shows them, in its indices.
     alignas(16) std::array<uint16_t, 16> colours{};                            // Each index as shown, 16 bits a pixel.
+    // What the panel was made from: the layout's base but for these pixels, when it was made for the layout.
+    std::shared_ptr<graphics::indexed_framebuffer const> base;
+    graphics::drawn_rows drawn;
   };
 
   surface_t &depth;
   std::array<frame_memory, frames_in_flight> memory;
   unsigned int slot{0};
+  panel_layout layout;
   std::vector<graphics::clip_rectangle> views;                                 // The last frame's views' bounds.
   unsigned int polygon_count{0};
 };

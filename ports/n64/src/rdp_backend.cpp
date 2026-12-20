@@ -59,9 +59,11 @@ private:
   view_drawing const &drawing;
   unsigned int &polygons;
   unsigned int view_index{~0u};
+  unsigned int scissor_view{~0u};                                              // The view the RDP's scissor is set to.
   perspective_view view{};
   double inverse_focal_x{0};
   double inverse_focal_y{0};
+  std::vector<std::array<double, 2>> inverse_focals;                           // Each view's, worked out once a frame.
   int colour{-1};
   bool stippled{false};
   bool depth_on{false};
@@ -69,17 +71,22 @@ private:
   std::vector<view_point> clipped;
   std::vector<view_point> spare;
 
+  // The scissor follows the view only once something is drawn in it: the views take turns, shape by shape, and most of
+  // what one view is given lies outside it.
   void use_view(unsigned int const index) {
     if(index == view_index) return;
     view_index = index;
     view = frame.views[index];
-    inverse_focal_x = 1.0 / view.focal_x;
-    inverse_focal_y = 1.0 / view.focal_y;
-    rdpq_set_scissor(view.bounds.left, view.bounds.top, view.bounds.right, view.bounds.bottom);
+    inverse_focal_x = inverse_focals[index][0];
+    inverse_focal_y = inverse_focals[index][1];
   }
   // A stippled colour, above 15, lights each pixel it reaches by chance, half of them, as the CPU's random stream does:
   // the RDP compares the colour's alpha, a half, with noise.
   void use_colour(uint8_t const index) {
+    if(scissor_view != view_index) {
+      scissor_view = view_index;
+      rdpq_set_scissor(view.bounds.left, view.bounds.top, view.bounds.right, view.bounds.bottom);
+    }
     if(index == colour) return;
     colour = index;
     bool const stipple{index > 15};
@@ -264,6 +271,10 @@ private:
     }
     clipped.clear();
     for(auto const &vertex : vertices) clipped.push_back(orient(vertex));
+    // Wholly outside one of the planes, it leaves nothing to draw, and needs no plane of its own.
+    for(unsigned int plane{0}; plane != 5; ++plane) {
+      if(std::ranges::none_of(clipped, [&](view_point const &p){return inside(p, plane) >= 0;})) return;
+    }
     auto const surface{shape.surface_depth ? depth_plane{0, 0, 1.0 / anchor} : plane_of(clipped)};
     for(unsigned int plane{0}; plane != 5 && clipped.size() >= 3; ++plane) {
       if(std::ranges::all_of(clipped, [&](view_point const &p){return inside(p, plane) >= 0;})) continue;
@@ -449,7 +460,7 @@ private:
 
   void clear_depth() {
     rdpq_set_scissor(0, 0, frame.size.width, frame.size.height);
-    view_index = ~0u;
+    view_index = scissor_view = ~0u;
     rdpq_clear_z(ZBUF_MAX);
     std::ranges::fill(orders, 0u);
   }
@@ -459,6 +470,8 @@ public:
 
   void draw() {
     orders.assign(frame.views.size(), 0);
+    inverse_focals.clear();
+    for(auto const &shown_view : frame.views) inverse_focals.push_back({1.0 / shown_view.focal_x, 1.0 / shown_view.focal_y});
     rdpq_set_scissor(0, 0, frame.size.width, frame.size.height);
     rdpq_clear_z(ZBUF_MAX);
     rdpq_set_mode_standard();
@@ -530,6 +543,11 @@ std::vector<clip_rectangle> outside(clip_rectangle const &whole, std::span<clip_
 
 rdp_backend::rdp_backend(surface_t &depth) : depth{depth} {}
 
+bool rdp_backend::panel_layout::same(graphics::cockpit_finish const &cockpit, clip_rectangle const &area) const noexcept {
+  return base && base == cockpit.base && left == cockpit.left && top == cockpit.top && scale == cockpit.scale && covered.left == area.left
+    && covered.top == area.top && covered.right == area.right && covered.bottom == area.bottom;
+}
+
 void rdp_backend::render(graphics::world_frame const &, view_drawing const &, render::framebuffer &) {
   throw std::runtime_error{"the N64 draws only frames it finishes itself"};
 }
@@ -576,17 +594,59 @@ void rdp_backend::complete(graphics::frame_finish const &finish) {
       int const width{covered.right - covered.left};
       int const height{covered.bottom - covered.top};
       int const stride{(width + 7) & ~7};
+      if(!layout.same(cockpit, covered)) {
+        // Every frame's memory was made for the layout before, or for none.
+        for(auto &frame : memory) frame.base.reset();
+        bool const based{cockpit.base && cockpit.drawn && cockpit.base->width == panel.width && cockpit.base->height == panel.height};
+        layout.base = based ? cockpit.base : nullptr;
+        layout.left = cockpit.left;
+        layout.top = cockpit.top;
+        layout.scale = scale;
+        layout.covered = covered;
+        layout.stride = static_cast<unsigned int>(stride);
+        layout.columns.resize(static_cast<size_t>(width));
+        for(int x{0}; x != width; ++x) {
+          layout.columns[static_cast<size_t>(x)] = std::min(panel.width - 1, static_cast<unsigned int>(std::floor((covered.left + x - cockpit.left) / scale)));
+        }
+        layout.rows.resize(static_cast<size_t>(height));
+        for(int y{0}; y != height; ++y) {
+          layout.rows[static_cast<size_t>(y)] = std::min(panel.height - 1, static_cast<unsigned int>(std::floor((covered.top + y - cockpit.top) / scale)));
+        }
+        // Both go one way, so those that take each of the panel's columns, or rows, come together.
+        auto starts{[](std::vector<unsigned int> const &taken, unsigned int const count, std::vector<unsigned int> &first){
+          first.resize(count + 1);
+          for(unsigned int index{0}; index <= count; ++index) {
+            first[index] = static_cast<unsigned int>(std::ranges::lower_bound(taken, index) - taken.begin());
+          }
+        }};
+        starts(layout.columns, panel.width, layout.column_starts);
+        starts(layout.rows, panel.height, layout.row_starts);
+      }
       kept.panel.resize(static_cast<size_t>(stride) * static_cast<size_t>(height));
-      std::vector<unsigned int> columns(static_cast<size_t>(width));
-      for(int x{0}; x != width; ++x) {
-        columns[static_cast<size_t>(x)] = std::min(panel.width - 1, static_cast<unsigned int>(std::floor((covered.left + x - cockpit.left) / scale)));
-      }
-      for(int y{0}; y != height; ++y) {
-        auto const row{std::min(panel.height - 1, static_cast<unsigned int>(std::floor((covered.top + y - cockpit.top) / scale)))};
+      // The pixels the instruments drew this frame and in the frame this memory was made for are all that can differ: in
+      // each row, the blocks either drew in.
+      auto const &rows{layout.row_starts};
+      auto const &columns{layout.column_starts};
+      bool const since{layout.base && kept.base == layout.base && cockpit.drawn && kept.drawn.blocks.size() == panel.height
+                       && cockpit.drawn->blocks.size() == panel.height && kept.drawn.shift == cockpit.drawn->shift};
+      for(unsigned int row{0}; row != panel.height; ++row) {
+        if(rows[row] == rows[row + 1]) continue;
         auto const *const from{panel.pixels.data() + static_cast<size_t>(row) * panel.width};
-        auto *const to{kept.panel.data() + static_cast<size_t>(y) * static_cast<size_t>(stride)};
-        for(int x{0}; x != width; ++x) to[x] = from[columns[static_cast<size_t>(x)]];
+        auto remake{[&](unsigned int const first, unsigned int const end){
+          for(unsigned int y{rows[row]}; y != rows[row + 1]; ++y) {
+            auto *const to{kept.panel.data() + static_cast<size_t>(y) * layout.stride};
+            for(unsigned int x{columns[first]}; x != columns[end]; ++x) to[x] = from[layout.columns[x]];
+          }
+        }};
+        if(since) {
+          cockpit.drawn->runs(kept.drawn.blocks[row] | cockpit.drawn->blocks[row], panel.width, remake);
+        } else {
+          remake(0, panel.width);
+        }
       }
+      // Without the frame's blocks, what it is made from is not known.
+      kept.base = cockpit.drawn ? layout.base : nullptr;
+      if(cockpit.drawn) kept.drawn = *cockpit.drawn;
       for(size_t index{0}; index != kept.colours.size(); ++index) {
         auto const &colour{index < cockpit.colours.size() ? cockpit.colours[index] : render::rgba_pixel{}};
         kept.colours[index] = color_to_packed16(RGBA32(colour.red, colour.green, colour.blue, 255));

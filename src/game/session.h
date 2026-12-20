@@ -187,6 +187,7 @@ private:
   std::optional<graphics::aircraft_wake> wake() const;
   std::optional<graphics::surface_demand> surfaces() const;
   maths::world_position gun_aim() const;
+  maths::world_position observer() const;                                      // camera().position, without the rest.
 
 public:
   session(resources::geometry_bank const &geometry, world::theatre theatre, bool reserve_aircraft = false);
