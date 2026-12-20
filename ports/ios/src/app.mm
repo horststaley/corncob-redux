@@ -45,7 +45,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   if(frame.pixels.empty()) return false;
   CGColorSpaceRef const space{CGColorSpaceCreateWithName(kCGColorSpaceSRGB)};
   CGDataProviderRef const data{CGDataProviderCreateWithData(nullptr, frame.pixels.data(), frame.pixels.size() * sizeof(frame.pixels[0]), nullptr)};
-  CGImageRef const image{CGImageCreate(frame.width, frame.height, 8, 32, frame.width * 4, space, kCGImageAlphaNoneSkipLast | kCGBitmapByteOrderDefault, data, nullptr, false,
+  CGImageRef const image{CGImageCreate(frame.width, frame.height, 8, 32, frame.width * 4, space, static_cast<CGBitmapInfo>(kCGImageAlphaNoneSkipLast) | kCGBitmapByteOrderDefault, data, nullptr, false,
                                        kCGRenderingIntentDefault)};
   CGImageDestinationRef const destination{CGImageDestinationCreateWithURL((__bridge CFURLRef)url, (__bridge CFStringRef)UTTypePNG.identifier, 1, nullptr)};
   bool written{false};
