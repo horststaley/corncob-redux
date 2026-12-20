@@ -194,9 +194,9 @@ void surface(thread world_out &out, float reciprocal, uint colour) {
 }
 
 // Stippled colours cover about half their pixels, as the CPU renderer's random test does.
-bool stippled(uint colour, float2 fragment, uint frame) {
+bool stippled(uint colour, float2 spot, uint frame) {
   if((colour & 255u) < 16u) return false;
-  uint2 p = uint2(fragment);
+  uint2 p = uint2(spot);
   uint h = p.x * 0x8da6b343u ^ p.y * 0xd8163841u ^ frame * 0xcb1ab31fu;
   h ^= h >> 15u;
   h *= 0x2c1b3c6du;
@@ -205,8 +205,8 @@ bool stippled(uint colour, float2 fragment, uint frame) {
 }
 
 // Haze's weight out of 256 along the pixel's ray, as colour_target::haze_at measures it.
-uint haze_weight(thread tables const &t, float2 fragment, float reciprocal) {
-  float2 ray = (fragment - t.u->lens.xy) / t.u->lens.zw;
+uint haze_weight(thread tables const &t, float2 spot, float reciprocal) {
+  float2 ray = (spot - t.u->lens.xy) / t.u->lens.zw;
   float step = sqrt(1.0 + dot(ray, ray)) / reciprocal * t.u->haze_scale;
   return step < float(t.u->haze_steps) ? uint(t.haze_weights[int(step)]) : 256u;
 }
@@ -217,23 +217,23 @@ float3 effected_levels(thread tables const &t, uint3 at) {
 }
 
 // Lit as `shading` says, then veiled by haze along the pixel's ray, then shown through the palette's effects.
-float4 coloured(thread tables const &t, float2 fragment, uint colour, float reciprocal, uint shading) {
+float4 coloured(thread tables const &t, float2 spot, uint colour, float reciprocal, uint shading) {
   if(t.u->full_colour == 0u) return t.u->palette[colour & 15u];
   uint3 value = uint3(t.u->base[colour & 15u].rgb);
   uint3 scale = uint3(shading, shading >> 10u, shading >> 20u) & 1023u;
   value = min((value * scale + 128u) >> 8u, uint3(255u));
   if(t.u->haze != 0u && (shading & hazed) != 0u) {
-    uint weight = haze_weight(t, fragment, reciprocal);
+    uint weight = haze_weight(t, spot, reciprocal);
     value = (value * (256u - weight) + uint3(t.u->haze_colour.rgb) * weight + 128u) >> 8u;
   }
   return float4(effected_levels(t, value), 1.0);
 }
 
 // How strongly the pixel glows, out of 255, as colour_target::mark_glow measures it: its shape's glow, fading into haze.
-float glow_of(thread tables const &t, float2 fragment, uint colour, float reciprocal, uint shading) {
+float glow_of(thread tables const &t, float2 spot, uint colour, float reciprocal, uint shading) {
   uint strength = (colour >> 8u) & 255u;
   if(strength == 0u) return 0.0;
-  uint weight = t.u->full_colour != 0u && t.u->haze != 0u && (shading & hazed) != 0u ? haze_weight(t, fragment, reciprocal) : 0u;
+  uint weight = t.u->full_colour != 0u && t.u->haze != 0u && (shading & hazed) != 0u ? haze_weight(t, spot, reciprocal) : 0u;
   return float((strength * (256u - weight)) >> 8u);
 }
 
@@ -260,10 +260,10 @@ world_depth_out with_depth(world_out out, float depth) {
 }
 
 // A shape's pixel, unless stippled out.
-bool shade(thread world_depth_out &result, thread tables const &t, float2 fragment, uint colour, float reciprocal, float bias, uint shading, uint order) {
-  if(stippled(colour, fragment, t.u->frame)) return false;
+bool shade(thread world_depth_out &result, thread tables const &t, float2 spot, uint colour, float reciprocal, float bias, uint shading, uint order) {
+  if(stippled(colour, spot, t.u->frame)) return false;
   world_out out;
-  present(out, t, coloured(t, fragment, colour, reciprocal, shading), glow_of(t, fragment, colour, reciprocal, shading), 1.0);
+  present(out, t, coloured(t, spot, colour, reciprocal, shading), glow_of(t, spot, colour, reciprocal, shading), 1.0);
   surface(out, reciprocal, colour);
   out.order = order;
   result = with_depth(out, min(reciprocal * bias, 1.0));
@@ -313,9 +313,9 @@ float3 warmed(constant view_uniforms &u, float3 value, float2 warm) {
   return value;
 }
 // The sky or ground behind the pixel, and in side_colour the palette's, as the indexed frame keeps it.
-float4 background(thread tables const &t, float2 fragment, thread uint &side_colour) {
+float4 background(thread tables const &t, float2 spot, thread uint &side_colour) {
   constant view_uniforms &u = *t.u;
-  float2 p = floor(fragment);
+  float2 p = floor(spot);
   if(u.full_colour == 0u) {
     side_colour = height_at(u, p.x, p.y) >= 0.0 ? 11u : 2u;
     return u.palette[side_colour];
@@ -785,7 +785,7 @@ struct blended_out {
 };
 fragment blended_out fringe_fragment(fringe_out in [[stage_in]], TABLES,
 #if FETCH
-                                     constant uint &order [[buffer(8)]], float4 colour_there [[color(0)]], float glow_there [[color(1)]],
+                                     constant uint &order [[buffer(8)]], float4 colour_there [[color(0)]], float4 glow_there_texel [[color(1)]],
                                      float depth_there [[color(2)]], uint order_there [[color(4)]]
 #else
                                      texture2d<float> surface_depths [[texture(1)]], texture2d<float> colours [[texture(3)]],
@@ -793,7 +793,9 @@ fragment blended_out fringe_fragment(fringe_out in [[stage_in]], TABLES,
 #endif
                                      ) {
   tables t = MAKE_TABLES;
-#if !FETCH
+#if FETCH
+  float glow_there = glow_there_texel.r;
+#else
   uint2 at = uint2(in.position.xy);
   uint order = in.order;
   float4 colour_there = colours.read(at);
