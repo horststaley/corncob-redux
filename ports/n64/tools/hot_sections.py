@@ -8,8 +8,10 @@ map (ports/n64/build/corncob-profile.map), and N64_INST names the toolchain, for
 instruction cache holds 16 KB, each address in one place, so code 16 KB apart competes for it. Each part of the frame (the
 simulation, the scene, drawing, the cockpit) runs on its own, so each part's hottest functions go together, hottest
 first, each that still fits within 16 KB with those before it: the code a part spends most of its time in then never
-pushes itself out. The link takes each function by its section's name, so only functions with a section of their own in
-the map (not, for one, the C library's) are listed; and a list made from an older build only leaves out functions whose
+pushes itself out. A function counts at the size of its sections in the map (all those of its name: a file's own
+functions can share a name with another file's), each up to the next 32 bytes, as the Makefile's -falign-functions=32
+places them. The link takes each function by its section's name, so only functions with a section of their own in the
+map (not, for one, the C library's) are listed; and a list made from an older build only leaves out functions whose
 names have changed.
 """
 import bisect
@@ -23,6 +25,7 @@ if len(sys.argv) != 4 or 'N64_INST' not in os.environ:
 log, elf, link_map = sys.argv[1], sys.argv[2], sys.argv[3]
 tools = os.path.join(os.environ['N64_INST'], 'bin', 'mips64-elf-')
 cache_size = 16 * 1024
+alignment = 32  # the Makefile's -falign-functions
 least_samples = 20
 
 symbols = []
@@ -43,8 +46,16 @@ with open(log, errors='replace') as lines:
                 samples[index] += int(count)
 
 
+sections = {}
 with open(link_map, errors='replace') as lines:
-    sections = {line.split()[0] for line in lines if line.startswith(' .text.')}
+    lines = lines.read().splitlines()
+for number, line in enumerate(lines):
+    if line.startswith(' .text.'):
+        fields = line.split()
+        if len(fields) == 1 and number + 1 < len(lines):
+            fields += lines[number + 1].split()
+        if len(fields) >= 3 and fields[1].startswith('0x') and int(fields[1], 16):  # not one the link discarded
+            sections[fields[0]] = sections.get(fields[0], 0) + -(-int(fields[2], 16) // alignment) * alignment
 
 
 def part(name):
@@ -65,9 +76,13 @@ for index, count in samples.most_common():
     if count < least_samples:
         break
     which = part(names[index])
-    if f'.text.{symbols[index][2]}' not in sections or filled[which] + symbols[index][1] > cache_size:
+    section = f'.text.{symbols[index][2]}'
+    if section not in sections:
         continue
-    filled[which] += symbols[index][1]
+    size = sections[section]
+    if filled[which] + size > cache_size:
+        continue
+    filled[which] += size
     chosen[which].append(symbols[index][2])
 for which in range(4):
     for symbol in chosen[which]:
