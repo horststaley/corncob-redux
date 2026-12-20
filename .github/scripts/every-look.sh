@@ -19,7 +19,8 @@ mkdir -p "$out" || exit 1
 
 clear='--world=white_sands --flight --hold --seed=7'
 night='--world=other_worlds/midnight --flight --hold --seed=7'
-# gpu-looks's stills of the replacement models, and GEN-49's landing at the moments the iOS simulator's stills hold.
+# gpu-looks's stills of the replacement models, and GEN-49's landing at the moments the iOS simulator's stills hold, at
+# the game's own field of view, which the app draws with, rather than the capture tool's.
 views=(
   "tower|$clear --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
   "aircraft|$clear --pilot=-7700,-80,40 --attitude=180,0,0 --external --eye=-7655,-125,52 --at=-7700,-80,40 --fov=60"
@@ -28,9 +29,9 @@ views=(
   "low-pass|$clear --pilot=-6300,-80,15 --attitude=180,0,0 --external --eye=-6230,-150,22 --at=-6300,-60,0"
   "tower-night|$night --eye=-6900,-280,110 --at=-7209,160,165 --fov=70"
   "runway-end-night|$night --eye=-5560,-80,25 --at=-5900,-80,0 --fov=60"
-  "landing-0|--scene=white-sands-landing"
-  "landing-12|--scene=white-sands-landing --advance=12"
-  "landing-24|--scene=white-sands-landing --advance=24"
+  "landing-0|--scene=white-sands-landing --fov=94"
+  "landing-12|--scene=white-sands-landing --advance=12 --fov=94"
+  "landing-24|--scene=white-sands-landing --advance=24 --fov=94"
 )
 failed=0
 for view in "${views[@]}"; do
