@@ -3,16 +3,16 @@
 
     ports/n64/tools/hot_sections.py LOG ELF MAP > ports/n64/hot-sections.txt
 
-LOG is the emulator's log of the profile ROM's run, ELF that ROM's ELF (ports/n64/build/corncob-profile.elf), MAP its link
-map (ports/n64/build/corncob-profile.map), and N64_INST names the toolchain, for its nm and c++filt. The VR4300's
-instruction cache holds 16 KB, each address in one place, so code 16 KB apart competes for it. Each part of the frame (the
-simulation, the scene, drawing, the cockpit) runs on its own, so each part's hottest functions go together, hottest
+LOG is the emulator's log of the profile ROM's run, ELF that ROM's ELF (ports/n64/build/corncob-profile.elf), MAP its
+link map (ports/n64/build/corncob-profile.map), and N64_INST names the toolchain, for its nm and c++filt. The VR4300's
+instruction cache holds 16 KB, each address in one place, so code 16 KB apart competes for it. Each part of the frame
+(the simulation, the scene, drawing, the cockpit) runs on its own, so each part's hottest functions go together, hottest
 first, each that still fits within 16 KB with those before it: the code a part spends most of its time in then never
 pushes itself out. A function counts at the size of its sections in the map (all those of its name: a file's own
 functions can share a name with another file's), each up to the next 32 bytes, as the Makefile's -falign-functions=32
 places them. The link takes each function by its section's name, so only functions with a section of their own in the
-map (not, for one, the C library's) are listed; and a list made from an older build only leaves out functions whose
-names have changed.
+map (not, for one, the C library's memcpy and memset) are listed; and a list made from an older build only leaves out
+functions whose names have changed.
 """
 import bisect
 import collections

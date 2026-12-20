@@ -3,8 +3,9 @@
 #
 # The game's own RSP commands, beside rdpq's: a flat, depth-tested polygon as a fan of triangles from its first corner,
 # each corner handed once, where rdpq takes each triangle's three corners in commands of their own; and the primitive
-# colour, so that a polygon's colour and its triangles take no change of overlay between them. The RSP sets each triangle
-# up as rdpq's TRIANGLE command does, with libdragon's own routine.
+# colour, so that a polygon's colour and its triangles take no change of overlay between them, but for the first
+# triangle after a change of mode, which goes through rdpq. The RSP sets each triangle up as rdpq's TRIANGLE command
+# does, with libdragon's own routine.
 ############################################################
 #include <rsp_queue.inc>
 #include <rdpq_macros.h>
@@ -114,11 +115,13 @@ RDPQ_Triangle_Cull:
     #############################################################
     # CCCmd_PrimColor
     #
-    # Sets the RDP's primitive colour to a1, with no level of detail, as rdpq_set_prim_color does.
+    # Sets the RDP's primitive colour to a1, with no level of detail, in the same command word rdpq sends. rdpq's own
+    # record of the colour, which only its commands for the level of detail read, is left as it was: the port uses none
+    # of them.
     #############################################################
     .func CCCmd_PrimColor
 CCCmd_PrimColor:
-    lui a0, 0x3A00
+    lui a0, 0xFA00
     jal_and_j RDPQ_Write8, RDPQ_Finalize
     .endfunc
 

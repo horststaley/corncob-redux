@@ -193,7 +193,9 @@ before it:
 - **The palette's shades for shadows** are left out for a backend that draws
   the cockpit itself, as only the N64's does, when there are no shadows.
 - **The text over the frame**, such as the frame rate, is drawn again only when
-  it changes, twice a second, rather than every frame.
+  it changes, twice a second, rather than every frame. Four lines are kept so,
+  enough for a flight and the pause menu; a screen with more, such as the
+  benchmark's results, draws the rest every frame as before.
 - **Code layout**: the hottest functions of each part of the frame go first,
   together, in the link ([hot-sections.txt](hot-sections.txt), made by
   [tools/hot_sections.py](tools/hot_sections.py) from a profile and the link's
@@ -201,8 +203,8 @@ before it:
   the link places them, 32 bytes apart, so that a part's hottest code doesn't
   push itself out of the 16 KB instruction cache: about 4 ms. A function that
   doesn't fit with those before it, such as the scene's `draw_frame`, and the
-  C library's, which have no sections of their own, stay where the link puts
-  them.
+  C library's `memcpy` and `memset`, which have no sections of their own, stay
+  where the link puts them.
 
 There are no N64-only cuts: nothing the N64 draws changed (below), and nothing
 the PC computes or draws.
