@@ -91,6 +91,15 @@ $(BUILD_DIR)/corncob.dfs: $(DFS_FILES)
 # The frame timer's clock: see main.cpp.
 LDFLAGS += --wrap=_ZNSt6chrono3_V212steady_clock3nowEv
 
+# The functions the profile finds the most time in go first, each part of the frame's together, as hot-sections.txt lists
+# them (tools/hot_sections.py makes it from a profile): libdragon's link script with them before the rest of the code.
+ORDERED_LD := $(BUILD_DIR)/n64-ordered.ld
+$(ORDERED_LD): $(N64_LIBDIR)/n64.ld $(PORT)/hot-sections.txt
+	@mkdir -p $(dir $@)
+	awk 'FILENAME == ARGV[1] {hot = hot "        *(" $$0 ")\n"; next} /^ *\*\(\.text\)$$/ {printf "%s", hot} {print}' $(PORT)/hot-sections.txt $< > $@
+N64_LDFLAGS := $(subst -Tn64.ld,-T$(ORDERED_LD),$(N64_LDFLAGS))
+$(BUILD_DIR)/corncob.elf $(BUILD_DIR)/corncob-benchmark.elf $(BUILD_DIR)/corncob-stills.elf $(BUILD_DIR)/corncob-profile.elf: $(ORDERED_LD)
+
 $(BUILD_DIR)/corncob.elf: $(CORE_OBJECTS) $(PORT_OBJECTS)
 $(BUILD_DIR)/corncob-benchmark.elf: $(CORE_OBJECTS) $(filter-out $(BUILD_DIR)/port/main.o,$(PORT_OBJECTS)) $(BENCHMARK_OBJECT)
 $(BUILD_DIR)/corncob-stills.elf: $(CORE_OBJECTS) $(filter-out $(BUILD_DIR)/port/main.o,$(PORT_OBJECTS)) $(STILLS_OBJECT)
