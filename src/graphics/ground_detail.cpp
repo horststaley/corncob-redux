@@ -129,20 +129,34 @@ void ground_field::update(maths::world_position const &observer, maths::random_s
   for(int level{finest}; level <= coarsest; ++level) {
     double const cell{std::exp2(level)};
     int64_t const margin{static_cast<int64_t>(std::ceil(std::min(reach_of(cell * 2.0), furthest)))};
+    // No dot's reach is beyond the margin, so a cell all of whose places are as far as it holds none that shows: dx and
+    // dy below, a whole number of cells and a fraction of 21 bits, are exact, and so no nearer than a cell's nearest edge.
+    double const outside{static_cast<double>(margin) * static_cast<double>(margin)};
+    auto nearest_edge{[cell](int64_t const index, int32_t const middle){
+      double const low{static_cast<double>(index) * cell - middle};
+      double const high{static_cast<double>(index + 1) * cell - middle};
+      return low > 0 ? low : high < 0 ? -high : 0.0;
+    }};
     for(int64_t row{(centre.y - margin) >> level}; row <= (centre.y + margin) >> level; ++row) {
+      double const row_edge{nearest_edge(row, centre.y)};
+      if(row_edge * row_edge >= outside) continue;
       for(int64_t column{(centre.x - margin) >> level}; column <= (centre.x + margin) >> level; ++column) {
+        double const column_edge{nearest_edge(column, centre.x)};
+        if(column_edge * column_edge + row_edge * row_edge >= outside) continue;
         // hash the wrapped coordinates, so that the field is seamless where world positions wrap
         uint64_t const x{static_cast<uint32_t>(column << level)};
         uint64_t const y{static_cast<uint32_t>(row << level)};
         uint64_t const hash{mix(mix(x << 32 | y) + static_cast<unsigned int>(level))};
+        double const dx{(static_cast<double>(column) + unit(hash)) * cell - centre.x};
+        double const dy{(static_cast<double>(row) + unit(hash >> 21)) * cell - centre.y};
+        double const distance{dx * dx + dy * dy};
+        if(distance >= outside) continue;
         // sizes are rarer towards twice the cell, by as much as a reach in step with them would show more of them
         double const size{cell / std::sqrt(1.0 - 0.75 * unit(hash >> 42))};
         if(size < smallest) continue;
         double const reach{reach_of(size)};
         if(reach >= furthest) continue;
-        double const dx{(static_cast<double>(column) + unit(hash)) * cell - centre.x};
-        double const dy{(static_cast<double>(row) + unit(hash >> 21)) * cell - centre.y};
-        if(dx * dx + dy * dy >= reach * reach) continue;
+        if(distance >= reach * reach) continue;
         ground.push_back({maths::dword(centre.x + static_cast<int64_t>(std::floor(dx))), maths::dword(centre.y + static_cast<int64_t>(std::floor(dy))), 0});
       }
     }

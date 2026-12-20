@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -12,6 +13,37 @@ namespace corncob::graphics {
 
 using screen_point = vec2<int>;
 using colour_index = uint8_t;
+
+// Where a frame has been drawn in since it was cleared: for each row, a bit for each block of columns drawn in, the
+// row's columns split into at most 32 blocks of 1 << shift.
+struct drawn_rows {
+  std::vector<uint32_t> blocks;
+  unsigned int shift{0};
+
+  void clear(unsigned int const width, unsigned int const height) {
+    shift = 0;
+    while(((width + (1u << shift) - 1) >> shift) > 32) ++shift;
+    blocks.assign(height, 0);
+  }
+  // Columns [left, right) of row y, right beyond left.
+  void add(int const y, int const left, int const right) noexcept {
+    unsigned int const first{static_cast<unsigned int>(left) >> shift};
+    unsigned int const last{static_cast<unsigned int>(right - 1) >> shift};
+    blocks[static_cast<size_t>(y)] |= ((2u << last) - 1) & ~((1u << first) - 1);
+  }
+  // Calls `columns(left, right)` for each run of blocks drawn in, of these bits of a row's: its columns [left, right),
+  // as far as the row's width.
+  template<typename columns_function>
+  void runs(uint32_t bits, unsigned int const width, columns_function &&columns) const {
+    for(unsigned int block{0}; bits != 0; bits >>= 1, ++block) {
+      if((bits & 1u) == 0) continue;
+      unsigned int end{block + 1};
+      for(bits >>= 1; (bits & 1u) != 0; bits >>= 1) ++end;
+      columns(block << shift, std::min(width, end << shift));
+      block = end;
+    }
+  }
+};
 
 struct clip_rectangle {
   int left;
@@ -30,6 +62,7 @@ struct indexed_framebuffer {
   bool monochrome{false};
   std::vector<colour_index> pixels = std::vector<colour_index>(render::screen_layout::pixel_count);
   colour_target *colour{nullptr};                                              // Modern look: drawing also writes full colour here.
+  drawn_rows *written{nullptr};                                                // When set, each pixel drawn is added.
 };
 
 using random_source = maths::random_source;

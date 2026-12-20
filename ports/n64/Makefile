@@ -5,6 +5,7 @@
 #   make N64_INST=/path/to/libdragon/toolchain           corncob.z64, to play
 #   make N64_INST=... corncob-benchmark.z64              a ROM that flies the benchmark as it starts
 #   make N64_INST=... corncob-stills.z64                 the benchmark, holding the frames README.md's stills show
+#   make N64_INST=... corncob-profile.z64                the benchmark, sampling where the airfield's flight spends its time
 
 ifeq ($(strip $(N64_INST)),)
 $(error N64_INST must name the libdragon toolchain's folder: see README.md)
@@ -49,6 +50,7 @@ CORE_OBJECTS := $(patsubst src/%.cpp,$(BUILD_DIR)/game/%.o,$(CORE_SOURCES))
 PORT_OBJECTS := $(patsubst src/%.cpp,$(BUILD_DIR)/port/%.o,$(PORT_SOURCES))
 BENCHMARK_OBJECT := $(BUILD_DIR)/port/main-benchmark.o
 STILLS_OBJECT := $(BUILD_DIR)/port/main-stills.o
+PROFILE_OBJECT := $(BUILD_DIR)/port/main-profile.o
 DFS_FILES := $(addprefix $(N64_MKDFS_ROOT)/,$(ASSETS))
 
 all: corncob.z64
@@ -75,6 +77,11 @@ $(STILLS_OBJECT): $(PORT)/src/main.cpp
 	@echo "    [CXX] ports/n64/src/main.cpp (stills)"
 	$(N64_CXX) -c -std=gnu++26 $(CORNCOB_CXXFLAGS) -DCORNCOB_N64_BENCHMARK -DCORNCOB_N64_STILLS -o $@ $<
 
+$(PROFILE_OBJECT): $(PORT)/src/main.cpp
+	@mkdir -p $(dir $@)
+	@echo "    [CXX] ports/n64/src/main.cpp (profile)"
+	$(N64_CXX) -c -std=gnu++26 $(CORNCOB_CXXFLAGS) -DCORNCOB_N64_BENCHMARK -DCORNCOB_N64_PROFILE -o $@ $<
+
 $(DFS_FILES): $(N64_MKDFS_ROOT)/%: $(REPO)/assets/%
 	@mkdir -p $(dir $@)
 	cp $< $@
@@ -87,14 +94,17 @@ LDFLAGS += --wrap=_ZNSt6chrono3_V212steady_clock3nowEv
 $(BUILD_DIR)/corncob.elf: $(CORE_OBJECTS) $(PORT_OBJECTS)
 $(BUILD_DIR)/corncob-benchmark.elf: $(CORE_OBJECTS) $(filter-out $(BUILD_DIR)/port/main.o,$(PORT_OBJECTS)) $(BENCHMARK_OBJECT)
 $(BUILD_DIR)/corncob-stills.elf: $(CORE_OBJECTS) $(filter-out $(BUILD_DIR)/port/main.o,$(PORT_OBJECTS)) $(STILLS_OBJECT)
+$(BUILD_DIR)/corncob-profile.elf: $(CORE_OBJECTS) $(filter-out $(BUILD_DIR)/port/main.o,$(PORT_OBJECTS)) $(PROFILE_OBJECT)
 
 corncob.z64: $(BUILD_DIR)/corncob.dfs
 corncob-benchmark.z64: N64_ROM_TITLE = "Corncob Benchmark"
 corncob-benchmark.z64: $(BUILD_DIR)/corncob.dfs
 corncob-stills.z64: N64_ROM_TITLE = "Corncob Stills"
 corncob-stills.z64: $(BUILD_DIR)/corncob.dfs
+corncob-profile.z64: N64_ROM_TITLE = "Corncob Profile"
+corncob-profile.z64: $(BUILD_DIR)/corncob.dfs
 
 clean:
-	rm -rf $(BUILD_DIR) corncob.z64 corncob-benchmark.z64 corncob-stills.z64
+	rm -rf $(BUILD_DIR) corncob.z64 corncob-benchmark.z64 corncob-stills.z64 corncob-profile.z64
 
 -include $(wildcard $(BUILD_DIR)/*/*.d $(BUILD_DIR)/*/*/*.d)

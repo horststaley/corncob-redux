@@ -137,6 +137,7 @@ private:
   render_statistics statistics;
   instrument_panel instruments;
   std::shared_ptr<indexed_framebuffer const> cockpit_panel;                    // The panel's own pixels, made once; shared by copies.
+  std::vector<view_point> shape_points;                                        // A polygon's corners, as draw_shapes works them out.
   std::vector<instrument_mark> panel_marks;                                    // The needles and marks the last frame's panel showed.
   std::shared_ptr<sharp_instruments const> sharp_dials;                       // Painted for the last frame size; shared by copies.
   ground_field detail;

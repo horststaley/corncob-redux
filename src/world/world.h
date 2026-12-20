@@ -224,7 +224,16 @@ struct theatre {
   forcefield_rule forcefields{forcefield_rule::any_orb};
 };
 
-bool in_active_neighbourhood(maths::world_position const &position, maths::world_position const &observer) noexcept;
+// Inline, as the simulation asks it of every object for every object it updates, and of the same observer each time.
+inline bool in_active_neighbourhood(maths::world_position const &position, maths::world_position const &observer) noexcept {
+  /// UPDATECT streams the four tiles surrounding a half-tile-rounded observer centre
+  for(unsigned int axis{0}; axis != 2; ++axis) {
+    int const centre{((observer[axis] >> 16) - (theatre::origin >> 16) + 16) / 32};
+    int const tile{((position[axis] >> 16) - (theatre::origin >> 16)) / 32};
+    if(tile < 0 || tile >= 8 || centre - tile < 0 || centre - tile > 1) return false;
+  }
+  return true;
+}
 
 theatre decode_theatre(std::span<uint8_t const> source);
 std::vector<uint8_t> encode_theatre(theatre const &source);

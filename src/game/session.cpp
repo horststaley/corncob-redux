@@ -191,7 +191,7 @@ void session::press(action const command) {
     } else if(theatre.training) {
       notice = "Map mode is not available in training missions";
     } else {
-      map.emplace(camera().position);
+      map.emplace(this->observer());
     }
     return;
   }
@@ -739,10 +739,10 @@ void session::update_aircraft(input_state const &input, flight::time_step const 
 
 void session::update_scenery() {
   /// Apply nearby permanent handlers while the session owns tower handoffs and one-time objective credit
-  if(theatre.expansion && at_home()) world::select_airfield(theatre, world::nearest_airfield(theatre, camera().position));
+  if(theatre.expansion && at_home()) world::select_airfield(theatre, world::nearest_airfield(theatre, this->observer()));
   for(unsigned int i{0}; i != theatre.objects.size(); ++i) {
     auto &object{theatre.objects[i]};
-    auto const observer{camera().position};
+    auto const observer{this->observer()};
     if(!object.has(world::object_flag::present) || !object.has(world::object_flag::updates)) continue;
     if(object.type == world::object_type::aircraft && !world::in_active_neighbourhood(object.position, observer)) continue;
     if(object.type == world::object_type::aircraft && controlled_aircraft != i) {
@@ -920,7 +920,7 @@ void session::advance_step(input_state const &requested, flight::time_step const
       break;
     }
   }
-  auto const observer{camera().position};
+  auto const observer{this->observer()};
   auto const previous_objectives{weapons.stats().objectives_completed};
   // the original proximity channels consume the previous object pass before rebuilding their distances
   audible_proximity = enemies.proximity();
@@ -1067,7 +1067,7 @@ void session::advance_step(input_state const &requested, flight::time_step const
   if(step.clock_tick) particles.advance(random);
   bool const was_low{low_altitude};
   low_altitude = mode == player_mode::in_aircraft && !aircraft.on_ground && aircraft.position.z >= 0 && aircraft.position.z < (was_low ? 5000 : 4500);
-  if(course && course->advance(camera().position, mode == player_mode::in_aircraft ? aircraft.on_ground : person.standing, at_home())) {
+  if(course && course->advance(this->observer(), mode == player_mode::in_aircraft ? aircraft.on_ground : person.standing, at_home())) {
     // Keep the objective anchor explicit when replacing the assembly routine's implicit SI input.
     auto marker{std::ranges::find_if(theatre.objects, [](world::placed_object const &object){return object.type == world::object_type::tet;})};
     if(marker != theatre.objects.end()) weapons.complete(*marker);
@@ -1089,6 +1089,16 @@ maths::random_source &session::random_stream() noexcept {
   return random;
 }
 
+bool session::viewing_on_foot() const {
+  /// The camera follows the pilot rather than the aircraft
+  return mode != player_mode::in_aircraft && (!controlled_aircraft || theatre.objects[*controlled_aircraft].has(world::object_flag::present));
+}
+maths::world_position session::observer() const {
+  /// The camera's position alone: the simulation reads it for every object it updates, each step
+  if(builder) return builder->camera().position;
+  if(map) return map->camera().position;
+  return maths::world_position{viewing_on_foot() ? person.position : aircraft.position};
+}
 graphics::camera session::camera() const {
   if(builder) return builder->camera();
   /// Walking, cockpit and remote flight share one renderer but retain separate player and aircraft viewpoints
@@ -1097,11 +1107,11 @@ graphics::camera session::camera() const {
     observer.particles = &particles;
     return observer;
   }
-  bool const on_foot{mode != player_mode::in_aircraft && (!controlled_aircraft || theatre.objects[*controlled_aircraft].has(world::object_flag::present))};
+  bool const on_foot{viewing_on_foot()};
   auto attitude{on_foot ? person.attitude : aircraft.attitude};
   if(looking) attitude = maths::extract_angles(maths::rotate_local(maths::make_inverse_rotation(attitude), head_angles));
   return {
-    .position{maths::world_position{on_foot ? person.position : aircraft.position}},
+    .position{this->observer()},
     .attitude{attitude},
     .cockpit{!on_foot && cockpit},
     .rear_view{!on_foot && rear},
@@ -1112,7 +1122,7 @@ graphics::camera session::camera() const {
     .palette_brightness{vision.intensity()},
     .particles{&particles},
     .player{graphics::player_presence{
-      .position{maths::world_position{on_foot ? person.position : aircraft.position}},
+      .position{this->observer()},
       .on_foot{on_foot},
       .walking{on_foot && walking},
       .standing{person.standing},
@@ -1197,7 +1207,7 @@ graphics::camera session::render_camera(bool const replacement_models) const {
     observer.surfaces = surfaces();
   }
   if(!chase_view || map || builder) return observer;
-  bool const on_foot{mode != player_mode::in_aircraft && (!controlled_aircraft || theatre.objects[*controlled_aircraft].has(world::object_flag::present))};
+  bool const on_foot{viewing_on_foot()};
   auto const origin{observer.position};
   // Keep the chase position and its up direction attached to the aircraft's
   // full attitude. Walking stays upright; existing look controls still work.
@@ -1435,7 +1445,7 @@ world::theatre session::snapshot() const {
   world::theatre result;
   result.tiles = theatre.tiles;
   result.start = maths::world_position{theatre.start};
-  if(theatre.expansion && at_home()) world::select_airfield(result, world::nearest_airfield(theatre, camera().position));
+  if(theatre.expansion && at_home()) world::select_airfield(result, world::nearest_airfield(theatre, this->observer()));
   result.sky = theatre.sky;
   result.environment = theatre.environment;
   result.briefing = theatre.briefing;

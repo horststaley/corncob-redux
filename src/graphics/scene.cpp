@@ -317,14 +317,18 @@ void scene_renderer::draw_shapes(auto const &shapes, maths::rotation const &matr
     std::visit([&](auto const &shape){
       using shape_type = std::remove_cvref_t<decltype(shape)>;
       auto vertex{[&](maths::fixed_vector const &point){return rotate(matrix, view_point{point}) + origin;}};
+      // A polygon's corners are the same in every view: worked out once, into a buffer kept from shape to shape.
+      std::optional<double> polygon_depth;
+      if constexpr(std::is_same_v<shape_type, resources::polygon>) {
+        shape_points.clear();
+        for(auto const &point : shape.vertices) shape_points.push_back(vertex(point));
+        if(shape.surface_anchor) polygon_depth = vertex(*shape.surface_anchor).x;
+      }
       for(auto const &view : views) {
         auto draw{drawing.in(view)};
         if constexpr(std::is_same_v<shape_type, resources::polygon>) {
-          std::vector<view_point> points;
-          for(auto const &point : shape.vertices) points.push_back(vertex(point));
-          auto const surface_depth{shape.surface_anchor ? std::optional{vertex(*shape.surface_anchor).x} : std::nullopt};
           glow(shape.colour, false);
-          draw.polygon(points, geometry.colour(shape.colour), surface_depth);
+          draw.polygon(shape_points, geometry.colour(shape.colour), polygon_depth);
           ++statistics.polygons;
         } else if constexpr(std::is_same_v<shape_type, resources::wireframe>) {
           for(auto const &line : shape.lines) {
@@ -908,6 +912,8 @@ struct scene_renderer::frame_state {
   double gunsight_scale{1.0};
   // Alternative cockpit bitmaps were not preserved: adapt the normal panel while rendering the world at its real selected resolution.
   indexed_framebuffer panel;
+  bool panel_from_mask{false};                                                 // The panel is the mask's but for the pixels written since.
+  drawn_rows panel_written;
   std::optional<std::vector<sharp_instruments::shape>> sharp_marks;
   std::shared_ptr<sharp_instruments const> sharp_dials;
   hud_drawing hud;                                                             // The third-person view's HUD, if the frame shows it.
@@ -1168,9 +1174,23 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
       std::fill_n(made.pixels.begin(), cockpit_view.bounds.bottom * made.width, 0);
       cockpit_panel = std::make_shared<indexed_framebuffer const>(std::move(made));
     }
-    panel = *cockpit_panel;
+    // The last frame drew into it only where its log says, so those pixels are put back.
+    if(state.panel_from_mask) {
+      auto const &drawn{state.panel_written};
+      for(size_t y{0}; y != drawn.blocks.size(); ++y) {
+        auto const row{static_cast<ptrdiff_t>(y * panel.width)};
+        drawn.runs(drawn.blocks[y], panel.width, [&](unsigned int const left, unsigned int const right){
+          std::copy(cockpit_panel->pixels.begin() + row + left, cockpit_panel->pixels.begin() + row + right, panel.pixels.begin() + row + left);
+        });
+      }
+    } else {
+      panel = *cockpit_panel;
+    }
+    state.panel_from_mask = true;
+    state.panel_written.clear(panel.width, panel.height);
   } else {
     panel = {};
+    state.panel_from_mask = false;
   }
   auto &view_storage{state.view_storage};
   view_storage = {observer.cockpit ? cockpit_view : full_view, rear_view};
@@ -1613,6 +1633,7 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   // drawn as the frame is finished, take nothing from it.
   if(telemetry) {
     if(observer.cockpit) {
+      panel.written = &state.panel_written;
       for(auto const &object : theatre.objects) {
         if(!object.has(world::object_flag::present) || !world::in_active_neighbourhood(object.position, observer.position)) continue;
         bool const kla{object.type == world::object_type::kla && object.timer < 23'900};
@@ -1644,6 +1665,7 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
           progress.polygon(cell, static_cast<uint8_t>(i < telemetry->slalom_progress ? 12 : 0));
         }
       }
+      panel.written = nullptr;
     }
   }
   state.sharp_dials = sharp_dials;
@@ -1701,6 +1723,8 @@ bool scene_renderer::finish_frame(frame_state &state, render::framebuffer &outpu
       .scale{state.scale},
       .colours{palette},
       .gunsight{sight},
+      .base{state.cockpit ? cockpit_panel : nullptr},
+      .drawn{state.cockpit ? &state.panel_written : nullptr},
     };
     finished.cockpit = &cockpit;
     render::mark_frame(render::frame_part::cockpit);
