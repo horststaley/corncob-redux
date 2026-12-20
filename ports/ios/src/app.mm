@@ -116,7 +116,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   CorncobTyping *typing;
   UILabel *problem;
   CMMotionManager *motion;
-  tilt_gravity reference;
+  tilt_vec3 reference;
   bool referenced;
   bool was_flying;
   // The controller's buttons as last seen, to act on each press once.
@@ -234,7 +234,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 }
 
 - (tilt_orientation)orientation {
-  return self.view.window.windowScene.interfaceOrientation == UIInterfaceOrientationLandscapeLeft ? tilt_landscape_left : tilt_landscape_right;
+  return self.view.window.windowScene.interfaceOrientation == UIInterfaceOrientationLandscapeLeft ? TILT_LANDSCAPE_LEFT : TILT_LANDSCAPE_RIGHT;
 }
 
 - (double)sensitivity {
@@ -249,10 +249,10 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   return [NSString stringWithFormat:@"TILT x%.2g", chosen];
 }
 
-- (std::optional<tilt_gravity>)gravity {
+- (std::optional<tilt_vec3>)gravity {
   CMDeviceMotion *const now{motion.deviceMotion};
   if(!now) return std::nullopt;
-  return tilt_gravity{now.gravity.x, now.gravity.y, now.gravity.z};
+  return tilt_vec3{now.gravity.x, now.gravity.y, now.gravity.z};
 }
 
 - (void)recentre {
@@ -429,7 +429,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     if(sensitivity > 0) {
       if(auto const now{[self gravity]}) {
         if(!referenced) reference = tilt_default_reference([self orientation]);
-        held.tilt = tilt_to_stick(*now, reference, [self orientation], sensitivity);
+        held.tilt = tilt_to_axes(*now, [self orientation], reference, sensitivity);
       }
     }
     [self controller:held flying:was_flying];

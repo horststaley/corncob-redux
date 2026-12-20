@@ -23,6 +23,8 @@ add_executable(corncob_ios MACOSX_BUNDLE
   "${PROJECT_SOURCE_DIR}/src/platform/audio_output.h"
 )
 configure_first_party(corncob_ios)
+# The tilt's mapping rounds as its spec assumes: no fused multiply-adds.
+set_source_files_properties(src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
 target_include_directories(corncob_ios PRIVATE src)
 target_compile_options(corncob_ios PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
 target_link_libraries(corncob_ios PRIVATE

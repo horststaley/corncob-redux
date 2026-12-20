@@ -630,6 +630,8 @@ if(BUILD_TESTING)
   # The iOS game's tilt to fly, in plain C, built and checked on every platform.
   corncob_check(tilt_checks ios_tilt)
   target_sources(tilt_checks PRIVATE ports/ios/src/tilt.c ports/ios/src/tilt.h)
+  # As the app builds it: no fused multiply-adds, which its spec assumes.
+  set_source_files_properties(ports/ios/src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
   corncob_check(vehicle_checks native_vehicles "${PROJECT_SOURCE_DIR}/tests/reference/vehicles.bin")
   corncob_check(sortie_clock_checks native_sortie_clock "${PROJECT_SOURCE_DIR}/tests/reference/sortie_clock.bin")
   corncob_check(portal_checks native_portals "${PROJECT_SOURCE_DIR}/tests/reference/portals.bin")

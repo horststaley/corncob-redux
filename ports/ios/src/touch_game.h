@@ -23,7 +23,7 @@ struct hands {
   bool gun{false};
   bool missile{false};
   bool brakes{false};
-  std::optional<tilt_stick> tilt;                                              // None while the device measures no tilt.
+  std::optional<tilt_axes> tilt;                                              // None while the device measures no tilt.
   bool controller{false};                                                      // A controller connected, with its stick below.
   float stick_x{0};                                                            // -1 to 1: right rolls right.
   float stick_y{0};                                                            // -1 to 1: down pulls back.

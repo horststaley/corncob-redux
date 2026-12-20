@@ -37,7 +37,7 @@ using resolution_limits = render::resolution_limits;
 
 // Gravity in the device's frame for the screen held in landscape right, turned clockwise by roll and tilted back from
 // upright by back, in degrees: what Core Motion measures, made up for the simulator.
-tilt_gravity held_at(double const roll, double const back) {
+tilt_vec3 held_at(double const roll, double const back) {
   double const r{roll * std::numbers::pi / 180.0};
   double const b{back * std::numbers::pi / 180.0};
   double const across{std::sin(r) * std::cos(b)};
@@ -446,12 +446,12 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   s.configure_renderer();
   if(!s.scripted) s.game->set_beginner_flight(front.flight_controls().beginner_flight);
   // A made-up tilt for the simulator, which measures none.
-  std::optional<tilt_stick> tilt{held.tilt};
+  std::optional<tilt_axes> tilt{held.tilt};
   if(s.options.tilt_wave || s.options.tilt_roll) {
     double const t{now - s.started};
     double const roll{s.options.tilt_wave ? 25.0 * std::sin(2.0 * std::numbers::pi * t / 6.0) : *s.options.tilt_roll};
     double const back{s.options.tilt_wave ? 40.0 + 15.0 * std::sin(2.0 * std::numbers::pi * t / 9.0) : *s.options.tilt_back};
-    tilt = tilt_to_stick(held_at(roll, back), tilt_default_reference(tilt_landscape_right), tilt_landscape_right, 1.0);
+    tilt = tilt_to_axes(held_at(roll, back), TILT_LANDSCAPE_RIGHT, tilt_default_reference(TILT_LANDSCAPE_RIGHT), 1.0);
   }
   if(front.in_flight()) {
     auto key_down{[&](int const code){
