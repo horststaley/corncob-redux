@@ -104,21 +104,28 @@ bool actors::target_orbs_down(maths::world_position const &centre) const {
 void actors::update_launcher(world::placed_object &object, actor_context const&/*context*/, flight::time_step const step) {
   /// Site countdowns use the previous census, updating its population immediately when a constructor is attempted
   using enum world::object_type;
-  auto const local{census(object.position)};
-  auto const population{[&](world::object_type const type){return local[std::to_underlying(type)];}};
   unsigned int const quality{object.quality()};
   world::object_type const launched{object.type == vehicle_site ? ground_vehicle : object.type == saucer_site ? saucer : kla};
-  unsigned int const present{population(launched) + (launched == saucer ? population(objective_saucer) : 0)};
-  unsigned int const sites{population(object.type)};
+  // The census only once the site's timer has run down: until then it waits, whatever the neighbourhood holds.
+  unsigned int present{0};
+  unsigned int sites{0};
+  auto const take_census{[&]{
+    auto const local{census(object.position)};
+    auto const population{[&](world::object_type const type){return local[std::to_underlying(type)];}};
+    present = population(launched) + (launched == saucer ? population(objective_saucer) : 0);
+    sites = population(object.type);
+  }};
   if(object.type == vehicle_site) {
     unsigned int const rest{resources::vehicle_site_qualities[quality].launch_reset};
     weapons.observe_vehicle_site(static_cast<uint16_t>(rest));
     if(object.timer >= rest) return;
+    take_census();
     object.timer = static_cast<uint16_t>(rest * 3);
     if(present >= std::max(sites, 4u)) return;
   } else {
     unsigned int constexpr launch_threshold{100};
     if(object.timer >= launch_threshold) return;
+    take_census();
     if(present >= sites || (launched == saucer && random.next() > static_cast<uint16_t>(timed(100, step)))) {
       // counteract the ordinary timer decrement while waiting for room or a successful random launch
       ++object.timer;
@@ -465,15 +472,17 @@ void actors::update_orb(world::placed_object &object, actor_context const &conte
   }
   if(!objective_in_range(object, geometry.definition(object.type), context.observer)) return;
   if(object.quality() == 4) object.health = 65;
-  auto const local{census(object.position)};
-  auto population{[&](world::object_type const type){return local[std::to_underlying(type)];}};
   using enum world::object_type;
   bool complete{false};
-  switch(object.quality()) {
-  case 0:
-  case 4:
+  // An orb's goal is its own: the others count the neighbourhood.
+  if(object.quality() == 0 || object.quality() == 4) {
     complete = object.type == destroyed_generator_orb;
-    break;
+    if(complete) weapons.complete(object);
+    return;
+  }
+  auto const local{census(object.position)};
+  auto population{[&](world::object_type const type){return local[std::to_underlying(type)];}};
+  switch(object.quality()) {
   case 1:
     complete = population(fuel_dump) + population(tet) == 0;
     break;
