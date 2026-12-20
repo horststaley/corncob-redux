@@ -34,11 +34,12 @@ typedef struct {
   int16_t y;
 } tilt_axes;
 
-/* Degrees of tilt from the reference that the stick ignores, and that give full deflection at sensitivity 1. */
+/* Degrees of tilt from the reference that the stick ignores, and the degrees beyond them that give full deflection at
+   sensitivity 1. */
 #define TILT_DEAD_ZONE_DEGREES 2.0
 #define TILT_FULL_DEGREES 30.0
-/* The sensitivities the player can choose between: full deflection at 30 degrees divided by the sensitivity. One that
-   is not a finite positive number counts as 1; others are clamped to this range. */
+/* The sensitivities the player can choose between: full deflection at 30 degrees divided by the sensitivity beyond the
+   dead zone. One that is not a finite positive number counts as 1; others are clamped to this range. */
 #define TILT_LOWEST_SENSITIVITY 0.5
 #define TILT_HIGHEST_SENSITIVITY 2.0
 
@@ -50,7 +51,7 @@ tilt_vec3 tilt_default_reference(tilt_orientation orientation);
 tilt_vec3 tilt_recentre(tilt_vec3 gravity, tilt_vec3 old_reference);
 
 /* One axis's deflection for an angle from the reference, in radians: none within the dead zone, then growing in
-   proportion to full deflection at 30 degrees over the sensitivity, and full beyond; none for NaN. */
+   proportion to full deflection 30 degrees over the sensitivity beyond it, and full beyond that; none for NaN. */
 int16_t tilt_shape_axis(double deflection_rad, double sensitivity);
 
 /* The stick for the gravity measured and the reference, both in the device's frame, in the screen's orientation:

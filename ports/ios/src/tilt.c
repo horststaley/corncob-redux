@@ -89,8 +89,7 @@ int16_t tilt_shape_axis(double const deflection_rad, double const sensitivity) {
   if(isnan(deflection_rad)) return 0;
   double const degrees = fabs(deflection_rad) * 180.0 / pi;
   if(degrees <= TILT_DEAD_ZONE_DEGREES) return 0;
-  double const full = TILT_FULL_DEGREES / effective_sensitivity(sensitivity);
-  double share = (degrees - TILT_DEAD_ZONE_DEGREES) / (full - TILT_DEAD_ZONE_DEGREES);
+  double share = (degrees - TILT_DEAD_ZONE_DEGREES) / (TILT_FULL_DEGREES / effective_sensitivity(sensitivity));
   if(share > 1.0) share = 1.0;
   int16_t const magnitude = (int16_t)lround(share * 32767.0);
   return deflection_rad < 0.0 ? (int16_t)-magnitude : magnitude;

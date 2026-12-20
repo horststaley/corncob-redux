@@ -23,11 +23,11 @@ makes however you hold it then the centre. From there:
   pull it up.
 
 The first 2 degrees do nothing, so the aircraft stays steady in your hands;
-full deflection comes at 30 degrees. The stick goes through the original's
+full deflection comes 30 degrees beyond them, at 32. The stick goes through the original's
 joystick response, as a PC joystick does.
 
 **TILT**, at the top right of the menus, steps the sensitivity through ×0.5,
-×0.75, ×1, ×1.5 and ×2 (full deflection at 60, 40, 30, 20 and 15 degrees), then
+×0.75, ×1, ×1.5 and ×2 (full deflection at 62, 42, 32, 22 and 17 degrees), then
 off; off, the device's motion is ignored, for flying with a controller or a
 keyboard. The setting is kept.
 

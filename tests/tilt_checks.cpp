@@ -57,12 +57,13 @@ void mapping_checks() {
     require(stick(0, 30).y > 0 && stick(0, 50).y < 0, "tilting the top towards the player doesn't pull back");
     // Roll is how far gravity leans out of the screen's upright plane, which a screen tilted back turns less than the
     // screen itself: at 40 degrees back, a quarter turn leans it about 50 degrees.
-    require(stick(60, 40).x == 32'767 && stick(-45, 40).x == -32'767 && stick(0, 5).y == 32'767, "full tilt isn't full deflection");
-    // Halfway from the dead zone to full deflection, 16 degrees, is the middle of the stick's travel.
-    auto const half{stick(0, 24).y};
-    require(std::abs(half - 16'384) <= 1, std::format("16 degrees of pitch gives {}, not half deflection", half));
-    // At sensitivity 2, full deflection at 15 degrees; at 0.5, at 60 degrees, 14 of its 58 degrees beyond the dead zone.
-    require(stick(0, 24, 2.0).y == 32'767 && std::abs(stick(0, 24, 0.5).y - 7'909) <= 1, "sensitivity doesn't scale the deflection");
+    require(stick(60, 40).x == 32'767 && stick(-50, 40).x == -32'767 && stick(0, 5).y == 32'767, "full tilt isn't full deflection");
+    // Halfway from the dead zone to full deflection, 17 degrees, is the middle of the stick's travel.
+    auto const half{stick(0, 23).y};
+    require(std::abs(half - 16'384) <= 1, std::format("17 degrees of pitch gives {}, not half deflection", half));
+    // At sensitivity 2, full deflection at 17 degrees; at 0.5, at 62 degrees, so 16 degrees is 14 of its 60 beyond the
+    // dead zone.
+    require(stick(0, 22, 2.0).y == 32'767 && std::abs(stick(0, 24, 0.5).y - 7'646) <= 1, "sensitivity doesn't scale the deflection");
     // Rolling with the screen held further back, once recentred there, reads as roll alone.
     auto const back{tilt_recentre(held(0, 60, orientation), reference)};
     auto const rolled{tilt_to_axes(held(20, 60, orientation), orientation, back, 1)};
