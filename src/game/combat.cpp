@@ -16,6 +16,10 @@ uint16_t flag(world::object_flag const value) noexcept {
   /// Keep common live flags separate from overloaded type-specific bits
   return std::to_underlying(value);
 }
+bool is_projectile(world::placed_object const &object) noexcept {
+  /// Rounds whose contact test looks along their flight
+  return object.type == world::object_type::bullets || object.type == world::object_type::missile;
+}
 std::optional<maths::fixed_vector> separation(maths::world_position const &a, maths::world_position const &b) noexcept {
   /// GETX1 accepts only relative components strictly inside the signed word range
   maths::fixed_vector result{0, 0, 0};
@@ -51,7 +55,7 @@ bool objects_overlap(world::placed_object const &a, world::placed_object const &
   uint32_t const distance{maths::magnitude(*delta)};
   uint32_t const ar{static_cast<uint16_t>(a.collision_extents.x)};
   uint32_t const br{static_cast<uint16_t>(b.collision_extents.x)};
-  if(a.type != world::object_type::bullets && a.type != world::object_type::missile) {
+  if(!is_projectile(a)) {
     return ar != 0 && br != 0 && distance < (br >= ar ? br : br + ar);
   }
   if(!b.has(world::object_flag::collision_callback)) return false;
@@ -753,7 +757,7 @@ std::optional<combat::overlap_candidate> combat::overlap_candidate_of(uint32_t c
   }
   int64_t reach{std::max({static_cast<int64_t>(static_cast<uint16_t>(object.collision_extents.x)), static_cast<int64_t>(static_cast<uint16_t>(object.collision_extents.y)),
                           static_cast<int64_t>(static_cast<uint16_t>(object.collision_extents.z))})};
-  if(object.type == world::object_type::bullets || object.type == world::object_type::missile) reach = std::max(reach, 2 * static_cast<int64_t>(maths::magnitude(object.velocity)) + 1);
+  if(is_projectile(object)) reach = std::max(reach, 2 * static_cast<int64_t>(maths::magnitude(object.velocity)) + 1);
   return overlap_candidate{object.position.x, object.position.y, object.position.z, reach, index};
 }
 // Whether the pairs overlap_candidates last found still hold every pair that could touch: no object present now that
@@ -765,9 +769,11 @@ bool combat::overlap_candidates_hold() const {
     if(!objects[index].has(world::object_flag::present)) continue;
     while(then != candidate_state.size() && candidate_state[then].index < index) ++then;
     if(then == candidate_state.size() || candidate_state[then].index != index) return false;
-    auto const now{overlap_candidate_of(index)};
     auto const &before{candidate_state[then]};
-    if(!now || now->x != before.x || now->y != before.y || now->z != before.z || now->reach > before.reach) return false;
+    auto const &position{objects[index].position};
+    if(position.x != before.x || position.y != before.y || position.z != before.z) return false;
+    auto const now{overlap_candidate_of(index)};
+    if(!now || now->reach > before.reach) return false;
   }
   return true;
 }
@@ -785,14 +791,25 @@ void combat::collisions(maths::world_position const &/*observer*/) {
       contacts.push_back(pair);
       if(!tick_step.clock_tick && std::binary_search(contact_pairs.begin(), contact_pairs.end(), pair)) return true;
     }
-    bool const projectile{theatre.objects[b].type == world::object_type::bullets || theatre.objects[b].type == world::object_type::missile};
+    bool const projectile{is_projectile(theatre.objects[b])};
     unsigned int const first{projectile ? b : a};
     unsigned int const second{projectile ? a : b};
-    // collide does nothing to a pair it doesn't find touching, so such a pair needn't have the pairs found again.
-    if(!objects_overlap(theatre.objects[first], theatre.objects[second])) return true;
+    // collide does nothing to a pair it doesn't find touching, so such a pair needn't have the pairs found again; a pair in
+    // the order already tested touching needn't be tested again.
+    if((projectile || tick_step.seconds <= 0) && !objects_overlap(theatre.objects[first], theatre.objects[second])) return true;
     collided = true;
     collide(first, second);
     return theatre.objects[a].has(world::object_flag::present);
+  }};
+  // Every pair of present objects after a and b, as the original meets them.
+  auto meet_after{[&](unsigned int const a, unsigned int const b) {
+    for(unsigned int first{a}; first < theatre.objects.size(); ++first) {
+      if(!theatre.objects[first].has(world::object_flag::present)) continue;
+      for(unsigned int second{first == a ? b + 1 : first + 1}; second < theatre.objects.size(); ++second) {
+        if(!theatre.objects[second].has(world::object_flag::present)) continue;
+        if(!meet(first, second)) break;
+      }
+    }
   }};
   // Only pairs that could overlap need meeting, as collide does nothing to the others. Each meeting that reaches collide
   // may move or add objects, and then the pairs after it are found again, at most most_rebuilds times in one step: a
@@ -812,27 +829,15 @@ void combat::collisions(maths::world_position const &/*observer*/) {
       if(collided && !overlap_candidates_hold()) {
         uint64_t const met{pairs[next - 1]};
         if(++rebuilds > most_rebuilds || !overlap_candidates()) {
-          // After many contacts, or near the edge of the positions' range, every pair after this one, as the original meets them.
-          for(unsigned int first{a}; first != theatre.objects.size(); ++first) {
-            if(!theatre.objects[first].has(world::object_flag::present)) continue;
-            for(unsigned int second{first == a ? b + 1 : first + 1}; second < theatre.objects.size(); ++second) {
-              if(!theatre.objects[second].has(world::object_flag::present)) continue;
-              if(!meet(first, second)) break;
-            }
-          }
+          // After many contacts, or near the edge of the positions' range.
+          meet_after(a, b);
           break;
         }
         next = static_cast<size_t>(std::ranges::upper_bound(pairs, met) - pairs.begin());
       }
     }
   } else {
-    for(unsigned int a{0}; a != theatre.objects.size(); ++a) {
-      if(!theatre.objects[a].has(world::object_flag::present)) continue;
-      for(unsigned int b{a + 1}; b != theatre.objects.size(); ++b) {
-        if(!theatre.objects[b].has(world::object_flag::present)) continue;
-        if(!meet(a, b)) break;
-      }
-    }
+    meet_after(0, 0);
   }
   contact_pairs.swap(contacts);
 }

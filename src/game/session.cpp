@@ -1089,12 +1089,15 @@ maths::random_source &session::random_stream() noexcept {
   return random;
 }
 
+bool session::viewing_on_foot() const {
+  /// The camera follows the pilot rather than the aircraft
+  return mode != player_mode::in_aircraft && (!controlled_aircraft || theatre.objects[*controlled_aircraft].has(world::object_flag::present));
+}
 maths::world_position session::observer() const {
   /// The camera's position alone: the simulation reads it for every object it updates, each step
   if(builder) return builder->camera().position;
   if(map) return map->camera().position;
-  bool const on_foot{mode != player_mode::in_aircraft && (!controlled_aircraft || theatre.objects[*controlled_aircraft].has(world::object_flag::present))};
-  return maths::world_position{on_foot ? person.position : aircraft.position};
+  return maths::world_position{viewing_on_foot() ? person.position : aircraft.position};
 }
 graphics::camera session::camera() const {
   if(builder) return builder->camera();
@@ -1104,11 +1107,11 @@ graphics::camera session::camera() const {
     observer.particles = &particles;
     return observer;
   }
-  bool const on_foot{mode != player_mode::in_aircraft && (!controlled_aircraft || theatre.objects[*controlled_aircraft].has(world::object_flag::present))};
+  bool const on_foot{viewing_on_foot()};
   auto attitude{on_foot ? person.attitude : aircraft.attitude};
   if(looking) attitude = maths::extract_angles(maths::rotate_local(maths::make_inverse_rotation(attitude), head_angles));
   return {
-    .position{maths::world_position{on_foot ? person.position : aircraft.position}},
+    .position{this->observer()},
     .attitude{attitude},
     .cockpit{!on_foot && cockpit},
     .rear_view{!on_foot && rear},
@@ -1119,7 +1122,7 @@ graphics::camera session::camera() const {
     .palette_brightness{vision.intensity()},
     .particles{&particles},
     .player{graphics::player_presence{
-      .position{maths::world_position{on_foot ? person.position : aircraft.position}},
+      .position{this->observer()},
       .on_foot{on_foot},
       .walking{on_foot && walking},
       .standing{person.standing},
@@ -1204,7 +1207,7 @@ graphics::camera session::render_camera(bool const replacement_models) const {
     observer.surfaces = surfaces();
   }
   if(!chase_view || map || builder) return observer;
-  bool const on_foot{mode != player_mode::in_aircraft && (!controlled_aircraft || theatre.objects[*controlled_aircraft].has(world::object_flag::present))};
+  bool const on_foot{viewing_on_foot()};
   auto const origin{observer.position};
   // Keep the chase position and its up direction attached to the aircraft's
   // full attitude. Walking stays upright; existing look controls still work.

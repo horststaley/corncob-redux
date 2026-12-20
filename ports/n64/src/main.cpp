@@ -650,8 +650,9 @@ int run() {
     if(benchmarking && !showing_results) {
 #ifdef CORNCOB_N64_STILLS
       // A stills ROM writes these frames of the benchmark to the emulator's log: each frame moves its flight on by the same
-      // tenth of a second however fast the ROM runs, so the same frame shows the same view whatever draws it, though a stage
-      // that ends after so many seconds may still end at another frame.
+      // tenth of a second however fast the ROM runs (but for the free flight's first, which starts the game's clock), so the
+      // same frame shows the same view whatever draws it, though a stage that ends after so many seconds may still end at
+      // another frame.
       unsigned int const shown_frame{bench.frame_in_stage() + 1};
       debugf("%s frame %u: %u polygons\n", bench.flying_scene() ? "Airfield" : "Runway", shown_frame, last_polygons);
       std::array<unsigned int, 8> constexpr airfield_stills{40, 80, 120, 160, 200, 240, 280, 300};

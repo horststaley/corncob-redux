@@ -53,7 +53,7 @@ private:
   struct frame_memory {
     std::vector<uint8_t> panel;                                                // The panel's pixels as the frame shows them, in its indices.
     alignas(16) std::array<uint16_t, 16> colours{};                            // Each index as shown, 16 bits a pixel.
-    // What the panel was made from: the layout's base but for these pixels, when it was made for the layout.
+    // What the panel was made from: the layout's base but for these blocks, drawn over, when it was made for the layout.
     std::shared_ptr<graphics::indexed_framebuffer const> base;
     graphics::drawn_rows drawn;
   };
