@@ -94,7 +94,7 @@ void upload_arena::end(id<MTLCommandBuffer> const commands) {
 
 void failure_note::watch(id<MTLCommandBuffer> const commands, char const *const step) {
   std::string const what{step};
-  failure_note *const note{this};
+  std::shared_ptr<noted> const note{shared};
   [commands addCompletedHandler:^(id<MTLCommandBuffer> const done) {
     if(done.status != MTLCommandBufferStatusError) return;
     std::scoped_lock const held{note->lock};
@@ -105,8 +105,8 @@ void failure_note::watch(id<MTLCommandBuffer> const commands, char const *const 
 void failure_note::check() {
   std::string found;
   {
-    std::scoped_lock const held{lock};
-    found.swap(reason);
+    std::scoped_lock const held{shared->lock};
+    found.swap(shared->reason);
   }
   if(!found.empty()) throw std::runtime_error{found};
 }

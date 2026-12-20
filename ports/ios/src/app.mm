@@ -100,8 +100,9 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 - (UITextAutocorrectionType)autocorrectionType {
   return UITextAutocorrectionTypeNo;
 }
+// Keys as typed: the game makes names capitals itself, and other pages, such as the briefing, tell j from J.
 - (UITextAutocapitalizationType)autocapitalizationType {
-  return UITextAutocapitalizationTypeAllCharacters;
+  return UITextAutocapitalizationTypeNone;
 }
 @end
 
@@ -478,8 +479,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       auto const *const still{game->captured()};
       bool const written{still && write_png(*still, url)};
       std::cout << (written ? "Captured " : "Could not capture ") << url.path.UTF8String << std::endl;
-      // A still is all a capture without --seconds is for.
-      if(options.seconds <= 0) {
+      // A still is all a capture without --seconds is for; a capture that failed fails the run at once.
+      if(options.seconds <= 0 || !written) {
         game.reset();
         exit(written ? EXIT_SUCCESS : EXIT_FAILURE);
       }

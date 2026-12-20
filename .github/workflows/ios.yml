@@ -165,10 +165,11 @@ jobs:
         if: steps.secrets.outputs.present == 'true'
         with:
           persist-credentials: false
+      # The team ID lands in the build tree and derived data, so both stay in the runner's temporary folder.
       - name: Configure for the developer account
         if: steps.secrets.outputs.present == 'true'
         run: |
-          cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 \
+          cmake -S . -B "$RUNNER_TEMP/build-ios" -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCORNCOB_IOS_TEAM="$TEAM_ID" -DCORNCOB_IOS_BUNDLE_ID="$BUNDLE_ID" -DCORNCOB_IOS_BUILD_NUMBER=${{ github.run_number }}
       - name: Archive and upload
         if: steps.secrets.outputs.present == 'true'
@@ -176,9 +177,9 @@ jobs:
           key="$RUNNER_TEMP/AuthKey.p8"
           (umask 077 && printf '%s\n' "$API_KEY" > "$key")
           signing=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID")
-          project=$(find build-ios -maxdepth 1 -name '*.xcodeproj' | head -n 1)
+          project=$(find "$RUNNER_TEMP/build-ios" -maxdepth 1 -name '*.xcodeproj' | head -n 1)
           xcodebuild -project "$project" -scheme corncob_ios -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/Corncob.xcarchive" "${signing[@]}" -quiet archive
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" -archivePath "$RUNNER_TEMP/Corncob.xcarchive" "${signing[@]}" -quiet archive
           cat > "$RUNNER_TEMP/export.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

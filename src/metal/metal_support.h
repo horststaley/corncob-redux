@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <mutex>
 #include <span>
 #include <stdexcept>
@@ -56,11 +57,15 @@ public:
   void end(id<MTLCommandBuffer> commands);
 };
 
-// Why a command buffer failed, noted when it completes, for the next call to report.
+// Why a command buffer failed, noted when it completes, for the next call to report. The note is shared with the
+// completion handlers, which may run after the renderer that watched them has gone.
 class failure_note {
 private:
-  std::mutex lock;
-  std::string reason;
+  struct noted {
+    std::mutex lock;
+    std::string reason;
+  };
+  std::shared_ptr<noted> shared{std::make_shared<noted>()};
 
 public:
   void watch(id<MTLCommandBuffer> commands, char const *step);

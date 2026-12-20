@@ -318,40 +318,41 @@ void frame_finisher::upload_layer(id<MTLCommandBuffer> const commands, upload_ar
   id<MTLBlitCommandEncoder> blit{nil};
   auto copy{[&](unsigned int const first, unsigned int const end){
     auto const offset{static_cast<size_t>(first) * frame.width};
-    std::pair<id<MTLBuffer>, NSUInteger> staged;
-    try {
-      staged = arena.put(source.pixels.data() + offset, row_bytes * (end - first));
-    } catch(...) {
-      // Metal requires the copies before ended, though the frame stops here.
-      if(blit) [blit endEncoding];
-      throw;
-    }
+    auto const staged{arena.put(source.pixels.data() + offset, row_bytes * (end - first))};
     if(!blit) blit = [commands blitCommandEncoder];
     [blit copyFromBuffer:staged.first sourceOffset:staged.second sourceBytesPerRow:row_bytes sourceBytesPerImage:row_bytes * (end - first)
               sourceSize:MTLSizeMake(frame.width, end - first, 1) toTexture:layer destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(0, first, 0)];
   }};
-  if(uploaded.size() != source.pixels.size()) {
-    copy(0, frame.height);
-    uploaded = source.pixels;
-  } else {
-    unsigned int y{0};
-    while(y != frame.height) {
-      auto changed{[&](unsigned int const row){
-        auto const offset{static_cast<size_t>(row) * frame.width};
-        return std::memcmp(source.pixels.data() + offset, uploaded.data() + offset, row_bytes) != 0;
-      }};
-      if(!changed(y)) {
-        ++y;
-        continue;
+  try {
+    if(uploaded.size() != source.pixels.size()) {
+      copy(0, frame.height);
+      uploaded = source.pixels;
+    } else {
+      unsigned int y{0};
+      while(y != frame.height) {
+        auto changed{[&](unsigned int const row){
+          auto const offset{static_cast<size_t>(row) * frame.width};
+          return std::memcmp(source.pixels.data() + offset, uploaded.data() + offset, row_bytes) != 0;
+        }};
+        if(!changed(y)) {
+          ++y;
+          continue;
+        }
+        unsigned int end{y + 1};
+        while(end != frame.height && changed(end)) ++end;
+        copy(y, end);
+        auto const offset{static_cast<size_t>(y) * frame.width};
+        std::copy(source.pixels.begin() + static_cast<ptrdiff_t>(offset), source.pixels.begin() + static_cast<ptrdiff_t>(static_cast<size_t>(end) * frame.width),
+                  uploaded.begin() + static_cast<ptrdiff_t>(offset));
+        y = end;
       }
-      unsigned int end{y + 1};
-      while(end != frame.height && changed(end)) ++end;
-      copy(y, end);
-      auto const offset{static_cast<size_t>(y) * frame.width};
-      std::copy(source.pixels.begin() + static_cast<ptrdiff_t>(offset), source.pixels.begin() + static_cast<ptrdiff_t>(static_cast<size_t>(end) * frame.width),
-                uploaded.begin() + static_cast<ptrdiff_t>(offset));
-      y = end;
     }
+  } catch(...) {
+    // Metal requires the copies' encoder ended, though the frame stops here; what was uploaded is unknown, so the next
+    // upload is whole.
+    if(blit) [blit endEncoding];
+    uploaded.clear();
+    throw;
   }
   if(blit) [blit endEncoding];
 }
