@@ -26,7 +26,7 @@ inline void claim_range(void *const first, void *const last) noexcept {
 template<typename element_type>
 inline void claim_ahead(std::vector<element_type> &buffer, std::size_t const count) noexcept {
   std::size_t const size{buffer.size()};
-  if(buffer.capacity() - size < count) return;
+  if(count == 0 || buffer.capacity() - size < count) return;
   auto const address{[&](std::size_t const index){return reinterpret_cast<std::uintptr_t>(buffer.data() + index);}};
   std::uintptr_t const end{std::min(address(size + count) + cache_line_size - 1, address(buffer.capacity()))};
   claim_range(reinterpret_cast<void *>(address(size)), reinterpret_cast<void *>(end));

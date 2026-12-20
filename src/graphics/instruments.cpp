@@ -212,7 +212,7 @@ void recolour_button(indexed_framebuffer &target, cockpit_button const button, c
     for(int x{region.left}; x < region.right; ++x) {
       if(row[x] != source) continue;
       row[x] = destination;
-      drawn |= 1u << (static_cast<unsigned int>(x) >> shift);
+      if(written) drawn |= 1u << (static_cast<unsigned int>(x) >> shift);
     }
     if(written) written->blocks[static_cast<size_t>(y)] |= drawn;
   }
