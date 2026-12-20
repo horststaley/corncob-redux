@@ -4,6 +4,7 @@
 #
 #   make N64_INST=/path/to/libdragon/toolchain           corncob.z64, to play
 #   make N64_INST=... corncob-benchmark.z64              a ROM that flies the benchmark as it starts
+#   make N64_INST=... corncob-stills.z64                 the benchmark, holding the frames README.md's stills show
 
 ifeq ($(strip $(N64_INST)),)
 $(error N64_INST must name the libdragon toolchain's folder: see README.md)
@@ -25,7 +26,7 @@ N64_ROM_CONTROLLER1 = n64
 # the N64 has none of.
 CORE_SOURCES := $(filter-out src/graphics/band_workers.cpp,\
   $(shell sed -n '/^add_library(corncob_core STATIC/,/^)/p' $(REPO)/CMakeLists.txt | grep -E '^ *src/.*\.cpp$$'))
-PORT_SOURCES := src/main.cpp src/assets.cpp src/band_workers.cpp
+PORT_SOURCES := src/main.cpp src/assets.cpp src/band_workers.cpp src/rdp_backend.cpp
 
 # The assets a flight can read from the cartridge, each as assets/ has it; the music stays out.
 ASSETS := cockpit.img engine.dat front_end.dat documentation.dat other_worlds.dat \
@@ -47,6 +48,7 @@ CORNCOB_CXXFLAGS := -march=vr4300 -mtune=vr4300 -mabi=o64 -I$(PORT)/include -I$(
 CORE_OBJECTS := $(patsubst src/%.cpp,$(BUILD_DIR)/game/%.o,$(CORE_SOURCES))
 PORT_OBJECTS := $(patsubst src/%.cpp,$(BUILD_DIR)/port/%.o,$(PORT_SOURCES))
 BENCHMARK_OBJECT := $(BUILD_DIR)/port/main-benchmark.o
+STILLS_OBJECT := $(BUILD_DIR)/port/main-stills.o
 DFS_FILES := $(addprefix $(N64_MKDFS_ROOT)/,$(ASSETS))
 
 all: corncob.z64
@@ -68,6 +70,11 @@ $(BENCHMARK_OBJECT): $(PORT)/src/main.cpp
 	@echo "    [CXX] ports/n64/src/main.cpp (benchmark)"
 	$(N64_CXX) -c -std=gnu++26 $(CORNCOB_CXXFLAGS) -DCORNCOB_N64_BENCHMARK -o $@ $<
 
+$(STILLS_OBJECT): $(PORT)/src/main.cpp
+	@mkdir -p $(dir $@)
+	@echo "    [CXX] ports/n64/src/main.cpp (stills)"
+	$(N64_CXX) -c -std=gnu++26 $(CORNCOB_CXXFLAGS) -DCORNCOB_N64_BENCHMARK -DCORNCOB_N64_STILLS -o $@ $<
+
 $(DFS_FILES): $(N64_MKDFS_ROOT)/%: $(REPO)/assets/%
 	@mkdir -p $(dir $@)
 	cp $< $@
@@ -79,12 +86,15 @@ LDFLAGS += --wrap=_ZNSt6chrono3_V212steady_clock3nowEv
 
 $(BUILD_DIR)/corncob.elf: $(CORE_OBJECTS) $(PORT_OBJECTS)
 $(BUILD_DIR)/corncob-benchmark.elf: $(CORE_OBJECTS) $(filter-out $(BUILD_DIR)/port/main.o,$(PORT_OBJECTS)) $(BENCHMARK_OBJECT)
+$(BUILD_DIR)/corncob-stills.elf: $(CORE_OBJECTS) $(filter-out $(BUILD_DIR)/port/main.o,$(PORT_OBJECTS)) $(STILLS_OBJECT)
 
 corncob.z64: $(BUILD_DIR)/corncob.dfs
 corncob-benchmark.z64: N64_ROM_TITLE = "Corncob Benchmark"
 corncob-benchmark.z64: $(BUILD_DIR)/corncob.dfs
+corncob-stills.z64: N64_ROM_TITLE = "Corncob Stills"
+corncob-stills.z64: $(BUILD_DIR)/corncob.dfs
 
 clean:
-	rm -rf $(BUILD_DIR) corncob.z64 corncob-benchmark.z64
+	rm -rf $(BUILD_DIR) corncob.z64 corncob-benchmark.z64 corncob-stills.z64
 
 -include $(wildcard $(BUILD_DIR)/*/*.d $(BUILD_DIR)/*/*/*.d)
