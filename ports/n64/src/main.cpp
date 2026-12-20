@@ -150,6 +150,8 @@ void present(render::framebuffer const &frame) {
     }
   }
   data_cache_hit_writeback(cpu_frame.buffer, cpu_frame.stride * cpu_frame.height);
+  // A view's drawing may have left the scissor on its own rectangle.
+  rdpq_set_scissor(0, 0, screen_width, screen_height);
   rdpq_set_mode_copy(false);
   rdpq_tex_blit(&cpu_frame, static_cast<float>((screen_width - width) / 2), static_cast<float>((screen_height - height) / 2), nullptr);
 }
@@ -431,6 +433,8 @@ int run() {
     auto const [pad, pressed]{take_controller()};
     auto &game{*current.game};
     bool const benchmarking{bench.running()};
+    // A press that works the menu or the results doesn't reach the flight they lead to.
+    bool const in_menus{paused || showing_results};
     if(showing_results) {
       // The benchmark's results stay up until Start.
       if(pressed.start) {
@@ -461,7 +465,7 @@ int run() {
     }
     auto &flying{*current.game};
     game::input_state input;
-    if(!paused && !showing_results && !benchmarking) {
+    if(!in_menus && !paused && !benchmarking) {
       bool const walking{flying.player() == game::player_mode::on_foot && !flying.remote_control()};
       input = controller_input(pad, walking);
       if(pressed.c_up) flying.press(game::action::toggle_flaps);
@@ -567,8 +571,11 @@ int run() {
     last_shown = surface;
     auto const record{timer.end()};
     double const shown{seconds_now()};
-    ++rate_frames;
-    if(shown - rate_start >= 0.5) {
+    // The menu's loop isn't counted: the count starts afresh when the flight goes on.
+    if(paused) {
+      rate_frames = 0;
+      rate_start = shown;
+    } else if(++rate_frames; shown - rate_start >= 0.5) {
       shown_rate = rate_frames / (shown - rate_start);
       shown_milliseconds = (shown - rate_start) * 1000 / rate_frames;
       rate_frames = 0;

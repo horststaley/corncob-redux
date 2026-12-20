@@ -332,9 +332,12 @@ private:
     auto last{project(b)};
     if(shape.surface_depth) first.depth = last.depth = static_cast<float>(1.0 / anchor);
     use_colour(shape.colour);
+    // Ends that land on one point are one point, as near as the nearer: the processor lights both and the nearer wins.
+    bool const point{std::abs(last.x - first.x) + std::abs(last.y - first.y) < 1e-8};
+    if(point) first.depth = last.depth = std::max(first.depth, last.depth);
     double const width{std::max(graphics::detail_width(view, first.depth), graphics::detail_width(view, last.depth))};
-    if(width > 1.0 && std::abs(last.x - first.x) + std::abs(last.y - first.y) < 1e-8) {
-      detail_square(first.x, first.y, std::max(first.depth, last.depth), static_cast<int>(std::lround(graphics::detail_width(view, std::max(first.depth, last.depth)))));
+    if(width > 1.0 && point) {
+      detail_square(first.x, first.y, first.depth, static_cast<int>(std::lround(width)));
     } else {
       stroke(first, last, static_cast<float>(std::max(1.0, width)));
     }
