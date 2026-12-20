@@ -1,0 +1,115 @@
+#include "metal_presenter.h"
+#include <stdexcept>
+#include "graphics/full_colour.h"
+#include "metal/metal_support.h"
+
+namespace corncob::ios {
+
+namespace {
+
+// Must match finisher_shaders.metal's present_uniforms.
+struct present_uniforms {
+  float rectangle[4];
+  float drawable[4];
+};
+
+} // anonymous namespace
+
+metal_presenter::metal_presenter(id<MTLDevice> const device, id<MTLCommandQueue> const queue, CAMetalLayer *const layer) :
+  device{device},
+  queue{queue},
+  layer{layer},
+  in_flight{dispatch_semaphore_create(3)} {
+  layer.device = device;
+  layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
+  layer.framebufferOnly = YES;
+  id<MTLLibrary> const library{metal::compile_library(device, corncob_metal_finisher_shaders, @{@"FUSED": graphics::glow_spread::fused ? @1 : @0})};
+  auto make{[&](bool const blend){
+    MTLRenderPipelineDescriptor *const descriptor{[MTLRenderPipelineDescriptor new]};
+    descriptor.vertexFunction = metal::function(library, "present_vertex");
+    descriptor.fragmentFunction = metal::function(library, blend ? "present_blended_fragment" : "present_fragment");
+    descriptor.colorAttachments[0].pixelFormat = layer.pixelFormat;
+    if(blend) {
+      auto *const target{descriptor.colorAttachments[0]};
+      target.blendingEnabled = YES;
+      target.sourceRGBBlendFactor = MTLBlendFactorSourceAlpha;
+      target.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+      target.sourceAlphaBlendFactor = MTLBlendFactorZero;
+      target.destinationAlphaBlendFactor = MTLBlendFactorOne;
+    }
+    NSError *error{nil};
+    id<MTLRenderPipelineState> const made{[device newRenderPipelineStateWithDescriptor:descriptor error:&error]};
+    if(!made) throw std::runtime_error{"the screen's pipeline could not be made: " + metal::describe(error)};
+    return made;
+  }};
+  opaque = make(false);
+  blended = make(true);
+  MTLSamplerDescriptor *const sampling{[MTLSamplerDescriptor new]};
+  sampling.minFilter = MTLSamplerMinMagFilterNearest;
+  sampling.magFilter = MTLSamplerMinMagFilterNearest;
+  sampling.sAddressMode = MTLSamplerAddressModeClampToEdge;
+  sampling.tAddressMode = MTLSamplerAddressModeClampToEdge;
+  nearest = [device newSamplerStateWithDescriptor:sampling];
+}
+
+id<MTLTexture> metal_presenter::upload(std::array<id<MTLTexture>, 3> &textures, render::framebuffer const &frame) {
+  auto &texture{textures[next]};
+  if(!texture || texture.width != frame.width || texture.height != frame.height) {
+    MTLTextureDescriptor *const descriptor{[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm width:frame.width height:frame.height mipmapped:NO]};
+    descriptor.storageMode = MTLStorageModeShared;
+    descriptor.usage = MTLTextureUsageShaderRead;
+    texture = [device newTextureWithDescriptor:descriptor];
+  }
+  [texture replaceRegion:MTLRegionMake2D(0, 0, frame.width, frame.height) mipmapLevel:0 withBytes:frame.pixels.data() bytesPerRow:frame.width * sizeof(render::rgba_pixel)];
+  return texture;
+}
+
+void metal_presenter::present(render::framebuffer const *const pixels, id<MTLTexture> const texture, render::video_size const texture_size,
+                              render::framebuffer const *const readout, CGRect const area) {
+  @autoreleasepool {
+    // The textures written now were last shown three frames ago, which the GPU must be done with.
+    dispatch_semaphore_wait(in_flight, DISPATCH_TIME_FOREVER);
+    id<MTLTexture> shown{texture};
+    render::video_size size{texture_size};
+    if(pixels && !pixels->pixels.empty()) {
+      shown = upload(uploads, *pixels);
+      size = {pixels->width, pixels->height};
+    }
+    id<MTLTexture> const over{readout && !readout->pixels.empty() ? upload(readouts, *readout) : nil};
+    next = (next + 1) % static_cast<unsigned int>(uploads.size());
+    id<MTLCommandBuffer> const commands{[queue commandBuffer]};
+    dispatch_semaphore_t const signalled{in_flight};
+    [commands addCompletedHandler:^(id<MTLCommandBuffer>) {
+      dispatch_semaphore_signal(signalled);
+    }];
+    id<CAMetalDrawable> const drawable{[layer nextDrawable]};
+    if(drawable && shown && size.width != 0 && size.height != 0) {
+      MTLRenderPassDescriptor *const pass{[MTLRenderPassDescriptor renderPassDescriptor]};
+      pass.colorAttachments[0].texture = drawable.texture;
+      pass.colorAttachments[0].loadAction = MTLLoadActionClear;
+      pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1);
+      pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+      id<MTLRenderCommandEncoder> const encoder{[commands renderCommandEncoderWithDescriptor:pass]};
+      auto const fitted{render::fit_viewport(static_cast<int>(area.size.width), static_cast<int>(area.size.height), static_cast<int>(size.width), static_cast<int>(size.height))};
+      present_uniforms const uniforms{
+        .rectangle{static_cast<float>(area.origin.x + fitted.x), static_cast<float>(area.origin.y + fitted.y), static_cast<float>(fitted.width), static_cast<float>(fitted.height)},
+        .drawable{static_cast<float>(drawable.texture.width), static_cast<float>(drawable.texture.height), 0, 0},
+      };
+      [encoder setVertexBytes:&uniforms length:sizeof(uniforms) atIndex:0];
+      [encoder setFragmentSamplerState:nearest atIndex:0];
+      [encoder setRenderPipelineState:opaque];
+      [encoder setFragmentTexture:shown atIndex:0];
+      [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
+      if(over) {
+        [encoder setRenderPipelineState:blended];
+        [encoder setFragmentTexture:over atIndex:0];
+        [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
+      }
+      [encoder endEncoding];
+      [commands presentDrawable:drawable];
+    }
+    [commands commit];
+  }
+}
+
+} // namespace corncob::ios

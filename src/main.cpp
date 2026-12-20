@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <bitset>
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
@@ -27,6 +26,7 @@
 #include "audio/music.h"
 #include "game/flight_scene.h"
 #include "game/front_end.h"
+#include "game/key_input.h"
 #include "game/session.h"
 #include "game/timing.h"
 #include "graphics/frame_time_overlay.h"
@@ -47,12 +47,17 @@ static_assert(GLFW_KEY_LEFT == corncob::platform::key::left && GLFW_KEY_LAST == 
 using resolution_limits = corncob::render::resolution_limits;
 using scene_settings = corncob::graphics::scene_settings;
 
-struct window_state {
-  std::unique_ptr<corncob::game::session> &game;
-  corncob::game::front_end &front;
-  bool &sound_enabled;
+static_assert(GLFW_KEY_ESCAPE == corncob::platform::key::escape && GLFW_KEY_PAGE_UP == corncob::platform::key::page_up && GLFW_KEY_KP_ENTER == corncob::platform::key::keypad_enter);
+static_assert(GLFW_KEY_RIGHT_SUPER == corncob::platform::key::right_super && GLFW_KEY_F1 == corncob::platform::key::function(1) && GLFW_KEY_A == corncob::platform::key::letter('A'));
+static_assert(GLFW_KEY_0 == corncob::platform::key::digit_0 && GLFW_KEY_EQUAL == corncob::platform::key::equal && GLFW_KEY_RIGHT_BRACKET == corncob::platform::key::right_bracket);
+static_assert(GLFW_RELEASE == static_cast<int>(corncob::platform::key_action::release) && GLFW_PRESS == static_cast<int>(corncob::platform::key_action::press)
+              && GLFW_REPEAT == static_cast<int>(corncob::platform::key_action::repeat));
+static_assert(GLFW_MOD_SHIFT == corncob::platform::shift_modifier && GLFW_MOD_CONTROL == corncob::platform::control_modifier && GLFW_MOD_ALT == corncob::platform::alt_modifier);
+using corncob::game::activate_control;
+using corncob::game::applies;
+
+struct window_state : corncob::game::key_state {
   corncob::render::framebuffer &frame;
-  std::bitset<GLFW_KEY_LAST + 1> consumed_key_releases{};
   double look_x{0};
   double look_y{0};
   double last_x{0};
@@ -61,82 +66,7 @@ struct window_state {
   bool mouse_primed{false};
   double wheel_remainder{0};
   bool changing_window_mode{false};
-  bool frame_times_shown{false};                                               // Alt+F's frame-time readout.
-  bool scripted{false};                                                        // A scene flies: only Alt+F and Escape, which ends it, reach the game.
 };
-
-void activate_control(window_state &state, corncob::game::control_id const id) {
-  using corncob::game::action;
-  using corncob::game::control_id;
-  auto &game{*state.game};
-  switch(id) {
-  case control_id::sound:
-    state.sound_enabled = !state.sound_enabled;
-    break;
-  case control_id::autopilot:
-    game.press(action::toggle_autopilot);
-    break;
-  case control_id::flaps:
-    game.press(action::toggle_flaps);
-    break;
-  case control_id::rocket:
-    game.press(action::rocket);
-    break;
-  case control_id::eject:
-    game.press(action::eject);
-    break;
-  case control_id::parachute:
-    game.press(action::parachute);
-    break;
-  case control_id::remote:
-    game.press(action::toggle_remote);
-    break;
-  case control_id::rear:
-    game.press(action::toggle_rear);
-    break;
-  case control_id::cockpit:
-    game.press(action::toggle_cockpit);
-    break;
-  case control_id::first_person:
-    game.press(action::first_person);
-    break;
-  case control_id::third_person:
-    game.press(action::third_person);
-    break;
-  case control_id::ground:
-    game.press(action::toggle_ground);
-    break;
-  case control_id::look:
-    game.press(action::toggle_look);
-    break;
-  case control_id::map:
-    game.press(action::toggle_map);
-    break;
-  case control_id::rescue:
-    game.press(action::call_rescue);
-    break;
-  case control_id::messages:
-    game.press(action::toggle_messages);
-    break;
-  case control_id::pause:
-    state.front.show_menu();
-    break;
-  case control_id::bomb:
-    game.press(action::drop_bomb);
-    break;
-  case control_id::charge:
-    game.press(action::plant_charge);
-    break;
-  case control_id::detonate:
-    game.press(action::arm_charges);
-    break;
-  default:
-    break;
-  }
-}
-bool applies(corncob::game::control_binding const &binding, bool const walking) {
-  return binding.context == corncob::game::control_context::both || binding.context == (walking ? corncob::game::control_context::walking : corncob::game::control_context::flight);
-}
 
 int startup_failure(std::string const &message) {
   /// Report actionable startup errors while leaving unexpected engine failures uncaught
@@ -564,7 +494,7 @@ auto main(int const argc, char const *const argv[])->int {
   glfwMakeContextCurrent(window.get());
   glfwSwapInterval(1);
   bool sound_enabled{!arguments.contains("no-sound")};
-  window_state state{game, front, sound_enabled, frame};
+  window_state state{{.game{game}, .front{front}, .sound_enabled{sound_enabled}}, frame};
   state.scripted = scripted.has_value();
   corncob::platform::window_mode display_mode{*window};
   glfwSetWindowUserPointer(window.get(), &state);
@@ -572,264 +502,8 @@ auto main(int const argc, char const *const argv[])->int {
     // media keys can be unknown; -1 is also our unassigned-binding sentinel
     if(key == GLFW_KEY_UNKNOWN) return;
     auto &state{*static_cast<window_state*>(glfwGetWindowUserPointer(window))};
-    // A scene's flight, settings and saves stay as they are: no menu, control or window shortcut reaches them.
-    if(state.scripted) {
-      if(action != GLFW_RELEASE) return;
-      if(key == GLFW_KEY_F && (modifiers & GLFW_MOD_ALT) != 0) state.frame_times_shown = !state.frame_times_shown;
-      if(key == GLFW_KEY_ESCAPE) glfwSetWindowShouldClose(window, GLFW_TRUE);
-      return;
-    }
-    auto &game{state.game};
-    auto &front{state.front};
-    if(key >= 0 && action == GLFW_RELEASE && state.consumed_key_releases.test(static_cast<unsigned int>(key))) {
-      state.consumed_key_releases.reset(static_cast<unsigned int>(key));
-      return;
-    }
-    if((key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER) && (modifiers & GLFW_MOD_ALT) != 0) {
-      if(action == GLFW_PRESS) {
-        front.set_fullscreen(!front.options().fullscreen);
-        state.consumed_key_releases.set(static_cast<unsigned int>(key));
-      }
-      return;
-    }
-    if(front.capturing_binding()) {
-      if(action == GLFW_PRESS) {
-        front.bind_input(key);
-        if(key >= 0) state.consumed_key_releases.set(static_cast<unsigned int>(key));
-      }
-      return;
-    }
-    if(front.current_page() == corncob::game::interface_page::briefing && action != GLFW_RELEASE) {
-      /// DOS consumes presses and repeats; a closing reader must not pass the matching release into flight
-      using enum corncob::game::interface_command;
-      if(key < 0 || (key >= GLFW_KEY_LEFT_SHIFT && key <= GLFW_KEY_RIGHT_SUPER)) return;
-      state.consumed_key_releases.set(static_cast<unsigned int>(key));
-      if((modifiers & GLFW_MOD_CONTROL) != 0 && key >= GLFW_KEY_A && key <= GLFW_KEY_Z) {
-        front.character(static_cast<uint32_t>(key - GLFW_KEY_A + 1));
-        return;
-      }
-      switch(key) {
-      case GLFW_KEY_UP:
-      case GLFW_KEY_LEFT:
-      case GLFW_KEY_KP_4:
-      case GLFW_KEY_KP_8:
-        front.command(up);
-        break;
-      case GLFW_KEY_DOWN:
-      case GLFW_KEY_RIGHT:
-      case GLFW_KEY_KP_2:
-      case GLFW_KEY_KP_6:
-        front.command(down);
-        break;
-      case GLFW_KEY_HOME:
-      case GLFW_KEY_KP_7:
-        front.command(home);
-        break;
-      case GLFW_KEY_END:
-      case GLFW_KEY_KP_1:
-        front.command(end);
-        break;
-      case GLFW_KEY_PAGE_UP:
-      case GLFW_KEY_KP_9:
-        front.command(page_up);
-        break;
-      case GLFW_KEY_PAGE_DOWN:
-      case GLFW_KEY_KP_3:
-        front.command(page_down);
-        break;
-      case GLFW_KEY_ENTER:
-      case GLFW_KEY_KP_ENTER:
-        front.command(accept);
-        break;
-      case GLFW_KEY_ESCAPE:
-      case GLFW_KEY_BACKSPACE:
-        front.command(cancel);
-        break;
-      case GLFW_KEY_F1:
-        front.show_boss();
-        break;
-      default:
-        front.command(any_key);
-        break;
-      }
-      return;
-    }
-    if(action != GLFW_RELEASE) return;
-    if(!front.in_flight()) {
-      using enum corncob::game::interface_command;
-      if(front.current_page() == corncob::game::interface_page::help && (key == GLFW_KEY_P || key == GLFW_KEY_ESCAPE)) {
-        if(game->is_paused()) game->press(corncob::game::action::pause);
-        front.command(cancel);
-        return;
-      }
-      if(front.current_page() == corncob::game::interface_page::radio) {
-        if(key == GLFW_KEY_O && game->messages_enabled()) game->press(corncob::game::action::toggle_messages);
-        front.command(accept);
-        return;
-      }
-      if(front.current_page() == corncob::game::interface_page::boss) {
-        /// Modifier releases do not produce a DOS input character and must not dismiss the disguise
-        if(key < GLFW_KEY_LEFT_SHIFT || key > GLFW_KEY_RIGHT_SUPER) front.command(accept);
-        return;
-      }
-      switch(key) {
-      case GLFW_KEY_UP:
-        front.command(up);
-        break;
-      case GLFW_KEY_DOWN:
-        front.command(down);
-        break;
-      case GLFW_KEY_LEFT:
-        front.command(previous);
-        break;
-      case GLFW_KEY_RIGHT:
-        front.command(next);
-        break;
-      case GLFW_KEY_INSERT:
-        front.command(details);
-        break;
-      case GLFW_KEY_HOME:
-        front.command(home);
-        break;
-      case GLFW_KEY_END:
-        front.command(end);
-        break;
-      case GLFW_KEY_PAGE_UP:
-        front.command(page_up);
-        break;
-      case GLFW_KEY_PAGE_DOWN:
-        front.command(page_down);
-        break;
-      case GLFW_KEY_ENTER:
-      case GLFW_KEY_KP_ENTER:
-        front.command(accept);
-        break;
-
-      case GLFW_KEY_SPACE:
-        if(!front.editing_name() && (front.current_page() == corncob::game::interface_page::help
-            || front.current_page() == corncob::game::interface_page::title || front.current_page() == corncob::game::interface_page::story
-            || front.current_page() == corncob::game::interface_page::high_scores || front.current_page() == corncob::game::interface_page::notice)) front.command(accept);
-        break;
-      case GLFW_KEY_BACKSPACE:
-        front.command(backspace);
-        break;
-      case GLFW_KEY_ESCAPE:
-        front.command(cancel);
-        break;
-      case GLFW_KEY_F4:
-        front.command(help);
-        break;
-      default:
-        break;
-      }
-      return;
-    }
-    if(game->in_recording() && key == GLFW_KEY_ESCAPE) {
-      front.leave_sortie();
-      return;
-    }
-    if(game->in_builder()) {
-      using enum corncob::game::builder_command;
-      if(key >= GLFW_KEY_1 && key <= GLFW_KEY_8) game->builder_speed(static_cast<unsigned int>(key - GLFW_KEY_0));
-      switch(key) {
-      case GLFW_KEY_LEFT_SHIFT:
-        game->edit(cursor);
-        break;
-      case GLFW_KEY_LEFT_CONTROL:
-        game->edit(hide_cursor);
-        break;
-      case GLFW_KEY_C:
-        game->edit(create);
-        break;
-      case GLFW_KEY_SPACE:
-        game->edit(select);
-        break;
-      case GLFW_KEY_D:
-        game->edit(erase);
-        break;
-      case GLFW_KEY_EQUAL:
-        game->edit(next_type);
-        break;
-      case GLFW_KEY_MINUS:
-        game->edit(previous_type);
-        break;
-      case GLFW_KEY_RIGHT_BRACKET:
-        game->edit(next_quality);
-        break;
-      case GLFW_KEY_LEFT_BRACKET:
-        game->edit(previous_quality);
-        break;
-      case GLFW_KEY_F9:
-        game->edit(special);
-        break;
-      case GLFW_KEY_F10:
-        game->edit(complete);
-        break;
-      case GLFW_KEY_CAPS_LOCK:
-        game->edit(level);
-        break;
-      case GLFW_KEY_H:
-        game->edit((modifiers & GLFW_MOD_ALT) != 0 ? remember_height : lock_height);
-        break;
-      case GLFW_KEY_B:
-      case GLFW_KEY_M:
-      case GLFW_KEY_ESCAPE:
-        game->edit(map);
-        break;
-      case GLFW_KEY_F5:
-        front.leave_sortie();
-        break;
-      default:
-        break;
-      }
-      return;
-    }
-    if(game->in_map()) {
-      for(auto const &binding : front.options().bindings) {
-        if(binding.id == corncob::game::control_id::map && binding.matches_key(key)) {
-          game->press(corncob::game::action::toggle_map);
-          return;
-        }
-      }
-      if(key == GLFW_KEY_ESCAPE || key == GLFW_KEY_M || key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_SPACE) game->press(corncob::game::action::toggle_map);
-      return;
-    }
-    if(key == GLFW_KEY_C && (modifiers & GLFW_MOD_CONTROL) != 0) {
-      front.abort_sortie();
-      return;
-    }
-    if(key == GLFW_KEY_I && (modifiers & GLFW_MOD_ALT) != 0) {
-      game->press(corncob::game::action::toggle_invulnerability);
-      return;
-    }
-    if(key == GLFW_KEY_F && (modifiers & GLFW_MOD_ALT) != 0) {
-      state.frame_times_shown = !state.frame_times_shown;
-      return;
-    }
-    if(key == GLFW_KEY_ESCAPE) {
-      front.show_menu();
-      return;
-    }
-    if(key == GLFW_KEY_F1) {
-      front.show_boss();
-      return;
-    }
-    if(key == GLFW_KEY_F2) {
-      front.show_intelligence(game->world(), corncob::world::nearest_airfield(game->world(), game->camera().position));
-      return;
-    }
-    if(key == GLFW_KEY_F3) {
-      front.show_current_score(game->results(), game->world().training);
-      return;
-    }
-    if(key == GLFW_KEY_F4) {
-      front.show_flight_help();
-      return;
-    }
-    bool const walking{game->player() == corncob::game::player_mode::on_foot && !game->remote_control()};
-    for(auto const &binding : front.options().bindings) {
-      if(applies(binding, walking) && binding.matches_key(key)) activate_control(state, binding.id);
-    }
+    corncob::game::handle_key(state, key, static_cast<corncob::platform::key_action>(action), modifiers);
+    if(state.close_requested) glfwSetWindowShouldClose(window, GLFW_TRUE);
   });
   glfwSetMouseButtonCallback(window.get(), [](GLFWwindow *window, int button, int action, int){
     auto &state{*static_cast<window_state*>(glfwGetWindowUserPointer(window))};

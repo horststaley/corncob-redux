@@ -1,0 +1,632 @@
+#include "touch_game.h"
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <format>
+#include <fstream>
+#include <iostream>
+#include <numbers>
+#include <vector>
+#include "audio/effects.h"
+#include "audio/music.h"
+#include "game/flight_scene.h"
+#include "game/front_end.h"
+#include "game/joystick.h"
+#include "game/key_input.h"
+#include "game/session.h"
+#include "graphics/frame_time_overlay.h"
+#include "graphics/scene.h"
+#include "metal/world_renderer.h"
+#include "platform/audio_output.h"
+#include "platform/storage.h"
+#include "render/frame_timing.h"
+#include "resources/assets.h"
+#include "resources/cockpit_mask.h"
+#include "resources/geometry_bank.h"
+#include "world/airfields.h"
+#include "world/theatre_catalog.h"
+#include "world/world.h"
+
+namespace corncob::ios {
+
+namespace {
+
+namespace keys = platform::key;
+using platform::key_action;
+using resolution_limits = render::resolution_limits;
+
+// Gravity in the device's frame for the screen held in landscape right, turned clockwise by roll and tilted back from
+// upright by back, in degrees: what Core Motion measures, made up for the simulator.
+tilt_gravity held_at(double const roll, double const back) {
+  double const r{roll * std::numbers::pi / 180.0};
+  double const b{back * std::numbers::pi / 180.0};
+  double const across{std::sin(r) * std::cos(b)};
+  double const up{-std::cos(r) * std::cos(b)};
+  return {up, -across, -std::sin(b)};
+}
+
+// The frames are drawn at the game's own pace, a 60th of a second each, whatever the display's refresh.
+double constexpr frame_warm_up{1.0};
+
+} // anonymous namespace
+
+struct touch_game::state {
+  launch_options options;
+  std::filesystem::path documents;
+  void *device;
+  void *queue;
+  std::unique_ptr<game::campaign_store> campaign;
+  std::string theatre_name;
+  resources::cockpit_mask cockpit;
+  resources::geometry_bank geometry;
+  render::framebuffer frame;
+  render::framebuffer flight_frame;
+  render::video_mode video{render::video_mode::ega};
+  std::unique_ptr<graphics::scene_renderer> renderer;
+  std::unique_ptr<game::session> game;
+  std::optional<game::scripted_flight> scripted;
+  game::flight_scene const *scene{nullptr};
+  resources::collection interface_assets;
+  resources::collection expansion_assets;
+  std::unique_ptr<game::front_end> front;
+  bool sound_on;
+  std::optional<game::key_state> keys;                                         // Made with the front end.
+  std::bitset<keys::last + 1> held_keys{};
+  int held_modifiers{0};
+  audio::effects sound;
+  audio::music music;
+  struct audio_mix {
+    audio::effects &effects;
+    audio::music &music;
+  } mix;
+  bool audio_unavailable{false};
+  std::unique_ptr<platform::audio_output> audio_output;
+  std::unique_ptr<metal::world_renderer> gpu_renderer;
+  std::string gpu_problem;
+  render::video_size view_size{1280, 720};
+  bool reserve_aircraft{false};
+  bool editing_session{false};
+  bool demonstration_session{false};
+  bool flight_frame_valid{false};
+  bool flight_frame_kept{false};
+  bool clock_was_flying{false};
+  unsigned int frame_number{0};
+  double previous_time{-1};
+  double started{-1};
+  double scene_fed{0};                                                         // The seconds given the scene to fly so far.
+  graphics::camera observer;
+  render::frame_timer frame_timer;
+  std::vector<render::frame_record> frame_records;
+  graphics::frame_time_overlay frame_overlay;
+  render::framebuffer readout{.width{0}, .height{0}, .pixels{}};
+  std::ofstream frame_log;
+  unsigned int frames_shown{0};
+  double first_flight_frame{-1};
+  double last_flight_frame{-1};
+  bool captured_once{false};
+  double tilt_reported{0};                                                     // When the made-up tilt was last reported.
+
+  state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue);
+  ~state();
+  game::preferences &preferences() {return front->options();}
+  void choose_renderer();
+  void configure_renderer();
+  void launch(game::launch_request const &launch);
+  void draw_flight(game::input_state const &input, bool preview);
+  void finish_sortie();
+  void write_summary();
+};
+
+touch_game::state::state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue) :
+  options{std::move(chosen)},
+  documents{documents},
+  device{device},
+  queue{queue},
+  cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())},
+  geometry{resources::engine_data_asset(), false},
+  interface_assets{resources::front_end_asset()},
+  expansion_assets{resources::other_worlds_asset(), &interface_assets},
+  sound_on{!options.no_sound},
+  sound{interface_assets},
+  mix{sound, music} {
+  scene = options.scene.empty() ? nullptr : game::find_flight_scene(options.scene);
+  theatre_name = scene ? std::string{scene->world} : options.theatre;
+  campaign = std::make_unique<game::campaign_store>(options.save_directory.value_or(platform::default_save_directory()));
+  campaign->select_campaign(world::find_theatre(theatre_name).campaign);
+  auto theatre{world::load_theatre(theatre_name)};
+  if(auto saved{scene ? std::nullopt : campaign->load_world(theatre_name)}) {
+    saved->sky = theatre.sky;
+    saved->environment = theatre.environment;
+    saved->briefing = std::move(theatre.briefing);
+    saved->missions = std::move(theatre.missions);
+    theatre = std::move(*saved);
+  }
+  renderer = std::make_unique<graphics::scene_renderer>(geometry, cockpit, video);
+  game = std::make_unique<game::session>(geometry, std::move(theatre));
+  if(scene) {
+    scripted.emplace(*scene);
+    scripted->start(*game);
+  }
+  renderer->initialise(game->camera().position, game->random_stream());
+  front = std::make_unique<game::front_end>(interface_assets, *campaign, options.skip_intro, scene != nullptr || options.theatre_chosen, std::nullopt,
+                                            options.no_music ? std::optional{false} : std::nullopt);
+  keys.emplace(game::key_state{.game{game}, .front{*front}, .sound_enabled{sound_on}});
+  keys->scripted = scripted.has_value();
+  auto &settings{preferences()};
+  // The screen fills the device; the 3D view takes its size from it, as the desktop game's does from its window.
+  settings.fullscreen = true;
+  if(options.resolution) {
+    settings.window_resolution = false;
+    settings.scene.resolution = *options.resolution;
+  } else {
+    settings.window_resolution = true;
+  }
+  if(options.renderer) settings.scene.renderer = *options.renderer;
+  renderer->configure(settings.scene);
+  game->set_experimental_clearance(game->world().expansion || (campaign->active_pilot() && campaign->active_pilot()->awards(game::medal::combat_master) != 0));
+  if(!scripted) game->set_beginner_flight(front->flight_controls().beginner_flight);
+  observer = game->camera();
+  renderer->preview(game->world(), observer, 0, 0, game->random_stream(), frame);
+  if(!front->in_flight()) front->render(frame);
+  clock_was_flying = front->in_flight();
+  sound.reset(campaign->current_campaign() == world::campaign_id::earth ? interface_assets : expansion_assets);
+  if(!options.frame_times.empty()) {
+    frame_log.open(documents / options.frame_times);
+    if(!frame_log) throw std::runtime_error{"cannot write the --frame-times file " + (documents / options.frame_times).string()};
+  }
+  // The GPU renderer finishes each flight frame itself, and the screen shows it from there, as the desktop game does.
+  renderer->finish_on_gpu(true);
+}
+
+touch_game::state::~state() {
+  // The renderer forgets the backend before it goes.
+  if(renderer) renderer->attach(nullptr);
+}
+
+void touch_game::state::choose_renderer() {
+  auto &settings{preferences()};
+  if(settings.scene.renderer == graphics::renderer_kind::gpu && !gpu_renderer && gpu_problem.empty()) {
+    try {
+      gpu_renderer = std::make_unique<metal::world_renderer>(device, queue);
+      std::cout << "GPU renderer: " << gpu_renderer->device() << '\n';
+      if(!gpu_renderer->finishing_failure().empty()) {
+        std::cerr << "Frames are read back for the processor to finish, rather than shown from the GPU: " << gpu_renderer->finishing_failure() << '\n';
+      }
+    } catch(std::exception const &error) {
+      gpu_renderer.reset();
+      gpu_problem = error.what();
+      std::cerr << "The GPU renderer is unavailable, so the CPU renderer draws instead: " << gpu_problem << '\n';
+    }
+  }
+  if(gpu_renderer && gpu_problem.empty() && !gpu_renderer->failure().empty()) {
+    gpu_problem = gpu_renderer->failure();
+    std::cerr << "The GPU renderer failed, so the CPU renderer draws instead: " << gpu_problem << '\n';
+  }
+  front->set_renderer_problem(settings.scene.renderer == graphics::renderer_kind::gpu ? gpu_problem : std::string{});
+  renderer->attach(gpu_renderer.get());
+}
+
+void touch_game::state::configure_renderer() {
+  choose_renderer();
+  auto &settings{preferences()};
+  // Looks never chosen follow the renderer drawing, so they fall back to the CPU's defaults with it.
+  settings.gpu_drawing = graphics::gpu_draws(settings.scene.renderer, gpu_renderer.get(), video);
+  settings.resolve_looks();
+  auto scene_settings{settings.scene};
+  if(settings.window_resolution) {
+    scene_settings.resolution = {std::clamp(view_size.width, resolution_limits::minimum_width, resolution_limits::maximum_width),
+                                 std::clamp(view_size.height, resolution_limits::minimum_height, resolution_limits::maximum_height)};
+  }
+  renderer->configure(scene_settings);
+  // A frame the GPU fails to draw is drawn on the CPU, with the looks the CPU's defaults give.
+  if(settings.gpu_drawing) {
+    settings.apply_looks(scene_settings, false);
+    renderer->configure_fallback(scene_settings);
+  }
+}
+
+void touch_game::state::launch(game::launch_request const &launch) {
+  sound.reset(campaign->current_campaign() == world::campaign_id::earth ? interface_assets : expansion_assets);
+  theatre_name = launch.theatre;
+  reserve_aircraft = launch.reserve_aircraft;
+  editing_session = launch.editing;
+  demonstration_session = !launch.recording.empty();
+  auto world{launch.training ? world::generate_training(geometry, *launch.training) : world::load_theatre(theatre_name)};
+  if(auto saved{launch.training || demonstration_session || editing_session ? std::nullopt : campaign->load_world(theatre_name)}) {
+    saved->sky = world.sky;
+    saved->environment = world.environment;
+    saved->briefing = std::move(world.briefing);
+    saved->missions = std::move(world.missions);
+    world = std::move(*saved);
+  }
+  world.expansion = campaign->current_campaign() == world::campaign_id::other_worlds;
+  world::select_airfield(world, launch.airfield);
+  game = std::make_unique<game::session>(geometry, std::move(world), reserve_aircraft);
+  game->set_experimental_clearance(game->world().expansion || (campaign->active_pilot() && campaign->active_pilot()->awards(game::medal::combat_master) != 0));
+  // A frame the last flight left drawing is never finished, and the GPU renderer is told so before the scene goes.
+  renderer->attach(nullptr);
+  renderer = std::make_unique<graphics::scene_renderer>(geometry, cockpit, video);
+  renderer->configure(preferences().scene);
+  renderer->finish_on_gpu(true);
+  renderer->initialise(game->camera().position, game->random_stream());
+  game->set_invincible(launch.invincible);
+  if(launch.editing) game->begin_builder();
+  if(demonstration_session) game->begin_recording(expansion_assets.file("dmo/" + launch.recording + ".dmo"));
+  if(!launch.comments) game->press(game::action::toggle_messages);
+  game->set_beginner_flight(front->flight_controls().beginner_flight);
+  front->begin_flight();
+  // A menu shortcut can launch on its press; its later release belongs to that menu, not the new flight or editor.
+  for(int code{keys::space}; code <= keys::last; ++code) {
+    if(held_keys.test(static_cast<unsigned int>(code))) keys->consumed_key_releases.set(static_cast<unsigned int>(code));
+  }
+  observer = game->camera();
+  flight_frame_valid = false;
+  clock_was_flying = true;
+}
+
+void touch_game::state::draw_flight(game::input_state const &input, bool const preview) {
+  auto &settings{preferences()};
+  observer = game->render_camera(settings.gpu_drawing && settings.scene.replacement_models);
+  graphics::instrument_telemetry const telemetry{
+    .aircraft{game->craft()},
+    .controls{input.stick},
+    .paused{game->is_paused()},
+    .completed{game->statistics().objectives_completed != 0},
+    .autopilot{game->autopilot_engaged()},
+    .low_altitude{game->low_altitude_warning()},
+    .timer{static_cast<uint16_t>(game->timer())},
+    .bombs{game->bomb_supply()},
+    .rocket_colour{game->rocket_indicator_colour()},
+    .damage{&game->aircraft_damage()},
+    .slalom{false},
+    .slalom_progress{game->slalom_progress()},
+  };
+  auto const *const panel{!game->in_map() && game->player() == game::player_mode::in_aircraft ? &telemetry : nullptr};
+  flight_frame_kept = false;
+  if(preview) {
+    renderer->preview(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
+  } else if(!game->in_builder()) {
+    // Nothing of it comes back unless something on the processor needs it, such as a radio message's backdrop.
+    flight_frame_kept = renderer->render_kept(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
+  } else {
+    renderer->render(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
+  }
+  flight_frame_valid = true;
+  if(!flight_frame_kept) frame = flight_frame;
+}
+
+void touch_game::state::finish_sortie() {
+  auto const result{game->results(front->take_abort())};
+  auto const previous{campaign->active_pilot() ? std::optional{*campaign->active_pilot()} : std::nullopt};
+  auto const active_theatre{campaign->active_theatre()};
+  auto const theatres{campaign->theatres()};
+  auto const previous_theatre{theatre_name != "training" && active_theatre && *active_theatre < theatres.size() ? std::optional{theatres[*active_theatre].pilot} : std::nullopt};
+  if(!demonstration_session) campaign->finish_sortie(theatre_name, game->snapshot(), result, reserve_aircraft);
+  if(demonstration_session) {
+    front->finish_editing();
+    demonstration_session = false;
+  } else if(editing_session) {
+    auto const path{campaign->save_directory() / "custom_worlds" / (std::string{world::find_theatre(theatre_name).dos_name}
+      + "_" + std::to_string(active_theatre && *active_theatre < theatres.size() ? theatres[*active_theatre].number : 0) + ".def")};
+    auto exported{game->snapshot()};
+    exported.expansion = true;
+    platform::write_binary(path, world::encode_theatre(exported));
+    auto briefing_path{path};
+    briefing_path.replace_extension(".twr");
+    platform::write_binary(briefing_path, world::theatre_briefing(theatre_name));
+    front->finish_editing();
+    editing_session = false;
+  } else {
+    front->finish_sortie(result, previous ? &*previous : nullptr, previous_theatre ? &*previous_theatre : nullptr);
+  }
+  if(result.has(game::sortie_status::earth_saved)) {
+    // The ending starts from the last indexed flight page, which only the CPU renderer draws in full.
+    if(renderer->gpu_active(observer)) {
+      renderer->attach(nullptr);
+      renderer->fall_back();
+      draw_flight({}, false);
+      renderer->attach(gpu_renderer.get());
+    }
+    front->begin_ending(renderer->indexed_frame(), renderer->colours());
+  }
+}
+
+void touch_game::state::write_summary() {
+  if(!frame_log.is_open()) return;
+  if(frame_records.empty()) render::write_log_header(frame_log, "no flight frames were timed");
+  auto const summary{render::summary_text(render::summarise(frame_records, frame_warm_up), frame_warm_up)};
+  frame_log << summary;
+  // The frames shown a second, by the display's refresh, which the frames' own times above leave out.
+  if(last_flight_frame > first_flight_frame && frame_records.size() > 1) {
+    frame_log << std::format("# shown: {:.1f} frames a second over {:.1f} s of flight\n", static_cast<double>(frame_records.size() - 1) / (last_flight_frame - first_flight_frame),
+                             last_flight_frame - first_flight_frame);
+  }
+  frame_log.flush();
+  std::cout << summary;
+}
+
+touch_game::touch_game(launch_options options, std::filesystem::path const &documents, void *const device, void *const queue) :
+  self{std::make_unique<state>(std::move(options), documents, device, queue)} {}
+
+touch_game::~touch_game() {
+  render::active_frame_timer = nullptr;
+  self->write_summary();
+}
+
+void touch_game::set_view_size(render::video_size const pixels) {
+  self->view_size = pixels;
+}
+
+void touch_game::key(int const code, key_action const change, int const modifiers) {
+  auto &s{*self};
+  if(code < 0 || code > keys::last) return;
+  s.held_keys.set(static_cast<unsigned int>(code), change != key_action::release);
+  s.held_modifiers = modifiers;
+  game::handle_key(*s.keys, code, change, modifiers);
+}
+
+void touch_game::character(uint32_t const codepoint) {
+  auto &s{*self};
+  if(s.keys->scripted) return;
+  s.front->character(codepoint);
+}
+
+void touch_game::control(game::control_id const id) {
+  auto &s{*self};
+  if(s.keys->scripted || !s.front->in_flight()) return;
+  game::activate_control(*s.keys, id);
+}
+
+void touch_game::leave() {
+  auto &s{*self};
+  s.held_keys.reset();
+  if(s.front->in_flight() && !s.keys->scripted) s.front->show_menu();
+  s.game->suspend_clock();
+}
+
+bool touch_game::sound_enabled() const noexcept {
+  return self->sound_on;
+}
+
+bool touch_game::ready_to_capture() const noexcept {
+  auto const &s{*self};
+  return s.options.hold_at < 0 || (s.scripted && s.scene_fed >= s.options.hold_at && s.front->in_flight());
+}
+
+render::framebuffer const &touch_game::captured() {
+  auto &s{*self};
+  if(s.flight_frame_kept && s.renderer->read_kept(s.flight_frame)) return s.flight_frame;
+  return s.frame;
+}
+
+bool touch_game::frame(double const now, hands const &held, shown_frame &shown) {
+  auto &s{*self};
+  auto &front{*s.front};
+  auto &settings{s.preferences()};
+  if(s.started < 0) s.started = now;
+  if(s.previous_time < 0) s.previous_time = now;
+  render::active_frame_timer = s.frame_log.is_open() || s.keys->frame_times_shown ? &s.frame_timer : nullptr;
+  if(render::active_frame_timer) s.frame_timer.begin();
+  if(s.keys->close_requested) return false;
+  // Keys the launch options press, each once its time has come.
+  for(auto const &timed : s.options.presses) {
+    if(timed.at <= now - s.started && timed.at > s.previous_time - s.started) {
+      key(timed.code, key_action::press, 0);
+      key(timed.code, key_action::release, 0);
+    }
+  }
+  if(s.options.seconds > 0 && now - s.started >= s.options.seconds) return false;
+  s.sound.volume(static_cast<float>(settings.effects_volume));
+  s.music.volume(static_cast<float>(settings.music_volume));
+  if(s.clock_was_flying && !front.in_flight()) s.game->suspend_clock();
+  s.clock_was_flying = front.in_flight();
+  if(front.quitting()) return false;
+  if(!s.audio_unavailable && (s.sound_on || front.music() != audio::music_cue::silent) && !s.audio_output) {
+    try {
+      s.audio_output = std::make_unique<platform::audio_output>([](void *const userdata, std::span<float> const samples) noexcept {
+        auto &mix{*static_cast<state::audio_mix *>(userdata)};
+        mix.effects.render(samples);
+        mix.music.mix(samples);
+      }, &s.mix);
+    } catch(std::exception const &error) {
+      std::cerr << "WARNING: audio unavailable: " << error.what() << std::endl;
+      s.sound_on = false;
+      s.audio_unavailable = true;
+    }
+  }
+  if(auto const launch{front.take_launch()}) s.launch(*launch);
+  if(front.in_flight()) s.game->resume_from_tower();
+  if(front.take_map()) s.game->press(game::action::toggle_map);
+  if(auto const relocation{front.take_relocation()}; relocation && s.game->player() == game::player_mode::in_aircraft) s.game->relocate(*relocation);
+  double const elapsed{std::min(now - s.previous_time, 0.1)};
+  s.previous_time = now;
+  front.advance(elapsed);
+  game::input_state input;
+  bool fast_forwarding{false};
+  s.configure_renderer();
+  if(!s.scripted) s.game->set_beginner_flight(front.flight_controls().beginner_flight);
+  // A made-up tilt for the simulator, which measures none.
+  std::optional<tilt_stick> tilt{held.tilt};
+  if(s.options.tilt_wave || s.options.tilt_roll) {
+    double const t{now - s.started};
+    double const roll{s.options.tilt_wave ? 25.0 * std::sin(2.0 * std::numbers::pi * t / 6.0) : *s.options.tilt_roll};
+    double const back{s.options.tilt_wave ? 40.0 + 15.0 * std::sin(2.0 * std::numbers::pi * t / 9.0) : *s.options.tilt_back};
+    tilt = tilt_to_stick(held_at(roll, back), tilt_default_reference(tilt_landscape_right), tilt_landscape_right, 1.0);
+  }
+  if(front.in_flight()) {
+    auto key_down{[&](int const code){
+      return code >= 0 && code <= keys::last && s.held_keys.test(static_cast<unsigned int>(code));
+    }};
+    bool const walking{s.game->player() == game::player_mode::on_foot && !s.game->remote_control()};
+    auto down{[&](game::control_id const id){
+      auto const found{std::ranges::find(settings.bindings, id, &game::control_binding::id)};
+      if(found == settings.bindings.end() || !game::applies(*found, walking)) return false;
+      return key_down(found->key) || key_down(found->alternate);
+    }};
+    using enum game::control_id;
+    fast_forwarding = down(fast_forward) && !s.game->in_builder() && !s.game->in_map() && !s.game->is_paused();
+    input.accelerated_walking = walking && fast_forwarding;
+    input.stick.roll = static_cast<int16_t>((down(roll_right) - down(roll_left)) * 512);
+    input.stick.pitch = static_cast<int16_t>((down(pitch_up) - down(pitch_down)) * 512);
+    input.stick.rudder = static_cast<int16_t>((down(rudder_left) - down(rudder_right)) * 512);
+    if(held.controller && input.stick.rudder == 0) input.stick.rudder = static_cast<int16_t>(std::lround(std::clamp(-held.rudder, -1.0f, 1.0f) * 512.0f));
+    input.stick.brakes = down(brakes) || held.brakes;
+    input.throttle_up = down(throttle_up) || held.throttle_up || now - s.started < s.options.throttle_seconds;
+    input.throttle_down = down(throttle_down) || held.throttle_down;
+    input.walk_forward = down(forward) || (walking && held.throttle_up);
+    input.walk_backward = down(backward) || (walking && held.throttle_down);
+    input.strafe = static_cast<int16_t>(down(strafe_left) - down(strafe_right));
+    input.jump = down(jump);
+    input.drop_through = down(drop_through);
+    input.weapons.gun = down(gun) || down(pistol);
+    input.weapons.cannon = down(cannon);
+    input.weapons.missile = down(missile);
+    input.weapons.sustained = settings.sustained_fire;
+    input.view = {
+      .left{key_down(keys::left)},
+      .right{key_down(keys::right)},
+      .up{key_down(keys::up)},
+      .down{key_down(keys::down)},
+      .below{key_down(keys::keypad_5)},
+      .modifier{key_down(keys::left_control) || key_down(keys::right_control)}
+    };
+    input.map = {
+      .higher{key_down(keys::page_down) || key_down(keys::keypad_3)},
+      .lower{key_down(keys::page_up) || key_down(keys::keypad_9)},
+      .home{key_down(keys::home)},
+      .rotate{key_down(keys::left_shift)},
+      .slow{key_down(keys::letter('S'))},
+      .move_object{key_down(keys::left_alt)},
+      .rotate_object{key_down(keys::letter('A'))}
+    };
+    if(s.game->in_builder() || s.game->in_map()) {
+      input.stick.roll = static_cast<int16_t>((key_down(keys::right) - key_down(keys::left)) * 512);
+      input.stick.pitch = static_cast<int16_t>((key_down(keys::down) - key_down(keys::up)) * 512);
+      input.walk_forward = key_down(keys::keypad_5);
+      input.walk_backward = key_down(keys::keypad_0);
+    }
+    // The controller's stick, or else the tilt, flies as a joystick does, through the original's response.
+    std::optional<game::joystick_sample> stick;
+    auto axis{[](float const value){
+      return static_cast<int16_t>(std::lround(std::clamp(value, -1.0f, 1.0f) * 32'767.0f));
+    }};
+    if(held.controller) {
+      stick = game::joystick_sample{.axes{axis(held.stick_x), axis(held.stick_y)}};
+    } else if(tilt) {
+      stick = game::joystick_sample{.axes{static_cast<int16_t>(tilt->x), static_cast<int16_t>(tilt->y)}};
+    }
+    if(stick && !walking) {
+      stick->gun = held.gun;
+      stick->missile = held.missile;
+      game::apply_joystick(input, *stick, input.view.modifier || s.game->looking_around());
+    } else {
+      input.weapons.gun = input.weapons.gun || held.gun;
+      input.weapons.missile = input.weapons.missile || held.missile;
+    }
+    render::mark_frame(render::frame_part::input);
+    double game_seconds{0};
+    if(s.scripted) {
+      // A hold stops the scene after exactly the seconds asked, as the capture tool's --advance does, however the
+      // frames came: the scene flies whole updates of what it is given, so the same seconds fly the same updates.
+      double const given{s.options.hold_at >= 0 ? std::max(std::min(elapsed, s.options.hold_at - s.scene_fed), 0.0) : elapsed};
+      s.scene_fed += given;
+      if(given > 0) game_seconds = s.scripted->advance(*s.game, given);
+      input = {.stick{s.scripted->stick()}};
+    } else {
+      game_seconds = s.game->update_frame(now, input, fast_forwarding);
+    }
+    render::mark_frame(render::frame_part::simulation);
+    if(s.scripted && s.scripted->finished() && s.options.hold_at < 0) return false;
+    static_cast<void>(game_seconds);
+    // The made-up tilt and what the aircraft does with it, once a second, for the simulator's log.
+    if((s.options.tilt_wave || s.options.tilt_roll) && tilt && !s.scripted && now - s.tilt_reported >= 1.0 && s.game->player() == game::player_mode::in_aircraft) {
+      s.tilt_reported = now;
+      auto const &attitude{s.game->craft().attitude};
+      std::cout << std::format("tilt at {:.0f} s: stick {:+6} {:+6} of 32767, aircraft pitch {:+6.1f} (positive nose down) roll {:+6.1f} degrees\n",
+                               now - s.started, tilt->x, tilt->y, std::bit_cast<int16_t>(attitude.pitch) * 360.0 / 65'536.0,
+                               std::bit_cast<int16_t>(attitude.roll) * 360.0 / 65'536.0) << std::flush;
+    }
+    s.observer = s.game->camera();
+  }
+  // Audio.
+  s.music.select(s.audio_unavailable ? audio::music_cue::silent : front.music());
+  auto audio_frame{audio::observe(*s.game)};
+  audio_frame.active = s.sound_on && !s.game->in_builder() && front.in_flight() && !s.game->is_paused() && !s.game->in_map();
+  audio_frame.dead = audio_frame.dead && s.sound_on && (front.in_flight() || front.current_page() == game::interface_page::outcome);
+  s.sound.update(audio_frame);
+  if(front.take_finish() || (front.in_flight() && s.game->finished())) {
+    if(s.scripted) return false;                                               // Scenes never write into a named pilot's campaign.
+    s.finish_sortie();
+  }
+  if(front.in_flight() && s.game->take_tower()) front.show_intelligence(s.game->world(), world::nearest_airfield(s.game->world(), s.game->camera().position));
+  if(front.in_flight()) {
+    if(auto const notice{s.game->take_radio()}) {
+      // The message shows over the last frame, which the processor needs: read back, if it stayed on the GPU.
+      if(s.flight_frame_valid && s.flight_frame_kept) s.flight_frame_valid = s.renderer->read_kept(s.flight_frame);
+      s.flight_frame_kept = false;
+      if(!s.flight_frame_valid) s.draw_flight(input, true);
+      front.show_radio(*notice, s.flight_frame);
+    }
+  }
+  shown = {};
+  shown.flying = front.in_flight();
+  if(!front.in_flight()) {
+    if(s.clock_was_flying) s.game->suspend_clock();
+    s.clock_was_flying = false;
+    front.set_joystick_found(held.controller || tilt.has_value());
+    front.render(s.frame);
+    shown.pixels = &s.frame;
+    shown.menu_text = front.editing_name() || front.current_page() == game::interface_page::briefing;
+    ++s.frame_number;
+    s.frame_timer.cancel();
+    return true;
+  }
+  render::mark_frame(render::frame_part::other);
+  s.draw_flight(input, s.game->is_paused());
+  render::mark_frame(render::frame_part::copy);
+  // A frame finished on the GPU is shown from there, with the readout drawn beside it and put over it.
+  bool const from_gpu{s.flight_frame_kept && s.gpu_renderer && s.gpu_renderer->finished_texture() != nullptr};
+  s.readout = {.width{0}, .height{0}, .pixels{}};
+  if(s.keys->frame_times_shown) {
+    if(from_gpu) {
+      s.readout = s.frame_overlay.image(s.gpu_renderer->finished_size().width, s.gpu_renderer->finished_size().height, s.interface_assets.file("font8.bin"));
+      shown.readout = &s.readout;
+    } else {
+      s.frame_overlay.draw(s.frame, s.interface_assets.file("font8.bin"));
+    }
+    render::mark_frame(render::frame_part::overlay);
+  }
+  ++s.frame_number;
+  if(from_gpu) {
+    shown.texture = s.gpu_renderer->finished_texture();
+    shown.texture_size = s.gpu_renderer->finished_size();
+  } else {
+    shown.pixels = &s.frame;
+  }
+  if(s.frame_timer.running()) {
+    auto record{s.frame_timer.end()};
+    record.width = from_gpu ? s.gpu_renderer->finished_size().width : s.frame.width;
+    record.height = from_gpu ? s.gpu_renderer->finished_size().height : s.frame.height;
+    record.gpu = s.renderer->gpu_active(s.observer);
+    s.frame_overlay.add(record);
+    if(s.frame_log.is_open()) {
+      if(s.frame_records.empty()) {
+        std::string description{std::format("iOS, renderer {}", settings.scene.renderer == graphics::renderer_kind::gpu ? "gpu" : "cpu")};
+        if(s.gpu_renderer) description += " (" + s.gpu_renderer->device() + ")";
+        if(!s.gpu_problem.empty()) description += ", the GPU renderer unavailable: " + s.gpu_problem;
+        if(s.gpu_renderer && !s.gpu_renderer->finishing_failure().empty()) description += ", frames read back: " + s.gpu_renderer->finishing_failure();
+        if(s.scene) description += std::format(", scene {}", s.scene->name);
+        description += std::format(", render threads {}, looks:", settings.scene.render_threads == 0 ? std::string{"auto"} : std::to_string(settings.scene.render_threads));
+        for(auto const &look : game::modern_looks) description += std::format(" {} {}", game::look_flag(look), settings.scene.*look.value ? "on" : "off");
+        render::write_log_header(s.frame_log, description);
+        s.first_flight_frame = now;
+      }
+      render::write_log_record(s.frame_log, s.frame_records.size(), record);
+      s.frame_records.push_back(record);
+      s.last_flight_frame = now;
+    }
+  }
+  return true;
+}
+
+} // namespace corncob::ios

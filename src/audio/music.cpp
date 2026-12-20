@@ -4,6 +4,7 @@
 #include <atomic>
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include "gain.h"
 #include "resources/assets.h"
 

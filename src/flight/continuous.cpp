@@ -162,7 +162,7 @@ landing_result landing_elapsed(aircraft_state &aircraft, angular_response &respo
   // their projection of the body's velocity, which the reference pass leaves as it is, so it isn't taken again each step.
   auto rolling{aircraft.body_velocity};
   rolling.y = 0;
-  auto const reference{aircraft.on_ground ? maths::transform(aircraft.body_to_world, rolling) : aircraft.velocity};
+  auto const reference{aircraft.on_ground ? maths::transform(aircraft.body_to_world, rolling) : maths::fixed_vector{aircraft.velocity}};
   auto const result{advance_landing(evaluated, spring, landing, input, {})};
   aircraft.on_ground = evaluated.on_ground;
   if(result == landing_result::airborne || result == landing_result::fatal || result == landing_result::crash_landing) return result;

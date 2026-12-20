@@ -1,0 +1,500 @@
+// Corncob Redux on iPhone and iPad: a UIKit app around the game, which runs a frame at each refresh of the display, flown
+// by tilting the device, by the buttons over the screen, a hardware keyboard or a game controller.
+#import <CoreMotion/CoreMotion.h>
+#import <GameController/GameController.h>
+#import <ImageIO/ImageIO.h>
+#import <Metal/Metal.h>
+#import <QuartzCore/QuartzCore.h>
+#import <UIKit/UIKit.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#include <algorithm>
+#include <array>
+#include <iostream>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+#include "game/preferences.h"
+#include "hid_keys.h"
+#include "metal_presenter.h"
+#include "tilt.h"
+#include "touch_game.h"
+#include "touch_pad.h"
+
+#if !__has_feature(objc_arc)
+#error "the iOS app is compiled with automatic reference counting"
+#endif
+
+namespace {
+
+namespace keys = corncob::platform::key;
+using corncob::ios::pad_button;
+using corncob::platform::key_action;
+
+// The sensitivities the tilt button steps through; 0 turns tilt off.
+std::array<double, 6> constexpr sensitivities{0.0, 0.5, 0.75, 1.0, 1.5, 2.0};
+NSString *const sensitivity_setting{@"tiltSensitivity"};
+
+int modifiers_of(UIKeyModifierFlags const flags) {
+  return ((flags & UIKeyModifierShift) != 0 ? corncob::platform::shift_modifier : 0) | ((flags & UIKeyModifierControl) != 0 ? corncob::platform::control_modifier : 0)
+    | ((flags & UIKeyModifierAlternate) != 0 ? corncob::platform::alt_modifier : 0) | ((flags & UIKeyModifierCommand) != 0 ? corncob::platform::super_modifier : 0);
+}
+
+// Writes the frame as a PNG, for --capture.
+bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
+  if(frame.pixels.empty()) return false;
+  CGColorSpaceRef const space{CGColorSpaceCreateWithName(kCGColorSpaceSRGB)};
+  CGDataProviderRef const data{CGDataProviderCreateWithData(nullptr, frame.pixels.data(), frame.pixels.size() * sizeof(frame.pixels[0]), nullptr)};
+  CGImageRef const image{CGImageCreate(frame.width, frame.height, 8, 32, frame.width * 4, space, kCGImageAlphaNoneSkipLast | kCGBitmapByteOrderDefault, data, nullptr, false,
+                                       kCGRenderingIntentDefault)};
+  CGImageDestinationRef const destination{CGImageDestinationCreateWithURL((__bridge CFURLRef)url, (__bridge CFStringRef)UTTypePNG.identifier, 1, nullptr)};
+  bool written{false};
+  if(destination && image) {
+    CGImageDestinationAddImage(destination, image, nullptr);
+    written = CGImageDestinationFinalize(destination);
+  }
+  if(destination) CFRelease(destination);
+  if(image) CGImageRelease(image);
+  CGDataProviderRelease(data);
+  CGColorSpaceRelease(space);
+  return written;
+}
+
+} // anonymous namespace
+
+// The view the game is drawn in: its layer is a Metal layer.
+@interface CorncobMetalView : UIView
+@end
+@implementation CorncobMetalView
++ (Class)layerClass {
+  return CAMetalLayer.class;
+}
+@end
+
+@class CorncobGameController;
+
+// Takes typing from the on-screen keyboard while it is up, for the pages that ask for a pilot's name and the like.
+@interface CorncobTyping : UIView <UIKeyInput>
+@property(nonatomic, weak) CorncobGameController *game;
+@end
+
+@interface CorncobGameController : UIViewController
+- (void)typeText:(NSString *)text;
+- (void)typeBackspace;
+- (void)leave;
+@end
+
+@implementation CorncobTyping
+- (BOOL)canBecomeFirstResponder {
+  return YES;
+}
+- (BOOL)hasText {
+  return YES;
+}
+- (void)insertText:(NSString *)text {
+  [self.game typeText:text];
+}
+- (void)deleteBackward {
+  [self.game typeBackspace];
+}
+- (UITextAutocorrectionType)autocorrectionType {
+  return UITextAutocorrectionTypeNo;
+}
+- (UITextAutocapitalizationType)autocapitalizationType {
+  return UITextAutocapitalizationTypeAllCharacters;
+}
+@end
+
+@implementation CorncobGameController {
+  std::unique_ptr<corncob::ios::touch_game> game;
+  std::unique_ptr<corncob::ios::metal_presenter> presenter;
+  corncob::ios::launch_options options;
+  id<MTLDevice> device;
+  id<MTLCommandQueue> queue;
+  CADisplayLink *link;
+  CorncobTouchPad *pad;
+  CorncobTyping *typing;
+  UILabel *problem;
+  CMMotionManager *motion;
+  tilt_gravity reference;
+  bool referenced;
+  bool was_flying;
+  // The controller's buttons as last seen, to act on each press once.
+  bool pad_menu;
+  bool pad_view;
+  bool pad_up;
+  bool pad_down;
+  bool pad_left;
+  bool pad_right;
+  bool pad_accept;
+  bool pad_back;
+  bool captured;
+  bool chasing;                                                                 // The view button last chose the view from outside.
+  double started;
+  NSURL *documents;
+}
+
+- (void)loadView {
+  self.view = [[CorncobMetalView alloc] initWithFrame:UIScreen.mainScreen.bounds];
+  self.view.multipleTouchEnabled = YES;
+  self.view.backgroundColor = UIColor.blackColor;
+}
+
+- (void)viewDidLoad {
+  [super viewDidLoad];
+  documents = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+  std::vector<std::string> arguments;
+  for(NSString *argument in NSProcessInfo.processInfo.arguments) arguments.emplace_back(argument.UTF8String);
+  if(!arguments.empty()) arguments.erase(arguments.begin());
+  try {
+    options = corncob::ios::parse_launch_options(arguments);
+    device = MTLCreateSystemDefaultDevice();
+    if(!device) throw std::runtime_error{"this device has no Metal GPU"};
+    queue = [device newCommandQueue];
+    auto *const layer{static_cast<CAMetalLayer *>(self.view.layer)};
+    presenter = std::make_unique<corncob::ios::metal_presenter>(device, queue, layer);
+    game = std::make_unique<corncob::ios::touch_game>(options, std::filesystem::path{documents.path.UTF8String}, (__bridge void *)device, (__bridge void *)queue);
+  } catch(std::exception const &error) {
+    [self showProblem:error.what()];
+    return;
+  }
+  pad = [[CorncobTouchPad alloc] initWithFrame:self.view.bounds];
+  pad.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+  pad.hidden = options.no_controls;
+  [self.view addSubview:pad];
+  typing = [[CorncobTyping alloc] initWithFrame:CGRectZero];
+  typing.game = self;
+  [self.view addSubview:typing];
+  motion = [CMMotionManager new];
+  if(motion.deviceMotionAvailable) {
+    motion.deviceMotionUpdateInterval = 1.0 / 60.0;
+    [motion startDeviceMotionUpdates];
+  }
+  started = CACurrentMediaTime();
+  link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
+  link.preferredFrameRateRange = CAFrameRateRangeMake(60, 60, 60);
+  [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+}
+
+- (void)showProblem:(char const *)what {
+  std::cerr << "ERROR: " << what << std::endl;
+  problem = [[UILabel alloc] initWithFrame:CGRectInset(self.view.bounds, 40, 40)];
+  problem.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+  problem.numberOfLines = 0;
+  problem.textColor = UIColor.whiteColor;
+  problem.textAlignment = NSTextAlignmentCenter;
+  problem.text = [NSString stringWithFormat:@"Corncob Redux cannot start:\n%s", what];
+  [self.view addSubview:problem];
+}
+
+- (BOOL)prefersStatusBarHidden {
+  return YES;
+}
+- (BOOL)prefersHomeIndicatorAutoHidden {
+  return YES;
+}
+- (UIRectEdge)preferredScreenEdgesDeferringSystemGestures {
+  return UIRectEdgeAll;
+}
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
+  return UIInterfaceOrientationMaskLandscape;
+}
+- (BOOL)canBecomeFirstResponder {
+  return YES;
+}
+- (void)viewDidAppear:(BOOL)animated {
+  [super viewDidAppear:animated];
+  [self becomeFirstResponder];
+}
+
+- (CGFloat)scale {
+  return self.view.window.screen.nativeScale > 0 ? self.view.window.screen.nativeScale : UIScreen.mainScreen.nativeScale;
+}
+
+- (void)viewDidLayoutSubviews {
+  [super viewDidLayoutSubviews];
+  CGFloat const scale{[self scale]};
+  auto *const layer{static_cast<CAMetalLayer *>(self.view.layer)};
+  layer.contentsScale = scale;
+  layer.drawableSize = CGSizeMake(self.view.bounds.size.width * scale, self.view.bounds.size.height * scale);
+  if(game) {
+    // The 3D view fills the safe area, in pixels, at most 1920 across: beyond that the CPU renderer slows more than
+    // the screen sharpens.
+    CGRect const area{[self safeArea]};
+    double const shrink{std::min(1.0, 1920.0 / std::max<double>(area.size.width, 1.0))};
+    game->set_view_size({static_cast<unsigned int>(area.size.width * shrink), static_cast<unsigned int>(area.size.height * shrink)});
+  }
+}
+
+// The screen clear of its notch and rounded corners, in the drawable's pixels.
+- (CGRect)safeArea {
+  CGFloat const scale{[self scale]};
+  CGRect const area{UIEdgeInsetsInsetRect(self.view.bounds, self.view.safeAreaInsets)};
+  return CGRectMake(area.origin.x * scale, area.origin.y * scale, area.size.width * scale, area.size.height * scale);
+}
+
+- (tilt_orientation)orientation {
+  return self.view.window.windowScene.interfaceOrientation == UIInterfaceOrientationLandscapeLeft ? tilt_landscape_left : tilt_landscape_right;
+}
+
+- (double)sensitivity {
+  NSNumber *const saved{[NSUserDefaults.standardUserDefaults objectForKey:sensitivity_setting]};
+  return saved ? saved.doubleValue : 1.0;
+}
+
+- (NSString *)sensitivityLabel {
+  double const chosen{[self sensitivity]};
+  if(chosen <= 0) return @"TILT OFF";
+  if(!motion.deviceMotionAvailable) return @"NO TILT";
+  return [NSString stringWithFormat:@"TILT x%.2g", chosen];
+}
+
+- (std::optional<tilt_gravity>)gravity {
+  CMDeviceMotion *const now{motion.deviceMotion};
+  if(!now) return std::nullopt;
+  return tilt_gravity{now.gravity.x, now.gravity.y, now.gravity.z};
+}
+
+- (void)recentre {
+  if(auto const now{[self gravity]}) {
+    reference = tilt_recentre(*now, referenced ? reference : tilt_default_reference([self orientation]));
+    referenced = true;
+  }
+}
+
+// From the cockpit to the view from outside the aircraft, and back.
+- (void)changeView {
+  chasing = !chasing;
+  game->control(chasing ? corncob::game::control_id::third_person : corncob::game::control_id::first_person);
+}
+
+- (void)press:(int)code {
+  game->key(code, key_action::press, 0);
+  game->key(code, key_action::release, 0);
+}
+
+- (void)typeText:(NSString *)text {
+  if(!game) return;
+  for(NSUInteger at{0}; at < text.length;) {
+    NSRange const range{[text rangeOfComposedCharacterSequenceAtIndex:at]};
+    NSString *const character{[text substringWithRange:range]};
+    at = NSMaxRange(range);
+    if([character isEqualToString:@"\n"]) {
+      [self press:keys::enter];
+      continue;
+    }
+    // The menus' font has no lower case: names are typed in capitals, as on the original's keyboard.
+    UTF32Char codepoint{0};
+    if([character.uppercaseString getBytes:&codepoint maxLength:sizeof(codepoint) usedLength:nullptr encoding:NSUTF32LittleEndianStringEncoding options:0
+                                     range:NSMakeRange(0, character.uppercaseString.length) remainingRange:nullptr]) {
+      game->character(codepoint);
+    }
+  }
+}
+
+- (void)typeBackspace {
+  if(game) [self press:keys::backspace];
+}
+
+- (void)leave {
+  if(game) game->leave();
+}
+
+// A hardware keyboard's keys, as GLFW codes, with the characters they type.
+- (BOOL)keysOf:(NSSet<UIPress *> *)presses change:(key_action)change {
+  if(!game) return NO;
+  BOOL handled{NO};
+  for(UIPress *press in presses) {
+    UIKey *const key{press.key};
+    if(!key) continue;
+    int const code{corncob::ios::glfw_key(key.keyCode)};
+    if(code == keys::unbound) continue;
+    int const modifiers{modifiers_of(key.modifierFlags)};
+    game->key(code, change, modifiers);
+    if(change == key_action::press && (modifiers & (corncob::platform::control_modifier | corncob::platform::super_modifier)) == 0) {
+      NSString *const typed{key.characters};
+      if(typed.length == 1 && [typed characterAtIndex:0] >= 0x20 && [typed characterAtIndex:0] < 0x7f) game->character([typed characterAtIndex:0]);
+    }
+    handled = YES;
+  }
+  return handled;
+}
+- (void)pressesBegan:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
+  if(![self keysOf:presses change:key_action::press]) [super pressesBegan:presses withEvent:event];
+}
+- (void)pressesEnded:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
+  if(![self keysOf:presses change:key_action::release]) [super pressesEnded:presses withEvent:event];
+}
+- (void)pressesCancelled:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
+  if(![self keysOf:presses change:key_action::release]) [super pressesCancelled:presses withEvent:event];
+}
+
+- (void)controller:(corncob::ios::hands &)held flying:(bool)flying {
+  /// The first extended gamepad: its left stick flies, its right stick's x steers on the ground and yaws, the triggers
+  /// work the throttle; A fires, B launches a missile, X brakes, Y changes the view and Menu opens the menu. In the
+  /// menus, the D-pad, A and B work the arrows, OK and Back
+  GCExtendedGamepad *const gamepad{GCController.current.extendedGamepad};
+  if(!gamepad) return;
+  auto edge{[](bool &was, bool const now){
+    bool const pressed{now && !was};
+    was = now;
+    return pressed;
+  }};
+  bool const menu{edge(pad_menu, gamepad.buttonMenu.pressed)};
+  bool const view{edge(pad_view, gamepad.buttonY.pressed)};
+  bool const up{edge(pad_up, gamepad.dpad.up.pressed)};
+  bool const down{edge(pad_down, gamepad.dpad.down.pressed)};
+  bool const left{edge(pad_left, gamepad.dpad.left.pressed)};
+  bool const right{edge(pad_right, gamepad.dpad.right.pressed)};
+  bool const accept{edge(pad_accept, gamepad.buttonA.pressed)};
+  bool const back{edge(pad_back, gamepad.buttonB.pressed)};
+  if(flying) {
+    held.controller = true;
+    held.stick_x = gamepad.leftThumbstick.xAxis.value;
+    held.stick_y = -gamepad.leftThumbstick.yAxis.value;
+    held.rudder = gamepad.rightThumbstick.xAxis.value;
+    held.throttle_up = held.throttle_up || gamepad.rightTrigger.pressed;
+    held.throttle_down = held.throttle_down || gamepad.leftTrigger.pressed;
+    held.gun = held.gun || gamepad.buttonA.pressed;
+    held.missile = held.missile || gamepad.buttonB.pressed;
+    held.brakes = held.brakes || gamepad.buttonX.pressed;
+    if(menu) [self press:keys::escape];
+    if(view) [self changeView];
+  } else {
+    if(up) [self press:keys::up];
+    if(down) [self press:keys::down];
+    if(left) [self press:keys::left];
+    if(right) [self press:keys::right];
+    if(accept) [self press:keys::enter];
+    if(back || menu) [self press:keys::escape];
+  }
+}
+
+- (void)tick:(CADisplayLink *)sender {
+  if(!game) return;
+  @autoreleasepool {
+    corncob::ios::hands held;
+    for(auto const button : [pad takeTaps]) {
+      switch(button) {
+      case pad_button::view:
+        [self changeView];
+        break;
+      case pad_button::recentre:
+        [self recentre];
+        break;
+      case pad_button::menu:
+      case pad_button::back:
+        [self press:keys::escape];
+        break;
+      case pad_button::up:
+        [self press:keys::up];
+        break;
+      case pad_button::down:
+        [self press:keys::down];
+        break;
+      case pad_button::left:
+        [self press:keys::left];
+        break;
+      case pad_button::right:
+        [self press:keys::right];
+        break;
+      case pad_button::accept:
+        [self press:keys::enter];
+        break;
+      case pad_button::keyboard:
+        if(typing.isFirstResponder) {
+          [typing resignFirstResponder];
+          [self becomeFirstResponder];
+        } else {
+          [typing becomeFirstResponder];
+        }
+        break;
+      case pad_button::sensitivity: {
+        double const now{[self sensitivity]};
+        auto const at{std::ranges::find_if(sensitivities, [&](double const step){return step >= now - 1e-9;})};
+        double const chosen{at == sensitivities.end() || at + 1 == sensitivities.end() ? sensitivities.front() : *(at + 1)};
+        [NSUserDefaults.standardUserDefaults setDouble:chosen forKey:sensitivity_setting];
+        break;
+      }
+      default:
+        break;
+      }
+    }
+    held.throttle_up = [pad holding:pad_button::throttle_up];
+    held.throttle_down = [pad holding:pad_button::throttle_down];
+    held.gun = [pad holding:pad_button::gun];
+    held.missile = [pad holding:pad_button::missile];
+    held.brakes = [pad holding:pad_button::brakes];
+    double const sensitivity{[self sensitivity]};
+    if(sensitivity > 0) {
+      if(auto const now{[self gravity]}) {
+        if(!referenced) reference = tilt_default_reference([self orientation]);
+        held.tilt = tilt_to_stick(*now, reference, [self orientation], sensitivity);
+      }
+    }
+    [self controller:held flying:was_flying];
+    corncob::ios::shown_frame shown;
+    double const now{CACurrentMediaTime()};
+    if(!game->frame(now, held, shown)) {
+      // The game ended: --seconds, a scene's end or Quit. An app may not close itself for good, but this one is done.
+      game.reset();
+      exit(EXIT_SUCCESS);
+    }
+    // A flight starts from the attitude the device is held in.
+    if(shown.flying && !was_flying) [self recentre];
+    was_flying = shown.flying;
+    if(!shown.menu_text && typing.isFirstResponder) {
+      [typing resignFirstResponder];
+      [self becomeFirstResponder];
+    }
+    [pad showFlight:shown.flying typing:shown.menu_text sensitivity:[self sensitivityLabel]];
+    presenter->present(shown.pixels, (__bridge id<MTLTexture>)shown.texture, shown.texture_size, shown.readout, [self safeArea]);
+    if(!options.capture.empty() && !captured && now - started >= options.capture_at && game->ready_to_capture()) {
+      captured = true;
+      NSURL *const url{[documents URLByAppendingPathComponent:[NSString stringWithUTF8String:options.capture.c_str()]]};
+      bool const written{write_png(game->captured(), url)};
+      std::cout << (written ? "Captured " : "Could not capture ") << url.path.UTF8String << std::endl;
+      // A still is all a capture without --seconds is for.
+      if(options.seconds <= 0) {
+        game.reset();
+        exit(written ? EXIT_SUCCESS : EXIT_FAILURE);
+      }
+    }
+  }
+}
+
+@end
+
+@interface CorncobSceneDelegate : UIResponder <UIWindowSceneDelegate>
+@property(nonatomic, strong) UIWindow *window;
+@end
+
+@implementation CorncobSceneDelegate
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)connectionOptions {
+  auto *const windowScene{static_cast<UIWindowScene *>(scene)};
+  self.window = [[UIWindow alloc] initWithWindowScene:windowScene];
+  self.window.rootViewController = [CorncobGameController new];
+  [self.window makeKeyAndVisible];
+}
+- (void)sceneWillResignActive:(UIScene *)scene {
+  [static_cast<CorncobGameController *>(self.window.rootViewController) leave];
+}
+@end
+
+@interface CorncobAppDelegate : UIResponder <UIApplicationDelegate>
+@end
+
+@implementation CorncobAppDelegate
+- (UISceneConfiguration *)application:(UIApplication *)application configurationForConnectingSceneSession:(UISceneSession *)session
+                              options:(UISceneConnectionOptions *)options {
+  UISceneConfiguration *const configuration{[[UISceneConfiguration alloc] initWithName:@"Default" sessionRole:session.role]};
+  configuration.delegateClass = CorncobSceneDelegate.class;
+  return configuration;
+}
+@end
+
+int main(int const argc, char *argv[]) {
+  @autoreleasepool {
+    return UIApplicationMain(argc, argv, nil, NSStringFromClass(CorncobAppDelegate.class));
+  }
+}
