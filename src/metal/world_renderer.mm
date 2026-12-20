@@ -471,7 +471,8 @@ std::vector<bool> world_renderer::state::draw_views(id<MTLCommandBuffer> const c
   bool const indices{!frame.surface_colours.empty() || frame.keep_indices};
   // The outputs drawn this frame, and their formats.
   attachment_set present{1u << colour_attachment};
-  if(frame.glow) present |= 1u << glow_attachment;
+  // Fringes read the glow where they read their target, so with FETCH it is drawn for them even where no glow is kept.
+  if(frame.glow || (smooth && fetch)) present |= 1u << glow_attachment;
   if(depths) present |= 1u << depth_attachment;
   if(indices) present |= 1u << index_attachment;
   if(smooth) present |= 1u << order_attachment;
