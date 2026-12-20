@@ -145,15 +145,17 @@ jobs:
     defaults:
       run:
         shell: bash
+    # Each secret is given only to the steps that use it, never to the checkout action.
     env:
-      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-      ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-      API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
       BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'com.corncobredux.game' }}
     steps:
       - name: Check for the signing secrets
         id: secrets
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
         run: |
           if [[ -n $TEAM_ID && -n $KEY_ID && -n $ISSUER_ID && -n $API_KEY ]]; then
             echo present=true >> "$GITHUB_OUTPUT"
@@ -168,11 +170,18 @@ jobs:
       # The team ID lands in the build tree and derived data, so both stay in the runner's temporary folder.
       - name: Configure for the developer account
         if: steps.secrets.outputs.present == 'true'
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           cmake -S . -B "$RUNNER_TEMP/build-ios" -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCORNCOB_IOS_TEAM="$TEAM_ID" -DCORNCOB_IOS_BUNDLE_ID="$BUNDLE_ID" -DCORNCOB_IOS_BUILD_NUMBER=${{ github.run_number }}
       - name: Archive and upload
         if: steps.secrets.outputs.present == 'true'
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
         run: |
           key="$RUNNER_TEMP/AuthKey.p8"
           (umask 077 && printf '%s\n' "$API_KEY" > "$key")
