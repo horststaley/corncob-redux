@@ -124,6 +124,10 @@ void ground_field::update(maths::world_position const &observer, maths::random_s
     double const ratio{size / smallest};
     return nearest * ratio * std::sqrt(std::sqrt(ratio));
   }};
+  // reach_of(size) is nearest * (size / smallest)^reach_growth, rounded a few times: no more than this times a cell's
+  // growth, which rules out a dot whose distance is beyond it without working out its reach.
+  double const most_reach_per_growth{nearest / (smallest * std::sqrt(std::sqrt(smallest))) * (1.0 + 1e-6)};
+  if(cells.empty()) cells.resize(8 * 16 * 16);
   int const finest{std::clamp(static_cast<int>(std::floor(std::log2(smallest))), 0, coarsest_level)};
   int const coarsest{std::clamp(static_cast<int>(std::floor(std::log2(largest))), 0, coarsest_level)};
   for(int level{finest}; level <= coarsest; ++level) {
@@ -143,17 +147,25 @@ void ground_field::update(maths::world_position const &observer, maths::random_s
       for(int64_t column{(centre.x - margin) >> level}; column <= (centre.x + margin) >> level; ++column) {
         double const column_edge{nearest_edge(column, centre.x)};
         if(column_edge * column_edge + row_edge * row_edge >= outside) continue;
-        // hash the wrapped coordinates, so that the field is seamless where world positions wrap
-        uint64_t const x{static_cast<uint32_t>(column << level)};
-        uint64_t const y{static_cast<uint32_t>(row << level)};
-        uint64_t const hash{mix(mix(x << 32 | y) + static_cast<unsigned int>(level))};
-        double const dx{(static_cast<double>(column) + unit(hash)) * cell - centre.x};
-        double const dy{(static_cast<double>(row) + unit(hash >> 21)) * cell - centre.y};
+        auto &dot{cells[static_cast<unsigned int>(level & 7) << 8 | static_cast<unsigned int>(row & 15) << 4 | static_cast<unsigned int>(column & 15)]};
+        if(dot.level != level || dot.row != row || dot.column != column) {
+          // hash the wrapped coordinates, so that the field is seamless where world positions wrap
+          uint64_t const x{static_cast<uint32_t>(column << level)};
+          uint64_t const y{static_cast<uint32_t>(row << level)};
+          uint64_t const hash{mix(mix(x << 32 | y) + static_cast<unsigned int>(level))};
+          // sizes are rarer towards twice the cell, by as much as a reach in step with them would show more of them
+          double const size{cell / std::sqrt(1.0 - 0.75 * unit(hash >> 42))};
+          dot = {row, column, (static_cast<double>(column) + unit(hash)) * cell, (static_cast<double>(row) + unit(hash >> 21)) * cell, size,
+                 static_cast<float>(size * std::sqrt(std::sqrt(size))), level};
+        }
+        double const dx{dot.x - centre.x};
+        double const dy{dot.y - centre.y};
         double const distance{dx * dx + dy * dy};
         if(distance >= outside) continue;
-        // sizes are rarer towards twice the cell, by as much as a reach in step with them would show more of them
-        double const size{cell / std::sqrt(1.0 - 0.75 * unit(hash >> 42))};
+        double const size{dot.size};
         if(size < smallest) continue;
+        double const most_reach{most_reach_per_growth * dot.growth};
+        if(distance > most_reach * most_reach) continue;
         double const reach{reach_of(size)};
         if(reach >= furthest) continue;
         if(distance >= reach * reach) continue;

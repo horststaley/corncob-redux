@@ -70,6 +70,12 @@ private:
   std::vector<unsigned int> orders;                                            // Each view's, which never overlap.
   std::vector<view_point> clipped;
   std::vector<view_point> spare;
+  // A triangle's corner as the RDP takes it: on a quarter pixel, at a depth, and as rdpq_triangle hands it to the RSP.
+  struct corner {
+    float shown[3];
+    std::array<uint32_t, 2> handed;
+  };
+  std::vector<corner> corners;                                                 // A polygon's, for each triangle of its fan.
   // What the RSP holds in its three corner slots for its triangles, as last written: quarter pixels, and depth.
   std::array<std::array<uint32_t, 2>, 3> slots{};
   bool slots_known{false};
@@ -110,10 +116,18 @@ private:
     rdpq_mode_zbuf(on, on);
     pipe_in_use = false;
   }
-  // A point's depth for the RDP, raised by its shape's place in the paint order.
-  float rdp_depth(double const reciprocal) const {
+  // How the current shape's place in the paint order raises its depths: a scale for depth_reach, and a step.
+  struct order_raise {
+    float scale;
+    float step;
+  };
+  order_raise raise() const {
     float const steps{static_cast<float>(std::min(orders[view_index], maximum_order))};
-    float const depth{1.0f - depth_reach * static_cast<float>(reciprocal) * (1.0f + steps * relative_step) - steps * order_step};
+    return {1.0f + steps * relative_step, steps * order_step};
+  }
+  // A point's depth for the RDP, raised by its shape's place in the paint order.
+  static float rdp_depth(double const reciprocal, order_raise const &raised) {
+    float const depth{1.0f - depth_reach * static_cast<float>(reciprocal) * raised.scale - raised.step};
     return std::clamp(depth, nearest_depth, 1.0f);
   }
   // A rear view reverses depth, keeping the aircraft's left on the screen's left.
@@ -149,42 +163,45 @@ private:
   // goes to the nearest, where the RSP would move it up and left; and a polygon's corner takes its plane's depth where
   // it lands, so that triangles in one plane agree on it, where nearby depth changes by many of paint order's steps in
   // a quarter pixel down the frame.
-  void triangle(point const &a, point const &b, point const &c, depth_plane const *const plane = nullptr) {
+  static corner corner_of(point const &p, depth_plane const *const plane, order_raise const &raised) {
     // The nearest quarter pixel half a pixel up or left, in quarters, by truncating what is positive for any coordinate
     // the views reach: a call to floor costs more.
     auto quarters{[](float const coordinate){return static_cast<int>(coordinate * 4.0f + (0.5f - 2.0f + 1024.0f)) - 1024;}};
-    float corners[3][3];
-    std::array<std::array<uint32_t, 2>, 3> handed;
-    auto corner{[&](point const &p, unsigned int const n){
-      int const x{quarters(p.x)};
-      int const y{quarters(p.y)};
-      auto &shown{corners[n]};
-      shown[0] = static_cast<float>(x) * 0.25f;
-      shown[1] = static_cast<float>(y) * 0.25f;
-      shown[2] = rdp_depth(plane ? plane->across * (shown[0] + 0.5) + plane->down * (shown[1] + 0.5) + plane->base : p.depth);
-      // As rdpq_triangle hands a corner to the RSP: quarter pixels, and 15 bits of depth.
-      auto const z{static_cast<int16_t>(shown[2] * 0x7fff)};
-      handed[n] = {uint32_t{static_cast<uint16_t>(x)} << 16 | static_cast<uint16_t>(y), uint32_t{static_cast<uint16_t>(z)} << 16};
-    }};
-    corner(a, 0);
-    corner(b, 1);
-    corner(c, 2);
+    int const x{quarters(p.x)};
+    int const y{quarters(p.y)};
+    corner result;
+    auto &shown{result.shown};
+    shown[0] = static_cast<float>(x) * 0.25f;
+    shown[1] = static_cast<float>(y) * 0.25f;
+    shown[2] = rdp_depth(plane ? plane->across * (shown[0] + 0.5) + plane->down * (shown[1] + 0.5) + plane->base : p.depth, raised);
+    // Quarter pixels, and 15 bits of depth.
+    auto const z{static_cast<int16_t>(shown[2] * 0x7fff)};
+    result.handed = {uint32_t{static_cast<uint16_t>(x)} << 16 | static_cast<uint16_t>(y), uint32_t{static_cast<uint16_t>(z)} << 16};
+    return result;
+  }
+  void triangle(corner const &a, corner const &b, corner const &c) {
     if(!pipe_in_use) {
-      rdpq_triangle(&TRIFMT_ZBUF, corners[0], corners[1], corners[2]);
+      rdpq_triangle(&TRIFMT_ZBUF, a.shown, b.shown, c.shown);
       pipe_in_use = true;
-      slots = handed;
+      slots = {a.handed, b.handed, c.handed};
       slots_known = true;
       return;
     }
     // Then as rdpq_triangle does, each corner into its slot and the triangle after them, but leaving a slot that holds
     // its corner already, as a fan's first corner's does.
+    std::array<corner const *, 3> const corners{&a, &b, &c};
     for(unsigned int n{0}; n != 3; ++n) {
-      if(slots_known && slots[n] == handed[n]) continue;
-      rspq_write(RDPQ_OVL_ID, RDPQ_CMD_TRIANGLE_DATA, 32 * n, handed[n][0], handed[n][1], 0, 0, 0, 0);
-      slots[n] = handed[n];
+      auto const &handed{corners[n]->handed};
+      if(slots_known && slots[n] == handed) continue;
+      rspq_write(RDPQ_OVL_ID, RDPQ_CMD_TRIANGLE_DATA, 32 * n, handed[0], handed[1], 0, 0, 0, 0);
+      slots[n] = handed;
     }
     slots_known = true;
     rdpq_write(6, RDPQ_OVL_ID, RDPQ_CMD_TRIANGLE, 0xc000 | (RDPQ_CMD_TRI | 1) << 8);
+  }
+  void triangle(point const &a, point const &b, point const &c, depth_plane const *const plane = nullptr) {
+    auto const raised{raise()};
+    triangle(corner_of(a, plane, raised), corner_of(b, plane, raised), corner_of(c, plane, raised));
   }
   // Columns [left, right) and rows [top, bottom) of the frame at one depth, as two triangles.
   void square(float const left, float const top, float const right, float const bottom, float const reciprocal) {
@@ -326,13 +343,20 @@ private:
       if(shape.surface_depth) result.depth = static_cast<float>(1.0 / anchor);
       return result;
     }};
+    if(surface) {
+      // In one plane, each corner is the same for every triangle of the fan.
+      auto const raised{raise()};
+      corners.clear();
+      for(auto const &p : clipped) corners.push_back(corner_of(vertex(p), &*surface, raised));
+      for(size_t i{2}; i < corners.size(); ++i) triangle(corners.front(), corners[i - 1], corners[i]);
+      ++orders[view_index];
+      return;
+    }
     point const first{vertex(clipped.front())};
     point previous{vertex(clipped[1])};
     for(size_t i{2}; i < clipped.size(); ++i) {
       point const next{vertex(clipped[i])};
-      if(surface) {
-        triangle(first, previous, next, &*surface);
-      } else {
+      {
         // Without one plane, each triangle of the fan takes its own, as the CPU renderer interpolates each across its own
         // corners; or, seen edge on, its corners' own depths.
         std::array<view_point, 3> const corners{view_point{clipped.front()}, view_point{clipped[i - 1]}, view_point{clipped[i]}};

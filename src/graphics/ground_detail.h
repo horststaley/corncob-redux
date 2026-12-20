@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <vector>
@@ -20,6 +21,25 @@ private:
   bool ready{false};
   double range_multiplier{1.0};
   std::optional<maths::world_position> placed;                                 // Where the dots were last chosen around; none while the native bank stands in for them.
+  // What update() works out for a cell from its hash alone, kept while the cells around the observer stay the same: each
+  // grid's cells near it, by their row and column wrapped to 16.
+  struct cell_dot {
+    int64_t row{0};
+    int64_t column{0};
+    double x{0};                                                               // The dot's place, before taking the observer's.
+    double y{0};
+    double size{0};
+    float growth{0};                                                           // The size to the power of reach_growth, near enough to rule out a dot well beyond reach.
+    int level{-1};
+  };
+  // A cell's dot is the same whichever field holds it, so a copy of the field, as the renderer makes each frame, keeps its
+  // own rather than copying them.
+  struct cell_dots : std::vector<cell_dot> {
+    cell_dots() = default;
+    cell_dots(cell_dots const &) noexcept {}
+    cell_dots &operator=(cell_dots const &) noexcept { return *this; }
+  };
+  cell_dots cells;
 
 public:
   void density(unsigned int count);
