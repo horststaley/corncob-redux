@@ -70,6 +70,12 @@ private:
   std::vector<unsigned int> orders;                                            // Each view's, which never overlap.
   std::vector<view_point> clipped;
   std::vector<view_point> spare;
+  // What the RSP holds in its three corner slots for its triangles, as last written: quarter pixels, and depth.
+  std::array<std::array<uint32_t, 2>, 3> slots{};
+  bool slots_known{false};
+  // Whether rdpq counts the RDP's pipeline as in use since its last change of mode, as a triangle drawn through it marks
+  // it, so that the next change waits for the pipeline: until then, triangles may be handed to the RSP directly.
+  bool pipe_in_use{false};
 
   // The scissor follows the view only once something is drawn in it: the views take turns, shape by shape, and most of
   // what one view is given lies outside it.
@@ -86,6 +92,7 @@ private:
     if(scissor_view != view_index) {
       scissor_view = view_index;
       rdpq_set_scissor(view.bounds.left, view.bounds.top, view.bounds.right, view.bounds.bottom);
+      pipe_in_use = false;
     }
     if(index == colour) return;
     colour = index;
@@ -93,6 +100,7 @@ private:
     if(stipple != stippled) {
       stippled = stipple;
       rdpq_mode_alphacompare(stipple ? -1 : 0);
+      pipe_in_use = false;
     }
     rdpq_set_prim_color(shown(frame.colours[index & 15u], stipple ? 128 : 255));
   }
@@ -100,6 +108,7 @@ private:
     if(on == depth_on) return;
     depth_on = on;
     rdpq_mode_zbuf(on, on);
+    pipe_in_use = false;
   }
   // A point's depth for the RDP, raised by its shape's place in the paint order.
   float rdp_depth(double const reciprocal) const {
@@ -141,21 +150,41 @@ private:
   // it lands, so that triangles in one plane agree on it, where nearby depth changes by many of paint order's steps in
   // a quarter pixel down the frame.
   void triangle(point const &a, point const &b, point const &c, depth_plane const *const plane = nullptr) {
-    // The nearest quarter pixel half a pixel up or left, by truncating what is positive for any coordinate the views
-    // reach: a call to floor costs more.
-    auto quarter{[](float const coordinate){return static_cast<float>(static_cast<int>(coordinate * 4.0f + (0.5f - 2.0f + 1024.0f)) - 1024) * 0.25f;}};
-    auto corner{[&](point const &p, float (&shown)[3]){
-      shown[0] = quarter(p.x);
-      shown[1] = quarter(p.y);
+    // The nearest quarter pixel half a pixel up or left, in quarters, by truncating what is positive for any coordinate
+    // the views reach: a call to floor costs more.
+    auto quarters{[](float const coordinate){return static_cast<int>(coordinate * 4.0f + (0.5f - 2.0f + 1024.0f)) - 1024;}};
+    float corners[3][3];
+    std::array<std::array<uint32_t, 2>, 3> handed;
+    auto corner{[&](point const &p, unsigned int const n){
+      int const x{quarters(p.x)};
+      int const y{quarters(p.y)};
+      auto &shown{corners[n]};
+      shown[0] = static_cast<float>(x) * 0.25f;
+      shown[1] = static_cast<float>(y) * 0.25f;
       shown[2] = rdp_depth(plane ? plane->across * (shown[0] + 0.5) + plane->down * (shown[1] + 0.5) + plane->base : p.depth);
+      // As rdpq_triangle hands a corner to the RSP: quarter pixels, and 15 bits of depth.
+      auto const z{static_cast<int16_t>(shown[2] * 0x7fff)};
+      handed[n] = {uint32_t{static_cast<uint16_t>(x)} << 16 | static_cast<uint16_t>(y), uint32_t{static_cast<uint16_t>(z)} << 16};
     }};
-    float first[3];
-    float second[3];
-    float third[3];
-    corner(a, first);
-    corner(b, second);
-    corner(c, third);
-    rdpq_triangle(&TRIFMT_ZBUF, first, second, third);
+    corner(a, 0);
+    corner(b, 1);
+    corner(c, 2);
+    if(!pipe_in_use) {
+      rdpq_triangle(&TRIFMT_ZBUF, corners[0], corners[1], corners[2]);
+      pipe_in_use = true;
+      slots = handed;
+      slots_known = true;
+      return;
+    }
+    // Then as rdpq_triangle does, each corner into its slot and the triangle after them, but leaving a slot that holds
+    // its corner already, as a fan's first corner's does.
+    for(unsigned int n{0}; n != 3; ++n) {
+      if(slots_known && slots[n] == handed[n]) continue;
+      rspq_write(RDPQ_OVL_ID, RDPQ_CMD_TRIANGLE_DATA, 32 * n, handed[n][0], handed[n][1], 0, 0, 0, 0);
+      slots[n] = handed[n];
+    }
+    slots_known = true;
+    rdpq_write(6, RDPQ_OVL_ID, RDPQ_CMD_TRIANGLE, 0xc000 | (RDPQ_CMD_TRI | 1) << 8);
   }
   // Columns [left, right) and rows [top, bottom) of the frame at one depth, as two triangles.
   void square(float const left, float const top, float const right, float const bottom, float const reciprocal) {
@@ -178,6 +207,7 @@ private:
       if(left >= right || top >= bottom) return;
       use_colour(index);
       rdpq_fill_rectangle(left, top, right, bottom);
+      pipe_in_use = false;
     }};
     if(horizontal == 0) {
       // Rows at or above the horizon are sky: base - across * y >= 0.
@@ -462,6 +492,7 @@ private:
     rdpq_set_scissor(0, 0, frame.size.width, frame.size.height);
     view_index = scissor_view = ~0u;
     rdpq_clear_z(ZBUF_MAX);
+    pipe_in_use = false;
     std::ranges::fill(orders, 0u);
   }
 
