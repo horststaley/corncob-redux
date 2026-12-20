@@ -519,7 +519,9 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     auto axis{[](float const value){
       return static_cast<int16_t>(std::lround(std::clamp(value, -1.0f, 1.0f) * 32'767.0f));
     }};
-    if(held.controller) {
+    // A made-up tilt is the run's to fly by, whatever controller the simulator reports.
+    bool const made_up{s.options.tilt_wave || s.options.tilt_roll};
+    if(held.controller && !made_up) {
       stick = game::joystick_sample{.axes{axis(held.stick_x), axis(held.stick_y)}};
     } else if(tilt) {
       stick = game::joystick_sample{.axes{static_cast<int16_t>(tilt->x), static_cast<int16_t>(tilt->y)}};
@@ -551,8 +553,10 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     if((s.options.tilt_wave || s.options.tilt_roll) && tilt && !s.scripted && now - s.tilt_reported >= 1.0 && s.game->player() == game::player_mode::in_aircraft) {
       s.tilt_reported = now;
       auto const &attitude{s.game->craft().attitude};
-      std::cout << std::format("tilt at {:.0f} s: stick {:+6} {:+6} of 32767, aircraft pitch {:+6.1f} (positive nose down) roll {:+6.1f} degrees\n",
-                               now - s.started, tilt->x, tilt->y, std::bit_cast<int16_t>(attitude.pitch) * 360.0 / 65'536.0,
+      std::cout << std::format("tilt at {:.0f} s: stick {:+6} {:+6} of 32767, to the engine {:+4} {:+4} of 512{}, aircraft pitch {:+6.1f} (positive nose down) "
+                               "roll {:+6.1f} degrees\n",
+                               now - s.started, tilt->x, tilt->y, input.stick.roll, input.stick.pitch, held.controller ? ", a controller connected" : "",
+                               std::bit_cast<int16_t>(attitude.pitch) * 360.0 / 65'536.0,
                                std::bit_cast<int16_t>(attitude.roll) * 360.0 / 65'536.0) << std::flush;
     }
     s.observer = s.game->camera();
