@@ -194,29 +194,26 @@ private:
     uint8_t const right_colour{static_cast<uint8_t>(horizontal > 0 ? 11 : 2)};
     fill(bounds.left, bounds.top, bounds.right, bounds.bottom, right_colour);
     auto crossing{[&](double const y){return bounds.left - (base - across * (y - 0.5)) / horizontal + 0.5;}};
-    // The part of the view left of the crossing, clipped to the view's columns on both sides: a nearly level horizon
-    // crosses the rows thousands of pixels away, beyond the RSP's 16-bit corners.
+    // The part of the view left of the crossing: the view's rectangle cut by that line, whichever edges it crosses, with
+    // its corners inside the view. (A nearly level horizon crosses the rows thousands of pixels away, beyond the RSP's
+    // 16-bit corners.)
     using corner = std::array<double, 2>;
-    std::array<corner, 8> part{{{double(bounds.left), double(bounds.top)}, {crossing(bounds.top), double(bounds.top)},
-                                {crossing(bounds.bottom), double(bounds.bottom)}, {double(bounds.left), double(bounds.bottom)}}};
-    size_t count{4};
-    // Keeps the part where side * (edge - x) >= 0.
-    auto clip{[&](double const edge, double const side){
-      std::array<corner, 8> kept{};
-      size_t kept_count{0};
-      for(size_t i{0}; i != count; ++i) {
-        auto const &a{part[i]};
-        auto const &b{part[(i + 1) % count]};
-        double const da{side * (edge - a[0])};
-        double const db{side * (edge - b[0])};
-        if(da >= 0) kept[kept_count++] = a;
-        if((da >= 0) != (db >= 0)) kept[kept_count++] = {edge, a[1] + (b[1] - a[1]) * (da / (da - db))};
+    std::array<corner, 4> const view_corners{{{double(bounds.left), double(bounds.top)}, {double(bounds.right), double(bounds.top)},
+                                               {double(bounds.right), double(bounds.bottom)}, {double(bounds.left), double(bounds.bottom)}}};
+    std::array<corner, 5> part{};
+    size_t count{0};
+    for(size_t i{0}; i != view_corners.size(); ++i) {
+      auto const &a{view_corners[i]};
+      auto const &b{view_corners[(i + 1) % view_corners.size()]};
+      // How far each corner is left of the crossing, along its row.
+      double const da{crossing(a[1]) - a[0]};
+      double const db{crossing(b[1]) - b[0]};
+      if(da >= 0) part[count++] = a;
+      if((da >= 0) != (db >= 0)) {
+        double const t{da / (da - db)};
+        part[count++] = {a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t};
       }
-      part = kept;
-      count = kept_count;
-    }};
-    clip(bounds.right, 1);
-    clip(bounds.left, -1);
+    }
     if(count < 3) return;
     use_colour(left_colour);
     point const first{static_cast<float>(part[0][0]), static_cast<float>(part[0][1]), 0};
@@ -392,6 +389,21 @@ private:
       float const x{static_cast<float>(static_cast<int>(p.x))};
       float const y{static_cast<float>(static_cast<int>(p.y))};
       square(x, y, x + 1, y + 1, p.depth);
+    } else if(radius > 16) {
+      // A large disc, row by row within the view, as the processor lights it: a fan's corners could lie thousands of
+      // pixels out, beyond the RSP's 16-bit corners, and its sides would stray from the circle by more than a pixel.
+      int const top{static_cast<int>(std::floor(std::max<double>(bounds.top, p.y - radius)))};
+      int const bottom{static_cast<int>(std::ceil(std::min<double>(bounds.bottom, p.y + radius)))};
+      for(int y{top}; y < bottom; ++y) {
+        double const down{y + 0.5 - p.y};
+        double const squared{radius * radius - down * down};
+        if(squared < 0) continue;
+        double const half{std::sqrt(squared)};
+        // The columns whose middles are within half of the centre.
+        double const left{std::max<double>(bounds.left, std::ceil(p.x - half - 0.5))};
+        double const right{std::min<double>(bounds.right, std::floor(p.x + half - 0.5) + 1)};
+        if(left < right) square(static_cast<float>(left), static_cast<float>(y), static_cast<float>(right), static_cast<float>(y + 1), p.depth);
+      }
     } else {
       int const sides{std::clamp(static_cast<int>(radius * 2) + 6, 8, 32)};
       float const r{static_cast<float>(radius)};

@@ -141,6 +141,11 @@ triangle's corners on a quarter pixel and the CPU renderer anywhere, and
 where the CPU renderer's lines are walks of points and the RDP's thin
 ribbons. Nothing is missing or added.
 
+The landing's horizon is nearly level and none of its discs is large, so the
+stills don't show a steeply banked horizon or a disc far bigger than the view.
+Each is drawn inside the view, and the rule each uses to choose its pixels was
+compared, off the ROM, with the CPU renderer's on random cases.
+
 ### Memory
 
 The ROM needs the Expansion Pak's 8 MB. The program is 1.9 MB, the three
