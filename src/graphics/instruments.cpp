@@ -97,6 +97,20 @@ void draw_gunsight(indexed_framebuffer &target, random_source &random, clip_rect
   }
 }
 
+std::vector<clip_rectangle> gunsight_strokes(clip_rectangle const &bounds, screen_point const &centre, double const scale) {
+  /// draw_gunsight's strokes, which come to the same rectangles at its own size as scaled
+  std::vector<clip_rectangle> strokes;
+  for(auto const &stroke : std::array<clip_rectangle, 4>{{{-12, 0, -3, 2}, {5, 0, 14, 2}, {0, -8, 2, -2}, {0, 4, 2, 10}}}) {
+    int const left{centre.x + static_cast<int>(std::lround(stroke.left * scale))};
+    int const top{centre.y + static_cast<int>(std::lround(stroke.top * scale))};
+    int const right{std::max(left + 1, centre.x + static_cast<int>(std::lround(stroke.right * scale)))};
+    int const bottom{std::max(top + 1, centre.y + static_cast<int>(std::lround(stroke.bottom * scale)))};
+    clip_rectangle const lit{std::max(left, bounds.left), std::max(top, bounds.top), std::min(right, bounds.right), std::min(bottom, bounds.bottom)};
+    if(lit.left < lit.right && lit.top < lit.bottom) strokes.push_back(lit);
+  }
+  return strokes;
+}
+
 void recolour_button(indexed_framebuffer &target, cockpit_button const button, colour_index const source, colour_index const destination) {
   /// DRAWBUTTON searches all four colour planes, with an exclusive right edge and inclusive final row
   static std::array<clip_rectangle, 14> constexpr regions{

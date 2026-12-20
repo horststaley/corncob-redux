@@ -73,6 +73,20 @@ struct shadow_fragment {
   uint32_t data;
 };
 
+// The cockpit, for a backend that draws it itself around and over the views it keeps, in place of the layer: the panel's
+// pixels in the palette's indices, as the original's 640x350 cockpit image lays them out, of which rows [200, 350) show;
+// where its top-left corner goes on the frame and how many of the frame's pixels each of its own spans; each index as
+// shown; and the gunsight's strokes, the frame's pixels lit in index 7, already clipped to the view. Any of the frame's
+// pixels outside the views that the panel misses are black.
+struct cockpit_finish {
+  indexed_framebuffer const *panel{nullptr};                                   // None without the cockpit.
+  double left{0};
+  double top{0};
+  double scale{1};
+  std::span<render::rgba_pixel const> colours;
+  std::span<clip_rectangle const> gunsight;
+};
+
 // What the processor hands a backend that finishes a frame itself, from the views it kept: the shadows to darken them
 // by, their glow to spread, and the pixels the processor draws over and around them.
 struct frame_finish {
@@ -93,6 +107,9 @@ struct frame_finish {
   // the views; alpha 0 where the views show instead. A pixel of the third-person view's HUD has an alpha between, and
   // goes over the views by that much of 255, as hud_blend blends it.
   render::framebuffer const *layer{nullptr};
+  // For a backend that draws the cockpit itself, instead of the layer, when the frame shows nothing else of the
+  // processor's: no third-person HUD, mirror or sharp instruments.
+  cockpit_finish const *cockpit{nullptr};
 };
 
 // Draws a frame's views from their recording into the output's view rectangles, leaving every other pixel as it was.
@@ -130,6 +147,8 @@ protected:
   virtual void keep(world_frame const & /*frame*/, view_drawing const & /*drawing*/) {}
   virtual void complete(frame_finish const & /*finish*/) {}
   virtual void hand_back(render::framebuffer & /*output*/) {}
+  // A backend that finishes frames itself and draws the cockpit around them, from the panel's own pixels, says so.
+  virtual bool draws_cockpit() const noexcept {return false;}
 
 public:
   virtual ~world_backend() = default;
@@ -157,6 +176,8 @@ public:
   }
   // Whether it can finish frames itself, so that nothing need be read back from the graphics card.
   bool finishes_frames() const noexcept {return reason.empty() && finishes();}
+  // Whether it draws the cockpit of the frames it finishes, taking frame_finish's cockpit rather than its layer.
+  bool draws_cockpit_itself() const noexcept {return finishes_frames() && draws_cockpit();}
   // Draws a frame's views and keeps them on the card, for finish_kept to finish there, with whatever the processor
   // draws: it hands nothing back. Either is false, having noted why, as draw is.
   bool draw_kept(world_frame const &frame, view_drawing const &drawing) noexcept {

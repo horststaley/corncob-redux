@@ -52,6 +52,9 @@ struct instrument_telemetry {
 };
 
 void draw_gunsight(indexed_framebuffer &target, random_source &random, clip_rectangle const &bounds, screen_point const &centre, double scale = 1.0);
+// The pixels draw_gunsight lights, as rectangles of columns [left, right) and rows [top, bottom), all in its colour 7;
+// those it leaves out of the bounds altogether are left out.
+std::vector<clip_rectangle> gunsight_strokes(clip_rectangle const &bounds, screen_point const &centre, double scale = 1.0);
 
 // What the panel's needles and control marks show in a frame, read from the aircraft and the controls.
 struct instrument_readings {
