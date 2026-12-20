@@ -472,7 +472,7 @@ int run() {
   bench.begin(seconds_now());
 #endif // CORNCOB_N64_BENCHMARK
 #ifdef CORNCOB_N64_STILLS
-  double flight_now{seconds_now()};                                           // The flight's own clock, a tenth of a second a frame.
+  double flight_now{0.0};                                                     // The flight's own clock, an eighth of a second a frame.
 #else
   double previous_now{seconds_now()};
 #endif // CORNCOB_N64_STILLS
@@ -530,9 +530,10 @@ int run() {
     }
     render::mark_frame(render::frame_part::input);
 #ifdef CORNCOB_N64_STILLS
-    // A still is of the same moment however fast the frames come: each moves the flight on by a tenth of a second.
+    // A still is of the same moment however fast the frames come: each moves the flight on by a tenth of a second. The
+    // free flight's clock moves on by an eighth, which adds without rounding, and the game takes at most 0.1 s of it.
     double const elapsed{0.1};
-    flight_now += elapsed;
+    flight_now += 0.125;
 #else
     double const now{seconds_now()};
     double const elapsed{std::min(now - previous_now, 0.1)};

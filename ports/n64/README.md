@@ -57,8 +57,8 @@ frame timer (`--frame-times` on the PC), over two flights:
    from the cockpit.
 2. **Over the airfield**: the PC's scripted `white-sands-landing` flight, from
    1.5 km out, low over the airfield's buildings, past the tower, to the
-   touchdown and rollout: 32 seconds of game time, which take about 75 at
-   the speed the N64 runs it (below).
+   touchdown and rollout: 32 seconds of game time, which the N64 now flies in
+   32 seconds (in step 1 they took about 75).
 
 Each flight's first 2 seconds are left out. The results stay on the screen,
 and go to the emulator's log, until Start: each flight's mean frame rate, its
@@ -123,7 +123,9 @@ too:
   1,300 pairs over the airfield, for overlap. Now it sorts them along one axis
   and tests only the pairs near enough on every axis that they could overlap,
   about 40, in the order the old loop met them, and finds them again after any
-  collision that might have moved, added or removed objects. With the next
+  collision that might have moved, added or removed objects. After eight such
+  collisions in one step, the rest of that step tests every pair as before,
+  so a step full of hits costs little more than it used to. With the next
   change, it took the simulation over the airfield from 127 ms a frame to 33,
   both at six steps a frame, while frames still took more than 0.1 s.
 - **The camera's position**: the simulation asked for the whole camera, with
@@ -141,8 +143,8 @@ too:
 - **The panel**: each frame's panel used to start as a copy of the whole
   640x350 panel. Now the renderer notes which blocks of 32 columns of each row
   the instruments drew in, and puts back only those blocks for the next frame.
-  The N64's backend keeps its 320x240 image of the panel for each frame in
-  flight, and remakes only the blocks drawn in since, from 7 ms a frame to
+  The N64's backend keeps its image of the panel's part of the 320x240 frame
+  for each frame in flight, and remakes only the blocks drawn in since, from 7 ms a frame to
   about 2.
 - **The backend's views**: a polygon that lies wholly outside one of the
   view's edges is dropped before its plane is worked out, and the RDP's
@@ -311,7 +313,7 @@ ares, and give its log to
   them, so that the CPU no longer turns the frame into colours or copies it to
   the display. The renderer works the panel's pixels out from the cockpit's
   mask once, and puts back for each frame only the rows' pixels the last
-  frame's instruments drew; the backend keeps its 320x240 image of the panel
+  frame's instruments drew; the backend keeps its image of the panel's part of the 320x240 frame
   for each frame in flight, and remakes only those pixels.
   If the backend can't draw a frame, the CPU renderer draws it, and the rest,
   as before, and the reason goes to the emulator's log.
