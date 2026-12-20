@@ -239,8 +239,9 @@ them for a week, as `corncob-redux-n64`.
   `world_backend`. The backend draws it with libdragon's rdpq, as triangles
   the RSP sets up and the RDP fills, flat coloured and depth tested, as the
   CPU renderer draws each command: the sky and ground split at the horizon,
-  polygons, lines as thin ribbons, ground dots as squares, discs as fans, and
-  the stars without depth. A stippled colour lights half its pixels by chance,
+  polygons, lines as thin ribbons, ground dots as squares, discs as fans (or,
+  over 16 pixels in radius, one span a row inside the view), and the stars
+  without depth. A stippled colour lights half its pixels by chance,
   as the CPU renderer's does, through the RDP's comparison of a half alpha
   with noise. Then it draws the cockpit around the views and the gunsight over
   them, so that the CPU no longer turns the frame into colours or copies it to
