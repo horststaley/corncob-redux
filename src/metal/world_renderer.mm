@@ -180,6 +180,8 @@ struct world_renderer::state {
   std::unique_ptr<frame_finisher> finisher;
   std::string finishing_problem;
   frame_finisher::kept_views kept;
+  // The encoder open on the frame's commands, which Metal requires ended even where drawing stops for an error.
+  id<MTLCommandEncoder> encoding{nil};
 
   state(id<MTLDevice> device, id<MTLCommandQueue> queue) : device{device}, queue{queue}, arena{device} {}
 
@@ -193,6 +195,21 @@ struct world_renderer::state {
                             graphics::clip_rectangle const &bounds, id<MTLTexture> drawn, bool glow,
                             std::function_ref<void(id<MTLRenderCommandEncoder>)> prepare);
   std::vector<bool> draw_views(id<MTLCommandBuffer> commands, graphics::world_frame const &frame, graphics::view_drawing const &drawing);
+  template<typename encoder> encoder opened(encoder const begun) {
+    /// The encoder just begun, kept as the one open
+    encoding = begun;
+    return begun;
+  }
+  void ended(id<MTLCommandEncoder> const encoder) {
+    /// The encoder ended, and none open
+    [encoder endEncoding];
+    encoding = nil;
+  }
+  void abandon_encoding() {
+    /// Whatever encoder drawing left open when it stopped for an error, ended
+    if(encoding) [encoding endEncoding];
+    encoding = nil;
+  }
 };
 
 namespace {
@@ -408,14 +425,14 @@ void world_renderer::state::draw_layered_fringes(id<MTLCommandBuffer> const comm
   MTLOrigin const origin{static_cast<NSUInteger>(bounds.left), static_cast<NSUInteger>(bounds.top), 0};
   MTLSize const extent{static_cast<NSUInteger>(bounds.right - bounds.left), static_cast<NSUInteger>(bounds.bottom - bounds.top), 1};
   for(std::size_t layer{0}; layer != layers.size(); ++layer) {
-    id<MTLBlitCommandEncoder> const copier{[commands blitCommandEncoder]};
+    id<MTLBlitCommandEncoder> const copier{opened([commands blitCommandEncoder])};
     [copier copyFromTexture:drawn sourceSlice:0 sourceLevel:0 sourceOrigin:origin sourceSize:extent toTexture:colour_copy destinationSlice:0 destinationLevel:0
           destinationOrigin:origin];
     if(glow) {
       [copier copyFromTexture:outputs[glow_attachment] sourceSlice:0 sourceLevel:0 sourceOrigin:origin sourceSize:extent toTexture:glow_copy destinationSlice:0
              destinationLevel:0 destinationOrigin:origin];
     }
-    [copier endEncoding];
+    ended(copier);
     MTLRenderPassDescriptor *const pass{[MTLRenderPassDescriptor renderPassDescriptor]};
     pass.colorAttachments[colour_attachment].texture = drawn;
     pass.colorAttachments[colour_attachment].loadAction = MTLLoadActionLoad;
@@ -425,7 +442,7 @@ void world_renderer::state::draw_layered_fringes(id<MTLCommandBuffer> const comm
       pass.colorAttachments[glow_attachment].loadAction = MTLLoadActionLoad;
       pass.colorAttachments[glow_attachment].storeAction = MTLStoreActionStore;
     }
-    id<MTLRenderCommandEncoder> const encoder{[commands renderCommandEncoderWithDescriptor:pass]};
+    id<MTLRenderCommandEncoder> const encoder{opened([commands renderCommandEncoderWithDescriptor:pass])};
     prepare(encoder);
     [encoder setRenderPipelineState:pipeline(shader::fringe, formats, (1u << colour_attachment) | (1u << glow_attachment), blending::none, false)];
     auto const vertices{arena.put(layers[layer])};
@@ -437,7 +454,7 @@ void world_renderer::state::draw_layered_fringes(id<MTLCommandBuffer> const comm
     [encoder setFragmentTexture:glow ? glow_copy : nothing atIndex:4];
     [encoder setFragmentTexture:outputs[order_attachment] atIndex:5];
     [encoder drawPrimitives:MTLPrimitiveTypePoint vertexStart:0 vertexCount:layers[layer].size()];
-    [encoder endEncoding];
+    ended(encoder);
   }
 }
 
@@ -639,7 +656,7 @@ std::vector<bool> world_renderer::state::draw_views(id<MTLCommandBuffer> const c
         pass.depthAttachment.loadAction = first ? MTLLoadActionClear : MTLLoadActionLoad;
         pass.depthAttachment.clearDepth = 0.0;
         pass.depthAttachment.storeAction = fetch ? MTLStoreActionDontCare : MTLStoreActionStore;
-        id<MTLRenderCommandEncoder> const begun{[commands renderCommandEncoderWithDescriptor:pass]};
+        id<MTLRenderCommandEncoder> const begun{opened([commands renderCommandEncoderWithDescriptor:pass])};
         bind_tables(begun, values, split_table);
         [begun setScissorRect:scissor(bounds)];
         [begun setFragmentBytes:&ground length:sizeof(ground) atIndex:7];
@@ -680,7 +697,7 @@ std::vector<bool> world_renderer::state::draw_views(id<MTLCommandBuffer> const c
         }
         // The pass's fringes, each blended over what is there, tested against the depth output, in order.
         if(!fringed.empty() && !fetch) {
-          [encoder endEncoding];
+          ended(encoder);
           draw_layered_fringes(commands, geometry, fringed, bounds, drawn, frame.glow != nullptr, [&](id<MTLRenderCommandEncoder> const layer){
             bind_tables(layer, values, split_table);
             [layer setScissorRect:scissor(bounds)];
@@ -699,19 +716,19 @@ std::vector<bool> world_renderer::state::draw_views(id<MTLCommandBuffer> const c
           }
         }
       }
-      [encoder endEncoding];
+      ended(encoder);
     }
     if(smooth) {
       // The view back in sRGB levels, in the target read back.
       MTLRenderPassDescriptor *const pass{[MTLRenderPassDescriptor renderPassDescriptor]};
       attach(pass, colour_attachment, colour);
-      id<MTLRenderCommandEncoder> const encoder{[commands renderCommandEncoderWithDescriptor:pass]};
+      id<MTLRenderCommandEncoder> const encoder{opened([commands renderCommandEncoderWithDescriptor:pass])};
       bind_tables(encoder, values, split_table);
       [encoder setScissorRect:scissor(bounds)];
       [encoder setRenderPipelineState:pipeline(shader::resolve, resolve_formats, 1u << colour_attachment, blending::none, false)];
       [encoder setFragmentTexture:work atIndex:0];
       [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
-      [encoder endEncoding];
+      ended(encoder);
     }
     auto const over_writes{(1u << colour_attachment) | (frame.glow ? 1u << glow_attachment : 0u)};
     auto const over_blend{veiled ? blending::over_veiled : blending::over};
@@ -727,7 +744,7 @@ std::vector<bool> world_renderer::state::draw_views(id<MTLCommandBuffer> const c
       if(smoke) gpu::gather_smoke(*smoke, view, frame.rotation, motes);
       render::mark_frame(render::frame_part::geometry);
       if(veiled || !puffs.empty()) {
-        id<MTLRenderCommandEncoder> const encoder{[commands renderCommandEncoderWithDescriptor:over_pass(frame.glow != nullptr)]};
+        id<MTLRenderCommandEncoder> const encoder{opened([commands renderCommandEncoderWithDescriptor:over_pass(frame.glow != nullptr)])};
         bind_tables(encoder, values, split_table);
         [encoder setScissorRect:scissor(bounds)];
         if(veiled) whole_alpha(encoder);
@@ -742,7 +759,7 @@ std::vector<bool> world_renderer::state::draw_views(id<MTLCommandBuffer> const c
           [encoder setRenderPipelineState:pipeline(shader::cloud, over_formats, over_writes, over_blend, false)];
           [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:puffs.size()];
         }
-        [encoder endEncoding];
+        ended(encoder);
       }
       if(!motes.empty()) {
         // The view's puffs, farthest first, blended premultiplied into its smoke layer, cleared first; ...
@@ -753,7 +770,7 @@ std::vector<bool> world_renderer::state::draw_views(id<MTLCommandBuffer> const c
           pass.colorAttachments[0].loadAction = MTLLoadActionClear;
           pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0);
           pass.colorAttachments[0].storeAction = MTLStoreActionStore;
-          id<MTLRenderCommandEncoder> const encoder{[commands renderCommandEncoderWithDescriptor:pass]};
+          id<MTLRenderCommandEncoder> const encoder{opened([commands renderCommandEncoderWithDescriptor:pass])};
           bind_tables(encoder, values, split_table);
           [encoder setScissorRect:scissor(bounds)];
           auto const buffer{arena.put(motes)};
@@ -762,10 +779,10 @@ std::vector<bool> world_renderer::state::draw_views(id<MTLCommandBuffer> const c
           [encoder setVertexBuffer:buffer.first offset:buffer.second atIndex:10];
           [encoder setRenderPipelineState:pipeline(shader::smoke, smoke_formats, 1u << colour_attachment, fetch ? blending::none : blending::premultiplied, false)];
           [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:motes.size()];
-          [encoder endEncoding];
+          ended(encoder);
         }
         // ... then laid over the view, its colour and glow, and its alpha where veiled.
-        id<MTLRenderCommandEncoder> const encoder{[commands renderCommandEncoderWithDescriptor:over_pass(frame.glow != nullptr)]};
+        id<MTLRenderCommandEncoder> const encoder{opened([commands renderCommandEncoderWithDescriptor:over_pass(frame.glow != nullptr)])};
         bind_tables(encoder, values, split_table);
         [encoder setScissorRect:scissor(bounds)];
         puff_uniforms veil{settings};
@@ -775,12 +792,12 @@ std::vector<bool> world_renderer::state::draw_views(id<MTLCommandBuffer> const c
         [encoder setFragmentTexture:smoke_layer atIndex:2];
         [encoder setRenderPipelineState:pipeline(shader::veil, over_formats, over_writes, over_blend, false)];
         [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
-        [encoder endEncoding];
+        ended(encoder);
       }
     }
     if(details) {
       // Over the finished view and its clouds, dust and smoke, blended as the clouds are.
-      id<MTLRenderCommandEncoder> const encoder{[commands renderCommandEncoderWithDescriptor:over_pass(frame.glow != nullptr)]};
+      id<MTLRenderCommandEncoder> const encoder{opened([commands renderCommandEncoderWithDescriptor:over_pass(frame.glow != nullptr)])};
       bind_tables(encoder, values, split_table);
       [encoder setScissorRect:scissor(bounds)];
       if(veiled && !clouds && !smoke) whole_alpha(encoder);
@@ -788,7 +805,7 @@ std::vector<bool> world_renderer::state::draw_views(id<MTLCommandBuffer> const c
       [encoder setVertexBuffer:vapour_buffer->first offset:vapour_buffer->second atIndex:10];
       [encoder setRenderPipelineState:pipeline(shader::vapour, over_formats, over_writes, over_blend, false)];
       [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:vapour.size()];
-      [encoder endEncoding];
+      ended(encoder);
     }
   }
   return glowing;
@@ -876,6 +893,7 @@ void world_renderer::render(graphics::world_frame const &frame, graphics::view_d
     try {
       glowing = s.draw_views(commands, frame, drawing);
     } catch(...) {
+      s.abandon_encoding();
       s.arena.end(commands);
       [commands commit];
       throw;
@@ -970,6 +988,7 @@ void world_renderer::keep(graphics::world_frame const &frame, graphics::view_dra
     try {
       glowing = s.draw_views(commands, frame, drawing);
     } catch(...) {
+      s.abandon_encoding();
       s.arena.end(commands);
       [commands commit];
       throw;
