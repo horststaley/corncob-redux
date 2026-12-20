@@ -89,7 +89,11 @@ view_point rotate(maths::rotation const &matrix, maths::fixed_vector const &poin
   view_point result;
   for(unsigned int i{0}; i != 3; ++i) {
     auto const &row{matrix.rows[i]};
-    int64_t const sum{int64_t{row.x} * point.x + int64_t{row.y} * point.y + int64_t{row.z} * point.z};
+    // Each product fits 32 bits; only their sum may need more.
+    int32_t const x{row.x * point.x};
+    int32_t const y{row.y * point.y};
+    int32_t const z{row.z * point.z};
+    int64_t const sum{int64_t{x} + y + z};
     result[i] = sum != 0 ? static_cast<double>(sum) / 32768.0
                          : (row.x * static_cast<double>(point.x) + row.y * static_cast<double>(point.y) + row.z * static_cast<double>(point.z)) / 32768.0;
   }
