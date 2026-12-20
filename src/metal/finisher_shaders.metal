@@ -57,7 +57,7 @@ float3 madd(float3 a, float3 b, float3 c, uint z) {
   return keep(keep(a * b, z) + c, z);
 #endif
 }
-uint level(float v) {return uint(v * 255.0 + 0.5);}
+uint byte_level(float v) {return uint(v * 255.0 + 0.5);}
 uint4 levels(float4 v) {return uint4(v * 255.0 + 0.5);}
 // A pixel of the processor's layer that covers the views only in part, the third-person view's HUD, over them.
 uint3 blended(uint3 under, uint4 over) {return (under * (255u - over.a) + over.rgb * over.a + 127u) / 255u;}
@@ -100,7 +100,7 @@ fragment float4 shadow_fragment_main(shadow_out in [[stage_in]], constant finish
                                      texture2d<float> colours [[texture(1)]]) {
   uint2 at = uint2(in.position.xy);
   if(depths.read(at).r > in.nearest) discard_fragment();
-  uint clear = u.veiled != 0u ? level(colours.read(at).a) : 255u;
+  uint clear = u.veiled != 0u ? byte_level(colours.read(at).a) : 255u;
   if(u.palette != 0u) {
     if(clear == 0u) discard_fragment();
     return float4(float(in.data), 0.0, 0.0, 0.0);
@@ -143,7 +143,7 @@ fragment float4 resolve_shadows(fullscreen_out in [[stage_in]], constant finish_
     } else {
       uint shadow = uint(firsts.read(at).r + 0.5);
       if(shadow != 0u) {
-        int colour = int(level(indices.read(at).r) & 15u);
+        int colour = int(byte_level(indices.read(at).r) & 15u);
         uint4 ground = tone(tones, colour, 2);
         uint4 dark = tone(tones, int(min(shadow, 15u)) * 16 + colour, 3);
         if(clear >= 255u) {
@@ -166,7 +166,7 @@ fragment float4 accumulate_glow(fullscreen_out in [[stage_in]], constant finish_
   float3 light = float3(0.0);
   for(int y = first.y; y < last.y; ++y) {
     for(int x = first.x; x < last.x; ++x) {
-      uint strength = level(glow.read(uint2(x, y)).r);
+      uint strength = byte_level(glow.read(uint2(x, y)).r);
       if(strength == 0u) continue;
       float weight = mul(float(strength), u.per_pixel, u.zero_bits);
       uint3 pixel = levels(colours.read(uint2(x, y))).rgb;
