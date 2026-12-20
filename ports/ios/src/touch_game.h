@@ -59,8 +59,8 @@ public:
   void set_view_size(render::video_size pixels);
   // A key of a hardware keyboard, or an on-screen button standing for one, by its GLFW code.
   void key(int code, platform::key_action change, int modifiers);
-  // A character typed, on the hardware or the on-screen keyboard.
-  void character(uint32_t codepoint);
+  // A character typed, on the hardware or the on-screen keyboard, by the key with this code where known.
+  void character(uint32_t codepoint, int key = platform::key::unbound);
   // A flight control, as its binding's key would act on its release.
   void control(game::control_id id);
   // Whether the view is from outside, however it was chosen.
@@ -69,8 +69,8 @@ public:
   void leave();
   // Advances to now, in seconds of a steady clock, and draws; false once the game has ended.
   bool frame(double now, hands const &held, shown_frame &shown);
-  // The frame as last shown, for --capture: read back from the GPU if it is there.
-  render::framebuffer const &captured();
+  // The frame as last shown, for --capture: read back from the GPU if it is there; none if that fails.
+  render::framebuffer const *captured();
   // Whether the frame shown is the one the launch options asked a scene to hold at, or no hold was asked.
   bool ready_to_capture() const noexcept;
   bool sound_enabled() const noexcept;

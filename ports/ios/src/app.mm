@@ -130,6 +130,9 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   bool pad_right;
   bool pad_accept;
   bool pad_back;
+  // A and B, pressed in the menus and still held: not the guns or a missile until let go.
+  bool accept_held_over;
+  bool back_held_over;
   bool captured;
   double started;
   NSURL *documents;
@@ -328,7 +331,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     game->key(code, change, modifiers);
     if(change == key_action::press && (modifiers & (corncob::platform::control_modifier | corncob::platform::super_modifier)) == 0) {
       NSString *const typed{key.characters};
-      if(typed.length == 1 && [typed characterAtIndex:0] >= 0x20 && [typed characterAtIndex:0] < 0x7f) game->character([typed characterAtIndex:0]);
+      if(typed.length == 1 && [typed characterAtIndex:0] >= 0x20 && [typed characterAtIndex:0] < 0x7f) game->character([typed characterAtIndex:0], code);
     }
     handled = YES;
   }
@@ -363,15 +366,17 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   bool const right{edge(pad_right, gamepad.dpad.right.pressed)};
   bool const accept{edge(pad_accept, gamepad.buttonA.pressed)};
   bool const back{edge(pad_back, gamepad.buttonB.pressed)};
+  accept_held_over = accept_held_over && gamepad.buttonA.pressed;
+  back_held_over = back_held_over && gamepad.buttonB.pressed;
+  held.controller = true;
   if(flying) {
-    held.controller = true;
     held.stick_x = gamepad.leftThumbstick.xAxis.value;
     held.stick_y = -gamepad.leftThumbstick.yAxis.value;
     held.rudder = gamepad.rightThumbstick.xAxis.value;
     held.throttle_up = held.throttle_up || gamepad.rightTrigger.pressed;
     held.throttle_down = held.throttle_down || gamepad.leftTrigger.pressed;
-    held.gun = held.gun || gamepad.buttonA.pressed;
-    held.missile = held.missile || gamepad.buttonB.pressed;
+    held.gun = held.gun || (gamepad.buttonA.pressed && !accept_held_over);
+    held.missile = held.missile || (gamepad.buttonB.pressed && !back_held_over);
     held.brakes = held.brakes || gamepad.buttonX.pressed;
     if(menu) [self press:keys::escape];
     if(view) [self changeView];
@@ -382,6 +387,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     if(right) [self press:keys::right];
     if(accept) [self press:keys::enter];
     if(back || menu) [self press:keys::escape];
+    accept_held_over = accept_held_over || accept;
+    back_held_over = back_held_over || back;
   }
 }
 
@@ -468,7 +475,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     if(!options.capture.empty() && !captured && now - started >= options.capture_at && game->ready_to_capture()) {
       captured = true;
       NSURL *const url{[documents URLByAppendingPathComponent:[NSString stringWithUTF8String:options.capture.c_str()]]};
-      bool const written{write_png(game->captured(), url)};
+      auto const *const still{game->captured()};
+      bool const written{still && write_png(*still, url)};
       std::cout << (written ? "Captured " : "Could not capture ") << url.path.UTF8String << std::endl;
       // A still is all a capture without --seconds is for.
       if(options.seconds <= 0) {

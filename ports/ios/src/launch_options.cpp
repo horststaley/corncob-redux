@@ -134,6 +134,7 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
     }
   }
   if(!options.scene.empty() && options.theatre_chosen) throw std::invalid_argument{"--scene flies its own theatre; leave out --theatre"};
+  if(options.hold_at >= 0 && options.scene.empty()) throw std::invalid_argument{"--hold-at holds a scene; it needs --scene"};
   if(options.capture.empty() != (options.capture_at < 0)) throw std::invalid_argument{"--capture and --capture-at go together"};
   return options;
 }

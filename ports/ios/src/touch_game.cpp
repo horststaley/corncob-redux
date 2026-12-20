@@ -106,6 +106,7 @@ struct touch_game::state {
   double last_flight_frame{-1};
   bool captured_once{false};
   double tilt_reported{0};                                                     // When the made-up tilt was last reported.
+  double pressed_until{-1};                                                    // The launch options' presses are made up to here, in seconds.
   bool tilt_aloft{false};                                                      // Whether the made-up tilt's aircraft has been put in the air.
 
   state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue);
@@ -231,6 +232,7 @@ void touch_game::state::launch(game::launch_request const &launch) {
   sound.reset(campaign->current_campaign() == world::campaign_id::earth ? interface_assets : expansion_assets);
   theatre_name = launch.theatre;
   reserve_aircraft = launch.reserve_aircraft;
+  tilt_aloft = false;                                                          // Each free flight with a made-up tilt starts in the air.
   editing_session = launch.editing;
   demonstration_session = !launch.recording.empty();
   auto world{launch.training ? world::generate_training(geometry, *launch.training) : world::load_theatre(theatre_name)};
@@ -385,9 +387,11 @@ void touch_game::key(int const code, key_action const change, int const modifier
   game::handle_key(*s.keys, code, change, modifiers);
 }
 
-void touch_game::character(uint32_t const codepoint) {
+void touch_game::character(uint32_t const codepoint, int const key) {
   auto &s{*self};
   if(s.keys->scripted) return;
+  // The briefing scrolls by the keypad's arrows as keys, as the desktop does, and not again by the digits they type.
+  if(s.front->current_page() == game::interface_page::briefing && (key == keys::keypad_2 || key == keys::keypad_4 || key == keys::keypad_6 || key == keys::keypad_8)) return;
   s.front->character(codepoint);
 }
 
@@ -418,10 +422,11 @@ bool touch_game::ready_to_capture() const noexcept {
   return s.options.hold_at < 0 || (s.scripted && s.scene_fed >= s.options.hold_at && s.front->in_flight());
 }
 
-render::framebuffer const &touch_game::captured() {
+render::framebuffer const *touch_game::captured() {
+  /// A frame kept on the GPU that can't be read back is no capture, rather than an older frame
   auto &s{*self};
-  if(s.flight_frame_kept && s.renderer->read_kept(s.flight_frame)) return s.flight_frame;
-  return s.frame;
+  if(s.flight_frame_kept) return s.renderer->read_kept(s.flight_frame) ? &s.flight_frame : nullptr;
+  return &s.frame;
 }
 
 bool touch_game::frame(double const now, hands const &held, shown_frame &shown) {
@@ -435,11 +440,12 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   if(s.keys->close_requested) return false;
   // Keys the launch options press, each once its time has come.
   for(auto const &timed : s.options.presses) {
-    if(timed.at <= now - s.started && timed.at > s.previous_time - s.started) {
+    if(timed.at <= now - s.started && timed.at > s.pressed_until) {
       key(timed.code, key_action::press, 0);
       key(timed.code, key_action::release, 0);
     }
   }
+  s.pressed_until = now - s.started;
   if(s.options.seconds > 0 && now - s.started >= s.options.seconds) return false;
   s.sound.volume(static_cast<float>(settings.effects_volume));
   s.music.volume(static_cast<float>(settings.music_volume));
