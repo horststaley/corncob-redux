@@ -12,6 +12,7 @@ on:
       - 'assets/**'
       - 'scripts/**'
       - 'tools/**'
+      - 'ports/**'
       - '.github/workflows/**'
       - '.github/actions/**'
       - '.github/scripts/**'
@@ -205,6 +206,31 @@ jobs:
           name: tests-${{ matrix.platform }}-${{ matrix.configuration }}
           path: build/tests.xml
           if-no-files-found: ignore
+          retention-days: 7
+
+  # The Nintendo 64 port's ROMs, built with libdragon by ports/n64's own Makefile, which no other job uses: see
+  # ports/n64/README.md. The ROMs are kept for a week, as the other builds' packages are.
+  n64:
+    name: n64 / ROMs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install the toolchain and libdragon
+        run: ports/n64/install-toolchain.sh "$RUNNER_TEMP/libdragon"
+      - name: Build
+        run: make -C ports/n64 -j4 N64_INST="$RUNNER_TEMP/libdragon" corncob.z64 corncob-benchmark.z64 corncob-stills.z64
+      - name: Upload the ROMs
+        uses: actions/upload-artifact@v7
+        with:
+          name: corncob-redux-n64
+          path: |
+            ports/n64/corncob.z64
+            ports/n64/corncob-benchmark.z64
+            ports/n64/corncob-stills.z64
+          if-no-files-found: error
           retention-days: 7
 
   # The capture jobs. The first builds corncob_capture once, and the base commit's beside it, for all the others, which

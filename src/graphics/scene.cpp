@@ -889,6 +889,7 @@ struct scene_renderer::frame_state {
   std::uint64_t ticket{0};
   bool deferred{false};
   bool kept{false};                                                            // Kept on the GPU, to be finished there.
+  bool backend_cockpit{false};                                                 // Kept, with the cockpit drawn by the backend too.
   bool read{false};                                                            // Deferred, whether its views are back.
   glow_sources glow;
   colour_target view_colour;
@@ -1103,6 +1104,7 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   // output takes what the processor draws over and around its views, which stay on the GPU.
   state.deferred = deferred;
   state.kept = kept;
+  state.backend_cockpit = false;
   auto &target{deferred || kept ? state.target : output};
   indexed.width = target.width = size.width;
   indexed.height = target.height = size.height;
@@ -1112,7 +1114,6 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   depth.resize(indexed.pixels.size());
   target.pixels.resize(indexed.pixels.size());
   auto &panel{state.panel};
-  panel = {};
   auto &sharp_marks{state.sharp_marks};
   sharp_marks.reset();
   panel_marks.clear();
@@ -1159,9 +1160,17 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   if(glowing) view_colour.record_glow(state.glow);
   state.cockpit = observer.cockpit;
   if(observer.cockpit) {
-    for(unsigned int i{0}; i != panel.pixels.size(); ++i) panel.pixels[i] = (cockpit[i / 8] & (0x80u >> (i & 7))) != 0 ? 7 : 0;
-    // The original scene overwrites the raw mask's diagonal construction line; adapt only the actual lower panel.
-    std::fill_n(panel.pixels.begin(), cockpit_view.bounds.bottom * panel.width, 0);
+    // Each frame's panel starts from its own pixels, worked out from the mask once.
+    if(!cockpit_panel) {
+      indexed_framebuffer made;
+      for(unsigned int i{0}; i != made.pixels.size(); ++i) made.pixels[i] = (cockpit[i / 8] & (0x80u >> (i & 7))) != 0 ? 7 : 0;
+      // The original scene overwrites the raw mask's diagonal construction line; adapt only the actual lower panel.
+      std::fill_n(made.pixels.begin(), cockpit_view.bounds.bottom * made.width, 0);
+      cockpit_panel = std::make_shared<indexed_framebuffer const>(std::move(made));
+    }
+    panel = *cockpit_panel;
+  } else {
+    panel = {};
   }
   auto &view_storage{state.view_storage};
   view_storage = {observer.cockpit ? cockpit_view : full_view, rear_view};
@@ -1497,14 +1506,18 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   cloud_clearness.clear();
   if(gpu && kept) {
     // The backend keeps the views, and with them what finishing the frame on the GPU needs of them; around and over them
-    // the frame's own output shows only what the processor draws, and elsewhere nothing.
-    for(auto const &view : views) {
-      for(int y{view.bounds.top}; y < view.bounds.bottom; ++y) {
-        auto const row{target.pixels.begin() + static_cast<ptrdiff_t>(static_cast<size_t>(y) * size.width)};
-        std::fill(row + view.bounds.left, row + view.bounds.right, render::rgba_pixel{0, 0, 0, 0});
+    // the frame's own output shows only what the processor draws, and elsewhere nothing. A backend that draws the
+    // cockpit too takes the panel's own pixels instead, when the processor draws nothing else around and over them.
+    state.backend_cockpit = backend->draws_cockpit_itself() && !hud && !settings.sharp_instruments;
+    if(!state.backend_cockpit) {
+      for(auto const &view : views) {
+        for(int y{view.bounds.top}; y < view.bounds.bottom; ++y) {
+          auto const row{target.pixels.begin() + static_cast<ptrdiff_t>(static_cast<size_t>(y) * size.width)};
+          std::fill(row + view.bounds.left, row + view.bounds.right, render::rgba_pixel{0, 0, 0, 0});
+        }
       }
+      std::ranges::fill(indexed.pixels, 0);
     }
-    std::ranges::fill(indexed.pixels, 0);
     auto shown{palette};
     palette_effects(shown);
     bool const casting{!plan.landings.empty()};
@@ -1677,6 +1690,25 @@ bool scene_renderer::finish_frame(frame_state &state, render::framebuffer &outpu
     }
   }
   render::mark_frame(render::frame_part::glow);
+  if(state.backend_cockpit) {
+    // The backend draws the panel and the gunsight around and over the views it keeps, from their own pixels.
+    show_palette(palette, state.palette_phase, state.palette_brightness);
+    auto const sight{state.gunsight ? gunsight_strokes(views.front().bounds, *state.gunsight, state.gunsight_scale) : std::vector<clip_rectangle>{}};
+    cockpit_finish const cockpit{
+      .panel{state.cockpit ? &state.panel : nullptr},
+      .left{state.panel_left},
+      .top{state.panel_top},
+      .scale{state.scale},
+      .colours{palette},
+      .gunsight{sight},
+    };
+    finished.cockpit = &cockpit;
+    render::mark_frame(render::frame_part::cockpit);
+    indexed.colour = nullptr;
+    bool const done{backend->finish_kept(finished)};
+    render::mark_frame(render::frame_part::readback);
+    return done;
+  }
   if(state.gunsight) draw_gunsight(indexed, visual_random, views.front().bounds, *state.gunsight, state.gunsight_scale);
   auto const &panel{state.panel};
   auto const &sharp_marks{state.sharp_marks};
