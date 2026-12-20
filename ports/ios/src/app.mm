@@ -388,8 +388,9 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     if(right) [self press:keys::right];
     if(accept) [self press:keys::enter];
     if(back || menu) [self press:keys::escape];
-    accept_held_over = accept_held_over || accept;
-    back_held_over = back_held_over || back;
+    // Held in the menus, however they came to be held.
+    accept_held_over = gamepad.buttonA.pressed;
+    back_held_over = gamepad.buttonB.pressed;
   }
 }
 

@@ -107,7 +107,7 @@ struct touch_game::state {
   bool captured_once{false};
   double tilt_reported{0};                                                     // When the made-up tilt was last reported.
   double pressed_until{-1};                                                    // The launch options' presses are made up to here, in seconds.
-  bool tilt_aloft{false};                                                      // Whether the made-up tilt's aircraft has been put in the air.
+  bool tilt_aloft{false};                                                      // Whether the made-up tilt has seen this flight start.
 
   state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue);
   ~state();
@@ -425,7 +425,7 @@ bool touch_game::ready_to_capture() const noexcept {
 render::framebuffer const *touch_game::captured() {
   /// A frame kept on the GPU that can't be read back is no capture, rather than an older frame
   auto &s{*self};
-  if(s.flight_frame_kept) return s.renderer->read_kept(s.flight_frame) ? &s.flight_frame : nullptr;
+  if(s.flight_frame_kept && s.front->in_flight()) return s.renderer->read_kept(s.flight_frame) ? &s.flight_frame : nullptr;
   return &s.frame;
 }
 
@@ -469,10 +469,13 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   if(front.in_flight()) s.game->resume_from_tower();
   // Free flight starts on foot, as the original's does; a made-up tilt has nobody to walk the pilot to an aircraft, so it
   // flies one from 300 metres over the theatre's start, along its runway, as a scripted flight starts.
-  if((s.options.tilt_wave || s.options.tilt_roll) && !s.scripted && !s.tilt_aloft && front.in_flight() && s.game->player() == game::player_mode::on_foot) {
-    maths::world_position aloft{s.game->world().start};
-    aloft.z += 30'000;
-    s.game->begin_scripted_flight(aloft, {.heading{static_cast<maths::angle>(-8000)}, .pitch{0}, .roll{0}}, 5000, 160, false, 7, false);
+  // A flight that starts in an aircraft is left alone, and so is the pilot who later leaves one.
+  if((s.options.tilt_wave || s.options.tilt_roll) && !s.scripted && !s.tilt_aloft && front.in_flight()) {
+    if(s.game->player() == game::player_mode::on_foot) {
+      maths::world_position aloft{s.game->world().start};
+      aloft.z += 30'000;
+      s.game->begin_scripted_flight(aloft, {.heading{static_cast<maths::angle>(-8000)}, .pitch{0}, .roll{0}}, 5000, 160, false, 7, false);
+    }
     s.tilt_aloft = true;
   }
   if(front.take_map()) s.game->press(game::action::toggle_map);
@@ -562,10 +565,10 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       game::apply_joystick(input, *stick, input.view.modifier || s.game->looking_around());
     } else {
       // On foot the stick turns the pilot and looks up and down, as the desktop's mouse does, where no keys do: pulled
-      // back, it looks up, as it raises an aircraft's nose.
+      // back, it looks up, as it raises an aircraft's nose, the session turning the pilot against the stick's pitch.
       if(stick && input.stick.roll == 0 && input.stick.pitch == 0) {
         input.stick.roll = game::joystick_axis(stick->axes.x);
-        input.stick.pitch = static_cast<int16_t>(-game::joystick_axis(stick->axes.y));
+        input.stick.pitch = game::joystick_axis(stick->axes.y);
       }
       input.weapons.gun = input.weapons.gun || held.gun;
       input.weapons.missile = input.weapons.missile || held.missile;

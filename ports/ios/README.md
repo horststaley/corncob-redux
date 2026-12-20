@@ -155,7 +155,7 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 | --- | --- |
 | `--theatre=NAME` | starts in free flight there, as the PC game's `--theatre` does |
 | `--skip-intro` | starts at the main menu |
-| `--renderer=cpu` or `gpu` | the renderer, for this run only |
+| `--renderer=cpu` or `gpu` | the renderer, set in the settings as the PC game's `--renderer` does, so kept if the settings are saved during the run |
 | `--resolution=WxH` | the 3D view's resolution, rather than the screen's |
 | `--scene=NAME` | flies a scripted scene, such as `white-sands-landing` |
 | `--hold-at=SECONDS` | stops the `--scene` that far into its flight, still drawn, as the capture tool's `--advance` does |

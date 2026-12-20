@@ -169,12 +169,39 @@ void flight_checks() {
                            level.pitch, level.roll, pulled.pitch, pushed.pitch, rolled.roll);
 }
 
+double looked(tilt_vec3 const gravity) {
+  /// A second on foot, the stick set by the tilt as the iOS game sets it on foot, and the pilot's view's pitch after it
+  resources::geometry_bank const geometry{resources::engine_data_asset()};
+  game::session walk{geometry, world::theatre{}};
+  if(walk.player() != game::player_mode::on_foot) throw std::runtime_error{"a theatre without training doesn't start on foot"};
+  auto const stick{tilt_to_axes(gravity, TILT_LANDSCAPE_RIGHT, tilt_default_reference(TILT_LANDSCAPE_RIGHT), 1)};
+  double const before{degrees(walk.camera().attitude.pitch)};
+  game::input_state input;
+  input.stick.roll = game::joystick_axis(static_cast<int16_t>(stick.x));
+  input.stick.pitch = game::joystick_axis(static_cast<int16_t>(stick.y));
+  for(int frame{0}; frame != 60; ++frame) walk.advance_time(input, 1.0 / 60);
+  return degrees(walk.camera().attitude.pitch) - before;
+}
+
+void walking_checks() {
+  /// On foot, tilting back looks up as it raises an aircraft's nose: the view's pitch turns the way the aircraft's does
+  auto const level{fly(held(0, 40))};
+  auto const pulled{fly(held(0, 5))};
+  double const up{looked(held(0, 5))};
+  double const down{looked(held(0, 75))};
+  require((up < 0) == (pulled.pitch < level.pitch) && std::abs(up) > 1.0 && (down < 0) != (up < 0) && std::abs(down) > 1.0,
+          std::format("on foot, tilting back turned the view {:+.1f} degrees and forward {:+.1f}; the aircraft's nose turned {:+.1f}", up, down,
+                      pulled.pitch - level.pitch));
+  std::cout << std::format("on foot, after a second: tilted back {:+.1f} degrees, forward {:+.1f}\n", up, down);
+}
+
 } // anonymous namespace
 
 int main() {
   /// The iOS game's tilt to fly, with gravity made up as Core Motion would measure it, since the simulator has none
   mapping_checks();
   flight_checks();
+  walking_checks();
   std::cout << "tilt maps to the stick and flies the aircraft" << std::endl;
   return EXIT_SUCCESS;
 }

@@ -278,6 +278,8 @@ id<MTLRenderPipelineState> world_renderer::state::pipeline(pipeline_key const &k
   MTLRenderPipelineDescriptor *const descriptor{[MTLRenderPipelineDescriptor new]};
   descriptor.vertexFunction = function(library, vertex_name(key.kind));
   descriptor.fragmentFunction = function(library, fragment_name(key.kind));
+  // Stars and fringes are drawn as points, as the frame finisher's shadows are.
+  if(key.kind == shader::star || key.kind == shader::fringe) descriptor.inputPrimitiveTopology = MTLPrimitiveTopologyClassPoint;
   for(unsigned int index{0}; index != attachment_count; ++index) {
     auto *const target{descriptor.colorAttachments[index]};
     target.pixelFormat = key.formats[index];

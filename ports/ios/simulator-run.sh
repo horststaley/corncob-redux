@@ -67,8 +67,8 @@ run() {
 }
 
 for renderer in cpu gpu; do
-  # Enter starts free flight from the title; the made-up tilt flies it from an aircraft in the air.
-  run "flight-$renderer" 120 25 --theatre=white_sands --renderer="$renderer" --press=enter@5 --throttle-up=25 --simulate-tilt=wave \
+  # --theatre starts free flight at once, as the PC game's does; the made-up tilt flies it from an aircraft in the air.
+  run "flight-$renderer" 120 25 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
     --frame-times="flight-$renderer.log" --seconds=50 --no-sound --no-music
   cp "$documents/flight-$renderer.log" "$out/flight-$renderer-frame-times.log" || failed=1
   grep -q '^tilt at ' "$out/flight-$renderer.log" || { echo "::error::flight-$renderer flew without the made-up tilt"; failed=1; }
