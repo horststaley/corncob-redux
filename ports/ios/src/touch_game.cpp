@@ -105,6 +105,7 @@ struct touch_game::state {
   double last_flight_frame{-1};
   bool captured_once{false};
   double tilt_reported{0};                                                     // When the made-up tilt was last reported.
+  bool tilt_aloft{false};                                                      // Whether the made-up tilt's aircraft has been put in the air.
 
   state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue);
   ~state();
@@ -436,6 +437,14 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   }
   if(auto const launch{front.take_launch()}) s.launch(*launch);
   if(front.in_flight()) s.game->resume_from_tower();
+  // Free flight starts on foot, as the original's does; a made-up tilt has nobody to walk the pilot to an aircraft, so it
+  // flies one from 300 metres over the theatre's start, along its runway, as a scripted flight starts.
+  if((s.options.tilt_wave || s.options.tilt_roll) && !s.scripted && !s.tilt_aloft && front.in_flight() && s.game->player() == game::player_mode::on_foot) {
+    maths::world_position aloft{s.game->world().start};
+    aloft.z += 30'000;
+    s.game->begin_scripted_flight(aloft, {.heading{static_cast<maths::angle>(-8000)}, .pitch{0}, .roll{0}}, 5000, 160, false, 7, false);
+    s.tilt_aloft = true;
+  }
   if(front.take_map()) s.game->press(game::action::toggle_map);
   if(auto const relocation{front.take_relocation()}; relocation && s.game->player() == game::player_mode::in_aircraft) s.game->relocate(*relocation);
   double const elapsed{std::min(now - s.previous_time, 0.1)};

@@ -48,7 +48,12 @@ run() {
   local launched=$!
   if (( shot > 0 )); then
     sleep "$shot"
-    xcrun simctl io "$device" screenshot "$out/$name.png" > /dev/null 2>&1 || echo "No screenshot of $name"
+    if xcrun simctl io "$device" screenshot "$out/$name.png" > /dev/null 2>&1; then
+      # simctl keeps the screen as the device holds it upright; the app is landscape, so the shot is turned to match.
+      sips --rotate 270 "$out/$name.png" > /dev/null || echo "The screenshot of $name could not be turned"
+    else
+      echo "No screenshot of $name"
+    fi
   fi
   wait "$launched"
   local ended=$?
@@ -62,7 +67,7 @@ run() {
 }
 
 for renderer in cpu gpu; do
-  # The radio's first call comes as the flight starts, and Enter answers it.
+  # Enter starts free flight from the title; the made-up tilt flies it from an aircraft in the air.
   run "flight-$renderer" 120 25 --theatre=white_sands --renderer="$renderer" --press=enter@5 --throttle-up=25 --simulate-tilt=wave \
     --frame-times="flight-$renderer.log" --seconds=50 --no-sound --no-music
   cp "$documents/flight-$renderer.log" "$out/flight-$renderer-frame-times.log" || failed=1

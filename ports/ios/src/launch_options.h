@@ -24,7 +24,8 @@ struct launch_options {
   std::string frame_times;                                                     // Where to log each flight frame's time, in Documents.
   double seconds{0};                                                           // Seconds after which the app ends itself; 0 never.
   // A tilt to fly by, made up for the simulator, which has no accelerometer: the screen turned clockwise by roll and
-  // tilted back from upright by back, in degrees; or, waving, rolling and pitching to and fro in turn.
+  // tilted back from upright by back, in degrees; or, waving, rolling and pitching to and fro in turn. Free flight with
+  // it starts in an aircraft in the air rather than on foot.
   std::optional<double> tilt_roll;
   std::optional<double> tilt_back;
   bool tilt_wave{false};
