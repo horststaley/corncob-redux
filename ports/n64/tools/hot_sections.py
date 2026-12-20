@@ -11,8 +11,8 @@ first, each that still fits within 16 KB with those before it: the code a part s
 pushes itself out. A function counts at the size of its sections in the map (all those of its name: a file's own
 functions can share a name with another file's), each up to the next 32 bytes, as the Makefile's -falign-functions=32
 places them. The link takes each function by its section's name, so only functions with a section of their own in the
-map (not, for one, the C library's memcpy and memset) are listed; and a list made from an older build only leaves out
-functions whose names have changed.
+map (not, for one, the C library's memmove, memcpy and memset) are listed; and a list made from an older build only
+leaves out functions whose names have changed.
 """
 import bisect
 import collections

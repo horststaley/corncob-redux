@@ -163,9 +163,10 @@ before it:
 - **The game's own RSP commands** ([rsp_corncob.S](src/rsp_corncob.S)): rdpq
   takes a triangle as three commands for its corners and one for the triangle,
   each written to the RSP's queue in uncached memory at about 22 of the CPU's
-  cycles a word. A polygon now goes to the RSP as one command for its whole
-  fan, two words a corner, and the RSP sets each triangle up with libdragon's
-  own routine, as rdpq's TRIANGLE command does; the primitive colour goes
+  cycles a word. A polygon now goes to the RSP as one command for its fan, two
+  words a corner (one of more than ten corners as more than one), and the RSP
+  sets each triangle up with libdragon's own routine, as rdpq's TRIANGLE
+  command does; the primitive colour goes
   through the same overlay, so the RSP needn't change overlay between a
   polygon's colour and its triangles, but for the first triangle after a change
   of mode, which goes through rdpq so that its automatic syncing knows the
@@ -173,9 +174,10 @@ before it:
 - **Writing without reading** ([claim_lines.h](include/claim_lines.h)): the
   VR4300 reads a line of its data cache from memory before writing into it.
   The recording is only ever appended to, so on the N64 each line wholly past
-  its end that the next command or polygon reaches is claimed with the CACHE
-  instruction's Create Dirty Exclusive instead; so are the panel's blocks put
-  back each frame. The runway's frame went from 51.2 ms to 46.7, the
+  its end that the next shape (a polygon, line, point, disc or ball) reaches is
+  claimed with the CACHE instruction's Create Dirty Exclusive instead (the
+  few changes of state a frame aren't), as are the panel's blocks put back
+  each frame. The runway's frame went from 51.2 ms to 46.7, the
   landing's from 59.0 to 57.2.
 - **The ground dots** keep each cell's dot, worked out from its hash, while the
   observer stays near it, by its row, column and grid exactly, and skip a dot
@@ -203,8 +205,8 @@ before it:
   the link places them, 32 bytes apart, so that a part's hottest code doesn't
   push itself out of the 16 KB instruction cache: about 4 ms. A function that
   doesn't fit with those before it, such as the scene's `draw_frame`, and the
-  C library's `memcpy` and `memset`, which have no sections of their own, stay
-  where the link puts them.
+  C library's `memmove`, `memcpy` and `memset`, which have no sections of
+  their own, stay where the link puts them.
 
 There are no N64-only cuts: nothing the N64 draws changed (below), and nothing
 the PC computes or draws.
