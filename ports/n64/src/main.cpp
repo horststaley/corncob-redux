@@ -531,7 +531,8 @@ int run() {
     render::mark_frame(render::frame_part::input);
 #ifdef CORNCOB_N64_STILLS
     // A still is of the same moment however fast the frames come: each moves the flight on by a tenth of a second. The
-    // free flight's clock moves on by an eighth, which adds without rounding, and the game takes at most 0.1 s of it.
+    // free flight's clock moves on by an eighth, which adds without rounding, and the game takes at most 0.1 s of it
+    // (none on its first frame, which starts the game's clock).
     double const elapsed{0.1};
     flight_now += 0.125;
 #else

@@ -795,9 +795,9 @@ void combat::collisions(maths::world_position const &/*observer*/) {
     return theatre.objects[a].has(world::object_flag::present);
   }};
   // Only pairs that could overlap need meeting, as collide does nothing to the others. Each meeting that reaches collide
-  // may move or add objects, and then the pairs after it are found again; once they have been found again most_rebuilds
-  // times in one step, the rest of the step meets every pair, as the original does, so that a step of many contacts costs
-  // little more than it did.
+  // may move or add objects, and then the pairs after it are found again, at most most_rebuilds times in one step: a
+  // meeting that would need more sends the rest of the step through every pair, as the original meets them, so that a
+  // step of many contacts costs little more than it did.
   unsigned int constexpr most_rebuilds{8};
   unsigned int rebuilds{0};
   auto const &pairs{candidate_pairs};

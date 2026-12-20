@@ -123,10 +123,10 @@ too:
   1,300 pairs over the airfield, for overlap. Now it sorts them along one axis
   and tests only the pairs near enough on every axis that they could overlap,
   about 40, in the order the old loop met them, and finds them again after any
-  collision that moved an object, added one or let one reach further. Once it
-  has found them again eight times in one step, the rest of that step tests
-  every pair as before, so a step full of hits costs little more than it used
-  to. With the next change, it took the simulation over the airfield from
+  collision that moved an object, added one or let one reach further. It
+  finds them again at most eight times in one step: a collision that would
+  need a ninth sends the rest of that step through every pair as before, so a
+  step full of hits costs little more than it used to. With the next change, it took the simulation over the airfield from
   127 ms a frame to 33, both at six steps a frame, while frames still took
   more than 0.1 s.
 - **The camera's position**: the simulation asked for the whole camera, with
@@ -180,7 +180,8 @@ What was turned off or simplified to get these:
 emulator's log at nine of its frames: the runway at its 15th frame, and the
 landing at its 40th, 80th, 120th, 160th, 200th, 240th, 280th and 300th. Every
 frame of the stills ROM moves the game on by exactly 0.1 s, however long it
-took, so that the same frame is the same moment in any build. (In step 1 the
+took, but for the free flight's first, which only starts the game's clock, as
+on the PC; so the same frame is the same moment in any build. (In step 1 the
 stills ROM moved on by the time each frame took, at most 0.1 s, which came to
 0.1 s while every frame took longer; step 2's frames don't.) Step 1's ROM,
 built with the stills ROM's fixed tenth of a second, writes the same nine
@@ -314,9 +315,11 @@ ares, and give its log to
   with noise. Then it draws the cockpit around the views and the gunsight over
   them, so that the CPU no longer turns the frame into colours or copies it to
   the display. The renderer works the panel's pixels out from the cockpit's
-  mask once, and puts back for each frame only the rows' pixels the last
-  frame's instruments drew; the backend keeps its image of the panel's part of the 320x240 frame
-  for each frame in flight, and remakes only those pixels.
+  mask once, and before each frame puts back only the blocks of 32 columns of
+  each row that the panel's drawing (instruments, radar, buttons) drew in last
+  time; the backend keeps its image of the panel's part of the 320x240 frame
+  for each frame in flight, and remakes only the blocks drawn in that frame or
+  in the last one it kept there.
   If the backend can't draw a frame, the CPU renderer draws it, and the rest,
   as before, and the reason goes to the emulator's log.
 - **Depth**: the RDP keeps depth to 14 bits, and finer far away than near, so
