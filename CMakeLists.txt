@@ -387,7 +387,9 @@ if(CORNCOB_METAL)
   endforeach()
   configure_first_party(corncob_metal)
   set_target_properties(corncob_metal PROPERTIES OBJCXX_STANDARD 26 OBJCXX_STANDARD_REQUIRED ON OBJCXX_EXTENSIONS OFF)
+  # Automatic reference counting: Xcode takes it as a setting, other generators as the flag.
   target_compile_options(corncob_metal PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
+  set_target_properties(corncob_metal PROPERTIES XCODE_ATTRIBUTE_CLANG_ENABLE_OBJC_ARC YES)
   target_link_libraries(corncob_metal PUBLIC corncob_gpu "-framework Metal" "-framework Foundation")
 endif()
 

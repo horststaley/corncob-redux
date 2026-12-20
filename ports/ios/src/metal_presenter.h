@@ -4,6 +4,7 @@
 #import <QuartzCore/CAMetalLayer.h>
 #include <array>
 #include "render/framebuffer.h"
+#include "render/video_mode.h"
 
 namespace corncob::ios {
 

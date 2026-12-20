@@ -86,9 +86,9 @@ struct alignas(16) puff_uniforms {
 };
 static_assert(sizeof(puff_uniforms) == 112);
 // The vertices' layouts, which the shaders read as packed structs.
-static_assert(sizeof(gpu::solid_vertex) == 40 && sizeof(gpu::line_vertex) == 48 && sizeof(gpu::point_vertex) == 36 && sizeof(gpu::disc_vertex) == 84);
+static_assert(sizeof(gpu::solid_vertex) == 40 && sizeof(gpu::line_vertex) == 48 && sizeof(gpu::point_vertex) == 36 && sizeof(gpu::disc_vertex) == 80);
 static_assert(sizeof(gpu::star_vertex) == 12 && sizeof(gpu::fringe_vertex) == 28 && sizeof(gpu::cloud_vertex) == 60 && sizeof(gpu::vapour_vertex) == 52);
-static_assert(sizeof(gpu::smoke_vertex) == 60);
+static_assert(sizeof(gpu::smoke_vertex) == 64);
 
 template<std::size_t size> void put3(float (&target)[size], auto const x, auto const y, auto const z) {
   target[0] = static_cast<float>(x);

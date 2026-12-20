@@ -1,6 +1,7 @@
 #include "touch_pad.h"
 #include <algorithm>
 #include <map>
+#include <utility>
 
 using corncob::ios::pad_button;
 using corncob::ios::pad_key;
