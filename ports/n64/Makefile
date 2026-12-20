@@ -51,6 +51,8 @@ PORT_OBJECTS := $(patsubst src/%.cpp,$(BUILD_DIR)/port/%.o,$(PORT_SOURCES))
 BENCHMARK_OBJECT := $(BUILD_DIR)/port/main-benchmark.o
 STILLS_OBJECT := $(BUILD_DIR)/port/main-stills.o
 PROFILE_OBJECT := $(BUILD_DIR)/port/main-profile.o
+# The game's RSP commands, which n64.mk assembles as RSP code by the file's name.
+RSP_OBJECT := $(BUILD_DIR)/src/rsp_corncob.o
 DFS_FILES := $(addprefix $(N64_MKDFS_ROOT)/,$(ASSETS))
 
 all: corncob.z64
@@ -100,10 +102,10 @@ $(ORDERED_LD): $(N64_LIBDIR)/n64.ld $(PORT)/hot-sections.txt
 N64_LDFLAGS := $(subst -Tn64.ld,-T$(ORDERED_LD),$(N64_LDFLAGS))
 $(BUILD_DIR)/corncob.elf $(BUILD_DIR)/corncob-benchmark.elf $(BUILD_DIR)/corncob-stills.elf $(BUILD_DIR)/corncob-profile.elf: $(ORDERED_LD)
 
-$(BUILD_DIR)/corncob.elf: $(CORE_OBJECTS) $(PORT_OBJECTS)
-$(BUILD_DIR)/corncob-benchmark.elf: $(CORE_OBJECTS) $(filter-out $(BUILD_DIR)/port/main.o,$(PORT_OBJECTS)) $(BENCHMARK_OBJECT)
-$(BUILD_DIR)/corncob-stills.elf: $(CORE_OBJECTS) $(filter-out $(BUILD_DIR)/port/main.o,$(PORT_OBJECTS)) $(STILLS_OBJECT)
-$(BUILD_DIR)/corncob-profile.elf: $(CORE_OBJECTS) $(filter-out $(BUILD_DIR)/port/main.o,$(PORT_OBJECTS)) $(PROFILE_OBJECT)
+$(BUILD_DIR)/corncob.elf: $(CORE_OBJECTS) $(RSP_OBJECT) $(PORT_OBJECTS)
+$(BUILD_DIR)/corncob-benchmark.elf: $(CORE_OBJECTS) $(RSP_OBJECT) $(filter-out $(BUILD_DIR)/port/main.o,$(PORT_OBJECTS)) $(BENCHMARK_OBJECT)
+$(BUILD_DIR)/corncob-stills.elf: $(CORE_OBJECTS) $(RSP_OBJECT) $(filter-out $(BUILD_DIR)/port/main.o,$(PORT_OBJECTS)) $(STILLS_OBJECT)
+$(BUILD_DIR)/corncob-profile.elf: $(CORE_OBJECTS) $(RSP_OBJECT) $(filter-out $(BUILD_DIR)/port/main.o,$(PORT_OBJECTS)) $(PROFILE_OBJECT)
 
 corncob.z64: $(BUILD_DIR)/corncob.dfs
 corncob-benchmark.z64: N64_ROM_TITLE = "Corncob Benchmark"

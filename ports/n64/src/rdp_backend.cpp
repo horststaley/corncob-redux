@@ -10,9 +10,19 @@
 #include <libdragon.h>
 #include "graphics/depth_raster.h"
 
+// The game's own RSP commands (rsp_corncob.S).
+extern "C" {
+DEFINE_RSP_UCODE(rsp_corncob);
+}
+
 namespace corncob::n64 {
 
 namespace {
+
+// The overlay's id, once registered, and its commands: a fan of n corners is command n - 3.
+uint32_t corncob_overlay{0};
+unsigned int constexpr most_fan_corners{10};
+unsigned int constexpr prim_colour_command{8};
 
 using graphics::clip_rectangle;
 using graphics::perspective_view;
@@ -75,10 +85,7 @@ private:
     float shown[3];
     std::array<uint32_t, 2> handed;
   };
-  std::vector<corner> corners;                                                 // A polygon's, for each triangle of its fan.
-  // What the RSP holds in its three corner slots for its triangles, as last written: quarter pixels, and depth.
-  std::array<std::array<uint32_t, 2>, 3> slots{};
-  bool slots_known{false};
+  std::vector<corner> corners;                                                 // A polygon's, for its fan.
   // Whether rdpq counts the RDP's pipeline as in use since its last change of mode, as a triangle drawn through it marks
   // it, so that the next change waits for the pipeline: until then, triangles may be handed to the RSP directly.
   bool pipe_in_use{false};
@@ -108,7 +115,7 @@ private:
       rdpq_mode_alphacompare(stipple ? -1 : 0);
       pipe_in_use = false;
     }
-    rdpq_set_prim_color(shown(frame.colours[index & 15u], stipple ? 128 : 255));
+    rspq_write(corncob_overlay, prim_colour_command, 0, color_to_packed32(shown(frame.colours[index & 15u], stipple ? 128 : 255)));
   }
   void use_depth(bool const on) {
     if(on == depth_on) return;
@@ -179,25 +186,42 @@ private:
     result.handed = {uint32_t{static_cast<uint16_t>(x)} << 16 | static_cast<uint16_t>(y), uint32_t{static_cast<uint16_t>(z)} << 16};
     return result;
   }
-  void triangle(corner const &a, corner const &b, corner const &c) {
-    if(!pipe_in_use) {
-      rdpq_triangle(&TRIFMT_ZBUF, a.shown, b.shown, c.shown);
-      pipe_in_use = true;
-      slots = {a.handed, b.handed, c.handed};
-      slots_known = true;
+  // The fan of triangles (0, from, from + 1), (0, from + 1, from + 2), and so on to the last corner, handed to the RSP in
+  // commands of the game's overlay, of at most most_fan_corners corners each.
+  static void hand_fan(corner const *const fan, size_t from, size_t const count) {
+    while(from + 1 < count) {
+      size_t const end{std::min(count, from + most_fan_corners - 1)};
+      size_t const size{3 + 2 * (end - from)};
+      if(rspq_cur_pointer > rspq_cur_sentinel - size) rspq_next_buffer();
+      volatile uint32_t *const command{rspq_cur_pointer};
+      volatile uint32_t *word{command + 1};
+      auto hand{[&](corner const &c){
+        word[0] = c.handed[0];
+        word[1] = c.handed[1];
+        word += 2;
+      }};
+      hand(fan[0]);
+      for(size_t n{from}; n != end; ++n) hand(fan[n]);
+      rspq_cur_pointer = word;
+      // The command's first word last, as rspq_write_end writes it: the RSP takes the command once it is there.
+      *command = corncob_overlay + (static_cast<uint32_t>(end - from - 2) << 24);
+      from = end - 1;
+    }
+  }
+  // A polygon's triangles, as a fan from its first corner.
+  void fan(corner const *const corners, size_t const count) {
+    if(pipe_in_use) {
+      hand_fan(corners, 1, count);
       return;
     }
-    // Then as rdpq_triangle does, each corner into its slot and the triangle after them, but leaving a slot that holds
-    // its corner already, as a fan's first corner's does.
-    std::array<corner const *, 3> const corners{&a, &b, &c};
-    for(unsigned int n{0}; n != 3; ++n) {
-      auto const &handed{corners[n]->handed};
-      if(slots_known && slots[n][0] == handed[0] && slots[n][1] == handed[1]) continue;
-      rspq_write(RDPQ_OVL_ID, RDPQ_CMD_TRIANGLE_DATA, 32 * n, handed[0], handed[1], 0, 0, 0, 0);
-      slots[n] = handed;
-    }
-    slots_known = true;
-    rdpq_write(6, RDPQ_OVL_ID, RDPQ_CMD_TRIANGLE, 0xc000 | (RDPQ_CMD_TRI | 1) << 8);
+    // After a change of mode, the first triangle through rdpq, which marks the pipeline in use.
+    rdpq_triangle(&TRIFMT_ZBUF, corners[0].shown, corners[1].shown, corners[2].shown);
+    pipe_in_use = true;
+    hand_fan(corners, 2, count);
+  }
+  void triangle(corner const &a, corner const &b, corner const &c) {
+    corner const corners[]{a, b, c};
+    fan(corners, 3);
   }
   void triangle(point const &a, point const &b, point const &c, depth_plane const *const plane = nullptr) {
     auto const raised{raise()};
@@ -205,9 +229,10 @@ private:
   }
   // Columns [left, right) and rows [top, bottom) of the frame at one depth, as two triangles.
   void square(float const left, float const top, float const right, float const bottom, float const reciprocal) {
-    point const corners[]{{left, top, reciprocal}, {right, top, reciprocal}, {right, bottom, reciprocal}, {left, bottom, reciprocal}};
-    triangle(corners[0], corners[1], corners[2]);
-    triangle(corners[0], corners[2], corners[3]);
+    auto const raised{raise()};
+    corner const corners[]{corner_of({left, top, reciprocal}, nullptr, raised), corner_of({right, top, reciprocal}, nullptr, raised),
+                           corner_of({right, bottom, reciprocal}, nullptr, raised), corner_of({left, bottom, reciprocal}, nullptr, raised)};
+    fan(corners, 4);
   }
 
   void background(perspective_view const &shown_view) {
@@ -348,7 +373,7 @@ private:
       auto const raised{raise()};
       corners.clear();
       for(auto const &p : clipped) corners.push_back(corner_of(vertex(p), &*surface, raised));
-      for(size_t i{2}; i < corners.size(); ++i) triangle(corners.front(), corners[i - 1], corners[i]);
+      fan(corners.data(), corners.size());
       ++orders[view_index];
       return;
     }
@@ -394,8 +419,9 @@ private:
     point const b{along(end, -half)};
     point const c{along(end, half)};
     point const d{along(start, half)};
-    triangle(a, b, c);
-    triangle(a, c, d);
+    auto const raised{raise()};
+    corner const corners[]{corner_of(a, nullptr, raised), corner_of(b, nullptr, raised), corner_of(c, nullptr, raised), corner_of(d, nullptr, raised)};
+    fan(corners, 4);
   }
 
   void line(view_drawing::line const &shape) {
@@ -596,7 +622,9 @@ std::vector<clip_rectangle> outside(clip_rectangle const &whole, std::span<clip_
 
 } // anonymous namespace
 
-rdp_backend::rdp_backend(surface_t &depth) : depth{depth} {}
+rdp_backend::rdp_backend(surface_t &depth) : depth{depth} {
+  if(!corncob_overlay) corncob_overlay = rspq_overlay_register(&rsp_corncob);
+}
 
 bool rdp_backend::panel_layout::same(graphics::cockpit_finish const &cockpit, clip_rectangle const &area) const noexcept {
   return base && base == cockpit.base && left == cockpit.left && top == cockpit.top && scale == cockpit.scale && covered.left == area.left
