@@ -194,19 +194,29 @@ private:
     uint8_t const right_colour{static_cast<uint8_t>(horizontal > 0 ? 11 : 2)};
     fill(bounds.left, bounds.top, bounds.right, bounds.bottom, right_colour);
     auto crossing{[&](double const y){return bounds.left - (base - across * (y - 0.5)) / horizontal + 0.5;}};
-    // The part of the view left of the crossing, clipped to the view's columns.
-    std::array<std::array<double, 2>, 4> const quad{{{double(bounds.left), double(bounds.top)}, {crossing(bounds.top), double(bounds.top)},
-                                                     {crossing(bounds.bottom), double(bounds.bottom)}, {double(bounds.left), double(bounds.bottom)}}};
-    std::array<std::array<double, 2>, 8> part{};
-    size_t count{0};
-    for(size_t i{0}; i != quad.size(); ++i) {
-      auto const &a{quad[i]};
-      auto const &b{quad[(i + 1) % quad.size()]};
-      double const da{bounds.right - a[0]};
-      double const db{bounds.right - b[0]};
-      if(da >= 0) part[count++] = a;
-      if((da >= 0) != (db >= 0)) part[count++] = {double(bounds.right), a[1] + (b[1] - a[1]) * (da / (da - db))};
-    }
+    // The part of the view left of the crossing, clipped to the view's columns on both sides: a nearly level horizon
+    // crosses the rows thousands of pixels away, beyond the RSP's 16-bit corners.
+    using corner = std::array<double, 2>;
+    std::array<corner, 8> part{{{double(bounds.left), double(bounds.top)}, {crossing(bounds.top), double(bounds.top)},
+                                {crossing(bounds.bottom), double(bounds.bottom)}, {double(bounds.left), double(bounds.bottom)}}};
+    size_t count{4};
+    // Keeps the part where side * (edge - x) >= 0.
+    auto clip{[&](double const edge, double const side){
+      std::array<corner, 8> kept{};
+      size_t kept_count{0};
+      for(size_t i{0}; i != count; ++i) {
+        auto const &a{part[i]};
+        auto const &b{part[(i + 1) % count]};
+        double const da{side * (edge - a[0])};
+        double const db{side * (edge - b[0])};
+        if(da >= 0) kept[kept_count++] = a;
+        if((da >= 0) != (db >= 0)) kept[kept_count++] = {edge, a[1] + (b[1] - a[1]) * (da / (da - db))};
+      }
+      part = kept;
+      count = kept_count;
+    }};
+    clip(bounds.right, 1);
+    clip(bounds.left, -1);
     if(count < 3) return;
     use_colour(left_colour);
     point const first{static_cast<float>(part[0][0]), static_cast<float>(part[0][1]), 0};

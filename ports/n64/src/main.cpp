@@ -433,8 +433,8 @@ int run() {
     auto const [pad, pressed]{take_controller()};
     auto &game{*current.game};
     bool const benchmarking{bench.running()};
-    // A press that works the menu or the results doesn't reach the flight they lead to.
-    bool const in_menus{paused || showing_results};
+    // A press that works the menu or the results, or starts a flight afresh, doesn't reach the flight it leads to.
+    bool held{paused || showing_results};
     if(showing_results) {
       // The benchmark's results stay up until Start.
       if(pressed.start) {
@@ -458,6 +458,7 @@ int run() {
     } else if(!benchmarking && pressed.start) {
       if(game.finished()) {
         current = start_flight(geometry, cockpit, backend);
+        held = true;
       } else {
         paused = true;
         menu_choice = 0;
@@ -465,7 +466,7 @@ int run() {
     }
     auto &flying{*current.game};
     game::input_state input;
-    if(!in_menus && !paused && !benchmarking) {
+    if(!held && !paused && !benchmarking) {
       bool const walking{flying.player() == game::player_mode::on_foot && !flying.remote_control()};
       input = controller_input(pad, walking);
       if(pressed.c_up) flying.press(game::action::toggle_flaps);
@@ -571,8 +572,8 @@ int run() {
     last_shown = surface;
     auto const record{timer.end()};
     double const shown{seconds_now()};
-    // The menu's loop isn't counted: the count starts afresh when the flight goes on.
-    if(paused) {
+    // The menu's and the results' loops aren't counted: the count starts afresh when the flight goes on.
+    if(paused || showing_results) {
       rate_frames = 0;
       rate_start = shown;
     } else if(++rate_frames; shown - rate_start >= 0.5) {

@@ -54,7 +54,7 @@ frame timer (`--frame-times` on the PC), over two flights:
    from the cockpit.
 2. **Over the airfield**: the PC's scripted `white-sands-landing` flight, from
    1.5 km out, low over the airfield's buildings, past the tower, to the
-   touchdown and rollout: 32 seconds of game time, which take about 160 at
+   touchdown and rollout: 32 seconds of game time, which take about 75 at
    the speed the N64 runs it (below).
 
 Each flight's first 2 seconds are left out. The results stay on the screen,
