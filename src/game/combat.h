@@ -88,12 +88,15 @@ private:
     int64_t reach;
     uint32_t index;
   };
-  std::vector<overlap_candidate> candidates;
+  std::vector<overlap_candidate> candidates;                                   // The present objects, along x.
+  std::vector<overlap_candidate> candidate_state;                              // The same, in the objects' order.
   std::vector<uint64_t> candidate_pairs;
   std::vector<uint64_t> contacts_found;
 
   std::optional<unsigned int> allocate(bool bullet = false);
   bool overlap_candidates();
+  std::optional<overlap_candidate> overlap_candidate_of(uint32_t index) const;
+  bool overlap_candidates_hold() const;
   void detonate(unsigned int index);
   void update_projectile(unsigned int index, maths::world_position const &observer, flight::time_step step);
 

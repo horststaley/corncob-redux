@@ -11,7 +11,7 @@ sound are left out: see [what a full port would take](#what-a-full-port-would-ta
 GEN-109's first step draws the world, the cockpit panel and the frame's last
 pass on the N64's graphics hardware, the RSP and RDP, rather than in the
 game's CPU renderer. Its second, here, makes the simulation, the scene and the
-frame's finishing faster: over the airfield the ROM now runs at 12.8 frames a
+frame's finishing faster: over the airfield the ROM now runs at 12.9 frames a
 second, from 4.3, and the game at its real speed. That is still short of 20:
 see [what the next step needs](#what-the-next-step-needs).
 
@@ -58,7 +58,7 @@ frame timer (`--frame-times` on the PC), over two flights:
 2. **Over the airfield**: the PC's scripted `white-sands-landing` flight, from
    1.5 km out, low over the airfield's buildings, past the tower, to the
    touchdown and rollout: 32 seconds of game time, which the N64 now flies in
-   32 seconds (in step 1 they took about 75).
+   32 seconds (in step 1 they took about 73).
 
 Each flight's first 2 seconds are left out. The results stay on the screen,
 and go to the emulator's log, until Start: each flight's mean frame rate, its
@@ -80,9 +80,9 @@ in step 2, a one-line change to the panel's bookkeeping took the landing from
 
 | Where | Trial | Step 1 | Step 2 | Polygons |
 | --- | --- | --- | --- | --- |
-| On the runway, in the cockpit, the airfield ahead | 2.05 fps, 487 ms | 4.57 fps, 219 ms | 16.66 fps, 60.0 ms | 304 |
-| Over the airfield, on the scripted landing past the tower | 2.00 fps, 500 ms mean, 1% low 564 ms | 4.27 fps, 234 ms mean, 1% low 249 ms | 12.84 fps, 77.9 ms mean, 1% low 84.2 ms | 294 mean |
-| The busiest view: the landing's slowest second and busiest frame | 1.78 fps, worst frame 569 ms | 4.12 fps, worst frame 249 ms | 12.36 fps, worst frame 84.5 ms | 304 |
+| On the runway, in the cockpit, the airfield ahead | 2.05 fps, 487 ms | 4.57 fps, 219 ms | 16.30 fps, 61.4 ms | 304 |
+| Over the airfield, on the scripted landing past the tower | 2.00 fps, 500 ms mean, 1% low 564 ms | 4.27 fps, 234 ms mean, 1% low 249 ms | 12.94 fps, 77.3 ms mean, 1% low 83.7 ms | 294 mean |
+| The busiest view: the landing's slowest second and busiest frame | 1.78 fps, worst frame 569 ms | 4.12 fps, worst frame 249 ms | 12.46 fps, worst frame 84.9 ms | 304 |
 
 White Sands has no town; its airfield, with the tower, hangars and fuel
 dumps, is its only built-up place, so the landing over it stands for the
@@ -93,17 +93,17 @@ milliseconds:
 
 | Part | Trial | Step 1 | Step 2 |
 | --- | --- | --- | --- |
-| Simulation | 111 | 127 | 23 |
+| Simulation | 111 | 127 | 24 |
 | Scene: placing, sorting and clipping the world's objects, and recording them | 132 | 69 | 26 |
-| Drawing the world's polygons: on the CPU in the trial, handing them to the RSP since | 155 | 26 | 21 |
+| Drawing the world's polygons: on the CPU in the trial, handing them to the RSP since | 155 | 26 | 20 |
 | Finishing the frame on the RDP: the panel around the views, and the gunsight | | 7 | 2 |
 | Cockpit: the panel's instruments; in the trial, the panel, and the frame turned to colours | 77 | 3 | 3 |
 | Shadows: since step 1, the palette's shades for them, worked out though there are none | 0 | 1 | 1 |
 | Copy to the display, and the text over it | 25 | 1 | 1 |
 
-On the runway the parts are, in step 1 and step 2: the simulation 120 and 16,
-the scene 63 and 20, drawing 24 and 18, finishing 7 and 1.5, and the cockpit 2
-and 1.4. The busiest view is the landing's slowest second, so its parts are
+On the runway the parts are, in step 1 and step 2: the simulation 120 and 17,
+the scene 63 and 20, drawing 24 and 19, finishing 7 and 1.5, and the cockpit 2
+and 1.5. The busiest view is the landing's slowest second, so its parts are
 the landing's.
 
 A frame moves the game on by the time it took, but by at most 0.1 s, as on the
@@ -113,8 +113,8 @@ Now every frame takes less than 0.1 s, the slowest 85 ms, so the game runs at
 its real speed, and the landing takes its 32 seconds. Because of that, the
 simulation's milliseconds a frame are its steps' times the steps a frame
 holds: it takes about 5 ms for each of its steps of 1/60 s, against 21 in step
-1, and a 78 ms frame holds four or five. At 20 frames a second, three steps a
-frame would take about 15 ms.
+1, and a frame holds four to six of them, the last a part step: a 77 ms frame
+holds five. At 20 frames a second, three steps a frame would take about 15 ms.
 
 The second step's changes, each giving the same results as before, on the PC
 too:
@@ -123,11 +123,12 @@ too:
   1,300 pairs over the airfield, for overlap. Now it sorts them along one axis
   and tests only the pairs near enough on every axis that they could overlap,
   about 40, in the order the old loop met them, and finds them again after any
-  collision that might have moved, added or removed objects. After eight such
-  collisions in one step, the rest of that step tests every pair as before,
-  so a step full of hits costs little more than it used to. With the next
-  change, it took the simulation over the airfield from 127 ms a frame to 33,
-  both at six steps a frame, while frames still took more than 0.1 s.
+  collision that moved an object, added one or let one reach further. Once it
+  has found them again eight times in one step, the rest of that step tests
+  every pair as before, so a step full of hits costs little more than it used
+  to. With the next change, it took the simulation over the airfield from
+  127 ms a frame to 33, both at six steps a frame, while frames still took
+  more than 0.1 s.
 - **The camera's position**: the simulation asked for the whole camera, with
   the pilot's body and the aircraft's propeller and vapour, for every object
   it updated, each step, to read its position. It now works out the position
@@ -241,9 +242,9 @@ cockpit and the world's two files.
 ## What the next step needs
 
 20 frames a second is 50 ms a frame. Over the airfield a frame now takes
-78 ms, 1.6 times that, and on the runway 60. At 20 frames a second the
+77 ms, 1.5 times that, and on the runway 61. At 20 frames a second the
 simulation's three steps would take about 15 ms, which leaves about 35 for the
-rest, where it now takes about 55:
+rest, where it now takes about 54:
 
 - **The scene, 26 ms**: in the profile ROM's samples, choosing the ground dots
   about 4.5 ms, turning points into the camera's view, in doubles, about 4, and
@@ -251,17 +252,18 @@ rest, where it now takes about 55:
   instruments the rest, spread thin. Floats rather than doubles, on the N64
   alone, would change what it draws by a pixel here and there, and would need
   asking for first.
-- **Drawing, 21 ms**: clipping each polygon to the view and working out its
+- **Drawing, 20 ms**: clipping each polygon to the view and working out its
   plane on the CPU, in doubles, about 8.5 ms, and libdragon's handing of each
   of the frame's 520 triangles to the RSP, about 6.5; projecting, the dots' and
   discs' squares and fans, and their sines and cosines the rest. A microcode
   for the RSP that takes the scene's polygons as they are and projects, clips
   and sets them up itself would take most of it off the CPU, and is the one
   change big enough on its own.
-- **The cockpit's instruments, 3 ms, and finishing, 2 ms**: the buttons the
-  landing lights are recoloured, pixel by pixel, and put back, each frame.
+- **The cockpit's instruments, 3 ms, and finishing, 2 ms**: each frame the
+  landing lights' buttons are recoloured pixel by pixel, and the panel's blocks
+  drawn in are put back for the next.
 
-The scene and the drawing together must come to about 27 ms, from 47. A
+The scene and the drawing together must come to about 27 ms, from 46. A
 step 3 would write the RSP microcode, take the scene's turning and clipping to
 floats on the N64 if that is agreed, and then measure on a console, since ares
 doesn't take the RDP's own time (above).
