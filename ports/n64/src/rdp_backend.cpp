@@ -1,5 +1,6 @@
 #include "rdp_backend.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <optional>
 #include <span>
@@ -223,7 +224,8 @@ private:
   }
 
   // The plane through a polygon's corners, in camera space, as reciprocal depth over the frame: its normal is across
-  // its diagonals, or two sides of a triangle. None for a polygon seen edge on, which its corners' own depths draw.
+  // its diagonals, or two sides of a triangle. None for a polygon seen edge on, or one that animation has bent out of
+  // a plane, whose triangles each take their own.
   std::optional<depth_plane> plane_of(std::span<view_point const> const corners) const {
     size_t const count{corners.size()};
     if(count < 3) return std::nullopt;
@@ -235,7 +237,16 @@ private:
     double const vx{fourth.x - second.x}, vy{fourth.y - second.y}, vz{fourth.z - second.z};
     double const nx{uy * vz - uz * vy}, ny{uz * vx - ux * vz}, nz{ux * vy - uy * vx};
     double const distance{nx * first.x + ny * first.y + nz * first.z};
-    if(!(distance * distance > 1e-18 * (nx * nx + ny * ny + nz * nz) * first.length_sq())) return std::nullopt;
+    double const normal{nx * nx + ny * ny + nz * nz};
+    if(!(distance * distance > 1e-18 * normal * first.length_sq())) return std::nullopt;
+    if(count > 3) {
+      auto const bent{[&](view_point const &corner){
+        double const off{nx * corner.x + ny * corner.y + nz * corner.z - distance};
+        return off * off > 1e-10 * normal * corner.length_sq();
+      }};
+      // A quad's diagonals lie in the plane, so its fourth corner is off it by as much as its second.
+      if(count == 4 ? bent(second) : std::ranges::any_of(corners, bent)) return std::nullopt;
+    }
     // A pixel at (x, y) looks along (1, (centre_x - x) / focal_x, (centre_y - y) / focal_y) times its depth.
     double const inverse{1.0 / distance};
     double const across{-ny * inverse * inverse_focal_x};
@@ -274,12 +285,19 @@ private:
       if(shape.surface_depth) result.depth = static_cast<float>(1.0 / anchor);
       return result;
     }};
-    depth_plane const *const plane{surface ? &*surface : nullptr};
     point const first{vertex(clipped.front())};
     point previous{vertex(clipped[1])};
     for(size_t i{2}; i < clipped.size(); ++i) {
       point const next{vertex(clipped[i])};
-      triangle(first, previous, next, plane);
+      if(surface) {
+        triangle(first, previous, next, &*surface);
+      } else {
+        // Without one plane, each triangle of the fan takes its own, as the CPU renderer interpolates each across its own
+        // corners; or, seen edge on, its corners' own depths.
+        std::array<view_point, 3> const corners{view_point{clipped.front()}, view_point{clipped[i - 1]}, view_point{clipped[i]}};
+        auto const own{plane_of(corners)};
+        triangle(first, previous, next, own ? &*own : nullptr);
+      }
       previous = next;
     }
     ++orders[view_index];

@@ -69,13 +69,15 @@ before (the GEN-106 trial's ROM, drawing on the CPU) and after (drawing on the
 RDP), in the same build of ares. ares counts the N64's own cycles, so the
 rates are the console's as ares models it, however fast the PC running ares
 is; but it doesn't model how long the RDP takes to draw (below). They haven't
-been checked on a real console. Runs differ by a few percent.
+been checked on a real console. Two runs of one ROM give the same figures, but
+builds that differ only in how they draw differ by a few percent in every part,
+the simulation's too, as the code falls differently in the processor's caches.
 
 | Where | Before | After | Polygons |
 | --- | --- | --- | --- |
-| On the runway, in the cockpit, the airfield ahead | 2.05 fps, 487 ms | 4.67 fps, 214 ms | 304 |
-| Over the airfield, on the scripted landing past the tower | 2.00 fps, 500 ms mean, 1% low 564 ms | 4.38 fps, 228 ms mean, 1% low 242 ms | 294 mean |
-| The busiest view: the landing's slowest second and busiest frame | 1.78 fps, worst frame 569 ms | 4.24 fps, worst frame 242 ms | 304 |
+| On the runway, in the cockpit, the airfield ahead | 2.05 fps, 487 ms | 4.57 fps, 219 ms | 304 |
+| Over the airfield, on the scripted landing past the tower | 2.00 fps, 500 ms mean, 1% low 564 ms | 4.27 fps, 234 ms mean, 1% low 249 ms | 294 mean |
+| The busiest view: the landing's slowest second and busiest frame | 1.78 fps, worst frame 569 ms | 4.12 fps, worst frame 249 ms | 304 |
 
 White Sands has no town; its airfield, with the tower, hangars and fuel
 dumps, is its only built-up place, so the landing over it stands for the
@@ -86,17 +88,18 @@ milliseconds:
 
 | Part | Before | After |
 | --- | --- | --- |
-| Simulation | 111 | 125 |
-| Scene: placing, sorting and clipping the world's objects, and recording them | 132 | 67 |
-| Drawing the world's polygons: on the CPU before, handing them to the RSP after | 155 | 24 |
+| Simulation | 111 | 127 |
+| Scene: placing, sorting and clipping the world's objects, and recording them | 132 | 69 |
+| Drawing the world's polygons: on the CPU before, handing them to the RSP after | 155 | 26 |
 | Finishing the frame on the RDP: the panel around the views, and the gunsight | | 7 |
 | Cockpit: the panel's instruments; before, the panel, and the frame turned to colours | 77 | 3 |
 | Shadows: after, the palette's shades for them, worked out though there are none | 0 | 1 |
 | Copy to the display, and the text over it | 25 | 1 |
 
-The simulation's code is the same before and after, but takes 125 ms a frame
-over the airfield after, against 111 before; on the runway it takes 118 and
-120.
+The simulation's code is the same before and after, but takes 127 ms a frame
+over the airfield after, against 111 before, and between 125 and 131 in builds
+of this step that changed only the drawing; on the runway it takes 120 before
+and after.
 
 A frame moves the game on by at most 0.1 s, as on the PC, so at four frames a
 second the game still runs at less than half its real speed, in slow motion.
@@ -184,19 +187,19 @@ cockpit and the world's two files.
 ## What the next step needs
 
 20 frames a second is 50 ms a frame. Over the airfield a frame now takes
-228 ms, of which:
+234 ms, of which:
 
-- **The simulation, 125 ms**, is the most, and is over the whole frame by
+- **The simulation, 127 ms**, is the most, and is over the whole frame by
   itself. At 20 frames a second a frame is three of its steps rather than six,
   about 60 ms as it is, so it must run at least a third faster before anything
   is drawn, and two or three times faster to leave room for it. In the trial's
   profile, collision tests were 11% of the time over the airfield and 25% on
   the runway: they need a faster search, keeping the PC's results the same.
   Its maths is in doubles, which the N64's processor does slowly.
-- **The scene, 67 ms**: placing, sorting and clipping the world's objects in
+- **The scene, 69 ms**: placing, sorting and clipping the world's objects in
   doubles, and recording each shape, with memory allocated for each. It must
   come to about 10 ms: fixed point or floats, and no allocation per shape.
-- **Drawing, 24 ms**: clipping each polygon to the view and working out its
+- **Drawing, 26 ms**: clipping each polygon to the view and working out its
   plane on the CPU, about 4 ms, and libdragon's handing of each triangle to the
   RSP, about 7 ms; the ground dots and lines the rest. A microcode for the RSP
   that takes the scene's polygons as they are and projects, clips and sets
@@ -257,7 +260,11 @@ them for a week, as `corncob-redux-n64`.
   over the runway, wins as on the PC, by a raise in depth for each shape in
   the order drawn, big enough for the RDP's precision at that depth; each
   polygon's corners take the depth of its plane where the RDP puts them, on a
-  quarter pixel, so that shapes in one plane agree.
+  quarter pixel, so that shapes in one plane agree (a face that animation has
+  bent takes a plane for each of its triangles). The RSP takes 15 bits of
+  depth at each corner, so the mapping reaches only so near: within 64 units
+  (1.3 m) of the eye, depth no longer tells shapes apart and the first drawn
+  of two there shows, where the CPU renderer shows the nearer.
 - **Controller**: libdragon's joypad, read each frame into the game's input, the
   stick through the PC's own joystick curve.
 - **Timer**: the processor's tick counter, in microseconds, for the game's
