@@ -82,6 +82,18 @@ view_point rotate(maths::rotation const &matrix, view_point const &point) {
   for(unsigned int i{0}; i != 3; ++i) result[i] = (matrix.rows[i].x * point.x + matrix.rows[i].y * point.y + matrix.rows[i].z * point.z) / 32768.0;
   return result;
 }
+// The same for a model's point: in doubles, its products and sums are whole numbers well within their 53 bits, and so
+// exact, as they are in 64-bit integers. Only a sum of zero may differ, being -0 in doubles where each product is.
+view_point rotate(maths::rotation const &matrix, maths::fixed_vector const &point) {
+  view_point result;
+  for(unsigned int i{0}; i != 3; ++i) {
+    auto const &row{matrix.rows[i]};
+    int64_t const sum{int64_t{row.x} * point.x + int64_t{row.y} * point.y + int64_t{row.z} * point.z};
+    result[i] = sum != 0 ? static_cast<double>(sum) / 32768.0
+                         : (row.x * static_cast<double>(point.x) + row.y * static_cast<double>(point.y) + row.z * static_cast<double>(point.z)) / 32768.0;
+  }
+  return result;
+}
 unsigned int model_octant(view_point const &relative, maths::rotation const &inverse) {
   unsigned int result{0};
   for(unsigned int axis{0}; axis != 3; ++axis) {
@@ -316,7 +328,7 @@ void scene_renderer::draw_shapes(auto const &shapes, maths::rotation const &matr
   for(resources::primitive const &model_shape : shapes) {
     std::visit([&](auto const &shape){
       using shape_type = std::remove_cvref_t<decltype(shape)>;
-      auto vertex{[&](maths::fixed_vector const &point){return rotate(matrix, view_point{point}) + origin;}};
+      auto vertex{[&](maths::fixed_vector const &point){return rotate(matrix, point) + origin;}};
       // A polygon's corners are the same in every view: worked out once, into a buffer kept from shape to shape.
       std::optional<double> polygon_depth;
       if constexpr(std::is_same_v<shape_type, resources::polygon>) {
