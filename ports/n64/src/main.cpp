@@ -202,13 +202,59 @@ void present(render::framebuffer const &frame) {
 }
 
 // Lines of text, drawn by the CPU in libdragon's 8x8 font on black, each into a small picture of its own that the RDP lays
-// over the frame. The pictures stay until the RDP may have drawn them.
+// over the frame. The pictures stay until the RDP may have drawn them. A line at the same place as in the frames before,
+// such as the frame rate, is drawn again only when it changes, into the next of pictures of its own.
 class overlay {
 private:
   static size_t constexpr room{48 * 1024};                                     // Pixels of text a frame.
-  std::array<uint16_t *, corncob::n64::rdp_backend::frames_in_flight> pools{};
+  static unsigned int constexpr in_flight{corncob::n64::rdp_backend::frames_in_flight};
+  std::array<uint16_t *, in_flight> pools{};
   unsigned int slot{0};
   size_t used{0};
+  unsigned int frame{0};
+  // A line kept at its place, in pictures of up to kept_width pixels across, taken in turns: one is reused only after
+  // the line has changed as many times as there are frames in flight, or gone unused that long.
+  static size_t constexpr kept_width{320};
+  struct kept_line {
+    int x{0};
+    int y{0};
+    std::string text;
+    uint32_t colour{0};
+    size_t width{0};
+    unsigned int last_frame{0};
+    unsigned int latest{0};
+    std::array<uint16_t *, in_flight> pictures{};
+  };
+  std::array<kept_line, 4> kept;
+
+  static void draw(uint16_t *const pixels, size_t const width, std::string const &line, uint32_t const colour) {
+    std::fill_n(pixels, width * 8, uint16_t{0});
+    surface_t picture{surface_make(pixels, FMT_RGBA16, static_cast<uint32_t>(width), 8, static_cast<uint32_t>(width * 2))};
+    graphics_set_color(colour, graphics_make_color(0, 0, 0, 255));
+    graphics_draw_text(&picture, 0, 0, line.c_str());
+    data_cache_hit_writeback(pixels, width * 8 * sizeof(uint16_t));
+  }
+  static void show(uint16_t *const pixels, size_t const width, int const x, int const y) {
+    surface_t picture{surface_make(pixels, FMT_RGBA16, static_cast<uint32_t>(width), 8, static_cast<uint32_t>(width * 2))};
+    rdpq_set_mode_copy(true);
+    rdpq_tex_blit(&picture, static_cast<float>(x), static_cast<float>(y), nullptr);
+  }
+  // The line kept at a place, or one to keep it in, unused for as long as frames are in flight; none if all are in use.
+  kept_line *keeping(int const x, int const y) {
+    kept_line *free{nullptr};
+    for(auto &line : kept) {
+      if(line.pictures[0] && line.x == x && line.y == y) return &line;
+      if(!free && (!line.pictures[0] || frame - line.last_frame >= in_flight)) free = &line;
+    }
+    if(!free) return nullptr;
+    if(!free->pictures[0]) {
+      for(auto &picture : free->pictures) picture = static_cast<uint16_t *>(memalign(16, kept_width * 8 * sizeof(uint16_t)));
+    }
+    free->x = x;
+    free->y = y;
+    free->text.clear();
+    return free;
+  }
 
 public:
   overlay() {
@@ -217,20 +263,29 @@ public:
   void begin_frame() noexcept {
     slot = (slot + 1) % pools.size();
     used = 0;
+    ++frame;
   }
   void text(int const x, int const y, std::string const &line, uint32_t const colour = graphics_make_color(255, 255, 85, 255)) {
     // Four pixels to eight bytes, as the RDP loads rows.
     size_t const width{(line.size() * 8 + 3) & ~size_t{3}};
-    if(line.empty() || used + width * 8 > room) return;
+    if(line.empty()) return;
+    if(kept_line *const keep{width <= kept_width ? keeping(x, y) : nullptr}) {
+      keep->last_frame = frame;
+      if(keep->text.empty() || keep->text != line || keep->colour != colour) {
+        keep->latest = (keep->latest + 1) % in_flight;
+        keep->text = line;
+        keep->colour = colour;
+        keep->width = width;
+        draw(keep->pictures[keep->latest], width, line, colour);
+      }
+      show(keep->pictures[keep->latest], keep->width, x, y);
+      return;
+    }
+    if(used + width * 8 > room) return;
     auto *const pixels{pools[slot] + used};
     used += width * 8;
-    std::fill_n(pixels, width * 8, uint16_t{0});
-    surface_t picture{surface_make(pixels, FMT_RGBA16, static_cast<uint32_t>(width), 8, static_cast<uint32_t>(width * 2))};
-    graphics_set_color(colour, graphics_make_color(0, 0, 0, 255));
-    graphics_draw_text(&picture, 0, 0, line.c_str());
-    data_cache_hit_writeback(pixels, width * 8 * sizeof(uint16_t));
-    rdpq_set_mode_copy(true);
-    rdpq_tex_blit(&picture, static_cast<float>(x), static_cast<float>(y), nullptr);
+    draw(pixels, width, line, colour);
+    show(pixels, width, x, y);
   }
   static void box(int const x, int const y, int const width, int const height, color_t const colour) {
     rdpq_set_mode_fill(colour);
