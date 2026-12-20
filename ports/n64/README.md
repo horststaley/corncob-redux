@@ -69,7 +69,7 @@ milliseconds of the frame's parts.
 
 Measured in ares v148 on Linux, with the Expansion Pak, by the benchmark ROM:
 the GEN-106 trial's ROM, drawing on the CPU; GEN-109's first step, drawing on
-the RDP; and its second, in the same build of ares. ares counts the N64's own cycles, so the
+the RDP; its second; and its third, in the same build of ares. ares counts the N64's own cycles, so the
 rates are the console's as ares models it, however fast the PC running ares
 is; but it doesn't model how long the RDP takes to draw (below). They haven't
 been checked on a real console. Two runs of one ROM give the same figures, but
@@ -78,11 +78,11 @@ the simulation's too, as the code falls differently in the processor's caches:
 in step 2, a one-line change to the panel's bookkeeping took the landing from
 75.4 ms a frame to 77.9.
 
-| Where | Trial | Step 1 | Step 2 | Polygons |
-| --- | --- | --- | --- | --- |
-| On the runway, in the cockpit, the airfield ahead | 2.05 fps, 487 ms | 4.57 fps, 219 ms | 16.31 fps, 61.3 ms | 304 |
-| Over the airfield, on the scripted landing past the tower | 2.00 fps, 500 ms mean, 1% low 564 ms | 4.27 fps, 234 ms mean, 1% low 249 ms | 12.61 fps, 79.3 ms mean, 1% low 85.0 ms | 294 mean |
-| The busiest view: the landing's slowest second and busiest frame | 1.78 fps, worst frame 569 ms | 4.12 fps, worst frame 249 ms | 12.06 fps, worst frame 85.1 ms | 304 |
+| Where | Trial | Step 1 | Step 2 | Step 3 | Polygons |
+| --- | --- | --- | --- | --- | --- |
+| On the runway, in the cockpit, the airfield ahead | 2.05 fps, 487 ms | 4.57 fps, 219 ms | 16.31 fps, 61.3 ms | 22.09 fps, 45.3 ms | 304 |
+| Over the airfield, on the scripted landing past the tower | 2.00 fps, 500 ms mean, 1% low 564 ms | 4.27 fps, 234 ms mean, 1% low 249 ms | 12.61 fps, 79.3 ms mean, 1% low 85.0 ms | 17.86 fps, 56.0 ms mean, 1% low 61.5 ms | 294 mean |
+| The busiest view: the landing's slowest second and busiest frame | 1.78 fps, worst frame 569 ms | 4.12 fps, worst frame 249 ms | 12.06 fps, worst frame 85.1 ms | 17.12 fps, worst frame 62.2 ms | 304 |
 
 White Sands has no town; its airfield, with the tower, hangars and fuel
 dumps, is its only built-up place, so the landing over it stands for the
@@ -91,30 +91,32 @@ town.
 Where a frame's time goes over the airfield, by the frame timer's parts, in
 milliseconds:
 
-| Part | Trial | Step 1 | Step 2 |
-| --- | --- | --- | --- |
-| Simulation | 111 | 127 | 24 |
-| Scene: placing, sorting and clipping the world's objects, and recording them | 132 | 69 | 26 |
-| Drawing the world's polygons: on the CPU in the trial, handing them to the RSP since | 155 | 26 | 21 |
-| Finishing the frame on the RDP: the panel around the views, and the gunsight | | 7 | 2 |
-| Cockpit: the panel's instruments; in the trial, the panel, and the frame turned to colours | 77 | 3 | 3 |
-| Shadows: since step 1, the palette's shades for them, worked out though there are none | 0 | 1 | 1 |
-| Copy to the display, and the text over it | 25 | 1 | 1 |
+| Part | Trial | Step 1 | Step 2 | Step 3 |
+| --- | --- | --- | --- | --- |
+| Simulation | 111 | 127 | 24 | 14.9 |
+| Scene: placing, sorting and clipping the world's objects, and recording them | 132 | 69 | 26 | 22.6 |
+| Drawing the world's polygons: on the CPU in the trial, handing them to the RSP since | 155 | 26 | 21 | 13.4 |
+| Finishing the frame on the RDP: the panel around the views, and the gunsight | | 7 | 2 | 1.9 |
+| Cockpit: the panel's instruments; in the trial, the panel, and the frame turned to colours | 77 | 3 | 3 | 2.2 |
+| Shadows: the palette's shades for them, worked out though there are none until step 3 | 0 | 1 | 1 | 0.2 |
+| Copy to the display, and the text over it | 25 | 1 | 1 | 0.6 |
 
-On the runway the parts are, in step 1 and step 2: the simulation 120 and 17,
-the scene 63 and 20, drawing 24 and 18, finishing 7 and 1.5, and the cockpit 2
-and 1.4. The busiest view is the landing's slowest second, so its parts are
-the landing's.
+On the runway the parts are, in step 1, step 2 and step 3: the simulation 120,
+17 and 10.9, the scene 63, 20 and 18.2, drawing 24, 18 and 12.3, finishing 7,
+1.5 and 1.4, and the cockpit 2, 1.4 and 1.4. The busiest view is the landing's
+slowest second, so its parts are the landing's.
 
 A frame moves the game on by the time it took, but by at most 0.1 s, as on the
 PC. In step 1 a frame took more than twice that, so the game ran at less than
 half its real speed, in slow motion: the landing's 32 seconds took about 73.
-Now every frame takes less than 0.1 s, the slowest 85 ms, so the game runs at
+Now every frame takes less than 0.1 s, the slowest 85 ms in step 2 and 62 in
+step 3, so the game runs at
 its real speed, and the landing takes its 32 seconds. Because of that, the
 simulation's milliseconds a frame are its steps' times the steps a frame
 holds: it takes about 5 ms for each of its steps of 1/60 s, against 21 in step
 1, and a frame holds four to six of them, the last a part step: a 79 ms frame
-holds five. At 20 frames a second, three steps a frame would take about 15 ms.
+holds five. In step 3 a step takes about 4.4 ms, and a 56 ms frame holds three
+and a third. At 20 frames a second, three steps a frame would take about 13 ms.
 
 The second step's changes, each giving the same results as before, on the PC
 too:
@@ -152,6 +154,45 @@ too:
   planes it is clipped to, the view's four edges and the near plane, is
   dropped before its own plane is worked out, and the RDP's
   scissor changes only when something is drawn in another view.
+
+The third step's changes, again each giving the same results as before:
+
+- **The game's own RSP commands** ([rsp_corncob.S](src/rsp_corncob.S)): rdpq
+  takes a triangle as three commands for its corners and one for the triangle,
+  each written to the RSP's queue in uncached memory at about 22 of the CPU's
+  cycles a word. A polygon now goes to the RSP as one command for its whole
+  fan, two words a corner, and the RSP sets each triangle up with libdragon's
+  own routine, as rdpq's TRIANGLE command does; the primitive colour goes
+  through the same overlay, so the RSP doesn't change overlay between a
+  polygon's colour and its triangles. Drawing went from 15.6 ms to 13.8.
+- **Writing without reading** ([claim_lines.h](include/claim_lines.h)): the
+  VR4300 reads a line of its data cache from memory before writing into it.
+  The recording is only ever appended to, so on the N64 each line wholly past
+  its end that the next command or polygon reaches is claimed with the CACHE
+  instruction's Create Dirty Exclusive instead; so are the panel's blocks put
+  back each frame. The runway's frame went from 51.2 ms to 46.7, the
+  landing's from 59.0 to 57.2.
+- **The ground dots** keep each cell's dot, worked out from its hash, while the
+  observer stays near it, by its row, column and grid exactly, and skip a dot
+  beyond reach before working out its reach exactly: about 4.5 ms to 3.5.
+- **Turning points into the view**: a model's corners are multiplied by the
+  view's rotation in 32-bit integers, each product fitting, and summed in 64,
+  rather than in doubles; the same doubles come out.
+- **The simulation**: a launcher counts its neighbourhood only once its timer
+  has run down, and an orb whose goal is its own only when it needs to; the
+  collision search sorts the objects along x by one 64-bit key.
+- **The palette's effects** are kept while they stay the same, and the scene's
+  objects are sorted by their indices rather than moved about.
+- **The panel's buttons** are recoloured through a pointer kept for the whole
+  button, and each row's drawn blocks marked once.
+- **The palette's shades for shadows** are left out for a backend that draws
+  the cockpit itself, as only the N64's does, when there are no shadows.
+- **The text over the frame**, such as the frame rate, is drawn again only when
+  it changes, twice a second, rather than every frame.
+- **Code layout**: the hottest functions of each part of the frame go first,
+  together, in the link ([hot-sections.txt](hot-sections.txt), made by
+  [tools/hot_sections.py](tools/hot_sections.py) from a profile), so that a
+  part's code doesn't push itself out of the 16 KB instruction cache: about 4 ms.
 
 There are no N64-only cuts: nothing the N64 draws changed (below), and nothing
 the PC computes or draws.
@@ -191,6 +232,7 @@ frames as before.
 
 Step 2's nine stills are the same as step 1's, pixel for pixel, below the
 frame rate's text in the top 24 rows: the speed-ups changed nothing drawn.
+Step 3's are the same as step 2's, pixel for pixel, the same way.
 
 Step 1's stills, compared with the trial's:
 
@@ -244,33 +286,29 @@ cockpit and the world's two files.
 
 ## What the next step needs
 
-20 frames a second is 50 ms a frame. Over the airfield a frame now takes
-79 ms, 1.6 times that, and on the runway 61. At 20 frames a second the
-simulation's three steps would take about 15 ms, which leaves about 35 for the
-rest, where it now takes about 55:
+20 frames a second is 50 ms a frame. On the runway a frame now takes 45 ms;
+over the airfield 56, and its slowest second 58, at 17.1 frames a second. For
+that second to make 20, the landing's mean must come to about 46 ms. The
+simulation's steps grow with the frame, so each millisecond taken from the
+rest takes about 1.35 from the frame: about 7.5 ms from the scene, drawing and
+the rest. What is left is spread thin, in the profile ROM's samples:
 
-- **The scene, 26 ms**: in the profile ROM's samples, choosing the ground dots
-  about 4.5 ms, turning points into the camera's view, in doubles, about 4, and
-  recording the shapes, placing and sorting the objects and putting back the
-  panel's drawn blocks the rest, spread thin. Floats rather than doubles, on the N64
-  alone, would change what it draws by a pixel here and there, and would need
-  asking for first.
-- **Drawing, 21 ms**: clipping each polygon to the view and working out its
-  plane on the CPU, in doubles, about 8.5 ms, and libdragon's handing of each
-  of the frame's 520 triangles to the RSP, about 6.5; projecting, the dots' and
-  discs' squares and fans, and their sines and cosines the rest. A microcode
-  for the RSP that takes the scene's polygons as they are and projects, clips
-  and sets them up itself would take most of it off the CPU, and is the one
-  change big enough on its own.
-- **The cockpit's instruments, 3 ms, and finishing, 2 ms**: each frame the
-  dials are drawn and the panel's buttons (autopilot, flaps, stall, the
-  low-altitude warning, the bombs carried and the rest) recoloured, pixel by
-  pixel, on the CPU; then the backend remakes the blocks drawn in.
-
-The scene and the drawing together must come to about 27 ms, from 47. A
-step 3 would write the RSP microcode, take the scene's turning and clipping to
-floats on the N64 if that is agreed, and then measure on a console, since ares
-doesn't take the RDP's own time (above).
+- **Drawing, 13.4 ms**: reading each polygon's corners from the recording,
+  which has left the data cache by then, about 1.6 ms; working out each
+  corner's quarter pixel and depth about 1.3; clipping, the planes and
+  projecting, in doubles, the rest. A microcode for the RSP that took the
+  recording's corners in floats and projected, clipped and set them up itself
+  would move most of the arithmetic off the CPU, though the CPU would still
+  read the recording and write each corner to the RSP's queue; the owner has
+  allowed it to move edges and depth ties by about a pixel on the N64.
+- **The scene, 22.6 ms**: choosing the ground dots about 3.5 ms, mostly reading
+  the cell cache; turning points into the view about 3.5; recording the shapes
+  about 2.5, mostly writing back the recording's lines; placing, sorting and
+  colouring the objects and putting back the panel's blocks the rest.
+- **The simulation, 4.4 ms a step**: the collision search, the actors' census
+  of their neighbourhood (each forcefield counts every object each step) and
+  the scenery's update each go through every object, each in lines of memory of
+  its own.
 
 [corncob-profile.z64](#building) samples, every millisecond, where the ROM's
 time goes over the airfield, and
@@ -309,7 +347,8 @@ ares, and give its log to
   does for the PC's GPU renderer, and hands the recording to the N64's own
   backend, [rdp_backend.cpp](src/rdp_backend.cpp), through the same
   `world_backend`. The backend draws it with libdragon's rdpq, as triangles
-  the RSP sets up and the RDP fills, flat coloured and depth tested, as the
+  the RSP sets up and the RDP fills (a polygon's fan through the game's own
+  RSP commands, [rsp_corncob.S](src/rsp_corncob.S)), flat coloured and depth tested, as the
   CPU renderer draws each command: the sky and ground split at the horizon,
   polygons, lines as thin ribbons, ground dots as squares, discs as fans (or,
   over 16 pixels in radius, one span a row inside the view), and the stars
