@@ -117,8 +117,10 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   UILabel *problem;
   CMMotionManager *motion;
   tilt_vec3 reference;
+  tilt_orientation reference_orientation;                                     // The way up the screen was when the reference was taken.
   bool referenced;
   bool was_flying;
+  bool naming;                                                                 // Whether the last frame asked for a name.
   // The controller's buttons as last seen, to act on each press once.
   bool pad_menu;
   bool pad_view;
@@ -129,7 +131,6 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   bool pad_accept;
   bool pad_back;
   bool captured;
-  bool chasing;                                                                 // The view button last chose the view from outside.
   double started;
   NSURL *documents;
 }
@@ -255,17 +256,29 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   return tilt_vec3{now.gravity.x, now.gravity.y, now.gravity.z};
 }
 
+// The reference, in the device's own axes, kept for the same hold when the screen turns over from one landscape to the
+// other: the device then holds the same attitude upside down, its x and y the other way round.
+- (void)followTurn {
+  tilt_orientation const now{[self orientation]};
+  if(!referenced) {
+    reference = tilt_default_reference(now);
+  } else if(now != reference_orientation) {
+    reference = {-reference.x, -reference.y, reference.z};
+  }
+  reference_orientation = now;
+}
+
 - (void)recentre {
   if(auto const now{[self gravity]}) {
-    reference = tilt_recentre(*now, referenced ? reference : tilt_default_reference([self orientation]));
+    [self followTurn];
+    reference = tilt_recentre(*now, reference);
     referenced = true;
   }
 }
 
 // From the cockpit to the view from outside the aircraft, and back.
 - (void)changeView {
-  chasing = !chasing;
-  game->control(chasing ? corncob::game::control_id::third_person : corncob::game::control_id::first_person);
+  game->control(game->chasing() ? corncob::game::control_id::first_person : corncob::game::control_id::third_person);
 }
 
 - (void)press:(int)code {
@@ -283,10 +296,12 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       [self press:keys::enter];
       continue;
     }
-    // The menus' font has no lower case: names are typed in capitals, as on the original's keyboard.
+    // The menus' font has no lower case: names are typed in capitals, as on the original's keyboard. Other pages take
+    // keys as typed, as the briefing tells j from J.
+    NSString *const typed{naming ? character.uppercaseString : character};
     UTF32Char codepoint{0};
-    if([character.uppercaseString getBytes:&codepoint maxLength:sizeof(codepoint) usedLength:nullptr encoding:NSUTF32LittleEndianStringEncoding options:0
-                                     range:NSMakeRange(0, character.uppercaseString.length) remainingRange:nullptr]) {
+    if([typed getBytes:&codepoint maxLength:sizeof(codepoint) usedLength:nullptr encoding:NSUTF32LittleEndianStringEncoding options:0
+                 range:NSMakeRange(0, typed.length) remainingRange:nullptr]) {
       game->character(codepoint);
     }
   }
@@ -428,7 +443,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     double const sensitivity{[self sensitivity]};
     if(sensitivity > 0) {
       if(auto const now{[self gravity]}) {
-        if(!referenced) reference = tilt_default_reference([self orientation]);
+        [self followTurn];
         held.tilt = tilt_to_axes(*now, [self orientation], reference, sensitivity);
       }
     }
@@ -443,6 +458,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     // A flight starts from the attitude the device is held in.
     if(shown.flying && !was_flying) [self recentre];
     was_flying = shown.flying;
+    naming = shown.naming;
     if(!shown.menu_text && typing.isFirstResponder) {
       [typing resignFirstResponder];
       [self becomeFirstResponder];

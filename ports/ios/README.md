@@ -26,6 +26,10 @@ The first 2 degrees do nothing, so the aircraft stays steady in your hands;
 full deflection comes 30 degrees beyond them, at 32. The stick goes through the original's
 joystick response, as a PC joystick does.
 
+On foot, the same tilt turns you, clockwise to the right, and looks up and down,
+towards you to look up; **THR +** and **THR -** walk forward and back. A
+controller's left stick does the same.
+
 **TILT**, at the top right of the menus, steps the sensitivity through ×0.5,
 ×0.75, ×1, ×1.5 and ×2 (full deflection at 62, 42, 32, 22 and 17 degrees), then
 off; off, the device's motion is ignored, for flying with a controller or a

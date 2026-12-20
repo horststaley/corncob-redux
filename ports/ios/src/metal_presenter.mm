@@ -1,4 +1,6 @@
 #include "metal_presenter.h"
+#include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include "graphics/full_colour.h"
 #include "metal/metal_support.h"
@@ -90,9 +92,15 @@ void metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
       pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1);
       pass.colorAttachments[0].storeAction = MTLStoreActionStore;
       id<MTLRenderCommandEncoder> const encoder{[commands renderCommandEncoderWithDescriptor:pass]};
-      auto const fitted{render::fit_viewport(static_cast<int>(area.size.width), static_cast<int>(area.size.height), static_cast<int>(size.width), static_cast<int>(size.height))};
-      present_uniforms const uniforms{
-        .rectangle{static_cast<float>(area.origin.x + fitted.x), static_cast<float>(area.origin.y + fitted.y), static_cast<float>(fitted.width), static_cast<float>(fitted.height)},
+      // As large as fits, square pixels, centred: the frame is at most 1920 across, which a whole-number scale would leave
+      // small on wider screens.
+      double const scale{std::min(area.size.width / size.width, area.size.height / size.height)};
+      double const width{size.width * scale};
+      double const height{size.height * scale};
+      double const left{area.origin.x + std::floor((area.size.width - width) / 2)};
+      double const top{area.origin.y + std::floor((area.size.height - height) / 2)};
+      present_uniforms uniforms{
+        .rectangle{static_cast<float>(left), static_cast<float>(top), static_cast<float>(width), static_cast<float>(height)},
         .drawable{static_cast<float>(drawable.texture.width), static_cast<float>(drawable.texture.height), 0, 0},
       };
       [encoder setVertexBytes:&uniforms length:sizeof(uniforms) atIndex:0];
@@ -101,6 +109,10 @@ void metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
       [encoder setFragmentTexture:shown atIndex:0];
       [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
       if(over) {
+        // The readout at its own size against the frame's, from the frame's top left, as the desktop draws it.
+        uniforms.rectangle[2] = static_cast<float>(readout->width * scale);
+        uniforms.rectangle[3] = static_cast<float>(readout->height * scale);
+        [encoder setVertexBytes:&uniforms length:sizeof(uniforms) atIndex:0];
         [encoder setRenderPipelineState:blended];
         [encoder setFragmentTexture:over atIndex:0];
         [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];

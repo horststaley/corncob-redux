@@ -38,6 +38,7 @@ struct shown_frame {
   render::framebuffer const *readout{nullptr};
   bool flying{false};                                                          // In flight, rather than in the menus.
   bool menu_text{false};                                                       // A page asking for typing, such as a pilot's name.
+  bool naming{false};                                                          // Typing a name or number, rather than keys of a page.
 };
 
 // The game, flown by touch, tilt, keyboard and controller, a frame at a time from the display's refresh, as
@@ -62,6 +63,8 @@ public:
   void character(uint32_t codepoint);
   // A flight control, as its binding's key would act on its release.
   void control(game::control_id id);
+  // Whether the view is from outside, however it was chosen.
+  bool chasing() const noexcept;
   // Leaving the screen, for the home screen or a call: flight pauses into the menu, as when the desktop window loses focus.
   void leave();
   // Advances to now, in seconds of a steady clock, and draws; false once the game has ended.

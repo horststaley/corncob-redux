@@ -318,7 +318,14 @@ void frame_finisher::upload_layer(id<MTLCommandBuffer> const commands, upload_ar
   id<MTLBlitCommandEncoder> blit{nil};
   auto copy{[&](unsigned int const first, unsigned int const end){
     auto const offset{static_cast<size_t>(first) * frame.width};
-    auto const staged{arena.put(source.pixels.data() + offset, row_bytes * (end - first))};
+    std::pair<id<MTLBuffer>, NSUInteger> staged;
+    try {
+      staged = arena.put(source.pixels.data() + offset, row_bytes * (end - first));
+    } catch(...) {
+      // Metal requires the copies before ended, though the frame stops here.
+      if(blit) [blit endEncoding];
+      throw;
+    }
     if(!blit) blit = [commands blitCommandEncoder];
     [blit copyFromBuffer:staged.first sourceOffset:staged.second sourceBytesPerRow:row_bytes sourceBytesPerImage:row_bytes * (end - first)
               sourceSize:MTLSizeMake(frame.width, end - first, 1) toTexture:layer destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(0, first, 0)];

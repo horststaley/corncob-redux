@@ -890,68 +890,70 @@ void world_renderer::render(graphics::world_frame const &frame, graphics::view_d
     if(output.pixels.size() != pixels) throw std::runtime_error{"the output does not match the frame"};
     id<MTLCommandBuffer> const commands{[s.queue commandBuffer]};
     s.arena.begin();
-    std::vector<bool> glowing;
+    frame_reads plan;
+    id<MTLBuffer> readback{nil};
+    // Whatever stops the frame, its uploads are given back and its commands go, any encoder ended.
     try {
-      glowing = s.draw_views(commands, frame, drawing);
+      std::vector<bool> const glowing{s.draw_views(commands, frame, drawing)};
+      render::mark_frame(render::frame_part::draw);
+      plan.size = frame.size;
+      plan.output = &output;
+      NSUInteger staged{0};
+      auto add{[&](id<MTLTexture> const texture, unsigned int const bytes, std::byte *const destination, graphics::clip_rectangle const &bounds){
+        plan.reads.push_back({texture, bytes, bounds, destination, staged});
+        staged += static_cast<NSUInteger>(bounds.right - bounds.left) * static_cast<NSUInteger>(bounds.bottom - bounds.top) * bytes;
+        staged = (staged + 15) / 16 * 16;
+      }};
+      auto each_view{[&](id<MTLTexture> const texture, unsigned int const bytes, void *const destination){
+        for(auto const &view : frame.views) {
+          if(!empty(view.bounds)) add(texture, bytes, static_cast<std::byte *>(destination), view.bounds);
+        }
+      }};
+      each_view(s.colour, 4, output.pixels.data());
+      for(auto const &view : frame.views) plan.views.push_back(view.bounds);
+      if(!frame.cloud_clearness.empty()) {
+        if(frame.cloud_clearness.size() != pixels) throw std::runtime_error{"the cloud clearness does not match the frame"};
+        plan.clearness = frame.cloud_clearness;
+        plan.veiled = (frame.clouds && !frame.clouds->puffs.empty()) || (frame.prop_vapour && !frame.prop_vapour->triangles.empty()) ||
+                      (frame.dust_smoke && !frame.dust_smoke->puffs.empty());
+      }
+      if(!frame.surface_depths.empty()) {
+        if(frame.surface_depths.size() != pixels) throw std::runtime_error{"the depth buffer does not match the frame"};
+        each_view(s.outputs[depth_attachment], 4, frame.surface_depths.data());
+      }
+      if(!frame.surface_colours.empty()) {
+        if(frame.surface_colours.size() != pixels) throw std::runtime_error{"the indexed frame does not match the frame"};
+        each_view(s.outputs[index_attachment], 1, frame.surface_colours.data());
+      }
+      if(frame.glow) {
+        auto &sources{*frame.glow};
+        if(sources.width != frame.size.width || sources.strengths.size() != pixels) throw std::runtime_error{"the glow sources do not match the frame"};
+        plan.glow = &sources;
+        for(unsigned int index{0}; index != frame.views.size(); ++index) {
+          if(!glowing[index] || empty(frame.views[index].bounds)) continue;
+          add(s.outputs[glow_attachment], 1, reinterpret_cast<std::byte *>(sources.strengths.data()), frame.views[index].bounds);
+          plan.glowing.push_back(frame.views[index].bounds);
+        }
+      }
+      if(staged != 0) {
+        readback = [s.device newBufferWithLength:staged options:MTLResourceStorageModeShared];
+        if(!readback) throw std::runtime_error{"the Metal renderer could not make a buffer to read the views back into"};
+        id<MTLBlitCommandEncoder> const blit{s.opened([commands blitCommandEncoder])};
+        for(auto const &read : plan.reads) {
+          auto const &bounds{read.bounds};
+          auto const width{static_cast<NSUInteger>(bounds.right - bounds.left)};
+          auto const height{static_cast<NSUInteger>(bounds.bottom - bounds.top)};
+          [blit copyFromTexture:read.texture sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(static_cast<NSUInteger>(bounds.left), static_cast<NSUInteger>(bounds.top), 0)
+                     sourceSize:MTLSizeMake(width, height, 1) toBuffer:readback destinationOffset:read.staged destinationBytesPerRow:width * read.bytes
+        destinationBytesPerImage:width * height * read.bytes];
+        }
+        s.ended(blit);
+      }
     } catch(...) {
       s.abandon_encoding();
       s.arena.end(commands);
       [commands commit];
       throw;
-    }
-    render::mark_frame(render::frame_part::draw);
-    frame_reads plan;
-    plan.size = frame.size;
-    plan.output = &output;
-    NSUInteger staged{0};
-    auto add{[&](id<MTLTexture> const texture, unsigned int const bytes, std::byte *const destination, graphics::clip_rectangle const &bounds){
-      plan.reads.push_back({texture, bytes, bounds, destination, staged});
-      staged += static_cast<NSUInteger>(bounds.right - bounds.left) * static_cast<NSUInteger>(bounds.bottom - bounds.top) * bytes;
-      staged = (staged + 15) / 16 * 16;
-    }};
-    auto each_view{[&](id<MTLTexture> const texture, unsigned int const bytes, void *const destination){
-      for(auto const &view : frame.views) {
-        if(!empty(view.bounds)) add(texture, bytes, static_cast<std::byte *>(destination), view.bounds);
-      }
-    }};
-    each_view(s.colour, 4, output.pixels.data());
-    for(auto const &view : frame.views) plan.views.push_back(view.bounds);
-    if(!frame.cloud_clearness.empty()) {
-      if(frame.cloud_clearness.size() != pixels) throw std::runtime_error{"the cloud clearness does not match the frame"};
-      plan.clearness = frame.cloud_clearness;
-      plan.veiled = (frame.clouds && !frame.clouds->puffs.empty()) || (frame.prop_vapour && !frame.prop_vapour->triangles.empty()) ||
-                    (frame.dust_smoke && !frame.dust_smoke->puffs.empty());
-    }
-    if(!frame.surface_depths.empty()) {
-      if(frame.surface_depths.size() != pixels) throw std::runtime_error{"the depth buffer does not match the frame"};
-      each_view(s.outputs[depth_attachment], 4, frame.surface_depths.data());
-    }
-    if(!frame.surface_colours.empty()) {
-      if(frame.surface_colours.size() != pixels) throw std::runtime_error{"the indexed frame does not match the frame"};
-      each_view(s.outputs[index_attachment], 1, frame.surface_colours.data());
-    }
-    if(frame.glow) {
-      auto &sources{*frame.glow};
-      if(sources.width != frame.size.width || sources.strengths.size() != pixels) throw std::runtime_error{"the glow sources do not match the frame"};
-      plan.glow = &sources;
-      for(unsigned int index{0}; index != frame.views.size(); ++index) {
-        if(!glowing[index] || empty(frame.views[index].bounds)) continue;
-        add(s.outputs[glow_attachment], 1, reinterpret_cast<std::byte *>(sources.strengths.data()), frame.views[index].bounds);
-        plan.glowing.push_back(frame.views[index].bounds);
-      }
-    }
-    id<MTLBuffer> const readback{staged == 0 ? nil : [s.device newBufferWithLength:staged options:MTLResourceStorageModeShared]};
-    if(readback) {
-      id<MTLBlitCommandEncoder> const blit{[commands blitCommandEncoder]};
-      for(auto const &read : plan.reads) {
-        auto const &bounds{read.bounds};
-        auto const width{static_cast<NSUInteger>(bounds.right - bounds.left)};
-        auto const height{static_cast<NSUInteger>(bounds.bottom - bounds.top)};
-        [blit copyFromTexture:read.texture sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(static_cast<NSUInteger>(bounds.left), static_cast<NSUInteger>(bounds.top), 0)
-                   sourceSize:MTLSizeMake(width, height, 1) toBuffer:readback destinationOffset:read.staged destinationBytesPerRow:width * read.bytes
-      destinationBytesPerImage:width * height * read.bytes];
-      }
-      [blit endEncoding];
     }
     s.arena.end(commands);
     [commands commit];

@@ -15,6 +15,7 @@
 #include "game/key_input.h"
 #include "game/session.h"
 #include "graphics/frame_time_overlay.h"
+#include "graphics/interface.h"
 #include "graphics/scene.h"
 #include "metal/world_renderer.h"
 #include "platform/audio_output.h"
@@ -292,6 +293,24 @@ void touch_game::state::draw_flight(game::input_state const &input, bool const p
   } else {
     renderer->render(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
   }
+  if(game->in_builder()) {
+    // The mission builder's keys and its message across the top, as the desktop game draws them.
+    render::framebuffer builder_overlay;
+    graphics::interface_canvas overlay{builder_overlay, interface_assets.file("font8.bin"), 8};
+    overlay.rectangle(0, 0, 640, 34, {0, 0, 0});
+    overlay.text(4, 2, "MISSION BUILDER  Shift: cursor/commit  Ctrl: hide  C: create  Space: select", {255, 255, 85});
+    overlay.text(4, 10, "Alt+arrows/PgUp/PgDn: move  A+arrows: rotate  +/-: type  []: quality  D: delete", {255, 255, 85});
+    overlay.text(4, 18, "F9: special  F10: complete  H/Alt+H: height  B: map  F5: save and return", {255, 255, 85});
+    overlay.text(4, 26, game->message(), {255, 255, 255});
+    double const ui_scale{flight_frame.height / 350.0};
+    for(unsigned int y{0}; y < std::min(flight_frame.height, static_cast<unsigned int>(34 * ui_scale)); ++y) {
+      for(unsigned int x{0}; x < flight_frame.width; ++x) {
+        auto const source_x{static_cast<unsigned int>(x / ui_scale)};
+        auto const source_y{static_cast<unsigned int>(y / ui_scale)};
+        flight_frame.pixels[y * flight_frame.width + x] = source_x < 640 ? builder_overlay.pixels[source_y * 640 + source_x] : render::rgba_pixel{0, 0, 0};
+      }
+    }
+  }
   flight_frame_valid = true;
   if(!flight_frame_kept) frame = flight_frame;
 }
@@ -370,6 +389,11 @@ void touch_game::character(uint32_t const codepoint) {
   auto &s{*self};
   if(s.keys->scripted) return;
   s.front->character(codepoint);
+}
+
+bool touch_game::chasing() const noexcept {
+  /// The session's own view, which the keyboard's view keys change too
+  return self->game && self->game->chasing();
 }
 
 void touch_game::control(game::control_id const id) {
@@ -531,6 +555,12 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       stick->missile = held.missile;
       game::apply_joystick(input, *stick, input.view.modifier || s.game->looking_around());
     } else {
+      // On foot the stick turns the pilot and looks up and down, as the desktop's mouse does, where no keys do: pulled
+      // back, it looks up, as it raises an aircraft's nose.
+      if(stick && input.stick.roll == 0 && input.stick.pitch == 0) {
+        input.stick.roll = game::joystick_axis(stick->axes.x);
+        input.stick.pitch = static_cast<int16_t>(-game::joystick_axis(stick->axes.y));
+      }
       input.weapons.gun = input.weapons.gun || held.gun;
       input.weapons.missile = input.weapons.missile || held.missile;
     }
@@ -589,7 +619,8 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     front.set_joystick_found(held.controller || tilt.has_value());
     front.render(s.frame);
     shown.pixels = &s.frame;
-    shown.menu_text = front.editing_name() || front.current_page() == game::interface_page::briefing;
+    shown.naming = front.editing_name();
+    shown.menu_text = shown.naming || front.current_page() == game::interface_page::briefing;
     ++s.frame_number;
     s.frame_timer.cancel();
     return true;
