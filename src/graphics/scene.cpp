@@ -1729,7 +1729,8 @@ bool scene_renderer::finish_frame(frame_state &state, render::framebuffer &outpu
       state.view_colour.shadow_tones(ground_shadow::shade, shadow_floors, shadow_blacks);
       finished.shadow_floors = shadow_floors;
       finished.shadow_blacks = shadow_blacks;
-    } else {
+    } else if(!state.backend_cockpit || !shadow_fragments.empty()) {
+      // A backend drawing the cockpit itself takes the shades for its shadows alone.
       state.view_colour.shaded_palette(shown_colours, shaded_colours);
       finished.shown = shown_colours;
       finished.shaded = shaded_colours;
