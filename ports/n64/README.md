@@ -70,10 +70,11 @@ for Apple silicon and Intel Macs alike. Unzip it and move `ares.app` to
 Applications; macOS asks before opening an app from the web the first time:
 if it refuses, open it from System Settings, Privacy & Security, **Open
 Anyway**. ares's Settings, Options, has **4MB Expansion Pak** ticked to begin
-with: leave it so, as the ROM needs it. Then **Load**, Nintendo 64, and choose
-`corncob.z64`. ares maps a controller, or the keyboard, to the N64's pad in
-Settings, Input. To read the benchmark's results in a log as well as on the
-screen, start ares from Terminal, where they are printed:
+with: leave it so, as the ROM needs it. Then, in the **Load** menu, choose
+**Nintendo**, then **Nintendo 64**, and pick `corncob.z64`. ares maps a
+controller, or the keyboard, to the N64's pad in Settings, Input. To read the
+benchmark's results in a log as well as on the screen, start ares from
+Terminal, where they are printed:
 `/Applications/ares.app/Contents/MacOS/ares corncob-benchmark.z64`.
 
 **On a console, from a flash cartridge**: the console needs the Expansion Pak

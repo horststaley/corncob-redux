@@ -163,7 +163,8 @@ private:
 
   unsigned int index(perspective_view const &view) const noexcept;
   static unsigned int constexpr no_view{~0u};
-  // The view of a polygon, line, point, disc or ball, which depth_raster draws; no_view for any other command.
+  // The view of a polygon, line, point, disc, ball or (on the N64) model polygon, which depth_raster draws; no_view
+  // for any other command.
   unsigned int shape_view(size_t index) const noexcept;
   void draw_shape(size_t index, depth_raster &raster) const;
 };
