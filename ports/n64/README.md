@@ -269,18 +269,18 @@ sources' changes are compiled for the N64 alone.
 - **A model's polygons as the game keeps them**: the scene turned each corner
   of every model into the camera's space, in doubles, and recorded it. On the
   N64 it now records each model's turn and place once, and each polygon as
-  where its corners are in the model, with how far the model's corners reach
-  along each axis. The RSP reads the corners from memory after the frame is
-  recorded, so a posed model, an aircraft with its controls moved, is kept
-  until the next frame; and the next frame's scene, which moves animated
-  models' corners and lets the posed models go, starts only once the RSP has
-  read the last frame's, as does a new flight, which lets the old one's scene
-  go. The RSP reads them while the CPU runs the next frame's simulation, and
-  over the airfield the wait costs nothing that shows.
+  where its corners are in the model, with how far the model's corners and
+  anchors reach along each axis. The RSP reads the corners from memory after
+  the frame is recorded, so a posed model, an aircraft with its controls moved,
+  is kept until the next frame; and the next frame's scene, which moves
+  animated models' corners and lets the posed models go, starts only once the
+  RSP has read the last frame's, as does a new flight, which lets the old one's
+  scene go. The RSP reads them while the CPU runs the next frame's simulation,
+  and over the airfield the wait costs nothing that shows.
 - **The whole model, before its polygons**: the backend puts a sphere round the
-  model's corners, from its reach, in each view. Wholly outside one of the
-  view's clipping planes, it drops the model's polygons: none of them could
-  have had a corner inside it. 55.7 ms to 53.0.
+  model's corners and anchors, from its reach, in each view. Wholly outside one
+  of the view's clipping planes, it drops the model's polygons: none of them
+  could have had a corner inside it. 55.7 ms to 53.0.
 - **Turned on the RSP** ([rsp_corncob.S](src/rsp_corncob.S)): a model wholly at
   least 96 units deep, and near enough the view's middle that its corners stay
   well within the RDP's reach, needs no clipping, and over the airfield more

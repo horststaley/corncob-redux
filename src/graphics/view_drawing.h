@@ -78,7 +78,7 @@ public:
   struct model_transform {
     maths::rotation matrix;
     view_point origin;
-    std::array<int32_t, 3> reach{};                                            // Its polygons' farthest corner along each axis.
+    std::array<int32_t, 3> reach{};                                            // Its polygons' farthest corner or anchor along each axis.
   };
   struct model_polygon {
     unsigned int view;

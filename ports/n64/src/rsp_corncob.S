@@ -446,10 +446,10 @@ CCCmd_Polygon:
     # and 2 of a triangle, and 0 to n / 2 and n / 4 to 3n / 4 of n more. Its normal (Nx, Ny, Nz) is across the
     # diagonals, in sixteenths of a quarter pixel for a polygon whose diagonals each span -1024 to 1023 quarters across
     # and down, and whole quarters beyond, and half the depth; the corner's depth moves by -2 (Nx dx + Ny dy) / Nz, from
-    # the reciprocal of Nz brought to [2^14, 2^15), Nx and Ny with it. A polygon all but edge on (Nz below 16) keeps its
-    # corners' own depths, as does one whose Nx or Ny would reach 2^30 brought up with Nz. A polygon that animation has
-    # bent out of one plane keeps each corner's own depth too, but for the move to its quarter pixel, which takes the
-    # diagonals' plane: at most half a quarter pixel across and down of it.
+    # the reciprocal of Nz brought to [2^14, 2^15), Nx and Ny with it. A polygon all but edge on (|Nz| below 16) keeps
+    # its corners' own depths, as does one whose Nx or Ny would leave [-2^30, 2^30) brought up with Nz. A polygon that
+    # animation has bent out of one plane keeps each corner's own depth too, but for the move to its quarter pixel,
+    # which takes the diagonals' plane: at most half a quarter pixel across and down of it.
     #define vfx     $v03
     #define vfy     $v04
     #define vz2     $v05
@@ -587,7 +587,7 @@ plane_depth:
     b 9f
      srav t6, t6, t9
 8:
-    # Shifted left, Nx and Ny must stay below 2^30.
+    # Shifted left, Nx and Ny must stay in [-2^30, 2^30).
     sra t1, t4, 31
     xor t1, t4
     sra t2, t5, 31
