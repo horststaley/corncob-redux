@@ -438,16 +438,16 @@ CCCmd_Polygon:
     j polygon_edges
      vor vdepth, vzero, vdepth.e7
 
-    # Each corner lands on the quarter pixel half a pixel up and left of the nearest, (floor across, floor down), as
-    # the processor places them, and takes the depth of the polygon's plane there, as the processor works it out, so
-    # that polygons in one plane agree on it: its own, moved along the plane's gradient on the screen by as far as it
-    # was moved, 0.5 less the fraction of a quarter it was at, across and down. The plane is the one through the
-    # polygon's corners in screen space and depth that its diagonals span, as plane_of takes them in rdp_backend.cpp:
-    # corners 0, 1 and 2 of a triangle, and 0 to n / 2 and n / 4 to 3n / 4 of n more. Its normal (Nx, Ny, Nz) is
-    # across the diagonals, in sixteenths of a quarter pixel for a polygon under 1024 quarters across them and whole
-    # quarters beyond, and half the depth; the corner's depth moves by -2 (Nx dx + Ny dy) / Nz, from the reciprocal
-    # of Nz brought to [2^14, 2^15), Nx and Ny with it. A polygon all but edge on (Nz below 16) keeps its corners'
-    # own depths, as does one whose Nx or Ny would reach 2^30 brought up with Nz. A polygon that animation has
+    # Each corner lands on the quarter pixel half a pixel up and left of the nearest, (floor across, floor down), as the
+    # processor places them, and takes the depth of the polygon's plane there, as the processor works it out, so that
+    # polygons in one plane agree on it: its own, moved along the plane's gradient on the screen by as far as it was
+    # moved, 0.5 less the fraction of a quarter it was at, across and down. The plane is the one through the polygon's
+    # corners in screen space and depth that its diagonals span, as plane_of takes them in rdp_backend.cpp: corners 0, 1
+    # and 2 of a triangle, and 0 to n / 2 and n / 4 to 3n / 4 of n more. Its normal (Nx, Ny, Nz) is across the
+    # diagonals, in sixteenths of a quarter pixel for a polygon whose diagonals each span -1024 to 1023 quarters across
+    # and down, and whole quarters beyond, and half the depth; the corner's depth moves by -2 (Nx dx + Ny dy) / Nz, from
+    # the reciprocal of Nz brought to [2^14, 2^15), Nx and Ny with it. A polygon all but edge on (Nz below 16) keeps its
+    # corners' own depths, as does one whose Nx or Ny would reach 2^30 brought up with Nz. A polygon that animation has
     # bent out of one plane keeps each corner's own depth too, but for the move to its quarter pixel, which takes the
     # diagonals' plane: at most half a quarter pixel across and down of it.
     #define vfx     $v03
@@ -501,7 +501,7 @@ plane_depth:
 3:
     jal plane_diagonals
      nop
-    # Whole quarters, or sixteenths for a polygon under 1024 quarters across its diagonals.
+    # Whole quarters, or sixteenths for a polygon whose diagonals each span -1024 to 1023 quarters across and down.
     li v1, 3
     mfc2 t4, vu.e0
     mfc2 t5, vu.e1

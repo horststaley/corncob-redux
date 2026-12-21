@@ -298,9 +298,9 @@ sources' changes are compiled for the N64 alone.
   of the polygon's plane where the RDP puts them, so that shapes in one plane,
   runway paint over the runway, agree (below). The RSP does the same: it takes
   the plane through the polygon's corners across its diagonals, in sixteenths
-  of a quarter pixel for a polygon under 1,024 quarters across them and whole
-  quarters beyond, and moves each corner's depth along it by as far as the
-  corner was moved to its quarter pixel. Without it, a far runway marking
+  of a quarter pixel for a polygon whose diagonals each span -1,024 to 1,023
+  quarters across and down, and whole quarters beyond, and moves each corner's
+  depth along it by as far as the corner was moved to its quarter pixel. Without it, a far runway marking
   4 pixels across lost to the runway under it in one still.
 - **The rest**: the hot sections worked out again for the new code, 45.9 ms to
   44.2; posed models kept, as above, rather than their corners copied into the
