@@ -3,6 +3,7 @@
 #include <cassert>
 #include <type_traits>
 #ifdef N64
+#include <cstdlib>
 #include "claim_lines.h"
 #endif
 
@@ -23,8 +24,57 @@ void claim(std::vector<element_type> &buffer, size_t const count) noexcept {
 template<class command_type>
 bool constexpr is_shape{std::is_same_v<command_type, view_drawing::polygon> || std::is_same_v<command_type, view_drawing::line>
                         || std::is_same_v<command_type, view_drawing::point> || std::is_same_v<command_type, view_drawing::disc>
-                        || std::is_same_v<command_type, view_drawing::ball>};
+                        || std::is_same_v<command_type, view_drawing::ball>
+#ifdef N64
+                        || std::is_same_v<command_type, view_drawing::model_polygon>
+#endif
+                        };
 } // namespace
+
+#ifdef N64
+void view_drawing::recorder::model_polygon(std::span<maths::fixed_vector const> const corners, colour_index const colour,
+                                           maths::fixed_vector const *const anchor) {
+  claim(list.commands, 1);
+  list.commands.emplace_back(view_drawing::model_polygon{view, list.last_transform, corners.data(), corners.size(), colour, anchor});
+}
+void view_drawing::transform(maths::rotation const &matrix, view_point const &origin) {
+  claim(commands, 1);
+  last_transform = commands.size();
+  commands.emplace_back(model_transform{matrix, view_point{origin}});
+  model_reach = {};
+}
+void view_drawing::reach(std::span<maths::fixed_vector const> const corners, maths::fixed_vector const *const anchor) noexcept {
+  auto const extend{[&](maths::fixed_vector const &point){
+    for(unsigned int axis{0}; axis != 3; ++axis) model_reach[axis] = std::max(model_reach[axis], std::abs(int32_t{point[axis]}));
+  }};
+  for(auto const &corner : corners) extend(corner);
+  if(anchor) extend(*anchor);
+}
+void view_drawing::end_model() noexcept {
+  std::get<model_transform>(commands[last_transform]).reach = model_reach;
+}
+view_point view_drawing::model_point(maths::rotation const &matrix, maths::fixed_vector const &point, view_point const &origin) noexcept {
+  // scene_renderer's turn, exactly: in doubles, its products and sums are whole numbers well within their 53 bits, and so
+  // exact, as they are in 64-bit integers, but for a sum of zero, which is -0 in doubles when every product is -0.
+  view_point result;
+  for(unsigned int i{0}; i != 3; ++i) {
+    auto const &row{matrix.rows[i]};
+    int32_t const x{row.x * point.x};
+    int32_t const y{row.y * point.y};
+    int32_t const z{row.z * point.z};
+    int64_t const sum{int64_t{x} + y + z};
+    result[i] = sum != 0 ? static_cast<double>(sum) / 32768.0
+                         : (row.x * static_cast<double>(point.x) + row.y * static_cast<double>(point.y) + row.z * static_cast<double>(point.z)) / 32768.0;
+  }
+  return result + origin;
+}
+void view_drawing::outline(model_polygon const &shape, std::vector<view_point> &corners, std::optional<double> &surface_depth) const {
+  auto const &place{std::get<model_transform>(commands[shape.transform])};
+  corners.clear();
+  for(size_t i{0}; i != shape.count; ++i) corners.push_back(model_point(place.matrix, shape.corners[i], place.origin));
+  surface_depth = shape.anchor ? std::optional{model_point(place.matrix, *shape.anchor, place.origin).x} : std::nullopt;
+}
+#endif
 
 void view_drawing::recorder::polygon(std::span<view_point const> const points, colour_index const colour, std::optional<double> const surface_depth) {
   claim(list.commands, 1);
@@ -120,6 +170,12 @@ void view_drawing::draw_shape(size_t const index, depth_raster &raster) const {
       raster.disc(view_point{command.centre}, command.diameter, command.colour, command.surface_depth);
     } else if constexpr(std::is_same_v<command_type, ball>) {
       raster.ball(view_point{command.centre}, command.diameter, command.colour);
+#ifdef N64
+    } else if constexpr(std::is_same_v<command_type, model_polygon>) {
+      std::optional<double> surface_depth;
+      outline(command, model_corners, surface_depth);
+      raster.polygon(model_corners, command.colour, surface_depth);
+#endif
     }
   }, commands[index]);
 }
@@ -142,6 +198,12 @@ std::pair<int, int> view_drawing::rows(size_t const index, indexed_framebuffer &
     } else if constexpr(std::is_same_v<command_type, disc> || std::is_same_v<command_type, ball>) {
       // A ball covers the rows of a disc of its size, fringe and all.
       return raster.disc_rows(view_point{command.centre}, command.diameter);
+#ifdef N64
+    } else if constexpr(std::is_same_v<command_type, model_polygon>) {
+      std::optional<double> surface_depth;
+      outline(command, model_corners, surface_depth);
+      return raster.polygon_rows(model_corners);
+#endif
     } else {
       return {0, static_cast<int>(target.height)};
     }

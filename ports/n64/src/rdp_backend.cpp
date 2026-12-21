@@ -20,10 +20,22 @@ namespace corncob::n64 {
 namespace {
 
 // The overlay's id, once registered, and its commands, as rsp_corncob.S lists them: a fan of n corners, up to its
-// MAXIMUM_CORNERS, is command n - 3, and the primitive colour the one after.
+// MAXIMUM_CORNERS, is command n - 3, then the primitive colour, a view, a model's turn, and a model's polygon of up to
+// POLYGON_CORNERS corners, without an anchor and with one.
 uint32_t corncob_overlay{0};
 unsigned int constexpr most_fan_corners{10};
 unsigned int constexpr prim_colour_command{most_fan_corners - 2};
+unsigned int constexpr view_command{prim_colour_command + 1};
+unsigned int constexpr turn_command{prim_colour_command + 2};
+unsigned int constexpr turned_polygon_command{prim_colour_command + 3};
+size_t constexpr turned_corners{8};
+size_t constexpr view_words{7};
+size_t constexpr turn_words{13};
+// The RSP turns a model in a view only where every point of it is at least this deep, so that a corner's depth for the
+// RDP stays above the paint order's lowest, and no more than this many pixels across or down from the view's middle
+// for each this deep, which keeps its corners well within the RDP's reach.
+double constexpr turned_nearest{96};
+double constexpr turned_spread{1000};
 
 using graphics::clip_rectangle;
 using graphics::perspective_view;
@@ -81,6 +93,20 @@ private:
   std::vector<unsigned int> orders;                                            // Each view's, which never overlap.
   std::vector<view_point> clipped;
   std::vector<view_point> spare;
+  std::vector<view_point> model_corners;                                       // A model polygon's, turned by the processor.
+  // How the model whose polygons come next is drawn in each view: not at all, turned and projected by the RSP, or by the
+  // processor, as other polygons are.
+  enum class model_place : uint8_t {outside, turned, processor};
+  std::vector<model_place> model_views;
+  view_drawing::model_transform const *model{nullptr};
+  int model_shift{0};                                                          // Its turn's bits below the point.
+  bool model_sent{false};                                                      // Whether the RSP has its turn yet.
+  // Each view's clipping planes at its sides, as inside() takes them, and the lengths of their normals.
+  struct sides {
+    double left, right, top, bottom;
+    double left_length, right_length, top_length, bottom_length;
+  };
+  std::vector<sides> view_sides;
   // A triangle's corner as the RDP takes it: on a quarter pixel, at a depth, and as rdpq_triangle hands it to the RSP.
   struct corner {
     float shown[3];
@@ -336,10 +362,25 @@ private:
 
   void polygon(view_drawing::polygon const &shape) {
     ++polygons;
-    auto const vertices{drawing.outline(shape)};
+    polygon(drawing.outline(shape), shape.colour, shape.surface_depth);
+  }
+  // A model's polygon, unless its model lies wholly outside the view.
+  void model_polygon(view_drawing::model_polygon const &shape) {
+    ++polygons;
+    auto const placed{model_views[shape.view]};
+    if(placed == model_place::outside || shape.count < 3) return;
+    if(placed == model_place::turned && shape.count + (shape.anchor ? 1 : 0) <= turned_corners) {
+      turned_polygon(shape);
+      return;
+    }
+    std::optional<double> surface_depth;
+    drawing.outline(shape, model_corners, surface_depth);
+    polygon(model_corners, shape.colour, surface_depth);
+  }
+  void polygon(std::span<view_point const> const vertices, uint8_t const colour, std::optional<double> const &surface_depth) {
     double anchor{0};
-    if(shape.surface_depth) {
-      anchor = view.rear ? -*shape.surface_depth : *shape.surface_depth;
+    if(surface_depth) {
+      anchor = view.rear ? -*surface_depth : *surface_depth;
       if(anchor < 1.0) return;
     }
     clipped.clear();
@@ -348,7 +389,7 @@ private:
     for(unsigned int plane{0}; plane != 5; ++plane) {
       if(std::ranges::none_of(clipped, [&](view_point const &p){return inside(p, plane) >= 0;})) return;
     }
-    auto const surface{shape.surface_depth ? depth_plane{0, 0, 1.0 / anchor} : plane_of(clipped)};
+    auto const surface{surface_depth ? depth_plane{0, 0, 1.0 / anchor} : plane_of(clipped)};
     for(unsigned int plane{0}; plane != 5 && clipped.size() >= 3; ++plane) {
       if(std::ranges::all_of(clipped, [&](view_point const &p){return inside(p, plane) >= 0;})) continue;
       spare.clear();
@@ -363,10 +404,10 @@ private:
       std::swap(clipped, spare);
     }
     if(clipped.size() < 3) return;
-    use_colour(shape.colour);
+    use_colour(colour);
     auto vertex{[&](view_point const &p){
       auto result{project(p)};
-      if(shape.surface_depth) result.depth = static_cast<float>(1.0 / anchor);
+      if(surface_depth) result.depth = static_cast<float>(1.0 / anchor);
       return result;
     }};
     if(surface) {
@@ -537,6 +578,129 @@ private:
     use_depth(true);
   }
 
+  // Where a model's points can be in each view: the sphere round them, of its reach's length about its origin, and so
+  // a little more, for rounding and a turn's rows a little longer than one. Outside one of a view's clipping planes, none
+  // of its polygons has a corner inside the plane, and none is drawn. Wholly deep enough and near enough the middle, the
+  // RSP turns and projects its polygons, with no clipping, keeping its points in 32 bits with as many below the point
+  // as leave a bit to spare, at most 14.
+  void place_model(view_drawing::model_transform const &place) {
+    model = &place;
+    model_sent = false;
+    auto const &reach{place.reach};
+    double const radius{std::sqrt(double(reach[0]) * reach[0] + double(reach[1]) * reach[1] + double(reach[2]) * reach[2]) * (1 + 1.0 / 1024) + 1};
+    double const farthest{std::max({std::abs(place.origin.x), std::abs(place.origin.y), std::abs(place.origin.z)}) + radius};
+    // The most bits that keep the farthest point below 2^30, and the nearest depth that keeps a depth's high half at
+    // least 4, 2^18 with them.
+    int &shift{model_shift};
+    shift = 14;
+    double limit{0x1p16};
+    while(shift > 0 && farthest >= limit) {
+      --shift;
+      limit *= 2;
+    }
+    double const least{limit * 0x1p-12};
+    for(unsigned int index{0}; index != frame.views.size(); ++index) {
+      auto const &shown{frame.views[index]};
+      auto const &sides{view_sides[index]};
+      double const x{shown.rear ? -place.origin.x : place.origin.x};
+      double const y{shown.focal_x * place.origin.y};
+      double const z{shown.focal_y * place.origin.z};
+      bool const outside{x + radius < 1.0 || sides.left * x - y + sides.left_length * radius < 0 || sides.right * x + y + sides.right_length * radius < 0
+                         || sides.top * x - z + sides.top_length * radius < 0 || sides.bottom * x + z + sides.bottom_length * radius < 0};
+      // The RSP needs each depth's high half at least 4.
+      double const nearest{x - radius};
+      bool const turned{index < 2 && farthest < limit && nearest >= turned_nearest && nearest >= least
+                        && (std::abs(place.origin.y) + radius) * shown.focal_x <= turned_spread * nearest
+                        && (std::abs(place.origin.z) + radius) * shown.focal_y <= turned_spread * nearest};
+      model_views[index] = outside ? model_place::outside : turned ? model_place::turned : model_place::processor;
+    }
+  }
+
+  // A view's scales, middle and edges, as rsp_corncob.S's VIEWS keeps them.
+  void send_view(unsigned int const index) {
+    auto const &shown{frame.views[index]};
+    std::array<int32_t, 4> const values{static_cast<int32_t>(std::lround(-4 * shown.focal_x * 0x10000)), static_cast<int32_t>(std::lround(-4 * shown.focal_y * 0x10000)),
+                                        static_cast<int32_t>(std::lround((4 * shown.centre_x - 1.5) * 0x10000)),
+                                        static_cast<int32_t>(std::lround((4 * shown.centre_y - 1.5) * 0x10000))};
+    std::array<uint16_t, 12> halves{};
+    for(size_t lane{0}; lane != values.size(); ++lane) {
+      halves[lane] = static_cast<uint16_t>(static_cast<uint32_t>(values[lane]) >> 16);
+      halves[4 + lane] = static_cast<uint16_t>(values[lane]);
+    }
+    auto const &bounds{shown.bounds};
+    halves[8] = static_cast<uint16_t>(4 * bounds.left - 2);
+    halves[9] = static_cast<uint16_t>(4 * bounds.right);
+    halves[10] = static_cast<uint16_t>(4 * bounds.top - 2);
+    halves[11] = static_cast<uint16_t>(4 * bounds.bottom);
+    hand_halves(view_command, index, halves);
+  }
+  // A command of the overlay's, written as hand_fan writes its own: these 16-bit halves, two to a word, after the first.
+  static void hand_halves(unsigned int const id, uint32_t const low, std::span<uint16_t const> const halves) {
+    size_t const size{1 + halves.size() / 2};
+    if(rspq_cur_pointer > rspq_cur_sentinel - size) rspq_next_buffer();
+    volatile uint32_t *const command{rspq_cur_pointer};
+    for(size_t word{0}; word != halves.size() / 2; ++word) command[1 + word] = uint32_t{halves[2 * word]} << 16 | halves[2 * word + 1];
+    rspq_cur_pointer = command + size;
+    *command = corncob_overlay + (id << 24) + low;
+  }
+  // The model's turn and place, as rsp_corncob.S's TURN keeps them: each coefficient of the turn, times 2^-15, and the
+  // place, with model_shift bits below the point, in 16.16 for the RSP's products with 16-bit coordinates.
+  void send_turn() {
+    auto const &rows{model->matrix.rows};
+    double const scale{std::ldexp(1.0, model_shift)};
+    std::array<int32_t, 12> values{};
+    for(size_t row{0}; row != 3; ++row) {
+      values[row * 4] = rows[row].x * (int32_t{2} << model_shift);
+      values[row * 4 + 1] = rows[row].y * (int32_t{2} << model_shift);
+      values[row * 4 + 2] = rows[row].z * (int32_t{2} << model_shift);
+      values[row * 4 + 3] = static_cast<int32_t>(std::lround(model->origin[static_cast<unsigned int>(row)] * scale));
+    }
+    std::array<uint16_t, 24> halves{};
+    auto split{[&](size_t const from, size_t const count, size_t const to){
+      for(size_t lane{0}; lane != count; ++lane) {
+        auto const value{static_cast<uint32_t>(values[from + lane])};
+        halves[to + lane] = static_cast<uint16_t>(value >> 16);
+        halves[to + count + lane] = static_cast<uint16_t>(value);
+      }
+    }};
+    split(0, 8, 0);
+    split(8, 4, 16);
+    hand_halves(turn_command, 0, halves);
+  }
+
+  // A model's polygon, turned, projected and drawn by the RSP.
+  void turned_polygon(view_drawing::model_polygon const &shape) {
+    use_colour(shape.colour);
+    if(!pipe_in_use) {
+      // A triangle through rdpq, of no size, to mark the RDP's pipeline in use.
+      float const nowhere[3]{0, 0, 1};
+      rdpq_triangle(&TRIFMT_ZBUF, nowhere, nowhere, nowhere);
+      pipe_in_use = true;
+    }
+    if(!model_sent) {
+      send_turn();
+      model_sent = true;
+    }
+    unsigned int const steps{std::min(orders[view_index], maximum_order)};
+    ++orders[view_index];
+    // The reach of reciprocal depth, 64 * 0x7fff times the paint order's scale over 2^32, by the turn's bits, in 16.16.
+    auto const reach{static_cast<uint32_t>((int64_t{0x7fff} * (2048 + steps) << model_shift) >> 21)};
+    auto const depth{static_cast<uint16_t>(0x7fff - 2 * steps)};
+    // The RSP reads the corners from memory, as they are.
+    data_cache_hit_writeback(shape.corners, shape.count * sizeof(*shape.corners));
+    std::array<uint16_t, 8> halves{static_cast<uint16_t>(reach >> 16), static_cast<uint16_t>(reach)};
+    auto const address{PhysicalAddr(shape.corners)};
+    halves[2] = static_cast<uint16_t>(address >> 16);
+    halves[3] = static_cast<uint16_t>(address);
+    size_t used{4};
+    if(shape.anchor) {
+      for(unsigned int axis{0}; axis != 3; ++axis) halves[4 + axis] = static_cast<uint16_t>((*shape.anchor)[axis]);
+      used = 8;
+    }
+    hand_halves(turned_polygon_command + (shape.anchor ? 1u : 0u), (static_cast<uint32_t>(shape.count) << 20) + (shape.view << 19)
+                + (view.rear ? 1u << 17 : 0u) + depth, std::span{halves.data(), used});
+  }
+
   void clear_depth() {
     rdpq_set_scissor(0, 0, frame.size.width, frame.size.height);
     view_index = scissor_view = ~0u;
@@ -548,10 +712,53 @@ private:
 public:
   frame_drawer(graphics::world_frame const &frame, view_drawing const &drawing, unsigned int &polygons) : frame{frame}, drawing{drawing}, polygons{polygons} {}
 
+  // A command of the recording.
+  void draw(view_drawing::command const &command) {
+    std::visit([&](auto const &shape){
+      using command_type = std::remove_cvref_t<decltype(shape)>;
+      if constexpr(std::is_same_v<command_type, view_drawing::model_transform>) {
+        place_model(shape);
+      } else if constexpr(std::is_same_v<command_type, view_drawing::clear_depth>) {
+        clear_depth();
+      } else if constexpr(requires {shape.view;}) {
+        use_view(shape.view);
+        if constexpr(std::is_same_v<command_type, view_drawing::polygon>) {
+          polygon(shape);
+        } else if constexpr(std::is_same_v<command_type, view_drawing::line>) {
+          line(shape);
+        } else if constexpr(std::is_same_v<command_type, view_drawing::point>) {
+          detail(shape);
+        } else if constexpr(std::is_same_v<command_type, view_drawing::disc>) {
+          disc(shape.centre, shape.diameter, shape.colour, shape.surface_depth);
+        } else if constexpr(std::is_same_v<command_type, view_drawing::ball>) {
+          // Unlit in the palette's colours, a ball is a disc.
+          disc(shape.centre, shape.diameter, shape.colour, std::nullopt);
+        } else if constexpr(std::is_same_v<command_type, view_drawing::flat_point>) {
+          star(shape);
+        } else if constexpr(std::is_same_v<command_type, view_drawing::model_polygon>) {
+          model_polygon(shape);
+        }
+      }
+      // Haze, lighting and glow change only the full-colour look.
+    }, command);
+  }
+
   void draw() {
     orders.assign(frame.views.size(), 0);
     inverse_focals.clear();
-    for(auto const &shown_view : frame.views) inverse_focals.push_back({1.0 / shown_view.focal_x, 1.0 / shown_view.focal_y});
+    view_sides.clear();
+    for(auto const &shown_view : frame.views) {
+      inverse_focals.push_back({1.0 / shown_view.focal_x, 1.0 / shown_view.focal_y});
+      auto const &bounds{shown_view.bounds};
+      double const left{shown_view.centre_x - bounds.left};
+      double const right{bounds.right - shown_view.centre_x};
+      double const top{shown_view.centre_y - bounds.top};
+      double const bottom{bounds.bottom - shown_view.centre_y};
+      auto const length{[](double const side, double const focal){return std::sqrt(side * side + focal * focal);}};
+      view_sides.push_back({left, right, top, bottom, length(left, shown_view.focal_x), length(right, shown_view.focal_x), length(top, shown_view.focal_y),
+                            length(bottom, shown_view.focal_y)});
+    }
+    model_views.assign(frame.views.size(), model_place::processor);
     rdpq_set_scissor(0, 0, frame.size.width, frame.size.height);
     rdpq_clear_z(ZBUF_MAX);
     rdpq_set_mode_standard();
@@ -562,35 +769,10 @@ public:
       use_view(index);
       background(frame.views[index]);
     }
+    // The views the RSP turns models in.
+    for(unsigned int index{0}; index != std::min<size_t>(frame.views.size(), 2); ++index) send_view(index);
     use_depth(true);
-    for(auto const &command : drawing.recorded()) {
-      std::visit([&](auto const &shape){
-        using command_type = std::remove_cvref_t<decltype(shape)>;
-        if constexpr(std::is_same_v<command_type, view_drawing::polygon>) {
-          use_view(shape.view);
-          polygon(shape);
-        } else if constexpr(std::is_same_v<command_type, view_drawing::line>) {
-          use_view(shape.view);
-          line(shape);
-        } else if constexpr(std::is_same_v<command_type, view_drawing::point>) {
-          use_view(shape.view);
-          detail(shape);
-        } else if constexpr(std::is_same_v<command_type, view_drawing::disc>) {
-          use_view(shape.view);
-          disc(shape.centre, shape.diameter, shape.colour, shape.surface_depth);
-        } else if constexpr(std::is_same_v<command_type, view_drawing::ball>) {
-          // Unlit in the palette's colours, a ball is a disc.
-          use_view(shape.view);
-          disc(shape.centre, shape.diameter, shape.colour, std::nullopt);
-        } else if constexpr(std::is_same_v<command_type, view_drawing::flat_point>) {
-          use_view(shape.view);
-          star(shape);
-        } else if constexpr(std::is_same_v<command_type, view_drawing::clear_depth>) {
-          clear_depth();
-        }
-        // Haze, lighting and glow change only the full-colour look.
-      }, command);
-    }
+    for(auto const &command : drawing.recorded()) draw(command);
     if(stippled) rdpq_mode_alphacompare(0);
   }
 };
