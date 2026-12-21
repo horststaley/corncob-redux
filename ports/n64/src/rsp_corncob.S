@@ -5,7 +5,9 @@
 # up to ten corners to a command, where rdpq takes each triangle's three corners in commands of their own; and the
 # primitive colour, so that a polygon's colour and its triangles take no change of overlay between them, but for the
 # first triangle after a change of mode, which goes through rdpq. The RSP sets each triangle up as rdpq's TRIANGLE
-# command does, with libdragon's own routine.
+# command does, with libdragon's own routine. And a model's polygons as the game keeps them: two views and a model's
+# turn and place, kept in the overlay's saved state, and a polygon of the model by the address of its corners, which
+# the RSP reads, turns, projects and draws as a fan itself.
 ############################################################
 #include <rsp_queue.inc>
 #include <rdpq_macros.h>

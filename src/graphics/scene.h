@@ -140,7 +140,7 @@ private:
   std::vector<view_point> shape_points;                                        // A polygon's corners, as draw_shapes works them out.
 #ifdef N64
   // The frame's posed models, whose corners the RSP reads from memory after the frame is recorded: kept until the next
-  // frame starts, which the N64 starts only once the RSP has read them (rdp_backend::settle).
+  // frame's scene starts, which the N64 starts only once the RSP has read them (rdp_backend::settle).
   std::vector<std::vector<resources::primitive>> posed_kept;
 #endif
   std::vector<instrument_mark> panel_marks;                                    // The needles and marks the last frame's panel showed.
