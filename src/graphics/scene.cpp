@@ -87,7 +87,7 @@ view_point rotate(maths::rotation const &matrix, view_point const &point) {
   return result;
 }
 // The same for a model's point: in doubles, its products and sums are whole numbers well within their 53 bits, and so
-// exact, as they are in 64-bit integers. Only a sum of zero may differ, being -0 in doubles where each product is.
+// exact, as they are in 64-bit integers. Only a sum of zero may differ, being -0 in doubles when every product is -0.
 view_point rotate(maths::rotation const &matrix, maths::fixed_vector const &point) {
   view_point result;
   for(unsigned int i{0}; i != 3; ++i) {

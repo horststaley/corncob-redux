@@ -212,9 +212,9 @@ There are no N64-only cuts: nothing the N64 draws changed (below), and nothing
 the PC computes or draws.
 
 The RDP finishes each frame about 0.2 ms after the CPU hands it the last of
-it, by libdragon's own report, in step 2 as in step 1, but ares draws the RDP's
-work as soon as it is handed over rather than taking the console's time over
-it. The frame is about
+it, by libdragon's own report, in step 3 as in steps 1 and 2, but ares draws
+the RDP's work as soon as it is handed over rather than taking the console's
+time over it. The frame is about
 500 small triangles at 320x240 and a copy of the panel; on a console that
 should take a few milliseconds, while the CPU goes on to the next frame, and
 it needs checking there.
