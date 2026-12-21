@@ -88,8 +88,8 @@ private:
     int64_t reach;
     uint32_t index;
   };
-  std::vector<overlap_candidate> candidates;                                   // The present objects, along x.
-  std::vector<overlap_candidate> candidate_state;                              // The same, in the objects' order.
+  std::vector<uint64_t> along_x;                                               // The present objects along x: each x, offset to be unsigned, over its place in candidate_state.
+  std::vector<overlap_candidate> candidate_state;                              // The present objects, in the objects' order; along_x indexes it.
   std::vector<uint64_t> candidate_pairs;
   std::vector<uint64_t> contacts_found;
 

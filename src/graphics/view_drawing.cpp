@@ -2,10 +2,23 @@
 #include <algorithm>
 #include <cassert>
 #include <type_traits>
+#ifdef N64
+#include "claim_lines.h"
+#endif
 
 namespace corncob::graphics {
 
 namespace {
+// Room for `count` more elements at the buffer's end, about to be written: on the N64, its data cache's lines there.
+template<class element_type>
+void claim(std::vector<element_type> &buffer, size_t const count) noexcept {
+#ifdef N64
+  n64::claim_ahead(buffer, count);
+#else
+  static_cast<void>(buffer);
+  static_cast<void>(count);
+#endif
+}
 // The commands depth_raster draws, each in one view
 template<class command_type>
 bool constexpr is_shape{std::is_same_v<command_type, view_drawing::polygon> || std::is_same_v<command_type, view_drawing::line>
@@ -14,19 +27,25 @@ bool constexpr is_shape{std::is_same_v<command_type, view_drawing::polygon> || s
 } // namespace
 
 void view_drawing::recorder::polygon(std::span<view_point const> const points, colour_index const colour, std::optional<double> const surface_depth) {
+  claim(list.commands, 1);
   list.commands.emplace_back(view_drawing::polygon{view, list.vertices.size(), points.size(), colour, surface_depth});
+  claim(list.vertices, points.size());
   list.vertices.insert(list.vertices.end(), points.begin(), points.end());
 }
 void view_drawing::recorder::line(view_point const a, view_point const b, colour_index const colour, std::optional<double> const surface_depth) {
+  claim(list.commands, 1);
   list.commands.emplace_back(view_drawing::line{view, view_point{a}, view_point{b}, colour, surface_depth});
 }
 void view_drawing::recorder::point(view_point const &position, colour_index const colour, double const footprint_scale) {
+  claim(list.commands, 1);
   list.commands.emplace_back(view_drawing::point{view, view_point{position}, colour, footprint_scale});
 }
 void view_drawing::recorder::disc(view_point const centre, double const diameter, colour_index const colour, std::optional<double> const surface_depth) {
+  claim(list.commands, 1);
   list.commands.emplace_back(view_drawing::disc{view, view_point{centre}, diameter, colour, surface_depth});
 }
 void view_drawing::recorder::ball(view_point const centre, double const diameter, colour_index const colour) {
+  claim(list.commands, 1);
   list.commands.emplace_back(view_drawing::ball{view, view_point{centre}, diameter, colour});
 }
 
@@ -46,6 +65,7 @@ view_drawing::recorder view_drawing::in(perspective_view const &view) {
   return {*this, index(view)};
 }
 void view_drawing::star(perspective_view const &view, screen_point const &position, colour_index const colour) {
+  claim(commands, 1);
   commands.emplace_back(flat_point{index(view), screen_point{position}, colour});
 }
 void view_drawing::set_haze(bool const on) {

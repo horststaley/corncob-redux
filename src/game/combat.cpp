@@ -722,24 +722,27 @@ void combat::move(maths::world_position const &observer, flight::time_step const
 // objects_overlap wraps.
 bool combat::overlap_candidates() {
   auto const &objects{theatre.objects};
-  auto &present{candidates};
   auto &pairs{candidate_pairs};
   candidate_state.clear();
+  along_x.clear();
   pairs.clear();
   int64_t widest{0};
   for(uint32_t index{0}; index != objects.size(); ++index) {
     if(!objects[index].has(world::object_flag::present)) continue;
     auto const candidate{overlap_candidate_of(index)};
     if(!candidate) return false;
+    // Within 2^30 of the origin, each x is a 32-bit number.
+    along_x.push_back(uint64_t{static_cast<uint32_t>(candidate->x) ^ 0x8000'0000u} << 32 | candidate_state.size());
     candidate_state.push_back(*candidate);
     widest = std::max(widest, candidate->reach);
   }
-  present.assign(candidate_state.begin(), candidate_state.end());
-  std::ranges::sort(present, {}, &overlap_candidate::x);
-  for(size_t i{0}; i != present.size(); ++i) {
-    auto const &a{present[i]};
-    for(size_t j{i + 1}; j != present.size() && present[j].x - a.x <= a.reach + widest + 2; ++j) {
-      auto const &b{present[j]};
+  // In any order along x the scan finds the same pairs, which are put in order after it.
+  std::ranges::sort(along_x);
+  auto const x_of{[](uint64_t const key){return static_cast<int64_t>(static_cast<int32_t>(static_cast<uint32_t>(key >> 32) ^ 0x8000'0000u));}};
+  for(size_t i{0}; i != along_x.size(); ++i) {
+    auto const &a{candidate_state[static_cast<uint32_t>(along_x[i])]};
+    for(size_t j{i + 1}; j != along_x.size() && x_of(along_x[j]) - a.x <= a.reach + widest + 2; ++j) {
+      auto const &b{candidate_state[static_cast<uint32_t>(along_x[j])]};
       int64_t const limit{a.reach + b.reach + 2};
       if(b.x - a.x > limit || std::abs(b.y - a.y) > limit || std::abs(b.z - a.z) > limit) continue;
       pairs.push_back(static_cast<uint64_t>(std::min(a.index, b.index)) << 32 | std::max(a.index, b.index));

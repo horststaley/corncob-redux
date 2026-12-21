@@ -202,13 +202,19 @@ void recolour_button(indexed_framebuffer &target, cockpit_button const button, c
   auto const &region{regions.at(std::to_underlying(button))};
   // A colour recoloured to itself leaves the button as it was.
   if(source == destination) return;
+  // Each pixel recoloured is drawn in: a row's blocks, as drawn_rows::add marks them pixel by pixel, are marked at once.
+  uint8_t *const pixels{target.pixels.data()};
+  drawn_rows *const written{target.written};
+  unsigned int const shift{written ? written->shift : 0};
   for(int y{region.top}; y <= region.bottom; ++y) {
+    uint8_t *const row{pixels + static_cast<unsigned int>(y) * 640};
+    uint32_t drawn{0};
     for(int x{region.left}; x < region.right; ++x) {
-      auto &pixel{target.pixels[static_cast<unsigned int>(y) * 640 + static_cast<unsigned int>(x)]};
-      if(pixel != source) continue;
-      pixel = destination;
-      if(target.written) target.written->add(y, x, x + 1);
+      if(row[x] != source) continue;
+      row[x] = destination;
+      if(written) drawn |= 1u << (static_cast<unsigned int>(x) >> shift);
     }
+    if(written) written->blocks[static_cast<size_t>(y)] |= drawn;
   }
 }
 

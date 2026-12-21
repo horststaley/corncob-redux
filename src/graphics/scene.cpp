@@ -7,6 +7,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <mutex>
+#include <numeric>
 #include <numbers>
 #include <optional>
 #include <ranges>
@@ -29,6 +30,9 @@
 #include "render/palette.h"
 #include "resources/replacement_models.h"
 #include "resources/world_scenery.h"
+#ifdef N64
+#include "claim_lines.h"
+#endif
 
 namespace corncob::graphics {
 
@@ -80,6 +84,22 @@ view_parameters constexpr full_view{
 view_point rotate(maths::rotation const &matrix, view_point const &point) {
   view_point result;
   for(unsigned int i{0}; i != 3; ++i) result[i] = (matrix.rows[i].x * point.x + matrix.rows[i].y * point.y + matrix.rows[i].z * point.z) / 32768.0;
+  return result;
+}
+// The same for a model's point: in doubles, its products and sums are whole numbers well within their 53 bits, and so
+// exact, as they are in 64-bit integers. Only a sum of zero may differ, being -0 in doubles when every product is -0.
+view_point rotate(maths::rotation const &matrix, maths::fixed_vector const &point) {
+  view_point result;
+  for(unsigned int i{0}; i != 3; ++i) {
+    auto const &row{matrix.rows[i]};
+    // Each product fits 32 bits; only their sum may need more.
+    int32_t const x{row.x * point.x};
+    int32_t const y{row.y * point.y};
+    int32_t const z{row.z * point.z};
+    int64_t const sum{int64_t{x} + y + z};
+    result[i] = sum != 0 ? static_cast<double>(sum) / 32768.0
+                         : (row.x * static_cast<double>(point.x) + row.y * static_cast<double>(point.y) + row.z * static_cast<double>(point.z)) / 32768.0;
+  }
   return result;
 }
 unsigned int model_octant(view_point const &relative, maths::rotation const &inverse) {
@@ -316,7 +336,7 @@ void scene_renderer::draw_shapes(auto const &shapes, maths::rotation const &matr
   for(resources::primitive const &model_shape : shapes) {
     std::visit([&](auto const &shape){
       using shape_type = std::remove_cvref_t<decltype(shape)>;
-      auto vertex{[&](maths::fixed_vector const &point){return rotate(matrix, view_point{point}) + origin;}};
+      auto vertex{[&](maths::fixed_vector const &point){return rotate(matrix, point) + origin;}};
       // A polygon's corners are the same in every view: worked out once, into a buffer kept from shape to shape.
       std::optional<double> polygon_depth;
       if constexpr(std::is_same_v<shape_type, resources::polygon>) {
@@ -1180,6 +1200,10 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
       for(size_t y{0}; y != drawn.blocks.size(); ++y) {
         auto const row{static_cast<ptrdiff_t>(y * panel.width)};
         drawn.runs(drawn.blocks[y], panel.width, [&](unsigned int const left, unsigned int const right){
+#ifdef N64
+          // Each run is written whole, so the lines wholly inside it needn't be read first.
+          n64::claim_range(panel.pixels.data() + row + left, panel.pixels.data() + row + right);
+#endif
           std::copy(cockpit_panel->pixels.begin() + row + left, cockpit_panel->pixels.begin() + row + right, panel.pixels.begin() + row + left);
         });
       }
@@ -1268,11 +1292,20 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
     if(auto item{as_player(*observer.subject)}) visible.push_back(*item);
   }
   if(!observer.map_mode) {
-    std::ranges::stable_sort(visible, [](visible_object const &lhs, visible_object const &rhs){
+    // Sorting the objects' places gives the order sorting the objects would, moving less.
+    std::vector<uint32_t> order(visible.size());
+    std::iota(order.begin(), order.end(), 0u);
+    std::ranges::stable_sort(order, [&visible](uint32_t const left, uint32_t const right){
+      auto const &lhs{visible[left]};
+      auto const &rhs{visible[right]};
       // Paint ground surfaces first; depth testing resolves solid intersections, while authored overlay order survives.
       if(lhs.ground_first != rhs.ground_first) return lhs.ground_first;
       return lhs.distance > rhs.distance;
     });
+    std::vector<visible_object> sorted;
+    sorted.reserve(visible.size());
+    for(auto const index : order) sorted.push_back(visible[index]);
+    visible.swap(sorted);
   }
   if(observer.map_mode) {
     // survey markers blink independently of the stopped actor timers
@@ -1696,7 +1729,8 @@ bool scene_renderer::finish_frame(frame_state &state, render::framebuffer &outpu
       state.view_colour.shadow_tones(ground_shadow::shade, shadow_floors, shadow_blacks);
       finished.shadow_floors = shadow_floors;
       finished.shadow_blacks = shadow_blacks;
-    } else {
+    } else if(!state.backend_cockpit || !shadow_fragments.empty()) {
+      // A backend drawing the cockpit itself takes the shades for its shadows alone.
       state.view_colour.shaded_palette(shown_colours, shaded_colours);
       finished.shown = shown_colours;
       finished.shaded = shaded_colours;
