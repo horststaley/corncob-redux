@@ -372,7 +372,9 @@ Step 3's are the same as step 2's, pixel for pixel, the same way.
 
 Step 4's differ from step 3's in 13 of the nine stills' 622,080 pixels below
 row 24, in five of the nine: single pixels along shapes' edges, and one depth
-tie; nothing is missing or added:
+tie; nothing is missing or added. The frame rate's text takes only rows 4 to
+11, and in the scene above row 24 one pixel more differs, in frame 240, so 14
+in all:
 
 | Still | Pixels | Where |
 | --- | --- | --- |
@@ -380,7 +382,7 @@ tie; nothing is missing or added:
 | Landing, frame 40, 120, 160 and 280 | 0 | |
 | Landing, frame 80 | 2 | The edge of a dark shape ahead, against the ground |
 | Landing, frame 200 | 8 | Both edges of the runway ahead, four steps on each, a pixel to the side |
-| Landing, frame 240 | 1 | The edge of a building against the sky, in row 24, the first compared |
+| Landing, frame 240 | 1 | The edge of a building against the sky, in row 24, the first compared; the pixel above it, in row 23, differs too |
 | Landing, frame 300 | 1 | The top pixel of a three-pixel runway marking far ahead, which the runway under it now shows through |
 
 The last is a depth tie, the rest edges. Without the depth along the plane
