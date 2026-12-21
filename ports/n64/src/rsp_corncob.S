@@ -638,6 +638,9 @@ plane_depth:
     vmadn vtmp, vsm, vcoef.e5
     vmadh vtmp, vsh, vcoef.e5
     vsub vdepth, vdepth, vtmp
+    # No lower than -16384, which the RDP takes as nearest of all: below it, its depth would wrap round to the farthest.
+    vsub vtmp, vzero, K16384
+    vge vdepth, vdepth, vtmp
 polygon_edges:
     # No carry or comparison left for the tests below.
     vaddc vtmp, vzero, vzero

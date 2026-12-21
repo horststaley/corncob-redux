@@ -36,6 +36,8 @@ protected:
   void hand_back(render::framebuffer &output) override;
 
 private:
+  // complete's work: the views' surroundings, the panel and the gunsight.
+  void finish_frame(graphics::frame_finish const &finish);
   // Where the panel goes on the frame: the frame's pixels it covers, and which of the panel's pixels each takes.
   struct panel_layout {
     std::shared_ptr<graphics::indexed_framebuffer const> base;                 // The panel without its instruments.

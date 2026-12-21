@@ -829,13 +829,24 @@ void rdp_backend::keep(graphics::world_frame const &frame, view_drawing const &d
   try {
     frame_drawer{frame, drawing, polygon_count}.draw();
   } catch(...) {
-    corners_read = rspq_syncpoint_new();
+    // The processor draws the frame again at once, moving and letting go of the corners the RSP may still be reading.
+    rspq_wait();
     throw;
   }
   corners_read = rspq_syncpoint_new();
 }
 
 void rdp_backend::complete(graphics::frame_finish const &finish) {
+  try {
+    finish_frame(finish);
+  } catch(...) {
+    // As in keep: the processor draws the frame again at once.
+    rspq_wait();
+    throw;
+  }
+}
+
+void rdp_backend::finish_frame(graphics::frame_finish const &finish) {
   if(!finish.cockpit || finish.layer || !finish.shadows.empty() || !finish.glow_levels.empty()) {
     throw std::runtime_error{"the N64 finishes frames with the cockpit alone"};
   }
