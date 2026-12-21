@@ -72,25 +72,19 @@ as the PC game does when its window loses focus.
 
 ### The icon
 
-![The app's icon](Assets.xcassets/AppIcon.appiconset/icon-1024.png)
+![The app's icon](../../assets/icon/corncob-icon-ios-1024.png)
 
-The icon is the game's own aircraft banking over White Sands, drawn by the
-capture tool with the GPU renderer and every modern look, at 1024 by 1024
-pixels with no transparency; Xcode makes every other size from it. The PC and
-Mac builds keep their own icon. It was drawn on Linux, with Mesa's llvmpipe, by
-
-```sh
-corncob_capture --world=white_sands --flight --seed=7 --pilot=-7700,-80,300 --attitude=200,-12,-35 \
-  --external --eye=-7762.5,-156.3,287.8 --at=-7700,-78,301 --fov=30 --size=1024x1024 --renderer=gpu \
-  --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --clouds --time-of-day-skies \
-  --prop-vapour --ground-texture --dust-smoke --output=icon-1024.png
-```
-
-and saved without its alpha channel.
+The icon is the desktop game's, the corncob plane in a blue sky, drawn by
+`tools/make_icon.py` (see [assets/README.md](../../assets/README.md#the-app-icon)).
+The desktop icon frames the picture in a rounded square on a transparent
+margin; the iOS one, `assets/icon/corncob-icon-ios-1024.png`, is the square
+alone at 1024 by 1024 pixels with no transparency, because iOS rounds an icon's
+corners itself and App Store Connect refuses an icon that can be seen through.
+The build puts it in an asset catalog, from which Xcode makes every other size.
 
 ## Installing from Xcode
 
-Until TestFlight is set up, this is the way onto a phone. You need a Mac with
+Until a build reaches TestFlight, this is the way onto a phone. You need a Mac with
 Xcode 16 or later, CMake 3.30 or later (`brew install cmake`), and an Apple ID;
 a free one will do. With a free Apple ID the app stays installed for 7 days,
 after which you install it again the same way; with a paid developer account it

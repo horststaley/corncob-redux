@@ -2,7 +2,9 @@
 """Draws Corncob Redux's app icon: a corncob plane with leaf wings and a propeller, in a blue sky.
 
 The icon is original work made for the fork, drawn here at 1024 px on the macOS rounded-square grid; it takes nothing
-from the game's assets. assets/icon holds the files the builds use, and assets/icon/provenance.json lists them.
+from the game's assets. The iOS build's icon is the same picture without the frame: the sky square alone, opaque and
+filling the image, since iOS rounds an icon's corners itself and refuses one that can be seen through. assets/icon
+holds the files the builds use, and assets/icon/provenance.json lists them.
 Needs Pillow 11.2 or later: earlier versions draw some pixels differently. Run from the repository root:
 
     python3 tools/make_icon.py OUTPUT_DIR   # writes every file into OUTPUT_DIR
@@ -30,9 +32,11 @@ def s(v): return int(round(v * K))
 def pts(seq): return [(s(x), s(y)) for x, y in seq]
 def layer(): return Image.new("RGBA", (N, N), (0, 0, 0, 0))
 
+BOX = (s(100), s(100), s(924), s(924))                # The rounded square the picture fills, on the macOS grid.
+
 def frame(scene):
     canvas = layer()
-    box = (s(100), s(100), s(924), s(924)); radius = s(185)
+    box = BOX; radius = s(185)
     mask = Image.new("L", (N, N), 0)
     ImageDraw.Draw(mask).rounded_rectangle(box, radius, fill=255)
     shadow = layer()
@@ -61,7 +65,8 @@ def leaf(base, tip, width, bend):
         left.append((x + nx * w, y + ny * w)); right.append((x - nx * w, y - ny * w))
     return left + right[::-1]
 
-def corncob_icon():
+def picture():
+    """Draws the sky and the plane, unframed, at K times the icon's size."""
     scene = Image.new("RGBA", (N, N), (0, 0, 0, 255)); d = ImageDraw.Draw(scene)
     vgradient(d, 100, 924, (64, 150, 250), (200, 232, 255))
     clouds = layer(); cl = ImageDraw.Draw(clouds)
@@ -102,7 +107,15 @@ def corncob_icon():
             v.ellipse((s(x0 - w), s(y0 - w * 0.5), s(x0 + w), s(y0 + w * 0.5)), fill=(255, 255, 255, a))
     plane.alpha_composite(vapour.filter(ImageFilter.GaussianBlur(s(3))))
     scene.alpha_composite(plane.rotate(24, resample=Image.BICUBIC, center=(s(cx), s(cy))))
-    return frame(scene)
+    return scene
+
+def corncob_icon():
+    """Draws the desktop icon: the picture in its rounded square, with a shadow, on a transparent margin."""
+    return frame(picture())
+
+def ios_icon():
+    """Draws the iOS icon: the picture's square alone at 1024 px, with no transparency."""
+    return picture().crop(BOX).resize((1024, 1024), Image.LANCZOS).convert("RGB")
 
 def sized(master, size):
     return master if size == master.width else master.resize((size, size), Image.LANCZOS)
@@ -128,8 +141,9 @@ def png(image):
     stream = io.BytesIO(); image.save(stream, "PNG")
     return stream.getvalue()
 
-def write(master, out):
+def write(master, ios, out):
     out.mkdir(parents=True, exist_ok=True)
+    ios.save(out / "corncob-icon-ios-1024.png")
     master.save(out / "corncob-icon-1024.png")
     for size in PNG_SIZES: sized(master, size).save(out / f"corncob-icon-{size}.png")
     master.save(out / "corncob.ico", sizes=[(size, size) for size in ICO_SIZES])
@@ -168,21 +182,23 @@ def ico_frames(path):
         icon.size = size; icon.load()
         yield size[0], icon.copy()
 
-def check(master, folder):
+def check(master, ios, folder):
+    shipped = Image.open(folder / "corncob-icon-ios-1024.png")
+    problems = [] if shipped.mode == "RGB" and shipped.tobytes() == ios.tobytes() else ["differs: corncob-icon-ios-1024.png"]
     frames = [(f"corncob-icon-{size}.png", size, Image.open(folder / f"corncob-icon-{size}.png")) for size in (*PNG_SIZES, 1024)]
     ico = list(ico_frames(folder / "corncob.ico"))
     icns = list(icns_frames(folder / "Corncob.icns"))
     frames += [(f"corncob.ico {size} px", size, image) for size, image in ico]
     frames += [(f"Corncob.icns {kind}", size, image) for kind, size, image in icns]
-    problems = [f"differs: {name}" for name, size, image in frames
+    problems += [f"differs: {name}" for name, size, image in frames
                 if image.size != (size, size) or image.convert("RGBA").tobytes() != sized(master, size).tobytes()]
     if sorted(size for size, _ in ico) != sorted(ICO_SIZES): problems.append("corncob.ico's sizes differ")
     if [kind for kind, _, _ in icns] != [kind.decode() for kind in ICNS_SIZES]: problems.append("Corncob.icns's entries differ")
     for problem in problems: print(problem)
-    print(f"{len(frames)} images checked, {len(problems)} problems")
+    print(f"{len(frames) + 1} images checked, {len(problems)} problems")
     return not problems
 
 if __name__ == "__main__":
     if len(sys.argv) != 2: sys.exit(__doc__)
-    if sys.argv[1] == "--check": sys.exit(0 if check(corncob_icon(), pathlib.Path("assets/icon")) else 1)
-    write(corncob_icon(), pathlib.Path(sys.argv[1]))
+    if sys.argv[1] == "--check": sys.exit(0 if check(corncob_icon(), ios_icon(), pathlib.Path("assets/icon")) else 1)
+    write(corncob_icon(), ios_icon(), pathlib.Path(sys.argv[1]))
