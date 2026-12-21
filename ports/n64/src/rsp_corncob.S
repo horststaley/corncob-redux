@@ -46,7 +46,7 @@
     RSPQ_BeginSavedState
     # Rows of eight 16-bit lanes, a 32-bit number being its high half in one row and its low in the next. The model's
     # turn (x, y, z) and place: the depth's and the across's high halves; their low halves; the down's high halves, and
-    # four lanes unused; their low halves.
+    # four lanes unused; their low halves, and four lanes unused.
     .align 4
 TURN: .dcb.b 64
     # Each view's scales across and down in quarter pixels, and its middle across and down in quarter pixels less one
@@ -195,12 +195,12 @@ copy_words:
     #
     # Turns a model's polygon by TURN, projects it, and draws it as CCCmd_Fan draws its fan, unless every corner lies
     # beyond one of the view's edges. Each lane takes a corner; the lanes past the polygon's corners hold whatever
-    # follows them in memory, and are left out, but for an anchor in the last. A point's place in the camera's space is three 32-bit numbers, with as many bits
-    # below the point as TURN gives: its depth W and its across and down Y and Z. Brought to [2^32, 2^33)
-    # by a power of two m, W is 1 + a: its reciprocal comes from the RSP's table and a step of Newton-Raphson, to about
-    # 2^-16. The corner lands at the view's middle plus the scale times Y / W, in quarter pixels, and its depth is the
-    # paint order's less the reciprocal depth's reach times m / (1 + a), rounded toward the eye, and then moved
-    # along the polygon's plane (below).
+    # follows them in memory, and are left out, but for an anchor in the last. A point's place in the camera's space is
+    # three 32-bit numbers, with as many bits below the point as TURN gives: its depth W and its across and down Y and
+    # Z. Brought to [2^32, 2^33) by a power of two m, W is 1 + a: its reciprocal comes from the RSP's table and a step
+    # of Newton-Raphson, to about 2^-16. The corner lands at the view's middle plus the scale times Y / W, in quarter
+    # pixels, and its depth is the paint order's less the reciprocal depth's reach times m / (1 + a), rounded toward the
+    # eye, and then moved along the polygon's plane (below).
     #############################################################
     .func CCCmd_Polygon
 CCCmd_Polygon:

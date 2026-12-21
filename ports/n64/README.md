@@ -9,15 +9,16 @@ the [ares](https://ares-emu.net) emulator. Missions, COBWORKS, the menus and
 sound are left out: see [what a full port would take](#what-a-full-port-would-take).
 
 GEN-109's first step draws the world, the cockpit panel and the frame's last
-pass on the N64's graphics hardware, the RSP and RDP, rather than in the
-game's CPU renderer. Its second made the simulation, the scene and the frame's
+pass on the N64's graphics hardware, the RSP and RDP, rather than in the game's
+CPU renderer. Its second made the simulation, the scene and the frame's
 finishing faster, to 12.6 frames a second over the airfield, from 4.3, and the
 game at its real speed. Its third made all of it faster again, to 22.1 frames a
 second on the runway and 18.0 over the airfield. Its fourth, here, has the RSP
 turn and project the world's models itself, from their polygons as the game
 keeps them: the ROM now runs at 27.1 frames a second on the runway and 23.3
 over the airfield, and the landing's slowest second at 21.7, in ares. To get on
-a console, see [playing it on a Mac or a console](#playing-it-on-a-mac-or-a-console).
+a console, see [playing it on a Mac or a
+console](#playing-it-on-a-mac-or-a-console).
 
 The ROM runs the game's own code, the same sources the PC and Mac builds
 compile, with a platform layer of its own in [src/](src) in place of the PC's
@@ -117,14 +118,14 @@ milliseconds of the frame's parts.
 
 Measured in ares v148 on Linux, with the Expansion Pak, by the benchmark ROM:
 the GEN-106 trial's ROM, drawing on the CPU; GEN-109's first step, drawing on
-the RDP; its second; its third; and its fourth, in the same build of ares. ares counts the N64's own cycles, so the
-rates are the console's as ares models it, however fast the PC running ares
-is; but it doesn't model how long the RDP takes to draw (below). They haven't
-been checked on a real console. Two runs of one ROM give the same figures, but
-builds that differ only in how they draw differ by a few percent in every part,
-the simulation's too, as the code falls differently in the processor's caches:
-in step 2, a one-line change to the panel's bookkeeping took the landing from
-75.4 ms a frame to 77.9.
+the RDP; its second; its third; and its fourth, in the same build of ares. ares
+counts the N64's own cycles, so the rates are the console's as ares models it,
+however fast the PC running ares is; but it doesn't model how long the RDP
+takes to draw (below). They haven't been checked on a real console. Two runs of
+one ROM give the same figures, but builds that differ only in how they draw
+differ by a few percent in every part, the simulation's too, as the code falls
+differently in the processor's caches: in step 2, a one-line change to the
+panel's bookkeeping took the landing from 75.4 ms a frame to 77.9.
 
 | Where | Trial | Step 1 | Step 2 | Step 3 | Step 4 | Polygons |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -157,15 +158,15 @@ the landing's slowest second, so its parts are the landing's.
 A frame moves the game on by the time it took, but by at most 0.1 s, as on the
 PC. In step 1 a frame took more than twice that, so the game ran at less than
 half its real speed, in slow motion: the landing's 32 seconds took about 73.
-Now every frame takes less than 0.1 s, the slowest 85 ms in step 2, 62 in
-step 3 and 48 in step 4, so the game runs at its real speed, and the landing takes its 32 seconds. Because of that, the
-simulation's milliseconds a frame are its steps' times the steps a frame
-holds: it takes about 5 ms for each of its steps of 1/60 s, against 21 in step
-1, and a frame holds four to six of them, the last a part step: a 79 ms frame
-holds five. In step 3 a step takes about 4.4 ms, and a 56 ms frame holds three
-and a third. In step 4 a step takes about 4.5 ms, and a 43 ms frame holds
-about two and a half: as the rest of the frame shrinks, so does the
-simulation's share of it.
+Now every frame takes less than 0.1 s, the slowest 85 ms in step 2, 62 in step
+3 and 48 in step 4, so the game runs at its real speed, and the landing takes
+its 32 seconds. Because of that, the simulation's milliseconds a frame are its
+steps' times the steps a frame holds: it takes about 5 ms for each of its steps
+of 1/60 s, against 21 in step 1, and a frame holds four to six of them, the
+last a part step: a 79 ms frame holds five. In step 3 a step takes about
+4.4 ms, and a 56 ms frame holds three and a third. In step 4 a step takes
+about 4.5 ms, and a 43 ms frame holds about two and a half: as the rest of the
+frame shrinks, so does the simulation's share of it.
 
 The second step's changes, each giving the same results as before, on the PC
 too:
@@ -300,8 +301,9 @@ sources' changes are compiled for the N64 alone.
   the plane through the polygon's corners across its diagonals, in sixteenths
   of a quarter pixel for a polygon whose diagonals each span -1,024 to 1,023
   quarters across and down, and whole quarters beyond, and moves each corner's
-  depth along it by as far as the corner was moved to its quarter pixel. Without it, a far runway marking
-  4 pixels across lost to the runway under it in one still.
+  depth along it by as far as the corner was moved to its quarter pixel.
+  Without it, a far runway marking 4 pixels across lost to the runway under it
+  in one still.
 - **The rest**: the hot sections worked out again for the new code, 45.9 ms to
   44.2; posed models kept, as above, rather than their corners copied into the
   recording, 43.5; with the depth along the plane, and the hot sections worked
@@ -422,7 +424,8 @@ cockpit and the world's two files.
 
 ## What a full port would take
 
-- **Speed**: 20 frames a second in ares; on a console, to be checked: [the next step](#what-the-next-step-needs).
+- **Speed**: 20 frames a second in ares; on a console, to be checked: [the next
+  step](#what-the-next-step-needs).
 - **Memory**: the Expansion Pak, or the renderer's buffers made at the frame's
   size (above).
 - **Missions and campaigns**: the front end's pages are keyboard pages;
@@ -480,9 +483,9 @@ anywhere else. The [Makefile](Makefile) compiles the game's sources as
 built here too.
 
 CI's `n64 / ROMs` job builds the first three ROMs on every pull request that
-changes the code or the port, and keeps them for a week, as `corncob-redux-n64`. The profile ROM, which flies the
-benchmark sampling where its time goes, is built only when wanted: run it in
-ares, and give its log to
+changes the code or the port, and keeps them for a week, as
+`corncob-redux-n64`. The profile ROM, which flies the benchmark sampling where
+its time goes, is built only when wanted: run it in ares, and give its log to
 `N64_INST=~/libdragon ports/n64/tools/profile.py LOG ports/n64/build/corncob-profile.elf`.
 
 ## How it is made
