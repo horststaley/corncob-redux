@@ -440,7 +440,16 @@ void touch_game::control(game::control_id const id) {
 }
 
 void touch_game::end_frame_timing() {
+  /// The record closes now rather than when the next frame begins
   self->end_record();
+}
+
+void touch_game::drop_frame_timing() {
+  /// A frame the screen never showed leaves no record
+  auto &s{*self};
+  if(!s.record_pending) return;
+  s.record_pending = false;
+  s.frame_timer.cancel();
 }
 
 void touch_game::leave() {

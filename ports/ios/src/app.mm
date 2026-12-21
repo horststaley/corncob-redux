@@ -535,7 +535,9 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       [self becomeFirstResponder];
     }
     [pad showFlight:shown.flying typing:shown.menu_text sensitivity:[self sensitivityLabel]];
-    presenter->present(shown.pixels, (__bridge id<MTLTexture>)shown.texture, shown.texture_size, shown.readout, [self safeArea]);
+    if(!presenter->present(shown.pixels, (__bridge id<MTLTexture>)shown.texture, shown.texture_size, shown.readout, [self safeArea])) {
+      game->drop_frame_timing();
+    }
     if(!options.capture.empty() && !captured && now - started >= options.capture_at && game->ready_to_capture()) {
       captured = true;
       game->end_frame_timing();

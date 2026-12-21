@@ -24,6 +24,7 @@ int glfw_key(long const hid_usage) noexcept {
   case 0x2f: return keys::left_bracket;
   case 0x30: return keys::right_bracket;
   case 0x31: return keys::backslash;
+  case 0x32: return keys::backslash;                                           // The ISO keyboard's key beside Return.
   case 0x33: return keys::semicolon;
   case 0x34: return keys::apostrophe;
   case 0x35: return keys::grave_accent;
@@ -31,6 +32,9 @@ int glfw_key(long const hid_usage) noexcept {
   case 0x37: return keys::period;
   case 0x38: return keys::slash;
   case 0x39: return keys::caps_lock;
+  case 0x46: return keys::print_screen;
+  case 0x47: return keys::scroll_lock;
+  case 0x48: return keys::pause;
   case 0x49: return keys::insert;
   case 0x4a: return keys::home;
   case 0x4b: return keys::page_up;
@@ -42,10 +46,16 @@ int glfw_key(long const hid_usage) noexcept {
   case 0x51: return keys::down;
   case 0x52: return keys::up;
   case 0x53: return keys::num_lock;
+  case 0x54: return keys::keypad_divide;
+  case 0x55: return keys::keypad_multiply;
   case 0x56: return keys::keypad_subtract;
   case 0x57: return keys::keypad_add;
   case 0x58: return keys::keypad_enter;
   case 0x62: return keys::keypad_0;
+  case 0x63: return keys::keypad_decimal;
+  case 0x64: return keys::world_1;                                             // The ISO keyboard's key beside the left Shift.
+  case 0x65: return keys::menu;
+  case 0x67: return keys::keypad_equal;
   case 0xe0: return keys::left_control;
   case 0xe1: return keys::left_shift;
   case 0xe2: return keys::left_alt;

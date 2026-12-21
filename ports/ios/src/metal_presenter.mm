@@ -68,7 +68,7 @@ id<MTLTexture> metal_presenter::upload(std::array<id<MTLTexture>, 3> &textures, 
   return texture;
 }
 
-void metal_presenter::present(render::framebuffer const *const pixels, id<MTLTexture> const texture, render::video_size const texture_size,
+bool metal_presenter::present(render::framebuffer const *const pixels, id<MTLTexture> const texture, render::video_size const texture_size,
                               render::framebuffer const *const readout, CGRect const area) {
   @autoreleasepool {
     // The textures written now were last shown three frames ago, which the GPU must be done with.
@@ -89,7 +89,7 @@ void metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
       // textures stay the next frame's to write, as the GPU is done with them, so the permits still match the textures
       // the GPU may be reading.
       dispatch_semaphore_signal(in_flight);
-      return;
+      return false;
     }
     next = (next + 1) % static_cast<unsigned int>(uploads.size());
     dispatch_semaphore_t const signalled{in_flight};
@@ -97,7 +97,8 @@ void metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
       dispatch_semaphore_signal(signalled);
     }];
     id<CAMetalDrawable> const drawable{[layer nextDrawable]};
-    if(drawable && shown && size.width != 0 && size.height != 0) {
+    bool const presenting{drawable && shown && size.width != 0 && size.height != 0};
+    if(presenting) {
       MTLRenderPassDescriptor *const pass{[MTLRenderPassDescriptor renderPassDescriptor]};
       pass.colorAttachments[0].texture = drawable.texture;
       pass.colorAttachments[0].loadAction = MTLLoadActionClear;
@@ -109,7 +110,7 @@ void metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
         if(!dropped_frame_reported) std::cerr << "WARNING: Metal began no encoder for the screen, so frames were dropped\n";
         dropped_frame_reported = true;
         [commands commit];
-        return;
+        return false;
       }
       // As large as fits, square pixels, centred: the frame is at most 1920 across, which a whole-number scale would leave
       // small on wider screens.
@@ -141,6 +142,7 @@ void metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
     }
     [commands commit];
     render::mark_frame(render::frame_part::swap);
+    return presenting;
   }
 }
 

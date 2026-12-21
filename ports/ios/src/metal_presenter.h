@@ -30,8 +30,9 @@ private:
 
 public:
   metal_presenter(id<MTLDevice> device, id<MTLCommandQueue> queue, CAMetalLayer *layer);
-  // area is where the frame may go, in the drawable's pixels: the screen clear of its notch and rounded corners.
-  void present(render::framebuffer const *pixels, id<MTLTexture> texture, render::video_size texture_size, render::framebuffer const *readout, CGRect area);
+  // area is where the frame may go, in the drawable's pixels: the screen clear of its notch and rounded corners. Whether
+  // the frame was presented: one is dropped when Metal gives no command buffer, encoder or drawable.
+  bool present(render::framebuffer const *pixels, id<MTLTexture> texture, render::video_size texture_size, render::framebuffer const *readout, CGRect area);
 };
 
 } // namespace corncob::ios

@@ -5390,6 +5390,7 @@ jobs:
   # Every look with Metal beside every look with OpenGL, and the CPU renderer on macOS beside the CPU renderer on Linux.
   # The OpenGL renderer runs on Mesa's software rasteriser and Metal on the runner's GPU, so the looks that only the GPU
   # draws differ by a level here and there; the table says how much, for a person to judge, and the stills show it.
+  # The job fails when a view that every-look.sh names lacks a capture, or when a pair's sizes differ.
   metal-beside-gl:
     name: Metal renderer beside the OpenGL renderer
     runs-on: ubuntu-24.04
@@ -5397,6 +5398,10 @@ jobs:
     needs: [metal-looks, gpu-every-look]
     if: ${{ !cancelled() && needs.metal-looks.result != 'skipped' && needs.gpu-every-look.result != 'skipped' }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
       - uses: actions/download-artifact@v8
         with:
           name: metal-looks
@@ -5407,39 +5412,48 @@ jobs:
           path: gl
       - name: Compare
         run: |
+          set -o pipefail
           sudo apt-get install -y --no-install-recommends python3-numpy python3-pil > /dev/null
           mkdir -p beside
-          python3 - <<'PY' | tee beside/summary.md >> "$GITHUB_STEP_SUMMARY"
+          python3 - $(.github/scripts/every-look.sh --views) <<'PY' | tee beside/summary.md >> "$GITHUB_STEP_SUMMARY"
           import pathlib
+          import sys
           import numpy
           from PIL import Image
           metal, gl, out = pathlib.Path('metal/every-look'), pathlib.Path('gl/every-look'), pathlib.Path('beside')
+          views = sys.argv[1:]
+          problems = [] if views else ['every-look.sh named no views']
           print('### Every look: Metal on macOS beside OpenGL on Linux\n')
           print('Each cell: pixels that differ / by more than two levels of a channel / by more than sixteen, of all.\n')
           print('| View | Metal and OpenGL | CPU on macOS and on Linux |\n| --- | ---: | ---: |')
-          def cell(a, b):
-              a = numpy.asarray(Image.open(a).convert('RGB')).astype(numpy.int16)
-              b = numpy.asarray(Image.open(b).convert('RGB')).astype(numpy.int16)
+          def cell(first, second):
+              """How two captures differ, or a problem when either is missing or their sizes differ."""
+              lost = [str(path) for path in (first, second) if not path.exists()]
+              if lost:
+                  problems.append(f'no {" or ".join(lost)}')
+                  return 'missing'
+              a = numpy.asarray(Image.open(first).convert('RGB')).astype(numpy.int16)
+              b = numpy.asarray(Image.open(second).convert('RGB')).astype(numpy.int16)
               if a.shape != b.shape:
+                  problems.append(f'{first} and {second} differ in size')
                   return 'sizes differ'
               d = numpy.abs(a - b).max(axis=2)
               return f'{int((d > 0).sum())} / {int((d > 2).sum())} / {int((d > 16).sum())} of {d.size}'
-          missing = []
-          for shown in sorted(metal.glob('*-gpu.png')):
-              name = shown.name[:-len('-gpu.png')]
-              other = gl / shown.name
-              if not other.exists():
-                  missing.append(name)
-                  continue
+          for name in views:
+              shown, other = metal / f'{name}-gpu.png', gl / f'{name}-gpu.png'
               print(f'| {name} | {cell(shown, other)} | {cell(metal / f"{name}-cpu.png", gl / f"{name}-cpu.png")} |')
-              # OpenGL on the left, Metal on the right.
-              left, right = Image.open(other).convert('RGB'), Image.open(shown).convert('RGB')
-              both = Image.new('RGB', (left.width + right.width, max(left.height, right.height)))
-              both.paste(left, (0, 0))
-              both.paste(right, (left.width, 0))
-              both.save(out / f'{name}-gl-metal.png')
-          if missing:
-              print(f'\nNo OpenGL capture of: {", ".join(missing)}')
+              if shown.exists() and other.exists():
+                  # OpenGL on the left, Metal on the right.
+                  left, right = Image.open(other).convert('RGB'), Image.open(shown).convert('RGB')
+                  both = Image.new('RGB', (left.width + right.width, max(left.height, right.height)))
+                  both.paste(left, (0, 0))
+                  both.paste(right, (left.width, 0))
+                  both.save(out / f'{name}-gl-metal.png')
+          if problems:
+              print('\n**Problems:**\n')
+              for problem in problems:
+                  print(f'- {problem}')
+              sys.exit(1)
           PY
       - name: Upload
         if: always()

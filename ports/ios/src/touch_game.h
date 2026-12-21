@@ -72,6 +72,8 @@ public:
   bool frame(double now, hands const &held, shown_frame &shown);
   // Ends the timing of the frame last shown now, before work that isn't the frame's, such as writing a capture.
   void end_frame_timing();
+  // Drops the timing of the frame last drawn, as it wasn't shown.
+  void drop_frame_timing();
   // The frame as last shown, for --capture: read back from the GPU if it is there; none if that fails.
   render::framebuffer const *captured();
   // Whether the frame shown is the one the launch options asked a scene to hold at, or no hold was asked.

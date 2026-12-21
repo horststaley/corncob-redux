@@ -4,6 +4,7 @@
 #
 #   .github/scripts/every-look.sh CAPTURE_TOOL LABEL OUTPUT_DIRECTORY    writes VIEW-cpu.png and VIEW-gpu.png
 #   .github/scripts/every-look.sh --flags                                prints the looks' flags
+#   .github/scripts/every-look.sh --views                                prints the views' names, one to a line
 set -uo pipefail
 
 every='--haze --sun-lighting --smooth-edges --glow --aircraft-shadows --building-shadows --living-people --runway-detail --sharp-instruments
@@ -12,11 +13,6 @@ if [[ ${1:-} == --flags ]]; then
   echo $every
   exit 0
 fi
-capture=${1:?the capture tool}
-label=${2:?a label for the log}
-out=${3:?the folder for the captures}
-mkdir -p "$out" || exit 1
-
 clear='--world=white_sands --flight --hold --seed=7'
 night='--world=other_worlds/midnight --flight --hold --seed=7'
 # gpu-looks's stills of the replacement models, and GEN-49's landing at the moments the iOS simulator's stills hold, at
@@ -33,6 +29,15 @@ views=(
   "landing-12|--scene=white-sands-landing --advance=12 --fov=94"
   "landing-24|--scene=white-sands-landing --advance=24 --fov=94"
 )
+if [[ ${1:-} == --views ]]; then
+  printf '%s\n' "${views[@]%%|*}"
+  exit 0
+fi
+capture=${1:?the capture tool}
+label=${2:?a label for the log}
+out=${3:?the folder for the captures}
+mkdir -p "$out" || exit 1
+
 failed=0
 for view in "${views[@]}"; do
   name=${view%%|*}

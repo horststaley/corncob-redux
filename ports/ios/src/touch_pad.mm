@@ -91,11 +91,21 @@ struct finger {
 }
 
 - (pad_key const *)keyAt:(CGPoint)point {
+  /// The button under the point, or else the nearest whose slack, a little room for a thumb that lands near, takes it in:
+  /// the slack of neighbours overlaps between them
+  pad_key const *nearest{nullptr};
+  CGFloat nearest_distance{0};
   for(auto const &key : keys) {
-    // A little slack around each button, for a thumb that lands near.
-    if(CGRectContainsPoint(CGRectInset(key.frame, -8, -8), point)) return &key;
+    if(!CGRectContainsPoint(CGRectInset(key.frame, -8, -8), point)) continue;
+    CGFloat const across{std::max({CGRectGetMinX(key.frame) - point.x, CGFloat{0}, point.x - CGRectGetMaxX(key.frame)})};
+    CGFloat const down{std::max({CGRectGetMinY(key.frame) - point.y, CGFloat{0}, point.y - CGRectGetMaxY(key.frame)})};
+    CGFloat const distance{across * across + down * down};
+    if(!nearest || distance < nearest_distance) {
+      nearest = &key;
+      nearest_distance = distance;
+    }
   }
-  return nullptr;
+  return nearest;
 }
 
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {

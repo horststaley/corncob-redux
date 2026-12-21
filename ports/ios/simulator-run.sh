@@ -70,10 +70,12 @@ run() {
 
 for renderer in cpu gpu; do
   # --theatre starts free flight at once, as the PC game's does; the made-up tilt flies it from an aircraft in the air.
+  began=$SECONDS
   run "flight-$renderer" 120 25 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
     --frame-times="flight-$renderer.log" --seconds=50 --no-sound --no-music
   cp "$documents/flight-$renderer.log" "$out/flight-$renderer-frame-times.log" || failed=1
   grep -q '^tilt at ' "$out/flight-$renderer.log" || { echo "::error::flight-$renderer flew without the made-up tilt"; failed=1; }
+  (( SECONDS - began >= 50 )) || { echo "::error::flight-$renderer ended before its 50 seconds"; failed=1; }
 done
 # The landing, held at a moment of the scene's flight and captured at the 3D view's 1920x1080.
 for renderer in cpu gpu; do
