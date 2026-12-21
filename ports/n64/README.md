@@ -163,8 +163,9 @@ before it:
 - **The game's own RSP commands** ([rsp_corncob.S](src/rsp_corncob.S)): rdpq
   takes a triangle as three commands for its corners and one for the triangle,
   each written to the RSP's queue in uncached memory at about 22 of the CPU's
-  cycles a word. A polygon now goes to the RSP as one command for its fan, two
-  words a corner (one of more than ten corners as more than one), and the RSP
+  cycles a word. A polygon in one plane now goes to the RSP as one command for
+  its fan, two words a corner (one of more than ten corners as more than one;
+  one not in one plane, as one command for each triangle), and the RSP
   sets each triangle up with libdragon's own routine, as rdpq's TRIANGLE
   command does; the primitive colour goes
   through the same overlay, so the RSP needn't change overlay between a
