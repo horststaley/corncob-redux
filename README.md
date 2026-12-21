@@ -153,6 +153,13 @@ cp -r corncob/share/. ~/.local/share/
 The menu entry runs `corncob`, so it needs `~/.local/bin` on your `PATH`:
 Ubuntu and Fedora put it there when you log in, if the folder exists then.
 
+### iPhone and iPad
+
+The game runs on iPhone and iPad too, flown by tilting the device. Apple only
+lets an app you build yourself onto your own device: see
+[ports/ios](ports/ios/README.md) for installing it from Xcode with a free
+Apple ID, and for its controls.
+
 ### Building from source
 
 Requires CMake 3.30+, a C++26 compiler (such as GCC 16), Boost 1.85+ with
@@ -334,6 +341,8 @@ Packages contain the game executable with its embedded assets; tests and the
 screenshot tool are excluded.
 
 - [docs/redux.md](docs/redux.md): how Redux departs from the DOS game, and why.
+- [ports/ios/README.md](ports/ios/README.md): the iOS app, its Metal
+  renderer, its CI builds and its TestFlight upload.
 - [docs/capture.md](docs/capture.md): the developer-only screenshot tool,
   which is off by default and not shipped, and the scripted White Sands landing.
 - [docs/frame-times.md](docs/frame-times.md): measuring frame times in the

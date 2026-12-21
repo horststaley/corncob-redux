@@ -284,7 +284,7 @@ void smoke_memory::observe(world::theatre const &theatre, std::span<paving const
       if(seconds - at >= life) continue;
       double const share{going ? std::clamp((at - *last) / (seconds - *last), 0.0, 1.0) : 1.0};
       vec3<double> const was{going ? previous.position + (position - previous.position) * share : position - velocity * (seconds - at)};
-      vec3<double> const moving{going ? previous.velocity + (velocity - previous.velocity) * share : velocity};
+      vec3<double> const moving{going ? previous.velocity + (velocity - previous.velocity) * share : vec3<double>{velocity}};
       std::array<double, 3> colour{78, 76, 73};
       if(!fragment) {
         if(std::hypot(moving.x, moving.y) < 100 || paved(runways, was)) continue;

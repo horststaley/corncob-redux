@@ -5222,3 +5222,250 @@ jobs:
             build/tests.xml
           if-no-files-found: error
           retention-days: 14
+
+  # The Metal renderer, which the iOS app draws its modern looks with, built into the capture tool on macOS with Apple's
+  # Clang: held to the CPU renderer at gpu-looks's key scenes with each look, by the same bounds as the OpenGL renderer;
+  # then every look on together, as GPU mode starts, at views that gpu-every-look draws with OpenGL, for metal-beside-gl.
+  metal-looks:
+    name: macos-arm64 / RelWithDebInfo Metal renderer modern looks
+    runs-on: macos-15
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      # As gpu-looks's.
+      LOOKS: haze|--haze;sun-lighting|--sun-lighting;haze-sun-lighting|--haze --sun-lighting;smooth-edges|--smooth-edges;glow|--glow;aircraft-shadows|--aircraft-shadows;all-looks|--haze --sun-lighting --smooth-edges --glow --aircraft-shadows
+      WHITE_SANDS: --world=white_sands --flight --cockpit --hold --seed=7
+      TIMING: --world=white_sands --flight --cockpit --hold --eye=-5100,-80,50 --at=-9400,-80,0 --seed=7
+      PEOPLE: --world=white_sands --flight --cockpit --hold --eye=-5690,-60,8 --at=-5719.5,-80.7,3 --seed=7
+      PARACHUTE: --world=morning --flight --pilot=-6000,0,600 --attitude=180,0,0 --eject-at=0.2 --parachute-at=1.5 --advance=4 --chase --seed=7
+      LOW_PASS: --world=white_sands --flight --hold --pilot=-6300,-80,15 --attitude=180,0,0 --external --eye=-6230,-150,22 --at=-6300,-60,0 --seed=7
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          brew install boost libpng ninja
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet numpy pillow
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+          .github/scripts/mirror-glfw.sh
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF -DCORNCOB_BUILD_CAPTURE=ON -DCORNCOB_METAL=ON \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 "-DCMAKE_PREFIX_PATH=$(brew --prefix boost);$(brew --prefix libpng)"
+      - name: Build
+        run: cmake --build build --target corncob_capture
+      - name: Capture key scenes with each look and each renderer
+        run: |
+          capture=build/corncob_capture
+          mkdir -p metal/scenes
+          scenes=(
+            "horizon|$WHITE_SANDS --eye=6000,-80,600 --at=-6400,-80,0"
+            "altitude|$WHITE_SANDS --eye=-1500,-80,800 --at=-6400,-80,0"
+            "final|$TIMING"
+            "flare|$WHITE_SANDS --eye=-6000,-80,8 --at=-9400,-80,4"
+            "rollout|$WHITE_SANDS --eye=-6600,-80,2.5 --at=-9400,-80,2"
+            "banked|$WHITE_SANDS --eye=-2500,-400,300 --at=-6400,-80,0 --bank=20"
+            "on-its-side|$WHITE_SANDS --eye=-4600,-80,600 --attitude=0,-45,-90"
+            "runway-detail|$TIMING --runway-detail"
+            "fade|$TIMING --brightness=100"
+            "cycling|$TIMING --palette-phase=9000,20000,40000"
+            "dusk|--world=dusk --flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
+            "night|--world=other_worlds/midnight --flight --cockpit --hold --eye=-4600,-80,120 --at=-9400,-80,0 --seed=7"
+            "people|$PEOPLE --living-people"
+            "parachute|$PARACHUTE --living-people"
+            "low-pass|$LOW_PASS"
+            "low-pass-runway-detail|$LOW_PASS --runway-detail"
+            "mirror|--world=morning --flight --cockpit --hold --pilot=-8580,-50,9 --attitude=0,0,0 --seed=7"
+          )
+          IFS=';' read -r -a looks <<< "$LOOKS"
+          names=()
+          for look in "${looks[@]}"; do names+=("${look%%|*}"); done
+          for scene in "${scenes[@]}"; do
+            name=${scene%%|*}
+            arguments=${scene#*|}
+            for look in "off|" "${looks[@]}"; do
+              stem="metal/scenes/$name-${look%%|*}"
+              $capture $arguments ${look#*|} --output="$stem-cpu.png" > "$stem-cpu.txt"
+              $capture $arguments ${look#*|} --renderer=gpu --replacement-models=off --output="$stem-gpu.png" > "$stem-gpu.txt"
+              cmp "$stem-cpu.txt" "$stem-gpu.txt"
+            done
+          done
+          python3 - metal/scenes "${names[@]}" <<'PY' | tee metal/scenes.md >> "$GITHUB_STEP_SUMMARY"
+          """Pixels the Metal renderer draws differently from the CPU renderer, held to gpu-looks's bounds."""
+          import pathlib, sys
+          import numpy
+          from PIL import Image
+          def difference(a, b):
+              a = numpy.asarray(Image.open(a).convert('RGB')).astype(numpy.int16)
+              b = numpy.asarray(Image.open(b).convert('RGB')).astype(numpy.int16)
+              d = numpy.abs(a - b).max(axis=2)
+              return int((d > 0).sum()), int((d > 2).sum()), d.size
+          folder, looks = pathlib.Path(sys.argv[1]), sys.argv[2:]
+          names = sorted({p.name.rsplit('-off-cpu.png', 1)[0] for p in folder.glob('*-off-cpu.png')})
+          print('### Metal renderer against the CPU renderer with each modern look\n')
+          print('3840x2160, panel and mirror included. Each cell: pixels that differ / by more than two levels of a channel.\n')
+          print('| Scene | off | ' + ' | '.join(looks) + ' |\n| --- | ---: | ' + ' | '.join('---:' for _ in looks) + ' |')
+          failures = []
+          for name in names:
+              cells = [difference(folder / f'{name}-{look}-cpu.png', folder / f'{name}-{look}-gpu.png') for look in ['off', *looks]]
+              print(f'| {name} | ' + ' | '.join(f'{c[0]} / {c[1]}' for c in cells) + ' |')
+              off = cells[0]
+              for look, (differing, beyond, size) in zip(looks, cells[1:]):
+                  if differing > size * 0.001 or beyond > off[1] + size * 0.0001:
+                      failures.append(f'{name} with {look}: {differing} differ, {beyond} by more than two levels')
+          for failure in failures:
+              print(failure, file=sys.stderr)
+          sys.exit(1 if failures else 0)
+          PY
+      - name: Capture every look with each renderer
+        if: ${{ !cancelled() }}
+        run: .github/scripts/every-look.sh build/corncob_capture metal metal/every-look
+      - name: Time every look with each renderer at 1920x1080
+        if: ${{ !cancelled() }}
+        run: |
+          capture=build/corncob_capture
+          mkdir -p metal/timing
+          every=$(.github/scripts/every-look.sh --flags)
+          for round in 1 2 3; do
+            for renderer in cpu gpu; do
+              $capture $TIMING $every --size=1920x1080 --renderer=$renderer --time-frames=100 --output=metal/timing/frame.png | tail -n 1 \
+                > "metal/timing/$renderer-$round.txt"
+            done
+          done
+          rm metal/timing/frame.png
+          {
+            echo '### Every look at 1920x1080, frame times on the runner'
+            echo
+            echo "Camera: \`$TIMING\`, on a shared macOS runner's virtual GPU, three rounds of 100 frames each."
+            echo
+            echo '```'
+            for file in metal/timing/*.txt; do echo "$(basename "$file" .txt): $(cat "$file")"; done
+            echo '```'
+          } | tee metal/timing.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload captures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: metal-looks
+          path: metal/
+          if-no-files-found: error
+          retention-days: 14
+
+  # gpu-every-look's views with OpenGL, for metal-beside-gl.
+  gpu-every-look:
+    name: linux-x86_64 / RelWithDebInfo GPU renderer with every look
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      LIBGL_ALWAYS_SOFTWARE: 'true'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
+        with:
+          built: ${{ needs.capture-tools.result }}
+      - name: Capture every look with each renderer
+        run: .github/scripts/every-look.sh build/corncob_capture gl gl/every-look
+      - name: Upload captures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gl-every-look
+          path: gl/
+          if-no-files-found: error
+          retention-days: 14
+
+  # Every look with Metal beside every look with OpenGL, and the CPU renderer on macOS beside the CPU renderer on Linux.
+  # The OpenGL renderer runs on Mesa's software rasteriser and Metal on the runner's GPU, so the looks that only the GPU
+  # draws differ by a level here and there; the table says how much, for a person to judge, and the stills show it.
+  # The job fails when a view that every-look.sh names lacks a capture, or when a pair's sizes differ.
+  metal-beside-gl:
+    name: Metal renderer beside the OpenGL renderer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: [metal-looks, gpu-every-look]
+    if: ${{ !cancelled() && needs.metal-looks.result != 'skipped' && needs.gpu-every-look.result != 'skipped' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: metal-looks
+          path: metal
+      - uses: actions/download-artifact@v8
+        with:
+          name: gl-every-look
+          path: gl
+      - name: Compare
+        run: |
+          set -o pipefail
+          # As the capture-tools action does: nothing comes from the runner image's Microsoft source, and apt is tried again.
+          mapfile -t microsoft < <(grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2> /dev/null || true)
+          if (( ${#microsoft[@]} )); then
+            sudo rm "${microsoft[@]}"
+          fi
+          .github/scripts/retry.sh sudo apt-get -o Acquire::Retries=3 update -qq
+          .github/scripts/retry.sh sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends python3-numpy python3-pil
+          mkdir -p beside
+          python3 - $(.github/scripts/every-look.sh --views) <<'PY' | tee beside/summary.md >> "$GITHUB_STEP_SUMMARY"
+          import pathlib
+          import sys
+          import numpy
+          from PIL import Image
+          metal, gl, out = pathlib.Path('metal/every-look'), pathlib.Path('gl/every-look'), pathlib.Path('beside')
+          views = sys.argv[1:]
+          problems = [] if views else ['every-look.sh named no views']
+          print('### Every look: Metal on macOS beside OpenGL on Linux\n')
+          print('Each cell: pixels that differ / by more than two levels of a channel / by more than sixteen, of all.\n')
+          print('| View | Metal and OpenGL | CPU on macOS and on Linux |\n| --- | ---: | ---: |')
+          def cell(first, second):
+              """How two captures differ, or a problem when either is missing or their sizes differ."""
+              lost = [str(path) for path in (first, second) if not path.exists()]
+              if lost:
+                  problems.append(f'no {" or ".join(lost)}')
+                  return 'missing'
+              a = numpy.asarray(Image.open(first).convert('RGB')).astype(numpy.int16)
+              b = numpy.asarray(Image.open(second).convert('RGB')).astype(numpy.int16)
+              if a.shape != b.shape:
+                  problems.append(f'{first} and {second} differ in size')
+                  return 'sizes differ'
+              d = numpy.abs(a - b).max(axis=2)
+              return f'{int((d > 0).sum())} / {int((d > 2).sum())} / {int((d > 16).sum())} of {d.size}'
+          for name in views:
+              shown, other = metal / f'{name}-gpu.png', gl / f'{name}-gpu.png'
+              print(f'| {name} | {cell(shown, other)} | {cell(metal / f"{name}-cpu.png", gl / f"{name}-cpu.png")} |')
+              if shown.exists() and other.exists():
+                  # OpenGL on the left, Metal on the right.
+                  left, right = Image.open(other).convert('RGB'), Image.open(shown).convert('RGB')
+                  both = Image.new('RGB', (left.width + right.width, max(left.height, right.height)))
+                  both.paste(left, (0, 0))
+                  both.paste(right, (left.width, 0))
+                  both.save(out / f'{name}-gl-metal.png')
+          if problems:
+              print('\n**Problems:**\n')
+              for problem in problems:
+                  print(f'- {problem}')
+              sys.exit(1)
+          PY
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: metal-beside-gl
+          path: beside/
+          if-no-files-found: error
+          retention-days: 14

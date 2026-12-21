@@ -126,10 +126,11 @@ vehicles from raising dust on it; the dust and smoke of the player's aircraft
 still show. In the cockpit, the propeller the panel draws at low throttle stays.
 `--renderer=gpu` draws the 3D views with the GPU renderer, through a headless
 EGL context that needs no display; on Linux, Mesa's software OpenGL
-(llvmpipe) serves where there is no graphics card. It fails, rather than
-falling back, if it cannot make one or the GPU renderer fails while drawing,
-refuses `--monochrome`, whose display keeps the CPU renderer, and is only
-built where EGL is found. It draws `--haze`, `--sun-lighting`,
+(llvmpipe) serves where there is no graphics card. On macOS, built with
+`-DCORNCOB_METAL=ON`, it draws them with the Metal renderer the iOS game uses
+instead. It fails, rather than falling back, if it cannot make one or the GPU
+renderer fails while drawing, refuses `--monochrome`, whose display keeps the
+CPU renderer, and is only built where EGL is found or, on macOS, with Metal. It draws `--haze`, `--sun-lighting`,
 `--smooth-edges`, `--glow`, `--aircraft-shadows`, `--building-shadows`,
 `--runway-detail` and `--living-people` as the CPU renderer does, but that
 long building shadows fade out along the ground. With it, `--replacement-models=off` draws the

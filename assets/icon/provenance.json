@@ -62,6 +62,12 @@
       "source": "the master at 16 to 1024 px, with @2x, for Corncob.app",
       "bytes": 494488,
       "sha256": "50226b72741278a23bf6d094fb28c5be7bc80b6dee9f8a2436486709e6c4021d"
+    },
+    {
+      "path": "corncob-icon-ios-1024.png",
+      "source": "the picture without the master's frame: its rounded square's contents alone, scaled to 1024 px with no transparency, for the iOS app's asset catalog",
+      "bytes": 200340,
+      "sha256": "2babd864d4ae730b4ae33f68644101ba8219bee59a1ab89a6ad23877e9bc7d1a"
     }
   ]
 }

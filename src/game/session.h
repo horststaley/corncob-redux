@@ -219,6 +219,7 @@ public:
   }
   bool autopilot_engaged() const noexcept;
   bool looking_around() const noexcept;
+  bool chasing() const noexcept;
   bool in_map() const noexcept;
   bool in_builder() const noexcept;
   bool in_recording() const noexcept;

@@ -1589,6 +1589,10 @@ bool front_end::editing_name() const noexcept {
   /// Space and Backspace belong to the active text prompt, rather than triggering menu navigation
   return page == interface_page::pilot_name || page == interface_page::training_value;
 }
+bool front_end::asking_number() const noexcept {
+  /// The pages whose prompt takes digits, which a keyboard on screen must offer
+  return page == interface_page::training_value || (page == interface_page::documentation && document_chapter == 0);
+}
 bool front_end::take_finish() {
   /// Consume one confirmed end request; the application records and presents the actual result
   return std::exchange(pending_finish, false);

@@ -1,0 +1,5 @@
+// Text embedded at build time, as UTF-8, ending in a null character.
+extern unsigned char const @text_name@[];
+unsigned char const @text_name@[]{
+  @text_bytes@0x00
+};

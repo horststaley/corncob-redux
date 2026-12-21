@@ -1,0 +1,210 @@
+name: iOS
+
+# The iOS app, ports/ios, built with Xcode from the game's own sources: for the simulator, which it then runs in, and
+# for devices unsigned, both kept as artifacts; and, on pushes to master, signed and uploaded to TestFlight for internal
+# testers once the owner has set up the apple-testflight environment (see ports/ios/README.md), skipped until then.
+on:
+  push:
+    branches: [master]
+    paths: &build_paths
+      - 'src/**'
+      - 'cmake/**'
+      - 'CMakeLists.txt'
+      - 'assets/**'
+      - 'ports/ios/**'
+      - '.github/workflows/ios.yml'
+  pull_request:
+    paths: *build_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+jobs:
+  app:
+    name: ios / ${{ matrix.name }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: simulator app
+            sdk: iphonesimulator
+            artifact: corncob-redux-ios-simulator
+          - name: unsigned device app
+            sdk: iphoneos
+            artifact: corncob-redux-ios-device-unsigned
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Show the tools
+        run: |
+          xcodebuild -version
+          xcrun --sdk ${{ matrix.sdk }} --show-sdk-version
+          cmake --version
+      - name: Configure
+        run: |
+          cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=${{ matrix.sdk }} -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCORNCOB_IOS_BUILD_NUMBER=${{ github.run_number }}
+      - name: Build
+        run: cmake --build build-ios --config Release --target corncob_ios -- -sdk ${{ matrix.sdk }} -quiet
+      - name: Package
+        env:
+          SDK: ${{ matrix.sdk }}
+        run: |
+          app=$(find build-ios -type d -path "*/Release-$SDK/Corncob.app" -prune | head -n 1)
+          [[ -n $app ]] || { echo "::error::The build made no Corncob.app"; exit 1; }
+          plutil -lint "$app/Info.plist"
+          plutil -p "$app/Info.plist"
+          lipo -info "$app/Corncob"
+          test -f "$app/Assets.car"
+          mkdir dist
+          if [[ $SDK == iphonesimulator ]]; then
+            ditto -c -k --keepParent "$app" dist/Corncob-simulator.zip
+          else
+            # An unsigned .ipa, for signing with a developer's own certificate.
+            mkdir Payload
+            cp -R "$app" Payload/
+            zip -qry dist/Corncob-unsigned.ipa Payload
+          fi
+          ls -l dist
+      - name: Upload the app
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  # The simulator app booted in an iPhone simulator: free flight in White Sands with each renderer, flown by a made-up
+  # tilt, and stills of the White Sands landing; logs, frame times, screenshots and stills are kept.
+  simulator:
+    name: ios / simulator runs
+    runs-on: macos-15
+    timeout-minutes: 45
+    needs: app
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: corncob-redux-ios-simulator
+          path: app
+      - name: Run in the simulator
+        run: |
+          ditto -x -k app/Corncob-simulator.zip app
+          ports/ios/simulator-run.sh app/Corncob.app simulator
+      - name: Summarise
+        if: always()
+        run: |
+          {
+            echo '### iOS Simulator'
+            echo
+            for renderer in cpu gpu; do
+              echo "#### Free flight, $renderer renderer"
+              echo
+              echo '```'
+              grep -E '^(GPU renderer|The GPU renderer)' "simulator/flight-$renderer.log" || true
+              grep '^#' "simulator/flight-$renderer-frame-times.log" || true
+              grep '^tilt at ' "simulator/flight-$renderer.log" | head -n 20 || true
+              echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload what the runs made
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: corncob-redux-ios-simulator-runs
+          path: simulator
+          if-no-files-found: error
+          retention-days: 14
+
+  # Signed by the owner's developer account through an App Store Connect API key alone, with automatic signing, which
+  # makes the certificate and profile, and uploaded for internal testers only. Its secrets and the team are those of the
+  # apple-testflight environment. Only on pushes to master; skipped, and passing, until the three secrets and the
+  # variable are all set. The key is written only into the runner's temporary folder, and removed whatever happens.
+  testflight:
+    name: ios / TestFlight upload
+    runs-on: macos-15
+    timeout-minutes: 60
+    needs: app
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+    environment: apple-testflight
+    defaults:
+      run:
+        shell: bash
+    # Each secret is given only to the steps that use it, never to the checkout action.
+    env:
+      TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+      BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'com.corncobredux.game' }}
+    steps:
+      - name: Check for the signing secrets
+        id: secrets
+        env:
+          KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPLE_API_ISSUER }}
+          API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          if [[ -n $TEAM_ID && -n $KEY_ID && -n $ISSUER_ID && -n $API_KEY ]]; then
+            echo present=true >> "$GITHUB_OUTPUT"
+          else
+            echo present=false >> "$GITHUB_OUTPUT"
+            echo "::notice::No TestFlight upload: the apple-testflight environment's APPLE_API_KEY, APPLE_API_KEY_ID and APPLE_API_ISSUER secrets and APPLE_TEAM_ID variable are not all set (see ports/ios/README.md)."
+          fi
+      - uses: actions/checkout@v6
+        if: steps.secrets.outputs.present == 'true'
+        with:
+          persist-credentials: false
+      # The team ID lands in the build tree and derived data, so both stay in the runner's temporary folder. The build
+      # number is the run's number and attempt, so that a rerun after an upload still raises it.
+      - name: Configure for the developer account
+        if: steps.secrets.outputs.present == 'true'
+        run: |
+          cmake -S . -B "$RUNNER_TEMP/build-ios" -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCORNCOB_IOS_TEAM="$TEAM_ID" -DCORNCOB_IOS_BUNDLE_ID="$BUNDLE_ID" -DCORNCOB_IOS_BUILD_NUMBER=${{ github.run_number }}.${{ github.run_attempt }}
+      - name: Archive and upload
+        if: steps.secrets.outputs.present == 'true'
+        env:
+          KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPLE_API_ISSUER }}
+          API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          key="$RUNNER_TEMP/AuthKey.p8"
+          (umask 077 && printf '%s\n' "$API_KEY" > "$key")
+          signing=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID")
+          project=$(find "$RUNNER_TEMP/build-ios" -maxdepth 1 -name '*.xcodeproj' | head -n 1)
+          xcodebuild -project "$project" -scheme corncob_ios -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" -archivePath "$RUNNER_TEMP/Corncob.xcarchive" "${signing[@]}" -quiet archive
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>testFlightInternalTestingOnly</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Corncob.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
+            -exportPath "$RUNNER_TEMP/export" "${signing[@]}"
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"

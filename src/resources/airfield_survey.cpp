@@ -258,7 +258,7 @@ std::vector<std::string> airfield_survey(world::theatre const &theatre, unsigned
   unsigned int previous{0};
   for(auto const &entry : entries) {
     if((entry.group & group_mask) != previous) text += "\r\n\r\n";
-    text += describe_survey_entry(entry, world::multiple_airfields(theatre) ? world::airfield_start(theatre, airfield) : theatre.start);
+    text += describe_survey_entry(entry, world::multiple_airfields(theatre) ? world::airfield_start(theatre, airfield) : maths::world_position{theatre.start});
     previous = entry.group & group_mask;
   }
   text += "\r\n\r\n";

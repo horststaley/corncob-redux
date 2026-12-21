@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.30)
-if(NOT DEFINED ENV{MACOSX_DEPLOYMENT_TARGET})
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  # The game's C++26 library needs iOS 17's libc++.
+  set(CMAKE_OSX_DEPLOYMENT_TARGET 17.0 CACHE STRING "Minimum iOS version")
+elseif(NOT DEFINED ENV{MACOSX_DEPLOYMENT_TARGET})
   # Corncob.app's Info.plist names the same minimum macOS.
   set(CMAKE_OSX_DEPLOYMENT_TARGET 15.0 CACHE STRING "Minimum macOS version")
 endif()
@@ -8,6 +11,29 @@ if(APPLE)
   enable_language(OBJC)
 elseif(WIN32)
   enable_language(RC)
+endif()
+
+# The iOS app, built with Apple's Clang for UIKit and Metal in place of GLFW and OpenGL: see ports/ios.
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  set(CORNCOB_IOS ON)
+  # Schemes, for running the app from Xcode and archiving it, and an archive that holds the app alone.
+  set(CMAKE_XCODE_GENERATE_SCHEME ON)
+  set(CMAKE_XCODE_ATTRIBUTE_SKIP_INSTALL YES)
+else()
+  set(CORNCOB_IOS OFF)
+endif()
+# The Metal renderer, which the iOS app draws its modern looks with; on macOS, for the capture tool alone, which must
+# then be built with Apple's Clang throughout.
+option(CORNCOB_METAL "Build the Metal renderer" ${CORNCOB_IOS})
+if(CORNCOB_METAL)
+  if(NOT APPLE OR NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "CORNCOB_METAL needs Apple's Clang, building for iOS or macOS")
+  endif()
+  enable_language(OBJCXX)
+endif()
+# Apple's Clang builds against libc++, which lacks a little of the C++26 library that the game uses.
+if(APPLE AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  add_compile_options("$<$<COMPILE_LANGUAGE:CXX,OBJCXX>:SHELL:-include \"${PROJECT_SOURCE_DIR}/ports/ios/include/libcxx_compat.h\">")
 endif()
 
 # No source here is a C++ module. Scanning for them adds a step to every C++ compile, and the flags it compiles with
@@ -28,6 +54,7 @@ if(CORNCOB_STATIC_RUNTIME)
   endif()
 endif()
 
+if(NOT CORNCOB_IOS)
 find_package(Boost 1.85 CONFIG REQUIRED COMPONENTS program_options)
 find_package(OpenGL REQUIRED)
 # EGL, for headless GPU captures and tests, is looked for on its own: asking FindOpenGL for it would make the GLVND
@@ -57,6 +84,7 @@ if(APPLE)
     endif()
   endforeach()
 endif()
+endif() # NOT CORNCOB_IOS
 
 FetchContent_Declare(miniaudio
   URL https://codeload.github.com/mackron/miniaudio/tar.gz/f40cf03f80cdb7e741d43e53b7e706e8c1394bcf
@@ -82,7 +110,10 @@ target_compile_definitions(corncob_pcm PRIVATE MA_NO_DECODING MA_NO_ENCODING MA_
 target_compile_options(corncob_pcm PRIVATE $<$<C_COMPILER_ID:GNU,Clang,AppleClang>:-O2>)
 find_package(Threads REQUIRED)
 target_link_libraries(corncob_pcm PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
-if(APPLE)
+if(CORNCOB_IOS)
+  # On iOS, miniaudio plays through an audio session.
+  target_link_libraries(corncob_pcm PRIVATE "-framework CoreAudio" "-framework AudioToolbox" "-framework CoreFoundation" "-framework AVFoundation")
+elseif(APPLE)
   target_link_libraries(corncob_pcm PRIVATE "-framework CoreAudio" "-framework AudioToolbox" "-framework CoreFoundation")
 elseif(WIN32)
   target_link_libraries(corncob_pcm PRIVATE ole32)
@@ -131,6 +162,8 @@ add_library(corncob_core STATIC
   src/game/vehicle.h
   src/game/joystick.cpp
   src/game/joystick.h
+  src/game/key_input.cpp
+  src/game/key_input.h
   src/game/vision.cpp
   src/game/vision.h
   src/game/combat.cpp
@@ -320,6 +353,8 @@ embed_resource(cobworks_vacuum_model worlds/cobworks/vacuum.model)
 add_library(corncob_gpu STATIC
   src/gpu/gl_api.cpp
   src/gpu/gl_api.h
+  src/gpu/view_geometry.cpp
+  src/gpu/view_geometry.h
   src/gpu/frame_finisher.cpp
   src/gpu/frame_finisher.h
   src/gpu/world_renderer.cpp
@@ -327,6 +362,37 @@ add_library(corncob_gpu STATIC
 )
 configure_first_party(corncob_gpu)
 target_link_libraries(corncob_gpu PUBLIC corncob_core)
+# The Metal renderer: the same geometry as the OpenGL renderer's, through the same shaders in Metal's language, which
+# are embedded as text and compiled when the renderer is made.
+if(CORNCOB_METAL)
+  add_library(corncob_metal STATIC
+    src/metal/metal_support.h
+    src/metal/metal_support.mm
+    src/metal/frame_finisher.mm
+    src/metal/world_renderer.h
+    src/metal/world_renderer.mm
+    src/metal/world_shaders.metal
+    src/metal/finisher_shaders.metal
+  )
+  # Compiled at run time from the embedded text, not by Xcode.
+  set_source_files_properties(src/metal/world_shaders.metal src/metal/finisher_shaders.metal PROPERTIES HEADER_FILE_ONLY ON)
+  foreach(shaders IN ITEMS world finisher)
+    set(text_path "${PROJECT_SOURCE_DIR}/src/metal/${shaders}_shaders.metal")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${text_path}")
+    file(READ "${text_path}" text_hex HEX)
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1, " text_bytes "${text_hex}")
+    set(text_name "corncob_metal_${shaders}_shaders")
+    configure_file(cmake/embedded_text.cpp.in "generated/${text_name}.cpp" @ONLY)
+    target_sources(corncob_metal PRIVATE "${PROJECT_BINARY_DIR}/generated/${text_name}.cpp")
+  endforeach()
+  configure_first_party(corncob_metal)
+  set_target_properties(corncob_metal PROPERTIES OBJCXX_STANDARD 26 OBJCXX_STANDARD_REQUIRED ON OBJCXX_EXTENSIONS OFF)
+  # Automatic reference counting: Xcode takes it as a setting, other generators as the flag.
+  target_compile_options(corncob_metal PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
+  set_target_properties(corncob_metal PROPERTIES XCODE_ATTRIBUTE_CLANG_ENABLE_OBJC_ARC YES)
+  target_link_libraries(corncob_metal PUBLIC corncob_gpu "-framework Metal" "-framework Foundation")
+endif()
+
 # Headless contexts for captures and tests, where EGL is available.
 if(CORNCOB_EGL_INCLUDE_DIR AND CORNCOB_EGL_LIBRARY)
   add_library(corncob_gpu_headless STATIC src/gpu/egl_context.cpp src/gpu/egl_context.h)
@@ -342,6 +408,9 @@ add_library(corncob_audio STATIC src/audio/effects.cpp src/audio/effects.h src/a
 configure_first_party(corncob_audio)
 target_link_libraries(corncob_audio PUBLIC corncob_core PRIVATE nuked_opl3 corncob_vorbis)
 
+if(CORNCOB_IOS)
+  add_subdirectory(ports/ios)
+else()
 add_library(corncob_platform STATIC
   src/platform/window_mode.cpp
   src/platform/window_mode.h
@@ -404,6 +473,7 @@ else()
 endif()
 
 install(TARGETS corncob RUNTIME DESTINATION . COMPONENT Runtime BUNDLE DESTINATION . COMPONENT Runtime)
+endif() # CORNCOB_IOS
 
 if(BUILD_TESTING)
   function(corncob_check target test_name)
@@ -557,6 +627,11 @@ if(BUILD_TESTING)
   corncob_check(endurance_checks sustained_gameplay)
   add_test(NAME elapsed_sustained_gameplay COMMAND endurance_checks --elapsed)
   corncob_check(joystick_checks native_joystick "${PROJECT_SOURCE_DIR}/tests/reference/joystick.bin")
+  # The iOS game's tilt to fly, in plain C, built and checked on every platform.
+  corncob_check(tilt_checks ios_tilt)
+  target_sources(tilt_checks PRIVATE ports/ios/src/tilt.c ports/ios/src/tilt.h)
+  # As the app builds it: no fused multiply-adds, which its spec assumes.
+  set_source_files_properties(ports/ios/src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
   corncob_check(vehicle_checks native_vehicles "${PROJECT_SOURCE_DIR}/tests/reference/vehicles.bin")
   corncob_check(sortie_clock_checks native_sortie_clock "${PROJECT_SOURCE_DIR}/tests/reference/sortie_clock.bin")
   corncob_check(portal_checks native_portals "${PROJECT_SOURCE_DIR}/tests/reference/portals.bin")
@@ -590,5 +665,8 @@ if(CORNCOB_BUILD_CAPTURE)
   if(TARGET corncob_gpu_headless)
     target_link_libraries(corncob_capture PRIVATE corncob_gpu_headless)
     target_compile_definitions(corncob_capture PRIVATE CORNCOB_HEADLESS_GPU)
+  elseif(TARGET corncob_metal)
+    target_link_libraries(corncob_capture PRIVATE corncob_metal)
+    target_compile_definitions(corncob_capture PRIVATE CORNCOB_METAL_CAPTURE)
   endif()
 endif()

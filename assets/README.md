@@ -55,6 +55,9 @@ propeller in a blue sky. It is original work made for this fork, drawn by
 builds use `Corncob.icns` in macOS's `Corncob.app`, `corncob.ico` in Windows'
 `corncob.exe`, and the PNGs from 16 to 512 px in the Linux package's hicolor
 icon theme; `corncob-icon-1024.png` is the master the others are scaled from.
+`corncob-icon-ios-1024.png`, the iOS app's icon, is the same picture without
+the rounded square's frame and margin: the sky square alone, filling the image
+with no transparency, as iOS rounds the corners itself.
 [icon/provenance.json](icon/provenance.json) lists every file and its SHA-256.
 `python3 tools/make_icon.py --check` confirms, with Pillow 11.2 or later, that
 each file holds, pixel for pixel, what the generator draws; it is a
