@@ -86,7 +86,7 @@ private:
     float shown[3];
     std::array<uint32_t, 2> handed;
   };
-  std::vector<corner> corners;                                                 // A polygon's, for its fan.
+  std::vector<corner> fan_corners;                                             // A polygon's, for its fan.
   // Whether rdpq counts the RDP's pipeline as in use since its last change of mode, as a triangle drawn through it marks
   // it, so that the next change waits for the pipeline: until then, triangles may be handed to the RSP directly.
   bool pipe_in_use{false};
@@ -278,10 +278,10 @@ private:
     // The part of the view left of the crossing: the view's rectangle cut by that line, whichever edges it crosses, with
     // its corners inside the view. (A nearly level horizon crosses the rows thousands of pixels away, beyond the RSP's
     // 16-bit corners.)
-    using corner = std::array<double, 2>;
-    std::array<corner, 4> const view_corners{{{double(bounds.left), double(bounds.top)}, {double(bounds.right), double(bounds.top)},
-                                               {double(bounds.right), double(bounds.bottom)}, {double(bounds.left), double(bounds.bottom)}}};
-    std::array<corner, 5> part{};
+    using view_corner = std::array<double, 2>;
+    std::array<view_corner, 4> const view_corners{{{double(bounds.left), double(bounds.top)}, {double(bounds.right), double(bounds.top)},
+                                                    {double(bounds.right), double(bounds.bottom)}, {double(bounds.left), double(bounds.bottom)}}};
+    std::array<view_corner, 5> part{};
     size_t count{0};
     for(size_t i{0}; i != view_corners.size(); ++i) {
       auto const &a{view_corners[i]};
@@ -372,9 +372,9 @@ private:
     if(surface) {
       // In one plane, each corner is the same for every triangle of the fan.
       auto const raised{raise()};
-      corners.clear();
-      for(auto const &p : clipped) corners.push_back(corner_of(vertex(p), &*surface, raised));
-      fan(corners.data(), corners.size());
+      fan_corners.clear();
+      for(auto const &p : clipped) fan_corners.push_back(corner_of(vertex(p), &*surface, raised));
+      fan(fan_corners.data(), fan_corners.size());
       ++orders[view_index];
       return;
     }

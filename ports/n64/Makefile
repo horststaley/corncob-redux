@@ -102,10 +102,12 @@ $(ORDERED_LD): $(N64_LIBDIR)/n64.ld $(PORT)/hot-sections.txt
 N64_LDFLAGS := $(subst -Tn64.ld,-T$(ORDERED_LD),$(N64_LDFLAGS))
 $(BUILD_DIR)/corncob.elf $(BUILD_DIR)/corncob-benchmark.elf $(BUILD_DIR)/corncob-stills.elf $(BUILD_DIR)/corncob-profile.elf: $(ORDERED_LD)
 
+# The measuring ROMs take the port's objects but for its main, and a main of their own.
+MEASURING_OBJECTS := $(CORE_OBJECTS) $(RSP_OBJECT) $(filter-out $(BUILD_DIR)/port/main.o,$(PORT_OBJECTS))
 $(BUILD_DIR)/corncob.elf: $(CORE_OBJECTS) $(RSP_OBJECT) $(PORT_OBJECTS)
-$(BUILD_DIR)/corncob-benchmark.elf: $(CORE_OBJECTS) $(RSP_OBJECT) $(filter-out $(BUILD_DIR)/port/main.o,$(PORT_OBJECTS)) $(BENCHMARK_OBJECT)
-$(BUILD_DIR)/corncob-stills.elf: $(CORE_OBJECTS) $(RSP_OBJECT) $(filter-out $(BUILD_DIR)/port/main.o,$(PORT_OBJECTS)) $(STILLS_OBJECT)
-$(BUILD_DIR)/corncob-profile.elf: $(CORE_OBJECTS) $(RSP_OBJECT) $(filter-out $(BUILD_DIR)/port/main.o,$(PORT_OBJECTS)) $(PROFILE_OBJECT)
+$(BUILD_DIR)/corncob-benchmark.elf: $(MEASURING_OBJECTS) $(BENCHMARK_OBJECT)
+$(BUILD_DIR)/corncob-stills.elf: $(MEASURING_OBJECTS) $(STILLS_OBJECT)
+$(BUILD_DIR)/corncob-profile.elf: $(MEASURING_OBJECTS) $(PROFILE_OBJECT)
 
 corncob.z64: $(BUILD_DIR)/corncob.dfs
 corncob-benchmark.z64: N64_ROM_TITLE = "Corncob Benchmark"
