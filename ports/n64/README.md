@@ -307,7 +307,9 @@ sources' changes are compiled for the N64 alone.
   recording, 43.5; with the depth along the plane, and the hot sections worked
   out once more, 43.4; with the wait for the RSP (above), 43.8, most of it
   where the code falls in the caches; and with the hot sections worked out
-  again for that, 43.0.
+  again for that, 43.0. The tool counts `std::visit`'s instantiations for
+  drawing as the simulation's, by their names; counted with drawing, with the
+  simulation's functions they had kept out let in, they measured 44.6.
 
 These are the N64's only precision changes, which the owner allowed so long as
 they move edges or depth ties by about a pixel: the RSP's reciprocal is good to
