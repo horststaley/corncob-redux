@@ -320,9 +320,11 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   if(game) game->leave();
 }
 
-// A hardware keyboard's keys, as GLFW codes, with the characters they type.
+// A hardware keyboard's keys, as GLFW codes, with the characters they type. While the on-screen keyboard is up, the keys
+// that type reach the game through it, as text, Return and Backspace, and are left alone here so as not to act twice.
 - (BOOL)keysOf:(NSSet<UIPress *> *)presses change:(key_action)change {
   if(!game) return NO;
+  BOOL const typed_through{typing.isFirstResponder};
   BOOL handled{NO};
   for(UIPress *press in presses) {
     UIKey *const key{press.key};
@@ -330,6 +332,10 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     int const code{corncob::ios::glfw_key(key.keyCode)};
     if(code == keys::unbound) continue;
     int const modifiers{modifiers_of(key.modifierFlags)};
+    if(typed_through && (code == keys::enter || code == keys::keypad_enter || code == keys::backspace ||
+                         (key.characters.length == 1 && [key.characters characterAtIndex:0] >= 0x20 && [key.characters characterAtIndex:0] < 0x7f))) {
+      continue;
+    }
     game->key(code, change, modifiers);
     if(change == key_action::press && (modifiers & (corncob::platform::control_modifier | corncob::platform::super_modifier)) == 0) {
       NSString *const typed{key.characters};

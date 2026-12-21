@@ -13,6 +13,13 @@ std::string describe(NSError *const error) {
   return error.localizedDescription ? std::string{error.localizedDescription.UTF8String} : std::string{"no reason given"};
 }
 
+id<MTLCommandBuffer> command_buffer(id<MTLCommandQueue> const queue) {
+  /// The queue's next command buffer, or the reason there is none
+  id<MTLCommandBuffer> const commands{[queue commandBuffer]};
+  if(!commands) throw std::runtime_error{"the Metal renderer could not get a command buffer"};
+  return commands;
+}
+
 id<MTLLibrary> compile_library(id<MTLDevice> const device, unsigned char const *const source, NSDictionary<NSString *, NSObject *> *const macros) {
   MTLCompileOptions *const options{[MTLCompileOptions new]};
   // The shaders round as the processor does, so no fast maths: no reassociation, no approximate division or roots.

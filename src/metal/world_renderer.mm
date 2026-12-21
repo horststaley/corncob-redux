@@ -180,6 +180,10 @@ struct world_renderer::state {
   std::unique_ptr<frame_finisher> finisher;
   std::string finishing_problem;
   frame_finisher::kept_views kept;
+  // The commands that drew the kept views and finished them, which a frame handed back must have done without error:
+  // their completion handlers, which note a failure, may run after the readback's commands are done.
+  id<MTLCommandBuffer> kept_drawing{nil};
+  id<MTLCommandBuffer> finishing{nil};
   // The encoder open on the frame's commands, which Metal requires ended even where drawing stops for an error.
   id<MTLCommandEncoder> encoding{nil};
 
@@ -197,7 +201,7 @@ struct world_renderer::state {
   std::vector<bool> draw_views(id<MTLCommandBuffer> commands, graphics::world_frame const &frame, graphics::view_drawing const &drawing);
   template<typename encoder> encoder opened(encoder const begun) {
     /// The encoder just begun, kept as the one open
-    encoding = begun;
+    encoding = checked_encoder(begun);
     return begun;
   }
   void ended(id<MTLCommandEncoder> const encoder) {
@@ -890,7 +894,7 @@ void world_renderer::render(graphics::world_frame const &frame, graphics::view_d
     s.failures.check();
     auto const pixels{static_cast<std::size_t>(frame.size.width) * frame.size.height};
     if(output.pixels.size() != pixels) throw std::runtime_error{"the output does not match the frame"};
-    id<MTLCommandBuffer> const commands{[s.queue commandBuffer]};
+    id<MTLCommandBuffer> const commands{command_buffer(s.queue)};
     s.arena.begin();
     frame_reads plan;
     id<MTLBuffer> readback{nil};
@@ -987,7 +991,7 @@ void world_renderer::keep(graphics::world_frame const &frame, graphics::view_dra
   @autoreleasepool {
     auto &s{*self};
     s.failures.check();
-    id<MTLCommandBuffer> const commands{[s.queue commandBuffer]};
+    id<MTLCommandBuffer> const commands{command_buffer(s.queue)};
     s.arena.begin();
     std::vector<bool> glowing;
     try {
@@ -1001,6 +1005,8 @@ void world_renderer::keep(graphics::world_frame const &frame, graphics::view_dra
     s.arena.end(commands);
     s.failures.watch(commands, "drawing the 3D views");
     [commands commit];
+    s.kept_drawing = commands;
+    s.finishing = nil;
     auto &kept{s.kept};
     kept.size = frame.size;
     kept.colour = s.colour;
@@ -1022,7 +1028,7 @@ void world_renderer::complete(graphics::frame_finish const &finish) {
     auto &s{*self};
     s.failures.check();
     if(!s.kept.colour || !s.finisher) throw std::runtime_error{"the Metal renderer has no views kept to finish"};
-    id<MTLCommandBuffer> const commands{[s.queue commandBuffer]};
+    id<MTLCommandBuffer> const commands{command_buffer(s.queue)};
     s.arena.begin();
     try {
       s.finisher->finish(commands, s.arena, s.kept, finish);
@@ -1034,14 +1040,19 @@ void world_renderer::complete(graphics::frame_finish const &finish) {
     s.arena.end(commands);
     s.failures.watch(commands, "finishing the frame");
     [commands commit];
+    s.finishing = commands;
   }
 }
 
 void world_renderer::hand_back(render::framebuffer &output) {
   @autoreleasepool {
     auto &s{*self};
-    if(!s.finisher) throw std::runtime_error{"the Metal renderer has finished no frame"};
+    if(!s.finisher || !s.finishing) throw std::runtime_error{"the Metal renderer has finished no frame"};
     s.finisher->read(s.queue, output);
+    for(auto const &[sent, doing] : {std::pair{s.kept_drawing, "drawing the 3D views"}, std::pair{s.finishing, "finishing the frame"}}) {
+      [sent waitUntilCompleted];
+      if(sent.status == MTLCommandBufferStatusError) throw std::runtime_error{std::string{"the Metal renderer failed "} + doing + ": " + describe(sent.error)};
+    }
     s.failures.check();
   }
 }

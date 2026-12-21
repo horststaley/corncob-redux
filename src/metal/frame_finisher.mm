@@ -60,7 +60,7 @@ id<MTLRenderCommandEncoder> pass_into(id<MTLCommandBuffer> const commands, id<MT
   pass.colorAttachments[0].texture = target;
   pass.colorAttachments[0].loadAction = keep_contents ? MTLLoadActionLoad : MTLLoadActionDontCare;
   pass.colorAttachments[0].storeAction = MTLStoreActionStore;
-  id<MTLRenderCommandEncoder> const encoder{[commands renderCommandEncoderWithDescriptor:pass]};
+  id<MTLRenderCommandEncoder> const encoder{checked_encoder([commands renderCommandEncoderWithDescriptor:pass])};
   MTLViewport const viewport{0, 0, static_cast<double>(size.width), static_cast<double>(size.height), 0, 1};
   [encoder setViewport:viewport];
   return encoder;
@@ -165,7 +165,7 @@ void frame_finisher::shadows(id<MTLCommandBuffer> const commands, upload_arena &
     pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0);
     pass.colorAttachments[0].storeAction = MTLStoreActionStore;
     uniforms.first = 0;
-    draw([commands renderCommandEncoderWithDescriptor:pass], shadow_strength_program);
+    draw(checked_encoder([commands renderCommandEncoderWithDescriptor:pass]), shadow_strength_program);
   }
   MTLRenderPassDescriptor *const pass{[MTLRenderPassDescriptor renderPassDescriptor]};
   pass.colorAttachments[0].texture = firsts;
@@ -177,7 +177,7 @@ void frame_finisher::shadows(id<MTLCommandBuffer> const commands, upload_arena &
   pass.depthAttachment.clearDepth = 1.0;
   pass.depthAttachment.storeAction = MTLStoreActionDontCare;
   uniforms.first = 1;
-  id<MTLRenderCommandEncoder> const encoder{[commands renderCommandEncoderWithDescriptor:pass]};
+  id<MTLRenderCommandEncoder> const encoder{checked_encoder([commands renderCommandEncoderWithDescriptor:pass])};
   [encoder setDepthStencilState:first_shadow];
   draw(encoder, shadow_first_program);
 }
@@ -319,7 +319,7 @@ void frame_finisher::upload_layer(id<MTLCommandBuffer> const commands, upload_ar
   auto copy{[&](unsigned int const first, unsigned int const end){
     auto const offset{static_cast<size_t>(first) * frame.width};
     auto const staged{arena.put(source.pixels.data() + offset, row_bytes * (end - first))};
-    if(!blit) blit = [commands blitCommandEncoder];
+    if(!blit) blit = checked_encoder([commands blitCommandEncoder]);
     [blit copyFromBuffer:staged.first sourceOffset:staged.second sourceBytesPerRow:row_bytes sourceBytesPerImage:row_bytes * (end - first)
               sourceSize:MTLSizeMake(frame.width, end - first, 1) toTexture:layer destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(0, first, 0)];
   }};
@@ -414,8 +414,8 @@ void frame_finisher::read(id<MTLCommandQueue> const queue, render::framebuffer &
   auto const row_bytes{static_cast<NSUInteger>(frame.width) * sizeof(render::rgba_pixel)};
   id<MTLBuffer> const staging{[device newBufferWithLength:row_bytes * frame.height options:MTLResourceStorageModeShared]};
   if(!staging) throw std::runtime_error{"the Metal renderer could not make a buffer to read the frame back into"};
-  id<MTLCommandBuffer> const commands{[queue commandBuffer]};
-  id<MTLBlitCommandEncoder> const blit{[commands blitCommandEncoder]};
+  id<MTLCommandBuffer> const commands{command_buffer(queue)};
+  id<MTLBlitCommandEncoder> const blit{checked_encoder([commands blitCommandEncoder])};
   [blit copyFromTexture:composed sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0) sourceSize:MTLSizeMake(frame.width, frame.height, 1) toBuffer:staging
       destinationOffset:0 destinationBytesPerRow:row_bytes destinationBytesPerImage:row_bytes * frame.height];
   [blit endEncoding];

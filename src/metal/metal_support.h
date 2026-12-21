@@ -26,6 +26,13 @@ namespace corncob::metal {
 id<MTLLibrary> compile_library(id<MTLDevice> device, unsigned char const *source, NSDictionary<NSString *, NSObject *> *macros);
 id<MTLFunction> function(id<MTLLibrary> library, char const *name);
 std::string describe(NSError *error);
+// A command buffer from the queue. Throws std::runtime_error if Metal gives none, whose messages would all do nothing.
+id<MTLCommandBuffer> command_buffer(id<MTLCommandQueue> queue);
+// An encoder just begun. Throws std::runtime_error if Metal began none, whose commands would all do nothing.
+template<typename encoder> encoder checked_encoder(encoder const begun) {
+  if(!begun) throw std::runtime_error{"the Metal renderer could not begin encoding"};
+  return begun;
+}
 
 // A texture made, or made again, at a size; private to the GPU, which draws into and reads it.
 id<MTLTexture> make_texture(id<MTLDevice> device, MTLPixelFormat format, render::video_size size, MTLTextureUsage usage);
