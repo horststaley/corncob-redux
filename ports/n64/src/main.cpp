@@ -353,6 +353,9 @@ graphics::scene_settings view_settings() {
 
 flight start_flight(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, graphics::world_backend &backend,
                     game::flight_scene const *const scene = nullptr) {
+  // The flight this one replaces may have frames still queued for the RSP, which reads model corners its scene keeps:
+  // they are read before that scene goes.
+  rspq_wait();
   flight made;
   // White Sands' pilot starts on foot, where the only aircraft is the experimental one, which the game doesn't put the pilot
   // in. A free flight here starts as the PC's does when the pilot takes a reserve aircraft: in it, on the runway at the start.
@@ -648,6 +651,7 @@ int run() {
     } else {
       // The RDP draws the frame, unless it can't: the CPU draws it then, and every frame after it, and the RDP copies it.
       auto &renderer{*current.renderer};
+      backend.settle();
       auto const timer_value{static_cast<uint16_t>(flying.timer())};
       bool kept{false};
       if(backend.finishes_frames()) {

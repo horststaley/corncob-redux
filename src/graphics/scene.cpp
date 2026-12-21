@@ -1278,8 +1278,7 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   auto const rotation{maths::make_rotation(observer.attitude)};
   drawing.begin(views);
 #ifdef N64
-  posed_frame = (posed_frame + 1) % posed_kept.size();
-  posed_kept[posed_frame].clear();
+  posed_kept.clear();
 #endif
 
   draw_ground_and_stars(theatre, observer, rotation, views, random, skies);
@@ -1456,7 +1455,7 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
     } else if(replacement && !replacement->parts.empty() && turned_by_controls(object)) {
 #ifdef N64
       // The recording keeps a model's corners where they are, for the backend to draw them from.
-      draw_shapes(std::span{posed_kept[posed_frame].emplace_back(resources::posed_shapes(*replacement, *controls))}, matrix, origin, views,
+      draw_shapes(std::span{posed_kept.emplace_back(resources::posed_shapes(*replacement, *controls))}, matrix, origin, views,
                   object_glow(object.type, item.model));
 #else
       draw_shapes(resources::posed_shapes(*replacement, *controls), matrix, origin, views, object_glow(object.type, item.model));

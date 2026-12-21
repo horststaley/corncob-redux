@@ -445,7 +445,9 @@ CCCmd_Polygon:
     # across the diagonals, in sixteenths of a quarter pixel for a polygon under 1024 quarters across them and whole
     # quarters beyond, and half the depth; the corner's depth moves by -2 (Nx dx + Ny dy) / Nz, from the reciprocal
     # of Nz brought to [2^14, 2^15), Nx and Ny with it. A polygon all but edge on (Nz below 16) keeps its corners'
-    # own depths, as does one whose gradient would overflow.
+    # own depths, as does one whose Nx or Ny would overflow 32 bits brought up with Nz. A polygon that animation has
+    # bent out of one plane keeps each corner's own depth too, but for the move to its quarter pixel, which takes the
+    # diagonals' plane: at most half a quarter pixel across and down of it.
     #define vfx     $v03
     #define vfy     $v04
     #define vz2     $v05
@@ -617,7 +619,9 @@ plane_depth:
     mtc2 t0, vcoef.e4
     srl t1, t0, 16
     mtc2 t1, vcoef.e5
-    # How far each corner moved, in quarters by 2^15: 2^14 less half its fraction; and the depth along the plane.
+    # How far each corner moved, in quarters by 2^15: 2^14 less half its fraction; and the depth along the plane. The
+    # normal's vsubc left a borrow, which vsub would take: cleared first.
+    vaddc vdx, vzero, vzero
     vxor vk, vzero, K16384
     vmudl vtmp, vpxl, K32768
     vsub vdx, vk, vtmp

@@ -139,10 +139,9 @@ private:
   std::shared_ptr<indexed_framebuffer const> cockpit_panel;                    // The panel's own pixels, made once; shared by copies.
   std::vector<view_point> shape_points;                                        // A polygon's corners, as draw_shapes works them out.
 #ifdef N64
-  // The posed models of the last frames, whose corners the RSP reads from memory while it draws them, as long after the
-  // frame as the RDP may still be drawing it (rdp_backend's frames_in_flight).
-  std::array<std::vector<std::vector<resources::primitive>>, 4> posed_kept;
-  unsigned int posed_frame{0};
+  // The frame's posed models, whose corners the RSP reads from memory after the frame is recorded: kept until the next
+  // frame starts, which the N64 starts only once the RSP has read them (rdp_backend::settle).
+  std::vector<std::vector<resources::primitive>> posed_kept;
 #endif
   std::vector<instrument_mark> panel_marks;                                    // The needles and marks the last frame's panel showed.
   std::shared_ptr<sharp_instruments const> sharp_dials;                       // Painted for the last frame size; shared by copies.
