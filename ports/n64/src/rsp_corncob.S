@@ -2,8 +2,7 @@
 # rsp_corncob.S
 #
 # The game's own RSP commands, beside rdpq's: a flat, depth-tested polygon as a fan of triangles from its first corner,
-# each corner handed once (the first again in each further command of a polygon of more than ten corners, and after a
-# first triangle sent through rdpq), where rdpq takes each triangle's three corners in commands of their own; and the
+# up to ten corners to a command, where rdpq takes each triangle's three corners in commands of their own; and the
 # primitive colour, so that a polygon's colour and its triangles take no change of overlay between them, but for the
 # first triangle after a change of mode, which goes through rdpq. The RSP sets each triangle up as rdpq's TRIANGLE
 # command does, with libdragon's own routine.

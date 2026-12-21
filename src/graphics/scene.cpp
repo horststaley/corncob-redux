@@ -1201,7 +1201,7 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
         auto const row{static_cast<ptrdiff_t>(y * panel.width)};
         drawn.runs(drawn.blocks[y], panel.width, [&](unsigned int const left, unsigned int const right){
 #ifdef N64
-          // Each run is written whole, so none of its lines need be read first.
+          // Each run is written whole, so the lines wholly inside it needn't be read first.
           n64::claim_range(panel.pixels.data() + row + left, panel.pixels.data() + row + right);
 #endif
           std::copy(cockpit_panel->pixels.begin() + row + left, cockpit_panel->pixels.begin() + row + right, panel.pixels.begin() + row + left);
