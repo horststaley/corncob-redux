@@ -36,7 +36,7 @@
         RSPQ_DefineCommand CCCmd_Turn, 4 + 48
         # A model's polygon of up to POLYGON_CORNERS corners, turned by TURN and seen in a view: a word for the command,
         # with the corners' count in bits 20 to 23, the view in bit 19, whether the view looks back in bit 17 and the
-        # depth the paint order gives a point at no distance in the low 16; a word for the reach of a point's reciprocal
+        # depth the paint order gives a point infinitely far in the low 16; a word for the reach of a point's reciprocal
         # depth; and the address of its corners in RDRAM, each x, y and z of 16 bits. Then, with an anchor where its
         # depth is taken, of up to POLYGON_CORNERS - 1 corners, the anchor's x, y and z.
         RSPQ_DefineCommand CCCmd_Polygon, 12
@@ -199,7 +199,7 @@ copy_words:
     # below the point as TURN gives: its depth W and its across and down Y and Z. Brought to [2^32, 2^33)
     # by a power of two m, W is 1 + a: its reciprocal comes from the RSP's table and a step of Newton-Raphson, to about
     # 2^-16. The corner lands at the view's middle plus the scale times Y / W, in quarter pixels, and its depth is the
-    # paint order's less the reciprocal depth's reach times m / (1 + a), rounded away from the eye, and then moved
+    # paint order's less the reciprocal depth's reach times m / (1 + a), rounded toward the eye, and then moved
     # along the polygon's plane (below).
     #############################################################
     .func CCCmd_Polygon
