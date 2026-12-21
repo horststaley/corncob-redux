@@ -311,21 +311,21 @@ sources' changes are compiled for the N64 alone.
 
 These are the N64's only precision changes, which the owner allowed so long as
 they move edges or depth ties by about a pixel: the RSP's reciprocal is good to
-about 2^-16 where the processor divides in doubles, and its depths are worked
-out in fixed point. Where it puts a corner on the other side of a quarter
-pixel's boundary, an edge moves by a pixel; the stills (below) count them. The
-RSP doesn't clip a polygon to the view's edges as the processor does: the RDP's
-scissor cuts it there instead, as it does every shape. It takes each polygon's
-plane from its diagonals, even for a face that animation has bent, which the
-processor draws with a plane for each triangle; but only to move each corner's
-own depth to its quarter pixel, at most half a quarter across and down. Checked
-off the ROM, by a copy of the RSP's arithmetic on 4,000 random flat polygons
-of three to eight corners, the RSP's corner depths are within 2 of the
-processor's (out of 32,767) for nine in ten, and within 37 for 99 in 100; those
-further off are steep, where half a quarter pixel spans that much depth, or
-slivers of almost no area. Moved so, a depth stops at the nearest the RDP
-takes, as the processor's does, rather than wrapping round to the farthest.
-Nothing else was cut or simplified.
+about 2^-16 (2^-15 at worst) where the processor divides in doubles, and its
+depths are worked out in fixed point. Where it puts a corner on the other side
+of a quarter pixel's boundary, an edge moves by a pixel; the stills (below)
+count them. The RSP doesn't clip a polygon to the view's edges as the processor
+does: the RDP's scissor cuts it there instead, as it does every shape. It takes
+each polygon's plane from its diagonals, even for a face that animation has
+bent, which the processor draws with a plane for each triangle; but only to
+move each corner's own depth to its quarter pixel, at most half a quarter
+across and down. Checked off the ROM, by a copy of the RSP's arithmetic on
+4,000 random flat polygons of three to eight corners, the RSP's corner depths
+are within 2 of the processor's (out of 32,767) for nine in ten, and within 37
+for 99 in 100; those further off are steep, where half a quarter pixel spans
+that much depth, or slivers of almost no area. Moved so, a depth stops at the
+nearest the RDP takes, as the processor's does, rather than wrapping round to
+the farthest. Nothing else was cut or simplified.
 
 The RDP finishes each frame about 0.2 ms after the CPU hands it the last of
 it, by libdragon's own report, in step 3 as in steps 1 and 2, but ares draws
@@ -375,10 +375,11 @@ tie; nothing is missing or added:
 | Landing, frame 80 | 2 | The edge of a dark shape ahead, against the ground |
 | Landing, frame 200 | 8 | Both edges of the runway ahead, four steps on each, a pixel to the side |
 | Landing, frame 240 | 1 | The edge of a building against the sky, in row 24, the first compared |
-| Landing, frame 300 | 1 | A corner of a runway marking far ahead, 4 by 1 pixels, which the runway under it now shows through |
+| Landing, frame 300 | 1 | The top pixel of a three-pixel runway marking far ahead, which the runway under it now shows through |
 
-The last is a depth tie, the rest edges; with the depth along the plane
-(above), the marking's other three pixels are as in step 3.
+The last is a depth tie, the rest edges. Without the depth along the plane
+(above), frame 300 instead lost all four pixels of the 4 by 1 marking two rows
+below it; with it, that marking is as in step 3.
 
 Step 1's stills, compared with the trial's:
 
