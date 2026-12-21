@@ -13,8 +13,9 @@
     .data
 
     RSPQ_BeginOverlayHeader
-        # A fan of 3 to 10 corners: a word for the command, then for each corner its quarter pixels across and down, as
-        # (x << 16) | (y & 0xffff), and its 15 bits of depth, as z << 16.
+        # A fan of 3 to 10 corners (MAXIMUM_CORNERS, and rdp_backend.cpp's most_fan_corners): a word for the command,
+        # then for each corner its quarter pixels across and down, as (x << 16) | (y & 0xffff), and its 15 bits of
+        # depth, as z << 16.
         RSPQ_DefineCommand CCCmd_Fan, 4 + 8 * 3
         RSPQ_DefineCommand CCCmd_Fan, 4 + 8 * 4
         RSPQ_DefineCommand CCCmd_Fan, 4 + 8 * 5

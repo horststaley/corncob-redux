@@ -19,10 +19,11 @@ namespace corncob::n64 {
 
 namespace {
 
-// The overlay's id, once registered, and its commands: a fan of n corners is command n - 3.
+// The overlay's id, once registered, and its commands, as rsp_corncob.S lists them: a fan of n corners, up to its
+// MAXIMUM_CORNERS, is command n - 3, and the primitive colour the one after.
 uint32_t corncob_overlay{0};
 unsigned int constexpr most_fan_corners{10};
-unsigned int constexpr prim_colour_command{8};
+unsigned int constexpr prim_colour_command{most_fan_corners - 2};
 
 using graphics::clip_rectangle;
 using graphics::perspective_view;
@@ -381,13 +382,11 @@ private:
     point previous{vertex(clipped[1])};
     for(size_t i{2}; i < clipped.size(); ++i) {
       point const next{vertex(clipped[i])};
-      {
-        // Without one plane, each triangle of the fan takes its own, as the CPU renderer interpolates each across its own
-        // corners; or, seen edge on, its corners' own depths.
-        std::array<view_point, 3> const corners{view_point{clipped.front()}, view_point{clipped[i - 1]}, view_point{clipped[i]}};
-        auto const own{plane_of(corners)};
-        triangle(first, previous, next, own ? &*own : nullptr);
-      }
+      // Without one plane, each triangle of the fan takes its own, as the CPU renderer interpolates each across its own
+      // corners; or, seen edge on, its corners' own depths.
+      std::array<view_point, 3> const corners{view_point{clipped.front()}, view_point{clipped[i - 1]}, view_point{clipped[i]}};
+      auto const own{plane_of(corners)};
+      triangle(first, previous, next, own ? &*own : nullptr);
       previous = next;
     }
     ++orders[view_index];
