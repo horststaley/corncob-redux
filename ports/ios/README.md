@@ -144,7 +144,8 @@ which makes the distribution certificate and profile itself, and uploads it to
 TestFlight for internal testers only. Nothing is released to the App Store. The
 job reads its secrets from the repository's `apple-testflight` environment, and
 is skipped, passing, until they are all set. Each upload's build number is the
-workflow run's number.
+workflow run's number and its attempt, such as `57.1`, so that rerunning a
+run that uploaded still gives a new one.
 
 | In `apple-testflight` | What it is |
 | --- | --- |

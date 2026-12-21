@@ -1,6 +1,7 @@
 #include "metal_presenter.h"
 #include <algorithm>
 #include <cmath>
+#include <iostream>
 #include <stdexcept>
 #include "graphics/full_colour.h"
 #include "metal/metal_support.h"
@@ -78,13 +79,15 @@ void metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
       size = {pixels->width, pixels->height};
     }
     id<MTLTexture> const over{readout && !readout->pixels.empty() ? upload(readouts, *readout) : nil};
-    next = (next + 1) % static_cast<unsigned int>(uploads.size());
     id<MTLCommandBuffer> const commands{[queue commandBuffer]};
     if(!commands) {
-      // Nothing to wait for: the frame is dropped, and its permit given back, so that the next present doesn't hang.
+      // Nothing to wait for: the frame is dropped, and its permit given back, so that the next present doesn't hang. Its
+      // textures stay the next frame's to write, as the GPU is done with them, so the permits still match the textures
+      // the GPU may be reading.
       dispatch_semaphore_signal(in_flight);
       return;
     }
+    next = (next + 1) % static_cast<unsigned int>(uploads.size());
     dispatch_semaphore_t const signalled{in_flight};
     [commands addCompletedHandler:^(id<MTLCommandBuffer>) {
       dispatch_semaphore_signal(signalled);
@@ -97,6 +100,13 @@ void metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
       pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1);
       pass.colorAttachments[0].storeAction = MTLStoreActionStore;
       id<MTLRenderCommandEncoder> const encoder{[commands renderCommandEncoderWithDescriptor:pass]};
+      if(!encoder) {
+        // The frame is dropped, not shown undrawn; the commands are still committed, to give back the permit.
+        if(!dropped_frame_reported) std::cerr << "WARNING: Metal began no encoder for the screen, so frames were dropped\n";
+        dropped_frame_reported = true;
+        [commands commit];
+        return;
+      }
       // As large as fits, square pixels, centred: the frame is at most 1920 across, which a whole-number scale would leave
       // small on wider screens.
       double const scale{std::min(area.size.width / size.width, area.size.height / size.height)};

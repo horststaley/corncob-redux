@@ -12,6 +12,7 @@
 #include <iostream>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 #include "game/preferences.h"
@@ -115,6 +116,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   CADisplayLink *link;
   CorncobTouchPad *pad;
   CorncobTyping *typing;
+  // The hardware keys whose presses the on-screen keyboard took, whose releases it takes too.
+  std::set<int> left_to_typing;
   UILabel *problem;
   CMMotionManager *motion;
   tilt_vec3 reference;
@@ -322,6 +325,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 
 // A hardware keyboard's keys, as GLFW codes, with the characters they type. While the on-screen keyboard is up, the keys
 // that type reach the game through it, as text, Return and Backspace, and are left alone here so as not to act twice.
+// Each key's release goes the way its press went: Return that ends the prompt puts the keyboard away before the key is
+// let go, and its release must not then reach the next page as a second Return.
 - (BOOL)keysOf:(NSSet<UIPress *> *)presses change:(key_action)change {
   if(!game) return NO;
   BOOL const typed_through{typing.isFirstResponder};
@@ -332,8 +337,13 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     int const code{corncob::ios::glfw_key(key.keyCode)};
     if(code == keys::unbound) continue;
     int const modifiers{modifiers_of(key.modifierFlags)};
-    if(typed_through && (code == keys::enter || code == keys::keypad_enter || code == keys::backspace ||
-                         (key.characters.length == 1 && [key.characters characterAtIndex:0] >= 0x20 && [key.characters characterAtIndex:0] < 0x7f))) {
+    if(change == key_action::press) {
+      if(typed_through && (code == keys::enter || code == keys::keypad_enter || code == keys::backspace ||
+                           (key.characters.length == 1 && [key.characters characterAtIndex:0] >= 0x20 && [key.characters characterAtIndex:0] < 0x7f))) {
+        left_to_typing.insert(code);
+        continue;
+      }
+    } else if(left_to_typing.erase(code) != 0) {
       continue;
     }
     game->key(code, change, modifiers);

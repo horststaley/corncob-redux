@@ -1,4 +1,5 @@
 #include "launch_options.h"
+#include <algorithm>
 #include <cctype>
 #include <charconv>
 #include <cmath>
@@ -72,6 +73,7 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
     } else if(name == "hold-at") {
       needs_value();
       options.hold_at = number(name, value);
+      if(options.hold_at < 0) throw std::invalid_argument{"--hold-at must not be negative"};
     } else if(name == "frame-times") {
       needs_value();
       options.frame_times = value;
@@ -111,11 +113,14 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
         else throw std::invalid_argument{"--press has no key " + std::string{key_name}};
         double const seconds{number(name, item.substr(at + 1))};
         if(seconds < 0) throw std::invalid_argument{"--press takes a time of 0 seconds or more"};
-        options.presses.push_back({code, seconds});
+        // In time order, so that a frame late for several presses makes them in the order they were due.
+        auto const later{std::ranges::upper_bound(options.presses, seconds, {}, &launch_options::timed_key::at)};
+        options.presses.insert(later, {code, seconds});
       }
     } else if(name == "throttle-up") {
       needs_value();
       options.throttle_seconds = number(name, value);
+      if(options.throttle_seconds < 0) throw std::invalid_argument{"--throttle-up must not be negative"};
     } else if(name == "capture") {
       needs_value();
       options.capture = value;

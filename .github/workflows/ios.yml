@@ -169,12 +169,13 @@ jobs:
         if: steps.secrets.outputs.present == 'true'
         with:
           persist-credentials: false
-      # The team ID lands in the build tree and derived data, so both stay in the runner's temporary folder.
+      # The team ID lands in the build tree and derived data, so both stay in the runner's temporary folder. The build
+      # number is the run's number and attempt, so that a rerun after an upload still raises it.
       - name: Configure for the developer account
         if: steps.secrets.outputs.present == 'true'
         run: |
           cmake -S . -B "$RUNNER_TEMP/build-ios" -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 \
-            -DCORNCOB_IOS_TEAM="$TEAM_ID" -DCORNCOB_IOS_BUNDLE_ID="$BUNDLE_ID" -DCORNCOB_IOS_BUILD_NUMBER=${{ github.run_number }}
+            -DCORNCOB_IOS_TEAM="$TEAM_ID" -DCORNCOB_IOS_BUNDLE_ID="$BUNDLE_ID" -DCORNCOB_IOS_BUILD_NUMBER=${{ github.run_number }}.${{ github.run_attempt }}
       - name: Archive and upload
         if: steps.secrets.outputs.present == 'true'
         env:

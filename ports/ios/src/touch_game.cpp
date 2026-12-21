@@ -116,7 +116,7 @@ struct touch_game::state {
   void configure_renderer();
   void launch(game::launch_request const &launch);
   void draw_flight(game::input_state const &input, bool preview);
-  void finish_sortie();
+  void finish_sortie(game::input_state const &input);
   void write_summary();
 };
 
@@ -317,7 +317,7 @@ void touch_game::state::draw_flight(game::input_state const &input, bool const p
   if(!flight_frame_kept) frame = flight_frame;
 }
 
-void touch_game::state::finish_sortie() {
+void touch_game::state::finish_sortie(game::input_state const &input) {
   auto const result{game->results(front->take_abort())};
   auto const previous{campaign->active_pilot() ? std::optional{*campaign->active_pilot()} : std::nullopt};
   auto const active_theatre{campaign->active_theatre()};
@@ -346,7 +346,7 @@ void touch_game::state::finish_sortie() {
     if(renderer->gpu_active(observer)) {
       renderer->attach(nullptr);
       renderer->fall_back();
-      draw_flight({}, false);
+      draw_flight(input, false);
       renderer->attach(gpu_renderer.get());
     }
     front->begin_ending(renderer->indexed_frame(), renderer->colours());
@@ -608,7 +608,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   s.sound.update(audio_frame);
   if(front.take_finish() || (front.in_flight() && s.game->finished())) {
     if(s.scripted) return false;                                               // Scenes never write into a named pilot's campaign.
-    s.finish_sortie();
+    s.finish_sortie(input);
   }
   if(front.in_flight() && s.game->take_tower()) front.show_intelligence(s.game->world(), world::nearest_airfield(s.game->world(), s.game->camera().position));
   if(front.in_flight()) {

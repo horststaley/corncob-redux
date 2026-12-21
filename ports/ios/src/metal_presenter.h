@@ -22,6 +22,8 @@ private:
   std::array<id<MTLTexture>, 3> uploads{};
   std::array<id<MTLTexture>, 3> readouts{};
   unsigned int next{0};
+  // Whether a frame dropped for want of an encoder has been reported, as it is once.
+  bool dropped_frame_reported{false};
   dispatch_semaphore_t in_flight;
 
   id<MTLTexture> upload(std::array<id<MTLTexture>, 3> &textures, render::framebuffer const &frame);
