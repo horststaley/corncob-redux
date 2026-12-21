@@ -10,8 +10,8 @@ namespace corncob::n64 {
 
 std::uintptr_t constexpr cache_line_size{16};
 
-// Claims each line of the data cache wholly within [first, last), none of which holds bytes still to be read: each is
-// about to be written, or, past a vector's end within its capacity, unused (see claim_ahead).
+// Claims each line of the data cache wholly within [first, last), none of which holds bytes still to be read: each byte
+// is about to be written, or, past a vector's end within its capacity, unused (see claim_ahead).
 inline void claim_range(void *const first, void *const last) noexcept {
   std::uintptr_t const stop{reinterpret_cast<std::uintptr_t>(last) & ~(cache_line_size - 1)};
   for(std::uintptr_t line{(reinterpret_cast<std::uintptr_t>(first) + cache_line_size - 1) & ~(cache_line_size - 1)}; line < stop; line += cache_line_size) {

@@ -268,8 +268,10 @@ compared, off the ROM, with the CPU renderer's on random cases.
 The ROM needs the Expansion Pak's 8 MB. The program is 1.9 MB, the three
 display buffers 450 KB, the depth buffer 150 KB, and the game's thread's stack
 256 KB, of which it uses at most 107 KB. A flight uses 1,888 KB of the heap
-once it has started, and at most 5,384 KB of its 6,226 KB; step 3's ground
-cells and kept lines of text take about 200 KB of that.
+once it has started, and 5,384 KB of its 6,226 KB as the benchmark's landing
+ends. Step 3's ground cells take 80 KB of that, and its kept lines of text up
+to 80 KB more, taken as each is first used: the benchmark's results screen,
+with more lines than the flight, takes the last 40 to 60 KB of them.
 
 Without the Pak the heap is 2.2 MB, and the first frame runs out of it. The
 renderer's frame state begins with buffers at the original's 640x350 before it

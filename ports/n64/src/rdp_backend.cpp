@@ -87,8 +87,8 @@ private:
     std::array<uint32_t, 2> handed;
   };
   std::vector<corner> fan_corners;                                             // A polygon's, for its fan.
-  // Whether rdpq counts the RDP's pipeline as in use since its last change of mode, as a triangle drawn through it marks
-  // it, so that the next change waits for the pipeline: until then, triangles may be handed to the RSP directly.
+  // Whether a triangle drawn through rdpq has marked the RDP's pipeline in use since the last change of mode, so that
+  // rdpq's next change waits for it: until then, triangles may be handed to the RSP directly. Cleared when in doubt.
   bool pipe_in_use{false};
 
   // The scissor follows the view only once something is drawn in it: the views take turns, shape by shape, and most of
