@@ -44,13 +44,9 @@ target_link_libraries(corncob_ios PRIVATE
   "-framework UniformTypeIdentifiers"
 )
 
-# The icon, the same drawing as the desktop game's, in an asset catalog made beside the build.
-set(icons "${CMAKE_CURRENT_BINARY_DIR}/Assets.xcassets")
-file(MAKE_DIRECTORY "${icons}/AppIcon.appiconset")
-configure_file("${PROJECT_SOURCE_DIR}/assets/icon/corncob-icon-1024.png" "${icons}/AppIcon.appiconset/corncob-icon-1024.png" COPYONLY)
-file(WRITE "${icons}/Contents.json" "{\"info\":{\"author\":\"xcode\",\"version\":1}}\n")
-file(WRITE "${icons}/AppIcon.appiconset/Contents.json"
-  "{\"images\":[{\"filename\":\"corncob-icon-1024.png\",\"idiom\":\"universal\",\"platform\":\"ios\",\"size\":\"1024x1024\"}],\"info\":{\"author\":\"xcode\",\"version\":1}}\n")
+# The icon: one opaque 1024-pixel image, the game's own aircraft in flight drawn by the capture tool (see README.md),
+# from which Xcode makes every size.
+set(icons "${CMAKE_CURRENT_SOURCE_DIR}/Assets.xcassets")
 target_sources(corncob_ios PRIVATE "${icons}")
 set_source_files_properties("${icons}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 

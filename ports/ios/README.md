@@ -70,21 +70,42 @@ developer options below write frame times and stills.
 Leaving the app, for the home screen or a call, pauses the flight in the menu,
 as the PC game does when its window loses focus.
 
+### The icon
+
+![The app's icon](Assets.xcassets/AppIcon.appiconset/icon-1024.png)
+
+The icon is the game's own aircraft banking over White Sands, drawn by the
+capture tool with the GPU renderer and every modern look, at 1024 by 1024
+pixels with no transparency; Xcode makes every other size from it. The PC and
+Mac builds keep their own icon. It was drawn on Linux, with Mesa's llvmpipe, by
+
+```sh
+corncob_capture --world=white_sands --flight --seed=7 --pilot=-7700,-80,300 --attitude=200,-12,-35 \
+  --external --eye=-7762.5,-156.3,287.8 --at=-7700,-78,301 --fov=30 --size=1024x1024 --renderer=gpu \
+  --haze --sun-lighting --smooth-edges --glow --aircraft-shadows --clouds --time-of-day-skies \
+  --prop-vapour --ground-texture --dust-smoke --output=icon-1024.png
+```
+
+and saved without its alpha channel.
+
 ## Installing from Xcode
 
-You need a Mac with Xcode 16 or later, CMake 3.30 or later
-(`brew install cmake`), and an Apple ID; a free one will do. With a free Apple
-ID the app stays installed for 7 days, after which you install it again the
-same way; a paid developer account makes that a year.
+Until TestFlight is set up, this is the way onto a phone. You need a Mac with
+Xcode 16 or later, CMake 3.30 or later (`brew install cmake`), and an Apple ID;
+a free one will do. With a free Apple ID the app stays installed for 7 days,
+after which you install it again the same way; with a paid developer account it
+stays for a year.
 
 1. In Xcode, open **Settings**, then **Accounts**, and add your Apple ID.
-   Choose its team, **Your Name (Personal Team)**, then **Manage
-   Certificates**, and add an **Apple Development** certificate with **+**.
-   The team's ID, ten letters and digits, is that certificate's
-   **Organisational Unit** in Keychain Access, where it is named
+   Choose its team, then **Manage Certificates**, and add an **Apple
+   Development** certificate with **+** if there is none. The team's ID, ten
+   letters and digits, is on a paid account's **Membership details** page at
+   developer.apple.com; for a free account's **Personal Team** it is that
+   certificate's **Organisational Unit** in Keychain Access, where it is named
    **Apple Development: your Apple ID**.
-2. Generate the Xcode project, with your team and a bundle identifier of your
-   own: free accounts can't use `com.corncobredux.game`, which may be taken.
+2. Generate the Xcode project, with your team and a bundle identifier. A paid
+   account can use `com.corncobredux.game`, the one TestFlight uploads use;
+   free accounts can't, so give one of your own.
 
    ```sh
    cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 \
@@ -101,10 +122,10 @@ same way; a paid developer account makes that a year.
    know: in **Settings**, **General**, **VPN & Device Management**, choose your
    Apple ID and trust it.
 
-To play without Xcode attached, stop it in Xcode and start Corncob from the
-home screen. Choose the **Release** configuration in the scheme's **Run**
-settings (**Product**, **Scheme**, **Edit Scheme**) for full speed: Debug is
-several times slower.
+To play without Xcode attached, stop it in Xcode and start it from the home
+screen, where it is named **Corncob**, with the icon above. Choose the
+**Release** configuration in the scheme's **Run** settings (**Product**,
+**Scheme**, **Edit Scheme**) for full speed: Debug is several times slower.
 
 ### In the simulator
 
@@ -123,26 +144,50 @@ device build has to be signed before a device will install it.
 
 ## TestFlight
 
-On `master`, and when the workflow is started by hand, the iOS workflow's
-TestFlight job archives the app, signs it with automatic signing and uploads it
-to TestFlight for internal testers only. It is skipped until a developer
-account's details are added to the repository as Actions secrets
-(**Settings**, **Secrets and variables**, **Actions**):
+On pushes to `master`, the iOS workflow's TestFlight job archives the app,
+signs it through an App Store Connect API key alone, with automatic signing,
+which makes the distribution certificate and profile itself, and uploads it to
+TestFlight for internal testers only. Nothing is released to the App Store. The
+job reads its secrets from the repository's `apple-testflight` environment, and
+is skipped, passing, until they are all set. Each upload's build number is the
+workflow run's number.
 
-| Secret | What it is |
+| In `apple-testflight` | What it is |
 | --- | --- |
-| `APPLE_TEAM_ID` | the developer team's ID, from the account's Membership details |
-| `APP_STORE_CONNECT_KEY_ID` | an App Store Connect API key's ID |
-| `APP_STORE_CONNECT_ISSUER_ID` | the issuer ID shown above the keys |
-| `APP_STORE_CONNECT_API_KEY` | the key's `.p8` file, its whole text |
+| secret `APPLE_API_KEY` | the API key's `.p8` file, its whole text |
+| secret `APPLE_API_KEY_ID` | the API key's ID |
+| secret `APPLE_API_ISSUER` | the issuer ID shown above the keys |
+| variable `APPLE_TEAM_ID` | the developer team's ID, from the account's **Membership details** |
 
-The key is made in App Store Connect under **Users and Access**,
-**Integrations**, **App Store Connect API**, with the Admin role, which
-automatic signing needs to make the distribution certificate and profile. The
-app must exist in App Store Connect first, with the same bundle identifier: the
-job uses `com.corncobredux.game` unless the repository variable
-`IOS_BUNDLE_ID` names another. Each upload's build number is the workflow run's
-number. Nothing is released to the App Store.
+The app's bundle identifier is `com.corncobredux.game` unless the repository
+variable `IOS_BUNDLE_ID` names another.
+
+The owner's steps, once:
+
+1. In App Store Connect, under **Users and Access**, **Integrations**, **App
+   Store Connect API**, make a team key with the Admin role, which automatic
+   signing needs, and download its `.p8` file. A key made for another of the
+   account's apps serves as well.
+2. Create the environment: in the repository's **Settings**, **Environments**,
+   **New environment**, named `apple-testflight`.
+3. Add the secrets and the variable, the key read from its file so that it
+   never passes through the terminal's history:
+
+   ```sh
+   gh secret set APPLE_API_KEY -e apple-testflight -R horststaley/corncob-redux < AuthKey_KEYID.p8
+   gh secret set APPLE_API_KEY_ID -e apple-testflight -R horststaley/corncob-redux
+   gh secret set APPLE_API_ISSUER -e apple-testflight -R horststaley/corncob-redux
+   gh variable set APPLE_TEAM_ID -e apple-testflight -R horststaley/corncob-redux --body YOURTEAMID
+   ```
+
+   `gh secret set` without `<` asks for the value.
+4. In App Store Connect, under **Apps**, add a new iOS app with the bundle
+   identifier `com.corncobredux.game` (registered under **Certificates,
+   Identifiers & Profiles**, **Identifiers**, if it isn't offered): the API can't
+   create apps, so the first upload fails until it exists.
+5. In the app's **TestFlight** tab, add an internal testing group, and yourself
+   to it. Each build that finishes processing then reaches the TestFlight app on
+   your phone.
 
 ## For developers
 

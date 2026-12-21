@@ -1,8 +1,8 @@
 name: iOS
 
 # The iOS app, ports/ios, built with Xcode from the game's own sources: for the simulator, which it then runs in, and
-# for devices unsigned, both kept as artifacts; and, on master or by hand, signed and uploaded to TestFlight for
-# internal testers once the owner has added the signing secrets (see ports/ios/README.md), skipped until then.
+# for devices unsigned, both kept as artifacts; and, on pushes to master, signed and uploaded to TestFlight for internal
+# testers once the owner has set up the apple-testflight environment (see ports/ios/README.md), skipped until then.
 on:
   push:
     branches: [master]
@@ -133,35 +133,37 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # Signed by the owner's developer account with automatic signing, through an App Store Connect API key, and uploaded
-  # for internal testers only. Skipped, and passing, until all four secrets are set; never on a pull request, whose runs
-  # see no secrets. The key is written only into the runner's temporary folder, and removed whatever happens.
+  # Signed by the owner's developer account through an App Store Connect API key alone, with automatic signing, which
+  # makes the certificate and profile, and uploaded for internal testers only. Its secrets and the team are those of the
+  # apple-testflight environment. Only on pushes to master; skipped, and passing, until the three secrets and the
+  # variable are all set. The key is written only into the runner's temporary folder, and removed whatever happens.
   testflight:
     name: ios / TestFlight upload
     runs-on: macos-15
     timeout-minutes: 60
     needs: app
-    if: ${{ github.event_name != 'pull_request' }}
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+    environment: apple-testflight
     defaults:
       run:
         shell: bash
     # Each secret is given only to the steps that use it, never to the checkout action.
     env:
+      TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
       BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'com.corncobredux.game' }}
     steps:
       - name: Check for the signing secrets
         id: secrets
         env:
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-          API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+          KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPLE_API_ISSUER }}
+          API_KEY: ${{ secrets.APPLE_API_KEY }}
         run: |
           if [[ -n $TEAM_ID && -n $KEY_ID && -n $ISSUER_ID && -n $API_KEY ]]; then
             echo present=true >> "$GITHUB_OUTPUT"
           else
             echo present=false >> "$GITHUB_OUTPUT"
-            echo "::notice::No TestFlight upload: the APPLE_TEAM_ID, APP_STORE_CONNECT_KEY_ID, APP_STORE_CONNECT_ISSUER_ID and APP_STORE_CONNECT_API_KEY secrets are not all set (see ports/ios/README.md)."
+            echo "::notice::No TestFlight upload: the apple-testflight environment's APPLE_API_KEY, APPLE_API_KEY_ID and APPLE_API_ISSUER secrets and APPLE_TEAM_ID variable are not all set (see ports/ios/README.md)."
           fi
       - uses: actions/checkout@v6
         if: steps.secrets.outputs.present == 'true'
@@ -170,18 +172,15 @@ jobs:
       # The team ID lands in the build tree and derived data, so both stay in the runner's temporary folder.
       - name: Configure for the developer account
         if: steps.secrets.outputs.present == 'true'
-        env:
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           cmake -S . -B "$RUNNER_TEMP/build-ios" -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCORNCOB_IOS_TEAM="$TEAM_ID" -DCORNCOB_IOS_BUNDLE_ID="$BUNDLE_ID" -DCORNCOB_IOS_BUILD_NUMBER=${{ github.run_number }}
       - name: Archive and upload
         if: steps.secrets.outputs.present == 'true'
         env:
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-          API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+          KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPLE_API_ISSUER }}
+          API_KEY: ${{ secrets.APPLE_API_KEY }}
         run: |
           key="$RUNNER_TEMP/AuthKey.p8"
           (umask 077 && printf '%s\n' "$API_KEY" > "$key")

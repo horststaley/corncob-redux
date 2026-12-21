@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs the iOS app in an iPhone simulator, as CI does: free flight in White Sands with each renderer, flown by a made-up
 # tilt while the throttle opens, logging frame times and what the tilt does to the aircraft, with a screenshot of each;
-# and stills of GEN-49's White Sands landing with each renderer at set moments, as the capture tool takes them.
+# stills of GEN-49's White Sands landing with each renderer at set moments, as the capture tool takes them; and the home
+# screen with the app's icon.
 #
 #   ports/ios/simulator-run.sh PATH/TO/Corncob.app OUTPUT_DIRECTORY
 #
@@ -82,4 +83,9 @@ for renderer in cpu gpu; do
     cp "$documents/$still.png" "$out/$still.png" || failed=1
   done
 done
+# The home screen, with the app's icon and name among the simulator's own apps, once the app has ended: an app the
+# simulator installs goes on its first page while there is room.
+xcrun simctl terminate "$device" "$bundle" 2> /dev/null
+sleep 3
+xcrun simctl io "$device" screenshot "$out/home-screen.png" > /dev/null 2>&1 || echo "No screenshot of the home screen"
 exit "$failed"
