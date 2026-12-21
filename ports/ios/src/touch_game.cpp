@@ -106,6 +106,7 @@ struct touch_game::state {
   double last_flight_frame{-1};
   bool timed_from_gpu{false};                                                  // Whether the frame being timed was shown from the GPU,
   double timed_at{0};                                                          // and when it began, in seconds of the steady clock.
+  bool record_pending{false};                                                  // Whether a flight frame shown is still being timed.
   bool captured_once{false};
   double tilt_reported{0};                                                     // When the made-up tilt was last reported.
   double pressed_until{-1};                                                    // The launch options' presses are made up to here, in seconds.
@@ -357,6 +358,8 @@ void touch_game::state::finish_sortie(game::input_state const &input) {
 }
 
 void touch_game::state::end_record() {
+  if(!record_pending) return;
+  record_pending = false;
   if(!frame_timer.running()) return;
   auto &settings{preferences()};
   auto record{frame_timer.end()};
@@ -436,8 +439,14 @@ void touch_game::control(game::control_id const id) {
   game::activate_control(*s.keys, id);
 }
 
+void touch_game::end_frame_timing() {
+  self->end_record();
+}
+
 void touch_game::leave() {
   auto &s{*self};
+  // The time away isn't the last frame's.
+  s.end_record();
   s.held_keys.reset();
   if(s.front->in_flight() && !s.keys->scripted) s.front->show_menu();
   s.game->suspend_clock();
@@ -691,6 +700,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   // desktop's ends after its swap and wait.
   s.timed_from_gpu = from_gpu;
   s.timed_at = now;
+  s.record_pending = true;
   return true;
 }
 

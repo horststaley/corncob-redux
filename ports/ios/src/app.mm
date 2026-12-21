@@ -294,8 +294,25 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   game->key(code, key_action::release, 0);
 }
 
+// A failure while the game runs, such as a save that can't be written, stops the game and says why, rather than ending
+// the app with an exception nothing catches. Each way into the game while it runs, a frame, a key or typing, comes here.
+- (void)stopFor:(std::exception const &)error {
+  [link invalidate];
+  link = nil;
+  game.reset();
+  [self showProblem:error.what() heading:@"Corncob Redux has stopped"];
+}
+
 - (void)typeText:(NSString *)text {
   if(!game) return;
+  try {
+    [self typeEach:text];
+  } catch(std::exception const &error) {
+    [self stopFor:error];
+  }
+}
+
+- (void)typeEach:(NSString *)text {
   for(NSUInteger at{0}; at < text.length;) {
     NSRange const range{[text rangeOfComposedCharacterSequenceAtIndex:at]};
     NSString *const character{[text substringWithRange:range]};
@@ -316,11 +333,21 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 }
 
 - (void)typeBackspace {
-  if(game) [self press:keys::backspace];
+  if(!game) return;
+  try {
+    [self press:keys::backspace];
+  } catch(std::exception const &error) {
+    [self stopFor:error];
+  }
 }
 
 - (void)leave {
-  if(game) game->leave();
+  if(!game) return;
+  try {
+    game->leave();
+  } catch(std::exception const &error) {
+    [self stopFor:error];
+  }
 }
 
 // A hardware keyboard's keys, as GLFW codes, with the characters they type. While the on-screen keyboard is up, the keys
@@ -348,10 +375,15 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     } else if(left_to_typing.erase(code) != 0) {
       continue;
     }
-    game->key(code, change, modifiers);
-    if(change == key_action::press && (modifiers & (corncob::platform::control_modifier | corncob::platform::super_modifier)) == 0) {
-      NSString *const typed{key.characters};
-      if(typed.length == 1 && [typed characterAtIndex:0] >= 0x20 && [typed characterAtIndex:0] < 0x7f) game->character([typed characterAtIndex:0], code);
+    try {
+      game->key(code, change, modifiers);
+      if(change == key_action::press && (modifiers & (corncob::platform::control_modifier | corncob::platform::super_modifier)) == 0) {
+        NSString *const typed{key.characters};
+        if(typed.length == 1 && [typed characterAtIndex:0] >= 0x20 && [typed characterAtIndex:0] < 0x7f) game->character([typed characterAtIndex:0], code);
+      }
+    } catch(std::exception const &error) {
+      [self stopFor:error];
+      return YES;
     }
     handled = YES;
   }
@@ -413,17 +445,12 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   }
 }
 
-// Each frame. A failure while the game runs, such as a save that can't be written, stops the game and says why, rather
-// than ending the app with an exception nothing catches.
 - (void)tick:(CADisplayLink *)sender {
   if(!game) return;
   try {
     [self advance];
   } catch(std::exception const &error) {
-    [link invalidate];
-    link = nil;
-    game.reset();
-    [self showProblem:error.what() heading:@"Corncob Redux has stopped"];
+    [self stopFor:error];
   }
 }
 
@@ -511,6 +538,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     presenter->present(shown.pixels, (__bridge id<MTLTexture>)shown.texture, shown.texture_size, shown.readout, [self safeArea]);
     if(!options.capture.empty() && !captured && now - started >= options.capture_at && game->ready_to_capture()) {
       captured = true;
+      game->end_frame_timing();
       NSURL *const url{[documents URLByAppendingPathComponent:[NSString stringWithUTF8String:options.capture.c_str()]]};
       auto const *const still{game->captured()};
       bool const written{still && write_png(*still, url)};

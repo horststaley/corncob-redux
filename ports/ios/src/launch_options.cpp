@@ -131,6 +131,7 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
     } else if(name == "capture-at") {
       needs_value();
       options.capture_at = number(name, value);
+      if(options.capture_at < 0) throw std::invalid_argument{"--capture-at must not be negative"};
     } else if(name == "no-sound") {
       options.no_sound = true;
     } else if(name == "no-music") {

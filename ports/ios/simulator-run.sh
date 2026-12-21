@@ -51,9 +51,10 @@ run() {
     sleep "$shot"
     if xcrun simctl io "$device" screenshot "$out/$name.png" > /dev/null 2>&1; then
       # simctl keeps the screen as the device holds it upright; the app is landscape, so the shot is turned to match.
-      sips --rotate 270 "$out/$name.png" > /dev/null || echo "The screenshot of $name could not be turned"
+      sips --rotate 270 "$out/$name.png" > /dev/null || { echo "::error::The screenshot of $name could not be turned"; failed=1; }
     else
-      echo "No screenshot of $name"
+      echo "::error::No screenshot of $name"
+      failed=1
     fi
   fi
   wait "$launched"
@@ -87,5 +88,5 @@ done
 # simulator installs goes on its first page while there is room.
 xcrun simctl terminate "$device" "$bundle" 2> /dev/null
 sleep 3
-xcrun simctl io "$device" screenshot "$out/home-screen.png" > /dev/null 2>&1 || echo "No screenshot of the home screen"
+xcrun simctl io "$device" screenshot "$out/home-screen.png" > /dev/null 2>&1 || { echo "::error::No screenshot of the home screen"; failed=1; }
 exit "$failed"

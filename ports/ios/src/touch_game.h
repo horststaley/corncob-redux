@@ -67,8 +67,11 @@ public:
   bool chasing() const noexcept;
   // Leaving the screen, for the home screen or a call: flight pauses into the menu, as when the desktop window loses focus.
   void leave();
-  // Advances to now, in seconds of a steady clock, and draws; false once the game has ended.
+  // Advances to now, in seconds of a steady clock, and draws; false once the game has ended. A flight frame's timing ends
+  // as the next frame begins, so as to count its presentation and the wait for the display.
   bool frame(double now, hands const &held, shown_frame &shown);
+  // Ends the timing of the frame last shown now, before work that isn't the frame's, such as writing a capture.
+  void end_frame_timing();
   // The frame as last shown, for --capture: read back from the GPU if it is there; none if that fails.
   render::framebuffer const *captured();
   // Whether the frame shown is the one the launch options asked a scene to hold at, or no hold was asked.
