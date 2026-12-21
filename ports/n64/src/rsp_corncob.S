@@ -248,7 +248,7 @@ CCCmd_Polygon:
     move s0, a2
     li s4, %lo(TRIANGLES)
     jal DMAIn
-     li t0, DMA_SIZE(8 * 6 + 8, 1)
+     li t0, DMA_SIZE(POLYGON_CORNERS * 6 + 8, 1)
     srl count, a0, 20
     andi count, 0xF
     lsv vx.e0, 0,s4

@@ -684,6 +684,7 @@ private:
     unsigned int const steps{std::min(orders[view_index], maximum_order)};
     ++orders[view_index];
     // The reach of reciprocal depth, 64 * 0x7fff times the paint order's scale over 2^32, by the turn's bits, in 16.16.
+    static_assert(depth_reach == 64 && relative_step == 1.0f / 2048 && order_step == 2.0f / 0x7fff, "raise() and rdp_depth() as the RSP takes them");
     auto const reach{static_cast<uint32_t>((int64_t{0x7fff} * (2048 + steps) << model_shift) >> 21)};
     auto const depth{static_cast<uint16_t>(0x7fff - 2 * steps)};
     // The RSP reads the corners from memory, as they are.
