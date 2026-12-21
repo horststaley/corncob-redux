@@ -78,7 +78,6 @@ public:
   render::framebuffer const *captured();
   // Whether the frame shown is the one the launch options asked a scene to hold at, or no hold was asked.
   bool ready_to_capture() const noexcept;
-  bool sound_enabled() const noexcept;
 };
 
 } // namespace corncob::ios

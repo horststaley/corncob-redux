@@ -882,10 +882,6 @@ render::video_size world_renderer::finished_size() const noexcept {
   return self->finisher ? self->finisher->size() : render::video_size{0, 0};
 }
 
-void *world_renderer::command_queue() const noexcept {
-  return (__bridge void *)self->queue;
-}
-
 void world_renderer::render(graphics::world_frame const &frame, graphics::view_drawing const &drawing, render::framebuffer &output) {
   /// Draws the views and reads them back, waiting for the GPU: each view of the colour, then the depth and palette indices
   /// where the scene casts the frame's shadows, then the glow of the views where anything glows

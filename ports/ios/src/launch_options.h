@@ -29,6 +29,8 @@ struct launch_options {
   std::optional<double> tilt_roll;
   std::optional<double> tilt_back;
   bool tilt_wave{false};
+  // Whether the run flies by a made-up tilt.
+  bool made_up_tilt() const noexcept {return tilt_wave || tilt_roll.has_value();}
   double throttle_seconds{0};                                                  // Seconds to hold the throttle open from the start, to take off.
   // Keys pressed and released at set times, by GLFW code, for runs without hands, such as dismissing the first radio call.
   struct timed_key {

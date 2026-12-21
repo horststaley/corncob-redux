@@ -121,14 +121,18 @@ struct finger {
 }
 
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-  // A finger that slides off its button lets go of it, and takes it again if it slides back.
+  // A finger that slides off its button lets go of it, and takes it again if it slides back. The pad is drawn again only
+  // when a button is let go or taken, as a thumb resting on one moves a little all the time.
+  bool changed{false};
   for(UITouch *touch in touches) {
     auto const found{fingers.find(touch)};
     if(found == fingers.end()) continue;
     auto const *const key{[self keyAt:[touch locationInView:self]]};
-    found->second.on = key && key->button == found->second.button;
+    bool const on{key && key->button == found->second.button};
+    changed = changed || on != found->second.on;
+    found->second.on = on;
   }
-  [self setNeedsDisplay];
+  if(changed) [self setNeedsDisplay];
 }
 
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {

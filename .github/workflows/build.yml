@@ -5413,7 +5413,13 @@ jobs:
       - name: Compare
         run: |
           set -o pipefail
-          sudo apt-get install -y --no-install-recommends python3-numpy python3-pil > /dev/null
+          # As the capture-tools action does: nothing comes from the runner image's Microsoft source, and apt is tried again.
+          mapfile -t microsoft < <(grep -l packages.microsoft.com /etc/apt/sources.list.d/* 2> /dev/null || true)
+          if (( ${#microsoft[@]} )); then
+            sudo rm "${microsoft[@]}"
+          fi
+          .github/scripts/retry.sh sudo apt-get -o Acquire::Retries=3 update -qq
+          .github/scripts/retry.sh sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends python3-numpy python3-pil
           mkdir -p beside
           python3 - $(.github/scripts/every-look.sh --views) <<'PY' | tee beside/summary.md >> "$GITHUB_STEP_SUMMARY"
           import pathlib

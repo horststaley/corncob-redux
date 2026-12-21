@@ -36,7 +36,6 @@ public:
   // the first. Shown after it on the same queue, it is shown finished.
   void *finished_texture() const noexcept;
   render::video_size finished_size() const noexcept;
-  void *command_queue() const noexcept;
 };
 
 } // namespace corncob::metal

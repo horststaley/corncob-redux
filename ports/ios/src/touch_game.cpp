@@ -46,7 +46,7 @@ tilt_vec3 held_at(double const roll, double const back) {
   return {up, -across, -std::sin(b)};
 }
 
-// The frames are drawn at the game's own pace, a 60th of a second each, whatever the display's refresh.
+// The frame-time summary leaves out the first second of flight, as the desktop's does.
 double constexpr frame_warm_up{1.0};
 
 } // anonymous namespace
@@ -73,7 +73,6 @@ struct touch_game::state {
   bool sound_on;
   std::optional<game::key_state> keys;                                         // Made with the front end.
   std::bitset<keys::last + 1> held_keys{};
-  int held_modifiers{0};
   audio::effects sound;
   audio::music music;
   struct audio_mix {
@@ -91,7 +90,6 @@ struct touch_game::state {
   bool flight_frame_valid{false};
   bool flight_frame_kept{false};
   bool clock_was_flying{false};
-  unsigned int frame_number{0};
   double previous_time{-1};
   double started{-1};
   double scene_fed{0};                                                         // The seconds given the scene to fly so far.
@@ -101,13 +99,11 @@ struct touch_game::state {
   graphics::frame_time_overlay frame_overlay;
   render::framebuffer readout{.width{0}, .height{0}, .pixels{}};
   std::ofstream frame_log;
-  unsigned int frames_shown{0};
   double first_flight_frame{-1};
   double last_flight_frame{-1};
   bool timed_from_gpu{false};                                                  // Whether the frame being timed was shown from the GPU,
   double timed_at{0};                                                          // and when it began, in seconds of the steady clock.
   bool record_pending{false};                                                  // Whether a flight frame shown is still being timed.
-  bool captured_once{false};
   double tilt_reported{0};                                                     // When the made-up tilt was last reported.
   double pressed_until{-1};                                                    // The launch options' presses are made up to here, in seconds.
   bool tilt_aloft{false};                                                      // Whether the made-up tilt has seen this flight start.
@@ -416,7 +412,6 @@ void touch_game::key(int const code, key_action const change, int const modifier
   auto &s{*self};
   if(code < 0 || code > keys::last) return;
   s.held_keys.set(static_cast<unsigned int>(code), change != key_action::release);
-  s.held_modifiers = modifiers;
   game::handle_key(*s.keys, code, change, modifiers);
 }
 
@@ -459,10 +454,6 @@ void touch_game::leave() {
   s.held_keys.reset();
   if(s.front->in_flight() && !s.keys->scripted) s.front->show_menu();
   s.game->suspend_clock();
-}
-
-bool touch_game::sound_enabled() const noexcept {
-  return self->sound_on;
 }
 
 bool touch_game::ready_to_capture() const noexcept {
@@ -519,7 +510,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   // Free flight starts on foot, as the original's does; a made-up tilt has nobody to walk the pilot to an aircraft, so it
   // flies one from 300 metres over the theatre's start, along its runway, as a scripted flight starts.
   // A flight that starts in an aircraft is left alone, and so is the pilot who later leaves one.
-  if((s.options.tilt_wave || s.options.tilt_roll) && !s.scripted && !s.tilt_aloft && front.in_flight()) {
+  if(s.options.made_up_tilt() && !s.scripted && !s.tilt_aloft && front.in_flight()) {
     if(s.game->player() == game::player_mode::on_foot) {
       maths::world_position aloft{s.game->world().start};
       aloft.z += 30'000;
@@ -538,7 +529,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   if(!s.scripted) s.game->set_beginner_flight(front.flight_controls().beginner_flight);
   // A made-up tilt for the simulator, which measures none.
   std::optional<tilt_axes> tilt{held.tilt};
-  if(s.options.tilt_wave || s.options.tilt_roll) {
+  if(s.options.made_up_tilt()) {
     double const t{now - s.started};
     double const roll{s.options.tilt_wave ? 25.0 * std::sin(2.0 * std::numbers::pi * t / 6.0) : *s.options.tilt_roll};
     double const back{s.options.tilt_wave ? 40.0 + 15.0 * std::sin(2.0 * std::numbers::pi * t / 9.0) : *s.options.tilt_back};
@@ -602,8 +593,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       return static_cast<int16_t>(std::lround(std::clamp(value, -1.0f, 1.0f) * 32'767.0f));
     }};
     // A made-up tilt is the run's to fly by, whatever controller the simulator reports.
-    bool const made_up{s.options.tilt_wave || s.options.tilt_roll};
-    if(held.controller && !made_up) {
+    if(held.controller && !s.options.made_up_tilt()) {
       stick = game::joystick_sample{.axes{axis(held.stick_x), axis(held.stick_y)}};
     } else if(tilt) {
       stick = game::joystick_sample{.axes{static_cast<int16_t>(tilt->x), static_cast<int16_t>(tilt->y)}};
@@ -623,22 +613,20 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       input.weapons.missile = input.weapons.missile || held.missile;
     }
     render::mark_frame(render::frame_part::input);
-    double game_seconds{0};
     if(s.scripted) {
       // A hold stops the scene after exactly the seconds asked, as the capture tool's --advance does, however the
       // frames came: the scene flies whole updates of what it is given, so the same seconds fly the same updates.
       double const given{s.options.hold_at >= 0 ? std::max(std::min(elapsed, s.options.hold_at - s.scene_fed), 0.0) : elapsed};
       s.scene_fed += given;
-      if(given > 0) game_seconds = s.scripted->advance(*s.game, given);
+      if(given > 0) s.scripted->advance(*s.game, given);
       input = {.stick{s.scripted->stick()}};
     } else {
-      game_seconds = s.game->update_frame(now, input, fast_forwarding);
+      s.game->update_frame(now, input, fast_forwarding);
     }
     render::mark_frame(render::frame_part::simulation);
     if(s.scripted && s.scripted->finished() && s.options.hold_at < 0) return false;
-    static_cast<void>(game_seconds);
     // The made-up tilt and what the aircraft does with it, once a second, for the simulator's log.
-    if((s.options.tilt_wave || s.options.tilt_roll) && tilt && !s.scripted && now - s.tilt_reported >= 1.0 && s.game->player() == game::player_mode::in_aircraft) {
+    if(s.options.made_up_tilt() && tilt && !s.scripted && now - s.tilt_reported >= 1.0 && s.game->player() == game::player_mode::in_aircraft) {
       s.tilt_reported = now;
       auto const &attitude{s.game->craft().attitude};
       std::cout << std::format("tilt at {:.0f} s: stick {:+6} {:+6} of 32767, to the engine {:+4} {:+4} of 512{}, aircraft pitch {:+6.1f} (positive nose down) "
@@ -679,7 +667,6 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     shown.pixels = &s.frame;
     shown.naming = front.editing_name();
     shown.menu_text = shown.naming || front.asking_number() || front.current_page() == game::interface_page::briefing;
-    ++s.frame_number;
     s.frame_timer.cancel();
     return true;
   }
@@ -698,7 +685,6 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     }
     render::mark_frame(render::frame_part::overlay);
   }
-  ++s.frame_number;
   if(from_gpu) {
     shown.texture = s.gpu_renderer->finished_texture();
     shown.texture_size = s.gpu_renderer->finished_size();
