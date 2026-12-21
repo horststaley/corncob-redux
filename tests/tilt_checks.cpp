@@ -120,6 +120,12 @@ void mapping_checks() {
   auto const huge{tilt_to_axes({held(10, 40).x * 1e300, held(10, 40).y * 1e300, held(10, 40).z * 1e300}, TILT_LANDSCAPE_RIGHT, reference, 1)};
   auto const plain{tilt_to_axes(held(10, 40), TILT_LANDSCAPE_RIGHT, reference, 1)};
   require(tiny.x == plain.x && tiny.y == plain.y && huge.x == plain.x && huge.y == plain.y, "gravity's length changed the stick");
+  // A pitch component far smaller than one across the screen still counts: these lie 40 degrees forward of the reference,
+  // and pull back fully, however small the component that says which way up the screen is.
+  for(tilt_vec3 const gravity : {tilt_vec3{-1e-300, 1e30, 0.0}, tilt_vec3{-0x1p-1074, 2.0, 0.0}}) {
+    require(tilt_to_axes(gravity, TILT_LANDSCAPE_RIGHT, reference, 1).y == 32'767, "a small component lost the pitch");
+  }
+  require(tilt_to_axes({0.0, 2.0, 0x1p-1074}, TILT_LANDSCAPE_RIGHT, reference, 1).y == 32'767, "a small component lost the pitch");
 }
 
 struct flown {

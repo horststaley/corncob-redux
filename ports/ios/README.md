@@ -210,7 +210,8 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 | `--resolution=WxH` | the 3D view's resolution, rather than the screen's |
 | `--scene=NAME` | flies a scripted scene, such as `white-sands-landing` |
 | `--hold-at=SECONDS` | stops the `--scene` that far into its flight, still drawn, as the capture tool's `--advance` does |
-| `--capture=FILE.png` | saves the frame shown at `--capture-at` seconds, or once a scene holds after that, then ends unless `--seconds` is given |
+| `--capture=FILE.png` | saves the frame shown at `--capture-at` seconds, or once a scene holds after that, then ends unless `--seconds` is given; a run that ends before it fails |
+| `--capture-at=SECONDS` | when `--capture` saves, which needs it: `--capture=still.png --capture-at=10` |
 | `--frame-times=FILE` | logs each flight frame's time, as the PC game's option does |
 | `--seconds=N` | ends the app after N seconds |
 | `--simulate-tilt=ROLL,BACK` or `wave` | a made-up tilt: the screen turned ROLL degrees and tilted BACK from upright, or rolling and pitching to and fro; free flight then starts in an aircraft 300 metres up rather than on foot, and it prints what the tilt does to the aircraft once a second |

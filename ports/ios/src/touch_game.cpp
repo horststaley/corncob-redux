@@ -104,6 +104,8 @@ struct touch_game::state {
   unsigned int frames_shown{0};
   double first_flight_frame{-1};
   double last_flight_frame{-1};
+  bool timed_from_gpu{false};                                                  // Whether the frame being timed was shown from the GPU,
+  double timed_at{0};                                                          // and when it began, in seconds of the steady clock.
   bool captured_once{false};
   double tilt_reported{0};                                                     // When the made-up tilt was last reported.
   double pressed_until{-1};                                                    // The launch options' presses are made up to here, in seconds.
@@ -117,6 +119,7 @@ struct touch_game::state {
   void launch(game::launch_request const &launch);
   void draw_flight(game::input_state const &input, bool preview);
   void finish_sortie(game::input_state const &input);
+  void end_record();
   void write_summary();
 };
 
@@ -353,6 +356,32 @@ void touch_game::state::finish_sortie(game::input_state const &input) {
   }
 }
 
+void touch_game::state::end_record() {
+  if(!frame_timer.running()) return;
+  auto &settings{preferences()};
+  auto record{frame_timer.end()};
+  record.width = timed_from_gpu ? gpu_renderer->finished_size().width : frame.width;
+  record.height = timed_from_gpu ? gpu_renderer->finished_size().height : frame.height;
+  record.gpu = renderer->gpu_active(observer);
+  frame_overlay.add(record);
+  if(frame_log.is_open()) {
+    if(frame_records.empty()) {
+      std::string description{std::format("iOS, renderer {}", settings.scene.renderer == graphics::renderer_kind::gpu ? "gpu" : "cpu")};
+      if(gpu_renderer) description += " (" + gpu_renderer->device() + ")";
+      if(!gpu_problem.empty()) description += ", the GPU renderer unavailable: " + gpu_problem;
+      if(gpu_renderer && !gpu_renderer->finishing_failure().empty()) description += ", frames read back: " + gpu_renderer->finishing_failure();
+      if(scene) description += std::format(", scene {}", scene->name);
+      description += std::format(", render threads {}, looks:", settings.scene.render_threads == 0 ? std::string{"auto"} : std::to_string(settings.scene.render_threads));
+      for(auto const &look : game::modern_looks) description += std::format(" {} {}", game::look_flag(look), settings.scene.*look.value ? "on" : "off");
+      render::write_log_header(frame_log, description);
+      first_flight_frame = timed_at;
+    }
+    render::write_log_record(frame_log, frame_records.size(), record);
+    frame_records.push_back(record);
+    last_flight_frame = timed_at;
+  }
+}
+
 void touch_game::state::write_summary() {
   if(!frame_log.is_open()) return;
   if(frame_records.empty()) render::write_log_header(frame_log, "no flight frames were timed");
@@ -371,6 +400,7 @@ touch_game::touch_game(launch_options options, std::filesystem::path const &docu
   self{std::make_unique<state>(std::move(options), documents, device, queue)} {}
 
 touch_game::~touch_game() {
+  self->end_record();
   render::active_frame_timer = nullptr;
   self->write_summary();
 }
@@ -435,6 +465,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   auto &settings{s.preferences()};
   if(s.started < 0) s.started = now;
   if(s.previous_time < 0) s.previous_time = now;
+  s.end_record();
   render::active_frame_timer = s.frame_log.is_open() || s.keys->frame_times_shown ? &s.frame_timer : nullptr;
   if(render::active_frame_timer) s.frame_timer.begin();
   if(s.keys->close_requested) return false;
@@ -656,29 +687,10 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   } else {
     shown.pixels = &s.frame;
   }
-  if(s.frame_timer.running()) {
-    auto record{s.frame_timer.end()};
-    record.width = from_gpu ? s.gpu_renderer->finished_size().width : s.frame.width;
-    record.height = from_gpu ? s.gpu_renderer->finished_size().height : s.frame.height;
-    record.gpu = s.renderer->gpu_active(s.observer);
-    s.frame_overlay.add(record);
-    if(s.frame_log.is_open()) {
-      if(s.frame_records.empty()) {
-        std::string description{std::format("iOS, renderer {}", settings.scene.renderer == graphics::renderer_kind::gpu ? "gpu" : "cpu")};
-        if(s.gpu_renderer) description += " (" + s.gpu_renderer->device() + ")";
-        if(!s.gpu_problem.empty()) description += ", the GPU renderer unavailable: " + s.gpu_problem;
-        if(s.gpu_renderer && !s.gpu_renderer->finishing_failure().empty()) description += ", frames read back: " + s.gpu_renderer->finishing_failure();
-        if(s.scene) description += std::format(", scene {}", s.scene->name);
-        description += std::format(", render threads {}, looks:", settings.scene.render_threads == 0 ? std::string{"auto"} : std::to_string(settings.scene.render_threads));
-        for(auto const &look : game::modern_looks) description += std::format(" {} {}", game::look_flag(look), settings.scene.*look.value ? "on" : "off");
-        render::write_log_header(s.frame_log, description);
-        s.first_flight_frame = now;
-      }
-      render::write_log_record(s.frame_log, s.frame_records.size(), record);
-      s.frame_records.push_back(record);
-      s.last_flight_frame = now;
-    }
-  }
+  // The frame's record ends as the next begins, once the frame has been presented and its display waited for, as the
+  // desktop's ends after its swap and wait.
+  s.timed_from_gpu = from_gpu;
+  s.timed_at = now;
   return true;
 }
 

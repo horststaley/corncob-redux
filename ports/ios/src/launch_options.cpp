@@ -83,6 +83,10 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
       if(options.seconds < 0) throw std::invalid_argument{"--seconds must not be negative"};
     } else if(name == "simulate-tilt") {
       needs_value();
+      // The last given counts.
+      options.tilt_wave = false;
+      options.tilt_roll.reset();
+      options.tilt_back.reset();
       if(value == "wave") {
         options.tilt_wave = true;
       } else {

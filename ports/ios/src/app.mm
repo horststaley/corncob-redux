@@ -164,7 +164,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     presenter = std::make_unique<corncob::ios::metal_presenter>(device, queue, layer);
     game = std::make_unique<corncob::ios::touch_game>(options, std::filesystem::path{documents.path.UTF8String}, (__bridge void *)device, (__bridge void *)queue);
   } catch(std::exception const &error) {
-    [self showProblem:error.what()];
+    [self showProblem:error.what() heading:@"Corncob Redux cannot start"];
     return;
   }
   pad = [[CorncobTouchPad alloc] initWithFrame:self.view.bounds];
@@ -185,14 +185,14 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
 }
 
-- (void)showProblem:(char const *)what {
+- (void)showProblem:(char const *)what heading:(NSString *)heading {
   std::cerr << "ERROR: " << what << std::endl;
   problem = [[UILabel alloc] initWithFrame:CGRectInset(self.view.bounds, 40, 40)];
   problem.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
   problem.numberOfLines = 0;
   problem.textColor = UIColor.whiteColor;
   problem.textAlignment = NSTextAlignmentCenter;
-  problem.text = [NSString stringWithFormat:@"Corncob Redux cannot start:\n%s", what];
+  problem.text = [NSString stringWithFormat:@"%@:\n%s", heading, what];
   [self.view addSubview:problem];
 }
 
@@ -343,6 +343,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
         left_to_typing.insert(code);
         continue;
       }
+      // A press the game takes, such as a repeat once the keyboard has gone, gives it the release too.
+      left_to_typing.erase(code);
     } else if(left_to_typing.erase(code) != 0) {
       continue;
     }
@@ -411,8 +413,21 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   }
 }
 
+// Each frame. A failure while the game runs, such as a save that can't be written, stops the game and says why, rather
+// than ending the app with an exception nothing catches.
 - (void)tick:(CADisplayLink *)sender {
   if(!game) return;
+  try {
+    [self advance];
+  } catch(std::exception const &error) {
+    [link invalidate];
+    link = nil;
+    game.reset();
+    [self showProblem:error.what() heading:@"Corncob Redux has stopped"];
+  }
+}
+
+- (void)advance {
   @autoreleasepool {
     corncob::ios::hands held;
     for(auto const button : [pad takeTaps]) {
@@ -477,9 +492,12 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     corncob::ios::shown_frame shown;
     double const now{CACurrentMediaTime()};
     if(!game->frame(now, held, shown)) {
-      // The game ended: --seconds, a scene's end or Quit. An app may not close itself for good, but this one is done.
+      // The game ended: --seconds, a scene's end or Quit. An app may not close itself for good, but this one is done; a
+      // still asked for and not yet made fails the run.
+      bool const missed{!options.capture.empty() && !captured};
+      if(missed) std::cout << "Could not capture " << options.capture << ": the run ended first" << std::endl;
       game.reset();
-      exit(EXIT_SUCCESS);
+      exit(missed ? EXIT_FAILURE : EXIT_SUCCESS);
     }
     // A flight starts from the attitude the device is held in.
     if(shown.flying && !was_flying) [self recentre];

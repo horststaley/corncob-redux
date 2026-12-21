@@ -1,8 +1,7 @@
 #include "tilt.h"
 #include <math.h>
 
-/* Gravity in the screen's frame, scaled so that its largest component is 1: x towards the screen's right, y towards its
-   top, z out of it. */
+/* Gravity in the screen's frame, scaled: x towards the screen's right, y towards its top, z out of it. */
 typedef struct {
   double x;
   double y;
@@ -24,11 +23,10 @@ static double largest(double const a, double const b, double const c) {
   return ab > c ? ab : c;
 }
 
-/* Only for usable gravity, whose largest component is then finite and not zero. Scaling by it keeps tiny and huge
-   gravity from underflowing or overflowing; adding 0 makes each zero +0, so that gravity equal to the reference as C
-   compares them is the same on the screen, bit for bit, and so centres the stick. */
-static screen_gravity on_screen(tilt_vec3 const g, tilt_orientation const orientation) {
-  double const scale = largest(fabs(g.x), fabs(g.y), fabs(g.z));
+/* Gravity divided by scale, which is finite and not zero, so that tiny and huge gravity neither underflow nor overflow
+   in what is worked from it; adding 0 makes each zero +0, so that gravity equal to the reference as C compares them is
+   the same on the screen, bit for bit, and so centres the stick. */
+static screen_gravity on_screen(tilt_vec3 const g, tilt_orientation const orientation, double const scale) {
   screen_gravity s;
   /* Landscape right turns the device's top to the screen's left; landscape left turns it to the right. */
   if(orientation == TILT_LANDSCAPE_LEFT) {
@@ -42,8 +40,10 @@ static screen_gravity on_screen(tilt_vec3 const g, tilt_orientation const orient
   return s;
 }
 
-/* The screen turned clockwise, like a wheel, from upright: the angle whose sine is gravity's share to the right. */
-static double roll_of(screen_gravity const s) {
+/* The screen turned clockwise, like a wheel, from upright: the angle whose sine is gravity's share to the right. Only for
+   usable gravity, scaled by its largest component, so that its length is between 1 and the square root of 3. */
+static double roll_of(tilt_vec3 const g, tilt_orientation const orientation) {
+  screen_gravity const s = on_screen(g, orientation, largest(fabs(g.x), fabs(g.y), fabs(g.z)));
   double const length = sqrt(s.x * s.x + s.y * s.y + s.z * s.z);
   double share = s.x / length;
   if(share > 1.0) share = 1.0;
@@ -51,8 +51,14 @@ static double roll_of(screen_gravity const s) {
   return asin(share);
 }
 
-/* The screen tilted back from upright, about its horizontal axis: 0 upright, a quarter turn lying face up. */
-static double pitch_of(screen_gravity const s) {
+/* The screen tilted back from upright, about its horizontal axis: 0 upright, a quarter turn lying face up. From the two
+   components it needs, the screen's y and z, scaled by the larger of them: scaled by the largest of all three, both could
+   underflow to zero beside a large component across the screen, and leave atan2 nothing to go on. When both are zero,
+   gravity lies across the screen and has no pitch; any answer will do. */
+static double pitch_of(tilt_vec3 const g, tilt_orientation const orientation) {
+  tilt_vec3 const upright = {g.x, 0.0, g.z};
+  double const scale = largest(fabs(g.x), fabs(g.z), 0.0);
+  screen_gravity const s = on_screen(upright, orientation, scale != 0.0 ? scale : 1.0);
   return atan2(-s.z, -s.y);
 }
 
@@ -98,9 +104,7 @@ int16_t tilt_shape_axis(double const deflection_rad, double const sensitivity) {
 tilt_axes tilt_to_axes(tilt_vec3 const gravity, tilt_orientation const orientation, tilt_vec3 const reference, double const sensitivity) {
   tilt_axes axes = {0, 0};
   if(!landscape(orientation) || !usable(gravity) || !usable(reference)) return axes;
-  screen_gravity const now = on_screen(gravity, orientation);
-  screen_gravity const centre = on_screen(reference, orientation);
-  axes.x = tilt_shape_axis(roll_of(now) - roll_of(centre), sensitivity);
-  axes.y = tilt_shape_axis(wrapped(pitch_of(centre) - pitch_of(now)), sensitivity);
+  axes.x = tilt_shape_axis(roll_of(gravity, orientation) - roll_of(reference, orientation), sensitivity);
+  axes.y = tilt_shape_axis(wrapped(pitch_of(reference, orientation) - pitch_of(gravity, orientation)), sensitivity);
   return axes;
 }

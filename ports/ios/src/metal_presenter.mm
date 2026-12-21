@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include "graphics/full_colour.h"
 #include "metal/metal_support.h"
+#include "render/frame_timing.h"
 
 namespace corncob::ios {
 
@@ -72,6 +73,8 @@ void metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
   @autoreleasepool {
     // The textures written now were last shown three frames ago, which the GPU must be done with.
     dispatch_semaphore_wait(in_flight, DISPATCH_TIME_FOREVER);
+    // The wait for the GPU counts as the swap, which on the desktop waits for it.
+    render::mark_frame(render::frame_part::swap);
     id<MTLTexture> shown{texture};
     render::video_size size{texture_size};
     if(pixels && !pixels->pixels.empty()) {
@@ -79,6 +82,7 @@ void metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
       size = {pixels->width, pixels->height};
     }
     id<MTLTexture> const over{readout && !readout->pixels.empty() ? upload(readouts, *readout) : nil};
+    render::mark_frame(render::frame_part::upload);
     id<MTLCommandBuffer> const commands{[queue commandBuffer]};
     if(!commands) {
       // Nothing to wait for: the frame is dropped, and its permit given back, so that the next present doesn't hang. Its
@@ -136,6 +140,7 @@ void metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
       [commands presentDrawable:drawable];
     }
     [commands commit];
+    render::mark_frame(render::frame_part::swap);
   }
 }
 
