@@ -29,9 +29,9 @@ unsigned int constexpr view_command{prim_colour_command + 1};
 unsigned int constexpr turn_command{prim_colour_command + 2};
 unsigned int constexpr turned_polygon_command{prim_colour_command + 3};
 size_t constexpr turned_corners{8};
-// The RSP turns a model in a view only where every point of it is at least this deep, so that a corner's depth for the
-// RDP stays above the paint order's lowest, and no more than this many pixels across or down from the view's middle
-// for each this deep, which keeps its corners well within the RDP's reach.
+// The RSP turns a model in a view only where every point of it is at least this deep, so that the reach of a corner's
+// reciprocal depth stays within 15 bits and its depth well above the RDP's nearest, and no more than this many pixels
+// across or down from the view's middle for each this deep, which keeps its corners well within the RDP's reach.
 double constexpr turned_nearest{96};
 double constexpr turned_spread{1000};
 

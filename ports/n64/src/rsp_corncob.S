@@ -445,7 +445,7 @@ CCCmd_Polygon:
     # across the diagonals, in sixteenths of a quarter pixel for a polygon under 1024 quarters across them and whole
     # quarters beyond, and half the depth; the corner's depth moves by -2 (Nx dx + Ny dy) / Nz, from the reciprocal
     # of Nz brought to [2^14, 2^15), Nx and Ny with it. A polygon all but edge on (Nz below 16) keeps its corners'
-    # own depths, as does one whose Nx or Ny would overflow 32 bits brought up with Nz. A polygon that animation has
+    # own depths, as does one whose Nx or Ny would reach 2^30 brought up with Nz. A polygon that animation has
     # bent out of one plane keeps each corner's own depth too, but for the move to its quarter pixel, which takes the
     # diagonals' plane: at most half a quarter pixel across and down of it.
     #define vfx     $v03
@@ -585,7 +585,7 @@ plane_depth:
     b 9f
      srav t6, t6, t9
 8:
-    # Shifted left, Nx and Ny must stay within 31 bits.
+    # Shifted left, Nx and Ny must stay below 2^30.
     sra t1, t4, 31
     xor t1, t4
     sra t2, t5, 31

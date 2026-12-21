@@ -268,11 +268,11 @@ sources' changes are compiled for the N64 alone.
   where its corners are in the model, with how far the model's corners reach
   along each axis. The RSP reads the corners from memory after the frame is
   recorded, so a posed model, an aircraft with its controls moved, is kept
-  until the next frame; and the next frame, which moves animated models'
-  corners and lets the posed models go, starts only once the RSP has read the
-  last frame's, as does a new flight, which lets the old one's scene go. The
-  RSP reads them while the CPU runs the next frame's simulation, and over the
-  airfield the wait costs nothing that shows.
+  until the next frame; and the next frame's scene, which moves animated
+  models' corners and lets the posed models go, starts only once the RSP has
+  read the last frame's, as does a new flight, which lets the old one's scene
+  go. The RSP reads them while the CPU runs the next frame's simulation, and
+  over the airfield the wait costs nothing that shows.
 - **The whole model, before its polygons**: the backend puts a sphere round the
   model's corners, from its reach, in each view. Wholly outside one of the
   view's clipping planes, it drops the model's polygons: none of them could
