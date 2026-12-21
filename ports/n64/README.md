@@ -84,10 +84,11 @@ stops. Copy `corncob.z64` to the flash cartridge's SD card (FAT32 suits both
 below), put the card in the cartridge and the cartridge in the console, and
 choose the ROM in the cartridge's menu:
 
-- **SummerCart64**: anywhere on the card, which carries the cartridge's menu,
-  [N64FlashcartMenu](https://github.com/Polprzewodnikowy/N64FlashcartMenu),
-  as its setup guide says; the menu lists the card's folders, and the ROM is
-  chosen from where it was put.
+- **SummerCart64**: the card carries the cartridge's menu,
+  [N64FlashcartMenu](https://github.com/Polprzewodnikowy/N64FlashcartMenu):
+  as its setup guide says, `sc64menu.n64` goes in the card's top folder, and
+  the ROM in any folder but the menu's own `menu` folder. The menu lists the
+  card's folders, and the ROM is chosen from where it was put.
 - **EverDrive 64** (X7 and X5, and the older V3 and 2.5): anywhere on the card
   beside the OS folder its setup put there.
 
