@@ -29,6 +29,8 @@ unsigned int constexpr view_command{prim_colour_command + 1};
 unsigned int constexpr turn_command{prim_colour_command + 2};
 unsigned int constexpr turned_polygon_command{prim_colour_command + 3};
 size_t constexpr turned_corners{8};
+// The views the RSP turns models in, as many as rsp_corncob.S's VIEWS keeps and the polygon command's view bit names.
+unsigned int constexpr turned_views{2};
 // The RSP turns a model in a view only where every point of it is at least this deep, so that the reach of a corner's
 // reciprocal depth stays within 15 bits and its depth well above the RDP's nearest, and no more than this many pixels
 // across or down from the view's middle for each this deep, which keeps its corners well within the RDP's reach.
@@ -607,7 +609,7 @@ private:
                          || sides.top * x - z + sides.top_length * radius < 0 || sides.bottom * x + z + sides.bottom_length * radius < 0};
       // The RSP needs each depth's high half at least 4.
       double const nearest{x - radius};
-      bool const turned{index < 2 && farthest < limit && nearest >= turned_nearest && nearest >= least
+      bool const turned{index < turned_views && farthest < limit && nearest >= turned_nearest && nearest >= least
                         && (std::abs(place.origin.y) + radius) * shown.focal_x <= turned_spread * nearest
                         && (std::abs(place.origin.z) + radius) * shown.focal_y <= turned_spread * nearest};
       model_views[index] = outside ? model_place::outside : turned ? model_place::turned : model_place::processor;
@@ -768,7 +770,7 @@ public:
       background(frame.views[index]);
     }
     // The views the RSP turns models in.
-    for(unsigned int index{0}; index != std::min<size_t>(frame.views.size(), 2); ++index) send_view(index);
+    for(unsigned int index{0}; index != std::min<size_t>(frame.views.size(), turned_views); ++index) send_view(index);
     use_depth(true);
     for(auto const &command : drawing.recorded()) draw(command);
     if(stippled) rdpq_mode_alphacompare(0);

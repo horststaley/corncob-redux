@@ -237,7 +237,6 @@ CCCmd_Polygon:
     #define vpxl    $v01
     #define vpyl    $v02
     #define shown   s6
-    #define corners s0
     #define count   s5
     # The view.
     srl t0, a0, 19
@@ -341,7 +340,7 @@ CCCmd_Polygon:
     # m / 4 of it.
     vxor vone, vzero, K1
     vxor vm, vzero, K4
-    vor vt_, vzero, wh
+    vcopy vt_, wh
     vge vtmp, vt_, K128
     vmrg vsel, vone, K256
     vmudn vt_, vt_, vsel
@@ -436,7 +435,7 @@ CCCmd_Polygon:
     bne rspq_cmd_size, t0, plane_depth
      nop
     j polygon_edges
-     vor vdepth, vzero, vdepth.e7
+     vcopy vdepth, vdepth.e7
 
     # Each corner lands on the quarter pixel half a pixel up and left of the nearest, (floor across, floor down), as the
     # processor places them, and takes the depth of the polygon's plane there, as the processor works it out, so that
@@ -758,7 +757,6 @@ plane_diagonals:
     #undef vdepth
     #undef vtmp
     #undef shown
-    #undef corners
     #undef count
     #undef view_
     #undef vfx
