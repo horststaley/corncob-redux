@@ -6,9 +6,19 @@
 using corncob::ios::pad_button;
 using corncob::ios::pad_key;
 
+namespace {
+
+// A finger that went down on a button, and whether it is still on it.
+struct finger {
+  pad_button button;
+  bool on;
+};
+
+} // namespace
+
 @implementation CorncobTouchPad {
   std::vector<pad_key> keys;
-  std::map<UITouch *, pad_button> fingers;                                     // Each finger on a button, by the button it went down on.
+  std::map<UITouch *, finger> fingers;                                         // Each finger that went down on a button.
   std::vector<pad_button> taps;
   BOOL flying;
   BOOL typing;
@@ -74,8 +84,8 @@ using corncob::ios::pad_key;
     if(typing) add(pad_button::keyboard, "ABC", right - size * 0.6, top + size + gap, false, 1.6);
   }
   // A finger on a button that is gone acts no more.
-  std::erase_if(fingers, [&](auto const &finger){
-    return std::ranges::none_of(keys, [&](pad_key const &key){return key.button == finger.second;});
+  std::erase_if(fingers, [&](auto const &held){
+    return std::ranges::none_of(keys, [&](pad_key const &key){return key.button == held.second.button;});
   });
   [self setNeedsDisplay];
 }
@@ -95,7 +105,18 @@ using corncob::ios::pad_key;
 
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
   for(UITouch *touch in touches) {
-    if(auto const *const key{[self keyAt:[touch locationInView:self]]}) fingers[touch] = key->button;
+    if(auto const *const key{[self keyAt:[touch locationInView:self]]}) fingers[touch] = {key->button, true};
+  }
+  [self setNeedsDisplay];
+}
+
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+  // A finger that slides off its button lets go of it, and takes it again if it slides back.
+  for(UITouch *touch in touches) {
+    auto const found{fingers.find(touch)};
+    if(found == fingers.end()) continue;
+    auto const *const key{[self keyAt:[touch locationInView:self]]};
+    found->second.on = key && key->button == found->second.button;
   }
   [self setNeedsDisplay];
 }
@@ -106,8 +127,8 @@ using corncob::ios::pad_key;
     if(found == fingers.end()) continue;
     // A tap acts where the finger lifts on the button it went down on.
     auto const *const key{[self keyAt:[touch locationInView:self]]};
-    auto const pressed{std::ranges::find(keys, found->second, &pad_key::button)};
-    if(key && key->button == found->second && pressed != keys.end() && !pressed->held) taps.push_back(found->second);
+    auto const pressed{std::ranges::find(keys, found->second.button, &pad_key::button)};
+    if(key && key->button == found->second.button && pressed != keys.end() && !pressed->held) taps.push_back(found->second.button);
     fingers.erase(found);
   }
   [self setNeedsDisplay];
@@ -119,7 +140,7 @@ using corncob::ios::pad_key;
 }
 
 - (BOOL)holding:(pad_button)button {
-  return std::ranges::any_of(fingers, [&](auto const &finger){return finger.second == button;});
+  return std::ranges::any_of(fingers, [&](auto const &held){return held.second.on && held.second.button == button;});
 }
 
 - (std::vector<pad_button>)takeTaps {

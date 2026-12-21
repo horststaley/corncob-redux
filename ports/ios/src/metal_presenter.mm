@@ -80,6 +80,11 @@ void metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
     id<MTLTexture> const over{readout && !readout->pixels.empty() ? upload(readouts, *readout) : nil};
     next = (next + 1) % static_cast<unsigned int>(uploads.size());
     id<MTLCommandBuffer> const commands{[queue commandBuffer]};
+    if(!commands) {
+      // Nothing to wait for: the frame is dropped, and its permit given back, so that the next present doesn't hang.
+      dispatch_semaphore_signal(in_flight);
+      return;
+    }
     dispatch_semaphore_t const signalled{in_flight};
     [commands addCompletedHandler:^(id<MTLCommandBuffer>) {
       dispatch_semaphore_signal(signalled);

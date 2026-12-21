@@ -228,6 +228,8 @@ public:
   void begin_ending(graphics::indexed_framebuffer const &backdrop, std::array<render::rgba_pixel, 16> const &colours);
   void character(uint32_t codepoint);
   bool editing_name() const noexcept;
+  // Whether the page asks for a number, typed in digits: a training value or a documentation chapter.
+  bool asking_number() const noexcept;
   bool take_finish();
   bool take_abort();
   bool take_map();

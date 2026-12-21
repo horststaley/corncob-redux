@@ -156,6 +156,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     device = MTLCreateSystemDefaultDevice();
     if(!device) throw std::runtime_error{"this device has no Metal GPU"};
     queue = [device newCommandQueue];
+    if(!queue) throw std::runtime_error{"the Metal GPU gave no command queue"};
     auto *const layer{static_cast<CAMetalLayer *>(self.view.layer)};
     presenter = std::make_unique<corncob::ios::metal_presenter>(device, queue, layer);
     game = std::make_unique<corncob::ios::touch_game>(options, std::filesystem::path{documents.path.UTF8String}, (__bridge void *)device, (__bridge void *)queue);

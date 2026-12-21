@@ -164,7 +164,7 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 | `--seconds=N` | ends the app after N seconds |
 | `--simulate-tilt=ROLL,BACK` or `wave` | a made-up tilt: the screen turned ROLL degrees and tilted BACK from upright, or rolling and pitching to and fro; free flight then starts in an aircraft 300 metres up rather than on foot, and it prints what the tilt does to the aircraft once a second |
 | `--throttle-up=SECONDS` | holds the throttle open from the start |
-| `--press=KEY@SECONDS,…` | presses keys at set times: `enter`, `escape`, `space`, the arrows or a letter |
+| `--press=KEY@SECONDS,…` | presses keys at set times, 0 seconds or more: `enter`, `escape`, `space`, the arrows or a letter |
 | `--no-sound`, `--no-music` | silence |
 | `--no-controls` | hides the buttons |
 | `--save-dir=PATH` | keeps saves and settings there |

@@ -109,7 +109,9 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
         else if(key_name == "right") code = platform::key::right;
         else if(key_name.size() == 1 && key_name.front() >= 'a' && key_name.front() <= 'z') code = platform::key::letter(static_cast<char>(key_name.front() - 'a' + 'A'));
         else throw std::invalid_argument{"--press has no key " + std::string{key_name}};
-        options.presses.push_back({code, number(name, item.substr(at + 1))});
+        double const seconds{number(name, item.substr(at + 1))};
+        if(seconds < 0) throw std::invalid_argument{"--press takes a time of 0 seconds or more"};
+        options.presses.push_back({code, seconds});
       }
     } else if(name == "throttle-up") {
       needs_value();
