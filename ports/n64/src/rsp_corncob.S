@@ -438,7 +438,7 @@ CCCmd_Polygon:
     j polygon_edges
      vor vdepth, vzero, vdepth.e7
 
-    # Each corner lands on the quarter pixel half a quarter up and left of the nearest, (floor across, floor down), as
+    # Each corner lands on the quarter pixel half a pixel up and left of the nearest, (floor across, floor down), as
     # the processor places them, and takes the depth of the polygon's plane there, as the processor works it out, so
     # that polygons in one plane agree on it: its own, moved along the plane's gradient on the screen by as far as it
     # was moved, 0.5 less the fraction of a quarter it was at, across and down. The plane is the one through the

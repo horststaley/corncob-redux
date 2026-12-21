@@ -61,10 +61,11 @@ for number, line in enumerate(lines):
 def part(name):
     """The part of the frame a function runs in, by its qualified name: 0 simulation, 1 scene, 2 drawing, 3 cockpit.
 
-    A template's instantiation counts as the simulation's when its name has a function's parameters within its template
-    arguments before its own, as std::visit's for frame_drawer::draw have: the name is cut at the first parenthesis.
-    Filing them with drawing, where they run, which lets in the simulation's functions they push out, measured slower
-    with step 4's profile: 44.6 ms a frame over the airfield, against 43.0 as they are."""
+    The name, less "(anonymous namespace)", is cut at its first parenthesis, and what is left picks the part. So an
+    instantiation whose template arguments hold a function's parameters, as std::visit's for frame_drawer::draw do, is
+    cut within them, and counts as the simulation's unless what is left still names a part. Filing those visits with
+    drawing, where they run, which lets in the simulation's functions they push out, measured slower with step 4's
+    profile: 44.6 ms a frame over the airfield, against 43.0 as they are."""
     name = name.replace('(anonymous namespace)', '').split('(')[0]
     if any(key in name for key in ('rdp_backend', 'frame_drawer', 'rdpq', 'rspq')):
         return 2
