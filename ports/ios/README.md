@@ -103,13 +103,13 @@ stays for a year.
    developer.apple.com; for a free account's **Personal Team** it is that
    certificate's **Organisational Unit** in Keychain Access, where it is named
    **Apple Development: your Apple ID**.
-2. Generate the Xcode project, with your team and a bundle identifier. A paid
-   account can use `com.corncobredux.game`, the one TestFlight uploads use;
-   free accounts can't, so give one of your own.
+2. Generate the Xcode project, with your team and a bundle identifier. The
+   owner's paid account can use `io.github.horststaley.corncobredux`, the App
+   ID that TestFlight uploads use; anyone else gives one of their own.
 
    ```sh
    cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 \
-     -DCORNCOB_IOS_TEAM=YOURTEAMID -DCORNCOB_IOS_BUNDLE_ID=com.yourname.corncob
+     -DCORNCOB_IOS_TEAM=YOURTEAMID -DCORNCOB_IOS_BUNDLE_ID=io.github.horststaley.corncobredux
    open build-ios/corncob.xcodeproj
    ```
 
@@ -160,16 +160,26 @@ workflow run's number.
 | variable `APPLE_TEAM_ID` | the developer team's ID, from the account's **Membership details** |
 
 The app's bundle identifier is `com.corncobredux.game` unless the repository
-variable `IOS_BUNDLE_ID` names another.
+variable `IOS_BUNDLE_ID` names another. The app asks for no capabilities: no
+App Groups, push notifications or extensions.
 
-The owner's steps, once:
+This is set up for `horststaley/corncob-redux`: the `apple-testflight`
+environment, deployable from `master` only, holds the three secrets and the
+variable; the repository variable `IOS_BUNDLE_ID` is
+`io.github.horststaley.corncobredux`, an App ID registered with no
+capabilities; and App Store Connect has the app, **Corncob** (SKU `corncob`),
+with an internal TestFlight group, **Internal**, that the owner is in and that
+gets each build automatically.
+
+To set it up again, or for a fork, once:
 
 1. In App Store Connect, under **Users and Access**, **Integrations**, **App
    Store Connect API**, make a team key with the Admin role, which automatic
    signing needs, and download its `.p8` file. A key made for another of the
    account's apps serves as well.
 2. Create the environment: in the repository's **Settings**, **Environments**,
-   **New environment**, named `apple-testflight`.
+   **New environment**, named `apple-testflight`, and limit its deployment
+   branches to `master`.
 3. Add the secrets and the variable, the key read from its file so that it
    never passes through the terminal's history:
 
@@ -178,16 +188,17 @@ The owner's steps, once:
    gh secret set APPLE_API_KEY_ID -e apple-testflight -R horststaley/corncob-redux
    gh secret set APPLE_API_ISSUER -e apple-testflight -R horststaley/corncob-redux
    gh variable set APPLE_TEAM_ID -e apple-testflight -R horststaley/corncob-redux --body YOURTEAMID
+   gh variable set IOS_BUNDLE_ID -R horststaley/corncob-redux --body io.github.horststaley.corncobredux
    ```
 
    `gh secret set` without `<` asks for the value.
-4. In App Store Connect, under **Apps**, add a new iOS app with the bundle
-   identifier `com.corncobredux.game` (registered under **Certificates,
-   Identifiers & Profiles**, **Identifiers**, if it isn't offered): the API can't
+4. Register the bundle identifier as an App ID, with no capabilities, under
+   **Certificates, Identifiers & Profiles**, **Identifiers**. Then, in App
+   Store Connect, under **Apps**, add a new iOS app with it: the API can't
    create apps, so the first upload fails until it exists.
-5. In the app's **TestFlight** tab, add an internal testing group, and yourself
-   to it. Each build that finishes processing then reaches the TestFlight app on
-   your phone.
+5. In the app's **TestFlight** tab, add an internal testing group with
+   automatic distribution, and yourself to it. Each build that finishes
+   processing then reaches the TestFlight app on your phone.
 
 ## For developers
 
