@@ -117,7 +117,7 @@ RDPQ_Triangle_Cull:
     # CCCmd_PrimColor
     #
     # Sets the RDP's primitive colour to a1, with no level of detail, in the same command word rdpq sends. rdpq's own
-    # record of the colour, which its partial updates of it read (rdpq_set_prim_color, rdpq_set_prim_lod_frac and
+    # record of the colour, which its partial updates read (rdpq_set_prim_color, rdpq_set_prim_lod_frac and
     # rdpq_set_detail_factor), is left as it was: the port calls none of them.
     #############################################################
     .func CCCmd_PrimColor

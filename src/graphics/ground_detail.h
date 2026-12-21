@@ -30,7 +30,7 @@ private:
   };
   struct alignas(16) cell_size {
     double size{0};
-    float growth{0};                                                           // The size to the power of reach_growth, to rule out a dot beyond reach (update() gives the bound its margin).
+    float growth{0};                                                           // The size to the power of reach_growth, to rule out a dot beyond reach (update()'s most_reach_per_growth gives the bound its margin).
   };
   // A cell's dot is the same whichever field holds it, so a copy of the field, as the renderer makes each frame, keeps its
   // own rather than copying them.
