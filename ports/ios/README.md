@@ -85,7 +85,8 @@ The build puts it in an asset catalog, from which Xcode makes every other size.
 ## Installing from Xcode
 
 Until a build reaches TestFlight, this is the way onto a phone. You need a Mac with
-Xcode 16 or later, CMake 3.30 or later (`brew install cmake`), and an Apple ID;
+Xcode 16 or later (Xcode 26 or later to upload, as under [TestFlight](#testflight)),
+CMake 3.30 or later (`brew install cmake`), and an Apple ID;
 a free one will do. With a free Apple ID the app stays installed for 7 days,
 after which you install it again the same way; with a paid developer account it
 stays for a year.
@@ -132,7 +133,9 @@ left out, the app is built unsigned, which the simulator runs as it is.
 
 The [iOS workflow](../../.github/workflows/ios.yml) builds the app for the
 simulator and for devices, unsigned, on every change, and keeps both for 7 days
-as `corncob-redux-ios-simulator` and `corncob-redux-ios-device-unsigned`. The
+as `corncob-redux-ios-simulator` and `corncob-redux-ios-device-unsigned`. Its
+jobs run on GitHub's `macos-26` image with Xcode 26.6, named by its path in the
+workflow's `DEVELOPER_DIR` rather than left to the image's default. The
 simulator build installs with `xcrun simctl install booted Corncob.app`; the
 device build has to be signed before a device will install it.
 
@@ -146,6 +149,13 @@ job reads its secrets from the repository's `apple-testflight` environment, and
 is skipped, passing, until they are all set. Each upload's build number is the
 workflow run's number and its attempt, such as `57.1`, so that rerunning a
 run that uploaded still gives a new one.
+
+App Store Connect takes only apps built with the iOS 26 SDK or later, which
+comes with Xcode 26; an app built with Xcode 16's iOS 18 SDK is refused at the
+upload. From April 2027, Apple requires the iOS 27 SDK, from Xcode 27, which
+GitHub runs on its `xcode-27` image: before then the workflow's jobs have to
+move there, with `DEVELOPER_DIR` naming Xcode 27. Each archive carries the
+app's dSYM, so App Store Connect can symbolicate crash reports.
 
 | In `apple-testflight` | What it is |
 | --- | --- |

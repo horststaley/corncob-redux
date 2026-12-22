@@ -20,6 +20,11 @@ on:
 permissions:
   contents: read
 
+# Xcode 26, with the iOS 26 SDK that App Store Connect requires of uploads, chosen by path rather than left to the image's
+# default. GitHub's macos-26 image keeps the newest patch of each minor version at this path.
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
@@ -27,7 +32,7 @@ concurrency:
 jobs:
   app:
     name: ios / ${{ matrix.name }}
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -48,6 +53,7 @@ jobs:
           persist-credentials: false
       - name: Show the tools
         run: |
+          xcode-select -p
           xcodebuild -version
           xcrun --sdk ${{ matrix.sdk }} --show-sdk-version
           cmake --version
@@ -67,6 +73,10 @@ jobs:
           plutil -p "$app/Info.plist"
           lipo -info "$app/Corncob"
           test -f "$app/Assets.car"
+          # The dSYM that an archive gives App Store Connect, its UUID the app's.
+          dwarfdump --uuid "$app/Corncob" "$app.dSYM"
+          [[ $(dwarfdump --uuid "$app/Corncob" | cut -d' ' -f2) == $(dwarfdump --uuid "$app.dSYM" | cut -d' ' -f2) ]] \
+            || { echo "::error::The build made no dSYM that matches the app"; exit 1; }
           mkdir dist
           if [[ $SDK == iphonesimulator ]]; then
             ditto -c -k --keepParent "$app" dist/Corncob-simulator.zip
@@ -90,7 +100,7 @@ jobs:
   # tilt, and stills of the White Sands landing; logs, frame times, screenshots and stills are kept.
   simulator:
     name: ios / simulator runs
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     needs: app
     defaults:
@@ -104,6 +114,11 @@ jobs:
         with:
           name: corncob-redux-ios-simulator
           path: app
+      - name: Show the tools
+        run: |
+          xcode-select -p
+          xcodebuild -version
+          xcrun simctl list runtimes
       - name: Run in the simulator
         run: |
           ditto -x -k app/Corncob-simulator.zip app
@@ -139,7 +154,7 @@ jobs:
   # variable are all set. The key is written only into the runner's temporary folder, and removed whatever happens.
   testflight:
     name: ios / TestFlight upload
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     needs: app
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
@@ -169,6 +184,16 @@ jobs:
         if: steps.secrets.outputs.present == 'true'
         with:
           persist-credentials: false
+      # App Store Connect refuses an app built with an iOS SDK older than 26.
+      - name: Show the tools
+        if: steps.secrets.outputs.present == 'true'
+        run: |
+          xcode-select -p
+          xcodebuild -version
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK $sdk"
+          (( ${sdk%%.*} >= 26 )) || { echo "::error::The iOS $sdk SDK is too old for App Store Connect, which needs iOS 26 or later"; exit 1; }
+          cmake --version
       # The team ID lands in the build tree and derived data, so both stay in the runner's temporary folder. The build
       # number is the run's number and attempt, so that a rerun after an upload still raises it.
       - name: Configure for the developer account
@@ -189,6 +214,7 @@ jobs:
           project=$(find "$RUNNER_TEMP/build-ios" -maxdepth 1 -name '*.xcodeproj' | head -n 1)
           xcodebuild -project "$project" -scheme corncob_ios -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" -archivePath "$RUNNER_TEMP/Corncob.xcarchive" "${signing[@]}" -quiet archive
+          ls "$RUNNER_TEMP/Corncob.xcarchive/dSYMs" || echo "::warning::The archive holds no dSYM, so App Store Connect gets no symbols"
           cat > "$RUNNER_TEMP/export.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
