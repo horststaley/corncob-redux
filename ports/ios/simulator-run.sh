@@ -4,7 +4,7 @@
 # screenshot of each; stills of GEN-49's White Sands landing with each renderer at set moments, as the capture tool
 # takes them; and the home screen with the app's icon. On that iPhone, the iPhone Duo, an iPad and a small iPhone:
 # screenshots of the buttons in flight and on foot, with their pop-out shut and open, and the screen each gives the app
-# in each run's log.
+# in each run's log. The Duo stays folded, on its outer screen: simctl has no way to unfold it.
 #
 #   ports/ios/simulator-run.sh PATH/TO/Corncob.app OUTPUT_DIRECTORY
 #
@@ -81,8 +81,6 @@ use() {
 }
 
 display=                                                                       # The screen to take, where the device has more than one.
-inner=
-outer=
 # A screenshot of the screen shown, as NAME.png, turned upright: the app is landscape, and the simulator, held landscape
 # right, gives some devices' screens as they stand in portrait.
 shoot() {
@@ -101,63 +99,20 @@ shoot() {
   fi
 }
 
-# A foldable's screens: the larger the inner one, shown unfolded, the smaller the outer, shown folded, each as simctl
-# names it, found by taking a screenshot of each that simctl lists.
-find_screens() {
-  local listed best_area=0 least_area=0 candidate area
-  listed=$(xcrun simctl io "$device" enumerate 2>&1)
-  echo "$listed"
-  inner=
-  outer=
-  for candidate in $( (grep -oE '[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}|(Internal|External)-[0-9]+' <<< "$listed"; echo internal; echo primary) | awk '!seen[$0]++'); do
-    if xcrun simctl io "$device" screenshot --display="$candidate" "$out/screen-probe.png" > /dev/null 2>&1; then
-      area=$(( $(sips -g pixelWidth "$out/screen-probe.png" | awk '/pixelWidth/ {print $2}') * $(sips -g pixelHeight "$out/screen-probe.png" | awk '/pixelHeight/ {print $2}') ))
-      echo "Screen $candidate: $area pixels"
-      (( area > best_area )) && { best_area=$area; inner=$candidate; }
-      (( least_area == 0 || area < least_area )) && { least_area=$area; outer=$candidate; }
-    fi
-  done
-  rm -f "$out/screen-probe.png"
-  echo "Inner screen: ${inner:-none}; outer screen: ${outer:-none}"
-  [[ -n $inner && -n $outer && $inner != "$outer" ]]
-}
-
-# Folds or unfolds the foldable: one screen's power off and the other's on, as closing or opening it does.
-fold() {
-  echo "Folding: the inner screen off and the outer on"
-  xcrun simctl io "$device" screenConfig --display="$inner" power off || echo "::warning::The inner screen could not be turned off"
-  xcrun simctl io "$device" screenConfig --display="$outer" power on || echo "::warning::The outer screen could not be turned on"
-  display=$outer
-}
-unfold() {
-  echo "Unfolding: the outer screen off and the inner on"
-  xcrun simctl io "$device" screenConfig --display="$outer" power off || echo "::warning::The outer screen could not be turned off"
-  xcrun simctl io "$device" screenConfig --display="$inner" power on || echo "::warning::The inner screen could not be turned on"
-  display=$inner
-}
-
-# One run of the app: NAME, the seconds it may take, what to do while it runs, then its options. What to do is a list
-# of SECONDS:ACTION, in order of their seconds from the start: shot, a screenshot as NAME.png; shot-SUFFIX, one as
-# NAME-SUFFIX.png; fold; or unfold. simctl waits for the app to end, printing what it prints; a run that overstays is
+# One run of the app: NAME, the seconds it may take, when to take a screenshot as NAME.png, in seconds from the start (0
+# for none), then its options. simctl waits for the app to end, printing what it prints; a run that overstays is
 # stopped, and fails.
 run() {
-  local name=$1 limit=$2 events=$3
+  local name=$1 limit=$2 shot=$3
   shift 3
   echo "::group::$name: $*"
   perl -e 'alarm shift; exec @ARGV' "$limit" \
     xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" "$@" > "$out/$name.log" 2>&1 &
-  local launched=$! began=$SECONDS event at action
-  for event in $events; do
-    at=${event%%:*}
-    action=${event#*:}
-    (( at > SECONDS - began )) && sleep $(( at - (SECONDS - began) ))
-    case $action in
-      shot) shoot "$name" ;;
-      shot-*) shoot "$name-${action#shot-}" ;;
-      fold) fold ;;
-      unfold) unfold ;;
-    esac
-  done
+  local launched=$!
+  if (( shot > 0 )); then
+    sleep "$shot"
+    shoot "$name"
+  fi
   wait "$launched"
   local ended=$?
   cat "$out/$name.log"
@@ -178,13 +133,16 @@ while IFS=$'\t' read -r -u 3 role udid name; do
     continue
   fi
   echo "::endgroup::"
+  # The iPhone Duo has two screens, so simctl is told which to take: the outer one, as simctl can't unfold it.
+  display=
+  [[ $role == duo ]] && display=primary
   # The first launch on a device just booted is slow: this one is for that alone.
-  run "warm-up-$role" 90 "" --seconds=8 --no-sound --no-music
+  run "warm-up-$role" 90 0 --seconds=8 --no-sound --no-music
   if [[ $role == iphone ]]; then
     for renderer in cpu gpu; do
       # --theatre starts free flight at once, as the PC game's does; the made-up tilt flies it from an aircraft in the air.
       began=$SECONDS
-      run "flight-$renderer" 120 25:shot --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
+      run "flight-$renderer" 120 25 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
         --frame-times="flight-$renderer.log" --seconds=50 --no-sound --no-music
       cp "$documents/flight-$renderer.log" "$out/flight-$renderer-frame-times.log" || failed=1
       grep -q '^tilt at ' "$out/flight-$renderer.log" || { echo "::error::flight-$renderer flew without the made-up tilt"; failed=1; }
@@ -194,37 +152,19 @@ while IFS=$'\t' read -r -u 3 role udid name; do
     for renderer in cpu gpu; do
       for at in 0 12 24; do
         still="landing-$renderer-$at"
-        run "$still" 120 "" --scene=white-sands-landing --hold-at="$at" --resolution=1920x1080 --renderer="$renderer" --capture="$still.png" \
+        run "$still" 120 0 --scene=white-sands-landing --hold-at="$at" --resolution=1920x1080 --renderer="$renderer" --capture="$still.png" \
           --capture-at=2 --no-sound --no-music --no-controls
         cp "$documents/$still.png" "$out/$still.png" || failed=1
       done
     done
   fi
-  display=
-  if [[ $role == duo ]]; then
-    # The Duo starts folded, the outer screen shown: the buttons there, then unfolded for the rest.
-    if find_screens; then
-      display=$outer
-      run "controls-duo-folded-flight" 90 14:shot --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=20 --no-sound --no-music
-      unfold
-      sleep 3
-    else
-      echo "::warning::The iPhone Duo's inner and outer screens could not be told apart, so it was not unfolded"
-    fi
-  fi
   # The buttons, with the pop-out shut and open: in flight, flown by the made-up tilt, and on foot, where free flight
   # starts without it, once Enter has put away the first radio message.
   for more in "" "-more"; do
-    run "controls-$role-flight$more" 90 14:shot --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=20 --no-sound --no-music \
+    run "controls-$role-flight$more" 90 14 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=20 --no-sound --no-music \
       ${more:+--show-more}
-    run "controls-$role-walking$more" 90 12:shot --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=18 --no-sound --no-music ${more:+--show-more}
+    run "controls-$role-walking$more" 90 12 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=18 --no-sound --no-music ${more:+--show-more}
   done
-  if [[ $role == duo && -n $display ]]; then
-    grep -q '^screen: 9[0-9][0-9]x' "$out/controls-duo-flight.log" || echo "::warning::The app was not given the unfolded Duo's inner screen"
-    # Folded mid-flight and unfolded again.
-    run "controls-duo-refold" 90 "8:fold 13:shot-folded 18:unfold 24:shot-unfolded" --theatre=white_sands --renderer=gpu --throttle-up=10 \
-      --simulate-tilt=wave --seconds=30 --no-sound --no-music
-  fi
   if [[ $role == iphone ]]; then
     # The home screen, with the app's icon and name among the simulator's own apps, once the app has ended: an app the
     # simulator installs goes on its first page while there is room.

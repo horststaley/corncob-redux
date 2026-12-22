@@ -18,6 +18,7 @@
 #include "game/preferences.h"
 #include "hid_keys.h"
 #include "metal_presenter.h"
+#include "screen_turn.h"
 #include "tilt.h"
 #include "touch_game.h"
 #include "touch_pad.h"
@@ -124,6 +125,9 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   tilt_vec3 reference;
   tilt_orientation reference_orientation;                                     // The way up the screen was when the reference was taken.
   bool referenced;
+  int quarters;                                                                // The screen's quarter turns from the device's axes.
+  bool refit;                                                                  // The screen changed size, as when a foldable folds.
+  CGSize laid_out;                                                             // The screen's size as last laid out.
   bool was_flying;
   bool naming;                                                                 // Whether the last frame asked for a name.
   // The controller's buttons as last seen, to act on each press once.
@@ -251,6 +255,9 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 
 - (void)viewDidLayoutSubviews {
   [super viewDidLayoutSubviews];
+  // A new size, as when a foldable folds or unfolds, may be a screen mounted otherwise: the tilt recentres on it.
+  if(!CGSizeEqualToSize(laid_out, CGSizeZero) && !CGSizeEqualToSize(laid_out, self.view.bounds.size)) refit = true;
+  laid_out = self.view.bounds.size;
   CGFloat const scale{[self scale]};
   auto *const layer{static_cast<CAMetalLayer *>(self.view.layer)};
   layer.contentsScale = scale;
@@ -315,8 +322,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   return tilt_vec3{now.gravity.x, now.gravity.y, now.gravity.z};
 }
 
-// The reference, in the device's own axes, kept for the same hold when the screen turns over from one landscape to the
-// other: the device then holds the same attitude upside down, its x and y the other way round.
+// The reference, in the axes of the screen as it is mounted, kept for the same hold when the screen turns over from one
+// landscape to the other: the device then holds the same attitude upside down, its x and y the other way round.
 - (void)followTurn {
   tilt_orientation const now{[self orientation]};
   if(!referenced) {
@@ -327,11 +334,15 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   reference_orientation = now;
 }
 
+// The attitude held now becomes the centre, on the screen as it is mounted: held as on recentring, gravity tells which
+// way that is, which on the unfolded iPhone Duo is a quarter turn from the phone's body.
 - (void)recentre {
   if(auto const now{[self gravity]}) {
     [self followTurn];
-    reference = tilt_recentre(*now, reference);
+    quarters = corncob::ios::screen_quarters(*now, [self orientation], quarters);
+    reference = tilt_recentre(corncob::ios::screen_gravity(*now, quarters), reference);
     referenced = true;
+    refit = false;
   }
 }
 
@@ -571,7 +582,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     if(sensitivity > 0) {
       if(auto const now{[self gravity]}) {
         [self followTurn];
-        held.tilt = tilt_to_axes(*now, [self orientation], reference, sensitivity);
+        held.tilt = tilt_to_axes(corncob::ios::screen_gravity(*now, quarters), [self orientation], reference, sensitivity);
       }
     }
     [self controller:held flying:was_flying];
@@ -585,8 +596,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       game.reset();
       exit(missed ? EXIT_FAILURE : EXIT_SUCCESS);
     }
-    // A flight starts from the attitude the device is held in.
-    if(shown.flying && !was_flying) [self recentre];
+    // A flight starts from the attitude the device is held in, and so does one that goes on on a screen of a new size.
+    if(shown.flying && (!was_flying || refit)) [self recentre];
     was_flying = shown.flying;
     naming = shown.naming;
     if(!shown.menu_text && typing.isFirstResponder) {

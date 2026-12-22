@@ -9,6 +9,7 @@
 #include "game/joystick.h"
 #include "game/session.h"
 #include "maths/fixed.h"
+#include "ports/ios/src/screen_turn.h"
 #include "ports/ios/src/tilt.h"
 #include "resources/assets.h"
 
@@ -128,6 +129,39 @@ void mapping_checks() {
   require(tilt_to_axes({0.0, 2.0, 0x1p-1074}, TILT_LANDSCAPE_RIGHT, reference, 1).y == 32'767, "a small component lost the pitch");
 }
 
+void turn_checks() {
+  /// A screen mounted quarter turns from the device's axes, as the unfolded iPhone Duo's is, is found by recentring with
+  /// it held upright in landscape, and then tilts as any screen does; a screen held so, mounted as the device's own, and
+  /// gravity that can't say, keep the quarter turns they have
+  using ios::screen_gravity;
+  using ios::screen_quarters;
+  for(auto const orientation : {TILT_LANDSCAPE_RIGHT, TILT_LANDSCAPE_LEFT}) {
+    auto const reference{tilt_default_reference(orientation)};
+    for(int const quarters : {0, 1, 2, 3}) {
+      for(double const roll : {-25.0, 0.0, 15.0}) {
+        for(double const back : {10.0, 40.0, 60.0}) {
+          // What the device measures, its screen held so.
+          auto const measured{screen_gravity(held(roll, back, orientation), -quarters)};
+          require(screen_quarters(measured, orientation, 0) == quarters && screen_quarters(measured, orientation, quarters) == quarters,
+                  std::format("a screen mounted {} quarter turns, rolled {} and tilted back {}, isn't found", quarters, roll, back));
+          auto const found{tilt_to_axes(screen_gravity(measured, quarters), orientation, reference, 1)};
+          auto const plain{tilt_to_axes(held(roll, back, orientation), orientation, reference, 1)};
+          require(found.x == plain.x && found.y == plain.y, "a screen mounted quarter turns tilts otherwise");
+        }
+      }
+    }
+    // Rolled 50 degrees on recentring, the screen is still taken as mounted as it was.
+    require(screen_quarters(held(50, 40, orientation), orientation, 0) == 0, "a roll on recentring turned the screen");
+    require(screen_quarters(held(-50, 40, orientation), orientation, 0) == 0, "a roll on recentring turned the screen");
+  }
+  double const nan{std::numeric_limits<double>::quiet_NaN()};
+  for(auto const unsure : {tilt_vec3{0, 0, -1}, tilt_vec3{0.2, 0.1, -1}, tilt_vec3{nan, 0, -1}, tilt_vec3{0, 0, 0}}) {
+    require(screen_quarters(unsure, TILT_LANDSCAPE_RIGHT, 2) == 2 && screen_quarters(unsure, TILT_LANDSCAPE_RIGHT, -1) == 3, "gravity that can't say turned the screen");
+  }
+  require(screen_gravity({1, 2, 3}, 5).x == screen_gravity({1, 2, 3}, 1).x && screen_gravity({1, 2, 3}, -1).y == screen_gravity({1, 2, 3}, 3).y,
+          "quarter turns aren't counted round");
+}
+
 struct flown {
   double pitch;                                                                // Degrees, as the engine keeps it: positive nose down.
   double roll;
@@ -206,6 +240,7 @@ void walking_checks() {
 int main() {
   /// The iOS game's tilt to fly, with gravity made up as Core Motion would measure it, since the simulator has none
   mapping_checks();
+  turn_checks();
   flight_checks();
   walking_checks();
   std::cout << "tilt maps to the stick and flies the aircraft" << std::endl;

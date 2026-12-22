@@ -22,6 +22,13 @@ makes however you hold it then the centre. From there:
 - tilt the top edge away from you to push the nose down, and towards you to
   pull it up.
 
+On the iPhone Duo, unfolded, the screen is a quarter turn from the phone
+inside it: the game's landscape is the phone held upright. The tilt finds
+this for itself each time it centres, from which way down the screen is as
+you hold it, so hold it in landscape and tilted back as above when a flight
+starts and when you press **LEVEL**. Folding or unfolding it in flight
+centres the tilt again on the screen you then hold.
+
 The first 2 degrees do nothing, so the aircraft stays steady in your hands;
 full deflection comes 30 degrees beyond them, at 32. The stick goes through the original's
 joystick response, as a PC joystick does.
@@ -37,8 +44,8 @@ keyboard. The setting is kept.
 
 ### Buttons
 
-Every control the keyboard has is on the screen, laid out for flying and for
-walking: the buttons change when you leave the aircraft or climb into one, and
+Every control in the game's key bindings is on the screen, with the mission,
+score and help pages, laid out for flying and for walking: the buttons change when you leave the aircraft or climb into one, and
 show only the controls that work there. The ones used most are always on the
 screen; **MORE** opens a pop-out of the rest, and closes it again. The buttons
 stay off the gauges, standing above them where the panel is as wide as the
@@ -69,7 +76,8 @@ In flight's pop-out: **ROCKET** (rocket booster), **EJECT**, **CHUTE** (opens
 the parachute), **LOOK** (look around), **REAR** (the chase view's rear-view
 mirror), **PANEL** (shows the cockpit), **MAP**, **RADIO** (radio messages),
 **GROUND** (ground detail), **REMOTE** (remote aircraft control) and **SOUND**
-(sound effects); each but ROCKET and EJECT is lit while on.
+(sound effects), each but ROCKET and EJECT lit while on; and **MISSION**,
+**SCORE** and **HELP**, the pages the keyboard's F2, F3 and F4 show.
 
 On foot:
 
@@ -89,7 +97,7 @@ On foot:
 | MORE | top, middle | opens and closes the pop-out |
 
 On foot's pop-out: **RESCUE** (calls rescue), **CHUTE**, **MAP**, **RADIO**,
-**GROUND** and **REMOTE**. With **REMOTE** on, you fly the remote aircraft with
+**GROUND**, **REMOTE**, **MISSION**, **SCORE** and **HELP**. With **REMOTE** on, you fly the remote aircraft with
 the flight buttons, from where you stand.
 
 In the menus, the arrows move as the arrow keys do, **OK** is Enter and
