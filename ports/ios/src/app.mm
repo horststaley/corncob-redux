@@ -241,13 +241,13 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   if(shown.gauges) {
     CGRect const placed{corncob::ios::frame_placement([self safeArea], shown.size)};
     if(!CGRectIsNull(placed)) {
+      // From the frame's pixels to the drawable's, as the frame is placed, then to the view's points and the pad's.
       double const across{placed.size.width / shown.size.width};
       double const down{placed.size.height / shown.size.height};
       CGFloat const scale{[self scale]};
-      CGRect const gauges{CGRectMake(placed.origin.x + shown.gauges->left * across, placed.origin.y + shown.gauges->top * down, shown.gauges->width * across,
-                                     shown.gauges->height * down)};
-      CGPoint const offset{[pad convertPoint:CGPointZero fromView:self.view]};
-      scene.gauges = CGRectOffset(CGRectMake(gauges.origin.x / scale, gauges.origin.y / scale, gauges.size.width / scale, gauges.size.height / scale), offset.x, offset.y);
+      CGRect const gauges{CGRectMake((placed.origin.x + shown.gauges->left * across) / scale, (placed.origin.y + shown.gauges->top * down) / scale,
+                                     shown.gauges->width * across / scale, shown.gauges->height * down / scale)};
+      scene.gauges = [pad convertRect:gauges fromView:self.view];
     }
   }
   return scene;

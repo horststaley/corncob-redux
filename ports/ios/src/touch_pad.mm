@@ -407,8 +407,7 @@ double heights(std::vector<item> const &items) {
     if(found == fingers.end()) continue;
     // A tap acts where the finger lifts on the button it went down on; MORE opens and closes the pop-out here.
     auto const *const key{[self keyAt:[touch locationInView:self]]};
-    auto const pressed{std::ranges::find(keys, found->second.id, &pad_key::id)};
-    if(key && key->id == found->second.id && pressed != keys.end() && !pressed->held) {
+    if(key && key->id == found->second.id && !key->held) {
       if(key->id.button == pad_button::more) toggled = !toggled;
       else taps.push_back(found->second.id);
     }
@@ -428,9 +427,11 @@ double heights(std::vector<item> const &items) {
 }
 
 - (control_set)heldControls {
+  // Each finger's button is laid out: layoutKeys lets go of those that aren't.
   control_set held;
-  for(auto const &key : keys) {
-    if(key.held && key.id.button == pad_button::control && [self holding:key.id]) held.set(static_cast<std::size_t>(key.id.control));
+  for(auto const &entry : fingers) {
+    finger const &each{entry.second};
+    if(each.on && each.id.button == pad_button::control && held_control(each.id.control)) held.set(static_cast<std::size_t>(each.id.control));
   }
   return held;
 }

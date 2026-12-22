@@ -93,9 +93,7 @@ shoot() {
   fi
   rm -f "$out/$name.err"
   local width height
-  local width height
-  width=$(sips -g pixelWidth "$out/$name.png" | awk '/pixelWidth/ {print $2}')
-  height=$(sips -g pixelHeight "$out/$name.png" | awk '/pixelHeight/ {print $2}')
+  read -r width height < <(sips -g pixelWidth -g pixelHeight "$out/$name.png" | awk '/pixelWidth/ {w = $2} /pixelHeight/ {h = $2} END {print w, h}')
   if ! [[ $width =~ ^[0-9]+$ && $height =~ ^[0-9]+$ ]]; then
     echo "::error::The screenshot of $name could not be read"
     failed=1
@@ -104,6 +102,11 @@ shoot() {
   if (( height > width )); then
     sips --rotate 270 "$out/$name.png" > /dev/null || { echo "::error::The screenshot of $name could not be turned"; failed=1; }
   fi
+}
+
+# Whether the app whose log is LOG is up, which it says as it first lays out the screen.
+up() {
+  grep -q '^screen: ' "$1" 2> /dev/null
 }
 
 # One run of the app: NAME, the seconds it may take, when to take a screenshot as NAME.png, in seconds from the app's
@@ -119,14 +122,14 @@ run() {
     xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" "$@" > "$out/$name.log" 2>&1 &
   local launched=$!
   if (( shot > 0 )); then
-    # From when the app is up, which it says as it first lays out the screen: a launch can be slow to start. A run that
-    # never says so, within a minute or before it ends, has no screenshot to take.
+    # From when the app is up: a launch can be slow to start. A run that isn't up within a minute, or before it ends, has
+    # no screenshot to take.
     local waited=0
-    while ! grep -q '^screen: ' "$out/$name.log" 2> /dev/null && (( waited < 60 )) && kill -0 "$launched" 2> /dev/null; do
+    until up "$out/$name.log" || (( waited >= 60 )) || ! kill -0 "$launched" 2> /dev/null; do
       sleep 1
       (( waited += 1 ))
     done
-    if grep -q '^screen: ' "$out/$name.log" 2> /dev/null; then
+    if up "$out/$name.log"; then
       sleep "$shot"
       if kill -0 "$launched" 2> /dev/null; then
         shoot "$name"
