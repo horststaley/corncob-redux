@@ -283,11 +283,13 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   char const *const orientation{turned == UIInterfaceOrientationLandscapeLeft ? "landscape left" : turned == UIInterfaceOrientationLandscapeRight ? "landscape right"
     : turned == UIInterfaceOrientationPortrait ? "portrait" : turned == UIInterfaceOrientationPortraitUpsideDown ? "portrait upside down" : "unknown"};
   CGRect const screen{self.view.window.screen.bounds};
+  CGRect const native{self.view.window.screen.nativeBounds};
   NSString *const report{[NSString stringWithFormat:@"screen: %.0fx%.0f points at %.2gx, safe area insets top %.0f left %.0f bottom %.0f right %.0f, %s, size classes %s wide and %s high, "
-                                                    @"the screen %.0fx%.0f, the device %s",
+                                                    @"the screen %.0fx%.0f, %.0fx%.0f pixels as mounted, %s, the device %s",
                                                     self.view.bounds.size.width, self.view.bounds.size.height, [self scale], insets.top, insets.left, insets.bottom, insets.right,
                                                     orientation, size_class(traits.horizontalSizeClass), size_class(traits.verticalSizeClass), screen.size.width,
-                                                    screen.size.height, UIDevice.currentDevice.model.UTF8String]};
+                                                    screen.size.height, native.size.width, native.size.height, [self turnableScreen] ? "may be turned from the body" : "mounted as the body",
+                                                    UIDevice.currentDevice.model.UTF8String]};
   if([report isEqualToString:reported]) return;
   reported = report;
   std::cout << report.UTF8String << std::endl;
@@ -334,12 +336,21 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   reference_orientation = now;
 }
 
-// The attitude held now becomes the centre, on the screen as it is mounted: held as on recentring, gravity tells which
-// way that is, which on the unfolded iPhone Duo is a quarter turn from the phone's body.
+// Whether the screen may be mounted turned from the device's body, in whose axes Core Motion measures: a phone's screen
+// wider across than any single-screen phone's, as the unfolded iPhone Duo's inner one is. An iPad's screen, and a phone's
+// that is its only one, are mounted as their bodies are.
+- (bool)turnableScreen {
+  UIScreen *const screen{self.view.window.screen ?: UIScreen.mainScreen};
+  CGSize const native{screen.nativeBounds.size};
+  return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone && std::min(native.width, native.height) > 1600;
+}
+
+// The attitude held now becomes the centre, on the screen as it is mounted: on one that may be turned, held as on
+// recentring, gravity tells which way that is, which on the unfolded iPhone Duo is a quarter turn from the phone's body.
 - (void)recentre {
   if(auto const now{[self gravity]}) {
     [self followTurn];
-    quarters = corncob::ios::screen_quarters(*now, [self orientation], quarters);
+    quarters = corncob::ios::screen_quarters(*now, [self orientation], [self turnableScreen], quarters);
     reference = tilt_recentre(corncob::ios::screen_gravity(*now, quarters), reference);
     referenced = true;
     refit = false;

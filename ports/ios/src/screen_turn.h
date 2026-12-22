@@ -12,8 +12,9 @@ namespace corncob::ios {
 tilt_vec3 screen_gravity(tilt_vec3 gravity, int quarters);
 
 // The quarter turns, 0 to 3, of the screen held as on recentring, in landscape and upright enough that gravity runs
-// towards its foot: quarters, unless under it gravity runs more than 60 degrees from the foot and under another within
-// 30, which that other then is. quarters too when gravity lies within 25 degrees of the screen's face or isn't usable.
-int screen_quarters(tilt_vec3 gravity, tilt_orientation orientation, int quarters);
+// towards its foot. A screen that can't be turned, as every screen but a foldable's inner one is, has none: gravity alone
+// can't tell a turned screen from one rolled on its side, as by a player lying down. One that can, has those that put
+// gravity nearest its foot; quarters, the turns it has, when gravity lies within 25 degrees of its face or isn't usable.
+int screen_quarters(tilt_vec3 gravity, tilt_orientation orientation, bool turnable, int quarters);
 
 } // namespace corncob::ios

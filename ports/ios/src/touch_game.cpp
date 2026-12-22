@@ -397,8 +397,8 @@ void touch_game::state::write_summary() {
 }
 
 void touch_game::state::describe_controls(shown_frame &shown) const {
-  /// The controls that apply on foot or in flight, as the keys' bindings say, which of them are on, and, in an aircraft,
-  /// where the panel's gauges are: as the scene renderer places the 640x350 panel, at the foot of the frame, scaled by
+  /// The controls that apply on foot or in flight, as the keys' bindings say, which of them are on, and, where the cockpit's panel
+  /// is drawn, where its gauges are: as the scene renderer places the 640x350 panel, at the foot of the frame, scaled by
   /// whole steps where it can be, its gauges its lowest 150 rows
   auto const &settings{front->options()};
   bool const walking{game->player() == game::player_mode::on_foot && !game->remote_control()};
@@ -411,7 +411,7 @@ void touch_game::state::describe_controls(shown_frame &shown) const {
   }};
   bool const in_aircraft{game->player() == game::player_mode::in_aircraft};
   using control = game::control_id;
-  light(control::flaps, in_aircraft && game->craft().flaps);
+  light(control::flaps, (in_aircraft || game->remote_control()) && game->craft().flaps);
   light(control::autopilot, game->autopilot_engaged());
   light(control::map, game->in_map());
   light(control::messages, game->messages_enabled());
@@ -423,7 +423,8 @@ void touch_game::state::describe_controls(shown_frame &shown) const {
   light(control::sound, sound_on);
   light(control::parachute, game->player() == game::player_mode::on_foot && game->pilot().parachute);
   shown.chasing = game->chasing();
-  if(in_aircraft && shown.size.width != 0 && shown.size.height != 0) {
+  // The panel is drawn in the cockpit's view only, and not over the map.
+  if(in_aircraft && !game->in_map() && observer.cockpit && shown.size.width != 0 && shown.size.height != 0) {
     double const width{static_cast<double>(shown.size.width)};
     double const height{static_cast<double>(shown.size.height)};
     double const available{std::min(width / 640.0, height / 350.0)};
@@ -466,8 +467,14 @@ bool touch_game::chasing() const noexcept {
 }
 
 void touch_game::control(game::control_id const id) {
+  /// As a bound key's release does: nothing in the builder, in the map only the map's own control, which closes it, and
+  /// otherwise only where its binding applies, on foot or in flight as the player is now
   auto &s{*self};
-  if(s.keys->scripted || !s.front->in_flight()) return;
+  if(s.keys->scripted || !s.front->in_flight() || s.game->in_builder()) return;
+  if(s.game->in_map() && id != game::control_id::map) return;
+  bool const walking{s.game->player() == game::player_mode::on_foot && !s.game->remote_control()};
+  auto const &bindings{s.front->options().bindings};
+  if(std::ranges::none_of(bindings, [&](game::control_binding const &binding) { return binding.id == id && game::applies(binding, walking); })) return;
   game::activate_control(*s.keys, id);
 }
 

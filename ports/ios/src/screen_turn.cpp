@@ -37,16 +37,20 @@ tilt_vec3 screen_gravity(tilt_vec3 const g, int const quarters) {
   }
 }
 
-int screen_quarters(tilt_vec3 const gravity, tilt_orientation const orientation, int const quarters) {
-  int const current{((quarters % 4) + 4) % 4};
-  double constexpr degree{std::numbers::pi / 180.0};
-  auto const now{from_foot(screen_gravity(gravity, current), orientation)};
-  if(!now || *now <= 60.0 * degree) return current;
-  for(int other{0}; other != 4; ++other) {
-    auto const there{from_foot(screen_gravity(gravity, other), orientation)};
-    if(other != current && there && *there < 30.0 * degree) return other;
+int screen_quarters(tilt_vec3 const gravity, tilt_orientation const orientation, bool const turnable, int const quarters) {
+  if(!turnable) return 0;
+  // Turning the screen in its own plane leaves gravity as near its face as it was.
+  if(!from_foot(gravity, orientation)) return ((quarters % 4) + 4) % 4;
+  int nearest{0};
+  double nearest_angle{std::numbers::pi};
+  for(int turns{0}; turns != 4; ++turns) {
+    double const angle{from_foot(screen_gravity(gravity, turns), orientation).value_or(std::numbers::pi)};
+    if(angle < nearest_angle) {
+      nearest = turns;
+      nearest_angle = angle;
+    }
   }
-  return current;
+  return nearest;
 }
 
 } // namespace corncob::ios
