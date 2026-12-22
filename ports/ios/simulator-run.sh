@@ -99,8 +99,8 @@ shoot() {
   fi
 }
 
-# One run of the app: NAME, the seconds it may take, when to take a screenshot as NAME.png, in seconds from the start (0
-# for none), then its options. simctl waits for the app to end, printing what it prints; a run that overstays is
+# One run of the app: NAME, the seconds it may take, when to take a screenshot as NAME.png, in seconds from the app's
+# start (0 for none), then its options. simctl waits for the app to end, printing what it prints; a run that overstays is
 # stopped, and fails.
 run() {
   local name=$1 limit=$2 shot=$3
@@ -110,6 +110,12 @@ run() {
     xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" "$@" > "$out/$name.log" 2>&1 &
   local launched=$!
   if (( shot > 0 )); then
+    # From when the app is up, which it says as it first lays out the screen: a launch can be slow to start.
+    local waited=0
+    while ! grep -q '^screen: ' "$out/$name.log" 2> /dev/null && (( waited < 60 )); do
+      sleep 1
+      (( waited += 1 ))
+    done
     sleep "$shot"
     shoot "$name"
   fi
@@ -142,7 +148,7 @@ while IFS=$'\t' read -r -u 3 role udid name; do
     for renderer in cpu gpu; do
       # --theatre starts free flight at once, as the PC game's does; the made-up tilt flies it from an aircraft in the air.
       began=$SECONDS
-      run "flight-$renderer" 120 25 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
+      run "flight-$renderer" 120 24 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
         --frame-times="flight-$renderer.log" --seconds=50 --no-sound --no-music
       cp "$documents/flight-$renderer.log" "$out/flight-$renderer-frame-times.log" || failed=1
       grep -q '^tilt at ' "$out/flight-$renderer.log" || { echo "::error::flight-$renderer flew without the made-up tilt"; failed=1; }
@@ -161,9 +167,9 @@ while IFS=$'\t' read -r -u 3 role udid name; do
   # The buttons, with the pop-out shut and open: in flight, flown by the made-up tilt, and on foot, where free flight
   # starts without it, once Enter has put away the first radio message.
   for more in "" "-more"; do
-    run "controls-$role-flight$more" 90 14 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=20 --no-sound --no-music \
+    run "controls-$role-flight$more" 90 13 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=20 --no-sound --no-music \
       ${more:+--show-more}
-    run "controls-$role-walking$more" 90 12 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=18 --no-sound --no-music ${more:+--show-more}
+    run "controls-$role-walking$more" 90 11 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=18 --no-sound --no-music ${more:+--show-more}
   done
   if [[ $role == iphone ]]; then
     # The home screen, with the app's icon and name among the simulator's own apps, once the app has ended: an app the
