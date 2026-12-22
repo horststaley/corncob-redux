@@ -4,9 +4,11 @@
 # screenshot of each; stills of GEN-49's White Sands landing with each renderer at set moments, as the capture tool
 # takes them; and the home screen with the app's icon. On that iPhone, the iPhone Duo, an iPad and a small iPhone:
 # screenshots of the buttons in flight and on foot, with their pop-out shut and open, and the screen each gives the app
-# in each run's log. The Duo stays folded, on its outer screen: simctl has no way to unfold it.
+# in each run's log. The Duo's are taken folded, on its outer screen, and then unfolded, on its inner one, by the
+# devicehubctl that DEVICEHUBCTL names (github.com/ChrisThoma/devicehubctl), as simctl has no way to unfold it; with no
+# DEVICEHUBCTL the Duo stays folded, and a devicehubctl that can't unfold it fails those stills alone.
 #
-#   ports/ios/simulator-run.sh PATH/TO/Corncob.app OUTPUT_DIRECTORY
+#   [DEVICEHUBCTL=PATH/TO/devicehubctl] ports/ios/simulator-run.sh PATH/TO/Corncob.app OUTPUT_DIRECTORY
 #
 # The output directory is made, or must be empty, so that nothing in it is from another run.
 #
@@ -174,6 +176,47 @@ run() {
   fi
 }
 
+# The buttons, with the pop-out shut and open, as PREFIX-flight, PREFIX-walking and those with -more: in flight, flown by
+# the made-up tilt, and on foot, where free flight starts without it, once Enter has put away the first radio message.
+controls() {
+  local more
+  for more in "" "-more"; do
+    run "$1-flight$more" 90 13 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=30 --no-sound --no-music \
+      ${more:+--show-more}
+    run "$1-walking$more" 90 11 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=28 --no-sound --no-music ${more:+--show-more}
+  done
+}
+
+# The Duo's buttons unfolded, on its inner screen: devicehubctl sweeps its hinge open, the runs are as folded, and it is
+# folded again after them. A run that the app's log doesn't put on the inner screen keeps no still.
+unfolded() {
+  if [[ -z ${DEVICEHUBCTL:-} ]]; then
+    echo "::warning::No DEVICEHUBCTL to unfold the iPhone Duo with: its stills are folded only"
+    return
+  fi
+  if ! "$DEVICEHUBCTL" "$device" hinge 180; then
+    echo "::error::devicehubctl could not unfold the iPhone Duo, so it has no unfolded stills"
+    failed=1
+    "$DEVICEHUBCTL" "$device" hinge 0
+    return
+  fi
+  sleep 3
+  # The inner screen, as devicehubctl numbers it: the outer is 1.
+  display=3
+  controls controls-duo-unfolded
+  local name
+  for name in controls-duo-unfolded-{flight,walking}{,-more}; do
+    # The inner screen is the one more than 1600 pixels across, which the app says may be turned from the body.
+    if ! grep '^screen: ' "$out/$name.log" | tail -n 1 | grep -qF 'may be turned from the body'; then
+      echo "::error::$name was not on the Duo's inner screen: its still is removed"
+      failed=1
+      rm -f "$out/$name.png"
+    fi
+  done
+  display=primary
+  "$DEVICEHUBCTL" "$device" hinge 0 || { echo "::error::devicehubctl could not fold the iPhone Duo again"; failed=1; }
+}
+
 while IFS=$'\t' read -r -u 3 role udid name; do
   echo "::group::$role: $name"
   if ! use "$udid"; then
@@ -212,13 +255,8 @@ while IFS=$'\t' read -r -u 3 role udid name; do
       done
     done
   fi
-  # The buttons, with the pop-out shut and open: in flight, flown by the made-up tilt, and on foot, where free flight
-  # starts without it, once Enter has put away the first radio message.
-  for more in "" "-more"; do
-    run "controls-$role-flight$more" 90 13 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=30 --no-sound --no-music \
-      ${more:+--show-more}
-    run "controls-$role-walking$more" 90 11 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=28 --no-sound --no-music ${more:+--show-more}
-  done
+  controls "controls-$role"
+  [[ $role == duo ]] && unfolded
   if [[ $role == iphone ]]; then
     # The home screen, with the app's icon and name among the simulator's own apps, once the app has ended: an app the
     # simulator installs goes on its first page while there is room.

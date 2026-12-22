@@ -295,7 +295,12 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 
 Files are in the app's Documents folder. [simulator-run.sh](simulator-run.sh)
 is what CI runs in the simulator: free flight in White Sands with each
-renderer, flown by the made-up tilt, and stills of the White Sands landing.
+renderer, flown by the made-up tilt, and stills of the White Sands landing;
+and on a standard iPhone, the iPhone Duo, an iPad and a small iPhone,
+screenshots of the buttons in flight and on foot. The Duo's are taken folded,
+and again unfolded by [devicehubctl](https://github.com/ChrisThoma/devicehubctl),
+which `DEVICEHUBCTL` names, as `simctl` has no way to unfold it. CI builds it
+from one pinned commit in the simulator job alone.
 
 ### How it is built
 
