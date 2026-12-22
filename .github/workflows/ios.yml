@@ -20,10 +20,10 @@ on:
 permissions:
   contents: read
 
-# Xcode 26, with the iOS 26 SDK that App Store Connect requires of uploads, chosen by path rather than left to the image's
-# default. GitHub's macos-26 image keeps the newest patch of each minor version at this path.
+# Xcode 27.1, with the iOS 27.1 SDK, on GitHub's xcode-27 image: the Xcode that horststaley/v3studio builds and uploads
+# its iPhone app with, that image's default, chosen here by path so that a change of the default doesn't change it.
 env:
-  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+  DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
@@ -32,7 +32,7 @@ concurrency:
 jobs:
   app:
     name: ios / ${{ matrix.name }}
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -100,7 +100,7 @@ jobs:
   # tilt, and stills of the White Sands landing; logs, frame times, screenshots and stills are kept.
   simulator:
     name: ios / simulator runs
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     needs: app
     defaults:
@@ -154,7 +154,7 @@ jobs:
   # variable are all set. The key is written only into the runner's temporary folder, and removed whatever happens.
   testflight:
     name: ios / TestFlight upload
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     needs: app
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
@@ -184,7 +184,7 @@ jobs:
         if: steps.secrets.outputs.present == 'true'
         with:
           persist-credentials: false
-      # App Store Connect refuses an app built with an iOS SDK older than 26.
+      # App Store Connect refuses an app built with an iOS SDK older than 26, and from April 2027 older than 27.
       - name: Show the tools
         if: steps.secrets.outputs.present == 'true'
         run: |
@@ -192,7 +192,7 @@ jobs:
           xcodebuild -version
           sdk=$(xcrun --sdk iphoneos --show-sdk-version)
           echo "iOS SDK $sdk"
-          (( ${sdk%%.*} >= 26 )) || { echo "::error::The iOS $sdk SDK is too old for App Store Connect, which needs iOS 26 or later"; exit 1; }
+          (( ${sdk%%.*} >= 27 )) || { echo "::error::The iOS $sdk SDK is too old for App Store Connect, which needs iOS 27 or later from April 2027"; exit 1; }
           cmake --version
       # The team ID lands in the build tree and derived data, so both stay in the runner's temporary folder. The build
       # number is the run's number and attempt, so that a rerun after an upload still raises it.
