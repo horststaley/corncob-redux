@@ -553,6 +553,15 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
         [NSUserDefaults.standardUserDefaults setDouble:chosen forKey:sensitivity_setting];
         break;
       }
+      case pad_button::mission:
+        [self press:keys::function(2)];
+        break;
+      case pad_button::score:
+        [self press:keys::function(3)];
+        break;
+      case pad_button::help:
+        [self press:keys::function(4)];
+        break;
       case pad_button::more:
         break;
       }

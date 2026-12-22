@@ -119,9 +119,6 @@ jobs:
           xcode-select -p
           xcodebuild -version
           xcrun simctl list runtimes
-          xcrun simctl list devicetypes
-          xcrun simctl help ui
-          xcrun simctl help io
       - name: Run in the simulator
         run: |
           ditto -x -k app/Corncob-simulator.zip app

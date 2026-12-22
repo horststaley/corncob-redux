@@ -91,7 +91,8 @@ struct layout {
 
 layout flight_layout() {
   /// The throttle and brakes at the left thumb, the weapons at the right, flaps, autopilot, the rudder, bombs and the view
-  /// within reach above them, and the rest in the pop-out
+  /// within reach above them, and the rest in the pop-out, with the pages F2, F3 and F4 show: the mission, the score and
+  /// help
   using enum control_id;
   return {
     .left{
@@ -105,7 +106,7 @@ layout flight_layout() {
     .middle{control(fast_forward, "FAST"), button(pad_button::more, "MORE")},
     .more{control(rocket, "ROCKET"), control(eject, "EJECT"), control(parachute, "CHUTE"), control(look, "LOOK"), control(rear, "REAR"),
           control(cockpit, "PANEL"), control(map, "MAP"), control(messages, "RADIO"), control(ground, "GROUND"), control(remote, "REMOTE"),
-          control(sound, "SOUND")},
+          control(sound, "SOUND"), button(pad_button::mission, "MISSION"), button(pad_button::score, "SCORE"), button(pad_button::help, "HELP")},
   };
 }
 
@@ -124,7 +125,7 @@ layout walking_layout() {
     },
     .middle{control(fast_forward, "FAST"), button(pad_button::more, "MORE")},
     .more{control(rescue, "RESCUE"), control(parachute, "CHUTE"), control(map, "MAP"), control(messages, "RADIO"), control(ground, "GROUND"),
-          control(remote, "REMOTE")},
+          control(remote, "REMOTE"), button(pad_button::mission, "MISSION"), button(pad_button::score, "SCORE"), button(pad_button::help, "HELP")},
   };
 }
 

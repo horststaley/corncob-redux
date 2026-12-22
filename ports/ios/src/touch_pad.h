@@ -17,6 +17,10 @@ enum class pad_button {
   recentre,
   menu,
   more,
+  // Flight and walking, tapped: the pages the function keys show.
+  mission,
+  score,
+  help,
   // Menus, tapped: each stands for a key.
   up,
   down,
