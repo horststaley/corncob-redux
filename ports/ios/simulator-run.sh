@@ -92,11 +92,14 @@ use() {
 }
 
 display=                                                                       # The screen to take, where the device has more than one.
-# A screenshot of the app on the screen, as NAME.png, turned upright: the app is landscape, and the simulator, held
-# landscape right, gives some devices' screens as they stand in portrait.
+# A screenshot of the app on the screen, as NAME.png, turned upright, taken within SECONDS: the app is landscape, and
+# the simulator, held landscape right, gives some devices' screens as they stand in portrait.
 shoot() {
-  local name=$1
-  if ! xcrun simctl io "$device" screenshot ${display:+--display="$display"} "$out/$name.png" > /dev/null 2> "$out/$name.err"; then
+  local name=$1 seconds=$2
+  (( seconds > 0 )) || seconds=1                                               # alarm 0 would be none.
+  if ! perl -e 'alarm shift; exec @ARGV' "$seconds" \
+    xcrun simctl io "$device" screenshot ${display:+--display="$display"} "$out/$name.png" > /dev/null 2> "$out/$name.err"; then
+    rm -f "$out/$name.png"
     echo "::error::No screenshot of $name: $(cat "$out/$name.err")"
     failed=1
     return
@@ -143,13 +146,13 @@ running() {
 # One run of the app: NAME, the seconds it may take, when to take a screenshot as NAME.png, in seconds from when the
 # app is seen up (0 for none), then its options. simctl waits for the app to end, printing what it prints; a run that
 # overstays is stopped, and fails. A run with a screenshot is for that alone: a screenshot can take the simulator a
-# minute or more, so the app is given --seconds to spare for it, and is ended here once it is taken; one that stopped
-# on an error fails.
+# minute or more, so the app is given --seconds to spare for it, and is ended here once it is taken, within the run's
+# seconds; one that stopped on an error, or ended by itself otherwise than well, fails.
 run() {
   local name=$1 limit=$2 shot=$3
   shift 3
   echo "::group::$name: $*"
-  local began=$SECONDS
+  local began=$SECONDS stopping=0
   perl -e 'alarm shift; exec @ARGV' "$limit" \
     xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" "$@" > "$out/$name.log" 2>&1 &
   local launched=$!
@@ -166,25 +169,27 @@ run() {
       local seen=$(( SECONDS - began ))
       sleep "$shot"
       local shooting=$(( SECONDS - began ))
-      shoot "$name"
+      shoot "$name" $(( limit - (SECONDS - began) - 10 ))
       echo "$name: seen up $seen s after its launch, shot from $shooting s to $(( SECONDS - began )) s after it"
     else
       echo "::error::$name never showed its screen, so has no screenshot"
       failed=1
     fi
-    xcrun simctl terminate "$device" "$bundle" 2> /dev/null
+    # Only an app still running is ended here, so that how one ended by itself still counts.
+    running && stopping=1 && xcrun simctl terminate "$device" "$bundle" 2> /dev/null
   fi
   wait "$launched"
   local ended=$?
   cat "$out/$name.log"
   echo "::endgroup::"
-  # How a run the script ended ends is no matter, but an app that stopped on an error, still showing, may have been shot.
+  # How a run the script ended ends is no matter, unless it overstayed (SIGALRM's 142); but an app that stopped on an
+  # error, still showing, may have been shot.
   if (( shot > 0 )) && grep -q '^ERROR: ' "$out/$name.log"; then
     echo "::error::$name stopped on an error: its screenshot is removed"
     rm -f "$out/$name.png"
     failed=1
   fi
-  if (( ended != 0 && shot == 0 )); then
+  if (( ended != 0 && (!stopping || ended == 142) )); then
     echo "::error::$name ended with $ended"
     xcrun simctl terminate "$device" "$bundle" 2> /dev/null
     failed=1
