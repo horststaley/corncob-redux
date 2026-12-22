@@ -1316,9 +1316,15 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
 
   // The sun is infinitely distant: its billboard must not occlude scenery.
   drawing.clear_depth_buffer();
+  // Room for every object and the player, so that the list never moves as it grows; and the objects present, in order,
+  // for the radar below, as the theatre doesn't change while the frame is drawn.
   std::vector<visible_object> visible;
+  visible.reserve(theatre.objects.size() + 1);
+  present_objects.clear();
   for(auto const &object : theatre.objects) {
-    if(!object.has(world::object_flag::present) || beyond_draw_distance(object, observer)) continue;
+    if(!object.has(world::object_flag::present)) continue;
+    present_objects.push_back(&object);
+    if(beyond_draw_distance(object, observer)) continue;
     if(auto item{visibility(object, geometry.definition(object.type), observer.position, geometry.appearance(object))}) visible.push_back(std::move(*item));
   }
   // The player on foot is drawn with the player model.
@@ -1714,8 +1720,9 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   if(telemetry) {
     if(observer.cockpit) {
       panel.written = &state.panel_written;
-      for(auto const &object : theatre.objects) {
-        if(!object.has(world::object_flag::present) || !world::in_active_neighbourhood(object.position, observer.position)) continue;
+      for(auto const *const present : present_objects) {
+        auto const &object{*present};
+        if(!world::in_active_neighbourhood(object.position, observer.position)) continue;
         bool const kla{object.type == world::object_type::kla && object.timer < 23'900};
         bool const saucer{object.type == world::object_type::saucer || object.type == world::object_type::objective_saucer};
         if(!kla && !saucer) continue;

@@ -100,7 +100,7 @@ private:
   unsigned int &polygons;
   unsigned int view_index{~0u};
   unsigned int scissor_view{~0u};                                              // The view the RDP's scissor is set to.
-  perspective_view view{};
+  perspective_view const *view{nullptr};                                      // The current view, among the frame's.
   double inverse_focal_x{0};
   double inverse_focal_y{0};
   std::vector<std::array<double, 2>> inverse_focals;                           // Each view's, worked out once a frame.
@@ -139,7 +139,7 @@ private:
   void use_view(unsigned int const index) {
     if(index == view_index) return;
     view_index = index;
-    view = frame.views[index];
+    view = &frame.views[index];
     inverse_focal_x = inverse_focals[index][0];
     inverse_focal_y = inverse_focals[index][1];
   }
@@ -148,7 +148,7 @@ private:
   void use_colour(uint8_t const index) {
     if(scissor_view != view_index) {
       scissor_view = view_index;
-      rdpq_set_scissor(view.bounds.left, view.bounds.top, view.bounds.right, view.bounds.bottom);
+      rdpq_set_scissor(view->bounds.left, view->bounds.top, view->bounds.right, view->bounds.bottom);
       pipe_in_use = false;
     }
     if(index == colour) return;
@@ -184,7 +184,7 @@ private:
   // A rear view reverses depth, keeping the aircraft's left on the screen's left.
   view_point orient(view_point const &source) const {
     view_point point{source};
-    if(view.rear) point.x = -point.x;
+    if(view->rear) point.x = -point.x;
     return point;
   }
   // Distance inside clipping plane `index`: the near plane, then the view's edges widened by margin pixels, in camera
@@ -195,18 +195,18 @@ private:
     case 0:
       return p.x - 1.0;
     case 1:
-      return (view.centre_x - view.bounds.left + margin) * p.x - view.focal_x * p.y;
+      return (view->centre_x - view->bounds.left + margin) * p.x - view->focal_x * p.y;
     case 2:
-      return (view.bounds.right + margin - view.centre_x) * p.x + view.focal_x * p.y;
+      return (view->bounds.right + margin - view->centre_x) * p.x + view->focal_x * p.y;
     case 3:
-      return (view.centre_y - view.bounds.top + margin) * p.x - view.focal_y * p.z;
+      return (view->centre_y - view->bounds.top + margin) * p.x - view->focal_y * p.z;
     default:
-      return (view.bounds.bottom + margin - view.centre_y) * p.x + view.focal_y * p.z;
+      return (view->bounds.bottom + margin - view->centre_y) * p.x + view->focal_y * p.z;
     }
   }
   point project(view_point const &p) const {
     double const reciprocal{1.0 / p.x};
-    return {static_cast<float>(view.centre_x - p.y * view.focal_x * reciprocal), static_cast<float>(view.centre_y - p.z * view.focal_y * reciprocal),
+    return {static_cast<float>(view->centre_x - p.y * view->focal_x * reciprocal), static_cast<float>(view->centre_y - p.z * view->focal_y * reciprocal),
             static_cast<float>(reciprocal)};
   }
   // Without antialiasing the RDP lights a pixel whose top-left corner a triangle covers, and the CPU renderer one whose
@@ -374,7 +374,7 @@ private:
     double const inverse{1.0 / distance};
     double const across{-ny * inverse * inverse_focal_x};
     double const down{-nz * inverse * inverse_focal_y};
-    return depth_plane{across, down, nx * inverse - across * view.centre_x - down * view.centre_y};
+    return depth_plane{across, down, nx * inverse - across * view->centre_x - down * view->centre_y};
   }
 
   void polygon(view_drawing::polygon const &shape) {
@@ -397,7 +397,7 @@ private:
   void polygon(std::span<view_point const> const vertices, uint8_t const colour, std::optional<double> const &surface_depth) {
     double anchor{0};
     if(surface_depth) {
-      anchor = view.rear ? -*surface_depth : *surface_depth;
+      anchor = view->rear ? -*surface_depth : *surface_depth;
       if(anchor < 1.0) return;
     }
     clipped.clear();
@@ -484,12 +484,12 @@ private:
   void line(view_drawing::line const &shape) {
     double anchor{0};
     if(shape.surface_depth) {
-      anchor = view.rear ? -*shape.surface_depth : *shape.surface_depth;
+      anchor = view->rear ? -*shape.surface_depth : *shape.surface_depth;
       if(anchor < 1.0) return;
     }
     auto a{orient(shape.from)};
     auto b{orient(shape.to)};
-    double const margin{std::max(1.0, view.pixel_scale) * 0.5};
+    double const margin{std::max(1.0, view->pixel_scale) * 0.5};
     for(unsigned int plane{0}; plane != 5; ++plane) {
       double const extra{plane == 0 ? 0.0 : margin};
       double const da{inside(a, plane, extra)};
@@ -508,7 +508,7 @@ private:
     // Ends that land on one point are one point, as near as the nearer: the processor lights both and the nearer wins.
     bool const point{std::abs(last.x - first.x) + std::abs(last.y - first.y) < 1e-8};
     if(point) first.depth = last.depth = std::max(first.depth, last.depth);
-    double const width{std::max(graphics::detail_width(view, first.depth), graphics::detail_width(view, last.depth))};
+    double const width{std::max(graphics::detail_width(*view, first.depth), graphics::detail_width(*view, last.depth))};
     if(width > 1.0 && point) {
       detail_square(first.x, first.y, first.depth, rounded(width));
     } else {
@@ -533,11 +533,11 @@ private:
     auto const centre{orient(shape.position)};
     if(centre.x < 1.0) return;
     auto const p{project(centre)};
-    double const margin{std::max(1.0, view.pixel_scale)};
-    auto const &bounds{view.bounds};
+    double const margin{std::max(1.0, view->pixel_scale)};
+    auto const &bounds{view->bounds};
     if(p.x + margin < bounds.left || p.x - margin >= bounds.right || p.y + margin < bounds.top || p.y - margin >= bounds.bottom) return;
     use_colour(shape.colour);
-    detail_square(p.x, p.y, p.depth, rounded(graphics::detail_width(view, p.depth, shape.footprint_scale)));
+    detail_square(p.x, p.y, p.depth, rounded(graphics::detail_width(*view, p.depth, shape.footprint_scale)));
     ++orders[view_index];
   }
 
@@ -545,15 +545,15 @@ private:
   void disc(view_point const &centre_point, double const diameter, uint8_t const index, std::optional<double> const &surface_depth) {
     double anchor{0};
     if(surface_depth) {
-      anchor = view.rear ? -*surface_depth : *surface_depth;
+      anchor = view->rear ? -*surface_depth : *surface_depth;
       if(anchor < 1.0) return;
     }
     auto const centre{orient(centre_point)};
     if(centre.x < 1.0) return;
     auto p{project(centre)};
     if(surface_depth) p.depth = static_cast<float>(1.0 / anchor);
-    double const radius{graphics::disc_radius(view, centre.x, diameter)};
-    auto const &bounds{view.bounds};
+    double const radius{graphics::disc_radius(*view, centre.x, diameter)};
+    auto const &bounds{view->bounds};
     if(p.x + radius < bounds.left || p.x - radius >= bounds.right || p.y + radius < bounds.top || p.y - radius >= bounds.bottom) return;
     use_colour(index);
     if(radius <= 0.5) {
@@ -596,7 +596,7 @@ private:
 
   // A flat overlay pixel, such as a star: its colour, with no depth test and no depth.
   void star(view_drawing::flat_point const &shape) {
-    auto const &bounds{view.bounds};
+    auto const &bounds{view->bounds};
     auto const &position{shape.position};
     if(position.x < bounds.left || position.x >= bounds.right || position.y < bounds.top || position.y >= bounds.bottom) return;
     use_depth(false);
@@ -726,7 +726,7 @@ private:
       used = 8;
     }
     hand_halves(turned_polygon_command + (shape.anchor ? 1u : 0u), (static_cast<uint32_t>(shape.count) << 20) + (shape.view << 19)
-                + (view.rear ? 1u << 17 : 0u) + depth, std::span{halves.data(), used});
+                + (view->rear ? 1u << 17 : 0u) + depth, std::span{halves.data(), used});
   }
 
   void clear_depth() {
