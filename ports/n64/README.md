@@ -411,9 +411,10 @@ above by the build of all of them:
   no dot is smaller than its cell, and bounds on the dot's reach, from its
   size's growth with a margin of a millionth either way, decide most dots; its
   reach is worked out exactly only where they can't. Choosing the dots went
-  from 7.8% of the samples to 5.7%, and the landing from 43.1 ms a frame to
-  41.4. Checked off the ROM too: 25 combinations of the dots' settings, 14.9
-  million dots, give the same dots, bit for bit, as before.
+  from 7.8% of the samples to 5.7%, and the landing, at this change's own
+  commit before the others, from 43.1 ms a frame to 41.4. Checked off the ROM
+  too: 25 combinations of the dots' settings, 14.9 million dots, give the same
+  dots, bit for bit, as before.
 - **The palette's colours for each object**: the game's colour rules, which
   give an object's colours from its type, flags and timers, are kept packed,
   16 bytes a rule, with a mask for each type of the rules that apply to it,

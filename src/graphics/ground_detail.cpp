@@ -148,8 +148,8 @@ void ground_field::update(maths::world_position const &observer, maths::random_s
     int64_t const margin{static_cast<int64_t>(std::ceil(std::min(reach_of(cell * 2.0), furthest)))};
     // No dot's reach is beyond the margin, so a cell all of whose places are as far as it holds none that shows. A row's or
     // column's edges less the observer's place are whole numbers within margin + cell, at most 2^30 + 2^31; dx and dy below,
-    // one of those and a fraction of 21 bits of a cell, are multiples of 2^(level - 21) under 2^32, so at most 53 bits and
-    // exact, and so no nearer than a cell's nearest edge.
+    // one of those and a fraction of 21 bits of a cell, are under 2^32 and multiples of 2^min(0, level - 21), so at most 53
+    // bits and exact, and so no nearer than a cell's nearest edge.
     double const outside{static_cast<double>(margin) * static_cast<double>(margin)};
     auto nearest_edge{[cell](double const low){
       double const high{low + cell};
