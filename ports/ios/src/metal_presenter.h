@@ -8,6 +8,9 @@
 
 namespace corncob::ios {
 
+// Where a frame of this size is shown in the area: as large as fits, square pixels, centred, in the area's units.
+CGRect frame_placement(CGRect area, render::video_size size);
+
 // Shows each frame in the layer: the processor's frame, uploaded, or the GPU's finished frame, drawn after it on the
 // same queue, fitted within the rectangle, square pixels, the rest black; and the frame times' readout over it.
 class metal_presenter {

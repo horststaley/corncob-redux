@@ -27,7 +27,7 @@ full deflection comes 30 degrees beyond them, at 32. The stick goes through the 
 joystick response, as a PC joystick does.
 
 On foot, the same tilt turns you, clockwise to the right, and looks up and down,
-towards you to look up; **THR +** and **THR -** walk forward and back. A
+towards you to look up; **▲** and **▼** walk forward and back. A
 controller's left stick does the same.
 
 **TILT**, at the top right of the menus, steps the sensitivity through ×0.5,
@@ -37,17 +37,60 @@ keyboard. The setting is kept.
 
 ### Buttons
 
+Every control the keyboard has is on the screen, laid out for flying and for
+walking: the buttons change when you leave the aircraft or climb into one, and
+show only the controls that work there. The ones used most are always on the
+screen; **MORE** opens a pop-out of the rest, and closes it again. The buttons
+stay off the gauges, standing above them where the panel is as wide as the
+screen, as it is on an iPad or the unfolded iPhone Duo. A button whose control
+is on, such as the flaps when they are down, is lit amber. Each does what its
+key does, as **Keys** in the game's options lists them.
+
 In flight:
 
 | Button | Where | Does |
 | --- | --- | --- |
+| LEVEL | top left | recentres the tilt |
 | THR + / THR - | left | throttle up and down while held |
 | BRK | left, bottom | wheel brakes while held |
-| FIRE | right, large | guns while held |
-| MSL | beside FIRE | missile |
-| VIEW | top right | the cockpit or the chase camera |
-| MENU | top right | the game's menu, which pauses |
+| FLAPS | left, top | the flaps, lit while down |
+| AUTO | left, top | the autopilot, lit while on |
+| ◀RUD / RUD▶ | left and right, under FLAPS and BOMB | the rudder while held, which steers on the ground |
+| FIRE | right, bottom, tall | guns while held |
+| MSL | above FIRE | missile |
+| CAN | above MSL | heavy cannon while held |
+| VIEW | top right | the cockpit or the chase camera, lit while chasing |
+| BOMB | under VIEW | drops a bomb |
+| MENU | top right | the game's menu, which pauses: the **P** key's pause and options |
+| FAST | top, middle | fast forward while held: time passes quicker |
+| MORE | top, middle | opens and closes the pop-out |
+
+In flight's pop-out: **ROCKET** (rocket booster), **EJECT**, **CHUTE** (opens
+the parachute), **LOOK** (look around), **REAR** (the chase view's rear-view
+mirror), **PANEL** (shows the cockpit), **MAP**, **RADIO** (radio messages),
+**GROUND** (ground detail), **REMOTE** (remote aircraft control) and **SOUND**
+(sound effects); each but ROCKET and EJECT is lit while on.
+
+On foot:
+
+| Button | Where | Does |
+| --- | --- | --- |
 | LEVEL | top left | recentres the tilt |
+| ▲ / ▼ | left | walk forward and back while held |
+| ◀ / ▶ | either side of ▼ | strafe left and right while held |
+| FIRE | right, bottom, tall | the pistol while held |
+| JUMP | above FIRE | jumps while held |
+| DROP | left of JUMP | drops through a platform while held |
+| PLANT | above DROP | plants a charge |
+| BOOM | above PLANT | detonates the charges |
+| VIEW | top right | your own eyes or the camera behind you |
+| MENU | top right | the game's menu, which pauses |
+| FAST | top, middle | fast forward while held: you walk quicker |
+| MORE | top, middle | opens and closes the pop-out |
+
+On foot's pop-out: **RESCUE** (calls rescue), **CHUTE**, **MAP**, **RADIO**,
+**GROUND** and **REMOTE**. With **REMOTE** on, you fly the remote aircraft with
+the flight buttons, from where you stand.
 
 In the menus, the arrows move as the arrow keys do, **OK** is Enter and
 **BACK** is Escape. Where the game asks for a name, **ABC** brings up the
@@ -231,6 +274,7 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 | `--press=KEY@SECONDS,…` | presses keys at set times, 0 seconds or more: `enter`, `escape`, `space`, the arrows or a letter |
 | `--no-sound`, `--no-music` | silence |
 | `--no-controls` | hides the buttons |
+| `--show-more` | opens the buttons' pop-out from the start |
 | `--save-dir=PATH` | keeps saves and settings there |
 
 Files are in the app's Documents folder. [simulator-run.sh](simulator-run.sh)

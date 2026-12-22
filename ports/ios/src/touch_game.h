@@ -4,20 +4,18 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include "game/preferences.h"
 #include "launch_options.h"
 #include "platform/key_codes.h"
 #include "render/framebuffer.h"
 #include "tilt.h"
-
-namespace corncob::game {
-enum class control_id;
-} // namespace corncob::game
 
 namespace corncob::ios {
 
 // What the player's hands give the game each frame, besides keys: the on-screen buttons held, the tilt, and a game
 // controller's sticks and buttons.
 struct hands {
+  std::bitset<game::control_count> touched;                                   // The controls whose buttons are held on the screen.
   bool throttle_up{false};
   bool throttle_down{false};
   bool gun{false};
@@ -30,6 +28,14 @@ struct hands {
   float rudder{0};                                                             // -1 to 1: right yaws right.
 };
 
+// A rectangle of a frame, in its pixels.
+struct frame_area {
+  double left;
+  double top;
+  double width;
+  double height;
+};
+
 // What a frame shows: the processor's frame, or the GPU's finished frame, with the frame times' readout to go over it.
 struct shown_frame {
   render::framebuffer const *pixels{nullptr};
@@ -39,6 +45,15 @@ struct shown_frame {
   bool flying{false};                                                          // In flight, rather than in the menus.
   bool menu_text{false};                                                       // A page asking for typing, such as a pilot's name.
   bool naming{false};                                                          // Typing a name or number, rather than keys of a page.
+  // In flight, for the buttons: whether on foot, the controls that apply, those that are on, such as the flaps, and
+  // whether the view is from outside.
+  bool walking{false};
+  std::bitset<game::control_count> available;
+  std::bitset<game::control_count> lit;
+  bool chasing{false};
+  // Where the gauges are in the frame shown, in its pixels, while flying an aircraft; the frame is size.
+  std::optional<frame_area> gauges;
+  render::video_size size{0, 0};
 };
 
 // The game, flown by touch, tilt, keyboard and controller, a frame at a time from the display's refresh, as

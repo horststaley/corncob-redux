@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Runs the iOS app in an iPhone simulator, as CI does: free flight in White Sands with each renderer, flown by a made-up
-# tilt while the throttle opens, logging frame times and what the tilt does to the aircraft, with a screenshot of each;
-# stills of GEN-49's White Sands landing with each renderer at set moments, as the capture tool takes them; and the home
-# screen with the app's icon.
+# Runs the iOS app in the simulator, as CI does. On a standard iPhone: free flight in White Sands with each renderer,
+# flown by a made-up tilt while the throttle opens, logging frame times and what the tilt does to the aircraft, with a
+# screenshot of each; stills of GEN-49's White Sands landing with each renderer at set moments, as the capture tool
+# takes them; and the home screen with the app's icon. On that iPhone, the iPhone Duo, an iPad and a small iPhone:
+# screenshots of the buttons in flight and on foot, with their pop-out shut and open, and the screen each gives the app
+# in each run's log.
 #
 #   ports/ios/simulator-run.sh PATH/TO/Corncob.app OUTPUT_DIRECTORY
 #
-# Needs Xcode and an iOS simulator runtime. The simulator is booted if it is not already, and left booted.
+# Needs Xcode and an iOS simulator runtime. Each simulator is booted if it is not already, and shut down after its runs.
 set -uo pipefail
 
 app=${1:?the app to run, such as build-ios/Release-iphonesimulator/Corncob.app}
@@ -23,15 +25,16 @@ def simctl(*arguments):
     return json.loads(subprocess.run(["xcrun", "simctl", "list", "-j", *arguments], check=True, capture_output=True, text=True).stdout)
 def version(text):
     return tuple(int(part) for part in re.findall(r"\d+", text)[:2])
-runtimes = [r for r in simctl("runtimes")["runtimes"] if r.get("platform") == "iOS" and r.get("isAvailable")]
-runtime = max(runtimes, key=lambda r: version(r["version"]))
-print("Runtime: iOS " + runtime["version"], file=sys.stderr)
-major, minor = (version(runtime["version"]) + (0, 0))[:2]
-packed = major << 16 | minor << 8
-types = [t for t in simctl("devicetypes")["devicetypes"]
-         if t.get("productFamily") in ("iPhone", "iPad") and t.get("minRuntimeVersion", 0) <= packed <= t.get("maxRuntimeVersion", 1 << 62)]
+# Newest first; a device of its own, such as the iPhone Duo, may have a runtime of its own too.
+runtimes = sorted((r for r in simctl("runtimes")["runtimes"] if r.get("platform") == "iOS" and r.get("isAvailable")), key=lambda r: version(r["version"]), reverse=True)
+print("Runtimes: " + ", ".join(r["identifier"] for r in runtimes), file=sys.stderr)
+def packed(runtime):
+    major, minor = (version(runtime["version"]) + (0, 0))[:2]
+    return major << 16 | minor << 8
+types = [t for t in simctl("devicetypes")["devicetypes"] if t.get("productFamily") in ("iPhone", "iPad")
+         and t.get("minRuntimeVersion", 0) <= packed(runtimes[0]) <= t.get("maxRuntimeVersion", 1 << 62)]
 print("Device types: " + ", ".join(t["name"] for t in types), file=sys.stderr)
-existing = simctl("devices", "available")["devices"].get(runtime["identifier"], [])
+existing = simctl("devices", "available")["devices"]
 def number(name):
     found = re.search(r"\d+", name)
     return int(found.group()) if found else 0
@@ -51,10 +54,15 @@ for role, kind in roles.items():
     if not kind:
         print("No " + role + " device type in this Xcode", file=sys.stderr)
         continue
-    device = next((d for d in existing if d.get("deviceTypeIdentifier") == kind["identifier"]), None)
-    udid = device["udid"] if device else subprocess.run(["xcrun", "simctl", "create", "Corncob " + kind["name"], kind["identifier"], runtime["identifier"]],
-                                                         check=True, capture_output=True, text=True).stdout.strip()
-    print(role + "\t" + udid + "\t" + kind["name"])
+    udid = next((d["udid"] for r in runtimes for d in existing.get(r["identifier"], []) if d.get("deviceTypeIdentifier") == kind["identifier"]), None)
+    for runtime in ([] if udid else runtimes):
+        made = subprocess.run(["xcrun", "simctl", "create", "Corncob " + kind["name"], kind["identifier"], runtime["identifier"]], capture_output=True, text=True)
+        if made.returncode == 0:
+            udid = made.stdout.strip()
+            break
+        print("No " + kind["name"] + " on " + runtime["identifier"] + ": " + made.stderr.strip(), file=sys.stderr)
+    if udid:
+        print(role + "\t" + udid + "\t" + kind["name"])
 ') || exit 1
 echo "$devices"
 [[ $devices == iphone* ]] || { echo "No iPhone simulator is available" >&2; exit 1; }
@@ -126,9 +134,13 @@ while IFS=$'\t' read -r -u 3 role udid name; do
       done
     done
   fi
-  # The buttons on each device: in flight, flown by the made-up tilt, and on foot, where free flight starts without it.
-  run "controls-$role-flight" 90 14 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=20 --no-sound --no-music
-  run "controls-$role-walking" 90 12 --theatre=white_sands --renderer=gpu --seconds=18 --no-sound --no-music
+  # The buttons on each device, with the pop-out shut and open: in flight, flown by the made-up tilt, and on foot, where
+  # free flight starts without it.
+  for more in "" "-more"; do
+    run "controls-$role-flight$more" 90 14 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=20 --no-sound --no-music \
+      ${more:+--show-more}
+    run "controls-$role-walking$more" 90 12 --theatre=white_sands --renderer=gpu --seconds=18 --no-sound --no-music ${more:+--show-more}
+  done
   if [[ $role == iphone ]]; then
     # The home screen, with the app's icon and name among the simulator's own apps, once the app has ended: an app the
     # simulator installs goes on its first page while there is room.

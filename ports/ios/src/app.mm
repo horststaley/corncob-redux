@@ -30,6 +30,7 @@ namespace {
 
 namespace keys = corncob::platform::key;
 using corncob::ios::pad_button;
+using corncob::ios::pad_context;
 using corncob::platform::key_action;
 
 // The sensitivities the tilt button steps through; 0 turns tilt off.
@@ -171,6 +172,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   pad = [[CorncobTouchPad alloc] initWithFrame:self.view.bounds];
   pad.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
   pad.hidden = options.no_controls;
+  if(options.show_more) [pad showMore:YES];
   [self.view addSubview:pad];
   typing = [[CorncobTyping alloc] initWithFrame:CGRectZero];
   typing.game = self;
@@ -215,6 +217,32 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 - (void)viewDidAppear:(BOOL)animated {
   [super viewDidAppear:animated];
   [self becomeFirstResponder];
+}
+
+// What the buttons show for the frame: those for the menus, for flight or for walking, lit as the game is, and where
+// the gauges are on the screen, in the pad's points.
+- (corncob::ios::pad_scene)padScene:(corncob::ios::shown_frame const &)shown {
+  corncob::ios::pad_scene scene{
+    .context{!shown.flying ? pad_context::menus : shown.walking ? pad_context::walking : pad_context::flight},
+    .typing{shown.menu_text},
+    .sensitivity{[self sensitivityLabel].UTF8String},
+    .available{shown.available},
+    .lit{shown.lit},
+    .chasing{shown.chasing},
+  };
+  if(shown.gauges) {
+    CGRect const placed{corncob::ios::frame_placement([self safeArea], shown.size)};
+    if(!CGRectIsNull(placed)) {
+      double const across{placed.size.width / shown.size.width};
+      double const down{placed.size.height / shown.size.height};
+      CGFloat const scale{[self scale]};
+      CGRect const gauges{CGRectMake(placed.origin.x + shown.gauges->left * across, placed.origin.y + shown.gauges->top * down, shown.gauges->width * across,
+                                     shown.gauges->height * down)};
+      CGPoint const offset{[pad convertPoint:CGPointZero fromView:self.view]};
+      scene.gauges = CGRectOffset(CGRectMake(gauges.origin.x / scale, gauges.origin.y / scale, gauges.size.width / scale, gauges.size.height / scale), offset.x, offset.y);
+    }
+  }
+  return scene;
 }
 
 - (CGFloat)scale {
@@ -480,8 +508,11 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 - (void)advance {
   @autoreleasepool {
     corncob::ios::hands held;
-    for(auto const button : [pad takeTaps]) {
-      switch(button) {
+    for(auto const tap : [pad takeTaps]) {
+      switch(tap.button) {
+      case pad_button::control:
+        game->control(tap.control);
+        break;
       case pad_button::view:
         [self changeView];
         break;
@@ -522,15 +553,11 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
         [NSUserDefaults.standardUserDefaults setDouble:chosen forKey:sensitivity_setting];
         break;
       }
-      default:
+      case pad_button::more:
         break;
       }
     }
-    held.throttle_up = [pad holding:pad_button::throttle_up];
-    held.throttle_down = [pad holding:pad_button::throttle_down];
-    held.gun = [pad holding:pad_button::gun];
-    held.missile = [pad holding:pad_button::missile];
-    held.brakes = [pad holding:pad_button::brakes];
+    held.touched = [pad heldControls];
     double const sensitivity{[self sensitivity]};
     if(sensitivity > 0) {
       if(auto const now{[self gravity]}) {
@@ -557,7 +584,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       [typing resignFirstResponder];
       [self becomeFirstResponder];
     }
-    [pad showFlight:shown.flying typing:shown.menu_text sensitivity:[self sensitivityLabel]];
+    [pad show:[self padScene:shown]];
     if(!presenter->present(shown.pixels, (__bridge id<MTLTexture>)shown.texture, shown.texture_size, shown.readout, [self safeArea])) {
       game->drop_frame_timing();
     }
