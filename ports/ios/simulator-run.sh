@@ -142,7 +142,8 @@ running() {
 
 # One run of the app: NAME, the seconds it may take, when to take a screenshot as NAME.png, in seconds from its launch
 # (0 for none), then its options. simctl waits for the app to end, printing what it prints; a run that overstays is
-# stopped, and fails.
+# stopped, and fails. A run with a screenshot is for that alone: a screenshot can take the simulator a minute or more,
+# so the app is given --seconds to spare for it, and is ended here once it is taken.
 run() {
   local name=$1 limit=$2 shot=$3
   shift 3
@@ -163,18 +164,21 @@ run() {
     if up "$out/$name.log"; then
       local seen=$(( SECONDS - began ))
       (( shot > seen )) && sleep $(( shot - seen ))
+      local shooting=$(( SECONDS - began ))
       shoot "$name"
-      echo "$name: seen up $seen s after its launch, shot $(( SECONDS - began )) s after it"
+      echo "$name: seen up $seen s after its launch, shot from $shooting s to $(( SECONDS - began )) s after it"
     else
       echo "::error::$name never showed its screen, so has no screenshot"
       failed=1
     fi
+    xcrun simctl terminate "$device" "$bundle" 2> /dev/null
   fi
   wait "$launched"
   local ended=$?
   cat "$out/$name.log"
   echo "::endgroup::"
-  if (( ended != 0 )); then
+  # How a run the script ended ends is no matter.
+  if (( ended != 0 && shot == 0 )); then
     echo "::error::$name ended with $ended"
     xcrun simctl terminate "$device" "$bundle" 2> /dev/null
     failed=1
@@ -186,9 +190,9 @@ run() {
 controls() {
   local more
   for more in "" "-more"; do
-    run "$1-flight$more" 90 18 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=30 --no-sound --no-music \
-      ${more:+--show-more}
-    run "$1-walking$more" 90 16 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=28 --no-sound --no-music ${more:+--show-more}
+    run "$1-flight$more" 240 18 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=180 --no-sound \
+      --no-music ${more:+--show-more}
+    run "$1-walking$more" 240 16 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=180 --no-sound --no-music ${more:+--show-more}
   done
 }
 
@@ -243,11 +247,15 @@ while IFS=$'\t' read -r -u 3 role udid name; do
       began=$SECONDS
       # The simulator keeps the app's Documents from earlier runs on it.
       rm -f "$documents/flight-$renderer.log" || failed=1
-      run "flight-$renderer" 120 30 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
+      run "flight-$renderer" 120 0 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
         --frame-times="flight-$renderer.log" --seconds=50 --no-sound --no-music
       cp "$documents/flight-$renderer.log" "$out/flight-$renderer-frame-times.log" || failed=1
       grep -q '^tilt at ' "$out/flight-$renderer.log" || { echo "::error::flight-$renderer flew without the made-up tilt"; failed=1; }
       (( SECONDS - began >= 50 )) || { echo "::error::flight-$renderer ended before its 50 seconds"; failed=1; }
+      # Its screenshot, from a flight of its own, which is ended once it is taken: one taken in the timed flight could
+      # outlast it.
+      run "flight-$renderer-still" 240 30 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
+        --seconds=180 --no-sound --no-music
     done
     # The landing, held at a moment of the scene's flight and captured at the 3D view's 1920x1080.
     for renderer in cpu gpu; do
