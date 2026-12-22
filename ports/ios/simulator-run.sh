@@ -136,6 +136,7 @@ while IFS=$'\t' read -r -u 3 role udid name; do
     echo "::endgroup::"
     echo "::error::The $name simulator could not be booted, or the app installed on it"
     failed=1
+    xcrun simctl shutdown "$udid" 2> /dev/null
     continue
   fi
   echo "::endgroup::"
