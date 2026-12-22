@@ -131,8 +131,8 @@ void mapping_checks() {
 
 void turn_checks() {
   /// A screen mounted quarter turns from the device's axes, as the unfolded iPhone Duo's is, is found by recentring with
-  /// it held in landscape, rolled less than 45 degrees, and then tilts as any screen does; gravity that can't say keeps
-  /// the quarter turns there are. A screen that can't be turned keeps none, rolled on its side as by a player lying down.
+  /// it held in landscape, rolled less than 45 degrees, and then tilts as any screen does; gravity that can't say finds
+  /// none. A screen that can't be turned has none, rolled on its side as by a player lying down.
   using ios::screen_gravity;
   using ios::screen_quarters;
   for(auto const orientation : {TILT_LANDSCAPE_RIGHT, TILT_LANDSCAPE_LEFT}) {
@@ -142,10 +142,8 @@ void turn_checks() {
         for(double const back : {10.0, 40.0, 60.0}) {
           // What the device measures, its screen held so.
           auto const measured{screen_gravity(held(roll, back, orientation), -quarters)};
-          for(int const was : {0, 1, 2, 3}) {
-            require(screen_quarters(measured, orientation, true, was) == quarters,
-                    std::format("a screen mounted {} quarter turns, rolled {} and tilted back {}, isn't found", quarters, roll, back));
-          }
+          require(screen_quarters(measured, orientation, true) == quarters,
+                  std::format("a screen mounted {} quarter turns, rolled {} and tilted back {}, isn't found", quarters, roll, back));
           auto const found{tilt_to_axes(screen_gravity(measured, quarters), orientation, reference, 1)};
           auto const plain{tilt_to_axes(held(roll, back, orientation), orientation, reference, 1)};
           require(found.x == plain.x && found.y == plain.y, "a screen mounted quarter turns tilts otherwise");
@@ -153,15 +151,13 @@ void turn_checks() {
       }
     }
     for(double const roll : {-90.0, -65.0, 50.0, 65.0, 90.0}) {
-      require(screen_quarters(held(roll, 40, orientation), orientation, false, 0) == 0 && screen_quarters(held(roll, 40, orientation), orientation, false, 1) == 0,
-              std::format("rolled {} on recentring, a screen that can't be turned was", roll));
+      require(screen_quarters(held(roll, 40, orientation), orientation, false) == 0, std::format("rolled {} on recentring, a screen that can't be turned was", roll));
     }
   }
   double const nan{std::numeric_limits<double>::quiet_NaN()};
   for(auto const unsure : {tilt_vec3{0, 0, -1}, tilt_vec3{0.2, 0.1, -1}, tilt_vec3{nan, 0, -1}, tilt_vec3{0, 0, 0}}) {
-    require(screen_quarters(unsure, TILT_LANDSCAPE_RIGHT, true, 2) == 2 && screen_quarters(unsure, TILT_LANDSCAPE_RIGHT, true, -1) == 3,
-            "gravity that can't say turned the screen");
-    require(screen_quarters(unsure, TILT_LANDSCAPE_RIGHT, false, 2) == 0, "a screen that can't be turned kept a turn");
+    require(!screen_quarters(unsure, TILT_LANDSCAPE_RIGHT, true), "gravity that can't say turned the screen");
+    require(screen_quarters(unsure, TILT_LANDSCAPE_RIGHT, false) == 0, "a screen that can't be turned was");
   }
   require(screen_gravity({1, 2, 3}, 5).x == screen_gravity({1, 2, 3}, 1).x && screen_gravity({1, 2, 3}, -1).y == screen_gravity({1, 2, 3}, 3).y,
           "quarter turns aren't counted round");

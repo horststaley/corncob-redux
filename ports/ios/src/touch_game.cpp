@@ -403,9 +403,13 @@ void touch_game::state::describe_controls(shown_frame &shown) const {
   auto const &settings{front->options()};
   bool const walking{game->player() == game::player_mode::on_foot && !game->remote_control()};
   shown.walking = walking;
+  // As the keys do: in the mission builder none of them, and in the map only the map's own, which closes it.
+  bool const building{game->in_builder()};
+  bool const mapping{game->in_map()};
   for(auto const &binding : settings.bindings) {
-    if(game::applies(binding, walking)) shown.available.set(static_cast<std::size_t>(binding.id));
+    if(!building && (!mapping || binding.id == game::control_id::map) && game::applies(binding, walking)) shown.available.set(static_cast<std::size_t>(binding.id));
   }
+  shown.pages = !building && !mapping;
   auto light{[&](game::control_id const id, bool const on){
     shown.lit.set(static_cast<std::size_t>(id), on);
   }};

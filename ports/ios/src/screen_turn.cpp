@@ -37,10 +37,10 @@ tilt_vec3 screen_gravity(tilt_vec3 const g, int const quarters) {
   }
 }
 
-int screen_quarters(tilt_vec3 const gravity, tilt_orientation const orientation, bool const turnable, int const quarters) {
+std::optional<int> screen_quarters(tilt_vec3 const gravity, tilt_orientation const orientation, bool const turnable) {
   if(!turnable) return 0;
   // Turning the screen in its own plane leaves gravity as near its face as it was.
-  if(!from_foot(gravity, orientation)) return ((quarters % 4) + 4) % 4;
+  if(!from_foot(gravity, orientation)) return std::nullopt;
   int nearest{0};
   double nearest_angle{std::numbers::pi};
   for(int turns{0}; turns != 4; ++turns) {

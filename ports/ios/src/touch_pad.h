@@ -66,6 +66,7 @@ struct pad_scene {
   control_set available;                                                       // The controls that apply now.
   control_set lit;                                                             // Those whose state is on.
   bool chasing{false};                                                         // The view is from outside: VIEW is lit.
+  bool pages{false};                                                           // The mission, score and help pages can be shown.
   CGRect gauges{CGRectNull};                                                   // The gauges, in the pad's points; null when none.
 
   bool operator==(pad_scene const &other) const;

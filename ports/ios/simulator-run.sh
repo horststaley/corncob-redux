@@ -16,9 +16,10 @@ out=${2:?the folder for logs, screenshots and stills}
 mkdir -p "$out" || exit 1
 bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist") || exit 1
 
-# The devices to run on, from the newest iOS runtime: a standard iPhone, its first iPhone Pro, or else its first iPhone;
-# the iPhone Duo, Apple's foldable; an iPad; and a small iPhone. Each is the runtime's own device of that kind, or one
-# made for the run where the runtime has the kind but no device of it. One line each: its role, its UDID and its name.
+# The devices to run on, of the kinds some iOS runtime has: a standard iPhone, the newest iPhone Pro, or else the newest
+# other iPhone; the iPhone Duo, Apple's foldable; an iPad; and a small iPhone. Each is a device of that kind there is
+# already, on the newest runtime that has one, or else one made for the run on the newest runtime that takes it. One line
+# each: its role, its UDID and its name.
 devices=$(python3 -c '
 import json, re, subprocess, sys
 def simctl(*arguments):
@@ -32,7 +33,7 @@ def packed(runtime):
     major, minor = (version(runtime["version"]) + (0, 0))[:2]
     return major << 16 | minor << 8
 types = [t for t in simctl("devicetypes")["devicetypes"] if t.get("productFamily") in ("iPhone", "iPad")
-         and t.get("minRuntimeVersion", 0) <= packed(runtimes[0]) <= t.get("maxRuntimeVersion", 1 << 62)]
+         and any(t.get("minRuntimeVersion", 0) <= packed(r) <= t.get("maxRuntimeVersion", 1 << 62) for r in runtimes)]
 print("Device types: " + ", ".join(t["name"] for t in types), file=sys.stderr)
 existing = simctl("devices", "available")["devices"]
 def number(name):
@@ -45,7 +46,7 @@ def first(*patterns):
             return matching[0]
     return None
 roles = {
-    "iphone": first(r"iPhone \d+ Pro", r"iPhone \d+", r"iPhone.*"),
+    "iphone": first(r"iPhone \d+ Pro", r"iPhone \d+", r"iPhone (?!Duo).*"),
     "duo": first(r"iPhone Duo.*", r".*Duo.*"),
     "ipad": first(r"iPad Pro 11.*", r"iPad Air 11.*", r"iPad Pro.*", r"iPad.*"),
     "small": first(r"iPhone \d+e", r"iPhone SE.*", r"iPhone \d+ mini"),
@@ -110,14 +111,20 @@ run() {
     xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" "$@" > "$out/$name.log" 2>&1 &
   local launched=$!
   if (( shot > 0 )); then
-    # From when the app is up, which it says as it first lays out the screen: a launch can be slow to start.
+    # From when the app is up, which it says as it first lays out the screen: a launch can be slow to start. A run that
+    # never says so, within a minute or before it ends, has no screenshot to take.
     local waited=0
-    while ! grep -q '^screen: ' "$out/$name.log" 2> /dev/null && (( waited < 60 )); do
+    while ! grep -q '^screen: ' "$out/$name.log" 2> /dev/null && (( waited < 60 )) && kill -0 "$launched" 2> /dev/null; do
       sleep 1
       (( waited += 1 ))
     done
-    sleep "$shot"
-    shoot "$name"
+    if grep -q '^screen: ' "$out/$name.log" 2> /dev/null; then
+      sleep "$shot"
+      shoot "$name"
+    else
+      echo "::error::$name never showed its screen, so has no screenshot"
+      failed=1
+    fi
   fi
   wait "$launched"
   local ended=$?

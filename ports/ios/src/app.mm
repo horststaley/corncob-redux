@@ -126,7 +126,9 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   tilt_orientation reference_orientation;                                     // The way up the screen was when the reference was taken.
   bool referenced;
   int quarters;                                                                // The screen's quarter turns from the device's axes.
-  bool refit;                                                                  // The screen changed size, as when a foldable folds.
+  bool turn_owed;                                                              // The last recentre couldn't tell them.
+  bool owed;                                                                   // A recentre is due: the screen changed size, as when a
+                                                                               // foldable folds, or the last had no gravity to go by.
   CGSize laid_out;                                                             // The screen's size as last laid out.
   bool was_flying;
   bool naming;                                                                 // Whether the last frame asked for a name.
@@ -233,6 +235,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     .available{shown.available},
     .lit{shown.lit},
     .chasing{shown.chasing},
+    .pages{shown.pages},
   };
   if(shown.gauges) {
     CGRect const placed{corncob::ios::frame_placement([self safeArea], shown.size)};
@@ -256,7 +259,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 - (void)viewDidLayoutSubviews {
   [super viewDidLayoutSubviews];
   // A new size, as when a foldable folds or unfolds, may be a screen mounted otherwise: the tilt recentres on it.
-  if(!CGSizeEqualToSize(laid_out, CGSizeZero) && !CGSizeEqualToSize(laid_out, self.view.bounds.size)) refit = true;
+  if(!CGSizeEqualToSize(laid_out, CGSizeZero) && !CGSizeEqualToSize(laid_out, self.view.bounds.size)) owed = true;
   laid_out = self.view.bounds.size;
   CGFloat const scale{[self scale]};
   auto *const layer{static_cast<CAMetalLayer *>(self.view.layer)};
@@ -345,16 +348,26 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone && std::min(native.width, native.height) > 1600;
 }
 
-// The attitude held now becomes the centre, on the screen as it is mounted: on one that may be turned, held as on
-// recentring, gravity tells which way that is, which on the unfolded iPhone Duo is a quarter turn from the phone's body.
+// The screen's quarter turns from the device's body, as gravity tells them, which on the unfolded iPhone Duo is one. Where
+// gravity can't tell, as with the screen held flat, they are owed until it can, and the reference, in the screen's axes,
+// is turned with them when they are found.
+- (void)findTurn:(tilt_vec3)gravity {
+  auto const found{corncob::ios::screen_quarters(gravity, [self orientation], [self turnableScreen])};
+  turn_owed = !found;
+  if(!found) return;
+  reference = corncob::ios::screen_gravity(reference, *found - quarters);
+  quarters = *found;
+}
+
+// The attitude held now becomes the centre, on the screen as it is mounted.
 - (void)recentre {
-  if(auto const now{[self gravity]}) {
-    [self followTurn];
-    quarters = corncob::ios::screen_quarters(*now, [self orientation], [self turnableScreen], quarters);
-    reference = tilt_recentre(corncob::ios::screen_gravity(*now, quarters), reference);
-    referenced = true;
-    refit = false;
-  }
+  auto const now{[self gravity]};
+  owed = !now;
+  if(!now) return;
+  [self followTurn];
+  [self findTurn:*now];
+  reference = tilt_recentre(corncob::ios::screen_gravity(*now, quarters), reference);
+  referenced = true;
 }
 
 // From the cockpit to the view from outside the aircraft, and back.
@@ -589,10 +602,15 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       }
     }
     held.touched = [pad heldControls];
+    // A flight starts from the attitude the device is held in, and so does one that goes on on a screen of a new size:
+    // out of flight the centre follows the device, so the frame a flight starts in has it, and a recentre that had no
+    // gravity to go by is tried again until it has.
+    if(!was_flying || owed) [self recentre];
     double const sensitivity{[self sensitivity]};
     if(sensitivity > 0) {
       if(auto const now{[self gravity]}) {
         [self followTurn];
+        if(turn_owed) [self findTurn:*now];
         held.tilt = tilt_to_axes(corncob::ios::screen_gravity(*now, quarters), [self orientation], reference, sensitivity);
       }
     }
@@ -607,8 +625,6 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       game.reset();
       exit(missed ? EXIT_FAILURE : EXIT_SUCCESS);
     }
-    // A flight starts from the attitude the device is held in, and so does one that goes on on a screen of a new size.
-    if(shown.flying && (!was_flying || refit)) [self recentre];
     was_flying = shown.flying;
     naming = shown.naming;
     if(!shown.menu_text && typing.isFirstResponder) {

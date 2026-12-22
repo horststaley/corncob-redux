@@ -45,12 +45,13 @@ struct shown_frame {
   bool flying{false};                                                          // In flight, rather than in the menus.
   bool menu_text{false};                                                       // A page asking for typing, such as a pilot's name.
   bool naming{false};                                                          // Typing a name or number, rather than keys of a page.
-  // In flight, for the buttons: whether on foot, the controls that apply, those that are on, such as the flaps, and
-  // whether the view is from outside.
+  // In flight, for the buttons: whether on foot, the controls that apply, those that are on, such as the flaps, whether
+  // the view is from outside, and whether the mission, score and help pages that F2, F3 and F4 show can be.
   bool walking{false};
   std::bitset<game::control_count> available;
   std::bitset<game::control_count> lit;
   bool chasing{false};
+  bool pages{false};
   // Where the gauges are in the frame shown, in its pixels, while flying an aircraft; the frame is size.
   std::optional<frame_area> gauges;
   render::video_size size{0, 0};

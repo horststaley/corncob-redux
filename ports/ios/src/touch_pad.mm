@@ -16,7 +16,7 @@ namespace corncob::ios {
 
 bool pad_scene::operator==(pad_scene const &other) const {
   return context == other.context && typing == other.typing && sensitivity == other.sensitivity && available == other.available && lit == other.lit
-    && chasing == other.chasing && CGRectEqualToRect(gauges, other.gauges);
+    && chasing == other.chasing && pages == other.pages && CGRectEqualToRect(gauges, other.gauges);
 }
 
 bool held_control(control_id const id) {
@@ -129,11 +129,24 @@ layout walking_layout() {
   };
 }
 
-// The layout with the controls that don't apply now left out, and MORE too if the pop-out would be empty.
-layout available(layout chosen, control_set const &applies) {
+// The layout with the controls that don't apply now left out, VIEW with both views', the pages with pages unset, and MORE
+// too if the pop-out would be empty.
+layout available(layout chosen, control_set const &applies, bool const pages) {
+  bool const views{applies.test(static_cast<std::size_t>(control_id::first_person)) || applies.test(static_cast<std::size_t>(control_id::third_person))};
   auto keep{[&](std::vector<item> &items){
     std::erase_if(items, [&](item const &each){
-      return each.id.button == pad_button::control && !applies.test(static_cast<std::size_t>(each.id.control));
+      switch(each.id.button) {
+      case pad_button::control:
+        return !applies.test(static_cast<std::size_t>(each.id.control));
+      case pad_button::view:
+        return !views;
+      case pad_button::mission:
+      case pad_button::score:
+      case pad_button::help:
+        return !pages;
+      default:
+        return false;
+      }
     });
   }};
   for(auto *const side : {&chosen.left, &chosen.right}) {
@@ -162,6 +175,7 @@ double heights(std::vector<item> const &items) {
   std::vector<pad_tap> taps;
   pad_scene scene;
   BOOL more;                                                                   // The pop-out is open.
+  pad_context played;                                                          // Flight or walking, as last shown; menus before.
   CGRect tray;                                                                 // Behind the pop-out's buttons; null when shut.
 }
 
@@ -172,12 +186,18 @@ double heights(std::vector<item> const &items) {
     self.backgroundColor = UIColor.clearColor;
     self.contentMode = UIViewContentModeRedraw;
     tray = CGRectNull;
+    played = pad_context::menus;
   }
   return self;
 }
 
 - (void)show:(pad_scene const &)next {
   if(next == scene && !keys.empty()) return;
+  // The pop-out is for the buttons it was opened among: leaving the aircraft or climbing into one closes it.
+  if(next.context != pad_context::menus) {
+    if(played != pad_context::menus && next.context != played) more = NO;
+    played = next.context;
+  }
   scene = next;
   [self layoutKeys];
 }
@@ -202,10 +222,15 @@ double heights(std::vector<item> const &items) {
   } else {
     [self layoutPlay:area];
   }
-  // A finger on a button that is gone acts no more.
+  // A finger on a button that is gone acts no more, and one its button moved from under lets go of it until it slides
+  // back, as if it had slid off.
   std::erase_if(fingers, [&](auto const &held){
     return std::ranges::none_of(keys, [&](pad_key const &key){return key.id == held.second.id;});
   });
+  for(auto &[touch, held] : fingers) {
+    auto const *const key{[self keyAt:[touch locationInView:self]]};
+    held.on = key && key->id == held.id;
+  }
   [self setNeedsDisplay];
 }
 
@@ -234,7 +259,7 @@ double heights(std::vector<item> const &items) {
   /// Columns in from each edge, each stacking from the top down and from the bottom up, standing on the gauges where it
   /// is over them; a row across the middle of the top; and, while it is open, the pop-out between the outer columns in
   /// place of the inner ones
-  layout const chosen{available(scene.context == pad_context::walking ? walking_layout() : flight_layout(), scene.available)};
+  layout const chosen{available(scene.context == pad_context::walking ? walking_layout() : flight_layout(), scene.available, scene.pages)};
   bool const popped{more && !chosen.more.empty()};
   std::size_t const columns{popped ? std::size_t{1} : std::max(chosen.left.size(), chosen.right.size())};
   bool const gauges{!CGRectIsNull(scene.gauges)};
