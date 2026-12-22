@@ -140,10 +140,11 @@ running() {
   grep -qF "UIKitApplication:$bundle[" <<< "$jobs"
 }
 
-# One run of the app: NAME, the seconds it may take, when to take a screenshot as NAME.png, in seconds from its launch
-# (0 for none), then its options. simctl waits for the app to end, printing what it prints; a run that overstays is
-# stopped, and fails. A run with a screenshot is for that alone: a screenshot can take the simulator a minute or more,
-# so the app is given --seconds to spare for it, and is ended here once it is taken.
+# One run of the app: NAME, the seconds it may take, when to take a screenshot as NAME.png, in seconds from when the
+# app is seen up (0 for none), then its options. simctl waits for the app to end, printing what it prints; a run that
+# overstays is stopped, and fails. A run with a screenshot is for that alone: a screenshot can take the simulator a
+# minute or more, so the app is given --seconds to spare for it, and is ended here once it is taken; one that stopped
+# on an error fails.
 run() {
   local name=$1 limit=$2 shot=$3
   shift 3
@@ -153,9 +154,9 @@ run() {
     xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" "$@" > "$out/$name.log" 2>&1 &
   local launched=$!
   if (( shot > 0 )); then
-    # Not before the app is up: a launch can be slow to start. A run that isn't up within a minute, or before it ends,
-    # has no screenshot to take. The time is from the launch, not from when its log says it is up, which can come late,
-    # as the app's --seconds and --press count from its start.
+    # From when the app is up: a launch can be slow to start, and its --press counts from its start. A log that says so
+    # late only puts the shot later, which the app's time to spare allows for. A run that isn't up within a minute, or
+    # before it ends, has no screenshot to take.
     local waited=0
     until up "$out/$name.log" || (( waited >= 60 )) || ! kill -0 "$launched" 2> /dev/null; do
       sleep 1
@@ -163,7 +164,7 @@ run() {
     done
     if up "$out/$name.log"; then
       local seen=$(( SECONDS - began ))
-      (( shot > seen )) && sleep $(( shot - seen ))
+      sleep "$shot"
       local shooting=$(( SECONDS - began ))
       shoot "$name"
       echo "$name: seen up $seen s after its launch, shot from $shooting s to $(( SECONDS - began )) s after it"
@@ -177,7 +178,12 @@ run() {
   local ended=$?
   cat "$out/$name.log"
   echo "::endgroup::"
-  # How a run the script ended ends is no matter.
+  # How a run the script ended ends is no matter, but an app that stopped on an error, still showing, may have been shot.
+  if (( shot > 0 )) && grep -q '^ERROR: ' "$out/$name.log"; then
+    echo "::error::$name stopped on an error: its screenshot is removed"
+    rm -f "$out/$name.png"
+    failed=1
+  fi
   if (( ended != 0 && shot == 0 )); then
     echo "::error::$name ended with $ended"
     xcrun simctl terminate "$device" "$bundle" 2> /dev/null
@@ -190,9 +196,9 @@ run() {
 controls() {
   local more
   for more in "" "-more"; do
-    run "$1-flight$more" 240 18 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=180 --no-sound \
+    run "$1-flight$more" 240 13 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=180 --no-sound \
       --no-music ${more:+--show-more}
-    run "$1-walking$more" 240 16 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=180 --no-sound --no-music ${more:+--show-more}
+    run "$1-walking$more" 240 11 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=180 --no-sound --no-music ${more:+--show-more}
   done
 }
 
@@ -254,7 +260,7 @@ while IFS=$'\t' read -r -u 3 role udid name; do
       (( SECONDS - began >= 50 )) || { echo "::error::flight-$renderer ended before its 50 seconds"; failed=1; }
       # Its screenshot, from a flight of its own, which is ended once it is taken: one taken in the timed flight could
       # outlast it.
-      run "flight-$renderer-still" 240 30 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
+      run "flight-$renderer-still" 240 24 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
         --seconds=180 --no-sound --no-music
     done
     # The landing, held at a moment of the scene's flight and captured at the 3D view's 1920x1080.
