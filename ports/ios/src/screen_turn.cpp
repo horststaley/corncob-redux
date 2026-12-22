@@ -41,11 +41,12 @@ std::optional<int> screen_quarters(tilt_vec3 const gravity, tilt_orientation con
   if(!turnable) return 0;
   auto const unturned{from_foot(gravity, orientation)};
   if(!unturned) return std::nullopt;
-  // Turning the screen in its own plane leaves gravity as near its face as it was, so each turn has an angle too.
+  // Turning the screen in its own plane leaves gravity as near its face as it was, so each turn has an angle too, but for
+  // rounding at the edge of the 25 degrees, where a turn without one is passed over.
   int nearest{0};
   double nearest_angle{*unturned};
   for(int turns{1}; turns != 4; ++turns) {
-    double const angle{*from_foot(screen_gravity(gravity, turns), orientation)};
+    double const angle{from_foot(screen_gravity(gravity, turns), orientation).value_or(std::numbers::pi)};
     if(angle < nearest_angle) {
       nearest = turns;
       nearest_angle = angle;

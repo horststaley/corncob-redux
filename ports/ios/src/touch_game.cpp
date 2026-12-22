@@ -404,10 +404,11 @@ bool touch_game::state::on_foot() const {
 }
 
 std::bitset<game::control_count> touch_game::state::actable_controls() const {
-  /// The controls a bound key's release acts on now: none in the mission builder, in the map only the map's own, which
-  /// closes it, and otherwise those whose binding applies, on foot or in flight as the player is now
+  /// The controls a bound key's release acts on now: none in a scene's scripted flight or the mission builder, in the map
+  /// only the map's own, which closes it, and otherwise those whose binding applies, on foot or in flight as the player is
+  /// now
   std::bitset<game::control_count> actable;
-  if(game->in_builder()) return actable;
+  if(keys->scripted || game->in_builder()) return actable;
   bool const mapping{game->in_map()};
   bool const walking{on_foot()};
   for(auto const &binding : front->options().bindings) {
@@ -423,7 +424,7 @@ void touch_game::state::describe_controls(shown_frame &shown) const {
   bool const mapping{game->in_map()};
   shown.walking = on_foot();
   shown.available = actable_controls();
-  shown.pages = !game->in_builder() && !mapping;
+  shown.pages = !keys->scripted && !game->in_builder() && !mapping;
   auto light{[&](game::control_id const id, bool const on){
     shown.lit.set(static_cast<std::size_t>(id), on);
   }};
@@ -487,7 +488,7 @@ bool touch_game::chasing() const noexcept {
 void touch_game::control(game::control_id const id) {
   /// As a bound key's release does, where it would act
   auto &s{*self};
-  if(s.keys->scripted || !s.front->in_flight() || !s.actable_controls().test(static_cast<std::size_t>(id))) return;
+  if(!s.front->in_flight() || !s.actable_controls().test(static_cast<std::size_t>(id))) return;
   game::activate_control(*s.keys, id);
 }
 

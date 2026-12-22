@@ -54,7 +54,8 @@ the aircraft or climb into one, and show only the controls that work there. The
 ones used most are on the screen; **MORE** opens a pop-out of the rest, which
 takes the inner buttons' place while it is open, and closes it again, as does
 leaving the aircraft or climbing into one. Over the map the only control left
-is **MAP**, in the pop-out, which closes it, as only its key does there. The buttons
+is **MAP**, in the pop-out, which closes it, as only its key does there;
+**MENU** there is the Escape key, which closes the map too. The buttons
 stay off the gauges, standing above them where the panel is as wide as the
 screen, as it is on an iPad or the unfolded iPhone Duo. A button whose control
 is on, such as the flaps when they are down, is lit amber. Each does what its

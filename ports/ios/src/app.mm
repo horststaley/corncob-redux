@@ -341,6 +341,9 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 // The reference, in the axes of the screen as it is mounted, kept for the same hold when the screen turns over from one
 // landscape to the other: the device then holds the same attitude upside down, its x and y the other way round.
 - (void)followTurn {
+  // Until the scene has settled into landscape, which way up the screen is is only taken, and a reference already taken
+  // stays as it is.
+  if(referenced && ![self landscapeKnown]) return;
   tilt_orientation const now{[self orientation]};
   if(!referenced) {
     reference = tilt_default_reference(now);
@@ -371,11 +374,12 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   quarters = *found;
 }
 
-// The attitude held now becomes the centre, on the screen as it is mounted.
+// The attitude held now becomes the centre, on the screen as it is mounted: owed until there is gravity to go by and the
+// scene has settled into landscape.
 - (void)recentre {
   auto const now{[self gravity]};
-  owed = !now;
-  if(!now) return;
+  owed = !now || ![self landscapeKnown];
+  if(owed) return;
   [self followTurn];
   [self findTurn:*now];
   reference = tilt_recentre(corncob::ios::screen_gravity(*now, quarters), reference);
