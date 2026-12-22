@@ -139,6 +139,7 @@ private:
   std::shared_ptr<indexed_framebuffer const> cockpit_panel;                    // The panel's own pixels, made once; shared by copies.
   std::vector<view_point> shape_points;                                        // A shape's corners or points, as draw_shapes works them out.
   std::vector<std::optional<double>> shape_depths;                             // And the depths of its polygon, lines or discs.
+  std::vector<world::placed_object const *> present_objects;                   // The frame's objects present, as draw_frame finds them.
 #ifdef N64
   // The frame's posed models, whose corners the RSP reads from memory after the frame is recorded: kept until the next
   // frame's scene starts, which the N64 starts only once the RSP has read them (rdp_backend::settle).

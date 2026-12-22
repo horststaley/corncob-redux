@@ -195,7 +195,12 @@ void ground_field::update(maths::world_position const &observer, maths::random_s
           if(reach >= furthest) continue;
           if(distance >= reach * reach) continue;
         }
-        ground.push_back({maths::dword(centre.x + static_cast<int64_t>(std::floor(dx))), maths::dword(centre.y + static_cast<int64_t>(std::floor(dy))), 0});
+        // dx and dy are under 2^32 (above), so std::floor's whole number, without its call.
+        auto const floored{[](double const offset){
+          auto const whole{static_cast<int64_t>(offset)};
+          return static_cast<double>(whole) > offset ? whole - 1 : whole;
+        }};
+        ground.push_back({maths::dword(centre.x + floored(dx)), maths::dword(centre.y + floored(dy)), 0});
       }
     }
   }
