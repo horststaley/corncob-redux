@@ -333,9 +333,25 @@ void scene_renderer::draw_shapes(auto const &shapes, maths::rotation const &matr
   auto glow{[&](resources::colour_reference const reference, bool const disc){
     if(indexed.colour) drawing.set_glow(geometry.colour(reference) == 0 ? 0 : glows.colour(reference, disc));
   }};
+#ifdef N64
+  drawing.transform(matrix, origin);
+#endif
   for(resources::primitive const &model_shape : shapes) {
     std::visit([&](auto const &shape){
       using shape_type = std::remove_cvref_t<decltype(shape)>;
+#ifdef N64
+      // The RSP turns and projects a model's polygons itself (rdp_backend.cpp).
+      if constexpr(std::is_same_v<shape_type, resources::polygon>) {
+        auto const *const anchor{shape.surface_anchor ? &*shape.surface_anchor : nullptr};
+        drawing.reach(shape.vertices, anchor);
+        for(auto const &view : views) {
+          glow(shape.colour, false);
+          drawing.in(view).model_polygon(shape.vertices, geometry.colour(shape.colour), anchor);
+          ++statistics.polygons;
+        }
+        return;
+      }
+#endif
       auto vertex{[&](maths::fixed_vector const &point){return rotate(matrix, point) + origin;}};
       // A polygon's corners are the same in every view: worked out once, into a buffer kept from shape to shape.
       std::optional<double> polygon_depth;
@@ -375,6 +391,9 @@ void scene_renderer::draw_shapes(auto const &shapes, maths::rotation const &matr
       }
     }, model_shape);
   }
+#ifdef N64
+  drawing.end_model();
+#endif
   if(indexed.colour) drawing.set_glow(0);
 }
 
@@ -1258,6 +1277,9 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   std::span<view_parameters const> const views{view_storage.data(), state.views};
   auto const rotation{maths::make_rotation(observer.attitude)};
   drawing.begin(views);
+#ifdef N64
+  posed_kept.clear();
+#endif
 
   draw_ground_and_stars(theatre, observer, rotation, views, random, skies);
   auto sky{theatre.sky};
@@ -1431,7 +1453,13 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
         draw_runway(painter_list(geometry, geometry.commands(item.model, model_octant(item.relative, inverse))), matrix, origin, views);
       }
     } else if(replacement && !replacement->parts.empty() && turned_by_controls(object)) {
+#ifdef N64
+      // The recording keeps a model's corners where they are, for the backend to draw them from.
+      draw_shapes(std::span{posed_kept.emplace_back(resources::posed_shapes(*replacement, *controls))}, matrix, origin, views,
+                  object_glow(object.type, item.model));
+#else
       draw_shapes(resources::posed_shapes(*replacement, *controls), matrix, origin, views, object_glow(object.type, item.model));
+#endif
     } else if(replacement) {
       draw_shapes(std::span{replacement->shapes}, matrix, origin, views, object_glow(object.type, item.model));
     } else {

@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <memory>
 #include <vector>
+#include <rspq.h>
 #include <surface.h>
 #include "graphics/world_backend.h"
 
@@ -22,6 +23,9 @@ public:
   explicit rdp_backend(surface_t &depth);
   // The polygons of the last frame kept, as the renderer counts them.
   unsigned int polygons() const noexcept {return polygon_count;}
+  // Waits until the RSP has read the model corners of every frame kept so far, which the next frame's scene moves
+  // (animated models) or lets go (posed models).
+  void settle() const {rspq_syncpoint_wait(corners_read);}
 
 protected:
   void render(graphics::world_frame const &frame, graphics::view_drawing const &drawing, render::framebuffer &output) override;
@@ -32,6 +36,8 @@ protected:
   void hand_back(render::framebuffer &output) override;
 
 private:
+  // complete's work: the views' surroundings, the panel and the gunsight.
+  void finish_frame(graphics::frame_finish const &finish);
   // Where the panel goes on the frame: the frame's pixels it covers, and which of the panel's pixels each takes.
   struct panel_layout {
     std::shared_ptr<graphics::indexed_framebuffer const> base;                 // The panel without its instruments.
@@ -64,6 +70,7 @@ private:
   panel_layout layout;
   std::vector<graphics::clip_rectangle> views;                                 // The last frame's views' bounds.
   unsigned int polygon_count{0};
+  rspq_syncpoint_t corners_read{0};                                            // Reached once the RSP has read the last frame's.
 };
 
 } // namespace corncob::n64

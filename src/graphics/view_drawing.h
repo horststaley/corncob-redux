@@ -8,6 +8,10 @@
 #include <variant>
 #include <vector>
 #include "graphics/depth_raster.h"
+#ifdef N64
+#include <array>
+#include "maths/fixed.h"
+#endif
 #include "graphics/full_colour.h"
 #include "graphics/raster.h"
 
@@ -67,7 +71,27 @@ public:
     uint8_t value;
   };
   struct clear_depth {};
+#ifdef N64
+  // On the N64 a model's polygons are recorded as the model has them, for the RSP to turn and project
+  // (rdp_backend.cpp): the turn and place of the model's points in the camera's space, as scene_renderer gives them,
+  // and then each polygon's corners in the model.
+  struct model_transform {
+    maths::rotation matrix;
+    view_point origin;
+    std::array<int32_t, 3> reach{};                                            // Its polygons' farthest corner or anchor along each axis.
+  };
+  struct model_polygon {
+    unsigned int view;
+    size_t transform;                                                          // Its model_transform's place in the recording.
+    maths::fixed_vector const *corners;
+    size_t count;
+    colour_index colour;
+    maths::fixed_vector const *anchor;                                         // Where its depth is taken, if anywhere.
+  };
+  using command = std::variant<polygon, line, point, disc, ball, flat_point, haze, lighting, glow_level, clear_depth, model_transform, model_polygon>;
+#else
   using command = std::variant<polygon, line, point, disc, ball, flat_point, haze, lighting, glow_level, clear_depth>;
+#endif
 
   // Records depth_raster's calls for one view.
   class recorder {
@@ -82,6 +106,10 @@ public:
     void point(view_point const &position, colour_index colour, double footprint_scale = 1.0);
     void disc(view_point centre, double diameter, colour_index colour, std::optional<double> surface_depth = std::nullopt);
     void ball(view_point centre, double diameter, colour_index colour);
+#ifdef N64
+    // A polygon of the model last given to transform(), with its depth taken at the anchor, if any.
+    void model_polygon(std::span<maths::fixed_vector const> corners, colour_index colour, maths::fixed_vector const *anchor);
+#endif
   };
 
   // Starts a frame drawn in these views, which must stay in place until it has been drawn.
@@ -94,6 +122,17 @@ public:
   // How strongly what is drawn next glows, out of 255; recorded only when it changes, starting from none each frame.
   void set_glow(uint8_t value);
   void clear_depth_buffer();
+#ifdef N64
+  // The turn and place of the model whose polygons come next; each polygon's corners and anchor, once, for how far
+  // they reach; and the model's end.
+  void transform(maths::rotation const &matrix, view_point const &origin);
+  void reach(std::span<maths::fixed_vector const> corners, maths::fixed_vector const *anchor) noexcept;
+  void end_model() noexcept;
+  // A model's point in the camera's space, as scene_renderer turns it.
+  static view_point model_point(maths::rotation const &matrix, maths::fixed_vector const &point, view_point const &origin) noexcept;
+  // A model polygon's corners in the camera's space, and its anchor's depth, if it has one.
+  void outline(model_polygon const &shape, std::vector<view_point> &corners, std::optional<double> &surface_depth) const;
+#endif
 
   size_t size() const noexcept {return commands.size();}
   // The recording, in order, for a renderer other than depth_raster, and a polygon's vertices in it.
@@ -116,10 +155,16 @@ private:
   std::vector<command> commands;
   std::vector<view_point> vertices;
   uint8_t glow{0};                                                             // The glow last recorded.
+#ifdef N64
+  size_t last_transform{0};
+  std::array<int32_t, 3> model_reach{};
+  mutable std::vector<view_point> model_corners;                               // A model polygon's, as depth_raster draws it.
+#endif
 
   unsigned int index(perspective_view const &view) const noexcept;
   static unsigned int constexpr no_view{~0u};
-  // The view of a polygon, line, point, disc or ball, which depth_raster draws; no_view for any other command.
+  // The view of a polygon, line, point, disc, ball or (on the N64) model polygon, which depth_raster draws; no_view
+  // for any other command.
   unsigned int shape_view(size_t index) const noexcept;
   void draw_shape(size_t index, depth_raster &raster) const;
 };

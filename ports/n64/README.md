@@ -9,18 +9,23 @@ the [ares](https://ares-emu.net) emulator. Missions, COBWORKS, the menus and
 sound are left out: see [what a full port would take](#what-a-full-port-would-take).
 
 GEN-109's first step draws the world, the cockpit panel and the frame's last
-pass on the N64's graphics hardware, the RSP and RDP, rather than in the
-game's CPU renderer. Its second made the simulation, the scene and the frame's
+pass on the N64's graphics hardware, the RSP and RDP, rather than in the game's
+CPU renderer. Its second made the simulation, the scene and the frame's
 finishing faster, to 12.6 frames a second over the airfield, from 4.3, and the
-game at its real speed. Its third, here, makes all of it faster again: the ROM
-now runs at 22.1 frames a second on the runway and 18.0 over the airfield. The
-landing is still short of 20: see [what the next step needs](#what-the-next-step-needs).
+game at its real speed. Its third made all of it faster again, to 22.1 frames a
+second on the runway and 18.0 over the airfield. Its fourth, here, has the RSP
+turn and project the world's models itself, from their polygons as the game
+keeps them: the ROM now runs at 27.1 frames a second on the runway and 23.3
+over the airfield, and the landing's slowest second at 21.7, in ares. To get on
+a console, see [playing it on a Mac or a
+console](#playing-it-on-a-mac-or-a-console).
 
 The ROM runs the game's own code, the same sources the PC and Mac builds
 compile, with a platform layer of its own in [src/](src) in place of the PC's
 window, keyboard and files. The PC and Mac builds don't use anything here. The
 second and third steps made some of the shared sources faster, for both, without
-changing anything the PC computes or draws (below).
+changing anything the PC computes or draws (below); the fourth's changes to them
+are the N64's alone.
 
 ## Playing
 
@@ -48,6 +53,50 @@ game doesn't put the pilot in.
 The pause menu has four items: resume, fly again from the runway, the frame
 rate readout on or off, and the benchmark.
 
+## Playing it on a Mac or a console
+
+CI's `n64 / ROMs` job builds the ROMs on every pull request that changes the
+code or the port (`src/`, `ports/` and the like) and keeps them for a week: on
+the pull request's **Checks** tab, open the job's run, and its **Artifacts**
+list has `corncob-redux-n64`, a zip of `corncob.z64` (the game),
+`corncob-benchmark.z64` and `corncob-stills.z64`. With GitHub's CLI,
+`gh run download RUN-ID -n corncob-redux-n64` fetches it. To keep a ROM longer,
+[build it](#building).
+
+**In ares on macOS**: the figures here were measured in ares v148 on Linux, and
+its macOS build of the same version is on
+[ares's download page](https://ares-emu.net/download) (and its
+[GitHub releases](https://github.com/ares-emulator/ares/releases/tag/v148)),
+for Apple silicon and Intel Macs alike. Unzip it and move `ares.app` to
+Applications; macOS asks before opening an app from the web the first time:
+if it refuses, open it from System Settings, Privacy & Security, **Open
+Anyway**. ares's Settings, Options, has **4MB Expansion Pak** ticked to begin
+with: leave it so, as the ROM needs it. Then, in the **Load** menu, choose
+**Nintendo**, then **Nintendo 64**, and pick `corncob.z64`. ares maps a
+controller, or the keyboard, to the N64's pad in Settings, Input. To read the
+benchmark's results in a log as well as on the screen, start ares from
+Terminal, where they are printed:
+`/Applications/ares.app/Contents/MacOS/ares corncob-benchmark.z64`.
+
+**On a console, from a flash cartridge**: the console needs the Expansion Pak
+in its memory slot, in place of the jumper pak; without it the ROM says so and
+stops. Copy `corncob.z64` to the flash cartridge's SD card (FAT32 suits both
+below), put the card in the cartridge and the cartridge in the console, and
+choose the ROM in the cartridge's menu:
+
+- **SummerCart64**: the card carries the cartridge's menu,
+  [N64FlashcartMenu](https://github.com/Polprzewodnikowy/N64FlashcartMenu):
+  as its setup guide says, `sc64menu.n64` goes in the card's top folder, and
+  the ROM in any folder but the menu's own `menu` folder. The menu lists the
+  card's folders, and the ROM is chosen from where it was put.
+- **EverDrive 64** (X7 and X5, and the older V3 and 2.5): anywhere on the card
+  beside the OS folder its setup put there.
+
+The ROM's header is libdragon's, the "advanced homebrew" one these cartridges
+read: it says the ROM needs the Expansion Pak, takes a standard controller in
+the first port and saves nothing, so the cartridge needs no settings for it.
+The rates on a console haven't been measured yet (below).
+
 ## The benchmark
 
 The benchmark, in the pause menu, or flown as soon as it starts by
@@ -58,8 +107,8 @@ frame timer (`--frame-times` on the PC), over two flights:
    from the cockpit.
 2. **Over the airfield**: the PC's scripted `white-sands-landing` flight, from
    1.5 km out, low over the airfield's buildings, past the tower, to the
-   touchdown and rollout: 32 seconds of game time, which the N64 now flies in
-   32 seconds (in step 1 they took about 73).
+   touchdown and rollout: 32 seconds of game time, which the N64 flies in 32
+   seconds since step 2 (in step 1 they took about 73).
 
 Each flight's first 2 seconds are left out. The results stay on the screen,
 and go to the emulator's log, until Start: each flight's mean frame rate, its
@@ -70,20 +119,20 @@ milliseconds of the frame's parts.
 
 Measured in ares v148 on Linux, with the Expansion Pak, by the benchmark ROM:
 the GEN-106 trial's ROM, drawing on the CPU; GEN-109's first step, drawing on
-the RDP; its second; and its third, in the same build of ares. ares counts the N64's own cycles, so the
-rates are the console's as ares models it, however fast the PC running ares
-is; but it doesn't model how long the RDP takes to draw (below). They haven't
-been checked on a real console. Two runs of one ROM give the same figures, but
-builds that differ only in how they draw differ by a few percent in every part,
-the simulation's too, as the code falls differently in the processor's caches:
-in step 2, a one-line change to the panel's bookkeeping took the landing from
-75.4 ms a frame to 77.9.
+the RDP; its second; its third; and its fourth, in the same build of ares. ares
+counts the N64's own cycles, so the rates are the console's as ares models it,
+however fast the PC running ares is; but it doesn't model how long the RDP
+takes to draw (below). They haven't been checked on a real console. Two runs of
+one ROM give the same figures, but builds that differ only in how they draw
+differ by a few percent in every part, the simulation's too, as the code falls
+differently in the processor's caches: in step 2, a one-line change to the
+panel's bookkeeping took the landing from 75.4 ms a frame to 77.9.
 
-| Where | Trial | Step 1 | Step 2 | Step 3 | Polygons |
-| --- | --- | --- | --- | --- | --- |
-| On the runway, in the cockpit, the airfield ahead | 2.05 fps, 487 ms | 4.57 fps, 219 ms | 16.31 fps, 61.3 ms | 22.07 fps, 45.3 ms | 304 |
-| Over the airfield, on the scripted landing past the tower | 2.00 fps, 500 ms mean, 1% low 564 ms | 4.27 fps, 234 ms mean, 1% low 249 ms | 12.61 fps, 79.3 ms mean, 1% low 85.0 ms | 17.95 fps, 55.7 ms mean, 1% low 61.2 ms | 294 mean |
-| The busiest view: the landing's slowest second and busiest frame | 1.78 fps, worst frame 569 ms | 4.12 fps, worst frame 249 ms | 12.06 fps, worst frame 85.1 ms | 17.15 fps, worst frame 61.8 ms | 304 |
+| Where | Trial | Step 1 | Step 2 | Step 3 | Step 4 | Polygons |
+| --- | --- | --- | --- | --- | --- | --- |
+| On the runway, in the cockpit, the airfield ahead | 2.05 fps, 487 ms | 4.57 fps, 219 ms | 16.31 fps, 61.3 ms | 22.07 fps, 45.3 ms | 27.11 fps, 36.9 ms | 304 |
+| Over the airfield, on the scripted landing past the tower | 2.00 fps, 500 ms mean, 1% low 564 ms | 4.27 fps, 234 ms mean, 1% low 249 ms | 12.61 fps, 79.3 ms mean, 1% low 85.0 ms | 17.95 fps, 55.7 ms mean, 1% low 61.2 ms | 23.27 fps, 43.0 ms mean, 1% low 47.7 ms | 294 mean |
+| The busiest view: the landing's slowest second and busiest frame | 1.78 fps, worst frame 569 ms | 4.12 fps, worst frame 249 ms | 12.06 fps, worst frame 85.1 ms | 17.15 fps, worst frame 61.8 ms | 21.67 fps, worst frame 48.2 ms | 304 |
 
 White Sands has no town; its airfield, with the tower, hangars and fuel
 dumps, is its only built-up place, so the landing over it stands for the
@@ -92,32 +141,33 @@ town.
 Where a frame's time goes over the airfield, by the frame timer's parts, in
 milliseconds:
 
-| Part | Trial | Step 1 | Step 2 | Step 3 |
-| --- | --- | --- | --- | --- |
-| Simulation | 111 | 127 | 24 | 14.7 |
-| Scene: placing, sorting and clipping the world's objects, and recording them | 132 | 69 | 26 | 22.7 |
-| Drawing the world's polygons: on the CPU in the trial, handing them to the RSP since | 155 | 26 | 21 | 13.2 |
-| Finishing the frame on the RDP: the panel around the views, and the gunsight | | 7 | 2 | 1.9 |
-| Cockpit: the panel's instruments; in the trial, the panel, and the frame turned to colours | 77 | 3 | 3 | 2.2 |
-| Shadows: the palette's shades for them, worked out though there are none until step 3 | 0 | 1 | 1 | 0.3 |
-| Copy to the display, and the text over it | 25 | 1 | 1 | 0.6 |
+| Part | Trial | Step 1 | Step 2 | Step 3 | Step 4 |
+| --- | --- | --- | --- | --- | --- |
+| Simulation | 111 | 127 | 24 | 14.7 | 11.5 |
+| Scene: placing, sorting and clipping the world's objects, and recording them | 132 | 69 | 26 | 22.7 | 18.2 |
+| Drawing the world's polygons: on the CPU in the trial, handing them to the RSP since | 155 | 26 | 21 | 13.2 | 8.2 |
+| Finishing the frame on the RDP: the panel around the views, and the gunsight | | 7 | 2 | 1.9 | 1.9 |
+| Cockpit: the panel's instruments; in the trial, the panel, and the frame turned to colours | 77 | 3 | 3 | 2.2 | 2.2 |
+| Shadows: the palette's shades for them, worked out though there are none until step 3 | 0 | 1 | 1 | 0.3 | 0.2 |
+| Copy to the display, and the text over it | 25 | 1 | 1 | 0.6 | 0.5 |
 
-On the runway the parts are, in step 1, step 2 and step 3: the simulation 120,
-17 and 11.1, the scene 63, 20 and 18.2, drawing 24, 18 and 12.2, finishing 7,
-1.5 and 1.4, and the cockpit 2, 1.4 and 1.4. The busiest view is the landing's
-slowest second, so its parts are the landing's.
+On the runway the parts are, in steps 1 to 4: the simulation 120, 17, 11.1 and
+10.7, the scene 63, 20, 18.2 and 13.8, drawing 24, 18, 12.2 and 8.6, finishing
+7, 1.5, 1.4 and 1.4, and the cockpit 2, 1.4, 1.4 and 1.4. The busiest view is
+the landing's slowest second, so its parts are the landing's.
 
 A frame moves the game on by the time it took, but by at most 0.1 s, as on the
 PC. In step 1 a frame took more than twice that, so the game ran at less than
 half its real speed, in slow motion: the landing's 32 seconds took about 73.
-Now every frame takes less than 0.1 s, the slowest 85 ms in step 2 and 62 in
-step 3, so the game runs at
-its real speed, and the landing takes its 32 seconds. Because of that, the
-simulation's milliseconds a frame are its steps' times the steps a frame
-holds: it takes about 5 ms for each of its steps of 1/60 s, against 21 in step
-1, and a frame holds four to six of them, the last a part step: a 79 ms frame
-holds five. In step 3 a step takes about 4.4 ms, and a 56 ms frame holds three
-and a third. At 20 frames a second, three steps a frame would take about 13 ms.
+Now every frame takes less than 0.1 s, the slowest 85 ms in step 2, 62 in step
+3 and 48 in step 4, so the game runs at its real speed, and the landing takes
+its 32 seconds. Because of that, the simulation's milliseconds a frame are its
+steps' times the steps a frame holds: it takes about 5 ms for each of its steps
+of 1/60 s, against 21 in step 1, and a frame holds four to six of them, the
+last a part step: a 79 ms frame holds five. In step 3 a step takes about
+4.4 ms, and a 56 ms frame holds three and a third. In step 4 a step takes
+about 4.5 ms, and a 43 ms frame holds about two and a half: as the rest of the
+frame shrinks, so does the simulation's share of it.
 
 The second step's changes, each giving the same results as before, on the PC
 too:
@@ -209,8 +259,79 @@ before it:
   C library's `memmove`, `memcpy` and `memset`, which have no sections of
   their own, stay where the link puts them.
 
-There are no N64-only cuts: nothing the N64 draws changed (below), and nothing
-the PC computes or draws.
+None of the third step's changes changed what the N64 draws (below), or
+anything the PC computes or draws.
+
+The fourth step's changes, each measured over the airfield as it was made, on
+top of those before it. They move nothing the PC computes or draws: the shared
+sources' changes are compiled for the N64 alone.
+
+- **A model's polygons as the game keeps them**: the scene turned each corner
+  of every model into the camera's space, in doubles, and recorded it. On the
+  N64 it now records each model's turn and place once, and each polygon as
+  where its corners are in the model, with how far the model's corners and
+  anchors reach along each axis. The RSP reads the corners from memory after
+  the frame is recorded, so a posed model, an aircraft with its controls moved,
+  is kept until the next frame; and the next frame's scene, which moves
+  animated models' corners and lets the posed models go, starts only once the
+  RSP has read the last frame's, as does a new flight, which lets the old one's
+  scene go. The RSP reads them while the CPU runs the next frame's simulation,
+  and over the airfield the wait costs nothing that shows.
+- **The whole model, before its polygons**: the backend puts a sphere round the
+  model's corners and anchors, from its reach, in each view. Wholly outside one
+  of the view's clipping planes, it drops the model's polygons: none of them
+  could have had a corner inside it. 55.7 ms to 53.0.
+- **Turned on the RSP** ([rsp_corncob.S](src/rsp_corncob.S)): a model wholly at
+  least 96 units deep, and near enough the view's middle that its corners stay
+  well within the RDP's reach, needs no clipping, and over the airfield more
+  than 95% of the polygons drawn are in such models. The backend hands the RSP
+  the model's turn once, in 32-bit fixed point with as many bits below the
+  point as keep its farthest corner in range, and then each polygon as one
+  command of three words (five with an anchor, where its depth is taken): its
+  paint order's depth and reach, its count, and the address of its corners,
+  which the RSP reads from memory itself. The RSP turns the corners, eight at
+  once, a lane each, projects them through its reciprocal table and a step of
+  Newton-Raphson, puts each on its quarter pixel and works out its depth as the
+  processor does, drops a polygon wholly beyond one of the view's edges, and
+  draws its fan through libdragon's triangle setup, as step 3's fans. Any
+  other model's polygons go through the processor's path, as before. 53.0 ms
+  to 45.9; drawing from 13.2 ms to 8.2.
+- **Depth along the plane**: the processor gives a polygon's corners the depth
+  of the polygon's plane where the RDP puts them, so that shapes in one plane,
+  runway paint over the runway, agree (below). The RSP does the same: it takes
+  the plane through the polygon's corners across its diagonals, in sixteenths
+  of a quarter pixel for a polygon whose diagonals each span -1,024 to 1,023
+  quarters across and down, and whole quarters beyond, and moves each corner's
+  depth along it by as far as the corner was moved to its quarter pixel.
+  Without it, a far runway marking 4 pixels across lost to the runway under it
+  in one still.
+- **The rest**: the hot sections worked out again for the new code, 45.9 ms to
+  44.2; posed models kept, as above, rather than their corners copied into the
+  recording, 43.5; with the depth along the plane, and the hot sections worked
+  out once more, 43.4; with the wait for the RSP (above), 43.8, most of it
+  where the code falls in the caches; and with the hot sections worked out
+  again for that, 43.0. The tool counts `std::visit`'s instantiations for
+  drawing as the simulation's, by their names; counted with drawing, with the
+  simulation's functions they had kept out let in, they measured 44.6.
+
+These are the N64's only precision changes, which the owner allowed so long as
+they move edges or depth ties by about a pixel: the reciprocal the RSP projects
+with is good to about 2^-16 (2^-15 at worst) where the processor divides in
+doubles, the one its plane's move takes, from the RSP's table alone, to about
+2^-9, and its depths are worked out in fixed point. Where it puts a corner on
+the other side of a quarter pixel's boundary, an edge moves by a pixel; the
+stills (below) count them. The RSP doesn't clip a polygon to the view's edges
+as the processor does: the RDP's scissor cuts it there instead, as it does
+every shape. It takes each polygon's plane from its diagonals, even for a face
+that animation has bent, which the processor draws with a plane for each
+triangle; but only to move each corner's own depth to its quarter pixel, at
+most half a quarter across and down. Checked off the ROM, by a copy of the
+RSP's arithmetic on 4,000 random flat polygons of three to eight corners, the
+RSP's corner depths are within 2 of the processor's (out of 32,767) for nine in
+ten, and within 37 for 99 in 100; those further off are steep, where half a
+quarter pixel spans that much depth, or slivers of almost no area. Moved so, a
+depth stops at the nearest the RDP takes, as the processor's does, rather than
+wrapping round to the farthest. Nothing else was cut or simplified.
 
 The RDP finishes each frame about 0.2 ms after the CPU hands it the last of
 it, by libdragon's own report, in step 3 as in steps 1 and 2, but ares draws
@@ -249,6 +370,25 @@ Step 2's nine stills are the same as step 1's, pixel for pixel, below the
 frame rate's text in the top 24 rows: the speed-ups changed nothing drawn.
 Step 3's are the same as step 2's, pixel for pixel, the same way.
 
+Step 4's differ from step 3's in 13 of the nine stills' 622,080 pixels below
+row 24, in five of the nine: single pixels along shapes' edges, and one depth
+tie; nothing is missing or added. The frame rate's text takes only rows 4 to
+11, and in the scene above row 24 one pixel more differs, in frame 240, so 14
+in all:
+
+| Still | Pixels | Where |
+| --- | --- | --- |
+| Runway, frame 15 | 1 | The rear view's horizon, a hill's edge against the sky |
+| Landing, frame 40, 120, 160 and 280 | 0 | |
+| Landing, frame 80 | 2 | The edge of a dark shape ahead, against the ground |
+| Landing, frame 200 | 8 | Both edges of the runway ahead, four steps on each, a pixel to the side |
+| Landing, frame 240 | 1 | The edge of a building against the sky, in row 24, the first compared; the pixel above it, in row 23, differs too |
+| Landing, frame 300 | 1 | The top pixel of a three-pixel runway marking far ahead, which the runway under it now shows through |
+
+The last is a depth tie, the rest edges. Without the depth along the plane
+(above), frame 300 instead lost all four pixels of the 4 by 1 marking two rows
+below it; with it, that marking is as in step 3.
+
 Step 1's stills, compared with the trial's:
 
 compared pixel by pixel, below the frame rate's text in the top 24 rows, the
@@ -268,8 +408,8 @@ compared, off the ROM, with the CPU renderer's on random cases.
 
 The ROM needs the Expansion Pak's 8 MB. The program is 1.9 MB, the three
 display buffers 450 KB, the depth buffer 150 KB, and the game's thread's stack
-256 KB, of which it uses at most 107 KB. A flight uses 1,888 KB of the heap
-once it has started, and 5,384 KB of its 6,226 KB as the benchmark's landing
+256 KB, of which it uses at most 106 KB. A flight uses 1,888 KB of the heap
+once it has started, and 5,373 KB of its 6,213 KB as the benchmark's landing
 ends. Step 3's ground cells take 80 KB of that, and its kept lines of text up
 to 80 KB more, taken as each is first used: the benchmark's results screen,
 with more lines than the flight, takes the last 40 to 60 KB of them.
@@ -287,7 +427,8 @@ cockpit and the world's two files.
 
 ## What a full port would take
 
-- **Speed, first**: [the next step](#what-the-next-step-needs).
+- **Speed**: 20 frames a second in ares; on a console, to be checked: [the next
+  step](#what-the-next-step-needs).
 - **Memory**: the Expansion Pak, or the renderer's buffers made at the frame's
   size (above).
 - **Missions and campaigns**: the front end's pages are keyboard pages;
@@ -304,29 +445,21 @@ cockpit and the world's two files.
 
 ## What the next step needs
 
-20 frames a second is 50 ms a frame. On the runway a frame now takes 45 ms;
-over the airfield 56, and its slowest second 58, at 17.2 frames a second. For
-that second to make 20, the landing's mean must come to about 48 ms. The
-simulation's steps grow with the frame, so each millisecond taken from the
-rest takes about 1.35 from the frame: about 6 ms from the scene, drawing and
-the rest. What is left is spread thin, in the profile ROM's samples:
+20 frames a second is 50 ms a frame. In ares the landing's slowest second now
+takes 46 ms a frame, and its worst frame 48.2. What is left to know is the
+console's own speed:
 
-- **Drawing, 13.2 ms**: reading each polygon's corners from the recording,
-  which has left the data cache by then, about 1.6 ms; working out each
-  corner's quarter pixel and depth about 1.3; clipping, the planes and
-  projecting, in doubles, the rest. A microcode for the RSP that took the
-  recording's corners in floats and projected, clipped and set them up itself
-  would move most of the arithmetic off the CPU, though the CPU would still
-  read the recording and write each corner to the RSP's queue; the owner has
-  allowed it to move edges and depth ties by about a pixel on the N64.
-- **The scene, 22.7 ms**: choosing the ground dots about 3.5 ms, mostly reading
-  the cell cache; turning points into the view about 3.5; recording the shapes
-  about 2.5, mostly writing back the recording's lines; placing, sorting and
-  colouring the objects and putting back the panel's blocks the rest.
-- **The simulation, 4.4 ms a step**: the collision search, the actors' census
-  of their neighbourhood (each forcefield counts every object each step) and
-  the scenery's update each go through every object, each in lines of memory of
-  its own.
+- **On a console**: ares counts the CPU's and the RSP's cycles but draws the
+  RDP's work at once (above): the rates need checking on a flash cartridge.
+  The RDP's frame of about 500 small triangles should take a few milliseconds,
+  alongside the CPU's next frame; if it takes longer, the RSP waits on it, and
+  the CPU on the RSP before its next frame's scene (above), and the backend
+  would need to draw less, such as fewer far ground dots.
+- **More speed, if wanted**: over the benchmark's flights, in the profile ROM's
+  samples, choosing the ground dots takes about 8% of the time, the collision
+  search about 7%, and recording the models' polygons and lines and placing the
+  objects most of the rest of the scene. The simulation is still about 4.5 ms
+  a step, about two and a half steps a frame.
 
 [corncob-profile.z64](#building) samples, every millisecond, where the ROM's
 time goes over the airfield, and
@@ -352,10 +485,10 @@ anywhere else. The [Makefile](Makefile) compiles the game's sources as
 `CMakeLists.txt` lists them for `corncob_core`, so a source added there is
 built here too.
 
-CI's `n64 / ROMs` job builds the first three ROMs on every pull request and
-keeps them for a week, as `corncob-redux-n64`. The profile ROM, which flies the
-benchmark sampling where its time goes, is built only when wanted: run it in
-ares, and give its log to
+CI's `n64 / ROMs` job builds the first three ROMs on every pull request that
+changes the code or the port, and keeps them for a week, as
+`corncob-redux-n64`. The profile ROM, which flies the benchmark sampling where
+its time goes, is built only when wanted: run it in ares, and give its log to
 `N64_INST=~/libdragon ports/n64/tools/profile.py LOG ports/n64/build/corncob-profile.elf`.
 
 ## How it is made
@@ -366,7 +499,8 @@ ares, and give its log to
   backend, [rdp_backend.cpp](src/rdp_backend.cpp), through the same
   `world_backend`. The backend draws it with libdragon's rdpq, as triangles
   the RSP sets up and the RDP fills (a polygon's fan through the game's own
-  RSP commands, [rsp_corncob.S](src/rsp_corncob.S)), flat coloured and depth tested, as the
+  RSP commands, [rsp_corncob.S](src/rsp_corncob.S), which turn and project most
+  of the models' polygons too), flat coloured and depth tested, as the
   CPU renderer draws each command: the sky and ground split at the horizon,
   polygons, lines as thin ribbons, ground dots as squares, discs as fans (or,
   over 16 pixels in radius, one span a row inside the view), and the stars
@@ -388,8 +522,10 @@ ares, and give its log to
   over the runway, wins as on the PC, by a raise in depth for each shape in
   the order drawn, big enough for the RDP's precision at that depth; each
   polygon's corners take the depth of its plane where the RDP puts them, on a
-  quarter pixel, so that shapes in one plane agree (a face that animation has
-  bent takes a plane for each of its triangles). The RSP takes 15 bits of
+  quarter pixel, so that shapes in one plane agree (on the processor, a face
+  that animation has bent takes a plane for each of its triangles; on the RSP,
+  each corner keeps its own depth, moved along the diagonals' plane to its
+  quarter pixel). The RSP takes 15 bits of
   depth at each corner, so the mapping reaches only so near: within 64 units
   (1.3 m) of the eye, depth no longer tells shapes apart and the first drawn
   of two there shows, where the CPU renderer shows the nearer.
