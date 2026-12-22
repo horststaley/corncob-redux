@@ -431,7 +431,7 @@ double heights(std::vector<item> const &items) {
   control_set held;
   for(auto const &entry : fingers) {
     finger const &each{entry.second};
-    if(each.on && each.id.button == pad_button::control && held_control(each.id.control)) held.set(static_cast<std::size_t>(each.id.control));
+    if(each.on && each.id.button == pad_button::control && corncob::ios::held_control(each.id.control)) held.set(static_cast<std::size_t>(each.id.control));
   }
   return held;
 }
