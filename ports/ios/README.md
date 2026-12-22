@@ -85,8 +85,8 @@ The build puts it in an asset catalog, from which Xcode makes every other size.
 ## Installing from Xcode
 
 Until a build reaches TestFlight, this is the way onto a phone. You need a Mac with
-Xcode 16 or later (Xcode 27 or later to upload, as under [TestFlight](#testflight)),
-CMake 3.30 or later (`brew install cmake`), and an Apple ID;
+Xcode 16 or later (Xcode 26 or later to upload, and Xcode 27 from April 2027,
+as under [TestFlight](#testflight)), CMake 3.30 or later (`brew install cmake`), and an Apple ID;
 a free one will do. With a free Apple ID the app stays installed for 7 days,
 after which you install it again the same way; with a paid developer account it
 stays for a year.
