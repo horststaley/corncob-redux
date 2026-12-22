@@ -14,30 +14,64 @@ out=${2:?the folder for logs, screenshots and stills}
 mkdir -p "$out" || exit 1
 bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist") || exit 1
 
-# The newest iOS runtime's first iPhone Pro, or else its first iPhone.
-device=$(xcrun simctl list devices available -j | python3 -c '
-import json, re, sys
-runtimes = json.load(sys.stdin)["devices"]
-def version(name):
-    found = re.search(r"iOS-(\d+)-(\d+)", name)
-    return (int(found.group(1)), int(found.group(2))) if found else (0, 0)
-for runtime in sorted((r for r in runtimes if "iOS" in r), key=version, reverse=True):
-    phones = [d for d in runtimes[runtime] if d["name"].startswith("iPhone")]
-    pro = [d for d in phones if "Pro" in d["name"] and "Max" not in d["name"]]
-    if pro or phones:
-        chosen = (pro or phones)[0]
-        print(chosen["udid"])
-        print(chosen["name"] + ", " + runtime.rsplit(".", 1)[-1], file=sys.stderr)
-        break
+# The devices to run on, from the newest iOS runtime: a standard iPhone, its first iPhone Pro, or else its first iPhone;
+# the iPhone Duo, Apple's foldable; an iPad; and a small iPhone. Each is the runtime's own device of that kind, or one
+# made for the run where the runtime has the kind but no device of it. One line each: its role, its UDID and its name.
+devices=$(python3 -c '
+import json, re, subprocess, sys
+def simctl(*arguments):
+    return json.loads(subprocess.run(["xcrun", "simctl", "list", "-j", *arguments], check=True, capture_output=True, text=True).stdout)
+def version(text):
+    return tuple(int(part) for part in re.findall(r"\d+", text)[:2])
+runtimes = [r for r in simctl("runtimes")["runtimes"] if r.get("platform") == "iOS" and r.get("isAvailable")]
+runtime = max(runtimes, key=lambda r: version(r["version"]))
+print("Runtime: iOS " + runtime["version"], file=sys.stderr)
+major, minor = (version(runtime["version"]) + (0, 0))[:2]
+packed = major << 16 | minor << 8
+types = [t for t in simctl("devicetypes")["devicetypes"]
+         if t.get("productFamily") in ("iPhone", "iPad") and t.get("minRuntimeVersion", 0) <= packed <= t.get("maxRuntimeVersion", 1 << 62)]
+print("Device types: " + ", ".join(t["name"] for t in types), file=sys.stderr)
+existing = simctl("devices", "available")["devices"].get(runtime["identifier"], [])
+def number(name):
+    found = re.search(r"\d+", name)
+    return int(found.group()) if found else 0
+def first(*patterns):
+    for pattern in patterns:
+        matching = sorted((t for t in types if re.fullmatch(pattern, t["name"])), key=lambda t: number(t["name"]), reverse=True)
+        if matching:
+            return matching[0]
+    return None
+roles = {
+    "iphone": first(r"iPhone \d+ Pro", r"iPhone \d+", r"iPhone.*"),
+    "duo": first(r"iPhone Duo.*", r".*Duo.*"),
+    "ipad": first(r"iPad Pro 11.*", r"iPad Air 11.*", r"iPad Pro.*", r"iPad.*"),
+    "small": first(r"iPhone \d+e", r"iPhone SE.*", r"iPhone \d+ mini"),
+}
+for role, kind in roles.items():
+    if not kind:
+        print("No " + role + " device type in this Xcode", file=sys.stderr)
+        continue
+    device = next((d for d in existing if d.get("deviceTypeIdentifier") == kind["identifier"]), None)
+    udid = device["udid"] if device else subprocess.run(["xcrun", "simctl", "create", "Corncob " + kind["name"], kind["identifier"], runtime["identifier"]],
+                                                         check=True, capture_output=True, text=True).stdout.strip()
+    print(role + "\t" + udid + "\t" + kind["name"])
 ') || exit 1
-[[ -n $device ]] || { echo "No iPhone simulator is available" >&2; exit 1; }
-xcrun simctl boot "$device" 2> /dev/null
-xcrun simctl bootstatus "$device" -b > /dev/null || exit 1
-xcrun simctl install "$device" "$app" || exit 1
-documents="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents" || exit 1
-mkdir -p "$documents" || exit 1
+echo "$devices"
+[[ $devices == iphone* ]] || { echo "No iPhone simulator is available" >&2; exit 1; }
 
 failed=0
+device=
+documents=
+# Boots the device with this UDID, if it is not already, and installs the app on it.
+use() {
+  device=$1
+  xcrun simctl boot "$device" 2> /dev/null
+  xcrun simctl bootstatus "$device" -b > /dev/null || return 1
+  xcrun simctl install "$device" "$app" || return 1
+  documents="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents" || return 1
+  mkdir -p "$documents"
+}
+
 # One run of the app: NAME, the seconds it may take, the seconds into it to take a screenshot (0 for none), then its
 # options. simctl waits for the app to end, printing what it prints; a run that overstays is stopped, and fails.
 run() {
@@ -49,13 +83,8 @@ run() {
   local launched=$!
   if (( shot > 0 )); then
     sleep "$shot"
-    if xcrun simctl io "$device" screenshot "$out/$name.png" > /dev/null 2>&1; then
-      # simctl keeps the screen as the device holds it upright; the app is landscape, so the shot is turned to match.
-      sips --rotate 270 "$out/$name.png" > /dev/null || { echo "::error::The screenshot of $name could not be turned"; failed=1; }
-    else
-      echo "::error::No screenshot of $name"
-      failed=1
-    fi
+    # simctl takes the screen the way up the app shows it.
+    xcrun simctl io "$device" screenshot "$out/$name.png" > /dev/null 2>&1 || { echo "::error::No screenshot of $name"; failed=1; }
   fi
   wait "$launched"
   local ended=$?
@@ -68,27 +97,45 @@ run() {
   fi
 }
 
-for renderer in cpu gpu; do
-  # --theatre starts free flight at once, as the PC game's does; the made-up tilt flies it from an aircraft in the air.
-  began=$SECONDS
-  run "flight-$renderer" 120 25 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
-    --frame-times="flight-$renderer.log" --seconds=50 --no-sound --no-music
-  cp "$documents/flight-$renderer.log" "$out/flight-$renderer-frame-times.log" || failed=1
-  grep -q '^tilt at ' "$out/flight-$renderer.log" || { echo "::error::flight-$renderer flew without the made-up tilt"; failed=1; }
-  (( SECONDS - began >= 50 )) || { echo "::error::flight-$renderer ended before its 50 seconds"; failed=1; }
-done
-# The landing, held at a moment of the scene's flight and captured at the 3D view's 1920x1080.
-for renderer in cpu gpu; do
-  for at in 0 12 24; do
-    still="landing-$renderer-$at"
-    run "$still" 120 0 --scene=white-sands-landing --hold-at="$at" --resolution=1920x1080 --renderer="$renderer" --capture="$still.png" \
-      --capture-at=2 --no-sound --no-music --no-controls
-    cp "$documents/$still.png" "$out/$still.png" || failed=1
-  done
-done
-# The home screen, with the app's icon and name among the simulator's own apps, once the app has ended: an app the
-# simulator installs goes on its first page while there is room.
-xcrun simctl terminate "$device" "$bundle" 2> /dev/null
-sleep 3
-xcrun simctl io "$device" screenshot "$out/home-screen.png" > /dev/null 2>&1 || { echo "::error::No screenshot of the home screen"; failed=1; }
+while IFS=$'\t' read -r -u 3 role udid name; do
+  echo "::group::$role: $name"
+  if ! use "$udid"; then
+    echo "::endgroup::"
+    echo "::error::The $name simulator could not be booted, or the app installed on it"
+    failed=1
+    continue
+  fi
+  echo "::endgroup::"
+  if [[ $role == iphone ]]; then
+    for renderer in cpu gpu; do
+      # --theatre starts free flight at once, as the PC game's does; the made-up tilt flies it from an aircraft in the air.
+      began=$SECONDS
+      run "flight-$renderer" 120 25 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
+        --frame-times="flight-$renderer.log" --seconds=50 --no-sound --no-music
+      cp "$documents/flight-$renderer.log" "$out/flight-$renderer-frame-times.log" || failed=1
+      grep -q '^tilt at ' "$out/flight-$renderer.log" || { echo "::error::flight-$renderer flew without the made-up tilt"; failed=1; }
+      (( SECONDS - began >= 50 )) || { echo "::error::flight-$renderer ended before its 50 seconds"; failed=1; }
+    done
+    # The landing, held at a moment of the scene's flight and captured at the 3D view's 1920x1080.
+    for renderer in cpu gpu; do
+      for at in 0 12 24; do
+        still="landing-$renderer-$at"
+        run "$still" 120 0 --scene=white-sands-landing --hold-at="$at" --resolution=1920x1080 --renderer="$renderer" --capture="$still.png" \
+          --capture-at=2 --no-sound --no-music --no-controls
+        cp "$documents/$still.png" "$out/$still.png" || failed=1
+      done
+    done
+  fi
+  # The buttons on each device: in flight, flown by the made-up tilt, and on foot, where free flight starts without it.
+  run "controls-$role-flight" 90 14 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=20 --no-sound --no-music
+  run "controls-$role-walking" 90 12 --theatre=white_sands --renderer=gpu --seconds=18 --no-sound --no-music
+  if [[ $role == iphone ]]; then
+    # The home screen, with the app's icon and name among the simulator's own apps, once the app has ended: an app the
+    # simulator installs goes on its first page while there is room.
+    xcrun simctl terminate "$device" "$bundle" 2> /dev/null
+    sleep 3
+    xcrun simctl io "$device" screenshot "$out/home-screen.png" > /dev/null 2>&1 || { echo "::error::No screenshot of the home screen"; failed=1; }
+  fi
+  xcrun simctl shutdown "$device" 2> /dev/null
+done 3<<< "$devices"
 exit "$failed"

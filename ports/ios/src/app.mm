@@ -140,6 +140,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   bool captured;
   double started;
   NSURL *documents;
+  NSString *reported;                                                          // The screen as last printed.
 }
 
 - (void)loadView {
@@ -233,6 +234,28 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     double const shrink{std::min(1.0, 1920.0 / std::max<double>(area.size.width, 1.0))};
     game->set_view_size({static_cast<unsigned int>(area.size.width * shrink), static_cast<unsigned int>(area.size.height * shrink)});
   }
+  [self reportScreen];
+}
+
+// The screen as the app is given it, printed each time it changes, as a foldable's does when it folds or unfolds.
+- (void)reportScreen {
+  UIEdgeInsets const insets{self.view.safeAreaInsets};
+  UITraitCollection *const traits{self.traitCollection};
+  auto size_class{[](UIUserInterfaceSizeClass const size){
+    return size == UIUserInterfaceSizeClassCompact ? "compact" : size == UIUserInterfaceSizeClassRegular ? "regular" : "unspecified";
+  }};
+  UIInterfaceOrientation const turned{self.view.window.windowScene.interfaceOrientation};
+  char const *const orientation{turned == UIInterfaceOrientationLandscapeLeft ? "landscape left" : turned == UIInterfaceOrientationLandscapeRight ? "landscape right"
+    : turned == UIInterfaceOrientationPortrait ? "portrait" : turned == UIInterfaceOrientationPortraitUpsideDown ? "portrait upside down" : "unknown"};
+  CGRect const screen{self.view.window.screen.bounds};
+  NSString *const report{[NSString stringWithFormat:@"screen: %.0fx%.0f points at %.2gx, safe area insets top %.0f left %.0f bottom %.0f right %.0f, %s, size classes %s wide and %s high, "
+                                                    @"the screen %.0fx%.0f, the device %s",
+                                                    self.view.bounds.size.width, self.view.bounds.size.height, [self scale], insets.top, insets.left, insets.bottom, insets.right,
+                                                    orientation, size_class(traits.horizontalSizeClass), size_class(traits.verticalSizeClass), screen.size.width,
+                                                    screen.size.height, UIDevice.currentDevice.model.UTF8String]};
+  if([report isEqualToString:reported]) return;
+  reported = report;
+  std::cout << report.UTF8String << std::endl;
 }
 
 // The screen clear of its notch and rounded corners, in the drawable's pixels.

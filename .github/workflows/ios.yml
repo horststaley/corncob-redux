@@ -101,7 +101,7 @@ jobs:
   simulator:
     name: ios / simulator runs
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 75
     needs: app
     defaults:
       run:
@@ -119,6 +119,8 @@ jobs:
           xcode-select -p
           xcodebuild -version
           xcrun simctl list runtimes
+          xcrun simctl list devicetypes
+          xcrun simctl help
       - name: Run in the simulator
         run: |
           ditto -x -k app/Corncob-simulator.zip app
