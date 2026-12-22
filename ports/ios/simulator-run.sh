@@ -116,6 +116,11 @@ up() {
   grep -q '^screen: ' "$1" 2> /dev/null
 }
 
+# Whether the app is running on the device, as the simulator's launchd has it.
+running() {
+  xcrun simctl spawn "$device" launchctl list 2> /dev/null | grep -qF "UIKitApplication:$bundle["
+}
+
 # One run of the app: NAME, the seconds it may take, when to take a screenshot as NAME.png, in seconds from the app's
 # start (0 for none), then its options. simctl waits for the app to end, printing what it prints; a run that overstays is
 # stopped, and fails.
@@ -123,6 +128,7 @@ run() {
   local name=$1 limit=$2 shot=$3
   shift 3
   echo "::group::$name: $*"
+  local began=$SECONDS
   perl -e 'alarm shift; exec @ARGV' "$limit" \
     xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" "$@" > "$out/$name.log" 2>&1 &
   local launched=$!
@@ -135,13 +141,17 @@ run() {
       (( waited += 1 ))
     done
     if up "$out/$name.log"; then
+      local seen=$(( SECONDS - began ))
       sleep "$shot"
-      if kill -0 "$launched" 2> /dev/null; then
-        shoot "$name"
-      else
-        echo "::error::$name ended before its screenshot"
+      # The app's output can reach its log late, and the simulator can stall, so the shot can come after the app has
+      # ended, and show the home screen. An app still running once the shot is taken was on the screen for it.
+      shoot "$name"
+      if [[ -f $out/$name.png ]] && ! running; then
+        echo "::error::$name had ended by its screenshot, which shows something else: it is removed"
         failed=1
+        rm -f "$out/$name.png"
       fi
+      echo "$name: seen up $seen s after its launch, shot $(( SECONDS - began )) s after it"
     else
       echo "::error::$name never showed its screen, so has no screenshot"
       failed=1
@@ -199,9 +209,9 @@ while IFS=$'\t' read -r -u 3 role udid name; do
   # The buttons, with the pop-out shut and open: in flight, flown by the made-up tilt, and on foot, where free flight
   # starts without it, once Enter has put away the first radio message.
   for more in "" "-more"; do
-    run "controls-$role-flight$more" 90 13 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=20 --no-sound --no-music \
+    run "controls-$role-flight$more" 90 13 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=30 --no-sound --no-music \
       ${more:+--show-more}
-    run "controls-$role-walking$more" 90 11 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=18 --no-sound --no-music ${more:+--show-more}
+    run "controls-$role-walking$more" 90 11 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=28 --no-sound --no-music ${more:+--show-more}
   done
   if [[ $role == iphone ]]; then
     # The home screen, with the app's icon and name among the simulator's own apps, once the app has ended: an app the
