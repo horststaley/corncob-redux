@@ -13,7 +13,7 @@ pass on the N64's graphics hardware, the RSP and RDP, rather than in the game's
 CPU renderer. Its second made the simulation, the scene and the frame's
 finishing faster, to 12.6 frames a second over the airfield, from 4.3, and the
 game at its real speed. Its third made all of it faster again, to 22.1 frames a
-second on the runway and 18.0 over the airfield. Its fourth, here, has the RSP
+second on the runway and 18.0 over the airfield. Its fourth has the RSP
 turn and project the world's models itself, from their polygons as the game
 keeps them: 27.1 frames a second on the runway and 23.3 over the airfield, and
 the landing's slowest second at 21.7, in ares. GEN-134, the fifth step, makes
@@ -148,11 +148,14 @@ emulators read), and on a console over a SummerCart64's USB port, which
 (libdragon's USB log; EverDrives' too, through UNFLoader). With nothing reading
 the USB port, a write waits up to 100 ms for it: on a SummerCart64 only the
 first, libdragon's own as the ROM starts, before anything is drawn, after which
-the rest are dropped at once; on an EverDrive, each. The benchmark ROM writes
-nothing while it times its frames, only before the first flight and once both
-are done, so none of its figures waits. Besides the lines written for reading,
-the results are written once more as lines for a program to read, one for each
-flight, between a `BENCH begin` and a `BENCH end` line:
+the rest are dropped at once; on an EverDrive, each. `corncob-benchmark.z64`
+writes nothing while it times its frames, only before the first flight and once
+both are done, so none of its figures waits, unless the RDP stops drawing,
+which it reports in the frame it happens; `corncob-stills.z64` writes a line
+for every frame, and the stills, so its figures are an emulator's alone.
+Besides the lines written for reading, the results are written once more as
+lines for a program to read, one for each flight, between a `BENCH begin` and a
+`BENCH end` line:
 
 ```
 BENCH begin stages=2
