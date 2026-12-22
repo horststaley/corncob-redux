@@ -113,6 +113,14 @@ shoot() {
     rm -f "$out/$name.png"
     return
   fi
+  # A screen that shows nothing, as a display not yet live does, makes a PNG of a few tens of kilobytes; the app's
+  # screens, a megabyte or so, and the plainest, the CPU renderer's flight, over 200.
+  if (( $(stat -f %z "$out/$name.png") < 100000 )); then
+    echo "::error::The screenshot of $name is of a blank screen: it is removed"
+    failed=1
+    rm -f "$out/$name.png"
+    return
+  fi
   local width height
   read -r width height < <(sips -g pixelWidth -g pixelHeight "$out/$name.png" | awk '/pixelWidth/ {w = $2} /pixelHeight/ {h = $2} END {print w, h}')
   # A screenshot that can't be read or turned upright is no still of the run: it goes.
@@ -207,34 +215,49 @@ controls() {
   done
 }
 
-# The Duo's buttons unfolded, on its inner screen: devicehubctl sweeps its hinge open, the runs are as folded, and it is
-# folded again after them. A run that the app's log doesn't put on the inner screen keeps no still.
-unfolded() {
+# The Duo's hinge swept to DEGREES by devicehubctl, within two minutes.
+hinge() {
+  perl -e 'alarm shift; exec @ARGV' 120 "$DEVICEHUBCTL" "$device" hinge "$1"
+}
+
+# The Duo's buttons as PREFIX, as controls takes them, each still kept only if the app's log last put it on the screen
+# that WHERE names: the inner one is more than 1600 pixels across, which the app says may be turned from the body, and
+# the outer one is mounted as the body.
+duo_controls() {
+  local prefix=$1 where=$2 name
+  controls "$prefix"
+  for name in "$prefix"-{flight,walking}{,-more}; do
+    if ! grep '^screen: ' "$out/$name.log" | tail -n 1 | grep -qF "$where"; then
+      echo "::error::$name was not on the screen it was for: its still is removed"
+      failed=1
+      rm -f "$out/$name.png"
+    fi
+  done
+}
+
+# The Duo's buttons folded, on its outer screen, then unfolded, on its inner one: devicehubctl folds it first, in case
+# an earlier run left it open, sweeps its hinge open for the unfolded runs, and folds it again after them.
+duo() {
   if [[ -z ${DEVICEHUBCTL:-} ]]; then
     echo "::warning::No DEVICEHUBCTL to unfold the iPhone Duo with: its stills are folded only"
-    return
+  elif ! hinge 0; then
+    # Which screen the folded runs were on, their logs tell.
+    echo "::warning::devicehubctl could not fold the iPhone Duo first"
   fi
-  if ! "$DEVICEHUBCTL" "$device" hinge 180; then
+  duo_controls controls-duo 'mounted as the body'
+  [[ -n ${DEVICEHUBCTL:-} ]] || return
+  if ! hinge 180; then
     echo "::error::devicehubctl could not unfold the iPhone Duo, so it has no unfolded stills"
     failed=1
-    "$DEVICEHUBCTL" "$device" hinge 0
+    hinge 0
     return
   fi
   sleep 3
   # The inner screen, as devicehubctl numbers it: the outer is 1.
   display=3
-  controls controls-duo-unfolded
-  local name
-  for name in controls-duo-unfolded-{flight,walking}{,-more}; do
-    # The inner screen is the one more than 1600 pixels across, which the app says may be turned from the body.
-    if ! grep '^screen: ' "$out/$name.log" | tail -n 1 | grep -qF 'may be turned from the body'; then
-      echo "::error::$name was not on the Duo's inner screen: its still is removed"
-      failed=1
-      rm -f "$out/$name.png"
-    fi
-  done
+  duo_controls controls-duo-unfolded 'may be turned from the body'
   display=primary
-  "$DEVICEHUBCTL" "$device" hinge 0 || { echo "::error::devicehubctl could not fold the iPhone Duo again"; failed=1; }
+  hinge 0 || { echo "::error::devicehubctl could not fold the iPhone Duo again"; failed=1; }
 }
 
 while IFS=$'\t' read -r -u 3 role udid name; do
@@ -279,8 +302,11 @@ while IFS=$'\t' read -r -u 3 role udid name; do
       done
     done
   fi
-  controls "controls-$role"
-  [[ $role == duo ]] && unfolded
+  if [[ $role == duo ]]; then
+    duo
+  else
+    controls "controls-$role"
+  fi
   if [[ $role == iphone ]]; then
     # The home screen, with the app's icon and name among the simulator's own apps, once the app has ended: an app the
     # simulator installs goes on its first page while there is room.
