@@ -93,8 +93,14 @@ shoot() {
   fi
   rm -f "$out/$name.err"
   local width height
+  local width height
   width=$(sips -g pixelWidth "$out/$name.png" | awk '/pixelWidth/ {print $2}')
   height=$(sips -g pixelHeight "$out/$name.png" | awk '/pixelHeight/ {print $2}')
+  if ! [[ $width =~ ^[0-9]+$ && $height =~ ^[0-9]+$ ]]; then
+    echo "::error::The screenshot of $name could not be read"
+    failed=1
+    return
+  fi
   if (( height > width )); then
     sips --rotate 270 "$out/$name.png" > /dev/null || { echo "::error::The screenshot of $name could not be turned"; failed=1; }
   fi
@@ -107,6 +113,8 @@ run() {
   local name=$1 limit=$2 shot=$3
   shift 3
   echo "::group::$name: $*"
+  # Emptied here, before the launch, so that a log of an earlier run in the folder can't say this app is up.
+  : > "$out/$name.log"
   perl -e 'alarm shift; exec @ARGV' "$limit" \
     xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" "$@" > "$out/$name.log" 2>&1 &
   local launched=$!
@@ -120,7 +128,12 @@ run() {
     done
     if grep -q '^screen: ' "$out/$name.log" 2> /dev/null; then
       sleep "$shot"
-      shoot "$name"
+      if kill -0 "$launched" 2> /dev/null; then
+        shoot "$name"
+      else
+        echo "::error::$name ended before its screenshot"
+        failed=1
+      fi
     else
       echo "::error::$name never showed its screen, so has no screenshot"
       failed=1

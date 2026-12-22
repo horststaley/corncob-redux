@@ -9,6 +9,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -309,6 +310,12 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   return self.view.window.windowScene.interfaceOrientation == UIInterfaceOrientationLandscapeLeft ? TILT_LANDSCAPE_LEFT : TILT_LANDSCAPE_RIGHT;
 }
 
+// Whether the scene has settled into landscape, which way up the screen is then being known rather than taken.
+- (bool)landscapeKnown {
+  UIInterfaceOrientation const now{self.view.window.windowScene.interfaceOrientation};
+  return now == UIInterfaceOrientationLandscapeLeft || now == UIInterfaceOrientationLandscapeRight;
+}
+
 - (double)sensitivity {
   NSNumber *const saved{[NSUserDefaults.standardUserDefaults objectForKey:sensitivity_setting]};
   return saved ? saved.doubleValue : 1.0;
@@ -321,10 +328,14 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   return [NSString stringWithFormat:@"TILT x%.2g", chosen];
 }
 
+// Gravity in the device's axes, where Core Motion has a reading that says which way it is.
 - (std::optional<tilt_vec3>)gravity {
   CMDeviceMotion *const now{motion.deviceMotion};
   if(!now) return std::nullopt;
-  return tilt_vec3{now.gravity.x, now.gravity.y, now.gravity.z};
+  tilt_vec3 const measured{now.gravity.x, now.gravity.y, now.gravity.z};
+  bool const finite{std::isfinite(measured.x) && std::isfinite(measured.y) && std::isfinite(measured.z)};
+  if(!finite || (measured.x == 0 && measured.y == 0 && measured.z == 0)) return std::nullopt;
+  return measured;
 }
 
 // The reference, in the axes of the screen as it is mounted, kept for the same hold when the screen turns over from one
@@ -349,10 +360,11 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 }
 
 // The screen's quarter turns from the device's body, as gravity tells them, which on the unfolded iPhone Duo is one. Where
-// gravity can't tell, as with the screen held flat, they are owed until it can, and the reference, in the screen's axes,
-// is turned with them when they are found.
+// gravity can't tell, as with the screen held flat, or which way up the screen is isn't known yet, they are owed until it
+// can be, and the reference, in the screen's axes, is turned with them when they are found.
 - (void)findTurn:(tilt_vec3)gravity {
-  auto const found{corncob::ios::screen_quarters(gravity, [self orientation], [self turnableScreen])};
+  std::optional<int> found;
+  if([self landscapeKnown]) found = corncob::ios::screen_quarters(gravity, [self orientation], [self turnableScreen]);
   turn_owed = !found;
   if(!found) return;
   reference = corncob::ios::screen_gravity(reference, *found - quarters);
