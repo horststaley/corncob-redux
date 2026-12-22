@@ -2,6 +2,10 @@ cmake_minimum_required(VERSION 3.30)
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
   # The game's C++26 library needs iOS 17's libc++.
   set(CMAKE_OSX_DEPLOYMENT_TARGET 17.0 CACHE STRING "Minimum iOS version")
+  # Release builds keep debug information, for the dSYM that an archive gives App Store Connect.
+  foreach(language C CXX OBJC OBJCXX)
+    set(CMAKE_${language}_FLAGS_RELEASE_INIT "-g")
+  endforeach()
 elseif(NOT DEFINED ENV{MACOSX_DEPLOYMENT_TARGET})
   # Corncob.app's Info.plist names the same minimum macOS.
   set(CMAKE_OSX_DEPLOYMENT_TARGET 15.0 CACHE STRING "Minimum macOS version")
@@ -19,6 +23,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
   # Schemes, for running the app from Xcode and archiving it, and an archive that holds the app alone.
   set(CMAKE_XCODE_GENERATE_SCHEME ON)
   set(CMAKE_XCODE_ATTRIBUTE_SKIP_INSTALL YES)
+  set(CMAKE_XCODE_ATTRIBUTE_DEBUG_INFORMATION_FORMAT[variant=Release] "dwarf-with-dsym")
 else()
   set(CORNCOB_IOS OFF)
 endif()
