@@ -71,6 +71,23 @@ struct depth_plane {
   double base;
 };
 
+// For a disc of `sides` sides, 8 to 32, the cosine and sine of each side's end, the first side's start being angle 0:
+// worked out the first time a disc of so many sides is drawn, as each disc worked them out before, so the same floats.
+using disc_turn_table = std::array<std::array<float, 2>, 32>;
+disc_turn_table const &disc_turns(int const sides) {
+  static std::array<disc_turn_table, 33> tables{};
+  static std::array<bool, 33> made{};
+  auto &table{tables[static_cast<size_t>(sides)]};
+  if(!made[static_cast<size_t>(sides)]) {
+    for(int side{1}; side <= sides; ++side) {
+      float const angle{static_cast<float>(side) * 6.2831853f / static_cast<float>(sides)};
+      table[static_cast<size_t>(side - 1)] = {std::cos(angle), std::sin(angle)};
+    }
+    made[static_cast<size_t>(sides)] = true;
+  }
+  return table;
+}
+
 color_t shown(render::rgba_pixel const &colour, uint8_t const alpha = 255) {
   return RGBA32(colour.red, colour.green, colour.blue, alpha);
 }
@@ -493,13 +510,18 @@ private:
     if(point) first.depth = last.depth = std::max(first.depth, last.depth);
     double const width{std::max(graphics::detail_width(view, first.depth), graphics::detail_width(view, last.depth))};
     if(width > 1.0 && point) {
-      detail_square(first.x, first.y, first.depth, static_cast<int>(std::lround(width)));
+      detail_square(first.x, first.y, first.depth, rounded(width));
     } else {
       stroke(first, last, static_cast<float>(std::max(1.0, width)));
     }
     ++orders[view_index];
   }
 
+  // A width of a pixel or more to the nearest whole number, halves up, as std::lround gives it: its fraction is exact.
+  static int rounded(double const width) {
+    int const whole{static_cast<int>(width)};
+    return whole + (width - whole >= 0.5 ? 1 : 0);
+  }
   // A square of size pixels whose top-left is size / 2 up and left of the pixel the point falls in.
   void detail_square(float const x, float const y, float const reciprocal, int const size) {
     float const left{std::floor(x) - static_cast<float>(size / 2)};
@@ -515,7 +537,7 @@ private:
     auto const &bounds{view.bounds};
     if(p.x + margin < bounds.left || p.x - margin >= bounds.right || p.y + margin < bounds.top || p.y - margin >= bounds.bottom) return;
     use_colour(shape.colour);
-    detail_square(p.x, p.y, p.depth, static_cast<int>(std::lround(graphics::detail_width(view, p.depth, shape.footprint_scale))));
+    detail_square(p.x, p.y, p.depth, rounded(graphics::detail_width(view, p.depth, shape.footprint_scale)));
     ++orders[view_index];
   }
 
@@ -554,15 +576,20 @@ private:
         if(left < right) square(static_cast<float>(left), static_cast<float>(y), static_cast<float>(right), static_cast<float>(y + 1), p.depth);
       }
     } else {
+      // The triangles (centre, a side's start, its end) round the disc are a fan from the centre over the sides' ends,
+      // each corner worked out once.
       int const sides{std::clamp(static_cast<int>(radius * 2) + 6, 8, 32)};
       float const r{static_cast<float>(radius)};
-      point previous{p.x + r, p.y, p.depth};
+      auto const &turns{disc_turns(sides)};
+      auto const raised{raise()};
+      fan_corners.clear();
+      fan_corners.push_back(corner_of(p, nullptr, raised));
+      fan_corners.push_back(corner_of({p.x + r, p.y, p.depth}, nullptr, raised));
       for(int side{1}; side <= sides; ++side) {
-        float const angle{static_cast<float>(side) * 6.2831853f / static_cast<float>(sides)};
-        point const next{p.x + r * std::cos(angle), p.y + r * std::sin(angle), p.depth};
-        triangle(p, previous, next);
-        previous = next;
+        auto const &turn{turns[static_cast<size_t>(side - 1)]};
+        fan_corners.push_back(corner_of({p.x + r * turn[0], p.y + r * turn[1], p.depth}, nullptr, raised));
       }
+      fan(fan_corners.data(), fan_corners.size());
     }
     ++orders[view_index];
   }
