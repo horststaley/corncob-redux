@@ -8,12 +8,15 @@
 #
 #   ports/ios/simulator-run.sh PATH/TO/Corncob.app OUTPUT_DIRECTORY
 #
+# The output directory is made, or must be empty, so that nothing in it is from another run.
+#
 # Needs Xcode and an iOS simulator runtime. Each simulator is booted if it is not already, and shut down after its runs.
 set -uo pipefail
 
 app=${1:?the app to run, such as build-ios/Release-iphonesimulator/Corncob.app}
 out=${2:?the folder for logs, screenshots and stills}
 mkdir -p "$out" || exit 1
+[[ -z $(ls -A "$out") ]] || { echo "$out has files in it already: give an empty or new folder for this run's" >&2; exit 1; }
 bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist") || exit 1
 
 # The devices to run on, of the kinds some iOS runtime has: a standard iPhone, the newest iPhone Pro, or else the newest
@@ -94,13 +97,17 @@ shoot() {
   rm -f "$out/$name.err"
   local width height
   read -r width height < <(sips -g pixelWidth -g pixelHeight "$out/$name.png" | awk '/pixelWidth/ {w = $2} /pixelHeight/ {h = $2} END {print w, h}')
+  # A screenshot that can't be read or turned upright is no still of the run: it goes.
   if ! [[ $width =~ ^[0-9]+$ && $height =~ ^[0-9]+$ ]]; then
     echo "::error::The screenshot of $name could not be read"
     failed=1
+    rm -f "$out/$name.png"
     return
   fi
-  if (( height > width )); then
-    sips --rotate 270 "$out/$name.png" > /dev/null || { echo "::error::The screenshot of $name could not be turned"; failed=1; }
+  if (( height > width )) && ! sips --rotate 270 "$out/$name.png" > /dev/null; then
+    echo "::error::The screenshot of $name could not be turned"
+    failed=1
+    rm -f "$out/$name.png"
   fi
 }
 
@@ -116,10 +123,6 @@ run() {
   local name=$1 limit=$2 shot=$3
   shift 3
   echo "::group::$name: $*"
-  # Emptied here, before the launch, so that a log of an earlier run in the folder can't say this app is up, and its
-  # screenshot taken away, so that one can't stand for this run's.
-  : > "$out/$name.log"
-  rm -f "$out/$name.png" "$out/$name.err"
   perl -e 'alarm shift; exec @ARGV' "$limit" \
     xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" "$@" > "$out/$name.log" 2>&1 &
   local launched=$!
@@ -174,6 +177,7 @@ while IFS=$'\t' read -r -u 3 role udid name; do
     for renderer in cpu gpu; do
       # --theatre starts free flight at once, as the PC game's does; the made-up tilt flies it from an aircraft in the air.
       began=$SECONDS
+      # The simulator keeps the app's Documents from earlier runs on it.
       rm -f "$documents/flight-$renderer.log"
       run "flight-$renderer" 120 24 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
         --frame-times="flight-$renderer.log" --seconds=50 --no-sound --no-music
