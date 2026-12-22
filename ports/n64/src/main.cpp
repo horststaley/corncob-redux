@@ -776,7 +776,8 @@ int main() {
     graphics_draw_text(surface, 40, 120, "On an Analogue 3D, turn on this");
     graphics_draw_text(surface, 40, 130, "game's Virtual Expansion Pak.");
     display_show(surface);
-    debugf("This ROM needs the Expansion Pak: %u MB of memory\n", static_cast<unsigned int>(get_memory_size() >> 20));
+    debugf("This ROM needs the Expansion Pak: %u MB of memory. On an Analogue 3D, turn on this game's Virtual Expansion Pak.\n",
+           static_cast<unsigned int>(get_memory_size() >> 20));
     for(;;) wait_ms(1000);
   }
   kernel_init();

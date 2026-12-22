@@ -54,7 +54,8 @@ auto constexpr packed_rules{[]{
   }
   return result;
 }()};
-static_assert(colour_rules.size() <= 32 && std::to_underlying(world::object_type::count) <= 64);
+// Fewer than 32 rules, so that prepare_colours never shifts a rule mask by 32.
+static_assert(colour_rules.size() < 32 && std::to_underlying(world::object_type::count) <= 64);
 // For each type, a bit for each rule, in the rules' order: those with no types or the type among theirs; or those whose
 // random types have it.
 auto constexpr rules_by_type{[](bool const random){

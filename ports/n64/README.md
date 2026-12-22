@@ -19,8 +19,8 @@ keeps them: 27.1 frames a second on the runway and 23.3 over the airfield, and
 the landing's slowest second at 21.7, in ares. GEN-134, the fifth step, makes
 choosing the ground dots, the palette's colours for each object, turning the
 models' lines and the collision search faster, drawing just what step 4 drew:
-the ROM now runs at 27.5 frames a second on the runway and 24.2 over the
-airfield, and the landing's slowest second at 22.8, in ares. It also sends the
+the ROM now runs at 27.5 frames a second on the runway and 24.3 over the
+airfield, and the landing's slowest second at 22.9, in ares. It also sends the
 benchmark's results over a SummerCart64's USB port, for a program on a computer
 to read from a console, an Analogue 3D among them. To get on a console, see
 [playing it on a Mac or a console](#playing-it-on-a-mac-or-a-console).
@@ -146,16 +146,18 @@ They also go out as text, through libdragon's `debugf`: to the emulator's log
 emulators read), and on a console over a SummerCart64's USB port, which
 `sc64deployer debug`, the SummerCart64's own tool, prints on a computer
 (libdragon's USB log; EverDrives' too, through UNFLoader). With nothing reading
-the USB port, the first line waits 100 ms for it and the rest are dropped at
-once; the ROM writes its first line as the flight starts, before its first
-frame, so no frame timed waits. Besides the lines written for reading, the
-results are written once more as lines for a program to read, one for each
+the USB port, a write waits up to 100 ms for it: on a SummerCart64 only the
+first, libdragon's own as the ROM starts, before anything is drawn, after which
+the rest are dropped at once; on an EverDrive, each. The benchmark ROM writes
+nothing while it times its frames, only before the first flight and once both
+are done, so none of its figures waits. Besides the lines written for reading,
+the results are written once more as lines for a program to read, one for each
 flight, between a `BENCH begin` and a `BENCH end` line:
 
 ```
 BENCH begin stages=2
-BENCH stage=runway frames=275 mean_ms=36.38 fps=27.49 low1_ms=37.82 worst_ms=38.25 slowest_second_fps=27.38 polygons_mean=304 polygons_max=304 rdp_lag_ms=0.22 input_ms=0.02 simulation_ms=9.91 ...
-BENCH stage=airfield frames=731 mean_ms=41.29 fps=24.22 low1_ms=45.87 worst_ms=46.15 slowest_second_fps=22.78 ...
+BENCH stage=runway frames=275 mean_ms=36.37 fps=27.50 low1_ms=37.91 worst_ms=38.24 slowest_second_fps=27.39 polygons_mean=304 polygons_max=304 rdp_lag_ms=0.22 input_ms=0.02 simulation_ms=9.90 ...
+BENCH stage=airfield frames=733 mean_ms=41.19 fps=24.28 low1_ms=45.75 worst_ms=47.05 slowest_second_fps=22.90 ...
 BENCH end
 ```
 
@@ -183,9 +185,9 @@ panel's bookkeeping took the landing from 75.4 ms a frame to 77.9.
 
 | Where | Trial | Step 1 | Step 2 | Step 3 | Step 4 | Step 5 | Polygons |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| On the runway, in the cockpit, the airfield ahead | 2.05 fps, 487 ms | 4.57 fps, 219 ms | 16.31 fps, 61.3 ms | 22.07 fps, 45.3 ms | 27.11 fps, 36.9 ms | 27.49 fps, 36.4 ms | 304 |
-| Over the airfield, on the scripted landing past the tower | 2.00 fps, 500 ms mean, 1% low 564 ms | 4.27 fps, 234 ms mean, 1% low 249 ms | 12.61 fps, 79.3 ms mean, 1% low 85.0 ms | 17.95 fps, 55.7 ms mean, 1% low 61.2 ms | 23.27 fps, 43.0 ms mean, 1% low 47.7 ms | 24.22 fps, 41.3 ms mean, 1% low 45.9 ms | 294 mean |
-| The busiest view: the landing's slowest second and busiest frame | 1.78 fps, worst frame 569 ms | 4.12 fps, worst frame 249 ms | 12.06 fps, worst frame 85.1 ms | 17.15 fps, worst frame 61.8 ms | 21.67 fps, worst frame 48.2 ms | 22.78 fps, worst frame 46.2 ms | 304 |
+| On the runway, in the cockpit, the airfield ahead | 2.05 fps, 487 ms | 4.57 fps, 219 ms | 16.31 fps, 61.3 ms | 22.07 fps, 45.3 ms | 27.11 fps, 36.9 ms | 27.50 fps, 36.4 ms | 304 |
+| Over the airfield, on the scripted landing past the tower | 2.00 fps, 500 ms mean, 1% low 564 ms | 4.27 fps, 234 ms mean, 1% low 249 ms | 12.61 fps, 79.3 ms mean, 1% low 85.0 ms | 17.95 fps, 55.7 ms mean, 1% low 61.2 ms | 23.27 fps, 43.0 ms mean, 1% low 47.7 ms | 24.28 fps, 41.2 ms mean, 1% low 45.8 ms | 294 mean |
+| The busiest view: the landing's slowest second and busiest frame | 1.78 fps, worst frame 569 ms | 4.12 fps, worst frame 249 ms | 12.06 fps, worst frame 85.1 ms | 17.15 fps, worst frame 61.8 ms | 21.67 fps, worst frame 48.2 ms | 22.90 fps, worst frame 47.1 ms | 304 |
 
 White Sands has no town; its airfield, with the tower, hangars and fuel
 dumps, is its only built-up place, so the landing over it stands for the
@@ -196,9 +198,9 @@ milliseconds:
 
 | Part | Trial | Step 1 | Step 2 | Step 3 | Step 4 | Step 4 again | Step 5 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Simulation | 111 | 127 | 24 | 14.7 | 11.5 | 11.45 | 10.28 |
-| Scene: placing, sorting and clipping the world's objects, and recording them | 132 | 69 | 26 | 22.7 | 18.2 | 18.10 | 16.74 |
-| Drawing the world's polygons: on the CPU in the trial, handing them to the RSP since | 155 | 26 | 21 | 13.2 | 8.2 | 8.45 | 9.19 |
+| Simulation | 111 | 127 | 24 | 14.7 | 11.5 | 11.45 | 10.25 |
+| Scene: placing, sorting and clipping the world's objects, and recording them | 132 | 69 | 26 | 22.7 | 18.2 | 18.10 | 16.73 |
+| Drawing the world's polygons: on the CPU in the trial, handing them to the RSP since | 155 | 26 | 21 | 13.2 | 8.2 | 8.45 | 9.15 |
 | Finishing the frame on the RDP: the panel around the views, and the gunsight | | 7 | 2 | 1.9 | 1.9 | 1.87 | 1.85 |
 | Cockpit: the panel's instruments; in the trial, the panel, and the frame turned to colours | 77 | 3 | 3 | 2.2 | 2.2 | 2.24 | 2.22 |
 | Shadows: the palette's shades for them, worked out though there are none until step 3 | 0 | 1 | 1 | 0.3 | 0.2 | 0.24 | 0.25 |
@@ -207,7 +209,7 @@ milliseconds:
 On the runway the parts are, in steps 1 to 4: the simulation 120, 17, 11.1 and
 10.7, the scene 63, 20, 18.2 and 13.8, drawing 24, 18, 12.2 and 8.6, finishing
 7, 1.5, 1.4 and 1.4, and the cockpit 2, 1.4, 1.4 and 1.4; in step 4 measured
-again and step 5: the simulation 10.66 and 9.91, the scene 13.80 and 13.64,
+again and step 5: the simulation 10.66 and 9.90, the scene 13.80 and 13.64,
 drawing 8.84 and 9.09, finishing 1.44 and 1.42, and the cockpit 1.38 and 1.36.
 The busiest view is the landing's slowest second, so its parts are the
 landing's.
@@ -423,7 +425,7 @@ above by the build of all of them:
   position only for objects it updates, the update and the asking together
   2.6% to 1.7%.
 
-The drawing's part, the backend's alone, went from 8.45 ms to 9.19 though
+The drawing's part, the backend's alone, went from 8.45 ms to 9.15 though
 nothing in it changed: in step 5's builds, which differ only in the shared
 sources' changes above and where the code falls, it took from 8.4 ms to 9.9.
 The hot sections are
@@ -546,7 +548,7 @@ cockpit and the world's two files.
 ## What the next step needs
 
 20 frames a second is 50 ms a frame. In ares the landing's slowest second now
-takes 44 ms a frame, and its worst frame 46.2. What is left to know is the
+takes 44 ms a frame, and its worst frame 47.1. What is left to know is the
 console's own speed:
 
 - **On a console**: ares counts the CPU's and the RSP's cycles but draws the
