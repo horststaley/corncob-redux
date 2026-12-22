@@ -742,8 +742,8 @@ void session::update_scenery() {
   if(theatre.expansion && at_home()) world::select_airfield(theatre, world::nearest_airfield(theatre, this->observer()));
   for(unsigned int i{0}; i != theatre.objects.size(); ++i) {
     auto &object{theatre.objects[i]};
-    auto const observer{this->observer()};
     if(!object.has(world::object_flag::present) || !object.has(world::object_flag::updates)) continue;
+    auto const observer{this->observer()};
     if(object.type == world::object_type::aircraft && !world::in_active_neighbourhood(object.position, observer)) continue;
     if(object.type == world::object_type::aircraft && controlled_aircraft != i) {
       if(advance_parked_aircraft(object, theatre.start, observer, parking, mode == player_mode::on_foot)) enter_aircraft(i);

@@ -124,9 +124,11 @@ void ground_field::update(maths::world_position const &observer, maths::random_s
     double const ratio{size / smallest};
     return nearest * ratio * std::sqrt(std::sqrt(ratio));
   }};
-  // reach_of(size) is nearest * (size / smallest)^reach_growth, rounded a few times: no more than this times a cell's
-  // growth, which rules out a dot whose distance is beyond it without working out its reach.
-  double const most_reach_per_growth{nearest / (smallest * std::sqrt(std::sqrt(smallest))) * (1.0 + 1e-6)};
+  // reach_of(size) is nearest * (size / smallest)^reach_growth, rounded a few times: within a millionth of this times a
+  // cell's growth, its size to that power as a float, which decides most dots without working out their reach.
+  double const reach_per_growth{nearest / (smallest * std::sqrt(std::sqrt(smallest)))};
+  double const most_reach_per_growth{reach_per_growth * (1.0 + 1e-6)};
+  double const least_reach_per_growth{reach_per_growth * (1.0 - 1e-6)};
   // A cell's key: its row and column but for the 4 bits each wraps to, which stay within 29 bits as each comes within 2^32
   // of the origin, and its grid, below 32; none is all ones, as no grid is 63.
   auto const key_of{[](int const level, int64_t const row, int64_t const column){
@@ -134,9 +136,9 @@ void ground_field::update(maths::world_position const &observer, maths::random_s
     return (static_cast<uint64_t>(row >> 4) & bits) << 35 | (static_cast<uint64_t>(column >> 4) & bits) << 6 | static_cast<uint64_t>(level);
   }};
   unsigned int constexpr cell_count{8 * 16 * 16};
-  if(cells.keys.empty()) {
-    cells.keys.assign(cell_count, ~uint64_t{0});
+  if(cells.places.empty()) {
     cells.places.resize(cell_count);
+    cells.growths.resize(cell_count);
     cells.sizes.resize(cell_count);
   }
   int const finest{std::clamp(static_cast<int>(std::floor(std::log2(smallest))), 0, coarsest_level)};
@@ -144,46 +146,55 @@ void ground_field::update(maths::world_position const &observer, maths::random_s
   for(int level{finest}; level <= coarsest; ++level) {
     double const cell{std::exp2(level)};
     int64_t const margin{static_cast<int64_t>(std::ceil(std::min(reach_of(cell * 2.0), furthest)))};
-    // No dot's reach is beyond the margin, so a cell all of whose places are as far as it holds none that shows: dx and
-    // dy below, a whole number of cells and a fraction of 21 bits, are exact, and so no nearer than a cell's nearest edge.
+    // No dot's reach is beyond the margin, so a cell all of whose places are as far as it holds none that shows. A row's or
+    // column's edges less the observer's place are whole numbers within margin + cell, at most 2^30 + 2^31; dx and dy below,
+    // one of those and a fraction of 21 bits of a cell, are under 2^32 and multiples of 2^min(0, level - 21), so at most 53
+    // bits and exact, and so no nearer than a cell's nearest edge.
     double const outside{static_cast<double>(margin) * static_cast<double>(margin)};
-    auto nearest_edge{[cell](int64_t const index, int32_t const middle){
-      double const low{static_cast<double>(index) * cell - middle};
-      double const high{static_cast<double>(index + 1) * cell - middle};
+    auto nearest_edge{[cell](double const low){
+      double const high{low + cell};
       return low > 0 ? low : high < 0 ? -high : 0.0;
     }};
-    for(int64_t row{(centre.y - margin) >> level}; row <= (centre.y + margin) >> level; ++row) {
-      double const row_edge{nearest_edge(row, centre.y)};
+    int64_t const first_row{(centre.y - margin) >> level};
+    int64_t const first_column{(centre.x - margin) >> level};
+    int64_t const last_column{(centre.x + margin) >> level};
+    double row_low{static_cast<double>(first_row) * cell - centre.y};
+    for(int64_t row{first_row}; row <= (centre.y + margin) >> level; ++row, row_low += cell) {
+      double const row_edge{nearest_edge(row_low)};
       if(row_edge * row_edge >= outside) continue;
-      for(int64_t column{(centre.x - margin) >> level}; column <= (centre.x + margin) >> level; ++column) {
-        double const column_edge{nearest_edge(column, centre.x)};
+      double column_low{static_cast<double>(first_column) * cell - centre.x};
+      for(int64_t column{first_column}; column <= last_column; ++column, column_low += cell) {
+        double const column_edge{nearest_edge(column_low)};
         if(column_edge * column_edge + row_edge * row_edge >= outside) continue;
         unsigned int const slot{static_cast<unsigned int>(level & 7) << 8 | static_cast<unsigned int>(row & 15) << 4 | static_cast<unsigned int>(column & 15)};
         uint64_t const key{key_of(level, row, column)};
-        if(cells.keys[slot] != key) {
+        auto &place{cells.places[slot]};
+        if(place.key != key) {
           // hash the wrapped coordinates, so that the field is seamless where world positions wrap
           uint64_t const x{static_cast<uint32_t>(column << level)};
           uint64_t const y{static_cast<uint32_t>(row << level)};
           uint64_t const hash{mix(mix(x << 32 | y) + static_cast<unsigned int>(level))};
           // sizes are rarer towards twice the cell, by as much as a reach in step with them would show more of them
           double const size{cell / std::sqrt(1.0 - 0.75 * unit(hash >> 42))};
-          cells.keys[slot] = key;
-          cells.places[slot] = {(static_cast<double>(column) + unit(hash)) * cell, (static_cast<double>(row) + unit(hash >> 21)) * cell};
-          cells.sizes[slot] = {size, static_cast<float>(size * std::sqrt(std::sqrt(size)))};
+          place = {key, static_cast<float>(unit(hash)), static_cast<float>(unit(hash >> 21))};
+          cells.growths[slot] = static_cast<float>(size * std::sqrt(std::sqrt(size)));
+          cells.sizes[slot] = size;
         }
-        auto const &place{cells.places[slot]};
-        double const dx{place.x - centre.x};
-        double const dy{place.y - centre.y};
+        double const dx{column_low + place.x * cell};
+        double const dy{row_low + place.y * cell};
         double const distance{dx * dx + dy * dy};
         if(distance >= outside) continue;
-        auto const &dot{cells.sizes[slot]};
-        double const size{dot.size};
-        if(size < smallest) continue;
-        double const most_reach{most_reach_per_growth * dot.growth};
+        // a size is at least its cell's
+        if(cell < smallest && cells.sizes[slot] < smallest) continue;
+        double const growth{cells.growths[slot]};
+        double const most_reach{most_reach_per_growth * growth};
         if(distance > most_reach * most_reach) continue;
-        double const reach{reach_of(size)};
-        if(reach >= furthest) continue;
-        if(distance >= reach * reach) continue;
+        double const least_reach{least_reach_per_growth * growth};
+        if(most_reach >= furthest || distance >= least_reach * least_reach) {
+          double const reach{reach_of(cells.sizes[slot])};
+          if(reach >= furthest) continue;
+          if(distance >= reach * reach) continue;
+        }
         ground.push_back({maths::dword(centre.x + static_cast<int64_t>(std::floor(dx))), maths::dword(centre.y + static_cast<int64_t>(std::floor(dy))), 0});
       }
     }

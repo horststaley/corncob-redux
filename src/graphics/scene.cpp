@@ -353,38 +353,57 @@ void scene_renderer::draw_shapes(auto const &shapes, maths::rotation const &matr
       }
 #endif
       auto vertex{[&](maths::fixed_vector const &point){return rotate(matrix, point) + origin;}};
-      // A polygon's corners are the same in every view: worked out once, into a buffer kept from shape to shape.
-      std::optional<double> polygon_depth;
+      // A shape's corners, points and depths are the same in every view: worked out once, into buffers kept from shape to
+      // shape.
+      shape_points.clear();
+      shape_depths.clear();
+      auto depth_of{[&](std::optional<maths::fixed_vector> const &anchor){
+        return anchor ? std::optional{vertex(*anchor).x} : std::nullopt;
+      }};
       if constexpr(std::is_same_v<shape_type, resources::polygon>) {
-        shape_points.clear();
         for(auto const &point : shape.vertices) shape_points.push_back(vertex(point));
-        if(shape.surface_anchor) polygon_depth = vertex(*shape.surface_anchor).x;
+        shape_depths.push_back(depth_of(shape.surface_anchor));
+      } else if constexpr(std::is_same_v<shape_type, resources::wireframe>) {
+        for(auto const &line : shape.lines) {
+          for(auto const &point : line.vertices) shape_points.push_back(vertex(point));
+          shape_depths.push_back(depth_of(line.surface_anchor));
+        }
+      } else if constexpr(std::is_same_v<shape_type, resources::point_cloud>) {
+        for(auto const &point : shape.points) shape_points.push_back(vertex(point.position));
+      } else if constexpr(std::is_same_v<shape_type, resources::disc_cloud>) {
+        for(auto const &disc : shape.discs) {
+          shape_points.push_back(vertex(disc.position));
+          shape_depths.push_back(depth_of(disc.surface_anchor));
+        }
       }
       for(auto const &view : views) {
         auto draw{drawing.in(view)};
         if constexpr(std::is_same_v<shape_type, resources::polygon>) {
           glow(shape.colour, false);
-          draw.polygon(shape_points, geometry.colour(shape.colour), polygon_depth);
+          draw.polygon(shape_points, geometry.colour(shape.colour), shape_depths[0]);
           ++statistics.polygons;
         } else if constexpr(std::is_same_v<shape_type, resources::wireframe>) {
-          for(auto const &line : shape.lines) {
-            auto const surface_depth{line.surface_anchor ? std::optional{vertex(*line.surface_anchor).x} : std::nullopt};
+          size_t first{0};
+          for(size_t n{0}; n != shape.lines.size(); ++n) {
+            auto const &line{shape.lines[n]};
             glow(line.colour, false);
             for(size_t i{1}; i < line.vertices.size(); ++i) {
-              draw.line(vertex(line.vertices[i - 1]), vertex(line.vertices[i]), geometry.colour(line.colour), surface_depth);
+              draw.line(view_point{shape_points[first + i - 1]}, view_point{shape_points[first + i]}, geometry.colour(line.colour), shape_depths[n]);
               ++statistics.lines;
             }
+            first += line.vertices.size();
           }
         } else if constexpr(std::is_same_v<shape_type, resources::point_cloud>) {
-          for(auto const &point : shape.points) {
+          for(size_t n{0}; n != shape.points.size(); ++n) {
+            auto const &point{shape.points[n]};
             glow(point.colour, false);
-            draw.point(vertex(point.position), geometry.colour(point.colour));
+            draw.point(shape_points[n], geometry.colour(point.colour));
           }
         } else if constexpr(std::is_same_v<shape_type, resources::disc_cloud>) {
-          for(auto const &disc : shape.discs) {
-            auto const surface_depth{disc.surface_anchor ? std::optional{vertex(*disc.surface_anchor).x} : std::nullopt};
+          for(size_t n{0}; n != shape.discs.size(); ++n) {
+            auto const &disc{shape.discs[n]};
             glow(disc.colour, true);
-            draw.disc(vertex(disc.position), disc.diameter, geometry.colour(disc.colour), surface_depth);
+            draw.disc(view_point{shape_points[n]}, disc.diameter, geometry.colour(disc.colour), shape_depths[n]);
             ++statistics.discs;
           }
         }

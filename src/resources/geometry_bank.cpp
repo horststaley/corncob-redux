@@ -26,6 +26,52 @@ void extend(std::optional<model_bounds> &box, primitive const &drawing) {
   });
 }
 
+// The colour rules as prepare_colours reads them, 16 bytes each, and for each object type the rules that apply to it and
+// those that give it the shared random value: an object reads a third of the rules' memory.
+struct packed_rule {
+  uint16_t address;
+  uint8_t kind;
+  uint8_t random_qualities;                                                    // For quality_random, the qualities whose value, 0x8000 or more, gives the random value.
+  std::array<uint8_t, 8> values;                                               // Each value's low byte, as colours keeps it.
+  uint16_t flag_mask;
+  uint16_t timer_mask;
+};
+static_assert(sizeof(packed_rule) == 16);
+auto constexpr packed_rules{[]{
+  std::array<packed_rule, colour_rules.size()> result{};
+  for(size_t i{0}; i != colour_rules.size(); ++i) {
+    auto const &rule{colour_rules[i]};
+    if(rule.address > 0xffff) throw "a colour rule's address is outside the colours";
+    auto &packed{result[i]};
+    packed.address = static_cast<uint16_t>(rule.address);
+    packed.kind = static_cast<uint8_t>(std::to_underlying(rule.kind));
+    for(unsigned int quality{0}; quality != rule.values.size(); ++quality) {
+      packed.values[quality] = static_cast<uint8_t>(rule.values[quality]);
+      if(rule.kind == colour_rule_kind::quality_random && rule.values[quality] >= 0x8000u) packed.random_qualities |= static_cast<uint8_t>(1u << quality);
+    }
+    packed.flag_mask = rule.flag_mask;
+    packed.timer_mask = rule.timer_mask;
+  }
+  return result;
+}()};
+// Fewer than 32 rules, so that prepare_colours never shifts a rule mask by 32.
+static_assert(colour_rules.size() < 32 && std::to_underlying(world::object_type::count) <= 64);
+// For each type, a bit for each rule, in the rules' order: those with no types or the type among theirs; or those whose
+// random types have it.
+auto constexpr rules_by_type{[](bool const random){
+  std::array<uint32_t, 64> result{};
+  for(unsigned int type{0}; type != result.size(); ++type) {
+    uint64_t const type_bit{uint64_t{1} << type};
+    for(size_t i{0}; i != colour_rules.size(); ++i) {
+      auto const &rule{colour_rules[i]};
+      if(random ? (rule.random_types & type_bit) != 0 : rule.types == 0 || (rule.types & type_bit) != 0) result[type] |= uint32_t{1} << i;
+    }
+  }
+  return result;
+}};
+auto constexpr applying_rules{rules_by_type(false)};
+auto constexpr random_rules{rules_by_type(true)};
+
 } // namespace
 
 void geometry_bank::bind_animation(model_address const address, unsigned int const primitive, unsigned int const line, unsigned int const vertex, unsigned int const axis, bool const diameter) {
@@ -484,11 +530,14 @@ void geometry_bank::prepare_colours(world::placed_object const &object, unsigned
       colours[wing_colour_address] = (object.flags & 0x1000u) != 0 ? 6 : 1;
     }
   }
-  uint64_t const type_bit{uint64_t{1} << std::to_underlying(object.type)};
-  for(auto const &rule : colour_rules) {
-    if(rule.types != 0 && (rule.types & type_bit) == 0) continue;
-    unsigned int value{0};
-    switch(rule.kind) {
+  auto const type{std::to_underlying(object.type)};
+  uint32_t const randomised{random_rules[type]};
+  uint32_t const applying{applying_rules[type]};
+  for(unsigned int index{0}; (applying >> index) != 0; ++index) {
+    if(((applying >> index) & 1u) == 0) continue;
+    auto const &rule{packed_rules[index]};
+    uint8_t value{0};
+    switch(static_cast<colour_rule_kind>(rule.kind)) {
     case colour_rule_kind::random:
       value = random;
       break;
@@ -503,11 +552,13 @@ void geometry_bank::prepare_colours(world::placed_object const &object, unsigned
       break;
     case colour_rule_kind::quality:
     case colour_rule_kind::quality_random:
-      value = rule.values[object.quality()];
-      if((rule.kind == colour_rule_kind::quality_random && value >= 0x8000u) || (rule.random_types & type_bit) != 0) value = random;
+      {
+        unsigned int const quality{object.quality()};
+        value = ((rule.random_qualities >> quality) & 1u) != 0 || ((randomised >> index) & 1u) != 0 ? random : rule.values[quality];
+      }
       break;
     }
-    colours[rule.address] = static_cast<uint8_t>(value);
+    colours[rule.address] = value;
   }
   // The KLA, KLA site, AAA site and alien handlers write their model's colour from their quality's table before it is
   // drawn; the KLA's is its lock colour on alternate 512-tick phases while its target is inside its lock angle.

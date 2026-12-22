@@ -22,22 +22,20 @@ private:
   double range_multiplier{1.0};
   std::optional<maths::world_position> placed;                                 // Where the dots were last chosen around; none while the native bank stands in for them.
   // What update() works out for a cell from its hash alone, kept while the cells around the observer stay the same: each
-  // grid's cells near it, by their row and column wrapped to 16. Each cell is found by its key, then its dot's place, and
-  // only for a dot near enough its size: apart, so that a cell's visit reads as little memory as it needs.
+  // grid's cells near it, by their row and column wrapped to 16. Each cell is found by its key and its dot's place within
+  // it, read together; then, for a dot near enough, its growth; and its size only where a bound on its reach can't decide:
+  // apart, so that a cell's visit reads as little memory as it needs.
   struct alignas(16) cell_place {
-    double x{0};                                                               // The dot's place, before taking the observer's.
-    double y{0};
-  };
-  struct alignas(16) cell_size {
-    double size{0};
-    float growth{0};                                                           // The size to the power of reach_growth, to rule out a dot beyond reach (update()'s most_reach_per_growth gives the bound its margin).
+    uint64_t key{~uint64_t{0}};                                                // The cell's row and column but for the bits wrapped, and grid; or none.
+    float x{0};                                                                // The dot's place in its cell, a fraction of 21 bits, which a float keeps exactly.
+    float y{0};
   };
   // A cell's dot is the same whichever field holds it, so a copy of the field, as the renderer makes each frame, keeps its
   // own rather than copying them.
   struct cell_dots {
-    std::vector<uint64_t> keys;                                                // The cell's row and column but for the bits wrapped, and grid; or none.
     std::vector<cell_place> places;
-    std::vector<cell_size> sizes;
+    std::vector<float> growths;                                                // The size to the power of reach_growth, to bound a dot's reach (update()'s reach_per_growth gives the bounds their margin).
+    std::vector<double> sizes;
 
     cell_dots() = default;
     cell_dots(cell_dots const &) noexcept {}

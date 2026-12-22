@@ -377,6 +377,7 @@ flight start_flight(resources::geometry_bank &geometry, resources::cockpit_mask 
 // The benchmark's stages, each timed by itself, and what each found.
 struct stage_result {
   char const *name;
+  char const *key;                                                             // Its name in the results' lines for a program to read.
   std::vector<render::frame_record> frames;
   double slowest_second{0};                                                    // Frames per second in its slowest whole second.
   unsigned int busiest_polygons{0};
@@ -400,7 +401,7 @@ private:
   enum class stage {runway, airfield, done};
   stage current{stage::done};
   double stage_start{0};
-  std::array<stage_result, 2> results{{{.name{"Runway start"}}, {.name{"Over the airfield"}}}};
+  std::array<stage_result, 2> results{{{.name{"Runway start"}, .key{"runway"}}, {.name{"Over the airfield"}, .key{"airfield"}}}};
   unsigned int second_frames{0};
   double second_start{0};
   uint64_t lag_start{0};
@@ -420,7 +421,7 @@ public:
     stage_start = second_start = now;
     second_frames = 0;
     stage_frames = 0;
-    for(auto &result : results) result = {.name{result.name}};
+    for(auto &result : results) result = {.name{result.name}, .key{result.key}};
   }
   // Starts timing a stage from now, once its flight is ready.
   void stage_ready(double const now) noexcept {
@@ -492,6 +493,21 @@ void report(std::span<stage_result const> results) {
     }
     debugf("\n  the RDP finished each frame %.2f ms after the CPU sent the last of it, on average\n", result.rdp_lag());
   }
+  // The same for a program reading the log over a flash cartridge's USB, without the screen: a line for each stage, each
+  // figure as name=value, every part's milliseconds among them, between a first and a last line.
+  debugf("BENCH begin stages=%u\n", static_cast<unsigned int>(results.size()));
+  for(auto const &result : results) {
+    auto const summary{render::summarise(result.frames, 0)};
+    debugf("BENCH stage=%s frames=%u mean_ms=%.2f fps=%.2f low1_ms=%.2f worst_ms=%.2f slowest_second_fps=%.2f polygons_mean=%u polygons_max=%u"
+           " rdp_lag_ms=%.2f", result.key, static_cast<unsigned int>(summary.frames), summary.mean, summary.mean > 0 ? 1000 / summary.mean : 0,
+           summary.low_1, summary.worst, result.slowest_second,
+           result.frames.empty() ? 0u : result.polygons / static_cast<unsigned int>(result.frames.size()), result.busiest_polygons, result.rdp_lag());
+    for(std::size_t part{0}; part != render::frame_part_count; ++part) {
+      debugf(" %s_ms=%.2f", std::string{render::frame_part_names[part]}.c_str(), summary.parts[part]);
+    }
+    debugf("\n");
+  }
+  debugf("BENCH end\n");
 }
 
 int run() {
@@ -755,8 +771,13 @@ int main() {
     surface_t *const surface{display_get()};
     graphics_fill_screen(surface, graphics_make_color(0, 0, 0, 255));
     graphics_set_color(graphics_make_color(255, 255, 85, 255), graphics_make_color(0, 0, 0, 255));
-    graphics_draw_text(surface, 40, 112, "This ROM needs the Expansion Pak.");
+    graphics_draw_text(surface, 40, 104, "This ROM needs the Expansion Pak.");
+    // The Analogue 3D's is a setting of each game it lists, a flash cartridge's ROMs among them.
+    graphics_draw_text(surface, 40, 120, "On an Analogue 3D, turn on this");
+    graphics_draw_text(surface, 40, 130, "game's Virtual Expansion Pak.");
     display_show(surface);
+    debugf("This ROM needs the Expansion Pak: %u MB of memory. On an Analogue 3D, turn on this game's Virtual Expansion Pak.\n",
+           static_cast<unsigned int>(get_memory_size() >> 20));
     for(;;) wait_ms(1000);
   }
   kernel_init();
