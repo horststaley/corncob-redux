@@ -727,8 +727,11 @@ bool combat::overlap_candidates() {
   along_x.clear();
   pairs.clear();
   int64_t widest{0};
-  for(uint32_t index{0}; index != objects.size(); ++index) {
-    if(!objects[index].has(world::object_flag::present)) continue;
+  // The objects stay where they are while the lists grow, so their count and place are read once.
+  auto const *const placed{objects.data()};
+  uint32_t const count{static_cast<uint32_t>(objects.size())};
+  for(uint32_t index{0}; index != count; ++index) {
+    if(!placed[index].has(world::object_flag::present)) continue;
     auto const candidate{overlap_candidate_of(index)};
     if(!candidate) return false;
     // Within 2^30 of the origin, each x is a 32-bit number.
@@ -768,12 +771,14 @@ std::optional<combat::overlap_candidate> combat::overlap_candidate_of(uint32_t c
 bool combat::overlap_candidates_hold() const {
   auto const &objects{theatre.objects};
   size_t then{0};
-  for(uint32_t index{0}; index != objects.size(); ++index) {
-    if(!objects[index].has(world::object_flag::present)) continue;
+  auto const *const placed{objects.data()};
+  uint32_t const count{static_cast<uint32_t>(objects.size())};
+  for(uint32_t index{0}; index != count; ++index) {
+    if(!placed[index].has(world::object_flag::present)) continue;
     while(then != candidate_state.size() && candidate_state[then].index < index) ++then;
     if(then == candidate_state.size() || candidate_state[then].index != index) return false;
     auto const &before{candidate_state[then]};
-    auto const &position{objects[index].position};
+    auto const &position{placed[index].position};
     if(position.x != before.x || position.y != before.y || position.z != before.z) return false;
     auto const now{overlap_candidate_of(index)};
     if(!now || now->reach > before.reach) return false;
