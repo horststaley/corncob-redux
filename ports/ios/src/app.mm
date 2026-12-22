@@ -131,6 +131,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   bool owed;                                                                   // A recentre is due: the screen changed size, as when a
                                                                                // foldable folds, or the last had no gravity to go by.
   CGSize laid_out;                                                             // The screen's size as last laid out.
+  CGSize mounted;                                                              // And its native pixels then.
   bool was_flying;
   bool naming;                                                                 // Whether the last frame asked for a name.
   // The controller's buttons as last seen, to act on each press once.
@@ -261,9 +262,12 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 
 - (void)viewDidLayoutSubviews {
   [super viewDidLayoutSubviews];
-  // A new size, as when a foldable folds or unfolds, may be a screen mounted otherwise: the tilt recentres on it.
-  if(!CGSizeEqualToSize(laid_out, CGSizeZero) && !CGSizeEqualToSize(laid_out, self.view.bounds.size)) owed = true;
+  // A new size or screen, as when a foldable folds or unfolds, may be a screen mounted otherwise: the tilt recentres on
+  // it.
+  CGSize const native{(self.view.window.screen ?: UIScreen.mainScreen).nativeBounds.size};
+  if(!CGSizeEqualToSize(laid_out, CGSizeZero) && (!CGSizeEqualToSize(laid_out, self.view.bounds.size) || !CGSizeEqualToSize(mounted, native))) owed = true;
   laid_out = self.view.bounds.size;
+  mounted = native;
   CGFloat const scale{[self scale]};
   auto *const layer{static_cast<CAMetalLayer *>(self.view.layer)};
   layer.contentsScale = scale;

@@ -75,6 +75,10 @@ echo "$devices"
 [[ $devices == iphone* ]] || { echo "No iPhone simulator is available" >&2; exit 1; }
 
 failed=0
+# A kind of device with no simulator to be had has no runs, which fails, as its stills are wanted.
+for role in duo ipad small; do
+  grep -q "^$role"$'\t' <<< "$devices" || { echo "::error::No $role simulator could be had, so it has no runs"; failed=1; }
+done
 device=
 documents=
 # Boots the device with this UDID, if it is not already, and installs the app on it.
@@ -136,8 +140,8 @@ running() {
   grep -qF "UIKitApplication:$bundle[" <<< "$jobs"
 }
 
-# One run of the app: NAME, the seconds it may take, when to take a screenshot as NAME.png, in seconds from the app's
-# start (0 for none), then its options. simctl waits for the app to end, printing what it prints; a run that overstays is
+# One run of the app: NAME, the seconds it may take, when to take a screenshot as NAME.png, in seconds from its launch
+# (0 for none), then its options. simctl waits for the app to end, printing what it prints; a run that overstays is
 # stopped, and fails.
 run() {
   local name=$1 limit=$2 shot=$3
@@ -148,8 +152,9 @@ run() {
     xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" "$@" > "$out/$name.log" 2>&1 &
   local launched=$!
   if (( shot > 0 )); then
-    # From when the app is up: a launch can be slow to start. A run that isn't up within a minute, or before it ends, has
-    # no screenshot to take.
+    # Not before the app is up: a launch can be slow to start. A run that isn't up within a minute, or before it ends,
+    # has no screenshot to take. The time is from the launch, not from when its log says it is up, which can come late,
+    # as the app's --seconds and --press count from its start.
     local waited=0
     until up "$out/$name.log" || (( waited >= 60 )) || ! kill -0 "$launched" 2> /dev/null; do
       sleep 1
@@ -157,7 +162,7 @@ run() {
     done
     if up "$out/$name.log"; then
       local seen=$(( SECONDS - began ))
-      sleep "$shot"
+      (( shot > seen )) && sleep $(( shot - seen ))
       shoot "$name"
       echo "$name: seen up $seen s after its launch, shot $(( SECONDS - began )) s after it"
     else
@@ -181,9 +186,9 @@ run() {
 controls() {
   local more
   for more in "" "-more"; do
-    run "$1-flight$more" 90 13 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=30 --no-sound --no-music \
+    run "$1-flight$more" 90 18 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=30 --no-sound --no-music \
       ${more:+--show-more}
-    run "$1-walking$more" 90 11 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=28 --no-sound --no-music ${more:+--show-more}
+    run "$1-walking$more" 90 16 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=28 --no-sound --no-music ${more:+--show-more}
   done
 }
 
@@ -238,7 +243,7 @@ while IFS=$'\t' read -r -u 3 role udid name; do
       began=$SECONDS
       # The simulator keeps the app's Documents from earlier runs on it.
       rm -f "$documents/flight-$renderer.log" || failed=1
-      run "flight-$renderer" 120 24 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
+      run "flight-$renderer" 120 30 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
         --frame-times="flight-$renderer.log" --seconds=50 --no-sound --no-music
       cp "$documents/flight-$renderer.log" "$out/flight-$renderer-frame-times.log" || failed=1
       grep -q '^tilt at ' "$out/flight-$renderer.log" || { echo "::error::flight-$renderer flew without the made-up tilt"; failed=1; }
