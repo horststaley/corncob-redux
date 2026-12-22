@@ -146,6 +146,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   bool accept_held_over;
   bool back_held_over;
   bool captured;
+  bool presented;                                                              // Whether a frame has been presented, which the log says
+                                                                               // once, for simulator-run.sh's screenshots.
   double started;
   NSURL *documents;
   NSString *reported;                                                          // The screen as last printed.
@@ -656,6 +658,9 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     [pad show:[self padScene:shown]];
     if(!presenter->present(shown.pixels, (__bridge id<MTLTexture>)shown.texture, shown.texture_size, shown.readout, [self safeArea])) {
       game->drop_frame_timing();
+    } else if(!presented) {
+      presented = true;
+      std::cout << "presented: the first frame" << std::endl;
     }
     if(!options.capture.empty() && !captured && now - started >= options.capture_at && game->ready_to_capture()) {
       captured = true;

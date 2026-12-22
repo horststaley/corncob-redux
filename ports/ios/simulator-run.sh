@@ -16,7 +16,8 @@ set -uo pipefail
 app=${1:?the app to run, such as build-ios/Release-iphonesimulator/Corncob.app}
 out=${2:?the folder for logs, screenshots and stills}
 mkdir -p "$out" || exit 1
-[[ -z $(ls -A "$out") ]] || { echo "$out has files in it already: give an empty or new folder for this run's" >&2; exit 1; }
+listing=$(ls -A "$out") || exit 1
+[[ -z $listing ]] || { echo "$out has files in it already: give an empty or new folder for this run's" >&2; exit 1; }
 bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist") || exit 1
 
 # The devices to run on, of the kinds some iOS runtime has: a standard iPhone, the newest iPhone Pro, or else the newest
@@ -85,8 +86,8 @@ use() {
 }
 
 display=                                                                       # The screen to take, where the device has more than one.
-# A screenshot of the screen shown, as NAME.png, turned upright: the app is landscape, and the simulator, held landscape
-# right, gives some devices' screens as they stand in portrait.
+# A screenshot of the app on the screen, as NAME.png, turned upright: the app is landscape, and the simulator, held
+# landscape right, gives some devices' screens as they stand in portrait.
 shoot() {
   local name=$1
   if ! xcrun simctl io "$device" screenshot ${display:+--display="$display"} "$out/$name.png" > /dev/null 2> "$out/$name.err"; then
@@ -95,6 +96,14 @@ shoot() {
     return
   fi
   rm -f "$out/$name.err"
+  # The app's output can reach its log late, and the simulator can stall, so the shot can come after the app has ended,
+  # and show the home screen. An app still running as soon as the shot is taken was on the screen for it.
+  if ! running; then
+    echo "::error::$name had ended by its screenshot, which shows something else: it is removed"
+    failed=1
+    rm -f "$out/$name.png"
+    return
+  fi
   local width height
   read -r width height < <(sips -g pixelWidth -g pixelHeight "$out/$name.png" | awk '/pixelWidth/ {w = $2} /pixelHeight/ {h = $2} END {print w, h}')
   # A screenshot that can't be read or turned upright is no still of the run: it goes.
@@ -111,14 +120,18 @@ shoot() {
   fi
 }
 
-# Whether the app whose log is LOG is up, which it says as it first lays out the screen.
+# Whether the app whose log is LOG is up, which it says once it has presented its first frame.
 up() {
-  grep -q '^screen: ' "$1" 2> /dev/null
+  grep -q '^presented: ' "$1" 2> /dev/null
 }
 
-# Whether the app is running on the device, as the simulator's launchd has it.
+# Whether the app is running on the device, as the simulator's launchd has it. The list is read whole before it is
+# searched: grep -q would stop reading at the match, and launchctl, still writing, would die of SIGPIPE and fail the
+# pipeline.
 running() {
-  xcrun simctl spawn "$device" launchctl list 2> /dev/null | grep -qF "UIKitApplication:$bundle["
+  local jobs
+  jobs=$(xcrun simctl spawn "$device" launchctl list 2> /dev/null) || return
+  grep -qF "UIKitApplication:$bundle[" <<< "$jobs"
 }
 
 # One run of the app: NAME, the seconds it may take, when to take a screenshot as NAME.png, in seconds from the app's
@@ -143,14 +156,7 @@ run() {
     if up "$out/$name.log"; then
       local seen=$(( SECONDS - began ))
       sleep "$shot"
-      # The app's output can reach its log late, and the simulator can stall, so the shot can come after the app has
-      # ended, and show the home screen. An app still running once the shot is taken was on the screen for it.
       shoot "$name"
-      if [[ -f $out/$name.png ]] && ! running; then
-        echo "::error::$name had ended by its screenshot, which shows something else: it is removed"
-        failed=1
-        rm -f "$out/$name.png"
-      fi
       echo "$name: seen up $seen s after its launch, shot $(( SECONDS - began )) s after it"
     else
       echo "::error::$name never showed its screen, so has no screenshot"
@@ -188,7 +194,7 @@ while IFS=$'\t' read -r -u 3 role udid name; do
       # --theatre starts free flight at once, as the PC game's does; the made-up tilt flies it from an aircraft in the air.
       began=$SECONDS
       # The simulator keeps the app's Documents from earlier runs on it.
-      rm -f "$documents/flight-$renderer.log"
+      rm -f "$documents/flight-$renderer.log" || failed=1
       run "flight-$renderer" 120 24 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
         --frame-times="flight-$renderer.log" --seconds=50 --no-sound --no-music
       cp "$documents/flight-$renderer.log" "$out/flight-$renderer-frame-times.log" || failed=1
@@ -199,7 +205,7 @@ while IFS=$'\t' read -r -u 3 role udid name; do
     for renderer in cpu gpu; do
       for at in 0 12 24; do
         still="landing-$renderer-$at"
-        rm -f "$documents/$still.png"
+        rm -f "$documents/$still.png" || failed=1
         run "$still" 120 0 --scene=white-sands-landing --hold-at="$at" --resolution=1920x1080 --renderer="$renderer" --capture="$still.png" \
           --capture-at=2 --no-sound --no-music --no-controls
         cp "$documents/$still.png" "$out/$still.png" || failed=1
