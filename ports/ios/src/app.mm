@@ -286,8 +286,9 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   UIInterfaceOrientation const turned{self.view.window.windowScene.interfaceOrientation};
   char const *const orientation{turned == UIInterfaceOrientationLandscapeLeft ? "landscape left" : turned == UIInterfaceOrientationLandscapeRight ? "landscape right"
     : turned == UIInterfaceOrientationPortrait ? "portrait" : turned == UIInterfaceOrientationPortraitUpsideDown ? "portrait upside down" : "unknown"};
-  CGRect const screen{self.view.window.screen.bounds};
-  CGRect const native{self.view.window.screen.nativeBounds};
+  UIScreen *const shown_on{self.view.window.screen ?: UIScreen.mainScreen};
+  CGRect const screen{shown_on.bounds};
+  CGRect const native{shown_on.nativeBounds};
   NSString *const report{[NSString stringWithFormat:@"screen: %.0fx%.0f points at %.2gx, safe area insets top %.0f left %.0f bottom %.0f right %.0f, %s, size classes %s wide and %s high, "
                                                     @"the screen %.0fx%.0f, %.0fx%.0f pixels as mounted, %s, the device %s",
                                                     self.view.bounds.size.width, self.view.bounds.size.height, [self scale], insets.top, insets.left, insets.bottom, insets.right,
@@ -624,10 +625,15 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     if(!was_flying || owed) [self recentre];
     double const sensitivity{[self sensitivity]};
     if(sensitivity > 0) {
+      // The stick stays centred while which way up the screen is, or how it is turned from the device, isn't known: the
+      // axes could be the wrong way round.
       if(auto const now{[self gravity]}) {
-        [self followTurn];
-        if(turn_owed) [self findTurn:*now];
-        held.tilt = tilt_to_axes(corncob::ios::screen_gravity(*now, quarters), [self orientation], reference, sensitivity);
+        bool const landscape{[self landscapeKnown]};
+        if(landscape) {
+          [self followTurn];
+          if(turn_owed) [self findTurn:*now];
+        }
+        held.tilt = landscape && !turn_owed ? tilt_to_axes(corncob::ios::screen_gravity(*now, quarters), [self orientation], reference, sensitivity) : tilt_axes{};
       }
     }
     [self controller:held flying:was_flying];
