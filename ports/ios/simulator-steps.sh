@@ -1,14 +1,14 @@
-# The steps of simulator-run.sh that a slow simulator can stall, each timed: a check the simulator doesn't answer in time
-# is asked again, with longer, before it counts as unanswered, and a simulator that never ends the app is rebooted. Steps
-# that took long are kept for slow_steps, which lists them. Sourced by simulator-run.sh, and by
+# The steps of simulator-run.sh that a slow simulator can stall, each timed: a check the simulator doesn't answer in
+# time is asked again, with longer, before it counts as unanswered, and a simulator that never ends the app is
+# rebooted. Steps that took long are kept for slow_steps, which lists them. Sourced by simulator-run.sh, and by
 # simulator-steps-checks.sh, which tries them on a simctl that stalls.
 #
 # They use simulator-run.sh's device, bundle and failed, and its use, which boots the device and installs the app.
 
-tries=(30 60 120)                                                             # The seconds each try at a check is given.
-launched=                                                                     # The run's simctl launch, which ends when the app does.
-slow=                                                                         # The slow steps, a line each.
-rebooted=                                                                     # The UDIDs of the simulators rebooted as stuck.
+tries=(30 60 120)                                                     # The seconds each try at a check is given.
+launched=                                                             # The run's simctl launch, ending with the app.
+slow=                                                                 # The slow steps, a line each.
+rebooted=                                                             # The UDIDs of simulators rebooted as stuck.
 
 # COMMAND, stopped by SIGALRM, 142, after SECONDS; 127 if it can't be run.
 within() {
@@ -22,9 +22,9 @@ took() {
 
 # Whether the app is running on the device, for the run NAME: 1 if its launch has ended, or the simulator's launchd
 # lists no such job; 0 if launchd lists it, or lists none only 5 s or more after it was asked, the launch having ended
-# since, as the app may have by its own --seconds; 2 if launchd never answers, each try given longer than the last. The list is
-# read whole before it is searched: grep -q would stop reading at the match, and launchctl, still writing, would die of
-# SIGPIPE and fail the pipeline.
+# since, as the app may have by its own --seconds; 2 if launchd never answers, each try given longer than the last.
+# The list is read whole before it is searched: grep -q would stop reading at the match, and launchctl, still writing,
+# would die of SIGPIPE and fail the pipeline.
 running() {
   local name=$1 seconds began jobs status asked=$SECONDS
   kill -0 "$launched" 2> /dev/null || return 1
@@ -39,18 +39,19 @@ running() {
       echo "::warning::$name: launchd listed the app no more, but only after its launch had ended, later than the screenshot"
       return 0
     fi
-    echo "::warning::$name: the simulator's launchd gave no list of jobs within $seconds s (it ended with $status)"
-    slow+="$name: launchd gave no list of jobs within $seconds s"$'\n'
+    echo "::warning::$name: the simulator's launchd gave no list of jobs (it ended with $status after $(( SECONDS - began )) s of $seconds)"
+    slow+="$name: launchd gave no list of jobs, after $(( SECONDS - began )) s"$'\n'
   done
   return 2
 }
 
-# Ends the app, after the screenshot of the run NAME, whose launch is stopped at DEADLINE, in SECONDS: 0 once it has
-# ended here, or may have, so that how it ended goes unheeded; 1 if it had ended by itself, its launch having ended
-# before the deadline, or within 5 s of simctl failing to end it, no try having timed out, so that how it ended counts.
-# A launch gone after the deadline its alarm may have stopped, the app still running, which is ended as if the launch
-# were not gone, how it ended hidden. A simulator that doesn't end it, each try given longer than the last, is stuck: its launch is stopped, and it is
-# rebooted, once; a simulator stuck again after that fails.
+# Ends the app, after the screenshot of the run NAME, whose launch its alarm stops at DEADLINE, in SECONDS. 0 once it
+# has ended here, or may have, so that how it ended goes unheeded; 1 if it ended by itself, so that how it ended counts:
+# its launch ended a second or more before the deadline, before simctl was asked, or within 5 s of simctl failing to end
+# it, no try having timed out. A launch gone later than that, which its alarm may have stopped with the app still
+# running, leaves how the app ended hidden, and the app is ended all the same. A simulator that doesn't end it, each try
+# given longer than the last, is stuck: its launch is stopped, and it is rebooted, once; a simulator stuck again after
+# that, or one that doesn't shut down, fails.
 end_app() {
   local name=$1 deadline=$2 seconds began status waited gone=0 timed_out=0
   if ! kill -0 "$launched" 2> /dev/null; then
@@ -70,16 +71,14 @@ end_app() {
         sleep 1
         (( waited += 1 ))
       done
-      # The app ended by itself, unless a try that timed out ended it after all, or the launch's alarm, at the deadline,
-      # hides how.
       if ! kill -0 "$launched" 2> /dev/null; then
         (( SECONDS < deadline - 1 )) || gone=1
         return $(( timed_out || gone ? 0 : 1 ))
       fi
     fi
     (( status == 142 )) && timed_out=1
-    echo "::warning::$name: simctl did not end the app within $seconds s (it ended with $status)"
-    slow+="$name: the app not ended within $seconds s"$'\n'
+    echo "::warning::$name: simctl did not end the app (it ended with $status after $(( SECONDS - began )) s of $seconds)"
+    slow+="$name: the app not ended, after $(( SECONDS - began )) s"$'\n'
   done
   pkill -P "$launched" 2> /dev/null
   kill "$launched" 2> /dev/null
@@ -91,8 +90,13 @@ end_app() {
   rebooted+=" $device"
   echo "::warning::$name could not be ended after its screenshot: its simulator is stuck, so it is rebooted"
   began=$SECONDS
-  within 120 xcrun simctl shutdown "$device" 2> /dev/null
-  use "$device" || { echo "::error::The stuck simulator could not be booted again, or the app installed on it"; failed=1; }
+  if ! within 120 xcrun simctl shutdown "$device" 2> /dev/null; then
+    echo "::error::The stuck simulator could not be shut down to reboot it"
+    failed=1
+  elif ! use "$device"; then
+    echo "::error::The stuck simulator could not be booted again, or the app installed on it"
+    failed=1
+  fi
   slow+="$name: the simulator rebooted as stuck, in $(( SECONDS - began )) s"$'\n'
   return 0
 }

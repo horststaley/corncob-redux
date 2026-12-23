@@ -7,19 +7,21 @@
 set -uo pipefail
 
 source "$(dirname "$0")/simulator-steps.sh" || exit 1
-tries=(1 2 4)                                                                 # Short tries, so that a stall of 1.5 s outlasts the first.
+tries=(1 2 4)                                                         # Short tries: a stall of 1.5 s outlasts the first.
 stand_in=$(mktemp -d) || exit 1
 mkdir "$stand_in/bin" || exit 1
 # The stand-in: how long each call of a kind stalls, a line each, is in STAND_IN/KIND-stalls, then none. The app is a
 # process of its own, and the run's launch another, which ends with it, as simctl's does, but can end before it, as when
-# its alarm stops it; a file STAND_IN/unlisted makes launchd list no app however, and the status in
-# STAND_IN/terminate-failures for a call of terminate, a line each, makes it fail with that status, ending nothing.
+# its alarm stops it; a file STAND_IN/unlisted makes launchd list no app however, and a status in STAND_IN/KIND-failures
+# for a call of a kind, a line each, makes it fail with that status after its stall, doing nothing.
 cat > "$stand_in/bin/xcrun" << 'STAND_IN'
 #!/usr/bin/env bash
 kind=$2
 echo "$kind" >> "$STAND_IN/calls"
 stall=$(sed -n "$(grep -cx "$kind" "$STAND_IN/calls")p" "$STAND_IN/$kind-stalls" 2> /dev/null)
 sleep "${stall:-0}"
+failing=$(sed -n "$(grep -cx "$kind" "$STAND_IN/calls")p" "$STAND_IN/$kind-failures" 2> /dev/null)
+[[ -n $failing ]] && exit "$failing"
 app=$(cat "$STAND_IN/app")
 launched=$(cat "$STAND_IN/launched")
 case $kind in
@@ -29,8 +31,6 @@ case $kind in
     exit 0
     ;;
   terminate)
-    failing=$(sed -n "$(grep -cx "$kind" "$STAND_IN/calls")p" "$STAND_IN/terminate-failures" 2> /dev/null)
-    [[ -n $failing ]] && exit "$failing"
     kill "$app" 2> /dev/null || { echo "found nothing to terminate" >&2; exit 3; }
     pkill -P "$launched"
     kill "$launched" 2> /dev/null
@@ -69,7 +69,7 @@ check() {
 fresh() {
   pkill -P "$launched" 2> /dev/null
   kill "$app" "$launched" 2> /dev/null
-  rm -f "$stand_in"/*-stalls "$stand_in/terminate-failures" "$stand_in/unlisted" "$stand_in/calls"
+  rm -f "$stand_in"/*-stalls "$stand_in"/*-failures "$stand_in/unlisted" "$stand_in/calls"
   touch "$stand_in/calls"
   sleep 600 &
   app=$!
@@ -79,6 +79,17 @@ fresh() {
   echo "$launched" > "$stand_in/launched"
   failed=0
   slow=
+}
+# The app and its launch, both ended, as by the app ending by itself, after SECONDS.
+briefly() {
+  pkill -P "$launched" 2> /dev/null
+  kill "$app" "$launched" 2> /dev/null
+  sleep "$1" &
+  app=$!
+  sleep "$1" &
+  launched=$!
+  echo "$app" > "$stand_in/app"
+  echo "$launched" > "$stand_in/launched"
 }
 # The calls the stand-in had of KIND.
 calls() {
@@ -95,8 +106,8 @@ echo 1.5 > "$stand_in/spawn-stalls"
 running stalled > "$stand_in/out"
 check "running: launchd answering only on the second try still finds the app running" "$?" is 0
 check "running: launchd is asked twice" "$(calls spawn)" is 2
-check "running: the stalled try is warned of" "$(cat "$stand_in/out")" has "gave no list of jobs within 1 s"
-check "running: the stalled try is a slow step" "$slow" has "stalled: launchd gave no list of jobs within 1 s"
+check "running: the stalled try is warned of" "$(cat "$stand_in/out")" has "gave no list of jobs (it ended with 142 after"
+check "running: the stalled try is a slow step" "$slow" has "stalled: launchd gave no list of jobs"
 
 fresh
 printf '%s\n' 1.5 2.5 4.5 > "$stand_in/spawn-stalls"
@@ -111,30 +122,32 @@ check "running: an app launchd doesn't list has ended" "$?" is 1
 
 fresh
 printf '%s\n' 1.5 2.5 3 > "$stand_in/spawn-stalls"
-pkill -P "$launched" 2> /dev/null
-kill "$app" "$launched" 2> /dev/null
-sleep 2 &
-app=$!
-sleep 2 &
-launched=$!
-echo "$app" > "$stand_in/app"
-echo "$launched" > "$stand_in/launched"
+briefly 2
 running ended-since > /dev/null
 check "running: an app launchd lists no more only after a timed-out try, its launch ended since, ran past the shot" "$?" is 0
 
 fresh
-pkill -P "$launched" 2> /dev/null
-kill "$app" "$launched" 2> /dev/null
-sleep 2 &
-app=$!
-sleep 2 &
-launched=$!
-echo "$app" > "$stand_in/app"
-echo "$launched" > "$stand_in/launched"
+briefly 2
 tries=(30 60 120)
 echo 6 > "$stand_in/spawn-stalls"
 running ended-during-slow-answer > /dev/null
 check "running: an app launchd lists no more in a slow first answer, its launch ended since, ran past the shot" "$?" is 0
+tries=(1 2 4)
+
+fresh
+briefly 0.5
+tries=(30 60 120)
+echo 1.5 > "$stand_in/spawn-stalls"
+running ended-during-quick-answer > /dev/null
+check "running: an app launchd lists no more within 5 s, its launch ended since, had ended by the shot" "$?" is 1
+tries=(1 2 4)
+
+fresh
+tries=(30 60 120)
+echo 6 > "$stand_in/spawn-stalls"
+touch "$stand_in/unlisted"
+running unlisted-slow > /dev/null
+check "running: an app launchd lists no more in a slow answer, its launch still going, has ended" "$?" is 1
 tries=(1 2 4)
 
 fresh
@@ -161,7 +174,7 @@ fresh
 echo 1.5 > "$stand_in/terminate-stalls"
 end_app stalled $(( SECONDS + 600 )) > "$stand_in/out"
 check "end_app: simctl ending the app late is no failure" "$?" is 0
-check "end_app: the stalled try is warned of" "$(cat "$stand_in/out")" has "did not end the app within 1 s"
+check "end_app: the stalled try is warned of" "$(cat "$stand_in/out")" has "did not end the app (it ended with 142 after"
 check "end_app: nothing fails, though it stalled" "$failed" is 0
 check "end_app: the simulator isn't rebooted" "$(calls use)" is 0
 
@@ -174,23 +187,24 @@ check "end_app: an app whose launch had ended by itself is left, and how it ende
 check "end_app: simctl isn't asked then" "$(calls terminate)" is 0
 
 fresh
-pkill -P "$launched" 2> /dev/null
-kill "$app" "$launched" 2> /dev/null
-sleep 0.3 &
-app=$!
-sleep 0.3 &
-launched=$!
-echo "$app" > "$stand_in/app"
-echo "$launched" > "$stand_in/launched"
-echo 0.5 > "$stand_in/terminate-stalls"
+briefly 0.5
+echo 3 > "$stand_in/terminate-failures"
 end_app ending $(( SECONDS + 600 )) > /dev/null
-check "end_app: an app simctl finds ended at its first try ended by itself, and how it ended counts" "$?" is 1
+check "end_app: an app whose launch ends soon after simctl finds nothing to end ended by itself, and how it ended counts" "$?" is 1
+check "end_app: simctl is asked once then" "$(calls terminate)" is 1
+
+fresh
+briefly 2.5
+echo 1.5 > "$stand_in/terminate-stalls"
+printf '%s\n' "" 3 > "$stand_in/terminate-failures"
+end_app ending-after-timeout $(( SECONDS + 600 )) > /dev/null
+check "end_app: an app whose launch ends after a try timed out, then one failed, may have been ended here" "$? $(calls terminate)" is "0 2"
 
 fresh
 echo 1 > "$stand_in/terminate-failures"
 end_app failing $(( SECONDS + 600 )) > "$stand_in/out"
 check "end_app: simctl failing to end the app, which goes on, is tried again and ends it" "$? $(calls terminate)" is "0 2"
-check "end_app: the failed try is warned of" "$(cat "$stand_in/out")" has "did not end the app within 1 s (it ended with 1)"
+check "end_app: the failed try is warned of" "$(cat "$stand_in/out")" has "did not end the app (it ended with 1 after"
 
 fresh
 echo 1 > "$stand_in/terminate-failures"
@@ -217,8 +231,11 @@ wait "$app" 2> /dev/null
 check "end_app: the app is ended by simctl's stand-in, not left running" "$?" is 143
 
 fresh
-sleep 0.2
-child=$(pgrep -P "$launched")
+polled=0
+until child=$(pgrep -P "$launched") || (( polled >= 10 )); do
+  sleep 0.5
+  (( polled += 1 ))
+done
 printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
 end_app stuck $(( SECONDS + 600 )) > "$stand_in/out"
 check "end_app: a stuck simulator's app goes unheeded" "$?" is 0
@@ -235,6 +252,14 @@ printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
 end_app stuck-again $(( SECONDS + 600 )) > /dev/null
 check "end_app: a simulator stuck again after its reboot fails" "$failed" is 1
 check "end_app: it isn't rebooted again" "$(calls use)" is 0
+
+fresh
+device=77777777-8888-9999-0000-111111111111
+printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
+echo 1 > "$stand_in/shutdown-failures"
+end_app stuck-for-good $(( SECONDS + 600 )) > "$stand_in/out"
+check "end_app: a stuck simulator that doesn't shut down fails, and isn't booted" "$failed $(calls use)" is "1 0"
+check "end_app: the shutdown that failed is told of" "$(cat "$stand_in/out")" has "could not be shut down"
 
 fresh
 device=66666666-7777-8888-9999-000000000000

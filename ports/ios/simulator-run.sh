@@ -122,11 +122,12 @@ shoot() {
   if ! within "$seconds" xcrun simctl io "$device" screenshot ${display:+--display="$display"} "$out/$name.png" > /dev/null 2> "$out/$name.err"; then
     rm -f "$out/$name.png"
     took "$name: its screenshot, which failed" $(( SECONDS - began )) 30
-    echo "::error::No screenshot of $name: $(cat "$out/$name.err")"
+    echo "::error::No screenshot of $name, after $(( SECONDS - began )) s: $(cat "$out/$name.err")"
     failed=1
     return
   fi
   rm -f "$out/$name.err"
+  echo "$name: screenshot taken in $(( SECONDS - began )) s"
   took "$name: its screenshot" $(( SECONDS - began )) 30
   # The app's output can reach its log late, and the simulator can stall, so the shot can come after the app has ended,
   # and show the home screen. An app still running as soon as the shot is taken was on the screen for it.
