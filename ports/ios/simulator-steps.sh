@@ -133,7 +133,11 @@ take() {
       failed=1
       return
     fi
-    mv "$out/$name.log" "$out/$name-take$time.log"
+    if ! mv "$out/$name.log" "$out/$name-take$time.log"; then
+      echo "::error::$name had no still, and its log could not be kept to take it again"
+      failed=1
+      return
+    fi
     echo "::warning::$name is taken again: the simulator was too slow for its still on take $time, logged as $name-take$time.log"
     slow+="$name: taken again, the simulator too slow for its still on take $time"$'\n'
     (( time += 1 ))

@@ -361,6 +361,15 @@ check "take: its log stays the run's" "$(cat "$out/late-still.log")" is "take 1 
 
 fresh
 retakes_left=600
+echo 1 > "$stand_in/late"
+chmod a-w "$out"
+take unkept-still 300 13 > "$stand_in/out" 2>&1
+chmod u+w "$out"
+check "take: a run whose log can't be kept isn't taken again, and fails" "$(calls run) $failed" is "1 1"
+check "take: and says so" "$(cat "$stand_in/out")" has "its log could not be kept"
+
+fresh
+retakes_left=600
 printf '%s\n' 1 1 1 > "$stand_in/late"
 printf '%s\n' 0 450 > "$stand_in/durations"
 take overrun-still 300 13 > "$stand_in/out"
