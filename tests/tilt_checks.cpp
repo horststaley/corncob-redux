@@ -294,6 +294,9 @@ void steady_checks() {
   // A small steady tilt is followed closely; what it costs in lag is small.
   auto const lag{ios::measure_lag()};
   std::cout << ios::describe(lag) << '\n';
+  for(double const trailing : {lag.step_half, lag.step_most, lag.move_half, lag.move_most, lag.drift}) {
+    require(trailing >= 0, "the steadied tilt leads the tilt, or never gets there");
+  }
   require(lag.step_half <= 17 && lag.step_most <= 50 && lag.move_half <= 25 && lag.move_most <= 25 && lag.drift <= 80,
           "the steadied tilt trails the tilt too far");
 }

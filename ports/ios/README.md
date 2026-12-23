@@ -33,8 +33,8 @@ the device is, so on them you can centre the tilt however you hold it, lying
 on your side included.
 
 The tilt is steadied before it moves the stick: held still, it is smoothed
-hard, so a hand's tremor and the sensor's jitter no longer shake the stick and
-the aircraft's controls; moved, it is smoothed less the quicker it moves, so a
+hard, so a hand's tremor and the sensor's jitter shake the stick and the
+aircraft's controls far less; moved, it is smoothed less the quicker it moves, so a
 deliberate turn of the screen is followed at once. A quick move of 15 degrees is followed
 about 14 ms behind, under a frame, and a slow drift about 45 ms behind, a
 fraction of a degree. LEVEL, and folding or unfolding the iPhone Duo, start

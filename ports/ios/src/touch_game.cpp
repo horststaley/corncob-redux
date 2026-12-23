@@ -233,6 +233,12 @@ void touch_game::state::configure_renderer() {
 // as the device's are, unless the run flies it raw; the shaky hand's are measured while measuring says so.
 tilt_axes touch_game::state::made_up_tilt(double const seconds, bool const measuring) {
   auto const reference{tilt_default_reference(TILT_LANDSCAPE_RIGHT)};
+  // After a pause of more than a second, as when the simulator is suspended, the samples missed are skipped rather than
+  // made up, and the steadying starts afresh, as the device's does after a gap.
+  if(seconds - static_cast<double>(tilt_samples) / samples_per_second > 1.0) {
+    tilt_samples = static_cast<std::int64_t>(std::floor(seconds * samples_per_second));
+    tilt_steady_reset(&steady);
+  }
   for(; static_cast<double>(tilt_samples) / samples_per_second <= seconds; ++tilt_samples) {
     double const at{static_cast<double>(tilt_samples) / samples_per_second};
     tilt_vec3 gravity;

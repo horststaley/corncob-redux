@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <limits>
 #include <numbers>
 #include "game/joystick.h"
 
@@ -60,6 +61,8 @@ std::vector<double> unwrapped(std::vector<double> const &angles) {
   return result;
 }
 
+double constexpr never{std::numeric_limits<double>::quiet_NaN()};
+
 // When values first reaches level, rising, in seconds, between the samples either side of it; none if never.
 std::optional<double> reaches(std::vector<double> const &values, double const level) {
   for(std::size_t i{1}; i < values.size(); ++i) {
@@ -71,10 +74,10 @@ std::optional<double> reaches(std::vector<double> const &values, double const le
   return std::nullopt;
 }
 
-// The first sample, in seconds, at which values has reached level.
+// The first sample, in seconds, at which values has reached level; NaN if none has.
 double first_at(std::vector<double> const &values, double const level) {
   auto const found{std::ranges::find_if(values, [&](double const value){return value >= level;})};
-  return static_cast<double>(found - values.begin()) / samples_per_second;
+  return found == values.end() ? never : static_cast<double>(found - values.begin()) / samples_per_second;
 }
 
 } // anonymous namespace
@@ -205,8 +208,8 @@ steady_lag measure_lag() {
     double const share{std::clamp((seconds - step_from) / 0.15, 0.0, 1.0)};
     return size * share * share * (3.0 - 2.0 * share);
   })};
-  lag.move_half = (reaches(move_out, size * 0.5).value_or(0) - reaches(move_raw, size * 0.5).value_or(0)) * 1000.0;
-  lag.move_most = (reaches(move_out, size * 0.9).value_or(0) - reaches(move_raw, size * 0.9).value_or(0)) * 1000.0;
+  lag.move_half = (reaches(move_out, size * 0.5).value_or(never) - reaches(move_raw, size * 0.5).value_or(never)) * 1000.0;
+  lag.move_most = (reaches(move_out, size * 0.9).value_or(never) - reaches(move_raw, size * 0.9).value_or(never)) * 1000.0;
   double constexpr drift{5.0};
   auto const [drift_raw, drift_out]{steadied([&](double const seconds){return drift * seconds;})};
   lag.drift = (drift_raw.back() - drift_out.back()) / drift * 1000.0;

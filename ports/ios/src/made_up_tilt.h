@@ -69,7 +69,7 @@ std::string describe(shaky_window const &window, bool raw, steadiness::summary c
 
 // How long the steadied tilt trails the tilt measured, in milliseconds, at 60 samples a second and without shaking:
 // reaching half and nine tenths of a step of 15 degrees made at once, and of a quick move of 15 degrees over 150 ms;
-// and behind a slow drift of 5 degrees a second.
+// and behind a slow drift of 5 degrees a second. NaN where the steadied tilt never got there.
 struct steady_lag {
   double step_half;
   double step_most;

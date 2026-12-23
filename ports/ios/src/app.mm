@@ -343,10 +343,10 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   return [NSString stringWithFormat:@"TILT x%.2g", chosen];
 }
 
-// Core Motion's latest sample, where it has a reading of gravity that says which way it is.
+// Core Motion's latest sample, where it has a reading of gravity that says which way it is, and a time.
 - (std::optional<motion_sample>)gravity {
   CMDeviceMotion *const now{motion.deviceMotion};
-  if(!now) return std::nullopt;
+  if(!now || !std::isfinite(now.timestamp)) return std::nullopt;
   tilt_vec3 const measured{now.gravity.x, now.gravity.y, now.gravity.z};
   bool const finite{std::isfinite(measured.x) && std::isfinite(measured.y) && std::isfinite(measured.z)};
   if(!finite || (measured.x == 0 && measured.y == 0 && measured.z == 0)) return std::nullopt;
