@@ -21,12 +21,12 @@ took() {
 }
 
 # Whether the app is running on the device, for the run NAME: 1 if its launch has ended, or the simulator's launchd
-# lists no such job; 0 if launchd lists it, or lists none only after a try that failed, the launch having ended since,
-# as the app may have by its own --seconds; 2 if launchd never answers, each try given longer than the last. The list is
+# lists no such job; 0 if launchd lists it, or lists none only 5 s or more after it was asked, the launch having ended
+# since, as the app may have by its own --seconds; 2 if launchd never answers, each try given longer than the last. The list is
 # read whole before it is searched: grep -q would stop reading at the match, and launchctl, still writing, would die of
 # SIGPIPE and fail the pipeline.
 running() {
-  local name=$1 seconds began jobs status tried=0
+  local name=$1 seconds began jobs status asked=$SECONDS
   kill -0 "$launched" 2> /dev/null || return 1
   for seconds in "${tries[@]}"; do
     began=$SECONDS
@@ -35,11 +35,10 @@ running() {
     took "$name: launchd's list of jobs" $(( SECONDS - began )) 10
     if (( status == 0 )); then
       grep -qF "UIKitApplication:$bundle[" <<< "$jobs" && return 0
-      (( tried )) && ! kill -0 "$launched" 2> /dev/null || return 1
+      (( SECONDS - asked >= 5 )) && ! kill -0 "$launched" 2> /dev/null || return 1
       echo "::warning::$name: launchd listed the app no more, but only after its launch had ended, later than the screenshot"
       return 0
     fi
-    tried=1
     echo "::warning::$name: the simulator's launchd gave no list of jobs within $seconds s (it ended with $status)"
     slow+="$name: launchd gave no list of jobs within $seconds s"$'\n'
   done
@@ -48,12 +47,12 @@ running() {
 
 # Ends the app, after the screenshot of the run NAME, whose launch is stopped at DEADLINE, in SECONDS: 0 once it has
 # ended here, or may have, so that how it ended goes unheeded; 1 if it had ended by itself, its launch having ended
-# before the deadline, or soon after simctl found nothing to end at a first try, so that how it ended counts. A launch
-# gone after the deadline its alarm may have stopped, the app still running, which is ended as if the launch were not
-# gone. A simulator that doesn't end it, each try given longer than the last, is stuck: its launch is stopped, and it is
+# before the deadline, or within 5 s of simctl failing to end it, no try having timed out, so that how it ended counts.
+# A launch gone after the deadline its alarm may have stopped, the app still running, which is ended as if the launch
+# were not gone, how it ended hidden. A simulator that doesn't end it, each try given longer than the last, is stuck: its launch is stopped, and it is
 # rebooted, once; a simulator stuck again after that fails.
 end_app() {
-  local name=$1 deadline=$2 seconds began status second gone=0 timed_out=0
+  local name=$1 deadline=$2 seconds began status waited gone=0 timed_out=0
   if ! kill -0 "$launched" 2> /dev/null; then
     (( SECONDS < deadline - 1 )) && return 1
     gone=1
@@ -66,12 +65,17 @@ end_app() {
     (( status == 0 )) && return 0
     if (( status != 142 )); then
       # simctl found nothing to end, as the launch's end soon shows, or failed, the launch going on.
-      for second in 1 2 3 4 5; do
-        kill -0 "$launched" 2> /dev/null || break
+      waited=0
+      while (( waited < 5 )) && kill -0 "$launched" 2> /dev/null; do
         sleep 1
+        (( waited += 1 ))
       done
-      # The app ended by itself, unless a try that timed out ended it after all, or the launch's alarm hides how.
-      kill -0 "$launched" 2> /dev/null || return $(( timed_out || gone ? 0 : 1 ))
+      # The app ended by itself, unless a try that timed out ended it after all, or the launch's alarm, at the deadline,
+      # hides how.
+      if ! kill -0 "$launched" 2> /dev/null; then
+        (( SECONDS < deadline - 1 )) || gone=1
+        return $(( timed_out || gone ? 0 : 1 ))
+      fi
     fi
     (( status == 142 )) && timed_out=1
     echo "::warning::$name: simctl did not end the app within $seconds s (it ended with $status)"

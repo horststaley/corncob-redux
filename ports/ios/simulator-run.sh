@@ -206,7 +206,8 @@ run() {
   if up "$out/$name.log"; then
     echo "$name: seen up $seen s after its launch"
     took "$name: its launch" "$seen" 30
-  elif (( shot > 0 && waited >= 60 )); then
+  else
+    echo "$name: not seen up $seen s after its launch"
     slow+="$name: not up $seen s after its launch"$'\n'
   fi
   if (( shot > 0 )); then

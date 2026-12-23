@@ -73,7 +73,7 @@ fresh() {
   touch "$stand_in/calls"
   sleep 600 &
   app=$!
-  within 600 sleep 600 2> /dev/null &
+  within 600 sleep 600 > /dev/null 2>&1 &
   launched=$!
   echo "$app" > "$stand_in/app"
   echo "$launched" > "$stand_in/launched"
@@ -110,16 +110,32 @@ running unlisted > /dev/null
 check "running: an app launchd doesn't list has ended" "$?" is 1
 
 fresh
-printf '%s\n' 1.5 0.8 > "$stand_in/spawn-stalls"
-kill "$app" "$launched"
-sleep 1.2 &
+printf '%s\n' 1.5 2.5 3 > "$stand_in/spawn-stalls"
+pkill -P "$launched" 2> /dev/null
+kill "$app" "$launched" 2> /dev/null
+sleep 2 &
 app=$!
-sleep 1.2 &
+sleep 2 &
 launched=$!
 echo "$app" > "$stand_in/app"
 echo "$launched" > "$stand_in/launched"
 running ended-since > /dev/null
 check "running: an app launchd lists no more only after a timed-out try, its launch ended since, ran past the shot" "$?" is 0
+
+fresh
+pkill -P "$launched" 2> /dev/null
+kill "$app" "$launched" 2> /dev/null
+sleep 2 &
+app=$!
+sleep 2 &
+launched=$!
+echo "$app" > "$stand_in/app"
+echo "$launched" > "$stand_in/launched"
+tries=(30 60 120)
+echo 6 > "$stand_in/spawn-stalls"
+running ended-during-slow-answer > /dev/null
+check "running: an app launchd lists no more in a slow first answer, its launch ended since, ran past the shot" "$?" is 0
+tries=(1 2 4)
 
 fresh
 printf '%s\n' 1.5 > "$stand_in/spawn-stalls"
@@ -128,7 +144,8 @@ running unlisted-late > /dev/null
 check "running: an app launchd lists no more after a timed-out try, its launch still going, has ended" "$?" is 1
 
 fresh
-kill "$app" "$launched"
+pkill -P "$launched" 2> /dev/null
+kill "$app" "$launched" 2> /dev/null
 wait "$app" "$launched" 2> /dev/null
 running gone > /dev/null
 check "running: an app whose launch has ended has ended" "$?" is 1
@@ -149,21 +166,23 @@ check "end_app: nothing fails, though it stalled" "$failed" is 0
 check "end_app: the simulator isn't rebooted" "$(calls use)" is 0
 
 fresh
-kill "$app" "$launched"
+pkill -P "$launched" 2> /dev/null
+kill "$app" "$launched" 2> /dev/null
 wait "$app" "$launched" 2> /dev/null
 end_app gone $(( SECONDS + 600 )) > /dev/null
 check "end_app: an app whose launch had ended by itself is left, and how it ended counts" "$?" is 1
 check "end_app: simctl isn't asked then" "$(calls terminate)" is 0
 
 fresh
-kill "$app" "$launched"
-sleep 0.5 &
+pkill -P "$launched" 2> /dev/null
+kill "$app" "$launched" 2> /dev/null
+sleep 0.3 &
 app=$!
-sleep 0.5 &
+sleep 0.3 &
 launched=$!
 echo "$app" > "$stand_in/app"
 echo "$launched" > "$stand_in/launched"
-echo 0.7 > "$stand_in/terminate-stalls"
+echo 0.5 > "$stand_in/terminate-stalls"
 end_app ending $(( SECONDS + 600 )) > /dev/null
 check "end_app: an app simctl finds ended at its first try ended by itself, and how it ended counts" "$?" is 1
 
@@ -174,18 +193,26 @@ check "end_app: simctl failing to end the app, which goes on, is tried again and
 check "end_app: the failed try is warned of" "$(cat "$stand_in/out")" has "did not end the app within 1 s (it ended with 1)"
 
 fresh
-kill "$app" "$launched"
+echo 1 > "$stand_in/terminate-failures"
+( sleep 0.5; pkill -P "$launched"; kill "$launched" ) > /dev/null 2>&1 &
+end_app overstayed-while-waiting $(( SECONDS + 1 )) > /dev/null
+check "end_app: a launch its alarm stops while simctl's failure is waited out leaves how the app ended hidden" "$?" is 0
+
+fresh
+pkill -P "$launched" 2> /dev/null
+kill "$app" "$launched" 2> /dev/null
 wait "$app" "$launched" 2> /dev/null
 end_app overstayed-ended "$SECONDS" > /dev/null
 check "end_app: an app ended by itself after the launch's alarm stopped it goes unheeded, how it ended hidden" "$?" is 0
 
 fresh
-kill "$launched"
+pkill -P "$launched" 2> /dev/null
+kill "$launched" 2> /dev/null
 wait "$launched" 2> /dev/null
 end_app overstayed "$SECONDS" > /dev/null
 check "end_app: an app whose launch its alarm stopped is still ended" "$?" is 0
 check "end_app: simctl is asked to end it" "$(calls terminate)" is 1
-( sleep 3; kill -9 "$app" 2> /dev/null ) &
+( sleep 3; kill -9 "$app" ) > /dev/null 2>&1 &
 wait "$app" 2> /dev/null
 check "end_app: the app is ended by simctl's stand-in, not left running" "$?" is 143
 
@@ -211,7 +238,8 @@ check "end_app: it isn't rebooted again" "$(calls use)" is 0
 
 fresh
 device=66666666-7777-8888-9999-000000000000
-kill "$launched"
+pkill -P "$launched" 2> /dev/null
+kill "$launched" 2> /dev/null
 wait "$launched" 2> /dev/null
 printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
 end_app overstayed-stuck "$SECONDS" > /dev/null
