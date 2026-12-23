@@ -72,7 +72,7 @@ fresh() {
   pkill -P "$launched" 2> /dev/null
   kill "$app" "$launched" 2> /dev/null
   rm -f "$stand_in"/*-stalls "$stand_in"/*-failures "$stand_in/unlisted" "$stand_in/use-fails" "$stand_in/calls" \
-    "$stand_in/late" "$stand_in/run-options"
+    "$stand_in/late" "$stand_in/durations" "$stand_in/run-options"
   touch "$stand_in/calls"
   sleep 600 &
   app=$!
@@ -250,16 +250,20 @@ check "end_app: the reboot is warned of" "$(cat "$stand_in/out")" has "could not
 
 fresh
 printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
+late=1
 end_app stuck-again $(( SECONDS + 600 )) > /dev/null
 check "end_app: a simulator stuck again after its reboot fails" "$failed" is 1
+check "end_app: and its run isn't taken again" "$late" is 0
 check "end_app: it isn't rebooted again" "$(calls use)" is 0
 
 fresh
 device=77777777-8888-9999-0000-111111111111
 printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
 echo 1 > "$stand_in/shutdown-failures"
+late=1
 end_app stuck-for-good $(( SECONDS + 600 )) > "$stand_in/out"
 check "end_app: a stuck simulator that doesn't shut down fails, and isn't booted" "$failed $(calls use)" is "1 0"
+check "end_app: and its run isn't taken again" "$late" is 0
 check "end_app: the shutdown that failed is told of" "$(cat "$stand_in/out")" has "could not be shut down"
 check "end_app: and listed as no reboot" "$slow" has "stuck-for-good: the simulator stuck, and not shut down to reboot it"
 check "end_app: not as a reboot" "$slow" is "${slow/rebooted as stuck/}"
@@ -268,7 +272,9 @@ fresh
 device=88888888-9999-0000-1111-222222222222
 printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
 echo 4 > "$stand_in/bootstatus-failures"
+late=1
 end_app stuck-unbooted $(( SECONDS + 600 )) > "$stand_in/out"
+check "end_app: a stuck simulator that doesn't boot again isn't taken again on" "$late" is 0
 check "end_app: a stuck simulator that doesn't boot again fails, the app not installed" "$failed $(calls shutdown) $(calls boot) $(calls use)" is "1 1 1 0"
 check "end_app: and is listed as not booted again" "$slow" has "stuck-unbooted: the simulator stuck, and not booted again"
 
@@ -284,11 +290,13 @@ fresh
 device=66666666-7777-8888-9999-000000000000
 stop "$launched"
 printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
+late=1
 end_app overstayed-stuck "$SECONDS" > /dev/null
 check "end_app: a stuck simulator is rebooted though the launch's alarm stopped it" "$(calls shutdown) $(calls use) $failed" is "1 1 0"
+check "end_app: a run whose simulator was rebooted is still taken again" "$late" is 1
 
-# The runs take takes: as simulator-run.sh's run, but each only logs which take of the run it is, and is late as
-# STAND_IN/late says for each, a line each, then not.
+# The runs take takes: as simulator-run.sh's run, but each only logs which take of the run it is, is late as
+# STAND_IN/late says for each, a line each, then not, and takes the seconds STAND_IN/durations says, or none.
 out=$stand_in/runs
 mkdir "$out" || exit 1
 run() {
@@ -297,6 +305,9 @@ run() {
   echo "take $(calls run) of $1" > "$out/$1.log"
   late=$(sed -n "$(calls run)p" "$stand_in/late" 2> /dev/null)
   late=${late:-0}
+  local duration
+  duration=$(sed -n "$(calls run)p" "$stand_in/durations" 2> /dev/null)
+  SECONDS=$(( SECONDS + ${duration:-0} ))
 }
 
 fresh
@@ -309,13 +320,14 @@ check "take: no time is spent on taking it again" "$retakes_left" is 600
 fresh
 retakes_left=600
 echo 1 > "$stand_in/late"
+printf '%s\n' 250 40 > "$stand_in/durations"
 take slow-still 300 13 > "$stand_in/out"
 check "take: a run the simulator was too slow for is taken again, and nothing fails" "$(calls run) $failed" is "2 0"
 check "take: its first take's log is kept" "$(cat "$out/slow-still-take1.log")" is "take 1 of slow-still"
 check "take: the second take's log is the run's" "$(cat "$out/slow-still.log")" is "take 2 of slow-still"
 check "take: taking it again is warned of" "$(cat "$stand_in/out")" has "::warning::slow-still is taken again"
 check "take: and is a slow step" "$slow" has "slow-still: taken again, the simulator too slow for its still on take 1"
-check "take: its limit is spent of the time left for that" "$retakes_left" is 300
+check "take: the time the second take took is spent of the time left for that, the first's not" "$retakes_left" is 560
 
 fresh
 retakes_left=600
@@ -331,6 +343,13 @@ take late-still 300 13 > "$stand_in/out"
 check "take: a run with no time left to take it again fails, not taken again" "$(calls run) $failed" is "1 1"
 check "take: and says so" "$(cat "$stand_in/out")" has "no time is left to take it again"
 check "take: its log stays the run's" "$(cat "$out/late-still.log")" is "take 1 of late-still"
+
+fresh
+retakes_left=600
+printf '%s\n' 1 1 1 > "$stand_in/late"
+printf '%s\n' 0 450 > "$stand_in/durations"
+take overrun-still 300 13 > "$stand_in/out"
+check "take: a retake that overran leaves too little time for another, which fails" "$(calls run) $failed $retakes_left" is "2 1 150"
 
 fresh
 took "a quick step" 3 10

@@ -56,7 +56,7 @@ running() {
 # it, no try having timed out. A launch gone later than that, which its alarm may have stopped with the app still
 # running, leaves how the app ended hidden, and the app is ended all the same. A simulator that doesn't end it, each try
 # given longer than the last, is stuck: its launch is stopped, and it is rebooted, once, each step of that timed; a
-# simulator stuck again after that, or one that doesn't shut down or boot again, fails.
+# simulator stuck again after that, or one that doesn't shut down or boot again, fails, and its run isn't taken again.
 end_app() {
   local name=$1 deadline=$2 seconds began status spent waited gone=0 timed_out=0
   if ! kill -0 "$launched" 2> /dev/null; then
@@ -91,6 +91,7 @@ end_app() {
   if [[ $rebooted == *" $device"* ]]; then
     echo "::error::$name could not be ended after its screenshot, though its simulator had been rebooted once for that"
     failed=1
+    late=0
     return 0
   fi
   rebooted+=" $device"
@@ -99,11 +100,13 @@ end_app() {
   if ! within 120 xcrun simctl shutdown "$device" 2> /dev/null; then
     echo "::error::The stuck simulator could not be shut down to reboot it"
     failed=1
+    late=0
     slow+="$name: the simulator stuck, and not shut down to reboot it"$'\n'
   elif ! within 120 xcrun simctl boot "$device" 2> /dev/null ||
       ! within 300 xcrun simctl bootstatus "$device" -b > /dev/null 2>&1 || ! use "$device"; then
     echo "::error::The stuck simulator could not be booted again, or the app installed on it"
     failed=1
+    late=0
     slow+="$name: the simulator stuck, and not booted again"$'\n'
   else
     slow+="$name: the simulator rebooted as stuck, in $(( SECONDS - began )) s"$'\n'
@@ -112,12 +115,14 @@ end_app() {
 }
 
 # The run with a still NAME, LIMIT and SHOT as run takes them, with its options, taken again while the simulator is too
-# slow for its still, its app still running then: up to its takes, each taken again given its LIMIT of the seconds left
-# for them, so that a job slow simulators already bring near an hour stays within its 75 minutes. Each time is a
-# warning, a slow step and a log of its own; a run whose takes or seconds have run out fails.
+# slow for its still, its app still running then: up to its takes, each begun only while its LIMIT is left of the
+# seconds for them all, which each spends as it takes them, so that a job slow simulators already bring near an hour
+# keeps to its 75 minutes. Ending a stuck app can take one past its LIMIT, as it can any run. Each time is a warning, a
+# slow step and a log of its own; a run whose takes or seconds have run out fails.
 take() {
-  local name=$1 limit=$2 time=1
-  while run "$@"; (( late )); do
+  local name=$1 limit=$2 time=1 began
+  run "$@"
+  while (( late )); do
     if (( time >= takes )); then
       echo "::error::$name had no still in its $takes takes: the simulator was too slow for each"
       failed=1
@@ -128,11 +133,13 @@ take() {
       failed=1
       return
     fi
-    (( retakes_left -= limit ))
     mv "$out/$name.log" "$out/$name-take$time.log"
     echo "::warning::$name is taken again: the simulator was too slow for its still on take $time, logged as $name-take$time.log"
     slow+="$name: taken again, the simulator too slow for its still on take $time"$'\n'
     (( time += 1 ))
+    began=$SECONDS
+    run "$@"
+    (( retakes_left -= SECONDS - began ))
   done
 }
 
