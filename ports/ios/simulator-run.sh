@@ -92,13 +92,27 @@ use() {
 }
 
 display=                                                                       # The screen to take, where the device has more than one.
+# The colours in the BMP that is its argument, counted as its pixels' red, green and blue.
+count_colours='
+import sys
+data = open(sys.argv[1], "rb").read()
+offset = int.from_bytes(data[10:14], "little")
+width = int.from_bytes(data[18:22], "little", signed=True)
+height = abs(int.from_bytes(data[22:26], "little", signed=True))
+step = int.from_bytes(data[28:30], "little") // 8
+stride = (width * step + 3) // 4 * 4
+print(len({data[offset + y * stride + x * step:offset + y * stride + x * step + 3] for y in range(height) for x in range(width)}))
+'
+# COMMAND, stopped by SIGALRM, 142, after SECONDS; 127 if it can't be run.
+within() {
+  perl -e 'alarm shift; exec @ARGV or exit 127' "$@"
+}
 # A screenshot of the app on the screen, as NAME.png, turned upright, taken within SECONDS: the app is landscape, and
 # the simulator, held landscape right, gives some devices' screens as they stand in portrait.
 shoot() {
   local name=$1 seconds=$2
   (( seconds > 0 )) || seconds=1                                               # alarm 0 would be none.
-  if ! perl -e 'alarm shift; exec @ARGV' "$seconds" \
-    xcrun simctl io "$device" screenshot ${display:+--display="$display"} "$out/$name.png" > /dev/null 2> "$out/$name.err"; then
+  if ! within "$seconds" xcrun simctl io "$device" screenshot ${display:+--display="$display"} "$out/$name.png" > /dev/null 2> "$out/$name.err"; then
     rm -f "$out/$name.png"
     echo "::error::No screenshot of $name: $(cat "$out/$name.err")"
     failed=1
@@ -113,10 +127,14 @@ shoot() {
     rm -f "$out/$name.png"
     return
   fi
-  # A screen that shows nothing, as a display not yet live does, makes a PNG of a few tens of kilobytes; the app's
-  # screens, a megabyte or so, and the plainest, the CPU renderer's flight, over 200.
-  if (( $(stat -f %z "$out/$name.png") < 100000 )); then
-    echo "::error::The screenshot of $name is of a blank screen: it is removed"
+  # A screen that shows nothing, or next to nothing, as a display not yet live does, has a colour or a few in a 32x32
+  # thumbnail; the app's flight and walking have hundreds, and even the CPU renderer's plainest flight over 400.
+  local colours
+  colours=$(sips -s format bmp -z 32 32 "$out/$name.png" --out "$out/$name.thumbnail.bmp" > /dev/null &&
+    python3 -I -c "$count_colours" "$out/$name.thumbnail.bmp")
+  rm -f "$out/$name.thumbnail.bmp"
+  if ! [[ $colours =~ ^[0-9]+$ ]] || (( colours < 100 )); then
+    echo "::error::The screenshot of $name is of a blank screen, or one that could not be read: it is removed"
     failed=1
     rm -f "$out/$name.png"
     return
@@ -147,7 +165,7 @@ up() {
 # pipeline.
 running() {
   local jobs
-  jobs=$(xcrun simctl spawn "$device" launchctl list 2> /dev/null) || return
+  jobs=$(within 30 xcrun simctl spawn "$device" launchctl list 2> /dev/null) || return
   grep -qF "UIKitApplication:$bundle[" <<< "$jobs"
 }
 
@@ -161,8 +179,7 @@ run() {
   shift 3
   echo "::group::$name: $*"
   local began=$SECONDS stopping=0
-  perl -e 'alarm shift; exec @ARGV' "$limit" \
-    xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" "$@" > "$out/$name.log" 2>&1 &
+  within "$limit" xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" "$@" > "$out/$name.log" 2>&1 &
   local launched=$!
   if (( shot > 0 )); then
     # From when the app is up: a launch can be slow to start, and its --press counts from its start. A log that says so
@@ -184,7 +201,7 @@ run() {
       failed=1
     fi
     # Only an app still running is ended here, so that how one ended by itself still counts.
-    running && stopping=1 && xcrun simctl terminate "$device" "$bundle" 2> /dev/null
+    running && stopping=1 && within 30 xcrun simctl terminate "$device" "$bundle" 2> /dev/null
   fi
   wait "$launched"
   local ended=$?
@@ -199,7 +216,7 @@ run() {
   fi
   if (( ended != 0 && (!stopping || ended == 142) )); then
     echo "::error::$name ended with $ended"
-    xcrun simctl terminate "$device" "$bundle" 2> /dev/null
+    within 30 xcrun simctl terminate "$device" "$bundle" 2> /dev/null
     failed=1
   fi
 }
@@ -217,7 +234,7 @@ controls() {
 
 # The Duo's hinge swept to DEGREES by devicehubctl, within two minutes.
 hinge() {
-  perl -e 'alarm shift; exec @ARGV' 120 "$DEVICEHUBCTL" "$device" hinge "$1"
+  within 120 "$DEVICEHUBCTL" "$device" hinge "$1"
 }
 
 # The Duo's buttons as PREFIX, as controls takes them, each still kept only if the app's log last put it on the screen
