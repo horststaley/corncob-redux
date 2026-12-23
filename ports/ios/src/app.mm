@@ -364,6 +364,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     reference = tilt_default_reference(now);
   } else if(now != reference_orientation) {
     reference = {-reference.x, -reference.y, reference.z};
+    tilt_steady_reset(&steady);                                                // The steadying starts afresh from the new reference.
   }
   reference_orientation = now;
 }

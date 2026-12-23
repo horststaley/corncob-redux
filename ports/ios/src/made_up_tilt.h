@@ -6,6 +6,10 @@
 #include <vector>
 #include "tilt.h"
 
+namespace corncob::game {
+class session;
+}
+
 namespace corncob::ios {
 
 // Gravity in the device's frame for the screen held in landscape right, turned clockwise by roll and tilted back from
@@ -37,6 +41,11 @@ struct shaky_window {
   double to;
 };
 inline constexpr shaky_window shaky_windows[]{{"near centre", 5.0, 25.0}, {"rolling into a bank", 26.5, 30.0}};
+
+// Whether the shaky hand's aircraft, which starts 300 metres over the theatre's start, is still flying it: in the air, at
+// least 100 metres up, and flown. Its flight is invulnerable, so a crash only sets it down level just over the ground,
+// still flying.
+bool flying_clear(game::session const &sortie);
 
 // What a stretch of flight did with the tilt: the stick as each sample left it, and what the original's joystick response
 // makes of it for the flight model, which takes each at 60 frames a second, as on the device; and the aircraft's attitude

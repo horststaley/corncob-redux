@@ -5,6 +5,7 @@
 #include <limits>
 #include <numbers>
 #include "game/joystick.h"
+#include "game/session.h"
 
 namespace corncob::ios {
 
@@ -104,6 +105,10 @@ tilt_vec3 shaky_hand::gravity(std::int64_t const sample) {
                  back(seconds) + tremor(seconds, 9.4, 1.1, 10.6, 2.6) + noise(sample, 1));
 }
 
+bool flying_clear(game::session const &sortie) {
+  return !sortie.craft().on_ground && sortie.player() == game::player_mode::in_aircraft && sortie.craft().position.z - sortie.world().start.z >= 10'000;
+}
+
 void steadiness::stick(double const seconds, tilt_axes const axes) {
   sticks.push_back({seconds, axes});
 }
@@ -143,36 +148,41 @@ std::optional<steadiness::summary> steadiness::summarise() const {
       seconds.push_back(sample.seconds);
     }
     angle = unwrapped(angle);
-    // Shake: how far each frame is from the average of the half second about it, for frames with that half second
-    // whole within the stretch.
-    double constexpr half_window{0.25};
+    // The attitude at even steps of a sample apart, interpolated between the frames, so that frames shown unevenly, as a
+    // simulator's are, don't count as shake.
+    std::vector<double> even;
+    for(std::size_t frame{0}, step{0};; ++step) {
+      double const at{seconds.front() + static_cast<double>(step) / samples_per_second};
+      if(at > seconds.back()) break;
+      while(seconds[frame + 1] < at) ++frame;
+      double const span{seconds[frame + 1] - seconds[frame]};
+      double const share{span > 0 ? (at - seconds[frame]) / span : 1.0};
+      even.push_back(angle[frame] + (angle[frame + 1] - angle[frame]) * share);
+    }
+    // Shake: how far each step is from the average of the half second about it, for steps with that half second whole
+    // within the stretch.
+    std::size_t constexpr half_window{static_cast<std::size_t>(samples_per_second / 4)};
     std::vector<double> off;
-    for(std::size_t i{0}; i != angle.size(); ++i) {
-      if(seconds[i] - half_window < seconds.front() || seconds[i] + half_window > seconds.back()) continue;
+    for(std::size_t i{half_window}; i + half_window < even.size(); ++i) {
       double total{0};
-      int count{0};
-      for(std::size_t j{0}; j != angle.size(); ++j) {
-        if(std::abs(seconds[j] - seconds[i]) > half_window) continue;
-        total += angle[j];
-        ++count;
-      }
-      off.push_back(angle[i] - total / count);
+      for(std::size_t j{i - half_window}; j <= i + half_window; ++j) total += even[j];
+      off.push_back(even[i] - total / static_cast<double>(2 * half_window + 1));
     }
     double squares{0};
     for(double const value : off) squares += value * value;
     result.shake[axis] = off.empty() ? 0.0 : std::sqrt(squares / static_cast<double>(off.size()));
     // Wander: how far it strays from the straight line that best fits it.
-    double const time_centre{mean(seconds)};
-    double const angle_centre{mean(angle)};
+    double const time_centre{static_cast<double>(even.size() - 1) / 2};
+    double const angle_centre{mean(even)};
     double covariance{0};
     double variance{0};
-    for(std::size_t i{0}; i != angle.size(); ++i) {
-      covariance += (seconds[i] - time_centre) * (angle[i] - angle_centre);
-      variance += (seconds[i] - time_centre) * (seconds[i] - time_centre);
+    for(std::size_t i{0}; i != even.size(); ++i) {
+      covariance += (static_cast<double>(i) - time_centre) * (even[i] - angle_centre);
+      variance += (static_cast<double>(i) - time_centre) * (static_cast<double>(i) - time_centre);
     }
     double const slope{variance > 0 ? covariance / variance : 0.0};
     std::vector<double> strays;
-    for(std::size_t i{0}; i != angle.size(); ++i) strays.push_back(angle[i] - angle_centre - slope * (seconds[i] - time_centre));
+    for(std::size_t i{0}; i != even.size(); ++i) strays.push_back(even[i] - angle_centre - slope * (static_cast<double>(i) - time_centre));
     result.wander[axis] = deviation(strays);
   }
   return result;

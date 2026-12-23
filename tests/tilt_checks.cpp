@@ -17,6 +17,12 @@
 #include "resources/assets.h"
 #include "world/theatre_catalog.h"
 
+// tilt_neither_landscape.c's.
+extern "C" {
+tilt_axes tilt_to_axes_neither_landscape(tilt_vec3 gravity, tilt_vec3 reference, double sensitivity);
+tilt_angles tilt_deflection_neither_landscape(tilt_vec3 gravity, tilt_vec3 reference);
+}
+
 namespace {
 
 using namespace corncob;
@@ -114,7 +120,7 @@ void mapping_checks() {
   auto const left_reference{tilt_default_reference(TILT_LANDSCAPE_LEFT)};
   require(reference.x == -0x1.8836fa2cf5039p-1 && reference.z == -0x1.491b7523c161dp-1 && left_reference.x == 0x1.8836fa2cf5039p-1 && reference.y == 0,
           "the default reference isn't 40 degrees back");
-  auto const sideways{tilt_to_axes(held(30, 10), static_cast<tilt_orientation>(2), reference, 1)};
+  auto const sideways{tilt_to_axes_neither_landscape(held(30, 10), reference, 1)};
   require(sideways.x == 0 && sideways.y == 0, "an orientation that is neither landscape moved the stick");
   // Gravity equal to the reference centres the stick, whichever sign its zeros have.
   auto const along{tilt_to_axes({0.0, -0.0, 1.0}, TILT_LANDSCAPE_RIGHT, {-0.0, 0.0, 1.0}, 1)};
@@ -282,13 +288,16 @@ void steady_checks() {
   auto const fresh{tilt_steady_step(&steady, {0.05, 0.06}, 1.0 / 60)};
   require(fresh.roll == 0.05 && fresh.pitch == 0.06, "a reset didn't start the steadying afresh");
   // The stick from gravity is the deflection shaped, the one tilt_to_axes gives.
-  for(auto const orientation : {TILT_LANDSCAPE_RIGHT, TILT_LANDSCAPE_LEFT, static_cast<tilt_orientation>(2)}) {
-    auto const reference{tilt_default_reference(TILT_LANDSCAPE_RIGHT)};
+  auto const reference{tilt_default_reference(TILT_LANDSCAPE_RIGHT)};
+  for(auto const orientation : {TILT_LANDSCAPE_RIGHT, TILT_LANDSCAPE_LEFT}) {
     for(auto const gravity : {held(12, 30, orientation), held(-40, 70, orientation), tilt_vec3{nan, 0, 1}, tilt_vec3{0, 0, 0}}) {
       for(double const sensitivity : {0.5, 1.0, 2.0}) {
         auto const whole{tilt_to_axes(gravity, orientation, reference, sensitivity)};
         auto const parts{tilt_shape(tilt_deflection(gravity, orientation, reference), sensitivity)};
-        require(whole.x == parts.x && whole.y == parts.y, "the stick isn't the deflection shaped");
+        auto const whole_sideways{tilt_to_axes_neither_landscape(gravity, reference, sensitivity)};
+        auto const parts_sideways{tilt_shape(tilt_deflection_neither_landscape(gravity, reference), sensitivity)};
+        require(whole.x == parts.x && whole.y == parts.y && whole_sideways.x == parts_sideways.x && whole_sideways.y == parts_sideways.y,
+                "the stick isn't the deflection shaped");
       }
     }
   }
@@ -323,7 +332,7 @@ ios::steadiness::summary shaky_flight(bool const raw, ios::shaky_window const &w
     sortie.set_beginner_flight(true);
     sortie.advance_time(input, 1.0 / ios::samples_per_second);
     if(seconds >= window.from) {
-      require(!sortie.craft().on_ground && sortie.player() == game::player_mode::in_aircraft,
+      require(ios::flying_clear(sortie),
               std::format("{}: the shaky hand's aircraft came down at {:.1f} s", window.name, seconds));
       measured.stick(seconds, stick);
       measured.aircraft(seconds, degrees(sortie.craft().attitude.roll), degrees(sortie.craft().attitude.pitch));
@@ -338,6 +347,16 @@ ios::steadiness::summary shaky_flight(bool const raw, ios::shaky_window const &w
 void shaky_checks() {
   /// The shaky hand flies steadier steadied than raw: the stick shakes a third as much or less, and what the engine
   /// takes from it turns back less often
+  // Frames shown unevenly, as a simulator's are, don't count as shake: a steady roll and climb framed so has none.
+  ios::steadiness framed;
+  for(int frame{0}; frame != 300; ++frame) {
+    double const at{frame / ios::samples_per_second + 0.002 * std::sin(frame * 1.7)};
+    framed.stick(at, {});
+    framed.aircraft(at, 14 * at, -3 * at);
+  }
+  auto const steady_roll{framed.summarise()};
+  require(steady_roll && steady_roll->shake[0] < 1e-9 && steady_roll->shake[1] < 1e-9 && steady_roll->wander[0] < 1e-9 && steady_roll->wander[1] < 1e-9,
+          "frames shown unevenly counted as shake");
   std::vector<std::pair<ios::steadiness::summary, ios::steadiness::summary>> flown;
   for(auto const &window : ios::shaky_windows) {
     auto const raw{shaky_flight(true, window)};

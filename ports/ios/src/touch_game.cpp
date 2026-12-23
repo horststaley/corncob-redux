@@ -1,5 +1,6 @@
 #include "touch_game.h"
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <format>
@@ -102,8 +103,9 @@ struct touch_game::state {
   tilt_steady steady{};                                                        // And their steadying.
   tilt_angles tilt_deflection_now{};                                           // The last, as flown.
   std::size_t shaky_measured{0};                                               // The shaky hand's stretches of flight measured so far,
-  steadiness shaky_flight;                                                     // and the one being measured,
-  bool shaky_paused{false};                                                    // which a pause has fallen in.
+  steadiness shaky_flight;                                                     // the one being measured,
+  std::array<bool, std::size(shaky_windows)> shaky_paused{};                   // those a pause has fallen in,
+  bool shaky_came_down{false};                                                 // and whether the aircraft came down in this one.
 
   state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue);
   ~state();
@@ -236,9 +238,11 @@ tilt_axes touch_game::state::made_up_tilt(double const seconds, bool const measu
   auto const reference{tilt_default_reference(TILT_LANDSCAPE_RIGHT)};
   // After a pause of more than a second, as when the simulator is suspended, the samples missed are skipped rather than
   // made up, and the steadying starts afresh, as the device's does after a gap; a stretch of the shaky hand's flight the
-  // pause falls in isn't measured.
-  if(seconds - static_cast<double>(tilt_samples) / samples_per_second > 1.0) {
-    if(shaky_measured < std::size(shaky_windows) && seconds >= shaky_windows[shaky_measured].from) shaky_paused = true;
+  // pause falls in, however many, isn't measured.
+  if(double const skipped_from{static_cast<double>(tilt_samples) / samples_per_second}; seconds - skipped_from > 1.0) {
+    for(std::size_t window{0}; window < std::size(shaky_windows); ++window) {
+      if(shaky_windows[window].from <= seconds && skipped_from < shaky_windows[window].to) shaky_paused[window] = true;
+    }
     tilt_samples = static_cast<std::int64_t>(std::floor(seconds * samples_per_second));
     tilt_steady_reset(&steady);
   }
@@ -263,27 +267,33 @@ tilt_axes touch_game::state::made_up_tilt(double const seconds, bool const measu
 }
 
 // The aircraft flown by the shaky hand, at seconds from the start, measured over each of its stretches, and what each
-// did printed once it ends; and how far the steadying trails the tilt, once, first.
+// did printed once it ends, unless the aircraft came down in it; and how far the steadying trails the tilt, once, first.
 void touch_game::state::measure_shaky_flight(double const seconds) {
   if(shaky_measured >= std::size(shaky_windows)) return;
   auto const &window{shaky_windows[shaky_measured]};
   if(seconds < window.from) return;
   if(seconds < window.to) {
+    if(!flying_clear(*game)) {
+      shaky_came_down = true;
+      return;
+    }
     auto const &attitude{game->craft().attitude};
     shaky_flight.aircraft(seconds, std::bit_cast<int16_t>(attitude.roll) * 360.0 / 65'536.0, std::bit_cast<int16_t>(attitude.pitch) * 360.0 / 65'536.0);
     return;
   }
   if(shaky_measured == 0) std::cout << describe(measure_lag()) << '\n';
   auto const summary{shaky_flight.summarise()};
-  if(shaky_paused) {
+  if(shaky_paused[shaky_measured]) {
     std::cout << "shaky hand, " << window.name << ": a pause fell in it, so it isn't measured" << std::endl;
+  } else if(shaky_came_down) {
+    std::cout << "shaky hand, " << window.name << ": the aircraft came down in it, so it isn't measured" << std::endl;
   } else if(summary) {
     std::cout << describe(window, options.raw_tilt, *summary) << std::endl;
   } else {
     std::cout << "shaky hand, " << window.name << ": too few frames to measure" << std::endl;
   }
   shaky_flight = {};
-  shaky_paused = false;
+  shaky_came_down = false;
   ++shaky_measured;
 }
 
@@ -734,7 +744,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     }
     render::mark_frame(render::frame_part::simulation);
     if(s.scripted && s.scripted->finished() && s.options.hold_at < 0) return false;
-    if(s.options.tilt_shaky && !s.scripted && s.game->player() == game::player_mode::in_aircraft) s.measure_shaky_flight(now - s.started);
+    if(s.options.tilt_shaky && !s.scripted && s.tilt_aloft) s.measure_shaky_flight(now - s.started);
     // The made-up tilt and what the aircraft does with it, once a second, for the simulator's log.
     if(s.options.made_up_tilt() && tilt && !s.scripted && now - s.tilt_reported >= 1.0 && s.game->player() == game::player_mode::in_aircraft) {
       s.tilt_reported = now;

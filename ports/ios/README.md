@@ -37,8 +37,9 @@ hard, so a hand's tremor and the sensor's jitter shake the stick and the
 aircraft's controls far less; moved, it is smoothed less the quicker it moves, so a
 deliberate turn of the screen is followed at once. A quick move of 15 degrees is followed
 about 14 ms behind, under a frame, and a slow drift about 45 ms behind, a
-fraction of a degree. LEVEL, and folding or unfolding the iPhone Duo, start
-the steadying afresh from the new centre.
+fraction of a degree. LEVEL, folding or unfolding the iPhone Duo, and turning
+the screen over from one landscape to the other start the steadying afresh
+from the new centre.
 
 The first 2 degrees do nothing, so the aircraft stays steady in your hands;
 full deflection comes 30 degrees beyond them, at 32. The stick goes through the
