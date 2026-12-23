@@ -411,6 +411,13 @@ and again unfolded by [devicehubctl](https://github.com/ChrisThoma/devicehubctl)
 which `DEVICEHUBCTL` names, as `simctl` has no way to unfold it. CI builds it
 from one pinned commit in the simulator job alone.
 
+A slow simulator can take a minute or more to answer, so simulator-run.sh asks
+it again, with longer, before it takes an unanswered check for the app's end,
+reboots a simulator that never ends the app once, and lists the slow steps at
+the end of its log and in `slow-steps.txt`. Its
+[simulator-steps-checks.sh](simulator-steps-checks.sh) tries those steps on a
+stand-in for `simctl` that stalls, as CI does before the runs.
+
 ### How it is built
 
 The top-level CMakeLists.txt builds the app when `CMAKE_SYSTEM_NAME` is `iOS`,

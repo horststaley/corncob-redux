@@ -144,6 +144,9 @@ jobs:
           persist-credentials: false
       - name: Build devicehubctl
         run: swift build -c release --package-path devicehubctl || echo "::error::devicehubctl could not be built"
+      # The steps a slow simulator stalls, tried on a stand-in for simctl that stalls as each check says.
+      - name: Check the steps a slow simulator stalls
+        run: ports/ios/simulator-steps-checks.sh
       - name: Run in the simulator
         run: |
           ditto -x -k app/Corncob-simulator.zip app

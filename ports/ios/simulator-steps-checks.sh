@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+# Checks simulator-steps.sh's steps on a stand-in for simctl that stalls as each check says, as a slow simulator does:
+# a check that times out is asked again rather than taken for the app's end, a stuck simulator is rebooted once, and the
+# slow steps are listed. Needs only bash and perl.
+#
+#   ports/ios/simulator-steps-checks.sh
+set -uo pipefail
+
+source "$(dirname "$0")/simulator-steps.sh" || exit 1
+tries=(1 2 4)                                                                 # Short tries, so that a stall of 1.5 s outlasts the first.
+stand_in=$(mktemp -d) || exit 1
+mkdir "$stand_in/bin" || exit 1
+# The stand-in: how long each call of a kind stalls, a line each, is in STAND_IN/KIND-stalls, then none; the app is the
+# run's launch, which is still running while it lives; a file STAND_IN/unlisted makes launchd list no app however.
+cat > "$stand_in/bin/xcrun" << 'STAND_IN'
+#!/usr/bin/env bash
+kind=$2
+echo "$kind" >> "$STAND_IN/calls"
+stall=$(sed -n "$(grep -cx "$kind" "$STAND_IN/calls")p" "$STAND_IN/$kind-stalls" 2> /dev/null)
+sleep "${stall:-0}"
+app=$(cat "$STAND_IN/launched")
+case $kind in
+  spawn)
+    echo 'PID	Status	Label'
+    [[ ! -f $STAND_IN/unlisted ]] && kill -0 "$app" 2> /dev/null && echo "$app	0	UIKitApplication:com.example.app[1a2b][rb-legacy]"
+    exit 0
+    ;;
+  terminate)
+    kill "$app" 2> /dev/null || { echo "found nothing to terminate" >&2; exit 3; }
+    ;;
+  shutdown)
+    kill "$app" 2> /dev/null
+    exit 0
+    ;;
+esac
+STAND_IN
+chmod +x "$stand_in/bin/xcrun" || exit 1
+export STAND_IN=$stand_in PATH="$stand_in/bin:$PATH"
+
+device=11111111-2222-3333-4444-555555555555
+bundle=com.example.app
+use() {
+  echo use >> "$stand_in/calls"
+}
+
+problems=0
+# Says whether ACTUAL is EXPECTED, or with has, has it in it, for the check DESCRIPTION.
+check() {
+  local description=$1 actual=$2 how=$3 expected=$4
+  if [[ $how == is && $actual == "$expected" || $how == has && $actual == *"$expected"* ]]; then
+    echo "ok: $description"
+  else
+    echo "FAILED: $description"
+    problems=1
+  fi
+}
+# A fresh case: the app running, nothing stalling, nothing failed or rebooted yet unless the case keeps REBOOTED.
+fresh() {
+  kill "$launched" 2> /dev/null
+  rm -f "$stand_in"/*-stalls "$stand_in/unlisted" "$stand_in/calls"
+  touch "$stand_in/calls"
+  sleep 600 &
+  launched=$!
+  echo "$launched" > "$stand_in/launched"
+  failed=0
+  slow=
+}
+# The calls the stand-in had of KIND.
+calls() {
+  grep -cx "$1" "$stand_in/calls"
+}
+
+fresh
+running quick > /dev/null
+check "running: an app launchd lists is running" "$?" is 0
+check "running: launchd is asked once" "$(calls spawn)" is 1
+
+fresh
+echo 1.5 > "$stand_in/spawn-stalls"
+running stalled > "$stand_in/out"
+check "running: launchd answering only on the second try still finds the app running" "$?" is 0
+check "running: launchd is asked twice" "$(calls spawn)" is 2
+check "running: the stalled try is warned of" "$(cat "$stand_in/out")" has "listed no jobs within 1 s"
+check "running: the stalled try is a slow step" "$slow" has "stalled: launchd listed no jobs within 1 s"
+
+fresh
+printf '%s\n' 1.5 2.5 4.5 > "$stand_in/spawn-stalls"
+running stuck > /dev/null
+check "running: launchd never answering is unknown, not ended" "$?" is 2
+check "running: launchd is asked three times" "$(calls spawn)" is 3
+
+fresh
+touch "$stand_in/unlisted"
+running unlisted > /dev/null
+check "running: an app launchd doesn't list has ended" "$?" is 1
+
+fresh
+kill "$launched"
+wait "$launched" 2> /dev/null
+running gone > /dev/null
+check "running: an app whose launch has ended has ended" "$?" is 1
+check "running: launchd isn't asked then" "$(calls spawn)" is 0
+
+fresh
+end_app quick > /dev/null
+check "end_app: an app simctl ends is ended here" "$?" is 0
+check "end_app: simctl is asked once" "$(calls terminate)" is 1
+check "end_app: nothing fails" "$failed" is 0
+
+fresh
+echo 1.5 > "$stand_in/terminate-stalls"
+end_app stalled > "$stand_in/out"
+check "end_app: simctl ending the app late is no failure" "$?" is 0
+check "end_app: the stalled try is warned of" "$(cat "$stand_in/out")" has "did not end the app within 1 s"
+check "end_app: nothing fails, though it stalled" "$failed" is 0
+check "end_app: the simulator isn't rebooted" "$(calls use)" is 0
+
+fresh
+kill "$launched"
+wait "$launched" 2> /dev/null
+end_app gone > /dev/null
+check "end_app: an app that had ended by itself is left, and how it ended counts" "$?" is 1
+check "end_app: simctl isn't asked then" "$(calls terminate)" is 0
+
+fresh
+printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
+end_app stuck > "$stand_in/out"
+check "end_app: a stuck simulator's app goes unheeded" "$?" is 0
+check "end_app: simctl is asked three times" "$(calls terminate)" is 3
+check "end_app: a stuck simulator is shut down and booted again" "$(calls shutdown) $(calls use)" is "1 1"
+sleep 0.5
+check "end_app: the run's launch is stopped" "$(kill -0 "$launched" 2> /dev/null && echo running)" is ""
+check "end_app: nothing fails on the first stuck simulator" "$failed" is 0
+check "end_app: the reboot is a slow step" "$slow" has "stuck: the simulator rebooted as stuck"
+
+fresh
+printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
+end_app stuck-again > /dev/null
+check "end_app: a simulator stuck again after its reboot fails" "$failed" is 1
+check "end_app: it isn't rebooted again" "$(calls use)" is 0
+
+fresh
+took "a quick step" 3 10
+took "a slow step" 12 10
+check "slow_steps: a slow step is listed, a quick one not" "$(slow_steps)" is $'Slow steps:\n  a slow step: 12 s'
+slow=
+check "slow_steps: none, when none were slow" "$(slow_steps)" is "Slow steps: none"
+
+kill "$launched" 2> /dev/null
+rm -rf "$stand_in"
+exit "$problems"

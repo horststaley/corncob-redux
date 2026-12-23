@@ -27,6 +27,7 @@ listing=$(ls -A "$out") || exit 1
 mkdir -p "$out/telemetry" || exit 1
 reader="$(dirname "$0")/read-telemetry.py"
 bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist") || exit 1
+source "$(dirname "$0")/simulator-steps.sh" || exit 1
 
 # The devices to run on, of the kinds some iOS runtime has: a standard iPhone, the newest iPhone Pro, or else the newest
 # other iPhone; the iPhone Duo, Apple's foldable; an iPad; and a small iPhone. Each is a device of that kind there is
@@ -112,15 +113,12 @@ step = int.from_bytes(data[28:30], "little") // 8
 stride = (width * step + 3) // 4 * 4
 print(len({data[offset + y * stride + x * step:offset + y * stride + x * step + 3] for y in range(height) for x in range(width)}))
 '
-# COMMAND, stopped by SIGALRM, 142, after SECONDS; 127 if it can't be run.
-within() {
-  perl -e 'alarm shift; exec @ARGV or exit 127' "$@"
-}
 # A screenshot of the app on the screen, as NAME.png, turned upright, taken within SECONDS: the app is landscape, and
 # the simulator, held landscape right, gives some devices' screens as they stand in portrait.
 shoot() {
   local name=$1 seconds=$2
   (( seconds > 0 )) || seconds=1                                               # alarm 0 would be none.
+  local began=$SECONDS
   if ! within "$seconds" xcrun simctl io "$device" screenshot ${display:+--display="$display"} "$out/$name.png" > /dev/null 2> "$out/$name.err"; then
     rm -f "$out/$name.png"
     echo "::error::No screenshot of $name: $(cat "$out/$name.err")"
@@ -128,14 +126,24 @@ shoot() {
     return
   fi
   rm -f "$out/$name.err"
+  took "$name: its screenshot" $(( SECONDS - began )) 30
   # The app's output can reach its log late, and the simulator can stall, so the shot can come after the app has ended,
   # and show the home screen. An app still running as soon as the shot is taken was on the screen for it.
-  if ! running; then
-    echo "::error::$name had ended by its screenshot, which shows something else: it is removed"
-    failed=1
-    rm -f "$out/$name.png"
-    return
-  fi
+  running "$name"
+  case $? in
+    1)
+      echo "::error::$name had ended by its screenshot, which shows something else: it is removed"
+      failed=1
+      rm -f "$out/$name.png"
+      return
+      ;;
+    2)
+      echo "::error::The simulator never said whether $name was still running by its screenshot, which may show something else: it is removed"
+      failed=1
+      rm -f "$out/$name.png"
+      return
+      ;;
+  esac
   # A screen that shows nothing, or next to nothing, as a display not yet live does, has a colour or a few in a 32x32
   # thumbnail; the app's flight and walking have hundreds, and even the CPU renderer's plainest flight over 400.
   local colours
@@ -169,15 +177,6 @@ up() {
   grep -q '^presented: ' "$1" 2> /dev/null
 }
 
-# Whether the app is running on the device, as the simulator's launchd has it. The list is read whole before it is
-# searched: grep -q would stop reading at the match, and launchctl, still writing, would die of SIGPIPE and fail the
-# pipeline.
-running() {
-  local jobs
-  jobs=$(within 30 xcrun simctl spawn "$device" launchctl list 2> /dev/null) || return
-  grep -qF "UIKitApplication:$bundle[" <<< "$jobs"
-}
-
 # One run of the app: NAME, the seconds it may take, when to take a screenshot as NAME.png, in seconds from when the
 # app is seen up (0 for none), then its options. simctl waits for the app to end, printing what it prints; a run that
 # overstays is stopped, and fails. A run with a screenshot is for that alone: a screenshot can take the simulator a
@@ -192,39 +191,43 @@ run() {
   rm -f "$out/telemetry/$name.log"
   local began=$SECONDS stopping=0
   within "$limit" xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" "$@" > "$out/$name.log" 2>&1 &
-  local launched=$!
+  launched=$!
+  # How long the launch takes, until the app is up. A screenshot is taken from then: a launch can be slow to start, and
+  # its --press counts from its start. A log that says so late only puts the shot later, which the app's time to spare
+  # allows for. A run that isn't up within a minute, or before it ends, has no screenshot to take.
+  local waited=0
+  until up "$out/$name.log" || (( waited >= 60 )) || ! kill -0 "$launched" 2> /dev/null; do
+    sleep 1
+    (( waited += 1 ))
+  done
+  local seen=$(( SECONDS - began ))
+  if up "$out/$name.log"; then
+    echo "$name: seen up $seen s after its launch"
+    took "$name: its launch" "$seen" 30
+  elif (( waited >= 60 )); then
+    slow+="$name: not up $seen s after its launch"$'\n'
+  fi
   if (( shot > 0 )); then
-    # From when the app is up: a launch can be slow to start, and its --press counts from its start. A log that says so
-    # late only puts the shot later, which the app's time to spare allows for. A run that isn't up within a minute, or
-    # before it ends, has no screenshot to take.
-    local waited=0
-    until up "$out/$name.log" || (( waited >= 60 )) || ! kill -0 "$launched" 2> /dev/null; do
-      sleep 1
-      (( waited += 1 ))
-    done
     if up "$out/$name.log"; then
-      local seen=$(( SECONDS - began ))
       sleep "$shot"
       local shooting=$(( SECONDS - began ))
       shoot "$name" $(( limit - (SECONDS - began) - 10 ))
-      echo "$name: seen up $seen s after its launch, shot from $shooting s to $(( SECONDS - began )) s after it"
+      echo "$name: shot from $shooting s to $(( SECONDS - began )) s after its launch"
     else
       echo "::error::$name never showed its screen, so has no screenshot"
       failed=1
     fi
     # Only an app still running is ended here, so that how one ended by itself still counts, and only one ended here
     # goes unheeded.
-    if running; then
-      if within 30 xcrun simctl terminate "$device" "$bundle" 2> /dev/null; then
-        stopping=1
-      else
-        echo "::error::$name could not be ended after its screenshot"
-        failed=1
-      fi
-    fi
+    end_app "$name" && stopping=1
   fi
   wait "$launched"
   local ended=$?
+  # A run whose still was kept doesn't fail for overstaying while a slow simulator was ending it.
+  if (( stopping && ended == 142 )) && [[ -f $out/$name.png ]]; then
+    echo "::warning::$name overstayed its $limit s while it was being ended after its screenshot, which is kept"
+    ended=0
+  fi
   cat "$out/$name.log"
   echo "::endgroup::"
   # How a run the script ended ends is no matter, unless it overstayed (SIGALRM's 142); but an app that stopped on an
@@ -335,7 +338,7 @@ while IFS=$'\t' read -r -u 3 role udid name; do
   display=
   [[ $role == duo ]] && display=primary
   # The first launch on a device just booted is slow: this one is for that alone.
-  run "warm-up-$role" 90 0 --seconds=8 --no-sound --no-music
+  run "warm-up-$role" 180 0 --seconds=8 --no-sound --no-music
   if [[ $role == iphone ]]; then
     for renderer in cpu gpu; do
       # A flight with each renderer that isn't measured first: a renderer's first launch sets up what it draws with, and
@@ -468,4 +471,5 @@ PYTHON
   fi
   xcrun simctl shutdown "$device" 2> /dev/null
 done 3<<< "$devices"
+slow_steps | tee "$out/slow-steps.txt"
 exit "$failed"
