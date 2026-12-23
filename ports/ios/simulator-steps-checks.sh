@@ -7,7 +7,7 @@
 set -uo pipefail
 
 source "$(dirname "$0")/simulator-steps.sh" || exit 1
-tries=(1 2 4)                                                         # Short tries: a stall of 1.5 s outlasts the first.
+tries=(1 2 4)                                                         # Short tries: 1.5 s outlasts the first.
 stand_in=$(mktemp -d) || exit 1
 mkdir "$stand_in/bin" || exit 1
 # The stand-in: how long each call of a kind stalls, a line each, is in STAND_IN/KIND-stalls, then none. The app is a
@@ -48,8 +48,10 @@ export STAND_IN=$stand_in PATH="$stand_in/bin:$PATH"
 
 device=11111111-2222-3333-4444-555555555555
 bundle=com.example.app
+# The app installed on the booted device: as simulator-run.sh's use, but for a file STAND_IN/use-fails, failing.
 use() {
   echo use >> "$stand_in/calls"
+  [[ ! -f $stand_in/use-fails ]]
 }
 
 problems=0
@@ -64,12 +66,12 @@ check() {
     problems=1
   fi
 }
-# A fresh case: the app running, and its launch, as run's is, a shell with simctl's stand-in in it; nothing stalling, and
-# nothing failed. The simulators rebooted are kept from case to case.
+# A fresh case: the app running, and its launch, as run's is, a shell with simctl's stand-in in it; nothing stalling,
+# and nothing failed. The simulators rebooted are kept from case to case.
 fresh() {
   pkill -P "$launched" 2> /dev/null
   kill "$app" "$launched" 2> /dev/null
-  rm -f "$stand_in"/*-stalls "$stand_in"/*-failures "$stand_in/unlisted" "$stand_in/calls"
+  rm -f "$stand_in"/*-stalls "$stand_in"/*-failures "$stand_in/unlisted" "$stand_in/use-fails" "$stand_in/calls"
   touch "$stand_in/calls"
   sleep 600 &
   app=$!
@@ -204,7 +206,7 @@ fresh
 echo 1 > "$stand_in/terminate-failures"
 end_app failing $(( SECONDS + 600 )) > "$stand_in/out"
 check "end_app: simctl failing to end the app, which goes on, is tried again and ends it" "$? $(calls terminate)" is "0 2"
-check "end_app: the failed try is warned of, with how long simctl took" "$(cat "$stand_in/out")" has "did not end the app (it ended with 1 after 0 s of 1)"
+check "end_app: the failed try is warned of, with how long simctl took, not the wait" "$(grep -cE 'did not end the app \(it ended with 1 after [01] s of 1\)' "$stand_in/out")" is 1
 
 fresh
 echo 1 > "$stand_in/terminate-failures"
@@ -240,12 +242,13 @@ printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
 end_app stuck $(( SECONDS + 600 )) > "$stand_in/out"
 check "end_app: a stuck simulator's app goes unheeded" "$?" is 0
 check "end_app: simctl is asked three times" "$(calls terminate)" is 3
-check "end_app: a stuck simulator is shut down and booted again" "$(calls shutdown) $(calls use)" is "1 1"
+check "end_app: a stuck simulator is shut down and booted again" "$(calls shutdown) $(calls boot) $(calls bootstatus) $(calls use)" is "1 1 1 1"
 sleep 0.5
 check "end_app: the run's launch is stopped" "$(kill -0 "$launched" 2> /dev/null && echo running)" is ""
 check "end_app: and what it ran" "$([[ -n $child ]] && ! kill -0 "$child" 2> /dev/null && echo stopped)" is stopped
 check "end_app: nothing fails on the first stuck simulator" "$failed" is 0
 check "end_app: the reboot is a slow step" "$slow" has "stuck: the simulator rebooted as stuck"
+check "end_app: the reboot is warned of" "$(cat "$stand_in/out")" has "could not be ended after its screenshot: its simulator is stuck, so it is to be rebooted"
 
 fresh
 printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
@@ -262,6 +265,22 @@ check "end_app: a stuck simulator that doesn't shut down fails, and isn't booted
 check "end_app: the shutdown that failed is told of" "$(cat "$stand_in/out")" has "could not be shut down"
 check "end_app: and listed as no reboot" "$slow" has "stuck-for-good: the simulator stuck, and not shut down to reboot it"
 check "end_app: not as a reboot" "$slow" is "${slow/rebooted as stuck/}"
+
+fresh
+device=88888888-9999-0000-1111-222222222222
+printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
+echo 4 > "$stand_in/bootstatus-failures"
+end_app stuck-unbooted $(( SECONDS + 600 )) > "$stand_in/out"
+check "end_app: a stuck simulator that doesn't boot again fails, the app not installed" "$failed $(calls shutdown) $(calls boot) $(calls use)" is "1 1 1 0"
+check "end_app: and is listed as not booted again" "$slow" has "stuck-unbooted: the simulator stuck, and not booted again"
+
+fresh
+device=99999999-0000-1111-2222-333333333333
+printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
+touch "$stand_in/use-fails"
+end_app stuck-uninstalled $(( SECONDS + 600 )) > "$stand_in/out"
+check "end_app: a stuck simulator the app can't be installed on again fails" "$failed $(calls use)" is "1 1"
+check "end_app: and is listed as not booted again, not as rebooted" "$slow" has "stuck-uninstalled: the simulator stuck, and not booted again"
 
 fresh
 device=66666666-7777-8888-9999-000000000000

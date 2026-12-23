@@ -50,8 +50,8 @@ running() {
 # its launch ended a second or more before the deadline, before simctl was asked, or within 5 s of simctl failing to end
 # it, no try having timed out. A launch gone later than that, which its alarm may have stopped with the app still
 # running, leaves how the app ended hidden, and the app is ended all the same. A simulator that doesn't end it, each try
-# given longer than the last, is stuck: its launch is stopped, and it is rebooted, once; a simulator stuck again after
-# that, or one that doesn't shut down, fails.
+# given longer than the last, is stuck: its launch is stopped, and it is rebooted, once, each step of that timed; a
+# simulator stuck again after that, or one that doesn't shut down or boot again, fails.
 end_app() {
   local name=$1 deadline=$2 seconds began status spent waited gone=0 timed_out=0
   if ! kill -0 "$launched" 2> /dev/null; then
@@ -95,7 +95,8 @@ end_app() {
     echo "::error::The stuck simulator could not be shut down to reboot it"
     failed=1
     slow+="$name: the simulator stuck, and not shut down to reboot it"$'\n'
-  elif ! use "$device"; then
+  elif ! within 120 xcrun simctl boot "$device" 2> /dev/null ||
+      ! within 300 xcrun simctl bootstatus "$device" -b > /dev/null 2>&1 || ! use "$device"; then
     echo "::error::The stuck simulator could not be booted again, or the app installed on it"
     failed=1
     slow+="$name: the simulator stuck, and not booted again"$'\n'
