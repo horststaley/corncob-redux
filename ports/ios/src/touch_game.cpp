@@ -102,7 +102,8 @@ struct touch_game::state {
   tilt_steady steady{};                                                        // And their steadying.
   tilt_angles tilt_deflection_now{};                                           // The last, as flown.
   std::size_t shaky_measured{0};                                               // The shaky hand's stretches of flight measured so far,
-  steadiness shaky_flight;                                                     // and the one being measured.
+  steadiness shaky_flight;                                                     // and the one being measured,
+  bool shaky_paused{false};                                                    // which a pause has fallen in.
 
   state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue);
   ~state();
@@ -234,8 +235,10 @@ void touch_game::state::configure_renderer() {
 tilt_axes touch_game::state::made_up_tilt(double const seconds, bool const measuring) {
   auto const reference{tilt_default_reference(TILT_LANDSCAPE_RIGHT)};
   // After a pause of more than a second, as when the simulator is suspended, the samples missed are skipped rather than
-  // made up, and the steadying starts afresh, as the device's does after a gap.
+  // made up, and the steadying starts afresh, as the device's does after a gap; a stretch of the shaky hand's flight the
+  // pause falls in isn't measured.
   if(seconds - static_cast<double>(tilt_samples) / samples_per_second > 1.0) {
+    if(shaky_measured < std::size(shaky_windows) && seconds >= shaky_windows[shaky_measured].from) shaky_paused = true;
     tilt_samples = static_cast<std::int64_t>(std::floor(seconds * samples_per_second));
     tilt_steady_reset(&steady);
   }
@@ -271,12 +274,16 @@ void touch_game::state::measure_shaky_flight(double const seconds) {
     return;
   }
   if(shaky_measured == 0) std::cout << describe(measure_lag()) << '\n';
-  if(auto const summary{shaky_flight.summarise()}) {
+  auto const summary{shaky_flight.summarise()};
+  if(shaky_paused) {
+    std::cout << "shaky hand, " << window.name << ": a pause fell in it, so it isn't measured" << std::endl;
+  } else if(summary) {
     std::cout << describe(window, options.raw_tilt, *summary) << std::endl;
   } else {
     std::cout << "shaky hand, " << window.name << ": too few frames to measure" << std::endl;
   }
   shaky_flight = {};
+  shaky_paused = false;
   ++shaky_measured;
 }
 

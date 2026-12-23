@@ -322,7 +322,7 @@ while IFS=$'\t' read -r -u 3 role udid name; do
       raw_tilt=
       [[ $flown == raw ]] && raw_tilt=--raw-tilt
       run "shaky-$flown" 150 0 --theatre=white_sands --renderer=gpu --simulate-tilt=shaky ${raw_tilt:+"$raw_tilt"} --seconds=42 --no-sound --no-music
-      for stretch in 'near centre' 'in a turn'; do
+      for stretch in 'near centre' 'rolling into a bank'; do
         grep -q "^shaky hand, $stretch, $flown: " "$out/shaky-$flown.log" || { echo "::error::shaky-$flown measured no flight $stretch"; failed=1; }
       done
     done

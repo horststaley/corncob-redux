@@ -15,6 +15,7 @@
 #include "ports/ios/src/screen_turn.h"
 #include "ports/ios/src/tilt.h"
 #include "resources/assets.h"
+#include "world/theatre_catalog.h"
 
 namespace {
 
@@ -302,13 +303,14 @@ void steady_checks() {
 }
 
 ios::steadiness::summary shaky_flight(bool const raw, ios::shaky_window const &window) {
-  /// The shaky hand's flight over White Sands, as the simulator's run flies it: Core Motion's samples, one each frame,
-  /// steadied or raw, through the original's joystick response
+  /// The shaky hand's flight over White Sands, as the simulator's run flies it, from 300 metres over the theatre's start
+  /// along its runway with the game's default beginner flight: Core Motion's samples, one each frame, steadied or raw,
+  /// through the original's joystick response
   resources::geometry_bank const geometry{resources::engine_data_asset()};
-  world::theatre theatre;
-  theatre.training = true;
-  game::session sortie{geometry, theatre};
-  sortie.begin_scripted_flight({0, 0, 300'000}, {}, 9000, 160, false, 7);
+  game::session sortie{geometry, world::load_theatre("white_sands")};
+  maths::world_position aloft{sortie.world().start};
+  aloft.z += 30'000;
+  sortie.begin_scripted_flight(aloft, {.heading{static_cast<maths::angle>(-8000)}, .pitch{0}, .roll{0}}, 5000, 160, false, 7, false);
   auto const reference{tilt_default_reference(TILT_LANDSCAPE_RIGHT)};
   tilt_steady steady{};
   ios::steadiness measured;
@@ -318,8 +320,11 @@ ios::steadiness::summary shaky_flight(bool const raw, ios::shaky_window const &w
     auto const stick{tilt_shape(raw ? deflection : tilt_steady_step(&steady, deflection, 1.0 / ios::samples_per_second), 1.0)};
     game::input_state input;
     game::apply_joystick(input, {.axes{static_cast<int16_t>(stick.x), static_cast<int16_t>(stick.y)}}, false);
+    sortie.set_beginner_flight(true);
     sortie.advance_time(input, 1.0 / ios::samples_per_second);
     if(seconds >= window.from) {
+      require(!sortie.craft().on_ground && sortie.player() == game::player_mode::in_aircraft,
+              std::format("{}: the shaky hand's aircraft came down at {:.1f} s", window.name, seconds));
       measured.stick(seconds, stick);
       measured.aircraft(seconds, degrees(sortie.craft().attitude.roll), degrees(sortie.craft().attitude.pitch));
     }

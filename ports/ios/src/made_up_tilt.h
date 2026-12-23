@@ -16,11 +16,13 @@ tilt_vec3 held_at(double roll, double back);
 double constexpr samples_per_second{60.0};
 
 // A made-up shaky hand, to measure how steady the tilt flies: it holds the screen turned 4 degrees and tilted 44 back,
-// a little off the default centre, as when trying to fly straight; turns it to 16 degrees at once at step_at, for a
-// steady turn; and shakes all the while with a hand's tremor, about a degree at 8 to 12 hertz, and the sensor's noise,
-// a quarter of a degree, the same in every run.
+// a little off the default centre, as when trying to fly straight; turns it to 16 degrees at once from turn_from, rolling
+// the aircraft into a bank, and back at turn_to, as the stick sets how fast it rolls and held there it would roll on and
+// over; and shakes all the while with a hand's tremor, about a degree at 8 to 12 hertz, and the sensor's noise, a quarter
+// of a degree, the same in every run.
 struct shaky_hand {
-  static double constexpr step_at{26.0};
+  static double constexpr turn_from{26.0};
+  static double constexpr turn_to{30.0};
   // Gravity for Core Motion's sample number sample, sample / samples_per_second seconds in.
   static tilt_vec3 gravity(std::int64_t sample);
   // The hold meant, without the shaking: roll and back in degrees.
@@ -34,17 +36,18 @@ struct shaky_window {
   double from;
   double to;
 };
-inline constexpr shaky_window shaky_windows[]{{"near centre", 5.0, 25.0}, {"in a turn", 28.0, 38.0}};
+inline constexpr shaky_window shaky_windows[]{{"near centre", 5.0, 25.0}, {"rolling into a bank", 26.5, 30.0}};
 
-// What a stretch of flight did with the tilt: the stick as each sample left it, what the engine took from it through
-// the original's joystick response, and the aircraft's attitude each frame.
+// What a stretch of flight did with the tilt: the stick as each sample left it, and what the original's joystick response
+// makes of it for the flight model, which takes each at 60 frames a second, as on the device; and the aircraft's attitude
+// each frame.
 class steadiness {
 public:
   void stick(double seconds, tilt_axes axes);
   void aircraft(double seconds, double roll, double pitch);
   struct summary {
     double stick_sd[2];                                                        // Roll then pitch, of 32767.
-    double engine_sd[2];                                                       // Of 512.
+    double engine_sd[2];                                                       // Through the joystick response, of 512.
     double engine_reversals[2];                                                // Times a second its movement turns back.
     double shake[2];                                                           // Degrees about the aircraft's half-second average.
     double wander[2];                                                          // Degrees about the aircraft's straight path.

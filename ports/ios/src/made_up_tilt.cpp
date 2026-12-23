@@ -91,7 +91,7 @@ tilt_vec3 held_at(double const roll, double const back) {
 }
 
 double shaky_hand::roll(double const seconds) {
-  return seconds < step_at ? 4.0 : 16.0;
+  return seconds >= turn_from && seconds < turn_to ? 16.0 : 4.0;
 }
 
 double shaky_hand::back(double) {
@@ -179,7 +179,7 @@ std::optional<steadiness::summary> steadiness::summarise() const {
 }
 
 std::string describe(shaky_window const &window, bool const raw, steadiness::summary const &summary) {
-  return std::format("shaky hand, {}, {}: stick sd {:.0f} {:.0f} of 32767; to the engine sd {:.2f} {:.2f} of 512, reversing {:.1f} {:.1f} times a second; "
+  return std::format("shaky hand, {}, {}: stick sd {:.0f} {:.0f} of 32767; through the joystick response sd {:.2f} {:.2f} of 512, reversing {:.1f} {:.1f} times a second; "
                      "aircraft shake {:.3f} {:.3f} degrees, wander {:.2f} {:.2f} degrees (roll then pitch)",
                      window.name, raw ? "raw" : "steadied", summary.stick_sd[0], summary.stick_sd[1], summary.engine_sd[0], summary.engine_sd[1],
                      summary.engine_reversals[0], summary.engine_reversals[1], summary.shake[0], summary.shake[1], summary.wander[0], summary.wander[1]);
