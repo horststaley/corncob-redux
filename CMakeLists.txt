@@ -638,6 +638,20 @@ if(BUILD_TESTING)
     ports/ios/src/tilt.c ports/ios/src/tilt.h tests/tilt_neither_landscape.c)
   # As the app builds it: no fused multiply-adds, which its spec assumes.
   set_source_files_properties(ports/ios/src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
+  # The iOS game's record of a play session, in C++ and POSIX, checked where there is POSIX; and its reader, on a session
+  # the check leaves, where there is Python.
+  if(NOT WIN32)
+    corncob_check(telemetry_checks ios_telemetry "${PROJECT_BINARY_DIR}/telemetry-checks")
+    target_sources(telemetry_checks PRIVATE ports/ios/src/telemetry.cpp ports/ios/src/telemetry.h)
+    target_link_libraries(telemetry_checks PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+    set_tests_properties(ios_telemetry PROPERTIES FIXTURES_SETUP telemetry_session)
+    find_package(Python3 COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+      add_test(NAME ios_telemetry_reader COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/ports/ios/read-telemetry.py" --strict
+               "${PROJECT_BINARY_DIR}/telemetry-checks/recorder/session-20261223-042640.log" --csv "${PROJECT_BINARY_DIR}/telemetry-checks/csv")
+      set_tests_properties(ios_telemetry_reader PROPERTIES FIXTURES_REQUIRED telemetry_session)
+    endif()
+  endif()
   corncob_check(vehicle_checks native_vehicles "${PROJECT_SOURCE_DIR}/tests/reference/vehicles.bin")
   corncob_check(sortie_clock_checks native_sortie_clock "${PROJECT_SOURCE_DIR}/tests/reference/sortie_clock.bin")
   corncob_check(portal_checks native_portals "${PROJECT_SOURCE_DIR}/tests/reference/portals.bin")

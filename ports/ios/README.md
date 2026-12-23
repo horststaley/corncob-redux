@@ -122,7 +122,8 @@ the flight buttons, from where you stand.
 
 In the menus, the arrows move as the arrow keys do, **OK** is Enter and
 **BACK** is Escape. Where the game asks for a name, **ABC** brings up the
-on-screen keyboard.
+on-screen keyboard. **LOG ON**, beside **TILT**, turns the record of play
+sessions off, and **LOG OFF** on again (see [Play sessions](#play-sessions)).
 
 A hardware keyboard works as on the PC, every key binding included. A game
 controller flies with its left stick, the right stick's sideways movement as
@@ -140,6 +141,93 @@ developer options below write frame times and stills.
 
 Leaving the app, for the home screen or a call, pauses the flight in the menu,
 as the PC game does when its window loses focus.
+
+### Play sessions
+
+Each time the game is played, it keeps a record of how the session went on the
+device itself, for the developer to read afterwards: nothing is sent anywhere,
+and the app has no network code for it. It is on unless turned off.
+
+**Where they are.** In the Files app, **On My iPhone** (or iPad), **Corncob**,
+**telemetry**: one file per session, named for when it began, in UTC, such as
+`session-20261222-153012.log`. The folder is left out of iCloud and computer
+backups, so a session leaves the device only when shared, and is lost if the
+device is restored from a backup. The newest 20 are kept, and at most about
+50 MB of them; older ones are deleted as a new session begins. A session stops
+growing at 10 MB, which takes many hours of play.
+
+**Sharing one.** In the Files app, touch and hold the file, then **Share**:
+AirDrop it to a Mac, or save it and attach it to a message. On a Mac, Finder
+shows the same folder for a connected iPhone, under **Files**, **Corncob**.
+
+**Turning it off.** **LOG ON**, at the top right of the menus, beside **TILT**,
+stops the session being recorded and turns the record off, and the app
+remembers it; **LOG OFF** turns it on again, starting a new session. Sessions
+already kept stay until deleted in the Files app.
+
+**What is recorded,** each line with the seconds since the session began:
+
+- the app's version, build and binary UUID; the device's model, such as
+  `iPhone18,1`, and iOS version; the screen's size and scale, and, each time it
+  changes, the screen and view size, the safe area, the orientation and
+  whether the screen may be turned from the body, which show a foldable
+  folding and unfolding;
+- frame times: once a second, the shortest, mean and longest time between
+  frames shown, the frames dropped, the time the app spent on them, and how
+  many took each millisecond; and each frame over 50 ms on its own line, with
+  the scene it was in;
+- the device's heat (nominal, fair, serious or critical) and low power mode
+  as they change, memory warnings, and the app going to the background and back;
+- where the player is: the menu page, or the kind of flight (free flight,
+  sortie, training, the builder or a demonstration), the world, the aircraft,
+  walking or flying, the view, the renderer chosen and the one drawing, and
+  paused; the aircraft touching down and lifting off, landing, crashing,
+  ejecting and the like, and each sortie's result and score;
+- each on-screen button pressed, by name, and how long it was held: a game
+  control by the control's name, such as `throttle_up`, `gun` or `parachute`,
+  those in MORE's pop-out too, and the rest by theirs, such as `more`,
+  `level`, `view` or `ok`; the session's first lines list every button the
+  pad may show and those in the pop-out; the tilt's centre, with the attitude
+  it took, as each flight starts from it, as **LEVEL** takes it and as a
+  recentre put off for want of gravity is made in flight; the screen turning
+  over, and the unfolded iPhone Duo's screen found turned from the body, in
+  quarter turns; the stick the tilt or a controller gives, once a second, as
+  the game's stick values, the tilt's as flown, after its steadying; the
+  tilt's sensitivity; controllers connecting and disconnecting, by their
+  kind;
+- the aircraft once a second: airspeed in mph and altitude in feet, as the
+  dials read, heading, pitch (positive nose down) and roll in degrees, as the
+  game keeps them, throttle (0 to 200), flaps, on the ground, stalled and the
+  autopilot;
+- a crash: the signal, and each frame of the stack with its image, its address
+  and where the image was loaded, so that `atos` can name the app's frames
+  against the build's dSYM; an Objective-C exception's name; and an error that
+  stops the game, as what failed, without the file or anything else it names.
+
+**What is not:** names, the pilot's or the device's, the Apple ID or any
+account, the location, contacts, photos, any identifier of the device or the
+person, the raw motion sensors' readings, the keys typed or what is on the
+screen. Nothing is sent off the device.
+
+**Reading one.** [read-telemetry.py](read-telemetry.py), Python 3 with nothing
+to install, on Linux or a Mac, prints a summary: frame-time percentiles by
+scene, the worst seconds and slowest frames, time in each context, the controls
+used and never used, the game's events and results, heat and throttling, and
+any crash with its backtrace. `--csv FOLDER` writes each kind of line to a CSV
+file of its own for deeper digging, and `--strict` fails on a file it can't
+read whole.
+
+```sh
+ports/ios/read-telemetry.py session-20261222-153012.log --csv session-csv
+```
+
+Each line is `SECONDS KIND name=value ...`, with no spaces in a value. Lines
+are kept in memory and written by a thread of their own four times a second,
+and before the app is suspended, so recording costs the frame next to nothing:
+`telemetry_checks` measures it, at most about 10 µs a frame. The
+[simulator runs](#from-ci), after a flight with each renderer that isn't
+measured, fly each renderer twice with it on and twice with it off, in the order on, off, off,
+on, and set their frame times side by side in `overhead.md`.
 
 ### The icon
 
@@ -305,11 +393,14 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 | `--no-controls` | hides the buttons |
 | `--show-more` | opens the buttons' pop-out from the start |
 | `--save-dir=PATH` | keeps saves and settings there |
+| `--telemetry=on` or `off` | records the session, or doesn't, for this run alone, whatever the setting |
+| `--crash-at=SECONDS` | crashes the app that far in, to check that the session records the crash |
 
 Files are in the app's Documents folder. [simulator-run.sh](simulator-run.sh)
 is what CI runs in the simulator: free flight in White Sands with each
-renderer, flown by the made-up tilt, the shaky hand's flight raw and
-steadied, and stills of the White Sands landing;
+renderer, flown by the made-up tilt, with the session's record on and off;
+the shaky hand's flight raw and steadied; stills of the White Sands landing; a
+short session through the menu and a crash, each read by read-telemetry.py;
 and on a standard iPhone, the iPhone Duo, an iPad and a small iPhone,
 screenshots of the buttons in flight and on foot. The Duo's are taken folded,
 and again unfolded by [devicehubctl](https://github.com/ChrisThoma/devicehubctl),

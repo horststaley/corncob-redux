@@ -30,6 +30,7 @@ enum class pad_button {
   back,
   keyboard,
   sensitivity,
+  telemetry,
 };
 
 // Which button: the button, and for a control, which.
@@ -75,12 +76,24 @@ struct pad_scene {
 // Whether a control acts while its button is held, as the throttle does, rather than once when it is tapped.
 bool held_control(game::control_id id);
 
+// Every button the pad may show, in flight, walking or the menus, each once, and those of them in MORE's pop-out, for the
+// session's record to name.
+struct pad_buttons {
+  std::vector<pad_tap> every;
+  std::vector<pad_tap> popped;
+};
+pad_buttons every_pad_button();
+
 } // namespace corncob::ios
 
 // The translucent buttons over the game, laid out for flight, for walking or for the menus, with each finger tracked
 // on its own so that throttle, fire and the rest can be held together. The controls used less sit in a pop-out that
 // MORE opens and closes.
 @interface CorncobTouchPad : UIView
+// Told of each press as its finger lifts, or is taken away, with how long it was held, for the session's record.
+@property(nonatomic, copy) void (^pressed)(corncob::ios::pad_tap tap, NSTimeInterval held);
+// The label of the menus' button that turns the session's record on and off.
+@property(nonatomic, copy) NSString *recording;
 // Lays out the buttons for the scene, if it changed.
 - (void)show:(corncob::ios::pad_scene const &)scene;
 // Opens or closes the pop-out.

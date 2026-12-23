@@ -1,0 +1,212 @@
+#include <chrono>
+#include <csignal>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <sys/wait.h>
+#include <thread>
+#include <unistd.h>
+#include "ports/ios/src/telemetry.h"
+
+namespace {
+
+namespace telemetry = corncob::ios::telemetry;
+namespace fs = std::filesystem;
+
+void require(bool const condition, std::string const &message) {
+  if(!condition) throw std::runtime_error{message};
+}
+
+std::string read(fs::path const &file) {
+  std::ifstream in{file, std::ios::binary};
+  std::stringstream text;
+  text << in.rdbuf();
+  return text.str();
+}
+
+void make(fs::path const &file, std::size_t const bytes) {
+  std::ofstream{file, std::ios::binary} << std::string(bytes, 'x');
+}
+
+fs::path fresh(fs::path const &folder) {
+  fs::remove_all(folder);
+  fs::create_directories(folder);
+  return folder;
+}
+
+void token_checks() {
+  /// A value is one token of its line, whatever it holds
+  require(telemetry::token("") == "-", "an empty value is no token");
+  require(telemetry::token("THR + 2=x\n") == "THR_+_2_x_", "a value keeps its spaces, equals signs or line breaks");
+  require(telemetry::token("white_sands") == "white_sands", "a plain value changes");
+  // An error's message loses what follows its colon, and its paths their folders
+  require(telemetry::brief("cannot write save file: /Users/someone/Library/PILOT.SCR.tmp") == "cannot_write_save_file", "an error keeps what follows its colon");
+  require(telemetry::brief("no file /var/mobile/Containers/Data/1234/Documents/PILOT.SCR") == "no_file_PILOT.SCR", "an error keeps a path's folders");
+  require(telemetry::brief("") == "-", "an empty error is no token");
+}
+
+void prune_checks(fs::path const &root) {
+  /// The oldest sessions go first, until few enough remain within the space, and nothing else in the folder goes
+  auto const folder{fresh(root / "prune")};
+  for(int day{10}; day < 35; ++day) make(folder / std::format("session-202612{:02}-120000.log", day), 1000);
+  make(folder / "notes.txt", 5000);
+  // Named only like the oldest session: not one, so not counted or removed.
+  make(folder / "session-20261201-notes.log", 5000);
+  make(folder / "session-20261201-120000-02.log", 5000);
+  auto const removed{telemetry::prune(folder, 19, 1'000'000)};
+  require(removed.size() == 6, std::format("{} sessions were removed rather than 6", removed.size()));
+  require(removed.front().filename() == "session-20261210-120000.log" && removed.back().filename() == "session-20261215-120000.log", "not the oldest sessions were removed");
+  require(fs::exists(folder / "notes.txt") && fs::exists(folder / "session-20261216-120000.log"), "more than the oldest sessions were removed");
+  require(fs::exists(folder / "session-20261201-notes.log") && fs::exists(folder / "session-20261201-120000-02.log"), "a file named like a session was removed");
+  // By space: ten of 1,000 bytes in 4,500 leave the newest four.
+  // Begun in the same second, the later is the newer, however many there are: -2 before -10.
+  make(folder / "session-20261216-120000-2.log", 1000);
+  make(folder / "session-20261216-120000-10.log", 1000);
+  auto const same_second{telemetry::prune(folder, 19, 1'000'000)};
+  require(same_second.size() == 2 && same_second.front().filename() == "session-20261216-120000.log" && same_second.back().filename() == "session-20261216-120000-2.log",
+          "sessions begun in one second aren't in the order they began");
+  fs::remove(folder / "session-20261216-120000-10.log");
+  make(folder / "session-20261216-120000.log", 1000);
+  auto const by_space{telemetry::prune(folder, 19, 4500)};
+  require(by_space.size() == 15 && fs::exists(folder / "session-20261231-120000.log") && !fs::exists(folder / "session-20261230-120000.log"),
+          "the space allowed doesn't keep the newest sessions it holds");
+  // A session that can't be removed still takes its space, so newer ones go in its place. Here none can be.
+  fs::permissions(folder, fs::perms::owner_read | fs::perms::owner_exec);
+  std::error_code refused;
+  bool const locked{!fs::remove(folder / "notes.txt", refused) && fs::exists(folder / "notes.txt")};
+  auto const none{telemetry::prune(folder, 1, 0)};
+  fs::permissions(folder, fs::perms::owner_all);
+  require(!locked || (none.empty() && fs::exists(folder / "session-20261231-120000.log")), "sessions that couldn't be removed were said to be");
+}
+
+void recorder_checks(fs::path const &root) {
+  /// A session is written in lines of a time, a kind and fields; a second's frames are summed, and a slow one is a line
+  /// of its own with its scene
+  auto const folder{fresh(root / "recorder")};
+  for(int day{1}; day <= 20; ++day) make(folder / std::format("session-202611{:02}-120000.log", day), 100);
+  fs::path file;
+  {
+    telemetry::recorder session{folder, std::chrono::system_clock::from_time_t(1'798'000'000)};
+    file = session.path();
+    require(file.filename() == "session-20261223-042640.log", "the session isn't named for when it began, in UTC: " + file.filename().string());
+    session.set_scene("white sands:flying");
+    session.line("context", "scene={}", session.scene());
+    auto const until{std::chrono::steady_clock::now() + std::chrono::milliseconds{1100}};
+    while(std::chrono::steady_clock::now() < until) {
+      session.frame(1.0 / 60, 0.004, 1.0 / 60);
+      std::this_thread::sleep_for(std::chrono::milliseconds{5});
+    }
+    // Two frames more, so that however the machine paced the loop there is a second to the flight: if the loop's first
+    // second is still open, the first of them closes it and the second begins the next.
+    session.frame(1.0 / 60, 0.004, 1.0 / 60);
+    session.frame(1.0 / 60, 0.004, 1.0 / 60);
+    // A new scene takes none of the last one's frames.
+    session.set_scene("menu:menu");
+    session.frame(0.080, 0.030, 1.0 / 60);
+    session.flush();
+    auto const flushed{read(file)};
+    require(flushed.find(" context scene=white_sands:flying\n") != std::string::npos, "a flush leaves lines unwritten");
+    std::size_t flight_seconds{0};
+    for(auto at{flushed.find(" frames n=")}; at != std::string::npos; at = flushed.find(" frames n=", at + 1)) {
+      require(flushed.compare(flushed.find('\n', at) - 25, 25, " scene=white_sands:flying") == 0, "a scene's frames were written as another's");
+      ++flight_seconds;
+    }
+    require(flight_seconds == 2, std::format("the flight's frames were written in {} lines rather than its second and the rest", flight_seconds));
+  }
+  // The new session leaves room: 19 older ones of the 20.
+  require(!fs::exists(folder / "session-20261101-120000.log") && fs::exists(folder / "session-20261102-120000.log"), "the oldest session wasn't removed for the new one");
+  auto const text{read(file)};
+  require(text.starts_with("0.000 session format=1 began=2026-12-23T04:26:40Z\n") || text.starts_with("0.001 session format=1 began=2026-12-23T04:26:40Z\n"),
+          "the session doesn't begin with when it began");
+  require(text.find(" pruned sessions=1 oldest=session-20261101-120000.log\n") != std::string::npos, "the session doesn't say what was removed");
+  require(text.find(" frames n=") != std::string::npos && text.find(" scene=white_sands:flying\n") != std::string::npos, "no second of frames was written");
+  require(text.find(" slow ms=80.0 work=30.0 scene=menu:menu\n") != std::string::npos, "the slow frame wasn't written with its scene");
+  require(text.find(" dropped=0 work=4.0 work_max=4.0 ms=17:") != std::string::npos, "the frames' line has no dropped frames or milliseconds");
+  require(text.ends_with(" end\n"), "the session doesn't end with its end");
+}
+
+void limit_checks(fs::path const &root) {
+  /// A session stops at its share of the space, and says so
+  auto const folder{fresh(root / "limit")};
+  fs::path file;
+  {
+    telemetry::recorder session{folder, std::chrono::system_clock::now()};
+    file = session.path();
+    std::string const filler(200, 'y');
+    for(std::uintmax_t written{0}; written < telemetry::session_bytes + 100'000; written += filler.size()) session.write("filler", filler);
+  }
+  auto const size{fs::file_size(file)};
+  require(size >= telemetry::session_bytes && size < telemetry::session_bytes + 1000, std::format("a session grew to {} bytes", size));
+  auto const text{read(file)};
+  require(text.find(" limit bytes=") != std::string::npos && !text.ends_with(" end\n"), "a session at its limit doesn't say so, or writes on");
+}
+
+void crash_checks(fs::path const &root) {
+  /// A crash writes the lines waiting, the signal and a backtrace into the session, and the app still ends by it
+  auto const folder{fresh(root / "crash")};
+  pid_t const child{fork()};
+  require(child >= 0, "no process to crash");
+  if(child == 0) {
+    telemetry::install_crash_handler();
+    auto *const session{new telemetry::recorder{folder, std::chrono::system_clock::now()}};
+    telemetry::records(session);
+    session->write("before", "crash=soon");
+    std::raise(SIGSEGV);
+    _exit(0);
+  }
+  int status{0};
+  waitpid(child, &status, 0);
+  require(WIFSIGNALED(status) && WTERMSIG(status) == SIGSEGV, "the crash didn't end the process by its signal");
+  auto const sessions{fs::directory_iterator{folder}};
+  auto const file{sessions->path()};
+  auto const text{read(file)};
+  auto const before{text.find(" before crash=soon\n")};
+  auto const crash{text.find(" crash signal=SIGSEGV number=11 ")};
+  require(before != std::string::npos && crash != std::string::npos && before < crash, "the crash or the line before it is missing:\n" + text);
+  require(text.find(" bt n=0 addr=0x") != std::string::npos && text.find(" image=") != std::string::npos, "the crash has no backtrace:\n" + text);
+}
+
+void cost_checks(fs::path const &root) {
+  /// What the recorder costs a frame, at the most: here every frame writes what the app writes only once a second, a
+  /// frames line with its histogram, the stick and the aircraft, so the real cost is less
+  auto const folder{fresh(root / "cost")};
+  telemetry::recorder session{folder, std::chrono::system_clock::now()};
+  int constexpr frames{6000};
+  auto const began{std::chrono::steady_clock::now()};
+  for(int frame{0}; frame < frames; ++frame) {
+    session.set_scene(frame % 2 == 0 ? "white_sands:flying:cockpit:cpu" : "white_sands:flying:chase:cpu");
+    session.frame(0.0167 + (frame % 7) * 0.0003, 0.012, 1.0 / 60);
+    session.line("stick", "source={} x={} y={}", "tilt", frame % 128, -40);
+    session.line("flight", "speed={:.0f} alt={:.0f} heading={:.0f} pitch={:.1f} roll={:.1f} throttle={} flaps={:d} ground={:d} stalled={:d} autopilot={:d}",
+                 212.0, 3400.0, 271.0, -3.5, 12.25, 150, 0, false, false, false);
+  }
+  double const each{std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count() / frames};
+  std::cout << std::format("the recorder takes at most {:.1f} us a frame, {:.3f}% of a 60 Hz frame", each * 1e6, each * 60 * 100) << std::endl;
+  // Far above what it takes, so that a busy machine doesn't fail it: a tenth of a frame would show in frame times.
+  require(each < 0.1 / 60, std::format("the recorder takes {:.1f} us a frame", each * 1e6));
+}
+
+} // anonymous namespace
+
+int main(int const argc, char **const argv) {
+  /// The iPhone's play sessions, written as the app writes them
+  try {
+    require(argc == 2, "usage: telemetry_checks FOLDER");
+    fs::path const root{argv[1]};
+    token_checks();
+    prune_checks(root);
+    recorder_checks(root);
+    limit_checks(root);
+    crash_checks(root);
+    cost_checks(root);
+  } catch(std::exception const &error) {
+    std::cerr << "FAILED: " << error.what() << std::endl;
+    return EXIT_FAILURE;
+  }
+  std::cout << "sessions are written, limited, pruned and keep their crashes" << std::endl;
+  return EXIT_SUCCESS;
+}

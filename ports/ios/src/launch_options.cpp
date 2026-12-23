@@ -148,6 +148,14 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
     } else if(name == "save-dir") {
       needs_value();
       options.save_directory = std::filesystem::path{value};
+    } else if(name == "telemetry") {
+      needs_value();
+      if(value != "on" && value != "off") throw std::invalid_argument{"--telemetry must be on or off"};
+      options.telemetry = value == "on";
+    } else if(name == "crash-at") {
+      needs_value();
+      options.crash_at = number(name, value);
+      if(options.crash_at < 0) throw std::invalid_argument{"--crash-at must not be negative"};
     } else {
       throw std::invalid_argument{"no --" + std::string{name} + " option"};
     }
