@@ -297,8 +297,8 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 | `--capture-at=SECONDS` | when `--capture` saves, which needs it: `--capture=still.png --capture-at=10` |
 | `--frame-times=FILE` | logs each flight frame's time, as the PC game's option does |
 | `--seconds=N` | ends the app after N seconds |
-| `--simulate-tilt=ROLL,BACK`, `wave` or `shaky` | a made-up tilt, sampled 60 times a second and steadied as the device's is: the screen turned ROLL degrees and tilted BACK from upright, or rolling and pitching to and fro, or a shaky hand, holding near the centre and then rolling into a bank, with a hand's tremor and the sensor's noise; free flight then starts in an aircraft 300 metres up rather than on foot, and it prints what the tilt does to the aircraft once a second, and for the shaky hand how much the stick and the aircraft shook and how far the steadying trails the tilt |
-| `--raw-tilt` | flies the made-up tilt unsteadied, as before GEN-144, to compare |
+| `--simulate-tilt=ROLL,BACK`, `wave` or `shaky` | a made-up tilt, sampled 60 times a second and steadied as the device's is: the screen turned ROLL degrees and tilted BACK from upright, or rolling and pitching to and fro, or a shaky hand, holding near the centre and then rolling into a bank, with a hand's tremor and the sensor's noise; free flight then starts in an aircraft 300 metres up rather than on foot, and it prints what the tilt does to the aircraft once a second, and for the shaky hand, whose hold and turn are timed from launch, as the wave is, how much the stick and the aircraft shook in its first flight and how far the steadying trails the tilt |
+| `--raw-tilt` | flies the made-up tilt's samples unsteadied, mapped to the stick as before GEN-144, to compare |
 | `--throttle-up=SECONDS` | holds the throttle open from the start |
 | `--press=KEY@SECONDS,…` | presses keys at set times, 0 seconds or more: `enter`, `escape`, `space`, the arrows or a letter |
 | `--no-sound`, `--no-music` | silence |

@@ -104,7 +104,7 @@ struct touch_game::state {
   tilt_angles tilt_deflection_now{};                                           // The last, as flown.
   std::size_t shaky_measured{0};                                               // The shaky hand's stretches of flight measured so far,
   steadiness shaky_flight;                                                     // the one being measured,
-  std::array<bool, std::size(shaky_windows)> shaky_paused{};                   // those a pause has fallen in,
+  std::array<bool, std::size(shaky_windows)> shaky_paused{};                   // those a pause or time away from flight fell in,
   bool shaky_came_down{false};                                                 // and whether the aircraft came down in this one.
 
   state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue);
@@ -258,9 +258,15 @@ tilt_axes touch_game::state::made_up_tilt(double const seconds, bool const measu
     }
     tilt_angles const measured{tilt_deflection(gravity, TILT_LANDSCAPE_RIGHT, reference)};
     tilt_deflection_now = options.raw_tilt ? measured : tilt_steady_step(&steady, measured, 1.0 / samples_per_second);
-    if(measuring && options.tilt_shaky && shaky_measured < std::size(shaky_windows)) {
-      auto const &window{shaky_windows[shaky_measured]};
-      if(at >= window.from && at < window.to) shaky_flight.stick(at, tilt_shape(tilt_deflection_now, 1.0));
+    if(options.tilt_shaky) {
+      // A sample out of flight, as when the menus are up, leaves a gap in its stretch, which then isn't measured.
+      for(std::size_t window{0}; window < std::size(shaky_windows); ++window) {
+        if(!measuring && at >= shaky_windows[window].from && at < shaky_windows[window].to) shaky_paused[window] = true;
+      }
+      if(measuring && shaky_measured < std::size(shaky_windows)) {
+        auto const &window{shaky_windows[shaky_measured]};
+        if(at >= window.from && at < window.to) shaky_flight.stick(at, tilt_shape(tilt_deflection_now, 1.0));
+      }
     }
   }
   return tilt_shape(tilt_deflection_now, 1.0);
@@ -284,7 +290,7 @@ void touch_game::state::measure_shaky_flight(double const seconds) {
   if(shaky_measured == 0) std::cout << describe(measure_lag()) << '\n';
   auto const summary{shaky_flight.summarise()};
   if(shaky_paused[shaky_measured]) {
-    std::cout << "shaky hand, " << window.name << ": a pause fell in it, so it isn't measured" << std::endl;
+    std::cout << "shaky hand, " << window.name << ": a pause, or time out of flight, fell in it, so it isn't measured" << std::endl;
   } else if(shaky_came_down) {
     std::cout << "shaky hand, " << window.name << ": the aircraft came down in it, so it isn't measured" << std::endl;
   } else if(summary) {

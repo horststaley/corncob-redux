@@ -644,22 +644,21 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     if(sensitivity > 0) {
       // The stick stays centred while which way up the screen is, or how it is turned from the device, isn't known: the
       // axes could be the wrong way round.
-      if(auto const now{[self gravity]}) {
-        bool const landscape{[self landscapeKnown]};
-        if(landscape) {
-          [self followTurn];
-          if(turn_owed) [self findTurn:now->gravity];
-        }
-        if(landscape && !turn_owed) {
-          // Each sample steadied once, by how long after the last Core Motion measured it: a frame that finds the same
-          // sample again keeps the stick where it is.
-          tilt_angles const measured{tilt_deflection(corncob::ios::screen_gravity(now->gravity, quarters), [self orientation], reference)};
-          held.tilt = tilt_shape(tilt_steady_step(&steady, measured, now->at - steadied_at), sensitivity);
-          steadied_at = now->at;
-        } else {
-          held.tilt = tilt_axes{};
-          tilt_steady_reset(&steady);
-        }
+      auto const now{[self gravity]};
+      bool const landscape{[self landscapeKnown]};
+      if(landscape && now) {
+        [self followTurn];
+        if(turn_owed) [self findTurn:now->gravity];
+      }
+      if(!landscape || turn_owed) {
+        held.tilt = tilt_axes{};
+        tilt_steady_reset(&steady);
+      } else if(now) {
+        // Each sample steadied once, by how long after the last Core Motion measured it: a frame that finds the same
+        // sample again keeps the stick where it is.
+        tilt_angles const measured{tilt_deflection(corncob::ios::screen_gravity(now->gravity, quarters), [self orientation], reference)};
+        held.tilt = tilt_shape(tilt_steady_step(&steady, measured, now->at - steadied_at), sensitivity);
+        steadied_at = now->at;
       }
     } else {
       tilt_steady_reset(&steady);
