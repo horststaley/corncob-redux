@@ -1,5 +1,6 @@
 #import "session_sender.h"
 #import <UIKit/UIKit.h>
+#include <atomic>
 #include <chrono>
 #include <iostream>
 #include <memory>
@@ -26,7 +27,7 @@ NSString *const address_key{@"CorncobSessionReceiver"};
   NSURL *address;
   UIApplication *application;
   std::unique_ptr<telemetry::outbox> outbox;
-  BOOL allowed;
+  std::atomic<bool> allowed;                                                   // Set on any thread, so that nothing starts once it is off.
   NSURLSessionUploadTask *sending;                                             // The session being sent, if one is,
   BOOL stopped;                                                                // and whether it was stopped, as no longer allowed.
   unsigned long attempts;                                                      // Counted so that a wait overtaken by an attempt ends.
@@ -55,8 +56,8 @@ NSString *const address_key{@"CorncobSessionReceiver"};
 }
 
 - (void)allow:(BOOL)now {
+  allowed = now;
   dispatch_async(queue, ^{
-    self->allowed = now;
     if(!now && self->sending) {
       self->stopped = YES;
       [self->sending cancel];
@@ -70,11 +71,18 @@ NSString *const address_key{@"CorncobSessionReceiver"};
 }
 
 - (void)finishWithin:(NSTimeInterval)seconds then:(dispatch_block_t)done {
+  // Whichever comes first, the end of the sending or of the time, both on the main thread, is the only one to say so.
+  __block BOOL said{NO};
+  dispatch_block_t const once{^{
+    if(said) return;
+    said = YES;
+    done();
+  }};
   dispatch_async(queue, ^{
-    self->finished = done;
+    self->finished = once;
     [self sendNext];
   });
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), done);
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), once);
 }
 
 // Nothing more is sent for now.
@@ -108,6 +116,12 @@ NSString *const address_key{@"CorncobSessionReceiver"};
       let_rest();
     });
   }];
+  // Turned off since the session was looked for, nothing starts.
+  if(!allowed) {
+    let_rest();
+    [self rest];
+    return;
+  }
   std::filesystem::path const file{*session};
   sending = [network uploadTaskWithRequest:request fromFile:[NSURL fileURLWithPath:@(file.c_str())]
                          completionHandler:^(NSData *, NSURLResponse *const response, NSError *const error) {

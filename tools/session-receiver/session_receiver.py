@@ -57,7 +57,8 @@ class Store:
         kept = os.path.join(self.folder, name)
         with self.lock:
             if os.path.lexists(kept):
-                return self.again(kept, body)
+                self.again(kept, body)
+                return False
             used = sum(entry.stat(follow_symlinks=False).st_size for entry in os.scandir(self.folder))
             if used + len(body) > self.folder_bytes:
                 raise Refused(507, "the folder is full")
@@ -68,25 +69,27 @@ class Store:
                     file.flush()
                     os.fsync(file.fileno())
                 # A link, unlike a rename, never takes the place of a file already there.
-                try:
-                    os.link(partial, kept)
-                except FileExistsError:
-                    return self.again(kept, body)
+                os.link(partial, kept)
             finally:
                 os.unlink(partial)
-            folder = os.open(self.folder, os.O_RDONLY)
-            try:
-                os.fsync(folder)
-            finally:
-                os.close(folder)
+            self.sync()
         return True
 
-    @staticmethod
-    def again(kept, body):
+    def again(self, kept, body):
+        """Holds a file already there to the session sent, and to the disk: it may be there from a try whose last step
+        failed."""
         with open(kept, "rb") as file:
             if file.read(len(body) + 1) != body:
                 raise Refused(409, "another file has its name")
-        return False
+            os.fsync(file.fileno())
+        self.sync()
+
+    def sync(self):
+        folder = os.open(self.folder, os.O_RDONLY)
+        try:
+            os.fsync(folder)
+        finally:
+            os.close(folder)
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -122,10 +125,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.known = True
         if self.path != PATH:
             raise Refused(404, "not where sessions go")
-        length = self.headers.get("Content-Length", "")
-        if "Transfer-Encoding" in self.headers or not re.fullmatch(r"[0-9]{1,18}", length):
-            raise Refused(411, "no length")
-        length = int(length)
+        lengths = self.headers.get_all("Content-Length", [])
+        if "Transfer-Encoding" in self.headers or len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,18}", lengths[0]):
+            raise Refused(411, "no one length")
+        length = int(lengths[0])
         if length > self.session_bytes:
             raise Refused(413, "too large")
         began, attempt = self.session_name()

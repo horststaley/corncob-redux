@@ -38,7 +38,7 @@ done
 copy="$work/Corncob.app"
 ditto "$app" "$copy" || exit 1
 plutil -replace CorncobSessionReceiver -string "http://127.0.0.1:$(cat "$work/port")" "$copy/Info.plist" || exit 1
-plutil -replace NSAppTransportSecurity -json '{"NSAllowsArbitraryLoads": true}' "$copy/Info.plist" || exit 1
+plutil -insert NSAppTransportSecurity -json '{"NSAllowsArbitraryLoads": true}' "$copy/Info.plist" || exit 1
 bundle=$(plutil -extract CFBundleIdentifier raw "$copy/Info.plist") || exit 1
 xcrun simctl terminate "$device" "$bundle" 2> /dev/null
 xcrun simctl install "$device" "$copy" || { complain "the app could not be installed"; exit 1; }
@@ -169,14 +169,15 @@ come_back() {
   sleep 3
 }
 
-# Waits up to a minute for a request, NAME STATUS.
+# Waits up to a minute for the app started as RUN to say that it sent SESSION and was answered STATUS: once it says so, it
+# has also marked a session it sent.
 await() {
-  local waited
+  local run=$1 session=$2 status=$3 waited
   for (( waited = 0; waited < 60; ++waited )); do
-    grep -qx "$1" "$out/requests.txt" && return
+    grep -q "^session sending: $session [a-z]*, status $status" "$out/$run.log" && return
     sleep 1
   done
-  complain "the receiver was not sent '$1' within a minute"
+  complain "$session was not sent and answered $status within a minute"
 }
 
 # The sessions of the play that began as this one, in order.
@@ -188,7 +189,7 @@ parts() {
 start left
 go_home
 left=$(newest)
-await "$left 200"
+await left "$left" 200
 kill -0 "$launched" 2> /dev/null || complain "the app had ended, rather than being left"
 expect "once the app had been left" "$left 200"
 grep -q ' left part=1$' "$sessions/$left.log" && ! grep -q ' crash ' "$sessions/$left.log" || complain "the session doesn't say that the app was left"
@@ -207,10 +208,10 @@ else
 fi
 go_home
 again=$(newest)
-await "$again 200"
+await left "$again" 200
 rest=()
 for name in $(parts "$left"); do [[ $name == "$left" ]] || rest+=("$name 200"); done
-expect "once the app had been left again" "${rest[@]}"
+expect "once the app had been left again" ${rest[@]+"${rest[@]}"}
 quit
 # None was closed before its 10 seconds were up.
 for name in $(parts "$left"); do
@@ -222,7 +223,7 @@ python3 "$here/read-telemetry.py" --strict $(parts "$left" | sed "s|.*|$sessions
 start crash-back --crash-at=100
 go_home
 left=$(newest)
-await "$left 200"
+await crash-back "$left" 200
 come_back
 wait "$launched"
 crashed_back=$(newest)
@@ -249,7 +250,7 @@ touch "$work/failing"
 start left-failing
 go_home
 left=$(newest)
-await "$left 503"
+await left-failing "$left" 503
 quit
 rm "$work/failing"
 play after-failing 8

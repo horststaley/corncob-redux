@@ -180,7 +180,8 @@ class ReceiverChecks(unittest.TestCase):
 
     def test_needs_a_length(self):
         self.start()
-        for headers in ((("Transfer-Encoding", "chunked"),), (("Content-Length", "-1"),), (("Content-Length", "ten"),)):
+        for headers in ((("Transfer-Encoding", "chunked"),), (("Content-Length", "-1"),), (("Content-Length", "ten"),),
+                        (("Content-Length", "0"), ("Content-Length", "5")), (("Content-Length", "0"), ("Content-Length", "0"))):
             self.assertEqual(self.send(b"", headers=headers), 411, headers)
 
     def test_refuses_other_requests(self):
@@ -206,6 +207,22 @@ class ReceiverChecks(unittest.TestCase):
             self.assertEqual(self.kept(), [], step)
         self.assertEqual(self.send(), 200)
         self.assertNotIn(str(self.root), self.log.getvalue())
+
+    def test_a_repeat_is_synced_too(self):
+        """A session whose folder couldn't be synced is there, but no success, and nor is its repeat until it can be."""
+        self.start()
+        real = os.fsync
+
+        def fail_for_folders(descriptor):
+            if stat.S_ISDIR(os.fstat(descriptor).st_mode):
+                raise OSError(errno.EIO, "Input/output error")
+            real(descriptor)
+
+        with mock.patch.object(session_receiver.os, "fsync", side_effect=fail_for_folders):
+            self.assertEqual(self.send(), 500)
+            self.assertEqual(self.send(), 500)
+        self.assertEqual(self.send(), 200)
+        self.assertEqual(len(self.kept()), 1)
 
     def test_a_session_cut_short_is_not_kept(self):
         self.start()

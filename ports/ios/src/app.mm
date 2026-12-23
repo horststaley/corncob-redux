@@ -442,6 +442,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 
 - (void)stopSession {
   logging = false;
+  // Before the session is closed, which would have it be the next to send.
+  [self updateSending];
   if(!session) return;
   session->line("telemetry", "state=off");
   telemetry::records(nullptr);

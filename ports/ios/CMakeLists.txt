@@ -9,7 +9,7 @@ set(CORNCOB_IOS_BUILD_NUMBER "1" CACHE STRING "The build number, which each Test
 # tailnet alone, which receiver-address-search.sh would find there.
 set(CORNCOB_IOS_RECEIVER "" CACHE STRING "The address play sessions are sent to, as tools/session-receiver has it; empty sends nothing")
 string(STRIP "${CORNCOB_IOS_RECEIVER}" receiver)
-if(receiver AND NOT receiver MATCHES "^https://[A-Za-z0-9-]+([.][A-Za-z0-9-]+)+[.]ts[.]net(:[0-9]+)?/?$")
+if(receiver AND (NOT receiver MATCHES "^https://[A-Za-z0-9-]+([.][A-Za-z0-9-]+)+[.]ts[.]net(:([1-9][0-9]*))?/?$" OR CMAKE_MATCH_3 GREATER 65535))
   message(FATAL_ERROR "CORNCOB_IOS_RECEIVER is not an address such as https://receiver.example.ts.net:8147")
 endif()
 
