@@ -53,7 +53,7 @@ running() {
 # given longer than the last, is stuck: its launch is stopped, and it is rebooted, once; a simulator stuck again after
 # that, or one that doesn't shut down, fails.
 end_app() {
-  local name=$1 deadline=$2 seconds began status waited gone=0 timed_out=0
+  local name=$1 deadline=$2 seconds began status spent waited gone=0 timed_out=0
   if ! kill -0 "$launched" 2> /dev/null; then
     (( SECONDS < deadline - 1 )) && return 1
     gone=1
@@ -62,7 +62,8 @@ end_app() {
     began=$SECONDS
     within "$seconds" xcrun simctl terminate "$device" "$bundle" 2> /dev/null
     status=$?
-    took "$name: ending the app" $(( SECONDS - began )) 10
+    spent=$(( SECONDS - began ))
+    took "$name: ending the app" "$spent" 10
     (( status == 0 )) && return 0
     if (( status != 142 )); then
       # simctl found nothing to end, as the launch's end soon shows, or failed, the launch going on.
@@ -77,8 +78,8 @@ end_app() {
       fi
     fi
     (( status == 142 )) && timed_out=1
-    echo "::warning::$name: simctl did not end the app (it ended with $status after $(( SECONDS - began )) s of $seconds)"
-    slow+="$name: the app not ended, after $(( SECONDS - began )) s"$'\n'
+    echo "::warning::$name: simctl did not end the app (it ended with $status after $spent s of $seconds)"
+    slow+="$name: the app not ended, after $spent s"$'\n'
   done
   pkill -P "$launched" 2> /dev/null
   kill "$launched" 2> /dev/null
@@ -88,16 +89,19 @@ end_app() {
     return 0
   fi
   rebooted+=" $device"
-  echo "::warning::$name could not be ended after its screenshot: its simulator is stuck, so it is rebooted"
+  echo "::warning::$name could not be ended after its screenshot: its simulator is stuck, so it is to be rebooted"
   began=$SECONDS
   if ! within 120 xcrun simctl shutdown "$device" 2> /dev/null; then
     echo "::error::The stuck simulator could not be shut down to reboot it"
     failed=1
+    slow+="$name: the simulator stuck, and not shut down to reboot it"$'\n'
   elif ! use "$device"; then
     echo "::error::The stuck simulator could not be booted again, or the app installed on it"
     failed=1
+    slow+="$name: the simulator stuck, and not booted again"$'\n'
+  else
+    slow+="$name: the simulator rebooted as stuck, in $(( SECONDS - began )) s"$'\n'
   fi
-  slow+="$name: the simulator rebooted as stuck, in $(( SECONDS - began )) s"$'\n'
   return 0
 }
 

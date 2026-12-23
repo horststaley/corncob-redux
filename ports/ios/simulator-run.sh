@@ -221,8 +221,7 @@ run() {
       echo "::error::$name never showed its screen, so has no screenshot"
       failed=1
     fi
-    # Only an app still running is ended here, so that how one ended by itself still counts, and only one ended here
-    # goes unheeded.
+    # How an app ended here, or that may have been, goes unheeded; how one that ended by itself ended still counts.
     end_app "$name" $(( began + limit )) && stopping=1
   fi
   wait "$launched"

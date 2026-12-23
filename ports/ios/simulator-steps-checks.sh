@@ -187,7 +187,7 @@ check "end_app: an app whose launch had ended by itself is left, and how it ende
 check "end_app: simctl isn't asked then" "$(calls terminate)" is 0
 
 fresh
-briefly 0.5
+briefly 2
 echo 3 > "$stand_in/terminate-failures"
 end_app ending $(( SECONDS + 600 )) > /dev/null
 check "end_app: an app whose launch ends soon after simctl finds nothing to end ended by itself, and how it ended counts" "$?" is 1
@@ -204,7 +204,7 @@ fresh
 echo 1 > "$stand_in/terminate-failures"
 end_app failing $(( SECONDS + 600 )) > "$stand_in/out"
 check "end_app: simctl failing to end the app, which goes on, is tried again and ends it" "$? $(calls terminate)" is "0 2"
-check "end_app: the failed try is warned of" "$(cat "$stand_in/out")" has "did not end the app (it ended with 1 after"
+check "end_app: the failed try is warned of, with how long simctl took" "$(cat "$stand_in/out")" has "did not end the app (it ended with 1 after 0 s of 1)"
 
 fresh
 echo 1 > "$stand_in/terminate-failures"
@@ -260,6 +260,8 @@ echo 1 > "$stand_in/shutdown-failures"
 end_app stuck-for-good $(( SECONDS + 600 )) > "$stand_in/out"
 check "end_app: a stuck simulator that doesn't shut down fails, and isn't booted" "$failed $(calls use)" is "1 0"
 check "end_app: the shutdown that failed is told of" "$(cat "$stand_in/out")" has "could not be shut down"
+check "end_app: and listed as no reboot" "$slow" has "stuck-for-good: the simulator stuck, and not shut down to reboot it"
+check "end_app: not as a reboot" "$slow" is "${slow/rebooted as stuck/}"
 
 fresh
 device=66666666-7777-8888-9999-000000000000
