@@ -205,7 +205,7 @@ run() {
   # its --press counts from its start. A log that says so late only puts the shot later, which the app's time to spare
   # allows for. A run that isn't up within two minutes, or before it ends, has no screenshot to take; one without
   # one is watched till it is up or ends, however long that takes.
-  local waited=0
+  local waited=0 hidden=0
   until up "$out/$name.log" || (( shot > 0 && waited >= 120 )) || ! kill -0 "$launched" 2> /dev/null; do
     sleep 1
     (( waited += 1 ))
@@ -231,11 +231,17 @@ run() {
       echo "::error::$name never showed its screen, so has no screenshot"
       failed=1
     fi
-    # How an app ended here, or that may have been, goes unheeded; how one that ended by itself ended still counts.
-    end_app "$name" $(( began + limit )) && stopping=1
+    # How an app ended here, or that may have been, goes unheeded; how one that ended by itself ended still counts, and
+    # one whose launch ended past its deadline was ended here only if its alarm stopped it.
+    end_app "$name" $(( began + limit ))
+    case $? in
+      0) stopping=1 ;;
+      2) hidden=1 ;;
+    esac
   fi
   wait "$launched"
   local ended=$?
+  (( hidden && ended == 142 )) && stopping=1
   # A run whose still was kept, or that is to be taken again, doesn't fail for overstaying while a slow simulator was
   # ending it.
   if (( stopping && ended == 142 )) && { [[ -f $out/$name.png ]] || (( late )); }; then
@@ -257,6 +263,7 @@ run() {
     echo "::error::$name stopped on an error: its screenshot is removed"
     rm -f "$out/$name.png"
     failed=1
+    late=0
   fi
   if (( ended != 0 && (!(stopping || crashing) || ended == 142) )); then
     echo "::error::$name ended with $ended"

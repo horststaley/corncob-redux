@@ -138,25 +138,13 @@ fresh
 printf '%s\n' 1.5 2.5 3 > "$stand_in/spawn-stalls"
 briefly 2
 running ended-since > /dev/null
-check "running: an app launchd lists no more only after a timed-out try, its launch ended since, ran past the shot" "$?" is 0
+check "running: an app launchd lists no more only after a timed-out try, its launch ended since, has ended" "$?" is 1
 
 fresh
 briefly 2
 echo 6 > "$stand_in/spawn-stalls"
 slowly running ended-during-slow-answer > /dev/null
-check "running: an app launchd lists no more in a slow first answer, its launch ended since, ran past the shot" "$? $(calls spawn)" is "0 1"
-
-fresh
-briefly 0.5
-echo 1.5 > "$stand_in/spawn-stalls"
-slowly running ended-during-quick-answer > /dev/null
-check "running: an app launchd lists no more within 5 s, its launch ended since, had ended by the shot" "$? $(calls spawn)" is "1 1"
-
-fresh
-echo 6 > "$stand_in/spawn-stalls"
-touch "$stand_in/unlisted"
-slowly running unlisted-slow > /dev/null
-check "running: an app launchd lists no more in a slow answer, its launch still going, has ended" "$? $(calls spawn)" is "1 1"
+check "running: an app launchd lists no more in a slow first answer, its launch ended since, has ended" "$? $(calls spawn)" is "1 1"
 
 fresh
 printf '%s\n' 1.5 > "$stand_in/spawn-stalls"
@@ -214,12 +202,12 @@ fresh
 echo 1 > "$stand_in/terminate-failures"
 ( sleep 0.5; pkill -P "$launched"; kill "$launched" ) > /dev/null 2>&1 &
 end_app overstayed-while-waiting $(( SECONDS + 1 )) > /dev/null
-check "end_app: a launch its alarm stops while simctl's failure is waited out leaves how the app ended hidden" "$?" is 0
+check "end_app: a launch gone past its deadline while simctl's failure is waited out leaves it to the launch's status" "$?" is 2
 
 fresh
 stop "$app" "$launched"
 end_app overstayed-ended "$SECONDS" > /dev/null
-check "end_app: an app ended by itself after the launch's alarm stopped it goes unheeded, how it ended hidden" "$?" is 0
+check "end_app: a launch gone by its deadline leaves how the app ended to the launch's status" "$?" is 2
 
 fresh
 stop "$launched"
@@ -292,7 +280,7 @@ stop "$launched"
 printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
 late=1
 end_app overstayed-stuck "$SECONDS" > /dev/null
-check "end_app: a stuck simulator is rebooted though the launch's alarm stopped it" "$(calls shutdown) $(calls use) $failed" is "1 1 0"
+check "end_app: a stuck simulator is rebooted though the launch's alarm stopped it, which its status says" "$? $(calls shutdown) $(calls use) $failed" is "2 1 1 0"
 check "end_app: a run whose simulator was rebooted is still taken again" "$late" is 1
 
 # The runs take takes: as simulator-run.sh's run, but each only logs which take of the run it is, is late as

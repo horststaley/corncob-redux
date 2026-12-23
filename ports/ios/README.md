@@ -418,9 +418,9 @@ the end of its log and in `slow-steps.txt`. A run with a still gives the app
 `--seconds` to outlast the run, so that a slow screenshot never comes back after
 the app has ended on time; a run whose screenshot, or launch, the simulator was
 too slow for, the app still running, is taken again, up to three takes in
-all, each begun only while its limit is left of ten minutes for all retakes
-(ending a stuck app can take the last past it, as it can any run), and each
-earlier take's log kept as `NAME-takeN.log`. Its
+all, each retake begun only while its limit is left of ten minutes for all
+retakes (ending a stuck app can take the last past it, as it can any run), and
+each earlier take's log kept as `NAME-takeN.log`. Its
 [simulator-steps-checks.sh](simulator-steps-checks.sh) tries those steps on a
 stand-in for `simctl` that stalls, as CI does before the runs.
 

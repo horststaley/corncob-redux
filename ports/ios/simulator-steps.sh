@@ -26,12 +26,11 @@ took() {
 }
 
 # Whether the app is running on the device, for the run NAME: 1 if its launch has ended, or the simulator's launchd
-# lists no such job; 0 if launchd lists it, or lists none only 5 s or more after it was asked, the launch having ended
-# since, as the app may have by its own --seconds; 2 if launchd never answers, each try given longer than the last.
-# The list is read whole before it is searched: grep -q would stop reading at the match, and launchctl, still writing,
-# would die of SIGPIPE and fail the pipeline.
+# lists no such job; 0 if launchd lists it; 2 if launchd never answers, each try given longer than the last. The list
+# is read whole before it is searched: grep -q would stop reading at the match, and launchctl, still writing, would die
+# of SIGPIPE and fail the pipeline.
 running() {
-  local name=$1 seconds began jobs status asked=$SECONDS
+  local name=$1 seconds began jobs status
   kill -0 "$launched" 2> /dev/null || return 1
   for seconds in "${tries[@]}"; do
     began=$SECONDS
@@ -39,10 +38,8 @@ running() {
     status=$?
     took "$name: launchd's list of jobs" $(( SECONDS - began )) 10
     if (( status == 0 )); then
-      grep -qF "UIKitApplication:$bundle[" <<< "$jobs" && return 0
-      (( SECONDS - asked >= 5 )) && ! kill -0 "$launched" 2> /dev/null || return 1
-      echo "::warning::$name: launchd listed the app no more, but only after its launch had ended, later than the screenshot"
-      return 0
+      grep -qF "UIKitApplication:$bundle[" <<< "$jobs"
+      return
     fi
     echo "::warning::$name: the simulator's launchd gave no list of jobs (it ended with $status after $(( SECONDS - began )) s of $seconds)"
     slow+="$name: launchd gave no list of jobs, after $(( SECONDS - began )) s"$'\n'
@@ -53,8 +50,9 @@ running() {
 # Ends the app, after the screenshot of the run NAME, whose launch its alarm stops at DEADLINE, in SECONDS. 0 once it
 # has ended here, or may have, so that how it ended goes unheeded; 1 if it ended by itself, so that how it ended counts:
 # its launch ended a second or more before the deadline, before simctl was asked, or within 5 s of simctl failing to end
-# it, no try having timed out. A launch gone later than that, which its alarm may have stopped with the app still
-# running, leaves how the app ended hidden, and the app is ended all the same. A simulator that doesn't end it, each try
+# it, no try having timed out; 2 if its launch ended later than that, which its alarm may have stopped with the app
+# still running, so that the launch's status says which: SIGALRM's 142 if its alarm did, and the app is ended all the
+# same, as it is after 0. A simulator that doesn't end it, each try
 # given longer than the last, is stuck: its launch is stopped, and it is rebooted, once, each step of that timed; a
 # simulator stuck again after that, or one that doesn't shut down or boot again, fails, and its run isn't taken again.
 end_app() {
@@ -78,8 +76,9 @@ end_app() {
         (( waited += 1 ))
       done
       if ! kill -0 "$launched" 2> /dev/null; then
-        (( SECONDS < deadline - 1 )) || gone=1
-        return $(( timed_out || gone ? 0 : 1 ))
+        (( timed_out )) && return 0
+        (( gone || SECONDS >= deadline - 1 )) && return 2
+        return 1
       fi
     fi
     (( status == 142 )) && timed_out=1
@@ -92,7 +91,7 @@ end_app() {
     echo "::error::$name could not be ended after its screenshot, though its simulator had been rebooted once for that"
     failed=1
     late=0
-    return 0
+    return $(( gone ? 2 : 0 ))
   fi
   rebooted+=" $device"
   echo "::warning::$name could not be ended after its screenshot: its simulator is stuck, so it is to be rebooted"
@@ -111,7 +110,7 @@ end_app() {
   else
     slow+="$name: the simulator rebooted as stuck, in $(( SECONDS - began )) s"$'\n'
   fi
-  return 0
+  return $(( gone ? 2 : 0 ))
 }
 
 # The run with a still NAME, LIMIT and SHOT as run takes them, with its options, taken again while the simulator is too
