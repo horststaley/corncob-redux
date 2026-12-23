@@ -212,7 +212,7 @@ check "end_app: a launch gone by its deadline leaves how the app ended to the la
 fresh
 stop "$launched"
 end_app overstayed "$SECONDS" > /dev/null
-check "end_app: an app whose launch its alarm stopped is still ended" "$?" is 0
+check "end_app: an app whose launch its alarm stopped is still ended, the launch's status saying how" "$?" is 2
 check "end_app: simctl is asked to end it" "$(calls terminate)" is 1
 ( sleep 3; kill -9 "$app" ) > /dev/null 2>&1 &
 wait "$app" 2> /dev/null
@@ -283,7 +283,8 @@ end_app overstayed-stuck "$SECONDS" > /dev/null
 check "end_app: a stuck simulator is rebooted though the launch's alarm stopped it, which its status says" "$? $(calls shutdown) $(calls use) $failed" is "2 1 1 0"
 check "end_app: a run whose simulator was rebooted is still taken again" "$late" is 1
 
-# The runs take takes: as simulator-run.sh's run, but each only logs which take of the run it is, is late as
+# The runs take takes: as simulator-run.sh's run, but each only logs which take of the run it is, with a screenshot's
+# error if it is late, is late as
 # STAND_IN/late says for each, a line each, then not, and takes the seconds STAND_IN/durations says, or none: the
 # stand-in's own work can take a second more, as a second ticks over.
 out=$stand_in/runs
@@ -294,6 +295,7 @@ run() {
   echo "take $(calls run) of $1" > "$out/$1.log"
   late=$(sed -n "$(calls run)p" "$stand_in/late" 2> /dev/null)
   late=${late:-0}
+  (( late )) && { echo "error of take $(calls run)" > "$out/$1.err"; } 2> /dev/null
   local duration
   duration=$(sed -n "$(calls run)p" "$stand_in/durations" 2> /dev/null)
   SECONDS=$(( SECONDS + ${duration:-0} ))
@@ -316,6 +318,8 @@ check "take: it is taken again as asked" "$(cat "$stand_in/run-options")" is \
   $'slow-still 300 13 --seconds=360 --show-more\nslow-still 300 13 --seconds=360 --show-more'
 check "take: its first take's log is kept" "$(cat "$out/slow-still-take1.log")" is "take 1 of slow-still"
 check "take: the second take's log is the run's" "$(cat "$out/slow-still.log")" is "take 2 of slow-still"
+check "take: the first take's screenshot error is kept beside its log, not left as the run's" \
+  "$(cat "$out/slow-still-take1.err") / $([[ -f $out/slow-still.err ]] && echo left)" is "error of take 1 / "
 check "take: taking it again is warned of" "$(cat "$stand_in/out")" has "::warning::slow-still is taken again"
 check "take: and is a slow step" "$slow" has "slow-still: taken again, the simulator too slow for its still on take 1"
 check "take: the time the second take took is spent of the time left for that, the first's not" \

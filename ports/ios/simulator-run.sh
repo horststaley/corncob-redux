@@ -248,10 +248,10 @@ run() {
     echo "::warning::$name overstayed its $limit s while it was being ended"
     ended=0
   fi
-  # One the simulator was too slow for is taken again only if its app was ended here and stopped on no error: an app
-  # given --seconds to outlast its run that ended by itself ended early.
-  if (( late )) && { (( !stopping )) || grep -q '^ERROR: ' "$out/$name.log"; }; then
-    echo "::error::$name had no still, and its app stopped on an error or ended by itself, so it is not taken again"
+  # A run with a still gives the app --seconds to outlast it, and every check and end of it after, so an app that ended
+  # by itself ended early, which fails, and is not taken again; nor is one that stopped on an error, as below.
+  if (( shot > 0 && !stopping )); then
+    echo "::error::$name ended by itself, before its --seconds"
     failed=1
     late=0
   fi
@@ -301,9 +301,9 @@ recorded() {
 controls() {
   local more
   for more in "" "-more"; do
-    take "$1-flight$more" 300 13 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=360 --no-sound \
+    take "$1-flight$more" 300 13 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=900 --no-sound \
       --no-music ${more:+--show-more}
-    take "$1-walking$more" 300 11 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=360 --no-sound --no-music ${more:+--show-more}
+    take "$1-walking$more" 300 11 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=900 --no-sound --no-music ${more:+--show-more}
   done
 }
 
@@ -399,7 +399,7 @@ while IFS=$'\t' read -r -u 3 role udid name; do
       # Its screenshot, from a flight of its own, which is ended once it is taken: one taken in the timed flight could
       # outlast it.
       take "flight-$renderer-still" 300 24 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
-        --seconds=360 --no-sound --no-music
+        --seconds=900 --no-sound --no-music
     done
     # Frame times with the session's record on and off: each flight, then the two of each setting together. The median
     # frame is the steadiest measure, as a stall of the machine's moves it least. Like the game's own summary of a
@@ -499,5 +499,5 @@ PYTHON
   fi
   xcrun simctl shutdown "$device" 2> /dev/null
 done 3<<< "$devices"
-slow_steps | tee "$out/slow-steps.txt"
+slow_steps | tee "$out/slow-steps.txt" || failed=1
 exit "$failed"

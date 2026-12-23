@@ -11,7 +11,7 @@ tries=(30 60 120)                                                     # The seco
 launched=                                                             # The run's simctl launch, ending with the app.
 late=0                                                                # 1 if the simulator was too slow for the run's still.
 slow=                                                                 # The slow steps, a line each.
-rebooted=                                                             # The UDIDs of simulators rebooted as stuck.
+rebooted=                                                             # The UDIDs of stuck simulators a reboot was tried on.
 takes=3                                                               # The times a run with a still may be taken.
 retakes_left=600                                                      # The seconds left for runs taken again, at most.
 
@@ -67,7 +67,7 @@ end_app() {
     status=$?
     spent=$(( SECONDS - began ))
     took "$name: ending the app" "$spent" 10
-    (( status == 0 )) && return 0
+    (( status == 0 )) && return $(( gone ? 2 : 0 ))
     if (( status != 142 )); then
       # simctl found nothing to end, as the launch's end soon shows, or failed, the launch going on.
       waited=0
@@ -88,7 +88,7 @@ end_app() {
   pkill -P "$launched" 2> /dev/null
   kill "$launched" 2> /dev/null
   if [[ $rebooted == *" $device"* ]]; then
-    echo "::error::$name could not be ended after its screenshot, though its simulator had been rebooted once for that"
+    echo "::error::$name could not be ended after its screenshot, though a reboot of its simulator had been tried once for that"
     failed=1
     late=0
     return $(( gone ? 2 : 0 ))
@@ -132,7 +132,8 @@ take() {
       failed=1
       return
     fi
-    if ! mv "$out/$name.log" "$out/$name-take$time.log"; then
+    if ! mv "$out/$name.log" "$out/$name-take$time.log" ||
+        { [[ -f $out/$name.err ]] && ! mv "$out/$name.err" "$out/$name-take$time.err"; }; then
       echo "::error::$name had no still, and its log could not be kept to take it again"
       failed=1
       return
