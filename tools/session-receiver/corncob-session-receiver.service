@@ -1,0 +1,17 @@
+# The play sessions' receiver, as a systemd user unit: see README.md beside this file.
+[Unit]
+Description=Corncob Redux play session receiver
+
+[Service]
+ExecStart=/usr/bin/python3 -I %h/.local/lib/corncob-session-receiver/session_receiver.py %h/.config/corncob-session-receiver.toml
+Restart=on-failure
+RestartSec=30
+UMask=0077
+NoNewPrivileges=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET
+MemoryMax=256M
+TasksMax=64
+
+[Install]
+WantedBy=default.target

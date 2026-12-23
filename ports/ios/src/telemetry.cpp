@@ -150,27 +150,32 @@ void on_crash(int const signal, siginfo_t *const info, void *) {
 
 } // anonymous namespace
 
-std::vector<std::filesystem::path> prune(std::filesystem::path const &folder, std::size_t const keep, std::uintmax_t const budget) {
-  std::vector<std::pair<std::filesystem::path, std::uintmax_t>> sessions;
+std::vector<kept_session> sessions(std::filesystem::path const &folder) {
+  std::vector<kept_session> found;
   std::error_code error;
   for(std::filesystem::directory_iterator entry{folder, error}; !error && entry != std::filesystem::directory_iterator{}; entry.increment(error)) {
     std::error_code size_error;
     if(!session_file(*entry)) continue;
     auto const bytes{entry->file_size(size_error)};
-    sessions.emplace_back(entry->path(), size_error ? 0 : bytes);
+    found.push_back({entry->path(), size_error ? 0 : bytes});
   }
   // Named for the moment each began, so in order of age.
-  std::ranges::sort(sessions, {}, [](auto const &session){return age(session.first);});
+  std::ranges::sort(found, {}, [](kept_session const &session){return age(session.file);});
+  return found;
+}
+
+std::vector<std::filesystem::path> prune(std::filesystem::path const &folder, std::size_t const keep, std::uintmax_t const budget) {
+  auto const kept{sessions(folder)};
   std::uintmax_t total{0};
-  for(auto const &session : sessions) total += session.second;
+  for(auto const &session : kept) total += session.bytes;
   std::vector<std::filesystem::path> removed;
-  for(auto const &session : sessions) {
-    if(sessions.size() - removed.size() <= keep && total <= budget) break;
+  for(auto const &session : kept) {
+    if(kept.size() - removed.size() <= keep && total <= budget) break;
     // One that can't be removed still takes its space.
     std::error_code remove_error;
-    if(!std::filesystem::remove(session.first, remove_error)) continue;
-    removed.push_back(session.first);
-    total -= session.second;
+    if(!std::filesystem::remove(session.file, remove_error)) continue;
+    removed.push_back(session.file);
+    total -= session.bytes;
   }
   return removed;
 }

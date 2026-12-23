@@ -5,8 +5,8 @@
 # times side by side, with a screenshot of each renderer's; a shaky hand's flight, raw and steadied, measuring how much
 # the tilt shakes the stick and the aircraft; a walking hand on foot, logging how the pilot turns and looks, with stills
 # of it; stills of GEN-49's White Sands landing with each renderer at set moments, as the capture tool takes them; a
-# short session played through a menu and back, and one that crashes, each read by read-telemetry.py; and the home
-# screen with the app's icon. On that iPhone, the iPhone Duo, an iPad and a small
+# short session played through a menu and back, and one that crashes, each read by read-telemetry.py; the home screen
+# with the app's icon; and simulator-send.sh's sending of sessions. On that iPhone, the iPhone Duo, an iPad and a small
 # iPhone: screenshots of the buttons in flight and on foot, with their pop-out shut and open, and the screen each gives
 # the app in each run's log. The Duo's are taken folded, on its outer screen, and then unfolded, on its inner one, by
 # the devicehubctl that DEVICEHUBCTL names (github.com/ChrisThoma/devicehubctl), as simctl has no way to unfold it; with
@@ -516,6 +516,8 @@ PYTHON
     xcrun simctl terminate "$device" "$bundle" 2> /dev/null
     sleep 3
     xcrun simctl io "$device" screenshot "$out/home-screen.png" > /dev/null 2>&1 || { echo "::error::No screenshot of the home screen"; failed=1; }
+    # Last on this device, as it leaves a copy of the app there that sends its sessions.
+    "$(dirname "$0")/simulator-send.sh" "$device" "$app" "$out/sending" || failed=1
   fi
   xcrun simctl shutdown "$device" 2> /dev/null
 done 3<<< "$devices"

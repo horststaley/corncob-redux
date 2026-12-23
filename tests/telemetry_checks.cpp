@@ -10,6 +10,7 @@
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
+#include "ports/ios/src/outbox.h"
 #include "ports/ios/src/telemetry.h"
 
 namespace {
@@ -170,6 +171,58 @@ void crash_checks(fs::path const &root) {
   require(text.find(" bt n=0 addr=0x") != std::string::npos && text.find(" image=") != std::string::npos, "the crash has no backtrace:\n" + text);
 }
 
+void outbox_checks(fs::path const &root) {
+  /// Each finished session is to be sent until the receiver has it, oldest first, and never again after
+  auto const folder{fresh(root / "outbox")};
+  auto const list{folder / "sent-sessions"};
+  auto const session{[&](std::string const &name){return folder / ("session-20261223-" + name + ".log");}};
+  make(session("120000-10"), 10);
+  make(session("120000-2"), 10);
+  make(session("110000"), 10);
+  make(session("100000"), 0);
+  make(session("130000"), 10);
+  make(folder / "notes.log", 10);
+  fs::path const none;
+  using telemetry::send_result;
+  {
+    telemetry::outbox outbox{folder, list};
+    require(outbox.next(session("130000")) == session("110000"), "an empty session or a newer one is to be sent first");
+    // A failure leaves it the next to send, after a wait that grows to half an hour.
+    int waited{0};
+    for(int const minutes : {1, 2, 4, 8, 16, 30, 30, 30}) {
+      require(outbox.answered(session("110000"), ++waited % 2 == 0 ? 0 : 503) == send_result::failed, "no answer, or an error's, is no failure");
+      require(outbox.wait() == std::chrono::minutes{minutes}, std::format("the wait after {} failures isn't {} minutes", waited, minutes));
+    }
+    require(outbox.next(none) == session("110000"), "a session that failed isn't to be sent again");
+    require(outbox.answered(session("110000"), 200) == send_result::sent && outbox.next(none) == session("120000-2"), "a session sent is to be sent again");
+    outbox.answered(session("120000-2"), 502);
+    require(outbox.wait() == std::chrono::minutes{1}, "a session sent doesn't end the row of failures");
+    // One the receiver won't take doesn't hold up the rest.
+    require(outbox.answered(session("120000-2"), 413) == send_result::refused && outbox.next(none) == session("120000-10"), "a refused session holds up the rest");
+    outbox.answered(session("120000-10"), 200);
+    require(outbox.next(session("130000")) == std::nullopt, "the session being recorded is to be sent");
+    require(outbox.next(none) == session("130000"), "a session isn't to be sent once it has ended");
+  }
+  {
+    // The app starts again: what was sent stays sent, and what was refused gets another try.
+    telemetry::outbox outbox{folder, list};
+    require(outbox.next(none) == session("120000-2"), "a start forgets what was sent, or never tries a refused session again");
+    fs::remove(session("110000"));
+    outbox.answered(session("120000-2"), 200);
+    require(read(list) == "session-20261223-120000-10.log\nsession-20261223-120000-2.log\n", "the list isn't of the sessions sent and still kept: " + read(list));
+  }
+  {
+    // Where the list can't be written, this run still sends each once.
+    telemetry::outbox outbox{folder, folder / "missing" / "sent-sessions"};
+    outbox.answered(session("120000-2"), 200);
+    require(outbox.next(none) == session("120000-10"), "a session is to be sent twice where the list can't be written");
+  }
+  for(int const status : {0, 100, 201, 204, 302, 401, 403, 404, 408, 429, 500, 502, 503, 507}) {
+    require(telemetry::result_of(status) == send_result::failed, std::format("{} isn't tried again later", status));
+  }
+  require(!telemetry::outbox{root / "nowhere", list}.next(none), "there is a session to send in no folder");
+}
+
 void cost_checks(fs::path const &root) {
   /// What the recorder costs a frame, at the most: here every frame writes what the app writes only once a second, a
   /// frames line with its histogram, the stick and the aircraft, so the real cost is less
@@ -202,11 +255,12 @@ int main(int const argc, char **const argv) {
     recorder_checks(root);
     limit_checks(root);
     crash_checks(root);
+    outbox_checks(root);
     cost_checks(root);
   } catch(std::exception const &error) {
     std::cerr << "FAILED: " << error.what() << std::endl;
     return EXIT_FAILURE;
   }
-  std::cout << "sessions are written, limited, pruned and keep their crashes" << std::endl;
+  std::cout << "sessions are written, limited, pruned, keep their crashes and are sent once" << std::endl;
   return EXIT_SUCCESS;
 }

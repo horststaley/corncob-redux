@@ -66,6 +66,8 @@
   <true/>
   <key>LSSupportsOpeningDocumentsInPlace</key>
   <true/>
+  <key>CorncobSessionReceiver</key>
+  <string>${receiver}</string>
   <key>GCSupportsControllerUserInteraction</key>
   <true/>
   <key>GCSupportedGameControllers</key>

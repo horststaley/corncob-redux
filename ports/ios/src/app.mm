@@ -26,6 +26,7 @@
 #include "hid_keys.h"
 #include "metal_presenter.h"
 #include "screen_turn.h"
+#include "session_sender.h"
 #include "telemetry.h"
 #include "tilt.h"
 #include "touch_game.h"
@@ -47,6 +48,8 @@ std::array<double, 6> constexpr sensitivities{0.0, 0.5, 0.75, 1.0, 1.5, 2.0};
 NSString *const sensitivity_setting{@"tiltSensitivity"};
 // Whether play sessions are recorded, on unless turned off.
 NSString *const telemetry_setting{@"telemetry"};
+// Whether finished sessions are sent to the build's receiver, if it names one, on unless turned off.
+NSString *const sending_setting{@"sendSessions"};
 
 namespace telemetry = corncob::ios::telemetry;
 
@@ -101,7 +104,7 @@ static_assert([]{
   }
   return true;
 }(), "control_names has each control once, in order");
-std::array<std::pair<pad_button, std::string_view>, 16> constexpr button_names{{
+std::array<std::pair<pad_button, std::string_view>, 17> constexpr button_names{{
   {pad_button::view, "view"},
   {pad_button::recentre, "level"},
   {pad_button::menu, "menu"},
@@ -118,6 +121,7 @@ std::array<std::pair<pad_button, std::string_view>, 16> constexpr button_names{{
   {pad_button::keyboard, "keyboard"},
   {pad_button::sensitivity, "tilt"},
   {pad_button::telemetry, "log"},
+  {pad_button::sending, "send"},
 }};
 
 std::string_view pad_name(corncob::ios::pad_tap const tap) {
@@ -310,6 +314,9 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   NSString *reported;                                                          // The screen as last printed.
   // The play session being recorded, if one is.
   std::unique_ptr<telemetry::recorder> session;
+  bool logging;                                                                // Whether LOG is on, as it stays once a session has ended with the game.
+  bool away;                                                                   // Whether the app is in the background.
+  CorncobSessionSender *sender;                                                // Nil where the build names no receiver.
   double last_shown;                                                           // When the frame before was shown, 0 after a pause.
   bool shown_now;                                                              // Whether this tick put a frame on the screen.
   std::string layout_noted;                                                    // The layout as last recorded.
@@ -361,9 +368,11 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     [motion startDeviceMotionUpdates];
   }
   [self watchTheSystem];
+  sender = [[CorncobSessionSender alloc] initWithFolder:[documents URLByAppendingPathComponent:@"telemetry" isDirectory:YES]];
   NSNumber *const recording{[NSUserDefaults.standardUserDefaults objectForKey:telemetry_setting]};
   if(options.telemetry.value_or(recording ? recording.boolValue : true)) [self startSession];
   pad.recording = session ? @"LOG ON" : @"LOG OFF";
+  [self updateSending];
   started = CACurrentMediaTime();
   link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
   link.preferredFrameRateRange = CAFrameRateRangeMake(60, 60, 60);
@@ -410,14 +419,30 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   if(self.view.window) [self noteLayout];
   if(game) game->record(session.get());
   telemetry::records(session.get());
+  logging = true;
 }
 
 - (void)stopSession {
+  logging = false;
   if(!session) return;
   session->line("telemetry", "state=off");
   telemetry::records(nullptr);
   if(game) game->record(nullptr);
   session.reset();
+}
+
+- (bool)sendsSessions {
+  NSNumber *const saved{[NSUserDefaults.standardUserDefaults objectForKey:sending_setting]};
+  return saved ? saved.boolValue : true;
+}
+
+// Sessions are sent while LOG and SEND are both on, each but the one being recorded. SEND shows only where there is a
+// receiver to send to.
+- (void)updateSending {
+  if(!sender) return;
+  bool const on{[self sendsSessions]};
+  pad.sending = on ? @"SEND ON" : @"SEND OFF";
+  [sender allow:logging && on recording:session ? @(session->path().c_str()) : nil];
 }
 
 - (void)notePress:(corncob::ios::pad_tap)tap held:(NSTimeInterval)held {
@@ -442,16 +467,32 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 - (void)noteApp:(NSString *)state {
   // The time away isn't a frame's.
   last_shown = 0;
+  // Back from the background, the sessions waiting are tried at once: the network may be another. A launch, which comes to
+  // the foreground too, tries them itself.
+  if(away && [state isEqualToString:@"foreground"]) [sender tryNow];
+  away = [state isEqualToString:@"background"];
   if(!session) return;
   session->line("app", "state={}", text_of(state));
   // A suspended app may never run again: what it has recorded is written first.
   if([state isEqualToString:@"background"]) session->flush();
 }
 
-// The app ends itself: the session is written to its end first.
+// The game is done: the session is written to its end, and sent.
 - (void)endSession {
   telemetry::records(nullptr);
   session.reset();
+  [self updateSending];
+}
+
+// The app ends itself, with the session ended and, where there is a receiver, up to 3 seconds to send it: one not sent
+// by then is sent when the app next starts.
+- (void)exitWith:(int)status {
+  game.reset();
+  [self endSession];
+  if(!sender) exit(status);
+  [link invalidate];
+  link = nil;
+  [sender finishWithin:3 then:^{exit(status);}];
 }
 
 // The screen as laid out: its size changes as a foldable folds or unfolds, and the view's as it turns, and the unfolded
@@ -949,6 +990,11 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
         }
         [NSUserDefaults.standardUserDefaults setBool:session != nullptr forKey:telemetry_setting];
         pad.recording = session ? @"LOG ON" : @"LOG OFF";
+        [self updateSending];
+        break;
+      case pad_button::sending:
+        [NSUserDefaults.standardUserDefaults setBool:![self sendsSessions] forKey:sending_setting];
+        [self updateSending];
         break;
       case pad_button::more:
         break;
@@ -999,9 +1045,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       // still asked for and not yet made fails the run.
       bool const missed{!options.capture.empty() && !captured};
       if(missed) std::cout << "Could not capture " << options.capture << ": the run ended first" << std::endl;
-      game.reset();
-      [self endSession];
-      exit(missed ? EXIT_FAILURE : EXIT_SUCCESS);
+      [self exitWith:missed ? EXIT_FAILURE : EXIT_SUCCESS];
+      return;
     }
     if(shown.flying && !was_flying && !owed) [self noteCentre:"flight"];
     was_flying = shown.flying;
@@ -1029,9 +1074,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       std::cout << (written ? "Captured " : "Could not capture ") << url.path.UTF8String << std::endl;
       // A still is all a capture without --seconds is for; a capture that failed fails the run at once.
       if(options.seconds <= 0 || !written) {
-        game.reset();
-        [self endSession];
-        exit(written ? EXIT_SUCCESS : EXIT_FAILURE);
+        [self exitWith:written ? EXIT_SUCCESS : EXIT_FAILURE];
       }
     }
   }

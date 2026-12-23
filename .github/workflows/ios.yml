@@ -65,6 +65,8 @@ jobs:
           app=$(find build-ios -type d -path "*/Release-$SDK/Corncob.app" -prune | head -n 1)
           [[ -n $app ]] || { echo "::error::The build made no Corncob.app"; exit 1; }
           plutil -lint "$app/Info.plist"
+          # The apps kept here are public, and so is this log: neither may name a receiver for play sessions.
+          [[ -z $(plutil -extract CorncobSessionReceiver raw "$app/Info.plist") ]] || { echo "::error::The app may name a receiver"; exit 1; }
           plutil -p "$app/Info.plist"
           lipo -info "$app/Corncob"
           test -f "$app/Assets.car"
@@ -90,6 +92,9 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+      # Only the TestFlight job builds with the receiver's address: here a made-up one, once the app above is kept.
+      - name: Check that a receiver's address isn't printed
+        run: ports/ios/receiver-address-checks.sh build-ios ${{ matrix.sdk }}
 
   # By simulator-app's own steps; a job of its own, not a matrix, so that it keeps its name when skipped.
   device-app:
@@ -256,11 +261,17 @@ jobs:
           cmake --version
       # The team ID lands in the build tree and derived data, so both stay in the runner's temporary folder. The build
       # number is the run's number and attempt, so that a rerun after an upload still raises it.
+      # The receiver's address is private, and optional: masked in the log, parts and all, and only in the app's Info.plist,
+      # which is never printed.
       - name: Configure for the developer account
         if: steps.secrets.outputs.present == 'true'
+        env:
+          RECEIVER: ${{ secrets.SESSION_RECEIVER_URL }}
         run: |
+          ports/ios/mask-receiver.sh "$RECEIVER"
           cmake -S . -B "$RUNNER_TEMP/build-ios" -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 \
-            -DCORNCOB_IOS_TEAM="$TEAM_ID" -DCORNCOB_IOS_BUNDLE_ID="$BUNDLE_ID" -DCORNCOB_IOS_BUILD_NUMBER=${{ github.run_number }}.${{ github.run_attempt }}
+            -DCORNCOB_IOS_TEAM="$TEAM_ID" -DCORNCOB_IOS_BUNDLE_ID="$BUNDLE_ID" -DCORNCOB_IOS_BUILD_NUMBER=${{ github.run_number }}.${{ github.run_attempt }} \
+            -DCORNCOB_IOS_RECEIVER="$RECEIVER"
       - name: Archive and upload
         if: steps.secrets.outputs.present == 'true'
         env:
@@ -294,3 +305,23 @@ jobs:
       - name: Remove the key
         if: always()
         run: rm -f "$RUNNER_TEMP/AuthKey.p8"
+
+  # The logs and artifacts of the jobs above, looked through for a receiver's address: the made-up one that the app's
+  # builds were given, and on master any the TestFlight job was.
+  receiver-address:
+    name: ios / no receiver address made public
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs: [app, simulator, testflight]
+    if: ${{ !cancelled() }}
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Look through the logs and artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ports/ios/receiver-address-search.sh found
