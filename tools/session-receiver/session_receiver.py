@@ -95,6 +95,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     login = None
     session_bytes = None
     store = None
+    # Whether the request is the configured login's.
+    known = False
 
     def do_POST(self):
         try:
@@ -117,6 +119,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         # The login before all else, so that no one else learns anything from the answers.
         if self.headers.get_all(LOGIN_HEADER) != [self.login]:
             raise Refused(403, "not from the configured login")
+        self.known = True
         if self.path != PATH:
             raise Refused(404, "not where sessions go")
         length = self.headers.get("Content-Length", "")
@@ -150,8 +153,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.close_connection = True
 
     def finish(self):
-        """Closing on what wasn't read resets the connection, which can lose the answer: a little is read and let go."""
+        """Closing on what wasn't read resets the connection, which can lose the answer: a little is read and let go. Not
+        for other logins, whom nothing waits for, so that they can't keep the receiver busy."""
         super().finish()
+        if not self.known:
+            return
         try:
             self.connection.shutdown(1)
             self.connection.settimeout(1)
@@ -190,7 +196,7 @@ def configured(path):
     for name, value in settings.items():
         if name not in kinds:
             raise SystemExit(f"the configuration has no setting {name}")
-        if type(value) is not kinds[name] or not value or (kinds[name] is int and value < 0):
+        if type(value) is not kinds[name] or not value or (kinds[name] is int and value < 0) or (name == "port" and value > 65535):
             raise SystemExit(f"the configuration's {name} is not one")
     for name in ("login", "folder", "port"):
         if name not in settings:

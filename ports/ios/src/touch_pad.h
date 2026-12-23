@@ -78,12 +78,12 @@ struct pad_scene {
 bool held_control(game::control_id id);
 
 // Every button the pad may show, in flight, walking or the menus, each once, and those of them in MORE's pop-out, for the
-// session's record to name.
+// session's record to name; the one that turns sending on and off only where sessions can be sent.
 struct pad_buttons {
   std::vector<pad_tap> every;
   std::vector<pad_tap> popped;
 };
-pad_buttons every_pad_button();
+pad_buttons every_pad_button(bool sends);
 
 } // namespace corncob::ios
 

@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -132,6 +133,23 @@ class ReceiverChecks(unittest.TestCase):
         self.assertEqual(self.kept(), [])
         self.assertNotIn("example.com", self.log.getvalue())
 
+    def test_waits_for_no_other_login(self):
+        self.start()
+        with socket.create_connection(("127.0.0.1", self.port), timeout=10) as connection:
+            connection.sendall(b"POST /session HTTP/1.1\r\nTailscale-User-Login: other@example.com\r\nContent-Length: 1000\r\n\r\n")
+            began = time.monotonic()
+            answer = b""
+            while more := connection.recv(1000):
+                answer += more
+            # The body never came, and the connection is closed all the same: for the login it would be a second.
+            self.assertLess(time.monotonic() - began, 0.9)
+            self.assertIn(b" 403 ", answer)
+            time.sleep(0.2)
+            with self.assertRaises(OSError):
+                for _ in range(2):
+                    connection.sendall(b"x")
+                    time.sleep(0.1)
+
     def test_refuses_bad_names(self):
         self.start()
         for name in (None, "", "notes", "../" + NAME, "/tmp/" + NAME, NAME + "/..", NAME + ".log", NAME + "-0", NAME + "-1000", NAME + " ",
@@ -219,7 +237,7 @@ class ConfigurationChecks(unittest.TestCase):
 
     def test_refuses_what_is_wrong(self):
         good = {"login": '"pilot@example.com"', "folder": '"/srv/sessions"', "port": "47147"}
-        for change in ({"login": None}, {"folder": None}, {"port": None}, {"login": '""'}, {"port": '"47147"'}, {"port": "true"}, {"port": "-1"},
+        for change in ({"login": None}, {"folder": None}, {"port": None}, {"login": '""'}, {"port": '"47147"'}, {"port": "true"}, {"port": "-1"}, {"port": "65536"},
                        {"folder": '"sessions"'}, {"session_bytes": "0"}, {"logins": '"pilot@example.com"'}, {"login": "pilot"}):
             settings = {name: value for name, value in (good | change).items() if value is not None}
             self.file.write_text("".join(f"{name} = {value}\n" for name, value in settings.items()))

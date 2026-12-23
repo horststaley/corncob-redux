@@ -57,7 +57,7 @@ play() {
   local ended=$?
   cat "$out/$name.log"
   echo "::endgroup::"
-  (( ended != 142 )) || complain "the run $name never ended"
+  (( ended != 142 )) || { complain "the run $name never ended"; return 1; }
 }
 
 # The name of the newest session on the device.
@@ -102,8 +102,8 @@ for (( waited = 0; waited < 120; ++waited )); do
   sleep 1
 done
 rm "$work/failing"
-wait "$playing"
-# What complain did in the background is lost there.
+# What complain noted in the background is lost there.
+wait "$playing" || failed=1
 grep -q "^session sending: $third sent" "$out/again.log" || complain "the session that failed wasn't sent while the app ran"
 fourth=$(newest)
 expect "once the receiver worked again" "$third 503" "$third 200" "$fourth 200"

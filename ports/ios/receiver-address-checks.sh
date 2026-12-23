@@ -32,7 +32,7 @@ cat "$output"
 app=$(find "$build" -type d -path "*/Release-$sdk/Corncob.app" -prune | head -n 1)
 [[ $(plutil -extract CorncobSessionReceiver raw "$app/Info.plist") == "$address" ]] || fail "The app was not given the receiver's address"
 
-for wrong in "${address/https/http}" "$address/session?key=1" "made-up"; do
+for wrong in "${address/https/http}" "$address/session?key=1" "https://made-up.example:8147" "made-up"; do
   ! cmake -S . -B "$build" -DCORNCOB_IOS_RECEIVER="$wrong" > "$output" 2>&1 || fail "A wrong address builds"
   ! grep -qi made-up "$output" || fail "A wrong address is said"
 done

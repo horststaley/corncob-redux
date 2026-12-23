@@ -420,7 +420,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   UIScreen *const screen{UIScreen.mainScreen};
   session->line("display", "points={:.0f}x{:.0f} pixels={:.0f}x{:.0f} scale={:.2f} max_fps={}", screen.bounds.size.width, screen.bounds.size.height,
                 screen.nativeBounds.size.width, screen.nativeBounds.size.height, screen.nativeScale, screen.maximumFramesPerSecond);
-  auto const buttons{corncob::ios::every_pad_button()};
+  auto const buttons{corncob::ios::every_pad_button(sender != nil)};
   auto listed{[](std::vector<corncob::ios::pad_tap> const &taps){
     std::string names;
     for(auto const tap : taps) names += (names.empty() ? "" : ",") + std::string{pad_name(tap)};

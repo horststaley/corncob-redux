@@ -5,10 +5,11 @@ set(CORNCOB_IOS_BUNDLE_ID "com.corncobredux.game" CACHE STRING "The app's bundle
 set(CORNCOB_IOS_TEAM "" CACHE STRING "The Apple development team that signs the app; empty builds it unsigned")
 set(CORNCOB_IOS_BUILD_NUMBER "1" CACHE STRING "The build number, which each TestFlight upload must raise")
 
-# Private: never in the repository, a public log or an artifact, and so not said even when it is wrong.
+# Private: never in the repository, a public log or an artifact, and so not said even when it is wrong. A name in a
+# tailnet alone, which receiver-address-search.sh would find there.
 set(CORNCOB_IOS_RECEIVER "" CACHE STRING "The address play sessions are sent to, as tools/session-receiver has it; empty sends nothing")
 string(STRIP "${CORNCOB_IOS_RECEIVER}" receiver)
-if(receiver AND NOT receiver MATCHES "^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$")
+if(receiver AND NOT receiver MATCHES "^https://[A-Za-z0-9-]+([.][A-Za-z0-9-]+)+[.]ts[.]net(:[0-9]+)?/?$")
   message(FATAL_ERROR "CORNCOB_IOS_RECEIVER is not an address such as https://receiver.example.ts.net:8147")
 endif()
 

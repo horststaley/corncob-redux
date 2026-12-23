@@ -174,7 +174,7 @@ double heights(std::vector<item> const &items) {
 
 namespace corncob::ios {
 
-pad_buttons every_pad_button() {
+pad_buttons every_pad_button(bool const sends) {
   pad_buttons found;
   auto note{[](std::vector<pad_tap> &into, pad_tap const tap){
     if(std::ranges::find(into, tap) == into.end()) into.push_back(tap);
@@ -193,7 +193,8 @@ pad_buttons every_pad_button() {
     }
   }
   using enum pad_button;
-  for(pad_button const which : {up, down, left, right, accept, back, keyboard, sensitivity, telemetry, sending}) note(found.every, {which});
+  for(pad_button const which : {up, down, left, right, accept, back, keyboard, sensitivity, telemetry}) note(found.every, {which});
+  if(sends) note(found.every, {sending});
   return found;
 }
 
