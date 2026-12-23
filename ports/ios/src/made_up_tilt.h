@@ -34,6 +34,57 @@ struct shaky_hand {
   static double back(double seconds);
 };
 
+// A made-up hand for walking, which turns the pilot left, then right, and looks up, then down, coming back level after
+// each, in stretches from when the pilot is first seen walking. Before then, and from the start, the screen is held level
+// and tilted back 30 degrees, rather than the default centre's 40, so that the view stays level only if walking starts
+// from a recentre, as stepping out of an aircraft does.
+struct walking_stretch {
+  enum class meant {level, left, right, up, down};
+  char const *name;
+  double from;                                                                 // Seconds after walking began.
+  double to;
+  double roll;                                                                 // The hold, in degrees, as held_at takes it.
+  double back;
+  meant what;
+};
+inline constexpr walking_stretch walking_stretches[]{
+  {"level", 0, 5, 0, 30, walking_stretch::meant::level},
+  {"turn left", 5, 11, -10, 30, walking_stretch::meant::left},
+  {"level after turning left", 11, 15, 0, 30, walking_stretch::meant::level},
+  {"turn right", 15, 21, 20, 30, walking_stretch::meant::right},
+  {"level after turning right", 21, 25, 0, 30, walking_stretch::meant::level},
+  {"look up", 25, 30, 0, 20, walking_stretch::meant::up},
+  {"level after looking up", 30, 36, 0, 30, walking_stretch::meant::level},
+  {"look down", 36, 41, 0, 45, walking_stretch::meant::down},
+  {"level after looking down", 41, 47, 0, 30, walking_stretch::meant::level},
+};
+
+// The walking hand's gravity, seconds after walking began: negative before it has, and level after the last stretch.
+tilt_vec3 walking_gravity(double seconds);
+// The stretch the walking hand is in, seconds after walking began; none before or after them.
+walking_stretch const *walking_stretch_at(double seconds);
+
+// What the pilot did over each of the walking hand's stretches: how far the heading turned and where the view looked,
+// from a second in, once the steadying has followed the hand there.
+class walking_record {
+public:
+  // A frame, seconds after walking began, with the pilot's turn since then and the view's pitch, in degrees, positive
+  // right and up. A line for the log for each stretch that ended before it.
+  std::vector<std::string> frame(double seconds, double turned, double pitch);
+
+private:
+  std::size_t stretch{0};                                                      // The stretch being measured,
+  bool started{false};                                                         // whether its frames have begun,
+  int frames{0};                                                               // how many,
+  double first_at{0};                                                          // the first's and last's seconds,
+  double last_at{0};
+  double turned_from{0};                                                       // the pilot's turn then,
+  double turned_last{0};
+  double pitch_least{0};                                                       // and the view's pitch between them.
+  double pitch_most{0};
+  std::string close() const;
+};
+
 // A stretch of a shaky-hand flight measured: its name, and from and to, in seconds.
 struct shaky_window {
   char const *name;

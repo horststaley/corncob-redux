@@ -25,6 +25,8 @@ add_executable(corncob_ios MACOSX_BUNDLE
   src/touch_game.h
   src/touch_pad.h
   src/touch_pad.mm
+  src/walking_tilt.cpp
+  src/walking_tilt.h
   "${PROJECT_SOURCE_DIR}/src/platform/audio_output.cpp"
   "${PROJECT_SOURCE_DIR}/src/platform/audio_output.h"
 )

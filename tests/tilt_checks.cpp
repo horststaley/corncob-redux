@@ -14,6 +14,7 @@
 #include "ports/ios/src/made_up_tilt.h"
 #include "ports/ios/src/screen_turn.h"
 #include "ports/ios/src/tilt.h"
+#include "ports/ios/src/walking_tilt.h"
 #include "resources/assets.h"
 #include "world/theatre_catalog.h"
 
@@ -220,30 +221,86 @@ void flight_checks() {
                            level.pitch, level.roll, pulled.pitch, pushed.pitch, rolled.roll);
 }
 
-double looked(tilt_vec3 const gravity) {
-  /// A second on foot, the stick set by the tilt as the iOS game sets it on foot, and the pilot's view's pitch after it
-  resources::geometry_bank const geometry{resources::engine_data_asset()};
-  game::session walk{geometry, world::theatre{}};
-  if(walk.player() != game::player_mode::on_foot) throw std::runtime_error{"a theatre without training doesn't start on foot"};
-  auto const stick{tilt_to_axes(gravity, TILT_LANDSCAPE_RIGHT, tilt_default_reference(TILT_LANDSCAPE_RIGHT), 1)};
-  double const before{degrees(walk.camera().attitude.pitch)};
-  game::input_state input;
-  input.stick.roll = game::joystick_axis(static_cast<int16_t>(stick.x));
-  input.stick.pitch = game::joystick_axis(static_cast<int16_t>(stick.y));
-  for(int frame{0}; frame != 60; ++frame) walk.advance_time(input, 1.0 / 60);
-  return degrees(walk.camera().attitude.pitch) - before;
+// The pilot on foot, walked by a tilt from the centre, as the iOS game walks by it, for frames at 60 a second: how far
+// the heading has turned, positive right, and the view's pitch after them, positive up, in degrees, with each frame's.
+struct walked {
+  double turned;
+  double pitch;
+  double least_pitch;
+  double most_pitch;
+};
+
+walked walk_for(game::session &walk, tilt_angles const deflection, int const frames, double const sensitivity = 1) {
+  walked result{0, 0, 360, -360};
+  for(int frame{0}; frame != frames; ++frame) {
+    game::input_state input;
+    ios::walk_by_tilt(input, {deflection, sensitivity}, walk.pilot());
+    auto const before{walk.pilot().attitude.heading};
+    walk.advance_time(input, 1.0 / 60);
+    result.turned -= degrees(static_cast<maths::angle>(walk.pilot().attitude.heading - before));
+    result.pitch = -degrees(walk.pilot().attitude.pitch);
+    result.least_pitch = std::min(result.least_pitch, result.pitch);
+    result.most_pitch = std::max(result.most_pitch, result.pitch);
+  }
+  return result;
+}
+
+void walk_shape_checks() {
+  /// On foot, side-to-side tilt turns at a rate in proportion to it beyond the dead zone, and forward or back tilt sets
+  /// the view's pitch by how far it is held, each with no squared curve, and nothing for NaN
+  double const nan{std::numeric_limits<double>::quiet_NaN()};
+  double const infinity{std::numeric_limits<double>::infinity()};
+  auto const near{[](double const value, double const meant){return std::abs(value - meant) < 1e-9;}};
+  require(tilt_walk_turn(radians(1.9), 1) == 0 && tilt_walk_turn(radians(-2), 1) == 0 && tilt_walk_turn(nan, 1) == 0, "the dead zone turns the pilot");
+  require(near(tilt_walk_turn(radians(5), 1), 9) && near(tilt_walk_turn(radians(10), 1), 24) && near(tilt_walk_turn(radians(20), 1), 54) &&
+          near(tilt_walk_turn(radians(30), 1), 84) && near(tilt_walk_turn(radians(-10), 1), -24), "the turn isn't in proportion to the tilt");
+  require(tilt_walk_turn(radians(32.5), 1) == TILT_WALK_TURN_RATE && tilt_walk_turn(radians(80), 1) == TILT_WALK_TURN_RATE &&
+          tilt_walk_turn(infinity, 1) == TILT_WALK_TURN_RATE && tilt_walk_turn(-infinity, 1) == -TILT_WALK_TURN_RATE, "the turn isn't full beyond full tilt");
+  require(near(tilt_walk_turn(radians(10), 2), 48) && near(tilt_walk_turn(radians(10), 0.5), 12) && near(tilt_walk_turn(radians(10), nan), 24),
+          "sensitivity doesn't scale the turn");
+  require(tilt_walk_look(radians(1.9), 1) == 0 && tilt_walk_look(radians(-2), 1) == 0 && tilt_walk_look(nan, 1) == 0, "the dead zone looks up or down");
+  require(near(tilt_walk_look(radians(10), 1), 16) && near(tilt_walk_look(radians(-10), 1), -16) && near(tilt_walk_look(radians(10), 2), 32),
+          "the view's pitch isn't in proportion to the tilt");
+  require(tilt_walk_look(radians(60), 1) == TILT_WALK_LOOK_LIMIT_DEGREES && tilt_walk_look(-infinity, 1) == -TILT_WALK_LOOK_LIMIT_DEGREES,
+          "the view's pitch goes beyond its limit");
 }
 
 void walking_checks() {
-  /// On foot, tilting back looks up as it raises an aircraft's nose: the view's pitch turns the way the aircraft's does
+  /// On foot, the tilt turns the pilot the way it is held, at the rate it asks for, and holds the view at the pitch it
+  /// is held at, which comes back level and stays there with the device, and looks up when tilted back, as tilting back
+  /// raises an aircraft's nose
+  resources::geometry_bank const geometry{resources::engine_data_asset()};
+  game::session walk{geometry, world::theatre{}};
+  if(walk.player() != game::player_mode::on_foot) throw std::runtime_error{"a theatre without training doesn't start on foot"};
+  std::string rates;
+  for(double const tilt : {5.0, 10.0, 20.0, 30.0}) {
+    for(double const side : {1.0, -1.0}) {
+      walk_for(walk, {radians(side * tilt), 0}, 1);
+      double const rate{walk_for(walk, {radians(side * tilt), 0}, 120).turned / 2};
+      double const meant{tilt_walk_turn(radians(side * tilt), 1)};
+      require(std::abs(rate - meant) < 0.01 * std::abs(meant) + 0.05, std::format("{:+.0f} degrees of tilt turned {:+.2f} degrees a second, not {:+.2f}", side * tilt, rate, meant));
+      if(side > 0) rates += std::format("{}{:.0f} degrees {:.1f}", rates.empty() ? "" : ", ", tilt, rate);
+    }
+  }
   auto const level{fly(held(0, 40))};
   auto const pulled{fly(held(0, 5))};
-  double const up{looked(held(0, 5))};
-  double const down{looked(held(0, 75))};
-  require((up < 0) == (pulled.pitch < level.pitch) && std::abs(up) > 1.0 && (down < 0) != (up < 0) && std::abs(down) > 1.0,
-          std::format("on foot, tilting back turned the view {:+.1f} degrees and forward {:+.1f}; the aircraft's nose turned {:+.1f}", up, down,
-                      pulled.pitch - level.pitch));
-  std::cout << std::format("on foot, after a second: tilted back {:+.1f} degrees, forward {:+.1f}\n", up, down);
+  auto const centre{tilt_default_reference(TILT_LANDSCAPE_RIGHT)};
+  auto const back{walk_for(walk, tilt_deflection(held(0, 5), TILT_LANDSCAPE_RIGHT, centre), 30)};
+  require(back.pitch > 0 && pulled.pitch < level.pitch && std::abs(back.turned) < 0.01, std::format("tilting back looked {:+.1f} degrees up", back.pitch));
+  auto const up{walk_for(walk, {0, radians(10)}, 60)};
+  auto const held_up{walk_for(walk, {0, radians(10)}, 300)};
+  require(std::abs(up.pitch - 16) < 0.05 && held_up.most_pitch - held_up.least_pitch < 0.01,
+          std::format("held 10 degrees back, the view looked up {:+.2f}, then {:+.2f} to {:+.2f}", up.pitch, held_up.least_pitch, held_up.most_pitch));
+  auto const down{walk_for(walk, {0, radians(-15)}, 60)};
+  require(std::abs(down.pitch + 26) < 0.05, std::format("held 15 degrees forward, the view looked {:+.2f}", down.pitch));
+  auto const furthest{walk_for(walk, {0, radians(80)}, 60)};
+  require(std::abs(furthest.pitch - ios::walking_look_limit * 360.0 / 65'536.0) < 0.01, std::format("held far back, the view looked up {:+.2f}, beyond or short of the limit", furthest.pitch));
+  auto const back_level{walk_for(walk, {0, radians(1.5)}, 1)};
+  auto const stays{walk_for(walk, {radians(1.5), radians(-1.5)}, 600)};
+  require(std::abs(back_level.pitch) < 0.01 && std::abs(stays.least_pitch) < 0.01 && std::abs(stays.most_pitch) < 0.01 && stays.turned == 0,
+          std::format("held level, the view looked {:+.2f}, then {:+.2f} to {:+.2f} and turned {:+.2f}", back_level.pitch, stays.least_pitch, stays.most_pitch, stays.turned));
+  std::cout << std::format("on foot, degrees a second turned for degrees of tilt: {}; held 10 degrees back the view looks up {:+.1f}, 15 forward {:+.1f}, "
+                           "level {:+.2f} for ten seconds\n", rates, up.pitch, down.pitch, stays.most_pitch);
 }
 
 void steady_checks() {
@@ -385,6 +442,7 @@ int main() {
   steady_checks();
   shaky_checks();
   flight_checks();
+  walk_shape_checks();
   walking_checks();
   std::cout << "tilt maps to the stick and flies the aircraft" << std::endl;
   return EXIT_SUCCESS;

@@ -48,12 +48,31 @@ stick sets how fast the aircraft rolls and pitches, gently for a small tilt
 and quickly for a large one, so a few degrees make fine corrections and half
 the turn rate comes at about 23 degrees.
 
-On foot, the same tilt turns you, clockwise to the right, and looks up and down,
-towards you to look up; **▲** and **▼** walk forward and back. A
-controller's left stick does the same.
+On foot, the tilt is for walking rather than flying. Stepping out of an
+aircraft centres it on how you hold the phone then, so you can hold it however
+suits walking; **LEVEL** centres it again. Turning the screen like a wheel
+turns you, clockwise to the right, at a rate in proportion to the tilt beyond
+the same 2 degrees that do nothing, with no squared curve, so a few degrees
+already turn you and the rate is steady to aim with:
+
+| Tilt | 5° | 10° | 20° | 30° | 32° or more |
+| --- | --- | --- | --- | --- | --- |
+| Turn, degrees a second | 9 | 24 | 54 | 84 | 90 |
+
+Tilting the top towards you looks up and away from you looks down, as far as
+you hold it: 2 degrees of view for each degree of tilt beyond the 2 that do
+nothing, up to the game's limit of nearly straight up or down. The view stays
+where it is while you hold the phone still, and comes back level when you
+bring the phone back to level. **▲** and **▼** walk forward and back. The
+sensitivity below scales the turn and the look as it does the stick.
+
+A controller's left stick on foot works as before, as a mouse does on the PC:
+it turns you, and looks up and down at a rate, through the original's joystick
+response, and its view stays where the stick leaves it.
 
 **TILT**, at the top right of the menus, steps the sensitivity through ×0.5,
-×0.75, ×1, ×1.5 and ×2 (full deflection at 62, 42, 32, 22 and 17 degrees), then
+×0.75, ×1, ×1.5 and ×2 (full deflection, and on foot the full turn, at 62, 42,
+32, 22 and 17 degrees), then
 off; off, the device's motion is ignored, for flying with a controller or a
 keyboard. The setting is kept.
 
@@ -382,10 +401,10 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 | `--scene=NAME` | flies a scripted scene, such as `white-sands-landing` |
 | `--hold-at=SECONDS` | stops the `--scene` that far into its flight, still drawn, as the capture tool's `--advance` does |
 | `--capture=FILE.png` | saves the frame shown at `--capture-at` seconds, or once a scene holds after that, then ends unless `--seconds` is given; a run that ends before it fails |
-| `--capture-at=SECONDS` | when `--capture` saves, which needs it: `--capture=still.png --capture-at=10` |
+| `--capture-at=SECONDS` | when `--capture` saves, which needs it: `--capture=still.png --capture-at=10`; with `--simulate-tilt=walk`, in a session the walking hand walks, once the pilot has walked that long |
 | `--frame-times=FILE` | logs each flight frame's time, as the PC game's option does |
 | `--seconds=N` | ends the app after N seconds |
-| `--simulate-tilt=ROLL,BACK`, `wave` or `shaky` | a made-up tilt, sampled 60 times a second and steadied as the device's is: the screen turned ROLL degrees and tilted BACK from upright, or rolling and pitching to and fro, or a shaky hand, holding near the centre and then rolling into a bank, with a hand's tremor and the sensor's noise; free flight then starts in an aircraft 300 metres up rather than on foot, and it prints what the tilt does to the aircraft once a second, and for the shaky hand, whose hold and turn are timed from launch, as the wave is, how much the stick and the aircraft shook in its first flight and how far the steadying trails the tilt |
+| `--simulate-tilt=ROLL,BACK`, `wave`, `shaky` or `walk` | a made-up tilt, sampled 60 times a second and steadied as the device's is: the screen turned ROLL degrees and tilted BACK from upright, or rolling and pitching to and fro, or a shaky hand, holding near the centre and then rolling into a bank, with a hand's tremor and the sensor's noise; free flight then starts in an aircraft 300 metres up rather than on foot, and it prints what the tilt does to the aircraft once a second, and for the shaky hand, whose hold and turn are timed from launch, as the wave is, how much the stick and the aircraft shook in its first flight and how far the steadying trails the tilt. `walk` stays on foot, and walks only a free flight, which starts on foot: in training, a demonstration, the builder or a flight from the reserve's aircraft it holds no tilt that steers, and a controller connected flies as it does without a made-up tilt. It centres when the pilot is first seen walking and again on each step out of an aircraft, as the device does, runs by the seconds the game has walked the pilot, which a pause such as a radio message's holds, holding the screen tilted back 30 degrees rather than the default centre's 40, then turns left, then right, looks up, then down, back to level after each; it prints the tilt, the turn, the heading and the view's pitch once a second, and for each stretch whether the pilot turned and looked as meant |
 | `--raw-tilt` | flies the made-up tilt's samples unsteadied, mapped to the stick as before GEN-144, to compare |
 | `--throttle-up=SECONDS` | holds the throttle open from the start |
 | `--press=KEY@SECONDS,…` | presses keys at set times, 0 seconds or more: `enter`, `escape`, `space`, the arrows or a letter |
@@ -399,8 +418,10 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 Files are in the app's Documents folder. [simulator-run.sh](simulator-run.sh)
 is what CI runs in the simulator: free flight in White Sands with each
 renderer, flown by the made-up tilt, with the session's record on and off;
-the shaky hand's flight raw and steadied; stills of the White Sands landing; a
-short session through the menu and a crash, each read by read-telemetry.py;
+the shaky hand's flight raw and steadied; the walking hand on foot with stills
+of it turning left, turning right and back level; stills of the White Sands
+landing; a short session through the menu and a crash, each read by
+read-telemetry.py;
 and on a standard iPhone, the iPhone Duo, an iPad and a small iPhone,
 screenshots of the buttons in flight and on foot. The Duo's are taken folded,
 and again unfolded by [devicehubctl](https://github.com/ChrisThoma/devicehubctl),
@@ -417,7 +438,7 @@ the same geometry with the same shaders in Metal's language, and finishing the
 frame on the GPU as the OpenGL renderer does. The tilt's mapping and its
 steadying, in plain C in [src/tilt.c](src/tilt.c), are checked on every
 platform by the `ios_tilt` test, which also flies the game's aircraft by it,
-the shaky hand's flight raw and steadied among it.
+the shaky hand's flight raw and steadied among it, and walks its pilot by it.
 
 On a Mac, `-DCORNCOB_METAL=ON` with Apple's Clang builds the Metal renderer
 into the capture tool too, as CI's `metal-looks` job does to hold it to the

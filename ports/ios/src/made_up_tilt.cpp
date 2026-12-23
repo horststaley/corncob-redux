@@ -92,6 +92,68 @@ tilt_vec3 held_at(double const roll, double const back) {
   return {up, -across, -std::sin(b)};
 }
 
+walking_stretch const *walking_stretch_at(double const seconds) {
+  auto const found{std::ranges::find_if(walking_stretches, [&](walking_stretch const &stretch){return seconds >= stretch.from && seconds < stretch.to;})};
+  return found == std::end(walking_stretches) ? nullptr : &*found;
+}
+
+tilt_vec3 walking_gravity(double const seconds) {
+  auto const *const stretch{walking_stretch_at(seconds)};
+  return stretch ? held_at(stretch->roll, stretch->back) : held_at(0.0, 30.0);
+}
+
+std::vector<std::string> walking_record::frame(double const seconds, double const turned, double const pitch) {
+  std::vector<std::string> lines;
+  for(; stretch < std::size(walking_stretches) && seconds >= walking_stretches[stretch].to; ++stretch) {
+    lines.push_back(close());
+    started = false;
+  }
+  if(stretch >= std::size(walking_stretches) || seconds < walking_stretches[stretch].from + 1.0) return lines;
+  if(!started) {
+    started = true;
+    first_at = seconds;
+    turned_from = turned;
+    pitch_least = pitch_most = pitch;
+    frames = 0;
+  }
+  last_at = seconds;
+  turned_last = turned;
+  pitch_least = std::min(pitch_least, pitch);
+  pitch_most = std::max(pitch_most, pitch);
+  ++frames;
+  return lines;
+}
+
+std::string walking_record::close() const {
+  auto const &done{walking_stretches[stretch]};
+  if(!started || frames < 2 || last_at <= first_at) return std::format("walking hand, {}: too few frames to measure", done.name);
+  double const turn{turned_last - turned_from};
+  bool const still{std::abs(turn) <= 0.5};
+  bool const level{std::abs(pitch_least) <= 0.5 && std::abs(pitch_most) <= 0.5};
+  bool const steady{pitch_most - pitch_least <= 0.1};
+  bool meant{false};
+  switch(done.what) {
+  case walking_stretch::meant::level:
+    meant = still && level && steady;
+    break;
+  case walking_stretch::meant::left:
+    meant = turn <= -20.0 && level;
+    break;
+  case walking_stretch::meant::right:
+    meant = turn >= 20.0 && level;
+    break;
+  case walking_stretch::meant::up:
+    meant = still && steady && pitch_least >= 5.0;
+    break;
+  case walking_stretch::meant::down:
+    meant = still && steady && pitch_most <= -5.0;
+    break;
+  }
+  return std::format("walking hand, {}: turned {:+.1f} degrees in {:.1f} s, {:+.1f} a second (positive right); view pitch {:+.2f} to {:+.2f} degrees "
+                     "(positive up): {}",
+                     done.name, turn, last_at - first_at, turn / (last_at - first_at), pitch_least, pitch_most, meant ? "as meant" : "NOT as meant");
+}
+
 double shaky_hand::roll(double const seconds) {
   return seconds >= turn_from && seconds < turn_to ? 16.0 : 4.0;
 }

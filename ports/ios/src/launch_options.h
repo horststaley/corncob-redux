@@ -25,14 +25,16 @@ struct launch_options {
   double seconds{0};                                                           // Seconds after which the app ends itself; 0 never.
   // A tilt to fly by, made up for the simulator, which has no accelerometer: the screen turned clockwise by roll and
   // tilted back from upright by back, in degrees; or, waving, rolling and pitching to and fro in turn; or a shaky hand,
-  // whose flight is measured. Free flight with it starts in an aircraft in the air rather than on foot.
+  // whose flight is measured. Free flight with it starts in an aircraft in the air rather than on foot. Or a walking
+  // hand, which turns and looks about on foot, as free flight starts, and what the pilot does with it is measured.
   std::optional<double> tilt_roll;
   std::optional<double> tilt_back;
   bool tilt_wave{false};
   bool tilt_shaky{false};
+  bool tilt_walk{false};
   bool raw_tilt{false};                                                        // The made-up tilt flown unsteadied, as before GEN-144.
   // Whether the run flies by a made-up tilt.
-  bool made_up_tilt() const noexcept {return tilt_wave || tilt_shaky || tilt_roll.has_value();}
+  bool made_up_tilt() const noexcept {return tilt_wave || tilt_shaky || tilt_walk || tilt_roll.has_value();}
   double throttle_seconds{0};                                                  // Seconds to hold the throttle open from the start, to take off.
   // Keys pressed and released at set times, by GLFW code, for runs without hands, such as dismissing the first radio call.
   struct timed_key {
@@ -41,7 +43,8 @@ struct launch_options {
   };
   std::vector<timed_key> presses;
   std::string capture;                                                         // A PNG in Documents of the frame shown at capture_at seconds, or once a
-                                                                               // scene holds after that; without --seconds the app then ends.
+                                                                               // scene holds after that, or with the walking hand once its pilot
+                                                                               // has walked that long; without --seconds the app then ends.
   double capture_at{-1};
   bool no_sound{false};
   bool no_music{false};

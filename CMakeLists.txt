@@ -635,7 +635,7 @@ if(BUILD_TESTING)
   # The iOS game's tilt to fly, in plain C, and the turn of the screen it is measured on, built and checked on every platform.
   corncob_check(tilt_checks ios_tilt)
   target_sources(tilt_checks PRIVATE ports/ios/src/made_up_tilt.cpp ports/ios/src/made_up_tilt.h ports/ios/src/screen_turn.cpp ports/ios/src/screen_turn.h
-    ports/ios/src/tilt.c ports/ios/src/tilt.h tests/tilt_neither_landscape.c)
+    ports/ios/src/tilt.c ports/ios/src/tilt.h ports/ios/src/walking_tilt.cpp ports/ios/src/walking_tilt.h tests/tilt_neither_landscape.c)
   # As the app builds it: no fused multiply-adds, which its spec assumes.
   set_source_files_properties(ports/ios/src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
   # The iOS game's record of a play session, in C++ and POSIX, checked where there is POSIX; and its reader, on a session

@@ -43,6 +43,13 @@ typedef struct {
 #define TILT_LOWEST_SENSITIVITY 0.5
 #define TILT_HIGHEST_SENSITIVITY 2.0
 
+/* On foot, the turn's rate in degrees a second at full deflection, which side-to-side tilt reaches as the stick's does;
+   and the degrees the view looks up or down for each degree of forward or back tilt beyond the dead zone at sensitivity
+   1, as far as the limit. */
+#define TILT_WALK_TURN_RATE 90.0
+#define TILT_WALK_LOOK_GAIN 2.0
+#define TILT_WALK_LOOK_LIMIT_DEGREES 90.0
+
 /* The tilt from the reference, in radians, before it is shaped into the stick: roll positive turning the screen
    clockwise, pitch positive tilting its top towards the player. */
 typedef struct {
@@ -98,6 +105,16 @@ tilt_angles tilt_deflection(tilt_vec3 gravity, tilt_orientation orientation, til
 
 /* The stick for angles from tilt_deflection, or steadied from them: each shaped by tilt_shape_axis. */
 tilt_axes tilt_shape(tilt_angles deflection, double sensitivity);
+
+/* On foot, the turn for a roll from tilt_deflection, or steadied from it, in degrees a second, positive turning right:
+   none within the dead zone or for NaN, then in proportion to the roll beyond it, reaching TILT_WALK_TURN_RATE where
+   tilt_shape_axis reaches full deflection, and no more beyond. */
+double tilt_walk_turn(double roll_rad, double sensitivity);
+
+/* On foot, the view's pitch for a pitch from tilt_deflection, or steadied from it, in degrees, positive looking up: none
+   within the dead zone or for NaN, then TILT_WALK_LOOK_GAIN degrees, times the sensitivity, for each degree beyond it,
+   as far as TILT_WALK_LOOK_LIMIT_DEGREES. It depends on the pitch held alone, so a level device gives a level view. */
+double tilt_walk_look(double pitch_rad, double sensitivity);
 
 /* Forgets the samples steadied so far: the next is taken as it is. */
 void tilt_steady_reset(tilt_steady *steady);
