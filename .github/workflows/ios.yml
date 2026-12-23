@@ -29,25 +29,20 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
+# Mac runners are scarce, and GitHub cancels a job that waits too long for one. So a pull request's own runs build the
+# simulator app alone, and the other jobs wait for a run started by hand on the final head: see ports/ios/README.md's From CI.
 jobs:
-  app:
-    name: ios / ${{ matrix.name }}
+  simulator-app:
+    name: ios / simulator app
     runs-on: xcode-27
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: simulator app
-            sdk: iphonesimulator
-            artifact: corncob-redux-ios-simulator
-          - name: unsigned device app
-            sdk: iphoneos
-            artifact: corncob-redux-ios-device-unsigned
     defaults:
       run:
         shell: bash
-    steps:
+    env:
+      APP_SDK: iphonesimulator
+      APP_ARTIFACT: corncob-redux-ios-simulator
+    steps: &app_steps
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -55,17 +50,17 @@ jobs:
         run: |
           xcode-select -p
           xcodebuild -version
-          xcrun --sdk ${{ matrix.sdk }} --show-sdk-version
+          xcrun --sdk ${{ env.APP_SDK }} --show-sdk-version
           cmake --version
       - name: Configure
         run: |
-          cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=${{ matrix.sdk }} -DCMAKE_OSX_ARCHITECTURES=arm64 \
+          cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=${{ env.APP_SDK }} -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCORNCOB_IOS_BUILD_NUMBER=${{ github.run_number }}
       - name: Build
-        run: cmake --build build-ios --config Release --target corncob_ios -- -sdk ${{ matrix.sdk }} -quiet
+        run: cmake --build build-ios --config Release --target corncob_ios -- -sdk ${{ env.APP_SDK }} -quiet
       - name: Package
         env:
-          SDK: ${{ matrix.sdk }}
+          SDK: ${{ env.APP_SDK }}
         run: |
           app=$(find build-ios -type d -path "*/Release-$SDK/Corncob.app" -prune | head -n 1)
           [[ -n $app ]] || { echo "::error::The build made no Corncob.app"; exit 1; }
@@ -90,11 +85,25 @@ jobs:
       - name: Upload the app
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.artifact }}
+          name: ${{ env.APP_ARTIFACT }}
           path: dist/*
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+  # By simulator-app's own steps; a job of its own, not a matrix, so that it keeps its name when skipped.
+  device-app:
+    name: ios / unsigned device app
+    runs-on: xcode-27
+    timeout-minutes: 60
+    if: ${{ github.event_name != 'pull_request' }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      APP_SDK: iphoneos
+      APP_ARTIFACT: corncob-redux-ios-device-unsigned
+    steps: *app_steps
 
   # The simulator app booted in an iPhone simulator: free flight in White Sands with each renderer, flown by a made-up
   # tilt, with the session's record on and off; a shaky hand's flight raw and steadied; stills of the White Sands
@@ -104,7 +113,8 @@ jobs:
     name: ios / simulator runs
     runs-on: xcode-27
     timeout-minutes: 75
-    needs: app
+    needs: simulator-app
+    if: ${{ github.event_name != 'pull_request' }}
     defaults:
       run:
         shell: bash
@@ -198,7 +208,7 @@ jobs:
     name: ios / TestFlight upload
     runs-on: xcode-27
     timeout-minutes: 60
-    needs: app
+    needs: [simulator-app, device-app]
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
     environment: apple-testflight
     defaults:

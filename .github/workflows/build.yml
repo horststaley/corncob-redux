@@ -20,6 +20,11 @@ on:
   pull_request:
     paths: *build_paths
   workflow_dispatch:
+    inputs:
+      mac_only:
+        description: Run only the Mac jobs, the full set, and what they need (for a pull request's final head)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -37,11 +42,57 @@ env:
   # branch.
   FRAME_TIMES: ${{ github.event_name != 'pull_request' }}
 
+# Mac runners are scarce, and GitHub cancels a job that waits too long for one. So a pull request's own runs start one Mac
+# job, macos-arm64 / Release, or none when its change can't reach the Mac builds, and only once capture-tools has built
+# the game and passed its tests on Linux. The rest wait for a run started by hand on the final head: see README.md's
+# Development. Every other run starts them all.
 jobs:
+  mac-jobs:
+    name: Which Mac jobs run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      # "full", "light" or "skip". If this job does not succeed, the Mac jobs all run.
+      set: ${{ steps.decide.outputs.set }}
+    steps:
+      # A pull request's merge commit, whose first parent is its base.
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check the decisions
+        run: .github/scripts/mac-jobs-checks.sh
+      - name: Decide
+        id: decide
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          changed="$RUNNER_TEMP/changed.txt"
+          : > "$changed"
+          if [[ $GITHUB_EVENT_NAME == pull_request ]]; then
+            git diff --name-only --no-renames HEAD^1 HEAD > "$changed"
+          fi
+          jobs=$(.github/scripts/mac-jobs.sh "$GITHUB_EVENT_NAME" < "$changed" 2> "$RUNNER_TEMP/why.txt")
+          {
+            echo '### Mac jobs'
+            echo
+            echo "**$jobs**: $(cat "$RUNNER_TEMP/why.txt")."
+            if [[ $jobs == light ]]; then
+              echo
+              echo 'macos-arm64 / Release runs, and the other Mac jobs are skipped. To run them all on the final head:'
+              echo
+              echo '```'
+              echo "gh workflow run build.yml --ref $BRANCH -f mac_only=true"
+              echo '```'
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "set=$jobs" >> "$GITHUB_OUTPUT"
+
   build:
     name: ${{ matrix.platform }} / ${{ matrix.configuration }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    if: ${{ !inputs.mac_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -51,10 +102,8 @@ jobs:
             runner: ubuntu-24.04
           - platform: windows-x86_64
             runner: windows-2025
-          - platform: macos-arm64
-            runner: macos-15
         # Each platform is crossed with both configurations below.
-        platform: [linux-x86_64, windows-x86_64, macos-arm64]
+        platform: [linux-x86_64, windows-x86_64]
     defaults:
       run:
         shell: ${{ matrix.platform == 'windows-x86_64' && 'msys2 {0}' || 'bash' }}
@@ -62,7 +111,10 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
       CCACHE_MAXSIZE: 500M
       CMAKE_BUILD_PARALLEL_LEVEL: 3
-    steps:
+      # What the steps, which the macOS jobs below share, build.
+      BUILD_PLATFORM: ${{ matrix.platform }}
+      BUILD_CONFIGURATION: ${{ matrix.configuration }}
+    steps: &build_steps
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -113,10 +165,10 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: .cache/ccache
-          key: ccache-${{ matrix.platform }}-${{ matrix.configuration }}-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
+          key: ccache-${{ env.BUILD_PLATFORM }}-${{ env.BUILD_CONFIGURATION }}-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
           restore-keys: |
-            ccache-${{ matrix.platform }}-${{ matrix.configuration }}-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
-            ccache-${{ matrix.platform }}-${{ matrix.configuration }}-
+            ccache-${{ env.BUILD_PLATFORM }}-${{ env.BUILD_CONFIGURATION }}-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-
+            ccache-${{ env.BUILD_PLATFORM }}-${{ env.BUILD_CONFIGURATION }}-
 
       - name: Restore Boost
         if: runner.os != 'Windows'
@@ -124,7 +176,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: .cache/boost
-          key: boost-1.90.0-${{ matrix.platform }}-gcc16-static-v1
+          key: boost-1.90.0-${{ env.BUILD_PLATFORM }}-gcc16-static-v1
       - name: Build Boost
         if: runner.os != 'Windows' && steps.boost.outputs.cache-hit != 'true'
         run: |
@@ -147,7 +199,7 @@ jobs:
           if [[ "$RUNNER_OS" == macOS ]]; then
             extra+=(-DCMAKE_OSX_ARCHITECTURES=arm64 "-DCMAKE_OBJC_COMPILER=$OBJC")
           fi
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.configuration }} \
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ env.BUILD_CONFIGURATION }} \
             -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=OFF -DBoost_USE_STATIC_LIBS=ON -DCORNCOB_STATIC_RUNTIME=ON -DCORNCOB_BUILD_CAPTURE=OFF \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             "${extra[@]}"
@@ -163,7 +215,7 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: .cache/ccache
-          key: ccache-${{ matrix.platform }}-${{ matrix.configuration }}-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
+          key: ccache-${{ env.BUILD_PLATFORM }}-${{ env.BUILD_CONFIGURATION }}-${{ hashFiles('cmake/**', 'CMakeLists.txt') }}-${{ github.sha }}
       - name: Test
         run: ctest --test-dir build --output-on-failure --parallel 3 --timeout 180 --output-junit tests.xml
       - name: Package and check installed executable
@@ -189,12 +241,12 @@ jobs:
             done
           fi
           cmake -DPACKAGE_ROOT="$PWD/package" -DOUTPUT_DIR="$PWD/dist" \
-            -DPLATFORM=${{ matrix.platform }} -P cmake/package.cmake
+            -DPLATFORM=${{ env.BUILD_PLATFORM }} -P cmake/package.cmake
           cmake -E tar tf dist/*
       - name: Upload package
         uses: actions/upload-artifact@v7
         with:
-          name: corncob-redux-${{ matrix.platform }}-${{ matrix.configuration }}
+          name: corncob-redux-${{ env.BUILD_PLATFORM }}-${{ env.BUILD_CONFIGURATION }}
           path: dist/*
           if-no-files-found: error
           compression-level: 0
@@ -203,10 +255,45 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: tests-${{ matrix.platform }}-${{ matrix.configuration }}
+          name: tests-${{ env.BUILD_PLATFORM }}-${{ env.BUILD_CONFIGURATION }}
           path: build/tests.xml
           if-no-files-found: ignore
           retention-days: 7
+
+  # The macOS builds, by build's own steps. Each is a job of its own, not a matrix, so that a skipped one keeps its name.
+  macos-release:
+    name: macos-arm64 / Release
+    runs-on: macos-15
+    timeout-minutes: 60
+    needs: [mac-jobs, capture-tools]
+    if: ${{ !cancelled() && !(needs.mac-jobs.result == 'success' && needs.mac-jobs.outputs.set == 'skip') && (github.event_name != 'pull_request' || needs.capture-tools.result == 'success') }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_MAXSIZE: 500M
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      BUILD_PLATFORM: macos-arm64
+      BUILD_CONFIGURATION: Release
+    steps: *build_steps
+
+  macos-debug:
+    name: macos-arm64 / Debug
+    runs-on: macos-15
+    timeout-minutes: 60
+    needs: [mac-jobs, capture-tools]
+    if: ${{ !cancelled() && !(needs.mac-jobs.result == 'success' && needs.mac-jobs.outputs.set != 'full') && (github.event_name != 'pull_request' || needs.capture-tools.result == 'success') }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_MAXSIZE: 500M
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      BUILD_PLATFORM: macos-arm64
+      BUILD_CONFIGURATION: Debug
+    steps: *build_steps
 
   # The Nintendo 64 port's ROMs, built with libdragon by ports/n64's own Makefile, which no other job uses: see
   # ports/n64/README.md. The ROMs are kept for a week, as the other builds' packages are.
@@ -214,6 +301,7 @@ jobs:
     name: n64 / ROMs
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    if: ${{ !inputs.mac_only }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -265,6 +353,8 @@ jobs:
       # The base commit, and whether the capture jobs run: "run" or "skip".
       base: ${{ steps.base.outputs.sha }}
       captures: ${{ steps.decide.outputs.captures }}
+      # The same for gpu-every-look, which also runs for the Mac jobs alone.
+      every_look: ${{ steps.decide.outputs.every_look }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -378,10 +468,13 @@ jobs:
         id: decide
         env:
           BASE: ${{ steps.base.outputs.sha }}
+          MAC_ONLY: ${{ inputs.mac_only }}
         run: |
           tools="$RUNNER_TEMP/capture-tools"
           captures=run
-          if [[ $GITHUB_EVENT_NAME != pull_request ]]; then
+          if [[ $MAC_ONLY == true ]]; then
+            captures=skip
+          elif [[ $GITHUB_EVENT_NAME != pull_request ]]; then
             why="this is not a pull request"
           elif ! cmp -s "$tools/corncob_capture" "$tools/base/corncob_capture"; then
             why="corncob_capture is not the base's"
@@ -396,11 +489,16 @@ jobs:
               captures=skip
             fi
           fi
+          every_look=$captures
+          if [[ $MAC_ONLY == true ]]; then every_look=run; fi
           echo "captures=$captures" >> "$GITHUB_OUTPUT"
+          echo "every_look=$every_look" >> "$GITHUB_OUTPUT"
           {
             echo '### Capture jobs'
             echo
-            if [[ $captures == skip ]]; then
+            if [[ $MAC_ONLY == true ]]; then
+              echo "Skipped, but for the one that metal-beside-gl compares with: this run is for the Mac jobs alone."
+            elif [[ $captures == skip ]]; then
               echo "Skipped: corncob_capture and render_thread_checks are byte for byte the base's ($BASE), and the change"
               echo "reaches nothing else the capture jobs read, so they would draw what the base's own run drew."
             else
@@ -408,7 +506,7 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the capture tools
-        if: steps.decide.outputs.captures == 'run'
+        if: steps.decide.outputs.every_look == 'run'
         uses: actions/upload-artifact@v7
         with:
           name: capture-tools
@@ -4405,6 +4503,7 @@ jobs:
     name: linux-x86_64 / Release frame times
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    if: ${{ !inputs.mac_only }}
     # An explicit shell runs each step with pipefail, so a failing run fails its pipeline.
     defaults:
       run:
@@ -5230,6 +5329,8 @@ jobs:
     name: macos-arm64 / RelWithDebInfo Metal renderer modern looks
     runs-on: macos-15
     timeout-minutes: 120
+    needs: [mac-jobs, capture-tools]
+    if: ${{ !cancelled() && !(needs.mac-jobs.result == 'success' && needs.mac-jobs.outputs.set != 'full') && (github.event_name != 'pull_request' || needs.capture-tools.result == 'success') }}
     defaults:
       run:
         shell: bash
@@ -5362,7 +5463,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
-    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.every_look == 'skip') }}
     defaults:
       run:
         shell: bash
