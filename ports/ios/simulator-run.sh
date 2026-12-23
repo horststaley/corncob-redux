@@ -131,21 +131,19 @@ shoot() {
   took "$name: its screenshot" $(( SECONDS - began )) 30
   # The app's output can reach its log late, and the simulator can stall, so the shot can come after the app has ended,
   # and show the home screen. An app still running as soon as the shot is taken was on the screen for it.
+  local state
   running "$name"
-  case $? in
-    1)
+  state=$?
+  if (( state != 0 )); then
+    if (( state == 1 )); then
       echo "::error::$name had ended by its screenshot, which shows something else: it is removed"
-      failed=1
-      rm -f "$out/$name.png"
-      return
-      ;;
-    2)
+    else
       echo "::error::The simulator never said whether $name was still running by its screenshot, which may show something else: it is removed"
-      failed=1
-      rm -f "$out/$name.png"
-      return
-      ;;
-  esac
+    fi
+    failed=1
+    rm -f "$out/$name.png"
+    return
+  fi
   # A screen that shows nothing, or next to nothing, as a display not yet live does, has a colour or a few in a 32x32
   # thumbnail; the app's flight and walking have hundreds, and even the CPU renderer's plainest flight over 400.
   local colours
