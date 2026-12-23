@@ -138,6 +138,8 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
       options.no_music = true;
     } else if(name == "no-controls") {
       options.no_controls = true;
+    } else if(name == "show-more") {
+      options.show_more = true;
     } else if(name == "save-dir") {
       needs_value();
       options.save_directory = std::filesystem::path{value};

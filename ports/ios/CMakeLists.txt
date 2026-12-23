@@ -13,6 +13,8 @@ add_executable(corncob_ios MACOSX_BUNDLE
   src/launch_options.h
   src/metal_presenter.h
   src/metal_presenter.mm
+  src/screen_turn.cpp
+  src/screen_turn.h
   src/tilt.c
   src/tilt.h
   src/touch_game.cpp

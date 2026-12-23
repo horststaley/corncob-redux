@@ -19,6 +19,15 @@ struct present_uniforms {
 
 } // anonymous namespace
 
+CGRect frame_placement(CGRect const area, render::video_size const size) {
+  /// The frame is at most 1920 across, which a whole-number scale would leave small on wider screens
+  if(size.width == 0 || size.height == 0) return CGRectNull;
+  double const scale{std::min(area.size.width / size.width, area.size.height / size.height)};
+  double const width{size.width * scale};
+  double const height{size.height * scale};
+  return CGRectMake(area.origin.x + std::floor((area.size.width - width) / 2), area.origin.y + std::floor((area.size.height - height) / 2), width, height);
+}
+
 metal_presenter::metal_presenter(id<MTLDevice> const device, id<MTLCommandQueue> const queue, CAMetalLayer *const layer) :
   device{device},
   queue{queue},
@@ -112,15 +121,10 @@ bool metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
         [commands commit];
         return false;
       }
-      // As large as fits, square pixels, centred: the frame is at most 1920 across, which a whole-number scale would leave
-      // small on wider screens.
-      double const scale{std::min(area.size.width / size.width, area.size.height / size.height)};
-      double const width{size.width * scale};
-      double const height{size.height * scale};
-      double const left{area.origin.x + std::floor((area.size.width - width) / 2)};
-      double const top{area.origin.y + std::floor((area.size.height - height) / 2)};
+      CGRect const placed{frame_placement(area, size)};
+      double const scale{placed.size.width / size.width};
       present_uniforms uniforms{
-        .rectangle{static_cast<float>(left), static_cast<float>(top), static_cast<float>(width), static_cast<float>(height)},
+        .rectangle{static_cast<float>(placed.origin.x), static_cast<float>(placed.origin.y), static_cast<float>(placed.size.width), static_cast<float>(placed.size.height)},
         .drawable{static_cast<float>(drawable.texture.width), static_cast<float>(drawable.texture.height), 0, 0},
       };
       [encoder setVertexBytes:&uniforms length:sizeof(uniforms) atIndex:0];

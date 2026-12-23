@@ -44,6 +44,7 @@ struct launch_options {
   bool no_sound{false};
   bool no_music{false};
   bool no_controls{false};                                                     // No on-screen buttons, for stills of the game alone.
+  bool show_more{false};                                                       // The buttons' pop-out open from the start, for stills of it.
   std::optional<std::filesystem::path> save_directory;
 };
 

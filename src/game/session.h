@@ -218,6 +218,19 @@ public:
     return course ? course->progress() : 0;
   }
   bool autopilot_engaged() const noexcept;
+  // The views' toggles, as their keys leave them, for buttons that show them.
+  bool rear_mirror() const noexcept {
+    return rear;
+  }
+  bool cockpit_shown() const noexcept {
+    return cockpit;
+  }
+  bool ground_detail_shown() const noexcept {
+    return ground_detail;
+  }
+  bool look_mode_on() const noexcept {
+    return look_mode;
+  }
   bool looking_around() const noexcept;
   bool chasing() const noexcept;
   bool in_map() const noexcept;

@@ -22,12 +22,22 @@ makes however you hold it then the centre. From there:
 - tilt the top edge away from you to push the nose down, and towards you to
   pull it up.
 
+On the iPhone Duo, unfolded, the screen is a quarter turn from the phone
+inside it: the game's landscape is the phone held upright. The tilt finds
+this for itself each time it centres, from which way down the screen is as
+you hold it, so hold it in landscape, rolled less than 45 degrees, and tilted
+back as above when a flight starts and when you press **LEVEL**. Folding or
+unfolding it in flight centres the tilt again on the screen you then hold.
+Other screens, an iPad's or a phone's with one, are always taken as mounted as
+the device is, so on them you can centre the tilt however you hold it, lying
+on your side included.
+
 The first 2 degrees do nothing, so the aircraft stays steady in your hands;
 full deflection comes 30 degrees beyond them, at 32. The stick goes through the original's
 joystick response, as a PC joystick does.
 
 On foot, the same tilt turns you, clockwise to the right, and looks up and down,
-towards you to look up; **THR +** and **THR -** walk forward and back. A
+towards you to look up; **▲** and **▼** walk forward and back. A
 controller's left stick does the same.
 
 **TILT**, at the top right of the menus, steps the sensitivity through ×0.5,
@@ -37,17 +47,66 @@ keyboard. The setting is kept.
 
 ### Buttons
 
+Every control in the game's key bindings is on the screen but the stick's pitch
+and roll, which the tilt flies, and so are the mission, score and help pages.
+They are laid out for flying and for walking: the buttons change when you leave
+the aircraft or climb into one, and show only the controls that work there. The
+ones used most are on the screen; **MORE** opens a pop-out of the rest, which
+takes the inner buttons' place while it is open, and closes it again, as does
+leaving the aircraft or climbing into one. Over the map the only control left
+is **MAP**, in the pop-out, which closes it, as only its key does there;
+**MENU** there is the Escape key, which closes the map too. The buttons
+stay off the gauges, standing above them where the panel is as wide as the
+screen, as it is on an iPad or the unfolded iPhone Duo. A button whose control
+is on, such as the flaps when they are down, is lit amber. Each does what its
+key does, as **Keys** in the game's options lists them.
+
 In flight:
 
 | Button | Where | Does |
 | --- | --- | --- |
+| LEVEL | top left | recentres the tilt |
 | THR + / THR - | left | throttle up and down while held |
 | BRK | left, bottom | wheel brakes while held |
-| FIRE | right, large | guns while held |
-| MSL | beside FIRE | missile |
-| VIEW | top right | the cockpit or the chase camera |
-| MENU | top right | the game's menu, which pauses |
+| FLAPS | left, top | the flaps, lit while down |
+| AUTO | left, top | the autopilot, lit while on |
+| ◀RUD / RUD▶ | left and right, under AUTO and BOMB | the rudder while held, which steers on the ground |
+| FIRE | right, bottom, tall | guns while held |
+| MSL | above FIRE | missile |
+| CAN | above MSL | heavy cannon while held |
+| VIEW | top right | the cockpit or the chase camera, lit while chasing |
+| BOMB | under VIEW | drops a bomb |
+| MENU | top right | the game's menu, which pauses: the **P** key's pause and options |
+| FAST | top, middle | fast forward while held: time passes quicker |
+| MORE | top, middle | opens and closes the pop-out |
+
+In flight's pop-out: **ROCKET** (rocket booster), **EJECT**, **CHUTE** (opens
+the parachute), **LOOK** (look around), **REAR** (the chase view's rear-view
+mirror), **PANEL** (shows the cockpit), **MAP**, **RADIO** (radio messages),
+**GROUND** (ground detail), **REMOTE** (remote aircraft control) and **SOUND**
+(sound effects), each but ROCKET and EJECT lit while on; and **MISSION**,
+**SCORE** and **HELP**, the pages the keyboard's F2, F3 and F4 show.
+
+On foot:
+
+| Button | Where | Does |
+| --- | --- | --- |
 | LEVEL | top left | recentres the tilt |
+| ▲ / ▼ | left | walk forward and back while held |
+| ◀ / ▶ | either side of ▼ | strafe left and right while held |
+| FIRE | right, bottom, tall | the pistol while held |
+| JUMP | above FIRE | jumps while held |
+| DROP | left of FIRE | drops through a platform while held |
+| PLANT | above DROP | plants a charge |
+| BOOM | above PLANT | detonates the charges |
+| VIEW | top right | your own eyes or the camera behind you |
+| MENU | top right | the game's menu, which pauses |
+| FAST | top, middle | fast forward while held: you walk quicker |
+| MORE | top, middle | opens and closes the pop-out |
+
+On foot's pop-out: **RESCUE** (calls rescue), **CHUTE**, **MAP**, **RADIO**,
+**GROUND**, **REMOTE**, **MISSION**, **SCORE** and **HELP**. With **REMOTE** on, you fly the remote aircraft with
+the flight buttons, from where you stand.
 
 In the menus, the arrows move as the arrow keys do, **OK** is Enter and
 **BACK** is Escape. Where the game asks for a name, **ABC** brings up the
@@ -231,11 +290,17 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 | `--press=KEY@SECONDS,…` | presses keys at set times, 0 seconds or more: `enter`, `escape`, `space`, the arrows or a letter |
 | `--no-sound`, `--no-music` | silence |
 | `--no-controls` | hides the buttons |
+| `--show-more` | opens the buttons' pop-out from the start |
 | `--save-dir=PATH` | keeps saves and settings there |
 
 Files are in the app's Documents folder. [simulator-run.sh](simulator-run.sh)
 is what CI runs in the simulator: free flight in White Sands with each
-renderer, flown by the made-up tilt, and stills of the White Sands landing.
+renderer, flown by the made-up tilt, and stills of the White Sands landing;
+and on a standard iPhone, the iPhone Duo, an iPad and a small iPhone,
+screenshots of the buttons in flight and on foot. The Duo's are taken folded,
+and again unfolded by [devicehubctl](https://github.com/ChrisThoma/devicehubctl),
+which `DEVICEHUBCTL` names, as `simctl` has no way to unfold it. CI builds it
+from one pinned commit in the simulator job alone.
 
 ### How it is built
 

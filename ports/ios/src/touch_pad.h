@@ -1,23 +1,26 @@
 #pragma once
 
 #import <UIKit/UIKit.h>
+#include <bitset>
 #include <string>
 #include <vector>
+#include "game/preferences.h"
 
 namespace corncob::ios {
 
 // An on-screen button: held while a finger is on it, or tapped, acting when the finger lifts on it.
 enum class pad_button {
-  // Flight, held.
-  throttle_up,
-  throttle_down,
-  gun,
-  missile,
-  brakes,
-  // Flight, tapped.
+  // One of the game's controls, held or tapped as its key is.
+  control,
+  // Flight and walking, tapped.
   view,
   recentre,
   menu,
+  more,
+  // Flight and walking, tapped: the pages the function keys show.
+  mission,
+  score,
+  help,
   // Menus, tapped: each stands for a key.
   up,
   down,
@@ -29,22 +32,61 @@ enum class pad_button {
   sensitivity,
 };
 
-struct pad_key {
+// Which button: the button, and for a control, which.
+struct pad_tap {
   pad_button button;
+  game::control_id control{};
+
+  bool operator==(pad_tap const &) const = default;
+};
+
+struct pad_key {
+  pad_tap id;
   std::string label;
   CGRect frame;                                                                // In the pad's points.
   bool held;                                                                   // Acts while held, rather than when tapped.
+  bool lit;                                                                    // What it turns on is on, such as the flaps.
 };
+
+// What the buttons are laid out for.
+enum class pad_context {
+  menus,
+  flight,
+  walking,
+};
+
+using control_set = std::bitset<game::control_count>;
+
+// What the pad shows: the buttons for the context, those of the controls that apply, lit where they are on, kept off
+// the gauges.
+struct pad_scene {
+  pad_context context{pad_context::menus};
+  bool typing{false};                                                          // A page asking for typing: the keyboard's button.
+  std::string sensitivity;                                                     // The tilt button's label.
+  control_set available;                                                       // The controls that apply now.
+  control_set lit;                                                             // Those whose state is on.
+  bool chasing{false};                                                         // The view is from outside: VIEW is lit.
+  bool pages{false};                                                           // The mission, score and help pages can be shown.
+  CGRect gauges{CGRectNull};                                                   // The gauges, in the pad's points; null when none.
+
+  bool operator==(pad_scene const &other) const;
+};
+
+// Whether a control acts while its button is held, as the throttle does, rather than once when it is tapped.
+bool held_control(game::control_id id);
 
 } // namespace corncob::ios
 
-// The translucent buttons over the game, laid out for flight or for the menus, with each finger tracked on its own so
-// that throttle, fire and the rest can be held together.
+// The translucent buttons over the game, laid out for flight, for walking or for the menus, with each finger tracked
+// on its own so that throttle, fire and the rest can be held together. The controls used less sit in a pop-out that
+// MORE opens and closes.
 @interface CorncobTouchPad : UIView
-// Lays out the buttons for flight, or for the menus; the sensitivity button's label says how tilt is set.
-- (void)showFlight:(BOOL)flying typing:(BOOL)typing sensitivity:(NSString *)sensitivity;
-// Whether a held button has a finger on it.
-- (BOOL)holding:(corncob::ios::pad_button)button;
+// Lays out the buttons for the scene, if it changed.
+- (void)show:(corncob::ios::pad_scene const &)scene;
+// Opens or closes the pop-out.
+- (void)showMore:(BOOL)open;
+// The held controls with a finger on their buttons.
+- (corncob::ios::control_set)heldControls;
 // The tapped buttons since the last call, in the order they were tapped.
-- (std::vector<corncob::ios::pad_button>)takeTaps;
+- (std::vector<corncob::ios::pad_tap>)takeTaps;
 @end

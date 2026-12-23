@@ -101,7 +101,7 @@ jobs:
   simulator:
     name: ios / simulator runs
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 75
     needs: app
     defaults:
       run:
@@ -119,10 +119,23 @@ jobs:
           xcode-select -p
           xcodebuild -version
           xcrun simctl list runtimes
+      # devicehubctl (MIT) unfolds the iPhone Duo for its unfolded stills, which simctl has no way to do: built from one
+      # pinned commit, here alone. This job has no secrets, and no job with the apple-testflight environment or signing
+      # material may build or run it. A fetch or build that fails fails the unfolded stills alone, as simulator-run.sh
+      # then can't unfold the Duo.
+      - uses: actions/checkout@v6
+        continue-on-error: true
+        with:
+          repository: ChrisThoma/devicehubctl
+          ref: 698df0560293cdb16023b2e3d8a0039d6d347e31
+          path: devicehubctl
+          persist-credentials: false
+      - name: Build devicehubctl
+        run: swift build -c release --package-path devicehubctl || echo "::error::devicehubctl could not be built"
       - name: Run in the simulator
         run: |
           ditto -x -k app/Corncob-simulator.zip app
-          ports/ios/simulator-run.sh app/Corncob.app simulator
+          DEVICEHUBCTL=$PWD/devicehubctl/.build/release/devicehubctl ports/ios/simulator-run.sh app/Corncob.app simulator
       - name: Summarise
         if: always()
         run: |

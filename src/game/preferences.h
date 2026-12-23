@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -58,6 +59,8 @@ enum class control_id {
   first_person,
   third_person,
 };
+// How many controls there are: third_person is the last.
+inline constexpr std::size_t control_count{static_cast<std::size_t>(control_id::third_person) + 1};
 struct control_binding {
   control_id id;
   std::string name;

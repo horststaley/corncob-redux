@@ -118,6 +118,9 @@ struct touch_game::state {
   void finish_sortie(game::input_state const &input);
   void end_record();
   void write_summary();
+  bool on_foot() const;
+  std::bitset<game::control_count> actable_controls() const;
+  void describe_controls(shown_frame &shown) const;
 };
 
 touch_game::state::state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue) :
@@ -395,6 +398,60 @@ void touch_game::state::write_summary() {
   std::cout << summary;
 }
 
+bool touch_game::state::on_foot() const {
+  /// Walking, with the walking controls, rather than flying an aircraft, from inside it or by remote
+  return game->player() == game::player_mode::on_foot && !game->remote_control();
+}
+
+std::bitset<game::control_count> touch_game::state::actable_controls() const {
+  /// The controls a bound key's release acts on now: none in a scene's scripted flight or the mission builder, in the map
+  /// only the map's own, which closes it, and otherwise those whose binding applies, on foot or in flight as the player is
+  /// now
+  std::bitset<game::control_count> actable;
+  if(keys->scripted || game->in_builder()) return actable;
+  bool const mapping{game->in_map()};
+  bool const walking{on_foot()};
+  for(auto const &binding : front->options().bindings) {
+    if((!mapping || binding.id == game::control_id::map) && game::applies(binding, walking)) actable.set(static_cast<std::size_t>(binding.id));
+  }
+  return actable;
+}
+
+void touch_game::state::describe_controls(shown_frame &shown) const {
+  /// The controls that can act now, which of them are on, and, where the cockpit's panel is drawn, where its gauges are:
+  /// as the scene renderer places the 640x350 panel, at the foot of the frame, scaled by whole steps where it can be, its
+  /// gauges its lowest 150 rows
+  bool const mapping{game->in_map()};
+  shown.walking = on_foot();
+  shown.available = actable_controls();
+  shown.pages = !keys->scripted && !game->in_builder() && !mapping;
+  auto light{[&](game::control_id const id, bool const on){
+    shown.lit.set(static_cast<std::size_t>(id), on);
+  }};
+  bool const in_aircraft{game->player() == game::player_mode::in_aircraft};
+  using control = game::control_id;
+  light(control::flaps, (in_aircraft || game->remote_control()) && game->craft().flaps);
+  light(control::autopilot, game->autopilot_engaged());
+  light(control::map, mapping);
+  light(control::messages, game->messages_enabled());
+  light(control::remote, game->remote_control());
+  light(control::look, game->look_mode_on());
+  light(control::rear, game->rear_mirror());
+  light(control::cockpit, game->cockpit_shown());
+  light(control::ground, game->ground_detail_shown());
+  light(control::sound, sound_on);
+  light(control::parachute, game->player() == game::player_mode::on_foot && game->pilot().parachute);
+  shown.chasing = game->chasing();
+  // The panel is drawn in the cockpit's view only, and not over the map.
+  if(in_aircraft && !mapping && observer.cockpit && shown.size.width != 0 && shown.size.height != 0) {
+    double const width{static_cast<double>(shown.size.width)};
+    double const height{static_cast<double>(shown.size.height)};
+    double const available{std::min(width / 640.0, height / 350.0)};
+    double const scale{available >= 1.0 ? std::floor(available) : available};
+    shown.gauges = frame_area{.left{(width - 640.0 * scale) * 0.5}, .top{height - 150.0 * scale}, .width{640.0 * scale}, .height{150.0 * scale}};
+  }
+}
+
 touch_game::touch_game(launch_options options, std::filesystem::path const &documents, void *const device, void *const queue) :
   self{std::make_unique<state>(std::move(options), documents, device, queue)} {}
 
@@ -429,8 +486,9 @@ bool touch_game::chasing() const noexcept {
 }
 
 void touch_game::control(game::control_id const id) {
+  /// As a bound key's release does, where it would act
   auto &s{*self};
-  if(s.keys->scripted || !s.front->in_flight()) return;
+  if(!s.front->in_flight() || !s.actable_controls().test(static_cast<std::size_t>(id))) return;
   game::activate_control(*s.keys, id);
 }
 
@@ -539,11 +597,11 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     auto key_down{[&](int const code){
       return code >= 0 && code <= keys::last && s.held_keys.test(static_cast<unsigned int>(code));
     }};
-    bool const walking{s.game->player() == game::player_mode::on_foot && !s.game->remote_control()};
+    bool const walking{s.on_foot()};
     auto down{[&](game::control_id const id){
       auto const found{std::ranges::find(settings.bindings, id, &game::control_binding::id)};
       if(found == settings.bindings.end() || !game::applies(*found, walking)) return false;
-      return key_down(found->key) || key_down(found->alternate);
+      return key_down(found->key) || key_down(found->alternate) || held.touched.test(static_cast<std::size_t>(id));
     }};
     using enum game::control_id;
     fast_forwarding = down(fast_forward) && !s.game->in_builder() && !s.game->in_map() && !s.game->is_paused();
@@ -688,9 +746,12 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   if(from_gpu) {
     shown.texture = s.gpu_renderer->finished_texture();
     shown.texture_size = s.gpu_renderer->finished_size();
+    shown.size = shown.texture_size;
   } else {
     shown.pixels = &s.frame;
+    shown.size = {s.frame.width, s.frame.height};
   }
+  s.describe_controls(shown);
   // The frame's record ends as the next begins, once the frame has been presented and its display waited for, as the
   // desktop's ends after its swap and wait.
   s.timed_from_gpu = from_gpu;

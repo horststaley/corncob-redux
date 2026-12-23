@@ -9,6 +9,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -18,6 +19,7 @@
 #include "game/preferences.h"
 #include "hid_keys.h"
 #include "metal_presenter.h"
+#include "screen_turn.h"
 #include "tilt.h"
 #include "touch_game.h"
 #include "touch_pad.h"
@@ -30,6 +32,7 @@ namespace {
 
 namespace keys = corncob::platform::key;
 using corncob::ios::pad_button;
+using corncob::ios::pad_context;
 using corncob::platform::key_action;
 
 // The sensitivities the tilt button steps through; 0 turns tilt off.
@@ -123,6 +126,12 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   tilt_vec3 reference;
   tilt_orientation reference_orientation;                                     // The way up the screen was when the reference was taken.
   bool referenced;
+  int quarters;                                                                // The screen's quarter turns from the device's axes.
+  bool turn_owed;                                                              // The last recentre couldn't tell them.
+  bool owed;                                                                   // A recentre is due: the screen changed size, as when a
+                                                                               // foldable folds, or the last had no gravity to go by.
+  CGSize laid_out;                                                             // The screen's size as last laid out.
+  CGSize mounted;                                                              // And its native pixels then.
   bool was_flying;
   bool naming;                                                                 // Whether the last frame asked for a name.
   // The controller's buttons as last seen, to act on each press once.
@@ -138,8 +147,11 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   bool accept_held_over;
   bool back_held_over;
   bool captured;
+  bool presented;                                                              // Whether a frame has been presented, which the log says
+                                                                               // once, for simulator-run.sh's screenshots.
   double started;
   NSURL *documents;
+  NSString *reported;                                                          // The screen as last printed.
 }
 
 - (void)loadView {
@@ -170,6 +182,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   pad = [[CorncobTouchPad alloc] initWithFrame:self.view.bounds];
   pad.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
   pad.hidden = options.no_controls;
+  if(options.show_more) [pad showMore:YES];
   [self.view addSubview:pad];
   typing = [[CorncobTyping alloc] initWithFrame:CGRectZero];
   typing.game = self;
@@ -216,12 +229,45 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   [self becomeFirstResponder];
 }
 
+// What the buttons show for the frame: those for the menus, for flight or for walking, lit as the game is, and where
+// the gauges are on the screen, in the pad's points.
+- (corncob::ios::pad_scene)padScene:(corncob::ios::shown_frame const &)shown {
+  corncob::ios::pad_scene scene{
+    .context{!shown.flying ? pad_context::menus : shown.walking ? pad_context::walking : pad_context::flight},
+    .typing{shown.menu_text},
+    .sensitivity{[self sensitivityLabel].UTF8String},
+    .available{shown.available},
+    .lit{shown.lit},
+    .chasing{shown.chasing},
+    .pages{shown.pages},
+  };
+  if(shown.gauges) {
+    CGRect const placed{corncob::ios::frame_placement([self safeArea], shown.size)};
+    if(!CGRectIsNull(placed)) {
+      // From the frame's pixels to the drawable's, as the frame is placed, then to the view's points and the pad's.
+      double const across{placed.size.width / shown.size.width};
+      double const down{placed.size.height / shown.size.height};
+      CGFloat const scale{[self scale]};
+      CGRect const gauges{CGRectMake((placed.origin.x + shown.gauges->left * across) / scale, (placed.origin.y + shown.gauges->top * down) / scale,
+                                     shown.gauges->width * across / scale, shown.gauges->height * down / scale)};
+      scene.gauges = [pad convertRect:gauges fromView:self.view];
+    }
+  }
+  return scene;
+}
+
 - (CGFloat)scale {
   return self.view.window.screen.nativeScale > 0 ? self.view.window.screen.nativeScale : UIScreen.mainScreen.nativeScale;
 }
 
 - (void)viewDidLayoutSubviews {
   [super viewDidLayoutSubviews];
+  // A new size or screen, as when a foldable folds or unfolds, may be a screen mounted otherwise: the tilt recentres on
+  // it.
+  CGSize const native{(self.view.window.screen ?: UIScreen.mainScreen).nativeBounds.size};
+  if(!CGSizeEqualToSize(laid_out, CGSizeZero) && (!CGSizeEqualToSize(laid_out, self.view.bounds.size) || !CGSizeEqualToSize(mounted, native))) owed = true;
+  laid_out = self.view.bounds.size;
+  mounted = native;
   CGFloat const scale{[self scale]};
   auto *const layer{static_cast<CAMetalLayer *>(self.view.layer)};
   layer.contentsScale = scale;
@@ -233,6 +279,31 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     double const shrink{std::min(1.0, 1920.0 / std::max<double>(area.size.width, 1.0))};
     game->set_view_size({static_cast<unsigned int>(area.size.width * shrink), static_cast<unsigned int>(area.size.height * shrink)});
   }
+  [self reportScreen];
+}
+
+// The screen as the app is given it, printed each time it changes, as a foldable's does when it folds or unfolds.
+- (void)reportScreen {
+  UIEdgeInsets const insets{self.view.safeAreaInsets};
+  UITraitCollection *const traits{self.traitCollection};
+  auto size_class{[](UIUserInterfaceSizeClass const size){
+    return size == UIUserInterfaceSizeClassCompact ? "compact" : size == UIUserInterfaceSizeClassRegular ? "regular" : "unspecified";
+  }};
+  UIInterfaceOrientation const turned{self.view.window.windowScene.interfaceOrientation};
+  char const *const orientation{turned == UIInterfaceOrientationLandscapeLeft ? "landscape left" : turned == UIInterfaceOrientationLandscapeRight ? "landscape right"
+    : turned == UIInterfaceOrientationPortrait ? "portrait" : turned == UIInterfaceOrientationPortraitUpsideDown ? "portrait upside down" : "unknown"};
+  UIScreen *const shown_on{self.view.window.screen ?: UIScreen.mainScreen};
+  CGRect const screen{shown_on.bounds};
+  CGRect const native{shown_on.nativeBounds};
+  NSString *const report{[NSString stringWithFormat:@"screen: %.0fx%.0f points at %.2gx, safe area insets top %.0f left %.0f bottom %.0f right %.0f, %s, size classes %s wide and %s high, "
+                                                    @"the screen %.0fx%.0f, %.0fx%.0f pixels as mounted, %s, the device %s",
+                                                    self.view.bounds.size.width, self.view.bounds.size.height, [self scale], insets.top, insets.left, insets.bottom, insets.right,
+                                                    orientation, size_class(traits.horizontalSizeClass), size_class(traits.verticalSizeClass), screen.size.width,
+                                                    screen.size.height, native.size.width, native.size.height, [self turnableScreen] ? "may be turned from the body" : "mounted as the body",
+                                                    UIDevice.currentDevice.model.UTF8String]};
+  if([report isEqualToString:reported]) return;
+  reported = report;
+  std::cout << report.UTF8String << std::endl;
 }
 
 // The screen clear of its notch and rounded corners, in the drawable's pixels.
@@ -244,6 +315,12 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 
 - (tilt_orientation)orientation {
   return self.view.window.windowScene.interfaceOrientation == UIInterfaceOrientationLandscapeLeft ? TILT_LANDSCAPE_LEFT : TILT_LANDSCAPE_RIGHT;
+}
+
+// Whether the scene has settled into landscape, which way up the screen is then being known rather than taken.
+- (bool)landscapeKnown {
+  UIInterfaceOrientation const now{self.view.window.windowScene.interfaceOrientation};
+  return now == UIInterfaceOrientationLandscapeLeft || now == UIInterfaceOrientationLandscapeRight;
 }
 
 - (double)sensitivity {
@@ -258,15 +335,22 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   return [NSString stringWithFormat:@"TILT x%.2g", chosen];
 }
 
+// Gravity in the device's axes, where Core Motion has a reading that says which way it is.
 - (std::optional<tilt_vec3>)gravity {
   CMDeviceMotion *const now{motion.deviceMotion};
   if(!now) return std::nullopt;
-  return tilt_vec3{now.gravity.x, now.gravity.y, now.gravity.z};
+  tilt_vec3 const measured{now.gravity.x, now.gravity.y, now.gravity.z};
+  bool const finite{std::isfinite(measured.x) && std::isfinite(measured.y) && std::isfinite(measured.z)};
+  if(!finite || (measured.x == 0 && measured.y == 0 && measured.z == 0)) return std::nullopt;
+  return measured;
 }
 
-// The reference, in the device's own axes, kept for the same hold when the screen turns over from one landscape to the
-// other: the device then holds the same attitude upside down, its x and y the other way round.
+// The reference, in the axes of the screen as it is mounted, kept for the same hold when the screen turns over from one
+// landscape to the other: the device then holds the same attitude upside down, its x and y the other way round.
 - (void)followTurn {
+  // Until the scene has settled into landscape, which way up the screen is is only taken, and a reference already taken
+  // stays as it is.
+  if(referenced && ![self landscapeKnown]) return;
   tilt_orientation const now{[self orientation]};
   if(!referenced) {
     reference = tilt_default_reference(now);
@@ -276,12 +360,37 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   reference_orientation = now;
 }
 
+// Whether the screen may be mounted turned from the device's body, in whose axes Core Motion measures: a phone's screen
+// wider across than any single-screen phone's, as the unfolded iPhone Duo's inner one is. An iPad's screen, and a phone's
+// that is its only one, are mounted as their bodies are.
+- (bool)turnableScreen {
+  UIScreen *const screen{self.view.window.screen ?: UIScreen.mainScreen};
+  CGSize const native{screen.nativeBounds.size};
+  return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone && std::min(native.width, native.height) > 1600;
+}
+
+// The screen's quarter turns from the device's body, as gravity tells them, which on the unfolded iPhone Duo is one. Where
+// gravity can't tell, as with the screen held flat, or which way up the screen is isn't known yet, they are owed until it
+// can be, and the reference, in the screen's axes, is turned with them when they are found.
+- (void)findTurn:(tilt_vec3)gravity {
+  std::optional<int> found;
+  if([self landscapeKnown]) found = corncob::ios::screen_quarters(gravity, [self orientation], [self turnableScreen]);
+  turn_owed = !found;
+  if(!found) return;
+  reference = corncob::ios::screen_gravity(reference, *found - quarters);
+  quarters = *found;
+}
+
+// The attitude held now becomes the centre, on the screen as it is mounted: owed until there is gravity to go by and the
+// scene has settled into landscape.
 - (void)recentre {
-  if(auto const now{[self gravity]}) {
-    [self followTurn];
-    reference = tilt_recentre(*now, reference);
-    referenced = true;
-  }
+  auto const now{[self gravity]};
+  owed = !now || ![self landscapeKnown];
+  if(owed) return;
+  [self followTurn];
+  [self findTurn:*now];
+  reference = tilt_recentre(corncob::ios::screen_gravity(*now, quarters), reference);
+  referenced = true;
 }
 
 // From the cockpit to the view from outside the aircraft, and back.
@@ -457,8 +566,11 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 - (void)advance {
   @autoreleasepool {
     corncob::ios::hands held;
-    for(auto const button : [pad takeTaps]) {
-      switch(button) {
+    for(auto const tap : [pad takeTaps]) {
+      switch(tap.button) {
+      case pad_button::control:
+        game->control(tap.control);
+        break;
       case pad_button::view:
         [self changeView];
         break;
@@ -499,20 +611,35 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
         [NSUserDefaults.standardUserDefaults setDouble:chosen forKey:sensitivity_setting];
         break;
       }
-      default:
+      case pad_button::mission:
+        [self press:keys::function(2)];
+        break;
+      case pad_button::score:
+        [self press:keys::function(3)];
+        break;
+      case pad_button::help:
+        [self press:keys::function(4)];
+        break;
+      case pad_button::more:
         break;
       }
     }
-    held.throttle_up = [pad holding:pad_button::throttle_up];
-    held.throttle_down = [pad holding:pad_button::throttle_down];
-    held.gun = [pad holding:pad_button::gun];
-    held.missile = [pad holding:pad_button::missile];
-    held.brakes = [pad holding:pad_button::brakes];
+    held.touched = [pad heldControls];
+    // A flight starts from the attitude the device is held in, and so does one that goes on on a screen of a new size:
+    // out of flight the centre follows the device, so the frame a flight starts in has it, and a recentre that had no
+    // gravity to go by is tried again until it has.
+    if(!was_flying || owed) [self recentre];
     double const sensitivity{[self sensitivity]};
     if(sensitivity > 0) {
+      // The stick stays centred while which way up the screen is, or how it is turned from the device, isn't known: the
+      // axes could be the wrong way round.
       if(auto const now{[self gravity]}) {
-        [self followTurn];
-        held.tilt = tilt_to_axes(*now, [self orientation], reference, sensitivity);
+        bool const landscape{[self landscapeKnown]};
+        if(landscape) {
+          [self followTurn];
+          if(turn_owed) [self findTurn:*now];
+        }
+        held.tilt = landscape && !turn_owed ? tilt_to_axes(corncob::ios::screen_gravity(*now, quarters), [self orientation], reference, sensitivity) : tilt_axes{};
       }
     }
     [self controller:held flying:was_flying];
@@ -526,17 +653,18 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       game.reset();
       exit(missed ? EXIT_FAILURE : EXIT_SUCCESS);
     }
-    // A flight starts from the attitude the device is held in.
-    if(shown.flying && !was_flying) [self recentre];
     was_flying = shown.flying;
     naming = shown.naming;
     if(!shown.menu_text && typing.isFirstResponder) {
       [typing resignFirstResponder];
       [self becomeFirstResponder];
     }
-    [pad showFlight:shown.flying typing:shown.menu_text sensitivity:[self sensitivityLabel]];
+    [pad show:[self padScene:shown]];
     if(!presenter->present(shown.pixels, (__bridge id<MTLTexture>)shown.texture, shown.texture_size, shown.readout, [self safeArea])) {
       game->drop_frame_timing();
+    } else if(!presented) {
+      presented = true;
+      std::cout << "presented: the first frame" << std::endl;
     }
     if(!options.capture.empty() && !captured && now - started >= options.capture_at && game->ready_to_capture()) {
       captured = true;
