@@ -52,7 +52,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      # "full", "light" or "skip"; the Mac jobs all run if this job fails and gives none.
+      # "full", "light" or "skip". If this job does not succeed, the Mac jobs all run.
       set: ${{ steps.decide.outputs.set }}
     steps:
       # A pull request's merge commit, whose first parent is its base.
@@ -60,7 +60,6 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      # First, so that a decision that fails its checks isn't used.
       - name: Check the decisions
         run: .github/scripts/mac-jobs-checks.sh
       - name: Decide
@@ -267,7 +266,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 60
     needs: [mac-jobs, capture-tools]
-    if: ${{ !cancelled() && needs.mac-jobs.outputs.set != 'skip' && (github.event_name != 'pull_request' || needs.capture-tools.result == 'success') }}
+    if: ${{ !cancelled() && !(needs.mac-jobs.result == 'success' && needs.mac-jobs.outputs.set == 'skip') && (github.event_name != 'pull_request' || needs.capture-tools.result == 'success') }}
     defaults:
       run:
         shell: bash
@@ -284,7 +283,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 60
     needs: [mac-jobs, capture-tools]
-    if: ${{ !cancelled() && needs.mac-jobs.outputs.set != 'skip' && needs.mac-jobs.outputs.set != 'light' && (github.event_name != 'pull_request' || needs.capture-tools.result == 'success') }}
+    if: ${{ !cancelled() && !(needs.mac-jobs.result == 'success' && needs.mac-jobs.outputs.set != 'full') && (github.event_name != 'pull_request' || needs.capture-tools.result == 'success') }}
     defaults:
       run:
         shell: bash
@@ -5331,7 +5330,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 120
     needs: [mac-jobs, capture-tools]
-    if: ${{ !cancelled() && needs.mac-jobs.outputs.set != 'skip' && needs.mac-jobs.outputs.set != 'light' && (github.event_name != 'pull_request' || needs.capture-tools.result == 'success') }}
+    if: ${{ !cancelled() && !(needs.mac-jobs.result == 'success' && needs.mac-jobs.outputs.set != 'full') && (github.event_name != 'pull_request' || needs.capture-tools.result == 'success') }}
     defaults:
       run:
         shell: bash
