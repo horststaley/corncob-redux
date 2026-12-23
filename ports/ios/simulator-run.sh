@@ -432,6 +432,7 @@ PYTHON
     # The console's lines end in a carriage return, so the line's end isn't matched.
     meant=$(grep -c '^walking hand, .*: as meant' "$out/walking-tilt.log")
     (( meant == 9 )) || { echo "::error::walking-tilt: ${meant:-0} of the walking hand's 9 stretches went as meant"; failed=1; }
+    recorded walking-tilt 'walk source=made_up roll=-?[0-9.]+ pitch=-?[0-9.]+ turn=-[1-9][0-9.]* look='
     for moment in start@2 turning-left@10 turning-right@20 level@45; do
       still="walking-${moment%@*}"
       rm -f "$documents/$still.png" || failed=1

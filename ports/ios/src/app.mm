@@ -285,6 +285,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   bool owed;                                                                   // A recentre is due: the screen changed size, as when a
                                                                                // foldable folds, the pilot stepped out of an aircraft,
                                                                                // or the last had no gravity to go by.
+  bool stepping_out;                                                           // Whether the pilot stepping out owes it.
   CGSize laid_out;                                                             // The screen's size as last laid out.
   CGSize mounted;                                                              // And its native pixels then.
   bool was_flying;
@@ -692,8 +693,9 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   tilt_steady_reset(&steady);
 }
 
-// The centre for the session's record, with why it was taken: LEVEL, a flight starting from it, or a recentre owed in
-// flight. Out of flight the centre follows the device each frame, which is no recentring of the player's.
+// The centre for the session's record, with why it was taken: LEVEL, a flight starting from it, stepping out of an
+// aircraft, or another recentre owed in flight. Out of flight the centre follows the device each frame, which is no
+// recentring of the player's.
 - (void)noteCentre:(char const *)cause {
   if(!session || !referenced) return;
   session->line("tilt", "event=centre cause={} orientation={} quarters={} x={:.3f} y={:.3f} z={:.3f}", cause,
@@ -958,7 +960,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     // gravity to go by is tried again until it has.
     bool const owed_in_flight{was_flying && owed};
     if(!was_flying || owed) [self recentre];
-    if(owed_in_flight && !owed) [self noteCentre:"owed"];
+    if(owed_in_flight && !owed) [self noteCentre:stepping_out ? "stepped_out" : "owed"];
+    if(!owed) stepping_out = false;
     double const sensitivity{[self sensitivity]};
     if(sensitivity > 0) {
       // The stick stays centred while which way up the screen is, or how it is turned from the device, isn't known: the
@@ -1003,7 +1006,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     if(shown.flying && !was_flying && !owed) [self noteCentre:"flight"];
     was_flying = shown.flying;
     // Stepping out of an aircraft recentres, on the device as it is held to walk.
-    if(shown.stepped_out) owed = true;
+    if(shown.stepped_out) owed = stepping_out = true;
     naming = shown.naming;
     if(!shown.menu_text && typing.isFirstResponder) {
       [typing resignFirstResponder];

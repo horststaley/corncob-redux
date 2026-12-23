@@ -261,11 +261,12 @@ struct touch_game::state {
   uint16_t outcomes_seen{0};
   uint16_t losses_seen{0};
   double sampled{-1};
-  // What steered the pilot in the last frame in flight, for the record: a controller's stick or the tilt's as a stick;
-  // or nothing.
+  // What steered the pilot in the last frame in flight, for the record: a controller's stick or the tilt's as a stick,
+  // or the tilt walking the pilot; or nothing.
   struct {
     std::optional<game::joystick_sample> stick;
     bool by_controller{false};
+    std::optional<tilt_reading> walking;
   } steered;
 
   state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue);
@@ -761,7 +762,8 @@ void touch_game::state::describe_controls(shown_frame &shown) const {
 
 void touch_game::state::observe(double const now, hands const &held) {
   /// Where the player is, when it changes; what happens to the aircraft as it happens; and the aircraft's state, the
-  /// stick the tilt or a controller gives, and the sortie's outcomes so far, once a second
+  /// stick the tilt or a controller gives, or on foot the turn and the look the tilt gives, and the sortie's outcomes so
+  /// far, once a second
   if(!session_log) return;
   auto &log{*session_log};
   auto const &settings{preferences()};
@@ -808,6 +810,13 @@ void touch_game::state::observe(double const now, hands const &held) {
   std::string_view const source{options.made_up_tilt() ? "made_up" : "tilt"};
   if(steered.by_controller) {
     log.line("stick", "source=controller x={:.3f} y={:.3f} rudder={:.3f}", held.stick_x, held.stick_y, held.rudder);
+  } else if(steered.walking) {
+    // On foot the tilt, steadied as it always is, held to the side and forward or back of its centre in degrees, the
+    // turn it asks for in degrees a second, positive right, and the view's pitch it holds in degrees, positive up.
+    auto const &tilt{*steered.walking};
+    log.line("walk", "source={} roll={:.1f} pitch={:.1f} turn={:.1f} look={:.1f}", source, tilt.deflection.roll * 180.0 / std::numbers::pi,
+             tilt.deflection.pitch * 180.0 / std::numbers::pi, tilt_walk_turn(tilt.deflection.roll, tilt.sensitivity),
+             tilt_walk_look(tilt.deflection.pitch, tilt.sensitivity));
   } else if(steered.stick) {
     // The stick as flown: steadied, as the device's tilt always is, unless the made-up tilt is flown raw.
     log.line("stick", "source={} x={} y={} steadied={:d}", source, steered.stick->axes.x, steered.stick->axes.y, !options.raw_tilt);
@@ -1063,7 +1072,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       auto const shaped{tilt_shape(steering->deflection, steering->sensitivity)};
       stick = game::joystick_sample{.axes{shaped.x, shaped.y}};
     }
-    s.steered = {.stick{stick}, .by_controller{by_controller}};
+    s.steered = {.stick{stick}, .by_controller{by_controller}, .walking{walking_by_tilt ? steering : std::nullopt}};
     if(stick && !walking) {
       stick->gun = held.gun;
       stick->missile = held.missile;

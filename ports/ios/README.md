@@ -207,13 +207,16 @@ already kept stay until deleted in the Files app.
   those in MORE's pop-out too, and the rest by theirs, such as `more`,
   `level`, `view` or `ok`; the session's first lines list every button the
   pad may show and those in the pop-out; the tilt's centre, with the attitude
-  it took, as each flight starts from it, as **LEVEL** takes it and as a
-  recentre put off for want of gravity is made in flight; the screen turning
+  it took, as each flight starts from it, as **LEVEL** takes it, as stepping
+  out of an aircraft takes it, and as a recentre put off for want of gravity
+  is made in flight; the screen turning
   over, and the unfolded iPhone Duo's screen found turned from the body, in
   quarter turns; the stick the tilt or a controller gives, once a second, as
-  the game's stick values, the tilt's as flown, after its steadying; the
-  tilt's sensitivity; controllers connecting and disconnecting, by their
-  kind;
+  the game's stick values, the tilt's as flown, after its steadying; on foot,
+  where the tilt walks rather than flies, once a second instead, the tilt held
+  to the side and forward or back, the turn it asks for in degrees a second
+  and the view's pitch it holds; the tilt's sensitivity; controllers
+  connecting and disconnecting, by their kind;
 - the aircraft once a second: airspeed in mph and altitude in feet, as the
   dials read, heading, pitch (positive nose down) and roll in degrees, as the
   game keeps them, throttle (0 to 200), flaps, on the ground, stalled and the
