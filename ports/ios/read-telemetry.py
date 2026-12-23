@@ -1,0 +1,352 @@
+#!/usr/bin/env python3
+"""Reads a play session the iOS app recorded, as ports/ios/README.md describes, and prints what happened in it.
+
+    ports/ios/read-telemetry.py SESSION.log [--csv FOLDER] [--strict]
+
+The summary: the app, device and screen; frame-time percentiles by scene, the worst seconds and the slowest frames;
+time in each context; the controls used and never used; the game's events and results; the device's heat, power,
+memory and the app's comings and goings; and any crash, with its backtrace. With --csv, each kind of line is written to
+FOLDER/KIND.csv as well, a column for each field. With --strict, a session that has no beginning or no frames, or a line
+that can't be read, fails. Python 3 alone, with nothing to install.
+"""
+
+import argparse
+import collections
+import csv
+import math
+import os
+import re
+import sys
+
+LINE = re.compile(r"^(\d+\.\d{3}) ([a-z_]+)(?: (.*))?$")
+
+
+class Session:
+    def __init__(self, path):
+        self.lines = []  # (seconds, kind, fields)
+        self.unreadable = []
+        with open(path, encoding="utf-8", errors="replace") as text:
+            for number, raw in enumerate(text, 1):
+                raw = raw.rstrip("\r\n")
+                if not raw:
+                    continue
+                found = LINE.match(raw)
+                fields = {}
+                if found:
+                    for part in (found.group(3) or "").split():
+                        name, equals, value = part.partition("=")
+                        if not equals or not name:
+                            found = None
+                            break
+                        fields[name] = value
+                if not found:
+                    self.unreadable.append((number, raw))
+                    continue
+                self.lines.append((float(found.group(1)), found.group(2), fields))
+        self.end = max((line[0] for line in self.lines), default=0.0)
+
+    def kind(self, name):
+        return [(seconds, fields) for seconds, kind, fields in self.lines if kind == name]
+
+    def first(self, name):
+        found = self.kind(name)
+        return found[0][1] if found else {}
+
+    def spans(self, name, key):
+        """How long each value of a field lasted, from each line of the kind to the next, and the last to the end."""
+        changes = [(seconds, fields.get(key, "-")) for seconds, fields in self.kind(name)]
+        totals = collections.Counter()
+        for index, (seconds, value) in enumerate(changes):
+            until = changes[index + 1][0] if index + 1 < len(changes) else self.end
+            totals[value] += max(0.0, until - seconds)
+        return totals
+
+
+def number(text, default=0.0):
+    try:
+        value = float(text)
+    except (TypeError, ValueError):
+        return default
+    return value if math.isfinite(value) else default
+
+
+def whole(text, default=0):
+    try:
+        return int(text)
+    except (TypeError, ValueError):
+        return default
+
+
+def percentile(histogram, fraction):
+    """The millisecond below which the fraction of frames fall, from counts by whole milliseconds."""
+    total = sum(histogram.values())
+    if total == 0:
+        return None
+    wanted = fraction * total
+    seen = 0
+    for milliseconds in sorted(histogram):
+        seen += histogram[milliseconds]
+        if seen >= wanted:
+            return milliseconds
+    return max(histogram)
+
+
+def shown_ms(milliseconds):
+    if milliseconds is None:
+        return "-"
+    return ">=100" if milliseconds >= 100 else str(milliseconds)
+
+
+def duration(seconds):
+    seconds = int(round(seconds))
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+def table(rows, header):
+    widths = [max(len(str(row[column])) for row in [header] + rows) for column in range(len(header))]
+    print("  " + "  ".join(str(cell).ljust(width) for cell, width in zip(header, widths)).rstrip())
+    for row in rows:
+        print("  " + "  ".join(str(cell).ljust(width) for cell, width in zip(row, widths)).rstrip())
+
+
+def summarise(session):
+    began = session.first("session")
+    app = next((fields for _, fields in session.kind("app") if "version" in fields), {})
+    device = session.first("device")
+    display = session.first("display")
+    ended = ("crashed" if session.kind("crash") else "stopped by an error in the game" if session.kind("stopped")
+             else "stopped by the setting" if session.kind("telemetry") else "ended" if session.kind("end")
+             else "cut short at its size limit" if session.kind("limit") else "ended without a last line (the app was killed?)")
+    print(f"Session began {began.get('began', '?')}, {duration(session.end)} long, {ended}")
+    print(f"  app {app.get('version', '?')} build {app.get('build', '?')} ({app.get('uuid', '?')})")
+    print(f"  device {device.get('model', '?')} ({device.get('kind', '?')}), {device.get('os', '?')} {device.get('version', '?')}"
+          f"{', simulator' if device.get('simulator') == '1' else ''}")
+    print(f"  display {display.get('points', '?')} points, {display.get('pixels', '?')} pixels, up to {display.get('max_fps', '?')} frames a second")
+    if session.first("storage").get("backed_up") == "1":
+        print("  the sessions' folder could not be left out of backups")
+    screens = session.spans("layout", "screen")
+    if screens:
+        print("  screen sizes (a foldable's change as it folds): " + ", ".join(f"{size} for {duration(time)}" for size, time in screens.most_common()))
+    for seconds, fields in session.kind("layout"):
+        turnable = ", may be turned from the body" if fields.get("turnable") == "1" else ""
+        print(f"    {seconds:9.1f} s  screen {fields.get('screen')} view {fields.get('view')} safe area {fields.get('safe')} {fields.get('orientation')}{turnable}")
+    renderers = collections.Counter()
+    for seconds, fields in session.kind("context"):
+        renderers[f"{fields.get('renderer', '?')} (drawn by {fields.get('drawing', '?')})"] += 1
+    if renderers:
+        print("  renderers: " + ", ".join(renderers))
+
+    print()
+    print("Frame times by scene, in milliseconds between frames shown")
+    by_scene = collections.defaultdict(lambda: {"histogram": collections.Counter(), "frames": 0, "total": 0.0, "max": 0.0, "dropped": 0, "seconds": 0})
+    overall = by_scene["(all)"]
+    for seconds, fields in session.kind("frames"):
+        frames = whole(fields.get("n"))
+        histogram = collections.Counter()
+        if fields.get("ms", "-") != "-":
+            for pair in fields["ms"].split(","):
+                # A pair cut short, as the last line before a crash can be, is left out rather than stopping the summary.
+                milliseconds, _, count = pair.partition(":")
+                if whole(milliseconds, None) is not None and whole(count, None) is not None:
+                    histogram[int(milliseconds)] += int(count)
+        for scene in (by_scene[fields.get("scene", "-")], overall):
+            scene["histogram"].update(histogram)
+            scene["frames"] += frames
+            scene["total"] += number(fields.get("mean")) * frames
+            scene["max"] = max(scene["max"], number(fields.get("max")))
+            scene["dropped"] += whole(fields.get("dropped"))
+            scene["seconds"] += 1
+    slow = collections.Counter(fields.get("scene", "-") for _, fields in session.kind("slow"))
+    slow["(all)"] = sum(slow.values())
+    rows = []
+    for name, scene in sorted(by_scene.items(), key=lambda item: (item[0] != "(all)", -item[1]["frames"])):
+        if scene["frames"] == 0:
+            continue
+        rows.append([name, scene["frames"], f"{scene['total'] / scene['frames']:.1f}", shown_ms(percentile(scene["histogram"], 0.5)),
+                     shown_ms(percentile(scene["histogram"], 0.9)), shown_ms(percentile(scene["histogram"], 0.95)),
+                     shown_ms(percentile(scene["histogram"], 0.99)), f"{scene['max']:.1f}", scene["dropped"], slow[name]])
+    if rows:
+        table(rows, ["scene", "frames", "mean", "p50", "p90", "p95", "p99", "max", "dropped", "over 50"])
+    else:
+        print("  no frames")
+
+    worst = sorted(session.kind("frames"), key=lambda line: (-number(line[1].get("max")), -number(line[1].get("mean"))))[:5]
+    if worst:
+        print()
+        print("The worst seconds")
+        table([[f"{seconds:.1f}", fields.get("max"), fields.get("mean"), fields.get("n"), fields.get("dropped"), fields.get("work_max"), fields.get("scene")]
+               for seconds, fields in worst], ["at s", "max", "mean", "frames", "dropped", "app's most", "scene"])
+    slowest = sorted(session.kind("slow"), key=lambda line: -number(line[1].get("ms")))[:10]
+    if slowest:
+        print()
+        print(f"The slowest frames, of {len(session.kind('slow'))} over 50 ms")
+        table([[f"{seconds:.1f}", fields.get("ms"), fields.get("work"), fields.get("scene")] for seconds, fields in slowest], ["at s", "ms", "app's ms", "scene"])
+
+    print()
+    print("Time in each context")
+    contexts = session.spans("context", "scene")
+    activities = collections.Counter()
+    changes = session.kind("context")
+    for index, (seconds, fields) in enumerate(changes):
+        until = changes[index + 1][0] if index + 1 < len(changes) else session.end
+        activity = "menus" if fields.get("page") != "flight" else f"{fields.get('kind')} in {fields.get('world')}, {fields.get('player')}"
+        activities[activity] += max(0.0, until - seconds)
+    for name, time in activities.most_common():
+        print(f"  {duration(time):>7}  {name}")
+    print("  by scene:")
+    for name, time in contexts.most_common():
+        print(f"  {duration(time):>7}  {name}")
+
+    print()
+    print("Controls")
+    named = session.first("controls").get("names", "")
+    every = [name for name in named.split(",") if name]
+    popped = [name for name in session.first("controls").get("more", "").split(",") if name]
+    presses = collections.defaultdict(list)
+    for _, fields in session.kind("touch"):
+        presses[fields.get("control", "?")].append(number(fields.get("held")))
+    rows = [[name, len(times), f"{sum(times) / len(times):.2f}", f"{max(times):.2f}", f"{sum(times):.1f}"] for name, times in sorted(presses.items(), key=lambda item: -len(item[1]))]
+    if rows:
+        table(rows, ["control", "presses", "mean held s", "longest s", "total s"])
+    else:
+        print("  no touch control pressed")
+    print("  never used: " + (", ".join(name for name in every if name not in presses) or "none"))
+    if popped:
+        print(f"  MORE pressed {len(presses.get('more', []))} times; in its pop-out, "
+              + (", ".join(f"{name} pressed {len(presses[name])} times" for name in popped if name in presses) or "nothing pressed"))
+    centres = [fields for _, fields in session.kind("tilt") if fields.get("event") == "centre"]
+    turns = [fields for _, fields in session.kind("tilt") if fields.get("event") == "turn"]
+    screen_turns = [fields.get("quarters", "?") for _, fields in session.kind("tilt") if fields.get("event") == "screen_turn"]
+    causes = collections.Counter(fields.get("cause", "?") for fields in centres)
+    print(f"  tilt centred {len(centres)} times" + (" (" + ", ".join(f"{cause} {count}" for cause, count in causes.most_common()) + ")" if causes else "")
+          + (f", last held {centres[-1].get('orientation')}" if centres else "") + f"; turned over {len(turns)} times"
+          + (f"; the screen found turned from the body by {', '.join(screen_turns)} quarter turns" if screen_turns else ""))
+    settings = [f"{seconds:.0f} s: tilt {fields.get('tilt')}" for seconds, fields in session.kind("setting")]
+    if settings:
+        print("  tilt sensitivity: " + "; ".join(settings))
+    sources = collections.defaultdict(list)
+    for _, fields in session.kind("stick"):
+        sources[fields.get("source", "?")].append(fields)
+    for source, samples in sources.items():
+        if source == "none":
+            print(f"  {len(samples)} seconds in flight with no stick")
+            continue
+        scale = 1.0 if source == "controller" else 32767.0
+        mean_x = sum(abs(number(sample.get("x"))) for sample in samples) / len(samples) / scale
+        mean_y = sum(abs(number(sample.get("y"))) for sample in samples) / len(samples) / scale
+        full = sum(1 for sample in samples if max(abs(number(sample.get("x"))), abs(number(sample.get("y")))) >= 0.99 * scale)
+        print(f"  stick from {source}: {len(samples)} seconds sampled, mean deflection {mean_x:.0%} across and {mean_y:.0%} fore and aft, at full {full} times")
+    for seconds, fields in session.kind("controller"):
+        print(f"  {seconds:9.1f} s  controller {fields.get('state')}: {fields.get('category')}")
+
+    print()
+    print("The game")
+    events = session.kind("event")
+    if events:
+        counts = collections.Counter(fields.get("name") for _, fields in events)
+        print("  events: " + ", ".join(f"{name} {count}" for name, count in counts.most_common()))
+        for seconds, fields in events:
+            if fields.get("name") not in ("touchdown", "liftoff"):
+                print(f"    {seconds:9.1f} s  " + " ".join(f"{name}={value}" for name, value in fields.items()))
+    else:
+        print("  no events")
+    for seconds, fields in session.kind("result"):
+        print(f"  {seconds:9.1f} s  result: {fields.get('kind')} in {fields.get('world')}, {fields.get('status')}, score {fields.get('score')}, "
+              f"{fields.get('objectives')} objectives, {fields.get('aircraft_lost')} aircraft lost, {fields.get('seconds')} s")
+    flights = [fields for _, fields in session.kind("flight")]
+    if flights:
+        print(f"  aircraft sampled {len(flights)} seconds: up to {max(number(f.get('speed')) for f in flights):.0f} mph and "
+              f"{max(number(f.get('alt')) for f in flights):.0f} ft; flaps down {sum(f.get('flaps') == '1' for f in flights)} s, "
+              f"stalled {sum(f.get('stalled') == '1' for f in flights)} s, on the ground {sum(f.get('ground') == '1' for f in flights)} s")
+
+    print()
+    print("The device")
+    thermal = session.spans("thermal", "state")
+    if thermal:
+        print("  heat: " + ", ".join(f"{state} {duration(time)}" for state, time in thermal.most_common()))
+        hot = thermal.get("serious", 0) + thermal.get("critical", 0)
+        print(f"  throttled (serious or critical) for {duration(hot)}" if hot > 0 else "  never throttled for heat")
+    power = session.spans("power", "low")
+    if power.get("1"):
+        print(f"  in low power mode for {duration(power['1'])}")
+    memory = session.kind("memory")
+    print(f"  {len(memory)} memory warnings" + (f", the last with {memory[-1][1].get('available_mb')} MB left" if memory else ""))
+    states = [fields.get("state") for _, fields in session.kind("app") if "state" in fields]
+    away = 0.0
+    left = None
+    for seconds, fields in session.kind("app"):
+        if fields.get("state") == "background" and left is None:
+            left = seconds
+        elif fields.get("state") == "foreground" and left is not None:
+            away += seconds - left
+            left = None
+    if left is not None:
+        away += session.end - left
+    print(f"  went to the background {states.count('background')} times, for {duration(away)} in all, counted in the context it left in")
+    for seconds, fields in session.kind("stopped"):
+        print(f"  {seconds:9.1f} s  the game stopped: {fields.get('reason')}")
+
+    crashes = session.kind("crash")
+    print()
+    if not crashes:
+        print("No crash")
+    else:
+        print("Crash")
+        for seconds, fields in crashes:
+            print(f"  {seconds:9.1f} s  " + " ".join(f"{name}={value}" for name, value in fields.items()))
+        for seconds, fields in session.kind("bt"):
+            where = fields.get("symbol", "-")
+            if where != "-" and "offset" in fields:
+                where += f" + {fields['offset']}"
+            print(f"    {fields.get('n', '?'):>3} {fields.get('image', '?'):<28} {fields.get('addr', '?'):<18} base {fields.get('base', '?'):<18} {where}")
+        print(f"  To name the app's frames: atos -o Corncob.app.dSYM/Contents/Resources/DWARF/Corncob -l BASE ADDRESS, with the build whose UUID is "
+              f"{app.get('uuid', '?')}")
+    if session.unreadable:
+        print()
+        print(f"{len(session.unreadable)} lines could not be read, the first at line {session.unreadable[0][0]}: {session.unreadable[0][1][:120]}")
+
+
+def write_csv(session, folder):
+    os.makedirs(folder, exist_ok=True)
+    streams = collections.defaultdict(list)
+    for seconds, kind, fields in session.lines:
+        streams[kind].append((seconds, fields))
+    for kind, lines in sorted(streams.items()):
+        columns = []
+        for _, fields in lines:
+            columns.extend(name for name in fields if name not in columns)
+        with open(os.path.join(folder, f"{kind}.csv"), "w", newline="", encoding="utf-8") as out:
+            writer = csv.writer(out)
+            writer.writerow(["t"] + columns)
+            for seconds, fields in lines:
+                writer.writerow([f"{seconds:.3f}"] + [fields.get(name, "") for name in columns])
+    return sorted(streams)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("session", help="a session-*.log file from the app's Documents/telemetry folder")
+    parser.add_argument("--csv", metavar="FOLDER", help="also write each kind of line to FOLDER/KIND.csv")
+    parser.add_argument("--strict", action="store_true", help="fail on a session with no beginning or frames, or a line that can't be read")
+    arguments = parser.parse_args()
+    session = Session(arguments.session)
+    summarise(session)
+    if arguments.csv:
+        streams = write_csv(session, arguments.csv)
+        print()
+        print(f"Wrote {len(streams)} CSV files to {arguments.csv}: {', '.join(streams)}")
+    problems = []
+    if not session.kind("session"):
+        problems.append("the session has no beginning")
+    if not session.kind("frames"):
+        problems.append("the session has no frames")
+    if session.unreadable:
+        problems.append(f"{len(session.unreadable)} lines could not be read")
+    if arguments.strict and problems:
+        print("FAILED: " + "; ".join(problems), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

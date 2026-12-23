@@ -12,6 +12,10 @@
 
 namespace corncob::ios {
 
+namespace telemetry {
+class recorder;
+} // namespace telemetry
+
 // What the player's hands give the game each frame, besides keys: the on-screen buttons held, the tilt, and a game
 // controller's sticks and buttons.
 struct hands {
@@ -94,6 +98,9 @@ public:
   render::framebuffer const *captured();
   // Whether the frame shown is the one the launch options asked a scene to hold at, or no hold was asked.
   bool ready_to_capture() const noexcept;
+  // The play session being recorded, or none: the game writes into it where the player is, what happens to the aircraft
+  // and its state once a second, and each sortie's result.
+  void record(telemetry::recorder *session);
 };
 
 } // namespace corncob::ios

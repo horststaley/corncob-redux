@@ -97,8 +97,9 @@ jobs:
           retention-days: 7
 
   # The simulator app booted in an iPhone simulator: free flight in White Sands with each renderer, flown by a made-up
-  # tilt, a shaky hand's flight raw and steadied, and stills of the White Sands landing; logs, frame times, screenshots
-  # and stills are kept.
+  # tilt, with the session's record on and off; a shaky hand's flight raw and steadied; stills of the White Sands
+  # landing; and a short session and a crash, each read by read-telemetry.py. Logs, frame times, screenshots, stills and
+  # the recorded sessions with their summaries are kept.
   simulator:
     name: ios / simulator runs
     runs-on: xcode-27
@@ -157,6 +158,20 @@ jobs:
             echo '```'
             grep -h -E '^(shaky hand|steadied tilt)' simulator/shaky-raw.log simulator/shaky-steadied.log || true
             echo '```'
+            echo '#### Frame times with telemetry on and off'
+            echo
+            cat simulator/telemetry/overhead.md || true
+            echo
+            echo '#### The short session, as read-telemetry.py reads it'
+            echo
+            echo '```'
+            cat simulator/telemetry/session.txt || true
+            echo '```'
+            echo '#### The crash, as recorded'
+            echo
+            echo '```'
+            sed -n '/^Crash$/,$p' simulator/telemetry/crash.txt || true
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload what the runs made
         if: always()
@@ -164,6 +179,14 @@ jobs:
         with:
           name: corncob-redux-ios-simulator-runs
           path: simulator
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload the recorded sessions
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: corncob-redux-ios-telemetry
+          path: simulator/telemetry
           if-no-files-found: error
           retention-days: 14
 

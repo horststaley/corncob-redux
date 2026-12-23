@@ -9,17 +9,24 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
+#include <format>
 #include <iostream>
+#include <mach-o/dyld.h>
+#include <mach-o/loader.h>
 #include <memory>
 #include <optional>
 #include <set>
 #include <string>
 #include <vector>
+#include <os/proc.h>
+#include <sys/sysctl.h>
 #include "game/preferences.h"
 #include "hid_keys.h"
 #include "metal_presenter.h"
 #include "screen_turn.h"
+#include "telemetry.h"
 #include "tilt.h"
 #include "touch_game.h"
 #include "touch_pad.h"
@@ -38,6 +45,145 @@ using corncob::platform::key_action;
 // The sensitivities the tilt button steps through; 0 turns tilt off.
 std::array<double, 6> constexpr sensitivities{0.0, 0.5, 0.75, 1.0, 1.5, 2.0};
 NSString *const sensitivity_setting{@"tiltSensitivity"};
+// Whether play sessions are recorded, on unless turned off.
+NSString *const telemetry_setting{@"telemetry"};
+
+namespace telemetry = corncob::ios::telemetry;
+
+// Each on-screen button by the name the session's record gives it, every one of them in order, those for the game's
+// controls, MORE's pop-out's among them, by the control's name.
+using corncob::game::control_id;
+std::array<std::pair<control_id, std::string_view>, corncob::game::control_count> constexpr control_names{{
+  {control_id::roll_left, "roll_left"},
+  {control_id::roll_right, "roll_right"},
+  {control_id::pitch_up, "pitch_up"},
+  {control_id::pitch_down, "pitch_down"},
+  {control_id::rudder_left, "rudder_left"},
+  {control_id::rudder_right, "rudder_right"},
+  {control_id::brakes, "brakes"},
+  {control_id::throttle_up, "throttle_up"},
+  {control_id::throttle_down, "throttle_down"},
+  {control_id::forward, "forward"},
+  {control_id::backward, "backward"},
+  {control_id::strafe_left, "strafe_left"},
+  {control_id::strafe_right, "strafe_right"},
+  {control_id::jump, "jump"},
+  {control_id::drop_through, "drop_through"},
+  {control_id::gun, "gun"},
+  {control_id::pistol, "pistol"},
+  {control_id::cannon, "cannon"},
+  {control_id::missile, "missile"},
+  {control_id::autopilot, "autopilot"},
+  {control_id::flaps, "flaps"},
+  {control_id::rocket, "rocket"},
+  {control_id::eject, "eject"},
+  {control_id::parachute, "parachute"},
+  {control_id::remote, "remote"},
+  {control_id::rear, "rear"},
+  {control_id::cockpit, "cockpit"},
+  {control_id::ground, "ground"},
+  {control_id::look, "look"},
+  {control_id::map, "map"},
+  {control_id::rescue, "rescue"},
+  {control_id::messages, "messages"},
+  {control_id::pause, "pause"},
+  {control_id::bomb, "bomb"},
+  {control_id::charge, "charge"},
+  {control_id::detonate, "detonate"},
+  {control_id::sound, "sound"},
+  {control_id::fast_forward, "fast_forward"},
+  {control_id::first_person, "first_person"},
+  {control_id::third_person, "third_person"},
+}};
+static_assert([]{
+  for(std::size_t at{0}; at < control_names.size(); ++at) {
+    if(static_cast<std::size_t>(control_names[at].first) != at) return false;
+  }
+  return true;
+}(), "control_names has each control once, in order");
+std::array<std::pair<pad_button, std::string_view>, 16> constexpr button_names{{
+  {pad_button::view, "view"},
+  {pad_button::recentre, "level"},
+  {pad_button::menu, "menu"},
+  {pad_button::more, "more"},
+  {pad_button::mission, "mission"},
+  {pad_button::score, "score"},
+  {pad_button::help, "help"},
+  {pad_button::up, "up"},
+  {pad_button::down, "down"},
+  {pad_button::left, "left"},
+  {pad_button::right, "right"},
+  {pad_button::accept, "ok"},
+  {pad_button::back, "back"},
+  {pad_button::keyboard, "keyboard"},
+  {pad_button::sensitivity, "tilt"},
+  {pad_button::telemetry, "log"},
+}};
+
+std::string_view pad_name(corncob::ios::pad_tap const tap) {
+  if(tap.button == pad_button::control) {
+    auto const at{static_cast<std::size_t>(tap.control)};
+    return at < control_names.size() ? control_names[at].second : "unknown";
+  }
+  auto const found{std::ranges::find(button_names, tap.button, &std::pair<pad_button, std::string_view>::first)};
+  return found == button_names.end() ? "unknown" : found->second;
+}
+
+std::string text_of(NSString *const text) {
+  return telemetry::token(text ? text.UTF8String : "");
+}
+
+std::string_view thermal_name(NSProcessInfoThermalState const state) {
+  switch(state) {
+  case NSProcessInfoThermalStateNominal: return "nominal";
+  case NSProcessInfoThermalStateFair: return "fair";
+  case NSProcessInfoThermalStateSerious: return "serious";
+  case NSProcessInfoThermalStateCritical: return "critical";
+  }
+  return "unknown";
+}
+
+std::string_view orientation_name(UIInterfaceOrientation const orientation) {
+  switch(orientation) {
+  case UIInterfaceOrientationPortrait: return "portrait";
+  case UIInterfaceOrientationPortraitUpsideDown: return "portrait_upside_down";
+  case UIInterfaceOrientationLandscapeLeft: return "landscape_left";
+  case UIInterfaceOrientationLandscapeRight: return "landscape_right";
+  default: return "unknown";
+  }
+}
+
+// The device's model, as Apple names it, such as iPhone17,1; in the simulator, the model it simulates.
+std::string device_model() {
+  NSString *const simulated{NSProcessInfo.processInfo.environment[@"SIMULATOR_MODEL_IDENTIFIER"]};
+  if(simulated) return text_of(simulated);
+  std::array<char, 64> model{};
+  std::size_t size{model.size()};
+  if(sysctlbyname("hw.machine", model.data(), &size, nullptr, 0) != 0) return "-";
+  return telemetry::token(model.data());
+}
+
+// The app's executable's UUID, which its dSYM shares, for naming a crash's backtrace with atos.
+std::string executable_uuid() {
+  auto const *const header{reinterpret_cast<mach_header_64 const *>(_dyld_get_image_header(0))};
+  if(!header || header->magic != MH_MAGIC_64) return "-";
+  auto const *command{reinterpret_cast<load_command const *>(header + 1)};
+  for(uint32_t index{0}; index < header->ncmds; ++index) {
+    if(command->cmd == LC_UUID) {
+      std::string text;
+      for(uint8_t const byte : reinterpret_cast<uuid_command const *>(command)->uuid) text += std::format("{:02X}", byte);
+      return text;
+    }
+    command = reinterpret_cast<load_command const *>(reinterpret_cast<char const *>(command) + command->cmdsize);
+  }
+  return "-";
+}
+
+// An Objective-C exception nothing caught, written before the app aborts, which the crash handler then writes too.
+void uncaught(NSException *const exception) {
+  // Its name only: its reason can hold any text, a path or what was typed among it.
+  telemetry::write_crash_reason("exception", exception.name.UTF8String);
+}
 
 // Gravity in the device's axes, and when Core Motion measured it, in seconds of its own clock.
 struct motion_sample {
@@ -160,6 +306,12 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   double started;
   NSURL *documents;
   NSString *reported;                                                          // The screen as last printed.
+  // The play session being recorded, if one is.
+  std::unique_ptr<telemetry::recorder> session;
+  double last_shown;                                                           // When the frame before was shown, 0 after a pause.
+  bool shown_now;                                                              // Whether this tick put a frame on the screen.
+  std::string layout_noted;                                                    // The layout as last recorded.
+  NSMutableArray<id<NSObject>> *observers;
 }
 
 - (void)loadView {
@@ -170,6 +322,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 
 - (void)viewDidLoad {
   [super viewDidLoad];
+  telemetry::install_crash_handler();
+  NSSetUncaughtExceptionHandler(&uncaught);
   documents = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
   std::vector<std::string> arguments;
   for(NSString *argument in NSProcessInfo.processInfo.arguments) arguments.emplace_back(argument.UTF8String);
@@ -191,6 +345,10 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   pad.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
   pad.hidden = options.no_controls;
   if(options.show_more) [pad showMore:YES];
+  __weak CorncobGameController *const weak{self};
+  pad.pressed = ^(corncob::ios::pad_tap const tap, NSTimeInterval const held) {
+    [weak notePress:tap held:held];
+  };
   [self.view addSubview:pad];
   typing = [[CorncobTyping alloc] initWithFrame:CGRectZero];
   typing.game = self;
@@ -200,10 +358,136 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     motion.deviceMotionUpdateInterval = 1.0 / 60.0;
     [motion startDeviceMotionUpdates];
   }
+  [self watchTheSystem];
+  NSNumber *const recording{[NSUserDefaults.standardUserDefaults objectForKey:telemetry_setting]};
+  if(options.telemetry.value_or(recording ? recording.boolValue : true)) [self startSession];
+  pad.recording = session ? @"LOG ON" : @"LOG OFF";
   started = CACurrentMediaTime();
   link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
   link.preferredFrameRateRange = CAFrameRateRangeMake(60, 60, 60);
   [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+}
+
+// A new session's file, which begins with the app, the device and its screen, and the controls there are.
+- (void)startSession {
+  try {
+    session = std::make_unique<telemetry::recorder>(std::filesystem::path{documents.path.UTF8String} / "telemetry", std::chrono::system_clock::now());
+  } catch(std::exception const &error) {
+    std::cerr << "WARNING: no telemetry: " << error.what() << std::endl;
+    return;
+  }
+  // The folder, made by the recorder, stays out of iCloud and computer backups, so that its sessions leave the device
+  // only when shared; the Files app still shows them. A folder the flag can't be set on is said in the session.
+  NSURL *const folder{[documents URLByAppendingPathComponent:@"telemetry" isDirectory:YES]};
+  NSError *problem_setting{nil};
+  bool const unbacked{[folder setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:&problem_setting] == YES};
+  if(!unbacked) std::cerr << "WARNING: the sessions' folder may be backed up: " << problem_setting.localizedDescription.UTF8String << std::endl;
+  NSBundle *const bundle{NSBundle.mainBundle};
+  session->line("app", "version={} build={} uuid={}", text_of([bundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]),
+                text_of([bundle objectForInfoDictionaryKey:@"CFBundleVersion"]), executable_uuid());
+  UIDevice *const device{UIDevice.currentDevice};
+  session->line("device", "model={} kind={} os={} version={} simulator={:d}", device_model(), text_of(device.model), text_of(device.systemName),
+                text_of(device.systemVersion), NSProcessInfo.processInfo.environment[@"SIMULATOR_MODEL_IDENTIFIER"] != nil);
+  UIScreen *const screen{UIScreen.mainScreen};
+  session->line("display", "points={:.0f}x{:.0f} pixels={:.0f}x{:.0f} scale={:.2f} max_fps={}", screen.bounds.size.width, screen.bounds.size.height,
+                screen.nativeBounds.size.width, screen.nativeBounds.size.height, screen.nativeScale, screen.maximumFramesPerSecond);
+  auto const buttons{corncob::ios::every_pad_button()};
+  auto listed{[](std::vector<corncob::ios::pad_tap> const &taps){
+    std::string names;
+    for(auto const tap : taps) names += (names.empty() ? "" : ",") + std::string{pad_name(tap)};
+    return names;
+  }};
+  session->line("controls", "names={} more={}", listed(buttons.every), listed(buttons.popped));
+  session->line("setting", "tilt={:.2f} tilt_available={:d}", [self sensitivity], motion.deviceMotionAvailable);
+  session->line("storage", "backed_up={:d}", !unbacked);
+  [self noteThermal];
+  [self notePower];
+  for(GCController *controller in GCController.controllers) [self noteController:controller connected:YES];
+  layout_noted.clear();
+  // Before the view is in its window its layout is no layout yet: the first real one is recorded as it comes.
+  if(self.view.window) [self noteLayout];
+  if(game) game->record(session.get());
+  telemetry::records(session.get());
+}
+
+- (void)stopSession {
+  if(!session) return;
+  session->line("telemetry", "state=off");
+  telemetry::records(nullptr);
+  if(game) game->record(nullptr);
+  session.reset();
+}
+
+- (void)notePress:(corncob::ios::pad_tap)tap held:(NSTimeInterval)held {
+  if(session) session->line("touch", "control={} held={:.3f}", pad_name(tap), held);
+}
+
+- (void)noteThermal {
+  if(session) session->line("thermal", "state={}", thermal_name(NSProcessInfo.processInfo.thermalState));
+}
+
+- (void)notePower {
+  if(session) session->line("power", "low={:d}", NSProcessInfo.processInfo.lowPowerModeEnabled);
+}
+
+- (void)noteController:(GCController *)controller connected:(BOOL)connected {
+  if(session) {
+    session->line("controller", "state={} category={} extended={:d}", connected ? "connected" : "disconnected", text_of(controller.productCategory),
+                  controller.extendedGamepad != nil);
+  }
+}
+
+- (void)noteApp:(NSString *)state {
+  // The time away isn't a frame's.
+  last_shown = 0;
+  if(!session) return;
+  session->line("app", "state={}", text_of(state));
+  // A suspended app may never run again: what it has recorded is written first.
+  if([state isEqualToString:@"background"]) session->flush();
+}
+
+// The app ends itself: the session is written to its end first.
+- (void)endSession {
+  telemetry::records(nullptr);
+  session.reset();
+}
+
+// The screen as laid out: its size changes as a foldable folds or unfolds, and the view's as it turns, and the unfolded
+// iPhone Duo's inner screen may be turned from the body.
+- (void)noteLayout {
+  if(!session) return;
+  CGRect const screen{(self.view.window.screen ?: UIScreen.mainScreen).bounds};
+  CGSize const view{self.view.bounds.size};
+  UIEdgeInsets const safe{self.view.safeAreaInsets};
+  std::string const layout{std::format("screen={:.0f}x{:.0f} view={:.0f}x{:.0f} safe={:.0f},{:.0f},{:.0f},{:.0f} orientation={} turnable={:d}",
+                                       screen.size.width, screen.size.height, view.width, view.height, safe.top, safe.left, safe.bottom, safe.right,
+                                       orientation_name(self.view.window.windowScene.interfaceOrientation), [self turnableScreen])};
+  if(layout == layout_noted) return;
+  layout_noted = layout;
+  session->write("layout", layout);
+}
+
+// What the system tells the app that the session records: heat, low power, memory running short, the app going to the
+// background and back, and controllers, each on the main thread.
+- (void)watchTheSystem {
+  observers = [NSMutableArray new];
+  __weak CorncobGameController *const weak{self};
+  auto watch{[&](NSNotificationName const name, void (^const act)(NSNotification *)) {
+    [observers addObject:[NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:act]];
+  }};
+  watch(NSProcessInfoThermalStateDidChangeNotification, ^(NSNotification *) {[weak noteThermal];});
+  watch(NSProcessInfoPowerStateDidChangeNotification, ^(NSNotification *) {[weak notePower];});
+  watch(UIApplicationDidReceiveMemoryWarningNotification, ^(NSNotification *) {[weak noteMemory];});
+  watch(UIApplicationDidEnterBackgroundNotification, ^(NSNotification *) {[weak noteApp:@"background"];});
+  watch(UIApplicationWillEnterForegroundNotification, ^(NSNotification *) {[weak noteApp:@"foreground"];});
+  watch(UIApplicationWillResignActiveNotification, ^(NSNotification *) {[weak noteApp:@"inactive"];});
+  watch(UIApplicationDidBecomeActiveNotification, ^(NSNotification *) {[weak noteApp:@"active"];});
+  watch(GCControllerDidConnectNotification, ^(NSNotification *note) {[weak noteController:note.object connected:YES];});
+  watch(GCControllerDidDisconnectNotification, ^(NSNotification *note) {[weak noteController:note.object connected:NO];});
+}
+
+- (void)noteMemory {
+  if(session) session->line("memory", "warning=1 available_mb={}", os_proc_available_memory() / (1024 * 1024));
 }
 
 - (void)showProblem:(char const *)what heading:(NSString *)heading {
@@ -276,6 +560,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   if(!CGSizeEqualToSize(laid_out, CGSizeZero) && (!CGSizeEqualToSize(laid_out, self.view.bounds.size) || !CGSizeEqualToSize(mounted, native))) owed = true;
   laid_out = self.view.bounds.size;
   mounted = native;
+  [self noteLayout];
   CGFloat const scale{[self scale]};
   auto *const layer{static_cast<CAMetalLayer *>(self.view.layer)};
   layer.contentsScale = scale;
@@ -365,6 +650,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   } else if(now != reference_orientation) {
     reference = {-reference.x, -reference.y, reference.z};
     tilt_steady_reset(&steady);                                                // The steadying starts afresh from the new reference.
+    if(session) session->line("tilt", "event=turn orientation={}", now == TILT_LANDSCAPE_LEFT ? "landscape_left" : "landscape_right");
   }
   reference_orientation = now;
 }
@@ -387,6 +673,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   turn_owed = !found;
   if(!found) return;
   reference = corncob::ios::screen_gravity(reference, *found - quarters);
+  if(session && *found != quarters) session->line("tilt", "event=screen_turn quarters={}", *found);
   quarters = *found;
 }
 
@@ -404,6 +691,14 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   tilt_steady_reset(&steady);
 }
 
+// The centre for the session's record, with why it was taken: LEVEL, a flight starting from it, or a recentre owed in
+// flight. Out of flight the centre follows the device each frame, which is no recentring of the player's.
+- (void)noteCentre:(char const *)cause {
+  if(!session || !referenced) return;
+  session->line("tilt", "event=centre cause={} orientation={} quarters={} x={:.3f} y={:.3f} z={:.3f}", cause,
+                reference_orientation == TILT_LANDSCAPE_LEFT ? "landscape_left" : "landscape_right", quarters, reference.x, reference.y, reference.z);
+}
+
 // From the cockpit to the view from outside the aircraft, and back.
 - (void)changeView {
   game->control(game->chasing() ? corncob::game::control_id::first_person : corncob::game::control_id::third_person);
@@ -417,9 +712,12 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 // A failure while the game runs, such as a save that can't be written, stops the game and says why, rather than ending
 // the app with an exception nothing catches. Each way into the game while it runs, a frame, a key or typing, comes here.
 - (void)stopFor:(std::exception const &)error {
+  if(session) session->line("stopped", "reason={}", telemetry::brief(error.what()));
   [link invalidate];
   link = nil;
   game.reset();
+  // The game won't run again, so its session is written to its end now, not if the app is one day closed.
+  [self endSession];
   [self showProblem:error.what() heading:@"Corncob Redux has stopped"];
 }
 
@@ -567,11 +865,18 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 
 - (void)tick:(CADisplayLink *)sender {
   if(!game) return;
+  double const began{CACurrentMediaTime()};
+  shown_now = false;
   try {
     [self advance];
   } catch(std::exception const &error) {
     [self stopFor:error];
   }
+  // A frame the screen never showed is not one: the next that is shown counts the whole wait since the last.
+  if(!shown_now) return;
+  // The time since the frame before was shown, and the time this one took the app.
+  if(session && last_shown > 0) session->frame(sender.timestamp - last_shown, CACurrentMediaTime() - began, sender.targetTimestamp - sender.timestamp);
+  last_shown = sender.timestamp;
 }
 
 - (void)advance {
@@ -587,6 +892,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
         break;
       case pad_button::recentre:
         [self recentre];
+        if(!owed) [self noteCentre:"level"];
         break;
       case pad_button::menu:
       case pad_button::back:
@@ -620,6 +926,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
         auto const at{std::ranges::find_if(sensitivities, [&](double const step){return step >= now - 1e-9;})};
         double const chosen{at == sensitivities.end() || at + 1 == sensitivities.end() ? sensitivities.front() : *(at + 1)};
         [NSUserDefaults.standardUserDefaults setDouble:chosen forKey:sensitivity_setting];
+        if(session) session->line("setting", "tilt={:.2f}", chosen);
         break;
       }
       case pad_button::mission:
@@ -631,6 +938,15 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       case pad_button::help:
         [self press:keys::function(4)];
         break;
+      case pad_button::telemetry:
+        if(session) {
+          [self stopSession];
+        } else {
+          [self startSession];
+        }
+        [NSUserDefaults.standardUserDefaults setBool:session != nullptr forKey:telemetry_setting];
+        pad.recording = session ? @"LOG ON" : @"LOG OFF";
+        break;
       case pad_button::more:
         break;
       }
@@ -639,7 +955,9 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     // A flight starts from the attitude the device is held in, and so does one that goes on on a screen of a new size:
     // out of flight the centre follows the device, so the frame a flight starts in has it, and a recentre that had no
     // gravity to go by is tried again until it has.
+    bool const owed_in_flight{was_flying && owed};
     if(!was_flying || owed) [self recentre];
+    if(owed_in_flight && !owed) [self noteCentre:"owed"];
     double const sensitivity{[self sensitivity]};
     if(sensitivity > 0) {
       // The stick stays centred while which way up the screen is, or how it is turned from the device, isn't known: the
@@ -666,14 +984,21 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     [self controller:held flying:was_flying];
     corncob::ios::shown_frame shown;
     double const now{CACurrentMediaTime()};
+    if(options.crash_at >= 0 && now - started >= options.crash_at) {
+      std::cout << "Crashing, as --crash-at asks" << std::endl;
+      volatile int *const nowhere{nullptr};
+      *nowhere = 1;
+    }
     if(!game->frame(now, held, shown)) {
       // The game ended: --seconds, a scene's end or Quit. An app may not close itself for good, but this one is done; a
       // still asked for and not yet made fails the run.
       bool const missed{!options.capture.empty() && !captured};
       if(missed) std::cout << "Could not capture " << options.capture << ": the run ended first" << std::endl;
       game.reset();
+      [self endSession];
       exit(missed ? EXIT_FAILURE : EXIT_SUCCESS);
     }
+    if(shown.flying && !was_flying && !owed) [self noteCentre:"flight"];
     was_flying = shown.flying;
     naming = shown.naming;
     if(!shown.menu_text && typing.isFirstResponder) {
@@ -681,7 +1006,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       [self becomeFirstResponder];
     }
     [pad show:[self padScene:shown]];
-    if(!presenter->present(shown.pixels, (__bridge id<MTLTexture>)shown.texture, shown.texture_size, shown.readout, [self safeArea])) {
+    shown_now = presenter->present(shown.pixels, (__bridge id<MTLTexture>)shown.texture, shown.texture_size, shown.readout, [self safeArea]);
+    if(!shown_now) {
       game->drop_frame_timing();
     } else if(!presented) {
       presented = true;
@@ -697,6 +1023,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       // A still is all a capture without --seconds is for; a capture that failed fails the run at once.
       if(options.seconds <= 0 || !written) {
         game.reset();
+        [self endSession];
         exit(written ? EXIT_SUCCESS : EXIT_FAILURE);
       }
     }

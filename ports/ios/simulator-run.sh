@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Runs the iOS app in the simulator, as CI does. On a standard iPhone: free flight in White Sands with each renderer,
-# flown by a made-up tilt while the throttle opens, logging frame times and what the tilt does to the aircraft, with a
-# screenshot of each; a shaky hand's flight, raw and steadied, measuring how much the tilt shakes the stick and the
-# aircraft; stills of GEN-49's White Sands landing with each renderer at set moments, as the capture tool
-# takes them; and the home screen with the app's icon. On that iPhone, the iPhone Duo, an iPad and a small iPhone:
-# screenshots of the buttons in flight and on foot, with their pop-out shut and open, and the screen each gives the app
-# in each run's log. The Duo's are taken folded, on its outer screen, and then unfolded, on its inner one, by the
-# devicehubctl that DEVICEHUBCTL names (github.com/ChrisThoma/devicehubctl), as simctl has no way to unfold it; with no
-# DEVICEHUBCTL the Duo stays folded, and a devicehubctl that can't unfold it fails those stills alone.
+# flown by a made-up tilt while the throttle opens, logging frame times and what the tilt does to the aircraft, after a
+# flight that isn't measured, and flown twice with the session's record on and twice with it off, to set their frame
+# times side by side, with a screenshot of each renderer's; a shaky hand's flight, raw and steadied, measuring how much
+# the tilt shakes the stick and the aircraft; stills of GEN-49's White Sands landing with each renderer at set moments,
+# as the capture tool takes them; a short session played through a menu and back, and one that crashes, each read by
+# read-telemetry.py; and the home screen with the app's icon. On that iPhone, the iPhone Duo, an iPad and a small
+# iPhone: screenshots of the buttons in flight and on foot, with their pop-out shut and open, and the screen each gives
+# the app in each run's log. The Duo's are taken folded, on its outer screen, and then unfolded, on its inner one, by
+# the devicehubctl that DEVICEHUBCTL names (github.com/ChrisThoma/devicehubctl), as simctl has no way to unfold it; with
+# no DEVICEHUBCTL the Duo stays folded, and a devicehubctl that can't unfold it fails those stills alone. Each run's
+# recorded session, where it recorded one, is kept in OUTPUT_DIRECTORY/telemetry, named for the run.
 #
 #   [DEVICEHUBCTL=PATH/TO/devicehubctl] ports/ios/simulator-run.sh PATH/TO/Corncob.app OUTPUT_DIRECTORY
 #
@@ -21,6 +24,8 @@ out=${2:?the folder for logs, screenshots and stills}
 mkdir -p "$out" || exit 1
 listing=$(ls -A "$out") || exit 1
 [[ -z $listing ]] || { echo "$out has files in it already: give an empty or new folder for this run's" >&2; exit 1; }
+mkdir -p "$out/telemetry" || exit 1
+reader="$(dirname "$0")/read-telemetry.py"
 bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist") || exit 1
 
 # The devices to run on, of the kinds some iOS runtime has: a standard iPhone, the newest iPhone Pro, or else the newest
@@ -89,10 +94,13 @@ use() {
   xcrun simctl bootstatus "$device" -b > /dev/null || return 1
   xcrun simctl install "$device" "$app" || return 1
   documents="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents" || return 1
-  mkdir -p "$documents"
+  mkdir -p "$documents" || return 1
+  # Sessions left by an earlier install are no run's here.
+  rm -rf "$documents/telemetry"
 }
 
 display=                                                                       # The screen to take, where the device has more than one.
+crashing=0                                                                     # 1 while the run is meant to crash.
 # The colours in the BMP that is its argument, counted as its pixels' red, green and blue.
 count_colours='
 import sys
@@ -174,11 +182,14 @@ running() {
 # app is seen up (0 for none), then its options. simctl waits for the app to end, printing what it prints; a run that
 # overstays is stopped, and fails. A run with a screenshot is for that alone: a screenshot can take the simulator a
 # minute or more, so the app is given --seconds to spare for it, and is ended here once it is taken, within the run's
-# seconds; one that stopped on an error, or ended by itself otherwise than well, fails.
+# seconds; one that stopped on an error, or ended by itself otherwise than well, fails, unless it was meant to crash.
+# The session the run recorded, if it recorded one, is kept, named for it.
 run() {
   local name=$1 limit=$2 shot=$3
   shift 3
   echo "::group::$name: $*"
+  # A session left from an earlier run of this script must not pass for this run's.
+  rm -f "$out/telemetry/$name.log"
   local began=$SECONDS stopping=0
   within "$limit" xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" "$@" > "$out/$name.log" 2>&1 &
   local launched=$!
@@ -223,11 +234,35 @@ run() {
     rm -f "$out/$name.png"
     failed=1
   fi
-  if (( ended != 0 && (!stopping || ended == 142) )); then
+  if (( ended != 0 && (!(stopping || crashing) || ended == 142) )); then
     echo "::error::$name ended with $ended"
     within 30 xcrun simctl terminate "$device" "$bundle" 2> /dev/null
     failed=1
   fi
+  local session
+  for session in "$documents"/telemetry/session-*.log; do
+    [[ -f $session ]] || continue
+    mv "$session" "$out/telemetry/$name.log" || failed=1
+  done
+}
+
+# Reads a run's session with the reader, strictly, into NAME.txt and NAME-csv beside it, and prints the summary; what
+# goes wrong goes to stderr, which a caller that silences the summary still shows.
+read_session() {
+  local name=$1
+  if [[ ! -f $out/telemetry/$name.log ]]; then
+    echo "::error::$name recorded no session" >&2
+    failed=1
+    return 1
+  fi
+  python3 "$reader" --strict "$out/telemetry/$name.log" --csv "$out/telemetry/$name-csv" > "$out/telemetry/$name.txt" \
+    || { echo "::error::read-telemetry.py could not read the session of $name" >&2; failed=1; }
+  cat "$out/telemetry/$name.txt"
+}
+
+# Whether the session of a run has a line that goes on, after its time, as this regular expression says.
+recorded() {
+  grep -Eq "^[0-9]+\.[0-9]{3} $2" "$out/telemetry/$1.log" 2> /dev/null || { echo "::error::The session of $1 has no line '$2'"; failed=1; }
 }
 
 # The buttons, with the pop-out shut and open, as PREFIX-flight, PREFIX-walking and those with -more: in flight, flown by
@@ -303,20 +338,81 @@ while IFS=$'\t' read -r -u 3 role udid name; do
   run "warm-up-$role" 90 0 --seconds=8 --no-sound --no-music
   if [[ $role == iphone ]]; then
     for renderer in cpu gpu; do
+      # A flight with each renderer that isn't measured first: a renderer's first launch sets up what it draws with, and
+      # the simulator can still be busy from the boot for many seconds; neither is any setting's.
+      run "warm-up-$renderer" 90 0 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave --seconds=30 \
+        --no-sound --no-music --telemetry=off
       # --theatre starts free flight at once, as the PC game's does; the made-up tilt flies it from an aircraft in the air.
-      began=$SECONDS
-      # The simulator keeps the app's Documents from earlier runs on it.
-      rm -f "$documents/flight-$renderer.log" || failed=1
-      run "flight-$renderer" 120 0 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
-        --frame-times="flight-$renderer.log" --seconds=50 --no-sound --no-music
-      cp "$documents/flight-$renderer.log" "$out/flight-$renderer-frame-times.log" || failed=1
-      grep -q '^tilt at ' "$out/flight-$renderer.log" || { echo "::error::flight-$renderer flew without the made-up tilt"; failed=1; }
-      (( SECONDS - began >= 50 )) || { echo "::error::flight-$renderer ended before its 50 seconds"; failed=1; }
+      # Each flight is flown twice with the session's record on and twice with it off, on, off, off, on, so that a
+      # machine growing faster or slower over the runs favours neither.
+      for take in on:1 off:1 off:2 on:2; do
+        telemetry=${take%:*}
+        flight="flight-$renderer"
+        [[ $telemetry == off ]] && flight="flight-$renderer-telemetry-off"
+        [[ ${take#*:} == 2 ]] && flight="$flight-2"
+        began=$SECONDS
+        # The simulator keeps the app's Documents from earlier runs on it.
+        rm -f "$documents/$flight.log" || failed=1
+        run "$flight" 120 0 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
+          --frame-times="$flight.log" --seconds=50 --no-sound --no-music --telemetry="$telemetry"
+        cp "$documents/$flight.log" "$out/$flight-frame-times.log" || failed=1
+        grep -q '^tilt at ' "$out/$flight.log" || { echo "::error::$flight flew without the made-up tilt"; failed=1; }
+        (( SECONDS - began >= 50 )) || { echo "::error::$flight ended before its 50 seconds"; failed=1; }
+        if [[ $telemetry == on ]]; then
+          read_session "$flight" > /dev/null
+        elif [[ -f $out/telemetry/$flight.log ]]; then
+          echo "::error::$flight recorded a session with --telemetry=off"
+          failed=1
+        fi
+      done
       # Its screenshot, from a flight of its own, which is ended once it is taken: one taken in the timed flight could
       # outlast it.
       run "flight-$renderer-still" 240 24 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
         --seconds=180 --no-sound --no-music
     done
+    # Frame times with the session's record on and off: each flight, then the two of each setting together. The median
+    # frame is the steadiest measure, as a stall of the machine's moves it least. Like the game's own summary of a
+    # flight, the medians and the flights together leave out each flight's first second, its warm-up.
+    python3 - "$out" > "$out/telemetry/overhead.md" <<'PYTHON' || failed=1
+import csv, re, statistics, sys
+out = sys.argv[1]
+def flight(name):
+    found = {}
+    rows = []
+    with open(f"{out}/{name}-frame-times.log") as log:
+        for line in log:
+            match = re.match(r"# (mean|1% low|worst): ([0-9.]+) ms", line)
+            if match:
+                found[match.group(1)] = float(match.group(2))
+            match = re.match(r"# shown: ([0-9.]+) frames a second", line)
+            if match:
+                found["shown"] = float(match.group(1))
+            if not line.startswith("#"):
+                rows.append(line)
+    found["frames"] = [float(row["total_ms"]) for row in csv.DictReader(rows) if float(row["start_s"]) >= 1.0]
+    found["median"] = statistics.median(found["frames"]) if found["frames"] else None
+    return found
+def cell(value):
+    return "-" if value is None else f"{value:.2f}"
+print("| Renderer | Telemetry | Flight | Median ms | Mean ms | 1% low ms | Worst ms | Shown a second |")
+print("| --- | --- | --- | --- | --- | --- | --- | --- |")
+pooled = {}
+for renderer in ("cpu", "gpu"):
+    for label, base in (("on", f"flight-{renderer}"), ("off", f"flight-{renderer}-telemetry-off")):
+        for take, name in (("1", base), ("2", f"{base}-2")):
+            times = flight(name)
+            pooled.setdefault((renderer, label), []).append(times)
+            print(f"| {renderer} | {label} | {take} | " + " | ".join(cell(times.get(key)) for key in ("median", "mean", "1% low", "worst", "shown")) + " |")
+print()
+print("| Renderer | Telemetry | Median ms, both flights | Mean ms, both flights | Shown a second, both flights |")
+print("| --- | --- | --- | --- | --- |")
+for (renderer, label), flights in pooled.items():
+    frames = [frame for times in flights for frame in times["frames"]]
+    mean = sum(frames) / len(frames) if frames else None
+    shown = sum(times.get("shown", 0) for times in flights) / len(flights)
+    print(f"| {renderer} | {label} | {cell(statistics.median(frames) if frames else None)} | {cell(mean)} | {shown:.2f} |")
+PYTHON
+    cat "$out/telemetry/overhead.md"
     # The shaky hand's flight, as before GEN-144, raw, and steadied: how much the tilt shakes the stick and the aircraft.
     for flown in raw steadied; do
       raw_tilt=
@@ -336,6 +432,27 @@ while IFS=$'\t' read -r -u 3 role udid name; do
         cp "$documents/$still.png" "$out/$still.png" || failed=1
       done
     done
+    # A short session, played as the read-telemetry.py check wants: free flight by the made-up tilt, Escape to the menu
+    # and Escape back, as the MENU button does; then a run that crashes. Each is recorded, and read.
+    run session 120 0 --telemetry=on --theatre=white_sands --renderer=gpu --throttle-up=20 --simulate-tilt=wave --press=escape@20,escape@25 --seconds=35 \
+      --no-sound --no-music
+    read_session session
+    recorded session 'context scene=menu:menu '
+    recorded session 'context scene=white_sands:flying:cockpit:(cpu|gpu) '
+    recorded session 'flight speed=[0-9]+ '
+    recorded session 'stick source=made_up '
+    recorded session 'frames n=[0-9]+ '
+    recorded session 'device model=[^ ]+ '
+    recorded session 'layout screen=[0-9]+x[0-9]+ '
+    recorded session 'storage backed_up=0$'
+    recorded session 'end$'
+    crashing=1
+    run crash 60 0 --telemetry=on --theatre=white_sands --simulate-tilt=wave --crash-at=10 --seconds=30 --no-sound --no-music
+    crashing=0
+    grep -q '^Crashing, as --crash-at asks' "$out/crash.log" || { echo "::error::The crash run didn't crash"; failed=1; }
+    read_session crash
+    recorded crash 'crash signal=SIG[A-Z]+ '
+    recorded crash 'bt n=0 '
   fi
   if [[ $role == duo ]]; then
     duo

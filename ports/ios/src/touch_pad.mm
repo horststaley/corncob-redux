@@ -53,10 +53,13 @@ bool held_control(control_id const id) {
 
 namespace {
 
-// A finger that went down on a button, and whether it is still on it.
+// A finger that went down on a button, whether it is still on it, and how long it has been on it, by the system's uptime.
 struct finger {
   pad_tap id;
   bool on;
+  NSTimeInterval on_since;
+  NSTimeInterval held{0};
+  NSTimeInterval held_until(NSTimeInterval const now) const {return held + (on ? now - on_since : 0);}
 };
 
 // A button to lay out, taller than the rest if tall.
@@ -169,6 +172,33 @@ double heights(std::vector<item> const &items) {
 
 } // namespace
 
+namespace corncob::ios {
+
+pad_buttons every_pad_button() {
+  pad_buttons found;
+  auto note{[](std::vector<pad_tap> &into, pad_tap const tap){
+    if(std::ranges::find(into, tap) == into.end()) into.push_back(tap);
+  }};
+  for(layout const &chosen : {flight_layout(), walking_layout()}) {
+    for(auto const *const side : {&chosen.left, &chosen.right}) {
+      for(column const &each : *side) {
+        for(item const &one : each.top) note(found.every, one.id);
+        for(item const &one : each.bottom) note(found.every, one.id);
+      }
+    }
+    for(item const &one : chosen.middle) note(found.every, one.id);
+    for(item const &one : chosen.more) {
+      note(found.every, one.id);
+      note(found.popped, one.id);
+    }
+  }
+  using enum pad_button;
+  for(pad_button const which : {up, down, left, right, accept, back, keyboard, sensitivity, telemetry}) note(found.every, {which});
+  return found;
+}
+
+} // namespace corncob::ios
+
 @implementation CorncobTouchPad {
   std::vector<pad_key> keys;
   std::map<UITouch *, finger> fingers;                                         // Each finger that went down on a button.
@@ -207,6 +237,12 @@ double heights(std::vector<item> const &items) {
   [self layoutKeys];
 }
 
+- (void)setRecording:(NSString *)label {
+  if([label isEqualToString:_recording]) return;
+  _recording = [label copy];
+  [self layoutKeys];
+}
+
 - (void)layoutSubviews {
   [super layoutSubviews];
   [self layoutKeys];
@@ -223,13 +259,19 @@ double heights(std::vector<item> const &items) {
     [self layoutPlay:area];
   }
   // A finger on a button that is gone acts no more, and one its button moved from under lets go of it until it slides
-  // back, as if it had slid off.
+  // back, as if it had slid off. Touches are timed by the system's uptime.
+  NSTimeInterval const now{NSProcessInfo.processInfo.systemUptime};
   std::erase_if(fingers, [&](auto const &held){
-    return std::ranges::none_of(keys, [&](pad_key const &key){return key.id == held.second.id;});
+    bool const gone{std::ranges::none_of(keys, [&](pad_key const &key){return key.id == held.second.id;})};
+    if(gone && self.pressed) self.pressed(held.second.id, held.second.held_until(now));
+    return gone;
   });
   for(auto &[touch, held] : fingers) {
     auto const *const key{[self keyAt:[touch locationInView:self]]};
-    held.on = key && key->id == held.id;
+    bool const on{key && key->id == held.id};
+    if(on && !held.on) held.on_since = now;
+    if(!on && held.on) held.held += now - held.on_since;
+    held.on = on;
   }
   [self setNeedsDisplay];
 }
@@ -252,6 +294,7 @@ double heights(std::vector<item> const &items) {
   add(pad_button::accept, "OK", right, bottom);
   add(pad_button::back, "BACK", right, bottom - (size + gap));
   add(pad_button::sensitivity, scene.sensitivity, right - size * 0.6, top, 1.6);
+  if(_recording.length > 0) add(pad_button::telemetry, _recording.UTF8String, right - size * 0.6 - gap - size * 1.6, top, 1.6);
   if(scene.typing) add(pad_button::keyboard, "ABC", right - size * 0.6, top + size + gap, 1.6);
 }
 
@@ -380,7 +423,7 @@ double heights(std::vector<item> const &items) {
 
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
   for(UITouch *touch in touches) {
-    if(auto const *const key{[self keyAt:[touch locationInView:self]]}) fingers[touch] = {key->id, true};
+    if(auto const *const key{[self keyAt:[touch locationInView:self]]}) fingers[touch] = {key->id, true, touch.timestamp};
   }
   [self setNeedsDisplay];
 }
@@ -395,6 +438,8 @@ double heights(std::vector<item> const &items) {
     auto const *const key{[self keyAt:[touch locationInView:self]]};
     bool const on{key && key->id == found->second.id};
     changed = changed || on != found->second.on;
+    if(on && !found->second.on) found->second.on_since = touch.timestamp;
+    if(!on && found->second.on) found->second.held += touch.timestamp - found->second.on_since;
     found->second.on = on;
   }
   if(changed) [self setNeedsDisplay];
@@ -411,6 +456,7 @@ double heights(std::vector<item> const &items) {
       if(key->id.button == pad_button::more) toggled = !toggled;
       else taps.push_back(found->second.id);
     }
+    if(self.pressed) self.pressed(found->second.id, found->second.held_until(touch.timestamp));
     fingers.erase(found);
   }
   if(toggled) [self showMore:!more];
@@ -418,7 +464,12 @@ double heights(std::vector<item> const &items) {
 }
 
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-  for(UITouch *touch in touches) fingers.erase(touch);
+  for(UITouch *touch in touches) {
+    auto const found{fingers.find(touch)};
+    if(found == fingers.end()) continue;
+    if(self.pressed) self.pressed(found->second.id, found->second.held_until(touch.timestamp));
+    fingers.erase(found);
+  }
   [self setNeedsDisplay];
 }
 

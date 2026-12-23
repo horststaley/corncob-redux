@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iostream>
 #include <numbers>
+#include <utility>
 #include <vector>
 #include "audio/effects.h"
 #include "audio/music.h"
@@ -15,6 +16,8 @@
 #include "game/joystick.h"
 #include "game/key_input.h"
 #include "game/session.h"
+#include "game/statistics.h"
+#include "graphics/chase_hud.h"
 #include "graphics/frame_time_overlay.h"
 #include "graphics/interface.h"
 #include "graphics/scene.h"
@@ -26,6 +29,7 @@
 #include "resources/assets.h"
 #include "resources/cockpit_mask.h"
 #include "resources/geometry_bank.h"
+#include "telemetry.h"
 #include "world/airfields.h"
 #include "world/theatre_catalog.h"
 #include "world/world.h"
@@ -40,6 +44,138 @@ using resolution_limits = render::resolution_limits;
 
 // The frame-time summary leaves out the first second of flight, as the desktop's does.
 double constexpr frame_warm_up{1.0};
+
+// The menus' pages, by name, for the session's record.
+std::array<std::string_view, 53> constexpr page_names{
+  "title",
+  "ending",
+  "story",
+  "menu",
+  "campaigns",
+  "demonstrations",
+  "campaign_victory",
+  "theatres",
+  "new_theatre",
+  "open_theatre",
+  "theatre_records",
+  "theatre_delete",
+  "training",
+  "training_counts",
+  "training_wickedness",
+  "training_value",
+  "control_setup",
+  "bindings",
+  "mission_briefing",
+  "starting_airfield",
+  "no_aircraft",
+  "no_objectives",
+  "completed_theatre",
+  "unavailable_pilot",
+  "resurrect_activate",
+  "career_announcement",
+  "post_mission_report",
+  "airfield_information",
+  "roster",
+  "pilots",
+  "pilot_name",
+  "pilot_delete",
+  "records",
+  "medals",
+  "sortie_summary",
+  "high_scores",
+  "high_score_menu",
+  "score_delete",
+  "score_delete_confirmation",
+  "menu_information",
+  "documentation",
+  "registration",
+  "notice",
+  "pilot_activate",
+  "pilot_resurrect",
+  "current_score",
+  "boss",
+  "radio",
+  "briefing",
+  "help",
+  "quit_confirmation",
+  "outcome",
+  "flight",
+};
+static_assert(page_names.size() == std::to_underlying(game::interface_page::flight) + 1, "every page has a name");
+
+std::string_view page_name(game::interface_page const page) {
+  auto const index{static_cast<std::size_t>(std::to_underlying(page))};
+  return index < page_names.size() ? page_names[index] : "unknown";
+}
+
+std::string_view player_name(game::player_mode const mode) {
+  switch(mode) {
+  case game::player_mode::on_foot: return "walking";
+  case game::player_mode::in_aircraft: return "flying";
+  case game::player_mode::dead: return "dead";
+  case game::player_mode::captured: return "captured";
+  case game::player_mode::returned: return "returned";
+  case game::player_mode::rescued: return "rescued";
+  case game::player_mode::earth_saved: return "earth_saved";
+  }
+  return "unknown";
+}
+
+std::string_view aircraft_name(flight::aircraft_variant const variant) {
+  switch(variant) {
+  case flight::aircraft_variant::standard: return "standard";
+  case flight::aircraft_variant::reserve: return "reserve";
+  case flight::aircraft_variant::experimental: return "experimental";
+  }
+  return "unknown";
+}
+
+// The sortie's outcomes that happen once, by name, as the session's events and results name them.
+std::array<std::pair<game::sortie_status, std::string_view>, 9> constexpr outcomes{{
+  {game::sortie_status::landed, "landed"},
+  {game::sortie_status::crashed_home, "crashed_home"},
+  {game::sortie_status::crashed_away, "crashed_away"},
+  {game::sortie_status::building_impact, "building_impact"},
+  {game::sortie_status::ejected, "ejected"},
+  {game::sortie_status::killed, "killed"},
+  {game::sortie_status::captured, "captured"},
+  {game::sortie_status::rescued, "rescued"},
+  {game::sortie_status::earth_saved, "earth_saved"},
+}};
+
+std::string outcome_names(uint16_t const status) {
+  std::string names;
+  for(auto const &[flag, name] : outcomes) {
+    if((status & std::to_underlying(flag)) != 0) names += (names.empty() ? "" : "+") + std::string{name};
+  }
+  if((status & std::to_underlying(game::sortie_status::home)) != 0) names += names.empty() ? "home" : "+home";
+  if((status & std::to_underlying(game::sortie_status::aborted)) != 0) names += names.empty() ? "aborted" : "+aborted";
+  return names.empty() ? "-" : names;
+}
+
+// An angle of the game's, in degrees: -180 to 180, or 0 to 360.
+double signed_degrees(maths::angle const angle) {
+  return std::bit_cast<int16_t>(angle) * 360.0 / 65'536.0;
+}
+double compass_degrees(maths::angle const angle) {
+  return static_cast<uint16_t>(angle) * 360.0 / 65'536.0;
+}
+
+// Where the player is, as the session's record follows it: a change is a context line.
+struct whereabouts {
+  game::interface_page page{game::interface_page::title};
+  game::player_mode player{game::player_mode::on_foot};
+  bool remote{false};
+  bool chasing{false};
+  bool map{false};
+  bool builder{false};
+  bool paused{false};
+  graphics::renderer_kind renderer{graphics::renderer_kind::cpu};
+  bool gpu_drawing{false};
+  flight::aircraft_variant aircraft{flight::aircraft_variant::standard};
+  unsigned int launches{0};
+  bool operator==(whereabouts const &) const = default;
+};
 
 } // anonymous namespace
 
@@ -106,6 +242,15 @@ struct touch_game::state {
   steadiness shaky_flight;                                                     // the one being measured,
   std::array<bool, std::size(shaky_windows)> shaky_paused{};                   // those a pause or time away from flight fell in,
   bool shaky_came_down{false};                                                 // and whether the aircraft came down in this one.
+  // The play session's record, if one is kept, and what it has been told.
+  telemetry::recorder *session_log{nullptr};
+  std::string_view flight_kind;                                                // free_flight, sortie, training, builder, demonstration or scene.
+  unsigned int launches{0};
+  std::optional<whereabouts> last_seen;
+  std::optional<bool> on_ground_seen;                                          // Whether the aircraft was on the ground, while flown.
+  uint16_t outcomes_seen{0};
+  uint16_t losses_seen{0};
+  double sampled{-1};
 
   state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue);
   ~state();
@@ -122,6 +267,8 @@ struct touch_game::state {
   void describe_controls(shown_frame &shown) const;
   tilt_axes made_up_tilt(double seconds, bool measuring);
   void measure_shaky_flight(double seconds);
+  void observe(double now, hands const &held, std::optional<tilt_axes> const &tilt);
+  void note_outcomes(game::sortie_statistics const &result);
 };
 
 touch_game::state::state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue) :
@@ -137,6 +284,7 @@ touch_game::state::state(launch_options chosen, std::filesystem::path const &doc
   sound{interface_assets},
   mix{sound, music} {
   scene = options.scene.empty() ? nullptr : game::find_flight_scene(options.scene);
+  flight_kind = scene ? "scene" : options.theatre_chosen ? "free_flight" : "-";
   theatre_name = scene ? std::string{scene->world} : options.theatre;
   campaign = std::make_unique<game::campaign_store>(options.save_directory.value_or(platform::default_save_directory()));
   campaign->select_campaign(world::find_theatre(theatre_name).campaign);
@@ -310,6 +458,11 @@ void touch_game::state::launch(game::launch_request const &launch) {
   tilt_aloft = false;                                                          // Each free flight with a made-up tilt starts in the air.
   editing_session = launch.editing;
   demonstration_session = !launch.recording.empty();
+  flight_kind = launch.training ? "training" : editing_session ? "builder" : demonstration_session ? "demonstration" : "sortie";
+  ++launches;
+  on_ground_seen.reset();
+  outcomes_seen = 0;
+  losses_seen = 0;
   auto world{launch.training ? world::generate_training(geometry, *launch.training) : world::load_theatre(theatre_name)};
   if(auto saved{launch.training || demonstration_session || editing_session ? std::nullopt : campaign->load_world(theatre_name)}) {
     saved->sky = world.sky;
@@ -394,6 +547,13 @@ void touch_game::state::draw_flight(game::input_state const &input, bool const p
 
 void touch_game::state::finish_sortie(game::input_state const &input) {
   auto const result{game->results(front->take_abort())};
+  // An outcome that ends the flight ends it in the frame it happens, before a frame in flight could tell of it.
+  note_outcomes(result);
+  if(session_log) {
+    session_log->line("result", "kind={} world={} status={} score={} objectives={} aircraft_lost={} damage={} seconds={}", flight_kind, telemetry::token(theatre_name),
+                      outcome_names(result.status), game::calculate_score(result, game::score_context::campaign), result.objectives_completed, result.aircraft_lost, result.maximum_damage,
+                      result.elapsed_seconds);
+  }
   auto const previous{campaign->active_pilot() ? std::optional{*campaign->active_pilot()} : std::nullopt};
   auto const active_theatre{campaign->active_theatre()};
   auto const theatres{campaign->theatres()};
@@ -524,6 +684,78 @@ void touch_game::state::describe_controls(shown_frame &shown) const {
   }
 }
 
+void touch_game::state::observe(double const now, hands const &held, std::optional<tilt_axes> const &tilt) {
+  /// Where the player is, when it changes; what happens to the aircraft as it happens; and the aircraft's state, the
+  /// stick the tilt or a controller gives, and the sortie's outcomes so far, once a second
+  if(!session_log) return;
+  auto &log{*session_log};
+  auto const &settings{preferences()};
+  bool const flying{front->in_flight()};
+  whereabouts const here{
+    .page{front->current_page()},
+    .player{game->player()},
+    .remote{game->remote_control()},
+    .chasing{game->chasing()},
+    .map{game->in_map()},
+    .builder{game->in_builder()},
+    .paused{game->is_paused()},
+    .renderer{settings.scene.renderer},
+    .gpu_drawing{settings.gpu_drawing},
+    .aircraft{game->craft().variant},
+    .launches{launches},
+  };
+  bool const player_changed{last_seen && last_seen->launches == here.launches && last_seen->player != here.player};
+  if(player_changed) log.line("event", "name=player from={} to={}", player_name(last_seen->player), player_name(here.player));
+  if(!last_seen || *last_seen != here) {
+    std::string_view const view{here.builder ? "builder" : here.map ? "map" : here.chasing ? "chase" : "cockpit"};
+    std::string_view const drawing{here.gpu_drawing ? "gpu" : "cpu"};
+    log.set_scene(flying ? std::format("{}:{}:{}:{}{}", theatre_name, here.remote ? "remote" : player_name(here.player), view, drawing, here.paused ? ":paused" : "")
+                         : std::format("menu:{}", page_name(here.page)));
+    log.line("context", "scene={} page={} kind={} world={} aircraft={} player={} remote={:d} view={} paused={:d} renderer={} drawing={}", log.scene(),
+             page_name(here.page), flight_kind, telemetry::token(theatre_name), aircraft_name(here.aircraft), player_name(here.player), here.remote, view,
+             here.paused, here.renderer == graphics::renderer_kind::gpu ? "gpu" : "cpu", drawing);
+    last_seen = here;
+  }
+  if(!flying) return;
+  auto const &craft{game->craft()};
+  bool const flown{here.player == game::player_mode::in_aircraft || here.remote};
+  auto const readings{graphics::read_hud(craft)};
+  if(flown && on_ground_seen && *on_ground_seen != craft.on_ground) {
+    log.line("event", "name={} speed={:.0f}", craft.on_ground ? "touchdown" : "liftoff", readings.airspeed);
+  }
+  on_ground_seen = flown ? std::optional{craft.on_ground} : std::nullopt;
+  if(!player_changed && now - sampled < 1.0) return;
+  // The outcomes so far, which the session works out from the whole world: once a second, or as the player changes.
+  note_outcomes(game->results());
+  if(now - sampled < 1.0) return;
+  sampled = now;
+  // A made-up tilt flies whatever controller the simulator reports, as the frame has it.
+  if(held.controller && !options.made_up_tilt()) {
+    log.line("stick", "source=controller x={:.3f} y={:.3f} rudder={:.3f}", held.stick_x, held.stick_y, held.rudder);
+  } else if(tilt) {
+    // The stick as flown: steadied, as the device's tilt always is, unless the made-up tilt is flown raw.
+    log.line("stick", "source={} x={} y={} steadied={:d}", options.made_up_tilt() ? "made_up" : "tilt", tilt->x, tilt->y, !options.raw_tilt);
+  } else {
+    log.line("stick", "source=none");
+  }
+  if(flown) {
+    log.line("flight", "speed={:.0f} alt={:.0f} heading={:.0f} pitch={:.1f} roll={:.1f} throttle={} flaps={:d} ground={:d} stalled={:d} autopilot={:d}", readings.airspeed,
+             readings.altitude, compass_degrees(craft.attitude.heading), signed_degrees(craft.attitude.pitch), signed_degrees(craft.attitude.roll), craft.throttle,
+             craft.flaps, craft.on_ground, craft.stalled, game->autopilot_engaged());
+  }
+}
+
+void touch_game::state::note_outcomes(game::sortie_statistics const &result) {
+  /// Each outcome the sortie hasn't told the session of, and each aircraft lost
+  if(!session_log) return;
+  for(auto const &[flag, name] : outcomes) {
+    if((result.status & std::to_underlying(flag)) != 0 && (outcomes_seen & std::to_underlying(flag)) == 0) session_log->line("event", "name={}", name);
+  }
+  outcomes_seen = static_cast<uint16_t>(outcomes_seen | result.status);
+  if(result.aircraft_lost > losses_seen) session_log->line("event", "name=aircraft_lost count={}", result.aircraft_lost);
+  losses_seen = result.aircraft_lost;
+}
+
 touch_game::touch_game(launch_options options, std::filesystem::path const &documents, void *const device, void *const queue) :
   self{std::make_unique<state>(std::move(options), documents, device, queue)} {}
 
@@ -584,11 +816,26 @@ void touch_game::leave() {
   s.held_keys.reset();
   if(s.front->in_flight() && !s.keys->scripted) s.front->show_menu();
   s.game->suspend_clock();
+  // The session hears of the menu now, not once the app is back, so that the time away is the menu's.
+  if(!s.front->in_flight()) s.observe(s.previous_time, hands{}, std::nullopt);
 }
 
 bool touch_game::ready_to_capture() const noexcept {
   auto const &s{*self};
   return s.options.hold_at < 0 || (s.scripted && s.scene_fed >= s.options.hold_at && s.front->in_flight());
+}
+
+void touch_game::record(telemetry::recorder *const session) {
+  /// A new session hears where the player is from the start, and of what happens from then on
+  auto &s{*self};
+  s.session_log = session;
+  s.last_seen.reset();
+  s.sampled = -1;
+  // What happened before it isn't its to tell.
+  s.on_ground_seen.reset();
+  auto const result{s.game->results()};
+  s.outcomes_seen = result.status;
+  s.losses_seen = result.aircraft_lost;
 }
 
 render::framebuffer const *touch_game::captured() {
@@ -794,6 +1041,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     shown.naming = front.editing_name();
     shown.menu_text = shown.naming || front.asking_number() || front.current_page() == game::interface_page::briefing;
     s.frame_timer.cancel();
+    s.observe(now, held, tilt);
     return true;
   }
   render::mark_frame(render::frame_part::other);
@@ -825,6 +1073,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   s.timed_from_gpu = from_gpu;
   s.timed_at = now;
   s.record_pending = true;
+  s.observe(now, held, tilt);
   return true;
 }
 
