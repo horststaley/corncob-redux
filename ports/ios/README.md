@@ -414,7 +414,12 @@ from one pinned commit in the simulator job alone.
 A slow simulator can take a minute or more to answer, so simulator-run.sh asks
 it again, with longer, before it takes an unanswered check for the app's end,
 reboots a simulator that never ends the app once, and lists the slow steps at
-the end of its log and in `slow-steps.txt`. Its
+the end of its log and in `slow-steps.txt`. A run with a still gives the app
+`--seconds` to outlast the run, so that a slow screenshot never comes back after
+the app has ended on time; a run whose screenshot, or launch, the simulator was
+too slow for, the app still running, is taken again, up to three times, and
+within ten minutes for all such runs, each earlier take's log kept as
+`NAME-takeN.log`. Its
 [simulator-steps-checks.sh](simulator-steps-checks.sh) tries those steps on a
 stand-in for `simctl` that stalls, as CI does before the runs.
 

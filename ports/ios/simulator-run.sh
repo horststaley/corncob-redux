@@ -118,10 +118,18 @@ print(len({data[offset + y * stride + x * step:offset + y * stride + x * step + 
 shoot() {
   local name=$1 seconds=$2
   (( seconds > 0 )) || seconds=1                                               # alarm 0 would be none.
-  local began=$SECONDS
-  if ! within "$seconds" xcrun simctl io "$device" screenshot ${display:+--display="$display"} "$out/$name.png" > /dev/null 2> "$out/$name.err"; then
+  local began=$SECONDS status
+  within "$seconds" xcrun simctl io "$device" screenshot ${display:+--display="$display"} "$out/$name.png" > /dev/null 2> "$out/$name.err"
+  status=$?
+  if (( status != 0 )); then
     rm -f "$out/$name.png"
     took "$name: its screenshot, which failed" $(( SECONDS - began )) 30
+    # One the simulator was too slow for, the app still running, is taken again.
+    if (( status == 142 )) && kill -0 "$launched" 2> /dev/null; then
+      echo "::warning::No screenshot of $name in its $seconds s, its app still running"
+      late=1
+      return
+    fi
     echo "::error::No screenshot of $name, after $(( SECONDS - began )) s: $(cat "$out/$name.err")"
     failed=1
     return
@@ -192,12 +200,13 @@ run() {
   local began=$SECONDS stopping=0
   within "$limit" xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" "$@" > "$out/$name.log" 2>&1 &
   launched=$!
+  late=0
   # How long the launch takes, until the app is up. A screenshot is taken from then: a launch can be slow to start, and
   # its --press counts from its start. A log that says so late only puts the shot later, which the app's time to spare
-  # allows for. A run that isn't up within a minute, or before it ends, has no screenshot to take; one without
+  # allows for. A run that isn't up within two minutes, or before it ends, has no screenshot to take; one without
   # one is watched till it is up or ends, however long that takes.
   local waited=0
-  until up "$out/$name.log" || (( shot > 0 && waited >= 60 )) || ! kill -0 "$launched" 2> /dev/null; do
+  until up "$out/$name.log" || (( shot > 0 && waited >= 120 )) || ! kill -0 "$launched" 2> /dev/null; do
     sleep 1
     (( waited += 1 ))
   done
@@ -215,6 +224,9 @@ run() {
       local shooting=$(( SECONDS - began ))
       shoot "$name" $(( limit - (SECONDS - began) - 10 ))
       echo "$name: shot from $shooting s to $(( SECONDS - began )) s after its launch"
+    elif kill -0 "$launched" 2> /dev/null; then
+      echo "::warning::$name was not seen up in $waited s, its app still launching, so has no screenshot"
+      late=1
     else
       echo "::error::$name never showed its screen, so has no screenshot"
       failed=1
@@ -224,10 +236,18 @@ run() {
   fi
   wait "$launched"
   local ended=$?
-  # A run whose still was kept doesn't fail for overstaying while a slow simulator was ending it.
-  if (( stopping && ended == 142 )) && [[ -f $out/$name.png ]]; then
-    echo "::warning::$name overstayed its $limit s while it was being ended after its screenshot, which is kept"
+  # A run whose still was kept, or that is to be taken again, doesn't fail for overstaying while a slow simulator was
+  # ending it.
+  if (( stopping && ended == 142 )) && { [[ -f $out/$name.png ]] || (( late )); }; then
+    echo "::warning::$name overstayed its $limit s while it was being ended"
     ended=0
+  fi
+  # One the simulator was too slow for is taken again only if its app was ended here and stopped on no error: an app
+  # given --seconds to outlast its run that ended by itself ended early.
+  if (( late )) && { (( !stopping )) || grep -q '^ERROR: ' "$out/$name.log"; }; then
+    echo "::error::$name had no still, and its app stopped on an error or ended by itself, so it is not taken again"
+    failed=1
+    late=0
   fi
   cat "$out/$name.log"
   echo "::endgroup::"
@@ -274,9 +294,9 @@ recorded() {
 controls() {
   local more
   for more in "" "-more"; do
-    run "$1-flight$more" 240 13 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=180 --no-sound \
+    take "$1-flight$more" 300 13 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=360 --no-sound \
       --no-music ${more:+--show-more}
-    run "$1-walking$more" 240 11 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=180 --no-sound --no-music ${more:+--show-more}
+    take "$1-walking$more" 300 11 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=360 --no-sound --no-music ${more:+--show-more}
   done
 }
 
@@ -371,8 +391,8 @@ while IFS=$'\t' read -r -u 3 role udid name; do
       done
       # Its screenshot, from a flight of its own, which is ended once it is taken: one taken in the timed flight could
       # outlast it.
-      run "flight-$renderer-still" 240 24 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
-        --seconds=180 --no-sound --no-music
+      take "flight-$renderer-still" 300 24 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
+        --seconds=360 --no-sound --no-music
     done
     # Frame times with the session's record on and off: each flight, then the two of each setting together. The median
     # frame is the steadiest measure, as a stall of the machine's moves it least. Like the game's own summary of a

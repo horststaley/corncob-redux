@@ -71,7 +71,8 @@ check() {
 fresh() {
   pkill -P "$launched" 2> /dev/null
   kill "$app" "$launched" 2> /dev/null
-  rm -f "$stand_in"/*-stalls "$stand_in"/*-failures "$stand_in/unlisted" "$stand_in/use-fails" "$stand_in/calls"
+  rm -f "$stand_in"/*-stalls "$stand_in"/*-failures "$stand_in/unlisted" "$stand_in/use-fails" "$stand_in/calls" \
+    "$stand_in/late" "$stand_in/run-options"
   touch "$stand_in/calls"
   sleep 600 &
   app=$!
@@ -285,6 +286,51 @@ stop "$launched"
 printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
 end_app overstayed-stuck "$SECONDS" > /dev/null
 check "end_app: a stuck simulator is rebooted though the launch's alarm stopped it" "$(calls shutdown) $(calls use) $failed" is "1 1 0"
+
+# The runs take takes: as simulator-run.sh's run, but each only logs which take of the run it is, and is late as
+# STAND_IN/late says for each, a line each, then not.
+out=$stand_in/runs
+mkdir "$out" || exit 1
+run() {
+  echo run >> "$stand_in/calls"
+  echo "$*" >> "$stand_in/run-options"
+  echo "take $(calls run) of $1" > "$out/$1.log"
+  late=$(sed -n "$(calls run)p" "$stand_in/late" 2> /dev/null)
+  late=${late:-0}
+}
+
+fresh
+retakes_left=600
+take quick-still 300 13 --seconds=360 > "$stand_in/out"
+check "take: a run the simulator was quick enough for is taken once, and nothing fails" "$(calls run) $failed" is "1 0"
+check "take: it is run as asked" "$(cat "$stand_in/run-options")" is "quick-still 300 13 --seconds=360"
+check "take: no time is spent on taking it again" "$retakes_left" is 600
+
+fresh
+retakes_left=600
+echo 1 > "$stand_in/late"
+take slow-still 300 13 > "$stand_in/out"
+check "take: a run the simulator was too slow for is taken again, and nothing fails" "$(calls run) $failed" is "2 0"
+check "take: its first take's log is kept" "$(cat "$out/slow-still-take1.log")" is "take 1 of slow-still"
+check "take: the second take's log is the run's" "$(cat "$out/slow-still.log")" is "take 2 of slow-still"
+check "take: taking it again is warned of" "$(cat "$stand_in/out")" has "::warning::slow-still is taken again"
+check "take: and is a slow step" "$slow" has "slow-still: taken again, the simulator too slow for its still on take 1"
+check "take: its limit is spent of the time left for that" "$retakes_left" is 300
+
+fresh
+retakes_left=600
+printf '%s\n' 1 1 1 > "$stand_in/late"
+take stuck-still 200 13 > "$stand_in/out"
+check "take: a run the simulator was too slow for in each of its takes fails" "$(calls run) $failed" is "3 1"
+check "take: and says so" "$(cat "$stand_in/out")" has "::error::stuck-still had no still in its 3 takes"
+
+fresh
+retakes_left=200
+echo 1 > "$stand_in/late"
+take late-still 300 13 > "$stand_in/out"
+check "take: a run with no time left to take it again fails, not taken again" "$(calls run) $failed" is "1 1"
+check "take: and says so" "$(cat "$stand_in/out")" has "no time is left to take it again"
+check "take: its log stays the run's" "$(cat "$out/late-still.log")" is "take 1 of late-still"
 
 fresh
 took "a quick step" 3 10

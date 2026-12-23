@@ -1,14 +1,19 @@
 # The steps of simulator-run.sh that a slow simulator can stall, each timed: a check the simulator doesn't answer in
 # time is asked again, with longer, before it counts as unanswered, and a simulator that never ends the app is
-# rebooted. Steps that took long are kept for slow_steps, which lists them. Sourced by simulator-run.sh, and by
-# simulator-steps-checks.sh, which tries them on a simctl that stalls.
+# rebooted, and a run the simulator is too slow for the still of is taken again. Steps that took long are kept for
+# slow_steps, which lists them. Sourced by simulator-run.sh, and by simulator-steps-checks.sh, which tries them on a
+# simctl that stalls.
 #
-# They use simulator-run.sh's device, bundle and failed, and its use, which boots the device and installs the app.
+# They use simulator-run.sh's device, bundle, out and failed, its use, which boots the device and installs the app, and
+# its run, which takes a run of the app.
 
 tries=(30 60 120)                                                     # The seconds each try at a check is given.
 launched=                                                             # The run's simctl launch, ending with the app.
+late=0                                                                # 1 if the simulator was too slow for the run's still.
 slow=                                                                 # The slow steps, a line each.
 rebooted=                                                             # The UDIDs of simulators rebooted as stuck.
+takes=3                                                               # The times a run with a still may be taken.
+retakes_left=600                                                      # The seconds left for runs taken again, at most.
 
 # COMMAND, stopped by SIGALRM, 142, after SECONDS; 127 if it can't be run.
 within() {
@@ -104,6 +109,31 @@ end_app() {
     slow+="$name: the simulator rebooted as stuck, in $(( SECONDS - began )) s"$'\n'
   fi
   return 0
+}
+
+# The run with a still NAME, LIMIT and SHOT as run takes them, with its options, taken again while the simulator is too
+# slow for its still, its app still running then: up to its takes, each taken again given its LIMIT of the seconds left
+# for them, so that a job slow simulators already bring near an hour stays within its 75 minutes. Each time is a
+# warning, a slow step and a log of its own; a run whose takes or seconds have run out fails.
+take() {
+  local name=$1 limit=$2 time=1
+  while run "$@"; (( late )); do
+    if (( time >= takes )); then
+      echo "::error::$name had no still in its $takes takes: the simulator was too slow for each"
+      failed=1
+      return
+    fi
+    if (( limit > retakes_left )); then
+      echo "::error::$name had no still, the simulator too slow for it, and no time is left to take it again"
+      failed=1
+      return
+    fi
+    (( retakes_left -= limit ))
+    mv "$out/$name.log" "$out/$name-take$time.log"
+    echo "::warning::$name is taken again: the simulator was too slow for its still on take $time, logged as $name-take$time.log"
+    slow+="$name: taken again, the simulator too slow for its still on take $time"$'\n'
+    (( time += 1 ))
+  done
 }
 
 # Lists the slow steps.
