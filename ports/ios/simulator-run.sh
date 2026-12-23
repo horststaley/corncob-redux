@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs the iOS app in the simulator, as CI does. On a standard iPhone: free flight in White Sands with each renderer,
 # flown by a made-up tilt while the throttle opens, logging frame times and what the tilt does to the aircraft, with a
-# screenshot of each; stills of GEN-49's White Sands landing with each renderer at set moments, as the capture tool
+# screenshot of each; a shaky hand's flight, raw and steadied, measuring how much the tilt shakes the stick and the
+# aircraft; stills of GEN-49's White Sands landing with each renderer at set moments, as the capture tool
 # takes them; and the home screen with the app's icon. On that iPhone, the iPhone Duo, an iPad and a small iPhone:
 # screenshots of the buttons in flight and on foot, with their pop-out shut and open, and the screen each gives the app
 # in each run's log. The Duo's are taken folded, on its outer screen, and then unfolded, on its inner one, by the
@@ -315,6 +316,15 @@ while IFS=$'\t' read -r -u 3 role udid name; do
       # outlast it.
       run "flight-$renderer-still" 240 24 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
         --seconds=180 --no-sound --no-music
+    done
+    # The shaky hand's flight, as before GEN-144, raw, and steadied: how much the tilt shakes the stick and the aircraft.
+    for flown in raw steadied; do
+      raw_tilt=
+      [[ $flown == raw ]] && raw_tilt=--raw-tilt
+      run "shaky-$flown" 150 0 --theatre=white_sands --renderer=gpu --simulate-tilt=shaky ${raw_tilt:+"$raw_tilt"} --seconds=42 --no-sound --no-music
+      for stretch in 'near centre' 'in a turn'; do
+        grep -q "^shaky hand, $stretch, $flown: " "$out/shaky-$flown.log" || { echo "::error::shaky-$flown measured no flight $stretch"; failed=1; }
+      done
     done
     # The landing, held at a moment of the scene's flight and captured at the 3D view's 1920x1080.
     for renderer in cpu gpu; do

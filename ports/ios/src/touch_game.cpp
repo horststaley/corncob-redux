@@ -17,6 +17,7 @@
 #include "graphics/frame_time_overlay.h"
 #include "graphics/interface.h"
 #include "graphics/scene.h"
+#include "made_up_tilt.h"
 #include "metal/world_renderer.h"
 #include "platform/audio_output.h"
 #include "platform/storage.h"
@@ -35,16 +36,6 @@ namespace {
 namespace keys = platform::key;
 using platform::key_action;
 using resolution_limits = render::resolution_limits;
-
-// Gravity in the device's frame for the screen held in landscape right, turned clockwise by roll and tilted back from
-// upright by back, in degrees: what Core Motion measures, made up for the simulator.
-tilt_vec3 held_at(double const roll, double const back) {
-  double const r{roll * std::numbers::pi / 180.0};
-  double const b{back * std::numbers::pi / 180.0};
-  double const across{std::sin(r) * std::cos(b)};
-  double const up{-std::cos(r) * std::cos(b)};
-  return {up, -across, -std::sin(b)};
-}
 
 // The frame-time summary leaves out the first second of flight, as the desktop's does.
 double constexpr frame_warm_up{1.0};
@@ -107,6 +98,11 @@ struct touch_game::state {
   double tilt_reported{0};                                                     // When the made-up tilt was last reported.
   double pressed_until{-1};                                                    // The launch options' presses are made up to here, in seconds.
   bool tilt_aloft{false};                                                      // Whether the made-up tilt has seen this flight start.
+  std::int64_t tilt_samples{0};                                                // The made-up tilt's samples taken so far.
+  tilt_steady steady{};                                                        // And their steadying.
+  tilt_angles tilt_deflection_now{};                                           // The last, as flown.
+  std::size_t shaky_measured{0};                                               // The shaky hand's stretches of flight measured so far,
+  steadiness shaky_flight;                                                     // and the one being measured.
 
   state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue);
   ~state();
@@ -121,6 +117,8 @@ struct touch_game::state {
   bool on_foot() const;
   std::bitset<game::control_count> actable_controls() const;
   void describe_controls(shown_frame &shown) const;
+  tilt_axes made_up_tilt(double seconds, bool measuring);
+  void measure_shaky_flight(double seconds);
 };
 
 touch_game::state::state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue) :
@@ -229,6 +227,51 @@ void touch_game::state::configure_renderer() {
     settings.apply_looks(scene_settings, false);
     renderer->configure_fallback(scene_settings);
   }
+}
+
+// The made-up tilt's stick at seconds from the start: Core Motion's samples, 60 a second, made up to then, each steadied
+// as the device's are, unless the run flies it raw; the shaky hand's are measured while measuring says so.
+tilt_axes touch_game::state::made_up_tilt(double const seconds, bool const measuring) {
+  auto const reference{tilt_default_reference(TILT_LANDSCAPE_RIGHT)};
+  for(; static_cast<double>(tilt_samples) / samples_per_second <= seconds; ++tilt_samples) {
+    double const at{static_cast<double>(tilt_samples) / samples_per_second};
+    tilt_vec3 gravity;
+    if(options.tilt_shaky) {
+      gravity = shaky_hand::gravity(tilt_samples);
+    } else if(options.tilt_wave) {
+      gravity = held_at(25.0 * std::sin(2.0 * std::numbers::pi * at / 6.0), 40.0 + 15.0 * std::sin(2.0 * std::numbers::pi * at / 9.0));
+    } else {
+      gravity = held_at(*options.tilt_roll, *options.tilt_back);
+    }
+    tilt_angles const measured{tilt_deflection(gravity, TILT_LANDSCAPE_RIGHT, reference)};
+    tilt_deflection_now = options.raw_tilt ? measured : tilt_steady_step(&steady, measured, 1.0 / samples_per_second);
+    if(measuring && options.tilt_shaky && shaky_measured < std::size(shaky_windows)) {
+      auto const &window{shaky_windows[shaky_measured]};
+      if(at >= window.from && at < window.to) shaky_flight.stick(at, tilt_shape(tilt_deflection_now, 1.0));
+    }
+  }
+  return tilt_shape(tilt_deflection_now, 1.0);
+}
+
+// The aircraft flown by the shaky hand, at seconds from the start, measured over each of its stretches, and what each
+// did printed once it ends; and how far the steadying trails the tilt, once, first.
+void touch_game::state::measure_shaky_flight(double const seconds) {
+  if(shaky_measured >= std::size(shaky_windows)) return;
+  auto const &window{shaky_windows[shaky_measured]};
+  if(seconds < window.from) return;
+  if(seconds < window.to) {
+    auto const &attitude{game->craft().attitude};
+    shaky_flight.aircraft(seconds, std::bit_cast<int16_t>(attitude.roll) * 360.0 / 65'536.0, std::bit_cast<int16_t>(attitude.pitch) * 360.0 / 65'536.0);
+    return;
+  }
+  if(shaky_measured == 0) std::cout << describe(measure_lag()) << '\n';
+  if(auto const summary{shaky_flight.summarise()}) {
+    std::cout << describe(window, options.raw_tilt, *summary) << std::endl;
+  } else {
+    std::cout << "shaky hand, " << window.name << ": too few frames to measure" << std::endl;
+  }
+  shaky_flight = {};
+  ++shaky_measured;
 }
 
 void touch_game::state::launch(game::launch_request const &launch) {
@@ -587,12 +630,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   if(!s.scripted) s.game->set_beginner_flight(front.flight_controls().beginner_flight);
   // A made-up tilt for the simulator, which measures none.
   std::optional<tilt_axes> tilt{held.tilt};
-  if(s.options.made_up_tilt()) {
-    double const t{now - s.started};
-    double const roll{s.options.tilt_wave ? 25.0 * std::sin(2.0 * std::numbers::pi * t / 6.0) : *s.options.tilt_roll};
-    double const back{s.options.tilt_wave ? 40.0 + 15.0 * std::sin(2.0 * std::numbers::pi * t / 9.0) : *s.options.tilt_back};
-    tilt = tilt_to_axes(held_at(roll, back), TILT_LANDSCAPE_RIGHT, tilt_default_reference(TILT_LANDSCAPE_RIGHT), 1.0);
-  }
+  if(s.options.made_up_tilt()) tilt = s.made_up_tilt(now - s.started, front.in_flight() && !s.scripted && s.game->player() == game::player_mode::in_aircraft);
   if(front.in_flight()) {
     auto key_down{[&](int const code){
       return code >= 0 && code <= keys::last && s.held_keys.test(static_cast<unsigned int>(code));
@@ -683,6 +721,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     }
     render::mark_frame(render::frame_part::simulation);
     if(s.scripted && s.scripted->finished() && s.options.hold_at < 0) return false;
+    if(s.options.tilt_shaky && !s.scripted && s.game->player() == game::player_mode::in_aircraft) s.measure_shaky_flight(now - s.started);
     // The made-up tilt and what the aircraft does with it, once a second, for the simulator's log.
     if(s.options.made_up_tilt() && tilt && !s.scripted && now - s.tilt_reported >= 1.0 && s.game->player() == game::player_mode::in_aircraft) {
       s.tilt_reported = now;

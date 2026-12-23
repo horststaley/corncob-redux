@@ -32,9 +32,20 @@ Other screens, an iPad's or a phone's with one, are always taken as mounted as
 the device is, so on them you can centre the tilt however you hold it, lying
 on your side included.
 
+The tilt is steadied before it moves the stick: held still, it is smoothed
+hard, so a hand's tremor and the sensor's jitter no longer shake the
+aircraft; moved, it is smoothed less the quicker it moves, so a deliberate
+turn of the screen is followed at once. A quick move of 15 degrees is followed
+about 14 ms behind, under a frame, and a slow drift about 45 ms behind, a
+fraction of a degree. LEVEL, and folding or unfolding the iPhone Duo, start
+the steadying afresh from the new centre.
+
 The first 2 degrees do nothing, so the aircraft stays steady in your hands;
-full deflection comes 30 degrees beyond them, at 32. The stick goes through the original's
-joystick response, as a PC joystick does.
+full deflection comes 30 degrees beyond them, at 32. The stick goes through the
+original's joystick response, as a PC joystick does, which squares it: the
+stick sets how fast the aircraft rolls and pitches, gently for a small tilt
+and quickly for a large one, so a few degrees make fine corrections and half
+the turn rate comes at about 23 degrees.
 
 On foot, the same tilt turns you, clockwise to the right, and looks up and down,
 towards you to look up; **▲** and **▼** walk forward and back. A
@@ -285,7 +296,8 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 | `--capture-at=SECONDS` | when `--capture` saves, which needs it: `--capture=still.png --capture-at=10` |
 | `--frame-times=FILE` | logs each flight frame's time, as the PC game's option does |
 | `--seconds=N` | ends the app after N seconds |
-| `--simulate-tilt=ROLL,BACK` or `wave` | a made-up tilt: the screen turned ROLL degrees and tilted BACK from upright, or rolling and pitching to and fro; free flight then starts in an aircraft 300 metres up rather than on foot, and it prints what the tilt does to the aircraft once a second |
+| `--simulate-tilt=ROLL,BACK`, `wave` or `shaky` | a made-up tilt, sampled 60 times a second and steadied as the device's is: the screen turned ROLL degrees and tilted BACK from upright, or rolling and pitching to and fro, or a shaky hand, holding near the centre and then in a turn with a hand's tremor and the sensor's noise; free flight then starts in an aircraft 300 metres up rather than on foot, and it prints what the tilt does to the aircraft once a second, and for the shaky hand how much the stick and the aircraft shook and how far the steadying trails the tilt |
+| `--raw-tilt` | flies the made-up tilt unsteadied, as before GEN-144, to compare |
 | `--throttle-up=SECONDS` | holds the throttle open from the start |
 | `--press=KEY@SECONDS,…` | presses keys at set times, 0 seconds or more: `enter`, `escape`, `space`, the arrows or a letter |
 | `--no-sound`, `--no-music` | silence |
@@ -295,7 +307,8 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 
 Files are in the app's Documents folder. [simulator-run.sh](simulator-run.sh)
 is what CI runs in the simulator: free flight in White Sands with each
-renderer, flown by the made-up tilt, and stills of the White Sands landing;
+renderer, flown by the made-up tilt, the shaky hand's flight raw and
+steadied, and stills of the White Sands landing;
 and on a standard iPhone, the iPhone Duo, an iPad and a small iPhone,
 screenshots of the buttons in flight and on foot. The Duo's are taken folded,
 and again unfolded by [devicehubctl](https://github.com/ChrisThoma/devicehubctl),
@@ -309,9 +322,10 @@ with Apple's Clang, and leaves out GLFW, OpenGL and Boost, which the app
 doesn't use. The game's libraries are built as for the PC; the Metal renderer,
 [src/metal](../../src/metal), takes the place of the OpenGL renderer, drawing
 the same geometry with the same shaders in Metal's language, and finishing the
-frame on the GPU as the OpenGL renderer does. The tilt's mapping, in plain C
-in [src/tilt.c](src/tilt.c), is checked on every platform by the `ios_tilt`
-test, which also flies the game's aircraft by it.
+frame on the GPU as the OpenGL renderer does. The tilt's mapping and its
+steadying, in plain C in [src/tilt.c](src/tilt.c), are checked on every
+platform by the `ios_tilt` test, which also flies the game's aircraft by it,
+the shaky hand's flight raw and steadied among it.
 
 On a Mac, `-DCORNCOB_METAL=ON` with Apple's Clang builds the Metal renderer
 into the capture tool too, as CI's `metal-looks` job does to hold it to the

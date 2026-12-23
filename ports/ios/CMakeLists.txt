@@ -11,6 +11,8 @@ add_executable(corncob_ios MACOSX_BUNDLE
   src/hid_keys.h
   src/launch_options.cpp
   src/launch_options.h
+  src/made_up_tilt.cpp
+  src/made_up_tilt.h
   src/metal_presenter.h
   src/metal_presenter.mm
   src/screen_turn.cpp

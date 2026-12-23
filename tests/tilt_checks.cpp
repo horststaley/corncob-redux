@@ -9,6 +9,7 @@
 #include "game/joystick.h"
 #include "game/session.h"
 #include "maths/fixed.h"
+#include "ports/ios/src/made_up_tilt.h"
 #include "ports/ios/src/screen_turn.h"
 #include "ports/ios/src/tilt.h"
 #include "resources/assets.h"
@@ -236,12 +237,117 @@ void walking_checks() {
   std::cout << std::format("on foot, after a second: tilted back {:+.1f} degrees, forward {:+.1f}\n", up, down);
 }
 
+void steady_checks() {
+  /// Steadying takes the first sample as it is, holds for the same sample again, moves towards each new one without
+  /// passing it, starts afresh after a gap, and keeps NaN and wild angles out
+  double const nan{std::numeric_limits<double>::quiet_NaN()};
+  double const infinity{std::numeric_limits<double>::infinity()};
+  tilt_steady steady{};
+  auto const first{tilt_steady_step(&steady, {0.2, -0.1}, 1.0 / 60)};
+  require(first.roll == 0.2 && first.pitch == -0.1, "the first sample isn't taken as it is");
+  auto const again{tilt_steady_step(&steady, {0.5, 0.5}, 0.0)};
+  require(again.roll == 0.2 && again.pitch == -0.1, "the same sample again moved the tilt");
+  double previous{0.2};
+  for(int sample{0}; sample != 600; ++sample) {
+    auto const moved{tilt_steady_step(&steady, {0.4, -0.1}, 1.0 / 60)};
+    require(moved.roll >= previous && moved.roll <= 0.4, "steadying passed the tilt it follows, or turned back");
+    require(moved.pitch == -0.1, "a still angle moved, or the angles aren't steadied apart");
+    previous = moved.roll;
+  }
+  require(std::abs(previous - 0.4) < 1e-9, "steadying never reaches a tilt held");
+  auto const after_gap{tilt_steady_step(&steady, {-0.3, 0.3}, 0.5)};
+  require(after_gap.roll == -0.3 && after_gap.pitch == 0.3, "a sample after a gap isn't taken as it is");
+  for(double const seconds : {nan, -1.0, infinity}) {
+    auto const odd{tilt_steady_step(&steady, {0.1, 0.1}, seconds)};
+    require(odd.roll == 0.1 && odd.pitch == 0.1, "a sample at no usable time isn't taken as it is");
+  }
+  auto const wild{tilt_steady_step(&steady, {nan, infinity}, 0.5)};
+  require(wild.roll == 0 && wild.pitch == pi, "a NaN or infinite sample isn't kept within half a turn");
+  // However wild the samples and their times, what it gives stays within half a turn.
+  tilt_steady_reset(&steady);
+  double const odd_angles[]{nan, infinity, -infinity, 1e300, -1e300, 0.0, -0.0, 3.0, -3.0, 4e-320};
+  double const odd_times[]{nan, infinity, 0.0, -0.0, 1e-300, 4e-320, 1e-4, 1.0 / 60, 0.2, 0.3, -1.0};
+  for(double const roll : odd_angles) {
+    for(double const seconds : odd_times) {
+      auto const out{tilt_steady_step(&steady, {roll, -roll}, seconds)};
+      require(std::isfinite(out.roll) && std::isfinite(out.pitch) && std::abs(out.roll) <= pi && std::abs(out.pitch) <= pi,
+              "steadying gave an angle beyond half a turn, or none");
+    }
+  }
+  // After a reset, the next sample is taken as it is.
+  tilt_steady_reset(&steady);
+  auto const fresh{tilt_steady_step(&steady, {0.05, 0.06}, 1.0 / 60)};
+  require(fresh.roll == 0.05 && fresh.pitch == 0.06, "a reset didn't start the steadying afresh");
+  // The stick from gravity is the deflection shaped, the one tilt_to_axes gives.
+  for(auto const orientation : {TILT_LANDSCAPE_RIGHT, TILT_LANDSCAPE_LEFT, static_cast<tilt_orientation>(2)}) {
+    auto const reference{tilt_default_reference(TILT_LANDSCAPE_RIGHT)};
+    for(auto const gravity : {held(12, 30, orientation), held(-40, 70, orientation), tilt_vec3{nan, 0, 1}, tilt_vec3{0, 0, 0}}) {
+      for(double const sensitivity : {0.5, 1.0, 2.0}) {
+        auto const whole{tilt_to_axes(gravity, orientation, reference, sensitivity)};
+        auto const parts{tilt_shape(tilt_deflection(gravity, orientation, reference), sensitivity)};
+        require(whole.x == parts.x && whole.y == parts.y, "the stick isn't the deflection shaped");
+      }
+    }
+  }
+  // A small steady tilt is followed closely; what it costs in lag is small.
+  auto const lag{ios::measure_lag()};
+  std::cout << ios::describe(lag) << '\n';
+  require(lag.step_half <= 17 && lag.step_most <= 50 && lag.move_half <= 25 && lag.move_most <= 25 && lag.drift <= 80,
+          "the steadied tilt trails the tilt too far");
+}
+
+ios::steadiness::summary shaky_flight(bool const raw, ios::shaky_window const &window) {
+  /// The shaky hand's flight over White Sands, as the simulator's run flies it: Core Motion's samples, one each frame,
+  /// steadied or raw, through the original's joystick response
+  resources::geometry_bank const geometry{resources::engine_data_asset()};
+  world::theatre theatre;
+  theatre.training = true;
+  game::session sortie{geometry, theatre};
+  sortie.begin_scripted_flight({0, 0, 300'000}, {}, 9000, 160, false, 7);
+  auto const reference{tilt_default_reference(TILT_LANDSCAPE_RIGHT)};
+  tilt_steady steady{};
+  ios::steadiness measured;
+  for(std::int64_t sample{0}; static_cast<double>(sample) / ios::samples_per_second < window.to; ++sample) {
+    double const seconds{static_cast<double>(sample) / ios::samples_per_second};
+    auto const deflection{tilt_deflection(ios::shaky_hand::gravity(sample), TILT_LANDSCAPE_RIGHT, reference)};
+    auto const stick{tilt_shape(raw ? deflection : tilt_steady_step(&steady, deflection, 1.0 / ios::samples_per_second), 1.0)};
+    game::input_state input;
+    game::apply_joystick(input, {.axes{static_cast<int16_t>(stick.x), static_cast<int16_t>(stick.y)}}, false);
+    sortie.advance_time(input, 1.0 / ios::samples_per_second);
+    if(seconds >= window.from) {
+      measured.stick(seconds, stick);
+      measured.aircraft(seconds, degrees(sortie.craft().attitude.roll), degrees(sortie.craft().attitude.pitch));
+    }
+  }
+  auto const summary{measured.summarise()};
+  require(summary.has_value(), "the shaky hand's flight had nothing to measure");
+  std::cout << ios::describe(window, raw, *summary) << '\n';
+  return *summary;
+}
+
+void shaky_checks() {
+  /// The shaky hand flies much steadier steadied than raw: the stick shakes less, the engine's input turns back less
+  /// often, and the aircraft shakes less
+  for(auto const &window : ios::shaky_windows) {
+    auto const raw{shaky_flight(true, window)};
+    auto const steadied{shaky_flight(false, window)};
+    for(int axis{0}; axis != 2; ++axis) {
+      require(steadied.stick_sd[axis] * 3 <= raw.stick_sd[axis], std::format("{}: the steadied stick shakes more than a third as much as the raw", window.name));
+      require(steadied.engine_reversals[axis] < raw.engine_reversals[axis], std::format("{}: the steadied stick turns back as often as the raw", window.name));
+      require(steadied.shake[axis] <= raw.shake[axis], std::format("{}: the aircraft shakes more steadied than raw", window.name));
+    }
+    require(steadied.shake[0] + steadied.shake[1] < raw.shake[0] + raw.shake[1], std::format("{}: the aircraft shakes as much steadied as raw", window.name));
+  }
+}
+
 } // anonymous namespace
 
 int main() {
   /// The iOS game's tilt to fly, with gravity made up as Core Motion would measure it, since the simulator has none
   mapping_checks();
   turn_checks();
+  steady_checks();
+  shaky_checks();
   flight_checks();
   walking_checks();
   std::cout << "tilt maps to the stick and flies the aircraft" << std::endl;

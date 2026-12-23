@@ -97,7 +97,8 @@ jobs:
           retention-days: 7
 
   # The simulator app booted in an iPhone simulator: free flight in White Sands with each renderer, flown by a made-up
-  # tilt, and stills of the White Sands landing; logs, frame times, screenshots and stills are kept.
+  # tilt, a shaky hand's flight raw and steadied, and stills of the White Sands landing; logs, frame times, screenshots
+  # and stills are kept.
   simulator:
     name: ios / simulator runs
     runs-on: xcode-27
@@ -151,6 +152,11 @@ jobs:
               grep '^tilt at ' "simulator/flight-$renderer.log" | head -n 20 || true
               echo '```'
             done
+            echo '#### The shaky hand, raw as before GEN-144, then steadied'
+            echo
+            echo '```'
+            grep -h -E '^(shaky hand|steadied tilt)' simulator/shaky-raw.log simulator/shaky-steadied.log || true
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload what the runs made
         if: always()

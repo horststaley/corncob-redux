@@ -43,6 +43,38 @@ typedef struct {
 #define TILT_LOWEST_SENSITIVITY 0.5
 #define TILT_HIGHEST_SENSITIVITY 2.0
 
+/* The tilt from the reference, in radians, before it is shaped into the stick: roll positive turning the screen
+   clockwise, pitch positive tilting its top towards the player. */
+typedef struct {
+  double roll;
+  double pitch;
+} tilt_angles;
+
+/* Steadying, a 1-euro filter on each angle (Casiez, Roussel and Vogel, CHI 2012): a low-pass whose cutoff, in hertz,
+   is the least below while the tilt holds still and rises by the beta for each radian a second it moves, so that hand
+   tremor and sensor noise are smoothed away while a deliberate move is followed at once. Its speed is smoothed at the
+   derivative cutoff. Samples further apart than the gap start it afresh; those closer than the shortest count as that
+   far apart. */
+#define TILT_STEADY_LEAST_CUTOFF 1.0
+#define TILT_STEADY_BETA 8.0
+#define TILT_STEADY_DERIVATIVE_CUTOFF 1.0
+#define TILT_STEADY_GAP_SECONDS 0.25
+#define TILT_STEADY_SHORTEST_SECONDS 0.001
+
+/* One angle's steadying: the value it gives, its smoothed speed in radians a second, and whether it has had a sample
+   since it was last reset. */
+typedef struct {
+  double value;
+  double speed;
+  int primed;
+} tilt_steady_axis;
+
+/* Both angles' steadying. One that is all zeros is reset. */
+typedef struct {
+  tilt_steady_axis roll;
+  tilt_steady_axis pitch;
+} tilt_steady;
+
 /* The reference before the player recentres, in the device's frame: the screen held in the orientation given, level,
    tilted back 40 degrees from upright. An orientation that is neither counts as landscape right. */
 tilt_vec3 tilt_default_reference(tilt_orientation orientation);
@@ -59,6 +91,22 @@ int16_t tilt_shape_axis(double deflection_rad, double sensitivity);
    clockwise to roll right; pitch is the screen tilted back from upright, so that tilting the top towards the player
    pulls back. Each is shaped by tilt_shape_axis. */
 tilt_axes tilt_to_axes(tilt_vec3 gravity, tilt_orientation orientation, tilt_vec3 reference, double sensitivity);
+
+/* The roll and pitch that tilt_to_axes shapes, each within half a turn either way: none where either vector is not
+   usable or the orientation is neither landscape. */
+tilt_angles tilt_deflection(tilt_vec3 gravity, tilt_orientation orientation, tilt_vec3 reference);
+
+/* The stick for angles from tilt_deflection, or steadied from them: each shaped by tilt_shape_axis. */
+tilt_axes tilt_shape(tilt_angles deflection, double sensitivity);
+
+/* Forgets the samples steadied so far: the next is taken as it is. */
+void tilt_steady_reset(tilt_steady *steady);
+
+/* The angles steadied, given a new sample of them seconds after the last: each first brought within half a turn either
+   way, NaN counting as none. A sample that is the first since a reset, or follows a gap longer than
+   TILT_STEADY_GAP_SECONDS or of no finite, non-negative length, is taken as it is. A gap of 0, the same sample again,
+   changes nothing. Otherwise each angle moves from where it was towards the sample, never beyond it. */
+tilt_angles tilt_steady_step(tilt_steady *steady, tilt_angles sample, double seconds);
 
 #ifdef __cplusplus
 }
