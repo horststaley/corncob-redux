@@ -50,6 +50,9 @@ NSString *const sensitivity_setting{@"tiltSensitivity"};
 NSString *const telemetry_setting{@"telemetry"};
 // Whether finished sessions are sent to the build's receiver, if it names one, on unless turned off.
 NSString *const sending_setting{@"sendSessions"};
+// Seconds away from the app after which the play so far is closed and sent, as the app may never run again. A shorter
+// absence leaves the session whole. iOS gives an app that leaves about 30 seconds, and the rest are for the sending.
+NSTimeInterval constexpr brief_absence{10};
 
 namespace telemetry = corncob::ios::telemetry;
 
@@ -315,7 +318,11 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   // The play session being recorded, if one is.
   std::unique_ptr<telemetry::recorder> session;
   bool logging;                                                                // Whether LOG is on, as it stays once a session has ended with the game.
-  bool away;                                                                   // Whether the app is in the background.
+  std::string play;                                                            // The play's first session, by name, and which of its
+  unsigned int part;                                                           // sessions this is: each long absence starts another.
+  bool away;                                                                   // Whether the app is in the background,
+  NSTimer *parting;                                                            // the wait for the absence to be a long one, and the time
+  UIBackgroundTaskIdentifier held_open;                                        // asked of the system to wait and send in.
   CorncobSessionSender *sender;                                                // Nil where the build names no receiver.
   double last_shown;                                                           // When the frame before was shown, 0 after a pause.
   bool shown_now;                                                              // Whether this tick put a frame on the screen.
@@ -367,6 +374,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     motion.deviceMotionUpdateInterval = 1.0 / 60.0;
     [motion startDeviceMotionUpdates];
   }
+  held_open = UIBackgroundTaskInvalid;
   [self watchTheSystem];
   sender = [[CorncobSessionSender alloc] initWithFolder:[documents URLByAppendingPathComponent:@"telemetry" isDirectory:YES]];
   NSNumber *const recording{[NSUserDefaults.standardUserDefaults objectForKey:telemetry_setting]};
@@ -379,14 +387,24 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
 }
 
-// A new session's file, which begins with the app, the device and its screen, and the controls there are.
+// The first session of a play.
 - (void)startSession {
+  play.clear();
+  part = 0;
+  [self startPart];
+}
+
+// A new session's file, which begins with its place in the play, the app, the device and its screen, and the controls
+// there are.
+- (void)startPart {
   try {
     session = std::make_unique<telemetry::recorder>(std::filesystem::path{documents.path.UTF8String} / "telemetry", std::chrono::system_clock::now());
   } catch(std::exception const &error) {
     std::cerr << "WARNING: no telemetry: " << error.what() << std::endl;
     return;
   }
+  if(play.empty()) play = session->path().stem().string();
+  session->line("play", "first={} part={}", play, ++part);
   // The folder, made by the recorder, stays out of iCloud and computer backups, so that its sessions leave the device
   // only when shared; the Files app still shows them. A folder the flag can't be set on is said in the session.
   NSURL *const folder{[documents URLByAppendingPathComponent:@"telemetry" isDirectory:YES]};
@@ -436,13 +454,12 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   return saved ? saved.boolValue : true;
 }
 
-// Sessions are sent while LOG and SEND are both on, each but the one being recorded. SEND shows only where there is a
-// receiver to send to.
+// Sessions are sent while LOG and SEND are both on. SEND shows only where there is a receiver to send to.
 - (void)updateSending {
   if(!sender) return;
   bool const on{[self sendsSessions]};
   pad.sending = on ? @"SEND ON" : @"SEND OFF";
-  [sender allow:logging && on recording:session ? @(session->path().c_str()) : nil];
+  [sender allow:logging && on];
 }
 
 - (void)notePress:(corncob::ios::pad_tap)tap held:(NSTimeInterval)held {
@@ -467,14 +484,77 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 - (void)noteApp:(NSString *)state {
   // The time away isn't a frame's.
   last_shown = 0;
-  // Back from the background, the sessions waiting are tried at once: the network may be another. A launch, which comes to
-  // the foreground too, tries them itself.
-  if(away && [state isEqualToString:@"foreground"]) [sender tryNow];
-  away = [state isEqualToString:@"background"];
-  if(!session) return;
-  session->line("app", "state={}", text_of(state));
-  // A suspended app may never run again: what it has recorded is written first.
-  if([state isEqualToString:@"background"]) session->flush();
+  if([state isEqualToString:@"foreground"]) [self comeBack];
+  if(session) session->line("app", "state={}", text_of(state));
+  if([state isEqualToString:@"inactive"]) {
+    [self holdOpen];
+  } else if([state isEqualToString:@"background"]) {
+    // A suspended app may never run again: what it has recorded is written first.
+    if(session) session->flush();
+    [self goAway];
+  } else if([state isEqualToString:@"active"]) {
+    [self letGo:held_open];
+  }
+}
+
+// Time for the app to run in the background, asked for before it goes there, as the system may take a moment to grant it:
+// only where there is a session to send.
+- (void)holdOpen {
+  if(held_open != UIBackgroundTaskInvalid || !session || !sender || ![self sendsSessions]) return;
+  __weak CorncobGameController *const weak{self};
+  held_open = [UIApplication.sharedApplication beginBackgroundTaskWithName:@"play" expirationHandler:^{
+    CorncobGameController *const controller{weak};
+    if(!controller) return;
+    [controller partNow];
+    [controller letGo:controller->held_open];
+  }];
+}
+
+- (void)letGo:(UIBackgroundTaskIdentifier)held {
+  // One let go already, as when the system took it back, is another's by now, or none.
+  if(held == UIBackgroundTaskInvalid || held != held_open) return;
+  held_open = UIBackgroundTaskInvalid;
+  [UIApplication.sharedApplication endBackgroundTask:held];
+}
+
+- (void)goAway {
+  away = true;
+  if(held_open == UIBackgroundTaskInvalid) return;
+  __weak CorncobGameController *const weak{self};
+  parting = [NSTimer scheduledTimerWithTimeInterval:brief_absence repeats:NO block:^(NSTimer *) {[weak partNow];}];
+}
+
+// The absence is a long one: the session is closed and sent, and the play goes on in another if the player comes back.
+- (void)partNow {
+  [parting invalidate];
+  parting = nil;
+  if(!away || !session) return;
+  session->line("left", "part={}", part);
+  telemetry::records(nullptr);
+  if(game) game->record(nullptr);
+  session.reset();
+  [self updateSending];
+  __weak CorncobGameController *const weak{self};
+  UIBackgroundTaskIdentifier const held{held_open};
+  [sender finishWithin:30 then:^{[weak letGo:held];}];
+}
+
+// The app comes to the foreground: from a long absence, with the play's next session. A launch comes to it too.
+- (void)comeBack {
+  if(!away) return;
+  away = false;
+  [parting invalidate];
+  parting = nil;
+  if(game && logging && !session) {
+    [self startPart];
+    if(!session) {
+      logging = false;
+      pad.recording = @"LOG OFF";
+      [self updateSending];
+    }
+  }
+  // The network may be another by now.
+  [sender tryNow];
 }
 
 // The game is done: the session is written to its end, and sent.

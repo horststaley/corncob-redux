@@ -29,10 +29,10 @@ outbox::outbox(std::filesystem::path sessions_folder, std::filesystem::path sent
   }
 }
 
-std::optional<std::filesystem::path> outbox::next(std::filesystem::path const &recording) const {
+std::optional<std::filesystem::path> outbox::next() const {
   for(auto const &session : sessions(folder)) {
     auto const name{session.file.filename().string()};
-    if(session.bytes == 0 || name == recording.filename().string() || sent.contains(name) || refused.contains(name)) continue;
+    if(session.bytes == 0 || being_recorded(session.file) || sent.contains(name) || refused.contains(name)) continue;
     return session.file;
   }
   return std::nullopt;

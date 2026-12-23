@@ -26,7 +26,6 @@ NSString *const address_key{@"CorncobSessionReceiver"};
   NSURL *address;
   UIApplication *application;
   std::unique_ptr<telemetry::outbox> outbox;
-  std::filesystem::path recording;
   BOOL allowed;
   NSURLSessionUploadTask *sending;                                             // The session being sent, if one is,
   BOOL stopped;                                                                // and whether it was stopped, as no longer allowed.
@@ -55,10 +54,9 @@ NSString *const address_key{@"CorncobSessionReceiver"};
   return self;
 }
 
-- (void)allow:(BOOL)now recording:(NSString *)file {
+- (void)allow:(BOOL)now {
   dispatch_async(queue, ^{
     self->allowed = now;
-    self->recording = file ? file.UTF8String : "";
     if(!now && self->sending) {
       self->stopped = YES;
       [self->sending cancel];
@@ -87,7 +85,7 @@ NSString *const address_key{@"CorncobSessionReceiver"};
 
 - (void)sendNext {
   if(sending) return;
-  auto const session{allowed ? outbox->next(recording) : std::nullopt};
+  auto const session{allowed ? outbox->next() : std::nullopt};
   if(!session) {
     [self rest];
     return;

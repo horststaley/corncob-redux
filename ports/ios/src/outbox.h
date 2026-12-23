@@ -36,8 +36,8 @@ public:
   // For the sessions in the folder; the names of those sent are kept in the list, a file of a name to a line.
   outbox(std::filesystem::path sessions_folder, std::filesystem::path sent_list);
 
-  // The oldest session to send, other than the one being recorded, if any: neither sent nor refused, nor empty.
-  std::optional<std::filesystem::path> next(std::filesystem::path const &recording) const;
+  // The oldest session to send, if any: neither being recorded, sent nor refused, nor empty.
+  std::optional<std::filesystem::path> next() const;
   // Takes the answer to a session, marking it sent if it was, before anything else can be sent.
   send_result answered(std::filesystem::path const &session, int status);
   // How long to wait after a failure: a minute, and twice as long after each one more in a row, up to half an hour.

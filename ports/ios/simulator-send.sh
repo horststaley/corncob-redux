@@ -3,7 +3,10 @@
 # stand-in-receiver.py for the receiver. The app is a copy given the stand-in's address, and leave to use HTTP, in its
 # Info.plist; it takes the app's place on the device, and stays there. Played in order: a session sent as it ends; one the
 # receiver fails to take, tried again when the app next starts, and a minute later once the receiver works; a crash, not
-# sent while SEND or then LOG is off, and sent at the next start. Then a screenshot of the menu with its buttons.
+# sent while SEND or then LOG is off, and sent at the next start. Then the app is left for the home screen and never
+# quit: the play so far is sent from there, a brief absence leaves its session whole, and a crash after coming back is
+# in the play's next session; nothing is sent from there with SEND or LOG off, and what the receiver fails to take from
+# there goes at the next start. Last, a screenshot of the menu with its buttons.
 #
 #   ports/ios/simulator-send.sh DEVICE_UDID PATH/TO/Corncob.app OUTPUT_DIRECTORY
 #
@@ -118,11 +121,145 @@ play last 8
 last=$(newest)
 expect "with both on again" "$crashed 200" "$unsent 200" "$last 200"
 
+# Starts the app in its menus as NAME, with any more options, and waits until it shows them: to be left, and ended with
+# quit.
+launched=
+start() {
+  local name=$1
+  shift
+  echo "send-$name: $*"
+  xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" --skip-intro --no-sound --no-music "$@" > "$out/$name.log" 2>&1 &
+  launched=$!
+  local waited
+  for (( waited = 0; waited < 90; ++waited )); do
+    grep -q '^presented: ' "$out/$name.log" && break
+    sleep 1
+  done
+  (( waited < 90 )) || complain "the run $name never showed its screen"
+  sleep 3
+}
+quit() {
+  xcrun simctl terminate "$device" "$bundle" 2> /dev/null
+  wait "$launched"
+}
+
+# How often the newest session says that the app came to STATE.
+states() {
+  grep -c " app state=$1\$" "$sessions/$(newest).log"
+}
+
+# Leaves the app for the home screen, or, where the simulator won't show that, another app.
+go_home() {
+  local before other waited
+  before=$(states background)
+  for other in com.apple.springboard com.apple.Preferences; do
+    xcrun simctl launch "$device" "$other" > /dev/null 2>&1
+    for (( waited = 0; waited < 10; ++waited )); do
+      (( $(states background) > before )) && return
+      sleep 1
+    done
+  done
+  complain "the app could not be left"
+}
+
+# Comes back to the app, which must still be running.
+come_back() {
+  kill -0 "$launched" 2> /dev/null || complain "the app had ended, rather than being left"
+  xcrun simctl launch "$device" "$bundle" > /dev/null
+  sleep 3
+}
+
+# Waits up to a minute for a request, NAME STATUS.
+await() {
+  local waited
+  for (( waited = 0; waited < 60; ++waited )); do
+    grep -qx "$1" "$out/requests.txt" && return
+    sleep 1
+  done
+  complain "the receiver was not sent '$1' within a minute"
+}
+
+# The sessions of the play that began as this one, in order.
+parts() {
+  local file
+  for file in $(grep -lE " play first=$1 part=[0-9]+$" "$sessions"/session-*.log | sort); do basename "$file" .log; done
+}
+
+start left
+go_home
+left=$(newest)
+await "$left 200"
+kill -0 "$launched" 2> /dev/null || complain "the app had ended, rather than being left"
+expect "once the app had been left" "$left 200"
+grep -q ' left part=1$' "$sessions/$left.log" && ! grep -q ' crash ' "$sessions/$left.log" || complain "the session doesn't say that the app was left"
+come_back
+back=$(newest)
+grep -q " play first=$left part=2$" "$sessions/$back.log" || complain "coming back began no second part of the play"
+go_home
+come_back
+if [[ $(newest) == "$back" ]]; then
+  # Long enough for it to have been closed and sent, had it been going to be.
+  sleep 15
+  expect "after a brief absence"
+  [[ $(newest) == "$back" ]] || complain "a brief absence split the session"
+else
+  echo "::warning::The simulator took too long over leaving and coming back for a brief absence"
+fi
+go_home
+again=$(newest)
+await "$again 200"
+rest=()
+for name in $(parts "$left"); do [[ $name == "$left" ]] || rest+=("$name 200"); done
+expect "once the app had been left again" "${rest[@]}"
+quit
+# None was closed before its 10 seconds were up.
+for name in $(parts "$left"); do
+  awk '/ app state=background$/ {away = $1} / left part=/ {if ($1 - away < 9.9) exit 1}' "$sessions/$name.log" || complain "a brief absence split the session $name"
+done
+# shellcheck disable=SC2046 # Names without spaces, a word each.
+python3 "$here/read-telemetry.py" --strict $(parts "$left" | sed "s|.*|$sessions/&.log|") > "$out/play.txt" || complain "read-telemetry.py could not join the play's parts"
+
+start crash-back --crash-at=100
+go_home
+left=$(newest)
+await "$left 200"
+come_back
+wait "$launched"
+crashed_back=$(newest)
+expect "after a crash on coming back" "$left 200"
+[[ $(parts "$left") == "$left"$'\n'"$crashed_back" ]] || complain "the crash isn't in the play's second part"
+grep -q ' crash signal=' "$sessions/$crashed_back.log" || complain "a crash after coming back isn't recorded"
+! grep -q ' crash ' "$sessions/$left.log" || complain "the part before the crash says it crashed"
+
+start left-send-off -sendSessions NO
+go_home
+left_unsent=$(newest)
+sleep 20
+quit
+expect "from the background with SEND off"
+start left-log-off --telemetry=off
+xcrun simctl launch "$device" com.apple.Preferences > /dev/null
+sleep 20
+quit
+expect "from the background with LOG off"
+play after-off 8
+expect "once both were on again" "$crashed_back 200" "$left_unsent 200" "$(newest) 200"
+
+touch "$work/failing"
+start left-failing
+go_home
+left=$(newest)
+await "$left 503"
+quit
+rm "$work/failing"
+play after-failing 8
+expect "with the receiver failing as the app was left" "$left 503" "$left 200" "$(newest) 200"
+
 # Each arrived whole, is there once, and is still on the device.
-all=$(printf '%s\n' "$first" "$second" "$third" "$fourth" "$crashed" "$unsent" "$last" | sort -u)
-[[ $(wc -l <<< "$all") -eq 7 && $(ls "$sessions" | wc -l) -eq 7 && $(ls "$out/kept" | wc -l) -eq 7 ]] || complain "there should be 7 sessions, on the device and at the receiver"
-for session in $all; do
-  cmp "$sessions/$session.log" "$out/kept/$session"-????????????????.log || complain "$session did not arrive whole"
+[[ $(ls "$sessions" | wc -l) -eq $(ls "$out/kept" | wc -l) ]] || complain "the device has $(ls "$sessions" | wc -l) sessions, and the receiver $(ls "$out/kept" | wc -l)"
+for file in "$sessions"/session-*.log; do
+  session=$(basename "$file" .log)
+  cmp "$file" "$out/kept/$session"-????????????????.log || complain "$session did not arrive whole"
 done
 grep -q ' crash signal=' "$out/kept/$crashed"-*.log || complain "the crash isn't in the session sent"
 

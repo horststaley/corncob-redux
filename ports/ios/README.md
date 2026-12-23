@@ -246,6 +246,8 @@ read whole.
 ports/ios/read-telemetry.py session-20261222-153012.log --csv session-csv
 ```
 
+Several sessions that are [parts of one play](#sending-sessions) are read as one.
+
 Each line is `SECONDS KIND name=value ...`, with no spaces in a value. Lines
 are kept in memory and written by a thread of their own four times a second,
 and before the app is suspended, so recording costs the frame next to nothing:
@@ -267,17 +269,27 @@ yourself, there is no **SEND** button and nothing is sent.
 **What is sent** is the session's file, whole, as [listed above](#play-sessions),
 and its name; nothing else. It stays on the device too.
 
-**When.** As a session ends, and as the app starts, for each kept one not sent
-yet, the oldest first, sessions kept before the app could send among them. A
-session goes on while the app is in the background, so one left by going to
-the home screen, once iOS has ended the app, is sent when the app next starts,
-as is one that ended in a crash. Quitting from the game's menu ends the session
-and gives it up to 3 seconds to go before the app closes.
+**When.** Soon after you leave the app, as for the home screen or by locking the
+device. After 10 seconds away the session is closed and sent, in the 30 seconds
+or so that iOS lets an app run on for; coming back then begins another. A
+shorter absence leaves the session whole, and so do a notification, Control
+Center and the app switcher, which don't leave the app. Quitting from the
+game's menu sends the session too, and gives it up to 3 seconds to go before
+the app closes. Whatever wasn't sent is when the app next starts, the oldest
+first: a session that ended in a crash, one that iOS gave no time for, one cut
+short by closing the app in the app switcher, and those kept before the app
+could send. Where sessions aren't sent, one goes on however long you are away.
+
+**One play, several files.** The sessions either side of a long absence are parts
+of one play. Each says which near its start, in the line `play first=NAME part=N`,
+where `first` is the name of the play's first session, and one closed as you
+were away ends with `left`. Give them all to
+[read-telemetry.py](read-telemetry.py), in any order, to read them as one.
 
 **Once.** A session is marked as sent only when the receiver says it is safely
 kept. Where it can't be reached, the app tries again after a minute, and then
-after twice as long each time, up to half an hour, and also when it comes back
-from the background and when it next starts. One cut off halfway, as by iOS
+after twice as long each time, up to half an hour, while it runs, and also when
+you leave it, come back to it or next start it. One cut off halfway, as by iOS
 suspending the app, is sent again, and the receiver keeps it once. A session
 the receiver refuses for what it is waits until the app next starts. One
 deleted, by hand or to make room for newer ones, before it could be sent is
@@ -288,8 +300,12 @@ stops sending, at once if a session is on its way, and the app remembers it;
 **SEND OFF** turns it on again. Both **SEND** and **LOG** must be on for
 anything to be sent.
 
-Sending runs on a queue of its own, off the game's thread, and only the network
-is waited for, never by the game.
+Sending runs on a queue of its own, off the game's thread, and the game never
+waits for it. The app sends for itself in the time iOS gives it, rather than
+handing the file to a background `URLSession`: iOS starts a transfer handed over
+by an app already in the background
+[when it sees fit](https://developer.apple.com/documentation/foundation/urlsessionconfiguration/isdiscretionary),
+which can mean once the device is charging and on Wi-Fi.
 
 ### The icon
 

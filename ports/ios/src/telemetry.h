@@ -33,6 +33,8 @@ struct kept_session {
 };
 // The session files in the folder, oldest first. Files that are not sessions are left out.
 std::vector<kept_session> sessions(std::filesystem::path const &folder);
+// Whether a recorder has the file open, as it has from before the file can be found in its folder. Safe from any thread.
+bool being_recorded(std::filesystem::path const &file);
 // Removes the oldest session files in the folder, by name, until at most keep remain and they take at most budget bytes;
 // the removed, oldest first. Files that are not sessions are left alone.
 std::vector<std::filesystem::path> prune(std::filesystem::path const &folder, std::size_t keep, std::uintmax_t budget);

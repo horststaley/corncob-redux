@@ -34,7 +34,8 @@ later, with nothing to install.
   `session-20261223-042640-0123456789abcdef.log`; what the client sends is never
   part of a path. The same session sent again is answered 200 and not written
   again, and no file is ever written over or run.
-- **Until the folder is full,** at 1 GiB unless set otherwise. It never deletes
+- **Until the folder is full,** at 1 GiB unless set otherwise, some 300 hours of
+  play. It never deletes
   a session: move or delete old ones by hand.
 
 It answers 200 only once the session is safely on the disk under its name.

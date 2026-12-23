@@ -10,9 +10,9 @@
 // For the sessions in the folder; nil if the build names no receiver, as every build does unless told one. Made on the
 // main thread.
 - (instancetype)initWithFolder:(NSURL *)folder;
-// Whether sessions may be sent, and the file of the one still being recorded, which isn't sent, or nil. Allowed, those
-// waiting are sent now; no longer allowed, the one being sent is stopped.
-- (void)allow:(BOOL)allowed recording:(NSString *)recording;
+// Whether sessions may be sent. Allowed, those waiting, other than one still being recorded, are sent now; no longer
+// allowed, the one being sent is stopped.
+- (void)allow:(BOOL)allowed;
 // Sends those waiting now, rather than when the wait after a failure is over.
 - (void)tryNow;
 // Calls done on the main thread once nothing more can be sent for now, or after so many seconds.

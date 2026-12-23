@@ -171,6 +171,19 @@ void crash_checks(fs::path const &root) {
   require(text.find(" bt n=0 addr=0x") != std::string::npos && text.find(" image=") != std::string::npos, "the crash has no backtrace:\n" + text);
 }
 
+void part_checks(fs::path const &root) {
+  /// Two parts of a play, as the app writes them around a long absence, for the reader's test to join
+  auto const folder{fresh(root / "parts")};
+  for(int const part : {1, 2}) {
+    telemetry::recorder session{folder, std::chrono::system_clock::from_time_t(1'798'000'000 + part * 60)};
+    session.line("play", "first=session-20261223-042740 part={}", part);
+    session.set_scene("white_sands:flying");
+    session.frame(1.0 / 60, 0.004, 1.0 / 60);
+    if(part == 1) session.line("left", "part={}", part);
+  }
+  require(fs::exists(folder / "session-20261223-042740.log") && fs::exists(folder / "session-20261223-042840.log"), "the play's parts aren't there");
+}
+
 void outbox_checks(fs::path const &root) {
   /// Each finished session is to be sent until the receiver has it, oldest first, and never again after
   auto const folder{fresh(root / "outbox")};
@@ -182,45 +195,57 @@ void outbox_checks(fs::path const &root) {
   make(session("100000"), 0);
   make(session("130000"), 10);
   make(folder / "notes.log", 10);
-  fs::path const none;
   using telemetry::send_result;
   {
     telemetry::outbox outbox{folder, list};
-    require(outbox.next(session("130000")) == session("110000"), "an empty session or a newer one is to be sent first");
+    require(outbox.next() == session("110000"), "an empty session or a newer one is to be sent first");
     // A failure leaves it the next to send, after a wait that grows to half an hour.
     int waited{0};
     for(int const minutes : {1, 2, 4, 8, 16, 30, 30, 30}) {
       require(outbox.answered(session("110000"), ++waited % 2 == 0 ? 0 : 503) == send_result::failed, "no answer, or an error's, is no failure");
       require(outbox.wait() == std::chrono::minutes{minutes}, std::format("the wait after {} failures isn't {} minutes", waited, minutes));
     }
-    require(outbox.next(none) == session("110000"), "a session that failed isn't to be sent again");
-    require(outbox.answered(session("110000"), 200) == send_result::sent && outbox.next(none) == session("120000-2"), "a session sent is to be sent again");
+    require(outbox.next() == session("110000"), "a session that failed isn't to be sent again");
+    require(outbox.answered(session("110000"), 200) == send_result::sent && outbox.next() == session("120000-2"), "a session sent is to be sent again");
     outbox.answered(session("120000-2"), 502);
     require(outbox.wait() == std::chrono::minutes{1}, "a session sent doesn't end the row of failures");
     // One the receiver won't take doesn't hold up the rest.
-    require(outbox.answered(session("120000-2"), 413) == send_result::refused && outbox.next(none) == session("120000-10"), "a refused session holds up the rest");
+    require(outbox.answered(session("120000-2"), 413) == send_result::refused && outbox.next() == session("120000-10"), "a refused session holds up the rest");
     outbox.answered(session("120000-10"), 200);
-    require(outbox.next(session("130000")) == std::nullopt, "the session being recorded is to be sent");
-    require(outbox.next(none) == session("130000"), "a session isn't to be sent once it has ended");
+    outbox.answered(session("130000"), 200);
+    fs::path recording;
+    {
+      telemetry::recorder recorder{folder, std::chrono::system_clock::from_time_t(1'798'000'000)};
+      recorder.flush();
+      recording = recorder.path();
+      require(telemetry::being_recorded(recording) && !outbox.next(), "the session being recorded is to be sent");
+      // Another begun in the same second is another file, and the first stays open.
+      telemetry::recorder const second{folder, std::chrono::system_clock::from_time_t(1'798'000'000)};
+      require(second.path() != recording && telemetry::being_recorded(second.path()) && telemetry::being_recorded(recording), "two recorders share a file");
+    }
+    require(!telemetry::being_recorded(recording) && outbox.next() == recording, "a session isn't to be sent once it has ended");
+    for(auto const &ended : telemetry::sessions(folder)) {
+      if(ended.file.filename().string().starts_with("session-20261223-0")) fs::remove(ended.file);
+    }
   }
   {
     // The app starts again: what was sent stays sent, and what was refused gets another try.
     telemetry::outbox outbox{folder, list};
-    require(outbox.next(none) == session("120000-2"), "a start forgets what was sent, or never tries a refused session again");
+    require(outbox.next() == session("120000-2"), "a start forgets what was sent, or never tries a refused session again");
     fs::remove(session("110000"));
     outbox.answered(session("120000-2"), 200);
-    require(read(list) == "session-20261223-120000-10.log\nsession-20261223-120000-2.log\n", "the list isn't of the sessions sent and still kept: " + read(list));
+    require(read(list) == "session-20261223-120000-10.log\nsession-20261223-120000-2.log\nsession-20261223-130000.log\n", "the list isn't of the sessions sent and still kept: " + read(list));
   }
   {
     // Where the list can't be written, this run still sends each once.
     telemetry::outbox outbox{folder, folder / "missing" / "sent-sessions"};
     outbox.answered(session("120000-2"), 200);
-    require(outbox.next(none) == session("120000-10"), "a session is to be sent twice where the list can't be written");
+    require(outbox.next() == session("120000-10"), "a session is to be sent twice where the list can't be written");
   }
   for(int const status : {0, 100, 201, 204, 302, 401, 403, 404, 408, 429, 500, 502, 503, 507}) {
     require(telemetry::result_of(status) == send_result::failed, std::format("{} isn't tried again later", status));
   }
-  require(!telemetry::outbox{root / "nowhere", list}.next(none), "there is a session to send in no folder");
+  require(!telemetry::outbox{root / "nowhere", list}.next(), "there is a session to send in no folder");
 }
 
 void cost_checks(fs::path const &root) {
@@ -255,6 +280,7 @@ int main(int const argc, char **const argv) {
     recorder_checks(root);
     limit_checks(root);
     crash_checks(root);
+    part_checks(root);
     outbox_checks(root);
     cost_checks(root);
   } catch(std::exception const &error) {
