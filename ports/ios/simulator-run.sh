@@ -200,8 +200,16 @@ run() {
       echo "::error::$name never showed its screen, so has no screenshot"
       failed=1
     fi
-    # Only an app still running is ended here, so that how one ended by itself still counts.
-    running && stopping=1 && within 30 xcrun simctl terminate "$device" "$bundle" 2> /dev/null
+    # Only an app still running is ended here, so that how one ended by itself still counts, and only one ended here
+    # goes unheeded.
+    if running; then
+      if within 30 xcrun simctl terminate "$device" "$bundle" 2> /dev/null; then
+        stopping=1
+      else
+        echo "::error::$name could not be ended after its screenshot"
+        failed=1
+      fi
+    fi
   fi
   wait "$launched"
   local ended=$?
