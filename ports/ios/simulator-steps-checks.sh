@@ -296,7 +296,8 @@ check "end_app: a stuck simulator is rebooted though the launch's alarm stopped 
 check "end_app: a run whose simulator was rebooted is still taken again" "$late" is 1
 
 # The runs take takes: as simulator-run.sh's run, but each only logs which take of the run it is, is late as
-# STAND_IN/late says for each, a line each, then not, and takes the seconds STAND_IN/durations says, or none.
+# STAND_IN/late says for each, a line each, then not, and takes the seconds STAND_IN/durations says, or none: the
+# stand-in's own work can take a second more, as a second ticks over.
 out=$stand_in/runs
 mkdir "$out" || exit 1
 run() {
@@ -321,13 +322,16 @@ fresh
 retakes_left=600
 echo 1 > "$stand_in/late"
 printf '%s\n' 250 40 > "$stand_in/durations"
-take slow-still 300 13 > "$stand_in/out"
+take slow-still 300 13 --seconds=360 --show-more > "$stand_in/out"
 check "take: a run the simulator was too slow for is taken again, and nothing fails" "$(calls run) $failed" is "2 0"
+check "take: it is taken again as asked" "$(cat "$stand_in/run-options")" is \
+  $'slow-still 300 13 --seconds=360 --show-more\nslow-still 300 13 --seconds=360 --show-more'
 check "take: its first take's log is kept" "$(cat "$out/slow-still-take1.log")" is "take 1 of slow-still"
 check "take: the second take's log is the run's" "$(cat "$out/slow-still.log")" is "take 2 of slow-still"
 check "take: taking it again is warned of" "$(cat "$stand_in/out")" has "::warning::slow-still is taken again"
 check "take: and is a slow step" "$slow" has "slow-still: taken again, the simulator too slow for its still on take 1"
-check "take: the time the second take took is spent of the time left for that, the first's not" "$retakes_left" is 560
+check "take: the time the second take took is spent of the time left for that, the first's not" \
+  "$(( retakes_left == 560 || retakes_left == 559 ))" is 1
 
 fresh
 retakes_left=600
@@ -335,6 +339,17 @@ printf '%s\n' 1 1 1 > "$stand_in/late"
 take stuck-still 200 13 > "$stand_in/out"
 check "take: a run the simulator was too slow for in each of its takes fails" "$(calls run) $failed" is "3 1"
 check "take: and says so" "$(cat "$stand_in/out")" has "::error::stuck-still had no still in its 3 takes"
+check "take: each time it is taken again is warned of" "$(grep -c '::warning::stuck-still is taken again' "$stand_in/out")" is 2
+check "take: and is a slow step" "$slow" is $'stuck-still: taken again, the simulator too slow for its still on take 1
+stuck-still: taken again, the simulator too slow for its still on take 2\n'
+check "take: each take's log is kept" "$(cat "$out/stuck-still-take1.log") / $(cat "$out/stuck-still-take2.log")" is \
+  "take 1 of stuck-still / take 2 of stuck-still"
+
+fresh
+retakes_left=300
+echo 1 > "$stand_in/late"
+take just-in-time-still 300 13 > /dev/null
+check "take: a run with just its limit left is taken again" "$(calls run) $failed" is "2 0"
 
 fresh
 retakes_left=200
@@ -349,7 +364,8 @@ retakes_left=600
 printf '%s\n' 1 1 1 > "$stand_in/late"
 printf '%s\n' 0 450 > "$stand_in/durations"
 take overrun-still 300 13 > "$stand_in/out"
-check "take: a retake that overran leaves too little time for another, which fails" "$(calls run) $failed $retakes_left" is "2 1 150"
+check "take: a retake that overran leaves too little time for another, which fails" "$(calls run) $failed" is "2 1"
+check "take: the overrun is spent" "$(( retakes_left == 150 || retakes_left == 149 ))" is 1
 
 fresh
 took "a quick step" 3 10
