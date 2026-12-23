@@ -39,6 +39,12 @@ using corncob::platform::key_action;
 std::array<double, 6> constexpr sensitivities{0.0, 0.5, 0.75, 1.0, 1.5, 2.0};
 NSString *const sensitivity_setting{@"tiltSensitivity"};
 
+// Gravity in the device's axes, and when Core Motion measured it, in seconds of its own clock.
+struct motion_sample {
+  tilt_vec3 gravity;
+  double at;
+};
+
 int modifiers_of(UIKeyModifierFlags const flags) {
   return ((flags & UIKeyModifierShift) != 0 ? corncob::platform::shift_modifier : 0) | ((flags & UIKeyModifierControl) != 0 ? corncob::platform::control_modifier : 0)
     | ((flags & UIKeyModifierAlternate) != 0 ? corncob::platform::alt_modifier : 0) | ((flags & UIKeyModifierCommand) != 0 ? corncob::platform::super_modifier : 0);
@@ -126,6 +132,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   tilt_vec3 reference;
   tilt_orientation reference_orientation;                                     // The way up the screen was when the reference was taken.
   bool referenced;
+  tilt_steady steady;                                                          // The tilt's steadying since the last recentre,
+  double steadied_at;                                                          // and when Core Motion measured the sample it last took.
   int quarters;                                                                // The screen's quarter turns from the device's axes.
   bool turn_owed;                                                              // The last recentre couldn't tell them.
   bool owed;                                                                   // A recentre is due: the screen changed size, as when a
@@ -335,14 +343,14 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   return [NSString stringWithFormat:@"TILT x%.2g", chosen];
 }
 
-// Gravity in the device's axes, where Core Motion has a reading that says which way it is.
-- (std::optional<tilt_vec3>)gravity {
+// Core Motion's latest sample, where it has a reading of gravity that says which way it is, and a time.
+- (std::optional<motion_sample>)gravity {
   CMDeviceMotion *const now{motion.deviceMotion};
-  if(!now) return std::nullopt;
+  if(!now || !std::isfinite(now.timestamp)) return std::nullopt;
   tilt_vec3 const measured{now.gravity.x, now.gravity.y, now.gravity.z};
   bool const finite{std::isfinite(measured.x) && std::isfinite(measured.y) && std::isfinite(measured.z)};
   if(!finite || (measured.x == 0 && measured.y == 0 && measured.z == 0)) return std::nullopt;
-  return measured;
+  return motion_sample{measured, now.timestamp};
 }
 
 // The reference, in the axes of the screen as it is mounted, kept for the same hold when the screen turns over from one
@@ -356,6 +364,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     reference = tilt_default_reference(now);
   } else if(now != reference_orientation) {
     reference = {-reference.x, -reference.y, reference.z};
+    tilt_steady_reset(&steady);                                                // The steadying starts afresh from the new reference.
   }
   reference_orientation = now;
 }
@@ -388,9 +397,11 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   owed = !now || ![self landscapeKnown];
   if(owed) return;
   [self followTurn];
-  [self findTurn:*now];
-  reference = tilt_recentre(corncob::ios::screen_gravity(*now, quarters), reference);
+  [self findTurn:now->gravity];
+  reference = tilt_recentre(corncob::ios::screen_gravity(now->gravity, quarters), reference);
   referenced = true;
+  // The steadying starts afresh from the new centre, rather than gliding to it from the old.
+  tilt_steady_reset(&steady);
 }
 
 // From the cockpit to the view from outside the aircraft, and back.
@@ -633,14 +644,24 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     if(sensitivity > 0) {
       // The stick stays centred while which way up the screen is, or how it is turned from the device, isn't known: the
       // axes could be the wrong way round.
-      if(auto const now{[self gravity]}) {
-        bool const landscape{[self landscapeKnown]};
-        if(landscape) {
-          [self followTurn];
-          if(turn_owed) [self findTurn:*now];
-        }
-        held.tilt = landscape && !turn_owed ? tilt_to_axes(corncob::ios::screen_gravity(*now, quarters), [self orientation], reference, sensitivity) : tilt_axes{};
+      auto const now{[self gravity]};
+      bool const landscape{[self landscapeKnown]};
+      if(landscape && now) {
+        [self followTurn];
+        if(turn_owed) [self findTurn:now->gravity];
       }
+      if(!landscape || turn_owed) {
+        held.tilt = tilt_axes{};
+        tilt_steady_reset(&steady);
+      } else if(now) {
+        // Each sample steadied once, by how long after the last Core Motion measured it: a frame that finds the same
+        // sample again keeps the stick where it is.
+        tilt_angles const measured{tilt_deflection(corncob::ios::screen_gravity(now->gravity, quarters), [self orientation], reference)};
+        held.tilt = tilt_shape(tilt_steady_step(&steady, measured, now->at - steadied_at), sensitivity);
+        steadied_at = now->at;
+      }
+    } else {
+      tilt_steady_reset(&steady);
     }
     [self controller:held flying:was_flying];
     corncob::ios::shown_frame shown;

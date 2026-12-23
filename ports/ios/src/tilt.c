@@ -101,10 +101,72 @@ int16_t tilt_shape_axis(double const deflection_rad, double const sensitivity) {
   return deflection_rad < 0.0 ? (int16_t)-magnitude : magnitude;
 }
 
-tilt_axes tilt_to_axes(tilt_vec3 const gravity, tilt_orientation const orientation, tilt_vec3 const reference, double const sensitivity) {
-  tilt_axes axes = {0, 0};
-  if(!landscape(orientation) || !usable(gravity) || !usable(reference)) return axes;
-  axes.x = tilt_shape_axis(roll_of(gravity, orientation) - roll_of(reference, orientation), sensitivity);
-  axes.y = tilt_shape_axis(wrapped(pitch_of(reference, orientation) - pitch_of(gravity, orientation)), sensitivity);
+tilt_angles tilt_deflection(tilt_vec3 const gravity, tilt_orientation const orientation, tilt_vec3 const reference) {
+  tilt_angles angles = {0.0, 0.0};
+  if(!landscape(orientation) || !usable(gravity) || !usable(reference)) return angles;
+  angles.roll = roll_of(gravity, orientation) - roll_of(reference, orientation);
+  angles.pitch = wrapped(pitch_of(reference, orientation) - pitch_of(gravity, orientation));
+  return angles;
+}
+
+tilt_axes tilt_shape(tilt_angles const deflection, double const sensitivity) {
+  tilt_axes axes;
+  axes.x = tilt_shape_axis(deflection.roll, sensitivity);
+  axes.y = tilt_shape_axis(deflection.pitch, sensitivity);
   return axes;
+}
+
+tilt_axes tilt_to_axes(tilt_vec3 const gravity, tilt_orientation const orientation, tilt_vec3 const reference, double const sensitivity) {
+  return tilt_shape(tilt_deflection(gravity, orientation, reference), sensitivity);
+}
+
+/* A sample brought within half a turn either way, NaN counting as none. */
+static double within_half_turn(double const angle) {
+  if(isnan(angle)) return 0.0;
+  if(angle > pi) return pi;
+  if(angle < -pi) return -pi;
+  return angle;
+}
+
+/* How far a low-pass at cutoff hertz moves towards its input over seconds: 0 to 1, for a positive cutoff and seconds. */
+static double smoothing(double const cutoff, double const seconds) {
+  return 1.0 / (1.0 + 1.0 / (2.0 * pi * cutoff * seconds));
+}
+
+/* Where the value moves by share of the way towards the target, kept between the two. */
+static double towards(double const value, double const target, double const share) {
+  double const moved = value + share * (target - value);
+  double const low = value < target ? value : target;
+  double const high = value < target ? target : value;
+  if(moved < low) return low;
+  if(moved > high) return high;
+  return moved;
+}
+
+static double steady_axis(tilt_steady_axis *const axis, double const sample, double const seconds) {
+  double const target = within_half_turn(sample);
+  if(!axis->primed || !(seconds >= 0.0) || seconds > TILT_STEADY_GAP_SECONDS) {
+    axis->value = target;
+    axis->speed = 0.0;
+    axis->primed = 1;
+    return axis->value;
+  }
+  if(seconds == 0.0) return axis->value;
+  double const step = seconds < TILT_STEADY_SHORTEST_SECONDS ? TILT_STEADY_SHORTEST_SECONDS : seconds;
+  axis->speed = towards(axis->speed, (target - axis->value) / step, smoothing(TILT_STEADY_DERIVATIVE_CUTOFF, step));
+  double const cutoff = TILT_STEADY_LEAST_CUTOFF + TILT_STEADY_BETA * fabs(axis->speed);
+  axis->value = towards(axis->value, target, smoothing(cutoff, step));
+  return axis->value;
+}
+
+void tilt_steady_reset(tilt_steady *const steady) {
+  tilt_steady const reset = {{0.0, 0.0, 0}, {0.0, 0.0, 0}};
+  *steady = reset;
+}
+
+tilt_angles tilt_steady_step(tilt_steady *const steady, tilt_angles const sample, double const seconds) {
+  tilt_angles steadied;
+  steadied.roll = steady_axis(&steady->roll, sample.roll, seconds);
+  steadied.pitch = steady_axis(&steady->pitch, sample.pitch, seconds);
+  return steadied;
 }
