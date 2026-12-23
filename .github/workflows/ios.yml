@@ -94,7 +94,7 @@ jobs:
           retention-days: 7
       # Only the TestFlight job builds with the receiver's address: here a made-up one, once the app above is kept.
       - name: Check that a receiver's address isn't printed
-        run: ports/ios/receiver-address-checks.sh build-ios ${{ matrix.sdk }}
+        run: ports/ios/receiver-address-checks.sh build-ios ${{ env.APP_SDK }}
 
   # By simulator-app's own steps; a job of its own, not a matrix, so that it keeps its name when skipped.
   device-app:
@@ -312,7 +312,7 @@ jobs:
     name: ios / no receiver address made public
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    needs: [app, simulator, testflight]
+    needs: [simulator-app, device-app, simulator, testflight]
     if: ${{ !cancelled() }}
     permissions:
       actions: read
