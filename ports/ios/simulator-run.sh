@@ -121,6 +121,7 @@ shoot() {
   local began=$SECONDS
   if ! within "$seconds" xcrun simctl io "$device" screenshot ${display:+--display="$display"} "$out/$name.png" > /dev/null 2> "$out/$name.err"; then
     rm -f "$out/$name.png"
+    took "$name: its screenshot, which failed" $(( SECONDS - began )) 30
     echo "::error::No screenshot of $name: $(cat "$out/$name.err")"
     failed=1
     return
@@ -194,9 +195,10 @@ run() {
   launched=$!
   # How long the launch takes, until the app is up. A screenshot is taken from then: a launch can be slow to start, and
   # its --press counts from its start. A log that says so late only puts the shot later, which the app's time to spare
-  # allows for. A run that isn't up within a minute, or before it ends, has no screenshot to take.
+  # allows for. A run that isn't up within a minute, or before it ends, has no screenshot to take; one without
+  # one is watched till it is up or ends, however long that takes.
   local waited=0
-  until up "$out/$name.log" || (( waited >= 60 )) || ! kill -0 "$launched" 2> /dev/null; do
+  until up "$out/$name.log" || (( shot > 0 && waited >= 60 )) || ! kill -0 "$launched" 2> /dev/null; do
     sleep 1
     (( waited += 1 ))
   done
@@ -204,7 +206,7 @@ run() {
   if up "$out/$name.log"; then
     echo "$name: seen up $seen s after its launch"
     took "$name: its launch" "$seen" 30
-  elif (( waited >= 60 )); then
+  elif (( shot > 0 && waited >= 60 )); then
     slow+="$name: not up $seen s after its launch"$'\n'
   fi
   if (( shot > 0 )); then
@@ -219,7 +221,7 @@ run() {
     fi
     # Only an app still running is ended here, so that how one ended by itself still counts, and only one ended here
     # goes unheeded.
-    end_app "$name" && stopping=1
+    end_app "$name" $(( began + limit )) && stopping=1
   fi
   wait "$launched"
   local ended=$?
