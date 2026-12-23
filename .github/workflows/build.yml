@@ -60,6 +60,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
+      # First, so that a decision that fails its checks isn't used.
+      - name: Check the decisions
+        run: .github/scripts/mac-jobs-checks.sh
       - name: Decide
         id: decide
         env:
@@ -71,7 +74,6 @@ jobs:
             git diff --name-only --no-renames HEAD^1 HEAD > "$changed"
           fi
           jobs=$(.github/scripts/mac-jobs.sh "$GITHUB_EVENT_NAME" < "$changed" 2> "$RUNNER_TEMP/why.txt")
-          echo "set=$jobs" >> "$GITHUB_OUTPUT"
           {
             echo '### Mac jobs'
             echo
@@ -85,8 +87,7 @@ jobs:
               echo '```'
             fi
           } | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Check the decisions
-        run: .github/scripts/mac-jobs-checks.sh
+          echo "set=$jobs" >> "$GITHUB_OUTPUT"
 
   build:
     name: ${{ matrix.platform }} / ${{ matrix.configuration }}

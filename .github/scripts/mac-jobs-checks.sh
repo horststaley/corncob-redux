@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks mac-jobs.sh's decisions, and that it knows every ports/ios file the desktop build compiles.
+# Checks mac-jobs.sh's decisions, and that it knows every file of the ports the desktop build compiles.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -41,17 +41,20 @@ expect light pull_request
 expect full push docs/capture.md
 expect full workflow_dispatch
 
-# A ports/ios file that a shared one includes is shared too, so the desktop build must name it.
-shared=$(grep -rhoE 'ports/ios/[A-Za-z0-9_./-]+' CMakeLists.txt cmake src tests tools | sort -u)
+# A ports file that a shared one includes, whichever way it names it, is shared too, so the desktop build must name it. Any
+# ports file of the included name counts, which needs none of the compiler's include paths.
+shared=$(grep -rhoE 'ports/[A-Za-z0-9_./-]+' CMakeLists.txt cmake src tests tools | sort -u)
+ports=$(find ports -type f)
 while IFS= read -r file; do
   [[ -f $file ]] || continue
   while IFS= read -r included; do
-    path=$(dirname "$file")/$included
-    if [[ -f $path ]] && ! grep -qxF -e "$path" <<< "$shared"; then
-      echo "::error::$file includes $path, which the desktop build doesn't name, so mac-jobs.sh would skip the Mac jobs for it"
-      failures=$((failures + 1))
-    fi
-  done < <(sed -nE 's/^[[:space:]]*#[[:space:]]*include[[:space:]]*"([^"]+)".*/\1/p' "$file")
+    while IFS= read -r path; do
+      if [[ ${path##*/} == "${included##*/}" ]] && ! grep -qxF -e "$path" <<< "$shared"; then
+        echo "::error::$file includes $included, which may be $path, but the desktop build doesn't name that, so mac-jobs.sh would skip the Mac jobs for it"
+        failures=$((failures + 1))
+      fi
+    done <<< "$ports"
+  done < <(sed -nE 's/^[[:space:]]*#[[:space:]]*include[[:space:]]*["<]([^">]+)[">].*/\1/p' "$file")
 done <<< "$shared"
 
 (( failures == 0 )) || exit 1

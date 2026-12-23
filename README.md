@@ -353,9 +353,11 @@ marking it ready:
   `gh workflow run build.yml --ref BRANCH -f mac_only=true`
 - if its iOS workflow ran: `gh workflow run ios.yml --ref BRANCH`
 
-Both work on a draft and need write access. They test the branch's head as it
-is, not merged with `master`, and their jobs show among that commit's checks;
-a later push needs them again. Pushes to `master` always run every job.
+Both work on a draft and need write access. `BRANCH` is a branch of this
+repository: a fork's pull request needs its head pushed to one first. They
+test the branch's head as it is, not merged with `master`, and their jobs show
+among that commit's checks; a later push needs them again. Pushes to `master`
+always run every job.
 
 - [docs/redux.md](docs/redux.md): how Redux departs from the DOS game, and why.
 - [ports/ios/README.md](ports/ios/README.md): the iOS app, its Metal
