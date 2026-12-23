@@ -21,7 +21,7 @@ took() {
 }
 
 # Whether the app is running on the device, for the run NAME: 1 if its launch has ended, or the simulator's launchd
-# lists no such job; 0 if launchd lists it, or lists none only after a try that timed out, the launch having ended since,
+# lists no such job; 0 if launchd lists it, or lists none only after a try that failed, the launch having ended since,
 # as the app may have by its own --seconds; 2 if launchd never answers, each try given longer than the last. The list is
 # read whole before it is searched: grep -q would stop reading at the match, and launchctl, still writing, would die of
 # SIGPIPE and fail the pipeline.
@@ -40,30 +40,41 @@ running() {
       return 0
     fi
     tried=1
-    echo "::warning::$name: the simulator's launchd listed no jobs within $seconds s (it ended with $status)"
-    slow+="$name: launchd listed no jobs within $seconds s"$'\n'
+    echo "::warning::$name: the simulator's launchd gave no list of jobs within $seconds s (it ended with $status)"
+    slow+="$name: launchd gave no list of jobs within $seconds s"$'\n'
   done
   return 2
 }
 
 # Ends the app, after the screenshot of the run NAME, whose launch is stopped at DEADLINE, in SECONDS: 0 once it has
-# ended here, or may have, so that how it ended goes unheeded; 1 if it had ended by itself, its launch ended before the
-# deadline or simctl finding nothing to end at its first try, so that how it ended counts. A simulator that doesn't end
-# it, each try given longer than the last, is stuck: its launch is stopped, and it is rebooted, once; a simulator stuck
-# again after that fails.
+# ended here, or may have, so that how it ended goes unheeded; 1 if it had ended by itself, its launch having ended
+# before the deadline, or soon after simctl found nothing to end at a first try, so that how it ended counts. A launch
+# gone after the deadline its alarm may have stopped, the app still running, which is ended as if the launch were not
+# gone. A simulator that doesn't end it, each try given longer than the last, is stuck: its launch is stopped, and it is
+# rebooted, once; a simulator stuck again after that fails.
 end_app() {
-  local name=$1 deadline=$2 seconds began status tried=0
-  ! kill -0 "$launched" 2> /dev/null && (( SECONDS < deadline - 1 )) && return 1
+  local name=$1 deadline=$2 seconds began status second gone=0 timed_out=0
+  if ! kill -0 "$launched" 2> /dev/null; then
+    (( SECONDS < deadline - 1 )) && return 1
+    gone=1
+  fi
   for seconds in "${tries[@]}"; do
     began=$SECONDS
     within "$seconds" xcrun simctl terminate "$device" "$bundle" 2> /dev/null
     status=$?
     took "$name: ending the app" $(( SECONDS - began )) 10
     (( status == 0 )) && return 0
-    # Nothing to end: the app ended by itself, unless an earlier try that timed out ended it after all.
-    (( status != 142 )) && return $(( tried ? 0 : 1 ))
-    tried=1
-    echo "::warning::$name: simctl did not end the app within $seconds s"
+    if (( status != 142 )); then
+      # simctl found nothing to end, as the launch's end soon shows, or failed, the launch going on.
+      for second in 1 2 3 4 5; do
+        kill -0 "$launched" 2> /dev/null || break
+        sleep 1
+      done
+      # The app ended by itself, unless a try that timed out ended it after all, or the launch's alarm hides how.
+      kill -0 "$launched" 2> /dev/null || return $(( timed_out || gone ? 0 : 1 ))
+    fi
+    (( status == 142 )) && timed_out=1
+    echo "::warning::$name: simctl did not end the app within $seconds s (it ended with $status)"
     slow+="$name: the app not ended within $seconds s"$'\n'
   done
   pkill -P "$launched" 2> /dev/null
