@@ -37,7 +37,11 @@ void tilt_centre::shown(tilt_moment const &moment, double const now) {
   } else if(moment.flying && (!flying || stale(now))) {
     // A long time since the last frame in flight, or LEVEL, is a pause even with no frame shown in it, as with the app suspended.
     double const paused{now - last_used};
-    if(paused >= long_pause) lean = 0;
+    if(paused >= long_pause) {
+      // What LEVEL would have taken, had there been a tilt to take before the pause, is as long gone.
+      lean = 0;
+      if(due == cause::level) due.reset();
+    }
     if(due) {
       // Taken now that the flight goes on, for the reason it was already due.
     } else if(paused >= long_pause) {

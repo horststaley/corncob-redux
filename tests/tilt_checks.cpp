@@ -618,6 +618,12 @@ void centre_checks() {
         device.now += ios::tilt_centre::long_pause;
         change(0, 45, {.flying{true}});
         require(at(device.fly(0, 45), 0, 0) && device.last().starts_with("event=centre cause=long_pause"), "a minute after LEVEL in a pause, its hold was kept: " + device.last());
+        // Nor does a press too late to be taken before it take the hold after it.
+        device.centre.level(device.now);
+        device.now += ios::tilt_centre::long_pause;
+        change(lying, 45, {.flying{true}});
+        require(near(device.fly(0, 45).roll, 0) && device.last().starts_with("event=centre cause=long_pause") && !device.last().contains(" lean="),
+                "LEVEL pressed before a long pause took the hold after it: " + device.last());
         // Held exactly on its side it says nothing of fore and aft: that isn't flown by, and a centre due waits for more.
         tilt_vec3 const on_side{0, held(lying, 0).y < 0 ? -1.0 : 1.0, 0};
         device.start(0, 30);
