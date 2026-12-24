@@ -15,13 +15,19 @@ std::string_view name(tilt_orientation const orientation) {
 
 double constexpr degrees{180.0 / std::numbers::pi};
 
-// The attitude held, fore and aft, but leaning to the side by lean instead, in radians. In the mounted screen's axes y runs
-// across the screen.
+// The attitude held, fore and aft, but level from side to side. In the mounted screen's axes y runs across the screen. One
+// held exactly on its side has no fore and aft, and counts as tilted back as before any centre.
+tilt_vec3 levelled(tilt_vec3 const &held, tilt_orientation const orientation) {
+  if(held.x == 0 && held.z == 0) return tilt_default_reference(orientation);
+  return {held.x, 0, held.z};
+}
+
+// The same, but leaning to the side by lean, in radians.
 tilt_vec3 leaning(tilt_vec3 const &held, double const lean, tilt_orientation const orientation) {
-  double const upright{std::hypot(held.x, held.z)};
-  if(lean == 0 || !(upright > 0)) return {held.x, 0, held.z};
-  double const share{std::cos(lean) / upright};
-  return {held.x * share, orientation == TILT_LANDSCAPE_LEFT ? std::sin(lean) : -std::sin(lean), held.z * share};
+  auto const level{levelled(held, orientation)};
+  if(lean == 0) return level;
+  double const share{std::cos(lean) / std::hypot(level.x, level.z)};
+  return {level.x * share, orientation == TILT_LANDSCAPE_LEFT ? std::sin(lean) : -std::sin(lean), level.z * share};
 }
 
 } // anonymous namespace
@@ -65,7 +71,7 @@ void tilt_centre::take(tilt_vec3 const &gravity, tilt_screen const &screen) {
   quarters = screen.quarters;
   auto const held{screen_gravity(gravity, quarters)};
   if(*due == cause::level) {
-    lean = tilt_deflection(held, screen.orientation, {held.x, 0, held.z}).roll;
+    lean = tilt_deflection(held, screen.orientation, levelled(held, screen.orientation)).roll;
     if(!(std::abs(lean) * degrees > least_lean)) lean = 0;
   }
   reference = tilt_recentre(*due == cause::level ? held : leaning(held, lean, screen.orientation), tilt_default_reference(screen.orientation));

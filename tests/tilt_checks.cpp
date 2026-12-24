@@ -561,9 +561,12 @@ void centre_checks() {
           device.frame(held(roll, back), moment);
           device.frame(held(roll, back), {.flying{true}});
         }};
-        // Two holds with the same lean, gravity's share across the screen, which tilting back takes from: about 21.5 degrees.
+        // Holds with the same lean, gravity's share across the screen, which tilting back takes from: about 21.5 degrees.
         double const lying{25.0 * side};
-        double const lying_back{std::asin(std::sin(25 * pi / 180) * std::cos(30 * pi / 180) / std::cos(45 * pi / 180)) * 180 / pi * side};
+        auto const as_lying{[&](double const back){
+          return std::asin(std::sin(25 * pi / 180) * std::cos(30 * pi / 180) / std::cos(back * pi / 180)) * 180 / pi * side;
+        }};
+        double const lying_back{as_lying(45)};
         device.start(0, 30);
         require(at(press(lying, 30), 0, 0) && device.last().contains(side > 0 ? " lean=21." : " lean=-21."), "LEVEL's lean isn't told of: " + device.last());
         device.pause(2, true);
@@ -590,6 +593,23 @@ void centre_checks() {
         press(lying, 30);
         device.start(0, 30);
         require(at(device.fly(0, 30), 0, 0) && !device.last().contains(" lean="), "the next flight kept LEVEL's lean: " + device.last());
+        // Held exactly on its side, with no fore and aft to go by, the device still leans.
+        tilt_vec3 const on_side{0, held(lying, 0).y < 0 ? -1.0 : 1.0, 0};
+        auto const lie{[&](ios::tilt_moment const &moment){
+          device.frame(on_side, moment);
+          return device.frame(on_side, {.flying{true}});
+        }};
+        press(lying, 30);
+        lie({.flying{true}, .stepped_out{true}});
+        require(device.last().contains(side > 0 ? " lean=21." : " lean=-21."), "stepping out held on the side lost LEVEL's lean: " + device.last());
+        // Its fore and aft is that before any centre, 40 degrees back, which this roll adds a little to.
+        auto const from_side{device.fly(as_lying(40), 40)};
+        require(near(from_side.roll, 0) && std::abs(from_side.pitch) < 5, std::format("stepping out held on the side, LEVEL's lean reads {:.2f} {:.2f}", from_side.roll, from_side.pitch));
+        device.centre.level();
+        lie({.flying{true}});
+        require(device.last().contains(side > 0 ? " lean=90.0" : " lean=-90.0"), "LEVEL held on the side didn't take the lean: " + device.last());
+        auto const out{lie({.flying{true}, .stepped_out{true}})};
+        require(out && out->measured && std::abs(out->deflection.roll) < 0.001, "stepping out held on the side as LEVEL was turns");
         // Turned over to the other landscape, the player lies as before.
         press(lying, 30);
         auto const upright{device.screen.orientation};
