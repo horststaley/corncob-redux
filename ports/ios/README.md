@@ -420,8 +420,9 @@ unsigned ([archive.sh](archive.sh)), signs it as it exports the archive, through
 an App Store Connect API key alone, and uploads it to TestFlight for internal
 testers only. The signing is automatic, with a distribution certificate that
 Apple makes and holds and a profile that Xcode makes. The job signs a copy
-first, and uploads only if its entitlements, bundle identifier and build number
-are right. Nothing is released to the App Store. The
+first, and uploads only if its application identifier, team, bundle identifier
+and build number are right and it can't be debugged; it warns of entitlements
+that the app doesn't ask for. Nothing is released to the App Store. The
 job reads its secrets from the repository's `apple-testflight` environment, and
 is skipped, passing, until all but the optional one are set. Each upload's build number is the
 workflow run's number and its attempt, such as `57.1`, so that rerunning a
@@ -436,7 +437,7 @@ Connect can symbolicate crash reports; the job warns if it doesn't.
 The archive is unsigned because signing it takes an Apple Development
 certificate. Each run is on a new Mac without one, so Xcode would make another
 every time, its key lost with the Mac, until Apple refused more: "Your account
-has reached the maximum number of certificates". If an upload fails with that,
+has reached the maximum number of certificates". If the job fails with that,
 revoke the certificates no longer used, such as the development ones named
 **Created via API**, under **Certificates, Identifiers & Profiles**,
 **Certificates**, and rerun the job. Nothing revokes any by itself; the job
@@ -454,9 +455,9 @@ signed ad hoc with them before the export.
 
 The receiver's address names a private network, so it is a secret, not a
 variable, which a log would show. [mask-receiver.sh](mask-receiver.sh) masks it
-and its parts in the job's log, it goes only into the signed app's Info.plist,
-which the job never prints, and the job keeps no artifact. Each run builds the
-app with a made-up address as well, checks that the build doesn't print it
+and its parts in the job's log, it goes only into the app's Info.plist and the
+build tree, which the job never prints, and the job keeps no artifact. Each run
+builds the app with a made-up address as well, checks that the build doesn't print it
 ([receiver-address-checks.sh](receiver-address-checks.sh)), and then looks
 through the run's logs and artifacts for any such address
 ([receiver-address-search.sh](receiver-address-search.sh)). Anyone who has the

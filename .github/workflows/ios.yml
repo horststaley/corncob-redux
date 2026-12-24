@@ -333,10 +333,13 @@ jobs:
           ditto -x -k "$RUNNER_TEMP"/export/*.ipa "$RUNNER_TEMP/signed"
           app="$RUNNER_TEMP/signed/Payload/Corncob.app"
           codesign -d --entitlements - --xml "$app" > "$RUNNER_TEMP/entitlements.plist"
-          plutil -p "$RUNNER_TEMP/entitlements.plist"
+          plutil -p "$RUNNER_TEMP/entitlements.plist" | tee "$RUNNER_TEMP/entitlements.txt"
           entitled() { plutil -extract "$1" raw "$RUNNER_TEMP/entitlements.plist"; }
           [[ $(entitled application-identifier) == *".$BUNDLE_ID" && $(entitled 'com\.apple\.developer\.team-identifier') == "$TEAM_ID" && $(entitled get-task-allow) != true ]] \
             || { echo "::error::Nothing was uploaded: the signed app's entitlements, above, are not those of an App Store build of $BUNDLE_ID"; exit 1; }
+          # The app asks for no capability, so any but those that every App Store build may have is the profile's or Xcode's doing.
+          ! grep -E '^  "' "$RUNNER_TEMP/entitlements.txt" | grep -vE '^  "(application-identifier|com\.apple\.developer\.team-identifier|beta-reports-active|get-task-allow|keychain-access-groups)" =>' \
+            || echo "::warning::The signed app has entitlements, the last ones above, that it doesn't ask for"
           [[ $(plutil -extract CFBundleIdentifier raw "$app/Info.plist") == "$BUNDLE_ID" && $(plutil -extract CFBundleVersion raw "$app/Info.plist") == "$BUILD_NUMBER" ]] \
             || { echo "::error::Nothing was uploaded: the signed app is not $BUNDLE_ID, build $BUILD_NUMBER"; exit 1; }
           export_to upload
@@ -344,7 +347,9 @@ jobs:
       - name: Check that no development certificate was made
         if: always() && steps.secrets.outputs.present == 'true'
         run: |
-          if security find-identity -p codesigning | grep -q 'Apple Development'; then
+          if ! identities=$(security find-identity -p codesigning); then
+            echo "::warning::The keychain could not be read, so this run may have made an Apple Development certificate"
+          elif [[ $identities == *'Apple Development'* ]]; then
             echo "::warning::This run made an Apple Development certificate, which nothing can use again: revoke it, and see GEN-170"
           else
             echo "No development certificate was made"
