@@ -76,7 +76,17 @@ play() {
   took "sending: the run $name, beyond its $seconds s" $(( SECONDS - began - seconds )) 30
   cat "$out/$name.log"
   echo "::endgroup::"
-  (( ended != 142 )) || { complain "the run $name never ended"; return 1; }
+  # The crash that one asks for is looked for in its session.
+  if (( ended == 142 )); then
+    complain "the run $name never ended"
+  elif (( ended != 0 )) && [[ $name != crash ]]; then
+    complain "the run $name ended with $ended"
+  elif ! grep -q '^presented: ' "$out/$name.log"; then
+    complain "the run $name never showed its screen"
+  else
+    return 0
+  fi
+  return 1
 }
 
 # The name of the newest session on the device.
@@ -162,6 +172,7 @@ start() {
   sleep 3
 }
 quit() {
+  kill -0 "$launched" 2> /dev/null || complain "the run $started had ended by itself"
   simctl terminate "$device" "$bundle"
   await_end
 }
@@ -275,7 +286,7 @@ sleep 20
 quit
 expect "from the background with SEND off"
 start left-log-off --telemetry=off
-simctl launch "$device" com.apple.Preferences
+simctl launch "$device" com.apple.Preferences || complain "the app could not be left"
 sleep 20
 quit
 expect "from the background with LOG off"
@@ -303,7 +314,6 @@ grep -q ' crash signal=' "$out/kept/$crashed"-*.log || complain "the crash isn't
 # The menu with its LOG and SEND buttons, upright, of an app left running for it.
 start menu
 sleep 5
-kill -0 "$launched" 2> /dev/null || complain "the app had ended before the screenshot of its menu"
 if simctl io "$device" screenshot "$out/menu.png"; then
   read -r width height < <(sips -g pixelWidth -g pixelHeight "$out/menu.png" | awk '/pixelWidth/ {w = $2} /pixelHeight/ {h = $2} END {print w, h}')
   (( width > height )) || sips --rotate 270 "$out/menu.png" > /dev/null
