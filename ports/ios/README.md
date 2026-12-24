@@ -399,7 +399,8 @@ The [iOS workflow](../../.github/workflows/ios.yml) builds the app for the
 simulator and for devices, unsigned, on every change to `master`, and keeps both
 for 7 days as `corncob-redux-ios-simulator` and
 `corncob-redux-ios-device-unsigned`. A pull request's pushes build the simulator
-app alone; `gh workflow run ios.yml --ref BRANCH` builds both and runs the game
+app alone; `gh workflow run ios.yml --ref BRANCH` builds both, archives the
+device's as for TestFlight but without signing or uploading it, and runs the game
 in the simulator, once, on its final head.
 
 The jobs that build or run the app, the TestFlight upload's among them, run on
@@ -414,10 +415,13 @@ receiver for [play sessions](#sending-sessions).
 
 ## TestFlight
 
-On pushes to `master`, the iOS workflow's TestFlight job archives the app,
-signs it through an App Store Connect API key alone, with automatic signing,
-which makes the distribution certificate and profile itself, and uploads it to
-TestFlight for internal testers only. Nothing is released to the App Store. The
+On pushes to `master`, the iOS workflow's TestFlight job archives the app
+unsigned ([archive.sh](archive.sh)), signs it as it exports the archive, through
+an App Store Connect API key alone, and uploads it to TestFlight for internal
+testers only. The signing is automatic, with a distribution certificate that
+Apple makes and holds and a profile that Xcode makes. The job signs a copy
+first, and uploads only if its entitlements, bundle identifier and build number
+are right. Nothing is released to the App Store. The
 job reads its secrets from the repository's `apple-testflight` environment, and
 is skipped, passing, until all but the optional one are set. Each upload's build number is the
 workflow run's number and its attempt, such as `57.1`, so that rerunning a
@@ -427,7 +431,18 @@ App Store Connect takes only apps built with the iOS 26 SDK or later, and from
 April 2027 the iOS 27 SDK or later, which comes with Xcode 27. The job builds
 with Xcode 27.1, as under [From CI](#from-ci), and fails before it archives if
 its iOS SDK is older than 27. Each archive carries the app's dSYM, so App Store
-Connect can symbolicate crash reports.
+Connect can symbolicate crash reports; the job warns if it doesn't.
+
+The archive is unsigned because signing it takes an Apple Development
+certificate. Each run is on a new Mac without one, so Xcode would make another
+every time, its key lost with the Mac, until Apple refused more: "Your account
+has reached the maximum number of certificates". If an upload fails with that,
+revoke the certificates no longer used, such as the development ones named
+**Created via API**, under **Certificates, Identifiers & Profiles**,
+**Certificates**, and rerun the job. Nothing revokes any by itself; the job
+warns if it finds that it made one. An unsigned archive carries no entitlements:
+the app has none of its own, and one that gets a capability needs its archive
+signed ad hoc with them before the export.
 
 | In `apple-testflight` | What it is |
 | --- | --- |
