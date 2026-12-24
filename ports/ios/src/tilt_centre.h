@@ -85,7 +85,8 @@ private:
   bool stale(double now) const;
   // Whether this is another screen than the last the tilt was read on.
   bool on_another(tilt_screen const &screen) const;
-  void take(tilt_vec3 const &gravity, tilt_screen const &screen);
+  // Takes the centre due from the attitude held, in the axes of the screen as mounted.
+  void take(tilt_vec3 const &held, tilt_screen const &screen);
   // The centre as a session's line gives it: the event, why it was taken and the attitude.
   std::string line(std::string_view event) const;
 };

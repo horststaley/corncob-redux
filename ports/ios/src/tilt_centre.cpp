@@ -15,19 +15,12 @@ std::string_view name(tilt_orientation const orientation) {
 
 double constexpr degrees{180.0 / std::numbers::pi};
 
-// The attitude held, fore and aft, but level from side to side. In the mounted screen's axes y runs across the screen. One
-// held exactly on its side has no fore and aft, and counts as tilted back as before any centre.
-tilt_vec3 levelled(tilt_vec3 const &held, tilt_orientation const orientation) {
-  if(held.x == 0 && held.z == 0) return tilt_default_reference(orientation);
-  return {held.x, 0, held.z};
-}
-
-// The same, but leaning to the side by lean, in radians.
+// The attitude held, fore and aft, but leaning to the side by lean instead, in radians. In the mounted screen's axes y runs
+// across the screen. The device isn't held exactly on its side.
 tilt_vec3 leaning(tilt_vec3 const &held, double const lean, tilt_orientation const orientation) {
-  auto const level{levelled(held, orientation)};
-  if(lean == 0) return level;
-  double const share{std::cos(lean) / std::hypot(level.x, level.z)};
-  return {level.x * share, orientation == TILT_LANDSCAPE_LEFT ? std::sin(lean) : -std::sin(lean), level.z * share};
+  if(lean == 0) return {held.x, 0, held.z};
+  double const share{std::cos(lean) / std::hypot(held.x, held.z)};
+  return {held.x * share, orientation == TILT_LANDSCAPE_LEFT ? std::sin(lean) : -std::sin(lean), held.z * share};
 }
 
 } // anonymous namespace
@@ -69,11 +62,10 @@ bool tilt_centre::on_another(tilt_screen const &screen) const {
   return last_screen && (last_screen->width != screen.width || last_screen->height != screen.height || last_screen->quarters != screen.quarters);
 }
 
-void tilt_centre::take(tilt_vec3 const &gravity, tilt_screen const &screen) {
+void tilt_centre::take(tilt_vec3 const &held, tilt_screen const &screen) {
   quarters = screen.quarters;
-  auto const held{screen_gravity(gravity, quarters)};
   if(*due == cause::level) {
-    lean = tilt_deflection(held, screen.orientation, levelled(held, screen.orientation)).roll;
+    lean = tilt_deflection(held, screen.orientation, {held.x, 0, held.z}).roll;
     if(!(std::abs(lean) * degrees > least_lean)) lean = 0;
   }
   reference = tilt_recentre(*due == cause::level ? held : leaning(held, lean, screen.orientation), tilt_default_reference(screen.orientation));
@@ -133,15 +125,18 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   // Each sample counts once, by how long after the last it was measured: the same one again leaves the tilt as it is, and
   // is no hold to take a centre from, as back from a time away the last from before it may still be the latest there is.
   double const since{sample->at - std::exchange(sampled_at, sample->at)};
+  // Gravity straight across the screen says nothing of fore and aft: such a sample, passed through in a turn, is none.
+  auto const held{screen_gravity(sample->gravity, screen.quarters)};
+  bool const on_side{held.x == 0 && held.z == 0};
   // The first frame back from a long pause is read before the pause is known to have ended. LEVEL is for the hold as it is
   // pressed, paused or in the map too, not for the one flown on with.
-  if(due && since > 0 && (flying || *due == cause::level) && !stale(now) && screen.settled) take(sample->gravity, screen);
+  if(due && since > 0 && !on_side && (flying || *due == cause::level) && !stale(now) && screen.settled) take(held, screen);
   if(!(sensitivity > 0)) return std::nullopt;
-  if(due || stale(now) || !screen.settled) {
+  if(due || on_side || stale(now) || !screen.settled) {
     tilt_steady_reset(&steady);
     return tilt_reading{.sensitivity{sensitivity}, .measured{false}};
   }
-  auto const measured{tilt_deflection(screen_gravity(sample->gravity, quarters), screen.orientation, reference)};
+  auto const measured{tilt_deflection(held, screen.orientation, reference)};
   auto const steadied{tilt_steady_step(&steady, measured, since)};
   return tilt_reading{steadied, sensitivity};
 }

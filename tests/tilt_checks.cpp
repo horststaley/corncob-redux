@@ -618,23 +618,17 @@ void centre_checks() {
         device.now += ios::tilt_centre::long_pause;
         change(0, 45, {.flying{true}});
         require(at(device.fly(0, 45), 0, 0) && device.last().starts_with("event=centre cause=long_pause"), "a minute after LEVEL in a pause, its hold was kept: " + device.last());
-        // Held exactly on its side, with no fore and aft to go by, the device still leans.
+        // Held exactly on its side it says nothing of fore and aft: that isn't flown by, and a centre due waits for more.
         tilt_vec3 const on_side{0, held(lying, 0).y < 0 ? -1.0 : 1.0, 0};
-        auto const lie{[&](ios::tilt_moment const &moment){
-          device.frame(on_side, moment);
-          return device.frame(on_side, {.flying{true}});
-        }};
-        press(lying, 30);
-        lie({.flying{true}, .stepped_out{true}});
-        require(device.last().contains(side > 0 ? " lean=21." : " lean=-21."), "stepping out held on the side lost LEVEL's lean: " + device.last());
-        // Its fore and aft is that before any centre, 40 degrees back, which this roll adds a little to.
-        auto const from_side{device.fly(as_lying(40), 40)};
-        require(near(from_side.roll, 0) && std::abs(from_side.pitch) < 5, std::format("stepping out held on the side, LEVEL's lean reads {:.2f} {:.2f}", from_side.roll, from_side.pitch));
+        device.start(0, 30);
+        device.fly(0, 30);
+        auto const passed{device.frame(on_side, {.flying{true}})};
+        require(passed && !passed->measured, "a tilt with no fore and aft was flown by");
+        auto const before{device.taken()};
         device.centre.level(device.now);
-        lie({.flying{true}});
-        require(device.last().contains(side > 0 ? " lean=90.0" : " lean=-90.0"), "LEVEL held on the side didn't take the lean: " + device.last());
-        auto const out{lie({.flying{true}, .stepped_out{true}})};
-        require(out && out->measured && std::abs(out->deflection.roll) < 0.001, "stepping out held on the side as LEVEL was turns");
+        auto const pressed{device.frame(on_side, {.flying{true}})};
+        require(pressed && !pressed->measured && device.taken() == before, "a centre was taken with no fore and aft");
+        require(at(device.fly(89 * side, 30), 0, 0) && device.last().contains(side > 0 ? " lean=6" : " lean=-6"), "LEVEL on the side didn't take the lean: " + device.last());
         // Turned over to the other landscape, the player lies as before.
         press(lying, 30);
         auto const upright{device.screen.orientation};
@@ -772,6 +766,15 @@ void centre_checks() {
   returned.frame(held(0, 70), {.flying{true}});
   require(at(returned.fly(0, 70), 0, 0) && returned.taken() == 2, "back from a long time away, the centre is a hold from before it: " + returned.last());
   require(returned.last().ends_with(" away=60.0"), "a long pause is told of as another: " + returned.last());
+  // Nor is it with a centre already due as the time away began.
+  auto left{duo(TILT_LANDSCAPE_LEFT)};
+  left.start(0, 40);
+  left.fly(0, 40);
+  left.frame(held(0, 40), {.flying{true}, .stepped_out{true}});
+  ios::motion_sample const last{ios::as_measured(held(0, 40), left.screen.orientation, left.quarters), left.now + 0.008};
+  left.now += ios::tilt_centre::long_pause;
+  auto const first{left.centre.read(last, left.screen, 1, left.now)};
+  require(first && !first->measured && left.centre.take_notes().empty(), "a centre due before a long time away was taken from a tilt from before it");
   // Nor one before the device slept a while, which its samples' times leave out.
   auto slept{duo(TILT_LANDSCAPE_LEFT)};
   slept.start(0, 40);
