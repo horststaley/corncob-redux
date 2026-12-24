@@ -1018,7 +1018,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   // A made-up tilt for the simulator, which measures none. The app reads the walking hand's and a set hold's as the
   // device's, from hand_gravity(); the walking hand steers only a free flight, not training, a demonstration or the builder.
   // A flight's first frame has no centre yet, nor has the frame the pilot leaves an aircraft: the app takes it once the
-  // frame tells of either.
+  // frame tells of either. The wave and the shaky hand are measured from a centre of their own, which is always there.
   bool const flight_started{front.in_flight() && std::exchange(s.flight_started, false)};
   std::optional<tilt_reading> tilt{held.tilt};
   bool const leaving{front.in_flight() && s.player_before == game::player_mode::in_aircraft && s.on_foot()};

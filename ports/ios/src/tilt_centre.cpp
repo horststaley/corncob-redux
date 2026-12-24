@@ -115,15 +115,14 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
     tilt_steady_reset(&steady);
     notes.push_back(std::format("event=turn orientation={}", name(taken_in)));
   }
-  // The steadying starts afresh after a screen not known to be in landscape, whether or not gravity is measured meanwhile.
-  if(!screen.settled) tilt_steady_reset(&steady);
+  // The steadying starts afresh after a screen not known to be in landscape, tilt off, or a time without readings, whether
+  // or not gravity is measured meanwhile. The samples' own times don't show the last where the device slept in it.
+  if(!screen.settled || !(sensitivity > 0) || now - last_read > TILT_STEADY_GAP_SECONDS) tilt_steady_reset(&steady);
+  last_read = now;
   if(!sample) return std::nullopt;
   // The first frame back from a long pause is read before the pause is known to have ended.
   if(due && flying && !stale(now) && screen.settled) take(sample->gravity, screen);
-  if(!(sensitivity > 0)) {
-    tilt_steady_reset(&steady);
-    return std::nullopt;
-  }
+  if(!(sensitivity > 0)) return std::nullopt;
   if(due || stale(now) || !screen.settled) {
     tilt_steady_reset(&steady);
     return tilt_reading{.sensitivity{sensitivity}, .measured{false}};

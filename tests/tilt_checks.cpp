@@ -682,6 +682,22 @@ void centre_checks() {
   lost.screen.settled = true;
   auto const found{lost.frame(held(0, 40), {.flying{true}})};
   require(found && found->measured && std::abs(found->deflection.roll) < 0.001, "the tilt before the screen's way up was lost lingers");
+  // Nor does one before tilt was turned off, with no gravity measured while it was.
+  auto off{duo(TILT_LANDSCAPE_LEFT)};
+  off.start(0, 40);
+  off.fly(20, 40);
+  off.now += 1.0 / 60;
+  require(!off.centre.read(std::nullopt, off.screen, 0, off.now), "a tilt was read with tilt off");
+  auto const on{off.frame(held(0, 40), {.flying{true}})};
+  require(on && on->measured && std::abs(on->deflection.roll) < 0.001, "the tilt before tilt was turned off lingers");
+  // Nor one before the device slept a while, which its samples' times leave out.
+  auto slept{duo(TILT_LANDSCAPE_LEFT)};
+  slept.start(0, 40);
+  slept.fly(20, 40);
+  double const sampled{slept.now + 1.0 / 60};
+  slept.now += 30;
+  auto const woken{slept.centre.read(ios::motion_sample{ios::as_measured(held(0, 40), slept.screen.orientation, slept.quarters), sampled}, slept.screen, 1, slept.now)};
+  require(woken && woken->measured && std::abs(woken->deflection.roll) < 0.001, "the tilt before the device slept lingers");
 }
 
 // Where a place shows on the screen of a camera there: how far right of the middle and above it, by the renderer's own

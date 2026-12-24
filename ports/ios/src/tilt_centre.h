@@ -72,6 +72,7 @@ private:
   std::optional<tilt_screen> last_screen;
   tilt_steady steady{};
   double steadied_at{0};                                                       // When the sample last steadied was measured.
+  double last_read{0};                                                         // When the tilt was last asked for.
   bool flying{false};
   double last_flying{0};
   double away{0};                                                              // How long the last pause was.
