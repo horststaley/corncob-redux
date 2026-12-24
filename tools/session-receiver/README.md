@@ -1,7 +1,7 @@
 # The play sessions' receiver
 
-A small server that keeps the [play sessions](../../ports/ios/README.md#play-sessions)
-the iPhone app sends, on a computer in the same [Tailscale](https://tailscale.com)
+A small server that keeps the play sessions the iPhone app sends, which the
+app's own README describes, on a computer in the same [Tailscale](https://tailscale.com)
 network, a tailnet, as the phone. The app posts each finished session over
 HTTPS to `tailscale serve`, which passes it to the receiver on that computer:
 
@@ -103,7 +103,7 @@ with HTTPS certificates turned on for the tailnet.
    means that the login isn't the configured one, or that the device is tagged,
    and `502` that the receiver isn't running.
 6. Give the app the address, as the secret `SESSION_RECEIVER_URL`
-   ([TestFlight](../../ports/ios/README.md#testflight)). The next build sends to it.
+   (TestFlight, in the app's README). The next build sends to it.
 
 ## Undoing it
 
@@ -127,4 +127,4 @@ python3 tests/session_receiver_checks.py
 ```
 
 CTest runs it as `ios_session_receiver`. The app's own sending is tested in the
-simulator: [simulator-send.sh](../../ports/ios/simulator-send.sh).
+simulator, by its `simulator-send.sh`.

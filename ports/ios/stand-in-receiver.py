@@ -23,6 +23,8 @@ kept, requests, failing, port = sys.argv[1:]
 class StandIn(session_receiver.Handler):
     def take(self):
         self.headers[session_receiver.LOGIN_HEADER] = LOGIN
+        # So that the session is read before a 503 too, without which the answer can be lost.
+        self.known = True
         if os.path.exists(failing):
             raise session_receiver.Refused(503, "failing, as asked")
         return super().take()

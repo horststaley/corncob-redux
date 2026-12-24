@@ -521,6 +521,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 
 - (void)goAway {
   away = true;
+  // Asked for again if the system took it back while the app was inactive.
+  [self holdOpen];
   if(held_open == UIBackgroundTaskInvalid) return;
   __weak CorncobGameController *const weak{self};
   parting = [NSTimer scheduledTimerWithTimeInterval:brief_absence repeats:NO block:^(NSTimer *) {[weak partNow];}];
