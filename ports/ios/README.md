@@ -74,9 +74,10 @@ response, and its view stays where the stick leaves it.
 the sensitivity through ×0.5, ×0.75, ×1, ×1.5 and ×2 (full deflection, and on
 foot the full turn, at 62, 42, 32, 22 and 17 degrees), and shows the new one
 across the screen for a moment. At ×2 it asks for a second tap to turn tilt off,
-which counts for the 4 seconds that the request shows; off, the device's motion is ignored, for flying with
-a controller or a keyboard. The setting is kept, but one made in a build before
-these safeguards is not: the tilt starts again at ×1.
+which counts for the 4 seconds that the request shows; off, the device's motion
+is ignored, for flying with a controller or a keyboard. The setting is kept,
+but one made in a build before these safeguards is not: the tilt starts again
+at ×1.
 
 **TILT**, and **LOG** and **SEND** below it, change a setting, so they are kept
 from stray touches. They show on that menu alone, not on radio messages or other
