@@ -64,7 +64,7 @@ std::chrono::seconds outbox::wait() const noexcept {
   return std::min(doubled, most);
 }
 
-bool outbox::save() {
+void outbox::save() {
   // Sessions deleted since need no mark.
   std::erase_if(sent, [&](std::string const &name){
     std::error_code error;
@@ -77,11 +77,10 @@ bool outbox::save() {
     std::ofstream out{partial, std::ios::trunc};
     for(auto const &name : sent) out << name << '\n';
     out.close();
-    if(!out) return false;
+    if(!out) return;
   }
   std::error_code error;
   std::filesystem::rename(partial, list, error);
-  return !error;
 }
 
 } // namespace corncob::ios::telemetry

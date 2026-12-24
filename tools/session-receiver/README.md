@@ -32,12 +32,11 @@ later, with nothing to install.
   1 kB a second, 3 MB or so an hour, and the app stops one at 10 MiB.
 - **Each once.** A file's name is made here, from when the session began and a
   hash of what it holds, such as
-  `session-20261223-042640-0123456789abcdef.log`; what the client sends is never
-  part of a path. The same session sent again is answered 200 and not written
-  again, and no file is ever written over or run.
+  `session-20261223-042640-0123456789abcdef.log`; the name the client gives is
+  never used as a path, only the date, time and number read from it. The same session sent again is answered 200 and not written again, and no
+  file is ever written over or run.
 - **Until the folder is full,** at 1 GiB unless set otherwise, some 300 hours of
-  play. It never deletes
-  a session: move or delete old ones by hand.
+  play. It never deletes a session: move or delete old ones by hand.
 
 It answers 200 only once the session is safely on the disk under its name.
 Otherwise the app keeps the session and tries again later, or, where the answer

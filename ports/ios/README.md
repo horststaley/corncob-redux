@@ -377,11 +377,12 @@ for 7 days as `corncob-redux-ios-simulator` and
 app alone; `gh workflow run ios.yml --ref BRANCH` builds both and runs the game
 in the simulator, once, on its final head.
 
-The jobs, the TestFlight upload's among them, run on GitHub's `xcode-27` image with
-Xcode 27.1 and its iOS 27.1 SDK, the Xcode with which `horststaley/v3studio`
-builds and uploads its iPhone app. It is that image's default, but is named by
-its path in the workflow's `DEVELOPER_DIR`, so that the image changing its
-default doesn't change the build; each job prints the Xcode it uses. The
+The jobs that build or run the app, the TestFlight upload's among them, run on
+GitHub's `xcode-27` image with Xcode 27.1 and its iOS 27.1 SDK, the Xcode with
+which `horststaley/v3studio` builds and uploads its iPhone app. It is that
+image's default, but is named by its path in the workflow's `DEVELOPER_DIR`, so
+that the image changing its default doesn't change the build; each of them
+prints the Xcode it uses. The
 simulator build installs with `xcrun simctl install booted Corncob.app`; the
 device build has to be signed before a device will install it. Neither names a
 receiver for [play sessions](#sending-sessions).

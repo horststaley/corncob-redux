@@ -47,12 +47,17 @@ sessions="$data/Documents/telemetry"
 # None of the sessions of earlier runs is this one's.
 rm -rf "$sessions" "$data/Library/Application Support/sent-sessions"
 
+# COMMAND, stopped by SIGALRM, 142, after SECONDS; 127 if it can't be run.
+within() {
+  perl -e 'alarm shift; exec @ARGV or exit 127' "$@"
+}
+
 # A run of the app in its menus, NAME, for SECONDS, with any more options.
 play() {
   local name=$1 seconds=$2
   shift 2
   echo "::group::send-$name"
-  perl -e 'alarm shift; exec @ARGV or exit 127' $(( seconds + 90 )) xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" \
+  within $(( seconds + 90 )) xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" \
     --skip-intro --seconds="$seconds" --no-sound --no-music "$@" > "$out/$name.log" 2>&1
   local ended=$?
   cat "$out/$name.log"
@@ -122,13 +127,15 @@ last=$(newest)
 expect "with both on again" "$crashed 200" "$unsent 200" "$last 200"
 
 # Starts the app in its menus as NAME, with any more options, and waits until it shows them: to be left, and ended with
-# quit.
+# quit. One that hasn't ended after 10 minutes, more than any here takes, is let go of.
 launched=
+running=
 start() {
   local name=$1
+  running=$1
   shift
   echo "send-$name: $*"
-  xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" --skip-intro --no-sound --no-music "$@" > "$out/$name.log" 2>&1 &
+  within 600 xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" --skip-intro --no-sound --no-music "$@" > "$out/$name.log" 2>&1 &
   launched=$!
   local waited
   for (( waited = 0; waited < 90; ++waited )); do
@@ -140,7 +147,11 @@ start() {
 }
 quit() {
   xcrun simctl terminate "$device" "$bundle" 2> /dev/null
+  await_end
+}
+await_end() {
   wait "$launched"
+  (( $? != 142 )) || complain "the run $running never ended"
 }
 
 # How often the newest session says that the app came to STATE.
@@ -225,7 +236,7 @@ go_home
 left=$(newest)
 await crash-back "$left" 200
 come_back
-wait "$launched"
+await_end
 crashed_back=$(newest)
 expect "after a crash on coming back" "$left 200"
 [[ $(parts "$left") == "$left"$'\n'"$crashed_back" ]] || complain "the crash isn't in the play's second part"
@@ -267,7 +278,7 @@ grep -q ' crash signal=' "$out/kept/$crashed"-*.log || complain "the crash isn't
 # The menu with its LOG and SEND buttons, upright, of an app left running for it.
 xcrun simctl launch --terminate-running-process "$device" "$bundle" --skip-intro --no-sound --no-music > /dev/null
 sleep 15
-if perl -e 'alarm shift; exec @ARGV or exit 127' 120 xcrun simctl io "$device" screenshot "$out/menu.png" > /dev/null 2>&1; then
+if within 120 xcrun simctl io "$device" screenshot "$out/menu.png" > /dev/null 2>&1; then
   read -r width height < <(sips -g pixelWidth -g pixelHeight "$out/menu.png" | awk '/pixelWidth/ {w = $2} /pixelHeight/ {h = $2} END {print w, h}')
   (( width > height )) || sips --rotate 270 "$out/menu.png" > /dev/null
 else

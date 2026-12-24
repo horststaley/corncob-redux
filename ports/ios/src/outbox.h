@@ -30,7 +30,7 @@ private:
   std::set<std::string> refused;
   unsigned int failures{0};
 
-  bool save();
+  void save();
 
 public:
   // For the sessions in the folder; the names of those sent are kept in the list, a file of a name to a line.

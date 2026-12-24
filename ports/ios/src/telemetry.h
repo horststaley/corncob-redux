@@ -15,9 +15,9 @@
 #include <vector>
 
 // A play session's record, kept on the device for the developer to read later: one line of text for each thing that
-// happens, each starting with the seconds since the session began and a kind, then name=value fields. A
-// finished session is sent to the developer's receiver only by a build that names one (see session_sender.h). Plain C++
-// and POSIX, so that it is checked on Linux and macOS as well; what is Apple's is in the app.
+// happens, each starting with the seconds since the session began and a kind, then name=value fields. A finished
+// session is sent to the developer's receiver only by a build that names one (see session_sender.h). Plain C++ and POSIX,
+// so that it is checked on Linux and macOS as well; what is Apple's is in the app.
 namespace corncob::ios::telemetry {
 
 // The newest sessions kept, and the bytes all of them may take; a session stops growing at its share of them.
