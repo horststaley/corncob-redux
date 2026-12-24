@@ -13,6 +13,7 @@ import os
 import pathlib
 import socket
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -231,6 +232,21 @@ class ReceiverChecks(unittest.TestCase):
                                f"Content-Length: {len(SESSION)}\r\n\r\n".encode() + SESSION[:-5])
             connection.shutdown(socket.SHUT_WR)
             self.assertIn(b" 408 ", connection.recv(1000))
+        self.assertEqual(self.kept(), [])
+
+    def test_an_app_gone_while_sending_is_no_error(self):
+        self.start()
+        with socket.create_connection(("127.0.0.1", self.port), timeout=10) as connection:
+            connection.sendall(f"POST /session HTTP/1.1\r\nTailscale-User-Login: {LOGIN}\r\nX-Corncob-Session: {NAME}\r\n"
+                               f"Content-Length: {len(SESSION)}\r\n\r\n".encode() + SESSION[:-5])
+            # Closed with a reset, as an upload given up is.
+            connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+        until = time.monotonic() + 10
+        while time.monotonic() < until and ("could not keep" not in self.log.getvalue()
+                                            or any("process_request" in thread.name for thread in threading.enumerate())):
+            time.sleep(0.02)
+        self.assertIn("could not keep a session", self.log.getvalue())
+        self.assertNotIn("Traceback", self.log.getvalue())
         self.assertEqual(self.kept(), [])
 
     def test_clears_what_a_killed_receiver_left(self):

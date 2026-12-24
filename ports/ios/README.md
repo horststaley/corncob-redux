@@ -275,7 +275,7 @@ or so that iOS lets an app run on for; coming back then begins another. A
 shorter absence leaves the session whole, and so do a notification, Control
 Center and the app switcher, which don't leave the app. Quitting from the
 game's menu sends the session too, and gives it up to 3 seconds to go before
-the app closes. Whatever wasn't sent is when the app next starts, the oldest
+the app closes. Whatever wasn't sent goes when the app next starts, the oldest
 first: a session that ended in a crash, one that iOS gave no time for, one cut
 short by closing the app in the app switcher, and those kept before the app
 could send. Where iOS gives no time and you come back first, or where sessions

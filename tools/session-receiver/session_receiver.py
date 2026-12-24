@@ -150,10 +150,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             raise Refused(400, "not a session's time") from None
 
     def answer(self, status):
-        self.send_response(status)
-        self.send_header("Content-Length", "0")
-        self.end_headers()
         self.close_connection = True
+        try:
+            self.send_response(status)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        except OSError:
+            # The app has gone, as when it stops sending: it sends the session again.
+            pass
 
     def finish(self):
         """Closing on what wasn't read resets the connection, which can lose the answer: a little is read and let go. Not

@@ -42,6 +42,9 @@ jobs:
     env:
       APP_SDK: iphonesimulator
       APP_ARTIFACT: corncob-redux-ios-simulator
+    # Set once the app is kept, whatever becomes of the job after.
+    outputs:
+      app: ${{ steps.kept.outputs.artifact-id }}
     steps: &app_steps
       - uses: actions/checkout@v6
         with:
@@ -85,6 +88,7 @@ jobs:
           fi
           ls -l dist
       - name: Upload the app
+        id: kept
         uses: actions/upload-artifact@v7
         with:
           name: ${{ env.APP_ARTIFACT }}
@@ -108,6 +112,8 @@ jobs:
     env:
       APP_SDK: iphoneos
       APP_ARTIFACT: corncob-redux-ios-device-unsigned
+    outputs:
+      app: ${{ steps.kept.outputs.artifact-id }}
     steps: *app_steps
 
   # The simulator app booted in an iPhone simulator: free flight in White Sands with each renderer, flown by a made-up
@@ -308,17 +314,15 @@ jobs:
         run: rm -f "$RUNNER_TEMP/AuthKey.p8"
 
   # The logs and artifacts of the jobs above, looked through for a receiver's address: the made-up one that the app's
-  # builds were given, and on master any the TestFlight job was, which needs both apps. Skipped only when both apps'
-  # jobs were cancelled or skipped, as when no Mac was free: a job that failed may have kept its app first, and a run
-  # cancelled partway has made its logs public all the same.
+  # builds were given, and on master any the TestFlight job was, which needs both apps. It runs whenever an
+  # app was kept, even if its job then failed or the run was cancelled; with none, as when no Mac was free, there is
+  # nothing to look through.
   receiver-address:
     name: ios / no receiver address made public
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: [simulator-app, device-app, simulator, testflight]
-    if: >-
-      ${{ always() && (contains(fromJSON('["success", "failure"]'), needs.simulator-app.result)
-      || contains(fromJSON('["success", "failure"]'), needs.device-app.result)) }}
+    if: ${{ always() && (needs.simulator-app.outputs.app || needs.device-app.outputs.app) }}
     permissions:
       actions: read
       contents: read

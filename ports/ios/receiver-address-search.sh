@@ -14,6 +14,9 @@ found=${1:?a folder to make for what is found}
 mkdir "$found" "$found/logs" "$found/artifacts"
 run="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 
+# A log holds colours, which newer versions of gh write only when told to.
+as_is=()
+[[ $(gh api --help) != *--allow-escape-sequences* ]] || as_is=(--allow-escape-sequences)
 # The jobs that ran at all: one cancelled while it waited for a runner has no log.
 jobs=$(gh api --paginate "$run/jobs?filter=all&per_page=100" \
   --jq '.jobs[] | select(.status == "completed" and .conclusion != "skipped" and (.steps | length) > 0) | "\(.id) \(.conclusion)"')
@@ -21,13 +24,15 @@ while read -r job conclusion; do
   [[ -n $job ]] || continue
   # A job's log can come a little after its end.
   for try in 1 2 3 4 5 6; do
-    if gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" > "$found/logs/$job.txt" 2> /dev/null < /dev/null && [[ -s $found/logs/$job.txt ]]; then break; fi
+    if problem=$(gh api "${as_is[@]}" "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" 2>&1 > "$found/logs/$job.txt" < /dev/null) && [[ -s $found/logs/$job.txt ]]; then break; fi
     if (( try == 6 )); then
+      # Without the rest of an address it may name, which signs for the log.
+      problem=${problem%%\?*}
       if [[ $conclusion == cancelled && $GITHUB_EVENT_NAME != push ]]; then
-        echo "::warning::The log of the cancelled job $job could not be read"
+        echo "::warning::The log of the cancelled job $job could not be read: $problem"
         break
       fi
-      echo "::error::The log of job $job could not be read"
+      echo "::error::The log of job $job could not be read: $problem"
       exit 1
     fi
     sleep 10
