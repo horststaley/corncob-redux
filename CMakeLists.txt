@@ -653,7 +653,8 @@ if(BUILD_TESTING)
       add_test(NAME ios_telemetry_reader_parts COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/ports/ios/read-telemetry.py" --strict
                "${PROJECT_BINARY_DIR}/telemetry-checks/parts/session-20261223-042840.log" "${PROJECT_BINARY_DIR}/telemetry-checks/parts/session-20261223-042740.log")
       set_tests_properties(ios_telemetry_reader ios_telemetry_reader_parts PROPERTIES FIXTURES_REQUIRED telemetry_session)
-      set_tests_properties(ios_telemetry_reader_parts PROPERTIES PASS_REGULAR_EXPRESSION "long, ended\n  parts 1, 2 of the play that began as session-20261223-042740\n")
+      set_tests_properties(ios_telemetry_reader_parts PROPERTIES PASS_REGULAR_EXPRESSION "long, ended\n  parts 1, 2 of the play that began as session-20261223-042740\n"
+                           FAIL_REGULAR_EXPRESSION "FAILED:")
     endif()
     # What takes the sessions the app sends, which runs on Linux.
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND Python3_VERSION VERSION_GREATER_EQUAL 3.11)

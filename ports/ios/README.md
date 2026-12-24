@@ -285,8 +285,8 @@ aren't sent, one goes on however long you are away.
 of one play, unless the app was closed meanwhile, by iOS or by you: starting it
 again begins a new play. Each says which near its start, in the line
 `play first=NAME part=N`, where `first` is the name of the play's first session,
-and one closed as you were away ends with `left`. Give them all to
-[read-telemetry.py](read-telemetry.py), in any order, to read them as one.
+and one closed as you were away has the line `left` near its end. Give them all
+to [read-telemetry.py](read-telemetry.py), in any order, to read them as one.
 
 **Once.** A session is marked as sent only when the receiver says it is safely
 kept. Where it can't be reached, the app tries again after a minute, and then

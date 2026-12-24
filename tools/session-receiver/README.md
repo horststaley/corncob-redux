@@ -17,8 +17,9 @@ later, with nothing to install.
 - **From one login alone.** `tailscale serve` adds the header
   `Tailscale-User-Login`, the login of whoever made the request, and
   [removes one that a client sends itself](https://tailscale.com/docs/features/tailscale-serve#identity-headers).
-  A request whose header is not the configured login, or that has none, as from
-  a tagged device, is refused before anything else is looked at. So others in
+  A post whose header is not the configured login, or that has none, as from a
+  tagged device, is refused before anything else in it is looked at, and
+  anything but a post is refused whoever makes it. So others in
   the tailnet, or whom the computer is shared with, can reach it but leave
   nothing there.
 - **From this computer alone.** It listens on 127.0.0.1, so only

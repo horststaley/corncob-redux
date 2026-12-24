@@ -507,7 +507,9 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   held_open = [UIApplication.sharedApplication beginBackgroundTaskWithName:@"play" expirationHandler:^{
     CorncobGameController *const controller{weak};
     if(!controller) return;
-    [controller partNow];
+    // Taken back before the absence was a long one, with no time to send in: the session goes on if the player comes back.
+    [controller->parting invalidate];
+    controller->parting = nil;
     [controller letGo:controller->held_open];
   }];
 }
