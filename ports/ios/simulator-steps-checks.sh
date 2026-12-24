@@ -267,6 +267,16 @@ check "end_app: a stuck simulator that doesn't boot again fails" "$failed $(call
 check "end_app: and is listed as not booted again" "$slow" has "stuck-unbooted: the simulator stuck, and not booted again"
 
 fresh
+device=99999999-0000-1111-2222-333333333333
+printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
+echo 1 > "$stand_in/boot-failures"
+late=1
+end_app stuck-boot-refused $(( SECONDS + 600 )) > "$stand_in/out"
+check "end_app: a stuck simulator simctl won't boot again fails, not waited for, and isn't taken again on" \
+  "$failed $late $(calls bootstatus)" is "1 0 0"
+check "end_app: and says so" "$(cat "$stand_in/out")" has "could not be booted again"
+
+fresh
 device=66666666-7777-8888-9999-000000000000
 stop "$launched"
 printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
@@ -287,8 +297,8 @@ run() {
   echo "take $(calls run) of $1" > "$out/$1.log"
   late=$(sed -n "$(calls run)p" "$stand_in/late" 2> /dev/null)
   late=${late:-0}
-  echo "session of take $(calls run)" > "$out/telemetry/$1.log" 2> /dev/null
-  # 1 is a screenshot that timed out, with its error; 2 an app not seen up in time, with none.
+  # 1 is a screenshot that timed out, with its error and a session; 2 an app not seen up in time, with neither.
+  [[ $late != 2 ]] && { echo "session of take $(calls run)" > "$out/telemetry/$1.log"; } 2> /dev/null
   [[ $late == 1 ]] && { echo "error of take $(calls run)" > "$out/$1.err"; } 2> /dev/null
   [[ $late == 2 ]] && late=1
   local duration
@@ -326,7 +336,17 @@ fresh
 retakes_left=600
 echo 2 > "$stand_in/late"
 take unseen-still 300 13 > "$stand_in/out"
-check "take: a run whose app wasn't seen up in time, with no screenshot error, is taken again" "$(calls run) $failed" is "2 0"
+check "take: a run whose app wasn't seen up in time, with no screenshot error or session, is taken again" "$(calls run) $failed" is "2 0"
+
+fresh
+retakes_left=600
+echo 1 > "$stand_in/late"
+touch "$out/telemetry/unkept-session.log"
+chmod a-w "$out/telemetry"
+take unkept-session 300 13 > "$stand_in/out" 2>&1
+chmod u+w "$out/telemetry"
+check "take: a run whose session can't be kept isn't taken again, and fails" "$(calls run) $failed" is "1 1"
+check "take: and says so" "$(cat "$stand_in/out")" has "could not be kept to take it again"
 
 fresh
 retakes_left=600
