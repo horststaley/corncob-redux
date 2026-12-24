@@ -115,7 +115,7 @@ end_app() {
 # The run with a still NAME, LIMIT and SHOT as run takes them, with its options, taken again while the simulator is too
 # slow for its still, its app still running then: up to its takes, each begun only while its LIMIT is left of the
 # seconds for them all, which each spends as it takes them, so that a job slow simulators already bring near an hour
-# keeps to its 75 minutes. Ending a stuck app can take one past its LIMIT, as it can any run. Each time is a warning, a
+# keeps to its 90 minutes. Ending a stuck app can take one past its LIMIT, as it can any run. Each time is a warning, a
 # slow step, and keeps a log, screenshot error and session of its own; a run whose takes or seconds have run out, or
 # whose take's files can't be kept, fails.
 take() {

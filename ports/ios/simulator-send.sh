@@ -10,8 +10,8 @@
 #
 #   ports/ios/simulator-send.sh DEVICE_UDID PATH/TO/Corncob.app OUTPUT_DIRECTORY
 #
-# The device must be booted. What the stand-in was sent, answered and kept, and each run's log, are left in the output
-# directory, which is made.
+# The device must be booted. What the stand-in was sent, answered and kept, each run's log and the steps a slow simulator
+# held up are left in the output directory, which is made.
 set -uo pipefail
 
 device=${1:?the UDID of a booted simulator}
@@ -19,6 +19,7 @@ app=${2:?the simulator app}
 out=${3:?the folder for logs}
 here=$(dirname "$0")
 mkdir -p "$out" || exit 1
+source "$here/simulator-steps.sh" || exit 1
 work=$(mktemp -d) || exit 1
 python3 "$here/stand-in-receiver.py" "$out/kept" "$out/requests.txt" "$work/failing" "$work/port" > "$out/stand-in.log" 2>&1 &
 stand_in=$!
@@ -27,6 +28,21 @@ failed=0
 complain() {
   echo "::error::Sending sessions: $1"
   failed=1
+}
+
+# simctl with these arguments, each try given longer than the last where the simulator doesn't answer in time; what it
+# ended with.
+simctl() {
+  local seconds began status
+  for seconds in "${tries[@]}"; do
+    began=$SECONDS
+    within "$seconds" xcrun simctl "$@" > /dev/null 2>&1
+    status=$?
+    took "sending: simctl $1" $(( SECONDS - began )) 10
+    (( status == 142 )) || return "$status"
+    echo "::warning::Sending sessions: simctl $1 didn't end in $seconds s"
+  done
+  return 142
 }
 
 for (( waited = 0; waited < 30; ++waited )); do
@@ -40,26 +56,24 @@ ditto "$app" "$copy" || exit 1
 plutil -replace CorncobSessionReceiver -string "http://127.0.0.1:$(cat "$work/port")" "$copy/Info.plist" || exit 1
 plutil -insert NSAppTransportSecurity -json '{"NSAllowsArbitraryLoads": true}' "$copy/Info.plist" || exit 1
 bundle=$(plutil -extract CFBundleIdentifier raw "$copy/Info.plist") || exit 1
-xcrun simctl terminate "$device" "$bundle" 2> /dev/null
-xcrun simctl install "$device" "$copy" || { complain "the app could not be installed"; exit 1; }
-data=$(xcrun simctl get_app_container "$device" "$bundle" data) || exit 1
+simctl terminate "$device" "$bundle"
+simctl install "$device" "$copy" || { complain "the app could not be installed"; exit 1; }
+data=$(within 120 xcrun simctl get_app_container "$device" "$bundle" data) || exit 1
 sessions="$data/Documents/telemetry"
 # None of the sessions of earlier runs is this one's.
 rm -rf "$sessions" "$data/Library/Application Support/sent-sessions"
-
-# COMMAND, stopped by SIGALRM, 142, after SECONDS; 127 if it can't be run.
-within() {
-  perl -e 'alarm shift; exec @ARGV or exit 127' "$@"
-}
 
 # A run of the app in its menus, NAME, for SECONDS, with any more options.
 play() {
   local name=$1 seconds=$2
   shift 2
   echo "::group::send-$name"
-  within $(( seconds + 90 )) xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" \
+  local began=$SECONDS
+  # With minutes to spare for a launch on a slow simulator.
+  within $(( seconds + 240 )) xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" \
     --skip-intro --seconds="$seconds" --no-sound --no-music "$@" > "$out/$name.log" 2>&1
   local ended=$?
+  took "sending: the run $name, beyond its $seconds s" $(( SECONDS - began - seconds )) 30
   cat "$out/$name.log"
   echo "::endgroup::"
   (( ended != 142 )) || { complain "the run $name never ended"; return 1; }
@@ -128,30 +142,30 @@ expect "with both on again" "$crashed 200" "$unsent 200" "$last 200"
 
 # Starts the app in its menus as NAME, with any more options, and waits until it shows them: to be left, and ended with
 # quit. One that hasn't ended after 10 minutes, more than any here takes, is let go of.
-launched=
-running=
+started=
 start() {
   local name=$1
-  running=$1
+  started=$1
   shift
   echo "send-$name: $*"
   within 600 xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" --skip-intro --no-sound --no-music "$@" > "$out/$name.log" 2>&1 &
   launched=$!
   local waited
-  for (( waited = 0; waited < 90; ++waited )); do
+  for (( waited = 0; waited < 240; ++waited )); do
     grep -q '^presented: ' "$out/$name.log" && break
     sleep 1
   done
-  (( waited < 90 )) || complain "the run $name never showed its screen"
+  took "sending: the launch of $name" "$waited" 30
+  (( waited < 240 )) || complain "the run $name never showed its screen"
   sleep 3
 }
 quit() {
-  xcrun simctl terminate "$device" "$bundle" 2> /dev/null
+  simctl terminate "$device" "$bundle"
   await_end
 }
 await_end() {
   wait "$launched"
-  (( $? != 142 )) || complain "the run $running never ended"
+  (( $? != 142 )) || complain "the run $started never ended"
 }
 
 # How often the newest session says that the app came to STATE.
@@ -164,8 +178,8 @@ go_home() {
   local before other waited
   before=$(states background)
   for other in com.apple.springboard com.apple.Preferences; do
-    xcrun simctl launch "$device" "$other" > /dev/null 2>&1
-    for (( waited = 0; waited < 10; ++waited )); do
+    simctl launch "$device" "$other"
+    for (( waited = 0; waited < 20; ++waited )); do
       (( $(states background) > before )) && return
       sleep 1
     done
@@ -176,7 +190,7 @@ go_home() {
 # Comes back to the app, which must still be running.
 come_back() {
   kill -0 "$launched" 2> /dev/null || complain "the app had ended, rather than being left"
-  xcrun simctl launch "$device" "$bundle" > /dev/null
+  simctl launch "$device" "$bundle" || complain "the app could not be come back to"
   sleep 3
 }
 
@@ -231,7 +245,7 @@ done
 # shellcheck disable=SC2046 # Names without spaces, a word each.
 python3 "$here/read-telemetry.py" --strict $(parts "$left" | sed "s|.*|$sessions/&.log|") > "$out/play.txt" || complain "read-telemetry.py could not join the play's parts"
 
-start crash-back --crash-at=100
+start crash-back --crash-at=150
 go_home
 left=$(newest)
 await crash-back "$left" 200
@@ -250,7 +264,7 @@ sleep 20
 quit
 expect "from the background with SEND off"
 start left-log-off --telemetry=off
-xcrun simctl launch "$device" com.apple.Preferences > /dev/null
+simctl launch "$device" com.apple.Preferences
 sleep 20
 quit
 expect "from the background with LOG off"
@@ -276,15 +290,16 @@ done
 grep -q ' crash signal=' "$out/kept/$crashed"-*.log || complain "the crash isn't in the session sent"
 
 # The menu with its LOG and SEND buttons, upright, of an app left running for it.
-xcrun simctl launch --terminate-running-process "$device" "$bundle" --skip-intro --no-sound --no-music > /dev/null
+simctl launch --terminate-running-process "$device" "$bundle" --skip-intro --no-sound --no-music
 sleep 15
-if within 120 xcrun simctl io "$device" screenshot "$out/menu.png" > /dev/null 2>&1; then
+if simctl io "$device" screenshot "$out/menu.png"; then
   read -r width height < <(sips -g pixelWidth -g pixelHeight "$out/menu.png" | awk '/pixelWidth/ {w = $2} /pixelHeight/ {h = $2} END {print w, h}')
   (( width > height )) || sips --rotate 270 "$out/menu.png" > /dev/null
 else
   complain "no screenshot of the menu"
 fi
-xcrun simctl terminate "$device" "$bundle" 2> /dev/null
+simctl terminate "$device" "$bundle"
 
+slow_steps | tee "$out/slow-steps.txt"
 (( failed )) || echo "Sending sessions: each was sent once, and again only after a failed try"
 exit "$failed"

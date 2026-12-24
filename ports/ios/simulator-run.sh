@@ -310,9 +310,9 @@ controls() {
   done
 }
 
-# The Duo's hinge swept to DEGREES by devicehubctl, within two minutes.
+# The Duo's hinge swept to DEGREES by devicehubctl, within two minutes, or two more if a slow simulator doesn't do it.
 hinge() {
-  within 120 "$DEVICEHUBCTL" "$device" hinge "$1"
+  within 120 "$DEVICEHUBCTL" "$device" hinge "$1" || within 120 "$DEVICEHUBCTL" "$device" hinge "$1"
 }
 
 # The Duo's buttons as PREFIX, as controls takes them, each still kept only if the app's log last put it on the screen
