@@ -23,7 +23,7 @@ again, as at a flight's start, so the view on foot starts level, and so does
 climbing into one. So does flying on after a minute or more in the menus,
 paused, in the map or away: by then you have most likely put the device down or
 sat otherwise, and the old centre could put you straight into a dive. If you
-press **LEVEL** while paused or in the map, the minute counts from then.
+press **LEVEL** in the map, the minute counts from then.
 **LEVEL**, top left, makes however you hold it then the centre, side to side
 too, until the next is taken. If you play lying down or leaning, press
 **LEVEL** once a flight, and again after changing position: a lean of more than

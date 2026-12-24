@@ -605,7 +605,7 @@ void centre_checks() {
         press(lying, 30);
         device.start(0, 30);
         require(at(device.fly(0, 30), 0, 0) && !device.last().contains(" lean="), "the next flight kept LEVEL's lean: " + device.last());
-        // Pressed while paused or in the map, however long, it takes the hold then, not the one flown on with.
+        // Pressed in the map, however long it is open, it takes the hold then, not the one flown on with.
         for(double const paused : {2.0, 70.0}) {
           device.start(0, 30);
           device.fly(0, 30);

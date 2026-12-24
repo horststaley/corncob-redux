@@ -129,8 +129,8 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   // Gravity straight across the screen says nothing of fore and aft: such a sample, passed through in a turn, is none.
   auto const held{screen_gravity(sample->gravity, screen.quarters)};
   bool const on_side{held.x == 0 && held.z == 0};
-  // LEVEL is for the hold as it is pressed, paused or in the map too, not for the one flown on with, nor for one that the
-  // menus come back to after a long pause.
+  // LEVEL is for the hold as it is pressed, in the map too, not for the one flown on with, nor for one come back to after a
+  // long pause.
   if(due && since > 0 && !on_side && (flying || *due == cause::level) && !stale(now) && screen.settled) take(held, screen);
   if(!(sensitivity > 0)) return std::nullopt;
   // The first frame back from a long pause is read before the pause is known to have ended.

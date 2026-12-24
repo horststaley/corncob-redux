@@ -47,7 +47,7 @@ public:
   // Degrees of lean to a side beyond which LEVEL's is how the player lies, rather than a bank or a careless hold.
   static double constexpr least_lean{12.0};
 
-  // LEVEL was pressed at now, in flight or in a pause of it: the next reading is from the attitude then held, and a pause
+  // LEVEL was pressed at now, in flight or in its map: the next reading is from the attitude then held, and a pause
   // counts as long from then.
   void level(double now);
   // A frame was shown at now, in seconds of a clock that runs on while the device sleeps: the time the tilt it was flown by
