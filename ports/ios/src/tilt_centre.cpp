@@ -136,10 +136,7 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   // pressed, paused or in the map too, not for the one flown on with.
   if(due && since > 0 && !on_side && (flying || *due == cause::level) && !stale(now) && screen.settled) take(held, screen);
   if(!(sensitivity > 0)) return std::nullopt;
-  if(due || on_side || stale(now) || !screen.settled) {
-    tilt_steady_reset(&steady);
-    return tilt_reading{.sensitivity{sensitivity}, .measured{false}};
-  }
+  if(due || on_side || stale(now) || !screen.settled) return tilt_reading{.sensitivity{sensitivity}, .measured{false}};
   auto const measured{tilt_deflection(held, screen.orientation, reference)};
   auto const steadied{tilt_steady_step(&steady, measured, since)};
   return tilt_reading{steadied, sensitivity};

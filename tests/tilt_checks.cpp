@@ -574,6 +574,7 @@ void centre_checks() {
         double const lying_back{as_lying(45)};
         device.start(0, 30);
         require(at(press(lying, 30), 0, 0) && device.last().contains(side > 0 ? " lean=21." : " lean=-21."), "LEVEL's lean isn't told of: " + device.last());
+        require(device.centre.carried(device.screen, device.now).value_or("").contains(side > 0 ? " lean=21." : " lean=-21."), "a session begun later isn't told of LEVEL's lean");
         device.pause(2, true);
         require(at(device.fly(lying, 30), 0, 0), "a radio message moved the centre LEVEL took lying down");
         change(lying_back, 45, {.flying{true}, .stepped_out{true}});
@@ -595,6 +596,11 @@ void centre_checks() {
         device.now += ios::tilt_centre::long_pause;
         change(0, 30, {.flying{true}});
         require(at(device.fly(0, 30), 0, 0) && !device.last().contains(" lean="), "a long pause kept LEVEL's lean: " + device.last());
+        // Nor past one with no frame shown in it.
+        press(lying, 30);
+        device.now += ios::tilt_centre::long_pause;
+        change(0, 30, {.flying{true}});
+        require(at(device.fly(0, 30), 0, 0) && !device.last().contains(" lean="), "a suspension kept LEVEL's lean: " + device.last());
         press(lying, 30);
         device.start(0, 30);
         require(at(device.fly(0, 30), 0, 0) && !device.last().contains(" lean="), "the next flight kept LEVEL's lean: " + device.last());
@@ -648,6 +654,11 @@ void centre_checks() {
       device.fly(0, 35);
       device.screen.orientation = orientation == TILT_LANDSCAPE_LEFT ? TILT_LANDSCAPE_RIGHT : TILT_LANDSCAPE_LEFT;
       require(at(device.fly(0, 35), 0, 0) && device.last().starts_with("event=turn"), "turning the screen over moved the centre: " + device.last());
+      // The tilt before turning it over doesn't linger after it.
+      device.fly(20, 35);
+      device.screen.orientation = orientation;
+      auto const over{device.frame(held(0, 35), {.flying{true}})};
+      require(over && over->measured && std::abs(over->deflection.roll) < 0.001, "the tilt before the screen was turned over lingers");
     }
   }
   // Folding is another screen, mounted as the body: centred on again, once the pause it was folded in is over.
@@ -733,6 +744,38 @@ void centre_checks() {
   require(!unsettled.centre.read(std::nullopt, unsettled.screen, 1, unsettled.now), "no gravity read as a tilt");
   unsettled.screen.settled = true;
   require(!unsettled.frame(held(0, 40), {.flying{true}}, 0) && unsettled.taken() == 1, "tilt off read as a tilt, or lost the flight's centre");
+  // The tilt is steadied: it follows a sudden turn, but isn't there in a frame.
+  auto shaken{duo(TILT_LANDSCAPE_LEFT)};
+  shaken.start(0, 40);
+  shaken.fly(0, 40);
+  auto const followed{shaken.frame(held(5, 40), {.flying{true}})};
+  require(followed && followed->measured && followed->deflection.roll > 0 && followed->deflection.roll < 3 * pi / 180, "the tilt isn't steadied");
+  // LEVEL pressed with no newer tilt to take yet is what the next is taken for, whatever else comes first, and until then
+  // no centre is in force, nor turned with the screen.
+  using change_made = void (*)(made_up_device &);
+  for(change_made const change : {change_made{[](made_up_device &device) {device.centre.shown({.flying{true}, .stepped_out{true}}, device.now);}},
+                                  change_made{[](made_up_device &device) {device.centre.shown({.flying{true}, .boarded{true}}, device.now);}},
+                                  change_made{[](made_up_device &device) {device.screen.width = 1422;}},
+                                  change_made{[](made_up_device &device) {device.screen.orientation = TILT_LANDSCAPE_RIGHT;}}}) {
+    auto pressed{duo(TILT_LANDSCAPE_LEFT)};
+    pressed.start(0, 40);
+    pressed.fly(0, 40);
+    pressed.centre.level(pressed.now);
+    require(!pressed.centre.carried(pressed.screen, pressed.now), "a session begun as LEVEL is pressed is told of the centre before it");
+    auto const noted{pressed.notes.size()};
+    change(pressed);
+    pressed.frame(held(-20, 40), {.flying{true}});
+    require(pressed.notes.size() == noted + 1 && pressed.last().starts_with("event=centre cause=level"), "LEVEL was forgotten for another change: " + pressed.last());
+  }
+  // A screen whose way up isn't known isn't flown by, nor turned over.
+  auto tumbled{duo(TILT_LANDSCAPE_LEFT)};
+  tumbled.start(0, 40);
+  tumbled.fly(0, 40);
+  auto const told{tumbled.notes.size()};
+  tumbled.screen.settled = false;
+  tumbled.screen.orientation = TILT_LANDSCAPE_RIGHT;
+  auto const lying_flat{tumbled.frame(held(0, 40), {.flying{true}})};
+  require(lying_flat && !lying_flat->measured && tumbled.notes.size() == told, "a screen whose way up isn't known was flown by, or turned over");
   // A tilt before the screen's way up was lost for a moment, with no gravity measured in it, doesn't linger after it.
   auto lost{duo(TILT_LANDSCAPE_LEFT)};
   lost.start(0, 40);
