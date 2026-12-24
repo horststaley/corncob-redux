@@ -34,7 +34,7 @@ void tilt_centre::shown(tilt_moment const &moment, double const now) {
   if(moment.started) {
     due = cause::flight;
     lean = 0;
-  } else if(moment.flying && (!flying || now - last_flying >= long_pause)) {
+  } else if(moment.flying && (!flying || stale(now))) {
     // A long time since the last frame in flight is a pause even with no frame shown in it, as with the app suspended.
     away = now - last_flying;
     if(away >= long_pause) lean = 0;
@@ -51,6 +51,10 @@ void tilt_centre::shown(tilt_moment const &moment, double const now) {
   if(moment.flying) last_flying = now;
   only_radio = moment.flying || (only_radio && moment.radio);
   flying = moment.flying;
+}
+
+bool tilt_centre::stale(double const now) const {
+  return now - last_flying >= long_pause;
 }
 
 void tilt_centre::take(tilt_vec3 const &gravity, tilt_screen const &screen) {
@@ -94,8 +98,8 @@ std::string tilt_centre::line(std::string_view const event) const {
   return text;
 }
 
-std::optional<std::string> tilt_centre::carried() const {
-  if(due) return std::nullopt;
+std::optional<std::string> tilt_centre::carried(double const now) const {
+  if(due || stale(now)) return std::nullopt;
   return line("carried");
 }
 
@@ -115,13 +119,12 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   if(!screen.settled) tilt_steady_reset(&steady);
   if(!sample) return std::nullopt;
   // The first frame back from a long pause is read before the pause is known to have ended.
-  bool const stale{now - last_flying >= long_pause};
-  if(due && flying && !stale && screen.settled) take(sample->gravity, screen);
+  if(due && flying && !stale(now) && screen.settled) take(sample->gravity, screen);
   if(!(sensitivity > 0)) {
     tilt_steady_reset(&steady);
     return std::nullopt;
   }
-  if(due || stale || !screen.settled) {
+  if(due || stale(now) || !screen.settled) {
     tilt_steady_reset(&steady);
     return tilt_reading{.sensitivity{sensitivity}, .measured{false}};
   }

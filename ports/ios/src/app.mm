@@ -422,7 +422,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   // Before the view is in its window its layout is no layout yet: the first real one is recorded as it comes.
   if(self.view.window) [self noteLayout];
   // A part begun as the play goes on may keep the centre an earlier one tells of.
-  if(auto const carried{centre.carried()}) session->write("tilt", *carried);
+  if(auto const carried{centre.carried([self clock])}) session->write("tilt", *carried);
   if(game) game->record(session.get());
   telemetry::records(session.get());
   logging = true;

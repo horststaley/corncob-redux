@@ -480,7 +480,7 @@ void centre_checks() {
       auto device{unfolded ? duo(orientation) : made_up_device{.screen{.orientation{orientation}, .settled{true}, .width{1206}, .height{2622}}}};
       auto const before{device.frame(held(0, 40), {})};
       require(before && !before->measured, "the tilt is measured before a flight has a centre");
-      require(!device.centre.carried(), "a centre still due is told of as in force");
+      require(!device.centre.carried(device.now), "a centre still due is told of as in force");
       device.start(-8.5, 30);
       auto const level{device.fly(0, 30)};
       require(at(level, 0, 0), std::format("started 8.5 degrees left side down, a level device reads {:.2f} {:.2f}", level.roll, level.pitch));
@@ -493,7 +493,7 @@ void centre_checks() {
       require(at(device.fly(0, 30), 0, 0) && device.last().starts_with("event=kept cause=menu away=55."), "a short pause moved the centre: " + device.last());
       require(device.taken() == 1, "a centre was taken that should have been kept");
       // A session begun since, as after a longer absence, is told the centre it goes on with.
-      auto const carried{device.centre.carried()};
+      auto const carried{device.centre.carried(device.now)};
       require(carried && carried->starts_with("event=carried cause=flight orientation=") && carried->contains(" y=0.000 "), "the centre in force isn't told of as it was taken");
       device.frame(held(-8.5, 45), {.flying{true}, .stepped_out{true}});
       device.frame(held(-8.5, 45), {.flying{true}});
@@ -513,7 +513,9 @@ void centre_checks() {
               "climbing in as a radio message came kept the centre: " + device.last());
       // Back from a long pause the first frame isn't flown by the old centre, and the next takes the hold as a start does.
       device.frame(held(5, 60), {});
+      require(device.centre.carried(device.now).has_value(), "a session begun early in a pause isn't told of the centre");
       device.now += ios::tilt_centre::long_pause;
+      require(!device.centre.carried(device.now), "a session begun after a long pause is told of a centre the pause ended");
       auto const back{device.frame(held(5, 60), {.flying{true}})};
       require(back && !back->measured, "back from a long pause, the old centre flew");
       device.frame(held(5, 60), {.flying{true}});
@@ -657,7 +659,7 @@ void centre_checks() {
         }
         same("screen");
         // A session begun now is told the same turn.
-        require(turned.centre.carried().value_or("").contains(" quarters=3 "), "a session begun later is told another turn");
+        require(turned.centre.carried(turned.now).value_or("").contains(" quarters=3 "), "a session begun later is told another turn");
       }
     }
   }

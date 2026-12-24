@@ -54,10 +54,11 @@ public:
   // The tilt from the centre, steadied, taking the centre first if one is due; not measured until it can be taken. None
   // without gravity, or with tilt off, a sensitivity of 0.
   std::optional<tilt_reading> read(std::optional<motion_sample> const &sample, tilt_screen const &screen, double sensitivity, double now);
-  // Why the centre was taken or kept, and how the screen was found, since last asked: each a tilt line for the session.
+  // Why the centre was taken or kept, and that the screen turned over, since last asked: each a tilt line for the session.
   std::vector<std::string> take_notes();
-  // The centre in force, and why it was taken, as a tilt line for a session begun since then; none while one is due.
-  std::optional<std::string> carried() const;
+  // The centre in force, and why it was taken, as a tilt line for a session begun now; none while one is due, or after a
+  // long pause, which ends it.
+  std::optional<std::string> carried(double now) const;
 
 private:
   enum class cause {flight, level, stepped_out, boarded, long_pause, screen};
@@ -77,6 +78,8 @@ private:
   bool only_radio{true};                                                       // Whether this one has been radio messages alone.
   std::vector<std::string> notes;
 
+  // Whether the pause by now is a long one, which is so before a frame in flight has ended it.
+  bool stale(double now) const;
   void take(tilt_vec3 const &gravity, tilt_screen const &screen);
   // The centre as a session's line gives it: the event, why it was taken and the attitude.
   std::string line(std::string_view event) const;
