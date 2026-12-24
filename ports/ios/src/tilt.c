@@ -101,6 +101,32 @@ int16_t tilt_shape_axis(double const deflection_rad, double const sensitivity) {
   return deflection_rad < 0.0 ? (int16_t)-magnitude : magnitude;
 }
 
+/* How far an angle in radians is beyond the dead zone, in degrees, with its sign: 0 within it or for NaN. */
+static double beyond_dead_zone(double const angle_rad) {
+  if(isnan(angle_rad)) return 0.0;
+  double const degrees = fabs(angle_rad) * 180.0 / pi;
+  if(degrees <= TILT_DEAD_ZONE_DEGREES) return 0.0;
+  double const beyond = degrees - TILT_DEAD_ZONE_DEGREES;
+  return angle_rad < 0.0 ? -beyond : beyond;
+}
+
+/* A value kept within limit either way, an infinite one too. */
+static double within(double const value, double const limit) {
+  if(value > limit) return limit;
+  if(value < -limit) return -limit;
+  return value;
+}
+
+double tilt_walk_turn(double const roll_rad, double const sensitivity) {
+  double const share = beyond_dead_zone(roll_rad) / (TILT_FULL_DEGREES / effective_sensitivity(sensitivity));
+  return TILT_WALK_TURN_RATE * within(share, 1.0);
+}
+
+double tilt_walk_look(double const pitch_rad, double const sensitivity) {
+  double const degrees = beyond_dead_zone(pitch_rad) * TILT_WALK_LOOK_GAIN * effective_sensitivity(sensitivity);
+  return within(degrees, TILT_WALK_LOOK_LIMIT_DEGREES);
+}
+
 tilt_angles tilt_deflection(tilt_vec3 const gravity, tilt_orientation const orientation, tilt_vec3 const reference) {
   tilt_angles angles = {0.0, 0.0};
   if(!landscape(orientation) || !usable(gravity) || !usable(reference)) return angles;

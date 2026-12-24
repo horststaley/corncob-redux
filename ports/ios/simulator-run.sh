@@ -3,9 +3,10 @@
 # flown by a made-up tilt while the throttle opens, logging frame times and what the tilt does to the aircraft, after a
 # flight that isn't measured, and flown twice with the session's record on and twice with it off, to set their frame
 # times side by side, with a screenshot of each renderer's; a shaky hand's flight, raw and steadied, measuring how much
-# the tilt shakes the stick and the aircraft; stills of GEN-49's White Sands landing with each renderer at set moments,
-# as the capture tool takes them; a short session played through a menu and back, and one that crashes, each read by
-# read-telemetry.py; and the home screen with the app's icon. On that iPhone, the iPhone Duo, an iPad and a small
+# the tilt shakes the stick and the aircraft; a walking hand on foot, logging how the pilot turns and looks, with stills
+# of it; stills of GEN-49's White Sands landing with each renderer at set moments, as the capture tool takes them; a
+# short session played through a menu and back, and one that crashes, each read by read-telemetry.py; and the home
+# screen with the app's icon. On that iPhone, the iPhone Duo, an iPad and a small
 # iPhone: screenshots of the buttons in flight and on foot, with their pop-out shut and open, and the screen each gives
 # the app in each run's log. The Duo's are taken folded, on its outer screen, and then unfolded, on its inner one, by
 # the devicehubctl that DEVICEHUBCTL names (github.com/ChrisThoma/devicehubctl), as simctl has no way to unfold it; with
@@ -421,6 +422,23 @@ PYTHON
       for stretch in 'near centre' 'rolling into a bank'; do
         grep -q "^shaky hand, $stretch, $flown: " "$out/shaky-$flown.log" || { echo "::error::shaky-$flown measured no flight $stretch"; failed=1; }
       done
+    done
+    # The walking hand on foot, once Enter has put away the first radio message, about 5 seconds in: it turns the pilot
+    # left, then right, looks up, then down, back to level after each, and says of each of its stretches whether the
+    # pilot did as meant. Then stills of it, each from a walk of its own, taken by the app once the pilot has walked to
+    # its moment, whatever pauses and slow frames came first: on starting to walk, turning left, turning right, and back
+    # level after looking up and down.
+    run walking-tilt 180 0 --theatre=white_sands --renderer=gpu --simulate-tilt=walk --press=enter@5 --seconds=100 --no-sound --no-music
+    # The console's lines end in a carriage return, so the line's end isn't matched.
+    meant=$(grep -c '^walking hand, .*: as meant' "$out/walking-tilt.log")
+    (( meant == 9 )) || { echo "::error::walking-tilt: ${meant:-0} of the walking hand's 9 stretches went as meant"; failed=1; }
+    recorded walking-tilt 'walk source=made_up roll=-?[0-9.]+ pitch=-?[0-9.]+ turn=-[1-9][0-9.]* look='
+    for moment in start@2 turning-left@10 turning-right@20 level@45; do
+      still="walking-${moment%@*}"
+      rm -f "$documents/$still.png" || failed=1
+      run "$still" 150 0 --theatre=white_sands --renderer=gpu --simulate-tilt=walk --press=enter@5 --capture="$still.png" \
+        --capture-at="${moment#*@}" --no-sound --no-music --no-controls
+      cp "$documents/$still.png" "$out/$still.png" || failed=1
     done
     # The landing, held at a moment of the scene's flight and captured at the 3D view's 1920x1080.
     for renderer in cpu gpu; do

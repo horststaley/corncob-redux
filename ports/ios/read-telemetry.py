@@ -236,6 +236,15 @@ def summarise(session):
         mean_y = sum(abs(number(sample.get("y"))) for sample in samples) / len(samples) / scale
         full = sum(1 for sample in samples if max(abs(number(sample.get("x"))), abs(number(sample.get("y")))) >= 0.99 * scale)
         print(f"  stick from {source}: {len(samples)} seconds sampled, mean deflection {mean_x:.0%} across and {mean_y:.0%} fore and aft, at full {full} times")
+    walks = collections.defaultdict(list)
+    for _, fields in session.kind("walk"):
+        walks[fields.get("source", "?")].append(fields)
+    for source, samples in walks.items():
+        turns = [number(sample.get("turn")) for sample in samples]
+        looks = [number(sample.get("look")) for sample in samples]
+        print(f"  on foot by the {'made-up ' if source == 'made_up' else ''}tilt: {len(samples)} seconds sampled, turning {sum(1 for turn in turns if turn != 0)} of them, "
+              f"mean turn {sum(abs(turn) for turn in turns) / len(turns):.1f} deg/s, fastest {max(abs(turn) for turn in turns):.1f}; "
+              f"looking {min(looks):+.1f} to {max(looks):+.1f} degrees")
     for seconds, fields in session.kind("controller"):
         print(f"  {seconds:9.1f} s  controller {fields.get('state')}: {fields.get('category')}")
 

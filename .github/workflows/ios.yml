@@ -106,9 +106,9 @@ jobs:
     steps: *app_steps
 
   # The simulator app booted in an iPhone simulator: free flight in White Sands with each renderer, flown by a made-up
-  # tilt, with the session's record on and off; a shaky hand's flight raw and steadied; stills of the White Sands
-  # landing; and a short session and a crash, each read by read-telemetry.py. Logs, frame times, screenshots, stills and
-  # the recorded sessions with their summaries are kept.
+  # tilt, with the session's record on and off; a shaky hand's flight raw and steadied; a walking hand on foot; stills
+  # of the White Sands landing; and a short session and a crash, each read by read-telemetry.py. Logs, frame times,
+  # screenshots, stills and the recorded sessions with their summaries are kept.
   simulator:
     name: ios / simulator runs
     runs-on: xcode-27
@@ -167,6 +167,11 @@ jobs:
             echo
             echo '```'
             grep -h -E '^(shaky hand|steadied tilt)' simulator/shaky-raw.log simulator/shaky-steadied.log || true
+            echo '```'
+            echo '#### The walking hand on foot'
+            echo
+            echo '```'
+            grep -E '^(on foot at|walking hand)' simulator/walking-tilt.log || true
             echo '```'
             echo '#### Frame times with telemetry on and off'
             echo

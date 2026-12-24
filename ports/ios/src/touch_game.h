@@ -9,6 +9,7 @@
 #include "platform/key_codes.h"
 #include "render/framebuffer.h"
 #include "tilt.h"
+#include "walking_tilt.h"
 
 namespace corncob::ios {
 
@@ -25,7 +26,7 @@ struct hands {
   bool gun{false};
   bool missile{false};
   bool brakes{false};
-  std::optional<tilt_axes> tilt;                                              // None while the device measures no tilt.
+  std::optional<tilt_reading> tilt;                                           // None while the device measures no tilt.
   bool controller{false};                                                      // A controller connected, with its stick below.
   float stick_x{0};                                                            // -1 to 1: right rolls right.
   float stick_y{0};                                                            // -1 to 1: down pulls back.
@@ -49,6 +50,7 @@ struct shown_frame {
   bool flying{false};                                                          // In flight, rather than in the menus.
   bool menu_text{false};                                                       // A page asking for typing, such as a pilot's name.
   bool naming{false};                                                          // Typing a name or number, rather than keys of a page.
+  bool stepped_out{false};                                                     // The pilot left an aircraft since the last frame in flight.
   // In flight, for the buttons: whether on foot, the controls that apply, those that are on, such as the flaps, whether
   // the view is from outside, and whether the mission, score and help pages that F2, F3 and F4 show can be.
   bool walking{false};
@@ -96,8 +98,10 @@ public:
   void drop_frame_timing();
   // The frame as last shown, for --capture: read back from the GPU if it is there; none if that fails.
   render::framebuffer const *captured();
-  // Whether the frame shown is the one the launch options asked a scene to hold at, or no hold was asked.
-  bool ready_to_capture() const noexcept;
+  // Whether the frame shown, at seconds from the start, is the one the launch options asked a capture of: once the
+  // seconds asked have passed, the one a scene was asked to hold at, or any if no hold was asked; with the walking hand,
+  // in a session it walks, once its pilot has walked those seconds.
+  bool ready_to_capture(double seconds) const noexcept;
   // The play session being recorded, or none: the game writes into it where the player is, what happens to the aircraft
   // and its state once a second, and each sortie's result.
   void record(telemetry::recorder *session);

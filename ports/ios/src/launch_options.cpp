@@ -86,15 +86,18 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
       // The last given counts.
       options.tilt_wave = false;
       options.tilt_shaky = false;
+      options.tilt_walk = false;
       options.tilt_roll.reset();
       options.tilt_back.reset();
       if(value == "wave") {
         options.tilt_wave = true;
       } else if(value == "shaky") {
         options.tilt_shaky = true;
+      } else if(value == "walk") {
+        options.tilt_walk = true;
       } else {
         auto const comma{value.find(',')};
-        if(comma == std::string_view::npos) throw std::invalid_argument{"--simulate-tilt must be wave, shaky or ROLL,BACK in degrees"};
+        if(comma == std::string_view::npos) throw std::invalid_argument{"--simulate-tilt must be wave, shaky, walk or ROLL,BACK in degrees"};
         options.tilt_roll = number(name, value.substr(0, comma));
         options.tilt_back = number(name, value.substr(comma + 1));
       }
@@ -163,6 +166,7 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
   if(!options.scene.empty() && options.theatre_chosen) throw std::invalid_argument{"--scene flies its own theatre; leave out --theatre"};
   if(options.hold_at >= 0 && options.scene.empty()) throw std::invalid_argument{"--hold-at holds a scene; it needs --scene"};
   if(options.capture.empty() != (options.capture_at < 0)) throw std::invalid_argument{"--capture and --capture-at go together"};
+  if(options.tilt_walk && !options.scene.empty()) throw std::invalid_argument{"--simulate-tilt=walk walks free flight's pilot; it can't fly a --scene"};
   if(options.raw_tilt && !options.made_up_tilt()) throw std::invalid_argument{"--raw-tilt flies the made-up tilt; it needs --simulate-tilt"};
   return options;
 }
