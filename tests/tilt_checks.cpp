@@ -596,6 +596,7 @@ void centre_checks() {
         device.now += ios::tilt_centre::long_pause;
         change(0, 30, {.flying{true}});
         require(at(device.fly(0, 30), 0, 0) && !device.last().contains(" lean="), "a long pause kept LEVEL's lean: " + device.last());
+        require(device.last().starts_with("event=centre cause=long_pause"), "a centre due before a long pause was taken after it for its own cause: " + device.last());
         // Nor past one with no frame shown in it.
         press(lying, 30);
         device.now += ios::tilt_centre::long_pause;
