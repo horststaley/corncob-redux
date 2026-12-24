@@ -37,13 +37,13 @@ public:
 };
 
 // The tilt's sensitivity as TILT steps it: up through the settings from off, 0, and from the highest back to off, but only
-// on a second tap soon after the first.
+// on a second tap while the first's request for it stands.
 class tilt_steps {
 private:
   std::optional<double> asked_at;
 
 public:
-  static double constexpr asks_for{4.0};                                       // How long a tap at the highest waits for the second.
+  static double constexpr asks_for{4.0};                                       // How long the request stands, and shows, from when it is made.
 
   // What a tap now sets it to; none if it takes another tap to turn tilt off.
   std::optional<double> tap(double sensitivity, double now);

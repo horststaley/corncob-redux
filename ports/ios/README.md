@@ -73,8 +73,8 @@ response, and its view stays where the stick leaves it.
 **TILT**, at the top left of the main menu, which is the paused menu too, steps
 the sensitivity through ×0.5, ×0.75, ×1, ×1.5 and ×2 (full deflection, and on
 foot the full turn, at 62, 42, 32, 22 and 17 degrees), and shows the new one
-across the screen for a moment. At ×2 it asks for a second tap, within 4
-seconds, to turn tilt off; off, the device's motion is ignored, for flying with
+across the screen for a moment. At ×2 it asks for a second tap to turn tilt off,
+which counts for the 4 seconds that the request shows; off, the device's motion is ignored, for flying with
 a controller or a keyboard. The setting is kept, but one made in a build before
 these safeguards is not: the tilt starts again at ×1.
 
