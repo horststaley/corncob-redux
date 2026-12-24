@@ -316,9 +316,9 @@ controls() {
   done
 }
 
-# The walking hand as NAME: it steps out of an aircraft with the screen held left side down, holds it level, turns the pilot
-# left, then right, looks up, then down, and strafes by the buttons, back to level after each, and says of each of its
-# stretches whether the pilot did as meant. Then it tilts the screen from 30 degrees back to 45 and strafes the pilot back
+# The walking hand as NAME: it steps out of an aircraft with the screen held left side down for half a second more, holds it
+# level, turns the pilot left, then right, looks up, then down, back to level after each, and strafes by the buttons, held
+# level, and says of each of its stretches whether the pilot did as meant. Then it tilts the screen from 30 degrees back to 45 and strafes the pilot back
 # into the aircraft. Its session says the centre was taken on a screen QUARTERS quarter turns from the body: as the flight
 # started, on stepping out, and on climbing back in, that last one from the screen tilted back 45 degrees again.
 walk_by_hand() {
@@ -489,9 +489,9 @@ PYTHON
         grep -q "^shaky hand, $stretch, $flown: " "$out/shaky-$flown.log" || { echo "::error::shaky-$flown measured no flight $stretch"; failed=1; }
       done
     done
-    # The walking hand, its pilot stepping out of an aircraft with the screen held left side down and tilted
-    # back less than it flew, then level. Then stills of it, each from a walk of its own, taken by the app once the pilot has walked to
-    # its moment, whatever pauses and slow frames came first: on starting to walk, turning left, turning right, and back
+    # The walking hand, its pilot stepping out of an aircraft with the screen held left side down and tilted back less
+    # than it flew, then level. Then stills of it, each from a walk of its own, taken by the app once the pilot has walked
+    # to its moment, whatever pauses and slow frames came first: on starting to walk, turning left, turning right, and back
     # level after looking up and down.
     walk_by_hand walking-tilt 0
     recorded walking-tilt 'walk source=made_up roll=-?[0-9.]+ pitch=-?[0-9.]+ turn=-[1-9][0-9.]* look='

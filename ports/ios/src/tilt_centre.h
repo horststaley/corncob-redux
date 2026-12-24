@@ -37,11 +37,15 @@ struct tilt_moment {
 // Where the tilt is measured from. Side to side that is true level, so that a device held level never turns or banks;
 // fore and aft it is how the device is held as a flight starts, kept through radio messages and short pauses. Stepping out
 // of an aircraft, climbing into one, a pause of a minute or more, or another screen, as when a foldable folds, takes it as
-// a flight's start does. LEVEL makes the whole attitude held the centre, side to side too, until the next is taken.
+// a flight's start does. LEVEL makes the whole attitude held the centre, side to side too, until the next is taken; and a
+// lean of more than 12 degrees that it took, as when lying down, is kept as the level of the centres after it, until the
+// next flight, a pause of a minute or more, or LEVEL again.
 class tilt_centre {
 public:
   // Seconds out of flight after which the hold has most likely changed.
   static double constexpr long_pause{60.0};
+  // Degrees of lean to a side beyond which LEVEL's is how the player lies, rather than a bank or a careless hold.
+  static double constexpr least_lean{12.0};
 
   // LEVEL was pressed: the next reading is from the attitude then held.
   void level();
@@ -61,6 +65,8 @@ private:
   tilt_vec3 reference{tilt_default_reference(TILT_LANDSCAPE_RIGHT)};           // In the axes of the screen as mounted.
   tilt_orientation taken_in{TILT_LANDSCAPE_RIGHT};
   std::string taken_for;                                                       // Why, as its note gives it.
+  double lean{0};                                                              // The lean LEVEL took that is kept, in radians, positive
+                                                                               // clockwise as the player sees the screen; 0 for true level.
   int quarters{0};                                                             // The screen's quarter turns from the device's axes,
   bool turn_known{false};                                                      // once gravity has told them.
   std::optional<tilt_screen> last_screen;

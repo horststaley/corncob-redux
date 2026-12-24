@@ -40,12 +40,12 @@ struct shaky_hand {
   static double back(double seconds);
 };
 
-// A made-up hand for walking. Aboard an aircraft on the ground the screen is held 8.5 degrees left side down and tilted back
-// 45, and as the pilot steps out of it, tilted back 30. Then, in stretches from when the pilot is first seen walking, it is
-// level, turns the pilot left, then right, looks up, then down, and holds the pad's buttons to strafe left, then right,
-// coming back level after each: so level walks straight only if left and right are measured from true level, and looks level
-// only if stepping out took the centre. Last, tilted back 45 again, it strafes the pilot back into the aircraft, which ends
-// the walk.
+// A made-up hand for walking. Aboard an aircraft on the ground the screen is held 8.5 degrees left side down and tilted
+// back 45, and for half a second as the pilot steps out of it, tilted back 30. Then, in stretches from when the pilot is
+// first seen walking, it is level, turns the pilot left, then right, looks up, then down, coming back level after each,
+// and, held level, presses the pad's buttons to strafe left, then right: so level walks straight only if left and right
+// are measured from true level, and looks level only if stepping out took the centre. Last, tilted back 45 again, it
+// strafes the pilot back into the aircraft, which ends the walk.
 struct walking_stretch {
   enum class meant {level, left, right, up, down, strafe_left, strafe_right, climb_in};
   char const *name;
