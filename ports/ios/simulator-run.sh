@@ -187,9 +187,11 @@ up() {
 
 # One run of the app: NAME, the seconds it may take, when to take a screenshot as NAME.png, in seconds from when the
 # app is seen up (0 for none), then its options. simctl waits for the app to end, printing what it prints; a run that
-# overstays is stopped, and fails. A run with a screenshot is for that alone: a screenshot can take the simulator a
-# minute or more, so the app is given --seconds to spare for it, and is ended here once it is taken, within the run's
-# seconds; one that stopped on an error, or ended by itself otherwise than well, fails, unless it was meant to crash.
+# overstays is stopped, and fails, unless it overstayed only while it was being ended after a still kept, or to be
+# taken again. A run with a screenshot is for that alone: a screenshot can take the simulator a minute or more, so the
+# app is given --seconds to outlast the run and every check and end of it after, and is ended here once it is taken;
+# one that stopped on an error, or ended by itself otherwise than well, or with a screenshot at all, fails, unless it
+# was meant to crash.
 # The session the run recorded, if it recorded one, is kept, named for it.
 run() {
   local name=$1 limit=$2 shot=$3
@@ -273,7 +275,7 @@ run() {
   local session
   for session in "$documents"/telemetry/session-*.log; do
     [[ -f $session ]] || continue
-    mv "$session" "$out/telemetry/$name.log" || failed=1
+    mv "$session" "$out/telemetry/$name.log" || { failed=1; late=0; }
   done
 }
 
@@ -371,7 +373,7 @@ while IFS=$'\t' read -r -u 3 role udid name; do
     for renderer in cpu gpu; do
       # A flight with each renderer that isn't measured first: a renderer's first launch sets up what it draws with, and
       # the simulator can still be busy from the boot for many seconds; neither is any setting's.
-      run "warm-up-$renderer" 90 0 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave --seconds=30 \
+      run "warm-up-$renderer" 180 0 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave --seconds=30 \
         --no-sound --no-music --telemetry=off
       # --theatre starts free flight at once, as the PC game's does; the made-up tilt flies it from an aircraft in the air.
       # Each flight is flown twice with the session's record on and twice with it off, on, off, off, on, so that a

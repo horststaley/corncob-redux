@@ -4,8 +4,7 @@
 # slow_steps, which lists them. Sourced by simulator-run.sh, and by simulator-steps-checks.sh, which tries them on a
 # simctl that stalls.
 #
-# They use simulator-run.sh's device, bundle, out and failed, its use, which boots the device and installs the app, and
-# its run, which takes a run of the app.
+# They use simulator-run.sh's device, bundle, out and failed, and its run, which takes a run of the app.
 
 tries=(30 60 120)                                                     # The seconds each try at a check is given.
 launched=                                                             # The run's simctl launch, ending with the app.
@@ -55,6 +54,7 @@ running() {
 # same, as it is after 0. A simulator that doesn't end it, each try
 # given longer than the last, is stuck: its launch is stopped, and it is rebooted, once, each step of that timed; a
 # simulator stuck again after that, or one that doesn't shut down or boot again, fails, and its run isn't taken again.
+# The app, and what it has kept, such as the run's session, stay on the simulator through the reboot.
 end_app() {
   local name=$1 deadline=$2 seconds began status spent waited gone=0 timed_out=0
   if ! kill -0 "$launched" 2> /dev/null; then
@@ -102,8 +102,8 @@ end_app() {
     late=0
     slow+="$name: the simulator stuck, and not shut down to reboot it"$'\n'
   elif ! within 120 xcrun simctl boot "$device" 2> /dev/null ||
-      ! within 300 xcrun simctl bootstatus "$device" -b > /dev/null 2>&1 || ! use "$device"; then
-    echo "::error::The stuck simulator could not be booted again, or the app installed on it"
+      ! within 300 xcrun simctl bootstatus "$device" -b > /dev/null 2>&1; then
+    echo "::error::The stuck simulator could not be booted again"
     failed=1
     late=0
     slow+="$name: the simulator stuck, and not booted again"$'\n'
@@ -117,7 +117,8 @@ end_app() {
 # slow for its still, its app still running then: up to its takes, each begun only while its LIMIT is left of the
 # seconds for them all, which each spends as it takes them, so that a job slow simulators already bring near an hour
 # keeps to its 75 minutes. Ending a stuck app can take one past its LIMIT, as it can any run. Each time is a warning, a
-# slow step and a log of its own; a run whose takes or seconds have run out fails.
+# slow step, and keeps a log, screenshot error and session of its own; a run whose takes or seconds have run out, or
+# whose take's files can't be kept, fails.
 take() {
   local name=$1 limit=$2 time=1 began
   run "$@"
@@ -133,8 +134,9 @@ take() {
       return
     fi
     if ! mv "$out/$name.log" "$out/$name-take$time.log" ||
-        { [[ -f $out/$name.err ]] && ! mv "$out/$name.err" "$out/$name-take$time.err"; }; then
-      echo "::error::$name had no still, and its log could not be kept to take it again"
+        { [[ -f $out/$name.err ]] && ! mv "$out/$name.err" "$out/$name-take$time.err"; } ||
+        { [[ -f $out/telemetry/$name.log ]] && ! mv "$out/telemetry/$name.log" "$out/telemetry/$name-take$time.log"; }; then
+      echo "::error::$name had no still, and its log, screenshot error or session could not be kept to take it again"
       failed=1
       return
     fi

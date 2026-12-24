@@ -48,10 +48,9 @@ export STAND_IN=$stand_in PATH="$stand_in/bin:$PATH"
 
 device=11111111-2222-3333-4444-555555555555
 bundle=com.example.app
-# The app installed on the booted device: as simulator-run.sh's use, but for a file STAND_IN/use-fails, failing.
+# simulator-run.sh's use, which installs the app again, wiping what it kept: no step is to call it.
 use() {
   echo use >> "$stand_in/calls"
-  [[ ! -f $stand_in/use-fails ]]
 }
 
 problems=0
@@ -71,7 +70,7 @@ check() {
 fresh() {
   pkill -P "$launched" 2> /dev/null
   kill "$app" "$launched" 2> /dev/null
-  rm -f "$stand_in"/*-stalls "$stand_in"/*-failures "$stand_in/unlisted" "$stand_in/use-fails" "$stand_in/calls" \
+  rm -f "$stand_in"/*-stalls "$stand_in"/*-failures "$stand_in/unlisted" "$stand_in/calls" \
     "$stand_in/late" "$stand_in/durations" "$stand_in/run-options"
   touch "$stand_in/calls"
   sleep 600 &
@@ -170,7 +169,7 @@ end_app stalled $(( SECONDS + 600 )) > "$stand_in/out"
 check "end_app: simctl ending the app late is no failure" "$?" is 0
 check "end_app: the stalled try is warned of" "$(cat "$stand_in/out")" has "did not end the app (it ended with 142 after"
 check "end_app: nothing fails, though it stalled" "$failed" is 0
-check "end_app: the simulator isn't rebooted" "$(calls use)" is 0
+check "end_app: the simulator isn't rebooted" "$(calls shutdown)" is 0
 
 fresh
 stop "$app" "$launched"
@@ -228,7 +227,8 @@ printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
 end_app stuck $(( SECONDS + 600 )) > "$stand_in/out"
 check "end_app: a stuck simulator's app goes unheeded" "$?" is 0
 check "end_app: simctl is asked three times" "$(calls terminate)" is 3
-check "end_app: a stuck simulator is shut down and booted again" "$(calls shutdown) $(calls boot) $(calls bootstatus) $(calls use)" is "1 1 1 1"
+check "end_app: a stuck simulator is shut down and booted again" "$(calls shutdown) $(calls boot) $(calls bootstatus)" is "1 1 1"
+check "end_app: the app isn't installed again, which would wipe what it kept, such as the run's session" "$(calls use)" is 0
 sleep 0.5
 check "end_app: the run's launch is stopped" "$(kill -0 "$launched" 2> /dev/null && echo running)" is ""
 check "end_app: and what it ran" "$([[ -n $child ]] && ! kill -0 "$child" 2> /dev/null && echo stopped)" is stopped
@@ -242,7 +242,7 @@ late=1
 end_app stuck-again $(( SECONDS + 600 )) > /dev/null
 check "end_app: a simulator stuck again after its reboot fails" "$failed" is 1
 check "end_app: and its run isn't taken again" "$late" is 0
-check "end_app: it isn't rebooted again" "$(calls use)" is 0
+check "end_app: it isn't rebooted again" "$(calls shutdown)" is 0
 
 fresh
 device=77777777-8888-9999-0000-111111111111
@@ -250,7 +250,7 @@ printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
 echo 1 > "$stand_in/shutdown-failures"
 late=1
 end_app stuck-for-good $(( SECONDS + 600 )) > "$stand_in/out"
-check "end_app: a stuck simulator that doesn't shut down fails, and isn't booted" "$failed $(calls use)" is "1 0"
+check "end_app: a stuck simulator that doesn't shut down fails, and isn't booted" "$failed $(calls boot)" is "1 0"
 check "end_app: and its run isn't taken again" "$late" is 0
 check "end_app: the shutdown that failed is told of" "$(cat "$stand_in/out")" has "could not be shut down"
 check "end_app: and listed as no reboot" "$slow" has "stuck-for-good: the simulator stuck, and not shut down to reboot it"
@@ -263,16 +263,8 @@ echo 4 > "$stand_in/bootstatus-failures"
 late=1
 end_app stuck-unbooted $(( SECONDS + 600 )) > "$stand_in/out"
 check "end_app: a stuck simulator that doesn't boot again isn't taken again on" "$late" is 0
-check "end_app: a stuck simulator that doesn't boot again fails, the app not installed" "$failed $(calls shutdown) $(calls boot) $(calls use)" is "1 1 1 0"
+check "end_app: a stuck simulator that doesn't boot again fails" "$failed $(calls shutdown) $(calls boot)" is "1 1 1"
 check "end_app: and is listed as not booted again" "$slow" has "stuck-unbooted: the simulator stuck, and not booted again"
-
-fresh
-device=99999999-0000-1111-2222-333333333333
-printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
-touch "$stand_in/use-fails"
-end_app stuck-uninstalled $(( SECONDS + 600 )) > "$stand_in/out"
-check "end_app: a stuck simulator the app can't be installed on again fails" "$failed $(calls use)" is "1 1"
-check "end_app: and is listed as not booted again, not as rebooted" "$slow" has "stuck-uninstalled: the simulator stuck, and not booted again"
 
 fresh
 device=66666666-7777-8888-9999-000000000000
@@ -280,22 +272,25 @@ stop "$launched"
 printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
 late=1
 end_app overstayed-stuck "$SECONDS" > /dev/null
-check "end_app: a stuck simulator is rebooted though the launch's alarm stopped it, which its status says" "$? $(calls shutdown) $(calls use) $failed" is "2 1 1 0"
+check "end_app: a stuck simulator is rebooted though the launch's alarm stopped it, which its status says" "$? $(calls shutdown) $(calls bootstatus) $failed" is "2 1 1 0"
 check "end_app: a run whose simulator was rebooted is still taken again" "$late" is 1
 
-# The runs take takes: as simulator-run.sh's run, but each only logs which take of the run it is, with a screenshot's
-# error if it is late, is late as
+# The runs take takes: as simulator-run.sh's run, but each only logs which take of the run it is, and records a
+# session; is late as
 # STAND_IN/late says for each, a line each, then not, and takes the seconds STAND_IN/durations says, or none: the
 # stand-in's own work can take a second more, as a second ticks over.
 out=$stand_in/runs
-mkdir "$out" || exit 1
+mkdir -p "$out/telemetry" || exit 1
 run() {
   echo run >> "$stand_in/calls"
   echo "$*" >> "$stand_in/run-options"
   echo "take $(calls run) of $1" > "$out/$1.log"
   late=$(sed -n "$(calls run)p" "$stand_in/late" 2> /dev/null)
   late=${late:-0}
-  (( late )) && { echo "error of take $(calls run)" > "$out/$1.err"; } 2> /dev/null
+  echo "session of take $(calls run)" > "$out/telemetry/$1.log" 2> /dev/null
+  # 1 is a screenshot that timed out, with its error; 2 an app not seen up in time, with none.
+  [[ $late == 1 ]] && { echo "error of take $(calls run)" > "$out/$1.err"; } 2> /dev/null
+  [[ $late == 2 ]] && late=1
   local duration
   duration=$(sed -n "$(calls run)p" "$stand_in/durations" 2> /dev/null)
   SECONDS=$(( SECONDS + ${duration:-0} ))
@@ -320,10 +315,18 @@ check "take: its first take's log is kept" "$(cat "$out/slow-still-take1.log")" 
 check "take: the second take's log is the run's" "$(cat "$out/slow-still.log")" is "take 2 of slow-still"
 check "take: the first take's screenshot error is kept beside its log, not left as the run's" \
   "$(cat "$out/slow-still-take1.err") / $([[ -f $out/slow-still.err ]] && echo left)" is "error of take 1 / "
+check "take: and its session, the second take's being the run's" \
+  "$(cat "$out/telemetry/slow-still-take1.log") / $(cat "$out/telemetry/slow-still.log")" is "session of take 1 / session of take 2"
 check "take: taking it again is warned of" "$(cat "$stand_in/out")" has "::warning::slow-still is taken again"
 check "take: and is a slow step" "$slow" has "slow-still: taken again, the simulator too slow for its still on take 1"
 check "take: the time the second take took is spent of the time left for that, the first's not" \
   "$(( retakes_left == 560 || retakes_left == 559 ))" is 1
+
+fresh
+retakes_left=600
+echo 2 > "$stand_in/late"
+take unseen-still 300 13 > "$stand_in/out"
+check "take: a run whose app wasn't seen up in time, with no screenshot error, is taken again" "$(calls run) $failed" is "2 0"
 
 fresh
 retakes_left=600
@@ -358,7 +361,7 @@ chmod a-w "$out"
 take unkept-still 300 13 > "$stand_in/out" 2>&1
 chmod u+w "$out"
 check "take: a run whose log can't be kept isn't taken again, and fails" "$(calls run) $failed" is "1 1"
-check "take: and says so" "$(cat "$stand_in/out")" has "its log could not be kept"
+check "take: and says so" "$(cat "$stand_in/out")" has "could not be kept to take it again"
 
 fresh
 retakes_left=600
