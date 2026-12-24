@@ -10,10 +10,12 @@
 #include <vector>
 #include "game/joystick.h"
 #include "game/session.h"
+#include "graphics/depth_raster.h"
 #include "maths/fixed.h"
 #include "ports/ios/src/made_up_tilt.h"
 #include "ports/ios/src/screen_turn.h"
 #include "ports/ios/src/tilt.h"
+#include "ports/ios/src/tilt_centre.h"
 #include "ports/ios/src/walking_tilt.h"
 #include "resources/assets.h"
 #include "world/theatre_catalog.h"
@@ -141,37 +143,39 @@ void mapping_checks() {
 }
 
 void turn_checks() {
-  /// A screen mounted quarter turns from the device's axes, as the unfolded iPhone Duo's is, is found by recentring with
-  /// it held in landscape, rolled less than 45 degrees, and then tilts as any screen does; gravity that can't say finds
-  /// none. A screen that can't be turned has none, rolled on its side as by a player lying down.
+  /// A screen mounted quarter turns from the device's axes, as the unfolded iPhone Duo's is, tilts as any screen does
   using ios::screen_gravity;
-  using ios::screen_quarters;
   for(auto const orientation : {TILT_LANDSCAPE_RIGHT, TILT_LANDSCAPE_LEFT}) {
     auto const reference{tilt_default_reference(orientation)};
     for(int const quarters : {0, 1, 2, 3}) {
-      for(double const roll : {-40.0, -25.0, 0.0, 15.0, 40.0}) {
-        for(double const back : {10.0, 40.0, 60.0}) {
+      for(double const roll : {-90.0, -40.0, 0.0, 15.0, 65.0}) {
+        for(double const back : {10.0, 40.0, 60.0, 85.0}) {
           // What the device measures, its screen held so.
           auto const measured{screen_gravity(held(roll, back, orientation), -quarters)};
-          require(screen_quarters(measured, orientation, true) == quarters,
-                  std::format("a screen mounted {} quarter turns, rolled {} and tilted back {}, isn't found", quarters, roll, back));
-          auto const found{tilt_to_axes(screen_gravity(measured, quarters), orientation, reference, 1)};
+          auto const turned{tilt_to_axes(screen_gravity(measured, quarters), orientation, reference, 1)};
           auto const plain{tilt_to_axes(held(roll, back, orientation), orientation, reference, 1)};
-          require(found.x == plain.x && found.y == plain.y, "a screen mounted quarter turns tilts otherwise");
+          require(turned.x == plain.x && turned.y == plain.y, "a screen mounted quarter turns tilts otherwise");
         }
       }
     }
-    for(double const roll : {-90.0, -65.0, 50.0, 65.0, 90.0}) {
-      require(screen_quarters(held(roll, 40, orientation), orientation, false) == 0, std::format("rolled {} on recentring, a screen that can't be turned was", roll));
-    }
-  }
-  double const nan{std::numeric_limits<double>::quiet_NaN()};
-  for(auto const unsure : {tilt_vec3{0, 0, -1}, tilt_vec3{0.2, 0.1, -1}, tilt_vec3{nan, 0, -1}, tilt_vec3{0, 0, 0}}) {
-    require(!screen_quarters(unsure, TILT_LANDSCAPE_RIGHT, true), "gravity that can't say turned the screen");
-    require(screen_quarters(unsure, TILT_LANDSCAPE_RIGHT, false) == 0, "a screen that can't be turned was");
   }
   require(screen_gravity({1, 2, 3}, 5).x == screen_gravity({1, 2, 3}, 1).x && screen_gravity({1, 2, 3}, -1).y == screen_gravity({1, 2, 3}, 3).y,
           "quarter turns aren't counted round");
+  // The turn's direction, by gravity as the unfolded Duo's body measures it, worked out from how the phone inside is held
+  // rather than by the turn itself: upright for landscape left, so down its y, and upside down for landscape right. A
+  // clockwise turn puts its lower right, or upside down its lower left, to the bottom.
+  for(auto const orientation : {TILT_LANDSCAPE_LEFT, TILT_LANDSCAPE_RIGHT}) {
+    double const foot{orientation == TILT_LANDSCAPE_LEFT ? -1.0 : 1.0};
+    auto const deflection{[&](double const roll, double const back){
+      double const down{std::cos(radians(back))};
+      tilt_vec3 const body{-foot * std::sin(radians(roll)) * down, foot * std::cos(radians(roll)) * down, -std::sin(radians(back))};
+      return tilt_deflection(screen_gravity(body, ios::duo_quarters), orientation, tilt_default_reference(orientation));
+    }};
+    auto const near{[](double const angle, double const wanted){return std::abs(angle - radians(wanted)) < 1e-9;}};
+    require(near(deflection(0, 40).roll, 0) && near(deflection(0, 40).pitch, 0), "the unfolded Duo held level isn't level");
+    require(near(deflection(0, 55).pitch, -15) && near(deflection(0, 25).pitch, 15), "the unfolded Duo's top tilted away doesn't push the nose down");
+    require(near(deflection(20, 0).roll, 20) && near(deflection(-20, 0).roll, -20), "the unfolded Duo turned clockwise doesn't roll right");
+  }
 }
 
 struct flown {
@@ -433,6 +437,578 @@ void shaky_checks() {
   }
 }
 
+// A device in made-up hands: its screen, the way up it is and how it is mounted, and the app's frames 60 times a second.
+struct made_up_device {
+  ios::tilt_screen screen;
+  int quarters{0};
+  ios::tilt_centre centre{};
+  double now{100};
+  std::vector<std::string> notes{};
+
+  std::optional<ios::tilt_reading> frame(tilt_vec3 const &held, ios::tilt_moment const &moment, double const sensitivity = 1) {
+    now += 1.0 / 60;
+    auto const reading{centre.read(ios::motion_sample{ios::as_measured(held, screen.orientation, quarters), now}, screen, sensitivity, now)};
+    centre.shown(moment, now);
+    for(auto const &note : centre.take_notes()) notes.push_back(note);
+    return reading;
+  }
+  // The tilt in degrees after a second of flight held so.
+  tilt_angles fly(double const roll, double const back) {
+    std::optional<ios::tilt_reading> reading;
+    for(int count{0}; count != 60; ++count) reading = frame(held(roll, back), {.flying{true}});
+    require(reading && reading->measured, "a second into flight the tilt isn't measured");
+    return {reading->deflection.roll * 180 / pi, reading->deflection.pitch * 180 / pi};
+  }
+  // A flight starts held so, and still is as the next frame takes the centre.
+  void start(double const roll, double const back) {
+    frame(held(roll, back), {.started{true}, .flying{true}});
+    frame(held(roll, back), {.flying{true}});
+  }
+  void pause(double const seconds, bool const radio) {
+    frame(held(0, 80), {.radio{radio}});
+    now += seconds;
+    frame(held(0, 80), {.flying{true}});
+  }
+  // How many centres were taken and how many times one was kept, and the last note.
+  long taken() const {
+    return std::ranges::count_if(notes, [](std::string const &note){return note.starts_with("event=centre");});
+  }
+  long kept() const {
+    return std::ranges::count_if(notes, [](std::string const &note){return note.starts_with("event=kept");});
+  }
+  std::string last() const {
+    return notes.empty() ? "" : notes.back();
+  }
+};
+
+made_up_device duo(tilt_orientation const orientation) {
+  // Its body measures gravity three quarter turns from its inner screen, as the owner's play sessions have it.
+  return {.screen{.orientation{orientation}, .settled{true}, .quarters{ios::duo_quarters}, .width{2007}, .height{2853}}, .quarters{3}};
+}
+
+void centre_checks() {
+  /// Left and right are from true level however the device was held as the centre was taken, but by LEVEL; the fore-and-aft
+  /// centre is a flight's start's, kept through radio messages and short pauses, and taken again on stepping out, on climbing
+  /// in, after a long pause or on another screen, each with why
+  // held()'s roll tilts the screen back a little too, by under a third of a degree at 8.5.
+  auto const near{[](double const value, double const meant){return std::abs(value - meant) < 0.5;}};
+  auto const at{[&](tilt_angles const &tilt, double const roll, double const pitch){return near(tilt.roll, roll) && near(tilt.pitch, pitch);}};
+  for(auto const orientation : {TILT_LANDSCAPE_RIGHT, TILT_LANDSCAPE_LEFT}) {
+    for(bool const unfolded : {false, true}) {
+      auto device{unfolded ? duo(orientation) : made_up_device{.screen{.orientation{orientation}, .settled{true}, .width{1206}, .height{2622}}}};
+      auto const before{device.frame(held(0, 40), {})};
+      require(before && !before->measured, "the tilt is measured before a flight has a centre");
+      require(!device.centre.carried(device.screen, device.now), "a centre still due is told of as in force");
+      device.start(-8.5, 30);
+      auto const level{device.fly(0, 30)};
+      require(at(level, 0, 0), std::format("started 8.5 degrees left side down, a level device reads {:.2f} {:.2f}", level.roll, level.pitch));
+      require(device.taken() == 1 && device.last().starts_with("event=centre cause=flight"), "a flight's start isn't noted: " + device.last());
+      // Roll reads as gravity's share across the screen: 10 degrees held level fore and aft is 10.
+      require(device.fly(10, 0).roll > 9.9 && device.fly(-10, 0).roll < -9.9, "a tilt to a side isn't one to that side");
+      device.pause(2, true);
+      require(at(device.fly(0, 30), 0, 0) && device.last().starts_with("event=kept cause=radio away=2."), "a radio message moved the centre: " + device.last());
+      device.pause(55, false);
+      require(at(device.fly(0, 30), 0, 0) && device.last().starts_with("event=kept cause=menu away=55."), "a short pause moved the centre: " + device.last());
+      require(device.taken() == 1, "a centre was taken that should have been kept");
+      // A session begun since, as after a longer absence, is told the centre it goes on with.
+      auto const carried{device.centre.carried(device.screen, device.now)};
+      require(carried && carried->starts_with("event=carried cause=flight orientation=") && carried->contains(" y=0.000 "), "the centre in force isn't told of as it was taken");
+      device.frame(held(-8.5, 45), {.flying{true}, .stepped_out{true}});
+      device.frame(held(-8.5, 45), {.flying{true}});
+      require(at(device.fly(0, 45), 0, 0) && device.taken() == 2 && device.last().starts_with("event=centre cause=stepped_out"),
+              "stepping out held otherwise didn't centre on it, from true level: " + device.last());
+      device.frame(held(-8.5, 25), {.flying{true}, .boarded{true}});
+      device.frame(held(-8.5, 25), {.flying{true}});
+      require(at(device.fly(0, 25), 0, 0) && device.taken() == 3 && device.last().starts_with("event=centre cause=boarded"),
+              "climbing in held otherwise didn't centre on it, from true level: " + device.last());
+      // Climbing in as a radio message comes up, the flight goes on from the hold then, not by the centre walked with.
+      auto const kept{device.kept()};
+      device.frame(held(0, 25), {.radio{true}, .boarded{true}});
+      device.now += 2;
+      auto const aboard{device.frame(held(-8.5, 50), {.flying{true}})};
+      require(aboard && !aboard->measured, "climbing in as a radio message came, the old centre flew");
+      device.frame(held(-8.5, 50), {.flying{true}});
+      require(at(device.fly(0, 50), 0, 0) && device.taken() == 4 && device.last().starts_with("event=centre cause=boarded"),
+              "climbing in as a radio message came kept the centre: " + device.last());
+      require(device.kept() == kept, "a centre that was due is told of as kept");
+      // Back from a long pause the first frame isn't flown by the old centre, and the next takes the hold as a start does.
+      device.frame(held(5, 60), {});
+      require(device.centre.carried(device.screen, device.now).has_value(), "a session begun early in a pause isn't told of the centre");
+      device.now += ios::tilt_centre::long_pause;
+      require(!device.centre.carried(device.screen, device.now), "a session begun after a long pause is told of a centre the pause ended");
+      auto const back{device.frame(held(5, 60), {.flying{true}})};
+      require(back && !back->measured, "back from a long pause, the old centre flew");
+      device.frame(held(5, 60), {.flying{true}});
+      require(at(device.fly(0, 60), 0, 0) && device.last().starts_with("event=centre cause=long_pause") && device.last().ends_with(" away=60.0"), "a long pause kept the centre: " + device.last());
+      // So does one with no frame shown in it, as with the app suspended and flight gone on with at once.
+      device.now += ios::tilt_centre::long_pause;
+      auto const resumed{device.frame(held(5, 45), {.flying{true}})};
+      require(resumed && !resumed->measured, "back from a suspension, the old centre flew");
+      device.frame(held(5, 45), {.flying{true}});
+      require(at(device.fly(0, 45), 0, 0) && device.taken() == 6 && device.last().starts_with("event=centre cause=long_pause"), "a suspension kept the centre: " + device.last());
+      // LEVEL takes the whole hold, and a flight's start takes true level again.
+      device.centre.level(device.now);
+      device.frame(held(12, 50), {.flying{true}});
+      require(at(device.fly(12, 50), 0, 0) && device.last().starts_with("event=centre cause=level"), "LEVEL didn't take the hold: " + device.last());
+      device.pause(2, true);
+      require(at(device.fly(12, 50), 0, 0), "a radio message moved LEVEL's centre");
+      device.start(12, 50);
+      auto const next{device.fly(12, 50)};
+      require(near(next.pitch, 0) && next.roll > 5, "the next flight kept LEVEL's centre");
+      // A lean of over 12 degrees that LEVEL took stays the level through a radio message, stepping out and climbing in.
+      for(int const side : {1, -1}) {
+        auto const press{[&](double const roll, double const back){
+          device.centre.level(device.now);
+          device.frame(held(roll, back), {.flying{true}});
+          return device.fly(roll, back);
+        }};
+        auto const change{[&](double const roll, double const back, ios::tilt_moment const &moment){
+          device.frame(held(roll, back), moment);
+          device.frame(held(roll, back), {.flying{true}});
+        }};
+        // Holds with the same lean, gravity's share across the screen, which tilting back takes from: about 21.5 degrees.
+        double const lying{25.0 * side};
+        auto const as_lying{[&](double const back){
+          return std::asin(std::sin(25 * pi / 180) * std::cos(30 * pi / 180) / std::cos(back * pi / 180)) * 180 / pi * side;
+        }};
+        double const lying_back{as_lying(45)};
+        device.start(0, 30);
+        require(at(press(lying, 30), 0, 0) && device.last().contains(side > 0 ? " lean=21." : " lean=-21."), "LEVEL's lean isn't told of: " + device.last());
+        require(device.centre.carried(device.screen, device.now).value_or("").contains(side > 0 ? " lean=21." : " lean=-21."), "a session begun later isn't told of LEVEL's lean");
+        device.pause(2, true);
+        require(at(device.fly(lying, 30), 0, 0), "a radio message moved the centre LEVEL took lying down");
+        change(lying_back, 45, {.flying{true}, .stepped_out{true}});
+        require(at(device.fly(lying_back, 45), 0, 0) && device.last().starts_with("event=centre cause=stepped_out") && device.last().contains(" lean="),
+                "stepping out lost LEVEL's lean: " + device.last());
+        // The lean carried is LEVEL's, not that of the moment.
+        change(0, 20, {.flying{true}, .boarded{true}});
+        auto const aboard{device.fly(0, 20)};
+        require(near(aboard.pitch, 0) && aboard.roll * side < -20 && device.last().starts_with("event=centre cause=boarded") && device.last().contains(" lean="),
+                "climbing in didn't keep LEVEL's lean: " + device.last());
+        // A smaller lean, pressed for later, isn't carried, and ends the one that was.
+        auto const slight{press(10.0 * side, 30)};
+        require(at(slight, 0, 0) && !device.last().contains(" lean="), "a slight lean is told of as kept: " + device.last());
+        change(0, 45, {.flying{true}, .stepped_out{true}});
+        require(at(device.fly(0, 45), 0, 0) && device.last().contains(" y=0.000 "), "a slight lean of LEVEL's was carried: " + device.last());
+        // Nor is one past a minute away, even one in which the centre was already due, or the next flight.
+        press(lying, 30);
+        device.frame(held(0, 30), {.radio{true}, .boarded{true}});
+        device.now += ios::tilt_centre::long_pause;
+        change(0, 30, {.flying{true}});
+        require(at(device.fly(0, 30), 0, 0) && !device.last().contains(" lean="), "a long pause kept LEVEL's lean: " + device.last());
+        require(device.last().starts_with("event=centre cause=long_pause"), "a centre due before a long pause was taken after it for its own cause: " + device.last());
+        // Nor past one with no frame shown in it.
+        press(lying, 30);
+        device.now += ios::tilt_centre::long_pause;
+        change(0, 30, {.flying{true}});
+        require(at(device.fly(0, 30), 0, 0) && !device.last().contains(" lean="), "a suspension kept LEVEL's lean: " + device.last());
+        press(lying, 30);
+        device.start(0, 30);
+        require(at(device.fly(0, 30), 0, 0) && !device.last().contains(" lean="), "the next flight kept LEVEL's lean: " + device.last());
+        // Pressed in the map, however long it is open, it takes the hold then, not the one flown on with.
+        for(double const paused : {2.0, 70.0}) {
+          device.start(0, 30);
+          device.fly(0, 30);
+          device.frame(held(0, 30), {});
+          device.now += paused;
+          device.frame(held(0, 30), {});
+          device.centre.level(device.now);
+          device.frame(held(lying, 30), {});
+          require(device.last().starts_with("event=centre cause=level") && device.last().contains(" lean="), "LEVEL waited for the pause to end: " + device.last());
+          for(int frame{0}; frame != 60; ++frame) device.frame(held(0, 70), {});
+          change(0, 70, {.flying{true}});
+          require(at(device.fly(lying, 30), 0, 0) && device.last().starts_with("event=kept cause=menu away=1."), "flying on lost the hold LEVEL took in the pause: " + device.last());
+        }
+        // A minute after it, the pause is long.
+        device.frame(held(0, 30), {});
+        device.centre.level(device.now);
+        device.frame(held(lying, 30), {});
+        device.now += ios::tilt_centre::long_pause;
+        change(0, 45, {.flying{true}});
+        require(at(device.fly(0, 45), 0, 0) && device.last().starts_with("event=centre cause=long_pause"), "a minute after LEVEL in a pause, its hold was kept: " + device.last());
+        // Nor does a press too late to be taken before it take the hold after it.
+        device.centre.level(device.now);
+        device.now += ios::tilt_centre::long_pause;
+        change(lying, 45, {.flying{true}});
+        require(near(device.fly(0, 45).roll, 0) && device.last().starts_with("event=centre cause=long_pause") && !device.last().contains(" lean="),
+                "LEVEL pressed before a long pause took the hold after it: " + device.last());
+        // Nor in the menus come back to after one, before flying on.
+        device.centre.level(device.now);
+        device.now += ios::tilt_centre::long_pause;
+        auto const taken{device.taken()};
+        for(int frame{0}; frame != 3; ++frame) device.frame(held(lying, 45), {});
+        require(device.taken() == taken, "LEVEL pressed before a long pause took a hold in the menus after it: " + device.last());
+        change(0, 45, {.flying{true}});
+        require(device.last().starts_with("event=centre cause=long_pause"), "flying on from the menus after a long pause isn't told of as one: " + device.last());
+        // Held exactly on its side it says nothing of fore and aft: that isn't flown by, and a centre due waits for more.
+        tilt_vec3 const on_side{0, held(lying, 0).y < 0 ? -1.0 : 1.0, 0};
+        device.start(0, 30);
+        device.fly(0, 30);
+        auto const passed{device.frame(on_side, {.flying{true}})};
+        require(passed && !passed->measured, "a tilt with no fore and aft was flown by");
+        auto const before{device.taken()};
+        device.centre.level(device.now);
+        auto const pressed{device.frame(on_side, {.flying{true}})};
+        require(pressed && !pressed->measured && device.taken() == before, "a centre was taken with no fore and aft");
+        require(at(device.fly(89 * side, 30), 0, 0) && device.last().contains(side > 0 ? " lean=60." : " lean=-60."), "LEVEL on the side didn't take the lean: " + device.last());
+        // Turned over to the other landscape, the player lies as before.
+        press(lying, 30);
+        auto const upright{device.screen.orientation};
+        device.screen.orientation = upright == TILT_LANDSCAPE_LEFT ? TILT_LANDSCAPE_RIGHT : TILT_LANDSCAPE_LEFT;
+        change(lying_back, 45, {.flying{true}, .stepped_out{true}});
+        require(at(device.fly(lying_back, 45), 0, 0) && device.last().contains(side > 0 ? " lean=21." : " lean=-21."), "turning the screen over lost LEVEL's lean: " + device.last());
+        device.screen.orientation = upright;
+      }
+      // Turned over to the other landscape, the same hold keeps its centre.
+      device.start(0, 35);
+      device.fly(0, 35);
+      device.screen.orientation = orientation == TILT_LANDSCAPE_LEFT ? TILT_LANDSCAPE_RIGHT : TILT_LANDSCAPE_LEFT;
+      require(at(device.fly(0, 35), 0, 0) && device.last().starts_with("event=turn"), "turning the screen over moved the centre: " + device.last());
+      // The tilt before turning it over doesn't linger after it.
+      device.fly(20, 35);
+      device.screen.orientation = orientation;
+      auto const over{device.frame(held(0, 35), {.flying{true}})};
+      require(over && over->measured && std::abs(over->deflection.roll) < 0.001, "the tilt before the screen was turned over lingers");
+    }
+  }
+  // Folding is another screen, mounted as the body: centred on again, once the pause it was folded in is over.
+  auto device{duo(TILT_LANDSCAPE_LEFT)};
+  device.start(0, 30);
+  device.fly(0, 30);
+  device.frame(held(0, 30), {});
+  device.screen.quarters = 0;
+  device.screen.width = 1422;
+  device.quarters = 0;
+  require(!device.centre.carried(device.screen, device.now), "a session begun on another screen is told of a centre folding ended");
+  auto const folded{device.frame(held(0, 70), {})};
+  require(folded && !folded->measured && device.taken() == 1, "a centre was taken in the menus");
+  device.frame(held(-8.5, 50), {.flying{true}});
+  device.frame(held(-8.5, 50), {.flying{true}});
+  require(at(device.fly(0, 50), 0, 0) && device.last().starts_with("event=centre cause=screen") && device.last().contains("quarters=0"), "folding kept the centre: " + device.last());
+  // It keeps the lean LEVEL took, as the player lies no differently for it.
+  device.centre.level(device.now);
+  device.frame(held(-25, 30), {.flying{true}});
+  device.frame(held(-25, 30), {});
+  device.screen.width = 2007;
+  device.screen.quarters = ios::duo_quarters;
+  device.quarters = 3;
+  device.frame(held(-25, 30), {.flying{true}});
+  device.frame(held(-25, 30), {.flying{true}});
+  require(at(device.fly(-25, 30), 0, 0) && device.last().starts_with("event=centre cause=screen") && device.last().contains(" lean=-21."), "unfolding lost LEVEL's lean: " + device.last());
+  // Lying back, however hard the player banks as a centre is taken, the unfolded screen steers as one mounted as its body
+  // does held the same: for each way a centre is taken, a flight's first included.
+  for(auto const orientation : {TILT_LANDSCAPE_RIGHT, TILT_LANDSCAPE_LEFT}) {
+    for(double const back : {55.0, 58.0, 62.0, 66.0, 85.0}) {
+      for(double const lean : {-90.0, -35.0, -28.0, -20.0, 20.0, 28.0, 35.0, 90.0}) {
+        auto turned{duo(orientation)};
+        made_up_device plain{.screen{.orientation{orientation}, .settled{true}, .width{1206}, .height{2622}}};
+        auto const same{[&](std::string_view const cause){
+          // Then level, rolled right and tilted forward from there.
+          for(auto const &[roll, tilted] : {std::pair{0.0, back}, {15.0, back}, {0.0, back - 15}}) {
+            auto const steered{turned.fly(roll, tilted)};
+            auto const meant{plain.fly(roll, tilted)};
+            require(std::abs(steered.roll - meant.roll) < 1e-6 && std::abs(steered.pitch - meant.pitch) < 1e-6,
+                    std::format("tilted back {} and leaning {}, {} crossed the unfolded screen's axes", back, lean, cause));
+          }
+          require(turned.last().contains(std::format("cause={} ", cause)) && turned.last().contains(" quarters=3 "), std::format("no centre for {}: {}", cause, turned.last()));
+        }};
+        auto const both{[&](ios::tilt_moment const &moment){
+          for(auto *const device : {&turned, &plain}) {
+            device->frame(held(lean, back), moment);
+            device->frame(held(lean, back), {.flying{true}});
+          }
+        }};
+        both({.started{true}, .flying{true}});
+        same("flight");
+        both({.flying{true}, .stepped_out{true}});
+        same("stepped_out");
+        both({.flying{true}, .boarded{true}});
+        same("boarded");
+        turned.centre.level(turned.now);
+        plain.centre.level(plain.now);
+        both({.flying{true}});
+        same("level");
+        for(auto *const device : {&turned, &plain}) device->now += ios::tilt_centre::long_pause;
+        both({.flying{true}});
+        same("long_pause");
+        // Folded and unfolded again, the other going to another screen and back.
+        for(double const width : {1422.0, 2007.0}) {
+          turned.screen.width = plain.screen.width = width;
+          turned.screen.quarters = width > 2000 ? ios::duo_quarters : 0;
+          turned.quarters = width > 2000 ? 3 : 0;
+          both({.flying{true}});
+          both({.flying{true}});
+        }
+        same("screen");
+        // A session begun now is told the same turn.
+        require(turned.centre.carried(turned.screen, turned.now).value_or("").contains(" quarters=3 "), "a session begun later is told another turn");
+      }
+    }
+  }
+  // Until the screen has settled into landscape, and without gravity, nothing is taken; with tilt off, nothing is read.
+  auto unsettled{duo(TILT_LANDSCAPE_RIGHT)};
+  unsettled.screen.settled = false;
+  unsettled.start(0, 40);
+  auto const waiting{unsettled.frame(held(0, 40), {.flying{true}})};
+  require(waiting && !waiting->measured && unsettled.taken() == 0, "a centre was taken before the screen settled");
+  require(!unsettled.centre.read(std::nullopt, unsettled.screen, 1, unsettled.now), "no gravity read as a tilt");
+  unsettled.screen.settled = true;
+  require(!unsettled.frame(held(0, 40), {.flying{true}}, 0) && unsettled.taken() == 1, "tilt off read as a tilt, or lost the flight's centre");
+  // The tilt is steadied: it follows a sudden turn, but isn't there in a frame.
+  auto shaken{duo(TILT_LANDSCAPE_LEFT)};
+  shaken.start(0, 40);
+  shaken.fly(0, 40);
+  auto const followed{shaken.frame(held(5, 40), {.flying{true}})};
+  require(followed && followed->measured && followed->deflection.roll > 0 && followed->deflection.roll < 3 * pi / 180, "the tilt isn't steadied");
+  // LEVEL pressed with no newer tilt to take yet is what the next is taken for, whatever else comes first, and until then
+  // no centre is in force, nor turned with the screen.
+  using change_made = void (*)(made_up_device &);
+  for(change_made const change : {change_made{[](made_up_device &device) {device.centre.shown({.flying{true}, .stepped_out{true}}, device.now);}},
+                                  change_made{[](made_up_device &device) {device.centre.shown({.flying{true}, .boarded{true}}, device.now);}},
+                                  change_made{[](made_up_device &device) {device.screen.width = 1422;}},
+                                  change_made{[](made_up_device &device) {device.screen.orientation = TILT_LANDSCAPE_RIGHT;}}}) {
+    auto pressed{duo(TILT_LANDSCAPE_LEFT)};
+    pressed.start(0, 40);
+    pressed.fly(0, 40);
+    pressed.centre.level(pressed.now);
+    require(!pressed.centre.carried(pressed.screen, pressed.now), "a session begun as LEVEL is pressed is told of the centre before it");
+    auto const noted{pressed.notes.size()};
+    change(pressed);
+    pressed.frame(held(-20, 40), {.flying{true}});
+    require(pressed.notes.size() == noted + 1 && pressed.last().starts_with("event=centre cause=level"), "LEVEL was forgotten for another change: " + pressed.last());
+  }
+  // A screen whose way up isn't known isn't flown by, nor turned over.
+  auto tumbled{duo(TILT_LANDSCAPE_LEFT)};
+  tumbled.start(0, 40);
+  tumbled.fly(0, 40);
+  auto const told{tumbled.notes.size()};
+  tumbled.screen.settled = false;
+  tumbled.screen.orientation = TILT_LANDSCAPE_RIGHT;
+  auto const lying_flat{tumbled.frame(held(0, 40), {.flying{true}})};
+  require(lying_flat && !lying_flat->measured && tumbled.notes.size() == told, "a screen whose way up isn't known was flown by, or turned over");
+  // A tilt before the screen's way up was lost for a moment, with no gravity measured in it, doesn't linger after it.
+  auto lost{duo(TILT_LANDSCAPE_LEFT)};
+  lost.start(0, 40);
+  lost.fly(20, 40);
+  lost.screen.settled = false;
+  lost.now += 1.0 / 60;
+  require(!lost.centre.read(std::nullopt, lost.screen, 1, lost.now), "a tilt was read without gravity");
+  lost.screen.settled = true;
+  auto const found{lost.frame(held(0, 40), {.flying{true}})};
+  require(found && found->measured && std::abs(found->deflection.roll) < 0.001, "the tilt before the screen's way up was lost lingers");
+  // Nor does one before tilt was turned off, with no gravity measured while it was.
+  auto off{duo(TILT_LANDSCAPE_LEFT)};
+  off.start(0, 40);
+  off.fly(20, 40);
+  off.now += 1.0 / 60;
+  require(!off.centre.read(std::nullopt, off.screen, 0, off.now), "a tilt was read with tilt off");
+  auto const on{off.frame(held(0, 40), {.flying{true}})};
+  require(on && on->measured && std::abs(on->deflection.roll) < 0.001, "the tilt before tilt was turned off lingers");
+  // Back from a long time away, the last tilt measured before it, still the latest there is, isn't taken for the hold, even
+  // one measured since the last frame before it.
+  auto returned{duo(TILT_LANDSCAPE_LEFT)};
+  returned.start(0, 40);
+  returned.fly(0, 40);
+  ios::motion_sample const before{ios::as_measured(held(0, 40), returned.screen.orientation, returned.quarters), returned.now + 0.008};
+  returned.now += ios::tilt_centre::long_pause;
+  for(int count{0}; count != 5; ++count) {
+    returned.now += 1.0 / 60;
+    auto const still{returned.centre.read(before, returned.screen, 1, returned.now)};
+    require(still && !still->measured, "back from a long time away, a tilt from before it flew");
+    returned.centre.shown({.flying{true}}, returned.now);
+  }
+  // Another pause before a new one comes, a short one, isn't the one the centre is due for.
+  returned.now += 1;
+  returned.centre.shown({}, returned.now);
+  returned.now += 1;
+  returned.centre.shown({.flying{true}}, returned.now);
+  returned.frame(held(0, 70), {.flying{true}});
+  require(at(returned.fly(0, 70), 0, 0) && returned.taken() == 2, "back from a long time away, the centre is a hold from before it: " + returned.last());
+  require(returned.last().ends_with(" away=60.0"), "a long pause is told of as another: " + returned.last());
+  // Nor is one read before the frame that made the centre due, on a screen quicker than the samples come.
+  auto quick{duo(TILT_LANDSCAPE_LEFT)};
+  quick.frame(held(0, 40), {});
+  quick.frame(held(0, 40), {.started{true}, .flying{true}});
+  ios::motion_sample const same{ios::as_measured(held(0, 40), quick.screen.orientation, quick.quarters), quick.now};
+  auto const again{quick.centre.read(same, quick.screen, 1, quick.now + 0.008)};
+  require(again && !again->measured && quick.taken() == 0, "a centre was taken from a tilt read before it was due");
+  // Nor when none came at first, or as LEVEL is pressed at once, back from a shorter one.
+  for(bool const pressed : {false, true}) {
+    auto late{duo(TILT_LANDSCAPE_LEFT)};
+    late.start(0, 40);
+    late.fly(0, 40);
+    late.frame(held(0, 40), {});
+    ios::motion_sample const unread{ios::as_measured(held(0, 40), late.screen.orientation, late.quarters), late.now + 0.008};
+    late.now += pressed ? 5 : ios::tilt_centre::long_pause;
+    if(pressed) {
+      late.centre.level(late.now);
+    } else {
+      late.centre.read(std::nullopt, late.screen, 1, late.now);
+    }
+    late.centre.shown({.flying{true}}, late.now);
+    late.now += 1.0 / 60;
+    auto const old{late.centre.read(unread, late.screen, 1, late.now)};
+    require(old && !old->measured, "back from a time away, a tilt from before it, first read late, was centred on");
+    late.frame(held(0, 70), {.flying{true}});
+    require(at(late.fly(0, 70), 0, 0), "back from a time away, the centre isn't the hold then: " + late.last());
+  }
+  // Nor is it with a centre already due as the time away began.
+  auto left{duo(TILT_LANDSCAPE_LEFT)};
+  left.start(0, 40);
+  left.fly(0, 40);
+  left.frame(held(0, 40), {.flying{true}, .stepped_out{true}});
+  ios::motion_sample const last{ios::as_measured(held(0, 40), left.screen.orientation, left.quarters), left.now + 0.008};
+  left.now += ios::tilt_centre::long_pause;
+  auto const first{left.centre.read(last, left.screen, 1, left.now)};
+  require(first && !first->measured && left.centre.take_notes().empty(), "a centre due before a long time away was taken from a tilt from before it");
+  // Nor one before the device slept a while, which its samples' times leave out.
+  auto slept{duo(TILT_LANDSCAPE_LEFT)};
+  slept.start(0, 40);
+  slept.fly(20, 40);
+  double const sampled{slept.now + 1.0 / 60};
+  slept.now += 30;
+  auto const woken{slept.centre.read(ios::motion_sample{ios::as_measured(held(0, 40), slept.screen.orientation, slept.quarters), sampled}, slept.screen, 1, slept.now)};
+  require(woken && woken->measured && std::abs(woken->deflection.roll) < 0.001, "the tilt before the device slept lingers");
+}
+
+// Where a place shows on the screen of a camera there: how far right of the middle and above it, by the renderer's own
+// projection.
+struct shown_at {
+  double right;
+  double up;
+};
+shown_at on_picture(graphics::camera const &camera, maths::world_position const &place) {
+  auto const turn{maths::make_rotation(camera.attitude)};
+  vec3<double> const away{static_cast<double>(place.x) - camera.position.x, static_cast<double>(place.y) - camera.position.y, static_cast<double>(place.z) - camera.position.z};
+  // The renderer's rotation takes 16-bit vectors: a direction is enough.
+  double const longest{std::max({std::abs(away.x), std::abs(away.y), std::abs(away.z)})};
+  auto const scaled{[&](double const value){return static_cast<int16_t>(std::lround(value / longest * 16'000));}};
+  auto const eye{maths::transform(turn, {scaled(away.x), scaled(away.y), scaled(away.z)})};
+  graphics::perspective_view const view{.bounds{}, .focal_x{1000}, .focal_y{1000}, .centre_x{0}, .centre_y{0}, .rear{false}};
+  auto const point{graphics::project(view, {static_cast<double>(eye.x), static_cast<double>(eye.y), static_cast<double>(eye.z)})};
+  return {point.x, -point.y};
+}
+
+// A place forward metres ahead of a camera's heading, and right metres to its right, as the picture has right, at its height.
+maths::world_position place_from(graphics::camera const &camera, double const forward, double const right) {
+  auto const heading{maths::rotation_real({static_cast<double>(camera.attitude.heading), 0, 0})};
+  auto const away{heading.apply({forward * 100, -right * 100, 0})};
+  return {camera.position.x + static_cast<int32_t>(away.x), camera.position.y + static_cast<int32_t>(away.y), camera.position.z};
+}
+
+void unfolded_sign_checks() {
+  /// On the unfolded iPhone Duo, whose screen is a quarter turn from its body, in the picture the player sees: tilting to
+  /// the right turns the pilot right and rolls the aircraft right, and the buttons' strafes go the way they point
+  resources::geometry_bank const geometry{resources::engine_data_asset()};
+  for(auto const orientation : {TILT_LANDSCAPE_RIGHT, TILT_LANDSCAPE_LEFT}) {
+    for(double const side : {1.0, -1.0}) {
+      auto const way{side > 0 ? "right" : "left"};
+      auto device{duo(orientation)};
+      game::session walk{geometry, world::theatre{}};
+      device.start(-8.5, 30);
+      device.fly(0, 30);
+      auto const ahead{place_from(walk.camera(), 100, 0)};
+      require(std::abs(on_picture(walk.camera(), ahead).right) < 5 && on_picture(walk.camera(), place_from(walk.camera(), 100, 20)).right > 100,
+              "a place to the right doesn't show there");
+      for(int frame{0}; frame != 60; ++frame) {
+        game::input_state input;
+        ios::walk_by_tilt(input, *device.frame(held(side * 15, 30), {.flying{true}}), walk.pilot());
+        walk.advance_time(input, 1.0 / 60);
+      }
+      // What was ahead has gone the other way across the picture.
+      require(on_picture(walk.camera(), ahead).right * side < -100, std::format("tilting {} on foot didn't turn {}", way, way));
+      // The strafe as the game takes it from the left or the right button held.
+      auto const from{walk.camera()};
+      auto const to_side{place_from(from, 100, 0)};
+      auto const place{walk.pilot().position};
+      game::input_state strafe;
+      strafe.strafe = ios::walking_strafe(side < 0, side > 0);
+      for(int frame{0}; frame != 60; ++frame) walk.advance_time(strafe, 1.0 / 60);
+      require(on_picture(walk.camera(), to_side).right * side < 0 && ios::moved_right(place, walk.pilot().position, from.attitude.heading) * side > 1,
+              std::format("strafing {} didn't go {}", way, way));
+
+      world::theatre theatre;
+      theatre.training = true;
+      game::session sortie{geometry, theatre};
+      sortie.begin_scripted_flight({0, 0, 300'000}, {}, 9000, 160, false, 7);
+      for(int frame{0}; frame != 60; ++frame) {
+        auto const stick{tilt_shape(device.frame(held(side * 25, 30), {.flying{true}})->deflection, 1)};
+        game::input_state input;
+        game::apply_joystick(input, {.axes{stick.x, stick.y}}, false);
+        sortie.advance_time(input, 1.0 / 60);
+      }
+      // Rolled to a side, that end of the horizon stands higher in the picture.
+      auto const cockpit{sortie.camera()};
+      require((on_picture(cockpit, place_from(cockpit, 100, 50 * side)).up - on_picture(cockpit, place_from(cockpit, 100, -50 * side)).up) > 20,
+              std::format("tilting {} in flight didn't roll {}", way, way));
+      require(degrees(cockpit.attitude.roll) * side > 0, "the simulator's runs take a roll to the right as positive");
+    }
+  }
+}
+
+void walking_hand_checks() {
+  /// The walking hand, as the simulator's runs walk it: stepping out of an aircraft on the ground with the unfolded screen
+  /// held left side down and tilted back less than it flew, then level, the pilot walks straight, looking level, does as
+  /// each stretch means, and climbs back in, which centres on the hold then
+  resources::geometry_bank const geometry{resources::engine_data_asset()};
+  game::session walk{geometry, world::load_theatre("white_sands")};
+  maths::world_position grounded{walk.world().start};
+  grounded.z = flight::landing_state::aircraft_height;
+  walk.begin_scripted_flight(grounded, {.heading{static_cast<maths::angle>(-8000)}, .pitch{0}, .roll{0}}, 0, 20, false, 7, false);
+  auto device{duo(TILT_LANDSCAPE_LEFT)};
+  for(int frame{0}; frame != 60; ++frame) {
+    device.frame(ios::walking_gravity(-1), {.started{frame == 0}, .flying{true}});
+    walk.advance_time({}, 1.0 / 60);
+  }
+  walk.press(game::action::eject);
+  require(walk.player() == game::player_mode::on_foot && walk.pilot().standing, "the pilot didn't step out onto the ground");
+  ios::walking_record record;
+  std::vector<std::string> lines;
+  double turned{0};
+  double strafed{0};
+  // The frame the pilot steps out in steers nothing, as in the game.
+  device.frame(ios::walking_gravity(-1), {.flying{true}, .stepped_out{true}});
+  double seconds{0};
+  for(int frame{0}; frame != 62 * 60 && walk.player() == game::player_mode::on_foot; ++frame) {
+    seconds = frame / 60.0;
+    auto const tilt{device.frame(ios::walking_gravity(seconds), {.flying{true}})};
+    game::input_state input;
+    ios::walk_by_tilt(input, *tilt, walk.pilot());
+    if(auto const *const stretch{ios::walking_stretch_at(seconds)}) {
+      std::string const button{stretch->button ? stretch->button : ""};
+      input.strafe = ios::walking_strafe(button == "\u25C0", button == "\u25B6");
+    }
+    auto const before{walk.pilot()};
+    walk.advance_time(input, 1.0 / 60);
+    if(walk.player() != game::player_mode::on_foot) break;
+    turned -= degrees(static_cast<maths::angle>(walk.pilot().attitude.heading - before.attitude.heading));
+    strafed += ios::moved_right(before.position, walk.pilot().position, walk.pilot().attitude.heading);
+    for(auto const &line : record.frame(seconds, turned, strafed, -degrees(walk.pilot().attitude.pitch))) lines.push_back(line);
+  }
+  require(walk.player() == game::player_mode::in_aircraft, "the pilot didn't climb back in");
+  require(lines.size() == std::size(ios::walking_stretches) - 1, "the walking hand's stretches before climbing in weren't all measured");
+  device.frame(ios::walking_gravity(seconds), {.flying{true}, .boarded{true}});
+  auto const aboard{device.frame(ios::walking_gravity(seconds), {.flying{true}})};
+  require(aboard && aboard->measured && std::abs(aboard->deflection.pitch) < 0.01 && device.taken() == 3 && device.last().starts_with("event=centre cause=boarded") &&
+          device.last().contains(" z=-0.7"), "climbing back in didn't centre on the hold then: " + device.last());
+  for(auto const &line : lines) {
+    std::cout << line << '\n';
+    require(line.ends_with(": as meant"), line);
+  }
+  // A turn that also carries the pilot sideways isn't as meant.
+  for(auto const &stretch : ios::walking_stretches) {
+    bool const left{stretch.what == ios::walking_stretch::meant::left};
+    if(!left && stretch.what != ios::walking_stretch::meant::right) continue;
+    for(double const drift : {0.0, 12.0}) {
+      ios::walking_record turning;
+      turning.frame(stretch.from + 1, 0, 0, 0);
+      turning.frame(stretch.to - 0.1, left ? -45 : 45, drift, 0);
+      auto const closed{turning.frame(stretch.to, 0, 0, 0)};
+      require(!closed.empty() && closed.back().ends_with(": as meant") == (drift == 0), "a turn is judged wrongly for going sideways: " + (closed.empty() ? "" : closed.back()));
+    }
+  }
+}
+
 } // anonymous namespace
 
 int main() {
@@ -444,6 +1020,9 @@ int main() {
   flight_checks();
   walk_shape_checks();
   walking_checks();
+  centre_checks();
+  unfolded_sign_checks();
+  walking_hand_checks();
   std::cout << "tilt maps to the stick and flies the aircraft" << std::endl;
   return EXIT_SUCCESS;
 }

@@ -23,6 +23,10 @@ int walking_pitch(double const degrees_up) {
   return static_cast<int>(std::lround(std::clamp(-degrees_up * units_per_degree, -static_cast<double>(walking_look_limit), static_cast<double>(walking_look_limit))));
 }
 
+int16_t walking_strafe(bool const left, bool const right) {
+  return static_cast<int16_t>(left - right);
+}
+
 void walk_by_tilt(game::input_state &input, tilt_reading const &tilt, game::person_state const &pilot) {
   input.stick.roll = walking_turn(tilt_walk_turn(tilt.deflection.roll, tilt.sensitivity));
   double const look{tilt_walk_look(tilt.deflection.pitch, tilt.sensitivity)};

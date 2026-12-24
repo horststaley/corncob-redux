@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include "maths/fixed.h"
 #include "tilt.h"
 
 namespace corncob::game {
@@ -15,6 +16,9 @@ namespace corncob::ios {
 // Gravity in the device's frame for the screen held in landscape right, turned clockwise by roll and tilted back from
 // upright by back, in degrees: what Core Motion measures, made up for the simulator, which measures none.
 tilt_vec3 held_at(double roll, double back);
+// That gravity as a device measures it in its own axes, its screen the way up given and mounted quarters quarter turns from
+// its body.
+tilt_vec3 as_measured(tilt_vec3 held, tilt_orientation orientation, int quarters);
 
 // Core Motion's samples, 60 a second, as the app takes them.
 double constexpr samples_per_second{60.0};
@@ -34,19 +38,24 @@ struct shaky_hand {
   static double back(double seconds);
 };
 
-// A made-up hand for walking, which turns the pilot left, then right, and looks up, then down, coming back level after
-// each, in stretches from when the pilot is first seen walking. Before then, and from the start, the screen is held level
-// and tilted back 30 degrees, rather than the default centre's 40, so that the view stays level only if walking starts
-// from a recentre, as stepping out of an aircraft does.
+// A made-up hand for walking. Aboard an aircraft on the ground the screen is held 8.5 degrees left side down and tilted
+// back 45, and for half a second as the pilot steps out of it, tilted back 30. Then, in stretches from when the pilot is
+// first seen walking, it is level, turns the pilot left, then right, looks up, then down, coming back level after each,
+// and, held level, presses the pad's buttons to strafe left, then right: so level walks straight only if left and right
+// are measured from true level, and looks level only if stepping out took the centre. Last, tilted back 45 again, it
+// strafes the pilot back into the aircraft, which ends the walk.
 struct walking_stretch {
-  enum class meant {level, left, right, up, down};
+  enum class meant {level, left, right, up, down, strafe_left, strafe_right, climb_in};
   char const *name;
   double from;                                                                 // Seconds after walking began.
   double to;
   double roll;                                                                 // The hold, in degrees, as held_at takes it.
   double back;
   meant what;
+  char const *button{nullptr};                                                 // The pad's button held, by its label.
 };
+// How long after stepping out the hand still holds the screen left side down.
+double constexpr stepping_out_seconds{0.5};
 inline constexpr walking_stretch walking_stretches[]{
   {"level", 0, 5, 0, 30, walking_stretch::meant::level},
   {"turn left", 5, 11, -10, 30, walking_stretch::meant::left},
@@ -57,6 +66,12 @@ inline constexpr walking_stretch walking_stretches[]{
   {"level after looking up", 30, 36, 0, 30, walking_stretch::meant::level},
   {"look down", 36, 41, 0, 45, walking_stretch::meant::down},
   {"level after looking down", 41, 47, 0, 30, walking_stretch::meant::level},
+  // The pilot faces so that this goes past the aircraft and on, by more than the 40 metres after which nearing it boards it.
+  {"strafe left", 47, 51, 0, 30, walking_stretch::meant::strafe_left, "\u25C0"},
+  // Shorter, to stop more than the 20 metres short of the aircraft at which the pilot climbs in.
+  {"strafe right", 51, 53, 0, 30, walking_stretch::meant::strafe_right, "\u25B6"},
+  {"level after strafing", 53, 57, 0, 30, walking_stretch::meant::level},
+  {"climb in", 57, 62, 0, 45, walking_stretch::meant::climb_in, "\u25B6"},
 };
 
 // The walking hand's gravity, seconds after walking began: negative before it has, and level after the last stretch.
@@ -64,13 +79,16 @@ tilt_vec3 walking_gravity(double seconds);
 // The stretch the walking hand is in, seconds after walking began; none before or after them.
 walking_stretch const *walking_stretch_at(double seconds);
 
-// What the pilot did over each of the walking hand's stretches: how far the heading turned and where the view looked,
-// from a second in, once the steadying has followed the hand there.
+// How far a move on the ground went to the right of a pilot at a heading, in metres.
+double moved_right(maths::world_position const &from, maths::world_position const &to, maths::angle heading);
+
+// What the pilot did over each of the walking hand's stretches: how far the heading turned, how far the pilot moved to the
+// side and where the view looked, from a second in, once the steadying has followed the hand there.
 class walking_record {
 public:
-  // A frame, seconds after walking began, with the pilot's turn since then and the view's pitch, in degrees, positive
-  // right and up. A line for the log for each stretch that ended before it.
-  std::vector<std::string> frame(double seconds, double turned, double pitch);
+  // A frame, seconds after walking began, with the pilot's turn and the metres moved sideways since then and the view's
+  // pitch, in degrees, positive right and up. A line for the log for each stretch that ended before it.
+  std::vector<std::string> frame(double seconds, double turned, double strafed, double pitch);
 
 private:
   std::size_t stretch{0};                                                      // The stretch being measured,
@@ -80,6 +98,8 @@ private:
   double last_at{0};
   double turned_from{0};                                                       // the pilot's turn then,
   double turned_last{0};
+  double strafed_from{0};                                                      // the metres moved sideways then,
+  double strafed_last{0};
   double pitch_least{0};                                                       // and the view's pitch between them.
   double pitch_most{0};
   std::string close() const;

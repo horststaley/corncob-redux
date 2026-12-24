@@ -540,6 +540,13 @@ pad_buttons every_pad_button(bool const sends) {
   return held;
 }
 
+- (std::optional<control_id>)controlUnder:(std::string const &)label {
+  auto const labelled{std::ranges::find(keys, label, &pad_key::label)};
+  if(labelled == keys.end()) return std::nullopt;
+  auto const *const under{[self keyAt:CGPointMake(CGRectGetMidX(labelled->frame), CGRectGetMidY(labelled->frame))]};
+  return under && under->id.button == pad_button::control ? std::optional{under->id.control} : std::nullopt;
+}
+
 - (std::vector<pad_tap>)takeTaps {
   return std::exchange(taps, {});
 }

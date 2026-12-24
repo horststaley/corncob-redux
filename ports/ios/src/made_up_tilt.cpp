@@ -7,6 +7,7 @@
 #include <utility>
 #include "game/joystick.h"
 #include "game/session.h"
+#include "screen_turn.h"
 
 namespace corncob::ios {
 
@@ -92,17 +93,29 @@ tilt_vec3 held_at(double const roll, double const back) {
   return {up, -across, -std::sin(b)};
 }
 
+tilt_vec3 as_measured(tilt_vec3 const held, tilt_orientation const orientation, int const quarters) {
+  // Landscape left is landscape right upside down.
+  return screen_gravity(orientation == TILT_LANDSCAPE_LEFT ? tilt_vec3{-held.x, -held.y, held.z} : held, -quarters);
+}
+
 walking_stretch const *walking_stretch_at(double const seconds) {
   auto const found{std::ranges::find_if(walking_stretches, [&](walking_stretch const &stretch){return seconds >= stretch.from && seconds < stretch.to;})};
   return found == std::end(walking_stretches) ? nullptr : &*found;
 }
 
 tilt_vec3 walking_gravity(double const seconds) {
+  if(seconds < stepping_out_seconds) return held_at(-8.5, seconds < 0 ? 45.0 : 30.0);
   auto const *const stretch{walking_stretch_at(seconds)};
   return stretch ? held_at(stretch->roll, stretch->back) : held_at(0.0, 30.0);
 }
 
-std::vector<std::string> walking_record::frame(double const seconds, double const turned, double const pitch) {
+double moved_right(maths::world_position const &from, maths::world_position const &to, maths::angle const heading) {
+  auto const left{maths::rotation_real({static_cast<double>(heading), 0, 0}).apply({0, 1, 0})};
+  double constexpr units_per_metre{100.0};
+  return -((static_cast<double>(to.x) - from.x) * left.x + (static_cast<double>(to.y) - from.y) * left.y) / units_per_metre;
+}
+
+std::vector<std::string> walking_record::frame(double const seconds, double const turned, double const strafed, double const pitch) {
   std::vector<std::string> lines;
   for(; stretch < std::size(walking_stretches) && seconds >= walking_stretches[stretch].to; ++stretch) {
     lines.push_back(close());
@@ -113,11 +126,13 @@ std::vector<std::string> walking_record::frame(double const seconds, double cons
     started = true;
     first_at = seconds;
     turned_from = turned;
+    strafed_from = strafed;
     pitch_least = pitch_most = pitch;
     frames = 0;
   }
   last_at = seconds;
   turned_last = turned;
+  strafed_last = strafed;
   pitch_least = std::min(pitch_least, pitch);
   pitch_most = std::max(pitch_most, pitch);
   ++frames;
@@ -128,7 +143,10 @@ std::string walking_record::close() const {
   auto const &done{walking_stretches[stretch]};
   if(!started || frames < 2 || last_at <= first_at) return std::format("walking hand, {}: too few frames to measure", done.name);
   double const turn{turned_last - turned_from};
-  bool const still{std::abs(turn) <= 0.5};
+  double const strafe{strafed_last - strafed_from};
+  bool const straight{std::abs(turn) <= 0.5};
+  bool const in_place{std::abs(strafe) <= 0.05};
+  bool const still{straight && in_place};
   bool const level{std::abs(pitch_least) <= 0.5 && std::abs(pitch_most) <= 0.5};
   bool const steady{pitch_most - pitch_least <= 0.1};
   bool meant{false};
@@ -137,10 +155,10 @@ std::string walking_record::close() const {
     meant = still && level && steady;
     break;
   case walking_stretch::meant::left:
-    meant = turn <= -20.0 && level;
+    meant = turn <= -20.0 && in_place && level;
     break;
   case walking_stretch::meant::right:
-    meant = turn >= 20.0 && level;
+    meant = turn >= 20.0 && in_place && level;
     break;
   case walking_stretch::meant::up:
     meant = still && steady && pitch_least >= 5.0;
@@ -148,10 +166,18 @@ std::string walking_record::close() const {
   case walking_stretch::meant::down:
     meant = still && steady && pitch_most <= -5.0;
     break;
+  case walking_stretch::meant::strafe_left:
+    meant = straight && level && strafe <= -1.0;
+    break;
+  case walking_stretch::meant::strafe_right:
+    meant = straight && level && strafe >= 1.0;
+    break;
+  case walking_stretch::meant::climb_in:
+    break;                                                                     // Aboard, the pilot would have stopped walking before its end.
   }
-  return std::format("walking hand, {}: turned {:+.1f} degrees in {:.1f} s, {:+.1f} a second (positive right); view pitch {:+.2f} to {:+.2f} degrees "
+  return std::format("walking hand, {}: turned {:+.1f} degrees in {:.1f} s, {:+.1f} a second, moved {:+.1f} m sideways (positive right); view pitch {:+.2f} to {:+.2f} degrees "
                      "(positive up): {}",
-                     done.name, turn, last_at - first_at, turn / (last_at - first_at), pitch_least, pitch_most, meant ? "as meant" : "NOT as meant");
+                     done.name, turn, last_at - first_at, turn / (last_at - first_at), strafe, pitch_least, pitch_most, meant ? "as meant" : "NOT as meant");
 }
 
 double shaky_hand::roll(double const seconds) {
