@@ -26,10 +26,10 @@ sat otherwise, and the old centre could put you straight into a dive.
 **LEVEL**, top left, makes however you hold it then the centre, side to side
 too, until the next is taken. If you play lying down or leaning, press
 **LEVEL** once a flight, and again after changing position: a lean of more than
-12 degrees that it takes stays your level through radio messages, stepping out
-and climbing in, until the next flight starts, you are away for a minute or
-more, or you press it again. A smaller lean lasts only until the next centre is
-taken. From the centre:
+12 degrees that it takes stays your level through radio messages, stepping out,
+climbing in and folding or unfolding, until the next flight starts, you are away
+for a minute or more, or you press it again. A smaller lean lasts only until the
+next centre is taken. From the centre:
 
 - turn the screen like a steering wheel to roll: clockwise rolls right;
 - tilt the top edge away from you to push the nose down, and towards you to

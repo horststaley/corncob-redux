@@ -161,6 +161,21 @@ void turn_checks() {
   }
   require(screen_gravity({1, 2, 3}, 5).x == screen_gravity({1, 2, 3}, 1).x && screen_gravity({1, 2, 3}, -1).y == screen_gravity({1, 2, 3}, 3).y,
           "quarter turns aren't counted round");
+  // The turn's direction, by gravity as the unfolded Duo's body measures it, worked out from how the phone inside is held
+  // rather than by the turn itself: upright for landscape left, so down its y, and upside down for landscape right. A
+  // clockwise turn puts its lower right, or upside down its lower left, to the bottom.
+  for(auto const orientation : {TILT_LANDSCAPE_LEFT, TILT_LANDSCAPE_RIGHT}) {
+    double const foot{orientation == TILT_LANDSCAPE_LEFT ? -1.0 : 1.0};
+    auto const deflection{[&](double const roll, double const back){
+      double const down{std::cos(radians(back))};
+      tilt_vec3 const body{-foot * std::sin(radians(roll)) * down, foot * std::cos(radians(roll)) * down, -std::sin(radians(back))};
+      return tilt_deflection(screen_gravity(body, ios::duo_quarters), orientation, tilt_default_reference(orientation));
+    }};
+    auto const near{[](double const angle, double const wanted){return std::abs(angle - radians(wanted)) < 1e-9;}};
+    require(near(deflection(0, 40).roll, 0) && near(deflection(0, 40).pitch, 0), "the unfolded Duo held level isn't level");
+    require(near(deflection(0, 55).pitch, -15) && near(deflection(0, 25).pitch, 15), "the unfolded Duo's top tilted away doesn't push the nose down");
+    require(near(deflection(20, 0).roll, 20) && near(deflection(-20, 0).roll, -20), "the unfolded Duo turned clockwise doesn't roll right");
+  }
 }
 
 struct flown {
