@@ -315,8 +315,8 @@ jobs:
 
   # The logs and artifacts of the jobs above, looked through for a receiver's address: the made-up one that the app's
   # builds were given, and on master any the TestFlight job was, which needs both apps. It runs whenever an
-  # app was kept, even if its job then failed or the run was cancelled; with none, as when no Mac was free, there is
-  # nothing to look through.
+  # app was kept, even if its job then failed or was cancelled; with none, as when no Mac was free, there is nothing to
+  # look through.
   receiver-address:
     name: ios / no receiver address made public
     runs-on: ubuntu-24.04

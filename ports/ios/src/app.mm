@@ -500,9 +500,9 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 }
 
 // Time for the app to run in the background, asked for before it goes there, as the system may take a moment to grant it:
-// only where there is a session to send.
+// only where sessions are sent. There may be some to send even once the game has stopped and its session has ended.
 - (void)holdOpen {
-  if(held_open != UIBackgroundTaskInvalid || !session || !sender || ![self sendsSessions]) return;
+  if(held_open != UIBackgroundTaskInvalid || !logging || !sender || ![self sendsSessions]) return;
   __weak CorncobGameController *const weak{self};
   held_open = [UIApplication.sharedApplication beginBackgroundTaskWithName:@"play" expirationHandler:^{
     CorncobGameController *const controller{weak};
@@ -523,15 +523,14 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 
 - (void)goAway {
   away = true;
-  if(!session) {
-    // None to close, as once the game has stopped: any still to be sent are tried at once.
-    [sender tryNow];
-    [self letGo:held_open];
-    return;
-  }
   // Asked for again if the system took it back while the app was inactive.
   [self holdOpen];
   if(held_open == UIBackgroundTaskInvalid) return;
+  if(!session) {
+    // None to close: any still to be sent are tried at once.
+    [self sendHeldOpen];
+    return;
+  }
   __weak CorncobGameController *const weak{self};
   parting = [NSTimer scheduledTimerWithTimeInterval:brief_absence repeats:NO block:^(NSTimer *) {[weak partNow];}];
 }
@@ -546,6 +545,11 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   if(game) game->record(nullptr);
   session.reset();
   [self updateSending];
+  [self sendHeldOpen];
+}
+
+// Sends what there is in the time held, which is let go once that is done.
+- (void)sendHeldOpen {
   __weak CorncobGameController *const weak{self};
   UIBackgroundTaskIdentifier const held{held_open};
   [sender finishWithin:30 then:^{[weak letGo:held];}];
