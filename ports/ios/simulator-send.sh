@@ -116,7 +116,7 @@ expect "with the receiver failing" "$third 503"
 # Fails again at the start, and works from then on: the next try comes a minute after.
 play again 90 &
 playing=$!
-for (( waited = 0; waited < 120; ++waited )); do
+while kill -0 "$playing" 2> /dev/null; do
   (( $(grep -c "^$third 503$" "$out/requests.txt") >= 2 )) && break
   sleep 1
 done
@@ -150,13 +150,15 @@ start() {
   echo "send-$name: $*"
   within 600 xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" --skip-intro --no-sound --no-music "$@" > "$out/$name.log" 2>&1 &
   launched=$!
-  local waited
-  for (( waited = 0; waited < 240; ++waited )); do
-    grep -q '^presented: ' "$out/$name.log" && break
+  local began=$SECONDS
+  until grep -q '^presented: ' "$out/$name.log"; do
+    if (( SECONDS - began >= 240 )) || ! kill -0 "$launched" 2> /dev/null; then
+      complain "the run $name never showed its screen"
+      break
+    fi
     sleep 1
   done
-  took "sending: the launch of $name" "$waited" 30
-  (( waited < 240 )) || complain "the run $name never showed its screen"
+  took "sending: the launch of $name" $(( SECONDS - began )) 30
   sleep 3
 }
 quit() {
@@ -168,9 +170,9 @@ await_end() {
   (( $? != 142 )) || complain "the run $started never ended"
 }
 
-# How often the newest session says that the app came to STATE.
+# How often the sessions say that the app came to STATE.
 states() {
-  grep -c " app state=$1\$" "$sessions/$(newest).log"
+  cat "$sessions"/session-*.log | grep -c " app state=$1\$"
 }
 
 # Leaves the app for the home screen, or, where the simulator won't show that, another app.
@@ -190,7 +192,14 @@ go_home() {
 # Comes back to the app, which must still be running.
 come_back() {
   kill -0 "$launched" 2> /dev/null || complain "the app had ended, rather than being left"
-  simctl launch "$device" "$bundle" || complain "the app could not be come back to"
+  local before waited
+  before=$(states foreground)
+  simctl launch "$device" "$bundle"
+  for (( waited = 0; waited < 60; ++waited )); do
+    (( $(states foreground) > before )) && break
+    sleep 1
+  done
+  (( waited < 60 )) || complain "the app could not be come back to"
   sleep 3
 }
 
@@ -245,11 +254,13 @@ done
 # shellcheck disable=SC2046 # Names without spaces, a word each.
 python3 "$here/read-telemetry.py" --strict $(parts "$left" | sed "s|.*|$sessions/&.log|") > "$out/play.txt" || complain "read-telemetry.py could not join the play's parts"
 
-start crash-back --crash-at=150
+# Crashed from outside, by the signal of a real one, so that it comes after the return however slow the simulator is.
+start crash-back
 go_home
 left=$(newest)
 await crash-back "$left" 200
 come_back
+pkill -SEGV -f "/$device/.*/Corncob.app/Corncob" || { complain "the app could not be crashed"; simctl terminate "$device" "$bundle"; }
 await_end
 crashed_back=$(newest)
 expect "after a crash on coming back" "$left 200"
@@ -290,15 +301,16 @@ done
 grep -q ' crash signal=' "$out/kept/$crashed"-*.log || complain "the crash isn't in the session sent"
 
 # The menu with its LOG and SEND buttons, upright, of an app left running for it.
-simctl launch --terminate-running-process "$device" "$bundle" --skip-intro --no-sound --no-music
-sleep 15
+start menu
+sleep 5
+kill -0 "$launched" 2> /dev/null || complain "the app had ended before the screenshot of its menu"
 if simctl io "$device" screenshot "$out/menu.png"; then
   read -r width height < <(sips -g pixelWidth -g pixelHeight "$out/menu.png" | awk '/pixelWidth/ {w = $2} /pixelHeight/ {h = $2} END {print w, h}')
   (( width > height )) || sips --rotate 270 "$out/menu.png" > /dev/null
 else
   complain "no screenshot of the menu"
 fi
-simctl terminate "$device" "$bundle"
+quit
 
 slow_steps | tee "$out/slow-steps.txt"
 (( failed )) || echo "Sending sessions: each was sent once, and again only after a failed try"
