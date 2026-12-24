@@ -64,6 +64,7 @@ using control_set = std::bitset<game::control_count>;
 struct pad_scene {
   pad_context context{pad_context::menus};
   bool typing{false};                                                          // A page asking for typing: the keyboard's button.
+  bool settings{false};                                                        // The menu whose TILT, LOG and SEND show.
   std::string sensitivity;                                                     // The tilt button's label.
   control_set available;                                                       // The controls that apply now.
   control_set lit;                                                             // Those whose state is on.
@@ -99,6 +100,8 @@ pad_buttons every_pad_button(bool sends);
 @property(nonatomic, copy) NSString *sending;
 // Lays out the buttons for the scene, if it changed.
 - (void)show:(corncob::ios::pad_scene const &)scene;
+// Says the text over the middle of the pad for some seconds, whatever page shows, in place of what it said before.
+- (void)announce:(NSString *)text for:(NSTimeInterval)seconds;
 // Opens or closes the pop-out.
 - (void)showMore:(BOOL)open;
 // The held controls with a finger on their buttons.

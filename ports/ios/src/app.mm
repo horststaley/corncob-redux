@@ -24,6 +24,7 @@
 #include <sys/sysctl.h>
 #include "game/preferences.h"
 #include "hid_keys.h"
+#include "menu_settings.h"
 #include "metal_presenter.h"
 #include "screen_turn.h"
 #include "session_sender.h"
@@ -43,9 +44,9 @@ using corncob::ios::pad_button;
 using corncob::ios::pad_context;
 using corncob::platform::key_action;
 
-// The sensitivities the tilt button steps through; 0 turns tilt off.
-std::array<double, 6> constexpr sensitivities{0.0, 0.5, 0.75, 1.0, 1.5, 2.0};
-NSString *const sensitivity_setting{@"tiltSensitivity"};
+// The tilt's sensitivity. One kept as tiltSensitivity, by builds before GEN-161, may be a stray touch's, so it goes unread
+// and the tilt starts again at 1.
+NSString *const sensitivity_setting{@"tiltSensitivityChosen"};
 // Whether play sessions are recorded, on unless turned off.
 NSString *const telemetry_setting{@"telemetry"};
 // Whether finished sessions are sent to the build's receiver, if it names one, on unless turned off.
@@ -309,6 +310,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   // A and B, pressed in the menus and still held: not the guns or a missile until let go.
   bool accept_held_over;
   bool back_held_over;
+  corncob::ios::tilt_steps stepper;
   bool captured;
   bool presented;                                                              // Whether a frame has been presented, which the log says
                                                                                // once, for simulator-run.sh's screenshots.
@@ -667,6 +669,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   corncob::ios::pad_scene scene{
     .context{!shown.flying ? pad_context::menus : shown.walking ? pad_context::walking : pad_context::flight},
     .typing{shown.menu_text},
+    .settings{shown.settings},
     .sensitivity{[self sensitivityLabel].UTF8String},
     .available{shown.available},
     .lit{shown.lit},
@@ -1063,11 +1066,14 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
         }
         break;
       case pad_button::sensitivity: {
-        double const now{[self sensitivity]};
-        auto const at{std::ranges::find_if(sensitivities, [&](double const step){return step >= now - 1e-9;})};
-        double const chosen{at == sensitivities.end() || at + 1 == sensitivities.end() ? sensitivities.front() : *(at + 1)};
-        [NSUserDefaults.standardUserDefaults setDouble:chosen forKey:sensitivity_setting];
-        if(session) session->line("setting", "tilt={:.2f}", chosen);
+        auto const chosen{stepper.tap([self sensitivity], CACurrentMediaTime())};
+        if(!chosen) {
+          [pad announce:@"TAP AGAIN: TILT OFF" for:corncob::ios::tilt_steps::asks_for];
+          break;
+        }
+        [NSUserDefaults.standardUserDefaults setDouble:*chosen forKey:sensitivity_setting];
+        if(session) session->line("setting", "tilt={:.2f}", *chosen);
+        [pad announce:[self sensitivityLabel] for:2.5];
         break;
       }
       case pad_button::mission:

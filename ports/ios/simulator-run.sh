@@ -7,8 +7,8 @@
 # of it; stills of GEN-49's White Sands landing with each renderer at set moments, as the capture tool takes them; a
 # short session played through a menu and back, and one that crashes, each read by read-telemetry.py; the home screen
 # with the app's icon; and simulator-send.sh's sending of sessions. On that iPhone, the iPhone Duo, an iPad and a small
-# iPhone: screenshots of the buttons in flight and on foot, with their pop-out shut and open, and the screen each gives
-# the app in each run's log. The Duo's are taken folded, on its outer screen, and then unfolded, on its inner one, by
+# iPhone: screenshots of the buttons in the main menu, before a flight and with one paused, and in flight and on foot,
+# with their pop-out shut and open, and the screen each gives the app in each run's log. The Duo's are taken folded, on its outer screen, and then unfolded, on its inner one, by
 # the devicehubctl that DEVICEHUBCTL names (github.com/ChrisThoma/devicehubctl), as simctl has no way to unfold it; with
 # no DEVICEHUBCTL the Duo stays folded, and a devicehubctl that can't unfold it fails those stills alone. Each run's
 # recorded session, where it recorded one, is kept in OUTPUT_DIRECTORY/telemetry, named for the run.
@@ -299,10 +299,14 @@ recorded() {
   grep -Eq "^[0-9]+\.[0-9]{3} $2" "$out/telemetry/$1.log" 2> /dev/null || { echo "::error::The session of $1 has no line '$2'"; failed=1; }
 }
 
-# The buttons, with the pop-out shut and open, as PREFIX-flight, PREFIX-walking and those with -more: in flight, flown by
-# the made-up tilt, and on foot, where free flight starts without it, once Enter has put away the first radio message.
+# The buttons in the main menu, as PREFIX-menu, and with a flight paused, as PREFIX-paused; and with the pop-out shut and
+# open, as PREFIX-flight, PREFIX-walking and those with -more: in flight, flown by the made-up tilt, and on foot, where
+# free flight starts without it, once Enter has put away the first radio message.
 controls() {
   local more
+  take "$1-menu" 300 5 --skip-intro --seconds=900 --no-sound --no-music
+  take "$1-paused" 300 13 --theatre=white_sands --renderer=gpu --throttle-up=8 --simulate-tilt=wave --press=escape@8 --seconds=900 \
+    --no-sound --no-music
   for more in "" "-more"; do
     take "$1-flight$more" 300 13 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=900 --no-sound \
       --no-music ${more:+--show-more}
@@ -321,7 +325,7 @@ hinge() {
 duo_controls() {
   local prefix=$1 where=$2 name
   controls "$prefix"
-  for name in "$prefix"-{flight,walking}{,-more}; do
+  for name in "$prefix"-{menu,paused} "$prefix"-{flight,walking}{,-more}; do
     if ! grep '^screen: ' "$out/$name.log" | tail -n 1 | grep -qF "$where"; then
       echo "::error::$name was not on the screen it was for: its still is removed"
       failed=1

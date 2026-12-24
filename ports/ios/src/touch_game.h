@@ -49,6 +49,7 @@ struct shown_frame {
   render::framebuffer const *readout{nullptr};
   bool flying{false};                                                          // In flight, rather than in the menus.
   bool menu_text{false};                                                       // A page asking for typing, such as a pilot's name.
+  bool settings{false};                                                        // The main menu, a paused flight's too, where settings may be changed.
   bool naming{false};                                                          // Typing a name or number, rather than keys of a page.
   bool stepped_out{false};                                                     // The pilot left an aircraft since the last frame in flight.
   // In flight, for the buttons: whether on foot, the controls that apply, those that are on, such as the flaps, whether

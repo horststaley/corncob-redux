@@ -70,11 +70,19 @@ A controller's left stick on foot works as before, as a mouse does on the PC:
 it turns you, and looks up and down at a rate, through the original's joystick
 response, and its view stays where the stick leaves it.
 
-**TILT**, at the top right of the menus, steps the sensitivity through ×0.5,
-×0.75, ×1, ×1.5 and ×2 (full deflection, and on foot the full turn, at 62, 42,
-32, 22 and 17 degrees), then
-off; off, the device's motion is ignored, for flying with a controller or a
-keyboard. The setting is kept.
+**TILT**, at the top left of the main menu, which is the paused menu too, steps
+the sensitivity through ×0.5, ×0.75, ×1, ×1.5 and ×2 (full deflection, and on
+foot the full turn, at 62, 42, 32, 22 and 17 degrees), and shows the new one
+across the screen for a moment. At ×2 it asks for a second tap, within 4
+seconds, to turn tilt off; off, the device's motion is ignored, for flying with
+a controller or a keyboard. The setting is kept, but one made in a build before
+these safeguards is not: the tilt starts again at ×1.
+
+**TILT**, and **LOG** and **SEND** below it, change a setting, so they are kept
+from stray touches. They show on that menu alone, not on radio messages or other
+pages, far from where **MENU** is in play. A touch counts only if it begins a
+second or more after the menu shows and lasts no more than a second: a thumb at
+rest, or a quick second tap after **MENU**, changes nothing.
 
 ### Buttons
 
@@ -141,9 +149,9 @@ the flight buttons, from where you stand.
 
 In the menus, the arrows move as the arrow keys do, **OK** is Enter and
 **BACK** is Escape. Where the game asks for a name, **ABC** brings up the
-on-screen keyboard. **LOG ON**, beside **TILT**, turns the record of play
-sessions off, and **LOG OFF** on again; **SEND ON** and **SEND OFF**, beside
-it, do so for sending them, in a build that can (see [Play sessions](#play-sessions)).
+on-screen keyboard. On the main menu, **LOG ON**, below **TILT**, turns the
+record of play sessions off, and **LOG OFF** on again; **SEND ON** and **SEND
+OFF**, below it, do so for sending them, in a build that can (see [Play sessions](#play-sessions)).
 
 A hardware keyboard works as on the PC, every key binding included. A game
 controller flies with its left stick, the right stick's sideways movement as
@@ -181,7 +189,7 @@ growing at 10 MB, which takes many hours of play.
 AirDrop it to a Mac, or save it and attach it to a message. On a Mac, Finder
 shows the same folder for a connected iPhone, under **Files**, **Corncob**.
 
-**Turning it off.** **LOG ON**, at the top right of the menus, beside **TILT**,
+**Turning it off.** **LOG ON**, at the top left of the main menu, below **TILT**,
 stops the session being recorded and turns the record off, and the app
 remembers it; **LOG OFF** turns it on again, starting a new session. Sessions
 already kept stay until deleted in the Files app. While it is off, nothing is
@@ -297,7 +305,7 @@ the receiver refuses for what it is waits until the app next starts. One
 deleted, by hand or to make room for newer ones, before it could be sent is
 never sent.
 
-**Turning it off.** **SEND ON**, at the top right of the menus, beside **LOG**,
+**Turning it off.** **SEND ON**, at the top left of the main menu, below **LOG**,
 stops sending, at once if a session is on its way, and the app remembers it;
 **SEND OFF** turns it on again. Both **SEND** and **LOG** must be on for
 anything to be sent.
