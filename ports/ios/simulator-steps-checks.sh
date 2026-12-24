@@ -7,6 +7,9 @@
 set -uo pipefail
 
 source "$(dirname "$0")/simulator-steps.sh" || exit 1
+defaults="${tries[*]} / $takes takes / $retakes_left s"               # As simulator-run.sh has them, checked below.
+( within 1 sleep 3 ) 2> /dev/null
+alarmed=$?                                                            # The real within, checked below.
 tries=(1 2 4)                                                         # Short tries: 1.5 s outlasts the first.
 stand_in=$(mktemp -d) || exit 1
 mkdir "$stand_in/bin" || exit 1
@@ -70,7 +73,7 @@ check() {
 fresh() {
   pkill -P "$launched" 2> /dev/null
   kill "$app" "$launched" 2> /dev/null
-  rm -f "$stand_in"/*-stalls "$stand_in"/*-failures "$stand_in/unlisted" "$stand_in/calls" \
+  rm -f "$stand_in"/*-stalls "$stand_in"/*-failures "$stand_in/unlisted" "$stand_in/calls" "$stand_in/limits" \
     "$stand_in/late" "$stand_in/durations" "$stand_in/run-options"
   touch "$stand_in/calls"
   sleep 600 &
@@ -93,6 +96,17 @@ briefly() {
   echo "$app" > "$stand_in/app"
   echo "$launched" > "$stand_in/launched"
 }
+# within, as the steps have it, but noting each limit a simctl step is given, as LIMIT KIND, a line each, in
+# STAND_IN/limits, and holding none longer than 8 s, so that a simctl step that stalls past its limit outlasts it.
+within() {
+  local seconds=$1
+  shift
+  if [[ $1 == xcrun ]]; then
+    echo "$seconds $3" >> "$stand_in/limits"
+    (( seconds > 8 )) && seconds=8
+  fi
+  perl -e 'alarm shift; exec @ARGV or exit 127' "$seconds" "$@"
+}
 # The calls the stand-in had of KIND.
 calls() {
   grep -cx "$1" "$stand_in/calls"
@@ -108,6 +122,9 @@ slowly() {
   local tries=(30 60 120)
   "$@"
 }
+
+check "the steps' own tries and time for retakes" "$defaults" is "30 60 120 / 3 takes / 600 s"
+check "within: a command that outlasts its seconds is stopped with SIGALRM's 142" "$alarmed" is 142
 
 fresh
 running quick > /dev/null
@@ -201,12 +218,12 @@ fresh
 echo 1 > "$stand_in/terminate-failures"
 ( sleep 0.5; pkill -P "$launched"; kill "$launched" ) > /dev/null 2>&1 &
 end_app overstayed-while-waiting $(( SECONDS + 1 )) > /dev/null
-check "end_app: a launch gone past its deadline while simctl's failure is waited out leaves it to the launch's status" "$?" is 2
+check "end_app: a launch gone past its deadline while simctl's failure is waited out, no try timed out, ended by itself" "$?" is 1
 
 fresh
 stop "$app" "$launched"
 end_app overstayed-ended "$SECONDS" > /dev/null
-check "end_app: a launch gone by its deadline leaves how the app ended to the launch's status" "$?" is 2
+check "end_app: an app simctl finds gone, its launch gone by its deadline, ended by itself, its launch's alarm though it was" "$?" is 1
 
 fresh
 stop "$launched"
@@ -228,6 +245,8 @@ end_app stuck $(( SECONDS + 600 )) > "$stand_in/out"
 check "end_app: a stuck simulator's app goes unheeded" "$?" is 0
 check "end_app: simctl is asked three times" "$(calls terminate)" is 3
 check "end_app: a stuck simulator is shut down and booted again" "$(calls shutdown) $(calls boot) $(calls bootstatus)" is "1 1 1"
+check "end_app: each step of the reboot is given its time" "$(grep -E ' (shutdown|boot|bootstatus)$' "$stand_in/limits" | tr '\n' ,)" is \
+  "120 shutdown,120 boot,300 bootstatus,"
 check "end_app: the app isn't installed again, which would wipe what it kept, such as the run's session" "$(calls use)" is 0
 sleep 0.5
 check "end_app: the run's launch is stopped" "$(kill -0 "$launched" 2> /dev/null && echo running)" is ""
@@ -269,10 +288,10 @@ check "end_app: and is listed as not booted again" "$slow" has "stuck-unbooted: 
 fresh
 device=99999999-0000-1111-2222-333333333333
 printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
-echo 1 > "$stand_in/boot-failures"
+echo 9 > "$stand_in/boot-stalls"
 late=1
-end_app stuck-boot-refused $(( SECONDS + 600 )) > "$stand_in/out"
-check "end_app: a stuck simulator simctl won't boot again fails, not waited for, and isn't taken again on" \
+end_app stuck-boot-stalled $(( SECONDS + 600 )) > "$stand_in/out"
+check "end_app: a stuck simulator that doesn't boot again in its time fails, not waited for, and isn't taken again on" \
   "$failed $late $(calls bootstatus)" is "1 0 0"
 check "end_app: and says so" "$(cat "$stand_in/out")" has "could not be booted again"
 

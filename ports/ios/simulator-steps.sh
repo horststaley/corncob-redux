@@ -48,10 +48,11 @@ running() {
 
 # Ends the app, after the screenshot of the run NAME, whose launch its alarm stops at DEADLINE, in SECONDS. 0 once it
 # has ended here, or may have, so that how it ended goes unheeded; 1 if it ended by itself, so that how it ended counts:
-# its launch ended a second or more before the deadline, before simctl was asked, or within 5 s of simctl failing to end
-# it, no try having timed out; 2 if its launch ended later than that, which its alarm may have stopped with the app
-# still running, so that the launch's status says which: SIGALRM's 142 if its alarm did, and the app is ended all the
-# same, as it is after 0. A simulator that doesn't end it, each try
+# its launch ended a second or more before the deadline, before simctl was asked, or simctl, failing to end it, found its
+# launch gone, or gone within 5 s, no try having timed out (past the deadline, only a simctl error while the app still
+# ran, its launch stopped by its alarm, would make that wrong); 2 if its launch was gone past the deadline, which its
+# alarm may have stopped with the app still running, and simctl then ended the app, or the simulator was stuck, so that
+# the launch's status says which: SIGALRM's 142 if its alarm did. A simulator that doesn't end it, each try
 # given longer than the last, is stuck: its launch is stopped, and it is rebooted, once, each step of that timed; a
 # simulator stuck again after that, or one that doesn't shut down or boot again, fails, and its run isn't taken again.
 # The app, and what it has kept, such as the run's session, stay on the simulator through the reboot.
@@ -76,9 +77,7 @@ end_app() {
         (( waited += 1 ))
       done
       if ! kill -0 "$launched" 2> /dev/null; then
-        (( timed_out )) && return 0
-        (( gone || SECONDS >= deadline - 1 )) && return 2
-        return 1
+        return $(( timed_out ? 0 : 1 ))
       fi
     fi
     (( status == 142 )) && timed_out=1
