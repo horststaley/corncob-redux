@@ -15,8 +15,16 @@ It needs iOS 17 or later, on any iPhone or iPad that runs it.
 ### Flying by tilt
 
 Hold the device in landscape, tilted back towards you as you would hold it to
-read. That is the stick's centre when a flight starts, and **LEVEL**, top left,
-makes however you hold it then the centre. From there:
+read. How far back you hold it as a flight starts is the stick's fore-and-aft
+centre; from side to side the centre is true level, so a device held level
+never banks or turns, however it was held at the start. The centre stays
+through radio messages and short pauses. Stepping out of an aircraft takes it
+again, as at a flight's start, so the view on foot starts level, and so does
+climbing into one. So does flying on after a minute or more in the menus,
+paused, in the map or away: by then you have most likely put the device down or
+sat otherwise, and the old centre could put you straight into a dive.
+**LEVEL**, top left, makes however you hold it then the centre, side to side
+too, until the next is taken. From the centre:
 
 - turn the screen like a steering wheel to roll: clockwise rolls right;
 - tilt the top edge away from you to push the nose down, and towards you to
@@ -27,9 +35,10 @@ inside it: the game's landscape is the phone held upright. The tilt finds
 this for itself each time it centres, from which way down the screen is as
 you hold it, so hold it in landscape, rolled less than 45 degrees, and tilted
 back as above when a flight starts and when you press **LEVEL**. Folding or
-unfolding it in flight centres the tilt again on the screen you then hold.
+unfolding it centres the tilt again on the screen you then hold, as at a
+flight's start.
 Other screens, an iPad's or a phone's with one, are always taken as mounted as
-the device is, so on them you can centre the tilt however you hold it, lying
+the device is, so on them **LEVEL** centres the tilt however you hold it, lying
 on your side included.
 
 The tilt is steadied before it moves the stick: held still, it is smoothed
@@ -49,11 +58,12 @@ and quickly for a large one, so a few degrees make fine corrections and half
 the turn rate comes at about 23 degrees.
 
 On foot, the tilt is for walking rather than flying. Stepping out of an
-aircraft centres it on how you hold the phone then, so you can hold it however
-suits walking; **LEVEL** centres it again. Turning the screen like a wheel
-turns you, clockwise to the right, at a rate in proportion to the tilt beyond
-the same 2 degrees that do nothing, with no squared curve, so a few degrees
-already turn you and the rate is steady to aim with:
+aircraft makes how far back you hold the phone then the centre, so you can tilt
+it back however suits walking; **LEVEL** centres it again. Climbing into an
+aircraft takes the centre afresh in the same way, for flying. Turning the
+screen like a wheel turns you, clockwise to the right, at a rate in proportion
+to the tilt beyond the same 2 degrees that do nothing, with no squared curve,
+so a few degrees already turn you and the rate is steady to aim with:
 
 | Tilt | 5° | 10° | 20° | 30° | 32° or more |
 | --- | --- | --- | --- | --- | --- |
@@ -218,17 +228,21 @@ sent either.
   control by the control's name, such as `throttle_up`, `gun` or `parachute`,
   those in MORE's pop-out too, and the rest by theirs, such as `more`,
   `level`, `view` or `ok`; the session's first lines list every button the
-  pad may show and those in the pop-out; the tilt's centre, with the attitude
-  it took, as each flight starts from it, as **LEVEL** takes it, as stepping
-  out of an aircraft takes it, and as a recentre put off for want of gravity
-  is made in flight; the screen turning
-  over, and the unfolded iPhone Duo's screen found turned from the body, in
-  quarter turns; the stick the tilt or a controller gives, once a second, as
-  the game's stick values, the tilt's as flown, after its steadying; on foot,
-  where the tilt walks rather than flies, once a second instead, the tilt held
-  to the side and forward or back, the turn it asks for in degrees a second
-  and the view's pitch it holds; the tilt's sensitivity; controllers
-  connecting and disconnecting, by their kind;
+  pad may show and those in the pop-out; the tilt's centre each time it is
+  taken, with the attitude and why: `flight`, a flight's start, `level`,
+  **LEVEL**, `stepped_out`, leaving an aircraft, `boarded`, climbing into one,
+  `long_pause`, a minute or more away, with the seconds, or `screen`, folding
+  or unfolding; each time it is kept, and through what: `radio`, a radio
+  message, or `menu`, any other pause, with the seconds away; and, as a session
+  begins with a centre already in force, as one does after a longer absence,
+  that centre as `carried`, with why it was taken; the screen turning over, and
+  the unfolded iPhone Duo's screen found turned from the body, in quarter
+  turns; the stick the tilt or a controller gives, once a second, as the game's
+  stick values, the tilt's as flown, after its steadying; on foot, where the
+  tilt walks rather than flies, once a second instead, the tilt held to the
+  side and forward or back, the turn it asks for in degrees a second and the
+  view's pitch it holds; the tilt's sensitivity; controllers connecting and
+  disconnecting, by their kind;
 - the aircraft once a second: airspeed in mph and altitude in feet, as the
   dials read, heading, pitch (positive nose down) and roll in degrees, as the
   game keeps them, throttle (0 to 200), flaps, on the ground, stalled and the
@@ -495,8 +509,8 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 | `--capture-at=SECONDS` | when `--capture` saves, which needs it: `--capture=still.png --capture-at=10`; with `--simulate-tilt=walk`, in a session the walking hand walks, once the pilot has walked that long |
 | `--frame-times=FILE` | logs each flight frame's time, as the PC game's option does |
 | `--seconds=N` | ends the app after N seconds |
-| `--simulate-tilt=ROLL,BACK`, `wave`, `shaky` or `walk` | a made-up tilt, sampled 60 times a second and steadied as the device's is: the screen turned ROLL degrees and tilted BACK from upright, or rolling and pitching to and fro, or a shaky hand, holding near the centre and then rolling into a bank, with a hand's tremor and the sensor's noise; free flight then starts in an aircraft 300 metres up rather than on foot, and it prints what the tilt does to the aircraft once a second, and for the shaky hand, whose hold and turn are timed from launch, as the wave is, how much the stick and the aircraft shook in its first flight and how far the steadying trails the tilt. `walk` stays on foot, and walks only a free flight, which starts on foot: in training, a demonstration, the builder or a flight from the reserve's aircraft it holds no tilt that steers, and a controller connected flies as it does without a made-up tilt. It centres when the pilot is first seen walking and again on each step out of an aircraft, as the device does, runs by the seconds the game has walked the pilot, which a pause such as a radio message's holds, holding the screen tilted back 30 degrees rather than the default centre's 40, then turns left, then right, looks up, then down, back to level after each; it prints the tilt, the turn, the heading and the view's pitch once a second, and for each stretch whether the pilot turned and looked as meant |
-| `--raw-tilt` | flies the made-up tilt's samples unsteadied, mapped to the stick as before GEN-144, to compare |
+| `--simulate-tilt=ROLL,BACK`, `wave`, `shaky` or `walk` | a made-up tilt, sampled 60 times a second and steadied as the device's is: the screen turned ROLL degrees and tilted BACK from upright, or rolling and pitching to and fro, or a shaky hand, holding near the centre and then rolling into a bank, with a hand's tremor and the sensor's noise; free flight then starts in an aircraft 300 metres up rather than on foot, and it prints what the tilt does to the aircraft once a second, and for the shaky hand, whose hold and turn are timed from launch, as the wave is, how much the stick and the aircraft shook in its first flight and how far the steadying trails the tilt. A set hold starts at 0,40 and is made half a second into the flight. `walk` walks only a free flight, whose pilot it first seats in an aircraft on the ground: in training, a demonstration, the builder or a flight from the reserve's aircraft it holds no tilt that steers, and a controller connected flies as it does without a made-up tilt. The app reads it and a set hold as it reads the device's, on the unfolded iPhone Duo as a body a quarter turn from the screen measures them. It holds the screen 8.5 degrees left side down, tilted back 45 as the flight starts and 30 as the pilot steps out a second later, then level, runs by the seconds the game has walked the pilot, which a pause holds, turns left, then right, looks up, then down, and holds the buttons to strafe left, then right, back to level after each; last, tilted back 45 again, it strafes the pilot back into the aircraft, which ends the walk; it prints the tilt, the turn, the heading and the view's pitch once a second, and for each stretch whether the pilot turned, looked and strafed as meant |
+| `--raw-tilt` | flies the wave's or the shaky hand's samples unsteadied, mapped to the stick as before GEN-144, to compare |
 | `--throttle-up=SECONDS` | holds the throttle open from the start |
 | `--press=KEY@SECONDS,…` | presses keys at set times, 0 seconds or more: `enter`, `escape`, `space`, the arrows or a letter |
 | `--no-sound`, `--no-music` | silence |
@@ -544,7 +558,11 @@ the same geometry with the same shaders in Metal's language, and finishing the
 frame on the GPU as the OpenGL renderer does. The tilt's mapping and its
 steadying, in plain C in [src/tilt.c](src/tilt.c), are checked on every
 platform by the `ios_tilt` test, which also flies the game's aircraft by it,
-the shaky hand's flight raw and steadied among it, and walks its pilot by it.
+the shaky hand's flight raw and steadied among it, and walks its pilot by it. It
+also checks when the centre is taken and kept, in
+[src/tilt_centre.cpp](src/tilt_centre.cpp), and, on a screen turned from the
+body as the unfolded iPhone Duo's is, that tilting and strafing go the right way
+in the picture.
 
 On a Mac, `-DCORNCOB_METAL=ON` with Apple's Clang builds the Metal renderer
 into the capture tool too, as CI's `metal-looks` job does to hold it to the

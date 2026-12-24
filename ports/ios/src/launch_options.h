@@ -26,13 +26,13 @@ struct launch_options {
   // A tilt to fly by, made up for the simulator, which has no accelerometer: the screen turned clockwise by roll and
   // tilted back from upright by back, in degrees; or, waving, rolling and pitching to and fro in turn; or a shaky hand,
   // whose flight is measured. Free flight with it starts in an aircraft in the air rather than on foot. Or a walking
-  // hand, which turns and looks about on foot, as free flight starts, and what the pilot does with it is measured.
+  // hand, whose pilot steps out of an aircraft on the ground, then turns, looks about and strafes, and is measured.
   std::optional<double> tilt_roll;
   std::optional<double> tilt_back;
   bool tilt_wave{false};
   bool tilt_shaky{false};
   bool tilt_walk{false};
-  bool raw_tilt{false};                                                        // The made-up tilt flown unsteadied, as before GEN-144.
+  bool raw_tilt{false};                                                        // The wave or the shaky hand flown unsteadied, as before GEN-144.
   // Whether the run flies by a made-up tilt.
   bool made_up_tilt() const noexcept {return tilt_wave || tilt_shaky || tilt_walk || tilt_roll.has_value();}
   double throttle_seconds{0};                                                  // Seconds to hold the throttle open from the start, to take off.

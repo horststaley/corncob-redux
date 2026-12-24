@@ -235,11 +235,17 @@ def summarise(session):
         print(f"  MORE pressed {len(presses.get('more', []))} times; in its pop-out, "
               + (", ".join(f"{name} pressed {len(presses[name])} times" for name in popped if name in presses) or "nothing pressed"))
     centres = [fields for _, fields in session.kind("tilt") if fields.get("event") == "centre"]
+    # The centre a session began with, taken before it.
+    carried = [fields for _, fields in session.kind("tilt") if fields.get("event") == "carried"]
     turns = [fields for _, fields in session.kind("tilt") if fields.get("event") == "turn"]
     screen_turns = [fields.get("quarters", "?") for _, fields in session.kind("tilt") if fields.get("event") == "screen_turn"]
     causes = collections.Counter(fields.get("cause", "?") for fields in centres)
+    kept = collections.Counter(fields.get("cause", "?") for _, fields in session.kind("tilt") if fields.get("event") == "kept")
     print(f"  tilt centred {len(centres)} times" + (" (" + ", ".join(f"{cause} {count}" for cause, count in causes.most_common()) + ")" if causes else "")
-          + (f", last held {centres[-1].get('orientation')}" if centres else "") + f"; turned over {len(turns)} times"
+          + (f", last held {centres[-1].get('orientation')}" if centres else "")
+          + (f"; {len(carried)} time{'s' if len(carried) > 1 else ''} a session began with the centre already in force" if carried else "")
+          + (f"; its centre kept {sum(kept.values())} times (" + ", ".join(f"{cause} {count}" for cause, count in kept.most_common()) + ")" if kept else "")
+          + f"; turned over {len(turns)} times"
           + (f"; the screen found turned from the body by {', '.join(screen_turns)} quarter turns" if screen_turns else ""))
     settings = [f"{seconds:.0f} s: tilt {fields.get('tilt')}" for seconds, fields in session.kind("setting")]
     if settings:

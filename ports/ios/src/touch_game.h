@@ -48,10 +48,14 @@ struct shown_frame {
   render::video_size texture_size{0, 0};
   render::framebuffer const *readout{nullptr};
   bool flying{false};                                                          // In flight, rather than in the menus.
+  bool halted{false};                                                          // In flight, but paused or in the map, so nothing flies.
+  bool flight_started{false};                                                  // This is a flight's first frame.
+  bool radio{false};                                                           // Out of flight for a radio message.
   bool menu_text{false};                                                       // A page asking for typing, such as a pilot's name.
   bool settings{false};                                                        // The main menu, a paused flight's too, where settings may be changed.
   bool naming{false};                                                          // Typing a name or number, rather than keys of a page.
-  bool stepped_out{false};                                                     // The pilot left an aircraft since the last frame in flight.
+  bool stepped_out{false};                                                     // The pilot left an aircraft since the last frame,
+  bool boarded{false};                                                         // or climbed into one from on foot.
   // In flight, for the buttons: whether on foot, the controls that apply, those that are on, such as the flaps, whether
   // the view is from outside, and whether the mission, score and help pages that F2, F3 and F4 show can be.
   bool walking{false};
@@ -99,6 +103,11 @@ public:
   void drop_frame_timing();
   // The frame as last shown, for --capture: read back from the GPU if it is there; none if that fails.
   render::framebuffer const *captured();
+  // The made-up hand's gravity now, for a run whose tilt the app reads as it does the device's: in the device's axes, its
+  // screen in landscape right and mounted as its body. None for other runs.
+  std::optional<tilt_vec3> hand_gravity() const;
+  // The label of the pad's button the walking hand holds, or null for none.
+  char const *hand_button() const;
   // Whether the frame shown, at seconds from the start, is the one the launch options asked a capture of: once the
   // seconds asked have passed, the one a scene was asked to hold at, or any if no hold was asked; with the walking hand,
   // in a session it walks, once its pilot has walked those seconds.

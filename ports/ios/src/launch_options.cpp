@@ -167,7 +167,7 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
   if(options.hold_at >= 0 && options.scene.empty()) throw std::invalid_argument{"--hold-at holds a scene; it needs --scene"};
   if(options.capture.empty() != (options.capture_at < 0)) throw std::invalid_argument{"--capture and --capture-at go together"};
   if(options.tilt_walk && !options.scene.empty()) throw std::invalid_argument{"--simulate-tilt=walk walks free flight's pilot; it can't fly a --scene"};
-  if(options.raw_tilt && !options.made_up_tilt()) throw std::invalid_argument{"--raw-tilt flies the made-up tilt; it needs --simulate-tilt"};
+  if(options.raw_tilt && !options.tilt_wave && !options.tilt_shaky) throw std::invalid_argument{"--raw-tilt needs --simulate-tilt=wave or shaky"};
   return options;
 }
 

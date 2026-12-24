@@ -1,0 +1,80 @@
+#pragma once
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+#include "tilt.h"
+#include "walking_tilt.h"
+
+namespace corncob::ios {
+
+// Gravity in the device's axes, and when Core Motion measured it, in seconds of its own clock.
+struct motion_sample {
+  tilt_vec3 gravity;
+  double at;
+};
+
+// The screen the game is on: the way up it is, and whether that is known yet; whether it may be mounted turned from the
+// device's body; and its pixels as mounted, by which a foldable's screens differ.
+struct tilt_screen {
+  tilt_orientation orientation{TILT_LANDSCAPE_RIGHT};
+  bool settled{false};
+  bool turnable{false};
+  double width{0};
+  double height{0};
+};
+
+// What a frame of the game was, as far as the tilt's centre goes by it.
+struct tilt_moment {
+  bool started{false};                                                         // A flight began.
+  bool flying{false};                                                          // In flight, rather than in the menus, paused or in the map.
+  bool radio{false};                                                           // Out of flight for a radio message.
+  bool stepped_out{false};                                                     // The pilot left an aircraft.
+  bool boarded{false};                                                         // The pilot climbed into one from on foot.
+};
+
+// Where the tilt is measured from. Side to side that is true level, so that a device held level never turns or banks;
+// fore and aft it is how the device is held as a flight starts, kept through radio messages and short pauses. Stepping out
+// of an aircraft, climbing into one, a pause of a minute or more, or another screen, as when a foldable folds, takes it as
+// a flight's start does. LEVEL makes the whole attitude held the centre, side to side too, until the next is taken.
+class tilt_centre {
+public:
+  // Seconds out of flight after which the hold has most likely changed.
+  static double constexpr long_pause{60.0};
+
+  // LEVEL was pressed: the next reading is from the attitude then held.
+  void level();
+  // A frame was shown at now, in seconds of a clock that runs on while the device sleeps.
+  void shown(tilt_moment const &moment, double now);
+  // The tilt from the centre, steadied, taking the centre first if one is due; not measured until it can be taken. None
+  // without gravity, or with tilt off, a sensitivity of 0.
+  std::optional<tilt_reading> read(std::optional<motion_sample> const &sample, tilt_screen const &screen, double sensitivity, double now);
+  // Why the centre was taken or kept, and how the screen was found, since last asked: each a tilt line for the session.
+  std::vector<std::string> take_notes();
+  // The centre in force, and why it was taken, as a tilt line for a session begun since then; none while one is due.
+  std::optional<std::string> carried() const;
+
+private:
+  enum class cause {flight, level, stepped_out, boarded, long_pause, screen};
+  std::optional<cause> due{cause::flight};
+  tilt_vec3 reference{tilt_default_reference(TILT_LANDSCAPE_RIGHT)};           // In the axes of the screen as mounted.
+  tilt_orientation taken_in{TILT_LANDSCAPE_RIGHT};
+  std::string taken_for;                                                       // Why, as its note gives it.
+  int quarters{0};                                                             // The screen's quarter turns from the device's axes,
+  bool turn_known{false};                                                      // once gravity has told them.
+  std::optional<tilt_screen> last_screen;
+  tilt_steady steady{};
+  double steadied_at{0};                                                       // When the sample last steadied was measured.
+  bool flying{false};
+  double last_flying{0};
+  double away{0};                                                              // How long the last pause was.
+  bool only_radio{true};                                                       // Whether this one has been radio messages alone.
+  std::vector<std::string> notes;
+
+  void take(tilt_vec3 const &gravity, tilt_screen const &screen);
+  // The centre as a session's line gives it: the event, why it was taken and the attitude.
+  std::string line(std::string_view event) const;
+};
+
+} // namespace corncob::ios

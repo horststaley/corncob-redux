@@ -188,6 +188,12 @@ jobs:
             echo '```'
             grep -E '^(on foot at|walking hand)' simulator/walking-tilt.log || true
             echo '```'
+            echo '#### On the unfolded iPhone Duo: the walking hand, and rolling right, then left'
+            echo
+            echo '```'
+            grep -h '^walking hand' simulator/walking-tilt-duo-unfolded.log || true
+            grep -h '^tilt at ' simulator/rolling-right-duo-unfolded.log simulator/rolling-left-duo-unfolded.log || true
+            echo '```'
             echo '#### Frame times with telemetry on and off'
             echo
             cat simulator/telemetry/overhead.md || true

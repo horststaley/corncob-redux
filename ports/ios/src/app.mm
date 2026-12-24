@@ -24,12 +24,13 @@
 #include <sys/sysctl.h>
 #include "game/preferences.h"
 #include "hid_keys.h"
+#include "made_up_tilt.h"
 #include "menu_settings.h"
 #include "metal_presenter.h"
-#include "screen_turn.h"
 #include "session_sender.h"
 #include "telemetry.h"
 #include "tilt.h"
+#include "tilt_centre.h"
 #include "touch_game.h"
 #include "touch_pad.h"
 
@@ -193,12 +194,6 @@ void uncaught(NSException *const exception) {
   telemetry::write_crash_reason("exception", exception.name.UTF8String);
 }
 
-// Gravity in the device's axes, and when Core Motion measured it, in seconds of its own clock.
-struct motion_sample {
-  tilt_vec3 gravity;
-  double at;
-};
-
 int modifiers_of(UIKeyModifierFlags const flags) {
   return ((flags & UIKeyModifierShift) != 0 ? corncob::platform::shift_modifier : 0) | ((flags & UIKeyModifierControl) != 0 ? corncob::platform::control_modifier : 0)
     | ((flags & UIKeyModifierAlternate) != 0 ? corncob::platform::alt_modifier : 0) | ((flags & UIKeyModifierCommand) != 0 ? corncob::platform::super_modifier : 0);
@@ -283,19 +278,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   std::set<int> left_to_typing;
   UILabel *problem;
   CMMotionManager *motion;
-  tilt_vec3 reference;
-  tilt_orientation reference_orientation;                                     // The way up the screen was when the reference was taken.
-  bool referenced;
-  tilt_steady steady;                                                          // The tilt's steadying since the last recentre,
-  double steadied_at;                                                          // and when Core Motion measured the sample it last took.
-  int quarters;                                                                // The screen's quarter turns from the device's axes.
-  bool turn_owed;                                                              // The last recentre couldn't tell them.
-  bool owed;                                                                   // A recentre is due: the screen changed size, as when a
-                                                                               // foldable folds, the pilot stepped out of an aircraft,
-                                                                               // or the last had no gravity to go by.
-  bool stepping_out;                                                           // Whether the pilot stepping out owes it.
-  CGSize laid_out;                                                             // The screen's size as last laid out.
-  CGSize mounted;                                                              // And its native pixels then.
+  corncob::ios::tilt_centre centre;
   bool was_flying;
   bool naming;                                                                 // Whether the last frame asked for a name.
   // The controller's buttons as last seen, to act on each press once.
@@ -437,6 +420,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   layout_noted.clear();
   // Before the view is in its window its layout is no layout yet: the first real one is recorded as it comes.
   if(self.view.window) [self noteLayout];
+  // A part begun as the play goes on may keep the centre an earlier one tells of.
+  if(auto const carried{centre.carried()}) session->write("tilt", *carried);
   if(game) game->record(session.get());
   telemetry::records(session.get());
   logging = true;
@@ -697,12 +682,6 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 
 - (void)viewDidLayoutSubviews {
   [super viewDidLayoutSubviews];
-  // A new size or screen, as when a foldable folds or unfolds, may be a screen mounted otherwise: the tilt recentres on
-  // it.
-  CGSize const native{(self.view.window.screen ?: UIScreen.mainScreen).nativeBounds.size};
-  if(!CGSizeEqualToSize(laid_out, CGSizeZero) && (!CGSizeEqualToSize(laid_out, self.view.bounds.size) || !CGSizeEqualToSize(mounted, native))) owed = true;
-  laid_out = self.view.bounds.size;
-  mounted = native;
   [self noteLayout];
   CGFloat const scale{[self scale]};
   auto *const layer{static_cast<CAMetalLayer *>(self.view.layer)};
@@ -771,31 +750,24 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   return [NSString stringWithFormat:@"TILT x%.2g", chosen];
 }
 
-// Core Motion's latest sample, where it has a reading of gravity that says which way it is, and a time.
-- (std::optional<motion_sample>)gravity {
+// Seconds of a clock that runs on while the device sleeps, as a pause may be spent, which CACurrentMediaTime's doesn't.
+- (double)clock {
+  return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// Core Motion's latest sample, where it has a reading of gravity that says which way it is, and a time; or a made-up
+// hand's, as this device would measure it.
+- (std::optional<corncob::ios::motion_sample>)gravity {
+  if(auto const hand{game->hand_gravity()}) {
+    int const mounted{[self turnableScreen] ? corncob::ios::duo_quarters : 0};
+    return corncob::ios::motion_sample{corncob::ios::as_measured(*hand, [self orientation], mounted), CACurrentMediaTime()};
+  }
   CMDeviceMotion *const now{motion.deviceMotion};
   if(!now || !std::isfinite(now.timestamp)) return std::nullopt;
   tilt_vec3 const measured{now.gravity.x, now.gravity.y, now.gravity.z};
   bool const finite{std::isfinite(measured.x) && std::isfinite(measured.y) && std::isfinite(measured.z)};
   if(!finite || (measured.x == 0 && measured.y == 0 && measured.z == 0)) return std::nullopt;
-  return motion_sample{measured, now.timestamp};
-}
-
-// The reference, in the axes of the screen as it is mounted, kept for the same hold when the screen turns over from one
-// landscape to the other: the device then holds the same attitude upside down, its x and y the other way round.
-- (void)followTurn {
-  // Until the scene has settled into landscape, which way up the screen is is only taken, and a reference already taken
-  // stays as it is.
-  if(referenced && ![self landscapeKnown]) return;
-  tilt_orientation const now{[self orientation]};
-  if(!referenced) {
-    reference = tilt_default_reference(now);
-  } else if(now != reference_orientation) {
-    reference = {-reference.x, -reference.y, reference.z};
-    tilt_steady_reset(&steady);                                                // The steadying starts afresh from the new reference.
-    if(session) session->line("tilt", "event=turn orientation={}", now == TILT_LANDSCAPE_LEFT ? "landscape_left" : "landscape_right");
-  }
-  reference_orientation = now;
+  return corncob::ios::motion_sample{measured, now.timestamp};
 }
 
 // Whether the screen may be mounted turned from the device's body, in whose axes Core Motion measures: a phone's screen
@@ -807,40 +779,10 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone && std::min(native.width, native.height) > 1600;
 }
 
-// The screen's quarter turns from the device's body, as gravity tells them, which on the unfolded iPhone Duo is one. Where
-// gravity can't tell, as with the screen held flat, or which way up the screen is isn't known yet, they are owed until it
-// can be, and the reference, in the screen's axes, is turned with them when they are found.
-- (void)findTurn:(tilt_vec3)gravity {
-  std::optional<int> found;
-  if([self landscapeKnown]) found = corncob::ios::screen_quarters(gravity, [self orientation], [self turnableScreen]);
-  turn_owed = !found;
-  if(!found) return;
-  reference = corncob::ios::screen_gravity(reference, *found - quarters);
-  if(session && *found != quarters) session->line("tilt", "event=screen_turn quarters={}", *found);
-  quarters = *found;
-}
-
-// The attitude held now becomes the centre, on the screen as it is mounted: owed until there is gravity to go by and the
-// scene has settled into landscape.
-- (void)recentre {
-  auto const now{[self gravity]};
-  owed = !now || ![self landscapeKnown];
-  if(owed) return;
-  [self followTurn];
-  [self findTurn:now->gravity];
-  reference = tilt_recentre(corncob::ios::screen_gravity(now->gravity, quarters), reference);
-  referenced = true;
-  // The steadying starts afresh from the new centre, rather than gliding to it from the old.
-  tilt_steady_reset(&steady);
-}
-
-// The centre for the session's record, with why it was taken: LEVEL, a flight starting from it, stepping out of an
-// aircraft, or another recentre owed in flight. Out of flight the centre follows the device each frame, which is no
-// recentring of the player's.
-- (void)noteCentre:(char const *)cause {
-  if(!session || !referenced) return;
-  session->line("tilt", "event=centre cause={} orientation={} quarters={} x={:.3f} y={:.3f} z={:.3f}", cause,
-                reference_orientation == TILT_LANDSCAPE_LEFT ? "landscape_left" : "landscape_right", quarters, reference.x, reference.y, reference.z);
+// The screen as the tilt's centre goes by it.
+- (corncob::ios::tilt_screen)tiltScreen {
+  CGSize const native{(self.view.window.screen ?: UIScreen.mainScreen).nativeBounds.size};
+  return {.orientation{[self orientation]}, .settled{[self landscapeKnown]}, .turnable{[self turnableScreen]}, .width{native.width}, .height{native.height}};
 }
 
 // From the cockpit to the view from outside the aircraft, and back.
@@ -907,6 +849,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   if(!game) return;
   try {
     game->leave();
+    // Flight is left now, even if it goes on again before a frame shows the menu.
+    centre.shown({}, [self clock]);
   } catch(std::exception const &error) {
     [self stopFor:error];
   }
@@ -1035,8 +979,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
         [self changeView];
         break;
       case pad_button::recentre:
-        [self recentre];
-        if(!owed) [self noteCentre:"level"];
+        centre.level();
         break;
       case pad_button::menu:
       case pad_button::back:
@@ -1104,37 +1047,11 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       }
     }
     held.touched = [pad heldControls];
-    // A flight starts from the attitude the device is held in, and so does one that goes on on a screen of a new size:
-    // out of flight the centre follows the device, so the frame a flight starts in has it, and a recentre that had no
-    // gravity to go by is tried again until it has.
-    bool const owed_in_flight{was_flying && owed};
-    if(!was_flying || owed) [self recentre];
-    if(owed_in_flight && !owed) [self noteCentre:stepping_out ? "stepped_out" : "owed"];
-    if(!owed) stepping_out = false;
-    double const sensitivity{[self sensitivity]};
-    if(sensitivity > 0) {
-      // The stick stays centred while which way up the screen is, or how it is turned from the device, isn't known: the
-      // axes could be the wrong way round.
-      auto const now{[self gravity]};
-      bool const landscape{[self landscapeKnown]};
-      if(landscape && now) {
-        [self followTurn];
-        if(turn_owed) [self findTurn:now->gravity];
-      }
-      if(!landscape || turn_owed) {
-        held.tilt = corncob::ios::tilt_reading{.sensitivity{sensitivity}, .measured{false}};
-        tilt_steady_reset(&steady);
-      } else if(now) {
-        // Each sample steadied once, by how long after the last Core Motion measured it: a frame that finds the same
-        // sample again keeps the stick where it is.
-        tilt_angles const measured{tilt_deflection(corncob::ios::screen_gravity(now->gravity, quarters), [self orientation], reference)};
-        // Until an owed recentre is made, the reading is from the old centre: flown by, as before, but not walked by.
-        held.tilt = corncob::ios::tilt_reading{tilt_steady_step(&steady, measured, now->at - steadied_at), sensitivity, !owed};
-        steadied_at = now->at;
-      }
-    } else {
-      tilt_steady_reset(&steady);
+    // The walking hand holds the pad's buttons where a finger would.
+    if(char const *const label{game->hand_button()}) {
+      if(auto const under{[pad controlUnder:label]}) held.touched.set(static_cast<std::size_t>(*under));
     }
+    held.tilt = centre.read([self gravity], [self tiltScreen], [self sensitivity], [self clock]);
     [self controller:held flying:was_flying];
     corncob::ios::shown_frame shown;
     double const now{CACurrentMediaTime()};
@@ -1151,10 +1068,12 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       [self exitWith:missed ? EXIT_FAILURE : EXIT_SUCCESS];
       return;
     }
-    if(shown.flying && !was_flying && !owed) [self noteCentre:"flight"];
+    centre.shown({.started{shown.flight_started}, .flying{shown.flying && !shown.halted}, .radio{shown.radio}, .stepped_out{shown.stepped_out}, .boarded{shown.boarded}},
+                 [self clock]);
     was_flying = shown.flying;
-    // Stepping out of an aircraft recentres, on the device as it is held to walk.
-    if(shown.stepped_out) owed = stepping_out = true;
+    for(auto const &note : centre.take_notes()) {
+      if(session) session->write("tilt", note);
+    }
     naming = shown.naming;
     if(!shown.menu_text && typing.isFirstResponder) {
       [typing resignFirstResponder];

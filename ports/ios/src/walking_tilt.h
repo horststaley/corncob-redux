@@ -15,9 +15,9 @@ namespace corncob::ios {
 struct tilt_reading {
   tilt_angles deflection{};
   double sensitivity{1};
-  bool measured{true};                                                         // False for a centred stick while which way the screen
-                                                                               // is held isn't known, or a reading from the old centre
-                                                                               // while a recentre is owed: on foot, nothing to walk by.
+  bool measured{true};                                                         // False, with no deflection, while a centre is due or
+                                                                               // which way the screen is held isn't known: in flight a
+                                                                               // centred stick, on foot nothing to walk by.
 };
 
 // The furthest the session lets the pilot look up or down, in its angle's units.
@@ -29,6 +29,9 @@ int16_t walking_turn(double degrees_per_second);
 // The pilot's pitch, in the session's units, positive looking down as the session has it, for the view to look up by
 // degrees: within the session's limits.
 int walking_pitch(double degrees_up);
+
+// The session's strafe, positive left, for the pad's two strafe buttons or their keys held.
+int16_t walking_strafe(bool left, bool right);
 
 // On foot, the tilt turns the pilot at a rate set by its roll and holds the view at a pitch set by its pitch, rather
 // than moving the pitch at a rate, so that a device held level gives a level view however long it is held. The view is

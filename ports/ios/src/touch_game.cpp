@@ -234,19 +234,24 @@ struct touch_game::state {
   bool record_pending{false};                                                  // Whether a flight frame shown is still being timed.
   double tilt_reported{0};                                                     // When the made-up tilt was last reported.
   double pressed_until{-1};                                                    // The launch options' presses are made up to here, in seconds.
-  bool tilt_aloft{false};                                                      // Whether the made-up tilt has seen this flight start.
+  bool flight_started{false};                                                  // Whether a flight began that no frame has told of.
+  bool tilt_aloft{false};                                                      // Whether the made-up tilt has seen this flight start,
+  double aloft_for{0};                                                         // and the seconds flown since, a late frame's
+                                                                               // counted as a tenth at most.
   std::int64_t tilt_samples{0};                                                // The made-up tilt's samples taken so far.
   tilt_steady steady{};                                                        // And their steadying.
   tilt_angles tilt_deflection_now{};                                           // The last, as flown.
-  tilt_vec3 made_up_centre{tilt_default_reference(TILT_LANDSCAPE_RIGHT)};      // The centre they are taken from.
-  bool was_in_aircraft{false};                                                 // Whether the pilot was in an aircraft in the last frame in flight.
+  std::optional<game::player_mode> player_before;                              // The player as the last frame left them, none before a flight's first.
   bool walking_session{false};                                                 // Whether the walking hand walks this session's pilot,
-  bool walking_recentre_owed{false};                                           // and stepped out since its last centre.
+  double aboard{-1};                                                           // the seconds the pilot has sat in the aircraft it is
+                                                                               // to step out of, negative before.
   double walked{-1};                                                           // The seconds the session has walked the walking hand's
                                                                                // pilot since first seen walking; negative before,
   double walking_reported{-1};                                                 // last reported,
   std::optional<maths::angle> walking_heading;                                 // the heading as last seen since,
+  std::optional<maths::world_position> walking_place;                          // and the place,
   double walking_turned{0};                                                    // how far the pilot has turned since, positive right,
+  double walking_strafed{0};                                                   // and moved sideways, in metres, positive right,
   walking_record walking;                                                      // and what the pilot did over each of its stretches.
   std::size_t shaky_measured{0};                                               // The shaky hand's stretches of flight measured so far,
   steadiness shaky_flight;                                                     // the one being measured,
@@ -280,6 +285,7 @@ struct touch_game::state {
   void end_record();
   void write_summary();
   bool on_foot() const;
+  bool halted() const;
   bool walking_live() const;
   std::bitset<game::control_count> actable_controls() const;
   void describe_controls(shown_frame &shown) const;
@@ -344,7 +350,7 @@ touch_game::state::state(launch_options chosen, std::filesystem::path const &doc
   observer = game->camera();
   renderer->preview(game->world(), observer, 0, 0, game->random_stream(), frame);
   if(!front->in_flight()) front->render(frame);
-  clock_was_flying = front->in_flight();
+  clock_was_flying = flight_started = front->in_flight();
   sound.reset(campaign->current_campaign() == world::campaign_id::earth ? interface_assets : expansion_assets);
   if(!options.frame_times.empty()) {
     frame_log.open(documents / options.frame_times);
@@ -402,21 +408,8 @@ void touch_game::state::configure_renderer() {
 }
 
 // The made-up tilt at seconds from the start: Core Motion's samples, 60 a second, made up to then, each steadied as the
-// device's are, unless the run flies it raw; the shaky hand's are measured while measuring says so. The walking hand's
-// centre is taken from it when the pilot is first seen walking, and again on the frame after each step out of an
-// aircraft, whatever is then on the screen, as the device's is, and it is held as it is at the seconds the session has
-// walked the pilot, so that a pause or a slow frame holds it too.
+// device's are, unless the run flies it raw; the shaky hand's are measured while measuring says so.
 tilt_reading touch_game::state::made_up_tilt(double const seconds, bool const measuring) {
-  // The walking hand walks only a free flight's pilot, who starts on foot; in any other session, as training's, a
-  // demonstration's or the builder's, it holds no tilt that steers.
-  if(options.tilt_walk && !walking_session) return {.sensitivity{1.0}, .measured{false}};
-  if(walking_session && ((walked < 0 && walking_live()) || walking_recentre_owed)) {
-    walked = std::max(walked, 0.0);
-    walking_recentre_owed = false;
-    made_up_centre = tilt_recentre(walking_gravity(walked), made_up_centre);
-    tilt_steady_reset(&steady);
-    tilt_deflection_now = {};
-  }
   // After a pause of more than a second, as when the simulator is suspended, the samples missed are skipped rather than
   // made up, and the steadying starts afresh, as the device's does after a gap; a stretch of the shaky hand's flight the
   // pause falls in, however many, isn't measured.
@@ -429,17 +422,9 @@ tilt_reading touch_game::state::made_up_tilt(double const seconds, bool const me
   }
   for(; static_cast<double>(tilt_samples) / samples_per_second <= seconds; ++tilt_samples) {
     double const at{static_cast<double>(tilt_samples) / samples_per_second};
-    tilt_vec3 gravity;
-    if(options.tilt_shaky) {
-      gravity = shaky_hand::gravity(tilt_samples);
-    } else if(options.tilt_walk) {
-      gravity = walking_gravity(walked);
-    } else if(options.tilt_wave) {
-      gravity = held_at(25.0 * std::sin(2.0 * std::numbers::pi * at / 6.0), 40.0 + 15.0 * std::sin(2.0 * std::numbers::pi * at / 9.0));
-    } else {
-      gravity = held_at(*options.tilt_roll, *options.tilt_back);
-    }
-    tilt_angles const measured{tilt_deflection(gravity, TILT_LANDSCAPE_RIGHT, made_up_centre)};
+    tilt_vec3 const gravity{options.tilt_shaky ? shaky_hand::gravity(tilt_samples)
+                            : held_at(25.0 * std::sin(2.0 * std::numbers::pi * at / 6.0), 40.0 + 15.0 * std::sin(2.0 * std::numbers::pi * at / 9.0))};
+    tilt_angles const measured{tilt_deflection(gravity, TILT_LANDSCAPE_RIGHT, tilt_default_reference(TILT_LANDSCAPE_RIGHT))};
     tilt_deflection_now = options.raw_tilt ? measured : tilt_steady_step(&steady, measured, 1.0 / samples_per_second);
     if(options.tilt_shaky) {
       // A sample out of flight, as when the menus are up, leaves a gap in its stretch, which then isn't measured.
@@ -462,8 +447,10 @@ void touch_game::state::report_walking(double const seconds, tilt_reading const 
   auto const &pilot{game->pilot()};
   if(walking_heading) walking_turned -= std::bit_cast<int16_t>(static_cast<maths::angle>(pilot.attitude.heading - *walking_heading)) * 360.0 / 65'536.0;
   walking_heading = pilot.attitude.heading;
+  if(walking_place) walking_strafed += moved_right(*walking_place, pilot.position, pilot.attitude.heading);
+  walking_place = pilot.position;
   double const view{-std::bit_cast<int16_t>(pilot.attitude.pitch) * 360.0 / 65'536.0};
-  for(auto const &line : walking.frame(walked, walking_turned, view)) std::cout << line << '\n';
+  for(auto const &line : walking.frame(walked, walking_turned, walking_strafed, view)) std::cout << line << '\n';
   if(seconds - walking_reported >= 1.0) {
     walking_reported = seconds;
     // The tilt is the hand's as it was held at the start of the frame, before it walked the frame's seconds: its line
@@ -513,13 +500,16 @@ void touch_game::state::launch(game::launch_request const &launch) {
   sound.reset(campaign->current_campaign() == world::campaign_id::earth ? interface_assets : expansion_assets);
   theatre_name = launch.theatre;
   reserve_aircraft = launch.reserve_aircraft;
-  was_in_aircraft = false;
-  walking_recentre_owed = false;
+  player_before.reset();
+  flight_started = true;
+  aboard = -1;
   tilt_aloft = false;                                                          // Each free flight with a made-up tilt starts in the air,
-  walked = -1;                                                                 // but the walking hand's, which starts on foot.
+  walked = -1;                                                                 // but the walking hand's, which starts on the ground.
   walking_reported = -1;
   walking_heading.reset();
+  walking_place.reset();
   walking_turned = 0;
+  walking_strafed = 0;
   walking = {};
   editing_session = launch.editing;
   demonstration_session = !launch.recording.empty();
@@ -704,11 +694,15 @@ bool touch_game::state::on_foot() const {
   return game->player() == game::player_mode::on_foot && !game->remote_control();
 }
 
+bool touch_game::state::halted() const {
+  /// In flight, the session stands still while paused or in its map
+  return game->is_paused() || game->in_map();
+}
+
 bool touch_game::state::walking_live() const {
   /// The walking hand's free flight, on foot in flight, the session walking the pilot: not paused, as for a radio message,
   /// nor in the map or the builder
-  return walking_session && front->in_flight() && !scripted && on_foot() && !game->is_paused() && !game->in_map() &&
-         !game->in_builder();
+  return walking_session && front->in_flight() && !scripted && on_foot() && !halted() && !game->in_builder();
 }
 
 std::bitset<game::control_count> touch_game::state::actable_controls() const {
@@ -927,6 +921,22 @@ void touch_game::record(telemetry::recorder *const session) {
   s.losses_seen = result.aircraft_lost;
 }
 
+std::optional<tilt_vec3> touch_game::hand_gravity() const {
+  /// The walking hand goes by the seconds the session has walked the pilot, so that a pause or a slow frame holds it too. A
+  /// set hold begins at the default centre, which the flight's centre is taken from, and is made half a second in
+  auto const &s{*self};
+  if(s.options.tilt_walk) return walking_gravity(s.walked);
+  if(!s.options.tilt_roll) return std::nullopt;
+  bool const made{s.tilt_aloft && s.aloft_for >= 0.5};
+  return made ? held_at(*s.options.tilt_roll, *s.options.tilt_back) : held_at(0.0, 40.0);
+}
+
+char const *touch_game::hand_button() const {
+  auto const &s{*self};
+  auto const *const stretch{s.walking_live() ? walking_stretch_at(s.walked) : nullptr};
+  return stretch ? stretch->button : nullptr;
+}
+
 render::framebuffer const *touch_game::captured() {
   /// A frame kept on the GPU that can't be read back is no capture, rather than an older frame
   auto &s{*self};
@@ -983,19 +993,38 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       s.game->begin_scripted_flight(aloft, {.heading{static_cast<maths::angle>(-8000)}, .pitch{0}, .roll{0}}, 5000, 160, false, 7, false);
     }
     s.tilt_aloft = true;
+    s.aloft_for = 0;
   }
+  // The walking hand's pilot first sits a second in an aircraft on the ground there, its engine idling, to step out of it.
+  if(s.walking_session && s.aboard < 0 && front.in_flight()) {
+    maths::world_position grounded{s.game->world().start};
+    grounded.z = flight::landing_state::aircraft_height;
+    s.game->begin_scripted_flight(grounded, {.heading{static_cast<maths::angle>(-8000)}, .pitch{0}, .roll{0}}, 0, 20, false, 7, false);
+    s.aboard = 0;
+  } else if(s.walked < 0 && s.aboard >= 1.0 && front.in_flight() && s.game->player() == game::player_mode::in_aircraft) {
+    s.game->press(game::action::eject);
+  }
+  if(s.walked < 0 && s.walking_live()) s.walked = 0;
   if(front.take_map()) s.game->press(game::action::toggle_map);
   if(auto const relocation{front.take_relocation()}; relocation && s.game->player() == game::player_mode::in_aircraft) s.game->relocate(*relocation);
   double const elapsed{std::min(now - s.previous_time, 0.1)};
   s.previous_time = now;
+  if(s.tilt_aloft && front.in_flight() && !s.halted()) s.aloft_for += elapsed;
   front.advance(elapsed);
   game::input_state input;
   bool fast_forwarding{false};
   s.configure_renderer();
   if(!s.scripted) s.game->set_beginner_flight(front.flight_controls().beginner_flight);
-  // A made-up tilt for the simulator, which measures none.
+  // A made-up tilt for the simulator, which measures none. The app reads the walking hand's and a set hold's as the
+  // device's, from hand_gravity(); the walking hand steers only a free flight, not training, a demonstration or the builder.
+  // A flight's first frame has no centre yet, nor has the frame the pilot leaves an aircraft: the app takes it once the
+  // frame tells of either.
+  bool const flight_started{front.in_flight() && std::exchange(s.flight_started, false)};
   std::optional<tilt_reading> tilt{held.tilt};
-  if(s.options.made_up_tilt()) {
+  bool const leaving{front.in_flight() && s.player_before == game::player_mode::in_aircraft && s.on_foot()};
+  if(tilt && (flight_started || leaving || (s.options.tilt_walk && !s.walking_session))) {
+    tilt = tilt_reading{.sensitivity{tilt->sensitivity}, .measured{false}};
+  } else if(s.options.tilt_wave || s.options.tilt_shaky) {
     bool const live{front.in_flight() && !s.scripted};
     tilt = s.made_up_tilt(now - s.started, live && s.game->player() == game::player_mode::in_aircraft);
   }
@@ -1022,7 +1051,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     input.throttle_down = down(throttle_down) || held.throttle_down;
     input.walk_forward = down(forward) || (walking && held.throttle_up);
     input.walk_backward = down(backward) || (walking && held.throttle_down);
-    input.strafe = static_cast<int16_t>(down(strafe_left) - down(strafe_right));
+    input.strafe = walking_strafe(down(strafe_left), down(strafe_right));
     input.jump = down(jump);
     input.drop_through = down(drop_through);
     input.weapons.gun = down(gun) || down(pistol);
@@ -1060,19 +1089,16 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     // A made-up tilt is the run's to fly by, whatever controller the simulator reports, but the walking hand's in a
     // session it doesn't walk, which holds no tilt that steers.
     bool const by_controller{held.controller && (!s.options.made_up_tilt() || (s.options.tilt_walk && !s.walking_session))};
-    // The frame the pilot leaves an aircraft has the tilt from the flight's centre, which the next frame's recentre
-    // replaces: it steers nothing.
-    std::optional<tilt_reading> const steering{walking && s.was_in_aircraft ? std::nullopt : tilt};
     // On foot, but for the map and the builder, the tilt walks rather than flies; on foot, a reading not measured steers
     // nothing.
-    bool const walking_by_tilt{walking && steering && steering->measured && !by_controller && !s.game->in_builder() && !s.game->in_map()};
+    bool const walking_by_tilt{walking && tilt && tilt->measured && !by_controller && !s.game->in_builder() && !s.game->in_map()};
     if(by_controller) {
       stick = game::joystick_sample{.axes{axis(held.stick_x), axis(held.stick_y)}};
-    } else if(steering && !walking_by_tilt && (!walking || steering->measured)) {
-      auto const shaped{tilt_shape(steering->deflection, steering->sensitivity)};
+    } else if(tilt && !walking_by_tilt && (!walking || tilt->measured)) {
+      auto const shaped{tilt_shape(tilt->deflection, tilt->sensitivity)};
       stick = game::joystick_sample{.axes{shaped.x, shaped.y}};
     }
-    s.steered = {.stick{stick}, .by_controller{by_controller}, .walking{walking_by_tilt ? steering : std::nullopt}};
+    s.steered = {.stick{stick}, .by_controller{by_controller}, .walking{walking_by_tilt ? tilt : std::nullopt}};
     if(stick && !walking) {
       stick->gun = held.gun;
       stick->missile = held.missile;
@@ -1087,7 +1113,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
           input.stick.roll = game::joystick_axis(stick->axes.x);
           input.stick.pitch = game::joystick_axis(stick->axes.y);
         } else if(walking_by_tilt) {
-          walk_by_tilt(input, *steering, s.game->pilot());
+          walk_by_tilt(input, *tilt, s.game->pilot());
         }
       }
       input.weapons.gun = input.weapons.gun || held.gun;
@@ -1110,19 +1136,19 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       bool const walked_live{s.walked >= 0 && s.walking_live()};
       double const simulated{s.game->update_frame(now, input, fast_forwarding)};
       if(walked_live) s.walked += simulated;
+      if(s.aboard >= 0) s.aboard += simulated;
     }
     render::mark_frame(render::frame_part::simulation);
     if(s.scripted && s.scripted->finished() && s.options.hold_at < 0) return false;
     if(s.options.tilt_shaky && !s.scripted && s.tilt_aloft) s.measure_shaky_flight(now - s.started);
     // The made-up tilt and what the aircraft does with it, once a second, for the simulator's log.
     // A frame not walking, as in an aircraft, forgets the heading last seen, which stepping out replaces, as a frame off
-    // the flight page does below: the turn counted is only the pilot's own. The frame the pilot steps out in isn't
-    // reported or judged either: its tilt is still the flight's, and the pilot has the aircraft's pitch, until the next
-    // frame's recentre and look.
-    if(tilt && s.walked >= 0 && s.walking_live() && !s.was_in_aircraft) {
+    // the flight page does below: the turn counted is only the pilot's own.
+    if(tilt && s.walked >= 0 && s.walking_live()) {
       s.report_walking(now - s.started, *tilt, tilt_walked);
     } else {
       s.walking_heading.reset();
+      s.walking_place.reset();
     }
     if(s.options.made_up_tilt() && tilt && !s.scripted && now - s.tilt_reported >= 1.0 && s.game->player() == game::player_mode::in_aircraft) {
       s.tilt_reported = now;
@@ -1157,14 +1183,20 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     }
   }
   bool const in_aircraft{s.game->player() == game::player_mode::in_aircraft};
-  bool const stepped_out{front.in_flight() && s.was_in_aircraft && !in_aircraft};
-  if(front.in_flight()) s.was_in_aircraft = in_aircraft;
-  if(stepped_out && s.walking_session) s.walking_recentre_owed = true;
+  // Told of at once, even in a frame that a radio message ends: the flight must not go on from the centre before.
+  bool const stepped_out{s.player_before == game::player_mode::in_aircraft && s.game->player() == game::player_mode::on_foot};
+  bool const boarded{s.player_before == game::player_mode::on_foot && in_aircraft};
+  s.player_before = s.game->player();
   shown = {};
   shown.flying = front.in_flight();
+  shown.halted = front.in_flight() && s.halted();
+  shown.flight_started = flight_started;
+  shown.radio = !front.in_flight() && front.current_page() == game::interface_page::radio;
   shown.stepped_out = stepped_out;
+  shown.boarded = boarded;
   if(!front.in_flight()) {
-    s.walking_heading.reset();                                                 // Coming back from a tower replaces it.
+    s.walking_heading.reset();                                                 // Coming back from a tower replaces them.
+    s.walking_place.reset();
     if(s.clock_was_flying) s.game->suspend_clock();
     s.clock_was_flying = false;
     front.set_joystick_found(held.controller || tilt.has_value());

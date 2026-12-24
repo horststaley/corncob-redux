@@ -2,6 +2,7 @@
 
 #import <UIKit/UIKit.h>
 #include <bitset>
+#include <optional>
 #include <string>
 #include <vector>
 #include "game/preferences.h"
@@ -106,6 +107,8 @@ pad_buttons every_pad_button(bool sends);
 - (void)showMore:(BOOL)open;
 // The held controls with a finger on their buttons.
 - (corncob::ios::control_set)heldControls;
+// The control under the middle of the button with this label, as a finger there would hold it; none if none is laid out.
+- (std::optional<corncob::game::control_id>)controlUnder:(std::string const &)label;
 // The tapped buttons since the last call, in the order they were tapped.
 - (std::vector<corncob::ios::pad_tap>)takeTaps;
 @end

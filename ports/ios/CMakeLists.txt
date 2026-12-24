@@ -35,6 +35,8 @@ add_executable(corncob_ios MACOSX_BUNDLE
   src/telemetry.h
   src/tilt.c
   src/tilt.h
+  src/tilt_centre.cpp
+  src/tilt_centre.h
   src/touch_game.cpp
   src/touch_game.h
   src/touch_pad.h

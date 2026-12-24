@@ -3,15 +3,16 @@
 # flown by a made-up tilt while the throttle opens, logging frame times and what the tilt does to the aircraft, after a
 # flight that isn't measured, and flown twice with the session's record on and twice with it off, to set their frame
 # times side by side, with a screenshot of each renderer's; a shaky hand's flight, raw and steadied, measuring how much
-# the tilt shakes the stick and the aircraft; a walking hand on foot, logging how the pilot turns and looks, with stills
-# of it; stills of GEN-49's White Sands landing with each renderer at set moments, as the capture tool takes them; a
+# the tilt shakes the stick and the aircraft; a walking hand on foot, logging how the pilot turns, looks and strafes, with
+# stills of it; stills of GEN-49's White Sands landing with each renderer at set moments, as the capture tool takes them; a
 # short session played through a menu and back, and one that crashes, each read by read-telemetry.py; the home screen
 # with the app's icon; and simulator-send.sh's sending of sessions. On that iPhone, the iPhone Duo, an iPad and a small
 # iPhone: screenshots of the buttons in the main menu, before a flight and with one paused, and in flight and on foot,
 # with their pop-out shut and open, and the screen each gives the app in each run's log. The Duo's are taken folded,
 # on its outer screen, and then unfolded, on its inner one, by
 # the devicehubctl that DEVICEHUBCTL names (github.com/ChrisThoma/devicehubctl), as simctl has no way to unfold it; with
-# no DEVICEHUBCTL the Duo stays folded, and a devicehubctl that can't unfold it fails those stills alone. Each run's
+# no DEVICEHUBCTL the Duo stays folded, and a devicehubctl that can't unfold it fails the unfolded runs alone.
+# Unfolded, the walking hand walks there too, and a hold to each side rolls the aircraft. Each run's
 # recorded session, where it recorded one, is kept in OUTPUT_DIRECTORY/telemetry, named for the run.
 #
 #   [DEVICEHUBCTL=PATH/TO/devicehubctl] ports/ios/simulator-run.sh PATH/TO/Corncob.app OUTPUT_DIRECTORY
@@ -315,6 +316,22 @@ controls() {
   done
 }
 
+# The walking hand as NAME: it steps out of an aircraft with the screen held left side down, holds it level, turns the pilot
+# left, then right, looks up, then down, and strafes by the buttons, back to level after each, and says of each of its
+# stretches whether the pilot did as meant. Then it tilts the screen from 30 degrees back to 45 and strafes the pilot back
+# into the aircraft. Its session says the centre was taken on a screen QUARTERS quarter turns from the body: as the flight
+# started, on stepping out, and on climbing back in, that last one from the screen tilted back 45 degrees again.
+walk_by_hand() {
+  local name=$1 quarters=$2 meant
+  run "$name" 180 0 --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt=walk --seconds=120 --no-sound --no-music
+  # The console's lines end in a carriage return, so the line's end isn't matched.
+  meant=$(grep -c '^walking hand, .*: as meant' "$out/$name.log")
+  (( meant == 12 )) || { echo "::error::$name: ${meant:-0} of the walking hand's 12 stretches went as meant"; failed=1; }
+  recorded "$name" "tilt event=centre cause=flight .* quarters=$quarters x="
+  recorded "$name" "tilt event=centre cause=stepped_out .* quarters=$quarters x="
+  recorded "$name" "tilt event=centre cause=boarded .* quarters=$quarters x=.* z=-0\\.7"
+}
+
 # The Duo's hinge swept to DEGREES by devicehubctl, within two minutes, or two more if a slow simulator doesn't do it.
 hinge() {
   within 120 "$DEVICEHUBCTL" "$device" hinge "$1" || within 120 "$DEVICEHUBCTL" "$device" hinge "$1"
@@ -356,6 +373,17 @@ duo() {
   # The inner screen, as devicehubctl numbers it: the outer is 1.
   display=3
   duo_controls controls-duo-unfolded 'may be turned from the body'
+  # On the inner screen, a quarter turn from the body: the walking hand; and a hold 20 degrees to each side in flight, which
+  # rolls the aircraft to that side, its roll positive to the right.
+  walk_by_hand walking-tilt-duo-unfolded 3
+  local side
+  for side in right:20:+ left:-20:-; do
+    local rolling="rolling-${side%%:*}-duo-unfolded" roll=${side#*:}
+    run "$rolling" 90 0 --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt="${roll%:*},40" --seconds=6 --no-sound --no-music
+    recorded "$rolling" 'tilt event=screen_turn quarters=3$'
+    grep -Eq "^tilt at [23] s: stick +[${side##*:}][0-9]+ .* roll +[${side##*:}][1-9]" "$out/$rolling.log" ||
+      { echo "::error::$rolling didn't roll the aircraft that way"; failed=1; }
+  done
   display=primary
   hinge 0 || { echo "::error::devicehubctl could not fold the iPhone Duo again"; failed=1; }
 }
@@ -461,20 +489,16 @@ PYTHON
         grep -q "^shaky hand, $stretch, $flown: " "$out/shaky-$flown.log" || { echo "::error::shaky-$flown measured no flight $stretch"; failed=1; }
       done
     done
-    # The walking hand on foot, once Enter has put away the first radio message, about 5 seconds in: it turns the pilot
-    # left, then right, looks up, then down, back to level after each, and says of each of its stretches whether the
-    # pilot did as meant. Then stills of it, each from a walk of its own, taken by the app once the pilot has walked to
+    # The walking hand, its pilot stepping out of an aircraft with the screen held left side down and tilted
+    # back less than it flew, then level. Then stills of it, each from a walk of its own, taken by the app once the pilot has walked to
     # its moment, whatever pauses and slow frames came first: on starting to walk, turning left, turning right, and back
     # level after looking up and down.
-    run walking-tilt 180 0 --theatre=white_sands --renderer=gpu --simulate-tilt=walk --press=enter@5 --seconds=100 --no-sound --no-music
-    # The console's lines end in a carriage return, so the line's end isn't matched.
-    meant=$(grep -c '^walking hand, .*: as meant' "$out/walking-tilt.log")
-    (( meant == 9 )) || { echo "::error::walking-tilt: ${meant:-0} of the walking hand's 9 stretches went as meant"; failed=1; }
+    walk_by_hand walking-tilt 0
     recorded walking-tilt 'walk source=made_up roll=-?[0-9.]+ pitch=-?[0-9.]+ turn=-[1-9][0-9.]* look='
     for moment in start@2 turning-left@10 turning-right@20 level@45; do
       still="walking-${moment%@*}"
       rm -f "$documents/$still.png" || failed=1
-      run "$still" 150 0 --theatre=white_sands --renderer=gpu --simulate-tilt=walk --press=enter@5 --capture="$still.png" \
+      run "$still" 150 0 --theatre=white_sands --renderer=gpu --simulate-tilt=walk --capture="$still.png" \
         --capture-at="${moment#*@}" --no-sound --no-music --no-controls
       cp "$documents/$still.png" "$out/$still.png" || failed=1
     done
