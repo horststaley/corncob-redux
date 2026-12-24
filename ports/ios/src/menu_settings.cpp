@@ -12,7 +12,7 @@ std::array<double, 6> constexpr sensitivities{0.0, 0.5, 0.75, 1.0, 1.5, 2.0};
 } // anonymous namespace
 
 std::array<settings_place, 3> settings_places(double const left, double const top, double const size) {
-  /// Lower than the other buttons, so that the three end above the arrows, and narrow enough to keep off the menus' text
+  /// Lower than the other buttons, so that the three end above the arrows, and wider, for their labels
   double const gap{size * 0.2};
   double const height{size * 0.8};
   std::array<settings_place, 3> places{};

@@ -514,7 +514,8 @@ landing; a short session through the menu and a crash, each read by
 read-telemetry.py; sessions sent to a stand-in for the receiver, by
 [simulator-send.sh](simulator-send.sh);
 and on a standard iPhone, the iPhone Duo, an iPad and a small iPhone,
-screenshots of the buttons in flight and on foot. The Duo's are taken folded,
+screenshots of the buttons in the main menu, before a flight and with one
+paused, in flight and on foot. The Duo's are taken folded,
 and again unfolded by [devicehubctl](https://github.com/ChrisThoma/devicehubctl),
 which `DEVICEHUBCTL` names, as `simctl` has no way to unfold it. CI builds it
 from one pinned commit in the simulator job alone.

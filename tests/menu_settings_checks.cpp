@@ -24,8 +24,9 @@ void check_guard() {
   settings_guard guard;
   check(!guard.meant(5.0, 5.1), "a touch before the buttons ever showed changes nothing");
   guard.shown(100.0);
-  check(!guard.meant(99.0, 100.2), "a touch held as the page opens changes nothing");
+  check(!guard.meant(99.5, 100.4), "a touch held as the page opens changes nothing, however short");
   check(!guard.meant(98.5, 103.0), "nor when it lifts long after");
+  check(!guard.meant(98.5, 99.0), "nor does one over before it");
   check(!guard.meant(100.25, 100.5), "a quick second tap after MENU's changes nothing");
   check(!guard.meant(100.9, 101.5), "nor one that lifts once the page has settled");
   check(!guard.meant(104.5, 116.0), "a finger at rest changes nothing");
