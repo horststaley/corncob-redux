@@ -45,11 +45,12 @@ expect full workflow_dispatch
 # A ports file that a shared one includes is shared too, so the desktop build must name it. Prints each include, in the
 # folder it runs in, of one that it doesn't name.
 unnamed_includes() {
-  local shared ports file included path
+  local shared ports file includes included path
   shared=$(grep -rhoE 'ports/[A-Za-z0-9_./-]+' CMakeLists.txt cmake src tests tools | sort -u)
   ports=$(find ports -type f)
   while IFS= read -r file; do
     [[ -f $file ]] || continue
+    includes=$(sed -nE 's/^[[:space:]]*#[[:space:]]*include[[:space:]]*(["<][^">]+)[">].*/\1/p' "$file")
     while IFS= read -r included; do
       while IFS= read -r path; do
         if [[ ${path##*/} == "${included##*[/<\"]}" ]] && ! grep -qxF -e "$path" <<< "$shared" &&
@@ -57,20 +58,21 @@ unnamed_includes() {
           echo "$file includes ${included:1}, which may be $path"
         fi
       done <<< "$ports"
-    done < <(sed -nE 's/^[[:space:]]*#[[:space:]]*include[[:space:]]*(["<][^">]+)[">].*/\1/p' "$file")
+    done <<< "$includes"
   done <<< "$shared"
 }
 
 # may_be INCLUDED PATH SHARED: whether INCLUDED, which starts with its quote or bracket, may be the ports file PATH of the
 # same name. In quotes, it always may. In angle brackets, it may be a standard header that a port has its own version of,
-# so it counts only if it leads to PATH from the repository's root or from a ports folder that the desktop build names, as
-# it must to have the folder on its include path.
+# so it counts only if it leads to PATH from a folder that may be on the desktop build's include path: the repository's
+# root, src, or a ports folder, which the build must name to have it there.
 may_be() {
   local folder
   [[ $1 == '<'* ]] || return 0
   while IFS= read -r folder; do
     [[ ! $folder/${1:1} -ef $2 ]] || return 0
   done <<< ".
+src
 $3"
   return 1
 }
@@ -99,6 +101,7 @@ expect_include ports/one/src/unnamed.h '#include "unnamed.h"'
 expect_include ports/one/include/on_path.h '#include "../include/on_path.h"'
 expect_include ports/one/include/on_path.h '#include <on_path.h>'
 expect_include ports/one/src/unnamed.h '#include <ports/one/src/unnamed.h>'
+expect_include ports/one/src/unnamed.h '#include <../ports/one/src/unnamed.h>'
 # A standard header, though another port has its own of that name.
 expect_include '' '#include <mutex>'
 
