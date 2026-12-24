@@ -640,7 +640,7 @@ void centre_checks() {
         device.centre.level(device.now);
         auto const pressed{device.frame(on_side, {.flying{true}})};
         require(pressed && !pressed->measured && device.taken() == before, "a centre was taken with no fore and aft");
-        require(at(device.fly(89 * side, 30), 0, 0) && device.last().contains(side > 0 ? " lean=6" : " lean=-6"), "LEVEL on the side didn't take the lean: " + device.last());
+        require(at(device.fly(89 * side, 30), 0, 0) && device.last().contains(side > 0 ? " lean=60." : " lean=-60."), "LEVEL on the side didn't take the lean: " + device.last());
         // Turned over to the other landscape, the player lies as before.
         press(lying, 30);
         auto const upright{device.screen.orientation};

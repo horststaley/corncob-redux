@@ -38,9 +38,9 @@ next centre is taken. From the centre:
 
 On the iPhone Duo, unfolded, the screen is a quarter turn from the phone inside
 it: the game's landscape is the phone held upright. The game knows this of the
-Duo and allows for it, so hold it however you like, lying back or on your side
-included. Folding or unfolding it takes how far back you hold it as the centre
-again, on the screen you then hold.
+Duo and allows for it, however you hold it; lying down or leaning, press
+**LEVEL** as on any device. Folding or unfolding it takes how far back you hold
+it as the centre again, on the screen you then hold.
 
 The tilt is steadied before it moves the stick: held still, it is smoothed
 hard, so a hand's tremor and the sensor's jitter shake the stick and the

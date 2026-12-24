@@ -67,7 +67,7 @@ private:
   std::optional<cause> due{cause::flight};
   tilt_vec3 reference{tilt_default_reference(TILT_LANDSCAPE_RIGHT)};           // In the axes of the screen as mounted.
   tilt_orientation taken_in{TILT_LANDSCAPE_RIGHT};
-  std::string taken_for;                                                       // Why, as its note gives it.
+  cause taken_for{cause::flight};
   double lean{0};                                                              // The lean LEVEL took that is kept, in radians, positive
                                                                                // clockwise as the player sees the screen; 0 for true level.
   int quarters{0};                                                             // The quarter turns of the screen it was taken on.
@@ -78,7 +78,7 @@ private:
   bool flying{false};
   double last_used{0};                                                         // When a frame in flight was last shown, or LEVEL pressed.
   double away{0};                                                              // How long the last long pause was that a centre was due for.
-  bool only_radio{true};                                                       // Whether this one has been radio messages alone.
+  bool only_radio{true};                                                       // Whether the pause so far has been radio messages alone.
   std::vector<std::string> notes;
 
   // Whether the pause by now is a long one, which is so before a frame in flight has ended it.
@@ -87,6 +87,8 @@ private:
   bool on_another(tilt_screen const &screen) const;
   // Takes the centre due from the attitude held, in the axes of the screen as mounted.
   void take(tilt_vec3 const &held, tilt_screen const &screen);
+  // A cause as a session's lines name it.
+  static std::string_view name(cause why);
   // The centre as a session's line gives it: the event, why it was taken and the attitude.
   std::string line(std::string_view event) const;
 };

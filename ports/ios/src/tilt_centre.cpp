@@ -35,19 +35,15 @@ void tilt_centre::shown(tilt_moment const &moment, double const now) {
     due = cause::flight;
     lean = 0;
   } else if(moment.flying && (!flying || stale(now))) {
-    // A long time since the last frame in flight, or LEVEL, is a pause even with no frame shown in it, as with the app suspended.
+    // A long time since the last frame in flight, or LEVEL, is a pause even with no frame shown in it, as with the app
+    // suspended.
     double const paused{now - last_used};
     if(paused >= long_pause) {
-      // What LEVEL would have taken, had there been a tilt to take before the pause, is as long gone.
-      lean = 0;
-      if(due == cause::level) due.reset();
-    }
-    if(due) {
-      // Taken now that the flight goes on, for the reason it was already due.
-    } else if(paused >= long_pause) {
+      // Whatever was due, LEVEL included, was for a hold that is as long gone.
       due = cause::long_pause;
       away = paused;
-    } else {
+      lean = 0;
+    } else if(!due) {
       notes.push_back(std::format("event=kept cause={} away={:.1f}", only_radio ? "radio" : "menu", paused));
     }
   }
@@ -75,32 +71,31 @@ void tilt_centre::take(tilt_vec3 const &held, tilt_screen const &screen) {
   reference = tilt_recentre(*due == cause::level ? held : leaning(held, lean, screen.orientation), tilt_default_reference(screen.orientation));
   taken_in = screen.orientation;
   tilt_steady_reset(&steady);
-  switch(*due) {
-  case cause::flight:
-    taken_for = "flight";
-    break;
-  case cause::level:
-    taken_for = "level";
-    break;
-  case cause::stepped_out:
-    taken_for = "stepped_out";
-    break;
-  case cause::boarded:
-    taken_for = "boarded";
-    break;
-  case cause::long_pause:
-    taken_for = "long_pause";
-    break;
-  case cause::screen:
-    taken_for = "screen";
-    break;
-  }
-  notes.push_back(line("centre") + (*due == cause::long_pause ? std::format(" away={:.1f}", away) : ""));
+  taken_for = *due;
+  notes.push_back(line("centre") + (taken_for == cause::long_pause ? std::format(" away={:.1f}", away) : ""));
   due.reset();
 }
 
+std::string_view tilt_centre::name(cause const why) {
+  switch(why) {
+  case cause::flight:
+    return "flight";
+  case cause::level:
+    return "level";
+  case cause::stepped_out:
+    return "stepped_out";
+  case cause::boarded:
+    return "boarded";
+  case cause::long_pause:
+    return "long_pause";
+  case cause::screen:
+    return "screen";
+  }
+  std::unreachable();
+}
+
 std::string tilt_centre::line(std::string_view const event) const {
-  auto text{std::format("event={} cause={} orientation={} quarters={} x={:.3f} y={:.3f} z={:.3f}", event, taken_for, name(taken_in), quarters, reference.x, reference.y,
+  auto text{std::format("event={} cause={} orientation={} quarters={} x={:.3f} y={:.3f} z={:.3f}", event, name(taken_for), ios::name(taken_in), quarters, reference.x, reference.y,
                         reference.z)};
   if(lean != 0) text += std::format(" lean={:.1f}", lean * degrees);
   return text;
@@ -119,7 +114,7 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
     reference = {-reference.x, -reference.y, reference.z};
     taken_in = screen.orientation;
     tilt_steady_reset(&steady);
-    notes.push_back(std::format("event=turn orientation={}", name(taken_in)));
+    notes.push_back(std::format("event=turn orientation={}", ios::name(taken_in)));
   }
   // The steadying starts afresh after a screen not known to be in landscape, tilt off, or a time without readings, whether
   // or not gravity is measured meanwhile. The samples' own times don't show the last where the device slept in it.
