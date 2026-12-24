@@ -480,7 +480,7 @@ void centre_checks() {
       auto device{unfolded ? duo(orientation) : made_up_device{.screen{.orientation{orientation}, .settled{true}, .width{1206}, .height{2622}}}};
       auto const before{device.frame(held(0, 40), {})};
       require(before && !before->measured, "the tilt is measured before a flight has a centre");
-      require(!device.centre.carried(device.now), "a centre still due is told of as in force");
+      require(!device.centre.carried(device.screen, device.now), "a centre still due is told of as in force");
       device.start(-8.5, 30);
       auto const level{device.fly(0, 30)};
       require(at(level, 0, 0), std::format("started 8.5 degrees left side down, a level device reads {:.2f} {:.2f}", level.roll, level.pitch));
@@ -493,7 +493,7 @@ void centre_checks() {
       require(at(device.fly(0, 30), 0, 0) && device.last().starts_with("event=kept cause=menu away=55."), "a short pause moved the centre: " + device.last());
       require(device.taken() == 1, "a centre was taken that should have been kept");
       // A session begun since, as after a longer absence, is told the centre it goes on with.
-      auto const carried{device.centre.carried(device.now)};
+      auto const carried{device.centre.carried(device.screen, device.now)};
       require(carried && carried->starts_with("event=carried cause=flight orientation=") && carried->contains(" y=0.000 "), "the centre in force isn't told of as it was taken");
       device.frame(held(-8.5, 45), {.flying{true}, .stepped_out{true}});
       device.frame(held(-8.5, 45), {.flying{true}});
@@ -513,9 +513,9 @@ void centre_checks() {
               "climbing in as a radio message came kept the centre: " + device.last());
       // Back from a long pause the first frame isn't flown by the old centre, and the next takes the hold as a start does.
       device.frame(held(5, 60), {});
-      require(device.centre.carried(device.now).has_value(), "a session begun early in a pause isn't told of the centre");
+      require(device.centre.carried(device.screen, device.now).has_value(), "a session begun early in a pause isn't told of the centre");
       device.now += ios::tilt_centre::long_pause;
-      require(!device.centre.carried(device.now), "a session begun after a long pause is told of a centre the pause ended");
+      require(!device.centre.carried(device.screen, device.now), "a session begun after a long pause is told of a centre the pause ended");
       auto const back{device.frame(held(5, 60), {.flying{true}})};
       require(back && !back->measured, "back from a long pause, the old centre flew");
       device.frame(held(5, 60), {.flying{true}});
@@ -598,6 +598,7 @@ void centre_checks() {
   device.screen.quarters = 0;
   device.screen.width = 1422;
   device.quarters = 0;
+  require(!device.centre.carried(device.screen, device.now), "a session begun on another screen is told of a centre folding ended");
   auto const folded{device.frame(held(0, 70), {})};
   require(folded && !folded->measured && device.taken() == 1, "a centre was taken in the menus");
   device.frame(held(-8.5, 50), {.flying{true}});
@@ -659,7 +660,7 @@ void centre_checks() {
         }
         same("screen");
         // A session begun now is told the same turn.
-        require(turned.centre.carried(turned.now).value_or("").contains(" quarters=3 "), "a session begun later is told another turn");
+        require(turned.centre.carried(turned.screen, turned.now).value_or("").contains(" quarters=3 "), "a session begun later is told another turn");
       }
     }
   }
@@ -690,6 +691,20 @@ void centre_checks() {
   require(!off.centre.read(std::nullopt, off.screen, 0, off.now), "a tilt was read with tilt off");
   auto const on{off.frame(held(0, 40), {.flying{true}})};
   require(on && on->measured && std::abs(on->deflection.roll) < 0.001, "the tilt before tilt was turned off lingers");
+  // Back from a long time away, the last tilt measured before it, still the latest there is, isn't taken for the hold.
+  auto returned{duo(TILT_LANDSCAPE_LEFT)};
+  returned.start(0, 40);
+  returned.fly(0, 40);
+  ios::motion_sample const before{ios::as_measured(held(0, 40), returned.screen.orientation, returned.quarters), returned.now};
+  returned.now += ios::tilt_centre::long_pause;
+  for(int count{0}; count != 5; ++count) {
+    returned.now += 1.0 / 60;
+    auto const still{returned.centre.read(before, returned.screen, 1, returned.now)};
+    require(still && !still->measured, "back from a long time away, a tilt from before it flew");
+    returned.centre.shown({.flying{true}}, returned.now);
+  }
+  returned.frame(held(0, 70), {.flying{true}});
+  require(at(returned.fly(0, 70), 0, 0) && returned.taken() == 2, "back from a long time away, the centre is a hold from before it: " + returned.last());
   // Nor one before the device slept a while, which its samples' times leave out.
   auto slept{duo(TILT_LANDSCAPE_LEFT)};
   slept.start(0, 40);
@@ -823,6 +838,18 @@ void walking_hand_checks() {
   for(auto const &line : lines) {
     std::cout << line << '\n';
     require(line.ends_with(": as meant"), line);
+  }
+  // A turn that also carries the pilot sideways isn't as meant.
+  for(auto const &stretch : ios::walking_stretches) {
+    bool const left{stretch.what == ios::walking_stretch::meant::left};
+    if(!left && stretch.what != ios::walking_stretch::meant::right) continue;
+    for(double const drift : {0.0, 12.0}) {
+      ios::walking_record turning;
+      turning.frame(stretch.from + 1, 0, 0, 0);
+      turning.frame(stretch.to - 0.1, left ? -45 : 45, drift, 0);
+      auto const closed{turning.frame(stretch.to, 0, 0, 0)};
+      require(!closed.empty() && closed.back().ends_with(": as meant") == (drift == 0), "a turn is judged wrongly for going sideways: " + (closed.empty() ? "" : closed.back()));
+    }
   }
 }
 

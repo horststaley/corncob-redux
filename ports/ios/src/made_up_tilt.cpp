@@ -144,8 +144,9 @@ std::string walking_record::close() const {
   if(!started || frames < 2 || last_at <= first_at) return std::format("walking hand, {}: too few frames to measure", done.name);
   double const turn{turned_last - turned_from};
   double const strafe{strafed_last - strafed_from};
-  bool const still{std::abs(turn) <= 0.5 && std::abs(strafe) <= 0.05};
   bool const straight{std::abs(turn) <= 0.5};
+  bool const in_place{std::abs(strafe) <= 0.05};
+  bool const still{straight && in_place};
   bool const level{std::abs(pitch_least) <= 0.5 && std::abs(pitch_most) <= 0.5};
   bool const steady{pitch_most - pitch_least <= 0.1};
   bool meant{false};
@@ -154,10 +155,10 @@ std::string walking_record::close() const {
     meant = still && level && steady;
     break;
   case walking_stretch::meant::left:
-    meant = turn <= -20.0 && level;
+    meant = turn <= -20.0 && in_place && level;
     break;
   case walking_stretch::meant::right:
-    meant = turn >= 20.0 && level;
+    meant = turn >= 20.0 && in_place && level;
     break;
   case walking_stretch::meant::up:
     meant = still && steady && pitch_least >= 5.0;

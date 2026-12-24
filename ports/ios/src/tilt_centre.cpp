@@ -57,6 +57,10 @@ bool tilt_centre::stale(double const now) const {
   return now - last_flying >= long_pause;
 }
 
+bool tilt_centre::on_another(tilt_screen const &screen) const {
+  return last_screen && (last_screen->width != screen.width || last_screen->height != screen.height || last_screen->quarters != screen.quarters);
+}
+
 void tilt_centre::take(tilt_vec3 const &gravity, tilt_screen const &screen) {
   quarters = screen.quarters;
   auto const held{screen_gravity(gravity, quarters)};
@@ -98,15 +102,13 @@ std::string tilt_centre::line(std::string_view const event) const {
   return text;
 }
 
-std::optional<std::string> tilt_centre::carried(double const now) const {
-  if(due || stale(now)) return std::nullopt;
+std::optional<std::string> tilt_centre::carried(tilt_screen const &screen, double const now) const {
+  if(due || stale(now) || on_another(screen)) return std::nullopt;
   return line("carried");
 }
 
 std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const &sample, tilt_screen const &screen, double const sensitivity, double const now) {
-  if(last_screen && (last_screen->width != screen.width || last_screen->height != screen.height || last_screen->quarters != screen.quarters)) {
-    if(!due) due = cause::screen;
-  }
+  if(on_another(screen) && !due) due = cause::screen;
   last_screen = screen;
   if(!due && screen.settled && screen.orientation != taken_in) {
     // The screen turned over from one landscape to the other: the same hold has the device's x and y the other way round.
@@ -120,17 +122,18 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   if(!screen.settled || !(sensitivity > 0) || now - last_read > TILT_STEADY_GAP_SECONDS) tilt_steady_reset(&steady);
   last_read = now;
   if(!sample) return std::nullopt;
+  // Each sample counts once, by how long after the last it was measured: the same one again leaves the tilt as it is, and
+  // is no hold to take a centre from, as back from a time away the last from before it may still be the latest there is.
+  double const since{sample->at - std::exchange(sampled_at, sample->at)};
   // The first frame back from a long pause is read before the pause is known to have ended.
-  if(due && flying && !stale(now) && screen.settled) take(sample->gravity, screen);
+  if(due && since > 0 && flying && !stale(now) && screen.settled) take(sample->gravity, screen);
   if(!(sensitivity > 0)) return std::nullopt;
   if(due || stale(now) || !screen.settled) {
     tilt_steady_reset(&steady);
     return tilt_reading{.sensitivity{sensitivity}, .measured{false}};
   }
-  // Each sample is steadied once, by how long after the last it was measured: the same one again leaves the tilt as it is.
   auto const measured{tilt_deflection(screen_gravity(sample->gravity, quarters), screen.orientation, reference)};
-  auto const steadied{tilt_steady_step(&steady, measured, sample->at - steadied_at)};
-  steadied_at = sample->at;
+  auto const steadied{tilt_steady_step(&steady, measured, since)};
   return tilt_reading{steadied, sensitivity};
 }
 

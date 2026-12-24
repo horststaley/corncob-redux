@@ -57,8 +57,8 @@ public:
   // Why the centre was taken or kept, and that the screen turned over, since last asked: each a tilt line for the session.
   std::vector<std::string> take_notes();
   // The centre in force, and why it was taken, as a tilt line for a session begun now; none while one is due, or after a
-  // long pause, which ends it.
-  std::optional<std::string> carried(double now) const;
+  // long pause or on another screen, which end it.
+  std::optional<std::string> carried(tilt_screen const &screen, double now) const;
 
 private:
   enum class cause {flight, level, stepped_out, boarded, long_pause, screen};
@@ -71,7 +71,7 @@ private:
   int quarters{0};                                                             // The quarter turns of the screen it was taken on.
   std::optional<tilt_screen> last_screen;
   tilt_steady steady{};
-  double steadied_at{0};                                                       // When the sample last steadied was measured.
+  double sampled_at{0};                                                        // When the last sample read was measured.
   double last_read{0};                                                         // When the tilt was last asked for.
   bool flying{false};
   double last_flying{0};
@@ -81,6 +81,8 @@ private:
 
   // Whether the pause by now is a long one, which is so before a frame in flight has ended it.
   bool stale(double now) const;
+  // Whether this is another screen than the last the tilt was read on.
+  bool on_another(tilt_screen const &screen) const;
   void take(tilt_vec3 const &gravity, tilt_screen const &screen);
   // The centre as a session's line gives it: the event, why it was taken and the attitude.
   std::string line(std::string_view event) const;
