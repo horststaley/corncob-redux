@@ -278,12 +278,14 @@ game's menu sends the session too, and gives it up to 3 seconds to go before
 the app closes. Whatever wasn't sent is when the app next starts, the oldest
 first: a session that ended in a crash, one that iOS gave no time for, one cut
 short by closing the app in the app switcher, and those kept before the app
-could send. Where sessions aren't sent, one goes on however long you are away.
+could send. Where iOS gives no time and you come back first, or where sessions
+aren't sent, one goes on however long you are away.
 
 **One play, several files.** The sessions either side of a long absence are parts
-of one play. Each says which near its start, in the line `play first=NAME part=N`,
-where `first` is the name of the play's first session, and one closed as you
-were away ends with `left`. Give them all to
+of one play, unless the app was closed meanwhile, by iOS or by you: starting it
+again begins a new play. Each says which near its start, in the line
+`play first=NAME part=N`, where `first` is the name of the play's first session,
+and one closed as you were away ends with `left`. Give them all to
 [read-telemetry.py](read-telemetry.py), in any order, to read them as one.
 
 **Once.** A session is marked as sent only when the receiver says it is safely
@@ -425,8 +427,9 @@ variable `IOS_BUNDLE_ID` names another. The app asks for no capabilities: no
 App Groups, push notifications or extensions.
 
 This is set up for `horststaley/corncob-redux`: the `apple-testflight`
-environment, deployable from `master` only, holds the three secrets and the
-variable; the repository variable `IOS_BUNDLE_ID` is
+environment, deployable from `master` only, holds the variable and the
+three secrets that an upload needs, and is where the optional
+`SESSION_RECEIVER_URL` goes; the repository variable `IOS_BUNDLE_ID` is
 `io.github.horststaley.corncobredux`, an App ID registered with no
 capabilities; and App Store Connect has the app, **Corncob** (SKU `corncob`),
 with an internal TestFlight group, **Internal**, that the owner is in and that

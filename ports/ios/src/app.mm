@@ -521,6 +521,12 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 
 - (void)goAway {
   away = true;
+  if(!session) {
+    // None to close, as once the game has stopped: any still to be sent are tried at once.
+    [sender tryNow];
+    [self letGo:held_open];
+    return;
+  }
   // Asked for again if the system took it back while the app was inactive.
   [self holdOpen];
   if(held_open == UIBackgroundTaskInvalid) return;
@@ -543,7 +549,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   [sender finishWithin:30 then:^{[weak letGo:held];}];
 }
 
-// The app comes to the foreground: from a long absence, with the play's next session. A launch comes to it too.
+// The app comes to the foreground: from a long absence, with the play's next session. A launch, which comes to it too, is
+// no return.
 - (void)comeBack {
   if(!away) return;
   away = false;

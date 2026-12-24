@@ -1,28 +1,51 @@
 #!/usr/bin/env bash
 # Looks for a receiver's address, any name in a tailnet but the documents' receiver.example.ts.net, in everything this run
-# of the iOS workflow has made public so far: the logs of its finished jobs, and its artifacts, the apps inside them
-# unpacked. The logs must show the made-up address that receiver-address-checks.sh built in, masked.
+# of the iOS workflow has made public so far, in all its attempts: the logs of its finished jobs, and its artifacts, the
+# apps inside them unpacked. What can't be read is a failure, but for the log of a job cancelled partway, which GitHub may
+# not keep: that is one on a push alone, whose TestFlight job has the real address. MADE_UP=true says that the simulator
+# app's job succeeded, so that a log must show the made-up address that receiver-address-checks.sh built in, masked.
 #
-#   GH_TOKEN=... GITHUB_REPOSITORY=... GITHUB_RUN_ID=... GITHUB_RUN_ATTEMPT=... ports/ios/receiver-address-search.sh NEW_DIRECTORY
+#   GH_TOKEN=... GITHUB_REPOSITORY=... GITHUB_RUN_ID=... GITHUB_EVENT_NAME=... MADE_UP=... \
+#     ports/ios/receiver-address-search.sh NEW_DIRECTORY
 set -euo pipefail
 
 found=${1:?a folder to make for what is found}
+: "${MADE_UP:?true or false}"
 mkdir "$found" "$found/logs" "$found/artifacts"
-jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
-  --jq '.jobs[] | select(.status == "completed" and .conclusion != "skipped" and .conclusion != "cancelled") | .id')
-for job in $jobs; do
+run="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+# The jobs that ran at all: one cancelled while it waited for a runner has no log.
+jobs=$(gh api --paginate "$run/jobs?filter=all&per_page=100" \
+  --jq '.jobs[] | select(.status == "completed" and .conclusion != "skipped" and (.steps | length) > 0) | "\(.id) \(.conclusion)"')
+while read -r job conclusion; do
+  [[ -n $job ]] || continue
   # A job's log can come a little after its end.
   for try in 1 2 3 4 5 6; do
-    if gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" > "$found/logs/$job.txt" 2> /dev/null && [[ -s $found/logs/$job.txt ]]; then break; fi
-    (( try < 6 )) || { echo "::error::The log of job $job could not be read"; exit 1; }
+    if gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" > "$found/logs/$job.txt" 2> /dev/null < /dev/null && [[ -s $found/logs/$job.txt ]]; then break; fi
+    if (( try == 6 )); then
+      if [[ $conclusion == cancelled && $GITHUB_EVENT_NAME != push ]]; then
+        echo "::warning::The log of the cancelled job $job could not be read"
+        break
+      fi
+      echo "::error::The log of job $job could not be read"
+      exit 1
+    fi
     sleep 10
   done
+done <<< "$jobs"
+
+# Each by its number, as an earlier attempt's can have the same name.
+artifacts=$(gh api --paginate "$run/artifacts?per_page=100" --jq '.artifacts[] | select(.expired | not) | .id')
+for artifact in $artifacts; do
+  gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$found/artifacts/$artifact.zip"
+  unzip -q "$found/artifacts/$artifact.zip" -d "$found/artifacts/$artifact"
 done
-gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir "$found/artifacts"
-find "$found/artifacts" \( -name '*.zip' -o -name '*.ipa' \) -exec unzip -q {} -d {}.unpacked \;
+find "$found/artifacts" -mindepth 2 \( -name '*.zip' -o -name '*.ipa' \) -print0 | while IFS= read -r -d '' packed; do
+  unzip -q "$packed" -d "$packed.unpacked"
+done
 ls "$found/logs" "$found/artifacts"
 
-python3 -I - "$found" <<'PYTHON'
+python3 -I - "$found" "$MADE_UP" <<'PYTHON'
 import pathlib, re, sys
 found = pathlib.Path(sys.argv[1])
 # As text, and as a binary property list or a string in the app may hold it, in UTF-16.
@@ -40,8 +63,9 @@ apps = [path for path in files if path.name == "Info.plist" and path.parent.name
 if not apps:
     print("::error::No app was found in the artifacts")
 masked = [path for path in found.glob("logs/*.txt") if b"built in, and this log has it as ***" in path.read_bytes()]
-if not masked:
+unmasked = sys.argv[2] != "false" and not masked
+if unmasked:
     print("::error::No log shows the made-up address masked")
 print(f"{len(files)} files looked through, {len(apps)} apps and {len(masked)} logs of a build with a made-up address among them")
-sys.exit(bool(naming) or not apps or not masked)
+sys.exit(bool(naming) or not apps or unmasked)
 PYTHON

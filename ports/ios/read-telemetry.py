@@ -24,6 +24,7 @@ LINE = re.compile(r"^(\d+\.\d{3}) ([a-z_]+)(?: (.*))?$")
 
 class Session:
     def __init__(self, path):
+        self.path = path
         self.lines = []  # (seconds, kind, fields)
         self.unreadable = []
         with open(path, encoding="utf-8", errors="replace") as text:
@@ -364,6 +365,16 @@ def main():
         if None in places[0] or len({first for first, _ in places}) > 1 or len(set(places)) < len(places) or any(number is None for _, number in places):
             parser.error("the sessions are not different parts of one play")
         parts.sort(key=lambda part: part.place()[1])
+    problems = []
+    for part in parts:
+        # Each by itself, as one's lines would hide what another lacks.
+        of = f" of {os.path.basename(part.path)}" if len(parts) > 1 else ""
+        if not part.kind("session"):
+            problems.append(f"the session{of} has no beginning")
+        if not part.kind("frames"):
+            problems.append(f"the session{of} has no frames")
+        if part.unreadable:
+            problems.append(f"{len(part.unreadable)} lines{of} could not be read")
     session = parts[0]
     for part in parts[1:]:
         session.follow(part)
@@ -372,13 +383,6 @@ def main():
         streams = write_csv(session, arguments.csv)
         print()
         print(f"Wrote {len(streams)} CSV files to {arguments.csv}: {', '.join(streams)}")
-    problems = []
-    if not session.kind("session"):
-        problems.append("the session has no beginning")
-    if not session.kind("frames"):
-        problems.append("the session has no frames")
-    if session.unreadable:
-        problems.append(f"{len(session.unreadable)} lines could not be read")
     if arguments.strict and problems:
         print("FAILED: " + "; ".join(problems), file=sys.stderr)
         return 1
