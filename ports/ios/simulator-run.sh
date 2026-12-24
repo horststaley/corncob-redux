@@ -8,7 +8,8 @@
 # short session played through a menu and back, and one that crashes, each read by read-telemetry.py; the home screen
 # with the app's icon; and simulator-send.sh's sending of sessions. On that iPhone, the iPhone Duo, an iPad and a small
 # iPhone: screenshots of the buttons in the main menu, before a flight and with one paused, and in flight and on foot,
-# with their pop-out shut and open, and the screen each gives the app in each run's log. The Duo's are taken folded, on its outer screen, and then unfolded, on its inner one, by
+# with their pop-out shut and open, and the screen each gives the app in each run's log. The Duo's are taken folded,
+# on its outer screen, and then unfolded, on its inner one, by
 # the devicehubctl that DEVICEHUBCTL names (github.com/ChrisThoma/devicehubctl), as simctl has no way to unfold it; with
 # no DEVICEHUBCTL the Duo stays folded, and a devicehubctl that can't unfold it fails those stills alone. Each run's
 # recorded session, where it recorded one, is kept in OUTPUT_DIRECTORY/telemetry, named for the run.

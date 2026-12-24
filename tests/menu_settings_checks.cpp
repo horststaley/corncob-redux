@@ -71,7 +71,7 @@ bool apart(settings_place const &one, settings_place const &other, double const 
 }
 
 void check_places() {
-  /// On each kind of screen, clear of each other, of MENU's place in play, of the arrows and of the menu's title
+  /// On each kind of screen, clear of each other, of MENU's place in play, of the arrows and of the menu's title and choices
   for(screen const &area : {screen{"iPhone", 62, 0, 750, 381}, {"iPhone Duo", 0, 0, 594, 432}, {"unfolded iPhone Duo", 0, 0, 951, 635}, {"iPad", 0, 24, 1210, 790},
                             {"small iPhone", 47, 0, 750, 369}, {"smallest iPhone", 0, 0, 667, 375}}) {
     std::string const on{" on the " + std::string{area.name}};
@@ -85,6 +85,8 @@ void check_places() {
     // The menu, 640 by 400, is as large as fits, in the middle; its title's box is from 168 to 464 across, and 80 high.
     double const scale{std::min(area.width / 640.0, area.height / 400.0)};
     settings_place const title{area.left + (area.width - 640.0 * scale) / 2 + 168.0 * scale, area.top + (area.height - 400.0 * scale) / 2, 296.0 * scale, 80.0 * scale};
+    // The choices' text, the paused menu's further left, starts 112 across and as far down.
+    settings_place const choices{title.left - 56.0 * scale, title.top + 112.0 * scale, 488.0 * scale, 192.0 * scale};
     auto const places{settings_places(area.left, area.top, size)};
     for(std::size_t index{0}; index < places.size(); ++index) {
       auto const &place{places[index]};
@@ -92,6 +94,7 @@ void check_places() {
       check(place.height >= 44.0, "a button is tall enough for a thumb" + on);
       check(apart(place, up, gap) && apart(place, across, gap), "a button is clear of the arrows" + on);
       check(apart(place, title, 8.0), "a button is clear of the title" + on);
+      check(apart(place, choices, 2.0), "a button is clear of the menu's choices" + on);
       check(apart(place, menu, area.width / 2), "a button is far from MENU" + on);
       for(std::size_t other{index + 1}; other < places.size(); ++other) check(apart(place, places[other], gap - 1e-9), "the buttons are clear of each other" + on);
     }

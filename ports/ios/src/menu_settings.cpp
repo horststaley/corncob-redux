@@ -17,7 +17,7 @@ std::array<settings_place, 3> settings_places(double const left, double const to
   double const height{size * 0.8};
   std::array<settings_place, 3> places{};
   for(double y{top + gap}; auto &place : places) {
-    place = {left + gap, y, size * 1.25, height};
+    place = {left + gap, y, size * 1.2, height};
     y += height + gap;
   }
   return places;
