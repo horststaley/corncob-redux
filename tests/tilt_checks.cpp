@@ -632,6 +632,14 @@ void centre_checks() {
         change(lying, 45, {.flying{true}});
         require(near(device.fly(0, 45).roll, 0) && device.last().starts_with("event=centre cause=long_pause") && !device.last().contains(" lean="),
                 "LEVEL pressed before a long pause took the hold after it: " + device.last());
+        // Nor in the menus come back to after one, before flying on.
+        device.centre.level(device.now);
+        device.now += ios::tilt_centre::long_pause;
+        auto const taken{device.taken()};
+        for(int frame{0}; frame != 3; ++frame) device.frame(held(lying, 45), {});
+        require(device.taken() == taken, "LEVEL pressed before a long pause took a hold in the menus after it: " + device.last());
+        change(0, 45, {.flying{true}});
+        require(device.last().starts_with("event=centre cause=long_pause"), "flying on from the menus after a long pause isn't told of as one: " + device.last());
         // Held exactly on its side it says nothing of fore and aft: that isn't flown by, and a centre due waits for more.
         tilt_vec3 const on_side{0, held(lying, 0).y < 0 ? -1.0 : 1.0, 0};
         device.start(0, 30);
