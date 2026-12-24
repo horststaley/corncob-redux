@@ -1,4 +1,5 @@
 #include "touch_pad.h"
+#include "menu_settings.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -15,8 +16,8 @@ using corncob::ios::pad_tap;
 namespace corncob::ios {
 
 bool pad_scene::operator==(pad_scene const &other) const {
-  return context == other.context && typing == other.typing && sensitivity == other.sensitivity && available == other.available && lit == other.lit
-    && chasing == other.chasing && pages == other.pages && CGRectEqualToRect(gauges, other.gauges);
+  return context == other.context && typing == other.typing && settings == other.settings && sensitivity == other.sensitivity
+    && available == other.available && lit == other.lit && chasing == other.chasing && pages == other.pages && CGRectEqualToRect(gauges, other.gauges);
 }
 
 bool held_control(control_id const id) {
@@ -58,6 +59,7 @@ struct finger {
   pad_tap id;
   bool on;
   NSTimeInterval on_since;
+  NSTimeInterval began;
   NSTimeInterval held{0};
   NSTimeInterval held_until(NSTimeInterval const now) const {return held + (on ? now - on_since : 0);}
 };
@@ -75,6 +77,11 @@ item control(control_id const id, char const *const label, bool const tall = fal
 
 item button(pad_button const which, char const *const label) {
   return {{which}, label};
+}
+
+// Whether the button changes a setting, which a stray touch mustn't.
+bool changes_setting(pad_button const which) {
+  return which == pad_button::sensitivity || which == pad_button::telemetry || which == pad_button::sending;
 }
 
 // A column of buttons at an edge of the screen: some from the top down, the rest from the bottom up.
@@ -208,6 +215,8 @@ pad_buttons every_pad_button(bool const sends) {
   BOOL more;                                                                   // The pop-out is open.
   pad_context played;                                                          // Flight or walking, as last shown; menus before.
   CGRect tray;                                                                 // Behind the pop-out's buttons; null when shut.
+  corncob::ios::settings_guard guard;                                          // Of the buttons that change a setting.
+  UILabel *notice;                                                             // What announce: says, over everything.
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -229,6 +238,7 @@ pad_buttons every_pad_button(bool const sends) {
     if(played != pad_context::menus && next.context != played) more = NO;
     played = next.context;
   }
+  if(next.settings && !scene.settings) guard.shown(NSProcessInfo.processInfo.systemUptime);
   scene = next;
   [self layoutKeys];
 }
@@ -248,6 +258,32 @@ pad_buttons every_pad_button(bool const sends) {
   if([label isEqualToString:_sending]) return;
   _sending = [label copy];
   [self layoutKeys];
+}
+
+- (void)announce:(NSString *)text for:(NSTimeInterval)seconds {
+  if(!notice) {
+    notice = [UILabel new];
+    notice.font = [UIFont monospacedSystemFontOfSize:24.0 weight:UIFontWeightBold];
+    notice.textAlignment = NSTextAlignmentCenter;
+    notice.textColor = UIColor.blackColor;
+    notice.backgroundColor = [UIColor colorWithRed:0.95 green:0.6 blue:0.1 alpha:0.95];
+    notice.layer.cornerRadius = 12.0;
+    notice.clipsToBounds = YES;
+    notice.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin
+      | UIViewAutoresizingFlexibleBottomMargin;
+    [self addSubview:notice];
+  }
+  notice.text = text;
+  CGSize const wanted{[notice sizeThatFits:CGSizeZero]};
+  notice.bounds = CGRectMake(0, 0, wanted.width + 40.0, wanted.height + 28.0);
+  notice.center = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
+  notice.hidden = NO;
+  [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(clearNotice) object:nil];
+  [self performSelector:@selector(clearNotice) withObject:nil afterDelay:seconds];
+}
+
+- (void)clearNotice {
+  notice.hidden = YES;
 }
 
 - (void)layoutSubviews {
@@ -284,7 +320,8 @@ pad_buttons every_pad_button(bool const sends) {
 }
 
 - (void)layoutMenus:(CGRect)area {
-  /// The arrows at the left thumb and the choices at the right
+  /// The arrows at the left thumb and the choices at the right; where settings may be changed, their buttons at the top
+  /// left, far from MENU, whose place in play is the top right
   CGFloat const size{std::clamp<CGFloat>(area.size.height / 6.0, 44.0, 76.0)};
   CGFloat const gap{size * 0.2};
   CGFloat const left{CGRectGetMinX(area) + gap};
@@ -300,9 +337,16 @@ pad_buttons every_pad_button(bool const sends) {
   add(pad_button::right, "\u25B6", left + 2 * (size + gap), bottom);
   add(pad_button::accept, "OK", right, bottom);
   add(pad_button::back, "BACK", right, bottom - (size + gap));
-  add(pad_button::sensitivity, scene.sensitivity, right - size * 0.6, top, 1.6);
-  if(_recording.length > 0) add(pad_button::telemetry, _recording.UTF8String, right - size * 0.6 - gap - size * 1.6, top, 1.6);
-  if(_sending.length > 0) add(pad_button::sending, _sending.UTF8String, right - size * 0.6 - 2 * (gap + size * 1.6), top, 1.6);
+  if(scene.settings) {
+    auto const places{corncob::ios::settings_places(CGRectGetMinX(area), CGRectGetMinY(area), size)};
+    auto set{[&](std::size_t const index, pad_button const which, std::string const &label){
+      auto const &place{places[index]};
+      keys.push_back({{which}, label, CGRectMake(place.left, place.top, place.width, place.height), false, false});
+    }};
+    set(0, pad_button::sensitivity, scene.sensitivity);
+    if(_recording.length > 0) set(1, pad_button::telemetry, _recording.UTF8String);
+    if(_sending.length > 0) set(2, pad_button::sending, _sending.UTF8String);
+  }
   if(scene.typing) add(pad_button::keyboard, "ABC", right - size * 0.6, top + size + gap, 1.6);
 }
 
@@ -431,7 +475,7 @@ pad_buttons every_pad_button(bool const sends) {
 
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
   for(UITouch *touch in touches) {
-    if(auto const *const key{[self keyAt:[touch locationInView:self]]}) fingers[touch] = {key->id, true, touch.timestamp};
+    if(auto const *const key{[self keyAt:[touch locationInView:self]]}) fingers[touch] = {key->id, true, touch.timestamp, touch.timestamp};
   }
   [self setNeedsDisplay];
 }
@@ -458,11 +502,12 @@ pad_buttons every_pad_button(bool const sends) {
   for(UITouch *touch in touches) {
     auto const found{fingers.find(touch)};
     if(found == fingers.end()) continue;
-    // A tap acts where the finger lifts on the button it went down on; MORE opens and closes the pop-out here.
+    // A tap acts where the finger lifts on the button it went down on, if it was meant where it changes a setting; MORE
+    // opens and closes the pop-out here.
     auto const *const key{[self keyAt:[touch locationInView:self]]};
     if(key && key->id == found->second.id && !key->held) {
       if(key->id.button == pad_button::more) toggled = !toggled;
-      else taps.push_back(found->second.id);
+      else if(!changes_setting(key->id.button) || guard.meant(found->second.began, touch.timestamp)) taps.push_back(found->second.id);
     }
     if(self.pressed) self.pressed(found->second.id, found->second.held_until(touch.timestamp));
     fingers.erase(found);

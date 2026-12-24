@@ -638,6 +638,9 @@ if(BUILD_TESTING)
     ports/ios/src/tilt.c ports/ios/src/tilt.h ports/ios/src/walking_tilt.cpp ports/ios/src/walking_tilt.h tests/tilt_neither_landscape.c)
   # As the app builds it: no fused multiply-adds, which its spec assumes.
   set_source_files_properties(ports/ios/src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
+  # The iOS menus' buttons that change a setting: where they are, and which touches count.
+  corncob_check(menu_settings_checks ios_menu_settings)
+  target_sources(menu_settings_checks PRIVATE ports/ios/src/menu_settings.cpp ports/ios/src/menu_settings.h)
   # The iOS game's record of a play session, in C++ and POSIX, checked where there is POSIX; and its reader, on a session
   # the check leaves, where there is Python.
   if(NOT WIN32)
