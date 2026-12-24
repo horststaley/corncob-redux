@@ -1056,7 +1056,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     if(char const *const label{game->hand_button()}) {
       if(auto const under{[pad controlUnder:label]}) held.touched.set(static_cast<std::size_t>(*under));
     }
-    held.tilt = centre.read([self gravity], [self tiltScreen], [self sensitivity], [self clock]);
+    double const read_at{[self clock]};
+    held.tilt = centre.read([self gravity], [self tiltScreen], [self sensitivity], read_at);
     [self controller:held flying:was_flying];
     corncob::ios::shown_frame shown;
     double const now{CACurrentMediaTime()};
@@ -1074,7 +1075,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       return;
     }
     centre.shown({.started{shown.flight_started}, .flying{shown.flying && !shown.halted}, .radio{shown.radio}, .stepped_out{shown.stepped_out}, .boarded{shown.boarded}},
-                 [self clock]);
+                 read_at);
     was_flying = shown.flying;
     for(auto const &note : centre.take_notes()) {
       if(session) session->write("tilt", note);

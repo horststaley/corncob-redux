@@ -42,14 +42,15 @@ void tilt_centre::shown(tilt_moment const &moment, double const now) {
     lean = 0;
   } else if(moment.flying && (!flying || stale(now))) {
     // A long time since the last frame in flight is a pause even with no frame shown in it, as with the app suspended.
-    away = now - last_flying;
-    if(away >= long_pause) lean = 0;
+    double const paused{now - last_flying};
+    if(paused >= long_pause) lean = 0;
     if(due) {
       // Taken now that the flight goes on, for the reason it was already due.
-    } else if(away >= long_pause) {
+    } else if(paused >= long_pause) {
       due = cause::long_pause;
+      away = paused;
     } else {
-      notes.push_back(std::format("event=kept cause={} away={:.1f}", only_radio ? "radio" : "menu", away));
+      notes.push_back(std::format("event=kept cause={} away={:.1f}", only_radio ? "radio" : "menu", paused));
     }
   }
   if(moment.stepped_out && !due) due = cause::stepped_out;

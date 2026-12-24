@@ -49,7 +49,8 @@ public:
 
   // LEVEL was pressed: the next reading is from the attitude then held.
   void level();
-  // A frame was shown at now, in seconds of a clock that runs on while the device sleeps.
+  // A frame was shown at now, in seconds of a clock that runs on while the device sleeps: the time the tilt it was flown by
+  // was read at, so that both find a pause long or neither does.
   void shown(tilt_moment const &moment, double now);
   // The tilt from the centre, steadied, taking the centre first if one is due; not measured until it can be taken. None
   // without gravity, or with tilt off, a sensitivity of 0.
@@ -75,7 +76,7 @@ private:
   double last_read{0};                                                         // When the tilt was last asked for.
   bool flying{false};
   double last_flying{0};
-  double away{0};                                                              // How long the last pause was.
+  double away{0};                                                              // How long the last long pause was that a centre was due for.
   bool only_radio{true};                                                       // Whether this one has been radio messages alone.
   std::vector<std::string> notes;
 

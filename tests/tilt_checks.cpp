@@ -469,9 +469,12 @@ struct made_up_device {
     now += seconds;
     frame(held(0, 80), {.flying{true}});
   }
-  // How many centres were taken, and the last note.
+  // How many centres were taken and how many times one was kept, and the last note.
   long taken() const {
     return std::ranges::count_if(notes, [](std::string const &note){return note.starts_with("event=centre");});
+  }
+  long kept() const {
+    return std::ranges::count_if(notes, [](std::string const &note){return note.starts_with("event=kept");});
   }
   std::string last() const {
     return notes.empty() ? "" : notes.back();
@@ -519,6 +522,7 @@ void centre_checks() {
       require(at(device.fly(0, 25), 0, 0) && device.taken() == 3 && device.last().starts_with("event=centre cause=boarded"),
               "climbing in held otherwise didn't centre on it, from true level: " + device.last());
       // Climbing in as a radio message comes up, the flight goes on from the hold then, not by the centre walked with.
+      auto const kept{device.kept()};
       device.frame(held(0, 25), {.radio{true}, .boarded{true}});
       device.now += 2;
       auto const aboard{device.frame(held(-8.5, 50), {.flying{true}})};
@@ -526,6 +530,7 @@ void centre_checks() {
       device.frame(held(-8.5, 50), {.flying{true}});
       require(at(device.fly(0, 50), 0, 0) && device.taken() == 4 && device.last().starts_with("event=centre cause=boarded"),
               "climbing in as a radio message came kept the centre: " + device.last());
+      require(device.kept() == kept, "a centre that was due is told of as kept");
       // Back from a long pause the first frame isn't flown by the old centre, and the next takes the hold as a start does.
       device.frame(held(5, 60), {});
       require(device.centre.carried(device.screen, device.now).has_value(), "a session begun early in a pause isn't told of the centre");
@@ -726,11 +731,12 @@ void centre_checks() {
   require(!off.centre.read(std::nullopt, off.screen, 0, off.now), "a tilt was read with tilt off");
   auto const on{off.frame(held(0, 40), {.flying{true}})};
   require(on && on->measured && std::abs(on->deflection.roll) < 0.001, "the tilt before tilt was turned off lingers");
-  // Back from a long time away, the last tilt measured before it, still the latest there is, isn't taken for the hold.
+  // Back from a long time away, the last tilt measured before it, still the latest there is, isn't taken for the hold, even
+  // one measured since the last frame before it.
   auto returned{duo(TILT_LANDSCAPE_LEFT)};
   returned.start(0, 40);
   returned.fly(0, 40);
-  ios::motion_sample const before{ios::as_measured(held(0, 40), returned.screen.orientation, returned.quarters), returned.now};
+  ios::motion_sample const before{ios::as_measured(held(0, 40), returned.screen.orientation, returned.quarters), returned.now + 0.008};
   returned.now += ios::tilt_centre::long_pause;
   for(int count{0}; count != 5; ++count) {
     returned.now += 1.0 / 60;
@@ -738,8 +744,14 @@ void centre_checks() {
     require(still && !still->measured, "back from a long time away, a tilt from before it flew");
     returned.centre.shown({.flying{true}}, returned.now);
   }
+  // Another pause before a new one comes, a short one, isn't the one the centre is due for.
+  returned.now += 1;
+  returned.centre.shown({}, returned.now);
+  returned.now += 1;
+  returned.centre.shown({.flying{true}}, returned.now);
   returned.frame(held(0, 70), {.flying{true}});
   require(at(returned.fly(0, 70), 0, 0) && returned.taken() == 2, "back from a long time away, the centre is a hold from before it: " + returned.last());
+  require(returned.last().ends_with(" away=60.0"), "a long pause is told of as another: " + returned.last());
   // Nor one before the device slept a while, which its samples' times leave out.
   auto slept{duo(TILT_LANDSCAPE_LEFT)};
   slept.start(0, 40);
