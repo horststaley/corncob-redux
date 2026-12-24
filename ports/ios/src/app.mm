@@ -751,7 +751,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   return [NSString stringWithFormat:@"TILT x%.2g", chosen];
 }
 
-// Seconds of a clock that runs on while the device sleeps, as a pause may be spent, which CACurrentMediaTime's doesn't.
+// Seconds of a clock that runs on while the device sleeps, as a pause may be spent, which CACurrentMediaTime's doesn't:
+// Apple's steady_clock reads CLOCK_MONOTONIC_RAW, chosen in libc++ for that.
 - (double)clock {
   return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
@@ -984,7 +985,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
         [self changeView];
         break;
       case pad_button::recentre:
-        centre.level();
+        centre.level([self clock]);
         break;
       case pad_button::menu:
       case pad_button::back:

@@ -547,7 +547,7 @@ void centre_checks() {
       device.frame(held(5, 45), {.flying{true}});
       require(at(device.fly(0, 45), 0, 0) && device.taken() == 6 && device.last().starts_with("event=centre cause=long_pause"), "a suspension kept the centre: " + device.last());
       // LEVEL takes the whole hold, and a flight's start takes true level again.
-      device.centre.level();
+      device.centre.level(device.now);
       device.frame(held(12, 50), {.flying{true}});
       require(at(device.fly(12, 50), 0, 0) && device.last().starts_with("event=centre cause=level"), "LEVEL didn't take the hold: " + device.last());
       device.pause(2, true);
@@ -558,7 +558,7 @@ void centre_checks() {
       // A lean of over 12 degrees that LEVEL took stays the level through a radio message, stepping out and climbing in.
       for(int const side : {1, -1}) {
         auto const press{[&](double const roll, double const back){
-          device.centre.level();
+          device.centre.level(device.now);
           device.frame(held(roll, back), {.flying{true}});
           return device.fly(roll, back);
         }};
@@ -598,6 +598,26 @@ void centre_checks() {
         press(lying, 30);
         device.start(0, 30);
         require(at(device.fly(0, 30), 0, 0) && !device.last().contains(" lean="), "the next flight kept LEVEL's lean: " + device.last());
+        // Pressed while paused or in the map, however long, it takes the hold then, not the one flown on with.
+        for(double const paused : {2.0, 70.0}) {
+          device.start(0, 30);
+          device.fly(0, 30);
+          device.frame(held(0, 30), {});
+          device.now += paused;
+          device.centre.level(device.now);
+          device.frame(held(lying, 30), {});
+          require(device.last().starts_with("event=centre cause=level") && device.last().contains(" lean="), "LEVEL waited for the pause to end: " + device.last());
+          for(int frame{0}; frame != 60; ++frame) device.frame(held(0, 70), {});
+          change(0, 70, {.flying{true}});
+          require(at(device.fly(lying, 30), 0, 0) && device.last().starts_with("event=kept cause=menu away=1."), "flying on lost the hold LEVEL took in the pause: " + device.last());
+        }
+        // A minute after it, the pause is long.
+        device.frame(held(0, 30), {});
+        device.centre.level(device.now);
+        device.frame(held(lying, 30), {});
+        device.now += ios::tilt_centre::long_pause;
+        change(0, 45, {.flying{true}});
+        require(at(device.fly(0, 45), 0, 0) && device.last().starts_with("event=centre cause=long_pause"), "a minute after LEVEL in a pause, its hold was kept: " + device.last());
         // Held exactly on its side, with no fore and aft to go by, the device still leans.
         tilt_vec3 const on_side{0, held(lying, 0).y < 0 ? -1.0 : 1.0, 0};
         auto const lie{[&](ios::tilt_moment const &moment){
@@ -610,7 +630,7 @@ void centre_checks() {
         // Its fore and aft is that before any centre, 40 degrees back, which this roll adds a little to.
         auto const from_side{device.fly(as_lying(40), 40)};
         require(near(from_side.roll, 0) && std::abs(from_side.pitch) < 5, std::format("stepping out held on the side, LEVEL's lean reads {:.2f} {:.2f}", from_side.roll, from_side.pitch));
-        device.centre.level();
+        device.centre.level(device.now);
         lie({.flying{true}});
         require(device.last().contains(side > 0 ? " lean=90.0" : " lean=-90.0"), "LEVEL held on the side didn't take the lean: " + device.last());
         auto const out{lie({.flying{true}, .stepped_out{true}})};
@@ -645,7 +665,7 @@ void centre_checks() {
   device.frame(held(-8.5, 50), {.flying{true}});
   require(at(device.fly(0, 50), 0, 0) && device.last().starts_with("event=centre cause=screen") && device.last().contains("quarters=0"), "folding kept the centre: " + device.last());
   // It keeps the lean LEVEL took, as the player lies no differently for it.
-  device.centre.level();
+  device.centre.level(device.now);
   device.frame(held(-25, 30), {.flying{true}});
   device.frame(held(-25, 30), {});
   device.screen.width = 2007;
@@ -683,8 +703,8 @@ void centre_checks() {
         same("stepped_out");
         both({.flying{true}, .boarded{true}});
         same("boarded");
-        turned.centre.level();
-        plain.centre.level();
+        turned.centre.level(turned.now);
+        plain.centre.level(plain.now);
         both({.flying{true}});
         same("level");
         for(auto *const device : {&turned, &plain}) device->now += ios::tilt_centre::long_pause;

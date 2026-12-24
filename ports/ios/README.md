@@ -22,7 +22,8 @@ through radio messages and short pauses. Stepping out of an aircraft takes it
 again, as at a flight's start, so the view on foot starts level, and so does
 climbing into one. So does flying on after a minute or more in the menus,
 paused, in the map or away: by then you have most likely put the device down or
-sat otherwise, and the old centre could put you straight into a dive.
+sat otherwise, and the old centre could put you straight into a dive. If you
+press **LEVEL** while paused or in the map, the minute counts from then.
 **LEVEL**, top left, makes however you hold it then the centre, side to side
 too, until the next is taken. If you play lying down or leaning, press
 **LEVEL** once a flight, and again after changing position: a lean of more than
@@ -234,14 +235,15 @@ sent either.
   aircraft, `boarded`, climbing into one, `long_pause`, a minute or more away,
   with the seconds, or `screen`, folding or unfolding; each time it is kept,
   and through what: `radio`, a radio message, or `menu`, any other pause, with
-  the seconds away; and, as a session begins with a centre already in force, as
-  one does after a longer absence, that centre as `carried`, with why it was
-  taken, each with `lean`, in degrees, clockwise positive, while a lean
-  **LEVEL** took is kept; the screen turning over; the stick the tilt or a
-  controller gives, once a second, as the game's stick values, the tilt's as
-  flown, after its steadying; on foot, where the tilt walks rather than flies,
-  once a second instead, the tilt held to the side and forward or back, the
-  turn it asks for in degrees a second and the view's pitch it holds; the
+  the seconds away, or since **LEVEL** if pressed meanwhile; and, as a session
+  begins with a centre already in force, as one does after a longer absence,
+  that centre as `carried`, with why it was taken, each with `lean`, in
+  degrees, clockwise positive, while a lean **LEVEL** took is kept; the screen
+  turning over; the stick the tilt or a controller gives, once a second, as the
+  game's stick values, the tilt's as flown, after its steadying; on foot, where
+  the tilt walks rather than flies, once a second instead, the tilt held to the
+  side and forward or back, the turn it asks for in degrees a second and the
+  view's pitch it holds; the
   tilt's sensitivity; controllers connecting and disconnecting, by their kind;
 - the aircraft once a second: airspeed in mph and altitude in feet, as the
   dials read, heading, pitch (positive nose down) and roll in degrees, as the

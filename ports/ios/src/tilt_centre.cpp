@@ -32,8 +32,9 @@ tilt_vec3 leaning(tilt_vec3 const &held, double const lean, tilt_orientation con
 
 } // anonymous namespace
 
-void tilt_centre::level() {
+void tilt_centre::level(double const now) {
   due = cause::level;
+  last_used = now;
 }
 
 void tilt_centre::shown(tilt_moment const &moment, double const now) {
@@ -41,8 +42,8 @@ void tilt_centre::shown(tilt_moment const &moment, double const now) {
     due = cause::flight;
     lean = 0;
   } else if(moment.flying && (!flying || stale(now))) {
-    // A long time since the last frame in flight is a pause even with no frame shown in it, as with the app suspended.
-    double const paused{now - last_flying};
+    // A long time since the last frame in flight, or LEVEL, is a pause even with no frame shown in it, as with the app suspended.
+    double const paused{now - last_used};
     if(paused >= long_pause) lean = 0;
     if(due) {
       // Taken now that the flight goes on, for the reason it was already due.
@@ -55,13 +56,13 @@ void tilt_centre::shown(tilt_moment const &moment, double const now) {
   }
   if(moment.stepped_out && !due) due = cause::stepped_out;
   if(moment.boarded && !due) due = cause::boarded;
-  if(moment.flying) last_flying = now;
+  if(moment.flying) last_used = now;
   only_radio = moment.flying || (only_radio && moment.radio);
   flying = moment.flying;
 }
 
 bool tilt_centre::stale(double const now) const {
-  return now - last_flying >= long_pause;
+  return now - last_used >= long_pause;
 }
 
 bool tilt_centre::on_another(tilt_screen const &screen) const {
@@ -132,8 +133,9 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   // Each sample counts once, by how long after the last it was measured: the same one again leaves the tilt as it is, and
   // is no hold to take a centre from, as back from a time away the last from before it may still be the latest there is.
   double const since{sample->at - std::exchange(sampled_at, sample->at)};
-  // The first frame back from a long pause is read before the pause is known to have ended.
-  if(due && since > 0 && flying && !stale(now) && screen.settled) take(sample->gravity, screen);
+  // The first frame back from a long pause is read before the pause is known to have ended. LEVEL is for the hold as it is
+  // pressed, paused or in the map too, not for the one flown on with.
+  if(due && since > 0 && (flying || *due == cause::level) && !stale(now) && screen.settled) take(sample->gravity, screen);
   if(!(sensitivity > 0)) return std::nullopt;
   if(due || stale(now) || !screen.settled) {
     tilt_steady_reset(&steady);
