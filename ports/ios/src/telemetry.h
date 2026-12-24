@@ -15,8 +15,9 @@
 #include <vector>
 
 // A play session's record, kept on the device for the developer to read later: one line of text for each thing that
-// happens, each starting with the seconds since the session began and a kind, then name=value fields. Nothing leaves the
-// device. Plain C++ and POSIX, so that it is checked on Linux and macOS as well; what is Apple's is in the app.
+// happens, each starting with the seconds since the session began and a kind, then name=value fields. A finished
+// session is sent to the developer's receiver only by a build that names one (see session_sender.h). Plain C++ and POSIX,
+// so that it is checked on Linux and macOS as well; what is Apple's is in the app.
 namespace corncob::ios::telemetry {
 
 // The newest sessions kept, and the bytes all of them may take; a session stops growing at its share of them.
@@ -26,6 +27,14 @@ std::uintmax_t constexpr session_bytes{kept_bytes / 5};
 // A frame slower than this is written on its own line, with the scene it was in.
 double constexpr slow_frame{0.050};
 
+struct kept_session {
+  std::filesystem::path file;
+  std::uintmax_t bytes{0};
+};
+// The session files in the folder, oldest first. Files that are not sessions are left out.
+std::vector<kept_session> sessions(std::filesystem::path const &folder);
+// Whether a recorder has the file open, as it has from before the file can be found in its folder. Safe from any thread.
+bool being_recorded(std::filesystem::path const &file);
 // Removes the oldest session files in the folder, by name, until at most keep remain and they take at most budget bytes;
 // the removed, oldest first. Files that are not sessions are left alone.
 std::vector<std::filesystem::path> prune(std::filesystem::path const &folder, std::size_t keep, std::uintmax_t budget);

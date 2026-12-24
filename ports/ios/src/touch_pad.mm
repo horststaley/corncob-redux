@@ -174,7 +174,7 @@ double heights(std::vector<item> const &items) {
 
 namespace corncob::ios {
 
-pad_buttons every_pad_button() {
+pad_buttons every_pad_button(bool const sends) {
   pad_buttons found;
   auto note{[](std::vector<pad_tap> &into, pad_tap const tap){
     if(std::ranges::find(into, tap) == into.end()) into.push_back(tap);
@@ -194,6 +194,7 @@ pad_buttons every_pad_button() {
   }
   using enum pad_button;
   for(pad_button const which : {up, down, left, right, accept, back, keyboard, sensitivity, telemetry}) note(found.every, {which});
+  if(sends) note(found.every, {sending});
   return found;
 }
 
@@ -240,6 +241,12 @@ pad_buttons every_pad_button() {
 - (void)setRecording:(NSString *)label {
   if([label isEqualToString:_recording]) return;
   _recording = [label copy];
+  [self layoutKeys];
+}
+
+- (void)setSending:(NSString *)label {
+  if([label isEqualToString:_sending]) return;
+  _sending = [label copy];
   [self layoutKeys];
 }
 
@@ -295,6 +302,7 @@ pad_buttons every_pad_button() {
   add(pad_button::back, "BACK", right, bottom - (size + gap));
   add(pad_button::sensitivity, scene.sensitivity, right - size * 0.6, top, 1.6);
   if(_recording.length > 0) add(pad_button::telemetry, _recording.UTF8String, right - size * 0.6 - gap - size * 1.6, top, 1.6);
+  if(_sending.length > 0) add(pad_button::sending, _sending.UTF8String, right - size * 0.6 - 2 * (gap + size * 1.6), top, 1.6);
   if(scene.typing) add(pad_button::keyboard, "ABC", right - size * 0.6, top + size + gap, 1.6);
 }
 

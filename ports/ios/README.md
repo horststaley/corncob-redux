@@ -142,7 +142,8 @@ the flight buttons, from where you stand.
 In the menus, the arrows move as the arrow keys do, **OK** is Enter and
 **BACK** is Escape. Where the game asks for a name, **ABC** brings up the
 on-screen keyboard. **LOG ON**, beside **TILT**, turns the record of play
-sessions off, and **LOG OFF** on again (see [Play sessions](#play-sessions)).
+sessions off, and **LOG OFF** on again; **SEND ON** and **SEND OFF**, beside
+it, do so for sending them, in a build that can (see [Play sessions](#play-sessions)).
 
 A hardware keyboard works as on the PC, every key binding included. A game
 controller flies with its left stick, the right stick's sideways movement as
@@ -164,14 +165,15 @@ as the PC game does when its window loses focus.
 ### Play sessions
 
 Each time the game is played, it keeps a record of how the session went on the
-device itself, for the developer to read afterwards: nothing is sent anywhere,
-and the app has no network code for it. It is on unless turned off.
+device itself, for the developer to read afterwards. It is on unless turned
+off. The owner's TestFlight build also [sends each finished session](#sending-sessions)
+to the owner's own computer; any other build sends nothing anywhere.
 
 **Where they are.** In the Files app, **On My iPhone** (or iPad), **Corncob**,
 **telemetry**: one file per session, named for when it began, in UTC, such as
 `session-20261222-153012.log`. The folder is left out of iCloud and computer
-backups, so a session leaves the device only when shared, and is lost if the
-device is restored from a backup. The newest 20 are kept, and at most about
+backups, so a session leaves the device only when sent or shared, and is lost
+if the device is restored from a backup. The newest 20 are kept, and at most about
 50 MB of them; older ones are deleted as a new session begins. A session stops
 growing at 10 MB, which takes many hours of play.
 
@@ -182,7 +184,8 @@ shows the same folder for a connected iPhone, under **Files**, **Corncob**.
 **Turning it off.** **LOG ON**, at the top right of the menus, beside **TILT**,
 stops the session being recorded and turns the record off, and the app
 remembers it; **LOG OFF** turns it on again, starting a new session. Sessions
-already kept stay until deleted in the Files app.
+already kept stay until deleted in the Files app. While it is off, nothing is
+sent either.
 
 **What is recorded,** each line with the seconds since the session began:
 
@@ -229,7 +232,7 @@ already kept stay until deleted in the Files app.
 **What is not:** names, the pilot's or the device's, the Apple ID or any
 account, the location, contacts, photos, any identifier of the device or the
 person, the raw motion sensors' readings, the keys typed or what is on the
-screen. Nothing is sent off the device.
+screen.
 
 **Reading one.** [read-telemetry.py](read-telemetry.py), Python 3 with nothing
 to install, on Linux or a Mac, prints a summary: frame-time percentiles by
@@ -243,6 +246,8 @@ read whole.
 ports/ios/read-telemetry.py session-20261222-153012.log --csv session-csv
 ```
 
+Several sessions that are [parts of one play](#sending-sessions) are read as one.
+
 Each line is `SECONDS KIND name=value ...`, with no spaces in a value. Lines
 are kept in memory and written by a thread of their own four times a second,
 and before the app is suspended, so recording costs the frame next to nothing:
@@ -250,6 +255,59 @@ and before the app is suspended, so recording costs the frame next to nothing:
 [simulator runs](#from-ci), after a flight with each renderer that isn't
 measured, fly each renderer twice with it on and twice with it off, in the order on, off, off,
 on, and set their frame times side by side in `overhead.md`.
+
+### Sending sessions
+
+A build told of a receiver sends it each finished session by itself. The
+receiver, [tools/session-receiver](../../tools/session-receiver/README.md), is a
+small server on a computer of the developer's, reached over HTTPS inside their
+private [Tailscale](https://tailscale.com) network alone, so the device must be
+signed in to that network. Only the TestFlight build is told of one, at
+`CORNCOB_IOS_RECEIVER`; without it, as in the apps CI keeps and any you build
+yourself, there is no **SEND** button and nothing is sent.
+
+**What is sent** is the session's file, whole, as [listed above](#play-sessions),
+and its name; nothing else. It stays on the device too.
+
+**When.** Soon after you leave the app, as for the home screen or by locking the
+device. After 10 seconds away the session is closed and sent, in the 30 seconds
+or so that iOS lets an app run on for; coming back then begins another. A
+shorter absence leaves the session whole, and so do a notification, Control
+Center and the app switcher, which don't leave the app. Quitting from the
+game's menu sends the session too, and gives it up to 3 seconds to go before
+the app closes. Whatever wasn't sent goes when the app next starts, the oldest
+first: a session that ended in a crash, one that iOS gave no time for, one cut
+short by closing the app in the app switcher, and those kept before the app
+could send. Where iOS gives no time and you come back first, or where sessions
+aren't sent, one goes on however long you are away.
+
+**One play, several files.** The sessions either side of a long absence are parts
+of one play, unless the app was closed meanwhile, by iOS or by you: starting it
+again begins a new play. Each says which near its start, in the line
+`play first=NAME part=N`, where `first` is the name of the play's first session,
+and one closed as you were away has the line `left` near its end. Give them all
+to [read-telemetry.py](read-telemetry.py), in any order, to read them as one.
+
+**Once.** A session is marked as sent only when the receiver says it is safely
+kept. Where it can't be reached, the app tries again after a minute, and then
+after twice as long each time, up to half an hour, while it runs, and also when
+you leave it, come back to it or next start it. One cut off halfway, as by iOS
+suspending the app, is sent again, and the receiver keeps it once. A session
+the receiver refuses for what it is waits until the app next starts. One
+deleted, by hand or to make room for newer ones, before it could be sent is
+never sent.
+
+**Turning it off.** **SEND ON**, at the top right of the menus, beside **LOG**,
+stops sending, at once if a session is on its way, and the app remembers it;
+**SEND OFF** turns it on again. Both **SEND** and **LOG** must be on for
+anything to be sent.
+
+Sending runs on a queue of its own, off the game's thread, and the game never
+waits for it. The app sends for itself in the time iOS gives it, rather than
+handing the file to a background `URLSession`: iOS starts a transfer handed over
+by an app already in the background
+[when it sees fit](https://developer.apple.com/documentation/foundation/urlsessionconfiguration/isdiscretionary),
+which can mean once the device is charging and on Wi-Fi.
 
 ### The icon
 
@@ -319,13 +377,15 @@ for 7 days as `corncob-redux-ios-simulator` and
 app alone; `gh workflow run ios.yml --ref BRANCH` builds both and runs the game
 in the simulator, once, on its final head.
 
-The jobs, the TestFlight upload's among them, run on GitHub's `xcode-27` image with
-Xcode 27.1 and its iOS 27.1 SDK, the Xcode with which `horststaley/v3studio`
-builds and uploads its iPhone app. It is that image's default, but is named by
-its path in the workflow's `DEVELOPER_DIR`, so that the image changing its
-default doesn't change the build; each job prints the Xcode it uses. The
+The jobs that build or run the app, the TestFlight upload's among them, run on
+GitHub's `xcode-27` image with Xcode 27.1 and its iOS 27.1 SDK, the Xcode with
+which `horststaley/v3studio` builds and uploads its iPhone app. It is that
+image's default, but is named by its path in the workflow's `DEVELOPER_DIR`, so
+that the image changing its default doesn't change the build; each of them
+prints the Xcode it uses. The
 simulator build installs with `xcrun simctl install booted Corncob.app`; the
-device build has to be signed before a device will install it.
+device build has to be signed before a device will install it. Neither names a
+receiver for [play sessions](#sending-sessions).
 
 ## TestFlight
 
@@ -334,7 +394,7 @@ signs it through an App Store Connect API key alone, with automatic signing,
 which makes the distribution certificate and profile itself, and uploads it to
 TestFlight for internal testers only. Nothing is released to the App Store. The
 job reads its secrets from the repository's `apple-testflight` environment, and
-is skipped, passing, until they are all set. Each upload's build number is the
+is skipped, passing, until all but the optional one are set. Each upload's build number is the
 workflow run's number and its attempt, such as `57.1`, so that rerunning a
 run that uploaded still gives a new one.
 
@@ -349,15 +409,28 @@ Connect can symbolicate crash reports.
 | secret `APPLE_API_KEY` | the API key's `.p8` file, its whole text |
 | secret `APPLE_API_KEY_ID` | the API key's ID |
 | secret `APPLE_API_ISSUER` | the issuer ID shown above the keys |
+| secret `SESSION_RECEIVER_URL`, optional | the address [sessions are sent to](#sending-sessions), such as `https://receiver.example.ts.net:8147`; without it the build sends nothing |
 | variable `APPLE_TEAM_ID` | the developer team's ID, from the account's **Membership details** |
+
+The receiver's address names a private network, so it is a secret, not a
+variable, which a log would show. [mask-receiver.sh](mask-receiver.sh) masks it
+and its parts in the job's log, it goes only into the signed app's Info.plist,
+which the job never prints, and the job keeps no artifact. Each run builds the
+app with a made-up address as well, checks that the build doesn't print it
+([receiver-address-checks.sh](receiver-address-checks.sh)), and then looks
+through the run's logs and artifacts for any such address
+([receiver-address-search.sh](receiver-address-search.sh)). Anyone who has the
+TestFlight build could read the address in it, but only the owner's login gets
+anything past the receiver.
 
 The app's bundle identifier is `com.corncobredux.game` unless the repository
 variable `IOS_BUNDLE_ID` names another. The app asks for no capabilities: no
 App Groups, push notifications or extensions.
 
 This is set up for `horststaley/corncob-redux`: the `apple-testflight`
-environment, deployable from `master` only, holds the three secrets and the
-variable; the repository variable `IOS_BUNDLE_ID` is
+environment, deployable from `master` only, holds the variable and the
+three secrets that an upload needs, and is where the optional
+`SESSION_RECEIVER_URL` goes; the repository variable `IOS_BUNDLE_ID` is
 `io.github.horststaley.corncobredux`, an App ID registered with no
 capabilities; and App Store Connect has the app, **Corncob** (SKU `corncob`),
 with an internal TestFlight group, **Internal**, that the owner is in and that
@@ -379,11 +452,13 @@ To set it up again, or for a fork, once:
    gh secret set APPLE_API_KEY -e apple-testflight -R horststaley/corncob-redux < AuthKey_KEYID.p8
    gh secret set APPLE_API_KEY_ID -e apple-testflight -R horststaley/corncob-redux
    gh secret set APPLE_API_ISSUER -e apple-testflight -R horststaley/corncob-redux
+   gh secret set SESSION_RECEIVER_URL -e apple-testflight -R horststaley/corncob-redux
    gh variable set APPLE_TEAM_ID -e apple-testflight -R horststaley/corncob-redux --body YOURTEAMID
    gh variable set IOS_BUNDLE_ID -R horststaley/corncob-redux --body io.github.horststaley.corncobredux
    ```
 
-   `gh secret set` without `<` asks for the value.
+   `gh secret set` without `<` asks for the value. Leave out
+   `SESSION_RECEIVER_URL` for a build that sends no play sessions.
 4. Register the bundle identifier as an App ID, with no capabilities, under
    **Certificates, Identifiers & Profiles**, **Identifiers**. Then, in App
    Store Connect, under **Apps**, add a new iOS app with it: the API can't
@@ -428,7 +503,8 @@ renderer, flown by the made-up tilt, with the session's record on and off;
 the shaky hand's flight raw and steadied; the walking hand on foot with stills
 of it turning left, turning right and back level; stills of the White Sands
 landing; a short session through the menu and a crash, each read by
-read-telemetry.py;
+read-telemetry.py; sessions sent to a stand-in for the receiver, by
+[simulator-send.sh](simulator-send.sh);
 and on a standard iPhone, the iPhone Duo, an iPad and a small iPhone,
 screenshots of the buttons in flight and on foot. The Duo's are taken folded,
 and again unfolded by [devicehubctl](https://github.com/ChrisThoma/devicehubctl),

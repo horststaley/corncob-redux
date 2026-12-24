@@ -10,6 +10,7 @@
 #include <execinfo.h>
 #include <fcntl.h>
 #include <iterator>
+#include <set>
 #include <stdexcept>
 #include <system_error>
 #include <unistd.h>
@@ -123,6 +124,10 @@ char const *signal_name(int const signal) noexcept {
   }
 }
 
+// The files recorders have open.
+std::mutex open_guard;
+std::set<std::filesystem::path> open_files;
+
 std::array<int, 6> constexpr crash_signals{SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP, SIGABRT};
 
 std::atomic<recorder *> recording{nullptr};
@@ -150,27 +155,37 @@ void on_crash(int const signal, siginfo_t *const info, void *) {
 
 } // anonymous namespace
 
-std::vector<std::filesystem::path> prune(std::filesystem::path const &folder, std::size_t const keep, std::uintmax_t const budget) {
-  std::vector<std::pair<std::filesystem::path, std::uintmax_t>> sessions;
+std::vector<kept_session> sessions(std::filesystem::path const &folder) {
+  std::vector<kept_session> found;
   std::error_code error;
   for(std::filesystem::directory_iterator entry{folder, error}; !error && entry != std::filesystem::directory_iterator{}; entry.increment(error)) {
     std::error_code size_error;
     if(!session_file(*entry)) continue;
     auto const bytes{entry->file_size(size_error)};
-    sessions.emplace_back(entry->path(), size_error ? 0 : bytes);
+    found.push_back({entry->path(), size_error ? 0 : bytes});
   }
   // Named for the moment each began, so in order of age.
-  std::ranges::sort(sessions, {}, [](auto const &session){return age(session.first);});
+  std::ranges::sort(found, {}, [](kept_session const &session){return age(session.file);});
+  return found;
+}
+
+bool being_recorded(std::filesystem::path const &file) {
+  std::lock_guard const guard{open_guard};
+  return open_files.contains(file);
+}
+
+std::vector<std::filesystem::path> prune(std::filesystem::path const &folder, std::size_t const keep, std::uintmax_t const budget) {
+  auto const kept{sessions(folder)};
   std::uintmax_t total{0};
-  for(auto const &session : sessions) total += session.second;
+  for(auto const &session : kept) total += session.bytes;
   std::vector<std::filesystem::path> removed;
-  for(auto const &session : sessions) {
-    if(sessions.size() - removed.size() <= keep && total <= budget) break;
+  for(auto const &session : kept) {
+    if(kept.size() - removed.size() <= keep && total <= budget) break;
     // One that can't be removed still takes its space.
     std::error_code remove_error;
-    if(!std::filesystem::remove(session.first, remove_error)) continue;
-    removed.push_back(session.first);
-    total -= session.second;
+    if(!std::filesystem::remove(session.file, remove_error)) continue;
+    removed.push_back(session.file);
+    total -= session.bytes;
   }
   return removed;
 }
@@ -232,8 +247,14 @@ recorder::recorder(std::filesystem::path const &folder, std::chrono::system_cloc
   std::strftime(stamp.data(), stamp.size(), "%Y%m%d-%H%M%S", &utc);
   for(unsigned int attempt{1}; descriptor < 0 && attempt < 100; ++attempt) {
     file = folder / std::format("session-{}{}.log", stamp.data(), attempt == 1 ? std::string{} : std::format("-{}", attempt));
+    // Marked open under the guard that its making holds, so that no one finds it unmarked.
+    std::lock_guard const guard{open_guard};
+    auto const marked{open_files.insert(file).second};
     descriptor = ::open(file.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_APPEND | O_CLOEXEC, 0644);
-    if(descriptor < 0 && errno != EEXIST) break;
+    if(descriptor >= 0) break;
+    auto const refused{errno};
+    if(marked) open_files.erase(file);
+    if(refused != EEXIST) break;
   }
   if(descriptor < 0) throw std::runtime_error{"cannot make a telemetry session in " + folder.string()};
   // The destructor doesn't run for a constructor that throws, so the file is closed here if what follows does.
@@ -248,6 +269,8 @@ recorder::recorder(std::filesystem::path const &folder, std::chrono::system_cloc
     writer = std::thread{[this]{run();}};
   } catch(...) {
     ::close(descriptor);
+    std::lock_guard const guard{open_guard};
+    open_files.erase(file);
     throw;
   }
 }
@@ -272,6 +295,8 @@ recorder::~recorder() {
   wake.notify_one();
   writer.join();
   ::close(descriptor);
+  std::lock_guard const guard{open_guard};
+  open_files.erase(file);
 }
 
 void recorder::lock() noexcept {

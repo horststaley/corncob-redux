@@ -31,6 +31,7 @@ enum class pad_button {
   keyboard,
   sensitivity,
   telemetry,
+  sending,
 };
 
 // Which button: the button, and for a control, which.
@@ -77,12 +78,12 @@ struct pad_scene {
 bool held_control(game::control_id id);
 
 // Every button the pad may show, in flight, walking or the menus, each once, and those of them in MORE's pop-out, for the
-// session's record to name.
+// session's record to name; the one that turns sending on and off only where sessions can be sent.
 struct pad_buttons {
   std::vector<pad_tap> every;
   std::vector<pad_tap> popped;
 };
-pad_buttons every_pad_button();
+pad_buttons every_pad_button(bool sends);
 
 } // namespace corncob::ios
 
@@ -94,6 +95,8 @@ pad_buttons every_pad_button();
 @property(nonatomic, copy) void (^pressed)(corncob::ios::pad_tap tap, NSTimeInterval held);
 // The label of the menus' button that turns the session's record on and off.
 @property(nonatomic, copy) NSString *recording;
+// The label of the one beside it that turns sending sessions on and off; without a label there is no such button.
+@property(nonatomic, copy) NSString *sending;
 // Lays out the buttons for the scene, if it changed.
 - (void)show:(corncob::ios::pad_scene const &)scene;
 // Opens or closes the pop-out.

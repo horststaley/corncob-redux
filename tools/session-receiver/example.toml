@@ -1,0 +1,14 @@
+# The receiver's settings: copy this out of the repository, to ~/.config/corncob-session-receiver.toml, and set the
+# first two. Neither the login nor the folder belongs in the repository.
+
+# The one Tailscale login whose sessions are taken, exactly as the Tailscale-User-Login header gives it.
+login = "pilot@example.com"
+# Where the sessions are kept: a whole path, made if missing.
+folder = "/path/to/sessions"
+# The port on 127.0.0.1 that `tailscale serve` passes requests to.
+port = 47147
+
+# The most bytes a session may take, 11 MiB unless set, just over the 10 MiB at which the app stops one.
+# session_bytes = 11534336
+# The most bytes the folder may hold, 1 GiB unless set: once it's full, sessions are refused and the app keeps them.
+# folder_bytes = 1073741824

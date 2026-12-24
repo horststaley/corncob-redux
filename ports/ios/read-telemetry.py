@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Reads a play session the iOS app recorded, as ports/ios/README.md describes, and prints what happened in it.
 
-    ports/ios/read-telemetry.py SESSION.log [--csv FOLDER] [--strict]
+    ports/ios/read-telemetry.py SESSION.log... [--csv FOLDER] [--strict]
 
 The summary: the app, device and screen; frame-time percentiles by scene, the worst seconds and the slowest frames;
 time in each context; the controls used and never used; the game's events and results; the device's heat, power,
-memory and the app's comings and goings; and any crash, with its backtrace. With --csv, each kind of line is written to
-FOLDER/KIND.csv as well, a column for each field. With --strict, a session that has no beginning or no frames, or a line
+memory and the app's comings and goings; and any crash, with its backtrace. Several sessions are read as one, in order,
+and must be parts of one play, which the app starts another of after each long absence. With --csv, each kind of line
+is written to FOLDER/KIND.csv as well, a column for each field. With --strict, a session that has no beginning or no frames, or a line
 that can't be read, fails. Python 3 alone, with nothing to install.
 """
 
@@ -23,6 +24,7 @@ LINE = re.compile(r"^(\d+\.\d{3}) ([a-z_]+)(?: (.*))?$")
 
 class Session:
     def __init__(self, path):
+        self.path = path
         self.lines = []  # (seconds, kind, fields)
         self.unreadable = []
         with open(path, encoding="utf-8", errors="replace") as text:
@@ -44,6 +46,17 @@ class Session:
                     continue
                 self.lines.append((float(found.group(1)), found.group(2), fields))
         self.end = max((line[0] for line in self.lines), default=0.0)
+
+    def place(self):
+        """The play's first session, by name, and which of its parts this is."""
+        play = self.first("play")
+        return play.get("first"), whole(play.get("part"), None)
+
+    def follow(self, later):
+        """Adds the play's next part, its time going on from the end of this one: the absence between them isn't in it."""
+        self.lines += [(self.end + seconds, kind, fields) for seconds, kind, fields in later.lines]
+        self.unreadable += later.unreadable
+        self.end += later.end
 
     def kind(self, name):
         return [(seconds, fields) for seconds, kind, fields in self.lines if kind == name]
@@ -114,10 +127,17 @@ def summarise(session):
     app = next((fields for _, fields in session.kind("app") if "version" in fields), {})
     device = session.first("device")
     display = session.first("display")
-    ended = ("crashed" if session.kind("crash") else "stopped by an error in the game" if session.kind("stopped")
-             else "stopped by the setting" if session.kind("telemetry") else "ended" if session.kind("end")
-             else "cut short at its size limit" if session.kind("limit") else "ended without a last line (the app was killed?)")
+    # Of several parts, how the last ended.
+    last = [kind for _, kind, _ in session.lines]
+    last = last[max((index for index, kind in enumerate(last) if kind == "session"), default=0):]
+    ended = ("crashed" if session.kind("crash") else "stopped by an error in the game" if "stopped" in last
+             else "stopped by the setting" if "telemetry" in last
+             else "closed once the app had been left" if "left" in last else "ended" if "end" in last
+             else "cut short at its size limit" if "limit" in last else "ended without a last line (the app was killed?)")
     print(f"Session began {began.get('began', '?')}, {duration(session.end)} long, {ended}")
+    parts = [fields.get("part", "?") for _, fields in session.kind("play")]
+    if parts and parts != ["1"]:
+        print(f"  part{'s' if len(parts) > 1 else ''} {', '.join(parts)} of the play that began as {session.first('play').get('first')}")
     print(f"  app {app.get('version', '?')} build {app.get('build', '?')} ({app.get('uuid', '?')})")
     print(f"  device {device.get('model', '?')} ({device.get('kind', '?')}), {device.get('os', '?')} {device.get('version', '?')}"
           f"{', simulator' if device.get('simulator') == '1' else ''}")
@@ -291,7 +311,8 @@ def summarise(session):
             left = None
     if left is not None:
         away += session.end - left
-    print(f"  went to the background {states.count('background')} times, for {duration(away)} in all, counted in the context it left in")
+    print(f"  went to the background {states.count('background')} times, for {duration(away)} in all, counted in the context it left in"
+          + (", but for the time between parts" if len(parts) > 1 else ""))
     for seconds, fields in session.kind("stopped"):
         print(f"  {seconds:9.1f} s  the game stopped: {fields.get('reason')}")
 
@@ -334,23 +355,34 @@ def write_csv(session, folder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("session", help="a session-*.log file from the app's Documents/telemetry folder")
+    parser.add_argument("session", nargs="+", help="a session-*.log file from the app's Documents/telemetry folder, or several of one play")
     parser.add_argument("--csv", metavar="FOLDER", help="also write each kind of line to FOLDER/KIND.csv")
     parser.add_argument("--strict", action="store_true", help="fail on a session with no beginning or frames, or a line that can't be read")
     arguments = parser.parse_args()
-    session = Session(arguments.session)
+    parts = [Session(path) for path in arguments.session]
+    if len(parts) > 1:
+        places = [part.place() for part in parts]
+        if None in places[0] or len({first for first, _ in places}) > 1 or len(set(places)) < len(places) or any(number is None for _, number in places):
+            parser.error("the sessions are not different parts of one play")
+        parts.sort(key=lambda part: part.place()[1])
+    problems = []
+    for part in parts:
+        # Each by itself, as one's lines would hide what another lacks.
+        of = f" of {os.path.basename(part.path)}" if len(parts) > 1 else ""
+        if not part.kind("session"):
+            problems.append(f"the session{of} has no beginning")
+        if not part.kind("frames"):
+            problems.append(f"the session{of} has no frames")
+        if part.unreadable:
+            problems.append(f"{len(part.unreadable)} lines{of} could not be read")
+    session = parts[0]
+    for part in parts[1:]:
+        session.follow(part)
     summarise(session)
     if arguments.csv:
         streams = write_csv(session, arguments.csv)
         print()
         print(f"Wrote {len(streams)} CSV files to {arguments.csv}: {', '.join(streams)}")
-    problems = []
-    if not session.kind("session"):
-        problems.append("the session has no beginning")
-    if not session.kind("frames"):
-        problems.append("the session has no frames")
-    if session.unreadable:
-        problems.append(f"{len(session.unreadable)} lines could not be read")
     if arguments.strict and problems:
         print("FAILED: " + "; ".join(problems), file=sys.stderr)
         return 1
