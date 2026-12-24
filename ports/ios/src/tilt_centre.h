@@ -74,7 +74,8 @@ private:
   std::optional<tilt_screen> last_screen;
   tilt_steady steady{};
   double sampled_at{0};                                                        // When the last sample read was measured.
-  double last_read{0};                                                         // When the tilt was last asked for.
+  double last_read{0};                                                         // When the tilt was last asked for,
+  bool returned{false};                                                        // and whether a time without that has ended with no sample since.
   bool flying{false};
   double last_used{0};                                                         // When a frame in flight was last shown, or LEVEL pressed.
   double away{0};                                                              // How long the last long pause was that a centre was due for.

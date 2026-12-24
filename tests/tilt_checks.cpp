@@ -610,6 +610,7 @@ void centre_checks() {
           device.fly(0, 30);
           device.frame(held(0, 30), {});
           device.now += paused;
+          device.frame(held(0, 30), {});
           device.centre.level(device.now);
           device.frame(held(lying, 30), {});
           require(device.last().starts_with("event=centre cause=level") && device.last().contains(" lean="), "LEVEL waited for the pause to end: " + device.last());
@@ -815,6 +816,33 @@ void centre_checks() {
   returned.frame(held(0, 70), {.flying{true}});
   require(at(returned.fly(0, 70), 0, 0) && returned.taken() == 2, "back from a long time away, the centre is a hold from before it: " + returned.last());
   require(returned.last().ends_with(" away=60.0"), "a long pause is told of as another: " + returned.last());
+  // Nor is one read before the frame that made the centre due, on a screen quicker than the samples come.
+  auto quick{duo(TILT_LANDSCAPE_LEFT)};
+  quick.frame(held(0, 40), {});
+  quick.frame(held(0, 40), {.started{true}, .flying{true}});
+  ios::motion_sample const same{ios::as_measured(held(0, 40), quick.screen.orientation, quick.quarters), quick.now};
+  auto const again{quick.centre.read(same, quick.screen, 1, quick.now + 0.008)};
+  require(again && !again->measured && quick.taken() == 0, "a centre was taken from a tilt read before it was due");
+  // Nor when none came at first, or as LEVEL is pressed at once, back from a shorter one.
+  for(bool const pressed : {false, true}) {
+    auto late{duo(TILT_LANDSCAPE_LEFT)};
+    late.start(0, 40);
+    late.fly(0, 40);
+    late.frame(held(0, 40), {});
+    ios::motion_sample const unread{ios::as_measured(held(0, 40), late.screen.orientation, late.quarters), late.now + 0.008};
+    late.now += pressed ? 5 : ios::tilt_centre::long_pause;
+    if(pressed) {
+      late.centre.level(late.now);
+    } else {
+      late.centre.read(std::nullopt, late.screen, 1, late.now);
+    }
+    late.centre.shown({.flying{true}}, late.now);
+    late.now += 1.0 / 60;
+    auto const old{late.centre.read(unread, late.screen, 1, late.now)};
+    require(old && !old->measured, "back from a time away, a tilt from before it, first read late, was centred on");
+    late.frame(held(0, 70), {.flying{true}});
+    require(at(late.fly(0, 70), 0, 0), "back from a time away, the centre isn't the hold then: " + late.last());
+  }
   // Nor is it with a centre already due as the time away began.
   auto left{duo(TILT_LANDSCAPE_LEFT)};
   left.start(0, 40);

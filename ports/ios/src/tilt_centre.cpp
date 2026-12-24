@@ -118,19 +118,21 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   }
   // The steadying starts afresh after a screen not known to be in landscape, tilt off, or a time without readings, whether
   // or not gravity is measured meanwhile. The samples' own times don't show the last where the device slept in it.
-  if(!screen.settled || !(sensitivity > 0) || now - last_read > TILT_STEADY_GAP_SECONDS) tilt_steady_reset(&steady);
+  if(now - last_read > TILT_STEADY_GAP_SECONDS) returned = true;
+  if(returned || !screen.settled || !(sensitivity > 0)) tilt_steady_reset(&steady);
   last_read = now;
   if(!sample) return std::nullopt;
   // Each sample counts once, by how long after the last it was measured: the same one again leaves the tilt as it is, and
-  // is no hold to take a centre from, as back from a time away the last from before it may still be the latest there is.
-  double const since{sample->at - std::exchange(sampled_at, sample->at)};
+  // is no hold to take a centre from. Nor is the first after a time without readings, which may be from before it.
+  double const since{std::exchange(returned, false) ? 0 : sample->at - sampled_at};
+  sampled_at = sample->at;
   // Gravity straight across the screen says nothing of fore and aft: such a sample, passed through in a turn, is none.
   auto const held{screen_gravity(sample->gravity, screen.quarters)};
   bool const on_side{held.x == 0 && held.z == 0};
-  // The first frame back from a long pause is read before the pause is known to have ended. LEVEL is for the hold as it is
-  // pressed, paused or in the map too, not for the one flown on with.
-  if(due && since > 0 && !on_side && (flying || *due == cause::level) && !stale(now) && screen.settled) take(held, screen);
+  // LEVEL is for the hold as it is pressed, paused or in the map too, not for the one flown on with.
+  if(due && since > 0 && !on_side && (flying || *due == cause::level) && screen.settled) take(held, screen);
   if(!(sensitivity > 0)) return std::nullopt;
+  // The first frame back from a long pause is read before the pause is known to have ended.
   if(due || on_side || stale(now) || !screen.settled) return tilt_reading{.sensitivity{sensitivity}, .measured{false}};
   auto const measured{tilt_deflection(held, screen.orientation, reference)};
   auto const steadied{tilt_steady_step(&steady, measured, since)};
