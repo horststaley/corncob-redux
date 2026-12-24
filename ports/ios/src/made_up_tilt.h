@@ -19,8 +19,6 @@ tilt_vec3 held_at(double roll, double back);
 // That gravity as a device measures it in its own axes, its screen the way up given and mounted quarters quarter turns from
 // its body.
 tilt_vec3 as_measured(tilt_vec3 held, tilt_orientation orientation, int quarters);
-// The quarter turns the unfolded iPhone Duo's inner screen is mounted at.
-int constexpr duo_quarters{3};
 
 // Core Motion's samples, 60 a second, as the app takes them.
 double constexpr samples_per_second{60.0};

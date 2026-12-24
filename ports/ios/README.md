@@ -35,16 +35,11 @@ taken. From the centre:
 - tilt the top edge away from you to push the nose down, and towards you to
   pull it up.
 
-On the iPhone Duo, unfolded, the screen is a quarter turn from the phone
-inside it: the game's landscape is the phone held upright. The tilt finds
-this for itself each time it centres, from which way down the screen is as
-you hold it, so hold it in landscape, rolled less than 45 degrees, and tilted
-back as above when a flight starts and when you press **LEVEL**. Folding or
-unfolding it takes how far back you hold it as the centre again, on the screen
-you then hold.
-Other screens, an iPad's or a phone's with one, are always taken as mounted as
-the device is, so on them **LEVEL** centres the tilt however you hold it, lying
-on your side included.
+On the iPhone Duo, unfolded, the screen is a quarter turn from the phone inside
+it: the game's landscape is the phone held upright. The game knows this of the
+Duo and allows for it, so hold it however you like, lying back or on your side
+included. Folding or unfolding it takes how far back you hold it as the centre
+again, on the screen you then hold.
 
 The tilt is steadied before it moves the stick: held still, it is smoothed
 hard, so a hand's tremor and the sensor's jitter shake the stick and the
@@ -232,23 +227,22 @@ sent either.
 - each on-screen button pressed, by name, and how long it was held: a game
   control by the control's name, such as `throttle_up`, `gun` or `parachute`,
   those in MORE's pop-out too, and the rest by theirs, such as `more`,
-  `level`, `view` or `ok`; the session's first lines list every button the
-  pad may show and those in the pop-out; the tilt's centre each time it is
-  taken, with the attitude and why: `flight`, a flight's start, `level`,
-  **LEVEL**, `stepped_out`, leaving an aircraft, `boarded`, climbing into one,
-  `long_pause`, a minute or more away, with the seconds, or `screen`, folding
-  or unfolding; each time it is kept, and through what: `radio`, a radio
-  message, or `menu`, any other pause, with the seconds away; and, as a session
-  begins with a centre already in force, as one does after a longer absence,
-  that centre as `carried`, with why it was taken, each with `lean`, in
-  degrees, clockwise positive, while a lean **LEVEL** took is kept; the screen
-  turning over, and the unfolded iPhone Duo's screen found turned from the
-  body, in quarter turns; the stick the tilt or a controller gives, once a
-  second, as the game's stick values, the tilt's as flown, after its steadying;
-  on foot, where the tilt walks rather than flies, once a second instead, the
-  tilt held to the side and forward or back, the turn it asks for in degrees a
-  second and the view's pitch it holds; the tilt's sensitivity; controllers
-  connecting and disconnecting, by their kind;
+  `level`, `view` or `ok`; the session's first lines list every button the pad
+  may show and those in the pop-out; the tilt's centre each time it is taken,
+  with the attitude, the quarter turns the screen is mounted at and why:
+  `flight`, a flight's start, `level`, **LEVEL**, `stepped_out`, leaving an
+  aircraft, `boarded`, climbing into one, `long_pause`, a minute or more away,
+  with the seconds, or `screen`, folding or unfolding; each time it is kept,
+  and through what: `radio`, a radio message, or `menu`, any other pause, with
+  the seconds away; and, as a session begins with a centre already in force, as
+  one does after a longer absence, that centre as `carried`, with why it was
+  taken, each with `lean`, in degrees, clockwise positive, while a lean
+  **LEVEL** took is kept; the screen turning over; the stick the tilt or a
+  controller gives, once a second, as the game's stick values, the tilt's as
+  flown, after its steadying; on foot, where the tilt walks rather than flies,
+  once a second instead, the tilt held to the side and forward or back, the
+  turn it asks for in degrees a second and the view's pitch it holds; the
+  tilt's sensitivity; controllers connecting and disconnecting, by their kind;
 - the aircraft once a second: airspeed in mph and altitude in feet, as the
   dials read, heading, pitch (positive nose down) and roll in degrees, as the
   game keeps them, throttle (0 to 200), flaps, on the ground, stalled and the

@@ -27,6 +27,7 @@
 #include "made_up_tilt.h"
 #include "menu_settings.h"
 #include "metal_presenter.h"
+#include "screen_turn.h"
 #include "session_sender.h"
 #include "telemetry.h"
 #include "tilt.h"
@@ -759,8 +760,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 // hand's, as this device would measure it.
 - (std::optional<corncob::ios::motion_sample>)gravity {
   if(auto const hand{game->hand_gravity()}) {
-    int const mounted{[self turnableScreen] ? corncob::ios::duo_quarters : 0};
-    return corncob::ios::motion_sample{corncob::ios::as_measured(*hand, [self orientation], mounted), CACurrentMediaTime()};
+    return corncob::ios::motion_sample{corncob::ios::as_measured(*hand, [self orientation], [self screenQuarters]), CACurrentMediaTime()};
   }
   CMDeviceMotion *const now{motion.deviceMotion};
   if(!now || !std::isfinite(now.timestamp)) return std::nullopt;
@@ -779,10 +779,15 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone && std::min(native.width, native.height) > 1600;
 }
 
+// The quarter turns the screen is mounted at: the unfolded iPhone Duo's is the only one turned.
+- (int)screenQuarters {
+  return [self turnableScreen] ? corncob::ios::duo_quarters : 0;
+}
+
 // The screen as the tilt's centre goes by it.
 - (corncob::ios::tilt_screen)tiltScreen {
   CGSize const native{(self.view.window.screen ?: UIScreen.mainScreen).nativeBounds.size};
-  return {.orientation{[self orientation]}, .settled{[self landscapeKnown]}, .turnable{[self turnableScreen]}, .width{native.width}, .height{native.height}};
+  return {.orientation{[self orientation]}, .settled{[self landscapeKnown]}, .quarters{[self screenQuarters]}, .width{native.width}, .height{native.height}};
 }
 
 // From the cockpit to the view from outside the aircraft, and back.

@@ -15,12 +15,12 @@ struct motion_sample {
   double at;
 };
 
-// The screen the game is on: the way up it is, and whether that is known yet; whether it may be mounted turned from the
-// device's body; and its pixels as mounted, by which a foldable's screens differ.
+// The screen the game is on: the way up it is, and whether that is known yet; the quarter turns it is mounted at from the
+// device's body, as screen_gravity takes them; and its pixels as mounted, by which a foldable's screens differ.
 struct tilt_screen {
   tilt_orientation orientation{TILT_LANDSCAPE_RIGHT};
   bool settled{false};
-  bool turnable{false};
+  int quarters{0};
   double width{0};
   double height{0};
 };
@@ -67,8 +67,7 @@ private:
   std::string taken_for;                                                       // Why, as its note gives it.
   double lean{0};                                                              // The lean LEVEL took that is kept, in radians, positive
                                                                                // clockwise as the player sees the screen; 0 for true level.
-  int quarters{0};                                                             // The screen's quarter turns from the device's axes,
-  bool turn_known{false};                                                      // once gravity has told them.
+  int quarters{0};                                                             // The quarter turns of the screen it was taken on.
   std::optional<tilt_screen> last_screen;
   tilt_steady steady{};
   double steadied_at{0};                                                       // When the sample last steadied was measured.

@@ -380,7 +380,7 @@ duo() {
   for side in right:20:+ left:-20:-; do
     local rolling="rolling-${side%%:*}-duo-unfolded" roll=${side#*:}
     run "$rolling" 90 0 --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt="${roll%:*},40" --seconds=6 --no-sound --no-music
-    recorded "$rolling" 'tilt event=screen_turn quarters=3$'
+    recorded "$rolling" 'tilt event=centre cause=flight .* quarters=3 x='
     grep -Eq "^tilt at [23] s: stick +[${side##*:}][0-9]+ .* roll +[${side##*:}][1-9]" "$out/$rolling.log" ||
       { echo "::error::$rolling didn't roll the aircraft that way"; failed=1; }
   done

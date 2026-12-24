@@ -1,6 +1,5 @@
 #pragma once
 
-#include <optional>
 #include "tilt.h"
 
 namespace corncob::ios {
@@ -12,10 +11,9 @@ namespace corncob::ios {
 // whole number, seen from in front of the screen.
 tilt_vec3 screen_gravity(tilt_vec3 gravity, int quarters);
 
-// The quarter turns, 0 to 3, of the screen held as on recentring, in landscape and upright enough that gravity runs
-// towards its foot. A screen that can't be turned, as every screen but a foldable's inner one is, has none: gravity alone
-// can't tell a turned screen from one rolled on its side, as by a player lying down. One that can, has those that put
-// gravity nearest its foot, and none to tell when gravity lies within 25 degrees of its face or isn't usable.
-std::optional<int> screen_quarters(tilt_vec3 gravity, tilt_orientation orientation, bool turnable);
+// The quarter turns the unfolded iPhone Duo's inner screen is mounted at: a fact of the device, and not found from gravity,
+// which can't tell a turned screen from a player who lies on their side, or lies back and banks hard. Every other screen
+// has none.
+int constexpr duo_quarters{3};
 
 } // namespace corncob::ios

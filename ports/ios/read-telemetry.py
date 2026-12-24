@@ -239,6 +239,7 @@ def summarise(session):
     carried = [fields for _, fields in session.kind("tilt") if fields.get("event") == "carried"]
     leaning = [fields for fields in centres if "lean" in fields and fields.get("cause") != "level"]
     turns = [fields for _, fields in session.kind("tilt") if fields.get("event") == "turn"]
+    # Builds up to 149.1 found the unfolded Duo's turn by gravity, and said so each time it changed.
     screen_turns = [fields.get("quarters", "?") for _, fields in session.kind("tilt") if fields.get("event") == "screen_turn"]
     causes = collections.Counter(fields.get("cause", "?") for fields in centres)
     kept = collections.Counter(fields.get("cause", "?") for _, fields in session.kind("tilt") if fields.get("event") == "kept")

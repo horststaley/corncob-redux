@@ -54,13 +54,7 @@ void tilt_centre::shown(tilt_moment const &moment, double const now) {
 }
 
 void tilt_centre::take(tilt_vec3 const &gravity, tilt_screen const &screen) {
-  /// Where gravity can't tell the screen's turn, as with it held flat, the turn it was last found to have stands; until
-  /// one has been found the centre stays due
-  auto const found{screen_quarters(gravity, screen.orientation, screen.turnable)};
-  if(!found && !turn_known) return;
-  if(found && *found != quarters) notes.push_back(std::format("event=screen_turn quarters={}", *found));
-  quarters = found.value_or(quarters);
-  turn_known = true;
+  quarters = screen.quarters;
   auto const held{screen_gravity(gravity, quarters)};
   if(*due == cause::level) {
     lean = tilt_deflection(held, screen.orientation, {held.x, 0, held.z}).roll;
@@ -106,8 +100,7 @@ std::optional<std::string> tilt_centre::carried() const {
 }
 
 std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const &sample, tilt_screen const &screen, double const sensitivity, double const now) {
-  if(last_screen && (last_screen->width != screen.width || last_screen->height != screen.height || last_screen->turnable != screen.turnable)) {
-    turn_known = false;
+  if(last_screen && (last_screen->width != screen.width || last_screen->height != screen.height || last_screen->quarters != screen.quarters)) {
     if(!due) due = cause::screen;
   }
   last_screen = screen;

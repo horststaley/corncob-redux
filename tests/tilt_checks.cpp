@@ -143,34 +143,21 @@ void mapping_checks() {
 }
 
 void turn_checks() {
-  /// A screen mounted quarter turns from the device's axes, as the unfolded iPhone Duo's is, is found by recentring with
-  /// it held in landscape, rolled less than 45 degrees, and then tilts as any screen does; gravity that can't say finds
-  /// none. A screen that can't be turned has none, rolled on its side as by a player lying down.
+  /// A screen mounted quarter turns from the device's axes, as the unfolded iPhone Duo's is, tilts as any screen does
   using ios::screen_gravity;
-  using ios::screen_quarters;
   for(auto const orientation : {TILT_LANDSCAPE_RIGHT, TILT_LANDSCAPE_LEFT}) {
     auto const reference{tilt_default_reference(orientation)};
     for(int const quarters : {0, 1, 2, 3}) {
-      for(double const roll : {-40.0, -25.0, 0.0, 15.0, 40.0}) {
-        for(double const back : {10.0, 40.0, 60.0}) {
+      for(double const roll : {-90.0, -40.0, 0.0, 15.0, 65.0}) {
+        for(double const back : {10.0, 40.0, 60.0, 85.0}) {
           // What the device measures, its screen held so.
           auto const measured{screen_gravity(held(roll, back, orientation), -quarters)};
-          require(screen_quarters(measured, orientation, true) == quarters,
-                  std::format("a screen mounted {} quarter turns, rolled {} and tilted back {}, isn't found", quarters, roll, back));
-          auto const found{tilt_to_axes(screen_gravity(measured, quarters), orientation, reference, 1)};
+          auto const turned{tilt_to_axes(screen_gravity(measured, quarters), orientation, reference, 1)};
           auto const plain{tilt_to_axes(held(roll, back, orientation), orientation, reference, 1)};
-          require(found.x == plain.x && found.y == plain.y, "a screen mounted quarter turns tilts otherwise");
+          require(turned.x == plain.x && turned.y == plain.y, "a screen mounted quarter turns tilts otherwise");
         }
       }
     }
-    for(double const roll : {-90.0, -65.0, 50.0, 65.0, 90.0}) {
-      require(screen_quarters(held(roll, 40, orientation), orientation, false) == 0, std::format("rolled {} on recentring, a screen that can't be turned was", roll));
-    }
-  }
-  double const nan{std::numeric_limits<double>::quiet_NaN()};
-  for(auto const unsure : {tilt_vec3{0, 0, -1}, tilt_vec3{0.2, 0.1, -1}, tilt_vec3{nan, 0, -1}, tilt_vec3{0, 0, 0}}) {
-    require(!screen_quarters(unsure, TILT_LANDSCAPE_RIGHT, true), "gravity that can't say turned the screen");
-    require(screen_quarters(unsure, TILT_LANDSCAPE_RIGHT, false) == 0, "a screen that can't be turned was");
   }
   require(screen_gravity({1, 2, 3}, 5).x == screen_gravity({1, 2, 3}, 1).x && screen_gravity({1, 2, 3}, -1).y == screen_gravity({1, 2, 3}, 3).y,
           "quarter turns aren't counted round");
@@ -477,7 +464,8 @@ struct made_up_device {
 };
 
 made_up_device duo(tilt_orientation const orientation) {
-  return {.screen{.orientation{orientation}, .settled{true}, .turnable{true}, .width{2007}, .height{2853}}, .quarters{ios::duo_quarters}};
+  // Its body measures gravity three quarter turns from its inner screen, as the owner's play sessions have it.
+  return {.screen{.orientation{orientation}, .settled{true}, .quarters{ios::duo_quarters}, .width{2007}, .height{2853}}, .quarters{3}};
 }
 
 void centre_checks() {
@@ -600,12 +588,12 @@ void centre_checks() {
       require(at(device.fly(0, 35), 0, 0) && device.last().starts_with("event=turn"), "turning the screen over moved the centre: " + device.last());
     }
   }
-  // Folding is another screen, mounted as the body: found and centred on again, once the pause it was folded in is over.
+  // Folding is another screen, mounted as the body: centred on again, once the pause it was folded in is over.
   auto device{duo(TILT_LANDSCAPE_LEFT)};
   device.start(0, 30);
   device.fly(0, 30);
   device.frame(held(0, 30), {});
-  device.screen.turnable = false;
+  device.screen.quarters = 0;
   device.screen.width = 1422;
   device.quarters = 0;
   auto const folded{device.frame(held(0, 70), {})};
@@ -618,19 +606,61 @@ void centre_checks() {
   device.frame(held(-25, 30), {.flying{true}});
   device.frame(held(-25, 30), {});
   device.screen.width = 2007;
-  device.screen.turnable = true;
-  device.quarters = ios::duo_quarters;
+  device.screen.quarters = ios::duo_quarters;
+  device.quarters = 3;
   device.frame(held(-25, 30), {.flying{true}});
   device.frame(held(-25, 30), {.flying{true}});
   require(at(device.fly(-25, 30), 0, 0) && device.last().starts_with("event=centre cause=screen") && device.last().contains(" lean=-21."), "unfolding lost LEVEL's lean: " + device.last());
-  // Held flat, the unfolded screen's turn can't be told: nothing steers until it can, but one found before stands.
-  auto flat{duo(TILT_LANDSCAPE_RIGHT)};
-  flat.start(0, 85);
-  auto const unsure{flat.frame(held(0, 85), {.flying{true}})};
-  require(unsure && !unsure->measured && flat.taken() == 0, "a centre was taken on a screen whose turn isn't known");
-  require(at(flat.fly(0, 40), 0, 0) && flat.taken() == 1, "a centre due wasn't taken once the screen's turn was known");
-  flat.start(0, 85);
-  require(at(flat.fly(0, 85), 0, 0) && flat.taken() == 2, "the turn found before didn't stand");
+  // Lying back, however hard the player banks as a centre is taken, the unfolded screen steers as one mounted as its body
+  // does held the same: for each way a centre is taken, a flight's first included.
+  for(auto const orientation : {TILT_LANDSCAPE_RIGHT, TILT_LANDSCAPE_LEFT}) {
+    for(double const back : {55.0, 58.0, 62.0, 66.0, 85.0}) {
+      for(double const lean : {-90.0, -35.0, -28.0, -20.0, 20.0, 28.0, 35.0, 90.0}) {
+        auto turned{duo(orientation)};
+        made_up_device plain{.screen{.orientation{orientation}, .settled{true}, .width{1206}, .height{2622}}};
+        auto const same{[&](std::string_view const cause){
+          // Then level, rolled right and tilted forward from there.
+          for(auto const &[roll, tilted] : {std::pair{0.0, back}, {15.0, back}, {0.0, back - 15}}) {
+            auto const steered{turned.fly(roll, tilted)};
+            auto const meant{plain.fly(roll, tilted)};
+            require(std::abs(steered.roll - meant.roll) < 1e-6 && std::abs(steered.pitch - meant.pitch) < 1e-6,
+                    std::format("tilted back {} and leaning {}, {} crossed the unfolded screen's axes", back, lean, cause));
+          }
+          require(turned.last().contains(std::format("cause={} ", cause)) && turned.last().contains(" quarters=3 "), std::format("no centre for {}: {}", cause, turned.last()));
+        }};
+        auto const both{[&](ios::tilt_moment const &moment){
+          for(auto *const device : {&turned, &plain}) {
+            device->frame(held(lean, back), moment);
+            device->frame(held(lean, back), {.flying{true}});
+          }
+        }};
+        both({.started{true}, .flying{true}});
+        same("flight");
+        both({.flying{true}, .stepped_out{true}});
+        same("stepped_out");
+        both({.flying{true}, .boarded{true}});
+        same("boarded");
+        turned.centre.level();
+        plain.centre.level();
+        both({.flying{true}});
+        same("level");
+        for(auto *const device : {&turned, &plain}) device->now += ios::tilt_centre::long_pause;
+        both({.flying{true}});
+        same("long_pause");
+        // Folded and unfolded again, the other going to another screen and back.
+        for(double const width : {1422.0, 2007.0}) {
+          turned.screen.width = plain.screen.width = width;
+          turned.screen.quarters = width > 2000 ? ios::duo_quarters : 0;
+          turned.quarters = width > 2000 ? 3 : 0;
+          both({.flying{true}});
+          both({.flying{true}});
+        }
+        same("screen");
+        // A session begun now is told the same turn.
+        require(turned.centre.carried().value_or("").contains(" quarters=3 "), "a session begun later is told another turn");
+      }
+    }
+  }
   // Until the screen has settled into landscape, and without gravity, nothing is taken; with tilt off, nothing is read.
   auto unsettled{duo(TILT_LANDSCAPE_RIGHT)};
   unsettled.screen.settled = false;
