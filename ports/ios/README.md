@@ -556,15 +556,27 @@ from one pinned commit in the simulator job alone.
 A slow simulator can take a minute or more to answer, so simulator-run.sh asks
 it again, with longer, before it takes an unanswered check for the app's end,
 reboots a simulator that never ends the app once, and lists the slow steps at
-the end of its log and in `slow-steps.txt`. A run with a still gives the app
-`--seconds` to outlast the run, so that a slow screenshot never comes back after
-the app has ended on time; a run whose screenshot, or launch, the simulator was
-too slow for, the app still running, is taken again, up to three takes in
-all, each retake begun only while its limit is left of ten minutes for all
-retakes (ending a stuck app can take the last past it, as it can any run), and
-each earlier take's log kept as `NAME-takeN.log`. Its
-[simulator-steps-checks.sh](simulator-steps-checks.sh) tries those steps on a
-stand-in for `simctl` that stalls, as CI does before the runs.
+the end of its log and in `slow-steps.txt`. Waiting for a device to boot,
+installing the app and finding its folder have ten, ten and five minutes, and
+are tried once more if they aren't answered in that time, as all of the device's
+runs would be lost with them; one that fails in its time, as on a device that
+has lost the app, isn't. A run's own time counts from when
+the app is up; its launch has four minutes to begin the app, which then has at
+least one more to show itself. A run with a still gives the app `--seconds` to
+outlast every step, so that a slow screenshot never comes back after the app has
+ended on time.
+
+A run lost to the simulator, because its launch never began the app, or its
+screenshot or the check after it never came, is taken again: up to three takes in
+all, while lost takes and those after them have cost less than 20 minutes, each
+earlier take's log kept as `NAME-takeN.log`. Once a run has failed for want of
+that time, the runs left are not begun, and fail. An app that crashes, stops on
+an error, ends early or without closing its session, begins but shows nothing,
+or never ends fails at once, and is never taken again; only a run without a
+still may end well, as its session says, before the simulator has shown it. Each
+failure's error line names the run, and the step that was slow with its time.
+[simulator-steps-checks.sh](simulator-steps-checks.sh) tries all this on a
+stand-in for `simctl` that stalls, on any machine, as CI does before the runs.
 
 ### How it is built
 

@@ -57,8 +57,8 @@ plutil -replace CorncobSessionReceiver -string "http://127.0.0.1:$(cat "$work/po
 plutil -insert NSAppTransportSecurity -json '{"NSAllowsArbitraryLoads": true}' "$copy/Info.plist" || exit 1
 bundle=$(plutil -extract CFBundleIdentifier raw "$copy/Info.plist") || exit 1
 simctl terminate "$device" "$bundle"
-simctl install "$device" "$copy" || { complain "the app could not be installed"; exit 1; }
-data=$(within 120 xcrun simctl get_app_container "$device" "$bundle" data) || exit 1
+ready "Sending sessions: installing the app" 600 xcrun simctl install "$device" "$copy" > /dev/null || exit 1
+data=$(ready "Sending sessions: finding the app's folder" 300 xcrun simctl get_app_container "$device" "$bundle" data) || exit 1
 sessions="$data/Documents/telemetry"
 # None of the sessions of earlier runs is this one's.
 rm -rf "$sessions" "$data/Library/Application Support/sent-sessions"
@@ -79,6 +79,7 @@ play() {
   # The crash that one asks for is looked for in its session.
   if (( ended == 142 )); then
     complain "the run $name never ended"
+    kill_app
   elif (( ended != 0 )) && [[ $name != crash ]]; then
     complain "the run $name ended with $ended"
   elif ! grep -q '^presented: ' "$out/$name.log"; then
@@ -178,7 +179,7 @@ quit() {
 }
 await_end() {
   wait "$launched"
-  (( $? != 142 )) || complain "the run $started never ended"
+  (( $? != 142 )) || { complain "the run $started never ended"; kill_app; }
 }
 
 # How often the sessions say that the app came to STATE.

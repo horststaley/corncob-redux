@@ -38,20 +38,30 @@ source "$(dirname "$0")/simulator-steps.sh" || exit 1
 # each: its role, its UDID and its name.
 devices=$(python3 -c '
 import json, re, subprocess, sys
+# Asked again if it has not answered in its time, as a slow simulator may yet.
 def simctl(*arguments):
-    return json.loads(subprocess.run(["xcrun", "simctl", "list", "-j", *arguments], check=True, capture_output=True, text=True).stdout)
+    command = ["xcrun", "simctl", *arguments]
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired:
+        print("::warning::simctl " + arguments[0] + " had not answered in 600 s: it is asked again", file=sys.stderr)
+        return subprocess.run(command, capture_output=True, text=True, timeout=600)
+def listed(*arguments):
+    answer = simctl("list", "-j", *arguments)
+    answer.check_returncode()
+    return json.loads(answer.stdout)
 def version(text):
     return tuple(int(part) for part in re.findall(r"\d+", text)[:2])
 # Newest first; a device of its own, such as the iPhone Duo, may have a runtime of its own too.
-runtimes = sorted((r for r in simctl("runtimes")["runtimes"] if r.get("platform") == "iOS" and r.get("isAvailable")), key=lambda r: version(r["version"]), reverse=True)
+runtimes = sorted((r for r in listed("runtimes")["runtimes"] if r.get("platform") == "iOS" and r.get("isAvailable")), key=lambda r: version(r["version"]), reverse=True)
 print("Runtimes: " + ", ".join(r["identifier"] for r in runtimes), file=sys.stderr)
 def packed(runtime):
     major, minor = (version(runtime["version"]) + (0, 0))[:2]
     return major << 16 | minor << 8
-types = [t for t in simctl("devicetypes")["devicetypes"] if t.get("productFamily") in ("iPhone", "iPad")
+types = [t for t in listed("devicetypes")["devicetypes"] if t.get("productFamily") in ("iPhone", "iPad")
          and any(t.get("minRuntimeVersion", 0) <= packed(r) <= t.get("maxRuntimeVersion", 1 << 62) for r in runtimes)]
 print("Device types: " + ", ".join(t["name"] for t in types), file=sys.stderr)
-existing = simctl("devices", "available")["devices"]
+existing = listed("devices", "available")["devices"]
 def number(name):
     found = re.search(r"\d+", name)
     return int(found.group()) if found else 0
@@ -73,14 +83,14 @@ for role, kind in roles.items():
         continue
     udid = next((d["udid"] for r in runtimes for d in existing.get(r["identifier"], []) if d.get("deviceTypeIdentifier") == kind["identifier"]), None)
     for runtime in ([] if udid else runtimes):
-        made = subprocess.run(["xcrun", "simctl", "create", "Corncob " + kind["name"], kind["identifier"], runtime["identifier"]], capture_output=True, text=True)
+        made = simctl("create", "Corncob " + kind["name"], kind["identifier"], runtime["identifier"])
         if made.returncode == 0:
             udid = made.stdout.strip()
             break
         print("No " + kind["name"] + " on " + runtime["identifier"] + ": " + made.stderr.strip(), file=sys.stderr)
     if udid:
         print(role + "\t" + udid + "\t" + kind["name"])
-') || exit 1
+') || { echo "::error::The simulators could not be listed or made, each step given two tries of 600 s"; exit 1; }
 echo "$devices"
 [[ $devices == iphone* ]] || { echo "No iPhone simulator is available" >&2; exit 1; }
 
@@ -91,196 +101,8 @@ for role in duo ipad small; do
 done
 device=
 documents=
-# Boots the device with this UDID, if it is not already, and installs the app on it.
-use() {
-  device=$1
-  xcrun simctl boot "$device" 2> /dev/null
-  xcrun simctl bootstatus "$device" -b > /dev/null || return 1
-  xcrun simctl install "$device" "$app" || return 1
-  documents="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents" || return 1
-  mkdir -p "$documents" || return 1
-  # Sessions left by an earlier install are no run's here.
-  rm -rf "$documents/telemetry"
-}
-
 display=                                                                       # The screen to take, where the device has more than one.
 crashing=0                                                                     # 1 while the run is meant to crash.
-# The colours in the BMP that is its argument, counted as its pixels' red, green and blue.
-count_colours='
-import sys
-data = open(sys.argv[1], "rb").read()
-offset = int.from_bytes(data[10:14], "little")
-width = int.from_bytes(data[18:22], "little", signed=True)
-height = abs(int.from_bytes(data[22:26], "little", signed=True))
-step = int.from_bytes(data[28:30], "little") // 8
-stride = (width * step + 3) // 4 * 4
-print(len({data[offset + y * stride + x * step:offset + y * stride + x * step + 3] for y in range(height) for x in range(width)}))
-'
-# A screenshot of the app on the screen, as NAME.png, turned upright, taken within SECONDS: the app is landscape, and
-# the simulator, held landscape right, gives some devices' screens as they stand in portrait.
-shoot() {
-  local name=$1 seconds=$2
-  (( seconds > 0 )) || seconds=1                                               # alarm 0 would be none.
-  local began=$SECONDS status
-  within "$seconds" xcrun simctl io "$device" screenshot ${display:+--display="$display"} "$out/$name.png" > /dev/null 2> "$out/$name.err"
-  status=$?
-  if (( status != 0 )); then
-    rm -f "$out/$name.png"
-    took "$name: its screenshot, which failed" $(( SECONDS - began )) 30
-    # One the simulator was too slow for, the app still running, is taken again.
-    if (( status == 142 )) && kill -0 "$launched" 2> /dev/null; then
-      echo "::warning::No screenshot of $name in its $seconds s, its app still running"
-      late=1
-      return
-    fi
-    echo "::error::No screenshot of $name, after $(( SECONDS - began )) s: $(cat "$out/$name.err")"
-    failed=1
-    return
-  fi
-  rm -f "$out/$name.err"
-  echo "$name: screenshot taken in $(( SECONDS - began )) s"
-  took "$name: its screenshot" $(( SECONDS - began )) 30
-  # The app's output can reach its log late, and the simulator can stall, so the shot can come after the app has ended,
-  # and show the home screen. An app still running as soon as the shot is taken was on the screen for it.
-  local state
-  running "$name"
-  state=$?
-  if (( state != 0 )); then
-    if (( state == 1 )); then
-      echo "::error::$name had ended by its screenshot, which shows something else: it is removed"
-    else
-      echo "::error::The simulator never said whether $name was still running by its screenshot, which may show something else: it is removed"
-    fi
-    failed=1
-    rm -f "$out/$name.png"
-    return
-  fi
-  # A screen that shows nothing, or next to nothing, as a display not yet live does, has a colour or a few in a 32x32
-  # thumbnail; the app's flight and walking have hundreds, and even the CPU renderer's plainest flight over 400.
-  local colours
-  colours=$(sips -s format bmp -z 32 32 "$out/$name.png" --out "$out/$name.thumbnail.bmp" > /dev/null &&
-    python3 -I -c "$count_colours" "$out/$name.thumbnail.bmp")
-  rm -f "$out/$name.thumbnail.bmp"
-  if ! [[ $colours =~ ^[0-9]+$ ]] || (( colours < 100 )); then
-    echo "::error::The screenshot of $name is of a blank screen, or one that could not be read: it is removed"
-    failed=1
-    rm -f "$out/$name.png"
-    return
-  fi
-  local width height
-  read -r width height < <(sips -g pixelWidth -g pixelHeight "$out/$name.png" | awk '/pixelWidth/ {w = $2} /pixelHeight/ {h = $2} END {print w, h}')
-  # A screenshot that can't be read or turned upright is no still of the run: it goes.
-  if ! [[ $width =~ ^[0-9]+$ && $height =~ ^[0-9]+$ ]]; then
-    echo "::error::The screenshot of $name could not be read"
-    failed=1
-    rm -f "$out/$name.png"
-    return
-  fi
-  if (( height > width )) && ! sips --rotate 270 "$out/$name.png" > /dev/null; then
-    echo "::error::The screenshot of $name could not be turned"
-    failed=1
-    rm -f "$out/$name.png"
-  fi
-}
-
-# Whether the app whose log is LOG is up, which it says once it has presented its first frame.
-up() {
-  grep -q '^presented: ' "$1" 2> /dev/null
-}
-
-# One run of the app: NAME, the seconds it may take, when to take a screenshot as NAME.png, in seconds from when the
-# app is seen up (0 for none), then its options. simctl waits for the app to end, printing what it prints; a run that
-# overstays is stopped, and fails, unless it overstayed only while it was being ended after a still kept, or to be
-# taken again. A run with a screenshot is for that alone: a screenshot can take the simulator a minute or more, so the
-# app is given --seconds to outlast the run and every check and end of it after, and is ended here once it is taken;
-# one that stopped on an error, or ended by itself otherwise than well, or with a screenshot at all, fails, unless it
-# was meant to crash.
-# The session the run recorded, if it recorded one, is kept, named for it.
-run() {
-  local name=$1 limit=$2 shot=$3
-  shift 3
-  echo "::group::$name: $*"
-  # A session left from an earlier run of this script must not pass for this run's.
-  rm -f "$out/telemetry/$name.log"
-  local began=$SECONDS stopping=0
-  within "$limit" xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" "$@" > "$out/$name.log" 2>&1 &
-  launched=$!
-  late=0
-  # How long the launch takes, until the app is up. A screenshot is taken from then: a launch can be slow to start, and
-  # its --press counts from its start. A log that says so late only puts the shot later, which the app's time to spare
-  # allows for. A run that isn't up within two minutes, or before it ends, has no screenshot to take; one without
-  # one is watched till it is up or ends, however long that takes.
-  local waited=0 hidden=0
-  until up "$out/$name.log" || (( shot > 0 && waited >= 120 )) || ! kill -0 "$launched" 2> /dev/null; do
-    sleep 1
-    (( waited += 1 ))
-  done
-  local seen=$(( SECONDS - began ))
-  if up "$out/$name.log"; then
-    echo "$name: seen up $seen s after its launch"
-    took "$name: its launch" "$seen" 30
-  else
-    echo "$name: not seen up $seen s after its launch"
-    slow+="$name: not up $seen s after its launch"$'\n'
-  fi
-  if (( shot > 0 )); then
-    if up "$out/$name.log"; then
-      sleep "$shot"
-      local shooting=$(( SECONDS - began ))
-      shoot "$name" $(( limit - (SECONDS - began) - 10 ))
-      echo "$name: shot from $shooting s to $(( SECONDS - began )) s after its launch"
-    elif kill -0 "$launched" 2> /dev/null; then
-      echo "::warning::$name was not seen up in $waited s, its app still launching, so has no screenshot"
-      late=1
-    else
-      echo "::error::$name never showed its screen, so has no screenshot"
-      failed=1
-    fi
-    # How an app ended here, or that may have been, goes unheeded; how one that ended by itself ended still counts, and
-    # one whose launch ended past its deadline was ended here only if its alarm stopped it.
-    end_app "$name" $(( began + limit ))
-    case $? in
-      0) stopping=1 ;;
-      2) hidden=1 ;;
-    esac
-  fi
-  wait "$launched"
-  local ended=$?
-  (( hidden && ended == 142 )) && stopping=1
-  # A run whose still was kept, or that is to be taken again, doesn't fail for overstaying while a slow simulator was
-  # ending it.
-  if (( stopping && ended == 142 )) && { [[ -f $out/$name.png ]] || (( late )); }; then
-    echo "::warning::$name overstayed its $limit s while it was being ended"
-    ended=0
-  fi
-  # A run with a still gives the app --seconds to outlast it, and every check and end of it after, so an app that ended
-  # by itself ended early, which fails, and is not taken again; nor is one that stopped on an error, as below.
-  if (( shot > 0 && !stopping )); then
-    echo "::error::$name ended by itself, before its --seconds"
-    failed=1
-    late=0
-  fi
-  cat "$out/$name.log"
-  echo "::endgroup::"
-  # How a run the script ended ends is no matter, unless it overstayed (SIGALRM's 142); but an app that stopped on an
-  # error, still showing, may have been shot.
-  if (( shot > 0 )) && grep -q '^ERROR: ' "$out/$name.log"; then
-    echo "::error::$name stopped on an error: its screenshot is removed"
-    rm -f "$out/$name.png"
-    failed=1
-    late=0
-  fi
-  if (( ended != 0 && (!(stopping || crashing) || ended == 142) )); then
-    echo "::error::$name ended with $ended"
-    within 30 xcrun simctl terminate "$device" "$bundle" 2> /dev/null
-    failed=1
-  fi
-  local session
-  for session in "$documents"/telemetry/session-*.log; do
-    [[ -f $session ]] || continue
-    mv "$session" "$out/telemetry/$name.log" || { failed=1; late=0; }
-  done
-}
 
 # Reads a run's session with the reader, strictly, into NAME.txt and NAME-csv beside it, and prints the summary; what
 # goes wrong goes to stderr, which a caller that silences the summary still shows.
@@ -306,13 +128,13 @@ recorded() {
 # free flight starts without it, once Enter has put away the first radio message.
 controls() {
   local more
-  take "$1-menu" 300 5 --skip-intro --seconds=900 --no-sound --no-music
-  take "$1-paused" 300 13 --theatre=white_sands --renderer=gpu --throttle-up=8 --simulate-tilt=wave --press=escape@8 --seconds=900 \
+  take "$1-menu" 300 5 --skip-intro --seconds=1200 --no-sound --no-music
+  take "$1-paused" 300 13 --theatre=white_sands --renderer=gpu --throttle-up=8 --simulate-tilt=wave --press=escape@8 --seconds=1200 \
     --no-sound --no-music
   for more in "" "-more"; do
-    take "$1-flight$more" 300 13 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=900 --no-sound \
+    take "$1-flight$more" 300 13 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=1200 --no-sound \
       --no-music ${more:+--show-more}
-    take "$1-walking$more" 300 11 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=900 --no-sound --no-music ${more:+--show-more}
+    take "$1-walking$more" 300 11 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=1200 --no-sound --no-music ${more:+--show-more}
   done
 }
 
@@ -323,7 +145,7 @@ controls() {
 # started, on stepping out, and on climbing back in, that last one from the screen tilted back 45 degrees again.
 walk_by_hand() {
   local name=$1 quarters=$2 meant
-  run "$name" 180 0 --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt=walk --seconds=120 --no-sound --no-music
+  take "$name" 180 0 --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt=walk --seconds=120 --no-sound --no-music
   # The console's lines end in a carriage return, so the line's end isn't matched.
   meant=$(grep -c '^walking hand, .*: as meant' "$out/$name.log")
   (( meant == 12 )) || { echo "::error::$name: ${meant:-0} of the walking hand's 12 stretches went as meant"; failed=1; }
@@ -344,11 +166,7 @@ duo_controls() {
   local prefix=$1 where=$2 name
   controls "$prefix"
   for name in "$prefix"-{menu,paused} "$prefix"-{flight,walking}{,-more}; do
-    if ! grep '^screen: ' "$out/$name.log" | tail -n 1 | grep -qF "$where"; then
-      echo "::error::$name was not on the screen it was for: its still is removed"
-      failed=1
-      rm -f "$out/$name.png"
-    fi
+    on_screen "$name" "$where"
   done
 }
 
@@ -364,7 +182,7 @@ duo() {
   duo_controls controls-duo 'mounted as the body'
   [[ -n ${DEVICEHUBCTL:-} ]] || return
   if ! hinge 180; then
-    echo "::error::devicehubctl could not unfold the iPhone Duo, so it has no unfolded stills"
+    echo "::error::devicehubctl could not unfold the iPhone Duo in two tries of 120 s, so it has no unfolded stills"
     failed=1
     hinge 0
     return
@@ -379,22 +197,21 @@ duo() {
   local side
   for side in right:20:+ left:-20:-; do
     local rolling="rolling-${side%%:*}-duo-unfolded" roll=${side#*:}
-    run "$rolling" 90 0 --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt="${roll%:*},40" --seconds=6 --no-sound --no-music
+    take "$rolling" 90 0 --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt="${roll%:*},40" --seconds=6 --no-sound --no-music
     recorded "$rolling" 'tilt event=centre cause=flight .* quarters=3 x='
     grep -Eq "^tilt at [23] s: stick +[${side##*:}][0-9]+ .* roll +[${side##*:}][1-9]" "$out/$rolling.log" ||
       { echo "::error::$rolling didn't roll the aircraft that way"; failed=1; }
   done
   display=primary
-  hinge 0 || { echo "::error::devicehubctl could not fold the iPhone Duo again"; failed=1; }
+  hinge 0 || { echo "::error::devicehubctl could not fold the iPhone Duo again in two tries of 120 s"; failed=1; }
 }
 
 while IFS=$'\t' read -r -u 3 role udid name; do
   echo "::group::$role: $name"
-  if ! use "$udid"; then
+  if ! use "$udid" "$name"; then
     echo "::endgroup::"
-    echo "::error::The $name simulator could not be booted, or the app installed on it"
     failed=1
-    xcrun simctl shutdown "$udid" 2> /dev/null
+    within 120 xcrun simctl shutdown "$udid" 2> /dev/null
     continue
   fi
   echo "::endgroup::"
@@ -402,45 +219,43 @@ while IFS=$'\t' read -r -u 3 role udid name; do
   display=
   [[ $role == duo ]] && display=primary
   # The first launch on a device just booted is slow: this one is for that alone.
-  run "warm-up-$role" 180 0 --seconds=8 --no-sound --no-music
+  take "warm-up-$role" 180 0 --seconds=8 --no-sound --no-music
   if [[ $role == iphone ]]; then
     for renderer in cpu gpu; do
       # A flight with each renderer that isn't measured first: a renderer's first launch sets up what it draws with, and
       # the simulator can still be busy from the boot for many seconds; neither is any setting's.
-      run "warm-up-$renderer" 180 0 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave --seconds=30 \
-        --no-sound --no-music --telemetry=off
+      take "warm-up-$renderer" 180 0 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave --seconds=30 \
+        --no-sound --no-music
       # --theatre starts free flight at once, as the PC game's does; the made-up tilt flies it from an aircraft in the air.
       # Each flight is flown twice with the session's record on and twice with it off, on, off, off, on, so that a
       # machine growing faster or slower over the runs favours neither.
-      for take in on:1 off:1 off:2 on:2; do
-        telemetry=${take%:*}
+      for flown in on:1 off:1 off:2 on:2; do
+        telemetry=${flown%:*}
         flight="flight-$renderer"
         [[ $telemetry == off ]] && flight="flight-$renderer-telemetry-off"
-        [[ ${take#*:} == 2 ]] && flight="$flight-2"
-        began=$SECONDS
-        # The simulator keeps the app's Documents from earlier runs on it.
-        rm -f "$documents/$flight.log" || failed=1
-        run "$flight" 120 0 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
+        [[ ${flown#*:} == 2 ]] && flight="$flight-2"
+        take "$flight" 120 0 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
           --frame-times="$flight.log" --seconds=50 --no-sound --no-music --telemetry="$telemetry"
-        cp "$documents/$flight.log" "$out/$flight-frame-times.log" || failed=1
+        fetch "$flight" "$flight.log" "$flight-frame-times.log"
         grep -q '^tilt at ' "$out/$flight.log" || { echo "::error::$flight flew without the made-up tilt"; failed=1; }
-        (( SECONDS - began >= 50 )) || { echo "::error::$flight ended before its 50 seconds"; failed=1; }
+        # By the app's own account, which it gives as it ends: a slow launch must not count towards them.
+        grep -Eq '^# shown: .* over (49|50|51)\.[0-9]+ s of flight' "$out/$flight-frame-times.log" 2> /dev/null ||
+          { echo "::error::$flight did not fly its 50 seconds${ran:+, ending $ran s after its launch}"; failed=1; }
         if [[ $telemetry == on ]]; then
           read_session "$flight" > /dev/null
-        elif [[ -f $out/telemetry/$flight.log ]]; then
-          echo "::error::$flight recorded a session with --telemetry=off"
-          failed=1
+        else
+          unrecorded "$flight"
         fi
       done
       # Its screenshot, from a flight of its own, which is ended once it is taken: one taken in the timed flight could
       # outlast it.
       take "flight-$renderer-still" 300 24 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
-        --seconds=900 --no-sound --no-music
+        --seconds=1200 --no-sound --no-music
     done
     # Frame times with the session's record on and off: each flight, then the two of each setting together. The median
     # frame is the steadiest measure, as a stall of the machine's moves it least. Like the game's own summary of a
     # flight, the medians and the flights together leave out each flight's first second, its warm-up.
-    python3 - "$out" > "$out/telemetry/overhead.md" <<'PYTHON' || failed=1
+    python3 - "$out" > "$out/telemetry/overhead.md" <<'PYTHON' || { echo "::error::The flights' frame times could not be set side by side"; failed=1; }
 import csv, re, statistics, sys
 out = sys.argv[1]
 def flight(name):
@@ -484,7 +299,7 @@ PYTHON
     for flown in raw steadied; do
       raw_tilt=
       [[ $flown == raw ]] && raw_tilt=--raw-tilt
-      run "shaky-$flown" 150 0 --theatre=white_sands --renderer=gpu --simulate-tilt=shaky ${raw_tilt:+"$raw_tilt"} --seconds=42 --no-sound --no-music
+      take "shaky-$flown" 150 0 --theatre=white_sands --renderer=gpu --simulate-tilt=shaky ${raw_tilt:+"$raw_tilt"} --seconds=42 --no-sound --no-music
       for stretch in 'near centre' 'rolling into a bank'; do
         grep -q "^shaky hand, $stretch, $flown: " "$out/shaky-$flown.log" || { echo "::error::shaky-$flown measured no flight $stretch"; failed=1; }
       done
@@ -497,24 +312,22 @@ PYTHON
     recorded walking-tilt 'walk source=made_up roll=-?[0-9.]+ pitch=-?[0-9.]+ turn=-[1-9][0-9.]* look='
     for moment in start@2 turning-left@10 turning-right@20 level@45; do
       still="walking-${moment%@*}"
-      rm -f "$documents/$still.png" || failed=1
-      run "$still" 150 0 --theatre=white_sands --renderer=gpu --simulate-tilt=walk --capture="$still.png" \
+      take "$still" 150 0 --theatre=white_sands --renderer=gpu --simulate-tilt=walk --capture="$still.png" \
         --capture-at="${moment#*@}" --no-sound --no-music --no-controls
-      cp "$documents/$still.png" "$out/$still.png" || failed=1
+      fetch "$still" "$still.png" "$still.png"
     done
     # The landing, held at a moment of the scene's flight and captured at the 3D view's 1920x1080.
     for renderer in cpu gpu; do
       for at in 0 12 24; do
         still="landing-$renderer-$at"
-        rm -f "$documents/$still.png" || failed=1
-        run "$still" 120 0 --scene=white-sands-landing --hold-at="$at" --resolution=1920x1080 --renderer="$renderer" --capture="$still.png" \
+        take "$still" 120 0 --scene=white-sands-landing --hold-at="$at" --resolution=1920x1080 --renderer="$renderer" --capture="$still.png" \
           --capture-at=2 --no-sound --no-music --no-controls
-        cp "$documents/$still.png" "$out/$still.png" || failed=1
+        fetch "$still" "$still.png" "$still.png"
       done
     done
     # A short session, played as the read-telemetry.py check wants: free flight by the made-up tilt, Escape to the menu
     # and Escape back, as the MENU button does; then a run that crashes. Each is recorded, and read.
-    run session 120 0 --telemetry=on --theatre=white_sands --renderer=gpu --throttle-up=20 --simulate-tilt=wave --press=escape@20,escape@25 --seconds=35 \
+    take session 120 0 --telemetry=on --theatre=white_sands --renderer=gpu --throttle-up=20 --simulate-tilt=wave --press=escape@20,escape@25 --seconds=35 \
       --no-sound --no-music
     read_session session
     recorded session 'context scene=menu:menu '
@@ -527,7 +340,8 @@ PYTHON
     recorded session 'storage backed_up=0$'
     recorded session 'end$'
     crashing=1
-    run crash 60 0 --telemetry=on --theatre=white_sands --simulate-tilt=wave --crash-at=10 --seconds=30 --no-sound --no-music
+    # Late enough for a slow simulator to have shown a second of frames, which the reader wants of a session.
+    take crash 90 0 --telemetry=on --theatre=white_sands --simulate-tilt=wave --crash-at=30 --seconds=60 --no-sound --no-music
     crashing=0
     grep -q '^Crashing, as --crash-at asks' "$out/crash.log" || { echo "::error::The crash run didn't crash"; failed=1; }
     read_session crash
@@ -542,13 +356,16 @@ PYTHON
   if [[ $role == iphone ]]; then
     # The home screen, with the app's icon and name among the simulator's own apps, once the app has ended: an app the
     # simulator installs goes on its first page while there is room.
-    xcrun simctl terminate "$device" "$bundle" 2> /dev/null
+    within 60 xcrun simctl terminate "$device" "$bundle" 2> /dev/null
+    kill_app
     sleep 3
-    xcrun simctl io "$device" screenshot "$out/home-screen.png" > /dev/null 2>&1 || { echo "::error::No screenshot of the home screen"; failed=1; }
+    within 300 xcrun simctl io "$device" screenshot "$out/home-screen.png" > /dev/null 2>&1 ||
+      within 300 xcrun simctl io "$device" screenshot "$out/home-screen.png" > /dev/null 2>&1 ||
+      { echo "::error::No screenshot of the home screen in two tries of 300 s"; failed=1; }
     # Last on this device, as it leaves a copy of the app there that sends its sessions.
     "$(dirname "$0")/simulator-send.sh" "$device" "$app" "$out/sending" || failed=1
   fi
-  xcrun simctl shutdown "$device" 2> /dev/null
+  within 120 xcrun simctl shutdown "$device" 2> /dev/null
 done 3<<< "$devices"
-slow_steps | tee "$out/slow-steps.txt" || failed=1
+slow_steps | tee "$out/slow-steps.txt" || { echo "::error::The slow steps could not be kept"; failed=1; }
 exit "$failed"
