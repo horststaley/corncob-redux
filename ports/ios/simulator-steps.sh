@@ -491,6 +491,17 @@ on_screen() {
   done
 }
 
+# Whether the run NAME recorded no session in any of its takes, as --telemetry=off asks.
+unrecorded() {
+  local name=$1 log
+  for log in "$out/telemetry/$name.log" "$out/telemetry/$name"-take[0-9].log; do
+    [[ -f $log ]] || continue
+    echo "::error::$name recorded a session with --telemetry=off, kept as $(basename "$log")"
+    failed=1
+    return
+  done
+}
+
 # Keeps FILE, which the run NAME was to leave in the app's Documents, as KEPT.
 fetch() {
   cp "$documents/$2" "$out/$3" 2> /dev/null || { echo "::error::$1 left no $2${ran:+, $ran s after its launch}"; failed=1; }

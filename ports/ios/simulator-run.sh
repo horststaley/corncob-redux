@@ -243,9 +243,8 @@ while IFS=$'\t' read -r -u 3 role udid name; do
           { echo "::error::$flight did not fly its 50 seconds${ran:+, ending $ran s after its launch}"; failed=1; }
         if [[ $telemetry == on ]]; then
           read_session "$flight" > /dev/null
-        elif [[ -f $out/telemetry/$flight.log ]]; then
-          echo "::error::$flight recorded a session with --telemetry=off"
-          failed=1
+        else
+          unrecorded "$flight"
         fi
       done
       # Its screenshot, from a flight of its own, which is ended once it is taken: one taken in the timed flight could

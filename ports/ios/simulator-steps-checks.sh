@@ -816,6 +816,21 @@ wrongs() {
   echo 'presented: the first frame' > "$out/unnamed.log"
   on_screen unnamed 'the inner one' > /dev/null
   check "on_screen: one whose log names no screen fails" "$failed" is 1
+
+  fresh
+  unrecorded silent > /dev/null
+  check "unrecorded: a run without a session passes" "$failed" is 0
+  touch "$out/telemetry/silent-2.log" "$out/telemetry/silent-2-take1.log"
+  unrecorded silent > /dev/null
+  check "unrecorded: so does one beside another's sessions" "$failed" is 0
+  touch "$out/telemetry/silent-take1.log"
+  unrecorded silent > "$stand_in/out"
+  check "unrecorded: one whose earlier take recorded one fails" "$failed $(cat "$stand_in/out")" is "1 ::error::silent recorded a session with --telemetry=off, kept as silent-take1.log"
+  failed=0
+  rm "$out/telemetry/silent-take1.log"
+  touch "$out/telemetry/silent.log"
+  unrecorded silent > "$stand_in/out"
+  check "unrecorded: so does one whose last take did" "$failed $(cat "$stand_in/out")" is "1 ::error::silent recorded a session with --telemetry=off, kept as silent.log"
 }
 
 # What an earlier run left, and what can't be removed or kept.
