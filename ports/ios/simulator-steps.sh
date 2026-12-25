@@ -1,10 +1,11 @@
-# The steps of simulator-run.sh that a slow simulator can stall, each with a time of its own: a run of the app, from its
-# launch to its end, and its screenshot; a check the simulator doesn't answer in time, asked again, with longer, before it
-# counts as unanswered; and a simulator that never ends the app, rebooted. A run lost to a slow launch, screenshot or
-# simulator is taken again. Steps that took long are kept for slow_steps, which lists them. Sourced by simulator-run.sh,
-# by simulator-send.sh, and by simulator-steps-checks.sh, which tries them on a simctl that stalls.
+# The steps of simulator-run.sh that a slow simulator can stall, each with a time of its own: making a device ready, a
+# step of which is tried again if it isn't answered; a run of the app, from its launch to its end, and its screenshot; a
+# check the simulator doesn't answer in time, asked again, with longer, before it counts as unanswered; and a simulator
+# that never ends the app, rebooted. A run lost to a slow launch, screenshot or simulator is taken again. Steps that took
+# long are kept for slow_steps, which lists them. Sourced by simulator-run.sh, by simulator-send.sh, and by
+# simulator-steps-checks.sh, which tries them on a simctl that stalls.
 #
-# They use simulator-run.sh's device, bundle, documents, out, display, crashing and failed.
+# They use simulator-run.sh's app, device, bundle, documents, out, display, crashing and failed.
 
 tries=(30 60 120)                                                     # The seconds each try at a check is given.
 launch_limit=240                                                      # The seconds a launch may take to begin the app.
@@ -32,6 +33,39 @@ within() {
 # Keeps STEP, which took SECONDS, for the slow steps, if that is THRESHOLD or more.
 took() {
   (( $2 < $3 )) || slow+="$1: $2 s"$'\n'
+}
+
+# COMMAND, a step in making a device ready, WHAT, given SECONDS, and as long once more if it hasn't answered by then: all
+# of a device's runs are lost with it. One that fails in its time has answered, and isn't tried again. It prints what
+# COMMAND does; its time, and what goes wrong, go to stderr, so that the caller can keep the rest.
+ready() {
+  local what=$1 seconds=$2 began=$SECONDS status
+  shift 2
+  within "$seconds" "$@"
+  status=$?
+  if (( status == 142 )); then
+    echo "::warning::$what had not ended in $seconds s: it is tried again" >&2
+    within "$seconds" "$@"
+    status=$?
+  fi
+  echo "$what: $(( SECONDS - began )) s" >&2
+  (( status == 0 )) && return
+  echo "::error::$what failed, with $status after $(( SECONDS - began )) s, each try given $seconds s" >&2
+  return 1
+}
+
+# Boots the device with this UDID, called NAME, if it is not already, and installs the app on it.
+use() {
+  device=$1
+  within 600 xcrun simctl boot "$device" 2> /dev/null
+  (( $? != 142 )) || echo "::warning::Booting $2: simctl boot had not answered in 600 s"
+  ready "Booting $2" 600 xcrun simctl bootstatus "$device" -b > /dev/null || return 1
+  ready "Installing the app on $2" 600 xcrun simctl install "$device" "$app" > /dev/null || return 1
+  documents=$(ready "Finding the app's folder on $2" 300 xcrun simctl get_app_container "$device" "$bundle" data) || return 1
+  documents+=/Documents
+  mkdir -p "$documents" || { echo "::error::The app's folder on $2 could not be made"; return 1; }
+  # Sessions left by an earlier install are no run's here.
+  rm -rf "$documents/telemetry"
 }
 
 # Whether the app is running on the device, for the run NAME: 1 if its launch has ended, or the simulator's launchd

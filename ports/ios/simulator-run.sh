@@ -38,20 +38,30 @@ source "$(dirname "$0")/simulator-steps.sh" || exit 1
 # each: its role, its UDID and its name.
 devices=$(python3 -c '
 import json, re, subprocess, sys
+# Asked again if it has not answered in its time, as a slow simulator may yet.
 def simctl(*arguments):
-    return json.loads(subprocess.run(["xcrun", "simctl", "list", "-j", *arguments], check=True, capture_output=True, text=True, timeout=600).stdout)
+    command = ["xcrun", "simctl", *arguments]
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired:
+        print("::warning::simctl " + arguments[0] + " had not answered in 600 s: it is asked again", file=sys.stderr)
+        return subprocess.run(command, capture_output=True, text=True, timeout=600)
+def listed(*arguments):
+    answer = simctl("list", "-j", *arguments)
+    answer.check_returncode()
+    return json.loads(answer.stdout)
 def version(text):
     return tuple(int(part) for part in re.findall(r"\d+", text)[:2])
 # Newest first; a device of its own, such as the iPhone Duo, may have a runtime of its own too.
-runtimes = sorted((r for r in simctl("runtimes")["runtimes"] if r.get("platform") == "iOS" and r.get("isAvailable")), key=lambda r: version(r["version"]), reverse=True)
+runtimes = sorted((r for r in listed("runtimes")["runtimes"] if r.get("platform") == "iOS" and r.get("isAvailable")), key=lambda r: version(r["version"]), reverse=True)
 print("Runtimes: " + ", ".join(r["identifier"] for r in runtimes), file=sys.stderr)
 def packed(runtime):
     major, minor = (version(runtime["version"]) + (0, 0))[:2]
     return major << 16 | minor << 8
-types = [t for t in simctl("devicetypes")["devicetypes"] if t.get("productFamily") in ("iPhone", "iPad")
+types = [t for t in listed("devicetypes")["devicetypes"] if t.get("productFamily") in ("iPhone", "iPad")
          and any(t.get("minRuntimeVersion", 0) <= packed(r) <= t.get("maxRuntimeVersion", 1 << 62) for r in runtimes)]
 print("Device types: " + ", ".join(t["name"] for t in types), file=sys.stderr)
-existing = simctl("devices", "available")["devices"]
+existing = listed("devices", "available")["devices"]
 def number(name):
     found = re.search(r"\d+", name)
     return int(found.group()) if found else 0
@@ -73,14 +83,14 @@ for role, kind in roles.items():
         continue
     udid = next((d["udid"] for r in runtimes for d in existing.get(r["identifier"], []) if d.get("deviceTypeIdentifier") == kind["identifier"]), None)
     for runtime in ([] if udid else runtimes):
-        made = subprocess.run(["xcrun", "simctl", "create", "Corncob " + kind["name"], kind["identifier"], runtime["identifier"]], capture_output=True, text=True, timeout=600)
+        made = simctl("create", "Corncob " + kind["name"], kind["identifier"], runtime["identifier"])
         if made.returncode == 0:
             udid = made.stdout.strip()
             break
         print("No " + kind["name"] + " on " + runtime["identifier"] + ": " + made.stderr.strip(), file=sys.stderr)
     if udid:
         print(role + "\t" + udid + "\t" + kind["name"])
-') || { echo "::error::The simulators could not be listed or made, each step given 600 s"; exit 1; }
+') || { echo "::error::The simulators could not be listed or made, each step given two tries of 600 s"; exit 1; }
 echo "$devices"
 [[ $devices == iphone* ]] || { echo "No iPhone simulator is available" >&2; exit 1; }
 
@@ -91,31 +101,6 @@ for role in duo ipad small; do
 done
 device=
 documents=
-# A step in making the device ready, WHAT, given SECONDS for COMMAND, with its time logged.
-ready() {
-  local what=$1 seconds=$2 began=$SECONDS status
-  shift 2
-  within "$seconds" "$@" > /dev/null
-  status=$?
-  echo "$what: $(( SECONDS - began )) s"
-  (( status == 0 )) && return
-  echo "::error::$what failed, with $status after $(( SECONDS - began )) s of $seconds"
-  return 1
-}
-# Boots the device with this UDID, called NAME, if it is not already, and installs the app on it.
-use() {
-  device=$1
-  within 600 xcrun simctl boot "$device" 2> /dev/null
-  (( $? != 142 )) || echo "::warning::Booting $2: simctl boot had not answered in 600 s"
-  ready "Booting $2" 900 xcrun simctl bootstatus "$device" -b || return 1
-  ready "Installing the app on $2" 600 xcrun simctl install "$device" "$app" || return 1
-  local began=$SECONDS
-  documents=$(within 120 xcrun simctl get_app_container "$device" "$bundle" data) && documents+=/Documents && mkdir -p "$documents" ||
-    { echo "::error::Finding the app's folder on $2 failed after $(( SECONDS - began )) s of 120"; return 1; }
-  # Sessions left by an earlier install are no run's here.
-  rm -rf "$documents/telemetry"
-}
-
 display=                                                                       # The screen to take, where the device has more than one.
 crashing=0                                                                     # 1 while the run is meant to crash.
 

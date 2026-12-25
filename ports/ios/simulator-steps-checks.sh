@@ -8,7 +8,7 @@
 #   ports/ios/simulator-steps-checks.sh [GROUP]
 set -uo pipefail
 
-groups=(answers ending stuck launches losses crashes endings unshown belated wrongs pictures statuses takes)
+groups=(setup answers ending stuck launches losses crashes endings unshown belated wrongs leftovers pictures statuses takes)
 if (( $# == 0 )); then
   logs=$(mktemp -d) || exit 1
   running=()
@@ -29,6 +29,7 @@ fi
 source "$(dirname "$0")/simulator-steps.sh" || exit 1
 defaults="${tries[*]} / $launch_limit s / $takes takes / $lost_left s"               # As simulator-run.sh has them, checked below.
 eval "real_$(declare -f within)"
+eval "real_$(declare -f use)"
 tries=(1 2 4)                                                         # Short tries: 1.5 s outlasts the first.
 stand_in=$(mktemp -d) || exit 1
 mkdir "$stand_in/bin" || exit 1
@@ -38,7 +39,8 @@ mkdir "$stand_in/bin" || exit 1
 # with that status after its stall, doing nothing. A launch runs its line of STAND_IN/app-scripts as the app, passes a
 # signal on to it, and ends with 0 however the app ended, all as simctl does, or with the status in STAND_IN/launch-ends,
 # or lingers first for the seconds in STAND_IN/linger-stalls. A screenshot is STAND_IN/shown, which sips's stand-in takes
-# for a blank screen, one it can't measure or one it can't turn, if it says blank, unmeasured or unturned.
+# for a blank screen, one it can't measure, one upright or one upright that it can't turn, if it says blank, unmeasured,
+# portrait or unturned.
 cat > "$stand_in/bin/xcrun" << 'STAND_IN'
 #!/usr/bin/env bash
 kind=$2
@@ -76,6 +78,10 @@ case $kind in
     cat "$STAND_IN/shown" > "${@: -1}"
     exit 0
     ;;
+  get_app_container)
+    echo "$STAND_IN/container"
+    exit 0
+    ;;
   shutdown)
     # The launch may outlive the simulator: it is for end_app to stop.
     kill "$app" 2> /dev/null
@@ -89,11 +95,11 @@ case "$*" in
   *pixelWidth*)
     case $(cat "${@: -1}") in
       unmeasured) ;;
-      unturned) printf '  pixelWidth: 402\n  pixelHeight: 874\n' ;;
+      portrait | unturned) printf '  pixelWidth: 402\n  pixelHeight: 874\n' ;;
       *) printf '  pixelWidth: 874\n  pixelHeight: 402\n' ;;
     esac
     ;;
-  *rotate*) exit 1 ;;
+  *rotate*) [[ $(cat "${@: -1}") != unturned ]] && echo turned > "${@: -1}" ;;
   *bmp*) python3 -I -c '
 import struct, sys
 blank = open(sys.argv[1]).read().strip() == "blank"
@@ -206,6 +212,52 @@ went() {
   echo "$(calls launch) $failed $(grep -c '^::error::' "$stand_in/out")"
 }
 
+# Making a device ready.
+setup() {
+  fresh
+  ( real_use slow-device "a slow device" && echo "$documents" ) > "$stand_in/out" 2>&1
+  check "use: a device is booted, the app installed and its folder found, each asked once" \
+    "$(calls boot) $(calls bootstatus) $(calls install) $(calls get_app_container) $(tail -n 1 "$stand_in/out")" is "1 1 1 1 $stand_in/container/Documents"
+  check "use: each step's time is told" "$(grep -cE '^(Booting|Installing the app on|Finding the app.s folder on) a slow device: [0-2] s$' "$stand_in/out")" is 3
+  check "use: each is given its time" "$(tr '\n' , < "$stand_in/limits")" is "600 boot,600 bootstatus,600 install,300 get_app_container,"
+
+  fresh
+  echo 9 > "$stand_in/get_app_container-stalls"
+  ( real_use slow-device "a slow device" && echo "$documents" ) > "$stand_in/out" 2>&1
+  check "use: a folder not found in its time is looked for again, and found" "$(calls get_app_container) $(tail -n 1 "$stand_in/out")" is "2 $stand_in/container/Documents"
+  check "use: which is warned of" "$(cat "$stand_in/out")" has "::warning::Finding the app's folder on a slow device had not ended in 300 s"
+
+  fresh
+  echo 2 > "$stand_in/get_app_container-failures"
+  ( real_use lost-device "a device that lost the app" ) > "$stand_in/out" 2>&1
+  check "use: a device that has lost the app fails, and isn't asked again, which is all that is said" \
+    "$? $(calls get_app_container) $(grep -c '^::error::' "$stand_in/out")" is "1 1 1"
+  check "use: and says so" "$(cat "$stand_in/out")" matches "::error::Finding the app's folder on a device that lost the app failed, with 2 after [0-2] s"
+
+  fresh
+  rm -rf "${stand_in:?}/container"
+  touch "$stand_in/container"
+  ( real_use closed-device "a device with no room for the folder" ) > "$stand_in/out" 2>&1
+  check "use: one whose folder can't be made fails, and says so" "$? $(grep '^::error::' "$stand_in/out")" is \
+    "1 ::error::The app's folder on a device with no room for the folder could not be made"
+
+  fresh
+  echo 1 > "$stand_in/install-failures"
+  ( real_use full-device "a full device" ) > "$stand_in/out" 2>&1
+  check "use: a device the app can't be installed on fails, and has no more steps" "$? $(calls install) $(calls get_app_container)" is "1 1 0"
+
+  fresh
+  echo 1 > "$stand_in/bootstatus-failures"
+  ( real_use dead-device "a dead device" ) > "$stand_in/out" 2>&1
+  check "use: so does one that doesn't boot" "$? $(calls bootstatus) $(calls install)" is "1 1 0"
+
+  fresh
+  printf '%s\n' 3 3 > "$stand_in/install-stalls"
+  ready "Installing on a stuck device" 1 xcrun simctl install stuck > "$stand_in/out" 2>&1
+  check "ready: a step that never answers fails after two tries" "$? $(calls install)" is "1 2"
+  check "ready: and says so, with its time" "$(cat "$stand_in/out")" matches "::error::Installing on a stuck device failed, with 142 after [2-4] s, each try given 1 s"
+}
+
 # Within, and whether the app is running.
 answers() {
   # The real within.
@@ -218,11 +270,15 @@ answers() {
   held=$(( SECONDS - began ))
   ( real_within 5 bash -c 'exit 7' )
   passed_on=$?
+  killed=$(real_within 5 bash -c 'kill -KILL $$'; echo "$?")
+  missing=$(real_within 5 "$stand_in/no-such-command" 2> /dev/null; echo "$?")
   check "the steps' own tries and time for retakes" "$defaults" is "30 60 120 / 240 s / 3 takes / 1200 s"
   check "within: a command that outlasts its seconds is stopped with 142" "$alarmed" is 142
   check "within: so is one that ends well on a signal, as simctl launch does once that has killed the app" "$alarmed_launch" is 142
   check "within: what it started is killed too, so that nothing waits for that" "$(( held < 6 ))" is 1
   check "within: one that ends in time ends as it did" "$passed_on" is 7
+  check "within: one that is killed in its time doesn't pass for one that ended well" "$killed" is 137
+  check "within: nor does one that can't be run" "$missing" is 127
 
   fresh
   running quick > /dev/null
@@ -241,7 +297,7 @@ answers() {
   printf '%s\n' 1.5 2.5 4.5 > "$stand_in/spawn-stalls"
   running stuck > /dev/null
   check "running: launchd never answering is unknown, not ended" "$?" is 2
-  check "running: launchd is asked three times" "$(calls spawn)" is 3
+  check "running: launchd is asked three times, each given longer" "$(tr '\n' , < "$stand_in/limits")" is "1 spawn,2 spawn,4 spawn,"
 
   fresh
   touch "$stand_in/unlisted"
@@ -296,6 +352,11 @@ ending() {
   check "end_app: simctl isn't asked then" "$(calls terminate)" is 0
 
   fresh
+  stop "$launched"
+  end_app launch-gone > /dev/null
+  check "end_app: nor is it for an app whose launch alone has ended, which counts too" "$? $(calls terminate)" is "1 0"
+
+  fresh
   briefly 2
   echo 3 > "$stand_in/terminate-failures"
   end_app ending > /dev/null
@@ -328,7 +389,8 @@ stuck() {
   late=1
   end_app stuck > "$stand_in/out"
   check "end_app: a stuck simulator's app goes unheeded" "$?" is 0
-  check "end_app: simctl is asked three times" "$(calls terminate)" is 3
+  check "end_app: simctl is asked three times, each given longer" "$(grep ' terminate$' "$stand_in/limits" | tr '\n' ,)" is \
+    "1 terminate,2 terminate,4 terminate,"
   check "end_app: a stuck simulator is shut down and booted again" "$(calls shutdown) $(calls boot) $(calls bootstatus)" is "1 1 1"
   check "end_app: each step of the reboot is given its time" "$(grep -E ' (shutdown|boot|bootstatus)$' "$stand_in/limits" | tr '\n' ,)" is \
     "120 shutdown,120 boot,600 bootstatus,"
@@ -624,6 +686,13 @@ belated() {
   take crash-late 5 0 > "$stand_in/out"
   check "run: but not one that crashed, though not meant to, and both are said" "$(went)" is "1 1 2"
 
+  launching "$flying" 'echo "presented: the first frame"; sleep 1'
+  echo 4 > "$stand_in/launch-stalls"
+  first_frame_limit=9
+  take shown-late 5 0 > "$stand_in/out"
+  first_frame_limit=1
+  check "run: a launch that hasn't begun the app by its limit is given no more time, and its run taken again" "$(went)" is "2 0 0"
+
   launching 'exit' 'echo "presented: the first frame"; echo "3.000 end" > "$documents/telemetry/session-1.log"'
   echo 30 > "$stand_in/launch-stalls"
   bash -c 'exec -a "$0" sleep 600' "/$device/data/Corncob.app/Corncob" > /dev/null 2>&1 &
@@ -682,6 +751,41 @@ wrongs() {
   echo 'screen: the inner one' > "$out/screens-take1.log"
   on_screen screens 'the inner one' > /dev/null
   check "on_screen: one whose takes all were on its screen passes" "$failed" is 0
+  echo 'presented: the first frame' > "$out/unnamed.log"
+  on_screen unnamed 'the inner one' > /dev/null
+  check "on_screen: one whose log names no screen fails" "$failed" is 1
+}
+
+# What an earlier run left, and what can't be removed or kept.
+leftovers() {
+  launching 'echo "presented: the first frame"; exit'
+  echo old > "$documents/flight.log"
+  take stale-flight 5 0 --frame-times=flight.log > "$stand_in/out"
+  fetch stale-flight flight.log flight.log >> "$stand_in/out"
+  check "run: frame times that an earlier run left don't pass for its own" "$(went)" is "1 1 1"
+
+  launching 'echo "presented: the first frame"; exit'
+  echo old > "$documents/flight.log"
+  chmod a-w "$documents"
+  take unremoved-flight 5 0 --frame-times=flight.log > "$stand_in/out" 2>&1
+  chmod u+w "$documents"
+  check "run: one whose earlier frame times can't be removed fails" "$(calls launch) $failed" is "1 1"
+  check "run: and says so" "$(cat "$stand_in/out")" has "::error::unremoved-flight: an earlier flight.log could not be removed"
+
+  launching 'echo "presented: the first frame"; exit'
+  echo "3.000 end" > "$documents/telemetry/session-0.log"
+  chmod a-w "$documents/telemetry"
+  take unremoved-session 5 0 > "$stand_in/out" 2>&1
+  chmod u+w "$documents/telemetry"
+  check "run: so does one before which a session can't be removed" \
+    "$failed $(grep -c '::error::unremoved-session: an earlier session could not be removed' "$stand_in/out")" is "1 1"
+  rm -f "$documents/telemetry/session-0.log"
+
+  launching 'echo "presented: the first frame"; echo "3.000 end" > "$documents/telemetry/session-1.log"'
+  chmod a-w "$out/telemetry"
+  take unkept-session 5 0 > "$stand_in/out" 2>&1
+  chmod u+w "$out/telemetry"
+  check "run: and one whose session can't be kept" "$(went)" is "1 1 1"
 }
 
 # Runs whose picture is no good, never taken again, and which don't keep it.
@@ -705,6 +809,11 @@ pictures() {
   echo unturned > "$stand_in/shown"
   take unturned 5 1 > "$stand_in/out"
   check "run: and one that can't be turned" "$(went) $(kept unturned)" is "1 1 1 none"
+
+  launching "$flying"
+  echo portrait > "$stand_in/shown"
+  take portrait 5 1 > "$stand_in/out"
+  check "run: one that can be is turned, and kept" "$(went) $(cat "$out/portrait.png")" is "1 0 0 turned"
 
   launching 'echo "ERROR: no Metal device"; echo "presented: the first frame"; exec -a "$0" sleep 600' "$flying"
   take error-shot 5 1 > "$stand_in/out"
