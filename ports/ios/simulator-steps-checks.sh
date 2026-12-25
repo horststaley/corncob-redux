@@ -27,7 +27,7 @@ fi
 [[ " ${groups[*]} " == *" $1 "* ]] || { echo "There is no group $1: they are ${groups[*]}" >&2; exit 1; }
 
 source "$(dirname "$0")/simulator-steps.sh" || exit 1
-defaults="${tries[*]} / $launch_limit s / $takes takes / $lost_left s"               # As simulator-run.sh has them, checked below.
+defaults="${tries[*]} / $launch_limit s / $first_frame_limit s / $linger_limit s / $takes takes / $lost_left s"               # As simulator-run.sh has them, checked below.
 eval "real_$(declare -f within)"
 eval "real_$(declare -f use)"
 tries=(1 2 4)                                                         # Short tries: 1.5 s outlasts the first.
@@ -45,6 +45,7 @@ cat > "$stand_in/bin/xcrun" << 'STAND_IN'
 #!/usr/bin/env bash
 kind=$2
 echo "$kind" >> "$STAND_IN/calls"
+echo "$*" >> "$STAND_IN/commands"
 stall=$(sed -n "$(grep -cx "$kind" "$STAND_IN/calls")p" "$STAND_IN/$kind-stalls" 2> /dev/null)
 sleep "${stall:-0}"
 failing=$(sed -n "$(grep -cx "$kind" "$STAND_IN/calls")p" "$STAND_IN/$kind-failures" 2> /dev/null)
@@ -99,8 +100,8 @@ case "$*" in
       *) printf '  pixelWidth: 874\n  pixelHeight: 402\n' ;;
     esac
     ;;
-  *rotate*) [[ $(cat "${@: -1}") != unturned ]] && echo turned > "${@: -1}" ;;
-  *bmp*) python3 -I -c '
+  *"--rotate 270 "*) [[ $(cat "${@: -1}") != unturned ]] && echo turned > "${@: -1}" ;;
+  *"-z 32 32 "*) python3 -I -c '
 import struct, sys
 blank = open(sys.argv[1]).read().strip() == "blank"
 pixels = b"".join(bytes((0, 0, 0) if blank else (x * 8, y * 8, 0)) for y in range(32) for x in range(32))
@@ -140,7 +141,7 @@ check() {
 fresh() {
   pkill -P "$launched" 2> /dev/null
   kill "$app" "$launched" 2> /dev/null
-  rm -f "$stand_in"/*-stalls "$stand_in"/*-failures "$stand_in/unlisted" "$stand_in/calls" "$stand_in/limits" \
+  rm -f "$stand_in"/*-stalls "$stand_in"/*-failures "$stand_in/unlisted" "$stand_in/calls" "$stand_in/commands" "$stand_in/limits" \
     "$stand_in/late" "$stand_in/durations" "$stand_in/run-options" "$stand_in/launch-ends"
   touch "$stand_in/calls"
   bash -c 'exec -a "$0" sleep 600' "/$device/data/Corncob.app/Corncob" &
@@ -174,6 +175,10 @@ within() {
     (( seconds > 8 )) && seconds=8
   fi
   real_within "$seconds" "$@"
+}
+# The commands the stand-in had, whole, a line each.
+commands() {
+  sed 's/^simctl //' "$stand_in/commands"
 }
 # The calls the stand-in had of KIND.
 calls() {
@@ -215,16 +220,21 @@ went() {
 # Making a device ready.
 setup() {
   fresh
-  ( real_use slow-device "a slow device" && echo "$documents" ) > "$stand_in/out" 2>&1
+  ( app=an.app; real_use slow-device "a slow device" && echo "$documents" ) > "$stand_in/out" 2>&1
   check "use: a device is booted, the app installed and its folder found, each asked once" \
     "$(calls boot) $(calls bootstatus) $(calls install) $(calls get_app_container) $(tail -n 1 "$stand_in/out")" is "1 1 1 1 $stand_in/container/Documents"
   check "use: each step's time is told" "$(grep -cE '^(Booting|Installing the app on|Finding the app.s folder on) a slow device: [0-2] s$' "$stand_in/out")" is 3
   check "use: each is given its time" "$(tr '\n' , < "$stand_in/limits")" is "600 boot,600 bootstatus,600 install,300 get_app_container,"
+  check "use: each is asked of that device, and of the app" "$(commands)" is "boot slow-device
+bootstatus slow-device -b
+install slow-device an.app
+get_app_container slow-device com.example.app data"
 
   fresh
   echo 9 > "$stand_in/get_app_container-stalls"
-  ( real_use slow-device "a slow device" && echo "$documents" ) > "$stand_in/out" 2>&1
-  check "use: a folder not found in its time is looked for again, and found" "$(calls get_app_container) $(tail -n 1 "$stand_in/out")" is "2 $stand_in/container/Documents"
+  found=$(real_use slow-device "a slow device" 2> "$stand_in/out" && echo "$documents")
+  check "use: a folder not found in its time is looked for again, and found" "$(calls get_app_container) $found" is "2 $stand_in/container/Documents"
+  check "use: and given as long again" "$(grep -c '^300 get_app_container$' "$stand_in/limits")" is 2
   check "use: which is warned of" "$(cat "$stand_in/out")" has "::warning::Finding the app's folder on a slow device had not ended in 300 s"
 
   fresh
@@ -266,16 +276,16 @@ answers() {
   ( real_within 1 bash -c 'trap "exit 0" ALRM TERM; sleep 3 & wait' ) > /dev/null 2>&1
   alarmed_launch=$?
   began=$SECONDS
-  held=$(real_within 1 bash -c 'sleep 9 & sleep 9')
+  held=$(real_within 1 bash -c 'trap "" TERM; sleep 9 & sleep 9')
   held=$(( SECONDS - began ))
   ( real_within 5 bash -c 'exit 7' )
   passed_on=$?
   killed=$(real_within 5 bash -c 'kill -KILL $$'; echo "$?")
   missing=$(real_within 5 "$stand_in/no-such-command" 2> /dev/null; echo "$?")
-  check "the steps' own tries and time for retakes" "$defaults" is "30 60 120 / 240 s / 3 takes / 1200 s"
+  check "the steps' own tries and time for retakes" "$defaults" is "30 60 120 / 240 s / 60 s / 30 s / 3 takes / 1200 s"
   check "within: a command that outlasts its seconds is stopped with 142" "$alarmed" is 142
   check "within: so is one that ends well on a signal, as simctl launch does once that has killed the app" "$alarmed_launch" is 142
-  check "within: what it started is killed too, so that nothing waits for that" "$(( held < 6 ))" is 1
+  check "within: what it started is killed too, whatever signals it ignores, so that nothing waits for that" "$(( held < 6 ))" is 1
   check "within: one that ends in time ends as it did" "$passed_on" is 7
   check "within: one that is killed in its time doesn't pass for one that ended well" "$killed" is 137
   check "within: nor does one that can't be run" "$missing" is 127
@@ -377,8 +387,25 @@ ending() {
   check "end_app: the failed try is warned of, with how long simctl took, not the wait" "$(grep -cE 'did not end the app \(it ended with 1 after [01] s of 1\)' "$stand_in/out")" is 1
 }
 
-# Ending the app on a stuck simulator.
+# Ending the app on a stuck simulator, and stopping a launch and an app that take no notice.
 stuck() {
+  fresh
+  stop "$app" "$launched"
+  bash -c 'trap "" TERM; sleep 600; sleep 5; exit' > /dev/null 2>&1 &
+  launched=$!
+  bash -c 'trap "" TERM; exec -a "$0" sleep 600' "/$device/data/Corncob.app/Corncob" > /dev/null 2>&1 &
+  polled=0
+  until child=$(pgrep -P "$launched") && app_runs || (( polled >= 10 )); do
+    sleep 0.5
+    (( polled += 1 ))
+  done
+  stop_launch
+  kill_app
+  sleep 0.5
+  check "stop_launch: a launch is stopped, with what it ran, by a signal it can neither ignore nor pass on" \
+    "$([[ -n $child ]] && ! kill -0 "$child" 2> /dev/null && ! kill -0 "$launched" 2> /dev/null && echo stopped)" is stopped
+  check "kill_app: so is an app" "$(app_runs && echo running)" is ""
+
   fresh
   polled=0
   until child=$(pgrep -P "$launched") || (( polled >= 10 )); do
@@ -392,6 +419,9 @@ stuck() {
   check "end_app: simctl is asked three times, each given longer" "$(grep ' terminate$' "$stand_in/limits" | tr '\n' ,)" is \
     "1 terminate,2 terminate,4 terminate,"
   check "end_app: a stuck simulator is shut down and booted again" "$(calls shutdown) $(calls boot) $(calls bootstatus)" is "1 1 1"
+  check "end_app: each step of the reboot is asked of the device" "$(commands | tail -n 3)" is "shutdown $device
+boot $device
+bootstatus $device -b"
   check "end_app: each step of the reboot is given its time" "$(grep -E ' (shutdown|boot|bootstatus)$' "$stand_in/limits" | tr '\n' ,)" is \
     "120 shutdown,120 boot,600 bootstatus,"
   check "end_app: the app isn't installed again, which would wipe what it kept, such as the run's session" "$(calls use)" is 0
@@ -495,8 +525,19 @@ launches() {
 # Runs whose screenshot, or the check after it, is slow.
 losses() {
   launching 'echo "presented: the first frame"; echo "3.000 frames n=60" > "$documents/telemetry/session-1.log"; exec -a "$0" sleep 600'
-  take still 5 1 > "$stand_in/out"
+  display=3
+  take still 5 1 --seconds=9 --no-sound > "$stand_in/out"
+  display=
   check "run: a run with a still, ended here once that is taken, its session open, passes" "$(went) $(cat "$out/still.png")" is "1 0 0 flying"
+  check "run: simctl is asked of its device, app, options and screen" "$(commands)" is \
+    "launch --console-pty --terminate-running-process $device com.example.app --seconds=9 --no-sound
+io $device screenshot --display=3 $out/still.png
+spawn $device launchctl list
+terminate $device com.example.app"
+
+  launching "$flying"
+  take one-screen 5 1 > "$stand_in/out"
+  check "run: no screen is named where the device has one" "$(commands | grep '^io ')" is "io $device screenshot $out/one-screen.png"
 
   launching "$flying"
   echo 3 > "$stand_in/launch-stalls"

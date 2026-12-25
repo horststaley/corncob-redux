@@ -405,7 +405,6 @@ run() {
   # How a launch the script ended, or gave up on, ends is no matter.
   if (( ended != 0 && !stopping && !crashing && !stopped && !late )); then
     echo "::error::$name ended with $ended, $ran s after its launch"
-    within 30 xcrun simctl terminate "$device" "$bundle" 2> /dev/null
     failed=1
   fi
   local session

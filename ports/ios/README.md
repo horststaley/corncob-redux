@@ -556,10 +556,11 @@ from one pinned commit in the simulator job alone.
 A slow simulator can take a minute or more to answer, so simulator-run.sh asks
 it again, with longer, before it takes an unanswered check for the app's end,
 reboots a simulator that never ends the app once, and lists the slow steps at
-the end of its log and in `slow-steps.txt`. A step in making a device ready that
-isn't answered in its five or ten minutes is tried once more, as all of the
-device's runs would be lost with it; one that fails in that time, as on a device
-that has lost the app, isn't. A run's own time counts from when
+the end of its log and in `slow-steps.txt`. Waiting for a device to boot,
+installing the app and finding its folder have ten, ten and five minutes, and
+are tried once more if they aren't answered in that time, as all of the device's
+runs would be lost with them; one that fails in its time, as on a device that
+has lost the app, isn't. A run's own time counts from when
 the app is up; its launch has four minutes to begin the app, which then has at
 least one more to show itself. A run with a still gives the app `--seconds` to
 outlast every step, so that a slow screenshot never comes back after the app has
