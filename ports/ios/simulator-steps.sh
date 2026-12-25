@@ -123,7 +123,7 @@ kill_app() {
 
 # Ends the app of the run NAME, or, with UNBEGUN 1, its launch, which hasn't begun the app. 0 once it has ended here, or
 # may have, so that how it ended goes unheeded; 1 if it ended by itself, so that how it ended counts: it or its launch had
-# ended before simctl was asked, or simctl, failing to end it, found its launch gone, or gone within 5 s, no try having
+# ended before simctl was asked, or simctl, failing to end it, found either gone, or gone within 5 s, no try having
 # timed out. A simulator that doesn't end it, each try given longer than the last, is stuck: its launch is stopped, and it
 # is rebooted, once, each step of that timed; a simulator stuck again after that, or one that doesn't shut down or boot
 # again, fails, and its run isn't taken again. The app, and what it has kept, such as the run's session, stay on the
@@ -138,8 +138,8 @@ end_app() {
     spent=$(( SECONDS - began ))
     took "$name: ending the app" "$spent" 10
     (( status == 0 )) && return 0
-    # simctl found nothing to end, as the launch's end soon shows, or failed, the launch going on.
-    if (( status != 142 )) && gone_within 5; then
+    # simctl found nothing to end, as the launch's end soon shows, or the app's, where its launch goes on; or it failed.
+    if (( status != 142 )) && { gone_within 5 || { (( !unbegun )) && ! app_runs; }; }; then
       return $(( timed_out ? 0 : 1 ))
     fi
     # The simulator answers, so it isn't stuck: it had no app to end yet. One begun since is ended before the next run.
@@ -482,7 +482,7 @@ on_screen() {
   local name=$1 where=$2 log
   for log in "$out/$name.log" "$out/$name"-take[0-9].log; do
     [[ -f $log ]] || continue
-    [[ $log == "$out/$name.log" ]] || grep -q '^screen: ' "$log" || continue
+    [[ $log == "$out/$name.log" ]] || grep -Eq '^(screen|presented): ' "$log" || continue
     grep '^screen: ' "$log" | tail -n 1 | grep -qF "$where" && continue
     echo "::error::$name was not on the screen it was for, as $(basename "$log") says: its still is removed"
     rm -f "${out:?}/${name:?}.png"

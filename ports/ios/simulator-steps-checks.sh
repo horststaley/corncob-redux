@@ -582,6 +582,13 @@ crashes() {
   take end-in-slow-end-shot 9 1 > "$stand_in/out"
   check "run: nor is one that did so with its screenshot taken, which goes" "$(went) $([[ -f $out/end-in-slow-end-shot.png ]] && echo kept)" is "1 1 1 "
 
+  launching 'echo "presented: the first frame"; echo "3.000 frames n=60" > "$documents/telemetry/session-1.log"; sleep 4.25; exit' "$flying"
+  echo 60 > "$stand_in/linger-stalls"
+  echo 5 > "$stand_in/terminate-stalls"                               # Asked to end some 1 to 3 s on, and looks 5 later.
+  slowly take killed-as-asked 9 1 > "$stand_in/out"
+  check "run: nor is one that is killed just before simctl looks for it, though its launch goes on" "$(went)" is "1 1 2"
+  check "run: whose simulator, which isn't stuck, isn't rebooted" "$(calls shutdown)" is 0
+
   launching "echo 'presented: the first frame'; $crashes" "$flying"
   take crash-without-still 5 0 > "$stand_in/out"
   check "run: an app that crashes fails at once, though its launch ends with 0" "$(went)" is "1 1 1"
@@ -734,6 +741,13 @@ belated() {
   first_frame_limit=1
   check "run: a launch that hasn't begun the app by its limit is given no more time, and its run taken again" "$(went)" is "2 0 0"
 
+  launching "$flying" 'echo "presented: the first frame"; sleep 1'
+  echo 10 > "$stand_in/launch-stalls"
+  linger_limit=6
+  take stopped-in-time 5 0 > "$stand_in/out"
+  linger_limit=3
+  check "run: a launch given up on is stopped before it can begin the app, and its run taken again" "$(went)" is "2 0 0"
+
   launching 'exit' 'echo "presented: the first frame"; echo "3.000 end" > "$documents/telemetry/session-1.log"'
   echo 30 > "$stand_in/launch-stalls"
   bash -c 'exec -a "$0" sleep 600' "/$device/data/Corncob.app/Corncob" > /dev/null 2>&1 &
@@ -792,6 +806,13 @@ wrongs() {
   echo 'screen: the inner one' > "$out/screens-take1.log"
   on_screen screens 'the inner one' > /dev/null
   check "on_screen: one whose takes all were on its screen passes" "$failed" is 0
+  echo 'presented: the first frame' > "$out/screens-take1.log"
+  on_screen screens 'the inner one' > /dev/null
+  check "on_screen: one whose earlier take was shown, but named no screen, fails" "$failed" is 1
+  failed=0
+  : > "$out/screens-take1.log"
+  on_screen screens 'the inner one' > /dev/null
+  check "on_screen: one whose earlier take was never shown doesn't" "$failed" is 0
   echo 'presented: the first frame' > "$out/unnamed.log"
   on_screen unnamed 'the inner one' > /dev/null
   check "on_screen: one whose log names no screen fails" "$failed" is 1
