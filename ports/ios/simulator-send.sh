@@ -216,11 +216,11 @@ come_back() {
 }
 
 # Waits up to a minute for the app started as RUN to say that it sent SESSION and was answered STATUS: once it says so, it
-# has also marked a session it sent.
+# has also marked a session it sent. STATUS may be any of several, as A|B; 0 is a try that got no answer.
 await() {
   local run=$1 session=$2 status=$3 waited
   for (( waited = 0; waited < 60; ++waited )); do
-    grep -q "^session sending: $session [a-z]*, status $status" "$out/$run.log" && return
+    grep -Eq "^session sending: $session [a-z]*, status ($status)" "$out/$run.log" && return
     sleep 1
   done
   complain "$session was not sent and answered $status within a minute"
@@ -298,11 +298,18 @@ touch "$work/failing"
 start left-failing
 go_home
 left=$(newest)
-await left-failing "$left" 503
+# The try may also get no answer, as when iOS gives the app no more time for it. It has failed too, but then the receiver
+# must have had nothing of it.
+await left-failing "$left" '503|0'
+refused=("$left 503")
+if unanswered=$(grep -m 1 "^session sending: $left failed, status 0" "$out/left-failing.log"); then
+  echo "::warning::Sending sessions: the try from the background got no answer: ${unanswered%$'\r'}"
+  refused=()
+fi
 quit
 rm "$work/failing"
 play after-failing 8
-expect "with the receiver failing as the app was left" "$left 503" "$left 200" "$(newest) 200"
+expect "with the receiver failing as the app was left" ${refused[@]+"${refused[@]}"} "$left 200" "$(newest) 200"
 
 # Each arrived whole, is there once, and is still on the device.
 [[ $(ls "$sessions" | wc -l) -eq $(ls "$out/kept" | wc -l) ]] || complain "the device has $(ls "$sessions" | wc -l) sessions, and the receiver $(ls "$out/kept" | wc -l)"
