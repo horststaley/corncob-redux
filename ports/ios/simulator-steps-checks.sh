@@ -8,7 +8,7 @@
 #   ports/ios/simulator-steps-checks.sh [GROUP]
 set -uo pipefail
 
-groups=(answers ending stuck launches losses crashes endings unshown belated wrongs takes)
+groups=(answers ending stuck launches losses crashes endings unshown belated wrongs pictures statuses takes)
 if (( $# == 0 )); then
   logs=$(mktemp -d) || exit 1
   running=()
@@ -36,8 +36,9 @@ mkdir "$stand_in/bin" || exit 1
 # process of its own, and the run's launch another, which ends with it, as simctl's does; a file STAND_IN/unlisted makes
 # launchd list no app however, and a status in STAND_IN/KIND-failures for a call of a kind, a line each, makes it fail
 # with that status after its stall, doing nothing. A launch runs its line of STAND_IN/app-scripts as the app, passes a
-# signal on to it, and ends with 0 however the app ended, all as simctl does, or lingers first for the seconds in
-# STAND_IN/linger-stalls. A screenshot is STAND_IN/shown, which sips's stand-in takes for a blank screen if it says so.
+# signal on to it, and ends with 0 however the app ended, all as simctl does, or with the status in STAND_IN/launch-ends,
+# or lingers first for the seconds in STAND_IN/linger-stalls. A screenshot is STAND_IN/shown, which sips's stand-in takes
+# for a blank screen, one it can't measure or one it can't turn, if it says blank, unmeasured or unturned.
 cat > "$stand_in/bin/xcrun" << 'STAND_IN'
 #!/usr/bin/env bash
 kind=$2
@@ -69,7 +70,7 @@ case $kind in
     trap 'kill "$app" 2> /dev/null' ALRM TERM
     while kill -0 "$app" 2> /dev/null; do sleep 0.2; done
     sleep "$(cat "$STAND_IN/linger-stalls" 2> /dev/null || echo 0)"
-    exit 0
+    exit "$(cat "$STAND_IN/launch-ends" 2> /dev/null || echo 0)"
     ;;
   io)
     cat "$STAND_IN/shown" > "${@: -1}"
@@ -85,7 +86,14 @@ STAND_IN
 cat > "$stand_in/bin/sips" << 'STAND_IN'
 #!/usr/bin/env bash
 case "$*" in
-  *pixelWidth*) printf '  pixelWidth: 874\n  pixelHeight: 402\n' ;;
+  *pixelWidth*)
+    case $(cat "${@: -1}") in
+      unmeasured) ;;
+      unturned) printf '  pixelWidth: 402\n  pixelHeight: 874\n' ;;
+      *) printf '  pixelWidth: 874\n  pixelHeight: 402\n' ;;
+    esac
+    ;;
+  *rotate*) exit 1 ;;
   *bmp*) python3 -I -c '
 import struct, sys
 blank = open(sys.argv[1]).read().strip() == "blank"
@@ -127,7 +135,7 @@ fresh() {
   pkill -P "$launched" 2> /dev/null
   kill "$app" "$launched" 2> /dev/null
   rm -f "$stand_in"/*-stalls "$stand_in"/*-failures "$stand_in/unlisted" "$stand_in/calls" "$stand_in/limits" \
-    "$stand_in/late" "$stand_in/durations" "$stand_in/run-options"
+    "$stand_in/late" "$stand_in/durations" "$stand_in/run-options" "$stand_in/launch-ends"
   touch "$stand_in/calls"
   bash -c 'exec -a "$0" sleep 600' "/$device/data/Corncob.app/Corncob" &
   app=$!
@@ -424,6 +432,10 @@ launches() {
 
 # Runs whose screenshot, or the check after it, is slow.
 losses() {
+  launching 'echo "presented: the first frame"; echo "3.000 frames n=60" > "$documents/telemetry/session-1.log"; exec -a "$0" sleep 600'
+  take still 5 1 > "$stand_in/out"
+  check "run: a run with a still, ended here once that is taken, its session open, passes" "$(went) $(cat "$out/still.png")" is "1 0 0 flying"
+
   launching "$flying"
   echo 3 > "$stand_in/launch-stalls"
   echo 6 > "$stand_in/io-stalls"
@@ -461,6 +473,11 @@ crashes() {
   take end-in-slow-end 4 1 > "$stand_in/out"
   check "run: nor is one that ended by itself while the simulator was slow to end it" "$(went)" is "1 1 1"
   check "run: which its session tells" "$(cat "$stand_in/out")" has "::error::end-in-slow-end ended by itself, as its session says"
+
+  launching 'echo "presented: the first frame"; sleep 4.5; echo "4.500 end" > "$documents/telemetry/session-1.log"' "$flying"
+  printf '%s\n' 4 4 3 > "$stand_in/terminate-stalls"                   # Asked to end some 2 s on, ended by 7 at the soonest.
+  take end-in-slow-end-shot 9 1 > "$stand_in/out"
+  check "run: nor is one that did so with its screenshot taken, which goes" "$(went) $([[ -f $out/end-in-slow-end-shot.png ]] && echo kept)" is "1 1 1 "
 
   launching "echo 'presented: the first frame'; $crashes" "$flying"
   take crash-without-still 5 0 > "$stand_in/out"
@@ -543,7 +560,7 @@ unshown() {
   echo 60 > "$stand_in/linger-stalls"
   launch_limit=2
   take unshown-lingering 5 0 > "$stand_in/out"
-  check "run: one without a still whose launch goes on passes too" "$(went)" is "1 0 0"
+  check "run: one without a still whose launch goes on passes too, that stopped" "$(went) $(( ran < 30 ))" is "1 0 0 1"
 
   launching 'echo "3.000 end" > "$documents/telemetry/session-1.log"; exec -a "$0" sleep 600' "$flying"
   take hung-unshown 5 0 > "$stand_in/out"
@@ -667,6 +684,63 @@ wrongs() {
   check "on_screen: one whose takes all were on its screen passes" "$failed" is 0
 }
 
+# Runs whose picture is no good, never taken again, and which don't keep it.
+pictures() {
+  # Whether the run NAME kept its picture.
+  kept() {
+    [[ -f $out/$1.png ]] && echo kept || echo none
+  }
+
+  launching "$flying" "$flying"
+  echo 1 > "$stand_in/io-failures"
+  take failed-shot 5 1 > "$stand_in/out"
+  check "run: a screenshot that fails, though in its time, fails at once" "$(went) $(kept failed-shot)" is "1 1 1 none"
+
+  launching "$flying" "$flying"
+  echo unmeasured > "$stand_in/shown"
+  take unmeasured 5 1 > "$stand_in/out"
+  check "run: so does one that can't be measured" "$(went) $(kept unmeasured)" is "1 1 1 none"
+
+  launching "$flying" "$flying"
+  echo unturned > "$stand_in/shown"
+  take unturned 5 1 > "$stand_in/out"
+  check "run: and one that can't be turned" "$(went) $(kept unturned)" is "1 1 1 none"
+
+  launching 'echo "ERROR: no Metal device"; echo "presented: the first frame"; exec -a "$0" sleep 600' "$flying"
+  take error-shot 5 1 > "$stand_in/out"
+  check "run: and one taken well of an app that stopped on an error" "$(went) $(kept error-shot)" is "1 1 1 none"
+
+  launching "echo 'presented: the first frame'; $crashes; exec -a \"\$0\" sleep 600" "$flying"
+  take crash-shot 5 1 > "$stand_in/out"
+  check "run: and one taken well of an app that crashed" "$(went) $(kept crash-shot)" is "1 1 1 none"
+}
+
+# What the launch ends with, where it isn't 0.
+statuses() {
+  launching "$flying" "$flying"
+  echo 1 > "$stand_in/launch-failures"
+  take failed-launch 5 0 > "$stand_in/out"
+  check "run: a launch that fails at once fails, and isn't taken again" "$(calls launch) $failed" is "1 1"
+  check "run: and says with what" "$(cat "$stand_in/out")" has "::error::failed-launch ended with 1, "
+
+  launching 'echo "presented: the first frame"; echo "3.000 end" > "$documents/telemetry/session-1.log"' "$flying"
+  echo 1 > "$stand_in/launch-ends"
+  take failed-end 5 0 > "$stand_in/out"
+  check "run: so does one that fails as an app that seemed to end well does" "$(went)" is "1 1 1"
+
+  launching "$flying"
+  echo 1 > "$stand_in/launch-ends"
+  take ended-here 5 1 > "$stand_in/out"
+  check "run: what it ends with is no matter where the app was ended here" "$(went)" is "1 0 0"
+
+  launching "echo 'presented: the first frame'; $crashes"
+  echo 1 > "$stand_in/launch-ends"
+  crashing=1
+  take meant-crash-failing 5 0 > "$stand_in/out"
+  crashing=0
+  check "run: nor where the app was meant to crash" "$(went)" is "1 0 0"
+}
+
 # Taking runs again, and the slow steps.
 takes() {
   # The runs take takes from here on: as run, but each only logs which take of the run it is, and records a session; is
@@ -759,9 +833,10 @@ takes() {
   take late-still 300 13 > "$stand_in/out"
   check "take: a run with no time left to take it again fails, not taken again" "$(calls run) $failed" is "1 1"
   check "take: and says so" "$(cat "$stand_in/out")" has "no time is left to take it again"
+  failed=0
   take next-still 300 13 > "$stand_in/out"
-  check "take: once a run has failed for want of time, no more are begun, and each says so" \
-    "$(calls run) $(cat "$stand_in/out")" is "1 ::error::next-still is not run: takes lost to a slow simulator have used up their time"
+  check "take: once a run has failed for want of time, no more are begun, and each fails, and says so" \
+    "$(calls run) $failed $(cat "$stand_in/out")" is "1 1 ::error::next-still is not run: takes lost to a slow simulator have used up their time"
   check "fetch: what it left none of is told of without another run's time" "$(fetch next-still flight.log flight.log)" is \
     "::error::next-still left no flight.log"
   out_of_time=0
