@@ -33,11 +33,11 @@ tries=(1 2 4)                                                         # Short tr
 stand_in=$(mktemp -d) || exit 1
 mkdir "$stand_in/bin" || exit 1
 # The stand-in: how long each call of a kind stalls, a line each, is in STAND_IN/KIND-stalls, then none. The app is a
-# process of its own, and the run's launch another, which ends with it, as simctl's does; a file STAND_IN/unlisted makes launchd list no app however, and a status in STAND_IN/KIND-failures
-# for a call of a kind, a line each, makes it fail with that status after its stall, doing nothing. A launch runs its line
-# of STAND_IN/app-scripts as the app, passes a signal on to it, and ends with 0 however the app ended, all as simctl does,
-# or lingers first for the seconds in STAND_IN/linger-stalls. A
-# screenshot is STAND_IN/shown, which sips's stand-in takes for a blank screen if it says so.
+# process of its own, and the run's launch another, which ends with it, as simctl's does; a file STAND_IN/unlisted makes
+# launchd list no app however, and a status in STAND_IN/KIND-failures for a call of a kind, a line each, makes it fail
+# with that status after its stall, doing nothing. A launch runs its line of STAND_IN/app-scripts as the app, passes a
+# signal on to it, and ends with 0 however the app ended, all as simctl does, or lingers first for the seconds in
+# STAND_IN/linger-stalls. A screenshot is STAND_IN/shown, which sips's stand-in takes for a blank screen if it says so.
 cat > "$stand_in/bin/xcrun" << 'STAND_IN'
 #!/usr/bin/env bash
 kind=$2
@@ -535,11 +535,15 @@ unshown() {
   take unshown 5 0 > "$stand_in/out"
   check "run: a run without a still that ended well before it was shown passes" "$(went)" is "1 0 0"
 
+  launching 'echo "3.000 end" > "$documents/telemetry/session-1.log"' "$flying"
+  take unshown-still 5 1 > "$stand_in/out"
+  check "run: but one with a still, which it hasn't got, fails, and isn't taken again" "$(went)" is "1 1 1"
+
   launching 'echo "3.000 end" > "$documents/telemetry/session-1.log"'
   echo 60 > "$stand_in/linger-stalls"
   launch_limit=2
   take unshown-lingering 5 0 > "$stand_in/out"
-  check "run: so does one whose launch goes on" "$(went)" is "1 0 0"
+  check "run: one without a still whose launch goes on passes too" "$(went)" is "1 0 0"
 
   launching 'echo "3.000 end" > "$documents/telemetry/session-1.log"; exec -a "$0" sleep 600' "$flying"
   take hung-unshown 5 0 > "$stand_in/out"
@@ -586,12 +590,17 @@ belated() {
   take closed-late-slowly 5 0 > "$stand_in/out"
   check "run: and does though the simulator is slow to be asked to end it" "$(went)" is "1 0 0"
 
+  launching 'echo "3.000 end" > "$documents/telemetry/session-1.log"' "$flying"
+  echo 4 > "$stand_in/launch-stalls"
+  take closed-late-still 5 1 > "$stand_in/out"
+  check "run: but one with a still, which it hasn't got, fails, and isn't taken again, its launch given up on" "$(went)" is "1 1 1"
+
   launching "$crashes" "$flying"
   echo 4 > "$stand_in/launch-stalls"
   crashing=1
   take meant-crash-late 5 0 > "$stand_in/out"
   crashing=0
-  check "run: so does one that was meant to crash, and then did" "$(went)" is "1 0 0"
+  check "run: one that was meant to crash, and then did, passes too" "$(went)" is "1 0 0"
 
   launching "$crashes" "$flying"
   echo 4 > "$stand_in/launch-stalls"
@@ -660,10 +669,9 @@ wrongs() {
 
 # Taking runs again, and the slow steps.
 takes() {
-  # The runs take takes from here on: as run, but each only logs which take of the run it is, and records a
-  # session; is late as
-  # STAND_IN/late says for each, a line each, then not, and takes the seconds STAND_IN/durations says, or none: the
-  # stand-in's own work can take a second more, as a second ticks over.
+  # The runs take takes from here on: as run, but each only logs which take of the run it is, and records a session; is
+  # late as STAND_IN/late says for each, a line each, then not, and takes the seconds STAND_IN/durations says, or none:
+  # the stand-in's own work can take a second more, as a second ticks over.
   run() {
     echo run >> "$stand_in/calls"
     echo "$*" >> "$stand_in/run-options"
