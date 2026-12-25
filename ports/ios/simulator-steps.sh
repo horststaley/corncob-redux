@@ -242,9 +242,10 @@ begun() {
     compgen -G "$documents/telemetry/session-*.log" > /dev/null
 }
 
-# Whether the session the app is recording, or has recorded, is closed, as the app does when it ends well.
-closed_session() {
-  tail -n 1 "$documents"/telemetry/session-*.log 2> /dev/null | grep -q ' end$'
+# Whether the app ended well, as the session it recorded says: it closed it, or crashed, if it was meant to.
+ended_well() {
+  tail -n 1 "$documents"/telemetry/session-*.log 2> /dev/null | grep -q ' end$' ||
+    { (( crashing )) && grep -Eq '^[0-9.]+ crash signal=' "$documents"/telemetry/session-*.log 2> /dev/null; }
 }
 
 # Whether the app whose log is LOG is up within SECONDS, waited for no longer than its launch goes on.
@@ -313,7 +314,7 @@ run() {
   else
     echo "$name: not seen up $seen s after its launch"
     slow+="$name: not up $seen s after its launch"$'\n'
-    if (( shot == 0 )) && ! { kill -0 "$launched" 2> /dev/null && app_runs; } && closed_session; then
+    if (( shot == 0 )) && ! { kill -0 "$launched" 2> /dev/null && app_runs; } && ended_well; then
       # A short run without a still can end well before a slow simulator has shown it, or while its launch goes on: what it
       # did is checked all the same.
       echo "$name: ended well, never seen up"
@@ -340,7 +341,7 @@ run() {
   ran=$(( SECONDS - began ))
   # A run without a still whose app began just after its launch was given up on, and ended well, isn't lost: what it did
   # is checked all the same.
-  if (( late && shot == 0 )) && closed_session; then
+  if (( late && shot == 0 )) && ended_well; then
     echo "$name: ended well, though its launch had been given up on"
     late=0
   fi

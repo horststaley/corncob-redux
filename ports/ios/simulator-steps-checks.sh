@@ -76,8 +76,8 @@ case $kind in
     exit 0
     ;;
   shutdown)
-    pkill -P "$launched"
-    kill "$app" "$launched" 2> /dev/null
+    # The launch may outlive the simulator: it is for end_app to stop.
+    kill "$app" 2> /dev/null
     exit 0
     ;;
 esac
@@ -546,6 +546,16 @@ unshown() {
   launch_limit=9
   check "run: but not one that wrote its session's end and never ended" "$(went)" is "1 1 1"
 
+  launching "$crashes"
+  crashing=1
+  take meant-crash-unshown 5 0 > "$stand_in/out"
+  crashing=0
+  check "run: so does one that was meant to crash, and did" "$(went)" is "1 0 0"
+
+  launching "$crashes"
+  take crash-unshown 5 0 > "$stand_in/out"
+  check "run: one that crashed before it was shown, though not meant to, fails" "$(calls launch) $failed" is "1 1"
+
   launching 'echo "3.000 frames n=60" > "$documents/telemetry/session-1.log"'
   take killed-unshown 5 0 > "$stand_in/out"
   check "run: one that was killed before it was shown fails" "$(calls launch) $failed" is "1 1"
@@ -575,6 +585,18 @@ belated() {
   echo 4 > "$stand_in/terminate-stalls"
   take closed-late-slowly 5 0 > "$stand_in/out"
   check "run: and does though the simulator is slow to be asked to end it" "$(went)" is "1 0 0"
+
+  launching "$crashes" "$flying"
+  echo 4 > "$stand_in/launch-stalls"
+  crashing=1
+  take meant-crash-late 5 0 > "$stand_in/out"
+  crashing=0
+  check "run: so does one that was meant to crash, and then did" "$(went)" is "1 0 0"
+
+  launching "$crashes" "$flying"
+  echo 4 > "$stand_in/launch-stalls"
+  take crash-late 5 0 > "$stand_in/out"
+  check "run: but not one that crashed, though not meant to" "$(calls launch) $failed" is "1 1"
 
   launching 'exit' 'echo "presented: the first frame"; echo "3.000 end" > "$documents/telemetry/session-1.log"'
   echo 30 > "$stand_in/launch-stalls"
@@ -660,6 +682,7 @@ takes() {
 
   fresh
   lost_left=1200
+  echo 100 > "$stand_in/durations"
   take quick-still 300 13 --seconds=360 > "$stand_in/out"
   check "take: a run the simulator was quick enough for is taken once, and nothing fails" "$(calls run) $failed" is "1 0"
   check "take: it is run as asked" "$(cat "$stand_in/run-options")" is "quick-still 300 13 --seconds=360"
