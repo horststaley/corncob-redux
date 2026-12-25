@@ -99,6 +99,12 @@ jobs:
       # Only the TestFlight job builds with the receiver's address: here a made-up one, once the app above is kept.
       - name: Check that a receiver's address isn't printed
         run: ports/ios/receiver-address-checks.sh build-ios ${{ env.APP_SDK }}
+      # As the TestFlight job archives it, but for the address, which the check above left in the build.
+      - name: Archive unsigned, as for TestFlight
+        if: ${{ env.APP_SDK == 'iphoneos' }}
+        run: |
+          cmake -S . -B build-ios -DCORNCOB_IOS_RECEIVER=
+          ports/ios/archive.sh build-ios "$RUNNER_TEMP/Corncob.xcarchive" com.corncobredux.game ${{ github.run_number }}
 
   # By simulator-app's own steps; a job of its own, not a matrix, so that it keeps its name when skipped.
   device-app:
@@ -226,11 +232,12 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # Signed by the owner's developer account through an App Store Connect API key alone, with automatic signing, which
-  # makes the certificate and profile, and uploaded for internal testers only. Its secrets and the team are those of the
-  # apple-testflight environment. Only on pushes to master; skipped, and passing, until the three secrets an
-  # upload needs and the variable are all set. The key is written only into the runner's temporary folder, and removed
-  # whatever happens.
+  # Archived unsigned, then signed at the export alone, by the owner's developer account through an App Store Connect API
+  # key, with the distribution certificate that Apple holds, and uploaded for internal testers only. Signing the archive
+  # too would make a new development certificate on every run, as each starts on a Mac with none, until Apple allowed no
+  # more. Its secrets and the team are those of the apple-testflight environment. Only on pushes to master; skipped, and
+  # passing, until the three secrets an upload needs and the variable are all set. The key is written only into the
+  # runner's temporary folder, and removed whatever happens.
   testflight:
     name: ios / TestFlight upload
     runs-on: xcode-27
@@ -245,6 +252,7 @@ jobs:
     env:
       TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
       BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'com.corncobredux.game' }}
+      BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
     steps:
       - name: Check for the signing secrets
         id: secrets
@@ -273,20 +281,24 @@ jobs:
           echo "iOS SDK $sdk"
           (( ${sdk%%.*} >= 27 )) || { echo "::error::The iOS $sdk SDK is too old for App Store Connect, which needs iOS 27 or later from April 2027"; exit 1; }
           cmake --version
-      # The team ID lands in the build tree and derived data, so both stay in the runner's temporary folder. The build
-      # number is the run's number and attempt, so that a rerun after an upload still raises it.
+      # Without the team, so unsigned. The build number is the run's number and attempt, so that a rerun after an upload
+      # still raises it.
       # The receiver's address is private, and optional: masked in the log, parts and all, and only in the app's Info.plist,
-      # which is never printed.
-      - name: Configure for the developer account
+      # which is never printed, and the build tree, which stays in the runner's temporary folder.
+      - name: Configure
         if: steps.secrets.outputs.present == 'true'
         env:
           RECEIVER: ${{ secrets.SESSION_RECEIVER_URL }}
         run: |
           ports/ios/mask-receiver.sh "$RECEIVER"
           cmake -S . -B "$RUNNER_TEMP/build-ios" -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 \
-            -DCORNCOB_IOS_TEAM="$TEAM_ID" -DCORNCOB_IOS_BUNDLE_ID="$BUNDLE_ID" -DCORNCOB_IOS_BUILD_NUMBER=${{ github.run_number }}.${{ github.run_attempt }} \
+            -DCORNCOB_IOS_BUNDLE_ID="$BUNDLE_ID" -DCORNCOB_IOS_BUILD_NUMBER="$BUILD_NUMBER" \
             -DCORNCOB_IOS_RECEIVER="$RECEIVER"
-      - name: Archive and upload
+      - name: Archive unsigned
+        if: steps.secrets.outputs.present == 'true'
+        run: ports/ios/archive.sh "$RUNNER_TEMP/build-ios" "$RUNNER_TEMP/Corncob.xcarchive" "$BUNDLE_ID" "$BUILD_NUMBER"
+      # Exported twice: first to a file, to check what the signing made of the app, then to App Store Connect.
+      - name: Sign and upload
         if: steps.secrets.outputs.present == 'true'
         env:
           KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
@@ -295,18 +307,14 @@ jobs:
         run: |
           key="$RUNNER_TEMP/AuthKey.p8"
           (umask 077 && printf '%s\n' "$API_KEY" > "$key")
-          signing=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID")
-          project=$(find "$RUNNER_TEMP/build-ios" -maxdepth 1 -name '*.xcodeproj' | head -n 1)
-          xcodebuild -project "$project" -scheme corncob_ios -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/DerivedData" -archivePath "$RUNNER_TEMP/Corncob.xcarchive" "${signing[@]}" -quiet archive
-          ls "$RUNNER_TEMP/Corncob.xcarchive/dSYMs" || echo "::warning::The archive holds no dSYM, so App Store Connect gets no symbols"
-          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          export_to() {
+            cat > "$RUNNER_TEMP/$1.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
           <dict>
             <key>method</key><string>app-store-connect</string>
-            <key>destination</key><string>upload</string>
+            <key>destination</key><string>$1</string>
             <key>teamID</key><string>$TEAM_ID</string>
             <key>signingStyle</key><string>automatic</string>
             <key>testFlightInternalTestingOnly</key><true/>
@@ -314,8 +322,38 @@ jobs:
           </dict>
           </plist>
           PLIST
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Corncob.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
-            -exportPath "$RUNNER_TEMP/export" "${signing[@]}"
+            xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Corncob.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/$1.plist" \
+              -exportPath "$RUNNER_TEMP/$1" -allowProvisioningUpdates \
+              -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/$1.log" && return
+            ! grep -q 'maximum number of certificates' "$RUNNER_TEMP/$1.log" \
+              || echo "::error::Nothing was uploaded: the Apple Developer account has as many signing certificates as Apple allows. Revoke those no longer used, such as the development ones named Created via API, at https://developer.apple.com/account/resources/certificates, then rerun this job (see ports/ios/README.md)."
+            return 1
+          }
+          export_to export
+          ditto -x -k "$RUNNER_TEMP"/export/*.ipa "$RUNNER_TEMP/signed"
+          app="$RUNNER_TEMP/signed/Payload/Corncob.app"
+          codesign -d --entitlements - --xml "$app" > "$RUNNER_TEMP/entitlements.plist"
+          plutil -p "$RUNNER_TEMP/entitlements.plist" | tee "$RUNNER_TEMP/entitlements.txt"
+          entitled() { plutil -extract "$1" raw "$RUNNER_TEMP/entitlements.plist"; }
+          [[ $(entitled application-identifier) == *".$BUNDLE_ID" && $(entitled 'com\.apple\.developer\.team-identifier') == "$TEAM_ID" && $(entitled get-task-allow) != true ]] \
+            || { echo "::error::Nothing was uploaded: the signed app's entitlements, above, are not those of an App Store build of $BUNDLE_ID"; exit 1; }
+          # The app asks for no capability, so any but those that every App Store build may have is the profile's or Xcode's doing.
+          ! grep -E '^  "' "$RUNNER_TEMP/entitlements.txt" | grep -vE '^  "(application-identifier|com\.apple\.developer\.team-identifier|beta-reports-active|get-task-allow|keychain-access-groups)" =>' \
+            || echo "::warning::The signed app has entitlements, the last ones above, that it doesn't ask for"
+          [[ $(plutil -extract CFBundleIdentifier raw "$app/Info.plist") == "$BUNDLE_ID" && $(plutil -extract CFBundleVersion raw "$app/Info.plist") == "$BUILD_NUMBER" ]] \
+            || { echo "::error::Nothing was uploaded: the signed app is not $BUNDLE_ID, build $BUILD_NUMBER"; exit 1; }
+          export_to upload
+      # A development certificate made here would have its key in this Mac's keychain, which starts with none.
+      - name: Check that no development certificate was made
+        if: always() && steps.secrets.outputs.present == 'true'
+        run: |
+          if ! identities=$(security find-identity -p codesigning); then
+            echo "::warning::The keychain could not be read, so this run may have made an Apple Development certificate"
+          elif [[ $identities == *'Apple Development'* ]]; then
+            echo "::warning::This run made an Apple Development certificate, which nothing can use again: revoke it, and see GEN-170"
+          else
+            echo "No development certificate was made"
+          fi
       - name: Remove the key
         if: always()
         run: rm -f "$RUNNER_TEMP/AuthKey.p8"
