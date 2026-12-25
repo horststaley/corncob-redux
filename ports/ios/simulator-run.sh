@@ -106,10 +106,12 @@ ready() {
 use() {
   device=$1
   within 600 xcrun simctl boot "$device" 2> /dev/null
+  (( $? != 142 )) || echo "::warning::Booting $2: simctl boot had not answered in 600 s"
   ready "Booting $2" 900 xcrun simctl bootstatus "$device" -b || return 1
   ready "Installing the app on $2" 600 xcrun simctl install "$device" "$app" || return 1
+  local began=$SECONDS
   documents=$(within 120 xcrun simctl get_app_container "$device" "$bundle" data) && documents+=/Documents && mkdir -p "$documents" ||
-    { echo "::error::$2 gave no folder for the app's files"; return 1; }
+    { echo "::error::Finding the app's folder on $2 failed after $(( SECONDS - began )) s of 120"; return 1; }
   # Sessions left by an earlier install are no run's here.
   rm -rf "$documents/telemetry"
 }
@@ -371,9 +373,9 @@ PYTHON
     # simulator installs goes on its first page while there is room.
     within 60 xcrun simctl terminate "$device" "$bundle" 2> /dev/null
     sleep 3
-    within 120 xcrun simctl io "$device" screenshot "$out/home-screen.png" > /dev/null 2>&1 ||
-      within 240 xcrun simctl io "$device" screenshot "$out/home-screen.png" > /dev/null 2>&1 ||
-      { echo "::error::No screenshot of the home screen in two tries, of 120 s and 240 s"; failed=1; }
+    within 300 xcrun simctl io "$device" screenshot "$out/home-screen.png" > /dev/null 2>&1 ||
+      within 300 xcrun simctl io "$device" screenshot "$out/home-screen.png" > /dev/null 2>&1 ||
+      { echo "::error::No screenshot of the home screen in two tries of 300 s"; failed=1; }
     # Last on this device, as it leaves a copy of the app there that sends its sessions.
     "$(dirname "$0")/simulator-send.sh" "$device" "$app" "$out/sending" || failed=1
   fi

@@ -557,9 +557,10 @@ A slow simulator can take a minute or more to answer, so simulator-run.sh asks
 it again, with longer, before it takes an unanswered check for the app's end,
 reboots a simulator that never ends the app once, and lists the slow steps at
 the end of its log and in `slow-steps.txt`. A run's own time counts from when
-the app is up; its launch has four minutes of its own. A run with a still gives
-the app `--seconds` to outlast every step, so that a slow screenshot never comes
-back after the app has ended on time.
+the app is up; its launch has four minutes to begin the app, which then has at
+least one more to show itself. A run with a still gives the app `--seconds` to
+outlast every step, so that a slow screenshot never comes back after the app has
+ended on time.
 
 A run lost to the simulator, because its launch never began the app, or its
 screenshot or the check after it never came, is taken again: up to three takes in

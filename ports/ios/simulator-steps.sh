@@ -9,8 +9,10 @@
 tries=(30 60 120)                                                     # The seconds each try at a check is given.
 launch_limit=240                                                      # The seconds a launch may take to begin the app.
 first_frame_limit=60                                                  # The seconds more for an app begun by then to show itself.
+linger_limit=30                                                       # The seconds a launch may go on once its app has ended.
 launched=                                                             # The run's simctl launch, ending with the app.
 ran=0                                                                 # The seconds the run took, from its launch to its end.
+stopped=0                                                             # 1 if the script stopped the run's launch.
 late=0                                                                # 1 if the run was lost to a slow simulator.
 lost_to=                                                              # The slow step it was lost to, and its time.
 slow=                                                                 # The slow steps, a line each.
@@ -65,6 +67,7 @@ gone_within() {
 
 # Stops the run's launch, with a signal it can't pass on to the app.
 stop_launch() {
+  stopped=1
   pkill -KILL -P "$launched" 2> /dev/null
   kill -KILL "$launched" 2> /dev/null
 }
@@ -79,15 +82,16 @@ app_runs() {
   pgrep -f "$(app_path)" > /dev/null
 }
 
-# Ends the app of the run NAME, or, with UNBEGUN 1, its launch, which hasn't begun the app. 0 once it has ended here, or may have, so that how it ended goes unheeded; 1 if it ended
-# by itself, so that how it ended counts: its launch had ended before simctl was asked, or simctl, failing to end it,
-# found its launch gone, or gone within 5 s, no try having timed out. A simulator that doesn't end it, each try
-# given longer than the last, is stuck: its launch is stopped, and it is rebooted, once, each step of that timed; a
-# simulator stuck again after that, or one that doesn't shut down or boot again, fails, and its run isn't taken again.
-# The app, and what it has kept, such as the run's session, stay on the simulator through the reboot.
+# Ends the app of the run NAME, or, with UNBEGUN 1, its launch, which hasn't begun the app. 0 once it has ended here, or
+# may have, so that how it ended goes unheeded; 1 if it ended by itself, so that how it ended counts: it or its launch had
+# ended before simctl was asked, or simctl, failing to end it, found its launch gone, or gone within 5 s, no try having
+# timed out. A simulator that doesn't end it, each try given longer than the last, is stuck: its launch is stopped, and it
+# is rebooted, once, each step of that timed; a simulator stuck again after that, or one that doesn't shut down or boot
+# again, fails, and its run isn't taken again. The app, and what it has kept, such as the run's session, stay on the
+# simulator through the reboot.
 end_app() {
   local name=$1 unbegun=${2:-0} asked=$SECONDS seconds began status spent timed_out=0
-  kill -0 "$launched" 2> /dev/null || return 1
+  kill -0 "$launched" 2> /dev/null && { (( unbegun )) || app_runs; } || return 1
   for seconds in "${tries[@]}"; do
     began=$SECONDS
     within "$seconds" xcrun simctl terminate "$device" "$bundle" 2> /dev/null
@@ -102,7 +106,9 @@ end_app() {
     # The simulator answers, so it isn't stuck: it had no app to end yet. One begun since would be taken for the next's.
     if (( status != 142 && unbegun )); then
       stop_launch
-      pkill -KILL -f "$(app_path)"
+      pkill -KILL -f "$(app_path)" && return 0
+      # One that has begun since and is gone again ended by itself.
+      begun "$out/$name.log" && return 1
       return 0
     fi
     (( status == 142 )) && timed_out=1
@@ -125,7 +131,7 @@ end_app() {
     late=0
     slow+="$name: the simulator stuck, and not shut down to reboot it"$'\n'
   elif ! within 120 xcrun simctl boot "$device" 2> /dev/null ||
-      ! within 300 xcrun simctl bootstatus "$device" -b > /dev/null 2>&1; then
+      ! within 600 xcrun simctl bootstatus "$device" -b > /dev/null 2>&1; then
     echo "::error::The simulator stuck on $name could not be booted again, in $(( SECONDS - began )) s"
     failed=1
     late=0
@@ -267,8 +273,9 @@ run() {
     file=${option#*=}
     rm -f "${documents:?}/${file:?}" || { echo "::error::$name: an earlier $file could not be removed"; failed=1; }
   done
-  local log=$out/$name.log began=$SECONDS showed=0 stopping=0 unbegun=0 cut=0
+  local log=$out/$name.log began=$SECONDS showed=0 stopping=0 unbegun=0
   late=0
+  stopped=0
   xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" "$@" > "$log" 2>&1 &
   launched=$!
   up_within "$log" "$launch_limit" || { begun "$log" && up_within "$log" "$first_frame_limit"; }
@@ -290,7 +297,6 @@ run() {
       else
         echo "::warning::$name has ended, but its launch goes on $limit s after it was up, so that is stopped"
         slow+="$name: its launch still going, its app ended, $limit s after it was up"$'\n'
-        cut=1
         stop_launch
         gone_within 5
       fi
@@ -299,8 +305,11 @@ run() {
     echo "$name: not seen up $seen s after its launch"
     slow+="$name: not up $seen s after its launch"$'\n'
     if ! kill -0 "$launched" 2> /dev/null; then
-      echo "::error::$name ended $seen s after its launch, never having shown its screen"
-      failed=1
+      # A short run without a still can end well before a slow simulator has shown it: what it did is checked all the same.
+      if (( shot > 0 )) || ! tail -n 1 "$documents"/telemetry/session-*.log 2> /dev/null | grep -q ' end$'; then
+        echo "::error::$name ended $seen s after its launch, never having shown its screen"
+        failed=1
+      fi
     elif begun "$log"; then
       echo "::error::$name began, but had shown nothing $seen s after its launch, so it is ended here"
       failed=1
@@ -312,8 +321,8 @@ run() {
   if (( shot > 0 )) || kill -0 "$launched" 2> /dev/null; then
     end_app "$name" "$unbegun" && stopping=1
   fi
-  if ! gone_within 30; then
-    echo "::warning::$name: its launch went on 30 s after its app was ended, so it is stopped"
+  if ! gone_within "$linger_limit"; then
+    echo "::warning::$name: its launch went on $linger_limit s after its app was ended, so it is stopped"
     stop_launch
   fi
   wait "$launched"
@@ -337,7 +346,7 @@ run() {
     late=0
   fi
   # How a launch the script ended, or gave up on, ends is no matter.
-  if (( ended != 0 && !stopping && !crashing && !cut && !late )); then
+  if (( ended != 0 && !stopping && !crashing && !stopped && !late )); then
     echo "::error::$name ended with $ended, $ran s after its launch"
     within 30 xcrun simctl terminate "$device" "$bundle" 2> /dev/null
     failed=1

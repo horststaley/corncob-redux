@@ -8,7 +8,7 @@
 #   ports/ios/simulator-steps-checks.sh [GROUP]
 set -uo pipefail
 
-groups=(answers ending stuck launches losses crashes endings takes)
+groups=(answers ending stuck launches losses crashes endings wrongs takes)
 if (( $# == 0 )); then
   logs=$(mktemp -d) || exit 1
   running=()
@@ -97,7 +97,7 @@ STAND_IN
 chmod +x "$stand_in/bin/xcrun" "$stand_in/bin/sips" || exit 1
 export STAND_IN=$stand_in PATH="$stand_in/bin:$PATH"
 
-device=11111111-2222-3333-4444-555555555555
+device=device-$$
 bundle=com.example.app
 display=
 crashing=0
@@ -129,7 +129,7 @@ fresh() {
   rm -f "$stand_in"/*-stalls "$stand_in"/*-failures "$stand_in/unlisted" "$stand_in/calls" "$stand_in/limits" \
     "$stand_in/late" "$stand_in/durations" "$stand_in/run-options"
   touch "$stand_in/calls"
-  sleep 600 &
+  bash -c 'exec -a "$0" sleep 600' "/$device/data/Corncob.app/Corncob" &
   app=$!
   bash -c 'sleep 600; exit' > /dev/null 2>&1 &
   launched=$!
@@ -143,7 +143,7 @@ fresh() {
 briefly() {
   pkill -P "$launched" 2> /dev/null
   kill "$app" "$launched" 2> /dev/null
-  sleep "$1" &
+  bash -c 'exec -a "$0" sleep "$1"' "/$device/data/Corncob.app/Corncob" "$1" &
   app=$!
   sleep "$1" &
   launched=$!
@@ -190,6 +190,7 @@ launching() {
 }
 launch_limit=9
 first_frame_limit=1
+linger_limit=3
 flying='echo "presented: the first frame"; exec -a "$0" sleep 600'                     # Still by the app's name.
 crashes='echo "3.000 crash signal=SIGSEGV" > "$documents/telemetry/session-1.log"'
 # How the runs went: the launches there were, whether anything failed, and the error lines, of the log in STAND_IN/out.
@@ -322,7 +323,7 @@ stuck() {
   check "end_app: simctl is asked three times" "$(calls terminate)" is 3
   check "end_app: a stuck simulator is shut down and booted again" "$(calls shutdown) $(calls boot) $(calls bootstatus)" is "1 1 1"
   check "end_app: each step of the reboot is given its time" "$(grep -E ' (shutdown|boot|bootstatus)$' "$stand_in/limits" | tr '\n' ,)" is \
-    "120 shutdown,120 boot,300 bootstatus,"
+    "120 shutdown,120 boot,600 bootstatus,"
   check "end_app: the app isn't installed again, which would wipe what it kept, such as the run's session" "$(calls use)" is 0
   sleep 0.5
   check "end_app: the run's launch is stopped" "$(kill -0 "$launched" 2> /dev/null && echo running)" is ""
@@ -340,8 +341,8 @@ stuck() {
   check "end_app: and its run isn't taken again" "$late" is 0
   check "end_app: it isn't rebooted again" "$(calls shutdown)" is 0
 
+  device=77777777-$$
   fresh
-  device=77777777-8888-9999-0000-111111111111
   printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
   echo 1 > "$stand_in/shutdown-failures"
   late=1
@@ -352,8 +353,8 @@ stuck() {
   check "end_app: and listed as no reboot" "$slow" has "stuck-for-good: the simulator stuck, and not shut down to reboot it"
   check "end_app: not as a reboot" "$slow" is "${slow/rebooted as stuck/}"
 
+  device=88888888-$$
   fresh
-  device=88888888-9999-0000-1111-222222222222
   printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
   echo 4 > "$stand_in/bootstatus-failures"
   late=1
@@ -362,8 +363,8 @@ stuck() {
   check "end_app: a stuck simulator that doesn't boot again fails" "$failed $(calls shutdown) $(calls boot)" is "1 1 1"
   check "end_app: and is listed as not booted again" "$slow" has "stuck-unbooted: the simulator stuck, and not booted again"
 
+  device=99999999-$$
   fresh
-  device=99999999-0000-1111-2222-333333333333
   printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
   echo 9 > "$stand_in/boot-stalls"
   late=1
@@ -449,7 +450,7 @@ crashes() {
   check "run: an app that crashes during a screenshot too slow to take fails, and isn't taken again" "$(calls launch) $failed" is "1 1"
   check "run: and says so" "$(cat "$stand_in/out")" has "::error::crash-in-slow-shot crashed, as its session says"
 
-  launching "echo 'presented: the first frame'; $crashes; exec sleep 600" "$flying"
+  launching "echo 'presented: the first frame'; $crashes; exec -a \"\$0\" sleep 600" "$flying"
   echo 9 > "$stand_in/io-stalls"
   take crash-and-lost-shot 4 1 > "$stand_in/out"
   check "run: nor is one that crashed, its launch still going as its screenshot was given up on" "$(went)" is "1 1 1"
@@ -480,7 +481,7 @@ crashes() {
   check "run: an app meant to crash may" "$(went)" is "1 0 0"
 }
 
-# Runs that end early, hang, or show or leave the wrong thing, never taken again.
+# Runs that end early or hang, never taken again.
 endings() {
   launching 'echo "presented: the first frame"; sleep 2' "$flying"
   echo 3 > "$stand_in/io-stalls"
@@ -515,6 +516,14 @@ endings() {
   launch_limit=9
   check "run: so does one that began and ended just after its launch was given up on" "$(went)" is "1 1 1"
 
+  launching 'echo "3.000 frames n=60" > "$documents/telemetry/session-1.log"' "$flying"
+  echo 4 > "$stand_in/launch-stalls"
+  echo 60 > "$stand_in/linger-stalls"
+  launch_limit=2
+  take killed-late 5 0 > "$stand_in/out"
+  launch_limit=9
+  check "run: so does one killed just after its launch was given up on, though that goes on" "$(went)" is "1 1 2"
+
   launching "echo 'presented: the first frame'; $crashes" "$flying"
   echo 60 > "$stand_in/linger-stalls"
   take crash-lingering 2 0 > "$stand_in/out"
@@ -526,11 +535,30 @@ endings() {
   launch_limit=9
   check "run: an app whose process began, but says nothing at all, fails, and isn't taken again" "$(went)" is "1 1 1"
 
+  launching 'echo "presented: the first frame"; sleep 2; echo "3.000 frames n=60" > "$documents/telemetry/session-1.log"' "$flying"
+  echo 60 > "$stand_in/linger-stalls"
+  echo 9 > "$stand_in/io-stalls"
+  echo 4 > "$stand_in/terminate-stalls"
+  take killed-in-slow-shot 5 1 > "$stand_in/out"
+  check "run: an app killed before it was to be ended fails at once, though its launch goes on and simctl is slow" "$(calls launch) $failed" is "1 1"
+  check "run: and is said to have ended by itself" "$(cat "$stand_in/out")" has "::error::killed-in-slow-shot ended by itself"
+
+  launching 'echo "3.000 end" > "$documents/telemetry/session-1.log"'
+  take unshown 5 0 > "$stand_in/out"
+  check "run: a run without a still that ended well before it was shown passes" "$(went)" is "1 0 0"
+
+  launching 'echo "3.000 frames n=60" > "$documents/telemetry/session-1.log"'
+  take killed-unshown 5 0 > "$stand_in/out"
+  check "run: one that was killed before it was shown fails" "$(calls launch) $failed" is "1 1"
+
   launching 'echo "screen: 874x402"' "$flying"
   take ends-at-once 5 1 > "$stand_in/out"
   check "run: an app that ends before showing anything fails at once" "$(went)" is "1 1 1"
+}
 
-  launching 'echo "ERROR: no Metal device"; echo "presented: the first frame"; exec sleep 600' "$flying"
+# Runs that stop on an error, or show or leave the wrong thing, never taken again.
+wrongs() {
+  launching 'echo "ERROR: no Metal device"; echo "presented: the first frame"; exec -a "$0" sleep 600' "$flying"
   echo 9 > "$stand_in/io-stalls"
   take error-in-slow-shot 4 1 > "$stand_in/out"
   check "run: an app that stopped on an error fails at once, however slow its screenshot" "$(went)" is "1 1 1"
