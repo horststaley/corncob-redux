@@ -18,11 +18,11 @@ rebooted=                                                             # The UDID
 takes=3                                                               # The times a run may be taken.
 lost_left=1200                                                        # The seconds that lost takes may still cost, in all.
 
-# COMMAND, killed after SECONDS, with 142 then; 127 if it can't be run. The time is kept outside COMMAND: simctl launch
+# COMMAND, killed after SECONDS with all it started, with 142 then; 127 if it can't be run. The time is kept outside COMMAND: simctl launch
 # passes a signal it gets on to the app, and ends with 0 once that has killed the app.
 within() {
-  perl -e 'my $seconds = shift; defined(my $pid = fork) or exit 127; if (!$pid) { exec @ARGV or exit 127 }
-    $SIG{ALRM} = sub { kill KILL => $pid; waitpid $pid, 0; exit 142 }; alarm $seconds; waitpid $pid, 0; alarm 0;
+  perl -e 'my $seconds = shift; defined(my $pid = fork) or exit 127; if (!$pid) { setpgrp; exec @ARGV or exit 127 }
+    $SIG{ALRM} = sub { kill KILL => -$pid; waitpid $pid, 0; exit 142 }; alarm $seconds; waitpid $pid, 0; alarm 0;
     exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' "$@"
 }
 
@@ -68,14 +68,14 @@ stop_launch() {
   kill -KILL "$launched" 2> /dev/null
 }
 
-# Ends the app of the run NAME. 0 once it has ended here, or may have, so that how it ended goes unheeded; 1 if it ended
+# Ends the app of the run NAME, or, with UNBEGUN 1, its launch, which hasn't begun the app. 0 once it has ended here, or may have, so that how it ended goes unheeded; 1 if it ended
 # by itself, so that how it ended counts: its launch had ended before simctl was asked, or simctl, failing to end it,
 # found its launch gone, or gone within 5 s, no try having timed out. A simulator that doesn't end it, each try
 # given longer than the last, is stuck: its launch is stopped, and it is rebooted, once, each step of that timed; a
 # simulator stuck again after that, or one that doesn't shut down or boot again, fails, and its run isn't taken again.
 # The app, and what it has kept, such as the run's session, stay on the simulator through the reboot.
 end_app() {
-  local name=$1 asked=$SECONDS seconds began status spent timed_out=0
+  local name=$1 unbegun=${2:-0} asked=$SECONDS seconds began status spent timed_out=0
   kill -0 "$launched" 2> /dev/null || return 1
   for seconds in "${tries[@]}"; do
     began=$SECONDS
@@ -87,6 +87,11 @@ end_app() {
     # simctl found nothing to end, as the launch's end soon shows, or failed, the launch going on.
     if (( status != 142 )) && gone_within 5; then
       return $(( timed_out ? 0 : 1 ))
+    fi
+    # The simulator answers, so it isn't stuck: it has no app to end yet.
+    if (( status != 142 && unbegun )); then
+      stop_launch
+      return 0
     fi
     (( status == 142 )) && timed_out=1
     echo "::warning::$name: simctl did not end the app (it ended with $status after $spent s of $seconds)"
@@ -208,9 +213,9 @@ up() {
   grep -q '^presented: ' "$1" 2> /dev/null
 }
 
-# Whether the app whose log is LOG has begun, as its log or its session shows: what comes after is its own doing.
+# Whether the app has begun, the simulator's apps being processes of the Mac's: what comes after is its own doing.
 begun() {
-  grep -q '^screen: ' "$1" 2> /dev/null || compgen -G "$documents/telemetry/session-*.log" > /dev/null
+  pgrep -f "/$device/.*/Corncob\.app/Corncob" > /dev/null
 }
 
 # Whether the app whose log is LOG is up within SECONDS, waited for no longer than its launch goes on.
@@ -244,11 +249,11 @@ run() {
     file=${option#*=}
     rm -f "${documents:?}/${file:?}" || { echo "::error::$name: an earlier $file could not be removed"; failed=1; }
   done
-  local log=$out/$name.log began=$SECONDS showed=0 stopping=0
+  local log=$out/$name.log began=$SECONDS showed=0 stopping=0 unbegun=0
   late=0
   xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" "$@" > "$log" 2>&1 &
   launched=$!
-  up_within "$log" "$launch_limit" || { begun "$log" && up_within "$log" "$first_frame_limit"; }
+  up_within "$log" "$launch_limit" || { begun && up_within "$log" "$first_frame_limit"; }
   local seen=$(( SECONDS - began ))
   if up "$log"; then
     showed=1
@@ -270,15 +275,16 @@ run() {
     if ! kill -0 "$launched" 2> /dev/null; then
       echo "::error::$name ended $seen s after its launch, never having shown its screen"
       failed=1
-    elif begun "$log"; then
+    elif begun; then
       echo "::error::$name began, but had shown nothing $seen s after its launch, so it is ended here"
       failed=1
     else
+      unbegun=1
       lose "$name" "its launch, which had not begun the app in $seen s"
     fi
   fi
   if (( shot > 0 )) || kill -0 "$launched" 2> /dev/null; then
-    end_app "$name" && stopping=1
+    end_app "$name" "$unbegun" && stopping=1
   fi
   if ! gone_within 30; then
     echo "::warning::$name: its launch went on 30 s after its app was ended, so it is stopped"
@@ -314,12 +320,18 @@ run() {
     [[ -f $session ]] || continue
     mv "$session" "$out/telemetry/$name.log" || { echo "::error::The session of $name could not be kept"; failed=1; late=0; }
   done
-  # simctl may end with 0 though the app crashed, so its session is asked too.
-  if (( !crashing )) && grep -Eq '^[0-9.]+ crash signal=' "$out/telemetry/$name.log" 2> /dev/null; then
-    echo "::error::$name crashed, as its session says"
-    rm -f "${out:?}/${name:?}.png"
-    failed=1
-    late=0
+  # simctl may end with 0 though the app crashed or was killed, so its session, where it recorded one, is asked too: the
+  # app closes it with a line that says end.
+  if [[ -f $out/telemetry/$name.log ]] && (( !crashing )); then
+    if grep -Eq '^[0-9.]+ crash signal=' "$out/telemetry/$name.log"; then
+      echo "::error::$name crashed, as its session says"
+      rm -f "${out:?}/${name:?}.png"
+      failed=1
+      late=0
+    elif (( !stopping )) && ! tail -n 1 "$out/telemetry/$name.log" | grep -q ' end$'; then
+      echo "::error::$name ended $ran s after its launch without closing its session, as when it is killed"
+      failed=1
+    fi
   fi
 }
 

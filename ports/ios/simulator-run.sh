@@ -242,7 +242,7 @@ while IFS=$'\t' read -r -u 3 role udid name; do
       # A flight with each renderer that isn't measured first: a renderer's first launch sets up what it draws with, and
       # the simulator can still be busy from the boot for many seconds; neither is any setting's.
       take "warm-up-$renderer" 180 0 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave --seconds=30 \
-        --no-sound --no-music --telemetry=off
+        --no-sound --no-music
       # --theatre starts free flight at once, as the PC game's does; the made-up tilt flies it from an aircraft in the air.
       # Each flight is flown twice with the session's record on and twice with it off, on, off, off, on, so that a
       # machine growing faster or slower over the runs favours neither.
@@ -255,7 +255,9 @@ while IFS=$'\t' read -r -u 3 role udid name; do
           --frame-times="$flight.log" --seconds=50 --no-sound --no-music --telemetry="$telemetry"
         fetch "$flight" "$flight.log" "$flight-frame-times.log"
         grep -q '^tilt at ' "$out/$flight.log" || { echo "::error::$flight flew without the made-up tilt"; failed=1; }
-        (( ran >= 50 )) || { echo "::error::$flight ended $ran s after its launch, before its 50 seconds"; failed=1; }
+        # By the app's own account, which it gives as it ends: a slow launch must not count towards them.
+        grep -Eq '^# shown: .* over (49|5[0-9])\.[0-9]+ s of flight' "$out/$flight-frame-times.log" 2> /dev/null ||
+          { echo "::error::$flight did not fly its 50 seconds, ending $ran s after its launch"; failed=1; }
         if [[ $telemetry == on ]]; then
           read_session "$flight" > /dev/null
         elif [[ -f $out/telemetry/$flight.log ]]; then

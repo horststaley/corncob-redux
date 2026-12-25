@@ -565,7 +565,8 @@ A run lost to the simulator, because its launch never began the app, or its
 screenshot or the check after it never came, is taken again: up to three takes in
 all, while the lost ones have cost less than 20 minutes together, each earlier
 take's log kept as `NAME-takeN.log`. An app that crashes, stops on an error, ends
-early, shows nothing or never ends fails at once, and is never taken again. Each
+early or without closing its session, begins but shows nothing, or never ends
+fails at once, and is never taken again. Each
 failure's error line names the run, and the step that was slow with its time.
 [simulator-steps-checks.sh](simulator-steps-checks.sh) tries all this on a
 stand-in for `simctl` that stalls, on any machine, as CI does before the runs.
