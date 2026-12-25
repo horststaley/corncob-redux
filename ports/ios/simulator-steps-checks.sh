@@ -38,7 +38,8 @@ mkdir "$stand_in/bin" || exit 1
 # launchd list no app however, and a status in STAND_IN/KIND-failures for a call of a kind, a line each, makes it fail
 # with that status after its stall, doing nothing. A launch runs its line of STAND_IN/app-scripts as the app, passes a
 # signal on to it, and ends with 0 however the app ended, all as simctl does, or with the status in STAND_IN/launch-ends,
-# or lingers first for the seconds in STAND_IN/linger-stalls. A screenshot is STAND_IN/shown, which sips's stand-in takes
+# or lingers first for the seconds in STAND_IN/linger-stalls, and then, with a file STAND_IN/named, names the app's
+# process, as simctl does last. A screenshot is STAND_IN/shown, which sips's stand-in takes
 # for a blank screen, one it can't measure, one upright or one upright that it can't turn, if it says blank, unmeasured,
 # portrait or unturned.
 cat > "$stand_in/bin/xcrun" << 'STAND_IN'
@@ -73,6 +74,7 @@ case $kind in
     trap 'kill "$app" 2> /dev/null' ALRM TERM
     while kill -0 "$app" 2> /dev/null; do sleep 0.2; done
     sleep "$(cat "$STAND_IN/linger-stalls" 2> /dev/null || echo 0)"
+    [[ -f $STAND_IN/named ]] && echo "com.example.app: $app"
     exit "$(cat "$STAND_IN/launch-ends" 2> /dev/null || echo 0)"
     ;;
   io)
@@ -142,7 +144,7 @@ fresh() {
   pkill -P "$launched" 2> /dev/null
   kill "$app" "$launched" 2> /dev/null
   rm -f "$stand_in"/*-stalls "$stand_in"/*-failures "$stand_in/unlisted" "$stand_in/calls" "$stand_in/commands" "$stand_in/limits" \
-    "$stand_in/late" "$stand_in/durations" "$stand_in/run-options" "$stand_in/launch-ends"
+    "$stand_in/late" "$stand_in/durations" "$stand_in/run-options" "$stand_in/launch-ends" "$stand_in/named"
   touch "$stand_in/calls"
   bash -c 'exec -a "$0" sleep 600' "/$device/data/Corncob.app/Corncob" &
   app=$!
@@ -741,12 +743,20 @@ belated() {
   first_frame_limit=1
   check "run: a launch that hasn't begun the app by its limit is given no more time, and its run taken again" "$(went)" is "2 0 0"
 
+  launching 'exit' "$flying"
+  echo 4 > "$stand_in/launch-stalls"
+  echo 6 > "$stand_in/linger-stalls"
+  touch "$stand_in/named"
+  linger_limit=7
+  take gone-unsaid 5 0 > "$stand_in/out"
+  check "run: one that began and ended without a word just after that fails, as its launch says when it ends" "$(went)" is "1 1 1"
+
   launching "$flying" 'echo "presented: the first frame"; sleep 1'
   echo 10 > "$stand_in/launch-stalls"
   linger_limit=6
   take stopped-in-time 5 0 > "$stand_in/out"
   linger_limit=3
-  check "run: a launch given up on is stopped before it can begin the app, and its run taken again" "$(went)" is "2 0 0"
+  check "run: a launch given up on that begins the app even so is stopped, and its run taken again" "$(went)" is "2 0 0"
 
   launching 'exit' 'echo "presented: the first frame"; echo "3.000 end" > "$documents/telemetry/session-1.log"'
   echo 30 > "$stand_in/launch-stalls"

@@ -123,7 +123,7 @@ kill_app() {
 
 # Ends the app of the run NAME, or, with UNBEGUN 1, its launch, which hasn't begun the app. 0 once it has ended here, or
 # may have, so that how it ended goes unheeded; 1 if it ended by itself, so that how it ended counts: it or its launch had
-# ended before simctl was asked, or simctl, failing to end it, found either gone, or gone within 5 s, no try having
+# ended before simctl was asked, or simctl, failing to end it, found either gone, or gone soon after, no try having
 # timed out. A simulator that doesn't end it, each try given longer than the last, is stuck: its launch is stopped, and it
 # is rebooted, once, each step of that timed; a simulator stuck again after that, or one that doesn't shut down or boot
 # again, fails, and its run isn't taken again. The app, and what it has kept, such as the run's session, stay on the
@@ -142,8 +142,11 @@ end_app() {
     if (( status != 142 )) && { gone_within 5 || { (( !unbegun )) && ! app_runs; }; }; then
       return $(( timed_out ? 0 : 1 ))
     fi
-    # The simulator answers, so it isn't stuck: it had no app to end yet. One begun since is ended before the next run.
+    # The simulator answers, so it isn't stuck: it had no app to end yet. Its launch is stopped, but is given linger_limit
+    # more to end first, as only its last line may tell of an app that has begun since and ended without a word. One
+    # begun since that still runs is ended before the next run.
     if (( status != 142 && unbegun )); then
+      gone_within "$linger_limit" && return $(( timed_out ? 0 : 1 ))
       stop_launch
       app_runs && return 0
       # One that has begun since and is gone again ended by itself.
