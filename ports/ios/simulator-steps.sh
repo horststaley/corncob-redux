@@ -16,10 +16,10 @@ lost_to=                                                              # The slow
 slow=                                                                 # The slow steps, a line each.
 rebooted=                                                             # The UDIDs of stuck simulators a reboot was tried on.
 takes=3                                                               # The times a run may be taken.
-lost_left=1200                                                        # The seconds that lost takes may still cost, in all.
+lost_left=1200                                                        # The seconds that takes lost, and taken again, may still cost.
 
-# COMMAND, killed after SECONDS with all it started, with 142 then; 127 if it can't be run. The time is kept outside COMMAND: simctl launch
-# passes a signal it gets on to the app, and ends with 0 once that has killed the app.
+# COMMAND, killed after SECONDS with all it started, with 142 then; 127 if it can't be run. The time is kept outside
+# COMMAND: simctl launch passes a signal it gets on to the app, and ends with 0 once that has killed the app.
 within() {
   perl -e 'my $seconds = shift; defined(my $pid = fork) or exit 127; if (!$pid) { setpgrp; exec @ARGV or exit 127 }
     $SIG{ALRM} = sub { kill KILL => -$pid; waitpid $pid, 0; exit 142 }; alarm $seconds; waitpid $pid, 0; alarm 0;
@@ -68,6 +68,11 @@ stop_launch() {
   kill -KILL "$launched" 2> /dev/null
 }
 
+# The path of the app's process, as a pattern: the simulator's apps are processes of the Mac's.
+app_path() {
+  echo "/$device/.*/Corncob\\.app/Corncob"
+}
+
 # Ends the app of the run NAME, or, with UNBEGUN 1, its launch, which hasn't begun the app. 0 once it has ended here, or may have, so that how it ended goes unheeded; 1 if it ended
 # by itself, so that how it ended counts: its launch had ended before simctl was asked, or simctl, failing to end it,
 # found its launch gone, or gone within 5 s, no try having timed out. A simulator that doesn't end it, each try
@@ -88,9 +93,10 @@ end_app() {
     if (( status != 142 )) && gone_within 5; then
       return $(( timed_out ? 0 : 1 ))
     fi
-    # The simulator answers, so it isn't stuck: it has no app to end yet.
+    # The simulator answers, so it isn't stuck: it had no app to end yet. One begun since would be taken for the next's.
     if (( status != 142 && unbegun )); then
       stop_launch
+      pkill -KILL -f "$(app_path)"
       return 0
     fi
     (( status == 142 )) && timed_out=1
@@ -170,14 +176,11 @@ shoot() {
   local state asked=$SECONDS
   running "$name"
   state=$?
-  if (( state != 0 )); then
-    if (( state == 1 )); then
-      echo "::error::$name had ended by its screenshot, which shows something else: it is removed"
-      failed=1
-    else
-      lose "$name" "launchd, which did not say in $(( SECONDS - asked )) s whether the app was still running by its screenshot"
-    fi
-    rm -f "$out/$name.png"
+  asked=$(( SECONDS - asked ))
+  if (( state == 1 )); then
+    echo "::error::$name had ended by its screenshot, which shows something else: it is removed"
+    rm -f "${out:?}/${name:?}.png"
+    failed=1
     return
   fi
   # A screen that shows nothing, or next to nothing, as a display not yet live does, has a colour or a few in a 32x32
@@ -205,6 +208,12 @@ shoot() {
     echo "::error::The screenshot of $name could not be turned"
     failed=1
     rm -f "$out/$name.png"
+    return
+  fi
+  # Lost only now, so that a wrong screenshot fails, however slow the simulator is.
+  if (( state != 0 )); then
+    rm -f "${out:?}/${name:?}.png"
+    lose "$name" "launchd, which did not say in $asked s whether the app was still running by its screenshot"
   fi
 }
 
@@ -213,9 +222,9 @@ up() {
   grep -q '^presented: ' "$1" 2> /dev/null
 }
 
-# Whether the app has begun, the simulator's apps being processes of the Mac's: what comes after is its own doing.
+# Whether the app has begun: what comes after is its own doing.
 begun() {
-  pgrep -f "/$device/.*/Corncob\.app/Corncob" > /dev/null
+  pgrep -f "$(app_path)" > /dev/null
 }
 
 # Whether the app whose log is LOG is up within SECONDS, waited for no longer than its launch goes on.
@@ -336,9 +345,9 @@ run() {
 }
 
 # The run NAME, as run takes it, taken again while it is lost to a slow simulator: up to its takes, each begun only while
-# there is time left for lost takes, which each spends as it is lost, so that the job keeps to its time. The last can go
-# past it, by a take at most. Each time is a warning, a slow step, and keeps a log, screenshot error and session of its
-# own; a run whose takes or time have run out, or whose take's files can't be kept, fails.
+# there is time left for that, which each lost take and each one after it spends, so that they take a bounded time of the
+# job's. The last can go past it, by a take at most. Each time is a warning, a slow step, and keeps a log, screenshot
+# error and session of its own; a run whose takes or time have run out, or whose take's files can't be kept, fails.
 take() {
   local name=$1 time=1 began=$SECONDS
   run "$@"
@@ -367,6 +376,7 @@ take() {
     began=$SECONDS
     run "$@"
   done
+  (( time == 1 )) || (( lost_left -= SECONDS - began ))
 }
 
 # Keeps FILE, which the run NAME was to leave in the app's Documents, as KEPT.

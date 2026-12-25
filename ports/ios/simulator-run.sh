@@ -256,7 +256,7 @@ while IFS=$'\t' read -r -u 3 role udid name; do
         fetch "$flight" "$flight.log" "$flight-frame-times.log"
         grep -q '^tilt at ' "$out/$flight.log" || { echo "::error::$flight flew without the made-up tilt"; failed=1; }
         # By the app's own account, which it gives as it ends: a slow launch must not count towards them.
-        grep -Eq '^# shown: .* over (49|5[0-9])\.[0-9]+ s of flight' "$out/$flight-frame-times.log" 2> /dev/null ||
+        grep -Eq '^# shown: .* over (49|50|51)\.[0-9]+ s of flight' "$out/$flight-frame-times.log" 2> /dev/null ||
           { echo "::error::$flight did not fly its 50 seconds, ending $ran s after its launch"; failed=1; }
         if [[ $telemetry == on ]]; then
           read_session "$flight" > /dev/null

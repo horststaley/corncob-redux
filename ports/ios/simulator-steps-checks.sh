@@ -61,11 +61,12 @@ case $kind in
     ;;
   launch)
     echo "$$" > "$STAND_IN/launched"
-    bash -c "$(sed -n "$(grep -cx launch "$STAND_IN/calls")p" "$STAND_IN/app-scripts")" "/$5/data/Corncob.app/Corncob" &
-    app=$!
-    echo "$app" > "$STAND_IN/app"
+    # No child of the launch's, as the simulator's apps are none of simctl's.
+    ( bash -c "$(sed -n "$(grep -cx launch "$STAND_IN/calls")p" "$STAND_IN/app-scripts")" "/$5/data/Corncob.app/Corncob" &
+      echo "$!" > "$STAND_IN/app" )
+    app=$(cat "$STAND_IN/app")
     trap 'kill "$app" 2> /dev/null' ALRM TERM
-    wait "$app"
+    while kill -0 "$app" 2> /dev/null; do sleep 0.2; done
     exit 0
     ;;
   io)
@@ -312,6 +313,7 @@ stuck() {
     (( polled += 1 ))
   done
   printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
+  late=1
   end_app stuck > "$stand_in/out"
   check "end_app: a stuck simulator's app goes unheeded" "$?" is 0
   check "end_app: simctl is asked three times" "$(calls terminate)" is 3
@@ -323,6 +325,7 @@ stuck() {
   check "end_app: the run's launch is stopped" "$(kill -0 "$launched" 2> /dev/null && echo running)" is ""
   check "end_app: and what it ran" "$([[ -n $child ]] && ! kill -0 "$child" 2> /dev/null && echo stopped)" is stopped
   check "end_app: nothing fails on the first stuck simulator" "$failed" is 0
+  check "end_app: a run lost before it was rebooted is still taken again" "$late" is 1
   check "end_app: the reboot is a slow step" "$slow" has "stuck: the simulator rebooted as stuck"
   check "end_app: the reboot is warned of" "$(cat "$stand_in/out")" has "s: its simulator is stuck, so it is to be rebooted"
 
@@ -384,6 +387,14 @@ launches() {
   check "run: a run whose launch never began the app is taken again, twice, and its picture kept" "$(went) $(cat "$out/no-launch.png")" is "3 0 0 picture"
   check "run: its simulator, which answers, isn't rebooted" "$(calls shutdown)" is 0
   check "run: the warning names the launch and its time" "$(cat "$stand_in/out")" has "take 1, logged as no-launch-take1.log, was lost to its launch, which had not begun the app in "
+
+  launching 'sleep 20; exit' 'echo "presented: the first frame"; sleep 1'
+  echo 4 > "$stand_in/launch-stalls"
+  launch_limit=2
+  take app-too-late 5 0 > "$stand_in/out"
+  launch_limit=9
+  check "run: an app begun only once its launch was given up on is ended before the next take" \
+    "$(went) $(pgrep -f "/$device/data/Corncob" > /dev/null && echo left)" is "2 0 0 "
 
   launching 'sleep 4; echo "presented: the first frame"; sleep 1'
   launch_limit=2
@@ -481,6 +492,12 @@ endings() {
   take blank 5 1 > "$stand_in/out"
   check "run: a blank screen fails at once" "$(went) $([[ -f $out/blank.png ]] && echo kept)" is "1 1 1 "
 
+  launching "$flying" "$flying"
+  echo blank > "$stand_in/shown"
+  printf '%s\n' 1.5 2.5 4.5 > "$stand_in/spawn-stalls"
+  take blank-and-lost-list 9 1 > "$stand_in/out"
+  check "run: so does one whose simulator never says if the app still ran" "$(went)" is "1 1 1"
+
   launching 'echo "presented: the first frame"'
   echo earlier > "$documents/unmade.png"
   take unmade 5 0 --capture=unmade.png > "$stand_in/out"
@@ -534,8 +551,8 @@ takes() {
     "$(cat "$out/telemetry/slow-still-take1.log") / $(cat "$out/telemetry/slow-still.log")" is "session of take 1 / session of take 2"
   check "take: taking it again is warned of" "$(cat "$stand_in/out")" has "::warning::slow-still is taken again"
   check "take: and is a slow step" "$slow" has "slow-still: taken again, take 1 lost to its slow step"
-  check "take: the time the lost take took is spent of the time left for that, the second's not" \
-    "$(( lost_left == 950 || lost_left == 949 ))" is 1
+  check "take: the time the lost take and the one after it took is spent of the time left for that" \
+    "$(( lost_left >= 908 && lost_left <= 910 ))" is 1
 
   fresh
   lost_left=1200
@@ -595,7 +612,7 @@ takes() {
   printf '%s\n' 100 450 > "$stand_in/durations"
   take overrun-still 300 13 > "$stand_in/out"
   check "take: a second lost take that overran leaves no time for a third, which fails" "$(calls run) $failed" is "2 1"
-  check "take: the overrun is spent" "$(( lost_left == -150 || lost_left == -151 ))" is 1
+  check "take: the overrun is spent" "$(( lost_left <= -150 && lost_left >= -153 ))" is 1
 
   fresh
   took "a quick step" 3 10
