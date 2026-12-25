@@ -11,7 +11,7 @@ launch_limit=240                                                      # The seco
 first_frame_limit=60                                                  # The seconds more for an app begun by then to show itself.
 linger_limit=30                                                       # The seconds a launch may go on once its app has ended.
 launched=                                                             # The run's simctl launch, ending with the app.
-ran=0                                                                 # The seconds the run took, from its launch to its end.
+ran=                                                                  # The seconds the run took, from its launch to its end.
 stopped=0                                                             # 1 if the script stopped the run's launch.
 late=0                                                                # 1 if the run was lost to a slow simulator.
 lost_to=                                                              # The slow step it was lost to, and its time.
@@ -80,6 +80,11 @@ app_path() {
 # Whether the app's process is running, as the Mac says at once.
 app_runs() {
   pgrep -f "$(app_path)" > /dev/null
+}
+
+# Ends the app at once, by the Mac, where simctl has not, or may not have.
+kill_app() {
+  pkill -KILL -f "$(app_path)"
 }
 
 # Ends the app of the run NAME, or, with UNBEGUN 1, its launch, which hasn't begun the app. 0 once it has ended here, or
@@ -265,7 +270,8 @@ up_within() {
 # screenshot whose session says it ended well. A run without a screenshot that overstays its seconds is ended here, and
 # fails.
 # A run with a screenshot is for that alone, taken within its seconds: a screenshot can take the simulator a minute or
-# more, so the app is given --seconds to outlast it and every check and end of it after, and is ended here then; one that
+# more, so the app is given --seconds to outlast it and every check and end of it after (its launch 300 s, its screenshot
+# 300, launchd 210, its end 210 and a stuck simulator's shutdown 120, at the most), and is ended here then; one that
 # ended by itself fails. So does any run that stopped on an error, or crashed, unless it was meant to: none of these is
 # taken again, however slow the simulator was too.
 # The session the run recorded, if it recorded one, is kept, named for it.
@@ -275,7 +281,7 @@ run() {
   echo "::group::$name: $*"
   # What an earlier run or take left, a session or a file it was asked for, must not pass for this one's, nor must an app
   # that a slow simulator began only once its launch had been given up on: that is ended first, as it may still write them.
-  pkill -KILL -f "$(app_path)"
+  kill_app
   rm -f "${documents:?}"/telemetry/session-*.log || { echo "::error::$name: an earlier session could not be removed"; failed=1; }
   rm -f "${out:?}/telemetry/${name:?}.log"
   for option in "$@"; do
@@ -402,6 +408,7 @@ run() {
 take() {
   local name=$1 time=1 began=$SECONDS
   if (( out_of_time )); then
+    ran=
     echo "::error::$name is not run: takes lost to a slow simulator have used up their time"
     failed=1
     return
@@ -453,7 +460,7 @@ on_screen() {
 
 # Keeps FILE, which the run NAME was to leave in the app's Documents, as KEPT.
 fetch() {
-  cp "$documents/$2" "$out/$3" 2> /dev/null || { echo "::error::$1 left no $2, $ran s after its launch"; failed=1; }
+  cp "$documents/$2" "$out/$3" 2> /dev/null || { echo "::error::$1 left no $2${ran:+, $ran s after its launch}"; failed=1; }
 }
 
 # Lists the slow steps.

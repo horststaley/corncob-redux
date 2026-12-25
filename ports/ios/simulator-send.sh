@@ -79,6 +79,7 @@ play() {
   # The crash that one asks for is looked for in its session.
   if (( ended == 142 )); then
     complain "the run $name never ended"
+    kill_app
   elif (( ended != 0 )) && [[ $name != crash ]]; then
     complain "the run $name ended with $ended"
   elif ! grep -q '^presented: ' "$out/$name.log"; then
@@ -178,7 +179,7 @@ quit() {
 }
 await_end() {
   wait "$launched"
-  (( $? != 142 )) || complain "the run $started never ended"
+  (( $? != 142 )) || { complain "the run $started never ended"; kill_app; }
 }
 
 # How often the sessions say that the app came to STATE.

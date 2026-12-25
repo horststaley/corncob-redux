@@ -143,13 +143,13 @@ recorded() {
 # free flight starts without it, once Enter has put away the first radio message.
 controls() {
   local more
-  take "$1-menu" 300 5 --skip-intro --seconds=900 --no-sound --no-music
-  take "$1-paused" 300 13 --theatre=white_sands --renderer=gpu --throttle-up=8 --simulate-tilt=wave --press=escape@8 --seconds=900 \
+  take "$1-menu" 300 5 --skip-intro --seconds=1200 --no-sound --no-music
+  take "$1-paused" 300 13 --theatre=white_sands --renderer=gpu --throttle-up=8 --simulate-tilt=wave --press=escape@8 --seconds=1200 \
     --no-sound --no-music
   for more in "" "-more"; do
-    take "$1-flight$more" 300 13 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=900 --no-sound \
+    take "$1-flight$more" 300 13 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=1200 --no-sound \
       --no-music ${more:+--show-more}
-    take "$1-walking$more" 300 11 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=900 --no-sound --no-music ${more:+--show-more}
+    take "$1-walking$more" 300 11 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=1200 --no-sound --no-music ${more:+--show-more}
   done
 }
 
@@ -255,7 +255,7 @@ while IFS=$'\t' read -r -u 3 role udid name; do
         grep -q '^tilt at ' "$out/$flight.log" || { echo "::error::$flight flew without the made-up tilt"; failed=1; }
         # By the app's own account, which it gives as it ends: a slow launch must not count towards them.
         grep -Eq '^# shown: .* over (49|50|51)\.[0-9]+ s of flight' "$out/$flight-frame-times.log" 2> /dev/null ||
-          { echo "::error::$flight did not fly its 50 seconds, ending $ran s after its launch"; failed=1; }
+          { echo "::error::$flight did not fly its 50 seconds${ran:+, ending $ran s after its launch}"; failed=1; }
         if [[ $telemetry == on ]]; then
           read_session "$flight" > /dev/null
         elif [[ -f $out/telemetry/$flight.log ]]; then
@@ -266,7 +266,7 @@ while IFS=$'\t' read -r -u 3 role udid name; do
       # Its screenshot, from a flight of its own, which is ended once it is taken: one taken in the timed flight could
       # outlast it.
       take "flight-$renderer-still" 300 24 --theatre=white_sands --renderer="$renderer" --throttle-up=25 --simulate-tilt=wave \
-        --seconds=900 --no-sound --no-music
+        --seconds=1200 --no-sound --no-music
     done
     # Frame times with the session's record on and off: each flight, then the two of each setting together. The median
     # frame is the steadiest measure, as a stall of the machine's moves it least. Like the game's own summary of a
@@ -356,7 +356,8 @@ PYTHON
     recorded session 'storage backed_up=0$'
     recorded session 'end$'
     crashing=1
-    take crash 60 0 --telemetry=on --theatre=white_sands --simulate-tilt=wave --crash-at=10 --seconds=30 --no-sound --no-music
+    # Late enough for a slow simulator to have shown a second of frames, which the reader wants of a session.
+    take crash 90 0 --telemetry=on --theatre=white_sands --simulate-tilt=wave --crash-at=30 --seconds=60 --no-sound --no-music
     crashing=0
     grep -q '^Crashing, as --crash-at asks' "$out/crash.log" || { echo "::error::The crash run didn't crash"; failed=1; }
     read_session crash
@@ -372,6 +373,7 @@ PYTHON
     # The home screen, with the app's icon and name among the simulator's own apps, once the app has ended: an app the
     # simulator installs goes on its first page while there is room.
     within 60 xcrun simctl terminate "$device" "$bundle" 2> /dev/null
+    kill_app
     sleep 3
     within 300 xcrun simctl io "$device" screenshot "$out/home-screen.png" > /dev/null 2>&1 ||
       within 300 xcrun simctl io "$device" screenshot "$out/home-screen.png" > /dev/null 2>&1 ||

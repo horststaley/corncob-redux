@@ -554,7 +554,7 @@ unshown() {
 
   launching "$crashes"
   take crash-unshown 5 0 > "$stand_in/out"
-  check "run: one that crashed before it was shown, though not meant to, fails" "$(calls launch) $failed" is "1 1"
+  check "run: one that crashed before it was shown, though not meant to, fails, and both are said" "$(went)" is "1 1 2"
 
   launching 'echo "3.000 frames n=60" > "$documents/telemetry/session-1.log"'
   take killed-unshown 5 0 > "$stand_in/out"
@@ -596,7 +596,7 @@ belated() {
   launching "$crashes" "$flying"
   echo 4 > "$stand_in/launch-stalls"
   take crash-late 5 0 > "$stand_in/out"
-  check "run: but not one that crashed, though not meant to" "$(calls launch) $failed" is "1 1"
+  check "run: but not one that crashed, though not meant to, and both are said" "$(went)" is "1 1 2"
 
   launching 'exit' 'echo "presented: the first frame"; echo "3.000 end" > "$documents/telemetry/session-1.log"'
   echo 30 > "$stand_in/launch-stalls"
@@ -678,6 +678,7 @@ takes() {
     local duration
     duration=$(sed -n "$(calls run)p" "$stand_in/durations" 2> /dev/null)
     SECONDS=$(( SECONDS + ${duration:-0} ))
+    ran=${duration:-0}
   }
 
   fresh
@@ -753,6 +754,8 @@ takes() {
   take next-still 300 13 > "$stand_in/out"
   check "take: once a run has failed for want of time, no more are begun, and each says so" \
     "$(calls run) $(cat "$stand_in/out")" is "1 ::error::next-still is not run: takes lost to a slow simulator have used up their time"
+  check "fetch: what it left none of is told of without another run's time" "$(fetch next-still flight.log flight.log)" is \
+    "::error::next-still left no flight.log"
   out_of_time=0
   check "take: its log stays the run's" "$(cat "$out/late-still.log")" is "take 1 of late-still"
 
