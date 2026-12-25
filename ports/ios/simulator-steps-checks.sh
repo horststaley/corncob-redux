@@ -8,7 +8,7 @@
 #   ports/ios/simulator-steps-checks.sh [GROUP]
 set -uo pipefail
 
-groups=(answers ending stuck launches losses crashes endings wrongs takes)
+groups=(answers ending stuck launches losses crashes endings unshown belated wrongs takes)
 if (( $# == 0 )); then
   logs=$(mktemp -d) || exit 1
   running=()
@@ -455,9 +455,9 @@ crashes() {
   take crash-and-lost-shot 4 1 > "$stand_in/out"
   check "run: nor is one that crashed, its launch still going as its screenshot was given up on" "$(went)" is "1 1 1"
 
-  launching 'echo "presented: the first frame"; sleep 6; echo "6.000 end" > "$documents/telemetry/session-1.log"' "$flying"
+  launching 'echo "presented: the first frame"; sleep 7; echo "7.000 end" > "$documents/telemetry/session-1.log"' "$flying"
   echo 9 > "$stand_in/io-stalls"
-  echo 4 > "$stand_in/terminate-stalls"
+  printf '%s\n' 4 4 3 > "$stand_in/terminate-stalls"                   # Asked to end some 3 to 5 s on, ended by 9 at the soonest.
   take end-in-slow-end 4 1 > "$stand_in/out"
   check "run: nor is one that ended by itself while the simulator was slow to end it" "$(went)" is "1 1 1"
   check "run: which its session tells" "$(cat "$stand_in/out")" has "::error::end-in-slow-end ended by itself, as its session says"
@@ -495,6 +495,22 @@ endings() {
   check "run: and is told from one that ended by itself, with its limit and its launch's time" "$(cat "$stand_in/out")" matches \
     "::error::overstay had not ended 2 s after it was up, its limit, so it is ended here \(its launch took [0-9]+ s\)"
 
+  launching "echo 'presented: the first frame'; $crashes" "$flying"
+  echo 60 > "$stand_in/linger-stalls"
+  take crash-lingering 2 0 > "$stand_in/out"
+  check "run: an app that crashed fails at once, though its launch goes on" "$(went)" is "1 1 1"
+
+  launching 'echo "presented: the first frame"; sleep 2; echo "3.000 frames n=60" > "$documents/telemetry/session-1.log"' "$flying"
+  echo 60 > "$stand_in/linger-stalls"
+  echo 9 > "$stand_in/io-stalls"
+  echo 4 > "$stand_in/terminate-stalls"
+  take killed-in-slow-shot 5 1 > "$stand_in/out"
+  check "run: an app killed before it was to be ended fails at once, though its launch goes on and simctl is slow" "$(calls launch) $failed" is "1 1"
+  check "run: and is said to have ended by itself" "$(cat "$stand_in/out")" has "::error::killed-in-slow-shot ended by itself"
+}
+
+# Runs that end or hang before they are seen up, never taken again.
+unshown() {
   launching 'echo "screen: 874x402"; sleep 20; exit' "$flying"
   launch_limit=2
   take no-frame 5 0 > "$stand_in/out"
@@ -509,43 +525,26 @@ endings() {
   launch_limit=9
   check "run: an app that began and ended unseen, its launch going on, fails, and isn't taken again" "$(went)" is "1 1 1"
 
-  launching 'echo "com.example.app: 4242"' "$flying"
-  echo 4 > "$stand_in/launch-stalls"
-  launch_limit=2
-  take gone-late 5 0 > "$stand_in/out"
-  launch_limit=9
-  check "run: so does one that began and ended just after its launch was given up on" "$(went)" is "1 1 1"
-
-  launching 'echo "3.000 frames n=60" > "$documents/telemetry/session-1.log"' "$flying"
-  echo 4 > "$stand_in/launch-stalls"
-  echo 60 > "$stand_in/linger-stalls"
-  launch_limit=2
-  take killed-late 5 0 > "$stand_in/out"
-  launch_limit=9
-  check "run: so does one killed just after its launch was given up on, though that goes on" "$(went)" is "1 1 2"
-
-  launching "echo 'presented: the first frame'; $crashes" "$flying"
-  echo 60 > "$stand_in/linger-stalls"
-  take crash-lingering 2 0 > "$stand_in/out"
-  check "run: so does one that crashed, its launch going on" "$(went)" is "1 1 1"
-
   launching 'sleep 20; exit' "$flying"
   launch_limit=2
   take silent 5 0 > "$stand_in/out"
   launch_limit=9
   check "run: an app whose process began, but says nothing at all, fails, and isn't taken again" "$(went)" is "1 1 1"
 
-  launching 'echo "presented: the first frame"; sleep 2; echo "3.000 frames n=60" > "$documents/telemetry/session-1.log"' "$flying"
-  echo 60 > "$stand_in/linger-stalls"
-  echo 9 > "$stand_in/io-stalls"
-  echo 4 > "$stand_in/terminate-stalls"
-  take killed-in-slow-shot 5 1 > "$stand_in/out"
-  check "run: an app killed before it was to be ended fails at once, though its launch goes on and simctl is slow" "$(calls launch) $failed" is "1 1"
-  check "run: and is said to have ended by itself" "$(cat "$stand_in/out")" has "::error::killed-in-slow-shot ended by itself"
-
   launching 'echo "3.000 end" > "$documents/telemetry/session-1.log"'
   take unshown 5 0 > "$stand_in/out"
   check "run: a run without a still that ended well before it was shown passes" "$(went)" is "1 0 0"
+
+  launching 'echo "3.000 end" > "$documents/telemetry/session-1.log"'
+  echo 60 > "$stand_in/linger-stalls"
+  launch_limit=2
+  take unshown-lingering 5 0 > "$stand_in/out"
+  check "run: so does one whose launch goes on" "$(went)" is "1 0 0"
+
+  launching 'echo "3.000 end" > "$documents/telemetry/session-1.log"; exec -a "$0" sleep 600' "$flying"
+  take hung-unshown 5 0 > "$stand_in/out"
+  launch_limit=9
+  check "run: but not one that wrote its session's end and never ended" "$(went)" is "1 1 1"
 
   launching 'echo "3.000 frames n=60" > "$documents/telemetry/session-1.log"'
   take killed-unshown 5 0 > "$stand_in/out"
@@ -554,6 +553,46 @@ endings() {
   launching 'echo "screen: 874x402"' "$flying"
   take ends-at-once 5 1 > "$stand_in/out"
   check "run: an app that ends before showing anything fails at once" "$(went)" is "1 1 1"
+}
+
+# Runs whose app begins only once their launch has been given up on.
+belated() {
+  launching 'echo "com.example.app: 4242"' "$flying"
+  echo 4 > "$stand_in/launch-stalls"
+  launch_limit=2
+  take gone-late 5 0 > "$stand_in/out"
+  launch_limit=9
+  check "run: an app that began and ended just after its launch was given up on fails, and isn't taken again" "$(went)" is "1 1 1"
+
+  launching 'echo "3.000 end" > "$documents/telemetry/session-1.log"' "$flying"
+  echo 4 > "$stand_in/launch-stalls"
+  launch_limit=2
+  take closed-late 5 0 > "$stand_in/out"
+  check "run: but one without a still that ended well then passes" "$(went)" is "1 0 0"
+
+  launching 'echo "3.000 end" > "$documents/telemetry/session-1.log"' "$flying"
+  echo 4 > "$stand_in/launch-stalls"
+  echo 4 > "$stand_in/terminate-stalls"
+  take closed-late-slowly 5 0 > "$stand_in/out"
+  check "run: and does though the simulator is slow to be asked to end it" "$(went)" is "1 0 0"
+
+  launching 'exit' 'echo "presented: the first frame"; echo "3.000 end" > "$documents/telemetry/session-1.log"'
+  echo 30 > "$stand_in/launch-stalls"
+  bash -c 'exec -a "$0" sleep 600' "/$device/data/Corncob.app/Corncob" > /dev/null 2>&1 &
+  local left=$!
+  echo "3.000 end" > "$documents/telemetry/session-0.log"
+  take left-over 5 0 > "$stand_in/out"
+  kill "$left" 2> /dev/null
+  launch_limit=9
+  check "run: an app and a session left by a launch given up on don't pass for a run's" "$(went)" is "2 0 0"
+
+  launching 'echo "3.000 frames n=60" > "$documents/telemetry/session-1.log"' "$flying"
+  echo 4 > "$stand_in/launch-stalls"
+  echo 60 > "$stand_in/linger-stalls"
+  launch_limit=2
+  take killed-late 5 0 > "$stand_in/out"
+  launch_limit=9
+  check "run: one killed just after its launch was given up on fails, though that goes on" "$(went)" is "1 1 2"
 }
 
 # Runs that stop on an error, or show or leave the wrong thing, never taken again.

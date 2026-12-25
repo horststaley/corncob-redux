@@ -103,10 +103,10 @@ end_app() {
     if (( status != 142 )) && gone_within 5; then
       return $(( timed_out ? 0 : 1 ))
     fi
-    # The simulator answers, so it isn't stuck: it had no app to end yet. One begun since would be taken for the next's.
+    # The simulator answers, so it isn't stuck: it had no app to end yet. One begun since is ended before the next run.
     if (( status != 142 && unbegun )); then
       stop_launch
-      pkill -KILL -f "$(app_path)" && return 0
+      app_runs && return 0
       # One that has begun since and is gone again ended by itself.
       begun "$out/$name.log" && return 1
       return 0
@@ -242,6 +242,11 @@ begun() {
     compgen -G "$documents/telemetry/session-*.log" > /dev/null
 }
 
+# Whether the session the app is recording, or has recorded, is closed, as the app does when it ends well.
+closed_session() {
+  tail -n 1 "$documents"/telemetry/session-*.log 2> /dev/null | grep -q ' end$'
+}
+
 # Whether the app whose log is LOG is up within SECONDS, waited for no longer than its launch goes on.
 up_within() {
   local began=$SECONDS
@@ -255,8 +260,9 @@ up_within() {
 # One run of the app: NAME, the seconds it may take once it is seen up, when to take a screenshot as NAME.png, in seconds
 # from then (0 for none), then its options. simctl waits for the app to end, printing what it prints. The launch has a
 # time of its own, launch_limit: a run whose app hasn't begun by then is lost to the simulator, while one that began, but
-# shows nothing in first_frame_limit more, fails, as does one that ends without showing anything. A run without a
-# screenshot that overstays its seconds is ended here, and fails.
+# shows nothing in first_frame_limit more, fails, as does one that ends without showing anything, but for a run without a
+# screenshot whose session says it ended well. A run without a screenshot that overstays its seconds is ended here, and
+# fails.
 # A run with a screenshot is for that alone, taken within its seconds: a screenshot can take the simulator a minute or
 # more, so the app is given --seconds to outlast it and every check and end of it after, and is ended here then; one that
 # ended by itself fails. So does any run that stopped on an error, or crashed, unless it was meant to: none of these is
@@ -266,7 +272,10 @@ run() {
   local name=$1 limit=$2 shot=$3 option file
   shift 3
   echo "::group::$name: $*"
-  # What an earlier run or take left, a session or a file it was asked for, must not pass for this one's.
+  # What an earlier run or take left, a session or a file it was asked for, must not pass for this one's, nor must an app
+  # that a slow simulator began only once its launch had been given up on: that is ended first, as it may still write them.
+  pkill -KILL -f "$(app_path)"
+  rm -f "${documents:?}"/telemetry/session-*.log || { echo "::error::$name: an earlier session could not be removed"; failed=1; }
   rm -f "${out:?}/telemetry/${name:?}.log"
   for option in "$@"; do
     [[ $option == --capture=* || $option == --frame-times=* ]] || continue
@@ -304,12 +313,13 @@ run() {
   else
     echo "$name: not seen up $seen s after its launch"
     slow+="$name: not up $seen s after its launch"$'\n'
-    if ! kill -0 "$launched" 2> /dev/null; then
-      # A short run without a still can end well before a slow simulator has shown it: what it did is checked all the same.
-      if (( shot > 0 )) || ! tail -n 1 "$documents"/telemetry/session-*.log 2> /dev/null | grep -q ' end$'; then
-        echo "::error::$name ended $seen s after its launch, never having shown its screen"
-        failed=1
-      fi
+    if (( shot == 0 )) && ! { kill -0 "$launched" 2> /dev/null && app_runs; } && closed_session; then
+      # A short run without a still can end well before a slow simulator has shown it, or while its launch goes on: what it
+      # did is checked all the same.
+      echo "$name: ended well, never seen up"
+    elif ! kill -0 "$launched" 2> /dev/null; then
+      echo "::error::$name ended $seen s after its launch, never having shown its screen"
+      failed=1
     elif begun "$log"; then
       echo "::error::$name began, but had shown nothing $seen s after its launch, so it is ended here"
       failed=1
@@ -328,6 +338,12 @@ run() {
   wait "$launched"
   local ended=$?
   ran=$(( SECONDS - began ))
+  # A run without a still whose app began just after its launch was given up on, and ended well, isn't lost: what it did
+  # is checked all the same.
+  if (( late && shot == 0 )) && closed_session; then
+    echo "$name: ended well, though its launch had been given up on"
+    late=0
+  fi
   # A run with a still gives the app --seconds to outlast it, and every check and end of it after, so an app that ended
   # by itself ended early, which fails, and is not taken again.
   # A launch that ended just after it was given up on, having begun no app, is lost all the same.
@@ -367,7 +383,7 @@ run() {
     elif (( !stopping )) && ! tail -n 1 "$out/telemetry/$name.log" | grep -q ' end$'; then
       echo "::error::$name ended $ran s after its launch without closing its session, as when it is killed"
       failed=1
-    elif (( stopping && (late || shot > 0) )) && tail -n 1 "$out/telemetry/$name.log" | grep -q ' end$'; then
+    elif (( stopping && shot > 0 )) && tail -n 1 "$out/telemetry/$name.log" | grep -q ' end$'; then
       # Ended here, it would have had no time to: it had ended as the simulator was slow to end it.
       echo "::error::$name ended by itself, as its session says, within $ran s of its launch"
       rm -f "${out:?}/${name:?}.png"
@@ -379,8 +395,9 @@ run() {
 
 # The run NAME, as run takes it, taken again while it is lost to a slow simulator: up to its takes, each begun only while
 # there is time left for that, which each lost take and each one after it spends, so that they take a bounded time of the
-# job's. The last can go past it, by a take. Once a run has failed for want of that time, no more are begun. Each time is a warning, a slow step, and keeps a log, screenshot
-# error and session of its own; a run whose takes or time have run out, or whose take's files can't be kept, fails.
+# job's. The last can go past it, by a take. Once a run has failed for want of that time, no more are begun. Each time is
+# a warning, a slow step, and keeps a log, screenshot error and session of its own; a run whose takes or time have run
+# out, or whose take's files can't be kept, fails.
 take() {
   local name=$1 time=1 began=$SECONDS
   if (( out_of_time )); then

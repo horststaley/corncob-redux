@@ -130,9 +130,9 @@ jobs:
     name: ios / simulator runs
     runs-on: xcode-27
     # Some 85 minutes with nothing lost, slow steps among them, as four runs took on slow Macs; up to 20 for takes lost to
-    # a slow simulator and taken again (simulator-steps.sh's lost_left); and 35 to spare, as the last such take, begun
-    # just before those run out, can take 32 with each of its steps as slow as it may be. Nothing but the receiver's
-    # address check waits for this job.
+    # a slow simulator and taken again (simulator-steps.sh's lost_left); and 35 to spare, as one take begun just before
+    # those run out can take 32 with each of its steps as slow as it may be. More than one that slow can still run into
+    # this limit, which fails the job. Nothing but the receiver's address check waits for it.
     timeout-minutes: 140
     needs: simulator-app
     if: ${{ github.event_name != 'pull_request' }}
