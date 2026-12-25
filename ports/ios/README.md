@@ -564,7 +564,8 @@ back after the app has ended on time.
 A run lost to the simulator, because its launch never began the app, or its
 screenshot or the check after it never came, is taken again: up to three takes in
 all, while lost takes and those after them have cost less than 20 minutes, each
-earlier take's log kept as `NAME-takeN.log`. An app that crashes, stops on an error, ends
+earlier take's log kept as `NAME-takeN.log`. Once a run has failed for want of
+that time, the runs left are not begun, and fail. An app that crashes, stops on an error, ends
 early or without closing its session, begins but shows nothing, or never ends
 fails at once, and is never taken again. Each
 failure's error line names the run, and the step that was slow with its time.

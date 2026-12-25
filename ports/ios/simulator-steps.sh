@@ -15,6 +15,7 @@ late=0                                                                # 1 if the
 lost_to=                                                              # The slow step it was lost to, and its time.
 slow=                                                                 # The slow steps, a line each.
 rebooted=                                                             # The UDIDs of stuck simulators a reboot was tried on.
+out_of_time=0                                                         # 1 once a run failed for want of time for lost takes.
 takes=3                                                               # The times a run may be taken.
 lost_left=1200                                                        # The seconds that takes lost, and taken again, may still cost.
 
@@ -71,6 +72,11 @@ stop_launch() {
 # The path of the app's process, as a pattern: the simulator's apps are processes of the Mac's.
 app_path() {
   echo "/$device/.*/Corncob\\.app/Corncob"
+}
+
+# Whether the app's process is running, as the Mac says at once.
+app_runs() {
+  pgrep -f "$(app_path)" > /dev/null
 }
 
 # Ends the app of the run NAME, or, with UNBEGUN 1, its launch, which hasn't begun the app. 0 once it has ended here, or may have, so that how it ended goes unheeded; 1 if it ended
@@ -222,9 +228,12 @@ up() {
   grep -q '^presented: ' "$1" 2> /dev/null
 }
 
-# Whether the app has begun: what comes after is its own doing.
+# Whether the app whose log is LOG has begun, though it may have ended since: what comes after is its own doing. Its
+# process says so, or the first line it logs, or the session it records, or simctl, which names its process once the
+# launch is over.
 begun() {
-  pgrep -f "$(app_path)" > /dev/null
+  app_runs || grep -Eq "^(screen: |$bundle: [0-9])" "$1" 2> /dev/null ||
+    compgen -G "$documents/telemetry/session-*.log" > /dev/null
 }
 
 # Whether the app whose log is LOG is up within SECONDS, waited for no longer than its launch goes on.
@@ -258,11 +267,11 @@ run() {
     file=${option#*=}
     rm -f "${documents:?}/${file:?}" || { echo "::error::$name: an earlier $file could not be removed"; failed=1; }
   done
-  local log=$out/$name.log began=$SECONDS showed=0 stopping=0 unbegun=0
+  local log=$out/$name.log began=$SECONDS showed=0 stopping=0 unbegun=0 cut=0
   late=0
   xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" "$@" > "$log" 2>&1 &
   launched=$!
-  up_within "$log" "$launch_limit" || { begun && up_within "$log" "$first_frame_limit"; }
+  up_within "$log" "$launch_limit" || { begun "$log" && up_within "$log" "$first_frame_limit"; }
   local seen=$(( SECONDS - began ))
   if up "$log"; then
     showed=1
@@ -275,8 +284,16 @@ run() {
       shoot "$name" $(( limit - (SECONDS - shown) ))
       echo "$name: shot from $shooting s to $(( SECONDS - began )) s after its launch"
     elif ! gone_within "$limit"; then
-      echo "::error::$name had not ended $limit s after it was up, its limit, so it is ended here (its launch took $seen s)"
-      failed=1
+      if app_runs; then
+        echo "::error::$name had not ended $limit s after it was up, its limit, so it is ended here (its launch took $seen s)"
+        failed=1
+      else
+        echo "::warning::$name has ended, but its launch goes on $limit s after it was up, so that is stopped"
+        slow+="$name: its launch still going, its app ended, $limit s after it was up"$'\n'
+        cut=1
+        stop_launch
+        gone_within 5
+      fi
     fi
   else
     echo "$name: not seen up $seen s after its launch"
@@ -284,7 +301,7 @@ run() {
     if ! kill -0 "$launched" 2> /dev/null; then
       echo "::error::$name ended $seen s after its launch, never having shown its screen"
       failed=1
-    elif begun; then
+    elif begun "$log"; then
       echo "::error::$name began, but had shown nothing $seen s after its launch, so it is ended here"
       failed=1
     else
@@ -304,7 +321,8 @@ run() {
   ran=$(( SECONDS - began ))
   # A run with a still gives the app --seconds to outlast it, and every check and end of it after, so an app that ended
   # by itself ended early, which fails, and is not taken again.
-  if (( !stopping && (late || (showed && shot > 0)) )); then
+  # A launch that ended just after it was given up on, having begun no app, is lost all the same.
+  if (( !stopping && (late || (showed && shot > 0)) )) && { (( !unbegun )) || begun "$log"; }; then
     echo "::error::$name ended by itself, $ran s after its launch, before it was to"
     failed=1
     late=0
@@ -318,8 +336,8 @@ run() {
     failed=1
     late=0
   fi
-  # How a run the script ended ends is no matter.
-  if (( ended != 0 && !stopping && !crashing )); then
+  # How a launch the script ended, or gave up on, ends is no matter.
+  if (( ended != 0 && !stopping && !crashing && !cut && !late )); then
     echo "::error::$name ended with $ended, $ran s after its launch"
     within 30 xcrun simctl terminate "$device" "$bundle" 2> /dev/null
     failed=1
@@ -340,19 +358,31 @@ run() {
     elif (( !stopping )) && ! tail -n 1 "$out/telemetry/$name.log" | grep -q ' end$'; then
       echo "::error::$name ended $ran s after its launch without closing its session, as when it is killed"
       failed=1
+    elif (( stopping && (late || shot > 0) )) && tail -n 1 "$out/telemetry/$name.log" | grep -q ' end$'; then
+      # Ended here, it would have had no time to: it had ended as the simulator was slow to end it.
+      echo "::error::$name ended by itself, as its session says, within $ran s of its launch"
+      rm -f "${out:?}/${name:?}.png"
+      failed=1
+      late=0
     fi
   fi
 }
 
 # The run NAME, as run takes it, taken again while it is lost to a slow simulator: up to its takes, each begun only while
 # there is time left for that, which each lost take and each one after it spends, so that they take a bounded time of the
-# job's. The last can go past it, by a take at most. Each time is a warning, a slow step, and keeps a log, screenshot
+# job's. The last can go past it, by a take. Once a run has failed for want of that time, no more are begun. Each time is a warning, a slow step, and keeps a log, screenshot
 # error and session of its own; a run whose takes or time have run out, or whose take's files can't be kept, fails.
 take() {
   local name=$1 time=1 began=$SECONDS
+  if (( out_of_time )); then
+    echo "::error::$name is not run: takes lost to a slow simulator have used up their time"
+    failed=1
+    return
+  fi
   run "$@"
   while (( late )); do
     (( lost_left -= SECONDS - began ))
+    (( lost_left > 0 )) || out_of_time=1
     if (( time >= takes )); then
       echo "::error::$name was lost to a slow simulator in each of its $takes takes, the last to $lost_to"
       failed=1
@@ -377,6 +407,21 @@ take() {
     run "$@"
   done
   (( time == 1 )) || (( lost_left -= SECONDS - began ))
+}
+
+# Whether the run NAME, in each of its takes, was on the screen that WHERE names, as its log last said: its still goes if
+# not. An earlier take may have been lost before it said any.
+on_screen() {
+  local name=$1 where=$2 log
+  for log in "$out/$name.log" "$out/$name"-take[0-9].log; do
+    [[ -f $log ]] || continue
+    [[ $log == "$out/$name.log" ]] || grep -q '^screen: ' "$log" || continue
+    grep '^screen: ' "$log" | tail -n 1 | grep -qF "$where" && continue
+    echo "::error::$name was not on the screen it was for, as $(basename "$log") says: its still is removed"
+    rm -f "${out:?}/${name:?}.png"
+    failed=1
+    return
+  done
 }
 
 # Keeps FILE, which the run NAME was to leave in the app's Documents, as KEPT.

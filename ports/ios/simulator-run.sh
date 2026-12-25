@@ -39,7 +39,7 @@ source "$(dirname "$0")/simulator-steps.sh" || exit 1
 devices=$(python3 -c '
 import json, re, subprocess, sys
 def simctl(*arguments):
-    return json.loads(subprocess.run(["xcrun", "simctl", "list", "-j", *arguments], check=True, capture_output=True, text=True).stdout)
+    return json.loads(subprocess.run(["xcrun", "simctl", "list", "-j", *arguments], check=True, capture_output=True, text=True, timeout=600).stdout)
 def version(text):
     return tuple(int(part) for part in re.findall(r"\d+", text)[:2])
 # Newest first; a device of its own, such as the iPhone Duo, may have a runtime of its own too.
@@ -73,14 +73,14 @@ for role, kind in roles.items():
         continue
     udid = next((d["udid"] for r in runtimes for d in existing.get(r["identifier"], []) if d.get("deviceTypeIdentifier") == kind["identifier"]), None)
     for runtime in ([] if udid else runtimes):
-        made = subprocess.run(["xcrun", "simctl", "create", "Corncob " + kind["name"], kind["identifier"], runtime["identifier"]], capture_output=True, text=True)
+        made = subprocess.run(["xcrun", "simctl", "create", "Corncob " + kind["name"], kind["identifier"], runtime["identifier"]], capture_output=True, text=True, timeout=600)
         if made.returncode == 0:
             udid = made.stdout.strip()
             break
         print("No " + kind["name"] + " on " + runtime["identifier"] + ": " + made.stderr.strip(), file=sys.stderr)
     if udid:
         print(role + "\t" + udid + "\t" + kind["name"])
-') || exit 1
+') || { echo "::error::The simulators could not be listed or made, each step given 600 s"; exit 1; }
 echo "$devices"
 [[ $devices == iphone* ]] || { echo "No iPhone simulator is available" >&2; exit 1; }
 
@@ -179,11 +179,7 @@ duo_controls() {
   local prefix=$1 where=$2 name
   controls "$prefix"
   for name in "$prefix"-{menu,paused} "$prefix"-{flight,walking}{,-more}; do
-    if ! grep '^screen: ' "$out/$name.log" | tail -n 1 | grep -qF "$where"; then
-      echo "::error::$name was not on the screen it was for: its still is removed"
-      failed=1
-      rm -f "$out/$name.png"
-    fi
+    on_screen "$name" "$where"
   done
 }
 
@@ -228,7 +224,7 @@ while IFS=$'\t' read -r -u 3 role udid name; do
   if ! use "$udid" "$name"; then
     echo "::endgroup::"
     failed=1
-    xcrun simctl shutdown "$udid" 2> /dev/null
+    within 120 xcrun simctl shutdown "$udid" 2> /dev/null
     continue
   fi
   echo "::endgroup::"
@@ -381,7 +377,7 @@ PYTHON
     # Last on this device, as it leaves a copy of the app there that sends its sessions.
     "$(dirname "$0")/simulator-send.sh" "$device" "$app" "$out/sending" || failed=1
   fi
-  xcrun simctl shutdown "$device" 2> /dev/null
+  within 120 xcrun simctl shutdown "$device" 2> /dev/null
 done 3<<< "$devices"
 slow_steps | tee "$out/slow-steps.txt" || { echo "::error::The slow steps could not be kept"; failed=1; }
 exit "$failed"

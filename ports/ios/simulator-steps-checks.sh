@@ -8,7 +8,7 @@
 #   ports/ios/simulator-steps-checks.sh [GROUP]
 set -uo pipefail
 
-groups=(answers ending stuck launches endings takes)
+groups=(answers ending stuck launches losses crashes endings takes)
 if (( $# == 0 )); then
   logs=$(mktemp -d) || exit 1
   running=()
@@ -35,7 +35,8 @@ mkdir "$stand_in/bin" || exit 1
 # The stand-in: how long each call of a kind stalls, a line each, is in STAND_IN/KIND-stalls, then none. The app is a
 # process of its own, and the run's launch another, which ends with it, as simctl's does; a file STAND_IN/unlisted makes launchd list no app however, and a status in STAND_IN/KIND-failures
 # for a call of a kind, a line each, makes it fail with that status after its stall, doing nothing. A launch runs its line
-# of STAND_IN/app-scripts as the app, passes a signal on to it, and ends with 0 however the app ended, all as simctl does. A
+# of STAND_IN/app-scripts as the app, passes a signal on to it, and ends with 0 however the app ended, all as simctl does,
+# or lingers first for the seconds in STAND_IN/linger-stalls. A
 # screenshot is STAND_IN/shown, which sips's stand-in takes for a blank screen if it says so.
 cat > "$stand_in/bin/xcrun" << 'STAND_IN'
 #!/usr/bin/env bash
@@ -67,6 +68,7 @@ case $kind in
     app=$(cat "$STAND_IN/app")
     trap 'kill "$app" 2> /dev/null' ALRM TERM
     while kill -0 "$app" 2> /dev/null; do sleep 0.2; done
+    sleep "$(cat "$STAND_IN/linger-stalls" 2> /dev/null || echo 0)"
     exit 0
     ;;
   io)
@@ -109,10 +111,10 @@ use() {
 
 problems=0
 app=
-# Says whether ACTUAL is EXPECTED, or with has, has it in it, for the check DESCRIPTION.
+# Says whether ACTUAL is EXPECTED, or with has, has it in it, or with matches, matches it, for the check DESCRIPTION.
 check() {
   local description=$1 actual=$2 how=$3 expected=$4
-  if [[ $how == is && $actual == "$expected" || $how == has && $actual == *"$expected"* ]]; then
+  if [[ $how == is && $actual == "$expected" || $how == has && $actual == *"$expected"* || $how == matches && $actual =~ $expected ]]; then
     echo "ok: $description"
   else
     echo "FAILED: $description"
@@ -177,6 +179,7 @@ slowly() {
 
 # The runs below are of the app that each launch's line of SCRIPTS is, on a device that no other run has, nor another group.
 devices=0
+# A script that ends in a plain sleep would run on as that, without the app's name: an exit after it keeps the name.
 launching() {
   fresh
   stop "$app" "$launched"
@@ -187,7 +190,7 @@ launching() {
 }
 launch_limit=9
 first_frame_limit=1
-flying='echo "presented: the first frame"; exec sleep 600'
+flying='echo "presented: the first frame"; exec -a "$0" sleep 600'                     # Still by the app's name.
 crashes='echo "3.000 crash signal=SIGSEGV" > "$documents/telemetry/session-1.log"'
 # How the runs went: the launches there were, whether anything failed, and the error lines, of the log in STAND_IN/out.
 went() {
@@ -372,7 +375,7 @@ stuck() {
 
 # Runs on a slow simulator, kept or taken again.
 launches() {
-  launching 'echo "presented: the first frame"; sleep 2'
+  launching 'echo "presented: the first frame"; sleep 2; exit'
   echo 4 > "$stand_in/launch-stalls"
   take slow-launch 5 0 > "$stand_in/out"
   check "run: a slow launch takes none of the run's own time" "$(went)" is "1 0 0"
@@ -386,7 +389,20 @@ launches() {
   launch_limit=9
   check "run: a run whose launch never began the app is taken again, twice, and its picture kept" "$(went) $(cat "$out/no-launch.png")" is "3 0 0 picture"
   check "run: its simulator, which answers, isn't rebooted" "$(calls shutdown)" is 0
-  check "run: the warning names the launch and its time" "$(cat "$stand_in/out")" has "take 1, logged as no-launch-take1.log, was lost to its launch, which had not begun the app in "
+  check "run: the warning names the launch and its time" "$(cat "$stand_in/out")" matches "take 1, logged as no-launch-take1.log, was lost to its launch, which had not begun the app in [2-4] s"
+
+  launching '' "$flying"
+  echo 4 > "$stand_in/launch-stalls"
+  echo 1 > "$stand_in/launch-failures"
+  launch_limit=2
+  take launch-fails-late 5 1 > "$stand_in/out"
+  launch_limit=9
+  check "run: a launch that fails just after it was given up on, having begun no app, is lost all the same" "$(went)" is "2 0 0"
+
+  launching 'echo "presented: the first frame"; echo "3.000 end" > "$documents/telemetry/session-1.log"'
+  echo 60 > "$stand_in/linger-stalls"
+  take lingering 2 0 > "$stand_in/out"
+  check "run: an app that ended well, though its launch goes on, passes" "$(went)" is "1 0 0"
 
   launching 'sleep 20; exit' 'echo "presented: the first frame"; sleep 1'
   echo 4 > "$stand_in/launch-stalls"
@@ -403,7 +419,10 @@ launches() {
   launch_limit=9
   first_frame_limit=1
   check "run: an app begun as its launch runs out of time still has time to show itself" "$(went)" is "1 0 0"
+}
 
+# Runs whose screenshot, or the check after it, is slow.
+losses() {
   launching "$flying"
   echo 3 > "$stand_in/launch-stalls"
   echo 6 > "$stand_in/io-stalls"
@@ -414,7 +433,7 @@ launches() {
   echo 9 > "$stand_in/io-stalls"
   take lost-shot 4 1 > "$stand_in/out"
   check "run: a run whose screenshot is too slow is taken again" "$(went) $(cat "$out/lost-shot.png")" is "2 0 0 flying"
-  check "run: the warning names the screenshot and its time" "$(cat "$stand_in/out")" has "was lost to its screenshot, not taken in "
+  check "run: the warning names the screenshot and its time" "$(cat "$stand_in/out")" matches "was lost to its screenshot, not taken in [1-3] s"
 
   launching "$flying" "$flying"
   printf '%s\n' 1.5 2.5 4.5 > "$stand_in/spawn-stalls"
@@ -423,7 +442,7 @@ launches() {
 }
 
 # Runs that fail by themselves, never taken again, and one meant to crash.
-endings() {
+crashes() {
   launching "echo 'presented: the first frame'; sleep 2; $crashes" "$flying"
   echo 9 > "$stand_in/io-stalls"
   take crash-in-slow-shot 5 1 > "$stand_in/out"
@@ -434,6 +453,13 @@ endings() {
   echo 9 > "$stand_in/io-stalls"
   take crash-and-lost-shot 4 1 > "$stand_in/out"
   check "run: nor is one that crashed, its launch still going as its screenshot was given up on" "$(went)" is "1 1 1"
+
+  launching 'echo "presented: the first frame"; sleep 6; echo "6.000 end" > "$documents/telemetry/session-1.log"' "$flying"
+  echo 9 > "$stand_in/io-stalls"
+  echo 4 > "$stand_in/terminate-stalls"
+  take end-in-slow-end 4 1 > "$stand_in/out"
+  check "run: nor is one that ended by itself while the simulator was slow to end it" "$(went)" is "1 1 1"
+  check "run: which its session tells" "$(cat "$stand_in/out")" has "::error::end-in-slow-end ended by itself, as its session says"
 
   launching "echo 'presented: the first frame'; $crashes" "$flying"
   take crash-without-still 5 0 > "$stand_in/out"
@@ -452,7 +478,10 @@ endings() {
   take meant-crash 5 0 > "$stand_in/out"
   crashing=0
   check "run: an app meant to crash may" "$(went)" is "1 0 0"
+}
 
+# Runs that end early, hang, or show or leave the wrong thing, never taken again.
+endings() {
   launching 'echo "presented: the first frame"; sleep 2' "$flying"
   echo 3 > "$stand_in/io-stalls"
   take early-end 9 1 > "$stand_in/out"
@@ -462,15 +491,34 @@ endings() {
   launching "$flying" "$flying"
   take overstay 2 0 > "$stand_in/out"
   check "run: an app that is up and never ends is ended, fails, and isn't taken again" "$(went)" is "1 1 1"
-  check "run: and is told from one that ended by itself, with its limit and its launch's time" "$(cat "$stand_in/out")" has \
-    "::error::overstay had not ended 2 s after it was up, its limit, so it is ended here (its launch took "
+  check "run: and is told from one that ended by itself, with its limit and its launch's time" "$(cat "$stand_in/out")" matches \
+    "::error::overstay had not ended 2 s after it was up, its limit, so it is ended here \(its launch took [0-9]+ s\)"
 
   launching 'echo "screen: 874x402"; sleep 20; exit' "$flying"
   launch_limit=2
   take no-frame 5 0 > "$stand_in/out"
   launch_limit=9
   check "run: an app that began, but shows nothing, fails, and isn't taken again" "$(went)" is "1 1 1"
-  check "run: and says so" "$(cat "$stand_in/out")" has "::error::no-frame began, but had shown nothing "
+  check "run: and says so" "$(cat "$stand_in/out")" matches "::error::no-frame began, but had shown nothing [2-6] s after its launch"
+
+  launching 'echo "screen: 874x402"' "$flying"
+  echo 60 > "$stand_in/linger-stalls"
+  launch_limit=2
+  take gone-unseen 5 0 > "$stand_in/out"
+  launch_limit=9
+  check "run: an app that began and ended unseen, its launch going on, fails, and isn't taken again" "$(went)" is "1 1 1"
+
+  launching 'echo "com.example.app: 4242"' "$flying"
+  echo 4 > "$stand_in/launch-stalls"
+  launch_limit=2
+  take gone-late 5 0 > "$stand_in/out"
+  launch_limit=9
+  check "run: so does one that began and ended just after its launch was given up on" "$(went)" is "1 1 1"
+
+  launching "echo 'presented: the first frame'; $crashes" "$flying"
+  echo 60 > "$stand_in/linger-stalls"
+  take crash-lingering 2 0 > "$stand_in/out"
+  check "run: so does one that crashed, its launch going on" "$(went)" is "1 1 1"
 
   launching 'sleep 20; exit' "$flying"
   launch_limit=2
@@ -504,6 +552,21 @@ endings() {
   fetch unmade unmade.png unmade.png >> "$stand_in/out"
   check "fetch: a picture the run didn't make fails, an earlier one not taken for it" "$(went) $([[ -f $out/unmade.png ]] && echo kept)" is "1 1 1 "
   check "fetch: and says so" "$(cat "$stand_in/out")" has "::error::unmade left no unmade.png"
+
+  fresh
+  echo 'screen: the outer one' > "$out/screens-take1.log"
+  echo 'no screen yet' > "$out/screens-take2.log"
+  printf '%s\n' 'screen: the outer one' 'screen: the inner one' > "$out/screens.log"
+  touch "$out/screens.png"
+  on_screen screens 'the outer one' > /dev/null
+  check "on_screen: a run whose last take was on another screen fails" "$failed $([[ -f $out/screens.png ]] && echo kept)" is "1 "
+  failed=0
+  on_screen screens 'the inner one' > "$stand_in/out"
+  check "on_screen: so does one whose earlier take was, however slow the simulator was then" "$failed $(cat "$stand_in/out")" has "1 ::error::screens was not on the screen it was for, as screens-take1.log says"
+  failed=0
+  echo 'screen: the inner one' > "$out/screens-take1.log"
+  on_screen screens 'the inner one' > /dev/null
+  check "on_screen: one whose takes all were on its screen passes" "$failed" is 0
 }
 
 # Taking runs again, and the slow steps.
@@ -584,9 +647,11 @@ takes() {
   fresh
   lost_left=300
   echo 1 > "$stand_in/late"
-  echo 290 > "$stand_in/durations"
+  printf '%s\n' 290 40 > "$stand_in/durations"
   take just-in-time-still 300 13 > /dev/null
   check "take: a run lost with some time left is taken again" "$(calls run) $failed" is "2 0"
+  take next-still 300 13 > /dev/null
+  check "take: once a retake that passed used up the time, the next run is still begun" "$(calls run) $failed" is "3 0"
 
   fresh
   lost_left=200
@@ -595,6 +660,10 @@ takes() {
   take late-still 300 13 > "$stand_in/out"
   check "take: a run with no time left to take it again fails, not taken again" "$(calls run) $failed" is "1 1"
   check "take: and says so" "$(cat "$stand_in/out")" has "no time is left to take it again"
+  take next-still 300 13 > "$stand_in/out"
+  check "take: once a run has failed for want of time, no more are begun, and each says so" \
+    "$(calls run) $(cat "$stand_in/out")" is "1 ::error::next-still is not run: takes lost to a slow simulator have used up their time"
+  out_of_time=0
   check "take: its log stays the run's" "$(cat "$out/late-still.log")" is "take 1 of late-still"
 
   fresh
