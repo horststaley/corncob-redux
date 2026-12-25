@@ -1,22 +1,29 @@
-# The steps of simulator-run.sh that a slow simulator can stall, each timed: a check the simulator doesn't answer in
-# time is asked again, with longer, before it counts as unanswered, and a simulator that never ends the app is
-# rebooted, and a run the simulator is too slow for the still of is taken again. Steps that took long are kept for
-# slow_steps, which lists them. Sourced by simulator-run.sh, and by simulator-steps-checks.sh, which tries them on a
-# simctl that stalls.
+# The steps of simulator-run.sh that a slow simulator can stall, each with a time of its own: a run of the app, from its
+# launch to its end, and its screenshot; a check the simulator doesn't answer in time, asked again, with longer, before it
+# counts as unanswered; and a simulator that never ends the app, rebooted. A run lost to a slow launch, screenshot or
+# simulator is taken again. Steps that took long are kept for slow_steps, which lists them. Sourced by simulator-run.sh,
+# by simulator-send.sh, and by simulator-steps-checks.sh, which tries them on a simctl that stalls.
 #
-# They use simulator-run.sh's device, bundle, out and failed, and its run, which takes a run of the app.
+# They use simulator-run.sh's device, bundle, documents, out, display, crashing and failed.
 
 tries=(30 60 120)                                                     # The seconds each try at a check is given.
+launch_limit=240                                                      # The seconds a launch may take to begin the app.
+first_frame_limit=60                                                  # The seconds more for an app begun by then to show itself.
 launched=                                                             # The run's simctl launch, ending with the app.
-late=0                                                                # 1 if the simulator was too slow for the run's still.
+ran=0                                                                 # The seconds the run took, from its launch to its end.
+late=0                                                                # 1 if the run was lost to a slow simulator.
+lost_to=                                                              # The slow step it was lost to, and its time.
 slow=                                                                 # The slow steps, a line each.
 rebooted=                                                             # The UDIDs of stuck simulators a reboot was tried on.
-takes=3                                                               # The times a run with a still may be taken.
-retakes_left=600                                                      # The seconds left for runs taken again, at most.
+takes=3                                                               # The times a run may be taken.
+lost_left=1200                                                        # The seconds that lost takes may still cost, in all.
 
-# COMMAND, stopped by SIGALRM, 142, after SECONDS; 127 if it can't be run.
+# COMMAND, killed after SECONDS, with 142 then; 127 if it can't be run. The time is kept outside COMMAND: simctl launch
+# passes a signal it gets on to the app, and ends with 0 once that has killed the app.
 within() {
-  perl -e 'alarm shift; exec @ARGV or exit 127' "$@"
+  perl -e 'my $seconds = shift; defined(my $pid = fork) or exit 127; if (!$pid) { exec @ARGV or exit 127 }
+    $SIG{ALRM} = sub { kill KILL => $pid; waitpid $pid, 0; exit 142 }; alarm $seconds; waitpid $pid, 0; alarm 0;
+    exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' "$@"
 }
 
 # Keeps STEP, which took SECONDS, for the slow steps, if that is THRESHOLD or more.
@@ -46,106 +53,313 @@ running() {
   return 2
 }
 
-# Ends the app, after the screenshot of the run NAME, whose launch its alarm stops at DEADLINE, in SECONDS. 0 once it
-# has ended here, or may have, so that how it ended goes unheeded; 1 if it ended by itself, so that how it ended counts:
-# its launch ended a second or more before the deadline, before simctl was asked, or simctl, failing to end it, found its
-# launch gone, or gone within 5 s, no try having timed out (past the deadline, only a simctl error while the app still
-# ran, its launch stopped by its alarm, would make that wrong); 2 if its launch was gone past the deadline, which its
-# alarm may have stopped with the app still running, and simctl then ended the app, or the simulator was stuck, so that
-# the launch's status says which: SIGALRM's 142 if its alarm did. A simulator that doesn't end it, each try
+# Whether the run's launch ends within SECONDS, as it does with the app.
+gone_within() {
+  local began=$SECONDS
+  while kill -0 "$launched" 2> /dev/null; do
+    (( SECONDS - began < $1 )) || return 1
+    sleep 1
+  done
+}
+
+# Stops the run's launch, with a signal it can't pass on to the app.
+stop_launch() {
+  pkill -KILL -P "$launched" 2> /dev/null
+  kill -KILL "$launched" 2> /dev/null
+}
+
+# Ends the app of the run NAME. 0 once it has ended here, or may have, so that how it ended goes unheeded; 1 if it ended
+# by itself, so that how it ended counts: its launch had ended before simctl was asked, or simctl, failing to end it,
+# found its launch gone, or gone within 5 s, no try having timed out. A simulator that doesn't end it, each try
 # given longer than the last, is stuck: its launch is stopped, and it is rebooted, once, each step of that timed; a
 # simulator stuck again after that, or one that doesn't shut down or boot again, fails, and its run isn't taken again.
 # The app, and what it has kept, such as the run's session, stay on the simulator through the reboot.
 end_app() {
-  local name=$1 deadline=$2 seconds began status spent waited gone=0 timed_out=0
-  if ! kill -0 "$launched" 2> /dev/null; then
-    (( SECONDS < deadline - 1 )) && return 1
-    gone=1
-  fi
+  local name=$1 asked=$SECONDS seconds began status spent timed_out=0
+  kill -0 "$launched" 2> /dev/null || return 1
   for seconds in "${tries[@]}"; do
     began=$SECONDS
     within "$seconds" xcrun simctl terminate "$device" "$bundle" 2> /dev/null
     status=$?
     spent=$(( SECONDS - began ))
     took "$name: ending the app" "$spent" 10
-    (( status == 0 )) && return $(( gone ? 2 : 0 ))
-    if (( status != 142 )); then
-      # simctl found nothing to end, as the launch's end soon shows, or failed, the launch going on.
-      waited=0
-      while (( waited < 5 )) && kill -0 "$launched" 2> /dev/null; do
-        sleep 1
-        (( waited += 1 ))
-      done
-      if ! kill -0 "$launched" 2> /dev/null; then
-        return $(( timed_out ? 0 : 1 ))
-      fi
+    (( status == 0 )) && return 0
+    # simctl found nothing to end, as the launch's end soon shows, or failed, the launch going on.
+    if (( status != 142 )) && gone_within 5; then
+      return $(( timed_out ? 0 : 1 ))
     fi
     (( status == 142 )) && timed_out=1
     echo "::warning::$name: simctl did not end the app (it ended with $status after $spent s of $seconds)"
     slow+="$name: the app not ended, after $spent s"$'\n'
   done
-  pkill -P "$launched" 2> /dev/null
-  kill "$launched" 2> /dev/null
+  stop_launch
   if [[ $rebooted == *" $device"* ]]; then
-    echo "::error::$name could not be ended after its screenshot, though a reboot of its simulator had been tried once for that"
+    echo "::error::$name could not be ended in $(( SECONDS - asked )) s, though a reboot of its simulator had been tried once for that"
     failed=1
     late=0
-    return $(( gone ? 2 : 0 ))
+    return 0
   fi
   rebooted+=" $device"
-  echo "::warning::$name could not be ended after its screenshot: its simulator is stuck, so it is to be rebooted"
+  echo "::warning::$name could not be ended in $(( SECONDS - asked )) s: its simulator is stuck, so it is to be rebooted"
   began=$SECONDS
   if ! within 120 xcrun simctl shutdown "$device" 2> /dev/null; then
-    echo "::error::The stuck simulator could not be shut down to reboot it"
+    echo "::error::The simulator stuck on $name could not be shut down to reboot it, in $(( SECONDS - began )) s"
     failed=1
     late=0
     slow+="$name: the simulator stuck, and not shut down to reboot it"$'\n'
   elif ! within 120 xcrun simctl boot "$device" 2> /dev/null ||
       ! within 300 xcrun simctl bootstatus "$device" -b > /dev/null 2>&1; then
-    echo "::error::The stuck simulator could not be booted again"
+    echo "::error::The simulator stuck on $name could not be booted again, in $(( SECONDS - began )) s"
     failed=1
     late=0
     slow+="$name: the simulator stuck, and not booted again"$'\n'
   else
     slow+="$name: the simulator rebooted as stuck, in $(( SECONDS - began )) s"$'\n'
   fi
-  return $(( gone ? 2 : 0 ))
+  return 0
 }
 
-# The run with a still NAME, LIMIT and SHOT as run takes them, with its options, taken again while the simulator is too
-# slow for its still, its app still running then: up to its takes, each begun only while its LIMIT is left of the
-# seconds for them all, which each spends as it takes them, so that a job slow simulators already bring near an hour
-# keeps to its 90 minutes. Ending a stuck app can take one past its LIMIT, as it can any run. Each time is a warning, a
-# slow step, and keeps a log, screenshot error and session of its own; a run whose takes or seconds have run out, or
-# whose take's files can't be kept, fails.
+# Notes that the run NAME is lost to a slow STEP, to be taken again, unless it turns out to have failed by itself.
+lose() {
+  late=1
+  lost_to=$2
+  echo "::warning::$1 is lost to $2"
+}
+
+# The colours in the BMP that is its argument, counted as its pixels' red, green and blue.
+count_colours='
+import sys
+data = open(sys.argv[1], "rb").read()
+offset = int.from_bytes(data[10:14], "little")
+width = int.from_bytes(data[18:22], "little", signed=True)
+height = abs(int.from_bytes(data[22:26], "little", signed=True))
+step = int.from_bytes(data[28:30], "little") // 8
+stride = (width * step + 3) // 4 * 4
+print(len({data[offset + y * stride + x * step:offset + y * stride + x * step + 3] for y in range(height) for x in range(width)}))
+'
+# A screenshot of the app on the screen, as NAME.png, turned upright, taken within SECONDS: the app is landscape, and
+# the simulator, held landscape right, gives some devices' screens as they stand in portrait.
+shoot() {
+  local name=$1 seconds=$2
+  (( seconds > 0 )) || seconds=1                                               # alarm 0 would be none.
+  local began=$SECONDS status
+  within "$seconds" xcrun simctl io "$device" screenshot ${display:+--display="$display"} "$out/$name.png" > /dev/null 2> "$out/$name.err"
+  status=$?
+  if (( status != 0 )); then
+    rm -f "$out/$name.png"
+    took "$name: its screenshot, which failed" $(( SECONDS - began )) 30
+    # One the simulator was too slow for, the app still running, is taken again.
+    if (( status == 142 )) && kill -0 "$launched" 2> /dev/null; then
+      lose "$name" "its screenshot, not taken in $seconds s"
+      return
+    fi
+    echo "::error::No screenshot of $name, after $(( SECONDS - began )) s: $(cat "$out/$name.err")"
+    failed=1
+    return
+  fi
+  rm -f "$out/$name.err"
+  echo "$name: screenshot taken in $(( SECONDS - began )) s"
+  took "$name: its screenshot" $(( SECONDS - began )) 30
+  # The app's output can reach its log late, and the simulator can stall, so the shot can come after the app has ended,
+  # and show the home screen. An app still running as soon as the shot is taken was on the screen for it.
+  local state asked=$SECONDS
+  running "$name"
+  state=$?
+  if (( state != 0 )); then
+    if (( state == 1 )); then
+      echo "::error::$name had ended by its screenshot, which shows something else: it is removed"
+      failed=1
+    else
+      lose "$name" "launchd, which did not say in $(( SECONDS - asked )) s whether the app was still running by its screenshot"
+    fi
+    rm -f "$out/$name.png"
+    return
+  fi
+  # A screen that shows nothing, or next to nothing, as a display not yet live does, has a colour or a few in a 32x32
+  # thumbnail; the app's flight and walking have hundreds, and even the CPU renderer's plainest flight over 400.
+  local colours
+  colours=$(sips -s format bmp -z 32 32 "$out/$name.png" --out "$out/$name.thumbnail.bmp" > /dev/null &&
+    python3 -I -c "$count_colours" "$out/$name.thumbnail.bmp")
+  rm -f "$out/$name.thumbnail.bmp"
+  if ! [[ $colours =~ ^[0-9]+$ ]] || (( colours < 100 )); then
+    echo "::error::The screenshot of $name is of a blank screen, or one that could not be read: it is removed"
+    failed=1
+    rm -f "$out/$name.png"
+    return
+  fi
+  local width height
+  read -r width height < <(sips -g pixelWidth -g pixelHeight "$out/$name.png" | awk '/pixelWidth/ {w = $2} /pixelHeight/ {h = $2} END {print w, h}')
+  # A screenshot that can't be read or turned upright is no still of the run: it goes.
+  if ! [[ $width =~ ^[0-9]+$ && $height =~ ^[0-9]+$ ]]; then
+    echo "::error::The screenshot of $name could not be read"
+    failed=1
+    rm -f "$out/$name.png"
+    return
+  fi
+  if (( height > width )) && ! sips --rotate 270 "$out/$name.png" > /dev/null; then
+    echo "::error::The screenshot of $name could not be turned"
+    failed=1
+    rm -f "$out/$name.png"
+  fi
+}
+
+# Whether the app whose log is LOG is up, which it says once it has presented its first frame.
+up() {
+  grep -q '^presented: ' "$1" 2> /dev/null
+}
+
+# Whether the app whose log is LOG has begun, as its log or its session shows: what comes after is its own doing.
+begun() {
+  grep -q '^screen: ' "$1" 2> /dev/null || compgen -G "$documents/telemetry/session-*.log" > /dev/null
+}
+
+# Whether the app whose log is LOG is up within SECONDS, waited for no longer than its launch goes on.
+up_within() {
+  local began=$SECONDS
+  until up "$1"; do
+    (( SECONDS - began < $2 )) && kill -0 "$launched" 2> /dev/null || break
+    sleep 1
+  done
+  up "$1"
+}
+
+# One run of the app: NAME, the seconds it may take once it is seen up, when to take a screenshot as NAME.png, in seconds
+# from then (0 for none), then its options. simctl waits for the app to end, printing what it prints. The launch has a
+# time of its own, launch_limit: a run whose app hasn't begun by then is lost to the simulator, while one that began, but
+# shows nothing in first_frame_limit more, fails, as does one that ends without showing anything. A run without a
+# screenshot that overstays its seconds is ended here, and fails.
+# A run with a screenshot is for that alone, taken within its seconds: a screenshot can take the simulator a minute or
+# more, so the app is given --seconds to outlast it and every check and end of it after, and is ended here then; one that
+# ended by itself fails. So does any run that stopped on an error, or crashed, unless it was meant to: none of these is
+# taken again, however slow the simulator was too.
+# The session the run recorded, if it recorded one, is kept, named for it.
+run() {
+  local name=$1 limit=$2 shot=$3 option file
+  shift 3
+  echo "::group::$name: $*"
+  # What an earlier run or take left, a session or a file it was asked for, must not pass for this one's.
+  rm -f "${out:?}/telemetry/${name:?}.log"
+  for option in "$@"; do
+    [[ $option == --capture=* || $option == --frame-times=* ]] || continue
+    file=${option#*=}
+    rm -f "${documents:?}/${file:?}" || { echo "::error::$name: an earlier $file could not be removed"; failed=1; }
+  done
+  local log=$out/$name.log began=$SECONDS showed=0 stopping=0
+  late=0
+  xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" "$@" > "$log" 2>&1 &
+  launched=$!
+  up_within "$log" "$launch_limit" || { begun "$log" && up_within "$log" "$first_frame_limit"; }
+  local seen=$(( SECONDS - began ))
+  if up "$log"; then
+    showed=1
+    echo "$name: seen up $seen s after its launch"
+    took "$name: its launch" "$seen" 30
+    if (( shot > 0 )); then
+      local shown=$SECONDS shooting
+      sleep "$shot"
+      shooting=$(( SECONDS - began ))
+      shoot "$name" $(( limit - (SECONDS - shown) ))
+      echo "$name: shot from $shooting s to $(( SECONDS - began )) s after its launch"
+    elif ! gone_within "$limit"; then
+      echo "::error::$name had not ended $limit s after it was up, its limit, so it is ended here (its launch took $seen s)"
+      failed=1
+    fi
+  else
+    echo "$name: not seen up $seen s after its launch"
+    slow+="$name: not up $seen s after its launch"$'\n'
+    if ! kill -0 "$launched" 2> /dev/null; then
+      echo "::error::$name ended $seen s after its launch, never having shown its screen"
+      failed=1
+    elif begun "$log"; then
+      echo "::error::$name began, but had shown nothing $seen s after its launch, so it is ended here"
+      failed=1
+    else
+      lose "$name" "its launch, which had not begun the app in $seen s"
+    fi
+  fi
+  if (( shot > 0 )) || kill -0 "$launched" 2> /dev/null; then
+    end_app "$name" && stopping=1
+  fi
+  if ! gone_within 30; then
+    echo "::warning::$name: its launch went on 30 s after its app was ended, so it is stopped"
+    stop_launch
+  fi
+  wait "$launched"
+  local ended=$?
+  ran=$(( SECONDS - began ))
+  # A run with a still gives the app --seconds to outlast it, and every check and end of it after, so an app that ended
+  # by itself ended early, which fails, and is not taken again.
+  if (( !stopping && (late || (showed && shot > 0)) )); then
+    echo "::error::$name ended by itself, $ran s after its launch, before it was to"
+    failed=1
+    late=0
+  fi
+  cat "$log"
+  echo "::endgroup::"
+  # An app that stopped on an error, still showing, may have been shot.
+  if grep -q '^ERROR: ' "$log"; then
+    echo "::error::$name stopped on an error: any screenshot of it is removed"
+    rm -f "${out:?}/${name:?}.png"
+    failed=1
+    late=0
+  fi
+  # How a run the script ended ends is no matter.
+  if (( ended != 0 && !stopping && !crashing )); then
+    echo "::error::$name ended with $ended, $ran s after its launch"
+    within 30 xcrun simctl terminate "$device" "$bundle" 2> /dev/null
+    failed=1
+  fi
+  local session
+  for session in "$documents"/telemetry/session-*.log; do
+    [[ -f $session ]] || continue
+    mv "$session" "$out/telemetry/$name.log" || { echo "::error::The session of $name could not be kept"; failed=1; late=0; }
+  done
+  # simctl may end with 0 though the app crashed, so its session is asked too.
+  if (( !crashing )) && grep -Eq '^[0-9.]+ crash signal=' "$out/telemetry/$name.log" 2> /dev/null; then
+    echo "::error::$name crashed, as its session says"
+    rm -f "${out:?}/${name:?}.png"
+    failed=1
+    late=0
+  fi
+}
+
+# The run NAME, as run takes it, taken again while it is lost to a slow simulator: up to its takes, each begun only while
+# there is time left for lost takes, which each spends as it is lost, so that the job keeps to its time. The last can go
+# past it, by a take at most. Each time is a warning, a slow step, and keeps a log, screenshot error and session of its
+# own; a run whose takes or time have run out, or whose take's files can't be kept, fails.
 take() {
-  local name=$1 limit=$2 time=1 began
+  local name=$1 time=1 began=$SECONDS
   run "$@"
   while (( late )); do
+    (( lost_left -= SECONDS - began ))
     if (( time >= takes )); then
-      echo "::error::$name had no still in its $takes takes: the simulator was too slow for each"
+      echo "::error::$name was lost to a slow simulator in each of its $takes takes, the last to $lost_to"
       failed=1
       return
     fi
-    if (( limit > retakes_left )); then
-      echo "::error::$name had no still, the simulator too slow for it, and no time is left to take it again"
+    if (( lost_left <= 0 )); then
+      echo "::error::$name was lost to $lost_to, and no time is left to take it again"
       failed=1
       return
     fi
     if ! mv "$out/$name.log" "$out/$name-take$time.log" ||
         { [[ -f $out/$name.err ]] && ! mv "$out/$name.err" "$out/$name-take$time.err"; } ||
         { [[ -f $out/telemetry/$name.log ]] && ! mv "$out/telemetry/$name.log" "$out/telemetry/$name-take$time.log"; }; then
-      echo "::error::$name had no still, and its log, screenshot error or session could not be kept to take it again"
+      echo "::error::$name was lost to $lost_to, and its log, screenshot error or session could not be kept to take it again"
       failed=1
       return
     fi
-    echo "::warning::$name is taken again: the simulator was too slow for its still on take $time, logged as $name-take$time.log"
-    slow+="$name: taken again, the simulator too slow for its still on take $time"$'\n'
+    echo "::warning::$name is taken again: take $time, logged as $name-take$time.log, was lost to $lost_to"
+    slow+="$name: taken again, take $time lost to $lost_to"$'\n'
     (( time += 1 ))
     began=$SECONDS
     run "$@"
-    (( retakes_left -= SECONDS - began ))
   done
+}
+
+# Keeps FILE, which the run NAME was to leave in the app's Documents, as KEPT.
+fetch() {
+  cp "$documents/$2" "$out/$3" 2> /dev/null || { echo "::error::$1 left no $2, $ran s after its launch"; failed=1; }
 }
 
 # Lists the slow steps.
