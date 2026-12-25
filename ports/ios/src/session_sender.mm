@@ -12,7 +12,7 @@ namespace {
 namespace telemetry = corncob::ios::telemetry;
 
 // The Info.plist's name for the receiver's address, empty unless CORNCOB_IOS_RECEIVER is given to the build. It is
-// private: it's never printed, nor is an error's text, which could hold it.
+// private: it's never printed, nor is an error's text, which could hold it, but only its domain and number.
 NSString *const address_key{@"CorncobSessionReceiver"};
 
 } // anonymous namespace
@@ -106,13 +106,17 @@ NSString *const address_key{@"CorncobSessionReceiver"};
   // The app may be suspended as this is sent: the system is asked for the time to finish, and when it gives no more, the
   // sending is given up until later.
   __block UIBackgroundTaskIdentifier kept_running{UIBackgroundTaskInvalid};
+  __block bool given_up{false};
   dispatch_block_t const let_rest{^{
     if(kept_running != UIBackgroundTaskInvalid) [self->application endBackgroundTask:kept_running];
     kept_running = UIBackgroundTaskInvalid;
   }};
   kept_running = [application beginBackgroundTaskWithName:@"session" expirationHandler:^{
     dispatch_sync(self->queue, ^{
-      if(kept_running != UIBackgroundTaskInvalid) [self->sending cancel];
+      if(kept_running != UIBackgroundTaskInvalid) {
+        given_up = true;
+        [self->sending cancel];
+      }
       let_rest();
     });
   }];
@@ -126,14 +130,21 @@ NSString *const address_key{@"CorncobSessionReceiver"};
   sending = [network uploadTaskWithRequest:request fromFile:[NSURL fileURLWithPath:@(file.c_str())]
                          completionHandler:^(NSData *, NSURLResponse *const response, NSError *const error) {
     bool const answered{!error && [response isKindOfClass:NSHTTPURLResponse.class]};
-    [self sent:file status:answered ? static_cast<int>(static_cast<NSHTTPURLResponse *>(response).statusCode) : 0];
+    std::string problem;
+    if(error) {
+      problem = std::string{", "} + error.domain.UTF8String + ' ' + std::to_string(error.code);
+      // One that had ended by itself just before has an error of its own.
+      if(given_up && error.code == NSURLErrorCancelled) problem += ", given up as its background time ran out";
+    }
+    [self sent:file status:answered ? static_cast<int>(static_cast<NSHTTPURLResponse *>(response).statusCode) : 0 problem:problem];
     // Only now, when the next, if there is one, has asked for its own time.
     let_rest();
   }];
   [sending resume];
 }
 
-- (void)sent:(std::filesystem::path const &)file status:(int)status {
+// PROBLEM is what to print after the status, if there was an error.
+- (void)sent:(std::filesystem::path const &)file status:(int)status problem:(std::string const &)problem {
   bool const was_stopped{stopped && status == 0};
   sending = nil;
   stopped = NO;
@@ -143,7 +154,7 @@ NSString *const address_key{@"CorncobSessionReceiver"};
   } else {
     auto const result{outbox->answered(file, status)};
     std::cout << "session sending: " << file.stem().string() << ' '
-              << (result == telemetry::send_result::sent ? "sent" : result == telemetry::send_result::refused ? "refused" : "failed") << ", status " << status << std::endl;
+              << (result == telemetry::send_result::sent ? "sent" : result == telemetry::send_result::refused ? "refused" : "failed") << ", status " << status << problem << std::endl;
     if(result == telemetry::send_result::failed) {
       [self rest];
       auto const attempt{attempts};

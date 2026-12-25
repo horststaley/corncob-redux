@@ -578,6 +578,12 @@ failure's error line names the run, and the step that was slow with its time.
 [simulator-steps-checks.sh](simulator-steps-checks.sh) tries all this on a
 stand-in for `simctl` that stalls, on any machine, as CI does before the runs.
 
+A session sent as the app is left can end with no answer, as when iOS gives the
+app no more time for it. simulator-send.sh warns of that, rather than fails,
+only where the stand-in receiver was to fail the session anyway, had nothing of
+it, and gets it once at the app's next start. simulator-steps-checks.sh tries
+that too.
+
 ### How it is built
 
 The top-level CMakeLists.txt builds the app when `CMAKE_SYSTEM_NAME` is `iOS`,

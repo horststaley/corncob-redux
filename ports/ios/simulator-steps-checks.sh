@@ -2,13 +2,14 @@
 # Checks simulator-steps.sh's steps on a stand-in for simctl that stalls as each check says, as a slow simulator does:
 # a check that times out is asked again rather than taken for the app's end, a stuck simulator is rebooted once, a run lost
 # to a slow launch, screenshot or simulator is taken again, one whose app crashed, ended early or hung is not, and the
-# slow steps are listed. The groups of checks, which mostly wait, run at the same time, each on a stand-in of its own; one
-# can be run alone. Needs only bash, perl and python3.
+# slow steps are listed. Checks simulator-send.sh's step that leaves the app as the receiver fails too, on made-up tries.
+# The groups of checks, which mostly wait, run at the same time, each on a stand-in of its own; one can be run alone. Needs
+# only bash, perl and python3.
 #
 #   ports/ios/simulator-steps-checks.sh [GROUP]
 set -uo pipefail
 
-groups=(setup answers ending stuck launches losses crashes endings unshown belated wrongs leftovers pictures statuses takes)
+groups=(setup answers ending stuck launches losses crashes endings unshown belated wrongs leftovers pictures statuses takes unanswered)
 if (( $# == 0 )); then
   logs=$(mktemp -d) || exit 1
   running=()
@@ -1061,6 +1062,73 @@ takes() {
   check "slow_steps: a slow step is listed, a quick one not" "$(slow_steps)" is $'Slow steps:\n  a slow step: 12 s'
   slow=
   check "slow_steps: none, when none were slow" "$(slow_steps)" is "Slow steps: none"
+}
+
+# simulator-send.sh's step that leaves the app while the receiver fails, its own lines, with a made-up app and receiver.
+unanswered() {
+  local send step
+  send=$(dirname "$0")/simulator-send.sh
+  eval "$(sed -n '/^complain() {$/,/^}$/p; /^expect() {$/,/^}$/p; /^await() {$/,/^}$/p' "$send")"
+  step=$(sed -n '/^start left-failing$/,/^expect /p' "$send")
+  work=$stand_in/work
+  mkdir "$work"
+  sleep() { :; }
+  start() { echo left > "$work/newest"; }
+  go_home() { :; }
+  quit() { :; }
+  newest() { cat "$work/newest"; }
+  play() {
+    echo next > "$work/newest"
+    printf '%s' "$next" >> "$out/requests.txt"
+  }
+  # The step, where the app says SAID of its try, the receiver was sent HAD by then, and NEXT at the app's next start, each
+  # request a line; then whether it failed, and its warnings.
+  leaving() {
+    local said=$1 had=$2 next=$3
+    printf 'presented: the first frame\r\n%s\r\n' "$said" > "$out/left-failing.log"
+    printf '%s' "$had" > "$out/requests.txt"
+    touch "$work/failing"
+    expected=
+    failed=0
+    eval "$step" > "$stand_in/out"
+    ended="$failed $(grep -c '^::warning::' "$stand_in/out")"
+  }
+  local no_answer='session sending: left failed, status 0, NSURLErrorDomain -999, given up as its background time ran out'
+  local failing='session sending: left failed, status 503' once=$'left 200\nnext 200\n'
+
+  leaving "$failing" $'left 503\n' "$once"
+  check "left-failing: a try the receiver failed, sent at the next start, passes" "$ended" is "0 0"
+  leaving "$no_answer" "" "$once"
+  check "left-failing: so does one that got no answer, and never reached the receiver, with a warning" "$ended" is "0 1"
+  check "left-failing: which has the app's own words" "$(cat "$stand_in/out")" is \
+    "::warning::Sending sessions: the try from the background got no answer: $no_answer"
+  leaving "" "" "$once"
+  check "left-failing: a session never tried fails" "$ended" is "1 0"
+  leaving "session sending: left failed, status 500" $'left 500\n' "$once"
+  check "left-failing: so does one answered with another status" "$ended" is "1 0"
+  leaving "session sending: left sent, status 200" $'left 200\n' $'next 200\n'
+  check "left-failing: and one the receiver took" "$ended" is "1 0"
+  leaving "$no_answer" $'left 503\n' "$once"
+  check "left-failing: and one the app had no answer to, though the receiver gave it" "$ended" is "1 1"
+  leaving "$no_answer" $'left 200\n' "$once"
+  check "left-failing: and one the receiver took unknown to the app, so sent twice" "$ended" is "1 1"
+  leaving "$failing" "" "$once"
+  check "left-failing: and one the app says was answered, though the receiver had nothing" "$ended" is "1 0"
+  leaving "$no_answer" "" $'next 200\n'
+  check "left-failing: and one with no answer, then lost" "$ended" is "1 1"
+  leaving "$no_answer" "" $'left 200\n'"$once"
+  check "left-failing: and one with no answer, then sent twice" "$ended" is "1 1"
+  leaving "$failing" $'left 503\n' $'left 200\n'"$once"
+  check "left-failing: and one the receiver failed, then sent twice" "$ended" is "1 0"
+
+  failed=0
+  await left-failing left 200 > "$stand_in/out"
+  check "await: a try that failed is no 200, which the other steps wait for" "$failed" is 1
+  leaving "$no_answer" "" "$once"
+  failed=0
+  await left-failing left 200 > "$stand_in/out"
+  check "await: nor is one with no answer" "$failed" is 1
+  check "simulator-send.sh: only the step with the receiver failing takes a try with no answer" "$(grep -c '^ *await .*|0' "$send")" is 1
 }
 
 "$1"
