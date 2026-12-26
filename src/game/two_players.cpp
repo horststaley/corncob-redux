@@ -70,11 +70,10 @@ input_state fly_with_pad(session &game, pad_sample const &now, pad_sample const 
   if(pressed(&pad_sample::y)) game.press(action::toggle_flaps);
   bool const on_foot{game.player() == player_mode::on_foot};
   if(pressed(&pad_sample::right_stick)) game.press(on_foot ? action::parachute : action::eject);
-  bool const walking{on_foot && !game.remote_control()};
   input_state input;
   auto const roll{joystick_axis(now.stick.x)};
   auto const pitch{joystick_axis(now.stick.y)};
-  if(walking) {
+  if(on_foot) {
     int constexpr rest{128};                                                   // A quarter of the stick's reach, as it is read.
     input.stick.roll = roll;
     input.walk_forward = pitch < -rest;

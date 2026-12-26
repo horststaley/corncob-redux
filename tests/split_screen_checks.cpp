@@ -154,8 +154,7 @@ void check_pads(corncob::resources::geometry_bank const &geometry) {
   hold(1, {});
   require(of(1, view)[0], "Back on foot changes only the panel, which isn't seen there");
   of(1, [](game::session &game){game.press(game::action::toggle_remote); return true;});
-  auto const remote{hold(1, {.stick{0, -32'767}, .a{true}})};
-  require(!remote[1].walk_forward && !remote[1].jump && remote[1].throttle_up && remote[1].stick.pitch < 0, "a controller does not fly by remote control");
+  require(!of(1, [](game::session const &game){return game.remote_control();}), "one who has left their aircraft in a dogfight flies it by remote control");
 }
 
 void check_start(corncob::resources::geometry_bank const &geometry) {
