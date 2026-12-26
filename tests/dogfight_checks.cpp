@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include "game/dogfight.h"
@@ -213,6 +214,37 @@ void check_match(geometry_bank const &geometry) {
   require(!session.is_paused() && both.score() == std::array{0u, 0u}, "Start does not go on");
 }
 
+void check_no_room(geometry_bank const &geometry) {
+  /// Another match begins though there is no room for an aircraft: whoever has none starts as soon as there is
+  fight both{geometry};
+  auto &session{both.session};
+  auto &objects{const_cast<corncob::world::theatre &>(session.world()).objects};
+  auto const slots{std::span{objects}.last(2 * game::combat::bullet_capacity + game::combat::effect_capacity).first(game::combat::effect_capacity)};
+  for(unsigned int round{0}; round != game::dogfight::wins_needed; ++round) {
+    session.press(game::action::eject);
+    // The time of the aircraft left runs out, so that its slot is no longer the player's to start again in.
+    for(auto &slot : slots) {
+      if(slot.type == corncob::world::object_type::aircraft) slot.timer = 1;
+    }
+    both.wait();
+  }
+  for(auto &slot : slots) {
+    if(slot.flags != 0) continue;
+    slot.type = corncob::world::object_type::shard;
+    slot.flags = 1;
+    slot.timer = 6000;
+  }
+  session.press(game::action::pause);
+  require(both.score() == std::array{0u, 0u} && both.mode(0) != game::player_mode::in_aircraft, "a match without room for an aircraft did not begin, or there was room");
+  for(unsigned int step{0}; step != 10; ++step) session.advance({});
+  require(both.mode(0) != game::player_mode::in_aircraft && both.score() == std::array{0u, 0u}, "waiting for room counts as a loss");
+  for(auto &slot : slots) {
+    if(slot.type == corncob::world::object_type::shard) slot.flags = 0;
+  }
+  for(unsigned int step{0}; step != 10; ++step) session.advance({});
+  require(both.mode(0) == game::player_mode::in_aircraft && both.mode(1) == game::player_mode::in_aircraft && both.score() == std::array{0u, 0u}, "a player did not start once there was room");
+}
+
 } // anonymous namespace
 
 int main() {
@@ -221,6 +253,7 @@ int main() {
   check_losses(geometry);
   check_shooting(geometry);
   check_match(geometry);
+  check_no_room(geometry);
   std::cout << "Two players fight to five wins, start again after each loss, and play again" << std::endl;
   return EXIT_SUCCESS;
 }

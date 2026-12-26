@@ -88,10 +88,15 @@ void session::begin_dogfight(std::array<start_place, 2> const &starts) {
   if(!other) throw std::logic_error{"A dogfight needs two players"};
   places = starts;
   match = dogfight{};
+  for(unsigned int const player : {0u, 1u}) start_again(player, places[player]);
+}
+void session::start_again(unsigned int const player, start_place const &place) {
   unsigned int const chosen{selected};
-  for(unsigned int const player : {0u, 1u}) {
-    select(player);
-    start_in_aircraft(places[player].position, places[player].attitude);
+  select(player);
+  try {
+    start_in_aircraft(place.position, place.attitude);
+  } catch(std::runtime_error const &) {
+    match->retry(player);                                                      // No room for an aircraft just now.
   }
   select(chosen);
 }
@@ -125,15 +130,7 @@ void session::judge(flight::time_step const step) {
     auto from_opponent{[&](start_place const &place){
       return std::abs(static_cast<int64_t>(place.position.x) - opponent.x) + std::abs(static_cast<int64_t>(place.position.y) - opponent.y);
     }};
-    auto const &place{places[again[1 - player] ? player : from_opponent(places[1]) > from_opponent(places[0]) ? 1 : 0]};
-    unsigned int const chosen{selected};
-    select(player);
-    try {
-      start_in_aircraft(place.position, place.attitude);
-    } catch(std::runtime_error const &) {
-      match->retry(player);                                                    // No room for an aircraft just now.
-    }
-    select(chosen);
+    start_again(player, places[again[1 - player] ? player : from_opponent(places[1]) > from_opponent(places[0]) ? 1 : 0]);
   }
   if(match->over()) paused = true;
 }

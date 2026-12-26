@@ -224,6 +224,7 @@ private:
   std::array<blows, 2> find_blows();
   void suffer(blows const &found, flight::time_step step);
   void judge(flight::time_step step);
+  void start_again(unsigned int player, start_place const &place);
   void keep_aircraft_out_of_solids(maths::world_position const &before, flight::time_step step);
   void keep_person_out_of_solids(maths::world_position const &before);
   void enter_portal(world::placed_object &portal, flight::time_step step);
