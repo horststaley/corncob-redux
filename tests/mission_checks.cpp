@@ -659,6 +659,18 @@ void check_notice(std::filesystem::path const &scratch) {
   }
 }
 
+void check_two_notices(std::filesystem::path const &scratch) {
+  /// Alt+Enter over a notice, when the settings can't be written, tells of that too, and the way back is still there
+  menus shown{fresh(scratch / "notice")};
+  shown.type("da");
+  check(shown.front.current_page() == interface_page::notice, "nothing is told of nobody to activate");
+  std::filesystem::create_directory(shown.folder / "redux.cfg.tmp");
+  shown.front.set_fullscreen(!shown.front.options().fullscreen);
+  check(shown.front.current_page() == interface_page::notice, "a screen that can't be kept isn't told of");
+  shown.type("\n");
+  check(shown.front.current_page() == interface_page::roster, "a notice over another can't be left");
+}
+
 void check_damage(std::filesystem::path const &scratch) {
   /// A saved world that can't be read is told of, and every page can still be left
   for(bool const other : {false, true}) {
@@ -768,6 +780,7 @@ int main(int const argc, char const *const argv[]) {
   check_failures(scratch);
   check_wheel(scratch);
   check_notice(scratch);
+  check_two_notices(scratch);
   check_damage(scratch);
   check_classic(scratch);
   check_settings(scratch);

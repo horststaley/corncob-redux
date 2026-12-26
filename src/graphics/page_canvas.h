@@ -27,8 +27,14 @@ public:
     int right;
     int bottom;
   };
-  static render::rgba_pixel constexpr paper{0, 0, 170}, chosen_paper{0, 0, 85}, line{85, 85, 255}, yellow{255, 255, 85}, white{255, 255, 255}, grey{170, 170, 170}, cyan{85, 255, 255},
-    green{85, 255, 85};
+  static render::rgba_pixel constexpr paper{0, 0, 170};
+  static render::rgba_pixel constexpr chosen_paper{0, 0, 85};
+  static render::rgba_pixel constexpr line{85, 85, 255};
+  static render::rgba_pixel constexpr yellow{255, 255, 85};
+  static render::rgba_pixel constexpr white{255, 255, 255};
+  static render::rgba_pixel constexpr grey{170, 170, 170};
+  static render::rgba_pixel constexpr cyan{85, 255, 255};
+  static render::rgba_pixel constexpr green{85, 255, 85};
 
 private:
   int detail;
