@@ -107,7 +107,7 @@ struct menus {
   }
 };
 
-unsigned int constexpr missions{1}, again{0};                                // Their rows on the main menu.
+unsigned int constexpr missions{1}, again{0};                                  // Their rows on the main menu.
 
 void check_reach(std::filesystem::path const &scratch) {
   /// Every mission in five presses or fewer by taps and by keys, the arrows' scrolling aside
