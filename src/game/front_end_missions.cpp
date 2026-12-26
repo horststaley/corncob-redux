@@ -26,7 +26,7 @@ unsigned int first_objectives(std::string_view const name) {
   if(found == counted.end()) found = counted.emplace(name, resources::survey_airfield(world::load_theatre(name), world::airfield_count).objectives).first;
   return found->second;
 }
-std::vector<std::string> briefing_lines(std::string_view const name, std::size_t const width, std::size_t const count) {
+std::vector<std::string> briefing_lines(std::string_view const name, size_t const width, size_t const count) {
   /// The briefing's opening, without its title and marks of emphasis, wrapped to the page
   auto const bytes{world::theatre_briefing(name)};
   std::istringstream text{std::string{reinterpret_cast<char const *>(bytes.data()), bytes.size()}};
@@ -35,7 +35,7 @@ std::vector<std::string> briefing_lines(std::string_view const name, std::size_t
   if(line.starts_with("X ")) std::getline(text, line);
   std::string plain;
   while(std::getline(text, line) && !line.contains('\f')) {
-    for(std::size_t n{0}; n < line.size(); ++n) {
+    for(size_t n{0}; n < line.size(); ++n) {
       if(line[n] == '\\' && n + 1 < line.size() && (line[++n] == '(' || line[n] == ')')) continue;
       plain += line[n];
     }
@@ -330,7 +330,7 @@ void front_end::render_missions(render::framebuffer &target) const {
     facts.push_back(plural(choice.saved ? saved_theatres[*choice.saved].stored_aircraft : choice.world->reserve_aircraft, "plane") + " in storage");
     if(choice.copies > 1) facts.push_back(std::format("{} open: More... has all", choice.copies));
     int const room{(others - (top + 44 + static_cast<int>(facts.size()) * 18)) / 16};
-    about = briefing_lines(choice.world->name, static_cast<std::size_t>(columns), static_cast<std::size_t>(std::max(room, 1)));
+    about = briefing_lines(choice.world->name, static_cast<size_t>(columns), static_cast<size_t>(std::max(room, 1)));
   }
   int y{top + 44};
   for(auto const &fact : facts) {
