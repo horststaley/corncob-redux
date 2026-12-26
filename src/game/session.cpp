@@ -1223,6 +1223,7 @@ void session::add_second_player(maths::world_position const &position, maths::an
   try {
     start_in_aircraft(position, attitude);
   } catch(...) {
+    if(controlled_aircraft) theatre.objects[*controlled_aircraft].flags = 0;
     select(0);
     other.reset();
     throw;
@@ -1240,19 +1241,23 @@ void session::start_in_aircraft(maths::world_position const &position, maths::an
     if(controlled_aircraft) theatre.objects[*controlled_aircraft].flags = flags;
     throw std::runtime_error{"No free aircraft slot"};
   }
+  bool const cockpit_kept{cockpit};
+  begin_life(position);
+  theatre.objects[*index].attitude = attitude;
+  enter_aircraft(*index);
+  cockpit = cockpit_kept;
+  refresh_enemies();
+}
+void session::begin_life(maths::world_position const &position) {
+  /// Nothing of the player's last life is left, nor of what was about to happen to them, but how they like their view
   player_state fresh;
   fresh.rear = rear;
   fresh.chase_view = chase_view;
   fresh.ground_detail = ground_detail;
+  fresh.person.position = maths::world_position{position};
   enemies.release(selected);                                                   // A rescue or a capture was the last life's.
-  bool const cockpit_kept{cockpit};
   static_cast<player_state &>(*this) = std::move(fresh);
-  person.position = maths::world_position{position};
-  theatre.objects[*index].attitude = attitude;
-  enter_aircraft(*index);
-  cockpit = cockpit_kept;
   if(selected == 0) parking.new_arrival = false;
-  refresh_enemies();
 }
 maths::world_position session::observer() const {
   /// The camera's position alone: the simulation reads it for every object it updates, each step
@@ -1750,6 +1755,11 @@ void session::begin_scripted_flight(maths::world_position const &position, maths
   auto &object{theatre.objects[*index]};
   object.flags &= static_cast<uint16_t>(~0x104u);
   if(experimental) object.flags |= 0x2000;
+  if(other) {
+    // one of two players begins as when starting again
+    if(controlled_aircraft) theatre.objects[*controlled_aircraft].flags = 0;
+    begin_life(position);
+  }
   enter_aircraft(*index);
   aircraft.position = position;
   aircraft.attitude = attitude;
@@ -1764,7 +1774,6 @@ void session::begin_scripted_flight(maths::world_position const &position, maths
   landing.stopped = false;
   left_ground = !aircraft.on_ground;
   retain_aircraft();
-  if(other) enemies.release(selected);                                         // As when a player starts again.
   refresh_enemies();
 }
 void session::refresh_enemies() {

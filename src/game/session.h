@@ -194,6 +194,7 @@ private:
   void update_person(input_state const &input, flight::time_step step);
   void find_surfaces();
   void check_aircraft_entry();
+  void begin_life(maths::world_position const &position);
   void check_aircraft_collisions(flight::time_step step);
   void keep_aircraft_out_of_solids(maths::world_position const &before, flight::time_step step);
   void keep_person_out_of_solids(maths::world_position const &before);

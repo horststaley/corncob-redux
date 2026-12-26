@@ -273,6 +273,36 @@ void check_rescue(corncob::resources::geometry_bank const &geometry) {
   }
 }
 
+void check_scripted(corncob::resources::geometry_bank const &geometry) {
+  /// One of two players begins a scripted flight as they start again: nothing of the last life goes on in it
+  for(unsigned int const player : {0u, 1u}) {
+    world::theatre theatre;
+    theatre.start = {0, 3000, 0};
+    theatre.objects.push_back({
+      .position{0, 0, 100'000},
+      .attitude{},
+      .type{world::object_type::portal},
+      .flags{static_cast<uint16_t>(geometry.definition(world::object_type::portal).flags | (4u << 12))}, // One that takes whoever meets it home.
+      .timer{20'000},
+    });
+    game::session session{geometry, std::move(theatre)};
+    maths::world_position const at_portal{0, 0, 100'000};
+    maths::world_position const away{1'000'000, 0, 100'000};
+    session.start_in_aircraft(player == 0 ? at_portal : away, {});
+    session.add_second_player(player == 1 ? at_portal : away, {});
+    session.select(player);
+    session.press(game::action::toggle_look);
+    require(session.look_mode_on(), "the player is not looking around");
+    session.advance({});
+    require(session.statistics().objectives_completed == 1, "the player did not meet the portal");
+    session.begin_scripted_flight({200'000, 0, 30'000}, {}, 5000, 100, false, 1);
+    require(!session.look_mode_on(), "looking around outlasted the life it began in");
+    require(std::ranges::count_if(session.world().objects, [](auto const &object){return object.type == world::object_type::aircraft && object.flags != 0;}) == 2, "the aircraft of the last life is still there");
+    session.advance({});
+    require(std::abs(session.craft().position.x - 200'000) < 10'000, "a portal met in the last life took the scripted flight away");
+  }
+}
+
 void check_walking(corncob::resources::geometry_bank const &geometry) {
   /// Time does not run fast for two players, so neither walks any faster for asking
   auto walked{[&](bool const fast, bool const framed){
@@ -761,6 +791,7 @@ int main() {
   check_aircraft_kept(geometry);
   check_wrecks(geometry);
   check_rescue(geometry);
+  check_scripted(geometry);
   check_walking(geometry);
   check_nearest(geometry);
   check_census(geometry);
