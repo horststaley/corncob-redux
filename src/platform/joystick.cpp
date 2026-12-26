@@ -44,8 +44,9 @@ game::pad_sample poll_pad(int const device) {
   GLFWgamepadstate state;
   if(glfwGetGamepadState(device, &state)) {
     auto held{[&](int const button){return state.buttons[button] == GLFW_PRESS;}};
-    float constexpr pulled{-0.5f};                                             // A quarter of a trigger's way, from -1 to 1.
+    float constexpr pulled{0.0f};                                              // Past half of a trigger's way, from -1 to 1; one it lacks reads 0.
     return {
+      .device{device},
       .stick{axis(state.axes[GLFW_GAMEPAD_AXIS_LEFT_X]), axis(state.axes[GLFW_GAMEPAD_AXIS_LEFT_Y])},
       .a{held(GLFW_GAMEPAD_BUTTON_A)},
       .b{held(GLFW_GAMEPAD_BUTTON_B)},
@@ -72,6 +73,7 @@ game::pad_sample poll_pad(int const device) {
   if(axes == nullptr || axis_count < 2) return {};
   auto held{[&](int const button){return buttons != nullptr && button < button_count && buttons[button] == GLFW_PRESS;}};
   return {
+    .device{device},
     .stick{axis(axes[0]), axis(axes[1])},
     .a{held(2)},
     .b{held(3)},

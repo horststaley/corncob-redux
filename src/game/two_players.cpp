@@ -23,7 +23,15 @@ void add_input(input_state &input, input_state const &more) noexcept {
   input.jump = input.jump || more.jump;
   input.weapons.gun = input.weapons.gun || more.weapons.gun;
   input.weapons.missile = input.weapons.missile || more.weapons.missile;
-  if(more.view.modifier) input.view = more.view;
+  auto &view{input.view};
+  view = {
+    .left{view.left || more.view.left},
+    .right{view.right || more.view.right},
+    .up{view.up || more.view.up},
+    .down{view.down || more.view.down},
+    .below{view.below || more.view.below},
+    .modifier{view.modifier || more.view.modifier},
+  };
 }
 
 // The selected player's part of their controller, but for pausing, which is both players'.
@@ -93,6 +101,7 @@ void fly_with_pads(session &game, std::array<std::optional<pad_sample>, 2> const
   bool pausing{false};
   for(unsigned int player{0}; player != now.size(); ++player) {
     auto const sample{now[player].value_or(pad_sample{})};
+    if(sample.device != before[player].device) before[player] = sample;
     pausing = pausing || (sample.start && !before[player].start);
     game.select(player);
     if(now[player]) add_input(inputs[player], fly_with_pad(game, sample, before[player]));

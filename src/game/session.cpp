@@ -1359,7 +1359,8 @@ graphics::camera session::render_camera(bool const replacement_models) const {
   if(!builder && !map) {
     observer.wake = wake();
     observer.surfaces = surfaces();
-    if(other) observer.rival = body(*other, on_foot_view(*other));
+    // One who died or was taken on foot stands there no more.
+    if(other && !(out(*other) && on_foot_view(*other))) observer.rival = body(*other, on_foot_view(*other));
   }
   if(!chase_view || map || builder) return observer;
   bool const on_foot{viewing_on_foot()};

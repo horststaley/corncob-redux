@@ -95,6 +95,22 @@ void check_pads(corncob::resources::geometry_bank const &geometry) {
     before = {};
   }
 
+  // a button held while the controllers change hands, or as a game starts, is nobody's until let go
+  before = {};
+  auto const flaps_before{std::array{of(0, flaps), of(1, flaps)}};
+  hold(0, {.device{3}, .y{true}});
+  require(of(0, flaps) == flaps_before[0], "a button held as the game started moved the flaps");
+  hold(1, {.device{3}, .y{true}});
+  require(of(1, flaps) == flaps_before[1], "a button held on a controller that became the other player's moved their flaps");
+  hold(1, {.device{3}});
+  hold(1, {.device{3}, .y{true}});
+  require(of(1, flaps) != flaps_before[1], "a controller that changed hands no longer moves the flaps");
+  before = {};
+
+  auto const looking{hold(0, {.up{true}}, {.view{.left{true}, .below{true}}})[0].view};
+  require(looking.up && looking.left && looking.below && looking.modifier && !looking.right && !looking.down, "looking with the controller stops looking with the keyboard");
+  require(!hold(0, {}, {.view{.below{true}}})[0].view.modifier, "the controller looks around by itself");
+
   hold(1, {.right_stick{true}});
   require(of(1, [](game::session const &game){return game.player();}) == game::player_mode::on_foot && session.player() == game::player_mode::in_aircraft, "a player did not leave their aircraft alone");
   auto const walk{hold(1, {.stick{0, -32'767}, .a{true}})};
@@ -268,6 +284,29 @@ void check_readings(corncob::resources::geometry_bank &geometry, corncob::resour
   require(game::flight_line(session) == "ON FOOT  PAUSED", "one on foot is not told that the game is paused");
 }
 
+void check_other(corncob::resources::geometry_bank const &geometry) {
+  /// A player on foot is seen by the other until they die
+  game::session session{geometry, world::load_theatre(game::two_player_world)};
+  game::begin_two_players(session);
+  auto seen{[&]{
+    auto const rival{session.render_camera(false).rival};
+    return rival ? std::optional{rival->type} : std::nullopt;
+  }};
+  auto ended{[&]{
+    session.select(1);
+    bool const dead{session.player() == game::player_mode::dead};
+    session.select(0);
+    return dead;
+  }};
+  session.select(1);
+  session.relocate({.title{}, .position{session.world().start.x, session.world().start.y + 200'000, 60'000}});
+  session.press(game::action::eject);
+  session.select(0);
+  require(seen() == world::object_type::ground_crew, "a player on foot is not seen");
+  for(unsigned int step{0}; step != 4000 && !ended(); ++step) session.advance({});
+  require(ended() && !seen(), "a player who fell to their death still stands there");
+}
+
 void check_menu(corncob::resources::collection const &assets, std::filesystem::path const &scratch) {
   /// The main menu has the game only where it is offered, starts it with a controller connected, and returns with nothing kept
   std::filesystem::remove_all(scratch);
@@ -310,6 +349,7 @@ int main(int const argc, char const *const argv[]) {
   check_picture(geometry, assets);
   check_failure(geometry, assets);
   check_readings(geometry, assets);
+  check_other(geometry);
   check_menu(assets, scratch);
   std::cout << "Two players share one screen, each with their own controller, view and readings" << std::endl;
   return EXIT_SUCCESS;
