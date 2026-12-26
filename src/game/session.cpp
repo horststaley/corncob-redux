@@ -757,7 +757,11 @@ void session::update_scenery() {
     bool const on_foot{visitor.mode == player_mode::on_foot};
     if(object.type == world::object_type::aircraft && !world::in_active_neighbourhood(object.position, observer)) continue;
     if(object.type == world::object_type::aircraft && !flown_by(i)) {
-      if(advance_parked_aircraft(object, theatre.start, observer, parking, on_foot)) {
+      // Only the first player can have arrived on foot, to be put aboard from farther off.
+      bool const arriving{player != 0 && std::exchange(parking.new_arrival, false)};
+      bool const boarded{advance_parked_aircraft(object, theatre.start, observer, parking, on_foot)};
+      if(arriving) parking.new_arrival = true;
+      if(boarded) {
         select(player);
         enter_aircraft(i);
       }
@@ -1205,7 +1209,7 @@ void session::each_state(std::function_ref<void(player_state &)> const change) {
 }
 void session::add_second_player(maths::world_position const &position, maths::angles const attitude) {
   /// The first player keeps their own state; the second begins aboard, and neither hears the radio, whose notices stop the game
-  if(other || course || recording || builder || map) throw std::logic_error{"A second player cannot join this game"};
+  if(other || course || recording || builder || map || visiting_tower) throw std::logic_error{"A second player cannot join this game"};
   other.emplace();
   select(1);
   try {
@@ -1239,6 +1243,8 @@ void session::start_in_aircraft(maths::world_position const &position, maths::an
   theatre.objects[*index].attitude = attitude;
   enter_aircraft(*index);
   cockpit = cockpit_kept;
+  if(selected == 0) parking.new_arrival = false;
+  refresh_enemies();
 }
 maths::world_position session::observer() const {
   /// The camera's position alone: the simulation reads it for every object it updates, each step
@@ -1753,8 +1759,8 @@ void session::begin_scripted_flight(maths::world_position const &position, maths
   enemies.refresh_census(position);
 }
 void session::refresh_enemies() {
-  /// The enemies about the players are counted afresh, the selected one having come from elsewhere
-  if(!other) return enemies.refresh_census(aircraft.position);
+  /// The enemies about the players still in the game are counted afresh, the selected one having come from elsewhere
+  if(!other || out(*other)) return enemies.refresh_census(aircraft.position);
   auto const second{observer_of(*other)};
   enemies.refresh_census(aircraft.position, &second);
 }
