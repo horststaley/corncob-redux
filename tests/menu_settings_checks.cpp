@@ -165,6 +165,11 @@ void check_pages(std::filesystem::path const &folder) {
   }
 }
 
+void check_no_screen() {
+  /// Until the app's view has a size, the pages keep a window's
+  check(ios::fill_screen(0, 0, {}) == corncob::graphics::menu_screen{}, "a view of no size gives the pages one");
+}
+
 void check_folding(std::filesystem::path const &folder) {
   /// Unfolding shows more of the list, with the same mission chosen and none of the page left empty
   game::campaign_store career{folder};
@@ -199,6 +204,7 @@ int main(int const count, char const *const *const arguments) {
   check_steps();
   check_places();
   check_pages(arguments[1]);
+  check_no_screen();
   check_folding(arguments[1]);
   if(failures == 0) std::cout << "the menus' settings buttons: all checks passed\n";
   return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

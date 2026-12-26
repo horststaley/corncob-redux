@@ -1194,6 +1194,11 @@ void check_touch(workshop const &shop) {
   touch.frame(now += 3);
   touch.unseen();
   check(!tap(eager, 0.1) && !tap(eager, 0.5) && front.current_page() == interface_page::control_setup, "a tap chose from a page that hadn't shown for long");
+  // The iPhone tells of its screen before each frame, and only another shape of it drops a finger.
+  touch.frame(now += 2);
+  touch.press({2, 2}, now += 1);
+  front.use_screen({});
+  check(touch.release({2, 2}).has_value(), "a finger is dropped though the screen has stayed as it was");
   // The phone unfolds under a finger, which is then over another place of the page.
   touch.press(eager, now += 1);
   front.use_screen({.height{500}, .down{500}, .thumb{44}});
