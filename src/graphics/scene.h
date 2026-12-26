@@ -146,6 +146,9 @@ private:
   // The frame's posed models, whose corners the RSP reads from memory after the frame is recorded: kept until the next
   // frame's scene starts, which the N64 starts only once the RSP has read them (rdp_backend::settle).
   std::vector<std::vector<resources::primitive>> posed_kept;
+  std::unordered_map<resources::model_address, double> model_radii;            // How far each model drawn so far reaches from its origin.
+  double model_radius(resources::model_address address);
+  static bool out_of_view(double radius, view_point const &origin, std::span<view_parameters const> views) noexcept;
 #endif
   std::vector<instrument_mark> panel_marks;                                    // The needles and marks the last frame's panel showed.
   std::shared_ptr<sharp_instruments const> sharp_dials;                       // Painted for the last frame size; shared by copies.

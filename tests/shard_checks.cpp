@@ -24,6 +24,7 @@ int main(int const argc, char const *const argv[]) {
     corncob::game::actors actors{geometry, theatre, weapons};
     auto &object{theatre.objects[data.word(offset)]};
     object = corncob::tests::read_actor(data, offset + 6);
+    theatre.mark_slot(data.word(offset), false);
     corncob::maths::world_position const observer{0, 0, 0};
     corncob::maths::fixed_vector const velocity{0, 0, 0};
     actors.advance({observer, observer, velocity, false, 0}, {});
