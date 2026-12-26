@@ -8,6 +8,7 @@
 #include <ranges>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 #include "game/campaign.h"
 #include "game/front_end.h"
@@ -288,6 +289,22 @@ void check_readings(corncob::resources::geometry_bank &geometry, corncob::resour
     return std::count_if(from, from + 16 * 640, [](auto const &pixel){return same(pixel, corncob::graphics::hud_green);});
   }};
   require(lettered(0) > 100 && lettered(1) == lettered(0), "the line between the halves covers the readings");
+
+  auto lettering{[&](render::video_size const size){
+    /// All of the readings' pixels in the upper half
+    settings.resolution = size;
+    screen.configure(settings);
+    screen.render(session, {}, false, picture);
+    auto const half{static_cast<std::ptrdiff_t>(picture.pixels.size() / 2)};
+    return std::count_if(picture.pixels.begin(), picture.pixels.begin() + half, [](auto const &pixel){return same(pixel, corncob::graphics::hud_green);});
+  }};
+  using rows = std::vector<std::string_view>;
+  require(game::reading_rows("  0 MPH      0 FT  THROTTLE   0%  BOMBS 3  DAMAGE 0", 39) == rows{"  0 MPH      0 FT  THROTTLE   0%", "BOMBS 3  DAMAGE 0"}
+          && game::reading_rows("  0 MPH      0 FT  THROTTLE   0%  BOMBS 3", 30) == rows{"  0 MPH      0 FT", "THROTTLE   0%  BOMBS 3"}
+          && game::reading_rows("PLAY AGAIN", 6) == rows{"PLAY", "AGAIN"} && game::reading_rows("PLAYING", 4) == rows{"PLAY", "ING"},
+          "the readings are parted in the wrong places");
+  auto const whole{lettering({640, 400})};
+  require(lettering({320, 200}) == whole && lettering({160, 100}) == whole, "a narrow picture cuts the readings short");
 
   session.select(1);
   session.relocate({.title{}, .position{session.world().start.x, session.world().start.y + 200'000, 100}});

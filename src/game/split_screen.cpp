@@ -1,27 +1,32 @@
 #include "split_screen.h"
 #include <algorithm>
-#include <string>
 #include "game/two_players.h"
 
 namespace corncob::game {
 
 namespace {
 
-void draw_line(render::framebuffer &target, std::span<uint8_t const> const font, std::string const &text, render::rgba_pixel const &lettering) {
-  /// Lettering with a black edge below and to the right, a whole multiple of the font's size, as large as fits
+void draw_line(render::framebuffer &target, std::span<uint8_t const> const font, std::string_view const text, render::rgba_pixel const &lettering) {
+  /// Lettering with a black edge below and to the right, a whole multiple of the font's size, as large as fits on one row;
+  /// where not even the font's own size does, on as many rows as it takes
   unsigned int const scale{std::max(1u, std::min(target.height / 175, target.width / (8 * (static_cast<unsigned int>(text.size()) + 1))))};
-  auto draw{[&](unsigned int const across, unsigned int const down, render::rgba_pixel const colour){
+  auto draw{[&](std::string_view const row, unsigned int const across, unsigned int const down, render::rgba_pixel const colour){
     for(unsigned int y{0}; y != 8 * scale; ++y) {
-      for(unsigned int x{0}; x != 8 * scale * text.size(); ++x) {
-        auto const bits{font[static_cast<unsigned char>(text[x / (8 * scale)]) * 8 + y / scale]};
+      for(unsigned int x{0}; x != 8 * scale * row.size(); ++x) {
+        auto const bits{font[static_cast<unsigned char>(row[x / (8 * scale)]) * 8 + y / scale]};
         if((bits & (128u >> (x / scale % 8))) == 0 || x + across >= target.width || y + down >= target.height) continue;
         target.pixels[(y + down) * target.width + x + across] = colour;
       }
     }
   }};
   unsigned int const margin{4 * scale};
-  draw(margin + scale, margin + scale, {0, 0, 0});
-  draw(margin, margin, lettering);
+  size_t const longest{std::max(target.width / (8 * scale), 2u) - 1};
+  unsigned int down{margin};
+  for(auto const row : reading_rows(text, longest)) {
+    draw(row, margin + scale, down + scale, {0, 0, 0});
+    draw(row, margin, down, lettering);
+    down += 9 * scale;
+  }
 }
 
 } // anonymous namespace
@@ -39,6 +44,22 @@ graphics::instrument_telemetry flight_readings(session const &game, flight::cont
     .rocket_colour{game.rocket_indicator_colour()},
     .damage{&game.aircraft_damage()},
   };
+}
+
+std::vector<std::string_view> reading_rows(std::string_view text, size_t const longest) {
+  /// Rows end between two readings, no name parted from its number, or failing that between words
+  std::vector<std::string_view> rows;
+  while(text.size() > longest) {
+    size_t end{longest};
+    while(end != 0 && !(text.substr(end).starts_with("  ") && end + 2 < text.size() && text[end + 2] >= 'A')) --end;
+    if(end == 0) end = text.rfind(' ', longest);
+    if(end == 0 || end == std::string_view::npos) end = longest;
+    rows.push_back(text.substr(0, end));
+    text.remove_prefix(end);
+    text.remove_prefix(std::min({text.find_first_not_of(' '), size_t{2}, text.size()}));
+  }
+  rows.push_back(text);
+  return rows;
 }
 
 split_screen::split_screen(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit,

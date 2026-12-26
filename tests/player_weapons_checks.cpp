@@ -110,6 +110,41 @@ void check_guns(geometry_bank const &geometry) {
   require(together == 2 * alone && each[0] == first_only[0] && each[1] == second_only[1], "one player's rounds took the other's");
 }
 
+void check_limits(geometry_bank const &geometry) {
+  /// Full pools take no bomb or charge, a full pool or an empty pistol fires nothing, and a long wait gives back one bomb
+  sky both{geometry};
+  auto &weapons{both.weapons};
+  auto fill{[&](unsigned int const from, unsigned int const count){
+    for(unsigned int i{from}; i != from + count; ++i) both.theatre.objects[weapons.stored_objects() + i].flags = 1;
+  }};
+  unsigned int constexpr effects{game::combat::effect_capacity}, rounds{game::combat::bullet_capacity};
+  both.drop(1);
+  auto wait{[&]{
+    weapons.fire({}, both.origin(), 1u << 30, {});
+    return weapons.bomb_supply();
+  }};
+  both.drop(1);
+  weapons.select_player(1);
+  require(wait() == 2 && wait() == 2, "a long wait gave back more than one bomb");
+  weapons.rearm_person();
+  fill(0, effects);
+  corncob::flight::aircraft_state aircraft;
+  require(!weapons.drop_bomb(aircraft, 0, {}) && weapons.bomb_supply() == 2 && !weapons.plant_charge(both.position), "something was put in a full pool");
+  both.theatre.objects[weapons.stored_objects()].flags = 0;
+  require(weapons.plant_charge(both.position), "a full pool took the charge");
+
+  for(unsigned int const player : {0u, 1u}) {
+    weapons.select_player(player);
+    weapons.rearm_person();
+    fill(effects + player * rounds, rounds);
+    require(!weapons.shoot(both.origin(), false, {}) && weapons.ammunition() == 20, "an aircraft fired into a full pool");
+    for(unsigned int left{20}; left-- != 0;) require(!weapons.shoot(both.origin(true), false, {}) && weapons.ammunition() == left, "a pistol lost no round to a full pool");
+    for(unsigned int i{0}; i != rounds; ++i) both.theatre.objects[weapons.stored_objects() + effects + player * rounds + i].flags = 0;
+    require(!weapons.shoot(both.origin(true), false, {}) && weapons.ammunition() == 0 && both.count(world::object_type::bullets, player) == 0 && weapons.sounds().gunshots == 0,
+            "an empty pistol fired");
+  }
+}
+
 void check_owners(geometry_bank const &geometry) {
   /// What a player fires is theirs until it is gone; what comes of it is nobody's
   using enum world::object_type;
@@ -240,6 +275,7 @@ int main() {
   geometry_bank const geometry{corncob::resources::engine_data_asset()};
   check_supplies(geometry);
   check_guns(geometry);
+  check_limits(geometry);
   check_owners(geometry);
   check_charges(geometry);
   check_bombs(geometry);
