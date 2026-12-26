@@ -246,7 +246,8 @@ void check_rescue(corncob::resources::geometry_bank const &geometry) {
   require(session.player() == game::player_mode::in_aircraft, "a player who started again was rescued from their last life");
 
   // the same of a van that turns from something it met at the step's end, which the player feels only in the next step
-  auto met{[&](uint32_t const seed, bool const again) -> std::optional<game::player_mode> {
+  enum class then {nothing, starts_again, scripted};
+  auto met{[&](uint32_t const seed, then const next) -> std::optional<game::player_mode> {
     world::theatre meeting;
     meeting.start = {0, 3000, 0};
     for(auto const type : {world::object_type::rescue_van, world::object_type::flotsam_1}) {
@@ -259,14 +260,17 @@ void check_rescue(corncob::resources::geometry_bank const &geometry) {
     one.advance({});
     if(one.player() != game::player_mode::on_foot) return std::nullopt;
     for(auto &object : std::span{const_cast<world::theatre &>(one.world()).objects}.first(2)) object.flags = 0;
-    if(again) one.start_in_aircraft({100'000, 0, 50}, {});
+    if(next == then::starts_again) one.start_in_aircraft({100'000, 0, 50}, {});
+    if(next == then::scripted) one.begin_scripted_flight({100'000, 0, 30'000}, {}, 5000, 100, false, seed, false);
     one.advance({});
     return one.player();
   }};
   uint32_t seed{0};
-  while(seed != 100 && met(seed, false) != game::player_mode::rescued) ++seed;
+  while(seed != 100 && met(seed, then::nothing) != game::player_mode::rescued) ++seed;
   require(seed != 100, "no van turned from what it met");
-  require(met(seed, true) == game::player_mode::in_aircraft, "a player who started again was rescued by a van their last life met");
+  for(auto const next : {then::starts_again, then::scripted}) {
+    require(met(seed, next) == game::player_mode::in_aircraft, "a player who started again was rescued by a van their last life met");
+  }
 }
 
 void check_walking(corncob::resources::geometry_bank const &geometry) {
@@ -517,6 +521,43 @@ void check_selection(corncob::resources::geometry_bank const &geometry) {
     return result;
   }};
   require(played(0) == played(1), "selecting the other player changed the game");
+
+  // nor does drawing a picture within the step in which the scenery puts the second player aboard an aircraft
+  auto shots{[&](bool const drawn){
+    world::theatre theatre;
+    theatre.start = {0, 3000, 0};
+    theatre.objects.push_back({
+      .position{0, 0, 50},
+      .attitude{},
+      .type{world::object_type::aircraft},
+      .flags{geometry.definition(world::object_type::aircraft).flags},
+      .timer{20'000},
+    });
+    game::session session{geometry, std::move(theatre)};
+    session.start_in_aircraft({500'000, 0, 50}, {});
+    session.add_second_player({0, 0, 50}, {});
+    session.select(1);
+    session.press(game::action::eject);
+    const_cast<world::theatre &>(session.world()).objects.front().position = maths::world_position{session.pilot().position};
+    session.select(0);
+    game::input_state const input{.weapons{.gun{true}}};
+    session.set_second_input(input);
+    std::vector<int32_t> result;
+    bool boarded{false};
+    for(unsigned int step{0}; step != 20; ++step) {
+      if(drawn) session.advance(input, []{});
+      else session.advance(input);
+      session.select(1);
+      boarded = boarded || session.player() == game::player_mode::in_aircraft;
+      session.select(0);
+      for(auto const &object : session.world().objects) {
+        if(object.type == world::object_type::bullets && object.flags != 0) result.push_back(object.position.x);
+      }
+    }
+    require(boarded && !result.empty(), "the second player did not board the aircraft beside them, or nobody fired");
+    return result;
+  }};
+  require(shots(true) == shots(false), "drawing a picture changed who fired");
 }
 
 void check_whole_game(corncob::resources::geometry_bank const &geometry) {

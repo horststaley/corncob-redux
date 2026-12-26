@@ -1003,8 +1003,8 @@ void session::advance_step(input_state const &requested, flight::time_step const
   if(draw_frame) {
     select(chosen);
     (*draw_frame)();
-    select(0);
   }
+  select(0);                                                                   // Whoever the picture or the scenery's handlers left selected.
   each_player([&](input_state const &){
     meet_world(step);
   });
@@ -1764,6 +1764,7 @@ void session::begin_scripted_flight(maths::world_position const &position, maths
   landing.stopped = false;
   left_ground = !aircraft.on_ground;
   retain_aircraft();
+  if(other) enemies.release(selected);                                         // As when a player starts again.
   refresh_enemies();
 }
 void session::refresh_enemies() {
