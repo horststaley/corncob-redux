@@ -73,8 +73,8 @@ front_end::mission_list front_end::lay_out_missions() const noexcept {
   /// As many rows as fit, and some of what is left over the heading; a mouse's page keeps a line at its foot for the keys
   int constexpr gap{4};
   int constexpr heading{36};
-  int const tab{std::max(46, page_screen.thumb)};
-  int const row{std::max(43, page_screen.thumb) + gap};
+  int const tab{page_screen.tall(46, 20)};
+  int const row{page_screen.tall(43, 22) + gap};
   int const foot{page_screen.height - (page_screen.thumb > 0 ? gap : 26)};
   int const room{foot + gap - (heading + tab + gap)};
   int const rows{std::max(1, room / row)};
@@ -297,9 +297,9 @@ void front_end::render_missions(render::framebuffer &target) const {
   canvas.text(inner, top + 20, name, static_cast<int>(name.size()) * canvas.letter(label) > edge - inner ? small : label, page_canvas::white);
   std::vector<std::string> facts;
   std::vector<std::string> about;
-  int const fly{foot - 8 - std::max(44, page_screen.thumb)};
+  int const fly{foot - 8 - page_screen.tall(44, 26)};
   int const others_foot{fly - 6};
-  int const others{others_foot - std::max(40, page_screen.thumb)};
+  int const others{others_foot - page_screen.tall(40, 22)};
   if(training_tab) {
     auto sites{[](world::training_defence const &defence, std::string_view const kind){
       return std::format("{}, {}", plural(defence.count, std::string{kind} + " site"), defence.quality < 0 ? "random" : "strength " + std::to_string(defence.quality + 1));
