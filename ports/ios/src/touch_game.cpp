@@ -338,7 +338,6 @@ touch_game::state::state(launch_options chosen, std::filesystem::path const &doc
                                             options.no_music ? std::optional{false} : std::nullopt);
   keys.emplace(game::key_state{.game{game}, .front{*front}, .sound_enabled{sound_on}});
   menu.emplace(*front);
-  front->use_fingers(true);
   keys->scripted = scripted.has_value();
   auto &settings{preferences()};
   // The screen fills the device; the 3D view takes its size from it, as the desktop game's does from its window.
@@ -854,6 +853,10 @@ void touch_game::set_view_size(render::video_size const pixels) {
   self->view_size = pixels;
 }
 
+void touch_game::set_menu_screen(graphics::menu_screen const &screen) {
+  self->front->use_screen(screen);
+}
+
 void touch_game::key(int const code, key_action const change, int const modifiers) {
   auto &s{*self};
   if(code < 0 || code > keys::last) return;
@@ -1243,6 +1246,8 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     front.render(s.frame);
     shown.pixels = &s.frame;
     shown.size = {s.frame.width, s.frame.height};
+    shown.fills = front.fills_screen();
+    shown.places = front.page_size();
     shown.naming = front.editing_name();
     shown.settings = front.current_page() == game::interface_page::menu;
     shown.menu_text = shown.naming || front.asking_number() || front.current_page() == game::interface_page::briefing;

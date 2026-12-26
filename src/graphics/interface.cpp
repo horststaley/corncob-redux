@@ -10,8 +10,9 @@ interface_canvas::interface_canvas(render::framebuffer &target, std::span<uint8_
   target{target},
   font{font},
   font_height{font_height} {
-  /// Menus retain EGA text geometry while original VGA title/outcome panels use their native 320 by 200 pixels
-  assert(width <= 1280 && height <= 960 && font.size() == font_height * 256);
+  /// Menus retain EGA text geometry while original VGA title/outcome panels use their native 320 by 200 pixels; a page that
+  /// fills a phone has its shape
+  assert(width <= 4096 && height <= 4096 && font.size() == font_height * 256);
   target.pixels.resize(width * height);
   target.width = width;
   target.height = height;

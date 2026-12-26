@@ -13,6 +13,7 @@
 #include "game/tower_briefing.h"
 #include "graphics/interface.h"
 #include "graphics/menu_canvas.h"
+#include "graphics/menu_screen.h"
 #include "graphics/space_sequence.h"
 #include "graphics/title_sequence.h"
 #include "resources/cockpit_mask.h"
@@ -128,7 +129,7 @@ struct control_setup {
 
 class front_end {
 public:
-  static render::video_size constexpr menu_size{640, 400};                     // In which places on the menus are given.
+  static render::video_size constexpr menu_size{640, 400};                     // In which places on the original menus are given.
 
 private:
   resources::collection const &assets;
@@ -217,7 +218,7 @@ private:
   std::vector<mission_choice> mission_choices;
   static std::string_view constexpr mission_tabs{"teop"};                       // Each tab's letter, as they stand: training, then the groups.
   bool training_tab{false};
-  bool finger_menus{false};
+  graphics::menu_screen page_screen;                                          // Which the pages that aren't the original's fill.
   interface_page menu_before{interface_page::menu};                            // Where the combat and training menus return to,
   interface_page launch_before{interface_page::theatres};                      // and where a launch given up does.
   bool straight{false};                                                        // The airfield is settled, and isn't asked for.
@@ -256,6 +257,8 @@ private:
   std::string_view document_text(std::string_view name) const;
   void document(std::string_view text, unsigned int section);
   void notice(std::string message);
+  // Does it, or says why it can't be done.
+  void attempt(std::function<void()> const &act);
   void launch_combat();
   void launch();
   launch_request training_launch() const;
@@ -276,6 +279,16 @@ private:
   void focus(interface_page part);
   void press_mission_button(char button);
   unsigned int chosen_mission() const;
+  // Where the picker's tabs and its list of so many rows stand, each row a box and the gap under it.
+  struct mission_list {
+    int tabs;
+    int tabs_foot;
+    int top;
+    int pitch;
+    int rows;
+    int foot;
+  };
+  mission_list lay_out_missions() const noexcept;
   void render_missions(render::framebuffer &target) const;
   void render_menus(render::framebuffer &target) const;
   unsigned int choice_count() const;
@@ -305,14 +318,18 @@ public:
   bool capturing_binding() const noexcept;
   bool bind_input(int key, int mouse = -1);
   void wheel(int steps);
-  // Draws the menus that have it for fingers: larger letters, taller rows and no hints about keys.
-  void use_fingers(bool fingers) noexcept;
+  // Draws the pages that aren't the original's to fill this screen, for fingers if it has a thumb's height: larger letters,
+  // taller rows and no hints about keys.
+  void use_screen(graphics::menu_screen const &filled);
+  // Whether the page fills its screen, and in what places on it are given, whatever size it is drawn at.
+  bool fills_screen() const noexcept;
+  render::video_size page_size() const noexcept;
   // How far a drag goes for each row of the page's list.
   double drag_row() const noexcept;
   // Moves a text, or a list longer than shows at once, by rows, as a drag does: positive towards its end.
   // Returns how many it moved, either way.
   int drag(int rows);
-  // Taps or clicks a place of the page as last drawn, in its pixels. What it took, for the session's record: a choice's
+  // Taps or clicks a place of the page as last drawn, in its places. What it took, for the session's record: a choice's
   // number, a key's name, or "any" where any key goes on; none where there is nothing to tap.
   std::optional<std::string> tap(double x, double y);
   // What the page last drawn has to tap.

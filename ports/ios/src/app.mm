@@ -288,6 +288,9 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   corncob::render::video_size shown_size;                                      // The frame last shown, which it touches,
   CGRect shown_area;                                                           // and the screen that one was placed on,
   bool shown_beside;                                                           // whether beside the menus' buttons.
+  bool shown_beside;                                                           // whether beside the menus' buttons
+  bool shown_filling;                                                          // or over the whole screen, with them on it.
+  corncob::render::video_size shown_places;                                    // In what places on it are given.
   bool naming;                                                                 // Whether the last frame asked for a name.
   // The controller's buttons as last seen, to act on each press once.
   bool pad_menu;
@@ -737,12 +740,19 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   return CGRectMake(area.origin.x * scale, area.origin.y * scale, area.size.width * scale, area.size.height * scale);
 }
 
-// Where the frame goes: the menus clear of their buttons, and all else in the whole of that.
+// That part of it, in points, as the menus are laid out in it.
+- (corncob::ios::menu_place)menuArea {
+  CGRect const area{UIEdgeInsetsInsetRect(self.view.bounds, self.view.safeAreaInsets)};
+  return {area.origin.x, area.origin.y, area.size.width, area.size.height};
+}
+
+// Where the frame goes: a menu made to fill the screen on all of it, the others clear of their buttons, and all else in
+// the whole of what is clear.
 - (CGRect)frameArea {
-  CGRect const area{[self safeArea]};
-  if(!shown_beside) return area;
+  if(!shown_beside) return [self safeArea];
   CGFloat const scale{[self scale]};
-  auto const menu{corncob::ios::lay_out_menus({area.origin.x / scale, area.origin.y / scale, area.size.width / scale, area.size.height / scale}).menu};
+  if(shown_filling) return CGRectMake(0, 0, self.view.bounds.size.width * scale, self.view.bounds.size.height * scale);
+  auto const menu{corncob::ios::lay_out_menus([self menuArea]).menu};
   return CGRectMake(menu.left * scale, menu.top * scale, menu.width * scale, menu.height * scale);
 }
 
@@ -929,14 +939,14 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   if(![self keysOf:presses change:key_action::release]) [super pressesCancelled:presses withEvent:event];
 }
 
-// Where a finger is on the menu shown, in the menus' own places, however finely it is drawn.
+// Where a finger is on the menu shown, in its own places, however finely it is drawn.
 - (corncob::render::frame_point)placeOf:(UITouch *)touch {
   CGPoint const point{[touch locationInView:self.view]};
-  CGRect const placed{corncob::ios::frame_placement(shown_area, shown_size)};
+  CGRect const placed{corncob::ios::frame_placement(shown_area, shown_size, shown_filling)};
   if(CGRectIsNull(placed)) return {-1, -1};
   CGFloat const scale{[self scale]};
   return corncob::render::point_in_frame(point.x * scale, point.y * scale, placed.origin.x, placed.origin.y, placed.size.width, placed.size.height,
-                                         corncob::game::front_end::menu_size);
+                                         shown_places);
 }
 
 // Lets go of a finger once the screen has changed under it, as when a phone unfolds: it is over another place of the page.
@@ -1136,6 +1146,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       volatile int *const nowhere{nullptr};
       *nowhere = 1;
     }
+    CGSize const whole{self.view.bounds.size};
+    game->set_menu_screen(corncob::ios::fill_screen(whole.width, whole.height, [self menuArea]));
     if(!game->frame(now, held, shown)) {
       // The game ended: --seconds, a scene's end or Quit. An app may not close itself for good, but this one is done; a
       // still asked for and not yet made fails the run.
@@ -1148,6 +1160,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
                  read_at);
     was_flying = shown.flying;
     shown_beside = !shown.flying && !shown.radio;                              // A radio message shows over the flight's last frame.
+    shown_filling = shown.fills;
+    shown_places = shown.places;
     for(auto const &note : centre.take_notes()) {
       if(session) session->write("tilt", note);
     }
@@ -1158,7 +1172,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     }
     [pad show:[self padScene:shown]];
     CGRect const area{[self frameArea]};
-    shown_now = presenter->present(shown.pixels, (__bridge id<MTLTexture>)shown.texture, shown.texture_size, shown.readout, area);
+    shown_now = presenter->present(shown.pixels, (__bridge id<MTLTexture>)shown.texture, shown.texture_size, shown.readout, area, shown.fills);
     if(!shown_now) {
       game->drop_frame_timing();
       game->menu_unseen();

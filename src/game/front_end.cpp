@@ -86,6 +86,7 @@ void front_end::navigate(interface_page const destination) {
   page = destination;
   auto const found{remembered_selection.find(page)};
   selection = found == remembered_selection.end() ? (page == interface_page::menu ? 2u : 0u) : found->second;
+  if(page == interface_page::menu) menu_before = interface_page::menu;
   if(page == interface_page::missions) {
     list_missions();                                                           // Which may have changed since it showed.
     selection = std::min(selection, choice_count() - 1);
@@ -132,6 +133,13 @@ void front_end::notice(std::string message) {
   information_return = page;
   feedback = std::move(message);
   navigate(interface_page::notice);
+}
+void front_end::attempt(std::function<void()> const &act) {
+  try {
+    act();
+  } catch(std::exception const &error) {
+    notice(error.what());
+  }
 }
 void front_end::launch_combat() {
   /// A combat flight resumes the active saved theater; selecting a different definition alone does not reset it
@@ -222,11 +230,9 @@ void front_end::accept() {
           navigate(interface_page::roster);
           break;
         case 1:
-          menu_before = interface_page::menu;
           navigate(interface_page::theatres);
           break;
         case 2:
-          menu_before = interface_page::menu;
           navigate(interface_page::training);
           break;
         case 3:
@@ -1448,9 +1454,10 @@ unsigned int front_end::visible_choices() const {
   case interface_page::open_theatre:
   case interface_page::theatre_delete:
   case interface_page::theatre_records:
+    return 6;
   case interface_page::missions:
   case interface_page::mission:
-    return 6;
+    return static_cast<unsigned int>(lay_out_missions().rows);
   default:
     return choice_count();
   }
@@ -1783,7 +1790,7 @@ void front_end::character(uint32_t const codepoint) {
       campaign.activate(pilot_index);
       sync_pilot();
       if(std::exchange(again_once_alive, false)) {
-        fly_again();
+        attempt([this]{fly_again();});
         return;
       }
     }
@@ -1803,7 +1810,7 @@ void front_end::character(uint32_t const codepoint) {
     return;
   }
   if(may_fly_again() && (codepoint == 'f' || codepoint == 'F')) {
-    fly_again();
+    attempt([this]{fly_again();});
     return;
   }
   if(page == interface_page::missions || page == interface_page::mission) {
@@ -1811,7 +1818,7 @@ void front_end::character(uint32_t const codepoint) {
     if(auto const tab{mission_tabs.find(letter)}; tab != std::string_view::npos) {
       choose_tab(static_cast<unsigned int>(tab));
     } else if(letter == 'f' || letter == 'm' || (letter == 'a' && !training_tab)) {
-      press_mission_button(letter);
+      attempt([&]{press_mission_button(letter);});
     }
     return;
   }

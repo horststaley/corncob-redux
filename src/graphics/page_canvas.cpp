@@ -2,9 +2,11 @@
 
 namespace corncob::graphics {
 
-page_canvas::page_canvas(render::framebuffer &target, std::span<uint8_t const> const font, bool const fingers) :
-  detail{fingers ? 2 : 1},
-  canvas{target, font, 16, fingers ? 1280u : 640u, fingers ? 800u : 400u} {
+page_canvas::page_canvas(render::framebuffer &target, std::span<uint8_t const> const font, menu_screen const &screen) :
+  detail{screen.thumb > 0 ? 2 : 1},
+  left{screen.left * detail},
+  top{screen.top * detail},
+  canvas{target, font, 16, static_cast<unsigned int>(screen.across * detail), static_cast<unsigned int>(screen.down * detail)} {
   canvas.clear(paper);
 }
 int page_canvas::pixels(size const letters) const noexcept {
@@ -23,10 +25,10 @@ int page_canvas::letter(size const letters) const noexcept {
   return 8 * pixels(letters) / detail;
 }
 void page_canvas::fill(box const &area, render::rgba_pixel const colour) {
-  canvas.rectangle(area.left * detail, area.top * detail, area.right * detail, area.bottom * detail, colour);
+  canvas.rectangle(left + area.left * detail, top + area.top * detail, left + area.right * detail, top + area.bottom * detail, colour);
 }
 void page_canvas::outline(box const &area, render::rgba_pixel const colour) {
-  for(int n{0}; n != detail; ++n) canvas.box(area.left * detail + n, area.top * detail + n, area.right * detail - n, area.bottom * detail - n, colour);
+  for(int n{0}; n != detail; ++n) canvas.box(left + area.left * detail + n, top + area.top * detail + n, left + area.right * detail - n, top + area.bottom * detail - n, colour);
 }
 void page_canvas::card(box const &area, bool const chosen) {
   fill(area, chosen ? chosen_paper : paper);
@@ -35,8 +37,8 @@ void page_canvas::card(box const &area, bool const chosen) {
 void page_canvas::text(int const x, int const middle, std::string_view const words, size const letters, render::rgba_pixel const colour, align const side) {
   int const each{pixels(letters)};
   int const wide{static_cast<int>(words.size()) * 8 * each};
-  int const left{x * detail - (side == align::left ? 0 : side == align::middle ? wide / 2 : wide)};
-  canvas.text(left, middle * detail - 8 * each, words, colour, static_cast<unsigned int>(each));
+  int const from{left + x * detail - (side == align::left ? 0 : side == align::middle ? wide / 2 : wide)};
+  canvas.text(from, top + middle * detail - 8 * each, words, colour, static_cast<unsigned int>(each));
 }
 
 } // namespace corncob::graphics

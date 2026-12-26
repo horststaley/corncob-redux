@@ -9,7 +9,8 @@
 namespace corncob::ios {
 
 // Where a frame of this size is shown in the area: as large as fits, square pixels, centred, in the area's units.
-CGRect frame_placement(CGRect area, render::video_size size);
+// One made to fill the area does, though a frame of whole pixels has its shape only to within one.
+CGRect frame_placement(CGRect area, render::video_size size, bool fills = false);
 
 // Shows each frame in the layer: the processor's frame, uploaded, or the GPU's finished frame, drawn after it on the
 // same queue, fitted within the rectangle, square pixels, the rest black; and the frame times' readout over it.
@@ -35,7 +36,7 @@ public:
   metal_presenter(id<MTLDevice> device, id<MTLCommandQueue> queue, CAMetalLayer *layer);
   // area is where the frame may go, in the drawable's pixels: the screen clear of its notch and rounded corners. Whether
   // the frame was presented: one is dropped when Metal gives no command buffer, encoder or drawable.
-  bool present(render::framebuffer const *pixels, id<MTLTexture> texture, render::video_size texture_size, render::framebuffer const *readout, CGRect area);
+  bool present(render::framebuffer const *pixels, id<MTLTexture> texture, render::video_size texture_size, render::framebuffer const *readout, CGRect area, bool fills);
 };
 
 } // namespace corncob::ios
