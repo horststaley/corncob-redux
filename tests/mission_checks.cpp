@@ -976,7 +976,7 @@ void check_corner(std::filesystem::path const &scratch) {
   check(shown.front.tap(spots.front().left - 2, spots.front().top + 24) == "any" && !shown.front.take_launch(), "a tap beside Fly again flew");
   // On a phone the words are a thumb high, the original pages being drawn at three quarters or more there.
   menus phone{fresh(scratch / "corner"), true};
-  phone.type("l\n\n");
+  phone.type("m\n\n");
   phone.land(phone.launch("a flight").theatre, {game::sortie_status::home, game::sortie_status::landed});
   phone.type("\n");
   phone.front.render(phone.frame);
@@ -1240,7 +1240,7 @@ void check_beneath_question(std::filesystem::path const &scratch) {
       shown.front.options().last_mission = game::flown_mission{.theatre{"other_worlds/quari"}, .airfield{*airfield}, .pilot{"Avery"}};
       shown.type("f");
     } else {
-      shown.type("lom");                                                       // To the original menu of its campaign.
+      shown.type("mom");                                                       // To the original menu of its campaign.
       shown.type("f\n");
       check(shown.front.current_page() == starting_airfield, "the airfields don't show");
       check(shown.front.take_launch() == std::nullopt, "the question is answered with a flight");
@@ -1261,12 +1261,12 @@ void check_beneath_question(std::filesystem::path const &scratch) {
     auto const world{world::load_theatre("other_worlds/quari")};
     return world::nearest_airfield(world, world.start);
   }()};
-  for(auto const &[way, downs, then] : {std::tuple{"lom", 0, "f\n~f\n\n"}, {"lo", 2, "f\n"}, {"lo", 2, "a\n\n"}, {"f", 0, "\n"}}) {
+  for(auto const &[way, downs, then] : {std::tuple{"mom", 0, "f\n~f\n\n"}, {"mo", 2, "f\n"}, {"mo", 2, "a\n\n"}, {"f", 0, "\n"}}) {
     menus shown{fresh(scratch / "question")};
     shown.career.create_pilot("Avery");
     finish(shown, "other_worlds/quari");
     menus later{shown.folder};
-    later.type("lo~");                                                         // The campaign chosen last.
+    later.type("mo~");                                                         // The campaign chosen last.
     later.type(way);
     for(int n{0}; n != downs; ++n) later.front.command(down);
     later.type(then);
