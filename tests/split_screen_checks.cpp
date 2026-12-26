@@ -5,6 +5,7 @@
 #include <iostream>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -107,14 +108,34 @@ void check_pads(corncob::resources::geometry_bank const &geometry) {
   require(of(1, flaps) != flaps_before[1], "a controller that changed hands no longer moves the flaps");
   before = {};
 
-  auto const looking{hold(0, {.up{true}}, {.view{.left{true}, .below{true}}})[0].view};
+  auto const looking{hold(0, {.up{true}}, {.view{.left{true}, .below{true}, .modifier{true}}})[0].view};
   require(looking.up && looking.left && looking.below && looking.modifier && !looking.right && !looking.down, "looking with the controller stops looking with the keyboard");
   require(!hold(0, {}, {.view{.below{true}}})[0].view.modifier, "the controller looks around by itself");
+  // the arrow keys fly unless they look around, when the stick is the controller's
+  auto const keys_look{hold(0, {.stick{32'767, 0}}, {.stick{.roll{-512}}, .view{.left{true}, .modifier{true}}})[0]};
+  require(keys_look.stick.roll > 0 && keys_look.joystick_controlled, "looking with the keys takes the stick from the controller");
+  auto const keys_fly{hold(0, {.up{true}}, {.stick{.roll{-512}}, .view{.left{true}, .below{true}}})[0]};
+  require(keys_fly.stick.roll == -512 && keys_fly.joystick_controlled && keys_fly.view.up && keys_fly.view.below && !keys_fly.view.left, "looking with the controller stops the keys flying");
 
   hold(1, {.right_stick{true}});
   require(of(1, [](game::session const &game){return game.player();}) == game::player_mode::on_foot && session.player() == game::player_mode::in_aircraft, "a player did not leave their aircraft alone");
   auto const walk{hold(1, {.stick{0, -32'767}, .a{true}})};
   require(walk[1].walk_forward && walk[1].jump && !walk[1].throttle_up, "a controller does not walk");
+  hold(1, {});
+  auto const afoot{of(1, view)};
+  hold(1, {.back{true}});
+  hold(1, {});
+  require(of(1, view) != afoot && of(1, view)[0], "Back on foot does not go to the view from behind");
+  hold(1, {.back{true}});
+  hold(1, {});
+  require(of(1, view) == afoot, "Back on foot does not come back to the view it left");
+  of(1, [](game::session &game){game.press(game::action::toggle_cockpit); return true;});
+  hold(1, {.back{true}});
+  hold(1, {});
+  require(of(1, view)[0], "Back on foot changes only the panel, which isn't seen there");
+  of(1, [](game::session &game){game.press(game::action::toggle_remote); return true;});
+  auto const remote{hold(1, {.stick{0, -32'767}, .a{true}})};
+  require(!remote[1].walk_forward && !remote[1].jump && remote[1].throttle_up && remote[1].stick.pitch < 0, "a controller does not fly by remote control");
 }
 
 void check_start(corncob::resources::geometry_bank const &geometry) {
@@ -307,6 +328,35 @@ void check_other(corncob::resources::geometry_bank const &geometry) {
   require(ended() && !seen(), "a player who fell to their death still stands there");
 }
 
+void check_parachute(corncob::resources::geometry_bank &geometry, corncob::resources::collection const &assets) {
+  /// The other player's pilot is drawn as a pilot is, with the parachute they open
+  auto const cockpit{corncob::resources::decode_cockpit_mask(corncob::resources::cockpit_asset())};
+  game::session session{geometry, world::load_theatre(game::two_player_world)};
+  game::begin_two_players(session);
+  auto const place{maths::world_position{session.craft().position}};
+  session.select(1);
+  session.relocate({.title{}, .position{place.x + 3000, place.y, place.z}});
+  session.press(game::action::eject);
+  session.select(0);
+  game::split_screen screen{geometry, cockpit, assets.file("font8.bin")};
+  corncob::graphics::scene_settings settings;
+  settings.resolution = {640, 400};
+  settings.ground_points = 0;
+  settings.living_people = true;
+  screen.configure(settings);
+  std::array<render::framebuffer, 2> pictures;
+  for(auto &picture : pictures) {
+    session.press(game::action::pause);
+    screen.render(session, {}, false, picture);
+    session.press(game::action::pause);
+    session.select(1);
+    session.press(game::action::parachute);
+    session.select(0);
+  }
+  auto const changed{std::ranges::count_if(std::views::iota(16u * 640, 198u * 640), [&](unsigned int const i){return !same(pictures[0].pixels[i], pictures[1].pixels[i]);})};
+  require(changed > 50, "a player does not see the other's parachute");
+}
+
 void check_menu(corncob::resources::collection const &assets, std::filesystem::path const &scratch) {
   /// The main menu has the game only where it is offered, starts it with a controller connected, and returns with nothing kept
   std::filesystem::remove_all(scratch);
@@ -350,6 +400,7 @@ int main(int const argc, char const *const argv[]) {
   check_failure(geometry, assets);
   check_readings(geometry, assets);
   check_other(geometry);
+  check_parachute(geometry, assets);
   check_menu(assets, scratch);
   std::cout << "Two players share one screen, each with their own controller, view and readings" << std::endl;
   return EXIT_SUCCESS;

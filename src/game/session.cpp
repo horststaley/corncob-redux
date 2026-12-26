@@ -1268,20 +1268,24 @@ graphics::camera session::camera() const {
     .palette_phase{vec3<uint16_t>{palette_phase}},
     .palette_brightness{vision.intensity()},
     .particles{&particles},
-    .player{graphics::player_presence{
-      .position{this->observer()},
-      .on_foot{on_foot},
-      .walking{on_foot && walking},
-      .standing{person.standing},
-      .parachute{person.parachute},
-      .climb{person.velocity.z},
-      // While the parachute swings, the pilot's pitch is that swing.
-      .swing{person.swing_frames != 0 ? std::bit_cast<int16_t>(person.attitude.pitch) : int16_t{0}},
-    }},
+    .player{presence(*this, on_foot)},
     .body{body(*this, on_foot)},
     .elapsed{fast_ticks / timing::pit_frequency},
     // Flown by remote control from the ground, it is still the player's aircraft.
     .flown{flown(on_foot && !remote)},
+  };
+}
+graphics::player_presence session::presence(player_state const &state, bool const on_foot) const {
+  /// What a player's pilot is doing, for the figure drawn of them and the crew who see them
+  return {
+    .position{observer_of(state)},
+    .on_foot{on_foot},
+    .walking{on_foot && state.walking},
+    .standing{state.person.standing},
+    .parachute{state.person.parachute},
+    .climb{state.person.velocity.z},
+    // While the parachute swings, the pilot's pitch is that swing.
+    .swing{state.person.swing_frames != 0 ? std::bit_cast<int16_t>(state.person.attitude.pitch) : int16_t{0}},
   };
 }
 std::optional<graphics::flown_aircraft> session::flown(bool const on_foot) const {
@@ -1353,7 +1357,10 @@ graphics::camera session::render_camera(bool const replacement_models) const {
     observer.wake = wake();
     observer.surfaces = surfaces();
     // One who died or was taken on foot stands there no more.
-    if(other && !(out(*other) && on_foot_view(*other))) observer.rival = body(*other, on_foot_view(*other));
+    if(bool const on_foot{other && on_foot_view(*other)}; other && !(on_foot && out(*other))) {
+      observer.rival = body(*other, on_foot);
+      observer.rival_player = presence(*other, on_foot);
+    }
   }
   if(!chase_view || map || builder) return observer;
   bool const on_foot{viewing_on_foot()};

@@ -8,8 +8,10 @@ namespace corncob::game {
 
 namespace {
 
-void add_input(input_state &input, input_state const &more) noexcept {
-  if(input.stick.roll == 0 && input.stick.pitch == 0) {
+void add_input(input_state &input, input_state const &more, bool const look_mode) noexcept {
+  // Keys that look around leave the stick to the controller, as they leave it to a joystick.
+  bool const keys_look{input.view.modifier || look_mode};
+  if(keys_look || (input.stick.roll == 0 && input.stick.pitch == 0)) {
     input.stick.roll = more.stick.roll;
     input.stick.pitch = more.stick.pitch;
     input.joystick_controlled = more.joystick_controlled;
@@ -23,14 +25,17 @@ void add_input(input_state &input, input_state const &more) noexcept {
   input.jump = input.jump || more.jump;
   input.weapons.gun = input.weapons.gun || more.weapons.gun;
   input.weapons.missile = input.weapons.missile || more.weapons.missile;
-  auto &view{input.view};
-  view = {
-    .left{view.left || more.view.left},
-    .right{view.right || more.view.right},
-    .up{view.up || more.view.up},
-    .down{view.down || more.view.down},
-    .below{view.below || more.view.below},
-    .modifier{view.modifier || more.view.modifier},
+  if(!more.view.modifier) return;
+  // The controller looks around: keys that don't look go on flying.
+  auto const keys{keys_look ? input.view : view_input{.below{input.view.below}}};
+  if(!keys_look) input.joystick_controlled = true;
+  input.view = {
+    .left{keys.left || more.view.left},
+    .right{keys.right || more.view.right},
+    .up{keys.up || more.view.up},
+    .down{keys.down || more.view.down},
+    .below{keys.below},
+    .modifier{true},
   };
 }
 
@@ -38,8 +43,15 @@ void add_input(input_state &input, input_state const &more) noexcept {
 input_state fly_with_pad(session &game, pad_sample const &now, pad_sample const &before) {
   auto pressed{[&](bool pad_sample::*const button){return (now.*button) && !(before.*button);}};
   if(pressed(&pad_sample::back)) {
-    // From the open view to the one from behind, then its mirror too, then the cockpit's panel, and round again.
-    if(!game.chasing()) {
+    // From the open view to the one from behind, then its mirror too, then the cockpit's panel, and round again; on foot,
+    // which has neither mirror nor panel, from behind and back, the aircraft's view staying as it was.
+    if(game.viewing_on_foot() && game.chasing()) {
+      bool const panel{game.cockpit_shown()};
+      game.press(action::first_person);
+      if(!panel) game.press(action::toggle_cockpit);
+    } else if(game.viewing_on_foot()) {
+      game.press(action::third_person);
+    } else if(!game.chasing()) {
       if(game.cockpit_shown()) {
         game.press(action::toggle_cockpit);
         if(game.rear_mirror()) game.press(action::toggle_rear);
@@ -54,8 +66,9 @@ input_state fly_with_pad(session &game, pad_sample const &now, pad_sample const 
   }
   if(pressed(&pad_sample::x)) game.press(action::drop_bomb);
   if(pressed(&pad_sample::y)) game.press(action::toggle_flaps);
-  bool const walking{game.player() == player_mode::on_foot};
-  if(pressed(&pad_sample::right_stick)) game.press(walking ? action::parachute : action::eject);
+  bool const on_foot{game.player() == player_mode::on_foot};
+  if(pressed(&pad_sample::right_stick)) game.press(on_foot ? action::parachute : action::eject);
+  bool const walking{on_foot && !game.remote_control()};
   input_state input;
   auto const roll{joystick_axis(now.stick.x)};
   auto const pitch{joystick_axis(now.stick.y)};
@@ -104,7 +117,7 @@ void fly_with_pads(session &game, std::array<std::optional<pad_sample>, 2> const
     if(sample.device != before[player].device) before[player] = sample;
     pausing = pausing || (sample.start && !before[player].start);
     game.select(player);
-    if(now[player]) add_input(inputs[player], fly_with_pad(game, sample, before[player]));
+    if(now[player]) add_input(inputs[player], fly_with_pad(game, sample, before[player]), game.look_mode_on());
     before[player] = sample;
   }
   game.select(selected);
