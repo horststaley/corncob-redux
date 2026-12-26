@@ -2,14 +2,15 @@
 # Checks simulator-steps.sh's steps on a stand-in for simctl that stalls as each check says, as a slow simulator does:
 # a check that times out is asked again rather than taken for the app's end, a stuck simulator is rebooted once, a run lost
 # to a slow launch, screenshot or simulator is taken again, one whose app crashed, ended early or hung is not, and the
-# slow steps are listed. Checks simulator-send.sh's step that leaves the app as the receiver fails too, on made-up tries.
+# slow steps are listed. Checks simulator-send.sh's step that leaves the app as the receiver fails too, on made-up tries,
+# and that the finger's places come out where they were meant on the menus, by devicehubctl's arithmetic.
 # The groups of checks, which mostly wait, run at the same time, each on a stand-in of its own; one can be run alone. Needs
 # only bash, perl and python3.
 #
 #   ports/ios/simulator-steps-checks.sh [GROUP]
 set -uo pipefail
 
-groups=(setup answers ending stuck launches losses crashes endings unshown belated wrongs leftovers pictures statuses takes unanswered)
+groups=(setup answers ending stuck launches losses crashes endings unshown belated wrongs leftovers pictures statuses takes unanswered touches)
 if (( $# == 0 )); then
   logs=$(mktemp -d) || exit 1
   running=()
@@ -1129,6 +1130,53 @@ unanswered() {
   await left-failing left 200 > "$stand_in/out"
   check "await: nor is one with no answer" "$failed" is 1
   check "simulator-send.sh: only the step with the receiver failing takes a try with no answer" "$(grep -c '^ *await .*|0' "$send")" is 1
+}
+
+# Where touches at places given to devicehubctl, for a screenshot WIDTH by HEIGHT, come out on the menu of the screen in
+# LINE: x and y of each, of its 640 by 400. devicehubctl's part is its quarterTurns and touchPoints, at the commit ios.yml
+# names, with no turn of its own recorded; then the glass, as the iPhone stands in portrait, is seen by an app held
+# landscape right or left.
+comes_out='
+import re, sys
+line, width, height = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+across, down, top, left, bottom, right = map(float, re.match(r"screen: (\d+)x(\d+) points .*? insets top (\d+) left (\d+) bottom (\d+) right (\d+)", line).groups())
+places = list(map(float, sys.argv[4:]))
+scale = min((across - left - right) / 640, (down - top - bottom) / 400)
+for x, y in zip(places[::2], places[1::2]):
+    for turn in range(1 if width > height else 0):
+        x, y = y, 1 - x
+    x, y = (y, 1 - x) if "landscape right" in line else (1 - y, x)
+    print(round((x * across - left - (across - left - right - 640 * scale) / 2) / scale),
+          round((y * down - top - (down - top - bottom - 400 * scale) / 2) / scale), end=" ")
+'
+
+# Where a finger touches the menus: each way up of the iPhone, and each of the screenshots the simulator may save.
+touches() {
+  local held size places sent line
+  # As the app logs it. The simulator of run 51970023917 saved 2622x1206 with it.
+  local screen='screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high'
+  places=$(python3 -I -c "$menu_places" "$screen")
+  # shellcheck disable=SC2086
+  check "touches: places sent as they show, on a landscape screenshot, come out half a turn off, as that run's did, on Campaigns" \
+    "$(python3 -I -c "$comes_out" "$screen" 2622 1206 $places)" is "220 205 220 91 220 221 "
+  for held in right left; do
+    line=${screen/landscape right/landscape $held}
+    for size in '2622 1206' '1206 2622'; do
+      # shellcheck disable=SC2086
+      sent=$(python3 -I -c "$touch_places" "$line" $size $places)
+      # shellcheck disable=SC2086
+      check "touches: held landscape $held, with a screenshot of ${size/ /x}, Options is tapped, and dragged up" \
+        "$(python3 -I -c "$comes_out" "$line" $size $sent)" is "420 216 420 330 420 200 "
+    done
+  done
+  # shellcheck disable=SC2086
+  python3 -I -c "$touch_places" "${screen/landscape right/portrait}" 1206 2622 $places > /dev/null 2>&1
+  check "touches: an app that isn't held landscape is sent none" "$(( $? != 0 ))" is 1
+  # shellcheck disable=SC2086
+  python3 -I -c "$touch_places" "$screen" "" "" $places > /dev/null 2>&1
+  check "touches: nor is one whose screenshot didn't come" "$(( $? != 0 ))" is 1
+  python3 -I -c "$touch_places" "$screen" 2622 1206 > /dev/null 2>&1
+  check "touches: nor is one whose menus have no known place" "$(( $? != 0 ))" is 1
 }
 
 "$1"

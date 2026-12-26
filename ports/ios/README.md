@@ -595,6 +595,8 @@ still may end well, as its session says, before the simulator has shown it. Each
 failure's error line names the run, and the step that was slow with its time.
 [simulator-steps-checks.sh](simulator-steps-checks.sh) tries all this on a
 stand-in for `simctl` that stalls, on any machine, as CI does before the runs.
+Its `touches` group checks, in under a second, that the finger is sent where the
+menus' Options is, whichever way up the iPhone is held and its screenshot saved.
 
 A session sent as the app is left can end with no answer, as when iOS gives the
 app no more time for it. simulator-send.sh warns of that, rather than fails,
