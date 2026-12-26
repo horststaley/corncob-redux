@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 #include "game/front_end.h"
+#include "game/menu_touch.h"
 #include "graphics/page_canvas.h"
 #include "render/framebuffer.h"
 #include "resources/airfield_survey.h"
@@ -555,6 +556,86 @@ void check_namesake(std::filesystem::path const &scratch) {
   check(!other.career.active_pilot(), "a pilot flies unasked once the active one is deleted");
 }
 
+void check_stood_down(std::filesystem::path const &scratch) {
+  /// Of the roster's pilots only the one who flew last counts for Fly again, also when another is active or another campaign shows
+  auto flown_by_avery{[&](std::string_view const world){
+    auto shown{std::make_unique<menus>(fresh(scratch / "stood-down"))};
+    auto &career{shown->career};
+    career.create_pilot("Avery");
+    if(world.starts_with("other")) {
+      career.select_campaign(world::campaign_id::other_worlds);
+      if(!career.active_pilot()) career.create_pilot("Avery");
+      career.select_campaign(world::campaign_id::earth);
+    }
+    shown->front.options().last_mission = game::flown_mission{.theatre{std::string{world}}, .airfield{2}, .pilot{"Avery"}};
+    return shown;
+  }};
+  auto remembered{[](menus &shown){return shown.front.options().last_mission->pilot;}};
+  auto kill{[](menus &shown){
+    game::sortie_statistics fatal;
+    fatal.mark(game::sortie_status::killed);
+    shown.career.open_theatre("morning", world::load_theatre("morning"));
+    shown.career.finish_sortie("morning", world::load_theatre("morning"), fatal);
+  }};
+  // Another, resurrected and not wanted for duty, leaves whoever flew last to fly again.
+  auto const another{flown_by_avery("morning")};
+  another->career.create_pilot("Blake");
+  kill(*another);
+  another->career.deactivate();
+  another->type("de");
+  another->front.command(another->career.pilots()[0].name() == "Blake" ? home : end);
+  another->type("\n\nn");
+  check(std::ranges::none_of(another->career.pilots(), &game::pilot_record::unavailable) && !another->career.active_pilot(), "another pilot isn't resurrected and left inactive");
+  check(remembered(*another) == "Avery", "a pilot resurrected and left inactive stands down another");
+  // The one who flew last is stood down by that, though it was in the campaign that doesn't show.
+  auto const elsewhere{flown_by_avery("other_worlds/quari")};
+  kill(*elsewhere);
+  elsewhere->career.deactivate();
+  elsewhere->type("de\n\nn");
+  check(elsewhere->career.current_campaign() == world::campaign_id::earth && !elsewhere->career.pilots().front().unavailable(), "the roster shows another campaign than the test means");
+  check(remembered(*elsewhere).empty(), "a pilot resurrected and left inactive isn't stood down in the other campaign");
+  // Deleting them does it too, with another active.
+  auto const deleted{flown_by_avery("morning")};
+  deleted->career.create_pilot("Blake");
+  deleted->type("dl");
+  deleted->front.command(deleted->career.pilots()[0].name() == "Avery" ? home : end);
+  deleted->type("\n\n");
+  check(deleted->career.pilots().size() == 1 && deleted->career.active_pilot() && deleted->career.active_pilot()->name() == "Blake", "whoever flew last isn't the one deleted");
+  check(remembered(*deleted).empty(), "whoever flew last is remembered once deleted");
+}
+
+void check_trainee_settings(std::filesystem::path const &scratch) {
+  /// The trainee's settings last a flight: the next has the defaults, by Fly again as by hand
+  corncob::world::training_setup const usual;
+  for(std::string const way : {"f", "cf\n", "tf\n"}) {
+    bool const combat{way == "cf\n"};
+    menus shown{fresh(scratch / "trainee")};
+    shown.type(way == "tf\n" ? "t" : "c");
+    if(way == "tf\n") {
+      for(int n{0}; n != 4; ++n) shown.front.command(down);
+      shown.type("\n~tf\n");
+      auto const first{shown.launch("a first training")};
+      check(first.training && first.training->invincible != usual.invincible && first.invincible != usual.invincible, "the trainee's training isn't set");
+    } else {
+      for(int n{0}; n != 5; ++n) shown.front.command(down);
+      shown.type("\n");
+      for(int n{0}; n != 2; ++n) shown.front.command(down);
+      shown.type("\n~l\n\n");
+      auto const first{shown.launch("a first flight")};
+      check(first.invincible && !first.comments, "the trainee's flight isn't set");
+    }
+    shown.land(way == "tf\n" ? "training" : "morning", {game::sortie_status::home, game::sortie_status::landed});
+    if(combat) for(int n{0}; n != 9 && shown.front.current_page() != interface_page::menu; ++n) shown.type("\n");
+    shown.type(combat ? way : "\nf");
+    auto const next{shown.launch("the next flight")};
+    if(way == "tf\n") {
+      check(next.training && next.training->invincible == usual.invincible && next.invincible == usual.invincible && next.comments, "the trainee's training lasts for more than one");
+    } else {
+      check(!next.invincible && next.comments, "the trainee's settings last for more than a flight, by '" + way + "'");
+    }
+  }
+}
+
 void check_older_careers(std::filesystem::path const &scratch) {
   /// With no mission remembered, the open world is flown from where its flights start, as by hand
   std::vector<unsigned int> airfields;
@@ -684,10 +765,24 @@ void check_two_notices(std::filesystem::path const &scratch) {
   shown.type("da");
   check(shown.front.current_page() == interface_page::notice, "nothing is told of nobody to activate");
   std::filesystem::create_directory(shown.folder / "redux.cfg.tmp");
-  auto const first{shown.front.current_part()};
+  game::menu_touch touch{shown.front};
+  auto tap{[&](double const now){
+    touch.press({320, 200}, now);
+    return touch.release({320, 200}).has_value();
+  }};
+  shown.front.render(shown.frame);
+  touch.frame(0);
+  touch.press({320, 200}, 1);
   shown.front.set_fullscreen(!shown.front.options().fullscreen);
   check(shown.front.current_page() == interface_page::notice, "a screen that can't be kept isn't told of");
-  check(shown.front.current_part() != first, "a notice over another passes for the same, and takes a tap at once");
+  shown.front.render(shown.frame);
+  touch.frame(2);
+  check(!touch.release({320, 200}) && !tap(2.2) && shown.front.current_page() == interface_page::notice, "a notice over another takes a tap meant for that");
+  touch.press({320, 200}, 2.3);
+  check(touch.release({320, 200}).has_value(), "a notice over another takes no tap once it has settled");
+  check(shown.front.current_page() == interface_page::roster, "a tap on a notice over another leads elsewhere than back");
+  shown.type("a");
+  shown.front.set_fullscreen(!shown.front.options().fullscreen);
   shown.type("\n");
   check(shown.front.current_page() == interface_page::roster, "a notice over another can't be left");
   // Pages with a way back of their own keep it over a notice.
@@ -899,6 +994,8 @@ int main(int const argc, char const *const argv[]) {
   check_two_careers(scratch);
   check_training(scratch);
   check_namesake(scratch);
+  check_stood_down(scratch);
+  check_trainee_settings(scratch);
   check_older_careers(scratch);
   check_corner(scratch);
   check_ways_back(scratch);

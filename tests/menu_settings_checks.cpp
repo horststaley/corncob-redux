@@ -130,8 +130,14 @@ void check_pages(std::filesystem::path const &folder) {
     front.use_screen(ios::fill_screen(each.across, each.down, area));
     check(!front.fills_screen() && front.page_size().width == 640 && front.page_size().height == 400, "an original page has another shape" + on);
     front.character('l');
-    for(char const tab : {'t', 'e', 'o', 'p'}) {
-      front.character(static_cast<unsigned char>(tab));
+    // Each tab's list, and then with a mission's buttons beside it.
+    for(char const tab : {'t', 'e', '\n', 'o', '\n', 'p', '\n'}) {
+      if(tab == '\n') {
+        front.command(game::interface_command::accept);
+        check(front.current_page() == game::interface_page::mission, "a mission's buttons don't show" + on);
+      } else {
+        front.character(static_cast<unsigned char>(tab));
+      }
       render::framebuffer frame;
       front.render(frame);
       auto const size{front.page_size()};
