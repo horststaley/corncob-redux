@@ -1221,10 +1221,11 @@ void session::add_second_player(maths::world_position const &position, maths::an
   // One player's aircraft can run out of time, even flown, and its slot be free or another's: then it is too late to join.
   bool const kept{!controlled_aircraft || (theatre.objects[*controlled_aircraft].type == world::object_type::aircraft && theatre.objects[*controlled_aircraft].flags != 0)};
   if(other || course || recording || builder || map || visiting_tower || !kept) throw std::logic_error{"A second player cannot join this game"};
+  maths::world_position const start{position};                                  // The place may be the first player's own, which choosing the second puts away.
   other.emplace();
   select(1);
   try {
-    start_in_aircraft(position, attitude);
+    start_in_aircraft(start, attitude);
   } catch(...) {
     select(0);
     other.reset();

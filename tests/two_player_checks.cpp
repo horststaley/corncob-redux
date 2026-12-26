@@ -755,6 +755,12 @@ void check_late(corncob::resources::geometry_bank const &geometry) {
     session.start_in_aircraft({0, 0, 50}, {});
     session.add_second_player({100'000, 0, 50}, {});
   }
+  // The second player can be placed by the first's own position.
+  game::session beside{geometry, world::decode_theatre(corncob::resources::white_sands_asset())};
+  beside.start_in_aircraft({100'000, 0, 175}, {});
+  beside.add_second_player(beside.craft().position, {});
+  beside.select(1);
+  require(beside.craft().position == maths::world_position{100'000, 0, 175}, "a player placed by the other's position began elsewhere");
 }
 
 void check_capture(corncob::resources::geometry_bank const &geometry) {
