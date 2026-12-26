@@ -14,7 +14,10 @@ void menu_touch::follow(double const now) {
     pointer.opened(now, shown == interface_page::flight ? menu_pointer::settling_after_flight : menu_pointer::settling);
     shown = page;
     scrolled = 0;
+  } else if(front.acts() != acts) {
+    pointer.cancel();                                                          // What is held was on what a key has since changed.
   }
+  acts = front.acts();
 }
 
 void menu_touch::frame(double const now) {
@@ -31,6 +34,7 @@ void menu_touch::move(render::frame_point const at, double const now) {
   follow(now);
   int const rows{pointer.move(at.x, at.y)};
   front.drag(rows);
+  acts = front.acts();
   scrolled += std::abs(rows);
 }
 

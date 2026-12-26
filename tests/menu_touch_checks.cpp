@@ -113,7 +113,9 @@ struct menus {
       else front.character(static_cast<unsigned char>(letter));
     }
   }
-  void draw() {front.render(frame);}
+  void draw() {
+    front.render(frame);
+  }
   // Taps the middle of what is there.
   std::optional<std::string> tap(game::menu_spot const &spot) {
     return front.tap((spot.left + spot.right) / 2.0, (spot.top + spot.bottom) / 2.0);
@@ -410,8 +412,11 @@ void check_page(workshop const &shop, scenario const &chosen, std::set<interface
       tapped->tap(spot);
     }
     press_keys(*keyed, spot);
-    // A list the arrows scrolled stands otherwise, though its page does the same.
-    auto const differs{difference(*tapped, *keyed, !chosen.scrolled || tapped->front.current_page() != chosen.page)};
+    // A list the arrows scrolled stands otherwise, though its page does the same: they go through the controls' to come
+    // to what stands under it.
+    auto const *const choice{std::get_if<unsigned int>(&spot.act)};
+    bool const under{chosen.page == interface_page::bindings && choice && *choice >= tapped->front.options().bindings.size()};
+    auto const differs{difference(*tapped, *keyed, !(chosen.scrolled || under) || tapped->front.current_page() != chosen.page)};
     check(differs.empty(), std::format("a tap on item {}{} does other than its keys: {}", name_of(spot.act), about, differs));
   }
   if(spots.empty()) {
@@ -466,6 +471,20 @@ void check_scrolling(workshop const &shop) {
   check(first_row(*options) == 2, "the arrow up from a dragged list's top moved it by other than a row");
   for(int n{0}; n != 19; ++n) options->front.command(down);
   check(first_row(*options) == 3, "the arrow down past a dragged list's foot moved it by other than a row");
+  // The controls' last page is a full one, so that a drag from it goes both ways, and what stands under it leaves it be.
+  auto const controls{shop.open(named("controls"), "one")};
+  auto &front{controls->front};
+  unsigned int const last{static_cast<unsigned int>(front.options().bindings.size()) - 12};
+  front.command(end);
+  check(first_row(*controls) == last, "the controls' last page isn't a full one");
+  front.drag(-1);
+  front.drag(5);
+  check(first_row(*controls) == last, "the controls' list doesn't come back to its end");
+  front.drag(-1000);
+  controls->draw();
+  auto const restore{front.tappable()[12]};
+  check(restore.act == decltype(restore.act){last + 12} && controls->tap(restore).has_value(), "the controls' defaults can't be tapped");
+  check(first_row(*controls) == 0, "a tap under the controls' list moved it");
   for(auto const name : {"main menu", "roster", "deleting a finished world"}) {
     auto const dragged{shop.open(named(name), "one")};
     auto const still{shop.open(named(name), "two")};
@@ -531,9 +550,26 @@ void check_stale(workshop const &shop) {
     touch.press(at, 1);
     for(auto *const each : {shown.get(), still.get()}) each->front.command(change);
     auto const gesture{touch.release(at, 1.1)};
-    check(gesture && gesture->item == "none", "a tap held while the worlds changed took one of the others");
+    check(!gesture, "a tap held while the worlds changed took one of the others");
     auto const differs{difference(*shown, *still)};
     check(differs.empty(), "a tap held while the worlds changed did something: " + differs);
+  }
+  // Nor does it where any key goes on, whether or not the page has been drawn since: Enter speeds the ending up, and a tap
+  // after it would slow it down again.
+  for(bool const drawn : {false, true}) {
+    auto const shown{shop.open(all.front(), "one")};
+    auto &front{shown->front};
+    front.begin_ending({}, std::array<render::rgba_pixel, 16>{});
+    shown->draw();
+    game::menu_touch touch{front};
+    touch.frame(0);
+    touch.press({320, 200}, 1);
+    front.command(accept);
+    if(drawn) shown->draw();
+    check(!touch.release({320, 200}, 1.1), "a tap held while a key sped the ending up did something");
+    front.advance(24.0);
+    check(front.current_page() != interface_page::ending, "a tap held while a key sped the ending up slowed it down");
+    shown->draw();
   }
   auto const report{shop.open(named("worlds' records"), "one")};
   auto const row{last_row(*report)};
@@ -565,6 +601,30 @@ void check_backslashes(workshop const &shop) {
       }
     }
     check(same && ink, "the words of " + name_of(spot.act) + " aren't where they are tapped, after a name with backslashes");
+  }
+}
+
+void check_names(workshop const &shop) {
+  /// A pilot named with the answers' own words leaves them where they are after any name as long
+  auto const all{scenarios()};
+  std::vector<game::menu_spot> answers;
+  for(std::string const name : {"Abc Defg Hi", "No] [Yes No]"}) {
+    auto const shown{shop.open(all.front(), "one")};
+    shown->career.create_pilot(name);
+    game::sortie_statistics fatal;
+    fatal.mark(game::sortie_status::killed);
+    shown->career.finish_sortie("training", world::load_theatre("morning"), fatal);
+    shown->career.deactivate();
+    shown->type("de");
+    shown->front.command(end);
+    shown->type("\n\n");
+    shown->draw();
+    check(shown->front.current_page() == interface_page::resurrect_activate, "a dead pilot named " + name + " isn't asked about");
+    std::vector<game::menu_spot> const now(shown->front.tappable().begin(), shown->front.tappable().end());
+    if(answers.empty()) answers = now;
+    int const further{static_cast<int>(name.size() - std::string_view{"Abc Defg Hi"}.size()) * 8};
+    check(now.size() == 2 && std::ranges::equal(now, answers, [&](auto const &one, auto const &other){return one.act == other.act && one.left == other.left + further;}),
+          "the answers about a pilot named " + name + " are tapped elsewhere");
   }
 }
 
@@ -653,6 +713,7 @@ int main(int const argc, char const *const argv[]) {
   check_twice(shop);
   check_stale(shop);
   check_backslashes(shop);
+  check_names(shop);
   check_deleting(shop);
   check_touch(shop);
   std::filesystem::remove_all(scratch);

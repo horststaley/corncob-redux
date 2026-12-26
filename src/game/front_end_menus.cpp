@@ -868,9 +868,13 @@ void front_end::render_menus(render::framebuffer &target) const {
       : stockade && pilot_action == roster_action::resurrect ? "Pilot is in the Stockade" : "Pilot Cannot be Activated");
     screen.panel(6, 12, 70, 17, 12);
     if(page == interface_page::resurrect_activate) {
-      std::string const activate{"Activate " + pilot_label(&chosen) + "? [Yes or No]"};
+      // A pilot's name may hold any words, the answers' too.
+      std::string const activate{"Activate " + pilot_label(&chosen)};
+      std::string_view constexpr question{"? [Yes or No]"};
+      int const after{8 + static_cast<int>(activate.size())};
       screen.text(8, 14, activate);
-      spot_line(8, 14, activate, {{"[Yes ", 'y'}, {" No]", 'n'}});
+      screen.text(after, 14, question);
+      spot_line(after, 14, question, {{"[Yes ", 'y'}, {" No]", 'n'}});
     } else if(unnecessary) {
       screen.text(8, 13, pilot_label(&chosen) + " is not dead or captured.");
       screen.text(8, 14, "You can only resurrect dead or captured pilots.");

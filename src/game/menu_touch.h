@@ -22,6 +22,7 @@ private:
   front_end &front;
   menu_pointer pointer;
   std::optional<interface_page> shown;                                         // As last seen, whose drawing the player touches; none before the first.
+  unsigned int acts{0};                                                        // The front end's, but for what else acts while something is held.
   int scrolled{0};
 
   void follow(double now);

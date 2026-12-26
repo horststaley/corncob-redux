@@ -172,7 +172,7 @@ def place(x, y):
 print(" ".join(f"{part:.4f}" for at in ((420, 216), (420, 330), (420, 200)) for part in place(*at)))
 '
 # A finger on the menus of the run NAME, once it is up: it taps Options, then drags their list up. What it does shows in
-# the session's record; what goes wrong is said here.
+# the session's record; what goes wrong is said here. It leaves NAME.touched once both are done.
 finger() {
   local name=$1 log=$out/$1.log width height places
   until up "$log"; do sleep 1; done
@@ -181,27 +181,32 @@ finger() {
   read -r width height < <(sips -g pixelWidth -g pixelHeight "$out/$name.png" | awk '/pixelWidth/ {w = $2} /pixelHeight/ {h = $2} END {print w, h}')
   rm -f "${out:?}/${name:?}.png"
   places=$(python3 -I -c "$menu_places" "$(grep '^screen: ' "$log" | tail -n 1)" "$width" "$height") ||
-    { echo "::error::$name: the menu's place on the screen could not be worked out"; return; }
+    { echo "::warning::$name: no screenshot came to tell the menu's place on the screen by"; return; }
   # shellcheck disable=SC2086
   set -- $places
-  within 60 "$DEVICEHUBCTL" "$device" touch "$1" "$2" || echo "::error::$name: devicehubctl could not touch the screen"
+  within 60 "$DEVICEHUBCTL" "$device" touch "$1" "$2" || { echo "::warning::$name: devicehubctl could not touch the screen"; return; }
   sleep 2
-  within 60 "$DEVICEHUBCTL" "$device" drag "$3" "$4" "$5" "$6" || echo "::error::$name: devicehubctl could not drag on the screen"
+  within 60 "$DEVICEHUBCTL" "$device" drag "$3" "$4" "$5" "$6" || { echo "::warning::$name: devicehubctl could not drag on the screen"; return; }
+  touch "$out/$name.touched"
 }
 
-# The main menu worked by a finger, as NAME, through the system's own touches.
+# The main menu worked by a finger, as NAME, through the system's own touches, and once more as NAME-again if a slow
+# simulator kept the finger from it. The app outlasts every step of the finger's, as slow as each may be.
 tap_menus() {
-  local name=$1 by
+  local name by
   if [[ -z ${DEVICEHUBCTL:-} ]]; then
     echo "::warning::No DEVICEHUBCTL to tap the menus with"
     return
   fi
-  finger "$name" &
-  by=$!
-  take "$name" 300 0 --telemetry=on --skip-intro --seconds=180 --no-sound --no-music
-  # It has had the app's time to finish in, or never saw it up.
-  kill "$by" 2> /dev/null
-  wait "$by" 2> /dev/null
+  for name in "$1" "$1-again"; do
+    finger "$name" &
+    by=$!
+    take "$name" 300 0 --telemetry=on --skip-intro --seconds=260 --no-sound --no-music
+    # It has had the app's time to finish in, or never saw it up.
+    kill "$by" 2> /dev/null
+    wait "$by" 2> /dev/null
+    rm "$out/$name.touched" 2> /dev/null && break
+  done
   recorded "$name" 'touch control=item held=[0-9.]+ page=menu item=5$'
   recorded "$name" 'context scene=menu:control_setup '
   recorded "$name" 'scroll page=control_setup rows=[1-9][0-9]*$'

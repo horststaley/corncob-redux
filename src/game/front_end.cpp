@@ -663,7 +663,7 @@ void front_end::accept() {
 void front_end::command(interface_command const command) {
   /// Text readers scroll; entry lists navigate; confirmation dialogs accept only their documented keys
   if(pending_launch) return;                                                   // The page is left already, though the flight is still to come.
-  spots.clear();
+  ++acted;
   if(page == interface_page::briefing) {
     if(tower.lines().empty()) {
       page = interface_page::flight;
@@ -1051,6 +1051,7 @@ void front_end::render(render::framebuffer &target) const {
   /// Menus and helper-program artwork share the native window but retain their original video-mode pixel sizes
   shown_name.clear();
   spots.clear();
+  drawn = acted;
   if(page == interface_page::radio) {
     target = radio_backdrop;
     auto draw_message{[&](render::framebuffer &image){
@@ -1389,7 +1390,7 @@ unsigned int front_end::first_shown() const {
   unsigned int const length{list_length()};
   unsigned int const foot{selection < shown ? 0 : selection - shown + 1};
   if(list_top) return selection >= length ? *list_top : std::clamp(*list_top, foot, selection);
-  return page == interface_page::bindings ? std::min(selection, length - 1) / shown * shown : foot;
+  return page == interface_page::bindings ? std::min(std::min(selection, length - 1) / shown * shown, length - shown) : foot;
 }
 void front_end::spot_rows(int const column, int const row, int const right, unsigned int const count, unsigned int const first, menu_spot::tapped const answer) const {
   /// The whole width of the list answers, as its choices are short and the iPhone's buttons cover some of their starts
@@ -1432,7 +1433,7 @@ bool front_end::any_key_continues() const {
 }
 std::optional<std::string> front_end::tap(double const x, double const y) {
   /// A place between things to tap goes to the nearest, if that is near
-  if(binding_capture || pending_launch || page == interface_page::flight) return std::nullopt;
+  if(binding_capture || pending_launch || page == interface_page::flight || drawn != acted) return std::nullopt;
   if(any_key_continues()) {
     command(interface_command::accept);
     return "any";
@@ -1450,10 +1451,10 @@ std::optional<std::string> front_end::tap(double const x, double const y) {
   }
   if(!nearest) return std::nullopt;
   auto const [act, answer]{std::pair{nearest->act, nearest->answer}};
-  spots.clear();
+  ++acted;
   if(auto const *const choice{std::get_if<unsigned int>(&act)}) {
     bool const shown{selection == *choice};
-    if(*choice < list_length()) list_top = first_shown();
+    list_top = first_shown();
     selection = *choice;
     if(answer == menu_spot::tapped::acts || (answer == menu_spot::tapped::shows_first && shown)) accept();
     return std::to_string(*choice);
@@ -1482,11 +1483,14 @@ std::optional<std::string> front_end::tap(double const x, double const y) {
   }
 }
 std::span<menu_spot const> front_end::tappable() const noexcept {
-  return spots;
+  return drawn == acted ? std::span<menu_spot const>{spots} : std::span<menu_spot const>{};
+}
+unsigned int front_end::acts() const noexcept {
+  return acted;
 }
 void front_end::drag(int const rows) {
   if(binding_capture || rows == 0) return;
-  spots.clear();
+  ++acted;
   if(page == interface_page::briefing) {
     tower.move(rows);
   } else if(page == interface_page::documentation || page == interface_page::registration || page == interface_page::menu_information || page == interface_page::airfield_information) {
@@ -1502,7 +1506,7 @@ void front_end::drag(int const rows) {
 void front_end::wheel(int const steps) {
   // Wheel motion stops at list ends; keyboard navigation retains wraparound.
   if(binding_capture || steps == 0) return;
-  spots.clear();
+  ++acted;
   if(page == interface_page::briefing) {
     tower.move(steps * 3);
     return;
@@ -1550,7 +1554,7 @@ std::optional<world::mission_start> front_end::take_relocation() {
 }
 void front_end::character(uint32_t const codepoint) {
   if(pending_launch) return;
-  spots.clear();
+  ++acted;
   if(page == interface_page::control_setup || page == interface_page::bindings) return;
   if(page == interface_page::menu && !session_running && (codepoint == 'r' || codepoint == 'R')) {
     document(document_text("moag.inf"), 9);

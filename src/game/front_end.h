@@ -187,7 +187,9 @@ private:
   interface_page information_return{interface_page::menu};
   unsigned int information_section{1};
   std::optional<unsigned int> list_top;                                        // Where a drag or a tap left the page's list, or none.
-  mutable std::vector<menu_spot> spots;                                        // What the latest frame drew to tap; none once anything has acted on it.
+  mutable std::vector<menu_spot> spots;                                        // What the latest frame drew to tap,
+  unsigned int acted{0};                                                       // which goes for nothing once anything has acted since:
+  mutable std::optional<unsigned int> drawn;                                   // how often it had by that frame.
   mutable std::string shown_name;                                              // The heading or title the latest menu frame drew.
   unsigned int document_chapter{0};
   std::string numeric_input;
@@ -256,6 +258,8 @@ public:
   std::optional<std::string> tap(double x, double y);
   // What the page last drawn has to tap.
   std::span<menu_spot const> tappable() const noexcept;
+  // How often a key, a tap, a drag or the wheel has acted on the pages.
+  unsigned int acts() const noexcept;
   control_setup const &flight_controls() const noexcept;
   // A flight model chosen for this run, held over the pilot's setting the menus restored.
   void override_flight_model(bool beginner) noexcept;
