@@ -278,7 +278,7 @@ void front_end::render_menus(render::framebuffer &target) const {
     : page == interface_page::unavailable_pilot || page == interface_page::resurrect_activate ? interface_page::pilots : page};
   screen.frame("Main Menu");
   screen.text(10, 6, "Use arrow keys or type highlighted letter to choose action:", 11);
-  options(27, 8, std::span{main_choices}.first(view == interface_page::menu && !session_running && !settings.classic_menus ? 13 : 11), selected(interface_page::menu));
+  options(27, 8, std::span{main_choices}.first(page == interface_page::menu && !session_running && !settings.classic_menus ? 13 : 11), selected(interface_page::menu));
   if(!session_running) rows_of(interface_page::menu, 27, 8, 70, choice_count());
   screen.text(9, 21, "Active pilot:", 14);
   screen.text(24, 21, pilot_label(pilot));

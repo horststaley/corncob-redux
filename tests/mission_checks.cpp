@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 #include "game/front_end.h"
+#include "graphics/page_canvas.h"
 #include "render/framebuffer.h"
 #include "resources/airfield_survey.h"
 #include "resources/assets.h"
@@ -20,6 +21,7 @@
 namespace {
 
 namespace game = corncob::game;
+namespace graphics = corncob::graphics;
 namespace world = corncob::world;
 using game::interface_page;
 using enum game::interface_command;
@@ -154,6 +156,116 @@ void check_objectives(std::filesystem::path const &scratch) {
   }
 }
 
+// Whether words stand alone on the page last drawn, small and in a colour, and then how far down their middle is.
+std::optional<int> height_of(menus const &shown, std::string const &words, corncob::render::rgba_pixel const &colour, graphics::page_canvas::size const letters = graphics::page_canvas::size::small) {
+  int constexpr middle{100};
+  corncob::render::framebuffer sample;
+  auto const font{shown.assets.menu_font()};
+  graphics::page_canvas canvas{sample, font, graphics::menu_screen{}};
+  // A blank on either side, so that neither "12 planes" nor "2 planes in storage" shows "2 planes".
+  canvas.text(0, middle, " " + words + " ", letters, colour);
+  int const wide{(static_cast<int>(words.size()) + 2) * canvas.letter(letters)};
+  int const tall{2 * canvas.letter(letters)};
+  auto inked{[&](corncob::render::framebuffer const &frame, int const x, int const y){
+    auto const &at{frame.pixels[static_cast<unsigned int>(y) * frame.width + static_cast<unsigned int>(x)]};
+    return at.red == colour.red && at.green == colour.green && at.blue == colour.blue;
+  }};
+  auto stands{[&](int const left, int const top){
+    for(int y{0}; y != tall; ++y) {
+      for(int x{0}; x != wide; ++x) {
+        if(inked(sample, x, middle - tall / 2 + y) != inked(shown.frame, left + x, top + y)) return false;
+      }
+    }
+    return true;
+  }};
+  for(int top{0}; top + tall <= static_cast<int>(shown.frame.height); ++top) {
+    for(int left{0}; left + wide <= static_cast<int>(shown.frame.width); ++left) {
+      if(stands(left, top)) return top + tall / 2;
+    }
+  }
+  return std::nullopt;
+}
+
+void check_progress(std::filesystem::path const &scratch) {
+  /// The list marks the worlds begun and finished, and says how many objectives and planes each has left
+  using canvas = graphics::page_canvas;
+  auto const worlds{world::theatres(world::theatre_group::earth)};
+  auto counted{[](unsigned int const count, std::string const &what){return std::format("{} {}{}", count, what, count == 1 ? "" : "s");}};
+  auto look_at{[&](menus &shown, std::string_view const name){
+    shown.type("le");
+    for(auto const &each : worlds) {
+      if(each.name == name) break;
+      shown.front.command(down);
+    }
+    shown.front.render(shown.frame);
+  }};
+  // Whether a mark stands in the row of a world, and in no other.
+  auto marked{[&](menus &shown, std::string const &mark, corncob::render::rgba_pixel const &colour, std::string_view const name){
+    auto const at{height_of(shown, mark, colour, canvas::size::label)};
+    auto const row{static_cast<unsigned int>(std::ranges::find(worlds, name, &world::theatre_definition::name) - worlds.begin())};
+    return at && std::ranges::any_of(shown.front.tappable(), [&](game::menu_spot const &spot){return spot.act == decltype(spot.act){row} && spot.top < *at && *at < spot.bottom;});
+  }};
+  std::string const begun{"\x07"}, finished{"\xfb"};
+  for(auto const &each : worlds) {
+    menus shown{fresh(scratch / "progress")};
+    look_at(shown, each.name);
+    std::string const name{each.name};
+    auto const objectives{corncob::resources::survey_airfield(world::load_theatre(each.name), world::airfield_count).objectives};
+    check(height_of(shown, "Not begun, " + (objectives == 0 ? "no objectives" : counted(objectives, "objective")), canvas::cyan).has_value(), name + "'s objectives aren't told before it is begun");
+    check(height_of(shown, counted(each.reserve_aircraft, "plane") + " in storage", canvas::cyan).has_value(), name + "'s planes aren't told before it is begun");
+    check(!height_of(shown, begun, canvas::cyan, canvas::size::label) && !height_of(shown, finished, canvas::green, canvas::size::label) && !height_of(shown, "Last played", canvas::cyan), name + " is marked before it is begun");
+  }
+  // A world begun, with an objective reached and a plane lost, then finished, and then begun once more beside.
+  game::sortie_statistics uncounted;
+  uncounted.mark(game::sortie_status::invincible);
+  menus shown{fresh(scratch / "progress")};
+  shown.career.create_pilot("Avery");
+  shown.type("le\n\n");
+  shown.land(shown.launch("a first flight").theatre, {game::sortie_status::home, game::sortie_status::landed});
+  std::string const flown{shown.front.options().last_mission->theatre};
+  auto scenery{world::load_theatre(flown)};
+  auto const whole{shown.career.theatres().front()};
+  auto objectives{[&]{return corncob::resources::survey_airfield(scenery, world::airfield_count).objectives;}};
+  auto const all{objectives()};
+  for(auto &object : scenery.objects) {
+    if(objectives() == all) object.flags |= std::to_underlying(world::object_flag::objective_complete);
+  }
+  auto const partly{scenery};
+  shown.career.finish_sortie(flown, partly, uncounted);
+  auto expect{[&](std::string const &what, std::string const &facts, bool const over){
+    menus later{shown.folder};
+    look_at(later, flown);
+    check(height_of(later, facts, canvas::cyan).has_value(), "the list doesn't say '" + facts + "' of " + what);
+    check(height_of(later, "Last played", canvas::cyan).has_value(), "the list doesn't say which world was played last");
+    check(marked(later, begun, canvas::cyan, flown) != over && marked(later, finished, canvas::green, flown) == over, "the list marks " + what + " otherwise");
+    auto const saved{later.career.theatres()};
+    auto const copies{std::ranges::count_if(saved, [&](auto const &each){return each.definition == flown;})};
+    check(height_of(later, std::format("{} open: More... has all", copies), canvas::cyan).has_value() == (copies > 1), "the list tells otherwise of how many are open");
+  }};
+  auto const left{shown.career.theatres().front()};
+  check(left.objectives_remaining == whole.objectives_remaining - 1, "no objective was reached");
+  expect("a world begun", counted(static_cast<unsigned int>(left.objectives_remaining), "objective") + " left", false);
+  expect("a world begun", counted(left.stored_aircraft, "plane") + " in storage", false);
+  for(auto &object : scenery.objects) object.flags |= std::to_underlying(world::object_flag::objective_complete);
+  shown.career.finish_sortie(flown, scenery, uncounted);
+  expect("a world finished", "Finished", true);
+  shown.career.open_theatre(flown, world::load_theatre(flown));
+  std::string const anew{counted(static_cast<unsigned int>(whole.objectives_remaining), "objective") + " left"};
+  expect("a world begun again", anew, false);
+  // The one now active counts, and with neither active the one unfinished.
+  auto const copies{shown.career.theatres()};
+  unsigned int const over{copies.front().objectives_remaining == 0 ? 0u : 1u};
+  shown.career.activate_theatre(over);
+  expect("a finished world active", "Finished", true);
+  auto const other{std::ranges::find_if(worlds, [&](auto const &each){return each.name != flown;})};
+  shown.career.open_theatre(other->name, world::load_theatre(other->name));
+  expect("a world begun again, another active", anew, false);
+  shown.career.activate_theatre(1 - over);
+  shown.career.finish_sortie(flown, partly, uncounted);
+  shown.career.open_theatre(flown, world::load_theatre(flown));
+  expect("a world begun a third time", anew, false);
+}
+
 void check_by_hand(std::filesystem::path const &scratch) {
   /// The picker and Fly again launch and save what the original menus do
   auto same{[](game::launch_request const &one, game::launch_request const &other){
@@ -211,7 +323,7 @@ void check_by_hand(std::filesystem::path const &scratch) {
 
 void check_underlay(std::filesystem::path const &scratch) {
   /// The pages drawn over the original main menu show no more of it than they did
-  for(std::string const way : {"h", "hd", "hds", "d", "s", "c", "t", "o", "i"}) {
+  for(std::string const way : {"h", "hd", "hds", "d", "s", "c", "t", "o", "i", "p"}) {
     menus shown{fresh(scratch / "underlay")};
     shown.career.create_pilot("Avery");
     shown.type(way);
@@ -606,6 +718,7 @@ int main(int const argc, char const *const argv[]) {
   if(scratch.filename() != "mission-checks") throw std::invalid_argument{"mission check directory must be named mission-checks"};
   check_reach(scratch);
   check_objectives(scratch);
+  check_progress(scratch);
   check_by_hand(scratch);
   check_underlay(scratch);
   check_after_death(scratch);
