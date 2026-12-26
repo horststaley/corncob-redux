@@ -48,4 +48,10 @@ void menu_touch::cancel() {
   scrolled = 0;
 }
 
+void menu_touch::unseen() {
+  /// Whatever shows next settles as a page after flight does
+  cancel();
+  shown = interface_page::flight;
+}
+
 } // namespace corncob::game

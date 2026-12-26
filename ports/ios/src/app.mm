@@ -1122,7 +1122,6 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     centre.shown({.started{shown.flight_started}, .flying{shown.flying && !shown.halted}, .radio{shown.radio}, .stepped_out{shown.stepped_out}, .boarded{shown.boarded}},
                  read_at);
     was_flying = shown.flying;
-    shown_size = shown.size;
     for(auto const &note : centre.take_notes()) {
       if(session) session->write("tilt", note);
     }
@@ -1135,10 +1134,11 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     shown_now = presenter->present(shown.pixels, (__bridge id<MTLTexture>)shown.texture, shown.texture_size, shown.readout, [self safeArea]);
     if(!shown_now) {
       game->drop_frame_timing();
-      game->cancel_menu_touch();                                               // It was on what still shows, not on what was to.
-    } else if(!presented) {
+      game->menu_unseen();
+    } else {
+      shown_size = shown.size;
+      if(!presented) std::cout << "presented: the first frame" << std::endl;
       presented = true;
-      std::cout << "presented: the first frame" << std::endl;
     }
     if(!options.capture.empty() && !captured && game->ready_to_capture(now - started)) {
       captured = true;

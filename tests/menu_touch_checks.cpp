@@ -826,6 +826,13 @@ void check_touch(workshop const &shop) {
   touch.press({eager.x, eager.y - 40}, now + 0.1);
   touch.release(eager, now + 0.2);
   check(first_row(*shown) == 0, "a drag back didn't scroll the options back");
+  // Frames that never showed, and the one after them that did.
+  touch.press(eager, now + 1);
+  touch.unseen();
+  check(!touch.release(eager, now + 1.1), "a finger held as a frame didn't show chose from it");
+  touch.frame(now += 3);
+  touch.unseen();
+  check(!tap(eager, 0.1) && !tap(eager, 0.5) && front.current_page() == interface_page::control_setup, "a tap chose from a page that hadn't shown for long");
   auto const missed{tap({2, 2}, 1)};
   check(missed && missed->item == "none", "a tap beside everything isn't told of");
   now += 1;

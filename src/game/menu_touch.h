@@ -37,6 +37,8 @@ public:
   // as it chooses nothing.
   std::optional<menu_gesture> release(render::frame_point at, double now);
   void cancel();
+  // The frame just drawn never reached the screen: nothing it has can be meant, until it has shown long enough.
+  void unseen();
 };
 
 } // namespace corncob::game

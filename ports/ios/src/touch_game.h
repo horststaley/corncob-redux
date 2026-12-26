@@ -98,6 +98,8 @@ public:
   void move_on_menu(render::frame_point at, double now);
   void lift_from_menu(render::frame_point at, double now, double held);
   void cancel_menu_touch();
+  // The frame just made could not be shown, so nothing on it can be tapped.
+  void menu_unseen();
   // Leaving the screen, for the home screen or a call: flight pauses into the menu, as when the desktop window loses focus.
   void leave();
   // Advances to now, in seconds of a steady clock, and draws; false once the game has ended. A flight frame's timing ends

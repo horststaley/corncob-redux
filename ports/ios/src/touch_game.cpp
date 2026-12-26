@@ -903,6 +903,10 @@ void touch_game::cancel_menu_touch() {
   self->menu->cancel();
 }
 
+void touch_game::menu_unseen() {
+  self->menu->unseen();
+}
+
 void touch_game::end_frame_timing() {
   /// The record closes now rather than when the next frame begins
   self->end_record();
