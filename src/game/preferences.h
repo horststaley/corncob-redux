@@ -128,10 +128,10 @@ static_assert([]{
 // A look's command-line flag: its name with hyphens, such as "smooth-edges".
 std::string look_flag(look_entry const &look);
 
-// A mission as last flown: its world, "training" for the training mission, and the airfield it left from.
+// A mission as last flown: its world, "training" for the training mission, and the airfield it left from, if known.
 struct flown_mission {
   std::string theatre;
-  unsigned int airfield{world::central_airfield};
+  std::optional<unsigned int> airfield{};
 };
 
 struct preferences {

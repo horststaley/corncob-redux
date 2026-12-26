@@ -236,6 +236,65 @@ void check_after_death(std::filesystem::path const &scratch) {
   check(shown.front.current_page() == interface_page::roster && !shown.front.take_launch(), "resurrecting from the roster launched something");
 }
 
+void check_two_careers(std::filesystem::path const &scratch) {
+  /// A pilot dead in the campaign of the last mission doesn't fly it, and one dead only in the other does
+  std::string const quari{"other_worlds/quari"};
+  for(bool const dead_there : {true, false}) {
+    menus shown{fresh(scratch / "two")};
+    auto &career{shown.career};
+    career.create_pilot("Avery");
+    career.select_campaign(world::campaign_id::other_worlds);
+    if(!career.active_pilot()) career.create_pilot("Avery");
+    career.select_campaign(dead_there ? world::campaign_id::other_worlds : world::campaign_id::earth);
+    game::sortie_statistics fatal;
+    fatal.mark(game::sortie_status::killed);
+    std::string const flown{dead_there ? quari : "morning"};
+    career.open_theatre(flown, world::load_theatre(flown));
+    career.finish_sortie(flown, world::load_theatre(flown), fatal);
+    career.select_campaign(world::campaign_id::earth);
+    check(career.active_pilot() && career.can_fly() == dead_there, "the pilot isn't as the test means");
+    menus later{shown.folder};
+    later.career.select_campaign(world::campaign_id::earth);
+    later.front.options().last_mission = game::flown_mission{.theatre{quari}, .airfield{2}};
+    later.type("f");
+    if(dead_there) {
+      check(later.front.current_page() == interface_page::notice && !later.front.take_launch(), "a pilot dead in the last mission's campaign flew it again");
+    } else {
+      check(later.launch("Fly again in the campaign the pilot lives in").theatre == quari, "a pilot dead in another campaign flies otherwise");
+    }
+  }
+}
+
+void check_older_careers(std::filesystem::path const &scratch) {
+  /// With no mission remembered, the open world is flown from where its flights start, as by hand
+  std::vector<unsigned int> airfields;
+  for(std::string_view const letters : {"f", "cf\n"}) {
+    menus shown{fresh(scratch / "older")};
+    shown.career.create_pilot("Avery");
+    shown.type("so");
+    shown.front.command(down);
+    shown.type("\n~");
+    shown.type(letters);
+    airfields.push_back(shown.launch("an open world").airfield);
+  }
+  check(airfields[0] == airfields[1], std::format("an open world is flown from airfield {}, not {} as by hand", airfields[0], airfields[1]));
+}
+
+void check_corner(std::filesystem::path const &scratch) {
+  /// On a report only the words themselves fly again: right beside them any key goes on
+  menus shown{fresh(scratch / "corner")};
+  shown.type("l\n\n");
+  shown.land(shown.launch("a flight").theatre, {game::sortie_status::home, game::sortie_status::landed});
+  shown.type("\n");
+  shown.front.render(shown.frame);
+  auto const spots{shown.front.tappable()};
+  if(spots.size() != 1 || spots.front().act != decltype(spots.front().act){'f'}) {
+    check(false, "a report has other than Fly again to tap");
+    return;
+  }
+  check(shown.front.tap(spots.front().left - 2, spots.front().top + 24) == "any" && !shown.front.take_launch(), "a tap beside Fly again flew");
+}
+
 void check_ways_back(std::filesystem::path const &scratch) {
   /// What the picker shares with the original menus goes back to whichever it came from
   menus shown{fresh(scratch / "back")};
@@ -325,6 +384,9 @@ int main(int const argc, char const *const argv[]) {
   check_objectives(scratch);
   check_by_hand(scratch);
   check_after_death(scratch);
+  check_two_careers(scratch);
+  check_older_careers(scratch);
+  check_corner(scratch);
   check_ways_back(scratch);
   check_failures(scratch);
   check_wheel(scratch);

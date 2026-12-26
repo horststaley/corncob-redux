@@ -824,7 +824,7 @@ void front_end::command(interface_command const command) {
     break;
   case interface_command::previous:
     if(page == interface_page::control_setup) adjust_setting(-1);
-    if(page == interface_page::missions || page == interface_page::mission) choose_tab(((training_tab ? 0 : 1 + std::to_underlying(group)) + 3) % 4);
+    if(page == interface_page::missions || page == interface_page::mission) attempt([this]{choose_tab(((training_tab ? 0 : 1 + std::to_underlying(group)) + 3) % 4);});
     if(page == interface_page::new_theatre) {
       choose_group(static_cast<world::theatre_group>((std::to_underlying(group) + 2) % 3));
       selection = 0;
@@ -832,9 +832,9 @@ void front_end::command(interface_command const command) {
     if(page == interface_page::help && help_index != 0) --help_index;
     break;
   case interface_command::next:
-    if(may_fly_again()) fly_again();
+    if(may_fly_again()) attempt([this]{fly_again();});
     if(page == interface_page::control_setup) adjust_setting(1);
-    if(page == interface_page::missions || page == interface_page::mission) choose_tab(((training_tab ? 0 : 1 + std::to_underlying(group)) + 1) % 4);
+    if(page == interface_page::missions || page == interface_page::mission) attempt([this]{choose_tab(((training_tab ? 0 : 1 + std::to_underlying(group)) + 1) % 4);});
     if(page == interface_page::new_theatre) {
       choose_group(static_cast<world::theatre_group>((std::to_underlying(group) + 1) % 3));
       selection = 0;
@@ -1526,7 +1526,7 @@ std::optional<std::string> front_end::tap(double const x, double const y) {
   /// A place between things to tap goes to the nearest, if that is near, and one where two meet to the one it starts. Other
   /// words beside one do nothing, so that a tap on a question isn't its answer
   if(binding_capture || pending_launch || page == interface_page::flight || !shown_as_drawn()) return std::nullopt;
-  double constexpr near{8.0};
+  double const near{any_key_continues() ? 0.5 : 8.0};                          // Beside what else there is to tap, any key goes on.
   menu_spot const *nearest{nullptr};
   double distance{near * near};
   for(auto const &spot : spots) {
@@ -1816,7 +1816,7 @@ void front_end::character(uint32_t const codepoint) {
   if(page == interface_page::missions || page == interface_page::mission) {
     char const letter{codepoint < 128 ? static_cast<char>(std::tolower(static_cast<int>(codepoint))) : '\0'};
     if(auto const tab{mission_tabs.find(letter)}; tab != std::string_view::npos) {
-      choose_tab(static_cast<unsigned int>(tab));
+      attempt([&]{choose_tab(static_cast<unsigned int>(tab));});
     } else if(letter == 'f' || letter == 'm' || (letter == 'a' && !training_tab)) {
       attempt([&]{press_mission_button(letter);});
     }
