@@ -1470,6 +1470,30 @@ void check_returns(std::filesystem::path const &scratch) {
       check(played.front.current_page() == interface_page::more, std::format("what '{}' flew doesn't lead back to More{}", way, paused ? " after a pause" : ""));
     }
   }
+  // With the original menus chosen while it was paused, there is no More to come back to.
+  for(std::string const way : {"rd1", "rcd1", "rb"}) {
+    menus changed{fresh(scratch / "returns-changed")};
+    changed.type(way);
+    if(way == "rb") changed.type("\n");
+    check(changed.front.take_launch().has_value(), std::format("'{}' doesn't fly", way));
+    changed.front.begin_flight();
+    changed.front.show_menu();
+    changed.front.command(down);
+    changed.type("\na");
+    for(int n{0}; n != 8 && !changed.front.options().classic_menus; ++n) {
+      changed.front.command(next);
+      if(changed.front.options().classic_menus) break;
+      changed.front.command(previous);
+      changed.front.command(down);
+    }
+    changed.type("~");
+    changed.front.command(up);
+    changed.type("\n");
+    check(changed.front.options().classic_menus && changed.front.in_flight(), std::format("what '{}' flew doesn't go on with the original menus", way));
+    changed.front.finish_editing();
+    changed.type("~");
+    check(changed.front.current_page() == interface_page::menu, std::format("what '{}' flew leads to a page the original menus lack", way));
+  }
   menus watched{fresh(scratch / "returns-title")};
   watched.type("rt~\n");
   check(watched.front.current_page() == interface_page::title, "the title animation doesn't come back to where it was chosen");
