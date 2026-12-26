@@ -107,6 +107,8 @@ void recorder_checks(fs::path const &root) {
     session.frame(1.0 / 60, 0.004, 1.0 / 60);
     // A new scene takes none of the last one's frames.
     session.set_scene("menu:menu");
+    session.line("touch", "control=item held=0.120 page=menu item=5");
+    session.line("scroll", "page=control_setup rows=7");
     session.frame(0.080, 0.030, 1.0 / 60);
     session.flush();
     auto const flushed{read(file)};

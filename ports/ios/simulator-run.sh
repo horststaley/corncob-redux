@@ -5,13 +5,15 @@
 # times side by side, with a screenshot of each renderer's; a shaky hand's flight, raw and steadied, measuring how much
 # the tilt shakes the stick and the aircraft; a walking hand on foot, logging how the pilot turns, looks and strafes, with
 # stills of it; stills of GEN-49's White Sands landing with each renderer at set moments, as the capture tool takes them; a
-# short session played through a menu and back, and one that crashes, each read by read-telemetry.py; the home screen
+# short session played through a menu and back, and one that crashes, each read by read-telemetry.py; a finger, by the
+# devicehubctl below, that taps Options on the main menu and drags them; the home screen
 # with the app's icon; and simulator-send.sh's sending of sessions. On that iPhone, the iPhone Duo, an iPad and a small
 # iPhone: screenshots of the buttons in the main menu, before a flight and with one paused, and in flight and on foot,
 # with their pop-out shut and open, and the screen each gives the app in each run's log. The Duo's are taken folded,
 # on its outer screen, and then unfolded, on its inner one, by
 # the devicehubctl that DEVICEHUBCTL names (github.com/ChrisThoma/devicehubctl), as simctl has no way to unfold it; with
-# no DEVICEHUBCTL the Duo stays folded, and a devicehubctl that can't unfold it fails the unfolded runs alone.
+# no DEVICEHUBCTL the Duo stays folded and no finger taps, and a devicehubctl that can't unfold it, or can't tap, fails the
+# unfolded runs, or the finger's, alone.
 # Unfolded, the walking hand walks there too, and a hold to each side rolls the aircraft. Each run's
 # recorded session, where it recorded one, is kept in OUTPUT_DIRECTORY/telemetry, named for the run.
 #
@@ -152,6 +154,63 @@ walk_by_hand() {
   recorded "$name" "tilt event=centre cause=flight .* quarters=$quarters x="
   recorded "$name" "tilt event=centre cause=stepped_out .* quarters=$quarters x="
   recorded "$name" "tilt event=centre cause=boarded .* quarters=$quarters x=.* z=-0\\.7"
+}
+
+# A finger on the menus of the run NAME, once it is up: it taps Options, then drags their list up. What it does shows in
+# the session's record; what goes wrong is said here, and where it touches. The screenshot it goes by is kept as NAME.png,
+# as the simulator saved it, not turned. It leaves NAME.touched once both are done, and begins nothing more once NAME.over
+# says that the run has ended.
+finger() {
+  local name=$1 log=$out/$1.log screen width height places
+  until up "$log"; do
+    [[ -f $out/$name.over ]] && return
+    sleep 1
+  done
+  sleep 3
+  within 60 xcrun simctl io "$device" screenshot "$out/$name.png" > /dev/null 2>&1
+  read -r width height < <(sips -g pixelWidth -g pixelHeight "$out/$name.png" | awk '/pixelWidth/ {w = $2} /pixelHeight/ {h = $2} END {print w, h}')
+  screen=$(grep '^screen: ' "$log" | tail -n 1)
+  # shellcheck disable=SC2046
+  places=$(python3 -I -c "$touch_places" "$screen" "$width" "$height" $(python3 -I -c "$menu_places" "$screen")) ||
+    { echo "::warning::$name: no telling where to touch: the screenshot is ${width:-?}x${height:-?}, and the app says '$screen'"; return; }
+  # shellcheck disable=SC2086
+  set -- $places
+  echo "$name: the screenshot is ${width}x$height, the app $(grep -o 'landscape [a-z]*' <<< "$screen"): touching $1 $2, then dragging from $3 $4 to $5 $6"
+  [[ -f $out/$name.over ]] && return
+  within 60 "$DEVICEHUBCTL" "$device" touch "$1" "$2" || { echo "::warning::$name: devicehubctl could not touch the screen"; return; }
+  sleep 2
+  [[ -f $out/$name.over ]] && return
+  within 60 "$DEVICEHUBCTL" "$device" drag "$3" "$4" "$5" "$6" || { echo "::warning::$name: devicehubctl could not drag on the screen"; return; }
+  touch "$out/$name.touched"
+}
+
+# The main menu worked by a finger, as NAME, through the system's own touches, and once more as NAME-again if a slow
+# simulator kept the finger from it. The app runs for 260 s, over a minute more than the finger's steps take at the
+# slowest: up to a minute each for the screenshot, the touch and the drag, and six seconds of waiting between them.
+tap_menus() {
+  local name by worked=
+  if [[ -z ${DEVICEHUBCTL:-} ]]; then
+    echo "::warning::No DEVICEHUBCTL to tap the menus with"
+    return
+  fi
+  command -v "$DEVICEHUBCTL" > /dev/null || { echo "::error::There is no $DEVICEHUBCTL to run, so the menus weren't tapped"; failed=1; return; }
+  for name in "$1" "$1-again"; do
+    finger "$name" &
+    by=$!
+    take "$name" 300 0 --telemetry=on --skip-intro --seconds=260 --no-sound --no-music
+    # It has had the app's time to finish in, or never saw it up. A touch still under way is waited for, a minute at most,
+    # as it would go on into the next run if only this shell's part of it were stopped.
+    touch "$out/$name.over"
+    wait "$by"
+    rm "$out/$name.over"
+    # A run taken again has a new session, which may lack what the finger did in the take that was lost.
+    worked=
+    rm "$out/$name.touched" 2> /dev/null && worked=1 && [[ ! -f $out/$name-take1.log ]] && break
+  done
+  [[ -n $worked ]] || { echo "::error::$name: the finger didn't get to tap and drag the menus, as the warnings above say"; failed=1; return; }
+  recorded "$name" 'touch control=item held=[0-9.]+ page=menu item=5$'
+  recorded "$name" 'context scene=menu:control_setup '
+  recorded "$name" 'scroll page=control_setup rows=[1-9][0-9]*$'
 }
 
 # The Duo's hinge swept to DEGREES by devicehubctl, within two minutes, or two more if a slow simulator doesn't do it.
@@ -339,6 +398,7 @@ PYTHON
     recorded session 'layout screen=[0-9]+x[0-9]+ '
     recorded session 'storage backed_up=0$'
     recorded session 'end$'
+    tap_menus tapped-menus
     crashing=1
     # Late enough for a slow simulator to have shown a second of frames, which the reader wants of a session.
     take crash 90 0 --telemetry=on --theatre=white_sands --simulate-tilt=wave --crash-at=30 --seconds=60 --no-sound --no-music

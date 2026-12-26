@@ -4,12 +4,14 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <variant>
 #include "audio/music_cue.h"
 #include "game/campaign.h"
 #include "game/preferences.h"
 #include "game/session.h"
 #include "game/tower_briefing.h"
 #include "graphics/interface.h"
+#include "graphics/menu_canvas.h"
 #include "graphics/space_sequence.h"
 #include "graphics/title_sequence.h"
 #include "resources/cockpit_mask.h"
@@ -100,6 +102,22 @@ struct launch_request {
   std::string recording{};
 };
 
+// Something to tap on a menu's page, in the page's pixels, and what it does: takes a choice by its number, gives a
+// command, or types a letter.
+struct menu_spot {
+  enum class tapped {
+    acts,
+    shows_first,                                                               // Shows the choice beside the list, and takes it once shown.
+    shows,
+  };
+  int left;
+  int top;
+  int right;
+  int bottom;
+  std::variant<unsigned int, interface_command, char> act;
+  tapped answer{tapped::acts};
+};
+
 struct control_setup {
   int joystick_device{-1};
   bool beginner_flight{true};
@@ -169,6 +187,12 @@ private:
   interface_page training_editor{interface_page::training_counts};
   interface_page information_return{interface_page::menu};
   unsigned int information_section{1};
+  std::optional<unsigned int> list_top;                                        // Where a drag or a tap left the page's list, or none.
+  mutable graphics::menu_canvas::lettering letters;                            // The words of an original page as last drawn.
+  mutable std::vector<menu_spot> spots;                                        // What the latest frame drew to tap,
+  unsigned int acted{0};                                                       // which goes for nothing once anything has acted since:
+  mutable std::optional<unsigned int> drawn;                                   // how often it had by that frame.
+  mutable interface_page drawn_page{interface_page::title};                    // The page it showed, which not only those change.
   mutable std::string shown_name;                                              // The heading or title the latest menu frame drew.
   unsigned int document_chapter{0};
   std::string numeric_input;
@@ -191,6 +215,7 @@ private:
   std::vector<saved_theatre> saved_theatres;
   bool quit_requested{false};
   bool session_running{false};
+  unsigned int radio_messages{0};                                              // Shown so far.
   bool music_on{true};
 
   resources::collection const &campaign_assets() const noexcept;
@@ -207,7 +232,20 @@ private:
   void finish_reports();
   void render_menus(render::framebuffer &target) const;
   unsigned int choice_count() const;
-  void draw_menu(graphics::interface_canvas &canvas, std::string_view title, std::span<std::string_view const> choices) const;
+  // How many of the page's choices show at once, where the list may be longer, how long the list is, and the first that
+  // shows.
+  unsigned int visible_choices() const;
+  unsigned int list_length() const;
+  unsigned int first_shown() const;
+  void settle_list();
+  bool on_words(double x, double y) const;
+  bool shown_as_drawn() const noexcept;
+  bool any_key_continues() const;
+  // Rows of choices to tap, count of them from first on, from a cell to the column at right.
+  void spot_rows(int column, int row, int right, unsigned int count, unsigned int first = 0, menu_spot::tapped answer = menu_spot::tapped::acts) const;
+  // The words of a line drawn from a cell, to tap.
+  void spot_words(int column, int row, std::string_view line, std::string_view words, decltype(menu_spot::act) act) const;
+  void draw_menu(graphics::interface_canvas &canvas, graphics::menu_canvas &screen, std::string_view title, std::span<std::string_view const> choices) const;
 
 public:
   front_end(resources::collection const &assets, campaign_store &campaign, bool skip_intro = false, bool start_in_flight = false, std::optional<control_setup> controls = std::nullopt, std::optional<bool> music_enabled = std::nullopt);
@@ -220,6 +258,19 @@ public:
   bool capturing_binding() const noexcept;
   bool bind_input(int key, int mouse = -1);
   void wheel(int steps);
+  // Moves a text, or a list longer than shows at once, by rows, as a drag does: positive towards its end.
+  // Returns how many it moved, either way.
+  int drag(int rows);
+  // Taps or clicks a place of the page as last drawn, in its pixels. What it took, for the session's record: a choice's
+  // number, a key's name, or "any" where any key goes on; none where there is nothing to tap.
+  std::optional<std::string> tap(double x, double y);
+  // What the page last drawn has to tap.
+  std::span<menu_spot const> tappable() const noexcept;
+  // Which of the pages that follow one another under one name shows: the story's pictures, the career's announcements, the
+  // guide's chapters, the help's screens, the radio's messages, and the list of worlds or the report over it.
+  unsigned int current_part() const noexcept;
+  // How often a key, a tap, a drag or the wheel has acted on the pages.
+  unsigned int acts() const noexcept;
   control_setup const &flight_controls() const noexcept;
   // A flight model chosen for this run, held over the pilot's setting the menus restored.
   void override_flight_model(bool beginner) noexcept;

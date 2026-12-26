@@ -273,7 +273,8 @@ What Redux improves over the original:
   and production keep pace, and distant enemies remain active.
 - Lingering bomb craters no longer damage the player or their aircraft. Explosions
   and debris still do.
-- Mousewheel scrolling in menus, documentation and tower briefings.
+- Menus work with the mouse: click an item to choose it, and drag or turn the
+  wheel to scroll lists, documentation and tower briefings.
 - Reviewed manuals with corrected spelling, updated controls and more complete key
   descriptions. PDF export includes clickable contents and chapter bookmarks.
 - The 3D view is drawn on several processor cores at once, so that high

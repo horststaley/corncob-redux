@@ -456,7 +456,9 @@ pad_buttons every_pad_button(bool const sends) {
   pad_key const *nearest{nullptr};
   CGFloat nearest_distance{0};
   for(auto const &key : keys) {
-    if(!CGRectContainsPoint(CGRectInset(key.frame, -8, -8), point)) continue;
+    // A setting's button has none, so that a tap meant for a menu's item beside it can't change the setting.
+    CGFloat const slack{changes_setting(key.id.button) ? 0.0 : 8.0};
+    if(!CGRectContainsPoint(CGRectInset(key.frame, -slack, -slack), point)) continue;
     CGFloat const across{std::max({CGRectGetMinX(key.frame) - point.x, CGFloat{0}, point.x - CGRectGetMaxX(key.frame)})};
     CGFloat const down{std::max({CGRectGetMinY(key.frame) - point.y, CGFloat{0}, point.y - CGRectGetMaxY(key.frame)})};
     CGFloat const distance{across * across + down * down};
