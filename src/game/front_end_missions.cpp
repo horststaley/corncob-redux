@@ -190,8 +190,8 @@ void front_end::fly_again() {
   fly_mission(last->theatre, true, last->airfield);
 }
 void front_end::fly_mission(std::string_view const theatre, bool const at_once, std::optional<unsigned int> const airfield) {
-  if(!ready_to_fly()) return;
   if(theatre == "training") {
+    if(!ready_to_fly()) return;
     prepared_launch = training_launch();
     launch();
     return;
@@ -201,6 +201,8 @@ void front_end::fly_mission(std::string_view const theatre, bool const at_once, 
   } else {
     remember_group(group);
   }
+  // Each campaign has a pilot of the name for itself, who may be dead in one and well in the other.
+  if(!ready_to_fly()) return;
   list_missions();
   auto const &choice{*std::ranges::find(mission_choices, theatre, [](mission_choice const &each){return each.world->name;})};
   if(!choice.saved) {
