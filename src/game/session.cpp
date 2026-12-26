@@ -873,11 +873,6 @@ void session::advance_step(input_state const &requested, flight::time_step const
   std::array<input_state, 2> inputs{requested, second_input};
   auto &input{inputs.front()};
   if(course) input.weapons = {};
-  if(match) {
-    for(unsigned int const player : {0u, 1u}) {
-      if(!may_fire(player)) inputs[player].weapons = {};
-    }
-  }
   if(recording && !paused && !visiting_tower) {
     auto const frames{recording->frames()};
     if(recorded_index >= frames.size()) {
@@ -1040,6 +1035,7 @@ void session::advance_step(input_state const &requested, flight::time_step const
   });
   each_player([&](input_state const &input){
     if(other && out(*this)) return;                                            // Killed on foot, they would fire the aircraft they left.
+    if(!may_fire(selected)) inputs[selected].weapons = {};                     // Lost in this very step, too.
     fire_weapons(input, step);
   });
   if(step.clock_tick) particles.advance(random);

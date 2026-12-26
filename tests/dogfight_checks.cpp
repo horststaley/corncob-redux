@@ -345,6 +345,32 @@ void check_left(geometry_bank const &geometry) {
     require(both.score()[1 - player] == 1, "leaving the aircraft is no loss");
     // The other's gun fires; theirs doesn't.
     require(fired() == 1, "one who had left their aircraft fired, or planted a charge");
+
+    // Nor do they in the very step that breaks the aircraft up, or that it is crash-landed in.
+    auto const last_shots{[&](auto const &lose, unsigned int const steps){
+      fight broken{geometry};
+      broken.of(player, lose);
+      for(unsigned int step{1}; step < steps; ++step) broken.session.advance({});
+      require(broken.score() == std::array{0u, 0u}, "an aircraft was lost early");
+      if(player == 1) broken.session.set_second_input(firing);
+      broken.session.advance(player == 0 ? firing : game::input_state{});
+      require(broken.score()[1 - player] == 1, "a broken aircraft is no loss");
+      auto const &slots{broken.session.world().objects};
+      return std::ranges::count_if(std::span{slots}.last(2 * game::combat::bullet_capacity), [](auto const &slot){return slot.flags != 0;});
+    }};
+    auto const hit{[](game::session &game){
+      const_cast<corncob::flight::damage_state &>(game.aircraft_damage()).total = game::dogfight::fatal_damage;
+      return true;
+    }};
+    auto const land{[](game::session &game){
+      game.relocate({.title{}, .position{game.world().start.x, game.world().start.y + 200'000, 400}});
+      return true;
+    }};
+    fight timed{geometry};
+    timed.of(player, land);
+    unsigned int steps{0};
+    for(; steps != 400 && timed.score()[1 - player] == 0; ++steps) timed.session.advance({});
+    require(last_shots(hit, 1) == 0 && last_shots(land, steps) == 0, "one whose aircraft was lost fired in the same step");
   }
 }
 

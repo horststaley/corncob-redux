@@ -223,6 +223,7 @@ private:
   std::optional<world::placed_object> target(player_state const &state) const;
   std::array<blows, 2> find_blows();
   void suffer(blows const &found, flight::time_step step);
+  static bool lost(player_state const &state) noexcept;
   bool may_fire(unsigned int player) const noexcept;
   void judge(flight::time_step step);
   void start_again(unsigned int player, start_place const &place);

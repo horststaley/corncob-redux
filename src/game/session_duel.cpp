@@ -102,9 +102,13 @@ void session::start_again(unsigned int const player, start_place const &place) {
   }
   select(chosen);
 }
+bool session::lost(player_state const &state) noexcept {
+  /// Whether a player has no aircraft fit to fight in: left, crashed, or broken up
+  return state.mode != player_mode::in_aircraft || state.landing.crash_landing || state.damage.total >= dogfight::fatal_damage;
+}
 bool session::may_fire(unsigned int const player) const noexcept {
-  /// Who has lost their aircraft fights again in the next, from the moment they leave it
-  return !match || (!match->waiting(player) && state_of(player).mode == player_mode::in_aircraft);
+  /// Who has lost their aircraft fights again in the next, from the moment they lose it
+  return !match || !lost(state_of(player));
 }
 dogfight const *session::contest() const noexcept {
   return match ? &*match : nullptr;
@@ -112,7 +116,7 @@ dogfight const *session::contest() const noexcept {
 void session::judge(flight::time_step const step) {
   /// Who has lost their aircraft in this step, once all that happened in it has, and who starts again
   if(!match) return;
-  std::array<bool, 2> lost{};
+  std::array<bool, 2> losses{};
   for(unsigned int const player : {0u, 1u}) {
     player_state &state{player == selected ? *this : *other};
     if(state.mode == player_mode::in_aircraft && state.damage.total >= dogfight::fatal_damage) {
@@ -126,9 +130,9 @@ void session::judge(flight::time_step const step) {
       state.mode = player_mode::dead;
       state.notice = "Shot down";
     }
-    lost[player] = state.mode != player_mode::in_aircraft || state.landing.crash_landing;
+    losses[player] = lost(state);
   }
-  auto const again{match->advance(lost, step.clock_tick)};
+  auto const again{match->advance(losses, step.clock_tick)};
   for(unsigned int const player : {0u, 1u}) {
     if(!again[player]) continue;
     // Of both starting again the first has their own end. Anyone else goes where the other isn't: the pilot, once they have
