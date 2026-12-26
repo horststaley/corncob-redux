@@ -199,7 +199,7 @@ void check_progress(std::filesystem::path const &scratch) {
   auto const worlds{world::theatres(world::theatre_group::earth)};
   auto counted{[](unsigned int const count, std::string const &what){return std::format("{} {}{}", count, what, count == 1 ? "" : "s");}};
   auto look_at{[&](menus &shown, std::string_view const name){
-    shown.type("le");
+    shown.type("me");
     for(auto const &each : worlds) {
       if(each.name == name) break;
       shown.front.command(down);
@@ -227,7 +227,7 @@ void check_progress(std::filesystem::path const &scratch) {
   uncounted.mark(game::sortie_status::invincible);
   menus shown{fresh(scratch / "progress")};
   shown.career.create_pilot("Avery");
-  shown.type("le\n\n");
+  shown.type("me\n\n");
   shown.land(shown.launch("a first flight").theatre, {game::sortie_status::home, game::sortie_status::landed});
   std::string const flown{shown.front.options().last_mission->theatre};
   auto scenery{world::load_theatre(flown)};
