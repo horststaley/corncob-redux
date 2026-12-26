@@ -928,6 +928,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 }
 
 // Lets go of a finger once the screen has changed under it, as when a phone unfolds: it is over another place of the page.
+// So is one that went down since, until a frame shows that was made for the screen as it is now.
 - (void)dropMovedFinger {
   if(!on_menu || CGRectEqualToRect([self safeArea], on_menu_area)) return;
   on_menu = nil;

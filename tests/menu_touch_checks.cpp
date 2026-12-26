@@ -596,6 +596,17 @@ void check_lists(workshop const &shop) {
     std::string const about{std::string{" of "} + name};
     for(unsigned int n{0}; n != rows; ++n) shown->front.command(down);
     check(first_row(*shown) == 1 && row_of(*shown, rows), "the arrow down to the first row that doesn't show moves the list by other than a row" + about);
+    // The first tap on a choice only shows it, and the second takes it, but for the options, which one works.
+    if(name != std::string_view{"options"}) {
+      auto const chosen{shop.open(named(name), "two")};
+      auto const other{row_of(*chosen, 2).value_or(game::menu_spot{})};
+      auto const files{files_in(chosen->folder)};
+      chosen->front.tap(other.left + 4, other.top + 4);
+      check(chosen->front.current_page() == named(name).page && files_in(chosen->folder) == files && !chosen->front.take_launch(), "the first tap on a choice does more than show it" + about);
+      chosen->draw();
+      chosen->front.tap(other.left + 4, other.top + 4);
+      check(chosen->front.current_page() != named(name).page || files_in(chosen->folder) != files, "the second tap on a choice doesn't take it" + about);
+    }
     // What a tap takes in a list the arrows moved stays under the finger.
     auto const before{row_of(*shown, 1).value_or(game::menu_spot{})};
     shown->front.tap(before.right - 4, before.top + 4);
@@ -613,6 +624,17 @@ void check_lists(workshop const &shop) {
   turned->front.command(next);
   turned->front.command(previous);
   check(first_row(*turned) == 0, "the worlds changed stand as those before were dragged");
+  // Also with another than the first chosen, which alone would bring the list back.
+  turned->front.drag(2);
+  turned->front.command(next);
+  turned->front.command(previous);
+  turned->front.command(down);
+  check(first_row(*turned) == 0, "the worlds changed stand as those before were dragged, once another is chosen");
+  auto const back{shop.open(named("controls"), "one")};
+  back->front.drag(6);
+  back->type("~");
+  back->front.command(down);
+  check(back->front.current_page() == interface_page::control_setup && first_row(*back) == 0, "the options stand as the controls were dragged");
   // Between two, the nearer is taken.
   auto const between{shop.open(named("combat"), "one")};
   auto const near{row_of(*between, 5).value_or(game::menu_spot{})};
@@ -862,7 +884,7 @@ void check_rows(workshop const &shop) {
 void check_next(workshop const &shop) {
   /// Of pages that follow one another under one name, each settles on its own, and none before it is on the screen
   auto const all{scenarios()};
-  for(auto const &[name, item] : {std::pair{"a promotion", "any"}, {"a chapter", "enter"}}) {
+  for(auto const &[name, item] : {std::pair{"a promotion", "any"}, {"a chapter", "enter"}, {"worlds' records", "enter"}}) {
     auto const shown{shop.open(*std::ranges::find(all, std::string_view{name}, &scenario::name), "one")};
     auto &front{shown->front};
     game::menu_touch touch{front};
