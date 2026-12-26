@@ -102,8 +102,8 @@ void front_end::focus(interface_page const part) {
 void front_end::list_missions() {
   /// Each world of the group, with how far the pilot has come in it: in the active one of its open theatres, or else the
   /// first that isn't finished
-  mission_choices.clear();
   saved_theatres = campaign.theatres();
+  mission_choices.clear();
   auto const active{campaign.active_theatre()};
   for(auto const &world : world::theatres(group)) {
     mission_choice choice{.world{&world}};

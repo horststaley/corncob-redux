@@ -121,6 +121,7 @@ preferences preferences::load(std::filesystem::path const &path) {
   std::ifstream input{path};
   std::string line;
   while(std::getline(input, line)) {
+    if(line.ends_with('\r')) line.pop_back();
     std::istringstream row{line};
     std::string name;
     row >> name;
