@@ -1503,6 +1503,7 @@ unsigned int front_end::acts() const noexcept {
 }
 int front_end::drag(int const rows) {
   if(binding_capture || rows == 0) return 0;
+  if(page == interface_page::theatre_records && detailed_records) return 0;    // The report covers the list.
   ++acted;
   auto moved{[](unsigned int const from, unsigned int const to){return std::abs(static_cast<int>(to) - static_cast<int>(from));}};
   if(page == interface_page::briefing) {

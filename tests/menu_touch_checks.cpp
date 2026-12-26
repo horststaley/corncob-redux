@@ -510,10 +510,10 @@ void check_scrolling(workshop const &shop) {
     go();
     check(first_row(*controls) == last, "the controls' end doesn't show with what stands under it chosen");
   }
-  for(auto const name : {"main menu", "roster", "deleting a finished world"}) {
+  for(auto const name : {"main menu", "roster", "deleting a finished world", "a world's report"}) {
     auto const dragged{shop.open(named(name), "one")};
     auto const still{shop.open(named(name), "two")};
-    dragged->front.drag(3);
+    check(dragged->front.drag(3) == 0, std::string{"a drag counts rows on a page with nothing to scroll, "} + name);
     auto const differs{difference(*dragged, *still)};
     check(differs.empty(), std::string{"a drag changed a page with nothing to scroll, "} + name + ": " + differs);
   }
