@@ -13,28 +13,31 @@ pass on the N64's graphics hardware, the RSP and RDP, rather than in the game's
 CPU renderer. Its second made the simulation, the scene and the frame's
 finishing faster, to 12.6 frames a second over the airfield, from 4.3, and the
 game at its real speed. Its third made all of it faster again, to 22.1 frames a
-second on the runway and 18.0 over the airfield. Its fourth has the RSP
-turn and project the world's models itself, from their polygons as the game
-keeps them: 27.1 frames a second on the runway and 23.3 over the airfield, and
-the landing's slowest second at 21.7, in ares. GEN-134, the fifth step, makes
+second on the runway and 18.0 over the airfield. Its fourth has the RSP turn
+and project the world's models itself, from their polygons as the game keeps
+them: 27.1 frames a second on the runway and 23.3 over the airfield, and the
+landing's slowest second at 21.7, in ares. GEN-134, the fifth step, makes
 choosing the ground dots, the palette's colours for each object, turning the
 models' lines and the collision search faster, drawing just what step 4 drew:
 27.5 frames a second on the runway and 24.3 over the airfield, and the
 landing's slowest second at 22.9, in ares. Its second part, step 5b, draws a
 disc as one fan and repeats less of the scene's and the backend's work, again
-drawing just what step 4 drew: the ROM now runs at 27.7 frames a second on the
-runway and 25.2 over the airfield, and the landing's slowest second at 23.5, in
-ares. Step 5 also sends the benchmark's results over a SummerCart64's USB port,
-for a program on a computer to read from a console, an Analogue 3D among them.
-To get on a console, see
-[playing it on a Mac or a console](#playing-it-on-a-mac-or-a-console).
+drawing just what step 4 drew: 27.7 frames a second on the runway and 25.2 over
+the airfield, and the landing's slowest second at 23.5, in ares. GEN-199, the
+sixth, leaves the world's empty places for objects, and the models out of view,
+out of the work, again drawing just what step 4 drew: the ROM now runs at 36.4
+frames a second on the runway and 29.9 over the airfield, and the landing's
+slowest second at 27.8, in ares. Step 5 also sends the benchmark's results over
+a SummerCart64's USB port, for a program on a computer to read from a console,
+an Analogue 3D among them. To get on a console, see [playing it on a Mac or a
+console](#playing-it-on-a-mac-or-a-console).
 
 The ROM runs the game's own code, the same sources the PC and Mac builds
 compile, with a platform layer of its own in [src/](src) in place of the PC's
 window, keyboard and files. The PC and Mac builds don't use anything here. The
-second, third and fifth steps made some of the shared sources faster, for both,
+second, third, fifth and sixth steps made some of the shared sources faster, for both,
 without changing anything the PC computes or draws (below); the fourth's changes
-to them are the N64's alone.
+to them, and some of the sixth's, are the N64's alone.
 
 ## Playing
 
@@ -163,8 +166,8 @@ lines for a program to read, one for each flight, between a `BENCH begin` and a
 
 ```
 BENCH begin stages=2
-BENCH stage=runway frames=277 mean_ms=36.10 fps=27.70 low1_ms=37.15 worst_ms=37.24 slowest_second_fps=27.57 polygons_mean=304 polygons_max=304 rdp_lag_ms=0.21 input_ms=0.02 simulation_ms=9.79 ...
-BENCH stage=airfield frames=760 mean_ms=39.67 fps=25.21 low1_ms=44.68 worst_ms=44.86 slowest_second_fps=23.46 ...
+BENCH stage=runway frames=364 mean_ms=27.46 fps=36.42 low1_ms=28.09 worst_ms=28.12 slowest_second_fps=36.08 polygons_mean=224 polygons_max=224 rdp_lag_ms=0.28 input_ms=0.02 simulation_ms=4.45 ...
+BENCH stage=airfield frames=897 mean_ms=33.46 fps=29.89 low1_ms=38.45 worst_ms=38.74 slowest_second_fps=27.80 ...
 BENCH end
 ```
 
@@ -182,7 +185,7 @@ GEN-134's fifth, beside the fourth built and measured again in another build of
 the same ares, which gave the fourth 26.97 fps on the runway (37.1 ms), and
 over the airfield 43.1 ms, 1% low 48.0, its slowest second at 21.66 fps and its
 worst frame 48.4 ms: the fifth's gains are against those; and its second part,
-5b, in that build of ares too. ares
+5b, and GEN-199's sixth, in that build of ares too. ares
 counts the N64's own cycles, so the rates are the console's as ares models it,
 however fast the PC running ares is; but it doesn't model how long the RDP
 takes to draw (below). They haven't been checked on a real console. Two runs of
@@ -191,11 +194,11 @@ differ by a few percent in every part, the simulation's too, as the code falls
 differently in the processor's caches: in step 2, a one-line change to the
 panel's bookkeeping took the landing from 75.4 ms a frame to 77.9.
 
-| Where | Trial | Step 1 | Step 2 | Step 3 | Step 4 | Step 5 | Step 5b | Polygons |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| On the runway, in the cockpit, the airfield ahead | 2.05 fps, 487 ms | 4.57 fps, 219 ms | 16.31 fps, 61.3 ms | 22.07 fps, 45.3 ms | 27.11 fps, 36.9 ms | 27.50 fps, 36.4 ms | 27.70 fps, 36.1 ms | 304 |
-| Over the airfield, on the scripted landing past the tower | 2.00 fps, 500 ms mean, 1% low 564 ms | 4.27 fps, 234 ms mean, 1% low 249 ms | 12.61 fps, 79.3 ms mean, 1% low 85.0 ms | 17.95 fps, 55.7 ms mean, 1% low 61.2 ms | 23.27 fps, 43.0 ms mean, 1% low 47.7 ms | 24.28 fps, 41.2 ms mean, 1% low 45.8 ms | 25.21 fps, 39.7 ms mean, 1% low 44.7 ms | 294 mean |
-| The busiest view: the landing's slowest second and busiest frame | 1.78 fps, worst frame 569 ms | 4.12 fps, worst frame 249 ms | 12.06 fps, worst frame 85.1 ms | 17.15 fps, worst frame 61.8 ms | 21.67 fps, worst frame 48.2 ms | 22.90 fps, worst frame 47.1 ms | 23.46 fps, worst frame 44.9 ms | 304 |
+| Where | Trial | Step 1 | Step 2 | Step 3 | Step 4 | Step 5 | Step 5b | Step 6 | Polygons |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| On the runway, in the cockpit, the airfield ahead | 2.05 fps, 487 ms | 4.57 fps, 219 ms | 16.31 fps, 61.3 ms | 22.07 fps, 45.3 ms | 27.11 fps, 36.9 ms | 27.50 fps, 36.4 ms | 27.70 fps, 36.1 ms | 36.42 fps, 27.5 ms | 304 |
+| Over the airfield, on the scripted landing past the tower | 2.00 fps, 500 ms mean, 1% low 564 ms | 4.27 fps, 234 ms mean, 1% low 249 ms | 12.61 fps, 79.3 ms mean, 1% low 85.0 ms | 17.95 fps, 55.7 ms mean, 1% low 61.2 ms | 23.27 fps, 43.0 ms mean, 1% low 47.7 ms | 24.28 fps, 41.2 ms mean, 1% low 45.8 ms | 25.21 fps, 39.7 ms mean, 1% low 44.7 ms | 29.89 fps, 33.5 ms mean, 1% low 38.5 ms | 294 mean |
+| The busiest view: the landing's slowest second and busiest frame | 1.78 fps, worst frame 569 ms | 4.12 fps, worst frame 249 ms | 12.06 fps, worst frame 85.1 ms | 17.15 fps, worst frame 61.8 ms | 21.67 fps, worst frame 48.2 ms | 22.90 fps, worst frame 47.1 ms | 23.46 fps, worst frame 44.9 ms | 27.80 fps, worst frame 38.7 ms | 304 |
 
 White Sands has no town; its airfield, with the tower, hangars and fuel
 dumps, is its only built-up place, so the landing over it stands for the
@@ -204,22 +207,25 @@ town.
 Where a frame's time goes over the airfield, by the frame timer's parts, in
 milliseconds:
 
-| Part | Trial | Step 1 | Step 2 | Step 3 | Step 4 | Step 4 again | Step 5 | Step 5b |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Simulation | 111 | 127 | 24 | 14.7 | 11.5 | 11.45 | 10.25 | 9.97 |
-| Scene: placing, sorting and clipping the world's objects, and recording them | 132 | 69 | 26 | 22.7 | 18.2 | 18.10 | 16.73 | 16.24 |
-| Drawing the world's polygons: on the CPU in the trial, handing them to the RSP since | 155 | 26 | 21 | 13.2 | 8.2 | 8.45 | 9.15 | 8.40 |
-| Finishing the frame on the RDP: the panel around the views, and the gunsight | | 7 | 2 | 1.9 | 1.9 | 1.87 | 1.85 | 1.92 |
-| Cockpit: the panel's instruments; in the trial, the panel, and the frame turned to colours | 77 | 3 | 3 | 2.2 | 2.2 | 2.24 | 2.22 | 2.09 |
-| Shadows: the palette's shades for them, worked out though there are none until step 3 | 0 | 1 | 1 | 0.3 | 0.2 | 0.24 | 0.25 | 0.25 |
-| Copy to the display, and the text over it | 25 | 1 | 1 | 0.6 | 0.5 | 0.51 | 0.50 | 0.53 |
+| Part | Trial | Step 1 | Step 2 | Step 3 | Step 4 | Step 4 again | Step 5 | Step 5b | Step 6 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Simulation | 111 | 127 | 24 | 14.7 | 11.5 | 11.45 | 10.25 | 9.97 | 6.06 |
+| Scene: placing, sorting and clipping the world's objects, and recording them | 132 | 69 | 26 | 22.7 | 18.2 | 18.10 | 16.73 | 16.24 | 14.65 |
+| Drawing the world's polygons: on the CPU in the trial, handing them to the RSP since | 155 | 26 | 21 | 13.2 | 8.2 | 8.45 | 9.15 | 8.40 | 7.82 |
+| Finishing the frame on the RDP: the panel around the views, and the gunsight | | 7 | 2 | 1.9 | 1.9 | 1.87 | 1.85 | 1.92 | 1.91 |
+| Cockpit: the panel's instruments; in the trial, the panel, and the frame turned to colours | 77 | 3 | 3 | 2.2 | 2.2 | 2.24 | 2.22 | 2.09 | 2.01 |
+| Shadows: the palette's shades for them, worked out though there are none until step 3 | 0 | 1 | 1 | 0.3 | 0.2 | 0.24 | 0.25 | 0.25 | 0.25 |
+| Copy to the display, and the text over it | 25 | 1 | 1 | 0.6 | 0.5 | 0.51 | 0.50 | 0.53 | 0.67 |
 
 On the runway the parts are, in steps 1 to 4: the simulation 120, 17, 11.1 and
 10.7, the scene 63, 20, 18.2 and 13.8, drawing 24, 18, 12.2 and 8.6, finishing
 7, 1.5, 1.4 and 1.4, and the cockpit 2, 1.4, 1.4 and 1.4; in step 4 measured
 again, step 5 and step 5b: the simulation 10.66, 9.90 and 9.79, the scene
 13.80, 13.64 and 13.55, drawing 8.84, 9.09 and 9.14, finishing 1.44, 1.42 and
-1.47, and the cockpit 1.38, 1.36 and 1.15.
+1.47, and the cockpit 1.38, 1.36 and 1.15; and in step 6, 4.45, 11.77, 7.61,
+1.45 and 1.20. The polygons are step 5b's: step 6 counts only those of models
+in view, 224 on the runway and 233 on average over the airfield, though it
+draws the same ones.
 The busiest view is the landing's slowest second, so its parts are the
 landing's.
 
@@ -235,7 +241,8 @@ last a part step: a 79 ms frame holds five. In step 3 a step takes about
 4.4 ms, and a 56 ms frame holds three and a third. In step 4 a step takes
 about 4.5 ms, and a 43 ms frame holds about two and a half: as the rest of the
 frame shrinks, so does the simulation's share of it. In step 5 a step takes
-about 4.2 ms, and a 41 ms frame holds about two and a half.
+about 4.2 ms, and a 41 ms frame holds about two and a half; in step 6, about
+3 ms, and a 33 ms frame holds two.
 
 The second step's changes, each giving the same results as before, on the PC
 too:
@@ -471,6 +478,32 @@ before, on the PC too, and given by their functions' share of the samples:
 Worked out again for step 5b's code, the hot sections were slower again, 40.1
 ms over the airfield to 39.7, so they are still step 4's.
 
+Step 6's changes, GEN-199's, made so that a second player fits, each giving the
+same results and the same pixels as before:
+
+- **The objects' empty places**: the world keeps 403 places for objects, most
+  of them for bullets and effects, and over the airfield about 51 hold one. The
+  simulation went through all 403 about eight times a step, and the scene once
+  a frame, each place 136 bytes and a miss in the data cache, to find those
+  present. The world now keeps a bit for each place known to be empty, and
+  those passes leave these places out, in the same order as before. Combat,
+  which fills and empties the places as a game runs, sets the bit when an
+  object's flags come to 0 and clears it when it gives the place out; a place
+  without a bit is looked at as before, so what doesn't know of the bits can't
+  hide an object by emptying a place, only by filling one that is marked. A
+  test flies six flights, checking as they go that no object is in a place
+  marked empty. On the PC too.
+- **Models out of view**: the scene puts a ball round each model, from how far
+  it reaches from its origin, and leaves out a model whose ball lies outside
+  both the view ahead and the rear view, before going through its shapes. On
+  the N64 alone.
+- **Lone discs**: a bullet, a puff of smoke or an explosion is one disc, the
+  same however it is turned, so it is drawn without working out its turn. On
+  the N64 alone.
+- **The colours alike for a whole frame** are set once a frame rather than for
+  each object, and a ground dot behind the view is dropped by its depth alone.
+  On the PC too.
+
 The RDP finishes each frame about 0.2 ms after the CPU hands it the last of
 it, by libdragon's own report, in step 3 as in steps 1 and 2, but ares draws
 the RDP's work as soon as it is handed over rather than taking the console's
@@ -508,7 +541,8 @@ Step 2's nine stills are the same as step 1's, pixel for pixel, below the
 frame rate's text in the top 24 rows: the speed-ups changed nothing drawn.
 Step 3's are the same as step 2's, pixel for pixel, the same way.
 Step 5's are the same as step 4's, pixel for pixel, below the frame rate's text
-in rows 4 to 11, compared from row 12, and step 5b's the same again.
+in rows 4 to 11, compared from row 12, and step 5b's and step 6's the same
+again.
 
 Step 4's differ from step 3's in 13 of the nine stills' 622,080 pixels below
 row 24, in five of the nine: single pixels along shapes' edges, and one depth
@@ -587,7 +621,7 @@ cockpit and the world's two files.
 ## What the next step needs
 
 20 frames a second is 50 ms a frame. In ares the landing's slowest second now
-takes 43 ms a frame, and its worst frame 44.9. What is left to know is the
+takes 36 ms a frame, and its worst frame 38.7. What is left to know is the
 console's own speed:
 
 - **On a console**: ares counts the CPU's and the RSP's cycles but draws the
@@ -598,21 +632,11 @@ console's own speed:
   alongside the CPU's next frame; if it takes longer, the RSP waits on it, and
   the CPU on the RSP before its next frame's scene (above), and the backend
   would need to draw less, such as fewer far ground dots.
-- **More speed, if wanted**: over the benchmark's flights, in the profile ROM's
-  samples, choosing the ground dots now takes about 6% of the time, and the
-  collision search, with the neighbourhood counts it leads to, about 7%. The
-  simulation is about 4.2 ms a step, about two and a half steps a frame. What
-  is left that would pay most:
-  - **The objects' empty places**: the world keeps 403 places for objects, most
-    of them for bullets and effects, and over the airfield about 51 hold one.
-    The simulation goes through all 403 about eight times a step, and the scene
-    once a frame, each place 136 bytes and a miss in the data cache, to find
-    those present: about 10% of the samples, some 4 ms a frame. Going through
-    only the places that have ever held an object, or a list of those that do,
-    would give the same results only if every place that has never held one is
-    always left as it began, which the game's sources don't promise: each of
-    the some 66 places in them that changes an object would need checking.
-  - **More on the RSP**: lines, about 5% of the samples from the scene's
+- **More speed, if wanted**: over the airfield, in the profile ROM's samples,
+  choosing the ground dots now takes about 7% of the time, and the collision
+  search, with the neighbourhood counts it leads to, about 4%. The simulation
+  is about 3 ms a step, two steps a frame. What is left that would pay most:
+  - **More on the RSP**: lines, about 5% of step 5's samples from the scene's
     turning them to the backend's recording them, and the ground dots, about 4%
     from the scene's turning and placing them to the backend's squares, still go
     through the processor's path. The RSP's code is 3,876 of the 4,096 bytes it
@@ -623,9 +647,9 @@ console's own speed:
     RSP's fixed point, a dot could move a pixel or change between one and two
     pixels across, and a line's edge move, so neither would draw just what the
     processor does.
-  - **Not worth it**: the panel's blocks put back each frame, about 1.4%, are
-    a copy as fast as memory allows, and the clearing of each of the RSP's
-    queue buffers is libdragon's own.
+  - **Not worth it**: the panel's blocks put back each frame, about 1.4% in
+    step 5, are a copy as fast as memory allows, and the clearing of each of
+    the RSP's queue buffers is libdragon's own.
 
 [corncob-profile.z64](#building) samples, every millisecond, where the ROM's
 time goes over the airfield, and
