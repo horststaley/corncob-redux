@@ -95,7 +95,6 @@ struct player_state {
   flight::aircraft_state aircraft;
   flight::damage_state damage;
   uint32_t last_wall_damage{0};
-  std::optional<uint32_t> last_ram;
   std::vector<unsigned int> aircraft_contacts;
   std::optional<uint32_t> last_solid_damage;
   uint16_t sortie_flags{0};
@@ -217,10 +216,12 @@ private:
   struct blows {
     std::vector<blow> contacts;
     std::vector<blow> rounds;
+    std::optional<world::placed_object> target;                                // What of the player the rounds hit.
     bool rammed{false};
   };
+  std::optional<uint32_t> last_ram;                                            // When the two aircraft last met.
   std::optional<world::placed_object> target(player_state const &state) const;
-  std::array<blows, 2> find_blows() const;
+  std::array<blows, 2> find_blows();
   void suffer(blows const &found, flight::time_step step);
   void judge(flight::time_step step);
   void keep_aircraft_out_of_solids(maths::world_position const &before, flight::time_step step);

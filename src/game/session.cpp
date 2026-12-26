@@ -1243,6 +1243,7 @@ void session::add_second_player(maths::world_position const &position, maths::an
   try {
     start_in_aircraft(start, attitude);
   } catch(...) {
+    if(controlled_aircraft) theatre.objects[*controlled_aircraft].flags = 0;
     select(0);
     weapons.second_pool(false);
     other.reset();

@@ -25,28 +25,32 @@ std::optional<world::placed_object> session::target(player_state const &state) c
   }
   return result;
 }
-std::array<session::blows, 2> session::find_blows() const {
+std::array<session::blows, 2> session::find_blows() {
   /// All that hits either player as they and the world now stand, before any of it moves, hurts or destroys anything
   std::array<blows, 2> found;
-  std::array<std::optional<world::placed_object>, 2> const targets{target(state_of(0)), target(state_of(1))};
+  for(unsigned int const player : {0u, 1u}) found[player].target = target(state_of(player));
   for(unsigned int const player : {0u, 1u}) {
     auto const &state{state_of(player)};
+    auto const &hit{found[player].target};
     if(out(state)) continue;
     for(unsigned int i{0}; i != theatre.objects.size(); ++i) {
       auto const &object{theatre.objects[i]};
       if(!object.has(world::object_flag::present)) continue;
       if(state.controlled_aircraft && touches_aircraft(state, i)) found[player].contacts.push_back({i, world::placed_object{object}});
-      if(targets[player] && is_round(object) && weapons.owner(i) == 1 - player && objects_overlap(object, *targets[player])) found[player].rounds.push_back({i, world::placed_object{object}});
+      if(hit && is_round(object) && weapons.owner(i) == 1 - player && objects_overlap(object, *hit)) found[player].rounds.push_back({i, world::placed_object{object}});
     }
   }
-  // Two aircraft flown into each other meet as an aircraft meets one standing.
-  if(state_of(0).mode == player_mode::in_aircraft && state_of(1).mode == player_mode::in_aircraft && targets[0] && targets[1]) {
+  // Two aircraft flown into each other meet where an aircraft would meet one standing, and then not again for a while.
+  auto const &first{found[0].target};
+  auto const &second{found[1].target};
+  if(first && second && state_of(0).mode == player_mode::in_aircraft && state_of(1).mode == player_mode::in_aircraft && (!last_ram || fast_ticks - *last_ram >= 200)) {
     bool met{true};
     for(unsigned int axis{0}; axis != 3; ++axis) {
-      auto const apart{maths::dword(static_cast<int64_t>(targets[0]->position[axis]) - targets[1]->position[axis])};
-      met = met && std::abs(static_cast<int64_t>(apart)) < static_cast<uint16_t>(targets[0]->collision_extents[axis]);
+      auto const apart{maths::dword(static_cast<int64_t>(first->position[axis]) - second->position[axis])};
+      met = met && std::abs(static_cast<int64_t>(apart)) < static_cast<uint16_t>(first->collision_extents[axis]);
     }
     found[0].rammed = found[1].rammed = met;
+    if(met) last_ram = fast_ticks;
   }
   return found;
 }
@@ -56,10 +60,14 @@ void session::suffer(blows const &found, flight::time_step const step) {
   for(auto const &met : found.contacts) meet_object(met.index, met.object, contacts, step);
   if(controlled_aircraft) aircraft_contacts = std::move(contacts);
   for(auto const &round : found.rounds) {
-    bool const flying{mode == player_mode::in_aircraft};
-    if(auto const hit{target(*this)}) weapons.damage(round.index, *hit);
+    // the round is spent, whatever is left of the player to hurt; one fired by remote control has no collision of its own
+    auto &spent{theatre.objects[round.index]};
+    if(spent.type == round.object.type && spent.has(world::object_flag::collision_callback)) {
+      weapons.damage(round.index, *found.target);
+    } else if(spent.type == round.object.type) spent.flags = 0;
     if(damage.invincible || invincible) continue;
-    if(flying) {
+    if(mode == player_mode::in_aircraft) {
+      fatal_contact = round.object.type;
       flight::apply_damage(damage, aircraft, round.object.has(world::object_flag::six_hit_attack) ? 6 : 1, random, step);
       notice = "Aircraft hit - E ejects";
     } else if(mode == player_mode::on_foot) {
@@ -68,8 +76,8 @@ void session::suffer(blows const &found, flight::time_step const step) {
       notice = "Shot on foot";
     }
   }
-  if(found.rammed && mode == player_mode::in_aircraft && (!last_ram || fast_ticks - *last_ram >= 200)) {
-    last_ram = fast_ticks;
+  if(found.rammed && mode == player_mode::in_aircraft) {
+    fatal_contact = world::object_type::aircraft;
     for(unsigned int const axis : {0u, 1u}) aircraft.velocity[axis] = static_cast<int16_t>(maths::negate(aircraft.velocity[axis]) >> 1);
     flight::apply_damage(damage, aircraft, 75, random, step);
     notice = "Aircraft rammed - E ejects";
