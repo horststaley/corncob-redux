@@ -67,12 +67,13 @@ private:
 public:
   actors(resources::geometry_bank const &geometry, world::theatre &theatre, combat &weapons);
   proximity_sound const &proximity() const noexcept;
-  void refresh_census(maths::world_position const &observer);
+  void refresh_census(maths::world_position const &observer, maths::world_position const *second = nullptr);
   actor_effects const &advance(actor_context const &context, flight::time_step step);
   // One or two players, each actor going for the nearer; felt() is then what it did to each.
   // With the airfield kept, the tower a player nears doesn't make its own the start.
   void advance(std::span<actor_context const> players, flight::time_step step, bool keep_airfield = false);
   actor_effects const &felt(unsigned int player) const noexcept;
+  void release(unsigned int player) noexcept;
 };
 
 } // namespace corncob::game

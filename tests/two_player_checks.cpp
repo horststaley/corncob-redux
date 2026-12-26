@@ -4,6 +4,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <string_view>
 #include <utility>
 #include "game/actors.h"
@@ -186,6 +187,63 @@ void check_aircraft_kept(corncob::resources::geometry_bank const &geometry) {
   require(taken.flags == flags && apart.mode(0) == game::player_mode::in_aircraft, "a player starting again took the other's aircraft away");
 }
 
+void check_wrecks(corncob::resources::geometry_bank const &geometry) {
+  /// The aircraft of a player who died on foot runs out of time too; one they died in stays, as they look on from it
+  for(bool const aboard : {false, true}) {
+    two_player_game both{geometry};
+    auto &session{both.session};
+    if(aboard) {
+      session.select(1);
+      session.relocate({.title{}, .position{both.first.x, both.first.y + 200'000, 100}});
+      session.select(0);
+      session.advance({});
+      require(both.mode(1) == game::player_mode::dead, "an aircraft in the ground did not crash");
+    } else {
+      both.fall(1);
+    }
+    auto view{[](game::session const &game){
+      auto const seen{game.render_camera(false)};
+      return std::tuple{maths::world_position{seen.position}, seen.attitude.heading, seen.attitude.pitch, seen.attitude.roll, seen.cockpit, seen.body.has_value()};
+    }};
+    auto const seen{both.of(1, view)};
+    auto const at{both.place(1)};
+    auto &objects{const_cast<world::theatre &>(session.world()).objects};
+    auto const left{std::ranges::find_if(objects, [&](auto const &object){return object.type == world::object_type::aircraft && object.flags != 0 && object.position == at;})};
+    require(left != objects.end(), "a player who is out has no aircraft left behind");
+    for(unsigned int step{0}; step != 200; ++step) session.advance({});
+    require((left->timer < 31'900) != aboard, "the aircraft left by a player who is out lasts for ever, or the one they died in doesn't last");
+    left->timer = 1;
+    for(unsigned int step{0}; step != 3; ++step) session.advance({});
+    require((left->flags == 0) != aboard, "an aircraft was not gone once its time was up, or was while looked on from");
+    require(both.of(1, view) == seen, "a player's view changed after their end");
+    require(both.mode(0) == game::player_mode::in_aircraft, "one player's end was the other's too");
+  }
+}
+
+void check_rescue(corncob::resources::geometry_bank const &geometry) {
+  /// A rescue ends one life alone: starting again within the same step, the player isn't rescued again
+  world::theatre theatre;
+  theatre.start = {0, -3000, 0};
+  theatre.objects.push_back({
+    .position{0, 0, 0},
+    .attitude{},
+    .type{world::object_type::rescue_van},
+    .flags{static_cast<uint16_t>(geometry.definition(world::object_type::rescue_van).flags | std::to_underlying(world::object_flag::special))},
+    .timer{20'000},
+  });
+  game::session session{geometry, std::move(theatre)};
+  session.start_in_aircraft({1'000'000, 0, 50}, {});
+  session.add_second_player({0, 0, 50}, {});
+  session.select(1);
+  session.press(game::action::eject);
+  const_cast<world::theatre &>(session.world()).objects.front().position = maths::world_position{session.pilot().position};
+  session.advance({});
+  require(session.player() == game::player_mode::rescued, "the van did not rescue the player beside it");
+  session.start_in_aircraft({100'000, 0, 50}, {});
+  session.advance_time({}, 0.001);
+  require(session.player() == game::player_mode::in_aircraft, "a player who started again was rescued from their last life");
+}
+
 void check_nearest(corncob::resources::geometry_bank const &geometry) {
   /// A KLA between two players turns to the nearer, whichever is first
   for(bool const swapped : {false, true}) {
@@ -212,6 +270,42 @@ void check_nearest(corncob::resources::geometry_bank const &geometry) {
     };
     for(unsigned int step{0}; step != 100; ++step) actors.advance(swapped ? reversed : players, {5, 5});
     require((theatre.objects[0].position.y > 1000) != swapped && (theatre.objects[0].position.y < -1000) == swapped, "an enemy went for the farther player");
+  }
+}
+
+void check_census(corncob::resources::geometry_bank const &geometry) {
+  /// The enemies already about are counted around both players from the first step, so a saucer launches as many by either
+  auto launched{[&](uint32_t const seed, bool const swapped){
+    world::theatre theatre;
+    theatre.start = {10'000'000, 0, 0};
+    auto place{[&](world::object_type const type, int32_t const x, unsigned int const quality, uint16_t const timer){
+      theatre.objects.push_back({
+        .position{x, 0, 30'000},
+        .attitude{},
+        .type{type},
+        .flags{static_cast<uint16_t>((geometry.definition(type).flags & ~0x7000u) | (quality << 12))},
+        .timer{timer},
+      });
+    }};
+    place(world::object_type::saucer, 0, 2, 32'000);
+    for(int32_t i{0}; i != 4; ++i) place(world::object_type::kla, i * 1000, 0, 20'000);
+    game::combat weapons{geometry, theatre};
+    weapons.random_stream() = maths::random_source{seed};
+    game::actors actors{geometry, theatre, weapons};
+    maths::world_position const near{0, 0, 30'000};
+    maths::world_position const far{8'000'000, 0, 30'000};
+    maths::fixed_vector const still{0, 0, 0};
+    auto const &first{swapped ? far : near};
+    auto const &second{swapped ? near : far};
+    std::array<game::actor_context, 2> const players{
+      game::actor_context{first, first, still, false, 0, 0},
+      game::actor_context{second, second, still, false, 0, 1},
+    };
+    actors.advance(players, {5, 5});
+    return std::ranges::count(theatre.objects, world::object_type::kla, &world::placed_object::type);
+  }};
+  for(uint32_t seed{0}; seed != 20; ++seed) {
+    require(launched(seed, false) == 4 && launched(seed, true) == 4, "the enemies near one player were not counted");
   }
 }
 
@@ -395,7 +489,10 @@ int main() {
   check_pause(geometry);
   check_out_and_again(geometry);
   check_aircraft_kept(geometry);
+  check_wrecks(geometry);
+  check_rescue(geometry);
   check_nearest(geometry);
+  check_census(geometry);
   check_step(geometry);
   check_whole_game(geometry);
   check_airfield_kept(geometry);

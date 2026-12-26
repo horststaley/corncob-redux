@@ -14,6 +14,7 @@ inline std::string_view constexpr two_player_world{"white_sands"};
 
 // A controller as it is held now, its buttons named as an Xbox controller's.
 struct pad_sample {
+  int device{-1};                                                              // Which controller; none at first.
   vec2<int16_t> stick{0, 0};                                                   // Right and back positive, 32,767 the farthest.
   bool a{false};
   bool b{false};
@@ -39,7 +40,7 @@ std::array<std::optional<int>, 2> share_pads(std::span<int const> connected) noe
 
 // Adds each connected controller's part to its player's controls, which hold the keyboard's for the first player: either's
 // buttons, and the controller's stick when the keys leave it alone. Buttons newly pressed since `before`, which is kept for
-// the next call, give the commands:
+// the next call, give the commands; what is held on a controller that has just become the player's gives none until let go:
 //   stick: pitch and roll (on foot: walk and turn)  A: throttle up (on foot: jump)  B: throttle down
 //   right trigger: guns  left trigger: missiles  X: bomb  Y: flaps  bumpers: rudder  left stick pressed: brakes
 //   right stick pressed: eject, then parachute  D-pad: look around  Back: the next view  Start: pause

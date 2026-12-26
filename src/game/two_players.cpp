@@ -23,7 +23,15 @@ void add_input(input_state &input, input_state const &more) noexcept {
   input.jump = input.jump || more.jump;
   input.weapons.gun = input.weapons.gun || more.weapons.gun;
   input.weapons.missile = input.weapons.missile || more.weapons.missile;
-  if(more.view.modifier) input.view = more.view;
+  auto &view{input.view};
+  view = {
+    .left{view.left || more.view.left},
+    .right{view.right || more.view.right},
+    .up{view.up || more.view.up},
+    .down{view.down || more.view.down},
+    .below{view.below || more.view.below},
+    .modifier{view.modifier || more.view.modifier},
+  };
 }
 
 // The selected player's part of their controller, but for pausing, which is both players'.
@@ -93,6 +101,7 @@ void fly_with_pads(session &game, std::array<std::optional<pad_sample>, 2> const
   bool pausing{false};
   for(unsigned int player{0}; player != now.size(); ++player) {
     auto const sample{now[player].value_or(pad_sample{})};
+    if(sample.device != before[player].device) before[player] = sample;
     pausing = pausing || (sample.start && !before[player].start);
     game.select(player);
     if(now[player]) add_input(inputs[player], fly_with_pad(game, sample, before[player]));
@@ -118,15 +127,15 @@ void begin_two_players(session &game) {
 }
 
 std::string flight_line(session const &game) {
-  if(game.player() == player_mode::on_foot) return game.is_paused() ? "ON FOOT  PAUSED" : "ON FOOT";
-  if(game.player() != player_mode::in_aircraft) return "OUT";
+  std::string const paused{game.is_paused() ? "  PAUSED" : ""};
+  if(game.player() == player_mode::on_foot) return "ON FOOT" + paused;
+  if(game.player() != player_mode::in_aircraft) return "OUT" + paused;
   auto const readings{graphics::read_hud(game.craft())};
   auto line{std::format("{:3} MPH  {:5} FT  THROTTLE {:3}%  BOMBS {}  DAMAGE {}", std::lround(readings.airspeed), std::lround(readings.altitude),
                         game.craft().throttle / 2, game.bomb_supply(), game.aircraft_damage().total)};
   if(game.craft().flaps) line += "  FLAPS";
   if(game.craft().stalled && !game.craft().on_ground) line += "  STALL";
-  if(game.is_paused()) line += "  PAUSED";
-  return line;
+  return line + paused;
 }
 
 } // namespace corncob::game
