@@ -166,8 +166,8 @@ lines for a program to read, one for each flight, between a `BENCH begin` and a
 
 ```
 BENCH begin stages=2
-BENCH stage=runway frames=374 mean_ms=26.69 fps=37.46 low1_ms=27.43 worst_ms=27.55 slowest_second_fps=36.91 polygons_mean=224 polygons_max=224 rdp_lag_ms=0.30 input_ms=0.01 simulation_ms=4.24 ...
-BENCH stage=airfield frames=894 mean_ms=33.57 fps=29.79 low1_ms=38.81 worst_ms=39.21 slowest_second_fps=27.50 ...
+BENCH stage=runway frames=377 mean_ms=26.54 fps=37.68 low1_ms=27.20 worst_ms=27.27 slowest_second_fps=37.28 polygons_mean=224 polygons_max=224 rdp_lag_ms=0.29 input_ms=0.01 simulation_ms=4.20 ...
+BENCH stage=airfield frames=931 mean_ms=32.22 fps=31.04 low1_ms=37.16 worst_ms=38.01 slowest_second_fps=28.27 ...
 BENCH end
 ```
 
@@ -196,9 +196,9 @@ panel's bookkeeping took the landing from 75.4 ms a frame to 77.9.
 
 | Where | Trial | Step 1 | Step 2 | Step 3 | Step 4 | Step 5 | Step 5b | Step 6 | Polygons |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| On the runway, in the cockpit, the airfield ahead | 2.05 fps, 487 ms | 4.57 fps, 219 ms | 16.31 fps, 61.3 ms | 22.07 fps, 45.3 ms | 27.11 fps, 36.9 ms | 27.50 fps, 36.4 ms | 27.70 fps, 36.1 ms | 37.46 fps, 26.7 ms | 304 |
-| Over the airfield, on the scripted landing past the tower | 2.00 fps, 500 ms mean, 1% low 564 ms | 4.27 fps, 234 ms mean, 1% low 249 ms | 12.61 fps, 79.3 ms mean, 1% low 85.0 ms | 17.95 fps, 55.7 ms mean, 1% low 61.2 ms | 23.27 fps, 43.0 ms mean, 1% low 47.7 ms | 24.28 fps, 41.2 ms mean, 1% low 45.8 ms | 25.21 fps, 39.7 ms mean, 1% low 44.7 ms | 29.79 fps, 33.6 ms mean, 1% low 38.8 ms | 294 mean |
-| The busiest view: the landing's slowest second and busiest frame | 1.78 fps, worst frame 569 ms | 4.12 fps, worst frame 249 ms | 12.06 fps, worst frame 85.1 ms | 17.15 fps, worst frame 61.8 ms | 21.67 fps, worst frame 48.2 ms | 22.90 fps, worst frame 47.1 ms | 23.46 fps, worst frame 44.9 ms | 27.50 fps, worst frame 39.2 ms | 304 |
+| On the runway, in the cockpit, the airfield ahead | 2.05 fps, 487 ms | 4.57 fps, 219 ms | 16.31 fps, 61.3 ms | 22.07 fps, 45.3 ms | 27.11 fps, 36.9 ms | 27.50 fps, 36.4 ms | 27.70 fps, 36.1 ms | 37.68 fps, 26.5 ms | 304 |
+| Over the airfield, on the scripted landing past the tower | 2.00 fps, 500 ms mean, 1% low 564 ms | 4.27 fps, 234 ms mean, 1% low 249 ms | 12.61 fps, 79.3 ms mean, 1% low 85.0 ms | 17.95 fps, 55.7 ms mean, 1% low 61.2 ms | 23.27 fps, 43.0 ms mean, 1% low 47.7 ms | 24.28 fps, 41.2 ms mean, 1% low 45.8 ms | 25.21 fps, 39.7 ms mean, 1% low 44.7 ms | 31.04 fps, 32.2 ms mean, 1% low 37.2 ms | 294 mean |
+| The busiest view: the landing's slowest second and busiest frame | 1.78 fps, worst frame 569 ms | 4.12 fps, worst frame 249 ms | 12.06 fps, worst frame 85.1 ms | 17.15 fps, worst frame 61.8 ms | 21.67 fps, worst frame 48.2 ms | 22.90 fps, worst frame 47.1 ms | 23.46 fps, worst frame 44.9 ms | 28.27 fps, worst frame 38.0 ms | 304 |
 
 White Sands has no town; its airfield, with the tower, hangars and fuel
 dumps, is its only built-up place, so the landing over it stands for the
@@ -209,12 +209,12 @@ milliseconds:
 
 | Part | Trial | Step 1 | Step 2 | Step 3 | Step 4 | Step 4 again | Step 5 | Step 5b | Step 6 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Simulation | 111 | 127 | 24 | 14.7 | 11.5 | 11.45 | 10.25 | 9.97 | 5.71 |
-| Scene: placing, sorting and clipping the world's objects, and recording them | 132 | 69 | 26 | 22.7 | 18.2 | 18.10 | 16.73 | 16.24 | 14.17 |
-| Drawing the world's polygons: on the CPU in the trial, handing them to the RSP since | 155 | 26 | 21 | 13.2 | 8.2 | 8.45 | 9.15 | 8.40 | 8.39 |
-| Finishing the frame on the RDP: the panel around the views, and the gunsight | | 7 | 2 | 1.9 | 1.9 | 1.87 | 1.85 | 1.92 | 2.09 |
-| Cockpit: the panel's instruments; in the trial, the panel, and the frame turned to colours | 77 | 3 | 3 | 2.2 | 2.2 | 2.24 | 2.22 | 2.09 | 2.13 |
-| Shadows: the palette's shades for them, worked out though there are none until step 3 | 0 | 1 | 1 | 0.3 | 0.2 | 0.24 | 0.25 | 0.25 | 0.26 |
+| Simulation | 111 | 127 | 24 | 14.7 | 11.5 | 11.45 | 10.25 | 9.97 | 5.47 |
+| Scene: placing, sorting and clipping the world's objects, and recording them | 132 | 69 | 26 | 22.7 | 18.2 | 18.10 | 16.73 | 16.24 | 14.11 |
+| Drawing the world's polygons: on the CPU in the trial, handing them to the RSP since | 155 | 26 | 21 | 13.2 | 8.2 | 8.45 | 9.15 | 8.40 | 7.56 |
+| Finishing the frame on the RDP: the panel around the views, and the gunsight | | 7 | 2 | 1.9 | 1.9 | 1.87 | 1.85 | 1.92 | 1.96 |
+| Cockpit: the panel's instruments; in the trial, the panel, and the frame turned to colours | 77 | 3 | 3 | 2.2 | 2.2 | 2.24 | 2.22 | 2.09 | 2.05 |
+| Shadows: the palette's shades for them, worked out though there are none until step 3 | 0 | 1 | 1 | 0.3 | 0.2 | 0.24 | 0.25 | 0.26 | 0.25 |
 | Copy to the display, and the text over it | 25 | 1 | 1 | 0.6 | 0.5 | 0.51 | 0.50 | 0.53 | 0.53 |
 
 On the runway the parts are, in steps 1 to 4: the simulation 120, 17, 11.1 and
@@ -222,8 +222,8 @@ On the runway the parts are, in steps 1 to 4: the simulation 120, 17, 11.1 and
 7, 1.5, 1.4 and 1.4, and the cockpit 2, 1.4, 1.4 and 1.4; in step 4 measured
 again, step 5 and step 5b: the simulation 10.66, 9.90 and 9.79, the scene
 13.80, 13.64 and 13.55, drawing 8.84, 9.09 and 9.14, finishing 1.44, 1.42 and
-1.47, and the cockpit 1.38, 1.36 and 1.15; and in step 6, 4.24, 11.24, 7.41,
-1.55 and 1.22. The polygons are step 5b's: step 6 counts only those of models
+1.47, and the cockpit 1.38, 1.36 and 1.15; and in step 6, 4.20, 11.27, 7.37,
+1.46 and 1.23. The polygons are step 5b's: step 6 counts only those of models
 in view, 224 on the runway and 233 on average over the airfield, though it
 draws the same ones.
 The busiest view is the landing's slowest second, so its parts are the
@@ -495,8 +495,10 @@ same results and the same pixels as before:
   marked empty. On the PC too.
 - **Models out of view**: the scene puts a ball round each model, from how far
   it reaches from its origin, and leaves out a model whose ball lies outside
-  both the view ahead and the rear view, before going through its shapes. On
-  the N64 alone.
+  both the view ahead and the rear view, before going through its shapes. For
+  smoke and other clouds, whose discs are moved at random each frame, it is
+  how far they can ever reach; models that pulse, the saucers and the wire
+  forcefields, are never left out. On the N64 alone.
 - **Lone discs**: a bullet, a puff of smoke or an explosion is one disc, the
   same however it is turned, so it is drawn without working out its turn. On
   the N64 alone.

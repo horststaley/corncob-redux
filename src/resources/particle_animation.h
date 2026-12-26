@@ -24,6 +24,8 @@ public:
   static std::optional<unsigned int> binding(uint16_t address) noexcept;
   void advance(maths::random_source &random) noexcept;
   std::span<particle_disc const> discs() const noexcept;
+  // How far from its model's origin each disc can ever reach, from its place now or any advance gives it.
+  std::array<double, 35> reaches() const noexcept;
   uint8_t colour() const noexcept;
 };
 
