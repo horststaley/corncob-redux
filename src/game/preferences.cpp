@@ -190,7 +190,7 @@ preferences preferences::load(std::filesystem::path const &path) {
     } else if(name == "last_mission") {
       flown_mission mission;
       unsigned int airfield{0};
-      if(row >> mission.theatre >> airfield && airfield < world::airfield_count && (mission.theatre == "training" || world::known_theatre(mission.theatre))) {
+      if(row >> mission.theatre >> airfield && airfield < world::airfield_count && (row.peek() == ' ' || row.eof()) && (mission.theatre == "training" || world::known_theatre(mission.theatre))) {
         mission.airfield = airfield;
         row.get();                                                             // One space; a name may start with more.
         std::getline(row, mission.pilot);
