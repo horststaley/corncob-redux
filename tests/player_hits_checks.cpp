@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <iostream>
 #include <ranges>
@@ -126,12 +127,18 @@ void check_bombs(geometry_bank const &geometry) {
 
 void check_same_step(geometry_bank const &geometry) {
   /// Both hit in one step, both are hurt, whichever player goes first
+  auto const parts{[](game::session &game){
+    auto const &damage{game.aircraft_damage()};
+    return std::array<int, 5>{damage.wing, damage.rudder, damage.stability, damage.engine, damage.maximum_throttle};
+  }};
+  std::array<std::array<std::array<int, 5>, 2>, 2> broken;
   for(unsigned int const selected : {0u, 1u}) {
     duel aloft{geometry};
     aloft.session.select(selected);
     aloft.exchange_rounds();
     aloft.step({}, {});
     require(aloft.damage(0) == 1 && aloft.damage(1) == 1, "of two aircraft hit at once, one was hurt more");
+    broken[selected] = {aloft.of(0, parts), aloft.of(1, parts)};
     aloft.step({}, {});
     require(aloft.damage(0) == 1 && aloft.damage(1) == 1, "a round that had hit hit again");
 
@@ -159,6 +166,29 @@ void check_same_step(geometry_bank const &geometry) {
     orb->collision_extents = maths::fixed_vector{6000, 6000, 6000};
     at_orb.step({}, {});
     require(at_orb.mode(0) == game::player_mode::dead && at_orb.mode(1) == game::player_mode::dead, "of two aircraft in one orb, one lived");
+  }
+  require(broken[0] == broken[1] && broken[0][0] != broken[0][1], "what breaks of an aircraft goes by who is selected, or the test cannot tell");
+
+  // One boards an aircraft of the world's as the other flies into it: it is destroyed first, whoever is who.
+  for(unsigned int const selected : {0u, 1u}) {
+    for(unsigned int const walking : {0u, 1u}) {
+      duel boarding{geometry};
+      boarding.session.select(selected);
+      auto const parked{std::ranges::find_if(boarding.objects(), [](auto const &object){
+        return object.type == aircraft && object.has(world::object_flag::present) && object.position.z == corncob::flight::landing_state::aircraft_height;
+      })};
+      require(parked != boarding.objects().end(), "White Sands has no aircraft standing on its ground");
+      auto const at{maths::world_position{parked->position}};
+      boarding.of(walking, [&](game::session &game){
+        game.press(game::action::eject);
+        const_cast<game::person_state &>(game.pilot()).position = {at.x + 1000, at.y, at.z}; // Farther from it than the other.
+      });
+      boarding.of(1 - walking, [&](game::session &game){
+        const_cast<corncob::flight::aircraft_state &>(game.craft()).position = maths::world_position{at};
+      });
+      boarding.step({}, {});
+      require(parked->type != aircraft && boarding.mode(walking) == game::player_mode::on_foot, "a player boarded an aircraft that the other destroyed in the same step");
+    }
   }
 }
 
