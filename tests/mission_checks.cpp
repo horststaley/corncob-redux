@@ -496,7 +496,7 @@ void check_training(std::filesystem::path const &scratch) {
       shown.career.finish_sortie(deadly, world::load_theatre(deadly), fatal);
       menus trained{shown.folder};
       std::string_view constexpr tabs{"eop"};
-      trained.type("l");
+      trained.type("m");
       trained.type(tabs.substr(std::to_underlying(flown), 1));
       if(!trained.career.active_pilot()) trained.career.activate(0);
       trained.type("t\n\n");
@@ -504,7 +504,7 @@ void check_training(std::filesystem::path const &scratch) {
       trained.land("training", {game::sortie_status::home, game::sortie_status::landed});
       for(int n{0}; n != 9 && trained.front.current_page() != interface_page::menu; ++n) trained.type("\n");
       if(!active) trained.career.deactivate();
-      trained.type(flown == earth ? "lo" : "le");
+      trained.type(flown == earth ? "mo" : "me");
       trained.type("~");
       check(trained.front.current_page() == interface_page::menu && trained.career.current_campaign() == elsewhere && trained.career.can_fly() != active, "the other campaign isn't shown" + when);
       std::unique_ptr<menus> const reopened{restarts ? std::make_unique<menus>(trained.folder) : nullptr};
@@ -515,9 +515,9 @@ void check_training(std::filesystem::path const &scratch) {
       check(now.front.options().last_mission && now.front.options().last_mission->group() == flown, "training again is remembered in another group" + when);
       // The list, too, opens in that campaign.
       menus listed{trained.folder};
-      listed.type(flown == earth ? "lo~" : "le~");
+      listed.type(flown == earth ? "mo~" : "me~");
       check(listed.career.current_campaign() == elsewhere, "the list's tabs don't choose the other campaign" + when);
-      listed.type("l");
+      listed.type("m");
       check(listed.career.current_campaign() == there, "the list opens in another campaign than the last training's" + when);
       listed.type("\n\n");
       check(listed.launch("training from the list" + when).theatre == "training", "the list doesn't open on the last training" + when);
@@ -529,11 +529,11 @@ void check_namesake(std::filesystem::path const &scratch) {
   /// A new pilot given a deleted one's name is somebody else, who doesn't fly unasked
   menus shown{fresh(scratch / "namesake")};
   shown.career.create_pilot("Avery");
-  shown.type("l\n\n");
+  shown.type("m\n\n");
   auto const flown{shown.launch("a first flight").theatre};
   shown.land(flown, {game::sortie_status::home, game::sortie_status::landed});
   for(int n{0}; n != 9 && shown.front.current_page() != interface_page::menu; ++n) shown.type("\n");
-  shown.type("dl\n\n");
+  shown.type("pl\n\n");
   check(shown.front.current_page() == interface_page::roster && shown.career.pilots().empty(), "the roster doesn't delete a pilot");
   shown.type("cAvery\nn");
   check(shown.career.pilots().size() == 1 && !shown.career.active_pilot(), "the roster doesn't create a pilot and leave them inactive");
