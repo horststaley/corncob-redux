@@ -285,6 +285,24 @@ void check_after_death(std::filesystem::path const &scratch) {
     stood.type("rf");
     check(stood.launch("the trainee").theatre == flown && !stood.career.active_pilot(), "a pilot stood down flies again unasked");
   }
+  // One in the stockade is told of once, and then the trainee flies.
+  menus jailed{fresh(scratch / "death")};
+  jailed.career.create_pilot("Avery");
+  jailed.type("l\n\n");
+  auto const taken{jailed.launch("a first flight").theatre};
+  game::sortie_statistics careless;
+  careless.mark(game::sortie_status::home);
+  careless.mark(game::sortie_status::landed);
+  careless.friendly_destroyed = 2;
+  jailed.career.finish_sortie(taken, world::load_theatre(taken), careless);
+  jailed.front.finish_sortie(careless);
+  for(int n{0}; n != 9 && jailed.front.current_page() != interface_page::menu; ++n) jailed.type("\n");
+  jailed.type("f");
+  check(jailed.front.current_page() == interface_page::unavailable_pilot && !jailed.front.take_launch() && !jailed.career.pilots().front().unavailable(), "a suspended pilot isn't told of");
+  jailed.type(" ");
+  check(jailed.front.current_page() == interface_page::menu && !jailed.front.take_launch(), "a suspended pilot's page leads elsewhere than to the main menu");
+  jailed.type("f");
+  check(jailed.launch("the trainee").theatre == taken && !jailed.career.active_pilot(), "the trainee doesn't fly in a suspended pilot's place");
   // Under another name they are still asked about.
   menus renamed{fresh(scratch / "death")};
   renamed.career.create_pilot("Avery");
@@ -442,6 +460,14 @@ void check_settings(std::filesystem::path const &scratch) {
   kept.save(path);
   auto const again{game::preferences::load(path)};
   check(again.last_mission == last, "a last mission is written otherwise");
+  // Classic menus are off in older files, and kept once chosen.
+  for(auto const &[line, classic] : {std::pair{"invert_mouse 1", false}, {"classic_menus 1", true}, {"classic_menus 0", false}, {"classic_menus", false}, {"classic_menus on", false}}) {
+    read(line);
+    auto chosen{game::preferences::load(path)};
+    check(chosen.classic_menus == classic, std::string{"'"} + line + "' chooses other menus");
+    chosen.save(path);
+    check(game::preferences::load(path).classic_menus == classic, "the choice of menus is written otherwise");
+  }
 }
 
 } // anonymous namespace
