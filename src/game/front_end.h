@@ -334,6 +334,8 @@ private:
   void render_missions(render::framebuffer &target) const;
   // The main menu and the options, unless they are the original's, and the pages with all the rest and before leaving.
   bool at_home() const noexcept;
+  bool fills_screen(interface_page which) const noexcept;
+  void step_home(int by);
   // On a phone's screen, where nothing but Exit, once answered, closes the app.
   bool on_phone() const noexcept;
   void leave_game();
@@ -341,6 +343,8 @@ private:
   void render_home(render::framebuffer &target) const;
   void render_more(render::framebuffer &target) const;
   void render_leaving(render::framebuffer &target) const;
+  void render_notice(render::framebuffer &target) const;
+  std::vector<std::string> notice_lines(size_t columns) const;
   void render_options(render::framebuffer &target) const;
   void choose_more();
   void build_world();

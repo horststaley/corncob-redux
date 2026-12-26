@@ -973,16 +973,8 @@ void front_end::render_menus(render::framebuffer &target) const {
     }
   }
   if(page == interface_page::notice) {
-    // Wrap long file paths rather than losing the destination at the right edge of the dialog.
-    unsigned int constexpr columns{61};
     unsigned int constexpr maximum_rows{19};
-    std::vector<std::string> lines;
-    std::istringstream text{feedback};
-    std::string line;
-    while(std::getline(text, line)) {
-      if(line.empty()) lines.emplace_back();
-      for(unsigned int start{0}; start < line.size(); start += columns) lines.push_back(line.substr(start, columns));
-    }
+    auto const lines{notice_lines(61)};
     unsigned int const rows{std::min(static_cast<unsigned int>(lines.size()), maximum_rows)};
     int const height{std::max(8, static_cast<int>(rows) + 4)};
     int const top{std::min(9, 24 - height)};

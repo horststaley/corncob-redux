@@ -169,11 +169,12 @@ std::optional<int> height_of(menus const &shown, std::string const &words, cornc
   corncob::render::framebuffer sample;
   auto const font{shown.assets.menu_font()};
   graphics::page_canvas canvas{sample, font, graphics::menu_screen{}};
-  // A blank on either side, so that neither "12 planes" nor "2 planes in storage" shows "2 planes".
+  // A blank on either side, so that neither "12 planes" nor "2 planes in storage" shows "2 planes". The page's edge is one.
   canvas.text(0, middle, " " + words + " ", letters, colour);
   int const wide{(static_cast<int>(words.size()) + 2) * canvas.letter(letters)};
   int const tall{2 * canvas.letter(letters)};
   auto inked{[&](corncob::render::framebuffer const &frame, int const x, int const y){
+    if(x < 0 || x >= static_cast<int>(frame.width)) return false;
     auto const &at{frame.pixels[static_cast<unsigned int>(y) * frame.width + static_cast<unsigned int>(x)]};
     return at.red == colour.red && at.green == colour.green && at.blue == colour.blue;
   }};
@@ -186,7 +187,7 @@ std::optional<int> height_of(menus const &shown, std::string const &words, cornc
     return true;
   }};
   for(int top{0}; top + tall <= static_cast<int>(shown.frame.height); ++top) {
-    for(int left{0}; left + wide <= static_cast<int>(shown.frame.width); ++left) {
+    for(int left{-canvas.letter(letters)}; left + wide <= static_cast<int>(shown.frame.width) + canvas.letter(letters); ++left) {
       if(stands(left, top)) return top + tall / 2;
     }
   }
@@ -965,6 +966,90 @@ void check_failures(std::filesystem::path const &scratch) {
   }
 }
 
+void check_notices(std::filesystem::path const &scratch) {
+  /// What goes wrong on a new page is told in its own look and size, and a tap anywhere goes back to it
+  using size = graphics::page_canvas::size;
+  for(auto const &[way, from] : {std::pair{"f", interface_page::menu}, {"mf", interface_page::missions}, {"m\n\n", interface_page::missions}, {"og", interface_page::control_setup}}) {
+    for(bool const fingers : {false, true}) {
+      menus shown{fresh(scratch / "notices"), fingers};
+      shown.career.create_pilot("Avery");
+      for(unsigned int n{0}; n != 20; ++n) shown.career.open_theatre("white_sands", world::load_theatre("white_sands"));
+      shown.front.options().last_mission = game::flown_mission{.theatre{"dusk"}, .airfield{4}};
+      // The settings can't be written with a folder in their way.
+      std::filesystem::create_directory(shown.folder / "redux.cfg.tmp");
+      std::string const about{std::format(" from page {}{}", std::to_underlying(from), fingers ? " on a phone" : "")};
+      auto const whole{shown.front.page_size()};
+      for(auto const &[across, down] : {std::pair{0.01, 0.01}, {0.99, 0.01}, {0.5, 0.5}, {0.01, 0.99}, {0.99, 0.99}}) {
+        if(shown.front.current_page() == interface_page::control_setup) {
+          shown.type("\n");
+        } else if(shown.front.current_page() == interface_page::missions) {
+          shown.type("f");
+        } else {
+          shown.type(way);
+          if(from == interface_page::control_setup) shown.type("\n");
+        }
+        shown.front.render(shown.frame);
+        check(shown.front.current_page() == interface_page::notice, "nothing is told of" + about);
+        check(shown.front.fills_screen() && shown.front.page_size().width == whole.width && shown.front.page_size().height == whole.height, "a notice has another size than its page" + about);
+        if(!fingers) check(height_of(shown, "Information", graphics::page_canvas::white, size::title) && height_of(shown, "Press any key to continue", graphics::page_canvas::yellow), "a notice has another look than its page" + about);
+        shown.front.tap(across * whole.width - (fingers ? 158 : 0), down * whole.height);
+        check(shown.front.current_page() == from, "a tap on a notice doesn't go back" + about);
+      }
+    }
+  }
+}
+
+void check_original_notice(std::filesystem::path const &scratch) {
+  /// The original options keep their own
+  menus shown{fresh(scratch / "notices")};
+  shown.front.options().classic_menus = true;
+  std::filesystem::create_directory(shown.folder / "redux.cfg.tmp");
+  shown.type("o");
+  for(int n{0}; n != 3; ++n) shown.front.command(down);
+  shown.type("\n");
+  check(shown.front.current_page() == interface_page::notice && !shown.front.fills_screen(), "a notice from the original options isn't an original one");
+}
+
+void check_arrows(std::filesystem::path const &scratch) {
+  /// The arrows go through the main menu's boxes as they stand, or one after the other on a phone, which has only up and down
+  // The first box launches the last mission.
+  auto lead{[&](bool const fingers, std::vector<game::interface_command> const &ways, interface_page const to){
+    menus shown{fresh(scratch / "arrows"), fingers};
+    shown.front.options().last_mission = game::flown_mission{.theatre{"dusk"}, .airfield{4}};
+    std::string about{fingers ? "on a phone the arrows" : "the arrows"};
+    for(auto const way : ways) {
+      shown.front.command(way);
+      about += " " + std::to_string(std::to_underlying(way));
+    }
+    shown.front.command(accept);
+    bool const launched{shown.front.take_launch().has_value()};
+    check(to == interface_page::flight ? launched : !launched && shown.front.current_page() == to, about + std::format(" don't lead to page {}", std::to_underlying(to)));
+  }};
+  using enum interface_page;
+  lead(false, {}, flight);
+  lead(false, {next}, flight);
+  lead(false, {previous}, flight);
+  lead(false, {down}, missions);
+  lead(false, {down, next}, roster);
+  lead(false, {down, previous}, roster);
+  lead(false, {down, next, next}, missions);
+  lead(false, {down, down}, control_setup);
+  lead(false, {down, down, next}, more);
+  lead(false, {down, next, down}, more);
+  lead(false, {down, down, down}, flight);
+  lead(false, {down, next, down, down}, flight);
+  lead(false, {up}, control_setup);
+  lead(false, {up, up}, missions);
+  lead(false, {up, next, up}, roster);
+  lead(false, {down, up}, flight);
+  lead(false, {down, next, up}, flight);
+  std::array<interface_page, 5> constexpr boxes{flight, missions, roster, control_setup, more};
+  for(size_t n{0}; n != 6; ++n) {
+    lead(true, std::vector(n, down), boxes[n % 5]);
+    lead(true, std::vector(n, up), boxes[(10 - n) % 5]);
+  }
+}
+
 void check_wheel(std::filesystem::path const &scratch) {
   /// The wheel goes through the worlds and stops at their ends, from the buttons beside them too
   menus shown{fresh(scratch / "wheel")};
@@ -1469,6 +1554,9 @@ int main(int const argc, char const *const argv[]) {
   check_corner(scratch);
   check_ways_back(scratch);
   check_failures(scratch);
+  check_notices(scratch);
+  check_original_notice(scratch);
+  check_arrows(scratch);
   check_wheel(scratch);
   check_notice(scratch);
   check_two_notices(scratch);

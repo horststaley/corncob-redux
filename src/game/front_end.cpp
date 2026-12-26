@@ -882,6 +882,8 @@ void front_end::command(interface_command const command) {
       pilot_index = (pilot_index + (command == interface_command::up ? count - 1 : 1)) % count;
     } else if(grouped_options()) {
       step_options(command == interface_command::up ? -1 : 1);
+    } else if(at_home()) {
+      step_home(command == interface_command::up ? -1 : 1);
     } else {
       unsigned int const count{choice_count()};
       selection = (selection + (command == interface_command::up ? count - 1 : 1)) % count;
@@ -1317,6 +1319,8 @@ void front_end::render(render::framebuffer &target) const {
     render_leaving(target);
   } else if(grouped_options()) {
     render_options(target);
+  } else if(fills_screen()) {
+    render_notice(target);
   } else {
     render_menus(target);
   }
@@ -1442,9 +1446,10 @@ bool front_end::bind_input(int const key, int const mouse) {
   return true;
 }
 void front_end::choose_beside(int const by) {
-  /// Left and right between the boxes of the main menu, those of the columns beside each other, and the two answers
+  /// Left and right between the boxes beside each other on the main menu, the columns, and the two answers
   int const count{static_cast<int>(choice_count())};
-  if(at_home() || page == interface_page::leaving) selection = static_cast<unsigned int>((static_cast<int>(selection) + count + by) % count);
+  if(at_home() && selection != 0) selection = selection % 2 == 0 ? selection - 1 : selection + 1;
+  if(page == interface_page::leaving) selection = static_cast<unsigned int>((static_cast<int>(selection) + count + by) % count);
   if(page == interface_page::more) selection = static_cast<unsigned int>((static_cast<int>(selection) + count + by * count / 2) % count);
 }
 void front_end::adjust_setting(int const direction) {
