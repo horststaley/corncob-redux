@@ -232,10 +232,10 @@ void front_end::render_home(render::framebuffer &target) const {
   int const others{(foot - top - 2 * apart - again) / 2};
   auto const last{mission_to_repeat()};
   std::string mission{"Choose a mission first."};
-  if(last && last->theatre == "training") {
+  if(last && last->training()) {
     mission = "Training mission";
   } else if(last) {
-    auto const worlds{world::theatres(world::group_for(last->theatre))};
+    auto const worlds{world::theatres(last->group())};
     auto const found{std::ranges::find(worlds, last->theatre, &world::theatre_definition::name)};
     mission = std::string{found->title};
     if(last->airfield) mission += ", " + std::string{world::airfield_names.at(*last->airfield)};
