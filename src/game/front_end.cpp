@@ -142,6 +142,7 @@ void front_end::information(unsigned int const section) {
 void front_end::notice(std::string message) {
   /// Report a failed operation inside the same menu without discarding its selection or saved state. One raised over another
   /// leads back to where that did
+  if(page == interface_page::bindings && return_page == interface_page::notice) return_page = notice_before;
   if(page != interface_page::notice) notice_before = page;
   feedback = std::move(message);
   navigate(interface_page::notice);
@@ -1001,7 +1002,8 @@ void front_end::command(interface_command const command) {
     break;
   case interface_command::help:
     if(page != interface_page::bindings) {
-      return_page = page;
+      // The controls' own notice leads back to them, and they to where they did before it.
+      if(page != interface_page::notice || notice_before != interface_page::bindings) return_page = page;
       navigate(interface_page::bindings);
     }
     break;
