@@ -46,6 +46,20 @@ enum class contact_continuation {
   fragment_partner
 };
 
+// One player's weapons: how hot the guns are, and what is left to fire.
+struct weapon_supply {
+  unsigned int gun_average{0};
+  unsigned int missile_average{0};
+  uint32_t gun_ready_tick{0};
+  uint32_t missile_ready_tick{0};
+  uint32_t bomb_replacement_tick{0};
+  unsigned int bombs{3};
+  unsigned int pistol_rounds{0};
+  bool charge_available{false};
+  int16_t muzzle_offset{720};
+  int16_t missile_offset{240};
+};
+
 struct sound_cues {
   uint32_t gunshots{0};
   uint32_t missiles{0};
@@ -67,16 +81,7 @@ private:
   unsigned int scenery_count;
   unsigned int effect_cursor{0};
   unsigned int bullet_cursor{0};
-  unsigned int gun_average{0};
-  unsigned int missile_average{0};
-  uint32_t gun_ready_tick{0};
-  uint32_t missile_ready_tick{0};
-  uint32_t bomb_replacement_tick{0};
-  unsigned int bombs{3};
-  unsigned int pistol_rounds{0};
-  bool charge_available{false};
-  int16_t muzzle_offset{720};
-  int16_t missile_offset{240};
+  weapon_supply supply;
   sortie_statistics statistics;
   sound_cues cues;
   std::vector<uint64_t> contact_pairs;

@@ -88,24 +88,12 @@ struct input_state {
   map_input map{};
 };
 
-
-class session {
-#ifndef NDEBUG
-  friend struct capture_access;                                                // Optional developer capture tool; absent from release builds.
-#endif // NDEBUG
-private:
-  resources::geometry_bank const &geometry;
-  world::theatre theatre;
-  combat weapons;
-  actors enemies;
-  proximity_sound audible_proximity;
+// One player: their person, aircraft, damage and view.
+struct player_state {
   flight::aircraft_state aircraft;
   flight::damage_state damage;
-  maths::random_source &random;
-  resources::particle_animation particles;
   uint32_t last_wall_damage{0};
   std::vector<unsigned int> aircraft_contacts;
-  std::vector<resources::solid_box> solids;                                    // the world's scenery boxes, where they stand
   std::optional<uint32_t> last_solid_damage;
   uint16_t sortie_flags{0};
   uint16_t aircraft_losses{0};
@@ -114,17 +102,12 @@ private:
   bool left_ground{false};
   flight::angular_response angular;
   flight::landing_state landing;
-  aircraft_parking parking;
-  flight::atmosphere atmosphere;
   person_state person;
   flight::continuous_state continuous;
   maths::motion_fraction person_fraction;
   vec2<double> tumble_fraction{0, 0};
   vec2<double> head_fraction{0, 0};
-  double elapsed_phase{0};
-  double pit_fraction{0};
   double capture_fraction{0};
-  timing::frame_clock host_clock;
   vision_state vision;
   std::optional<unsigned int> controlled_aircraft;
   player_mode mode{player_mode::on_foot};
@@ -135,11 +118,39 @@ private:
   bool cockpit{true};
   bool chase_view{false};
   bool ground_detail{true};
-  bool paused{false};
   bool look_mode{false};
   bool looking{false};
   bool walking{false};
   maths::angles head_angles;
+  uint16_t orb_distortion{0};
+  vec3<uint16_t> palette_phase{0, 0, 0};
+  rocket_charge rocket_timer;
+  portal_transfer pending_portal{portal_transfer::none};
+  bool rocket_requested{false};
+  std::string notice;
+  bool low_altitude{false};
+};
+
+// The world and its player, whose own state it inherits, so that the two stay apart.
+class session : private player_state {
+#ifndef NDEBUG
+  friend struct capture_access;                                                // Optional developer capture tool; absent from release builds.
+#endif // NDEBUG
+private:
+  resources::geometry_bank const &geometry;
+  world::theatre theatre;
+  combat weapons;
+  actors enemies;
+  proximity_sound audible_proximity;
+  maths::random_source &random;
+  resources::particle_animation particles;
+  std::vector<resources::solid_box> solids;                                    // the world's scenery boxes, where they stand
+  aircraft_parking parking;
+  flight::atmosphere atmosphere;
+  double elapsed_phase{0};
+  double pit_fraction{0};
+  timing::frame_clock host_clock;
+  bool paused{false};
   std::optional<map_view> map;
   std::optional<mission_builder> builder;
   std::optional<slalom_course> course;
@@ -150,20 +161,13 @@ private:
   bool experimental_clearance{false};
   bool beginner_flight{false};
   bool invincible{false};
-  uint16_t orb_distortion{0};
-  vec3<uint16_t> palette_phase{0, 0, 0};
   uint32_t fast_ticks{0};
   sortie_clock clock;
-  rocket_charge rocket_timer;
-  portal_transfer pending_portal{portal_transfer::none};
-  bool rocket_requested{false};
   uint16_t frame{0};
-  std::string notice;
   bool messages{true};
   bool exit_warned{false};
   bool tower_request{false};
   bool visiting_tower{false};
-  bool low_altitude{false};
   bool steering_warned{false};
   std::optional<resources::radio_notice> radio;
 
