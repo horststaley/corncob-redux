@@ -608,6 +608,15 @@ void check_stale(workshop const &shop) {
     shown->draw();
     check(!touch.release(at, 1.1), "a tap held while the window changed took an option");
   }
+  // Nor where something other than a key has changed the page.
+  {
+    auto const shown{shop.open(all.front(), "one")};
+    auto const row{shown->front.tappable()[1]};
+    shown->front.show_intelligence(world::load_theatre("morning"));
+    check(shown->front.tappable().empty() && !shown->tap(row) && shown->front.current_page() == interface_page::briefing, "a tap took what the page before the briefing showed");
+    shown->draw();
+    check(!shown->front.tappable().empty(), "the briefing has nothing to tap once drawn");
+  }
   // Nor on the controls' page, once the key it waits for has come.
   auto const waiting{shop.open(named("controls"), "one")};
   auto const bound{shop.open(named("controls"), "two")};

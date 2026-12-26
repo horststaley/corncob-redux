@@ -192,6 +192,7 @@ private:
   mutable std::vector<menu_spot> spots;                                        // What the latest frame drew to tap,
   unsigned int acted{0};                                                       // which goes for nothing once anything has acted since:
   mutable std::optional<unsigned int> drawn;                                   // how often it had by that frame.
+  mutable interface_page drawn_page{interface_page::title};                    // The page it showed, which not only those change.
   mutable std::string shown_name;                                              // The heading or title the latest menu frame drew.
   unsigned int document_chapter{0};
   std::string numeric_input;
@@ -237,6 +238,7 @@ private:
   unsigned int first_shown() const;
   void settle_list();
   bool on_words(double x, double y) const;
+  bool shown_as_drawn() const noexcept;
   bool any_key_continues() const;
   // Rows of choices to tap, count of them from first on, from a cell to the column at right.
   void spot_rows(int column, int row, int right, unsigned int count, unsigned int first = 0, menu_spot::tapped answer = menu_spot::tapped::acts) const;

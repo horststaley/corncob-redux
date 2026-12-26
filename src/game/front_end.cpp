@@ -1057,6 +1057,7 @@ void front_end::render(render::framebuffer &target) const {
   spots.clear();
   letters.reset();
   drawn = acted;
+  drawn_page = page;
   if(page == interface_page::radio) {
     target = radio_backdrop;
     auto draw_message{[&](render::framebuffer &image){
@@ -1442,7 +1443,7 @@ bool front_end::any_key_continues() const {
 std::optional<std::string> front_end::tap(double const x, double const y) {
   /// A place between things to tap goes to the nearest, if that is near, and one where two meet to the one it starts. Other
   /// words beside one do nothing, so that a tap on a question isn't its answer
-  if(binding_capture || pending_launch || page == interface_page::flight || drawn != acted) return std::nullopt;
+  if(binding_capture || pending_launch || page == interface_page::flight || !shown_as_drawn()) return std::nullopt;
   if(any_key_continues()) {
     command(interface_command::accept);
     return "any";
@@ -1496,7 +1497,7 @@ std::optional<std::string> front_end::tap(double const x, double const y) {
   }
 }
 std::span<menu_spot const> front_end::tappable() const noexcept {
-  return drawn == acted ? std::span<menu_spot const>{spots} : std::span<menu_spot const>{};
+  return shown_as_drawn() ? std::span<menu_spot const>{spots} : std::span<menu_spot const>{};
 }
 unsigned int front_end::acts() const noexcept {
   return acted;
@@ -1547,6 +1548,9 @@ void front_end::settle_list() {
   } else if(list_top) {
     list_top = first_shown();
   }
+}
+bool front_end::shown_as_drawn() const noexcept {
+  return drawn == acted && drawn_page == page;
 }
 bool front_end::on_words(double const x, double const y) const {
   /// As the page last showed them

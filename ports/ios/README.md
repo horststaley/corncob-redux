@@ -101,7 +101,8 @@ the button: it goes to the menu.
 
 Tap an item to choose it, and drag a long list or a text to scroll it. Where a
 list shows a choice beside it, as those of the worlds and pilots do, the first
-tap shows it and the second takes it. Words that name a key, such as
+tap shows it and the second takes it. So it is with the airfields, whose details
+**I shows details** gives before you fly. Words that name a key, such as
 `<ESC> to exit`, can be tapped too, and pages that any key leaves, anywhere.
 A world to delete is taken only by its words, `<CR> to select`. The arrows,
 **OK** and **BACK** work as before, as do a keyboard and a controller. A page
