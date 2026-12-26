@@ -118,15 +118,15 @@ void begin_two_players(session &game) {
 }
 
 std::string flight_line(session const &game) {
-  if(game.player() == player_mode::on_foot) return game.is_paused() ? "ON FOOT  PAUSED" : "ON FOOT";
-  if(game.player() != player_mode::in_aircraft) return "OUT";
+  std::string const paused{game.is_paused() ? "  PAUSED" : ""};
+  if(game.player() == player_mode::on_foot) return "ON FOOT" + paused;
+  if(game.player() != player_mode::in_aircraft) return "OUT" + paused;
   auto const readings{graphics::read_hud(game.craft())};
   auto line{std::format("{:3} MPH  {:5} FT  THROTTLE {:3}%  BOMBS {}  DAMAGE {}", std::lround(readings.airspeed), std::lround(readings.altitude),
                         game.craft().throttle / 2, game.bomb_supply(), game.aircraft_damage().total)};
   if(game.craft().flaps) line += "  FLAPS";
   if(game.craft().stalled && !game.craft().on_ground) line += "  STALL";
-  if(game.is_paused()) line += "  PAUSED";
-  return line;
+  return line + paused;
 }
 
 } // namespace corncob::game
