@@ -192,7 +192,8 @@ preferences preferences::load(std::filesystem::path const &path) {
       unsigned int airfield{0};
       if(row >> mission.theatre >> airfield && airfield < world::airfield_count && (mission.theatre == "training" || world::known_theatre(mission.theatre))) {
         mission.airfield = airfield;
-        std::getline(row >> std::ws, mission.pilot);
+        row.get();                                                             // One space; a name may start with more.
+        std::getline(row, mission.pilot);
         result.last_mission = std::move(mission);
       }
     } else if(name == "bind") {
