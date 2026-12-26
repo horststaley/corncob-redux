@@ -272,8 +272,8 @@ shoot() {
 }
 
 # Where the menus' Options and a drag up their list are, x and y of each, as fractions of the screen as the app shows it,
-# upright, from the line the app logs of it. The menu, 640 by 400, is as large as fits the screen clear of its notch and
-# of the buttons at its edges, in the middle of what is left.
+# upright, from the line the app logs of it. The menus fill the screen, and what they have to tap is clear of its notch and
+# of the buttons at its edges: 640 units wide in the middle, as high as the rest.
 menu_places='
 import re, sys
 across, down, top, left, bottom, right = map(float, re.match(r"screen: (\d+)x(\d+) points .*? insets top (\d+) left (\d+) bottom (\d+) right (\d+)", sys.argv[1]).groups())
@@ -281,9 +281,10 @@ column = 1.3 * min(max((down - top - bottom) / 6, 44), 76)  # The buttons at eac
 left, right = left + column, right + column
 scale = min((across - left - right) / 640, (down - top - bottom) / 400)
 def place(x, y):
+    """Where so many units across, and that part of the way down, is on the screen."""
     return ((left + (across - left - right - 640 * scale) / 2 + x * scale) / across,
-            (top + (down - top - bottom - 400 * scale) / 2 + y * scale) / down)
-print(" ".join(f"{part:.4f}" for at in ((420, 216), (420, 330), (420, 200)) for part in place(*at)))
+            (top + (down - top - bottom) * y) / down)
+print(" ".join(f"{part:.4f}" for at in ((160, 0.85), (160, 0.85), (160, 0.4)) for part in place(*at)))
 '
 # Such places as devicehubctl is to be given them, to touch them on an iPhone that it has not turned itself: LINE, the
 # screenshot, WIDTH by HEIGHT, and x and y of each. The glass is touched as the iPhone stands in portrait. Held landscape

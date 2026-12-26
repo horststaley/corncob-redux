@@ -50,6 +50,8 @@ public:
   int letter(size letters) const noexcept;
   void fill(box const &area, render::rgba_pixel colour);
   void outline(box const &area, render::rgba_pixel colour);
+  // A box to tap: dark with a white edge while it is the one chosen.
+  void card(box const &area, bool chosen);
   // Words centred down on middle, from, about or up to x.
   void text(int x, int middle, std::string_view words, size letters, render::rgba_pixel colour, align side = align::left);
 };

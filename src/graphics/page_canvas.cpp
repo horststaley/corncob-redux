@@ -30,6 +30,10 @@ void page_canvas::fill(box const &area, render::rgba_pixel const colour) {
 void page_canvas::outline(box const &area, render::rgba_pixel const colour) {
   for(int n{0}; n != detail; ++n) canvas.box(left + area.left * detail + n, top + area.top * detail + n, left + area.right * detail - n, top + area.bottom * detail - n, colour);
 }
+void page_canvas::card(box const &area, bool const chosen) {
+  fill(area, chosen ? chosen_paper : paper);
+  outline(area, chosen ? white : line);
+}
 void page_canvas::text(int const x, int const middle, std::string_view const words, size const letters, render::rgba_pixel const colour, align const side) {
   int const each{pixels(letters)};
   int const wide{static_cast<int>(words.size()) * 8 * each};

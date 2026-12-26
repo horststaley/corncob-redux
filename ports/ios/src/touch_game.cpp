@@ -58,6 +58,8 @@ std::array<std::string_view, 55> constexpr page_names{
   "theatres",
   "missions",
   "mission",
+  "more",
+  "leaving",
   "new_theatre",
   "open_theatre",
   "theatre_records",
