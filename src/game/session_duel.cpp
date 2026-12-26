@@ -110,6 +110,9 @@ bool session::may_fire(unsigned int const player) const noexcept {
   /// Who has lost their aircraft fights again in the next, from the moment they lose it
   return !match || !lost(state_of(player));
 }
+bool session::lost_aircraft() const noexcept {
+  return match && lost(*this);
+}
 dogfight const *session::contest() const noexcept {
   return match ? &*match : nullptr;
 }

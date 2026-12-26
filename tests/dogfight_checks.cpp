@@ -374,6 +374,25 @@ void check_left(geometry_bank const &geometry) {
   }
 }
 
+void check_look_on(geometry_bank const &geometry) {
+  /// A match that is won is looked on at for a while: an aircraft lost then doesn't count, but is lost
+  fight both{geometry};
+  auto &session{both.session};
+  for(unsigned int round{1}; round != game::dogfight::wins_needed; ++round) {
+    both.crash(1);
+    both.wait();
+  }
+  both.crash(1);
+  session.advance({});
+  // Clear of where the other crashed.
+  session.relocate({.title{}, .position{session.world().start.x + 50'000, session.world().start.y + 200'000, 300}});
+  session.advance({});
+  require(both.mode(0) == game::player_mode::in_aircraft && session.lost_aircraft() && !session.contest()->over(), "an aircraft did not crash-land while the win was looked on at");
+  require(game::flight_line(session) == "WINS 5-0  AIRCRAFT LOST", "a crash landing after the last win is not told, or counts");
+  session.press(game::action::drop_bomb);
+  require(session.bomb_supply() == 3, "one who crash-landed after the last win dropped a bomb");
+}
+
 void check_slots(geometry_bank const &geometry) {
   /// Another match gives both an aircraft, whichever slot the pool's next is
   for(unsigned int const player : {0u, 1u}) {
@@ -409,6 +428,7 @@ int main() {
   check_no_room(geometry);
   check_leftovers(geometry);
   check_left(geometry);
+  check_look_on(geometry);
   check_slots(geometry);
   std::cout << "Two players fight to five wins, start again after each loss, and play again" << std::endl;
   return EXIT_SUCCESS;

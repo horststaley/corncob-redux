@@ -264,6 +264,7 @@ public:
   // farther from the other. Once it is over the game is paused, and going on begins another.
   void begin_dogfight(std::array<start_place, 2> const &starts);
   dogfight const *contest() const noexcept;                                    // None unless they fight.
+  bool lost_aircraft() const noexcept;                                         // Whether the selected player has lost theirs in it, and not started again.
   // The second player's controls for the steps that follow; those given to the steps are the first's, whoever is selected.
   void set_second_input(input_state const &input) {
     second_input = input;
