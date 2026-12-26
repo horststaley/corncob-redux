@@ -1,5 +1,7 @@
 #include "two_players.h"
+#include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <format>
 #include "game/joystick.h"
 #include "graphics/chase_hud.h"
@@ -99,6 +101,21 @@ input_state fly_with_pad(session &game, pad_sample const &now, pad_sample const 
   return input;
 }
 
+// Takes out of the sample what has been held since before the controller was the player's, and forgets what is let go.
+void leave_out_stale(pad_sample &sample, pad_sample &stale) noexcept {
+  using pad_button = bool pad_sample::*;
+  for(pad_button const button : {&pad_sample::a, &pad_sample::b, &pad_sample::x, &pad_sample::y, &pad_sample::left_bumper, &pad_sample::right_bumper,
+                                  &pad_sample::left_trigger, &pad_sample::right_trigger, &pad_sample::left_stick, &pad_sample::right_stick,
+                                  &pad_sample::back, &pad_sample::start, &pad_sample::up, &pad_sample::down, &pad_sample::left, &pad_sample::right}) {
+    stale.*button = stale.*button && sample.*button;
+    sample.*button = sample.*button && !(stale.*button);
+  }
+  // A stick seldom comes back to exactly the middle: within a quarter of its reach it is let go.
+  auto held{[](vec2<int16_t> const &stick){return std::max(std::abs(int{stick.x}), std::abs(int{stick.y})) >= 8192;}};
+  if(held(stale.stick) && held(sample.stick)) sample.stick = {0, 0};
+  else stale.stick = {0, 0};
+}
+
 } // anonymous namespace
 
 std::array<std::optional<int>, 2> share_pads(std::span<int const> const connected) noexcept {
@@ -107,18 +124,23 @@ std::array<std::optional<int>, 2> share_pads(std::span<int const> const connecte
   return {connected[0], connected[1]};
 }
 
-void fly_with_pads(session &game, std::array<std::optional<pad_sample>, 2> const &now, std::array<pad_sample, 2> &before,
+void fly_with_pads(session &game, std::array<std::optional<pad_sample>, 2> const &now, std::array<pad_history, 2> &history,
                    std::array<input_state, 2> &inputs) {
   unsigned int const selected{game.selected_player()};
   // Both pressing Start at once pause the game once, rather than pause it and go on.
   bool pausing{false};
   for(unsigned int player{0}; player != now.size(); ++player) {
-    auto const sample{now[player].value_or(pad_sample{})};
-    if(sample.device != before[player].device) before[player] = sample;
-    pausing = pausing || (sample.start && !before[player].start);
+    auto sample{now[player].value_or(pad_sample{})};
+    auto &[before, stale]{history[player]};
+    if(sample.device != before.device) {
+      before = {};
+      stale = sample;
+    }
+    leave_out_stale(sample, stale);
+    pausing = pausing || (sample.start && !before.start);
     game.select(player);
-    if(now[player]) add_input(inputs[player], fly_with_pad(game, sample, before[player]), game.look_mode_on());
-    before[player] = sample;
+    if(now[player]) add_input(inputs[player], fly_with_pad(game, sample, before), game.look_mode_on());
+    before = sample;
   }
   game.select(selected);
   if(pausing) game.press(action::pause);
