@@ -4,9 +4,10 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
-#include <tuple>
 #include <string_view>
+#include <tuple>
 #include <utility>
+#include <vector>
 #include "game/actors.h"
 #include "game/session.h"
 #include "resources/assets.h"
@@ -486,6 +487,31 @@ void check_step(corncob::resources::geometry_bank const &geometry) {
   }
 }
 
+void check_selection(corncob::resources::geometry_bank const &geometry) {
+  /// Who is selected decides whose picture and commands they are, and nothing about what happens
+  auto played{[&](unsigned int const chosen){
+    two_player_game both{geometry};
+    auto &session{both.session};
+    game::input_state const input{.throttle_up{true}, .weapons{.gun{true}, .missile{true}}};
+    session.set_second_input(input);
+    session.select(chosen);
+    for(unsigned int step{0}; step != 100; ++step) {
+      if(step % 2 == 0) session.advance(input);
+      else session.advance(input, []{});
+    }
+    std::vector<std::tuple<world::object_type, uint16_t, uint16_t, std::array<int32_t, 3>>> result;
+    for(auto const &object : session.world().objects) {
+      result.emplace_back(object.type, object.flags, object.timer, std::array{object.position.x, object.position.y, object.position.z});
+    }
+    for(unsigned int const player : {0u, 1u}) {
+      auto const place{both.place(player)};
+      result.emplace_back(world::object_type::aircraft, both.throttle(player), 0, std::array{place.x, place.y, place.z});
+    }
+    return result;
+  }};
+  require(played(0) == played(1), "selecting the other player changed the game");
+}
+
 void check_whole_game(corncob::resources::geometry_bank const &geometry) {
   /// What holds for the whole game holds for both players: invulnerability, no radio, both aircraft saved
   two_player_game both{geometry};
@@ -669,6 +695,7 @@ int main() {
   check_census_moved(geometry);
   check_arrival(geometry);
   check_step(geometry);
+  check_selection(geometry);
   check_whole_game(geometry);
   check_airfield_kept(geometry);
   check_no_room(geometry);

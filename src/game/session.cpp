@@ -922,9 +922,9 @@ void session::advance_step(input_state const &requested, flight::time_step const
   // out takes no part from the step after.
   std::array<bool, 2> const playing{!out(state_of(0)), other && !out(state_of(1))};
   unsigned int const chosen{selected};
-  // The one selected goes first, so that a stage begins with the player the last ended with: choosing one costs the N64
-  // more than some stages do. Each step makes an even number of them before its picture and after it, so a stage's order is
-  // the same every step.
+  // The step begins with the first player, whoever is chosen, and each later stage with the player the last ended with, as
+  // changing player costs the N64 more than some stages do. A stage's order is the same every step.
+  select(0);
   auto each_player{[&](auto &&stage){
     for(unsigned int const player : {selected, selected ^ 1u}) {
       if(!playing[player]) continue;
@@ -997,8 +997,11 @@ void session::advance_step(input_state const &requested, flight::time_step const
   });
   weapons.collisions(observer);
   update_scenery();
-  select(chosen);
-  if(draw_frame) (*draw_frame)();
+  if(draw_frame) {
+    select(chosen);
+    (*draw_frame)();
+    select(0);
+  }
   each_player([&](input_state const &){
     meet_world(step);
   });
