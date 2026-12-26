@@ -4,6 +4,7 @@
 #include <span>
 #include <string>
 #include <vector>
+#include "graphics/menu_canvas.h"
 #include "render/framebuffer.h"
 #include "world/world.h"
 
@@ -33,7 +34,9 @@ public:
   unsigned int maximum_scroll() const noexcept;
   std::span<std::string const> lines() const noexcept;
   std::optional<world::mission_start> selected_start() const;
-  void render(render::framebuffer &target, std::span<uint8_t const> font) const;
+  std::string_view footer() const noexcept;
+  // Returns which cells of its page hold its words.
+  graphics::menu_canvas::lettering render(render::framebuffer &target, std::span<uint8_t const> font) const;
 };
 
 } // namespace corncob::game

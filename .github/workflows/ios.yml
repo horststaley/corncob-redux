@@ -124,17 +124,17 @@ jobs:
 
   # The simulator app booted in an iPhone simulator: free flight in White Sands with each renderer, flown by a made-up
   # tilt, with the session's record on and off; a shaky hand's flight raw and steadied; a walking hand on foot; stills
-  # of the White Sands landing; and a short session and a crash, each read by read-telemetry.py. Logs, frame times,
-  # screenshots, stills and the recorded sessions with their summaries are kept.
+  # of the White Sands landing; a short session and a crash, each read by read-telemetry.py; and a finger on the menus.
+  # Logs, frame times, screenshots, stills and the recorded sessions with their summaries are kept.
   simulator:
     name: ios / simulator runs
     runs-on: xcode-27
-    # Some 85 minutes with nothing lost, slow steps among them, as four runs took on slow Macs; up to 20 for takes lost to
-    # a slow simulator and taken again (simulator-steps.sh's lost_left); and 35 to spare, as one take begun just before
-    # those run out can take 32 with each of its steps as slow as it may be. More than one that slow, or a device made
-    # ready as slowly as it may be, can still run into this limit, which fails the job. Nothing but the receiver's
-    # address check waits for it.
-    timeout-minutes: 140
+    # Some 90 minutes with nothing lost, slow steps among them, as four runs took 85 on slow Macs before the menus were
+    # tapped too; up to 20 for takes lost to a slow simulator and taken again (simulator-steps.sh's lost_left); and 35 to
+    # spare, as one take begun just before those run out can take 32 with each of its steps as slow as it may be. More than
+    # one that slow, or a device made ready as slowly as it may be, can still run into this limit, which fails the job.
+    # Nothing but the receiver's address check waits for it.
+    timeout-minutes: 145
     needs: simulator-app
     if: ${{ github.event_name != 'pull_request' }}
     defaults:

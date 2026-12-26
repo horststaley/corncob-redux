@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <vector>
+#include "render/video_mode.h"
 
 namespace corncob::render {
 
@@ -35,6 +36,12 @@ enum class display_aspect {
   crt
 };
 
+// A place in a frame, in its pixels.
+struct frame_point {
+  double x;
+  double y;
+};
+
 struct viewport {
   int x;
   int y;
@@ -44,5 +51,8 @@ struct viewport {
 
 viewport fit_viewport(int width, int height, int source_width = screen_layout::width, int source_height = screen_layout::height,
                       display_aspect aspect = display_aspect::square_pixels) noexcept;
+// The place in a frame of this size that a point of the screen shows, the frame filling the rectangle at left and top,
+// in the point's units. A point outside the rectangle gives a place outside the frame.
+frame_point point_in_frame(double x, double y, double left, double top, double width, double height, video_size frame) noexcept;
 
 } // namespace corncob::render
