@@ -883,14 +883,14 @@ void touch_game::touch_menu(render::frame_point const at, double const now) {
   if(!s.keys->scripted) s.menu->press(at, now);
 }
 
-void touch_game::move_on_menu(render::frame_point const at, double const now) {
-  self->menu->move(at, now);
+void touch_game::move_on_menu(render::frame_point const at) {
+  self->menu->move(at);
 }
 
-void touch_game::lift_from_menu(render::frame_point const at, double const now, double const held) {
+void touch_game::lift_from_menu(render::frame_point const at, double const held) {
   /// Taps are recorded beside the pad's buttons, which the same presses are counted with
   auto &s{*self};
-  auto const gesture{s.menu->release(at, now)};
+  auto const gesture{s.menu->release(at)};
   if(!gesture || !s.session_log) return;
   if(gesture->item) {
     s.session_log->line("touch", "control=item held={:.3f} page={} item={}", held, page_name(gesture->page), *gesture->item);
@@ -901,6 +901,10 @@ void touch_game::lift_from_menu(render::frame_point const at, double const now, 
 
 void touch_game::cancel_menu_touch() {
   self->menu->cancel();
+}
+
+void touch_game::frame_seen(double const now) {
+  self->menu->frame(now);
 }
 
 void touch_game::menu_unseen() {
@@ -1015,7 +1019,6 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     }
   }
   if(auto const launch{front.take_launch()}) s.launch(*launch);
-  s.menu->frame(now);
   if(front.in_flight()) s.game->resume_from_tower();
   // Free flight starts on foot, as the original's does; a made-up tilt has nobody to walk the pilot to an aircraft, so it
   // flies one from 300 metres over the theatre's start, along its runway, as a scripted flight starts.

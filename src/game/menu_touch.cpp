@@ -7,37 +7,42 @@ menu_touch::menu_touch(front_end &front) :
   front{front} {
 }
 
-void menu_touch::follow(double const now) {
-  /// Every page settles before it takes a tap, as one meant for the page before may still be on its way
-  if(auto const page{front.current_page()}; page != shown) {
-    pointer.opened(now, shown == interface_page::flight ? menu_pointer::settling_after_flight : menu_pointer::settling);
-    shown = page;
-    scrolled = 0;
+menu_touch::view menu_touch::current() const {
+  return {.page{front.current_page()}, .part{front.current_part()}};
+}
+
+bool menu_touch::follow() {
+  /// What is held was on what a key, or another page, has since changed
+  bool const seen{shown == current()};
+  if(!seen) {
+    cancel();
   } else if(front.acts() != acts) {
-    pointer.cancel();                                                          // What is held was on what a key has since changed.
+    pointer.cancel();
   }
   acts = front.acts();
+  return seen;
 }
 
 void menu_touch::frame(double const now) {
-  follow(now);
+  /// Every page settles before it takes a tap, as one meant for the page before may still be on its way
+  if(follow()) return;
+  pointer.opened(now, shown && shown->page == interface_page::flight ? menu_pointer::settling_after_flight : menu_pointer::settling);
+  shown = current();
 }
 
 void menu_touch::press(render::frame_point const at, double const now) {
-  follow(now);
-  if(shown == interface_page::flight) return;
-  pointer.press(at.x, at.y, now);
+  if(follow() && shown->page != interface_page::flight) pointer.press(at.x, at.y, now);
 }
 
-void menu_touch::move(render::frame_point const at, double const now) {
-  follow(now);
+void menu_touch::move(render::frame_point const at) {
+  follow();
   scrolled += front.drag(pointer.move(at.x, at.y));
   acts = front.acts();
 }
 
-std::optional<menu_gesture> menu_touch::release(render::frame_point const at, double const now) {
-  move(at, now);
-  menu_gesture gesture{.page{*shown}, .item{}, .rows{std::exchange(scrolled, 0)}};
+std::optional<menu_gesture> menu_touch::release(render::frame_point const at) {
+  move(at);
+  menu_gesture gesture{.page{front.current_page()}, .item{}, .rows{std::exchange(scrolled, 0)}};
   if(!pointer.release(at.x, at.y)) return gesture.rows == 0 ? std::nullopt : std::optional{gesture};
   gesture.item = front.tap(at.x, at.y).value_or("none");
   return gesture;
@@ -51,7 +56,7 @@ void menu_touch::cancel() {
 void menu_touch::unseen() {
   /// Whatever shows next settles as a page after flight does
   cancel();
-  shown = interface_page::flight;
+  shown = view{.page{interface_page::flight}};
 }
 
 } // namespace corncob::game

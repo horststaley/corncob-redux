@@ -265,6 +265,9 @@ public:
   std::optional<std::string> tap(double x, double y);
   // What the page last drawn has to tap.
   std::span<menu_spot const> tappable() const noexcept;
+  // Which of the pages that follow one another under one name shows: the career's announcements, the guide's chapters and
+  // the help's screens.
+  unsigned int current_part() const noexcept;
   // How often a key, a tap, a drag or the wheel has acted on the pages.
   unsigned int acts() const noexcept;
   control_setup const &flight_controls() const noexcept;

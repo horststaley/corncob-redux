@@ -711,7 +711,7 @@ void check_stale(workshop const &shop) {
     touch.frame(0);
     touch.press(at, 1);
     for(auto *const each : {shown.get(), still.get()}) each->front.command(change);
-    auto const gesture{touch.release(at, 1.1)};
+    auto const gesture{touch.release(at)};
     check(!gesture, "a tap held while the worlds changed took one of the others");
     auto const differs{difference(*shown, *still)};
     check(differs.empty(), "a tap held while the worlds changed did something: " + differs);
@@ -728,7 +728,7 @@ void check_stale(workshop const &shop) {
     touch.press({320, 200}, 1);
     front.command(accept);
     if(drawn) shown->draw();
-    check(!touch.release({320, 200}, 1.1), "a tap held while a key sped the ending up did something");
+    check(!touch.release({320, 200}), "a tap held while a key sped the ending up did something");
     front.advance(24.0);
     check(front.current_page() != interface_page::ending, "a tap held while a key sped the ending up slowed it down");
     shown->draw();
@@ -743,7 +743,7 @@ void check_stale(workshop const &shop) {
     touch.press(at, 1);
     shown->front.set_fullscreen(true);
     shown->draw();
-    check(!touch.release(at, 1.1), "a tap held while the window changed took an option");
+    check(!touch.release(at), "a tap held while the window changed took an option");
   }
   // Nor once the wheel has turned or a letter was typed, though its page stays.
   for(auto const &[name, item, act] : {std::tuple{"options", 1u, std::function<void(game::front_end &)>{[](auto &front){front.wheel(1);}}},
@@ -756,7 +756,7 @@ void check_stale(workshop const &shop) {
     touch.press(at, 1);
     act(shown->front);
     shown->draw();
-    check(!touch.release(at, 1.1) && shown->front.current_page() == named(name).page && !shown->front.quitting(), std::string{"a tap held while the wheel turned or a letter was typed took a choice of the page of "} + name);
+    check(!touch.release(at) && shown->front.current_page() == named(name).page && !shown->front.quitting(), std::string{"a tap held while the wheel turned or a letter was typed took a choice of the page of "} + name);
   }
   // Nor where something other than a key has changed the page.
   {
@@ -782,7 +782,7 @@ void check_stale(workshop const &shop) {
     each->front.bind_input('P', -1);
     each->draw();
   }
-  check(!finger.release(defaults, 1.1), "a tap held while a control was bound did something");
+  check(!finger.release(defaults), "a tap held while a control was bound did something");
   auto const changed{difference(*waiting, *bound)};
   check(changed.empty(), "a tap held while a control was bound changed something: " + changed);
   auto const report{shop.open(named("worlds' records"), "one")};
@@ -806,20 +806,20 @@ void check_rows(workshop const &shop) {
     shown->draw();
     touch.frame(now);
     touch.press(low, now + 1);
-    touch.move(high, now + 1.1);
+    touch.move(high);
   }};
   dragged(0);
-  auto const told{touch.release(high, 1.2)};
+  auto const told{touch.release(high)};
   check(told && told->rows == 3 && !told->item, "a drag over the options isn't told as 3 rows");
   shown->front.command(home);
   dragged(2);
   touch.cancel();
-  check(!touch.release(high, 3.2), "a drag dropped is told as it lifts");
+  check(!touch.release(high), "a drag dropped is told as it lifts");
   shown->front.command(home);
   dragged(4);
   shown->front.command(cancel);
   shown->draw();
-  check(shown->front.current_page() != options.page && !touch.release(high, 5.2), "a drag is told of the page a key has since shown");
+  check(shown->front.current_page() != options.page && !touch.release(high), "a drag is told of the page a key has since shown");
   // A page settles from the frame that shows it, not from the first press on it.
   auto const settled{shop.open(options, "one")};
   game::menu_touch finger{settled->front};
@@ -827,17 +827,46 @@ void check_rows(workshop const &shop) {
   render::frame_point const at{(spot.left + spot.right) / 2.0, (spot.top + spot.bottom) / 2.0};
   finger.frame(0);
   finger.press(at, 1);
-  check(finger.release(at, 1.1).has_value(), "the first press on a page that has settled is no tap");
+  check(finger.release(at).has_value(), "the first press on a page that has settled is no tap");
   // One that follows a key before the next frame is a tap of its own.
   settled->front.command(down);
   settled->draw();
   finger.press(at, 2);
-  check(finger.release(at, 2.1).has_value(), "a press right after a key is no tap");
+  check(finger.release(at).has_value(), "a press right after a key is no tap");
   // In flight there is nothing to tap.
   settled->front.begin_flight();
   finger.frame(3);
   finger.press(at, 5);
-  check(!finger.release(at, 5.1), "a press in flight is told as one on the menus");
+  check(!finger.release(at), "a press in flight is told as one on the menus");
+}
+
+void check_next(workshop const &shop) {
+  /// Of pages that follow one another under one name, each settles on its own, and none before it is on the screen
+  auto const all{scenarios()};
+  for(auto const &[name, item] : {std::pair{"a promotion", "any"}, {"a chapter", "enter"}}) {
+    auto const shown{shop.open(*std::ranges::find(all, std::string_view{name}, &scenario::name), "one")};
+    auto &front{shown->front};
+    game::menu_touch touch{front};
+    auto const page{front.current_page()};
+    auto tap{[&](double const now){
+      auto const spots{front.tappable()};
+      auto const found{std::ranges::find_if(spots, [&](game::menu_spot const &each){return name_of(each.act) == item;})};
+      render::frame_point const at{found == spots.end() ? render::frame_point{320, 200} : render::frame_point{(found->left + found->right) / 2.0, (found->top + found->bottom) / 2.0}};
+      touch.press(at, now);
+      auto const took{touch.release(at)};
+      return took && took->item == item;
+    }};
+    touch.frame(0);
+    auto const first{front.current_part()};
+    check(tap(1), std::string{"a tap doesn't go on from "} + name);
+    auto const second{front.current_part()};
+    check(front.current_page() == page && second != first, std::string{"nothing of its kind follows "} + name);
+    shown->draw();
+    check(!tap(3), std::string{"what follows is tapped before it is on the screen: "} + name);
+    touch.frame(3);
+    check(!tap(3.2) && front.current_page() == page && front.current_part() == second, std::string{"a second quick tap skips what follows "} + name);
+    check(tap(3.3), std::string{"what follows takes no tap once it has settled: "} + name);
+  }
 }
 
 void check_edges(workshop const &shop) {
@@ -993,29 +1022,30 @@ void check_touch(workshop const &shop) {
     throw std::runtime_error{"no such choice to tap"};
   }};
   double now{100};
+  // As long after the page was on the screen, or after what was last done on it.
   auto tap{[&](render::frame_point const at, double const wait){
-    now += wait;
     touch.frame(now);
+    now += wait;
     touch.press(at, now);
-    return touch.release(at, now + 0.1);
+    return touch.release(at);
   }};
   auto const early{place(5)};
   touch.press(early, now);
-  check(!touch.release(early, now + 0.1) && front.current_page() == interface_page::menu, "a tap as the first page showed chose from it");
+  check(!touch.release(early) && !tap(early, 0.1) && front.current_page() == interface_page::menu, "a tap as the first page showed chose from it");
   auto const opened{tap(early, 1)};
   check(opened && opened->page == interface_page::menu && opened->item == "5" && front.current_page() == interface_page::control_setup, "a tap on Options didn't open them");
   check(!tap(place(0), 0.15) && front.current_page() == interface_page::control_setup, "the second tap of two quick ones chose from the page the first opened");
   auto const eager{place(10)};
   touch.press(eager, now + 0.05);
-  auto const hasty{touch.release({eager.x, eager.y - 40}, now + 0.09)};
+  auto const hasty{touch.release({eager.x, eager.y - 40})};
   check(hasty && !hasty->item && hasty->rows == 2 && first_row(*shown) == 2, "a drag as soon as the options opened didn't scroll them");
   touch.press({eager.x, eager.y - 40}, now + 0.1);
-  touch.release(eager, now + 0.2);
+  touch.release(eager);
   check(first_row(*shown) == 0, "a drag back didn't scroll the options back");
   // Frames that never showed, and the one after them that did.
   touch.press(eager, now + 1);
   touch.unseen();
-  check(!touch.release(eager, now + 1.1), "a finger held as a frame didn't show chose from it");
+  check(!touch.release(eager), "a finger held as a frame didn't show chose from it");
   touch.frame(now += 3);
   touch.unseen();
   check(!tap(eager, 0.1) && !tap(eager, 0.5) && front.current_page() == interface_page::control_setup, "a tap chose from a page that hadn't shown for long");
@@ -1024,26 +1054,26 @@ void check_touch(workshop const &shop) {
   now += 1;
   auto const row{place(10)};
   touch.press(row, now);
-  for(int n{1}; n <= 40; ++n) touch.move({row.x, row.y - n}, now + n * 0.01);
-  auto const dragged{touch.release({row.x, row.y - 40}, now + 0.5)};
+  for(int n{1}; n <= 40; ++n) touch.move({row.x, row.y - n});
+  auto const dragged{touch.release({row.x, row.y - 40})};
   check(dragged && !dragged->item && dragged->rows == 2 && first_row(*shown) == 2 && front.current_page() == interface_page::control_setup, "a drag didn't scroll the options by 2");
   // Only what it scrolled counts: from here to the options' end, and nothing on a page with nothing to scroll.
   shown->draw();
   now += 1;
   touch.press({320, 390}, now);
-  auto const far{touch.release({320, 0}, now + 0.5)};
+  auto const far{touch.release({320, 0})};
   check(far && !far->item && far->rows == static_cast<int>(first_row(*shown)) - 2 && far->rows < 24, "a drag past the options' end counts other than what it scrolled");
   front.command(cancel);
   shown->draw();
   touch.frame(now + 1);
   now += 2;
   touch.press({320, 390}, now);
-  check(!touch.release({320, 300}, now + 0.5) && front.current_page() == interface_page::menu, "a drag on the main menu, which doesn't scroll, is told of");
+  check(!touch.release({320, 300}) && front.current_page() == interface_page::menu, "a drag on the main menu, which doesn't scroll, is told of");
   front.begin_flight();
   now += 10;
   touch.frame(now);
   touch.press({320, 200}, now);
-  check(!touch.release({320, 200}, now) && front.in_flight(), "a tap in flight did something");
+  check(!touch.release({320, 200}) && front.in_flight(), "a tap in flight did something");
   front.show_menu();
   check(!tap(place(3), 0.5) && front.current_page() == interface_page::menu, "a tap still meant for flight chose from the paused menu");
   check(tap(place(0), 2).has_value() && front.in_flight(), "a tap didn't go on with the flight");
@@ -1053,7 +1083,7 @@ void check_touch(workshop const &shop) {
   auto const resume{place(0)};
   touch.press(resume, now + 5);
   touch.cancel();
-  check(!touch.release(resume, now + 5.1) && front.current_page() == interface_page::menu, "a press cancelled chose something");
+  check(!touch.release(resume) && front.current_page() == interface_page::menu, "a press cancelled chose something");
   // A flight gone on with and left again before any frame never showed, so that a tap is meant for the menu.
   now += 6;
   touch.frame(now);
@@ -1082,6 +1112,7 @@ int main(int const argc, char const *const argv[]) {
   check_twice(shop);
   check_stale(shop);
   check_rows(shop);
+  check_next(shop);
   check_edges(shop);
   check_words(shop);
   check_backslashes(shop);

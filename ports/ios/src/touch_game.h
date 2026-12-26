@@ -95,10 +95,12 @@ public:
   // A finger on the menus, off the pad's buttons, in the pixels of the frame shown, at a time of frame()'s clock: a tap
   // chooses what it lifts on, and a drag scrolls. In flight they do nothing.
   void touch_menu(render::frame_point at, double now);
-  void move_on_menu(render::frame_point at, double now);
-  void lift_from_menu(render::frame_point at, double now, double held);
+  void move_on_menu(render::frame_point at);
+  void lift_from_menu(render::frame_point at, double held);
   void cancel_menu_touch();
-  // The frame just made could not be shown, so nothing on it can be tapped.
+  // The frame just made, of the menus or of flight, is on the screen, at a time of frame()'s clock.
+  void frame_seen(double now);
+  // Or it could not be shown, so nothing on it can be tapped.
   void menu_unseen();
   // Leaving the screen, for the home screen or a call: flight pauses into the menu, as when the desktop window loses focus.
   void leave();

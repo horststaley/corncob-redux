@@ -944,7 +944,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
   [self dropMovedFinger];
-  if(game && on_menu && [touches containsObject:on_menu]) game->move_on_menu([self placeOf:on_menu], on_menu.timestamp);
+  if(game && on_menu && [touches containsObject:on_menu]) game->move_on_menu([self placeOf:on_menu]);
 }
 
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
@@ -954,7 +954,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   on_menu = nil;
   if(!game) return;
   try {
-    game->lift_from_menu([self placeOf:lifted], lifted.timestamp, lifted.timestamp - on_menu_since);
+    game->lift_from_menu([self placeOf:lifted], lifted.timestamp - on_menu_since);
   } catch(std::exception const &error) {
     [self stopFor:error];
   }
@@ -1147,6 +1147,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       game->drop_frame_timing();
       game->menu_unseen();
     } else {
+      game->frame_seen(CACurrentMediaTime());
       shown_size = shown.size;
       if(!presented) std::cout << "presented: the first frame" << std::endl;
       presented = true;

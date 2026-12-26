@@ -537,7 +537,7 @@ auto main(int const argc, char const *const argv[])->int {
       if(action == GLFW_PRESS) {
         state.menu.press(place, glfwGetTime());
       } else {
-        state.menu.release(place, glfwGetTime());
+        state.menu.release(place);
       }
       return;
     }
@@ -559,7 +559,7 @@ auto main(int const argc, char const *const argv[])->int {
     auto &state{*static_cast<window_state*>(glfwGetWindowUserPointer(window))};
     if(!state.mouse_captured || !glfwGetWindowAttrib(window, GLFW_FOCUSED)) {
       state.mouse_primed = false;
-      if(!state.scripted && !state.front.in_flight()) state.menu.move(place_in_frame(window, state.frame, state.aspect, x, y), glfwGetTime());
+      if(!state.scripted && !state.front.in_flight()) state.menu.move(place_in_frame(window, state.frame, state.aspect, x, y));
       return;
     }
     if(state.mouse_primed) {
@@ -569,6 +569,10 @@ auto main(int const argc, char const *const argv[])->int {
     state.last_x = x;
     state.last_y = y;
     state.mouse_primed = true;
+  });
+  glfwSetWindowSizeCallback(window.get(), [](GLFWwindow *window, int, int){
+    // The cursor, held still, would be over another place of the menu.
+    static_cast<window_state*>(glfwGetWindowUserPointer(window))->menu.cancel();
   });
   glfwSetWindowFocusCallback(window.get(), [](GLFWwindow *window, int focused){
     auto &state{*static_cast<window_state*>(glfwGetWindowUserPointer(window))};
@@ -748,7 +752,6 @@ auto main(int const argc, char const *const argv[])->int {
       flight_frame_valid = false;
       clock_was_flying = true;
     }
-    state.menu.frame(glfwGetTime());
     if(front.in_flight()) game->resume_from_tower();
     if(front.take_map()) game->press(corncob::game::action::toggle_map);
     if(auto const relocation{front.take_relocation()}; relocation && game->player() == corncob::game::player_mode::in_aircraft) game->relocate(*relocation);
@@ -1009,6 +1012,7 @@ auto main(int const argc, char const *const argv[])->int {
       front.render(frame);
       show_title(front.screen_title());
       presenter.present(frame);
+      state.menu.frame(glfwGetTime());
       ++frame_number;
       flight_shown = false;
       wait_for_next_frame();
@@ -1048,6 +1052,7 @@ auto main(int const argc, char const *const argv[])->int {
     } else {
       presenter.present(frame);
     }
+    state.menu.frame(glfwGetTime());
     flight_shown = drawn_live;
     wait_for_next_frame();
     if(frame_timer.running()) {

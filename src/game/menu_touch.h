@@ -19,23 +19,34 @@ struct menu_gesture {
 // times seconds of one steady clock.
 class menu_touch {
 private:
+  // A page, and which of those it shows one after another.
+  struct view {
+    interface_page page;
+    unsigned int part{0};
+
+    bool operator==(view const &) const = default;
+  };
+
   front_end &front;
   menu_pointer pointer;
-  std::optional<interface_page> shown;                                         // As last seen, whose drawing the player touches; none before the first.
+  std::optional<view> shown;                                                   // As last seen, whose drawing the player touches; none before the first.
   unsigned int acts{0};                                                        // The front end's, but for what else acts while something is held.
   int scrolled{0};
 
-  void follow(double now);
+  view current() const;
+  // Whether the page is the one last seen.
+  bool follow();
 
 public:
   explicit menu_touch(front_end &front);
-  // Each frame, so that a page counts as shown from when it came.
+  // Once each frame is on the screen, in flight too, so that a page counts as shown from when it can be seen. Until then
+  // it takes no press.
   void frame(double now);
   void press(render::frame_point at, double now);
-  void move(render::frame_point at, double now);
+  void move(render::frame_point at);
   // None if nothing was held, or it was a tap on a page that came too lately for one to be meant. A drag may begin at once,
   // as it chooses nothing.
-  std::optional<menu_gesture> release(render::frame_point at, double now);
+  std::optional<menu_gesture> release(render::frame_point at);
   void cancel();
   // The frame just drawn never reached the screen: nothing it has can be meant, until it has shown long enough.
   void unseen();

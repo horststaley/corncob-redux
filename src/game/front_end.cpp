@@ -1500,6 +1500,18 @@ std::optional<std::string> front_end::tap(double const x, double const y) {
 std::span<menu_spot const> front_end::tappable() const noexcept {
   return shown_as_drawn() ? std::span<menu_spot const>{spots} : std::span<menu_spot const>{};
 }
+unsigned int front_end::current_part() const noexcept {
+  switch(page) {
+  case interface_page::career_announcement:
+    return announcement_index;
+  case interface_page::documentation:
+    return document_chapter;
+  case interface_page::help:
+    return help_index;
+  default:
+    return 0;
+  }
+}
 unsigned int front_end::acts() const noexcept {
   return acted;
 }
