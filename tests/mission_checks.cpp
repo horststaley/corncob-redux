@@ -842,7 +842,7 @@ void check_pictures(std::filesystem::path const &scratch) {
     uint64_t phone;
     void (*prepare)(menus &shown){nullptr};
   };
-  std::array<picture, 34> constexpr pictures{{
+  std::array<picture, 35> constexpr pictures{{
     {"every mission", "m", 0, "", 0x19dd93ad7bfaf593, 0x19c2a4b3129eaf4e},
     {"a question about whoever flew last", "", 0, "", 0x4b97a17b01474a57, 0x4b97a17b01474a57},
     {"the main menu", "", 0, "", 0xc2b6a15691086a8b, 0xafc7326242b5ef53},
@@ -893,6 +893,7 @@ void check_pictures(std::filesystem::path const &scratch) {
       shown.front.command(next);
       shown.type("~");
     }},
+    {"the original main menu", "", 0, "", 0x8284486af1cb5756, 0x8284486af1cb5756, [](menus &shown){shown.front.options().classic_menus = true;}},
     {"the roster", "p", 0, "", 0x5a91dd5c5a3727d9, 0x5a91dd5c5a3727d9},
     {"the campaigns", "rc", 0, "", 0x4c341f6a28a59ac4, 0x4c341f6a28a59ac4},
     {"the demonstrations", "rd", 0, "", 0x837ed3cb07d2f1ec, 0x837ed3cb07d2f1ec},
@@ -1383,7 +1384,7 @@ void check_same_pages(std::filesystem::path const &scratch) {
   for(auto const &[what, plain, around] : std::initializer_list<pair>{
         {"the campaigns' builder's manual", {"ru"}, {"rci"}},
         {"the campaigns' hints", {"rh"}, {"rch"}},
-        {"the manual left at another chapter", {"rm"}, {"rm", next, next, down, "~m"}},
+        {"the manual left at another chapter", {"rm"}, {"rm2\n~~m"}},
         {"the manual left with a number typed", {"rm"}, {"rm1~m"}},
         {"the group after the controls", {"og"}, {"oc", end, down}},
         {"the group before the graphics", {"oc", end}, {"og", up}},
@@ -1453,29 +1454,58 @@ void check_moves(std::filesystem::path const &scratch) {
   }};
   auto const plain{built("")};
   check(plain == world::theatres(world::theatre_group::practice)[0].name, "the builder begins with a world of another group");
+  menus from_campaigns{fresh(scratch / "moves")};
+  from_campaigns.type("rcb");
+  check(from_campaigns.launch("the campaigns' builder").theatre == plain, "the campaigns' page opens the builder on another world");
   for(std::string_view const before : {"rce", "rco", "rcp"}) check(built(before) == plain, std::format("the builder begins with another world after '{}'", before));
-  // A step tapped in a dragged list leaves the list where it was.
-  menus stepped{fresh(scratch / "moves"), true};
-  stepped.type("og");
-  stepped.front.render(stepped.frame);
-  for(int n{0}; n != 3; ++n) {
-    stepped.front.drag(1);
-    stepped.front.render(stepped.frame);
-  }
-  auto rows{[&]{
+  // A step tapped in a list, dragged or not, leaves the list where it was.
+  auto rows{[](menus &shown){
+    shown.front.render(shown.frame);
     std::vector<unsigned int> found;
-    for(auto const &spot : stepped.front.tappable()) if(auto const *const row{std::get_if<unsigned int>(&spot.act)}) found.push_back(*row);
+    for(auto const &spot : shown.front.tappable()) if(auto const *const row{std::get_if<unsigned int>(&spot.act)}) found.push_back(*row);
     return found;
   }};
-  auto const before{rows()};
-  check(!before.empty() && before.front() == 3, "a dragged list begins elsewhere");
-  stepped.tap(game::menu_step{.choice{before.back()}, .by{1}});
-  stepped.front.render(stepped.frame);
-  check(rows() == before, "a step moves the list it is in");
-  // The arrows go on in it from there.
-  stepped.front.command(up);
-  stepped.front.render(stepped.frame);
-  check(rows() == before, "an arrow moves a dragged list that shows its choice");
+  auto drag{[&](menus &shown){
+    for(int n{0}; n != 3; ++n) {
+      rows(shown);
+      shown.front.drag(1);
+    }
+  }};
+  for(bool const dragged : {true, false}) {
+    menus stepped{fresh(scratch / "moves"), true};
+    stepped.type("og");
+    if(dragged) drag(stepped);
+    else stepped.front.command(end);
+    auto const before{rows(stepped)};
+    check(dragged ? before.front() == 3 : before.front() > 3, "a list begins elsewhere than it was left");
+    stepped.tap(game::menu_step{.choice{before.front()}, .by{1}});
+    check(rows(stepped) == before, "a step moves the list it is in");
+  }
+  // Once the arrows have moved a dragged list on, it stays there while it shows their choice.
+  menus arrows{fresh(scratch / "moves"), true};
+  arrows.type("og");
+  drag(arrows);
+  auto const dragged{rows(arrows)};
+  for(size_t n{0}; n != dragged.size(); ++n) arrows.front.command(down);
+  auto const moved{rows(arrows)};
+  check(moved.front() == dragged.front() + 1, "the arrows move a dragged list by other than what shows their choice");
+  arrows.front.command(up);
+  check(rows(arrows) == moved, "an arrow moves a list that shows its choice");
+  // Another group's list begins at its start, wherever the last was dragged.
+  menus turned{fresh(scratch / "moves"), true};
+  turned.type("og");
+  auto const start{rows(turned)};
+  drag(turned);
+  turned.type("cg");
+  check(rows(turned) == start, "a group's list begins where another was dragged");
+  // One on the original pages stays where it was dragged as the screen changes.
+  menus original{fresh(scratch / "moves")};
+  original.front.options().classic_menus = true;
+  original.type("o");
+  drag(original);
+  auto const left{rows(original)};
+  original.front.use_screen({.height{416}, .left{158}, .across{956}, .down{440}, .thumb{49}});
+  check(left.front() == 3 && rows(original) == left, "an original list goes back as the screen changes");
   // A finger drags a page's rows by their own height.
   for(std::string_view const way : {"m", "og"}) {
     for(bool const fingers : {false, true}) {
@@ -1533,6 +1563,7 @@ void check_switch(std::filesystem::path const &scratch) {
   renewed->type("o");
   for(int n{0}; n != 23; ++n) renewed->front.command(down);
   renewed->front.render(renewed->frame);
+  renewed->front.drag(1);
   renewed->front.command(next);
   auto const fresh_one{kept(false)};
   auto const home{picture_of(*fresh_one)};

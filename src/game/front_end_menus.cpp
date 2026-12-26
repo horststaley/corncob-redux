@@ -245,8 +245,6 @@ void front_end::render_menus(render::framebuffer &target) const {
   auto const active{campaign.active_theatre()};
   auto selected{[&](interface_page const menu){
     if(page == menu) return selection;
-    // The main menu behind another page has nothing chosen while the player never sees it.
-    if(menu == interface_page::menu && !settings.classic_menus) return ~0u;
     auto const found{remembered_selection.find(menu)};
     return found == remembered_selection.end() ? (menu == interface_page::menu ? 2u : 0u) : found->second;
   }};
