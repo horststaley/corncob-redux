@@ -382,15 +382,15 @@ std::vector<scenario> scenarios() {
     {"sortie's summary, to fly again", "pilots", flown(""), sortie_summary, "f"},
     {"mission's report, to fly again", "pilots", flown("\n"), post_mission_report, "f"},
     {"missions on Earth", "pilots", typed("l"), missions, "t e o p " + numbers(4) + " f a m"},
-    {"missions in other worlds", "pilots", typed("lo"), missions, "t e o p " + numbers(6) + " f a m"},
+    {"missions in other worlds", "pilots", typed("lo"), missions, "t e o p " + numbers(12) + " f a m"},
     {"practice missions", "pilots", typed("lp"), missions, "t e o p " + numbers(3) + " f a m"},
     {"training mission", "pilots", typed("lt"), missions, "t e o p 0 f m"},
     {"a mission's buttons", "pilots", typed("l\n"), mission, "t e o p " + numbers(4) + " f a m"},
     {"the training mission's buttons", "pilots", typed("lt\n"), mission, "t e o p 0 f m"},
     {"missions, one finished", "complete", typed("l"), missions, "t e o p " + numbers(4) + " f a m"},
     {"missions without planes", "bare", typed("l"), missions, "t e o p " + numbers(4) + " f a m"},
-    {"missions in other worlds, dragged", "pilots", dragged("lo", 5), missions, "t e o p " + numbers(6, 5) + " f a m", true},
-    {"a far mission's buttons, dragged", "pilots", [](menus &shown){shown.type("lo"); shown.front.command(end); shown.type("\n"); shown.front.drag(-4);}, missions, "t e o p " + numbers(6, 4) + " f a m", true},
+    {"missions in other worlds, dragged", "pilots", dragged("lo", 5), missions, "t e o p " + numbers(12, 2) + " f a m", true},
+    {"a far mission's buttons, dragged", "pilots", [](menus &shown){shown.type("lo"); shown.front.command(end); shown.type("\n"); shown.front.drag(-1);}, missions, "t e o p " + numbers(12, 1) + " f a m", true},
     {"tower's briefing", "pilots", flying([](auto &front){front.show_intelligence(world::load_theatre("morning"));}), briefing, "enter escape"},
     {"empty tower's briefing", "pilots", flying([](auto &front){
       auto world{world::load_theatre("morning")};
@@ -535,6 +535,7 @@ void check_scrolling(workshop const &shop) {
   auto named{[&](std::string_view const name)->scenario const& {return *std::ranges::find(all, name, &scenario::name);}};
   for(auto const &[name, last] : {std::pair{"options", 15u}, {"controls", ~0u}, {"other worlds", ~0u}, {"pilots to activate", 6u}, {"open worlds", 3u}, {"missions in other worlds", 8u}}) {
     auto const shown{shop.open(named(name), "one")};
+    shown->front.use_screen({.thumb{44}});                                     // A phone's rows leave more of the missions to scroll to.
     std::string const about{std::string{" of "} + name};
     auto const top{first_row(*shown)};
     shown->front.drag(-3);
