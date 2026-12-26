@@ -155,7 +155,13 @@ void press_keys(menus &shown, game::menu_spot const &spot) {
   if(auto const *const choice{std::get_if<unsigned int>(&spot.act)}) {
     if(front.current_page() == interface_page::mission) front.command(cancel);
     front.command(home);
-    for(unsigned int n{0}; n != *choice; ++n) front.command(down);
+    if(front.current_page() == interface_page::menu && front.fills_screen()) {
+      // Two rows of two under the first.
+      for(unsigned int n{0}; n != (*choice + 1) / 2; ++n) front.command(down);
+      if(*choice != 0 && *choice % 2 == 0) front.command(next);
+    } else {
+      for(unsigned int n{0}; n != *choice; ++n) front.command(down);
+    }
     if(spot.answer != game::menu_spot::tapped::shows) front.command(accept);
   } else if(auto const *const letter{std::get_if<char>(&spot.act)}) {
     front.character(static_cast<unsigned char>(*letter));

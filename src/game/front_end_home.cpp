@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <sstream>
 #include <utility>
 #include "front_end.h"
 #include "game/menu_pointer.h"
@@ -140,13 +141,30 @@ bool front_end::on_phone() const noexcept {
   return page_screen.thumb > 0;
 }
 bool front_end::at_home() const noexcept {
-  return page == interface_page::menu && !session_running && !settings.classic_menus;
+  return page == interface_page::menu && fills_screen(page);
 }
 bool front_end::grouped_options() const noexcept {
-  return page == interface_page::control_setup && !settings.classic_menus;
+  return page == interface_page::control_setup && fills_screen(page);
+}
+bool front_end::fills_screen(interface_page const which) const noexcept {
+  /// The pages that aren't the original's
+  switch(which) {
+  case interface_page::missions:
+  case interface_page::mission:
+  case interface_page::more:
+  case interface_page::leaving:
+    return true;
+  case interface_page::menu:
+    return !session_running && !settings.classic_menus;
+  case interface_page::control_setup:
+    return !settings.classic_menus;
+  default:
+    return false;
+  }
 }
 bool front_end::fills_screen() const noexcept {
-  return page == interface_page::missions || page == interface_page::mission || page == interface_page::more || page == interface_page::leaving || at_home() || grouped_options();
+  /// A notice looks like the page it is raised from
+  return fills_screen(page == interface_page::notice ? information_return : page);
 }
 render::video_size front_end::page_size() const noexcept {
   return fills_screen() ? render::video_size{static_cast<unsigned int>(page_screen.across), static_cast<unsigned int>(page_screen.down)} : menu_size;
@@ -290,6 +308,47 @@ void front_end::render_leaving(render::framebuffer &target) const {
     spot(area, n);
   }
   draw_keys(canvas, "Arrows and Enter, or X to exit", "Esc: stay");
+}
+
+void front_end::render_notice(render::framebuffer &target) const {
+  /// What went wrong on one of these pages, which a key or a tap anywhere goes back to
+  page_canvas canvas{target, menu_font, page_screen};
+  draw_heading(canvas, 20, "Information", {});
+  page_canvas::box const area{8, 40, 632, page_foot() - gap};
+  int constexpr margin{16};
+  int constexpr pitch{18};
+  canvas.card(area, false);
+  auto const lines{notice_lines(static_cast<size_t>((area.right - area.left - 2 * margin) / canvas.letter(small)))};
+  int y{area.top + margin + pitch / 2};
+  int const last{area.bottom - margin - pitch / 2};
+  for(auto const &line : lines) {
+    if(y > last - 2 * pitch) break;                                            // Room for what to do next.
+    canvas.text(area.left + margin, y, line, small, page_canvas::white);
+    y += pitch;
+  }
+  canvas.text(area.left + margin, last, on_phone() ? "Tap anywhere to continue" : "Press any key to continue", small, page_canvas::yellow);
+}
+std::vector<std::string> front_end::notice_lines(size_t const columns) const {
+  /// Long file paths are wrapped, rather than losing their end at the right edge
+  std::vector<std::string> lines;
+  std::istringstream text{feedback};
+  std::string line;
+  while(std::getline(text, line)) {
+    if(line.empty()) lines.emplace_back();
+    for(size_t start{0}; start < line.size(); start += columns) lines.push_back(line.substr(start, columns));
+  }
+  return lines;
+}
+void front_end::step_home(int const by) {
+  /// Up and down the main menu's boxes as they stand, one over two rows of two, and round. A phone has no other arrows there,
+  /// so they go through them all
+  if(on_phone()) {
+    selection = (selection + (by < 0 ? 4 : 1)) % 5;
+  } else if(by < 0) {
+    selection = selection == 0 ? 3 : selection < 3 ? 0 : selection - 2;
+  } else {
+    selection = selection == 0 ? 1 : selection < 3 ? selection + 2 : 0;
+  }
 }
 
 void front_end::leave_game() {
