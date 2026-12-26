@@ -192,8 +192,8 @@ emulators read), and on a console over a SummerCart64's USB port, which
 the USB port, a write waits up to 100 ms for it: on a SummerCart64 only the
 first, libdragon's own as the ROM starts, before anything is drawn, after which
 the rest are dropped at once; on an EverDrive, each. `corncob-benchmark.z64`
-writes nothing while it times its frames, only before the first flight and once
-both are done, so none of its figures waits, unless the RDP stops drawing,
+writes nothing while it times its frames, only as each flight starts and once
+all are done, so none of its figures waits, unless the RDP stops drawing,
 which it reports in the frame it happens; `corncob-stills.z64` writes a line
 for every frame, and the stills, so its figures are an emulator's alone.
 Besides the lines written for reading, the results are written once more as
@@ -202,8 +202,10 @@ lines for a program to read, one for each flight, between a `BENCH begin` and a
 
 ```
 BENCH begin stages=4
-BENCH stage=runway frames=374 mean_ms=26.69 fps=37.46 low1_ms=27.43 worst_ms=27.55 slowest_second_fps=36.91 polygons_mean=224 polygons_max=224 rdp_lag_ms=0.30 input_ms=0.01 simulation_ms=4.24 ...
-BENCH stage=airfield frames=894 mean_ms=33.57 fps=29.79 low1_ms=38.81 worst_ms=39.21 slowest_second_fps=27.50 ...
+BENCH stage=runway frames=372 mean_ms=26.88 fps=37.20 low1_ms=27.52 worst_ms=27.54 slowest_second_fps=36.97 polygons_mean=224 polygons_max=224 rdp_lag_ms=0.30 input_ms=0.03 simulation_ms=4.36 ...
+BENCH stage=airfield frames=939 mean_ms=31.91 fps=31.33 low1_ms=36.23 worst_ms=37.21 slowest_second_fps=28.92 ...
+BENCH stage=two_players frames=518 mean_ms=38.55 fps=25.94 low1_ms=50.78 worst_ms=56.79 slowest_second_fps=21.45 ...
+BENCH stage=two_players_firing frames=404 mean_ms=49.42 fps=20.23 low1_ms=92.55 worst_ms=97.93 slowest_second_fps=12.68 ...
 BENCH end
 ```
 

@@ -630,6 +630,11 @@ int run() {
   bool paused{false};
   unsigned int menu_choice{0};
   std::array<char const *, 5> constexpr menu{"Resume", "Fly again", "Two players", "Frame rate", "Benchmark"};
+  // Whether port 2 has a controller to fly with: a mouse has neither Start nor the triggers.
+  auto constexpr second_pad{[]{
+    auto const style{joypad_get_style(JOYPAD_PORT_2)};
+    return style == JOYPAD_STYLE_N64 || style == JOYPAD_STYLE_GCN;
+  }};
   // A new flight takes the last one's place, which goes first: there isn't the memory for both. It may have frames still
   // queued for the RSP, which reads model corners its scene keeps.
   auto start{[&](unsigned int const players, game::flight_scene const *const scene = nullptr, std::optional<firing> const crossed = std::nullopt){
@@ -680,8 +685,7 @@ int run() {
       if(pressed.d_up) menu_choice = (menu_choice + static_cast<unsigned int>(menu.size()) - 1) % static_cast<unsigned int>(menu.size());
       if(pressed.d_down) menu_choice = (menu_choice + 1) % static_cast<unsigned int>(menu.size());
       if(pressed.start || pressed.b) paused = false;
-      bool const second_pad{current.two_players() || joypad_is_connected(JOYPAD_PORT_2)};
-      if(pressed.a && (menu_choice != 2 || second_pad)) {
+      if(pressed.a && (menu_choice != 2 || current.two_players() || second_pad())) {
         paused = false;
         if(menu_choice == 1) start(current.two_players() ? 2 : 1);
         if(menu_choice == 2) start(current.two_players() ? 1 : 2);
@@ -843,7 +847,7 @@ int run() {
       overlay::box(84, 40, 152, 16 + 12 * static_cast<int>(menu.size()), RGBA32(0, 0, 0, 255));
       for(unsigned int item{0}; item != menu.size(); ++item) {
         std::string line{item == menu_choice ? "> " : "  "};
-        line += item != 2 ? menu[item] : current.two_players() ? "One player" : joypad_is_connected(JOYPAD_PORT_2) ? menu[item] : "Plug in pad 2";
+        line += item != 2 ? menu[item] : current.two_players() ? "One player" : second_pad() ? menu[item] : "Plug in pad 2";
         if(item == 3) line += show_rate ? ": on" : ": off";
         text.text(92, 48 + 12 * static_cast<int>(item), line, item == menu_choice ? graphics_make_color(255, 255, 85, 255) : graphics_make_color(255, 255, 255, 255));
       }
