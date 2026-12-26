@@ -124,9 +124,9 @@ void check_pages(std::filesystem::path const &folder) {
   resources::collection const assets{resources::front_end_asset()};
   for(auto const &each : screens) {
     std::string const on{" on the " + std::string{each.name}};
-    menu_place const area{each.left, each.top, each.width, each.height};
-    auto const menu{lay_out_menus(area).menu};
-    double const unit{unit_of(menu)};
+    ios::menu_place const area{each.left, each.top, each.width, each.height};
+    auto const menu{ios::lay_out_menus(area).menu};
+    double const unit{ios::unit_of(menu)};
     std::string rows_shown;
     double lowest{each.down};
     // Each page's letters from the main menu, and how many of its rows show at the least on the unfolded iPhone Duo and on
@@ -139,10 +139,10 @@ void check_pages(std::filesystem::path const &folder) {
     };
     for(auto const &shown : std::initializer_list<shown_page>{{"", "main menu", 5, 5}, {"r", "more", 12, 12}, {"rx", "leaving", 2, 2}, {"oc", "controls", 2, 2}, {"og", "graphics", 7, 4}, {"os", "sound", 3, 3},
                                                               {"oa", "game", 5, 4}, {"mt", "training", 1, 1}, {"me", "missions on Earth", 4, 4}, {"mo", "other worlds", 9, 5}, {"mp", "practice", 3, 3},
-                                                               {"me\n", "a mission's buttons", 4, 4}, {"mo\n", "a mission's buttons in the other worlds", 9, 5}, {"mt\n", "the training's buttons", 1, 1}}) {
+                                                              {"me\n", "a mission's buttons", 4, 4}, {"mo\n", "a mission's buttons in the other worlds", 9, 5}, {"mt\n", "the training's buttons", 1, 1}}) {
       std::string const at{" of " + std::string{shown.name} + on};
       game::front_end front{assets, career, true};
-      front.use_screen(fill_screen(each.across, each.down, area));
+      front.use_screen(ios::fill_screen(each.across, each.down, area));
       for(char const letter : shown.letters) {
         if(letter == '\n') front.command(game::interface_command::accept);
         else front.character(static_cast<unsigned char>(letter));
@@ -180,7 +180,7 @@ void check_pages(std::filesystem::path const &folder) {
     }
     game::front_end original{assets, career, true};
     original.options().classic_menus = true;
-    original.use_screen(fill_screen(each.across, each.down, area));
+    original.use_screen(ios::fill_screen(each.across, each.down, area));
     check(!original.fills_screen() && original.page_size().width == 640 && original.page_size().height == 400, "an original page has another shape" + on);
     std::cout << std::format("{}: {}and nothing to tap is less than {:.1f} points high\n", each.name, rows_shown, lowest);
   }
