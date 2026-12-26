@@ -286,8 +286,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   NSTimeInterval on_menu_since;                                                // when it went down, by the system's uptime,
   CGRect on_menu_area;                                                         // and the screen it went down on.
   corncob::render::video_size shown_size;                                      // The frame last shown, which it touches,
-  CGRect shown_area;                                                           // and the screen that one was placed on,
-  bool shown_beside;                                                           // whether beside the menus' buttons.
+  CGRect shown_area;                                                           // where on the screen it was placed,
   bool shown_beside;                                                           // whether beside the menus' buttons
   bool shown_filling;                                                          // or over the whole screen, with them on it.
   corncob::render::video_size shown_places;                                    // In what places on it are given.

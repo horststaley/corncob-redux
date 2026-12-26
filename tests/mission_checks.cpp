@@ -684,8 +684,10 @@ void check_two_notices(std::filesystem::path const &scratch) {
   shown.type("da");
   check(shown.front.current_page() == interface_page::notice, "nothing is told of nobody to activate");
   std::filesystem::create_directory(shown.folder / "redux.cfg.tmp");
+  auto const first{shown.front.current_part()};
   shown.front.set_fullscreen(!shown.front.options().fullscreen);
   check(shown.front.current_page() == interface_page::notice, "a screen that can't be kept isn't told of");
+  check(shown.front.current_part() != first, "a notice over another passes for the same, and takes a tap at once");
   shown.type("\n");
   check(shown.front.current_page() == interface_page::roster, "a notice over another can't be left");
   // Pages with a way back of their own keep it over a notice.
