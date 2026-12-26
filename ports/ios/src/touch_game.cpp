@@ -1000,7 +1000,6 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   s.music.volume(static_cast<float>(settings.music_volume));
   if(s.clock_was_flying && !front.in_flight()) s.game->suspend_clock();
   s.clock_was_flying = front.in_flight();
-  s.menu->frame(now);
   if(front.quitting()) return false;
   if(!s.audio_unavailable && (s.sound_on || front.music() != audio::music_cue::silent) && !s.audio_output) {
     try {
@@ -1016,6 +1015,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     }
   }
   if(auto const launch{front.take_launch()}) s.launch(*launch);
+  s.menu->frame(now);
   if(front.in_flight()) s.game->resume_from_tower();
   // Free flight starts on foot, as the original's does; a made-up tilt has nobody to walk the pilot to an aircraft, so it
   // flies one from 300 metres over the theatre's start, along its runway, as a scripted flight starts.

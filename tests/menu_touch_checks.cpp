@@ -701,7 +701,8 @@ void check_words(workshop const &shop) {
   auto const all{scenarios()};
   auto const shown{shop.open(*std::ranges::find(all, std::string{"activating a new pilot"}, &scenario::name), "one")};
   auto const yes{shown->front.tappable().front()};
-  check(shown->front.tap((yes.left + yes.right) / 2, yes.bottom + 6) == "y", "a tap just under a word misses it");
+  check(!shown->front.tap((yes.left + yes.right) / 2, yes.bottom + 8), "a tap half a line under a word takes it");
+  check(shown->front.tap((yes.left + yes.right) / 2, yes.bottom + 7) == "y", "a tap just under a word misses it");
   // So does one between it and the page's border.
   for(std::string const name : {"deleting a pilot", "deleting scores", "deleting a finished world", "other worlds"}) {
     auto const page{shop.open(*std::ranges::find(all, name, &scenario::name), "one")};
