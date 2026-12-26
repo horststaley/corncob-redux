@@ -227,6 +227,41 @@ void check_after_death(std::filesystem::path const &scratch) {
       check(shown.career.pilots().front().unavailable(), "a pilot left dead was resurrected");
     }
   }
+  // Fly again asks from the main menu too, once the reports are over and after a restart, until told to leave the pilot dead.
+  for(bool const restarts : {false, true}) {
+    for(auto const answer : {'y', 'n'}) {
+      menus crashed{fresh(scratch / "death")};
+      crashed.career.create_pilot("Avery Two");
+      crashed.type("l\n\n");
+      auto const first{crashed.launch("a first flight")};
+      crashed.land(first.theatre, {game::sortie_status::killed});
+      if(!restarts) for(int n{0}; n != 9 && crashed.front.current_page() != interface_page::menu; ++n) crashed.type("\n");
+      std::unique_ptr<menus> const reopened{restarts ? std::make_unique<menus>(crashed.folder) : nullptr};
+      auto &now{reopened ? *reopened : crashed};
+      std::string const when{restarts ? " after a restart" : " after the reports"};
+      now.type("f");
+      check(now.front.current_page() == interface_page::unavailable_pilot && !now.front.take_launch(), "a dead pilot isn't asked about" + when);
+      now.type(std::string{answer});
+      auto const *const pilot{now.career.active_pilot()};
+      if(answer == 'y') {
+        check(now.launch("Fly again once resurrected" + when).theatre == first.theatre && pilot && pilot->name() == "Avery Two", "a resurrected pilot doesn't fly again" + when);
+        check(now.career.theatres().size() == 1, "a resurrected pilot flies another copy of the world" + when);
+      } else {
+        check(now.front.current_page() == interface_page::menu && !now.front.take_launch() && !pilot, "a pilot left dead goes on otherwise" + when);
+        now.type("f");
+        check(now.launch("the trainee" + when).theatre == first.theatre && !now.career.active_pilot(), "the trainee doesn't fly again" + when);
+      }
+    }
+  }
+  // Under another name they are still asked about.
+  menus renamed{fresh(scratch / "death")};
+  renamed.career.create_pilot("Avery");
+  renamed.type("l\n\n");
+  renamed.land(renamed.launch("a first flight").theatre, {game::sortie_status::home, game::sortie_status::landed});
+  for(int n{0}; n != 9 && renamed.front.current_page() != interface_page::menu; ++n) renamed.type("\n");
+  renamed.type("dn\nBlake\n");
+  auto const &kept{renamed.front.options().last_mission};
+  check(renamed.career.active_pilot()->name() != "Avery" && kept && kept->pilot == renamed.career.active_pilot()->name(), "a renamed pilot isn't who flew last");
   // Letting go of the question leaves nothing of it for the roster's.
   menus shown{fresh(scratch / "death")};
   shown.career.create_pilot("Avery");
@@ -365,12 +400,14 @@ void check_settings(std::filesystem::path const &scratch) {
   }};
   check(!read("invert_mouse 1"), "an older file has a last mission");
   for(auto const line : {"last_mission", "last_mission dusk", "last_mission nowhere 4", "last_mission dusk 9", "last_mission dusk -1"}) check(!read(line), std::string{"'"} + line + "' is a last mission");
-  auto const last{read("last_mission other_worlds/quari 7")};
-  check(last && last->theatre == "other_worlds/quari" && last->airfield == 7, "a last mission is read otherwise");
+  auto const unnamed{read("last_mission dusk 2")};
+  check(unnamed && unnamed->pilot.empty(), "a last mission of the trainee's names somebody");
+  auto const last{read("last_mission other_worlds/quari 7 Avery Two")};
+  check(last && last->theatre == "other_worlds/quari" && last->airfield == 7 && last->pilot == "Avery Two", "a last mission is read otherwise");
   auto kept{game::preferences::load(path)};
   kept.save(path);
   auto const again{game::preferences::load(path)};
-  check(again.last_mission && again.last_mission->theatre == "other_worlds/quari" && again.last_mission->airfield == 7, "a last mission is written otherwise");
+  check(again.last_mission == last, "a last mission is written otherwise");
 }
 
 } // anonymous namespace

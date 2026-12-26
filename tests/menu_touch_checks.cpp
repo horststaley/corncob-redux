@@ -494,7 +494,10 @@ void check_page(workshop const &shop, scenario const &chosen, std::set<interface
     // to what stands under it.
     auto const *const choice{std::get_if<unsigned int>(&spot.act)};
     bool const under{chosen.page == interface_page::bindings && choice && *choice >= tapped->front.options().bindings.size()};
-    auto const differs{difference(*tapped, *keyed, !(chosen.scrolled || under) || tapped->front.current_page() != chosen.page)};
+    // The missions' list stays beside a mission's buttons.
+    auto const now_shown{tapped->front.current_page()};
+    bool const same_list{now_shown == chosen.page || now_shown == interface_page::mission};
+    auto const differs{difference(*tapped, *keyed, !(chosen.scrolled || under) || !same_list)};
     check(differs.empty(), std::format("a tap on item {}{} does other than its keys: {}", name_of(spot.act), about, differs));
   }
   if(spots.empty()) {
@@ -968,6 +971,7 @@ void check_words(workshop const &shop) {
     std::vector<game::menu_spot> const spots{shown->front.tappable().begin(), shown->front.tappable().end()};
     // The original's pages, whose words stand in cells: a paused flight's stand apart from its choices.
     if(spots.empty() || shown->frame.width != 640 || shown->frame.height != 400 || spots.front().top % 16 != 0) continue;
+    if(each.page == interface_page::sortie_summary || each.page == interface_page::post_mission_report) continue; // Which any other place leaves.
     auto at{[&](int const x, int const y){return shown->frame.pixels[static_cast<unsigned int>(y) * 640 + static_cast<unsigned int>(x)];}};
     for(int y{0}; y != 400; ++y) {
       for(int x{0}; x != 640; ++x) {

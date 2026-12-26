@@ -269,6 +269,9 @@ private:
   // The last mission flown, or the active theatre; none before either.
   std::optional<flown_mission> mission_to_repeat() const;
   void fly_again();
+  // Whether to resurrect a pilot, before flying again, and what follows if not.
+  void ask_about(unsigned int pilot);
+  void leave_pilot();
   // Takes a world as the menus do by hand, opening or activating it: at once, from an airfield given or else the one
   // its flights start at, or asking which.
   void fly_mission(std::string_view theatre, bool at_once, std::optional<unsigned int> airfield = std::nullopt);

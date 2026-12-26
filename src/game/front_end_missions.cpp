@@ -164,18 +164,15 @@ std::optional<flown_mission> front_end::mission_to_repeat() const {
   return flown_mission{.theatre{saved_theatres[*active].definition}};
 }
 void front_end::fly_again() {
-  /// The same world and airfield, for the pilot now active, by the menus' own steps and with their questions
+  /// The same world and airfield, for the pilot now active, by the menus' own steps and with their questions. With nobody
+  /// active, as after a death, whoever flew it is asked about first, so that the trainee doesn't fly unasked in their place
   if(reporting()) {
     if(pending_campaign_victory) {
       finish_reports();                                                        // The victory is shown first.
       return;
     }
     if(auto const pilots{campaign.pilots()}; !campaign.can_fly()) {
-      pilot_index = static_cast<unsigned int>(std::ranges::find_if(pilots, &pilot_record::selected) - pilots.begin());
-      pilot_action = roster_action::activate;
-      again_once_alive = true;
-      navigate(interface_page::unavailable_pilot);
-      selection = pilot_index;
+      ask_about(static_cast<unsigned int>(std::ranges::find_if(pilots, &pilot_record::selected) - pilots.begin()));
       return;
     }
     finish_reports();
@@ -187,7 +184,27 @@ void front_end::fly_again() {
   }
   if(page != interface_page::menu) navigate(interface_page::menu);
   launch_before = interface_page::menu;
+  if(last->theatre != "training") {
+    if(auto const wanted{world::group_for(last->theatre)}; wanted != group) choose_group(wanted);
+  }
+  auto const pilots{campaign.pilots()};
+  if(auto const flew{std::ranges::find(pilots, last->pilot, &pilot_record::name)}; !campaign.active_pilot() && flew != pilots.end() && flew->condition(report_time()) != pilot_condition::ready) {
+    ask_about(static_cast<unsigned int>(flew - pilots.begin()));
+    return;
+  }
   fly_mission(last->theatre, true, last->airfield);
+}
+void front_end::ask_about(unsigned int const pilot) {
+  pilot_index = pilot;
+  pilot_action = roster_action::activate;
+  again_once_alive = true;
+  navigate(interface_page::unavailable_pilot);
+  selection = pilot;
+}
+void front_end::leave_pilot() {
+  /// Whoever isn't resurrected leaves the next flights to the trainee, and isn't asked about again
+  remember([](preferences &kept){if(kept.last_mission) kept.last_mission->pilot.clear();});
+  finish_reports();
 }
 void front_end::fly_mission(std::string_view const theatre, bool const at_once, std::optional<unsigned int> const airfield) {
   if(theatre == "training") {

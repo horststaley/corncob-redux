@@ -165,10 +165,9 @@ void front_end::launch() {
   /// The one way out of the menus to a mission, which is remembered to fly again
   pending_launch = std::exchange(prepared_launch, std::nullopt);
   offers_again = true;
-  flown_mission const flown{.theatre{pending_launch->theatre}, .airfield{pending_launch->airfield}};
-  if(!settings.last_mission || settings.last_mission->theatre != flown.theatre || settings.last_mission->airfield != flown.airfield) {
-    remember([&flown](preferences &kept){kept.last_mission = flown;});
-  }
+  auto const *const pilot{campaign.active_pilot()};
+  flown_mission const flown{.theatre{pending_launch->theatre}, .airfield{pending_launch->airfield}, .pilot{pilot ? pilot->name() : ""}};
+  if(settings.last_mission != flown) remember([&flown](preferences &kept){kept.last_mission = flown;});
 }
 launch_request front_end::training_launch() const {
   return {
@@ -385,7 +384,7 @@ void front_end::accept() {
       break;
     case interface_page::unavailable_pilot:
       if(again_once_alive) {
-        finish_reports();
+        leave_pilot();
       } else {
         navigate(interface_page::roster);
       }
@@ -395,7 +394,11 @@ void front_end::accept() {
       break;
     case interface_page::pilot_name:
       if(renaming) {
+        std::string const former{campaign.pilots()[pilot_index].name()};
         campaign.rename_pilot(pilot_index, entered_name);
+        if(settings.last_mission && settings.last_mission->pilot == former) {
+          remember([&](preferences &kept){if(kept.last_mission) kept.last_mission->pilot = campaign.pilots()[pilot_index].name();});
+        }
         navigate(interface_page::roster);
       } else {
         pilot_record const validated{entered_name};
@@ -1795,7 +1798,7 @@ void front_end::character(uint32_t const codepoint) {
       }
     }
     if(again_once_alive) {
-      finish_reports();
+      leave_pilot();
       return;
     }
     navigate(interface_page::roster);
