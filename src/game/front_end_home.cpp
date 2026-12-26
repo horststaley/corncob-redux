@@ -119,7 +119,6 @@ void lettered(page_canvas &canvas, int x, int const middle, std::string_view con
   auto const mark{words.find('\\')};
   auto const before{words.substr(0, mark)};
   canvas.text(x, middle, before, letters, colour);
-  if(mark == std::string_view::npos) return;
   x += static_cast<int>(before.size()) * canvas.letter(letters);
   canvas.text(x, middle, words.substr(mark + 1, 1), letters, page_canvas::yellow);
   canvas.text(x + canvas.letter(letters), middle, words.substr(mark + 2), letters, colour);

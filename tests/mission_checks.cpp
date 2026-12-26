@@ -13,6 +13,8 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
+#include <variant>
 #include <vector>
 #include "game/front_end.h"
 #include "game/key_input.h"
@@ -819,6 +821,15 @@ void check_steps(std::filesystem::path const &scratch) {
   check(next_run.career.pilots().empty() && game::preferences::load(kept.folder / "redux.cfg").world_group == world::theatre_group::practice, "the group chosen isn't kept");
 }
 
+// The page as it shows now, by a hash of its pixels that goes on from another.
+uint64_t picture_of(menus &shown, uint64_t hash = 0xcbf29ce484222325ull) {
+  shown.front.render(shown.frame);
+  for(auto const &pixel : shown.frame.pixels) {
+    for(auto const part : {pixel.red, pixel.green, pixel.blue}) hash = (hash ^ part) * 0x100000001b3ull;
+  }
+  return hash;
+}
+
 void check_pictures(std::filesystem::path const &scratch) {
   /// The pages these menus add, drawn as they were last looked at, by a hash of their pixels; one changed on purpose takes
   /// the new hash, which its failure gives
@@ -829,8 +840,9 @@ void check_pictures(std::filesystem::path const &scratch) {
     std::string_view after;
     uint64_t desktop;
     uint64_t phone;
+    void (*prepare)(menus &shown){nullptr};
   };
-  std::array<picture, 16> constexpr pictures{{
+  std::array<picture, 34> constexpr pictures{{
     {"every mission", "m", 0, "", 0x19dd93ad7bfaf593, 0x19c2a4b3129eaf4e},
     {"a question about whoever flew last", "", 0, "", 0x4b97a17b01474a57, 0x4b97a17b01474a57},
     {"the main menu", "", 0, "", 0xc2b6a15691086a8b, 0xafc7326242b5ef53},
@@ -847,16 +859,54 @@ void check_pictures(std::filesystem::path const &scratch) {
     {"the training mission's buttons", "mt", 0, "\n", 0x23d7f4e20b470732, 0x8d05d06eaef7790f},
     {"a finished mission", "me", 0, "", 0x75f692b58ad52410, 0xb02c273666015fca},
     {"a flight's report", "m", 0, "\nf", 0xda0de052465ef96f, 0x343891dab12e3d52},
-  }};
-  auto hashed{[](corncob::render::framebuffer const &frame, uint64_t hash = 0xcbf29ce484222325ull){
-    for(auto const &pixel : frame.pixels) {
-      for(auto const part : {pixel.red, pixel.green, pixel.blue}) hash = (hash ^ part) * 0x100000001b3ull;
-    }
-    return hash;
+    {"the main menu after training", "", 0, "", 0x90b13b667b21053d, 0xf381e71db6a70123, [](menus &shown){shown.front.options().last_mission = game::flown_mission{.theatre{"training"}};}},
+    {"what keeps Fly again from flying", "f", 0, "", 0xdd8e0a3073e633b0, 0xfcc9a6e7252acd81, [](menus &shown){
+      shown.career.create_pilot("Avery");
+      for(unsigned int n{0}; n != 20; ++n) shown.career.open_theatre("white_sands", world::load_theatre("white_sands"));
+      shown.front.options().last_mission = game::flown_mission{.theatre{"dusk"}, .airfield{4}};
+    }},
+    {"the graphics as the CPU draws them", "og", 0, "", 0x9e25906b9fbf8726, 0x50d0d7ae4b88c588},
+    {"the rest of what the CPU draws", "og", 12, "", 0xdd5c78d5df9c3b1d, 0x969eb5990a0f03bb},
+    {"the graphics as the GPU draws them", "og", 0, "", 0xb26ee7c5fab9b277, 0x6b4f67e416279c31, [](menus &shown){
+      auto &options{shown.front.options()};
+      options.scene.renderer = graphics::renderer_kind::gpu;
+      options.gpu_drawing = true;
+      options.choose(game::look_id::haze, true);
+      options.choose(game::look_id::clouds, false);
+      options.resolve_looks();
+    }},
+    {"the graphics without the GPU they ask for", "og", 0, "", 0x29fcb8bd38c82a96, 0x2c25d39ecfaec3f2, [](menus &shown){
+      shown.front.options().scene.renderer = graphics::renderer_kind::gpu;
+      shown.front.set_renderer_problem("none");
+    }},
+    {"the graphics as chosen by hand", "og", 9, "", 0x5e94b3e21325d42c, 0xa82fbea94f4f7895, [](menus &shown){
+      auto &options{shown.front.options()};
+      options.window_resolution = false;
+      options.scene.resolution = {.width{1280}, .height{720}};
+      options.scene.draw_distance = 35;
+    }},
+    {"the controls without a joystick", "oc", 0, "", 0x4b6dee1de9d32d8c, 0xc2ac6823e20d291c, [](menus &shown){shown.front.set_joystick_found(false);}},
+    {"the controls for the keyboard alone", "oc", 1, "", 0xa5476546b39c6c53, 0x6a8e7c00a92c5e3b, [](menus &shown){
+      shown.front.set_joystick_found(false);
+      shown.type("oc");
+      shown.front.command(down);
+      shown.front.command(next);
+      shown.type("~");
+    }},
+    {"the roster", "p", 0, "", 0x5a91dd5c5a3727d9, 0x5a91dd5c5a3727d9},
+    {"the campaigns", "rc", 0, "", 0x4c341f6a28a59ac4, 0x4c341f6a28a59ac4},
+    {"the demonstrations", "rd", 0, "", 0x837ed3cb07d2f1ec, 0x837ed3cb07d2f1ec},
+    {"the campaigns' demonstrations", "rcd", 0, "", 0xf23131c0f3edf9c, 0xf23131c0f3edf9c},
+    {"the manual", "rm", 0, "", 0x1706013da12d1af3, 0x1706013da12d1af3},
+    {"what the original menus tell", "ri", 0, "", 0xe413944417755e1e, 0xe413944417755e1e},
+    {"the registration", "rr", 0, "", 0xf14409ff2c0a1e86, 0xf14409ff2c0a1e86},
+    {"the builder's manual", "ru", 0, "", 0x775563ef39c598fe, 0x775563ef39c598fe},
+    {"the hints", "rh", 0, "", 0xd549190841ffff36, 0xd549190841ffff36},
   }};
   for(auto const &each : pictures) {
     for(bool const phone : {false, true}) {
       menus shown{fresh(scratch / "pictures"), phone};
+      if(each.prepare) each.prepare(shown);
       if(each.name == "a finished mission") finish_morning(shown);
       if(each.name == "the main menu after a flight") shown.front.options().last_mission = game::flown_mission{.theatre{"dusk"}, .airfield{2}};
       if(each.name == "a question about whoever flew last") {
@@ -878,15 +928,13 @@ void check_pictures(std::filesystem::path const &scratch) {
         shown.land(shown.launch("a flight to report").theatre, {game::sortie_status::home, game::sortie_status::landed});
         shown.type("\n");
       }
-      shown.front.render(shown.frame);
-      auto hash{hashed(shown.frame)};
+      auto hash{picture_of(shown)};
       if(each.name == "every mission") {
         // Each with what its briefing begins with.
         for(char const tab : {'e', 'o', 'p'}) {
           shown.front.character(static_cast<unsigned char>(tab));
           for(unsigned int n{0}; n != world::theatres(static_cast<world::theatre_group>(tab == 'e' ? 0 : tab == 'o' ? 1 : 2)).size(); ++n) {
-            shown.front.render(shown.frame);
-            hash = hashed(shown.frame, hash);
+            hash = picture_of(shown, hash);
             shown.front.command(down);
           }
         }
@@ -1315,6 +1363,191 @@ void check_settings(std::filesystem::path const &scratch) {
   }
 }
 
+void check_same_pages(std::filesystem::path const &scratch) {
+  /// A page is the same whichever way led to it
+  using way = std::vector<std::variant<char const *, game::interface_command>>;
+  auto open{[&](std::string const &folder, way const &steps, bool const fingers = false, bool const classic = false){
+    auto shown{std::make_unique<menus>(fresh(scratch / folder), fingers)};
+    shown->front.options().classic_menus = classic;
+    for(auto const &step : steps) {
+      if(auto const *const typed{std::get_if<char const *>(&step)}) shown->type(*typed);
+      else shown->front.command(std::get<game::interface_command>(step));
+    }
+    return shown;
+  }};
+  struct pair {
+    std::string_view what;
+    way plain;
+    way around;
+  };
+  for(auto const &[what, plain, around] : std::initializer_list<pair>{
+        {"the campaigns' builder's manual", {"ru"}, {"rci"}},
+        {"the campaigns' hints", {"rh"}, {"rch"}},
+        {"the manual left at another chapter", {"rm"}, {"rm", next, next, down, "~m"}},
+        {"the manual left with a number typed", {"rm"}, {"rm1~m"}},
+        {"the group after the controls", {"og"}, {"oc", end, down}},
+        {"the group before the graphics", {"oc", end}, {"og", up}},
+        {"the group before the controls", {"oa", end}, {"oc", up}},
+        {"a list left at its end by a letter", {"oc", "g"}, {"og", end, "c", "g"}}}) {
+    for(bool const fingers : {false, true}) {
+      auto const one{open("same", plain, fingers)};
+      auto const other{open("same-around", around, fingers)};
+      check(picture_of(*one) == picture_of(*other), std::format("{} shows otherwise{}", what, fingers ? " on a phone" : ""));
+    }
+  }
+}
+
+void check_long_notice(std::filesystem::path const &scratch) {
+  /// A notice's lines, a long path wrapped among them, stand one under the other as far as there is room for what to do next
+  using graphics::page_canvas;
+  size_t constexpr columns{74};
+  menus shown{fresh(scratch / std::string(150, 'x'))};
+  std::string const path{std::filesystem::absolute(shown.career.save_directory() / "documentation").lexically_normal().string()};
+  std::vector<std::string> lines{"PDF manuals saved to:"};
+  for(size_t start{0}; start < path.size(); start += columns) lines.push_back(path.substr(start, columns));
+  lines.emplace_back();
+  lines.push_back("earth.pdf, other_worlds.pdf, hints.pdf, mission_builder.pdf");
+  shown.type("rp");
+  shown.front.render(shown.frame);
+  for(size_t n{0}; n != lines.size(); ++n) {
+    if(!lines[n].empty()) check(height_of(shown, lines[n], page_canvas::white) == 65 + 18 * static_cast<int>(n), std::format("a notice's line {} stands elsewhere", n));
+  }
+  // Three lines have room on a low screen.
+  shown.front.use_screen({.height{192}, .down{192}});
+  shown.front.render(shown.frame);
+  for(size_t n{0}; n != 4; ++n) check(height_of(shown, lines[n], page_canvas::white).has_value() == (n < 3), std::format("a low screen's notice shows otherwise at line {}", n));
+  check(height_of(shown, "Press almost any key to continue", page_canvas::yellow) == 137, "a low screen's notice doesn't say how to go on");
+}
+
+void check_moves(std::filesystem::path const &scratch) {
+  /// What the arrows, a tap, or a screen that changes choose on the new pages
+  using enum interface_page;
+  for(auto const &[way, moves, page] : std::initializer_list<std::tuple<std::string_view, std::vector<game::interface_command>, interface_page>>{
+        {"r", {}, high_score_menu}, {"r", {next}, documentation}, {"r", {previous}, documentation}, {"r", {next, next}, high_score_menu}, {"r", {down, next}, notice}, {"r", {down, next, previous}, campaigns},
+        {"rs", {down, down, down, down, down}, more}, {"rcd~~d", {down, down, down}, more}, {"rd~cd", {down, down, down}, campaigns}}) {
+    menus shown{fresh(scratch / "moves")};
+    shown.type(way);
+    for(auto const move : moves) shown.front.command(move);
+    shown.type("\n");
+    check(shown.front.current_page() == page, std::format("after '{}' and {} arrows, Enter leads to page {}", way, moves.size(), std::to_underlying(shown.front.current_page())));
+  }
+  for(auto const move : {previous, next}) {
+    menus leaving{fresh(scratch / "moves")};
+    leaving.type("~");
+    leaving.front.command(move);
+    leaving.type("\n");
+    check(leaving.front.quitting(), "Left and Right don't change the answer to leaving");
+  }
+  menus watched{fresh(scratch / "moves")};
+  watched.type("rt");
+  check(watched.front.music() == corncob::audio::music_cue::other_title, "the title animation is the original campaign's");
+  // The builder begins with its own first world, whichever were looked at before.
+  auto built{[&](std::string_view const before){
+    menus shown{fresh(scratch / "moves")};
+    shown.type(before);
+    if(!before.empty()) shown.front.command(down);
+    shown.type(before.empty() ? "rb" : "~~b");
+    auto const flown{shown.launch("the builder")};
+    check(flown.editing, "the builder isn't opened to build");
+    return flown.theatre;
+  }};
+  auto const plain{built("")};
+  check(plain == world::theatres(world::theatre_group::practice)[0].name, "the builder begins with a world of another group");
+  for(std::string_view const before : {"rce", "rco", "rcp"}) check(built(before) == plain, std::format("the builder begins with another world after '{}'", before));
+  // A step tapped in a dragged list leaves the list where it was.
+  menus stepped{fresh(scratch / "moves"), true};
+  stepped.type("og");
+  stepped.front.render(stepped.frame);
+  for(int n{0}; n != 3; ++n) {
+    stepped.front.drag(1);
+    stepped.front.render(stepped.frame);
+  }
+  auto rows{[&]{
+    std::vector<unsigned int> found;
+    for(auto const &spot : stepped.front.tappable()) if(auto const *const row{std::get_if<unsigned int>(&spot.act)}) found.push_back(*row);
+    return found;
+  }};
+  auto const before{rows()};
+  check(!before.empty() && before.front() == 3, "a dragged list begins elsewhere");
+  stepped.tap(game::menu_step{.choice{before.back()}, .by{1}});
+  stepped.front.render(stepped.frame);
+  check(rows() == before, "a step moves the list it is in");
+  // The arrows go on in it from there.
+  stepped.front.command(up);
+  stepped.front.render(stepped.frame);
+  check(rows() == before, "an arrow moves a dragged list that shows its choice");
+  // A finger drags a page's rows by their own height.
+  for(std::string_view const way : {"m", "og"}) {
+    for(bool const fingers : {false, true}) {
+      menus dragged{fresh(scratch / "moves"), fingers};
+      dragged.type(way);
+      dragged.front.render(dragged.frame);
+      std::vector<int> tops;
+      for(auto const &spot : dragged.front.tappable()) if(std::holds_alternative<unsigned int>(spot.act)) tops.push_back(spot.top);
+      check(tops.size() > 1 && dragged.front.drag_row() == tops[1] - tops[0], std::format("a drag on '{}' goes by other than a row", way));
+      if(way != "m") continue;
+      dragged.type("\n");
+      check(dragged.front.drag_row() == tops[1] - tops[0], "a drag from a mission's buttons goes by other than the list's row");
+    }
+  }
+  // A choice that a phone's shorter list lacks becomes its last.
+  graphics::menu_screen constexpr phone{.height{416}, .left{158}, .across{956}, .down{440}, .thumb{49}};
+  auto folded{[&](bool const at_once){
+    auto shown{std::make_unique<menus>(fresh(scratch / "moves"))};
+    if(at_once) shown->front.use_screen(phone);
+    shown->type("oc");
+    shown->front.command(end);
+    shown->type("~");
+    shown->front.use_screen(phone);
+    shown->type("o");
+    return picture_of(*shown);
+  }};
+  check(folded(true) == folded(false), "the controls of a screen that became a phone's choose none of their options");
+}
+
+void check_titles(std::filesystem::path const &scratch) {
+  /// Each new page has its own name in the session's log
+  for(auto const &[way, title] : std::initializer_list<std::pair<std::string_view, std::string_view>>{{"", "Corncob 3D"}, {"r", "More"}, {"rx", "Leave the game?"}, {"o", "Options"}, {"m", "Missions"}, {"p", "Duty Roster"}, {"p~", "Corncob 3D"}}) {
+    menus shown{fresh(scratch / "titles")};
+    shown.type(way);
+    shown.front.render(shown.frame);
+    check(shown.front.screen_title() == title, std::format("after '{}' the page's name is '{}'", way, shown.front.screen_title()));
+  }
+}
+
+void check_switch(std::filesystem::path const &scratch) {
+  /// Each kind of menus begins as if the other had never shown, once the switch between them is used
+  auto kept{[&](bool const classic){
+    fresh(scratch / "switch");
+    game::preferences saved;
+    saved.classic_menus = classic;
+    saved.save(scratch / "switch" / "redux.cfg");
+    return std::make_unique<menus>(scratch / "switch");
+  }};
+  auto const original{kept(true)};
+  original->type("\n");
+  check(original->front.current_page() == interface_page::training, "the original menus begin elsewhere than at their training missions");
+  // From the original list's switch, which is far down it, to the new one, which is the last of its group.
+  auto const renewed{kept(true)};
+  auto const picture_before{picture_of(*renewed)};
+  renewed->type("o");
+  for(int n{0}; n != 23; ++n) renewed->front.command(down);
+  renewed->front.render(renewed->frame);
+  renewed->front.command(next);
+  auto const fresh_one{kept(false)};
+  auto const home{picture_of(*fresh_one)};
+  fresh_one->type("oa");
+  fresh_one->front.command(end);
+  check(picture_of(*renewed) == picture_of(*fresh_one), "the new options show otherwise after the original ones");
+  renewed->type("~");
+  check(picture_of(*renewed) == home, "the new main menu shows otherwise after the original one");
+  renewed->type("oa");
+  renewed->front.command(end);
+  renewed->front.command(next);
+  renewed->type("~");
+  check(picture_of(*renewed) == picture_before, "the original main menu shows otherwise after the new one");
+}
+
 void check_options(std::filesystem::path const &scratch) {
   /// Each option the original list has is in one group, steps the same both ways, and is saved as the original saves it
   auto kept{[](menus &shown){
@@ -1601,6 +1834,11 @@ int main(int const argc, char const *const argv[]) {
   check_trainee_settings(scratch);
   check_steps(scratch);
   check_pictures(scratch);
+  check_same_pages(scratch);
+  check_long_notice(scratch);
+  check_moves(scratch);
+  check_titles(scratch);
+  check_switch(scratch);
   check_older_careers(scratch);
   check_corner(scratch);
   check_ways_back(scratch);
