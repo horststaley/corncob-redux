@@ -647,6 +647,7 @@ void front_end::accept() {
         fly_straight();
       } else {
         navigate(interface_page::starting_airfield);
+        selection = starting_airfield;                                         // As without the question.
       }
       break;
     case interface_page::theatre_records:

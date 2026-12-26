@@ -273,13 +273,13 @@ void front_end::render_menus(render::framebuffer &target) const {
     spots.push_back({.left{58 * 8}, .top{(page_screen.thumb > 0 ? 21 : 22) * 16}, .right{640}, .bottom{400}, .act{'f'}}); // A thumb high on the smallest iPhone too.
   }};
   interface_page const beneath{page == interface_page::notice ? notice_before : page};
+  bool const about_airfield{beneath == interface_page::no_objectives || beneath == interface_page::no_aircraft};
   interface_page const view{beneath == interface_page::menu_information ? information_return
-    : beneath == interface_page::no_aircraft || beneath == interface_page::no_objectives ? interface_page::starting_airfield
+    : about_airfield ? interface_page::starting_airfield
     : beneath == interface_page::completed_theatre ? interface_page::theatre_delete
     : beneath == interface_page::unavailable_pilot || beneath == interface_page::resurrect_activate ? interface_page::pilots : beneath};
   // What the page has selected, or had as a notice was raised over it; beneath a question about an airfield, that one.
-  unsigned int const marked{beneath == interface_page::no_objectives && straight ? starting_airfield
-    : selected(view == interface_page::starting_airfield ? view : beneath)};
+  unsigned int const marked{about_airfield ? starting_airfield : selected(beneath)};
   screen.frame("Main Menu");
   screen.text(10, 6, "Use arrow keys or type highlighted letter to choose action:", 11);
   options(27, 8, std::span{main_choices}.first(page == interface_page::menu && !session_running && !settings.classic_menus ? 13 : 11), selected(interface_page::menu));

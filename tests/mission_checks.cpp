@@ -1068,19 +1068,19 @@ void check_beneath_question(std::filesystem::path const &scratch) {
     return std::ranges::equal(one.pixels, other.pixels, [](auto const &a, auto const &b){return a.red == b.red && a.green == b.green && a.blue == b.blue;});
   }};
   // The question alone, and with a notice over it.
-  auto asked{[&](bool const again, unsigned int const airfield){
+  auto asked{[&](std::optional<unsigned int> const airfield){
     menus shown{fresh(scratch / "question")};
     shown.career.create_pilot("Avery");
     finish(shown, "other_worlds/quari");
-    if(again) {
-      shown.front.options().last_mission = game::flown_mission{.theatre{"other_worlds/quari"}, .airfield{airfield}, .pilot{"Avery"}};
+    if(airfield) {
+      shown.front.options().last_mission = game::flown_mission{.theatre{"other_worlds/quari"}, .airfield{*airfield}, .pilot{"Avery"}};
       shown.type("f");
     } else {
       shown.type("lom");                                                       // To the original menu of its campaign.
       shown.type("f\n");
       check(shown.front.current_page() == starting_airfield, "the airfields don't show");
-      shown.front.command(home);
-      for(unsigned int n{0}; n != airfield; ++n) shown.front.command(down);
+      check(shown.front.take_launch() == std::nullopt, "the question is answered with a flight");
+      shown.front.command(home);                                               // Another, given up, isn't what the next question is about.
       shown.type("~f");
     }
     check(shown.front.current_page() == no_objectives, "a finished world isn't asked about");
@@ -1092,9 +1092,27 @@ void check_beneath_question(std::filesystem::path const &scratch) {
     shown.front.render(drawn[1]);
     return drawn;
   }};
-  auto const again{asked(true, 3)};
-  auto const hand{asked(false, 3)};
-  auto const another{asked(true, 0)};
+  // By hand, or by the list, it is flown from where its flights start, as an unfinished world is.
+  auto const start{[]{
+    auto const world{world::load_theatre("other_worlds/quari")};
+    return world::nearest_airfield(world, world.start);
+  }()};
+  for(auto const &[way, downs, then] : {std::tuple{"lom", 0, "f\n~f\n\n"}, {"lo", 2, "f\n"}, {"lo", 2, "a\n\n"}, {"f", 0, "\n"}}) {
+    menus shown{fresh(scratch / "question")};
+    shown.career.create_pilot("Avery");
+    finish(shown, "other_worlds/quari");
+    menus later{shown.folder};
+    later.type("lo~");                                                         // The campaign chosen last.
+    later.type(way);
+    for(int n{0}; n != downs; ++n) later.front.command(down);
+    later.type(then);
+    std::string const about{std::format("a finished world by '{}' and '{}'", way, then)};
+    auto const asked_for{later.launch(about)};
+    check(asked_for.theatre == "other_worlds/quari" && asked_for.airfield == start, about + " is flown from another airfield than its own");
+  }
+  auto const again{asked(start)};
+  auto const hand{asked(std::nullopt)};
+  auto const another{asked(0)};
   for(size_t n{0}; n != again.size(); ++n) {
     std::string const about{n == 0 ? "" : " beneath a notice"};
     check(same(again[n], hand[n]), "Fly again's question stands over another airfield than by hand" + about);
