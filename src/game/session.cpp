@@ -7,6 +7,7 @@
 #include <numbers>
 #include <span>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 #include "maths/continuous.h"
 #include "maths/integer.h"
@@ -20,6 +21,8 @@
 namespace corncob::game {
 
 namespace {
+
+std::string_view constexpr boarded_notice{"Aircraft boarded - +/- throttle, arrows fly, Z/X rudder, F flaps, E exits"};
 
 bool has(resources::object_definition const &definition, world::object_property const property) noexcept {
   /// Keep original type properties distinct from each placed object's changing live flags
@@ -554,7 +557,6 @@ void session::enter_aircraft(unsigned int const index) {
   }
   if(controlled_aircraft) theatre.objects[*controlled_aircraft].aircraft_parking_flags |= aircraft_parking::keep_pose;
   controlled_aircraft = index;
-  notice = "Aircraft boarded - +/- throttle, arrows fly, Z/X rudder, F flaps, E exits"; // Before all else, as it can run out of memory.
   weapons.rearm();
   aircraft = flight::aircraft_state{};
   rocket_timer = {
@@ -586,6 +588,7 @@ void session::enter_aircraft(unsigned int const index) {
   mode = player_mode::in_aircraft;
   remote = false;
   cockpit = true;
+  notice = boarded_notice;
 }
 
 void session::check_aircraft_entry() {
@@ -1223,7 +1226,6 @@ void session::add_second_player(maths::world_position const &position, maths::an
   try {
     start_in_aircraft(position, attitude);
   } catch(...) {
-    if(controlled_aircraft) theatre.objects[*controlled_aircraft].flags = 0;
     select(0);
     other.reset();
     throw;
@@ -1235,13 +1237,15 @@ void session::add_second_player(maths::world_position const &position, maths::an
 void session::start_in_aircraft(maths::world_position const &position, maths::angles const attitude) {
   /// All the player had is new but how they like their view; the aircraft they had is gone, its slot free for the new one
   /// Looking around ends too, as on leaving an aircraft: it takes the stick from the aircraft
+  // What can run out of memory comes first; boarding then tells them the same in the room this has taken.
+  player_state fresh;
+  fresh.notice = boarded_notice;
   auto const flags{controlled_aircraft ? std::exchange(theatre.objects[*controlled_aircraft].flags, uint16_t{0}) : uint16_t{0}};
   auto const index{weapons.spawn(world::object_type::aircraft, position)};
   if(!index) {
     if(controlled_aircraft) theatre.objects[*controlled_aircraft].flags = flags;
     throw std::runtime_error{"No free aircraft slot"};
   }
-  player_state fresh;
   fresh.rear = rear;
   fresh.chase_view = chase_view;
   fresh.ground_detail = ground_detail;
