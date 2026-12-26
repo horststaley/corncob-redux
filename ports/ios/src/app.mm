@@ -856,6 +856,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 }
 
 - (void)leave {
+  on_menu = nil;                                                               // Its end may never come once the app is left.
   if(!game) return;
   try {
     game->leave();
