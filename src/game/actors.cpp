@@ -608,8 +608,7 @@ void actors::advance(std::span<actor_context const> const players, flight::time_
     return;
   }
   effects = {};
-  // Contacts are resolved around the first player still in the game.
-  static_cast<vehicle_effects&>(effects[players.front().player]) = weapons.take_vehicle_effects();
+  for(auto const &player : players) static_cast<vehicle_effects&>(effects[player.player]) = weapons.take_vehicle_effects(player.player);
   effects.front().sound.kla_quality = last_kla_quality;
   if(!census_ready) refresh_census(players.front().observer);
   flight::time_step const decisions{step.elapsed, step.normal, step.seconds > 0 ? timing::seconds_per_step : 0};

@@ -981,7 +981,14 @@ void session::advance_step(input_state const &requested, flight::time_step const
   auto const previous_objectives{weapons.stats().objectives_completed};
   // the original proximity channels consume the previous object pass before rebuilding their distances
   audible_proximity = enemies.proximity();
-  weapons.move(observer, step, contexts.front().on_foot, fast_ticks);
+  if(other) {
+    auto viewer{[&](unsigned int const player){
+      return combat_viewer{observer_of(state_of(player)), state_of(player).mode == player_mode::on_foot, playing[player]};
+    }};
+    weapons.move({viewer(0), viewer(1)}, step, fast_ticks);
+  } else {
+    weapons.move(observer, step, contexts.front().on_foot, fast_ticks);
+  }
   // Two players keep the airfield they began at, whichever tower one of them nears.
   enemies.advance(std::span{contexts}.first(playing[0] && playing[1] ? 2 : 1), step, other.has_value());
   if(auto const reset{enemies.felt(0).parking}; step.clock_tick && reset != parking_reset::unchanged) {
@@ -1198,6 +1205,7 @@ void session::select(unsigned int const player) noexcept {
   if(!other || player > 1 || player == selected) return;
   std::swap(static_cast<player_state &>(*this), *other);
   selected = player;
+  weapons.select_player(player);
 }
 void session::each_state(std::function_ref<void(player_state &)> const change) {
   change(*this);
@@ -1207,11 +1215,13 @@ void session::add_second_player(maths::world_position const &position, maths::an
   /// The first player keeps their own state; the second begins aboard, and neither hears the radio, whose notices stop the game
   if(other || course || recording || builder || map) throw std::logic_error{"A second player cannot join this game"};
   other.emplace();
+  weapons.second_pool(true);
   select(1);
   try {
     start_in_aircraft(position, attitude);
   } catch(...) {
     select(0);
+    weapons.second_pool(false);
     other.reset();
     throw;
   }
