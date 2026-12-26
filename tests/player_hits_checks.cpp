@@ -1,0 +1,220 @@
+#include <algorithm>
+#include <cstdlib>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <type_traits>
+#include <vector>
+#include "game/session.h"
+#include "resources/assets.h"
+
+namespace {
+
+namespace game = corncob::game;
+namespace maths = corncob::maths;
+namespace world = corncob::world;
+using corncob::resources::geometry_bank;
+using enum world::object_type;
+
+void require(bool const condition, std::string const &message) {
+  if(!condition) throw std::runtime_error{message};
+}
+
+// White Sands with both players aboard, facing each other along its runway a hundred metres apart.
+struct duel {
+  game::session session;
+  maths::world_position middle;
+
+  explicit duel(geometry_bank const &geometry) :
+    session{geometry, world::decode_theatre(corncob::resources::white_sands_asset())},
+    middle{session.world().start.x, session.world().start.y, corncob::flight::landing_state::aircraft_height} {
+    session.start_in_aircraft({middle.x - 5000, middle.y, middle.z}, {});
+    session.add_second_player({middle.x + 5000, middle.y, middle.z}, {.heading{32'768}});
+  }
+  template<typename T> auto of(unsigned int const player, T const &use) {
+    auto const selected{session.selected_player()};
+    session.select(player);
+    if constexpr(std::is_void_v<decltype(use(session))>) {
+      use(session);
+      session.select(selected);
+    } else {
+      auto result{use(session)};
+      session.select(selected);
+      return result;
+    }
+  }
+  unsigned int damage(unsigned int const player) {
+    return of(player, [](game::session &game){return static_cast<unsigned int>(game.aircraft_damage().total);});
+  }
+  game::player_mode mode(unsigned int const player) {
+    return of(player, [](game::session &game){return game.player();});
+  }
+  maths::world_position place(unsigned int const player) {
+    return of(player, [](game::session &game){return maths::world_position{game.player() == game::player_mode::in_aircraft ? game.craft().position : game.pilot().position};});
+  }
+  // One step with each player's controls.
+  void step(game::input_state const &first, game::input_state const &second) {
+    session.set_second_input(session.selected_player() == 0 ? second : first);
+    session.advance(session.selected_player() == 0 ? first : second);
+  }
+  void shoot(unsigned int const player, game::weapon_controls const &weapons, unsigned int const steps) {
+    game::input_state const firing{.weapons{weapons}};
+    for(unsigned int i{0}; i != steps; ++i) step(player == 0 ? firing : game::input_state{}, player == 1 ? firing : game::input_state{});
+  }
+  std::vector<world::placed_object> &objects() {
+    return const_cast<world::theatre &>(session.world()).objects;
+  }
+  // The first of a player's rounds in flight, from their own pool: the last there is, or for the first player the one before.
+  world::placed_object &round(unsigned int const player) {
+    auto const from{objects().end() - static_cast<int>((2 - player) * game::combat::bullet_capacity)};
+    auto const found{std::find_if(from, from + game::combat::bullet_capacity, [](auto const &object){return object.flags != 0;})};
+    require(found != from + game::combat::bullet_capacity, "a player fired no round");
+    return *found;
+  }
+  void put_round(unsigned int const player, maths::world_position const &position) {
+    auto &fired{round(player)};
+    fired.position = maths::world_position{position};
+    fired.velocity = maths::fixed_vector{0, 0, 0};
+  }
+  // Has each player fire one round, and puts it, still, on the other.
+  void exchange_rounds() {
+    game::input_state const firing{.weapons{.gun{true}}};
+    step(firing, firing);
+    for(unsigned int const player : {0u, 1u}) put_round(player, place(1 - player));
+  }
+};
+
+void check_shots(geometry_bank const &geometry) {
+  /// Each player's guns and missiles hurt the other's aircraft, alike for both, and not their own
+  for(unsigned int const player : {0u, 1u}) {
+    duel guns{geometry};
+    guns.shoot(player, {.gun{true}}, 60);
+    require(guns.damage(1 - player) >= 5 && guns.damage(player) == 0, "a player's guns do not hurt the other alone");
+    duel missiles{geometry};
+    missiles.shoot(player, {.missile{true}}, 1);
+    missiles.shoot(player, {}, 40);
+    require(missiles.damage(1 - player) >= 6 && missiles.damage(player) == 0, "a player's missile does not hurt the other alone");
+    duel struck{geometry};
+    struck.shoot(player, {.missile{true}}, 1);
+    auto const fired{std::ranges::find_if(struck.objects(), [](auto const &object){return object.type == missile && object.flags != 0;})};
+    require(fired != struck.objects().end(), "no missile was fired");
+    fired->position = struck.place(1 - player);
+    fired->velocity = maths::fixed_vector{0, 0, 0};
+    struck.step({}, {});
+    require(struck.damage(1 - player) == 6, "a missile that struck did not hurt as six hits do");
+  }
+}
+
+void check_bombs(geometry_bank const &geometry) {
+  /// A bomb hurts whoever is in its blast, the other or its dropper
+  for(unsigned int const player : {0u, 1u}) {
+    for(unsigned int const under : {0u, 1u}) {
+      duel both{geometry};
+      both.of(player, [](game::session &game){game.press(game::action::drop_bomb);});
+      auto const dropped{std::ranges::find_if(both.objects(), [](auto const &object){return object.type == bomb && object.flags != 0;})};
+      require(dropped != both.objects().end(), "no bomb was dropped");
+      auto const at{both.place(under)};
+      dropped->position = {at.x + (under == 0 ? -4000 : 4000), at.y, 3000};
+      dropped->velocity = maths::fixed_vector{0, 0, -500};
+      for(unsigned int i{0}; i != 100; ++i) both.step({}, {});
+      require(both.damage(under) > 0 && both.damage(1 - under) == 0, "a bomb did not hurt the one player near it");
+    }
+  }
+}
+
+void check_same_step(geometry_bank const &geometry) {
+  /// Both hit in one step, both are hurt, whichever player goes first
+  for(unsigned int const selected : {0u, 1u}) {
+    duel aloft{geometry};
+    aloft.session.select(selected);
+    aloft.exchange_rounds();
+    aloft.step({}, {});
+    require(aloft.damage(0) == 1 && aloft.damage(1) == 1, "of two aircraft hit at once, one was hurt more");
+    aloft.step({}, {});
+    require(aloft.damage(0) == 1 && aloft.damage(1) == 1, "a round that had hit hit again");
+
+    duel afoot{geometry};
+    for(unsigned int const player : {0u, 1u}) afoot.of(player, [](game::session &game){game.press(game::action::eject);});
+    afoot.session.select(selected);
+    afoot.exchange_rounds();
+    require(afoot.mode(0) == game::player_mode::on_foot && afoot.mode(1) == game::player_mode::on_foot, "a player on foot did not last until hit");
+    afoot.step({}, {});
+    require(afoot.mode(0) == game::player_mode::dead && afoot.mode(1) == game::player_mode::dead, "of two shot at once, one lived");
+
+    // An orb whose touch is fatal, and which that destroys, is as fatal to the second as to the first.
+    duel at_orb{geometry};
+    at_orb.session.select(selected);
+    auto const orb{std::ranges::find_if(at_orb.objects(), [](auto const &object){return object.flags == 0;})};
+    require(orb != at_orb.objects().end(), "no room for an orb");
+    auto const flags{geometry.definition(generator_orb).flags};
+    *orb = world::placed_object{
+      .position{maths::world_position{at_orb.middle}},
+      .attitude{},
+      .type{generator_orb},
+      .flags{static_cast<uint16_t>((flags & ~0x7000u) | (4u << 12))},
+      .timer{32'000},
+    };
+    orb->collision_extents = maths::fixed_vector{6000, 6000, 6000};
+    at_orb.step({}, {});
+    require(at_orb.mode(0) == game::player_mode::dead && at_orb.mode(1) == game::player_mode::dead, "of two aircraft in one orb, one lived");
+  }
+}
+
+void check_foot(geometry_bank const &geometry) {
+  /// A round kills a player on foot, but not the one who fired it, nor one who is invulnerable
+  for(unsigned int const player : {0u, 1u}) {
+    for(bool const invincible : {false, true}) {
+      duel both{geometry};
+      both.of(player, [](game::session &game){game.press(game::action::eject);});
+      both.session.set_invincible(invincible);
+      both.shoot(1 - player, {.gun{true}}, 1);
+      both.put_round(1 - player, both.place(player));
+      both.step({}, {});
+      require((both.mode(player) == game::player_mode::dead) != invincible, "a round did not kill the one on foot, or did an invulnerable one");
+      require(both.mode(1 - player) == game::player_mode::in_aircraft, "the one who fired is out");
+    }
+  }
+  duel own{geometry};
+  own.session.press(game::action::eject);
+  own.exchange_rounds();
+  own.put_round(0, own.place(0));
+  own.put_round(1, {own.middle.x, own.middle.y, 50'000});
+  own.step({}, {});
+  require(own.mode(0) == game::player_mode::on_foot, "a player's own round killed them");
+}
+
+void check_ramming(geometry_bank const &geometry) {
+  /// Two aircraft flown into each other are hurt alike, once, and turned back
+  for(unsigned int const selected : {0u, 1u}) {
+    for(bool const invincible : {false, true}) {
+      duel both{geometry};
+      both.session.set_invincible(invincible);
+      for(unsigned int const player : {0u, 1u}) {
+        both.of(player, [&](game::session &game){
+          game.start_in_aircraft({both.middle.x + 200 * static_cast<int>(player), both.middle.y, both.middle.z}, {.heading{static_cast<maths::angle>(player * 32'768)}});
+        });
+      }
+      both.session.select(selected);
+      both.step({}, {});
+      unsigned int const once{invincible ? 0u : 75u};
+      require(both.damage(0) == once && both.damage(1) == once, "two aircraft that met were not hurt alike");
+      both.step({}, {});
+      require(both.damage(0) == once && both.damage(1) == once, "two aircraft that met were hurt again at once");
+      for(unsigned int i{0}; i != 100 && both.damage(0) == once; ++i) both.step({}, {});
+      require(both.damage(0) == 2 * once && both.damage(1) == 2 * once, "two aircraft that stay together are not hurt again");
+    }
+  }
+}
+
+} // anonymous namespace
+
+int main() {
+  geometry_bank const geometry{corncob::resources::engine_data_asset()};
+  check_shots(geometry);
+  check_bombs(geometry);
+  check_same_step(geometry);
+  check_foot(geometry);
+  check_ramming(geometry);
+  std::cout << "Two players hurt each other alike, whichever goes first" << std::endl;
+  return EXIT_SUCCESS;
+}
