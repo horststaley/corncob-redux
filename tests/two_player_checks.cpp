@@ -51,10 +51,11 @@ struct two_player_game {
     return of(player, [](game::session const &game){return game.craft().throttle;});
   }
   // Ends a player's part as a mishap does: out of the aircraft high up, with no parachute.
-  void fall(unsigned int const player) {
+  void fall(unsigned int const player, bool const remote = false) {
     session.select(player);
     session.relocate({.title{}, .position{place_high()}});
     session.press(game::action::eject);
+    if(remote) session.press(game::action::toggle_remote);
     session.select(0);
     for(unsigned int step{0}; step != 4000 && mode(player) == game::player_mode::on_foot; ++step) session.advance({});
     require(mode(player) == game::player_mode::dead, "a fall without a parachute was survived");
@@ -189,7 +190,7 @@ void check_aircraft_kept(corncob::resources::geometry_bank const &geometry) {
 
 void check_wrecks(corncob::resources::geometry_bank const &geometry) {
   /// The aircraft of a player who died on foot runs out of time too; one they died in stays, as they look on from it
-  for(bool const aboard : {false, true}) {
+  for(auto const &[aboard, remote] : {std::pair{false, false}, std::pair{false, true}, std::pair{true, false}}) {
     two_player_game both{geometry};
     auto &session{both.session};
     if(aboard) {
@@ -199,7 +200,7 @@ void check_wrecks(corncob::resources::geometry_bank const &geometry) {
       session.advance({});
       require(both.mode(1) == game::player_mode::dead, "an aircraft in the ground did not crash");
     } else {
-      both.fall(1);
+      both.fall(1, remote);
     }
     auto view{[](game::session const &game){
       auto const seen{game.render_camera(false)};
