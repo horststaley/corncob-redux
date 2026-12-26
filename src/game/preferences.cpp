@@ -184,6 +184,12 @@ preferences preferences::load(std::filesystem::path const &path) {
       row >> value;
       auto const found{std::ranges::find(world_group_names, value)};
       if(found != world_group_names.end()) result.world_group = static_cast<world::theatre_group>(found - world_group_names.begin());
+    } else if(name == "classic_menus") {
+      int value{0};
+      if(row >> value) result.classic_menus = value != 0;
+    } else if(name == "last_mission") {
+      flown_mission mission;
+      if(row >> mission.theatre >> mission.airfield && mission.airfield < world::airfield_count && (mission.theatre == "training" || world::known_theatre(mission.theatre))) result.last_mission = std::move(mission);
     } else if(name == "bind") {
       unsigned int index{0};
       int key{0};
@@ -221,7 +227,9 @@ void preferences::save(std::filesystem::path const &path) const {
     << "\nground_points " << scene.ground_points << "\nground_range " << scene.ground_range << "\nrenderer " << (scene.renderer == graphics::renderer_kind::gpu ? "gpu" : "cpu")
     << "\nmouse_sensitivity " << mouse_sensitivity << "\ninvert_mouse " << invert_mouse << "\nsustained_fire " << sustained_fire
     << "\nchase_hud " << scene.chase_hud
+    << "\nclassic_menus " << classic_menus
     << "\nworld_group " << world_group_names[std::to_underlying(world_group)] << '\n';
+  if(last_mission) text << "last_mission " << last_mission->theatre << ' ' << last_mission->airfield << '\n';
   for(auto const &look : modern_looks) {
     auto const &choice{looks[std::to_underlying(look.id)]};
     text << look.name << ' ' << (!choice ? "default" : *choice ? "on" : "off") << '\n';

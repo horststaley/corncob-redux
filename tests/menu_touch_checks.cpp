@@ -152,6 +152,7 @@ std::string name_of(decltype(game::menu_spot::act) const &act) {
 void press_keys(menus &shown, game::menu_spot const &spot) {
   auto &front{shown.front};
   if(auto const *const choice{std::get_if<unsigned int>(&spot.act)}) {
+    if(front.current_page() == interface_page::mission) front.command(cancel);
     front.command(home);
     for(unsigned int n{0}; n != *choice; ++n) front.command(down);
     if(spot.answer != game::menu_spot::tapped::shows) front.command(accept);
@@ -303,8 +304,19 @@ std::vector<scenario> scenarios() {
       for(int n{0}; n != 40 && shown.front.current_page() != last; ++n) shown.front.command(accept);
     };
   }};
+  // The same after a flight the menus launched, which they offer again.
+  auto flown{[report](std::string letters){
+    return [report, letters = std::move(letters)](menus &shown){
+      shown.type("tf\n");
+      shown.front.take_launch();
+      shown.front.begin_flight();
+      report(shown);
+      shown.type(letters);
+    };
+  }};
   return {
-    {"main menu", "pilots", typed(""), menu, numbers(11)},
+    {"main menu", "pilots", typed(""), menu, numbers(13)},
+    {"the original main menu", "pilots", [](menus &shown){shown.front.options().classic_menus = true;}, menu, numbers(11)},
     {"paused menu", "pilots", flying([](auto &front){front.show_menu();}), menu, numbers(4)},
     {"end of the sortie", "pilots", flying([](auto &front){front.ask_to_end_sortie();}), quit_confirmation, numbers(2)},
     {"campaigns", "pilots", typed("s"), campaigns, numbers(9)},
@@ -367,6 +379,18 @@ std::vector<scenario> scenarios() {
       shown.front.show_radio(corncob::resources::radio_notice::training, shown.frame);
     }, radio, ""},
     {"score so far", "pilots", flying([](auto &front){front.show_current_score({});}), current_score, ""},
+    {"sortie's summary, to fly again", "pilots", flown(""), sortie_summary, "f"},
+    {"mission's report, to fly again", "pilots", flown("\n"), post_mission_report, "f"},
+    {"missions on Earth", "pilots", typed("l"), missions, "t e o p " + numbers(4) + " f a m"},
+    {"missions in other worlds", "pilots", typed("lo"), missions, "t e o p " + numbers(6) + " f a m"},
+    {"practice missions", "pilots", typed("lp"), missions, "t e o p " + numbers(3) + " f a m"},
+    {"training mission", "pilots", typed("lt"), missions, "t e o p 0 f m"},
+    {"a mission's buttons", "pilots", typed("l\n"), mission, "t e o p " + numbers(4) + " f a m"},
+    {"the training mission's buttons", "pilots", typed("lt\n"), mission, "t e o p 0 f m"},
+    {"missions, one finished", "complete", typed("l"), missions, "t e o p " + numbers(4) + " f a m"},
+    {"missions without planes", "bare", typed("l"), missions, "t e o p " + numbers(4) + " f a m"},
+    {"missions in other worlds, dragged", "pilots", dragged("lo", 5), missions, "t e o p " + numbers(6, 5) + " f a m", true},
+    {"a far mission's buttons, dragged", "pilots", [](menus &shown){shown.type("lo"); shown.front.command(end); shown.type("\n"); shown.front.drag(-4);}, missions, "t e o p " + numbers(6, 4) + " f a m", true},
     {"tower's briefing", "pilots", flying([](auto &front){front.show_intelligence(world::load_theatre("morning"));}), briefing, "enter escape"},
     {"empty tower's briefing", "pilots", flying([](auto &front){
       auto world{world::load_theatre("morning")};
@@ -389,7 +413,7 @@ std::vector<scenario> scenarios() {
     {"worlds' records, dragged", "pilots", dragged("cv", 1), theatre_records, numbers(6, 1) + " enter", true},
     {"worlds' records' end", "pilots", dragged("cv", 100), theatre_records, numbers(6, 3) + " enter", true},
     {"options, dragged", "pilots", dragged("o", 3), control_setup, numbers(19, 3), true},
-    {"options' end", "pilots", dragged("o", 100), control_setup, numbers(19, 14), true},
+    {"options' end", "pilots", dragged("o", 100), control_setup, numbers(19, 15), true},
     {"controls, dragged", "pilots", dragged("o\n", 12), bindings, numbers(12, 12) + " +2", true},
     {"controls, dragged again", "pilots", dragged("o\n", 24), bindings, numbers(12, 24) + " +2", true},
     {"controls' end", "pilots", dragged("o\n", 100), bindings, numbers(12, 28) + " +2", true},
@@ -453,9 +477,16 @@ void check_page(workshop const &shop, scenario const &chosen, std::set<interface
             "a tap on item " + name_of(spot.act) + about + " moved it");
     }
     // Where the first tap shows a choice beside the list, the second takes it.
-    if(spot.answer == game::menu_spot::tapped::shows_first && tapped->front.current_page() == chosen.page && !tapped->front.capturing_binding()) {
+    bool const from_buttons{chosen.page == interface_page::mission && tapped->front.current_page() == interface_page::missions}; // To the worlds on the same page.
+    if(spot.answer == game::menu_spot::tapped::shows_first && (from_buttons || tapped->front.current_page() == chosen.page) && !tapped->front.capturing_binding()) {
       tapped->draw();
-      check(files_in(tapped->folder) == files_in(keyed->folder), "showing item " + name_of(spot.act) + about + " changed the career");
+      // The airfield shown already is taken by one tap, which the settings remember.
+      auto career_of{[](menus const &shown){
+        auto files{files_in(shown.folder)};
+        files.erase("redux.cfg");
+        return files;
+      }};
+      check(career_of(*tapped) == career_of(*keyed), "showing item " + name_of(spot.act) + about + " changed the career");
       tapped->tap(spot);
     }
     press_keys(*keyed, spot);
@@ -478,7 +509,10 @@ void check_page(workshop const &shop, scenario const &chosen, std::set<interface
   } else {
     auto const beside{shop.open(chosen, "one")};
     auto const still{shop.open(chosen, "two")};
-    check(!beside->front.tap(2, 2), "a tap beside everything" + about + " took something");
+    // Beside the way to fly again, any place goes on.
+    bool const goes_on{chosen.page == interface_page::sortie_summary || chosen.page == interface_page::post_mission_report};
+    check(beside->front.tap(2, 2) == (goes_on ? std::optional<std::string>{"any"} : std::nullopt), "a tap beside everything" + about + " is named otherwise");
+    if(goes_on) still->front.command(accept);
     auto const differs{difference(*beside, *still)};
     check(differs.empty(), "a tap beside everything" + about + " did something: " + differs);
   }
@@ -496,7 +530,7 @@ unsigned int first_row(menus &shown) {
 void check_scrolling(workshop const &shop) {
   auto const all{scenarios()};
   auto named{[&](std::string_view const name)->scenario const& {return *std::ranges::find(all, name, &scenario::name);}};
-  for(auto const &[name, last] : {std::pair{"options", 14u}, {"controls", ~0u}, {"other worlds", ~0u}, {"pilots to activate", 6u}, {"open worlds", 3u}}) {
+  for(auto const &[name, last] : {std::pair{"options", 15u}, {"controls", ~0u}, {"other worlds", ~0u}, {"pilots to activate", 6u}, {"open worlds", 3u}, {"missions in other worlds", 8u}}) {
     auto const shown{shop.open(named(name), "one")};
     std::string const about{std::string{" of "} + name};
     auto const top{first_row(*shown)};
@@ -660,7 +694,7 @@ void check_twice(workshop const &shop) {
   /// A second tap before the game takes the launch the first asked for does nothing
   auto const all{scenarios()};
   for(auto const &[name, item] : {std::pair{"airfield", "enter"}, {"airfields", "enter"}, {"training's briefing", "enter"}, {"no aircraft", "p"}, {"no aircraft", "enter"},
-                                  {"Earth's worlds", "b"}, {"demonstrations", "1"}}) {
+                                  {"Earth's worlds", "b"}, {"demonstrations", "1"}, {"missions in other worlds", "f"}, {"training mission", "f"}, {"main menu", "12"}, {"sortie's summary, to fly again", "f"}}) {
     auto const &chosen{*std::ranges::find(all, std::string{name}, &scenario::name)};
     auto const twice{shop.open(chosen, "one")};
     auto const once{shop.open(chosen, "two")};

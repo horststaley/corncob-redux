@@ -275,6 +275,11 @@ What Redux improves over the original:
   and debris still do.
 - Menus work with the mouse: click an item to choose it, and drag or turn the
   wheel to scroll lists, documentation and tower briefings.
+- Every mission is in one list: **mission List**, on the main menu, has a tab for
+  training and for each campaign, marks the worlds begun and finished, opens on
+  the last one flown and flies the one chosen. **Fly again**, there and on the
+  reports after a flight, flies the last mission again from the same airfield.
+  **Classic menus**, in the options, leaves the original menus alone.
 - Reviewed manuals with corrected spelling, updated controls and more complete key
   descriptions. PDF export includes clickable contents and chapter bookmarks.
 - The 3D view is drawn on several processor cores at once, so that high
