@@ -1056,7 +1056,7 @@ void session::meet_world(flight::time_step const step) {
     continuous = {};
     flight::restore_attack_reading(aircraft);
     orb_distortion = 0;
-    enemies.refresh_census(aircraft.position);
+    refresh_enemies();
     retain_aircraft();
   }
   if(controlled_aircraft && (theatre.expansion || (experimental_clearance && aircraft.variant == flight::aircraft_variant::experimental))
@@ -1229,6 +1229,7 @@ void session::add_second_player(maths::world_position const &position, maths::an
 }
 void session::start_in_aircraft(maths::world_position const &position, maths::angles const attitude) {
   /// All the player had is new but how they like their view; the aircraft they had is gone, its slot free for the new one
+  /// Looking around ends too, as on leaving an aircraft: it takes the stick from the aircraft
   auto const flags{controlled_aircraft ? std::exchange(theatre.objects[*controlled_aircraft].flags, uint16_t{0}) : uint16_t{0}};
   auto const index{weapons.spawn(world::object_type::aircraft, position)};
   if(!index) {
@@ -1665,7 +1666,7 @@ void session::relocate(world::mission_start const &start) {
   };
   left_ground = true;
   retain_aircraft();
-  enemies.refresh_census(aircraft.position);
+  refresh_enemies();
   notice = start.title;
 }
 bool session::request_exit() {
@@ -1757,6 +1758,12 @@ void session::begin_scripted_flight(maths::world_position const &position, maths
   left_ground = !aircraft.on_ground;
   retain_aircraft();
   enemies.refresh_census(position);
+}
+void session::refresh_enemies() {
+  /// The enemies about the players are counted afresh, the selected one having come from elsewhere
+  if(!other) return enemies.refresh_census(aircraft.position);
+  auto const second{observer_of(*other)};
+  enemies.refresh_census(aircraft.position, &second);
 }
 
 } // namespace corncob::game

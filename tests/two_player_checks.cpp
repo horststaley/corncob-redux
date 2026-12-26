@@ -246,6 +246,42 @@ void check_nearest(corncob::resources::geometry_bank const &geometry) {
   }
 }
 
+void check_census(corncob::resources::geometry_bank const &geometry) {
+  /// The enemies already about are counted around both players from the first step, so a saucer launches as many by either
+  auto launched{[&](uint32_t const seed, bool const swapped){
+    world::theatre theatre;
+    theatre.start = {10'000'000, 0, 0};
+    auto place{[&](world::object_type const type, int32_t const x, unsigned int const quality, uint16_t const timer){
+      theatre.objects.push_back({
+        .position{x, 0, 30'000},
+        .attitude{},
+        .type{type},
+        .flags{static_cast<uint16_t>((geometry.definition(type).flags & ~0x7000u) | (quality << 12))},
+        .timer{timer},
+      });
+    }};
+    place(world::object_type::saucer, 0, 2, 32'000);
+    for(int32_t i{0}; i != 4; ++i) place(world::object_type::kla, i * 1000, 0, 20'000);
+    game::combat weapons{geometry, theatre};
+    weapons.random_stream() = maths::random_source{seed};
+    game::actors actors{geometry, theatre, weapons};
+    maths::world_position const near{0, 0, 30'000};
+    maths::world_position const far{8'000'000, 0, 30'000};
+    maths::fixed_vector const still{0, 0, 0};
+    auto const &first{swapped ? far : near};
+    auto const &second{swapped ? near : far};
+    std::array<game::actor_context, 2> const players{
+      game::actor_context{first, first, still, false, 0, 0},
+      game::actor_context{second, second, still, false, 0, 1},
+    };
+    actors.advance(players, {5, 5});
+    return std::ranges::count(theatre.objects, world::object_type::kla, &world::placed_object::type);
+  }};
+  for(uint32_t seed{0}; seed != 20; ++seed) {
+    require(launched(seed, false) == 4 && launched(seed, true) == 4, "the enemies near one player were not counted");
+  }
+}
+
 void check_step(corncob::resources::geometry_bank const &geometry) {
   /// Within a step both players move after the picture is drawn, not one before it, and it is the selected player's
   two_player_game both{geometry};
@@ -428,6 +464,7 @@ int main() {
   check_aircraft_kept(geometry);
   check_wrecks(geometry);
   check_nearest(geometry);
+  check_census(geometry);
   check_step(geometry);
   check_whole_game(geometry);
   check_airfield_kept(geometry);
