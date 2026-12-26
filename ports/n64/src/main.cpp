@@ -364,13 +364,15 @@ public:
     }
   }
   void advance(game::session &game, double const seconds) {
+    if(seconds <= 0) return;
     // each frame's time at once, as players' own flights take it; in bursts, two seconds of guns in every five, and a
-    // missile every three
-    game::weapon_controls const weapons{.gun{mode == firing::always || std::fmod(flown, 5.0) < 2}, .missile{mode == firing::always || std::fmod(flown, 3.0) < seconds}};
+    // missile every three from each, its trigger held until it leaves
+    auto const missiles_due{2 * (static_cast<unsigned int>(flown / 3) + 1)};
+    game::weapon_controls const weapons{.gun{mode == firing::always || std::fmod(flown, 5.0) < 2}, .missile{mode == firing::always || game.sounds().missiles < missiles_due}};
     game.select(1);
-    game.set_second_input({.stick{pilots[1](game)}, .weapons{weapons}});
+    game.set_second_input({.stick{pilots[1](game, 1 / seconds)}, .weapons{weapons}});
     game.select(0);
-    game.advance_time({.stick{pilots[0](game)}, .weapons{weapons}}, seconds);
+    game.advance_time({.stick{pilots[0](game, 1 / seconds)}, .weapons{weapons}}, seconds);
     flown += seconds;
   }
   bool finished() const noexcept {return flown >= duration;}
@@ -678,10 +680,11 @@ int run() {
       if(pressed.d_up) menu_choice = (menu_choice + static_cast<unsigned int>(menu.size()) - 1) % static_cast<unsigned int>(menu.size());
       if(pressed.d_down) menu_choice = (menu_choice + 1) % static_cast<unsigned int>(menu.size());
       if(pressed.start || pressed.b) paused = false;
-      if(pressed.a) {
+      bool const second_pad{current.two_players() || joypad_is_connected(JOYPAD_PORT_2)};
+      if(pressed.a && (menu_choice != 2 || second_pad)) {
         paused = false;
         if(menu_choice == 1) start(current.two_players() ? 2 : 1);
-        if(menu_choice == 2 && (current.two_players() || joypad_is_connected(JOYPAD_PORT_2))) start(current.two_players() ? 1 : 2);
+        if(menu_choice == 2) start(current.two_players() ? 1 : 2);
         if(menu_choice == 3) show_rate = !show_rate;
         if(menu_choice == 4) {
           start(1);
@@ -837,12 +840,12 @@ int run() {
     }
     // Paused, the frame shown keeps the text it was drawn with, which isn't drawn over it again; only the menu is.
     if(paused) {
-      overlay::box(96, 40, 128, 16 + 12 * static_cast<int>(menu.size()), RGBA32(0, 0, 0, 255));
+      overlay::box(84, 40, 152, 16 + 12 * static_cast<int>(menu.size()), RGBA32(0, 0, 0, 255));
       for(unsigned int item{0}; item != menu.size(); ++item) {
         std::string line{item == menu_choice ? "> " : "  "};
         line += item != 2 ? menu[item] : current.two_players() ? "One player" : joypad_is_connected(JOYPAD_PORT_2) ? menu[item] : "Plug in pad 2";
         if(item == 3) line += show_rate ? ": on" : ": off";
-        text.text(104, 48 + 12 * static_cast<int>(item), line, item == menu_choice ? graphics_make_color(255, 255, 85, 255) : graphics_make_color(255, 255, 255, 255));
+        text.text(92, 48 + 12 * static_cast<int>(item), line, item == menu_choice ? graphics_make_color(255, 255, 85, 255) : graphics_make_color(255, 255, 255, 255));
       }
     }
     render::mark_frame(render::frame_part::overlay);

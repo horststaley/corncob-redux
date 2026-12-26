@@ -176,7 +176,7 @@ frame timer (`--frame-times` on the PC), over four flights:
    seconds since step 2 (in step 1 they took about 73).
 3. **Two players**: two aircraft flown at each other over the airfield from its
    two ends, for 22 seconds, one view above the other. Both fire as people do:
-   two seconds of guns in every five, and a missile every three.
+   two seconds of guns in every five, and a missile each every three.
 4. **Two, all firing**: the same with both players' guns and missiles held down
    all the way, the hardest there is.
 
@@ -240,13 +240,13 @@ With two players, new in GEN-199:
 
 | Where | Mean | 1% low | Slowest second | Worst frame |
 | --- | --- | --- | --- | --- |
-| Both firing in bursts | 26.77 fps, 37.4 ms | 49.3 ms | 21.30 fps | 51.1 ms |
-| Both firing all the time | 20.81 fps, 48.1 ms | 93.9 ms | 13.80 fps | 101.5 ms |
+| Both firing in bursts | 25.94 fps, 38.6 ms | 50.8 ms | 21.45 fps | 56.8 ms |
+| Both firing all the time | 20.23 fps, 49.4 ms | 92.6 ms | 12.68 fps | 97.9 ms |
 
 The aim was 20 frames a second in the slowest second of the first. Of a frame
-of the first the simulation is 9.2 ms, the scenes 17.9 and drawing 8.1. One
-player's flights, in the same ROM, are at 37.02 fps on the runway and 31.27
-over the airfield, the landing's slowest second at 28.78.
+of the first the simulation is 10.4 ms, the scenes 17.8 and drawing 8.3. One
+player's flights, in the same ROM, are at 37.20 fps on the runway and 31.33
+over the airfield, the landing's slowest second at 28.92.
 
 White Sands has no town; its airfield, with the tower, hangars and fuel
 dumps, is its only built-up place, so the landing over it stands for the
