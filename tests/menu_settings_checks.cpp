@@ -96,11 +96,11 @@ void check_places() {
     with_arrows.emplace_back("left", places.left);
     with_arrows.emplace_back("right", places.right);
     for(auto const &shown : {with_settings, with_arrows}) {
-      for(std::size_t index{0}; index < shown.size(); ++index) {
+      for(size_t index{0}; index < shown.size(); ++index) {
         auto const &[name, place]{shown[index]};
         check(place.left >= area.left && place.top >= area.top && place.left + place.width <= right + 1e-9 && place.top + place.height <= foot + 1e-9, std::string{name} + " is off the screen" + on);
         check(place.width >= 44.0 && place.height >= 44.0, std::string{name} + " is too small for a thumb" + on);
-        for(std::size_t other{index + 1}; other < shown.size(); ++other) {
+        for(size_t other{index + 1}; other < shown.size(); ++other) {
           check(apart(place, shown[other].second, index == 0 ? 4.0 : 8.0), std::format("{} and {} are too near{}", name, shown[other].first, on));
         }
       }
@@ -134,7 +134,7 @@ void check_pages(std::filesystem::path const &folder) {
       auto const size{front.page_size()};
       check(front.fills_screen() && std::abs(size.width * unit - each.across) <= unit && std::abs(size.height * unit - each.down) <= unit, "the missions don't fill the screen" + on);
       check(frame.width == 2 * size.width && frame.height == 2 * size.height, "the missions are drawn in another shape" + on);
-      for(auto const corner : {std::size_t{0}, std::size_t{frame.width} - 1, frame.pixels.size() - frame.width, frame.pixels.size() - 1}) {
+      for(auto const corner : {size_t{0}, size_t{frame.width} - 1, frame.pixels.size() - frame.width, frame.pixels.size() - 1}) {
         auto const &colour{frame.pixels[corner]};
         auto const &paper{graphics::page_canvas::paper};
         check(colour.red == paper.red && colour.green == paper.green && colour.blue == paper.blue, "the missions' blue stops short of a corner" + on);
