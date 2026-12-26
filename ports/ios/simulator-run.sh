@@ -177,7 +177,7 @@ finger() {
   local name=$1 log=$out/$1.log width height places
   until up "$log"; do sleep 1; done
   sleep 3
-  within 120 xcrun simctl io "$device" screenshot "$out/$name.png" > /dev/null 2>&1
+  within 60 xcrun simctl io "$device" screenshot "$out/$name.png" > /dev/null 2>&1
   read -r width height < <(sips -g pixelWidth -g pixelHeight "$out/$name.png" | awk '/pixelWidth/ {w = $2} /pixelHeight/ {h = $2} END {print w, h}')
   rm -f "${out:?}/${name:?}.png"
   places=$(python3 -I -c "$menu_places" "$(grep '^screen: ' "$log" | tail -n 1)" "$width" "$height") ||
@@ -191,7 +191,8 @@ finger() {
 }
 
 # The main menu worked by a finger, as NAME, through the system's own touches, and once more as NAME-again if a slow
-# simulator kept the finger from it. The app outlasts every step of the finger's, as slow as each may be.
+# simulator kept the finger from it. The app runs for 260 s, over a minute more than the finger's steps take at the
+# slowest: up to a minute each for the screenshot, the touch and the drag, and six seconds of waiting between them.
 tap_menus() {
   local name by
   if [[ -z ${DEVICEHUBCTL:-} ]]; then
