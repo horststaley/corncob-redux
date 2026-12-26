@@ -155,8 +155,8 @@ jobs:
           xcrun simctl list runtimes
       # devicehubctl (MIT) unfolds the iPhone Duo for its unfolded stills, which simctl has no way to do: built from one
       # pinned commit, here alone. This job has no secrets, and no job with the apple-testflight environment or signing
-      # material may build or run it. A fetch or build that fails fails the unfolded stills alone, as simulator-run.sh
-      # then can't unfold the Duo.
+      # material may build or run it. A fetch or build that fails fails the unfolded stills and the finger's taps alone, as
+      # simulator-run.sh then can't unfold the Duo or tap.
       - uses: actions/checkout@v6
         continue-on-error: true
         with:

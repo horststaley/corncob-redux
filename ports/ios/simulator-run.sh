@@ -12,8 +12,8 @@
 # with their pop-out shut and open, and the screen each gives the app in each run's log. The Duo's are taken folded,
 # on its outer screen, and then unfolded, on its inner one, by
 # the devicehubctl that DEVICEHUBCTL names (github.com/ChrisThoma/devicehubctl), as simctl has no way to unfold it; with
-# no DEVICEHUBCTL the Duo stays folded and no finger taps, and a devicehubctl that can't unfold it fails the unfolded
-# runs alone.
+# no DEVICEHUBCTL the Duo stays folded and no finger taps, and a devicehubctl that can't unfold it, or can't tap, fails the
+# unfolded runs, or the finger's, alone.
 # Unfolded, the walking hand walks there too, and a hold to each side rolls the aircraft. Each run's
 # recorded session, where it recorded one, is kept in OUTPUT_DIRECTORY/telemetry, named for the run.
 #
@@ -200,11 +200,12 @@ finger() {
 # simulator kept the finger from it. The app runs for 260 s, over a minute more than the finger's steps take at the
 # slowest: up to a minute each for the screenshot, the touch and the drag, and six seconds of waiting between them.
 tap_menus() {
-  local name by
+  local name by worked=
   if [[ -z ${DEVICEHUBCTL:-} ]]; then
     echo "::warning::No DEVICEHUBCTL to tap the menus with"
     return
   fi
+  command -v "$DEVICEHUBCTL" > /dev/null || { echo "::error::There is no $DEVICEHUBCTL to run, so the menus weren't tapped"; failed=1; return; }
   for name in "$1" "$1-again"; do
     finger "$name" &
     by=$!
@@ -215,8 +216,10 @@ tap_menus() {
     wait "$by"
     rm "$out/$name.over"
     # A run taken again has a new session, which may lack what the finger did in the take that was lost.
-    rm "$out/$name.touched" 2> /dev/null && [[ ! -f $out/$name-take1.log ]] && break
+    worked=
+    rm "$out/$name.touched" 2> /dev/null && worked=1 && [[ ! -f $out/$name-take1.log ]] && break
   done
+  [[ -n $worked ]] || { echo "::error::$name: the finger didn't get to tap and drag the menus, as the warnings above say"; failed=1; return; }
   recorded "$name" 'touch control=item held=[0-9.]+ page=menu item=5$'
   recorded "$name" 'context scene=menu:control_setup '
   recorded "$name" 'scroll page=control_setup rows=[1-9][0-9]*$'
