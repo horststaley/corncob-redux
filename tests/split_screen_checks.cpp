@@ -84,6 +84,15 @@ void check_pads(corncob::resources::geometry_bank const &geometry) {
   hold(1, {});
   hold(0, {.start{true}});
   require(!session.is_paused(), "the other player's Start did not go on");
+  hold(0, {});
+  for(bool const pausing : {true, false}) {
+    // hold() lets go of the other's controller, so both are given here
+    std::array<std::optional<game::pad_sample>, 2> const pads{game::pad_sample{.start{true}}, game::pad_sample{.start{true}}};
+    std::array<game::input_state, 2> inputs{};
+    game::fly_with_pads(session, pads, before, inputs);
+    require(session.is_paused() == pausing, "both players' Start at once did not count once");
+    before = {};
+  }
 
   hold(1, {.right_stick{true}});
   require(of(1, [](game::session const &game){return game.player();}) == game::player_mode::on_foot && session.player() == game::player_mode::in_aircraft, "a player did not leave their aircraft alone");
@@ -149,6 +158,16 @@ void check_picture(corncob::resources::geometry_bank &geometry, corncob::resourc
     auto const from{facing.pixels.begin() + half * 200 * 640};
     require(std::count_if(from, from + 16 * 640, [](auto const &pixel){return same(pixel, corncob::graphics::hud_green);}) > 100, "a half has no readings");
   }
+  // Each half's readings are its own player's: only the second's change with the second's throttle.
+  auto readings_changed{[&](render::framebuffer const &a, render::framebuffer const &b, unsigned int const half){
+    auto const from{static_cast<std::ptrdiff_t>(half * 200 * 640)};
+    return !std::equal(a.pixels.begin() + from, a.pixels.begin() + from + 16 * 640, b.pixels.begin() + from, same);
+  }};
+  session.select(1);
+  session.press(game::action::throttle_up);
+  session.select(0);
+  auto const throttled{draw()};
+  require(!readings_changed(facing, throttled, 0) && readings_changed(facing, throttled, 1), "a half does not show its own player's readings");
   require(std::all_of(facing.pixels.begin() + 199 * 640, facing.pixels.begin() + 201 * 640, [](auto const &pixel){return same(pixel, {0, 0, 0});}), "no line divides the halves");
   session.select(1);
   session.start_in_aircraft({start.x - 9000, start.y, start.z}, {.heading{32'768}});
@@ -160,10 +179,18 @@ void check_picture(corncob::resources::geometry_bank &geometry, corncob::resourc
   session.start_in_aircraft({start.x + 18'000, start.y, start.z}, {});
   require(changed(facing, draw(), 1) > 100, "the second player does not see the first's aircraft");
 
+  auto const live{draw()};
   session.press(game::action::pause);
   auto const paused{draw()};
-  auto const later{draw()};
-  require(std::ranges::equal(paused.pixels, later.pixels, same), "a paused picture moves");
+  require(changed(live, paused, 0) == 0 && changed(live, paused, 1) == 0, "pausing changed the views");
+  require(readings_changed(live, paused, 0) && readings_changed(live, paused, 1), "a half does not say that the game is paused");
+  require(std::ranges::equal(paused.pixels, draw().pixels, same), "a paused picture moves");
+
+  game::split_screen monochrome{geometry, cockpit, assets.file("font8.bin"), render::video_mode::hercules};
+  monochrome.configure(settings);
+  render::framebuffer picture;
+  monochrome.render(session, {}, false, picture);
+  require(std::ranges::all_of(picture.pixels, [](auto const &pixel){return pixel.red == pixel.green && pixel.green == pixel.blue;}), "a monochrome screen shows a colour");
 }
 
 void check_menu(corncob::resources::collection const &assets, std::filesystem::path const &scratch) {

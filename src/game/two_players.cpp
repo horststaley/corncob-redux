@@ -26,17 +26,9 @@ void add_input(input_state &input, input_state const &more) noexcept {
   if(more.view.modifier) input.view = more.view;
 }
 
-} // anonymous namespace
-
-std::array<std::optional<int>, 2> share_pads(std::span<int const> const connected) noexcept {
-  if(connected.empty()) return {};
-  if(connected.size() == 1) return {std::nullopt, connected[0]};
-  return {connected[0], connected[1]};
-}
-
+// The selected player's part of their controller, but for pausing, which is both players'.
 input_state fly_with_pad(session &game, pad_sample const &now, pad_sample const &before) {
   auto pressed{[&](bool pad_sample::*const button){return (now.*button) && !(before.*button);}};
-  if(pressed(&pad_sample::start)) game.press(action::pause);
   if(pressed(&pad_sample::back)) {
     // From the open view to the one from behind, then its mirror too, then the cockpit's panel, and round again.
     if(!game.chasing()) {
@@ -85,16 +77,29 @@ input_state fly_with_pad(session &game, pad_sample const &now, pad_sample const 
   };
   return input;
 }
+
+} // anonymous namespace
+
+std::array<std::optional<int>, 2> share_pads(std::span<int const> const connected) noexcept {
+  if(connected.empty()) return {};
+  if(connected.size() == 1) return {std::nullopt, connected[0]};
+  return {connected[0], connected[1]};
+}
+
 void fly_with_pads(session &game, std::array<std::optional<pad_sample>, 2> const &now, std::array<pad_sample, 2> &before,
                    std::array<input_state, 2> &inputs) {
   unsigned int const selected{game.selected_player()};
+  // Both pressing Start at once pause the game once, rather than pause it and go on.
+  bool pausing{false};
   for(unsigned int player{0}; player != now.size(); ++player) {
     auto const sample{now[player].value_or(pad_sample{})};
+    pausing = pausing || (sample.start && !before[player].start);
     game.select(player);
     if(now[player]) add_input(inputs[player], fly_with_pad(game, sample, before[player]));
     before[player] = sample;
   }
   game.select(selected);
+  if(pausing) game.press(action::pause);
 }
 
 void begin_two_players(session &game) {

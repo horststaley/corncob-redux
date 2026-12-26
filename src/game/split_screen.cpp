@@ -7,8 +7,8 @@ namespace corncob::game {
 
 namespace {
 
-void draw_line(render::framebuffer &target, std::span<uint8_t const> const font, std::string const &text) {
-  /// Green lettering with a black edge below and to the right, a whole multiple of the font's size, as large as fits
+void draw_line(render::framebuffer &target, std::span<uint8_t const> const font, std::string const &text, render::rgba_pixel const &lettering) {
+  /// Lettering with a black edge below and to the right, a whole multiple of the font's size, as large as fits
   unsigned int const scale{std::max(1u, std::min(target.height / 175, target.width / (8 * (static_cast<unsigned int>(text.size()) + 1))))};
   auto draw{[&](unsigned int const across, unsigned int const down, render::rgba_pixel const colour){
     for(unsigned int y{0}; y != 8 * scale; ++y) {
@@ -21,7 +21,7 @@ void draw_line(render::framebuffer &target, std::span<uint8_t const> const font,
   }};
   unsigned int const margin{4 * scale};
   draw(margin + scale, margin + scale, {0, 0, 0});
-  draw(margin, margin, graphics::hud_green);
+  draw(margin, margin, lettering);
 }
 
 } // anonymous namespace
@@ -44,7 +44,8 @@ graphics::instrument_telemetry flight_readings(session const &game, flight::cont
 split_screen::split_screen(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit,
                            std::span<uint8_t const> const font, render::video_mode const video) :
   renderers{graphics::scene_renderer{geometry, cockpit, video}, graphics::scene_renderer{geometry, cockpit, video}},
-  font{font} {
+  font{font},
+  lettering{video == render::video_mode::hercules ? render::rgba_pixel{255, 255, 255} : graphics::hud_green} {
 }
 void split_screen::configure(graphics::scene_settings settings) {
   settings.resolution.height /= 2;
@@ -69,7 +70,7 @@ void split_screen::render(session &game, std::array<flight::control_input, 2> co
     } else {
       renderers[player].render(game.world(), observer, game.frame_number(), readings.timer, game.random_stream(), halves[player], panel);
     }
-    draw_line(halves[player], font, flight_line(game));
+    draw_line(halves[player], font, flight_line(game), lettering);
   }
   game.select(selected);
   output.width = halves[0].width;

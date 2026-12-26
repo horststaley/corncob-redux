@@ -37,13 +37,12 @@ struct pad_sample {
 // first can fly with the keyboard.
 std::array<std::optional<int>, 2> share_pads(std::span<int const> connected) noexcept;
 
-// The selected player's controls from their controller, whose buttons newly pressed since `before` give their commands:
+// Adds each connected controller's part to its player's controls, which hold the keyboard's for the first player: either's
+// buttons, and the controller's stick when the keys leave it alone. Buttons newly pressed since `before`, which is kept for
+// the next call, give the commands:
 //   stick: pitch and roll (on foot: walk and turn)  A: throttle up (on foot: jump)  B: throttle down
 //   right trigger: guns  left trigger: missiles  X: bomb  Y: flaps  bumpers: rudder  left stick pressed: brakes
 //   right stick pressed: eject, then parachute  D-pad: look around  Back: the next view  Start: pause
-input_state fly_with_pad(session &game, pad_sample const &now, pad_sample const &before);
-// Adds each connected controller's part to its player's controls, which hold the keyboard's for the first player: either's
-// buttons, and the controller's stick when the keys leave it alone. `before` is kept for the next call.
 void fly_with_pads(session &game, std::array<std::optional<pad_sample>, 2> const &now, std::array<pad_sample, 2> &before,
                    std::array<input_state, 2> &inputs);
 

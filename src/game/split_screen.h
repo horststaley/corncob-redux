@@ -19,6 +19,7 @@ private:
   std::array<graphics::scene_renderer, 2> renderers;
   std::array<render::framebuffer, 2> halves;
   std::span<uint8_t const> font;
+  render::rgba_pixel lettering;                                                // The readings' colour: green, or white on a monochrome screen.
 
 public:
   // The font is the interface's, 8 pixels high, and must outlast this.
