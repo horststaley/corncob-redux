@@ -11,6 +11,7 @@
 #include "game/session.h"
 #include "game/tower_briefing.h"
 #include "graphics/interface.h"
+#include "graphics/menu_canvas.h"
 #include "graphics/space_sequence.h"
 #include "graphics/title_sequence.h"
 #include "resources/cockpit_mask.h"
@@ -187,6 +188,7 @@ private:
   interface_page information_return{interface_page::menu};
   unsigned int information_section{1};
   std::optional<unsigned int> list_top;                                        // Where a drag or a tap left the page's list, or none.
+  mutable graphics::menu_canvas::lettering letters;                            // The words of an original page as last drawn.
   mutable std::vector<menu_spot> spots;                                        // What the latest frame drew to tap,
   unsigned int acted{0};                                                       // which goes for nothing once anything has acted since:
   mutable std::optional<unsigned int> drawn;                                   // how often it had by that frame.
@@ -233,7 +235,8 @@ private:
   unsigned int visible_choices() const;
   unsigned int list_length() const;
   unsigned int first_shown() const;
-  void show_foot();
+  void settle_list();
+  bool on_words(double x, double y) const;
   bool any_key_continues() const;
   // Rows of choices to tap, count of them from first on, from a cell to the column at right.
   void spot_rows(int column, int row, int right, unsigned int count, unsigned int first = 0, menu_spot::tapped answer = menu_spot::tapped::acts) const;

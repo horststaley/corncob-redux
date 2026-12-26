@@ -747,7 +747,7 @@ void front_end::command(interface_command const command) {
     } else {
       unsigned int const count{choice_count()};
       selection = (selection + (command == interface_command::up ? count - 1 : 1)) % count;
-      show_foot();
+      settle_list();
     }
     break;
   case interface_command::home:
@@ -755,6 +755,7 @@ void front_end::command(interface_command const command) {
       scroll = 0;
     } else {
       selection = 0;
+      settle_list();
     }
     break;
   case interface_command::end:
@@ -762,7 +763,7 @@ void front_end::command(interface_command const command) {
       scroll_to(static_cast<unsigned int>(document_lines.size()));
     } else {
       selection = choice_count() - 1;
-      show_foot();
+      settle_list();
     }
     break;
   case interface_command::page_down:
@@ -1053,6 +1054,7 @@ void front_end::render(render::framebuffer &target) const {
   /// Menus and helper-program artwork share the native window but retain their original video-mode pixel sizes
   shown_name.clear();
   spots.clear();
+  letters.reset();
   drawn = acted;
   if(page == interface_page::radio) {
     target = radio_backdrop;
@@ -1089,7 +1091,7 @@ void front_end::render(render::framebuffer &target) const {
     return;
   }
   if(page == interface_page::briefing) {
-    tower.render(target, assets.file("font16.bin"));
+    letters = tower.render(target, assets.file("font16.bin"));
     int const column{1 + static_cast<int>((tower_briefing::line_width + 1 - tower.footer().size()) / 2)};
     spot_words(column, 23, tower.footer(), "<CR> to select", interface_command::accept);
     spot_words(column, 23, tower.footer(), "<CR> to return to the game", interface_command::accept);
@@ -1435,7 +1437,8 @@ bool front_end::any_key_continues() const {
   }
 }
 std::optional<std::string> front_end::tap(double const x, double const y) {
-  /// A place between things to tap goes to the nearest, if that is near, and one where two meet to the one it starts
+  /// A place between things to tap goes to the nearest, if that is near, and one where two meet to the one it starts. Other
+  /// words beside one do nothing, so that a tap on a question isn't its answer
   if(binding_capture || pending_launch || page == interface_page::flight || drawn != acted) return std::nullopt;
   if(any_key_continues()) {
     command(interface_command::accept);
@@ -1451,7 +1454,7 @@ std::optional<std::string> front_end::tap(double const x, double const y) {
     }
     double const across{std::max({spot.left - x, 0.0, x - spot.right})};
     double const down{std::max({spot.top - y, 0.0, y - spot.bottom})};
-    if(double const away{across * across + down * down}; away < distance) {
+    if(double const away{across * across + down * down}; away < distance && !on_words(x, y)) {
       nearest = &spot;
       distance = away;
     }
@@ -1522,12 +1525,25 @@ void front_end::wheel(int const steps) {
     for(int n{0}; n < std::abs(steps) * 3; ++n) command(steps < 0 ? interface_command::up : interface_command::down);
   } else if(choice_count() > 1) {                                              // Elsewhere the selection may be what a question is about.
     selection = static_cast<unsigned int>(std::clamp(static_cast<int>(selection) + steps, 0, static_cast<int>(choice_count()) - 1));
-    show_foot();
+    settle_list();
   }
 }
-void front_end::show_foot() {
-  /// Whatever moves on to a choice under a list, but for a tap on it, shows the list's end
-  if(selection >= list_length()) list_top.reset();
+void front_end::settle_list() {
+  /// Once the keys or the wheel move the selection, a dragged list stays where that left it, and a choice under it shows its
+  /// end
+  if(selection >= list_length()) {
+    list_top.reset();
+  } else if(list_top) {
+    list_top = first_shown();
+  }
+}
+bool front_end::on_words(double const x, double const y) const {
+  /// The space between two words counts as theirs
+  using graphics::menu_canvas;
+  if(x < 0 || y < 0 || x >= menu_canvas::columns * 8 || y >= menu_canvas::rows * 16) return false;
+  unsigned int const column{static_cast<unsigned int>(x) / 8};
+  unsigned int const at{static_cast<unsigned int>(y) / 16 * menu_canvas::columns + column};
+  return letters[at] || (column != 0 && column + 1 != menu_canvas::columns && letters[at - 1] && letters[at + 1]);
 }
 void front_end::override_flight_model(bool const beginner) noexcept {
   controls.beginner_flight = beginner;

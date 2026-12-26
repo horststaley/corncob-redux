@@ -471,6 +471,14 @@ void check_scrolling(workshop const &shop) {
   check(first_row(*options) == 2, "the arrow up from a dragged list's top moved it by other than a row");
   for(int n{0}; n != 19; ++n) options->front.command(down);
   check(first_row(*options) == 3, "the arrow down past a dragged list's foot moved it by other than a row");
+  // Once Home has come back from there, the arrows go down the page as if it had never been dragged.
+  for(auto const &[name, rows] : {std::pair{"options", 5}, {"controls", 12}}) {
+    auto const back{shop.open(named(name), "one")};
+    back->front.drag(rows);
+    back->front.command(home);
+    for(int n{0}; n != 4; ++n) back->front.command(down);
+    check(first_row(*back) == 0, std::string{"the arrow down scrolls a list dragged before, of "} + name);
+  }
   // The controls' last page is a full one, so that a drag from it goes both ways, and what stands under it leaves it be.
   auto const controls{shop.open(named("controls"), "one")};
   auto &front{controls->front};
@@ -621,6 +629,39 @@ void check_edges(workshop const &shop) {
   }
 }
 
+void check_words(workshop const &shop) {
+  /// Words beside what can be tapped do nothing, as those of a question whose answers stand under it
+  unsigned int tried{0};
+  for(auto const &each : scenarios()) {
+    auto const shown{shop.open(each, "one")};
+    std::vector<game::menu_spot> const spots{shown->front.tappable().begin(), shown->front.tappable().end()};
+    // The original's pages, whose words stand in cells: a paused flight's stand apart from its choices.
+    if(spots.empty() || shown->frame.width != 640 || shown->frame.height != 400 || spots.front().top % 16 != 0) continue;
+    auto at{[&](int const x, int const y){return shown->frame.pixels[static_cast<unsigned int>(y) * 640 + static_cast<unsigned int>(x)];}};
+    for(int y{0}; y != 400; ++y) {
+      for(int x{0}; x != 640; ++x) {
+        // Only the letters' own ink, not a panel's shadow or an empty cell's edge.
+        auto const [ink, paper]{std::pair{at(x, y), at(x / 8 * 8, y / 16 * 16)}};
+        if(ink.red == paper.red && ink.green == paper.green && ink.blue == paper.blue) continue;
+        auto beside{[&](game::menu_spot const &spot, int const by){return x >= spot.left - by && x < spot.right + by && y >= spot.top - by && y < spot.bottom + by;}};
+        if(std::ranges::any_of(spots, [&](auto const &spot){return beside(spot, 0);}) || std::ranges::none_of(spots, [&](auto const &spot){return beside(spot, 8);})) continue;
+        ++tried;
+        if(auto const took{shown->front.tap(x, y)}) {
+          check(false, std::format("a tap on the words at {}, {} beside something to tap on the page of {} takes {}", x, y, each.name, *took));
+          y = 399;
+          break;
+        }
+      }
+    }
+  }
+  check(tried > 1000, "no words stand beside anything to tap");
+  // A blank place beside a choice still takes it.
+  auto const all{scenarios()};
+  auto const shown{shop.open(*std::ranges::find(all, std::string{"activating a new pilot"}, &scenario::name), "one")};
+  auto const yes{shown->front.tappable().front()};
+  check(shown->front.tap((yes.left + yes.right) / 2, yes.bottom + 6) == "y", "a tap just under a word misses it");
+}
+
 void check_backslashes(workshop const &shop) {
   /// Backslashes in a name are drawn, so that the question's words are where they are after any name as long
   auto const all{scenarios()};
@@ -755,6 +796,7 @@ int main(int const argc, char const *const argv[]) {
   check_twice(shop);
   check_stale(shop);
   check_edges(shop);
+  check_words(shop);
   check_backslashes(shop);
   check_names(shop);
   check_deleting(shop);

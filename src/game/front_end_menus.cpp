@@ -980,6 +980,7 @@ void front_end::render_menus(render::framebuffer &target) const {
     screen.text(10, bottom - 1, "Type almost any key to continue...", 14);
   }
   shown_name = screen.name();
+  letters = screen.letters();
 }
 
 } // namespace corncob::game

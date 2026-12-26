@@ -23,6 +23,10 @@ void menu_canvas::text(int const column, int const row, std::string_view const v
   /// Opaque character cells also erase an earlier selection or a longer dynamic value
   canvas.rectangle(column * 8, row * 16, (column + static_cast<int>(value.size())) * 8, (row + 1) * 16, render::ega_palette.at(background == 16 ? this->background : background));
   canvas.text(column * 8, row * 16, value, render::ega_palette.at(colour == 16 ? foreground : colour));
+  if(row < 0 || row >= static_cast<int>(rows)) return;
+  for(int n{0}; n != static_cast<int>(value.size()); ++n) {
+    if(int const at{column + n}; at >= 0 && at < static_cast<int>(columns)) drawn.set(static_cast<unsigned int>(row) * columns + static_cast<unsigned int>(at), value[static_cast<unsigned int>(n)] != ' ');
+  }
 }
 void menu_canvas::rich_text(int const column, int const row, std::string_view const value, unsigned int const colour, unsigned int const width) {
   /// Menu labels start a fresh emphasis span; text readers can retain it across consecutive physical lines
@@ -60,7 +64,7 @@ void menu_canvas::panel(int const left, int const top, int const right, int cons
   /// Inclusive character coordinates retain the original CP437 joins and their half-cell border offsets
   if(with_shadow) shadow(left + 1, top + 1, right + 1, bottom + 1);
   unsigned int const line_colour{colour == 16 ? border : colour};
-  canvas.rectangle(left * 8, top * 16, (right + 1) * 8, (bottom + 1) * 16, render::ega_palette[background]);
+  for(int row{top}; row <= bottom; ++row) text(left, row, std::string(static_cast<unsigned int>(right + 1 - left), ' '));
   char const horizontal{static_cast<char>(double_border ? 205 : 196)};
   char const vertical{static_cast<char>(double_border ? 186 : 179)};
   text(left, top, std::string{static_cast<char>(double_border ? 201 : 218)} + std::string(static_cast<unsigned int>(right - left - 1), horizontal) + static_cast<char>(double_border ? 187 : 191), line_colour);
@@ -98,6 +102,9 @@ void menu_canvas::name(std::string_view const title) {
 }
 std::string_view menu_canvas::name() const noexcept {
   return shown_name;
+}
+menu_canvas::lettering const &menu_canvas::letters() const noexcept {
+  return drawn;
 }
 void menu_canvas::option(int const column, int const row, std::string_view const label, bool const selected) {
   /// The DOS selection brightens the wording; its shortcut stays yellow without adding a modern highlight bar
