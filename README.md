@@ -307,10 +307,16 @@ as well. The iPhone app doesn't have it.
 | Start | Pause both players | The same |
 
 A line along the top of each view gives that player's speed, height, throttle,
-bombs and damage. There is no map, radio, tower or fast-forward, and nothing
-of the game goes into a career or a saved theater. The game ends when both
-players are out, or from the Escape menu. The players can't hurt each other
-yet.
+bombs and damage, after the wins, theirs first. There is no map, radio, tower or fast-forward, and nothing
+of the game goes into a career or a saved theater.
+
+The two fight: whoever loses their aircraft gives the other a win, and starts
+again three seconds later at the end of the runway farther from the other. An
+aircraft is lost when it is shot down, at a damage of 20, when it crashes, and
+when its pilot leaves it, whatever caused it: the other player, White Sands' own
+defences, or the ground. Both losing theirs at the same moment win one each. The
+first to five wins has won, but at five all the next loss decides. Then Start or
+P begins another match, and Back leaves; the Escape menu leaves at any time.
 
 | Option | Purpose |
 | --- | --- |

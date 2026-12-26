@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <iostream>
@@ -158,7 +159,7 @@ void check_shooting(geometry_bank const &geometry) {
   both.of(1, [&](game::session &game){game.start_in_aircraft({place + 10'000, game.craft().position.y + 4000, 175}, {.heading{32'768}}); return true;});
   unsigned int most{0};
   for(unsigned int step{0}; step != 4000 && both.score()[0] == 0; ++step) {
-    both.session.advance({.weapons{.gun{true}, .missile{true}}});
+    both.session.advance({.weapons{.gun{true}}});
     if(both.mode(1) == game::player_mode::in_aircraft) most = std::max(most, damage());
   }
   require(both.score() == std::array{1u, 0u} && both.mode(1) == game::player_mode::dead && damage() >= game::dogfight::fatal_damage, "an aircraft could not be shot down");

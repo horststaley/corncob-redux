@@ -12,7 +12,9 @@ class dogfight {
 public:
   static unsigned int constexpr wins_needed{5};
   static unsigned int constexpr wait{87};                                      // Clock ticks, about three seconds.
-  static unsigned int constexpr fatal_damage{100};                             // The damage at which an aircraft breaks up.
+  // The damage at which an aircraft breaks up: two missiles do about 11 each, guns 5 for each second on their mark, and a
+  // bomb or the other aircraft far more.
+  static unsigned int constexpr fatal_damage{20};
 
 private:
   std::array<unsigned int, 2> scores{};

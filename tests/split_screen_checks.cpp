@@ -294,21 +294,22 @@ void check_readings(corncob::resources::geometry_bank &geometry, corncob::resour
   session.select(0);
   session.advance({});
   session.select(1);
-  require(session.player() == game::player_mode::dead && game::flight_line(session) == "OUT", "one who is out is not told so");
+  require(session.player() == game::player_mode::dead && game::flight_line(session) == "WINS 0-1  AIRCRAFT LOST", "one who is out is not told so");
   session.press(game::action::pause);
-  require(game::flight_line(session) == "OUT  PAUSED", "one who is out is not told that the game is paused");
+  require(game::flight_line(session) == "WINS 0-1  AIRCRAFT LOST  PAUSED", "one who is out is not told that the game is paused");
   session.press(game::action::pause);
   session.select(0);
   session.press(game::action::eject);
-  require(game::flight_line(session) == "ON FOOT", "one on foot is not told so");
+  require(game::flight_line(session) == "WINS 1-0  AIRCRAFT LOST", "one on foot is not told so");
   session.press(game::action::pause);
-  require(game::flight_line(session) == "ON FOOT  PAUSED", "one on foot is not told that the game is paused");
+  require(game::flight_line(session) == "WINS 1-0  AIRCRAFT LOST  PAUSED", "one on foot is not told that the game is paused");
 }
 
 void check_other(corncob::resources::geometry_bank const &geometry) {
   /// A player on foot is seen by the other until they die
   game::session session{geometry, world::load_theatre(game::two_player_world)};
-  game::begin_two_players(session);
+  session.start_in_aircraft({session.world().start.x, session.world().start.y, 1000}, {});
+  session.add_second_player({session.world().start.x + 20'000, session.world().start.y, 1000}, {});
   auto seen{[&]{
     auto const rival{session.render_camera(false).rival};
     return rival ? std::optional{rival->type} : std::nullopt;
