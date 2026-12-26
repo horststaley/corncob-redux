@@ -973,6 +973,7 @@ void front_end::show_radio(resources::radio_notice const notice, render::framebu
 
   radio_backdrop = backdrop;
   map_after_radio = enter_map;
+  ++radio_messages;
   page = interface_page::radio;
 }
 void front_end::leave_sortie() {
@@ -1512,6 +1513,8 @@ unsigned int front_end::current_part() const noexcept {
     return help_index;
   case interface_page::theatre_records:
     return detailed_records ? 1 : 0;                                           // The report covers the list.
+  case interface_page::radio:
+    return radio_messages;
   default:
     return 0;
   }

@@ -734,6 +734,30 @@ void check_story(workshop const &shop) {
   check(!tap(20.2) && tap(20.3), "a second quick tap skips the story's next picture");
 }
 
+void check_radio(workshop const &shop) {
+  /// The flight can raise a message as soon as the last is read, before it shows itself, and that settles on its own too
+  std::filesystem::remove_all(shop.bench / "one");
+  corncob::resources::collection const assets{corncob::resources::front_end_asset()};
+  game::campaign_store career{shop.bench / "one"};
+  game::front_end front{assets, career, true, true};
+  render::framebuffer frame;
+  game::menu_touch touch{front};
+  auto tap{[&](double const now){
+    touch.press({320, 200}, now);
+    return touch.release({320, 200}).has_value();
+  }};
+  touch.frame(0);
+  double now{1};
+  for(auto const message : {corncob::resources::radio_notice::training, corncob::resources::radio_notice::objective_complete, corncob::resources::radio_notice::objective_complete}) {
+    front.show_radio(message, frame);
+    front.render(frame);
+    touch.frame(now);
+    check(!tap(now + 0.2) && front.current_page() == interface_page::radio, "a quick tap skips a radio message");
+    check(tap(now + 1.1) && front.in_flight(), "a tap doesn't go on from a radio message");
+    now += 1.2;
+  }
+}
+
 void check_stale(workshop const &shop) {
   /// What was drawn before a key, a letter or another tap changed the page takes nothing, until it is drawn again
   auto const all{scenarios()};
@@ -1161,6 +1185,7 @@ int main(int const argc, char const *const argv[]) {
   check_deleting(shop);
   check_bars(shop);
   check_story(shop);
+  check_radio(shop);
   check_touch(shop);
   std::filesystem::remove_all(scratch);
   if(failures != 0) return EXIT_FAILURE;
