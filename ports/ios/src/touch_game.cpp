@@ -1190,7 +1190,8 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     }
     s.observer = s.game->camera();
   }
-  if(!s.steered.walking) s.swivelled = s.swivel_turned = 0;
+  // Another time on foot starts its own sums; a moment without a measured tilt in this one leaves them.
+  if(!front.in_flight() || !s.on_foot()) s.swivelled = s.swivel_turned = 0;
   // Audio.
   s.music.select(s.audio_unavailable ? audio::music_cue::silent : front.music());
   auto audio_frame{audio::observe(*s.game)};

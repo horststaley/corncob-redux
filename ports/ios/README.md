@@ -72,15 +72,23 @@ slowly:
 | Turn, degrees a second | 9 | 12 | 24 | 38 | 55 | 84 | 90 |
 
 Swivelling the phone about the vertical, as when you turn on the spot with it,
-turns you as far as the phone turned, however you hold it, upright, leaning back
-or lying down: right is clockwise seen from above. It adds to the turn a tilt
-gives, and turning the screen like a wheel doesn't count as a swivel too, except
-with the screen nearly flat, facing the ceiling or the floor, where the two are
-the same motion. The first degree does nothing, nor does a turn slower than a
-degree a second, so a hand's tremor and a gyroscope's drift leave you facing
-where you were. Turning over in bed, or a car's bend, turns you as far as it
-turns the phone about the vertical. A swivel has no centre: **LEVEL** makes the new hold straight for the tilt,
-and leaves you facing the way you then face.
+turns you as far as the phone turned, upright, leaning back or flat on a table:
+right is clockwise seen from above. It adds to the turn a tilt gives, and
+turning the screen like a wheel doesn't count as a swivel too, except within
+about 23 degrees of flat, facing the ceiling or the floor, where the two become
+the same motion. There clockwise as you see the screen is right, also lying on
+your back with the phone over your face, where that is anticlockwise seen from
+above: as the phone comes within 23 degrees of flat over you, a swivel turns you
+less and less, about 21 degrees from flat not at all, and nearer flat the other
+way, while turning it like a wheel, clockwise to the right, works all through.
+The owner chose that over what [aristotle-spec.md](src/aristotle-spec.md) says of
+that hold, in `gravity_turn` and `formula` of `tilt_swivel_rate`.
+
+The first degree of a swivel does nothing, nor does a turn slower than a degree a
+second, so a hand's tremor and a gyroscope's drift leave you facing where you
+were. Turning over in bed, or a car's bend, turns you as far as it turns the
+phone about the vertical. A swivel has no centre: **LEVEL** makes the new hold
+straight for the tilt, and leaves you facing the way you then face.
 
 Tilting the top towards you looks up and away from you looks down, as far as
 you hold it: 2 degrees of view for each degree of tilt beyond the 2 that do

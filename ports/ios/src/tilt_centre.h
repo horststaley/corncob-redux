@@ -77,6 +77,7 @@ private:
   std::optional<tilt_screen> last_screen;
   tilt_steady steady{};
   std::optional<double> swivel_rate;                                           // The last sample's, in degrees a second; none to start afresh.
+  tilt_vec3 swivel_gravity{};                                                  // Gravity steadied, for how flat the screen lies.
   tilt_steady swivel_steady{};                                                 // The swivel's steadying, on the roll's angle,
   double swivel_waiting{0};                                                    // what that hasn't yet let through, in radians,
   double swivel_behind{0};                                                     // and what the play holds, as tilt_swivel_step has it.

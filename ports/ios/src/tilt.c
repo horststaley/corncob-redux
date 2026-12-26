@@ -129,20 +129,37 @@ double tilt_walk_look(double const pitch_rad, double const sensitivity) {
   return within(degrees, TILT_WALK_LOOK_LIMIT_DEGREES);
 }
 
-double tilt_swivel_rate(tilt_vec3 const g, tilt_vec3 const rotation) {
-  if(!usable(g) || !isfinite(rotation.x) || !isfinite(rotation.y) || !isfinite(rotation.z)) return 0.0;
+/* A usable gravity's direction. */
+static tilt_vec3 direction(tilt_vec3 const g) {
   double const scale = largest(fabs(g.x), fabs(g.y), fabs(g.z));
   tilt_vec3 const scaled = {g.x / scale, g.y / scale, g.z / scale};
   double const length = sqrt(scaled.x * scaled.x + scaled.y * scaled.y + scaled.z * scaled.z);
   tilt_vec3 const down = {scaled.x / length, scaled.y / length, scaled.z / length};
+  return down;
+}
+
+double tilt_swivel_rate_held(tilt_vec3 const g, tilt_vec3 const steadied, tilt_vec3 const rotation) {
+  if(!usable(g) || !usable(steadied) || !isfinite(rotation.x) || !isfinite(rotation.y) || !isfinite(rotation.z)) return 0.0;
+  tilt_vec3 const down = direction(g);
+  tilt_vec3 const hold = direction(steadied);
   /* No faster about an axis than can be measured, which also keeps the sums below from overflowing. */
   double const fastest = TILT_SWIVEL_FASTEST * pi / 180.0;
   tilt_vec3 const turn = {within(rotation.x, fastest), within(rotation.y, fastest), within(rotation.z, fastest)};
-  /* The turn about down, less the wheel's: what is left is how fast the way the screen faces turns about the vertical. */
-  double const along = down.x * down.x + down.y * down.y;
+  /* The turn about down, less the wheel's: what is left is how fast the way the screen faces turns about the vertical. The
+     wheel's own part, as far as it counts, is by the way the player sees it, clockwise to the right: the way it goes round
+     about down where the screen faces up, and the other way where it faces down. */
+  double const steady_along = hold.x * hold.x + hold.y * hold.y;
+  /* A screen laid flat faster than its steadied hold follows counts as nearly flat at once, which keeps the divisor below
+     from nearing zero. */
+  double const most_along = 2.0 * (down.x * down.x + down.y * down.y);
+  double const along = steady_along < most_along ? steady_along : most_along;
   double const share = along < TILT_SWIVEL_FLAT ? along / TILT_SWIVEL_FLAT : 1.0;
-  double const swivel = (turn.x * down.x + turn.y * down.y + (1.0 - share) * turn.z * down.z) / (1.0 - share * down.z * down.z);
+  double const swivel = (turn.x * down.x + turn.y * down.y - (1.0 - share) * turn.z * fabs(down.z)) / (1.0 - share * down.z * down.z);
   return within(swivel * 180.0 / pi, TILT_SWIVEL_FASTEST);
+}
+
+double tilt_swivel_rate(tilt_vec3 const g, tilt_vec3 const rotation) {
+  return tilt_swivel_rate_held(g, g, rotation);
 }
 
 double tilt_swivel_step(double *const behind, double const turned, double const seconds) {

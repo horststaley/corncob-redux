@@ -51,16 +51,20 @@ typedef struct {
 #define TILT_WALK_LOOK_LIMIT_DEGREES 90.0
 
 /* On foot, swivelling the device about the vertical turns the pilot as far as it turned. The pilot follows it with this
-   much play, in degrees, so that what steadying leaves of a hand's tremor turns nothing; and what the play holds leaks away at this many degrees a
-   second, so that a gyroscope's slow drift never fills it. The fastest swivel counted, in degrees a second, is about the
-   most a gyroscope measures. */
+   much play, in degrees, so that what steadying leaves of a hand's tremor turns nothing; and what the play holds leaks
+   away at this many degrees a second, so that a gyroscope's slow drift never fills it. The fastest swivel counted, in
+   degrees a second, is about the most a gyroscope measures. */
 #define TILT_SWIVEL_PLAY 1.0
 #define TILT_SWIVEL_LEAK 1.0
 #define TILT_SWIVEL_FASTEST 2000.0
 /* Turning the screen like a wheel, which already turns the pilot by its roll, is told from a swivel but where the screen
    lies nearly flat, when the two are the same motion: from about 67 degrees back or forward of upright, where the square
-   of gravity's share along the screen is this, the wheel's turn counts more and more as a swivel. */
+   of gravity's share along the screen is this, the wheel's turn counts more and more as a swivel, clockwise to the right as
+   the player sees it. Over the face, where the screen faces down, that is the other way round about the vertical, so there
+   a swivel turns the pilot less and less, not at all about 21 degrees from flat, and then the other way. How flat the
+   screen lies is steadied over these seconds, or a tremor back and forth in time with one round would add up to a turn. */
 #define TILT_SWIVEL_FLAT 0.15
+#define TILT_SWIVEL_FLAT_SECONDS 0.5
 
 /* The tilt from the reference, in radians, before it is shaped into the stick: roll positive turning the screen
    clockwise, pitch positive tilting its top towards the player. */
@@ -131,8 +135,12 @@ double tilt_walk_look(double pitch_rad, double sensitivity);
 /* How fast the device swivels about the vertical, in degrees a second, positive turning right, clockwise from above: from
    gravity and the rotation Core Motion measures, in radians a second about each axis by the right-hand rule, both in the
    device's frame, whichever way up the screen is. The turn of the screen like a wheel is left out, as far as
-   TILT_SWIVEL_FLAT tells it apart. None where gravity is not usable or the rotation is not finite. */
+   TILT_SWIVEL_FLAT tells it apart; beyond that right is clockwise as the player sees the screen, over the face too. None
+   where gravity is not usable or the rotation is not finite. */
 double tilt_swivel_rate(tilt_vec3 gravity, tilt_vec3 rotation);
+
+/* The same, with how flat the screen lies taken from a steadied gravity, which must be usable too. */
+double tilt_swivel_rate_held(tilt_vec3 gravity, tilt_vec3 steadied, tilt_vec3 rotation);
 
 /* The turn to give the pilot, in degrees, once the device has swivelled by turned degrees in the seconds since the last
    sample; behind, 0 at first, is how far it has swivelled within the play without turning the pilot. A turn or time that

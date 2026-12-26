@@ -70,13 +70,18 @@ void tilt_centre::start_afresh() {
 void tilt_centre::swivel(tilt_reading &reading, motion_sample const &sample, double const since) {
   // The same sample again.
   if(since == 0 && swivel_rate) return;
-  // A rotation not measured is no sample, rather than none turned.
-  if(!std::isfinite(sample.rotation.x) || !std::isfinite(sample.rotation.y) || !std::isfinite(sample.rotation.z)) {
+  // Gravity or a rotation not measured is no sample, rather than none turned.
+  auto const finite{[](tilt_vec3 const &v){return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);}};
+  if(!finite(sample.gravity) || !finite(sample.rotation)) {
     swivel_rate.reset();
     return;
   }
-  double const rate{tilt_swivel_rate(sample.gravity, sample.rotation)};
-  if(swivel_rate && since > 0 && since <= TILT_STEADY_GAP_SECONDS) {
+  bool const goes_on{swivel_rate && since > 0 && since <= TILT_STEADY_GAP_SECONDS};
+  double const nearer{goes_on ? since / (since + TILT_SWIVEL_FLAT_SECONDS) : 1};
+  auto const &gravity{sample.gravity};
+  swivel_gravity = {std::lerp(swivel_gravity.x, gravity.x, nearer), std::lerp(swivel_gravity.y, gravity.y, nearer), std::lerp(swivel_gravity.z, gravity.z, nearer)};
+  double const rate{tilt_swivel_rate_held(gravity, swivel_gravity, sample.rotation)};
+  if(goes_on) {
     // As far as at the mean of the two samples' rates; steadied as the tilt is, so that a tremor wider than the play doesn't
     // carry a drift through it. The angle steadied is measured from where the last left it, so it never goes round.
     reading.swivelled = (*swivel_rate + rate) / 2 * since;
