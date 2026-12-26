@@ -1122,7 +1122,7 @@ void check_two_notices(std::filesystem::path const &scratch) {
   shown.type("\n");
   check(shown.front.current_page() == interface_page::roster, "a notice over another can't be left");
   // Pages with a way back of their own keep it over a notice.
-  for(auto const &[way, there, before] : {std::tuple{"~i", interface_page::menu_information, interface_page::menu}, {"sh", interface_page::registration, interface_page::campaigns}}) {
+  for(auto const &[way, there, before] : {std::tuple{"~ri", interface_page::menu_information, interface_page::more}, {"h", interface_page::registration, interface_page::more}, {"ch", interface_page::registration, interface_page::campaigns}}) {
     shown.type(way);
     std::string const from{std::format(" from page {}", std::to_underlying(there))};
     check(shown.front.current_page() == there, "the notice isn't raised" + from);

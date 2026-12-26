@@ -1165,7 +1165,7 @@ void check_mission_drag(workshop const &shop) {
   /// A drag that begins on a mission's buttons scrolls the list beside them as far as one on the list does, and leaves the
   /// buttons only for that
   auto const all{scenarios()};
-  auto const shown{shop.open(all.front(), "pilots")};
+  auto const shown{shop.open(*std::ranges::find(all, std::string{"missions in other worlds, dragged"}, &scenario::name), "pilots")};
   auto &front{shown->front};
   game::menu_touch touch{front};
   double now{1};
@@ -1185,7 +1185,6 @@ void check_mission_drag(workshop const &shop) {
     }
     return touch.release(at);
   }};
-  shown->type("lo");
   front.command(end);
   shown->type("\n");
   shown->draw();
