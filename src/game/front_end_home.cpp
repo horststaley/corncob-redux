@@ -326,7 +326,7 @@ void front_end::render_notice(render::framebuffer &target) const {
     canvas.text(area.left + margin, y, line, small, page_canvas::white);
     y += pitch;
   }
-  canvas.text(area.left + margin, last, on_phone() ? "Tap anywhere to continue" : "Press any key to continue", small, page_canvas::yellow);
+  canvas.text(area.left + margin, last, on_phone() ? "Tap anywhere to continue" : "Press almost any key to continue", small, page_canvas::yellow);
 }
 std::vector<std::string> front_end::notice_lines(size_t const columns) const {
   /// Long file paths are wrapped, rather than losing their end at the right edge
