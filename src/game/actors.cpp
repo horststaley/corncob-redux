@@ -68,6 +68,10 @@ bool objective_in_range(world::placed_object const &object, resources::object_de
   }
   return distance <= definition.limits.middle_squared;
 }
+actor_context const &nearest(std::span<actor_context const> const players, maths::world_position const &position) noexcept {
+  /// An actor goes for the nearer of two players
+  return players.size() > 1 && world::second_is_nearer(position, players[0].observer, players[1].observer) ? players[1] : players[0];
+}
 
 } // anonymous namespace
 
@@ -165,9 +169,9 @@ void actors::update_kla(world::placed_object &object, actor_context const &conte
     return;
   }
   uint16_t const distance{static_cast<uint16_t>(target->distance >> 6)};
-  if(distance <= effects.sound.kla_distance) {
-    effects.sound.kla_distance = distance;
-    last_kla_quality = effects.sound.kla_quality = static_cast<uint8_t>(object.quality());
+  if(distance <= effects.front().sound.kla_distance) {
+    effects.front().sound.kla_distance = distance;
+    last_kla_quality = effects.front().sound.kla_quality = static_cast<uint8_t>(object.quality());
   }
   auto const &parameters{resources::kla_qualities[object.quality()]};
   int16_t const pitch_error{static_cast<int16_t>(maths::word(target->bearing.pitch - object.attitude.pitch) >> 4)};
@@ -227,10 +231,10 @@ void actors::update_saucer(world::placed_object &object, actor_context const &co
   /// Saucers cycle attack, retreat, sideways and coasting modes around the current airbase rather than chasing the pilot directly
   if(auto const target{relative_target(object.position, context.target, 4)}; target && object.has(world::object_flag::collision_callback)) {
     auto const distance{maths::square_root(target->distance)};
-    if(distance <= effects.sound.saucer_distance) {
-      effects.sound.saucer_distance = distance;
+    if(distance <= effects.front().sound.saucer_distance) {
+      effects.front().sound.saucer_distance = distance;
       // BMRTIM derives pitch from remaining health before any objective-saucer repair
-      effects.sound.saucer_frequency = static_cast<uint8_t>(static_cast<unsigned int>(object.health) * 256 / 51 + 2);
+      effects.front().sound.saucer_frequency = static_cast<uint8_t>(static_cast<unsigned int>(object.health) * 256 / 51 + 2);
     }
   }
   auto const &parameters{resources::saucer_qualities[object.quality()]};
@@ -380,7 +384,7 @@ void actors::update_vehicle(world::placed_object &object, actor_context const &c
   uint16_t threshold{static_cast<uint16_t>(timed(maths::word(parameters.change_direction_threshold), step))};
   bool const stopped_nearby{tier == 0 && (object.flags & 4u) != 0};
   if(tier == 0 && !stopped_nearby) threshold = static_cast<uint16_t>(threshold * 4);
-  if(stopped_nearby || random.next() <= threshold) reset_vehicle(object, context.observer, tier, context.on_foot, random, effects);
+  if(stopped_nearby || random.next() <= threshold) reset_vehicle(object, context.observer, tier, context.on_foot, random, effects[context.player]);
   if((object.flags & 4u) != 0) {
     object.velocity = maths::fixed_vector{0, 0, 0};
     if(object.collision_group != 1) follow_vehicle(object, tier);
@@ -458,14 +462,14 @@ void actors::update_orb(world::placed_object &object, actor_context const &conte
   if(object.type == world::object_type::generator_orb) {
     auto const target{relative_target(object.position, context.observer)};
     if(target && target->distance <= 2000) {
-      effects.sound.orb_distance = std::min(effects.sound.orb_distance, static_cast<uint16_t>(std::min(63, target->distance * 70 / 2000)));
-      effects.orb_distortion = std::max(effects.orb_distortion, static_cast<uint16_t>(std::min(35, 71 - target->distance * 70 / 2000)));
+      effects.front().sound.orb_distance = std::min(effects.front().sound.orb_distance, static_cast<uint16_t>(std::min(63, target->distance * 70 / 2000)));
+      effects[context.player].orb_distortion = std::max(effects[context.player].orb_distortion, static_cast<uint16_t>(std::min(35, 71 - target->distance * 70 / 2000)));
       if(object.has(world::object_flag::special) && !context.on_foot) {
         unsigned int const divisor{std::max(10u, static_cast<unsigned int>(target->distance) * target->distance / 5000u)};
         for(unsigned int axis{0}; axis != 3; ++axis) {
           int32_t const delta{maths::dword(static_cast<int64_t>(object.position[axis]) - context.observer[axis])};
           auto const acceleration{maths::word((delta >> 3) / static_cast<int>(divisor))};
-          effects.attraction[axis] = maths::word(effects.attraction[axis] + timed(acceleration, step));
+          effects[context.player].attraction[axis] = maths::word(effects[context.player].attraction[axis] + timed(acceleration, step));
         }
       }
     }
@@ -518,22 +522,22 @@ void actors::update_mortar(world::placed_object &object, actor_context const &co
 }
 proximity_sound const &actors::proximity() const noexcept {
   /// Retain the nearest active proximity sources, independently of actor order and distant updates.
-  return effects.sound;
+  return effects.front().sound;
 }
 
-void actors::refresh_census(maths::world_position const &observer) {
+void actors::refresh_census(maths::world_position const &observer, maths::world_position const *const second) {
   /// Prime freshly loaded/relocated neighbourhoods before goals consume the preceding active-object counts
   previous_counts.fill(0);
   for(auto const &object : theatre.objects) {
     if(object.has(world::object_flag::present) && object.has(world::object_flag::updates)
-      && world::in_active_neighbourhood(object.position, observer)) {
+      && (world::in_active_neighbourhood(object.position, observer) || (second && world::in_active_neighbourhood(object.position, *second)))) {
       count_actor(object, previous_counts);
     }
   }
   observed_aliens = std::max(observed_aliens, previous_counts[std::to_underlying(world::object_type::alien)]);
   census_ready = true;
 }
-void actors::steering_elapsed(actor_context const &context, double const seconds) {
+void actors::steering_elapsed(std::span<actor_context const> const players, double const seconds) {
   double const ratio{seconds / timing::seconds_per_step};
   auto turn{[&](maths::angle desired, maths::angle &current, uint16_t limit, double &fraction){
     double const error{maths::word(desired - current) - fraction};
@@ -542,6 +546,7 @@ void actors::steering_elapsed(actor_context const &context, double const seconds
   }};
   for(auto &object : theatre.objects) {
     if(!object.has(world::object_flag::present) || !object.has(world::object_flag::updates)) continue;
+    auto const &context{nearest(players, object.position)};
     if(object.type == world::object_type::kla && object.timer < 23900) {
       auto const target{relative_target(object.position, context.target, 4)};
       if(!target) continue;
@@ -583,8 +588,24 @@ void actors::steering_elapsed(actor_context const &context, double const seconds
 }
 
 actor_effects const &actors::advance(actor_context const &context, flight::time_step const step) {
+  advance(std::span{&context, 1}, step);
+  return effects[context.player];
+}
+actor_effects const &actors::felt(unsigned int const player) const noexcept {
+  /// What the last pass did to this player
+  return effects[player];
+}
+void actors::release(unsigned int const player) noexcept {
+  /// Nothing the last pass, or a contact since, did to this player reaches the next pass or the time between; the sounds and the parking stay
+  weapons.take_vehicle_effects(player);
+  auto &own{effects[player]};
+  static_cast<vehicle_effects &>(own) = {};
+  own.hallucination = own.orb_distortion = 0;
+  own.attraction = maths::fixed_vector{0, 0, 0};
+}
+void actors::advance(std::span<actor_context const> const players, flight::time_step const step, bool const keep_airfield) {
   /// Update actors throughout the world; local objectives and production use installation-centred censuses.
-  if(step.seconds > 0) steering_elapsed(context, step.seconds);
+  if(step.seconds > 0) steering_elapsed(players, step.seconds);
   if(step.seconds > 0 && !step.clock_tick) {
     for(unsigned int i{0}; i < weapons.stored_objects(); ++i) {
       auto &object{theatre.objects[i]};
@@ -592,12 +613,12 @@ actor_effects const &actors::advance(actor_context const &context, flight::time_
         world::advance_motion(object, geometry.definition(object.type).rotate_below_tier != 0, random, step);
       }
     }
-    return effects;
+    return;
   }
   effects = {};
-  static_cast<vehicle_effects&>(effects) = weapons.take_vehicle_effects();
-  effects.sound.kla_quality = last_kla_quality;
-  if(!census_ready) refresh_census(context.observer);
+  for(auto const &player : players) static_cast<vehicle_effects&>(effects[player.player]) = weapons.take_vehicle_effects(player.player);
+  effects.front().sound.kla_quality = last_kla_quality;
+  if(!census_ready) refresh_census(players.front().observer, players.size() > 1 ? &players[1].observer : nullptr);
   flight::time_step const decisions{step.elapsed, step.normal, step.seconds > 0 ? timing::seconds_per_step : 0};
   quality_counts aaa{};
   quality_counts kla{};
@@ -614,6 +635,7 @@ actor_effects const &actors::advance(actor_context const &context, flight::time_
     if(!object.has(world::object_flag::present)) continue;
     auto const &definition{geometry.definition(object.type)};
     if(!object.has(world::object_flag::updates)) continue;
+    auto const &context{nearest(players, object.position)};
     if(i < weapons.stored_objects()) {
       if(object.timer != 0) --object.timer;
       if(object.motion.spin != maths::fixed_vector{0, 0, 0} || object.motion.gravity != 0 || object.motion.dispersion != 0 || object.velocity != maths::fixed_vector{0, 0, 0}) {
@@ -686,7 +708,7 @@ actor_effects const &actors::advance(actor_context const &context, flight::time_
       if(auto const target{relative_target(object.position, context.observer)}; target && target->distance <= 1000) {
         object.flags |= 4u;
         int const proximity{1000 - target->distance};
-        effects.hallucination = std::max(effects.hallucination, static_cast<uint16_t>(proximity * proximity / 31));
+        effects[context.player].hallucination = std::max(effects[context.player].hallucination, static_cast<uint16_t>(proximity * proximity / 31));
       }
       break;
     case portal:
@@ -703,10 +725,16 @@ actor_effects const &actors::advance(actor_context const &context, flight::time_
         ++object.timer;
         break;
       }
-      if(auto const reset{tower_parking_reset(object.position, context.observer)}; reset != parking_reset::unchanged) effects.parking = reset;
-      theatre.start.x = maths::dword(static_cast<int64_t>(object.position.x) + 3001 - 2 * 65'536);
-      theatre.start.y = maths::dword(static_cast<int64_t>(object.position.y) - 16'000);
+      {
       ++object.timer;
+      int32_t const start_x{maths::dword(static_cast<int64_t>(object.position.x) + 3001 - 2 * 65'536)};
+      int32_t const start_y{maths::dword(static_cast<int64_t>(object.position.y) - 16'000)};
+      // the airfield kept, its own tower alone still parks its aircraft
+      if(keep_airfield && (theatre.start.x != start_x || theatre.start.y != start_y)) break;
+      if(auto const reset{tower_parking_reset(object.position, context.observer)}; reset != parking_reset::unchanged) effects.front().parking = reset;
+      theatre.start.x = start_x;
+      theatre.start.y = start_y;
+    }
       break;
     case fuel_dump:
     case tet:
@@ -732,7 +760,6 @@ actor_effects const &actors::advance(actor_context const &context, flight::time_
   observed_aliens = std::max(observed_aliens, counts[std::to_underlying(world::object_type::alien)]);
   previous_counts = counts;
   weapons.observe_defences(aaa, kla);
-  return effects;
 }
 
 } // namespace corncob::game

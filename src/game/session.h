@@ -131,7 +131,8 @@ struct player_state {
   bool low_altitude{false};
 };
 
-// The world and its player, whose own state it inherits, so that the two stay apart.
+// The world and its player, whose own state it inherits, so that the two stay apart. With two players it holds the state of
+// the selected one, and the other's beside it.
 class session : private player_state {
 #ifndef NDEBUG
   friend struct capture_access;                                                // Optional developer capture tool; absent from release builds.
@@ -170,7 +171,22 @@ private:
   bool visiting_tower{false};
   bool steering_warned{false};
   std::optional<resources::radio_notice> radio;
+  std::optional<player_state> other;                                           // With two players, the one not selected; the selected one's is this.
+  unsigned int selected{0};
+  input_state second_input;
 
+  static bool out(player_state const &state) noexcept;
+  player_state const &state_of(unsigned int player) const noexcept;
+  player_state const *flown_by(unsigned int index) const noexcept;
+  void each_state(std::function_ref<void(player_state &)> change);               // What holds for the whole game, for both players.
+  bool on_foot_view(player_state const &state) const;
+  maths::world_position observer_of(player_state const &state) const;
+  unsigned int nearer_player(maths::world_position const &position) const;
+  void feel_enemies(actor_effects const &effects, flight::time_step step);
+  void meet_world(flight::time_step step);
+  void move_player(input_state const &input, actor_effects const &effects, flight::time_step step);
+  void fire_weapons(input_state const &input, flight::time_step step);
+  void report(input_state const &input, unsigned int previous_objectives, flight::time_step step);
   void advance_step(input_state const &input, flight::time_step step, std::optional<std::function_ref<void()>> draw_frame);
   void update_person_elapsed(input_state const &input, flight::time_step step);
   void update_aircraft(input_state const &input, flight::time_step step);
@@ -186,6 +202,7 @@ private:
   void enter_aircraft(unsigned int index);
   void leave_aircraft();
   void retain_aircraft();
+  void refresh_enemies();
   std::optional<world::placed_object> body(bool on_foot) const;
   std::optional<graphics::flown_aircraft> flown(bool on_foot) const;
   std::optional<graphics::aircraft_wake> wake() const;
@@ -197,6 +214,23 @@ private:
 public:
   session(resources::geometry_bank const &geometry, world::theatre theatre, bool reserve_aircraft = false);
   void press(action command);
+  // A second player, aboard a standard aircraft standing at this place. Commands, readings and views are the selected
+  // player's: the first's, 0, unless select says otherwise. Pausing pauses both. There is no map, radio or tower visit.
+  void add_second_player(maths::world_position const &position, maths::angles attitude);
+  bool two_players() const noexcept {
+    return other.has_value();
+  }
+  void select(unsigned int player) noexcept;
+  unsigned int selected_player() const noexcept {
+    return selected;
+  }
+  // The selected player starts again, unhurt, aboard a new standard aircraft standing at this place with its engine off.
+  // Throws if no aircraft can be placed.
+  void start_in_aircraft(maths::world_position const &position, maths::angles attitude);
+  // The second player's controls for the steps that follow; those given to the steps are the first's, whoever is selected.
+  void set_second_input(input_state const &input) {
+    second_input = input;
+  }
   session(session const &) = delete;
   session &operator=(session const &) = delete;
   session(session &&) = delete;

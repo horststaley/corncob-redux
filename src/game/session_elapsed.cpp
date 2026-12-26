@@ -6,7 +6,7 @@
 namespace corncob::game {
 
 double session::update_frame(double const timestamp, input_state const &requested, bool const accelerated) {
-  bool const fast{accelerated && !map && !builder && !paused};
+  bool const fast{accelerated && !map && !builder && !paused && !other};
   auto input{requested};
   input.accelerated_walking = fast && mode == player_mode::on_foot && !remote;
   double const seconds{host_clock.advance(timestamp, !paused && !visiting_tower && !finished(), fast)};
@@ -27,6 +27,7 @@ void session::advance_time(input_state const &requested, double seconds) {
       .clock_tick{tick}
     }, std::nullopt);
     input.look_yaw = input.look_pitch = 0;
+    second_input.look_yaw = second_input.look_pitch = 0;
     seconds -= duration;
   }
 }

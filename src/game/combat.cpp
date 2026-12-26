@@ -255,9 +255,9 @@ void combat::observe_vehicle_site(uint16_t const rest) noexcept {
   /// VESTTIM leaves the last visited quality's rest interval for its subsequent collision reset
   vehicle_site_rest = rest;
 }
-vehicle_effects combat::take_vehicle_effects() {
+vehicle_effects combat::take_vehicle_effects(unsigned int const player) {
   /// Contacts discovered during collision processing feed the next retained actor pass
-  return std::exchange(hit_vehicle_effects, {});
+  return std::exchange(hit_vehicle_effects[player], {});
 }
 void combat::impact_sound() noexcept {
   /// BIGBOOM requests impact audio without creating an additional geometric explosion
@@ -424,7 +424,7 @@ contact_continuation combat::damage(unsigned int const index, world::placed_obje
   bool const vehicle{object.type == ground_vehicle || object.type == rescue_van};
   if(vehicle) object.position.z = 0;
   auto const react_vehicle{[&]{
-    reset_vehicle(object, current_observer, vehicle_tier(object, current_observer), observer_on_foot, random, hit_vehicle_effects);
+    reset_vehicle(object, current_observer, vehicle_tier(object, current_observer), observer_on_foot, random, hit_vehicle_effects[observing_player]);
   }};
   if(object.type == ground_crew && (geometry.definition(attacker.type).properties & std::to_underlying(world::object_property::forcefield)) != 0) return original_partner;
   if(object.type == alien && attacker.type != bullets) return original_partner;
@@ -665,11 +665,12 @@ void combat::update_projectile(unsigned int const index, maths::world_position c
   }
   static_cast<void>(step);
 }
-void combat::move(maths::world_position const &observer, flight::time_step const step, bool const on_foot, uint32_t const fast_ticks) {
+void combat::move(maths::world_position const &observer, flight::time_step const step, bool const on_foot, uint32_t const fast_ticks, unsigned int const player) {
   /// Advance independent effect/bullet lifetimes and retain fixed pool indices for collisions and later saves
   tick_step = step;
   current_observer = maths::world_position{observer};
   observer_on_foot = on_foot;
+  observing_player = player;
   current_tick = fast_ticks;
   for(unsigned int i{scenery_count}; i != scenery_count + effect_capacity; ++i) {
     auto &object{theatre.objects[i]};
