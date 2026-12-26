@@ -291,7 +291,7 @@ second's. It needs a controller: with one, the second player has it and the
 first the keyboard; with two, each has one, and the first can use the keyboard
 as well. The iPhone app doesn't have it.
 
-![Two players over White Sands' runway: above, the first behind the second's aircraft; below, the second's from behind, with the first in its mirror](docs/two-players/gpu.jpg)
+![Two players over White Sands' runway: above, the first behind the second's aircraft; below, the second's from behind](docs/two-players/gpu.jpg)
 
 | Controller | In the aircraft | On foot |
 | --- | --- | --- |
@@ -303,7 +303,7 @@ as well. The iPhone app doesn't have it.
 | Left stick pressed | Brakes | |
 | Right stick pressed | Eject | Open the parachute |
 | D-pad | Look around | Look around |
-| Back | Next view: open, from behind, instrument panel | The same |
+| Back | Next view: open, from behind, from behind with the mirror, instrument panel | The same |
 | Start | Pause both players | The same |
 
 A line along the top of each view gives that player's speed, height, throttle,

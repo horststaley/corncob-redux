@@ -48,7 +48,8 @@ void fly_with_pads(session &game, std::array<std::optional<pad_sample>, 2> const
                    std::array<input_state, 2> &inputs);
 
 // Puts both players in standard aircraft at the two ends of White Sands' runway, each heading for the other's end but to
-// one side of the other, with the view ahead unhindered by the cockpit's panel.
+// one side of the other, with nothing over the view: no cockpit panel, and no rear-view mirror until turned on, as in half
+// a screen it lies right under the aircraft seen from behind.
 void begin_two_players(session &game);
 
 // The selected player's readings, in place of the panel: speed, height, throttle, bombs, damage, and what needs saying.

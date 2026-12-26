@@ -38,11 +38,18 @@ input_state fly_with_pad(session &game, pad_sample const &now, pad_sample const 
   auto pressed{[&](bool pad_sample::*const button){return (now.*button) && !(before.*button);}};
   if(pressed(&pad_sample::start)) game.press(action::pause);
   if(pressed(&pad_sample::back)) {
-    // From the open view to the one from behind, then the cockpit's panel, and round again.
-    if(game.chasing()) {
-      game.press(action::first_person);
+    // From the open view to the one from behind, then its mirror too, then the cockpit's panel, and round again.
+    if(!game.chasing()) {
+      if(game.cockpit_shown()) {
+        game.press(action::toggle_cockpit);
+        if(game.rear_mirror()) game.press(action::toggle_rear);
+      } else {
+        game.press(action::third_person);
+      }
+    } else if(!game.rear_mirror()) {
+      game.press(action::toggle_rear);
     } else {
-      game.press(game.cockpit_shown() ? action::toggle_cockpit : action::third_person);
+      game.press(action::first_person);
     }
   }
   if(pressed(&pad_sample::x)) game.press(action::drop_bomb);
@@ -101,6 +108,7 @@ void begin_two_players(session &game) {
   for(unsigned int const player : {1u, 0u}) {
     game.select(player);
     if(game.cockpit_shown()) game.press(action::toggle_cockpit);
+    if(game.rear_mirror()) game.press(action::toggle_rear);
   }
 }
 

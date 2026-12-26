@@ -51,7 +51,7 @@ void check_pads(corncob::resources::geometry_bank const &geometry) {
     return result;
   }};
   auto flaps{[](game::session const &game){return game.craft().flaps;}};
-  auto view{[](game::session const &game){return std::array{game.chasing(), game.cockpit_shown()};}};
+  auto view{[](game::session const &game){return std::array{game.chasing(), game.rear_mirror(), game.cockpit_shown()};}};
   std::array<game::pad_sample, 2> before{};
   auto hold{[&](unsigned int const player, game::pad_sample const &pad, game::input_state const &keyboard = {}){
     std::array<std::optional<game::pad_sample>, 2> pads{};
@@ -74,10 +74,10 @@ void check_pads(corncob::resources::geometry_bank const &geometry) {
   auto const both{hold(0, {.stick{32'767, 0}, .right_trigger{true}}, {.stick{.roll{-512}}, .throttle_up{true}})};
   require(both[0].stick.roll == -512 && both[0].weapons.gun && both[0].throttle_up, "the first player's keyboard and controller do not act together");
 
-  for(auto const &expected : {std::array{true, false}, std::array{false, true}, std::array{false, false}}) {
+  for(auto const &expected : {std::array{true, false, false}, std::array{true, true, false}, std::array{false, true, true}, std::array{false, false, false}}) {
     hold(1, {.back{true}});
     hold(1, {});
-    require(of(1, view) == expected && of(0, view) == std::array{false, false}, "Back does not go round its own player's views");
+    require(of(1, view) == expected && of(0, view) == std::array{false, false, false}, "Back does not go round its own player's views");
   }
   hold(1, {.start{true}});
   require(session.is_paused() && of(0, [](game::session const &game){return game.is_paused();}), "Start did not pause both players");
