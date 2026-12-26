@@ -164,7 +164,7 @@ bool front_end::fills_screen(interface_page const which) const noexcept {
 }
 bool front_end::fills_screen() const noexcept {
   /// A notice looks like the page it is raised from
-  return fills_screen(page == interface_page::notice ? information_return : page);
+  return fills_screen(page == interface_page::notice ? notice_before : page);
 }
 render::video_size front_end::page_size() const noexcept {
   return fills_screen() ? render::video_size{static_cast<unsigned int>(page_screen.across), static_cast<unsigned int>(page_screen.down)} : menu_size;
