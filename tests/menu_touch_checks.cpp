@@ -1188,6 +1188,13 @@ void check_touch(workshop const &shop) {
   touch.frame(now += 3);
   touch.unseen();
   check(!tap(eager, 0.1) && !tap(eager, 0.5) && front.current_page() == interface_page::control_setup, "a tap chose from a page that hadn't shown for long");
+  // The phone unfolds under a finger, which is then over another place of the page.
+  touch.press(eager, now += 1);
+  front.use_screen({.height{500}, .down{500}, .thumb{44}});
+  shown->draw();
+  touch.frame(now);
+  check(!touch.release({eager.x, eager.y - 100}, now + 0.1) && first_row(*shown) == 0, "a finger held still as the phone unfolds scrolled the page");
+  front.use_screen({});
   auto const missed{tap({2, 2}, 1)};
   check(missed && missed->item == "none", "a tap beside everything isn't told of");
   now += 1;
