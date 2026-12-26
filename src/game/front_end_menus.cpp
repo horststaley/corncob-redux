@@ -272,9 +272,13 @@ void front_end::render_menus(render::framebuffer &target) const {
     }
     spots.push_back({.left{58 * 8}, .top{22 * 16}, .right{640}, .bottom{400}, .act{'f'}});
   }};
+  interface_page const view{page == interface_page::menu_information || page == interface_page::notice ? information_return
+    : page == interface_page::no_aircraft || page == interface_page::no_objectives ? interface_page::starting_airfield
+    : page == interface_page::completed_theatre ? interface_page::theatre_delete
+    : page == interface_page::unavailable_pilot || page == interface_page::resurrect_activate ? interface_page::pilots : page};
   screen.frame("Main Menu");
   screen.text(10, 6, "Use arrow keys or type highlighted letter to choose action:", 11);
-  options(27, 8, std::span{main_choices}.first(settings.classic_menus ? 11 : 13), selected(interface_page::menu));
+  options(27, 8, std::span{main_choices}.first(view == interface_page::menu && !session_running && !settings.classic_menus ? 13 : 11), selected(interface_page::menu));
   if(!session_running) rows_of(interface_page::menu, 27, 8, 70, choice_count());
   screen.text(9, 21, "Active pilot:", 14);
   screen.text(24, 21, pilot_label(pilot));
@@ -284,10 +288,6 @@ void front_end::render_menus(render::framebuffer &target) const {
   screen.text(19, 23, controls.joystick_device == -2 || !joystick_found ? "Keyboard" : "Joystick");
   screen.text(53, 23, "Music", 14);
   screen.text(59, 23, music_on ? "On " : "Off", 11);
-  interface_page const view{page == interface_page::menu_information || page == interface_page::notice ? information_return
-    : page == interface_page::no_aircraft || page == interface_page::no_objectives ? interface_page::starting_airfield
-    : page == interface_page::completed_theatre ? interface_page::theatre_delete
-    : page == interface_page::unavailable_pilot || page == interface_page::resurrect_activate ? interface_page::pilots : page};
   bool const roster{view == interface_page::roster || view == interface_page::pilots || view == interface_page::pilot_name
     || view == interface_page::pilot_activate || view == interface_page::pilot_delete || view == interface_page::pilot_resurrect};
   bool const combat{view == interface_page::theatres || view == interface_page::new_theatre || view == interface_page::open_theatre
