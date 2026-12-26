@@ -186,6 +186,37 @@ void check_aircraft_kept(corncob::resources::geometry_bank const &geometry) {
   require(taken.flags == flags && apart.mode(0) == game::player_mode::in_aircraft, "a player starting again took the other's aircraft away");
 }
 
+void check_wrecks(corncob::resources::geometry_bank const &geometry) {
+  /// The aircraft of a player who is out runs out of time too, and their view stays where it was
+  for(bool const aboard : {false, true}) {
+    two_player_game both{geometry};
+    auto &session{both.session};
+    if(aboard) {
+      session.select(1);
+      session.relocate({.title{}, .position{both.first.x, both.first.y + 200'000, 100}, .heading{0x3000}});
+      session.select(0);
+      session.advance({});
+      require(both.mode(1) == game::player_mode::dead, "an aircraft in the ground did not crash");
+    } else {
+      both.fall(1);
+    }
+    auto view{[](game::session const &game){return maths::world_position{game.camera().position};}};
+    auto facing{[](game::session const &game){auto const attitude{game.camera().attitude}; return std::array{attitude.heading, attitude.pitch, attitude.roll};}};
+    auto const seen{both.of(1, view)};
+    auto const faced{both.of(1, facing)};
+    auto const at{both.place(1)};
+    auto &objects{const_cast<world::theatre &>(session.world()).objects};
+    auto const left{std::ranges::find_if(objects, [&](auto const &object){return object.type == world::object_type::aircraft && object.flags != 0 && object.position == at;})};
+    require(left != objects.end(), "a player who is out has no aircraft left behind");
+    for(unsigned int step{0}; step != 200; ++step) session.advance({});
+    require(left->timer < 31'900, "the aircraft of a player who is out lasts for ever");
+    left->timer = 1;
+    for(unsigned int step{0}; step != 3; ++step) session.advance({});
+    require(left->flags == 0 && both.of(1, view) == seen && both.of(1, facing) == faced, "a player's view did not outlast their aircraft");
+    require(both.mode(0) == game::player_mode::in_aircraft, "one player's end was the other's too");
+  }
+}
+
 void check_nearest(corncob::resources::geometry_bank const &geometry) {
   /// A KLA between two players turns to the nearer, whichever is first
   for(bool const swapped : {false, true}) {
@@ -395,6 +426,7 @@ int main() {
   check_pause(geometry);
   check_out_and_again(geometry);
   check_aircraft_kept(geometry);
+  check_wrecks(geometry);
   check_nearest(geometry);
   check_step(geometry);
   check_whole_game(geometry);
