@@ -194,10 +194,10 @@ D-pad and A and B.
 
 ### Renderers
 
-The game starts on the CPU renderer, the original's look. **Renderer: GPU** in
-the modern looks' options draws the 3D views with Metal and turns on every
-modern look not chosen otherwise, as on the Mac and PC. Saves and settings stay
-in the app's own storage. The Files app shows its Documents folder, where the
+The game starts on the CPU renderer, the original's look. **Renderer** in
+the options, under Graphics, draws the 3D views with Metal once set to GPU, and
+turns on every modern look not chosen otherwise, as on the Mac and PC. Saves
+and settings stay in the app's own storage. The Files app shows its Documents folder, where the
 developer options below write frame times and stills.
 
 Leaving the app, for the home screen or a call, pauses the flight in the menu,
