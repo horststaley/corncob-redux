@@ -263,6 +263,7 @@ private:
   // Does it, or says why it can't be done.
   void attempt(std::function<void()> const &act);
   void launch_combat();
+  void open_chosen_world();
   void launch();
   launch_request training_launch() const;
   bool ready_to_fly();

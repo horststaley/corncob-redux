@@ -8,9 +8,11 @@
 #include <iostream>
 #include <iterator>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 #include "game/front_end.h"
 #include "game/menu_touch.h"
@@ -1014,6 +1016,42 @@ void check_notice(std::filesystem::path const &scratch) {
   }
 }
 
+void check_beneath_notice(std::filesystem::path const &scratch) {
+  /// The page beneath a notice shows what it has selected, as it does once the notice is left
+  for(auto const &[way, downs] : {std::pair{"da", 9}, {"de", 9}, {"s", 5}, {"co", 7}, {"ca", 1}, {"cd", 1}, {"cf", 3}, {"tn", 2}, {"tw", 2}, {"o", 25}, {"o\n", 15}}) {
+    menus before{fresh(scratch / "beneath")};
+    for(char name{'A'}; name != 'M'; ++name) before.career.create_pilot(std::string{"Pilot "} + name);
+    for(auto const *const world : {"dusk", "morning"}) before.career.open_theatre(world, world::load_theatre(world));
+    before.front.options().classic_menus = true;                               // Whose pages these are.
+    before.front.options().save(before.folder / "redux.cfg");
+    std::filesystem::create_directory(before.folder / "redux.cfg.tmp");
+    menus shown{before.folder};
+    shown.type(way);
+    for(int n{0}; n != downs; ++n) shown.front.command(down);
+    std::string const about{std::format(" after '{}'", way)};
+    auto const page{shown.front.current_page()};
+    shown.front.set_fullscreen(!shown.front.options().fullscreen);
+    check(shown.front.current_page() == interface_page::notice, "a screen that can't be kept isn't told of" + about);
+    shown.front.render(shown.frame);
+    auto const beneath{shown.frame.pixels};
+    shown.type("\n");
+    check(shown.front.current_page() == page && page != interface_page::menu, "a notice leads elsewhere than back" + about);
+    shown.front.render(shown.frame);
+    // The rows of text above and below the notice's own.
+    for(auto const &[from, to] : {std::pair{6, 9}, {18, 25}}) {
+      auto const part{[&](auto const &pixels){return std::span{pixels}.subspan(from * 16 * 640, (to - from) * 16 * 640);}};
+      check(std::ranges::equal(part(beneath), part(shown.frame.pixels), [](auto const &a, auto const &b){return a.red == b.red && a.green == b.green && a.blue == b.blue;}), std::format("the page beneath a notice shows something else from row {}{}", from, about));
+    }
+    if(way != std::string_view{"de"}) continue;
+    // Over a question about the pilot chosen, it stands on the roster too.
+    shown.type("\n");
+    check(shown.front.current_page() == interface_page::unavailable_pilot, "a pilot alive is resurrected");
+    shown.front.set_fullscreen(!shown.front.options().fullscreen);
+    shown.front.render(shown.frame);
+    check(std::ranges::equal(beneath, shown.frame.pixels, [](auto const &a, auto const &b){return a.red == b.red && a.green == b.green && a.blue == b.blue;}), "a notice over a question isn't drawn over the roster");
+  }
+}
+
 void check_two_notices(std::filesystem::path const &scratch) {
   /// Alt+Enter over a notice, when the settings can't be written, tells of that too, and the way back is still there
   menus shown{fresh(scratch / "notice")};
@@ -1112,26 +1150,33 @@ void check_damage(std::filesystem::path const &scratch) {
 void check_damage_meanwhile(std::filesystem::path const &scratch) {
   /// A saved world damaged while the list or a flight's reports show is told of once, and any key then leads to the main menu,
   /// or back to the list while it shows another campaign
-  for(std::string const way : {"le", "lo", "lf", "l\ne", "l\nf", "l\n\n"}) {
+  for(std::string const way : {"le", "lo", "lf", "l\ne", "l\nf", "l\n\n", "lt\n\n", "ltf", "f"}) {
     menus shown{fresh(scratch / "damage")};
     shown.career.create_pilot("Avery");
     shown.career.open_theatre("morning", world::load_theatre("morning"));
+    if(way == "f") shown.front.options().last_mission = game::flown_mission{.theatre{"training"}, .pilot{"Avery"}};
     shown.type(way.substr(0, way.size() - 1));
     damage(shown.folder);
     shown.type(way.substr(way.size() - 1));
+    check(!shown.front.take_launch(), "a flight whose end can't be kept is launched after " + way);
     if(way == "lo") shown.type("e");
     check(shown.front.current_page() == interface_page::notice, "a world damaged as the list shows isn't told of after " + way);
     shown.type("\n");
     check(shown.front.current_page() == (way == "lo" ? interface_page::missions : interface_page::menu), "a world damaged as the list shows keeps its notice from being left after " + way);
   }
-  menus building{fresh(scratch / "damage")};
-  building.career.create_pilot("Avery");
-  building.career.open_theatre("morning", world::load_theatre("morning"));
-  building.type("co");
-  check(building.front.current_page() == interface_page::new_theatre, "the worlds to open don't show");
-  damage(building.folder);
-  building.type("b");
-  check(building.front.current_page() == interface_page::notice && !building.front.take_launch(), "a world damaged as another is to be built in isn't told of");
+  // Neither opening another nor building in it opens anything then.
+  for(char const key : {'b', '\n'}) {
+    menus shown{fresh(scratch / "damage")};
+    shown.career.create_pilot("Avery");
+    shown.career.open_theatre("morning", world::load_theatre("morning"));
+    shown.type("co");
+    check(shown.front.current_page() == interface_page::new_theatre, "the worlds to open don't show");
+    damage(shown.folder);
+    shown.type(std::string{key});
+    std::string const about{key == 'b' ? " to build in" : ""};
+    check(shown.front.current_page() == interface_page::notice && !shown.front.take_launch(), "a damaged world isn't told of as another is opened" + about);
+    check(shown.career.active_theatre() == 0u && !std::filesystem::exists(shown.folder / "THT" / "2.THT"), "a world is opened beside a damaged one" + about);
+  }
   for(char const key : {'\n', '~', 'f'}) {
     menus shown{fresh(scratch / "damage")};
     shown.career.create_pilot("Avery");
@@ -1358,6 +1403,7 @@ int main(int const argc, char const *const argv[]) {
   check_failures(scratch);
   check_wheel(scratch);
   check_notice(scratch);
+  check_beneath_notice(scratch);
   check_two_notices(scratch);
   check_damage(scratch);
   check_damage_meanwhile(scratch);

@@ -184,8 +184,18 @@ void front_end::launch_combat() {
     ? interface_page::no_objectives : interface_page::starting_airfield);
   if(page == interface_page::starting_airfield) selection = starting_airfield;
 }
+void front_end::open_chosen_world() {
+  /// The worlds already open are read first, so that nothing is opened beside one that can't be
+  saved_theatres = campaign.theatres();
+  auto const &definition{world::theatres(group)[selection]};
+  campaign.open_theatre(definition.name, world::load_theatre(definition.name));
+  saved_theatres = campaign.theatres();
+  remember_group(group);                                                       // Opening a theatre chooses its campaign, even after a show.
+}
 void front_end::launch() {
-  /// The one way out of the menus to a mission, which is remembered to fly again
+  /// The one way out of the menus to a mission, which is remembered to fly again. The saved worlds are read as it ends, so one
+  /// that can't be is told of here
+  saved_theatres = campaign.theatres();
   pending_launch = std::exchange(prepared_launch, std::nullopt);
   offers_again = true;
   auto const *const pilot{campaign.active_pilot()};
@@ -603,13 +613,8 @@ void front_end::accept() {
       }
       break;
     case interface_page::new_theatre:
-      {
-      auto const &definition{world::theatres(group)[selection]};
-      campaign.open_theatre(definition.name, world::load_theatre(definition.name));
-      saved_theatres = campaign.theatres();
-      remember_group(group);                                              // Opening a theatre chooses its campaign, even after a show.
+      open_chosen_world();
       navigate(interface_page::theatres);
-    }
       break;
     case interface_page::open_theatre:
       {
@@ -1757,12 +1762,9 @@ void front_end::character(uint32_t const codepoint) {
   }
   if(page == interface_page::new_theatre && (codepoint == 'b' || codepoint == 'B')) {
     attempt([this]{
-      auto const &definition{world::theatres(group)[selection]};
-      campaign.open_theatre(definition.name, world::load_theatre(definition.name));
-      saved_theatres = campaign.theatres();
-      remember_group(group);                                                   // Building in a theatre opens it, as accepting it would.
+      open_chosen_world();                                                     // Building in a theatre opens it, as accepting it would.
       pending_launch = launch_request{
-        .theatre{std::string{definition.name}},
+        .theatre{std::string{world::theatres(group)[selection].name}},
         .invincible{true},
         .comments{false},
         .editing{true},
