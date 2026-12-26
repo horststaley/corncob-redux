@@ -930,22 +930,14 @@ void session::advance_step(input_state const &requested, flight::time_step const
   }};
   advance_clock();
   if(step.clock_tick) frame = advance_frame(frame);
-  // A placed aircraft's time runs out in the end. With two players one lasts as long as it is flown, and is its pilot's no
-  // more once its time is up: its slot may be another's next.
+  // A placed aircraft's time runs out in the end. With two players one lasts as long as it is flown, or looked on from by
+  // the one who died in it; left on foot, it is its pilot's no more once its time is up: its slot may be another's next.
   if(other) {
     each_state([&](player_state &state){
       if(!state.controlled_aircraft) return;
       auto &timer{theatre.objects[*state.controlled_aircraft].timer};
-      if(state.mode == player_mode::in_aircraft || (state.mode == player_mode::on_foot && state.remote)) {
-        timer = 32'000;
-      } else if(timer == 0) {
-        // one whose view stayed with it, having died aboard, looks on from there
-        if(!on_foot_view(state)) {
-          state.person.position = maths::world_position{state.aircraft.position};
-          state.person.attitude = state.aircraft.attitude;
-        }
-        state.controlled_aircraft.reset();
-      }
+      if(state.remote || !on_foot_view(state)) timer = 32'000;
+      else if(timer == 0) state.controlled_aircraft.reset();
     });
   }
   each_player([&](input_state const &input){
@@ -1240,6 +1232,7 @@ void session::start_in_aircraft(maths::world_position const &position, maths::an
   fresh.rear = rear;
   fresh.chase_view = chase_view;
   fresh.ground_detail = ground_detail;
+  enemies.release(selected);                                                   // A rescue or a capture was the last life's.
   bool const cockpit_kept{cockpit};
   static_cast<player_state &>(*this) = std::move(fresh);
   person.position = maths::world_position{position};
