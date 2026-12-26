@@ -355,16 +355,17 @@ void front_end::render_menus(render::framebuffer &target) const {
     options(10, 10, roster_choices, selected(interface_page::roster));
     rows_of(interface_page::roster, 10, 10, 46, roster_choices.size());
     screen.text(3, 21, "Active pilot:  " + pilot_label(pilot, true));
-    unsigned int const first{page == interface_page::pilots ? first_shown() : view == interface_page::pilots && selection >= 14 ? selection - 13 : 0};
+    // A question is about the pilot asked for, wherever it was asked from.
+    unsigned int const chosen_index{view == interface_page::pilots && page != interface_page::unavailable_pilot && page != interface_page::resurrect_activate ? selection : pilot_index};
+    unsigned int const first{page == interface_page::pilots ? first_shown() : view == interface_page::pilots && chosen_index >= 14 ? chosen_index - 13 : 0};
     auto const pilots{campaign.pilots()};
     for(unsigned int n{first}; n < pilots.size() && n < first + 14; ++n) {
       int const row{8 + static_cast<int>(n - first)};
       if(pilots[n].selected()) screen.text(48, row, "\x10");
-      screen.text(49, row, pilot_label(&pilots[n], true).substr(0, 28), view == interface_page::pilots && n == selection ? 15 : 1);
+      screen.text(49, row, pilot_label(&pilots[n], true).substr(0, 28), view == interface_page::pilots && n == chosen_index ? 15 : 1);
     }
     if(page == interface_page::pilots) spot_rows(49, 8, 77, std::min(static_cast<unsigned int>(pilots.size()) - first, visible_choices()), first, shows_first);
     if(view == interface_page::pilots || view == interface_page::pilot_delete || view == interface_page::pilot_resurrect) {
-      unsigned int const chosen_index{view == interface_page::pilots ? selection : pilot_index};
       std::string_view const action{pilot_action == roster_action::activate ? "activate" : pilot_action == roster_action::remove ? "delete"
         : pilot_action == roster_action::rename ? "rename" : "resurrect"};
       screen.colours(1, 7, 4);

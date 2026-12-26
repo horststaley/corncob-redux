@@ -55,8 +55,16 @@ resources::collection const &front_end::campaign_assets() const noexcept {
   return campaign.current_campaign() == world::campaign_id::earth ? assets : expansion_assets;
 }
 void front_end::choose_group(world::theatre_group const selected, bool const remember) {
+  /// A saved world of the campaign's that can't be read leaves the menus in the campaign they were in, whose worlds they show
+  auto const former{campaign.current_campaign()};
+  campaign.select_campaign(selected == world::theatre_group::earth ? world::campaign_id::earth : world::campaign_id::other_worlds);
+  try {
+    saved_theatres = campaign.theatres();
+  } catch(std::exception const &) {
+    campaign.select_campaign(former);
+    throw;
+  }
   group = selected;
-  campaign.select_campaign(group == world::theatre_group::earth ? world::campaign_id::earth : world::campaign_id::other_worlds);
   sync_pilot();
   outcomes = campaign_assets().outcomes();
   remembered_selection[interface_page::new_theatre] = 0;

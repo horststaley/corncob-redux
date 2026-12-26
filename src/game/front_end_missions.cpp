@@ -137,8 +137,8 @@ unsigned int front_end::shown_tab() const noexcept {
 }
 void front_end::choose_tab(unsigned int const tab) {
   if(page == interface_page::mission) focus(interface_page::missions);
+  if(tab != 0 && group != static_cast<world::theatre_group>(tab - 1)) choose_group(static_cast<world::theatre_group>(tab - 1));
   training_tab = tab == 0;
-  if(!training_tab && group != static_cast<world::theatre_group>(tab - 1)) choose_group(static_cast<world::theatre_group>(tab - 1));
   list_missions();
   list_top.reset();
   selection = 0;
@@ -203,7 +203,6 @@ void front_end::ask_about(unsigned int const pilot) {
   pilot_action = roster_action::activate;
   again_once_alive = true;
   navigate(interface_page::unavailable_pilot);
-  selection = pilot;
 }
 void front_end::leave_pilot() {
   /// Whoever isn't resurrected leaves the next flights to the trainee, and isn't asked about again
