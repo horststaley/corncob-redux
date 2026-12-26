@@ -272,7 +272,8 @@ void front_end::render_menus(render::framebuffer &target) const {
     }
     spots.push_back({.left{58 * 8}, .top{22 * 16}, .right{640}, .bottom{400}, .act{'f'}});
   }};
-  interface_page const view{page == interface_page::menu_information || page == interface_page::notice ? information_return
+  interface_page const beneath{page == interface_page::notice ? notice_before : page};
+  interface_page const view{beneath == interface_page::menu_information ? information_return : page == interface_page::notice ? notice_before
     : page == interface_page::no_aircraft || page == interface_page::no_objectives ? interface_page::starting_airfield
     : page == interface_page::completed_theatre ? interface_page::theatre_delete
     : page == interface_page::unavailable_pilot || page == interface_page::resurrect_activate ? interface_page::pilots : page};
