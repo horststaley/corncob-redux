@@ -24,9 +24,10 @@ public:
 
 private:
   lettering drawn;
-  lettering lines;                                                            // Those of drawn that hold a border or a bar.
+  lettering sides;                                                            // Those of drawn that hold a panel's side or a bar.
 
   void mark(int column, int row, char letter) noexcept;
+  void mark_line(int column, int row, std::string_view line) noexcept;
 
 public:
   explicit menu_canvas(interface_canvas &canvas);
@@ -44,7 +45,7 @@ public:
   // A screen titled other than by its heading, or not at all, names itself here.
   void name(std::string_view title);
   std::string_view name() const noexcept;
-  // The cells that are words' or marks', the space between two words with them.
+  // The cells that are words' or marks', the spaces between a line's words with them.
   lettering letters() const noexcept;
   void option(int column, int row, std::string_view label, bool selected);
 };

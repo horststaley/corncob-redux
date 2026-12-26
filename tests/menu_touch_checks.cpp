@@ -332,6 +332,11 @@ std::vector<scenario> scenarios() {
     {"mission's report", "pilots", [report](menus &shown){report(shown); shown.type("\n");}, post_mission_report, ""},
     {"score so far", "pilots", flying([](auto &front){front.show_current_score({});}), current_score, ""},
     {"tower's briefing", "pilots", flying([](auto &front){front.show_intelligence(world::load_theatre("morning"));}), briefing, "enter escape"},
+    {"empty tower's briefing", "pilots", flying([](auto &front){
+      auto world{world::load_theatre("morning")};
+      world.briefing.clear();
+      front.show_intelligence(world);
+    }), briefing, ""},
     {"pilots to activate, dragged", "pilots", dragged("da", 3), interface_page::pilots, numbers(14, 3) + " enter", true},
     {"pilots to delete, dragged", "pilots", dragged("dl", 100), interface_page::pilots, numbers(14, 6) + " enter", true},
     {"other worlds, dragged", "pilots", dragged("so", 3), new_theatre, numbers(6, 3) + " enter escape left right b", true},
@@ -666,6 +671,11 @@ void check_words(workshop const &shop) {
     auto const spots{page->front.tappable()};
     auto const first{*std::ranges::find_if(spots, [](auto const &spot){return !std::holds_alternative<unsigned int>(spot.act);})};
     check(page->front.tap(first.left - 1, (first.top + first.bottom) / 2) == name_of(first.act), "a tap between a word and the border misses it on the page of " + name);
+  }
+  // The wider gaps in a line of words are its own, and so is the one between its end and the border it stands in.
+  for(auto const &[name, x, y] : {std::tuple{"options", 560, 386}, std::tuple{"options", 84, 386}, std::tuple{"other worlds", 60, 140}, std::tuple{"other worlds", 476, 210}, std::tuple{"other worlds", 480, 210}, std::tuple{"a dead pilot", 347, 245}}) {
+    auto const took{shop.open(*std::ranges::find(all, std::string{name}, &scenario::name), "one")->front.tap(x, y)};
+    check(!took, std::format("a tap in a gap between words at {}, {} on the page of {} takes {}", x, y, name, took.value_or("none")));
   }
   // A paused flight's menus stand between the rows: only the words they show count, not those of the main menu.
   for(auto const &[name, last] : {std::pair{"paused menu", 3u}, std::pair{"end of the sortie", 1u}}) {

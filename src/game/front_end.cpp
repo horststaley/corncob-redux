@@ -1093,6 +1093,7 @@ void front_end::render(render::framebuffer &target) const {
   }
   if(page == interface_page::briefing) {
     letters = tower.render(target, assets.file("font16.bin"));
+    if(tower.lines().empty()) return;                                          // That page has no footer.
     int const column{1 + static_cast<int>((tower_briefing::line_width + 1 - tower.footer().size()) / 2)};
     spot_words(column, 23, tower.footer(), "<CR> to select", interface_command::accept);
     spot_words(column, 23, tower.footer(), "<CR> to return to the game", interface_command::accept);
