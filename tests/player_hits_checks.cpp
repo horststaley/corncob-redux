@@ -97,6 +97,15 @@ void check_shots(geometry_bank const &geometry) {
     missiles.shoot(player, {.missile{true}}, 1);
     missiles.shoot(player, {}, 40);
     require(missiles.damage(1 - player) >= 6 && missiles.damage(player) == 0, "a player's missile does not hurt the other alone");
+    // Many worlds place their aircraft without the flag for hits, and a player can board one.
+    duel plain{geometry};
+    for(auto &object : std::span{plain.objects()}.last(game::combat::effect_capacity + 2 * game::combat::bullet_capacity)) {
+      if(object.type == aircraft) object.flags = 0x10;
+    }
+    plain.shoot(player, {.gun{true}}, 1);
+    plain.put_round(player, plain.place(1 - player));
+    plain.step({}, {});
+    require(plain.damage(1 - player) == 1, "an aircraft placed without its kind's flags is not hit");
     duel struck{geometry};
     struck.shoot(player, {.missile{true}}, 1);
     auto const fired{std::ranges::find_if(struck.objects(), [](auto const &object){return object.type == missile && object.flags != 0;})};

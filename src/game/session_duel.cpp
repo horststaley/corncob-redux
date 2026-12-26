@@ -17,7 +17,8 @@ std::optional<world::placed_object> session::target(player_state const &state) c
   /// What of a player a round can hit: the aircraft they fly, or else the person
   if(out(state)) return std::nullopt;
   auto result{body(state, state.mode == player_mode::on_foot)};
-  if(result && state.mode == player_mode::on_foot) {
+  if(result) {
+    // As its kind is made: the worlds place some aircraft without what a round needs to hit them.
     auto const &definition{geometry.definition(result->type)};
     result->flags = definition.flags;
     result->collision_extents = maths::fixed_vector{definition.collision_extents};
