@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <variant>
 #include "audio/music_cue.h"
 #include "game/campaign.h"
 #include "game/preferences.h"
@@ -100,6 +101,22 @@ struct launch_request {
   std::string recording{};
 };
 
+// Something to tap on a menu's page, in the page's pixels, and what it does: takes a choice by its number, gives a
+// command, or types a letter.
+struct menu_spot {
+  enum class tapped {
+    acts,
+    shows_first,                                                               // Shows the choice beside the list, and takes it once shown.
+    shows,
+  };
+  int left;
+  int top;
+  int right;
+  int bottom;
+  std::variant<unsigned int, interface_command, char> act;
+  tapped answer{tapped::acts};
+};
+
 struct control_setup {
   int joystick_device{-1};
   bool beginner_flight{true};
@@ -169,6 +186,7 @@ private:
   interface_page training_editor{interface_page::training_counts};
   interface_page information_return{interface_page::menu};
   unsigned int information_section{1};
+  mutable std::vector<menu_spot> spots;                                        // What the latest frame drew to tap.
   mutable std::string shown_name;                                              // The heading or title the latest menu frame drew.
   unsigned int document_chapter{0};
   std::string numeric_input;
@@ -207,6 +225,13 @@ private:
   void finish_reports();
   void render_menus(render::framebuffer &target) const;
   unsigned int choice_count() const;
+  // How many of the page's choices show at once, where the list may be longer.
+  unsigned int visible_choices() const;
+  bool any_key_continues() const;
+  // Rows of choices to tap, count of them from first on, from a cell to the column at right.
+  void spot_rows(int column, int row, int right, unsigned int count, unsigned int first = 0, menu_spot::tapped answer = menu_spot::tapped::acts) const;
+  // The words of a line drawn from a cell, to tap.
+  void spot_words(int column, int row, std::string_view line, std::string_view words, decltype(menu_spot::act) act) const;
   void draw_menu(graphics::interface_canvas &canvas, std::string_view title, std::span<std::string_view const> choices) const;
 
 public:
@@ -220,6 +245,13 @@ public:
   bool capturing_binding() const noexcept;
   bool bind_input(int key, int mouse = -1);
   void wheel(int steps);
+  // Moves a text, or a list longer than shows at once, by rows, as a drag does: positive towards its end.
+  void drag(int rows);
+  // Taps or clicks a place of the page as last drawn, in its pixels. What it took, for the session's record: a choice's
+  // number, a key's name, or "any" where any key goes on; none where there is nothing to tap.
+  std::optional<std::string> tap(double x, double y);
+  // What the page last drawn has to tap.
+  std::span<menu_spot const> tappable() const noexcept;
   control_setup const &flight_controls() const noexcept;
   // A flight model chosen for this run, held over the pilot's setting the menus restored.
   void override_flight_model(bool beginner) noexcept;

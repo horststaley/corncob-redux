@@ -94,7 +94,18 @@ at ×1.
 from stray touches. They show on that menu alone, not on radio messages or other
 pages, far from where **MENU** is in play. A touch counts only if it begins a
 second or more after the menu shows and lasts no more than a second: a thumb at
-rest, or a quick second tap after **MENU**, changes nothing.
+rest, or a quick second tap after **MENU**, changes nothing. Nor does one beside
+the button: it goes to the menu.
+
+### Menus
+
+Tap an item to choose it, and drag a long list or a text to scroll it. Where a
+list shows a choice beside it, as those of the worlds and pilots do, the first
+tap shows it and the second takes it. Words that name a key, such as
+`<ESC> to exit`, can be tapped too, and pages that any key leaves, anywhere.
+A world to delete is taken only by its words, `<CR> to select`. The arrows,
+**OK** and **BACK** work as before, as do a keyboard and a controller. A page
+takes no tap in its first quarter second, or first second after flight.
 
 ### Buttons
 
@@ -225,6 +236,9 @@ sent either.
   walking or flying, the view, the renderer chosen and the one drawing, and
   paused; the aircraft touching down and lifting off, landing, crashing,
   ejecting and the like, and each sortie's result and score;
+- each tap on a menu, as `item`, with the page, how long it was held and what
+  it took: a choice's number, a key such as `enter`, `any` on a page any key
+  leaves, or `none`; and each drag, with the rows it scrolled;
 - each on-screen button pressed, by name, and how long it was held: a game
   control by the control's name, such as `throttle_up`, `gun` or `parachute`,
   those in MORE's pop-out too, and the rest by theirs, such as `more`,

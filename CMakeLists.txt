@@ -169,6 +169,10 @@ add_library(corncob_core STATIC
   src/game/joystick.h
   src/game/key_input.cpp
   src/game/key_input.h
+  src/game/menu_pointer.cpp
+  src/game/menu_pointer.h
+  src/game/menu_touch.cpp
+  src/game/menu_touch.h
   src/game/vision.cpp
   src/game/vision.h
   src/game/combat.cpp
@@ -606,6 +610,7 @@ if(BUILD_TESTING)
   corncob_check(airfield_checks native_airfield_survey "${PROJECT_SOURCE_DIR}/tests/reference/airfield.bin")
   corncob_check(tower_checks native_tower_briefings "${PROJECT_BINARY_DIR}/tower-checks")
   corncob_check(menu_checks native_menu_pixels "${PROJECT_SOURCE_DIR}/tests/reference/menus.txt" "${PROJECT_BINARY_DIR}/menu-checks")
+  corncob_check(menu_touch_checks menu_taps "${PROJECT_BINARY_DIR}/menu-touch-checks")
   corncob_check(score_checks native_score "${PROJECT_SOURCE_DIR}/tests/reference/score.bin")
   corncob_check(pilot_checks native_pilots "${PROJECT_SOURCE_DIR}/tests/reference/pilots.bin")
   corncob_check(career_review_checks native_career_review "${PROJECT_SOURCE_DIR}/tests/reference/career_review.bin")

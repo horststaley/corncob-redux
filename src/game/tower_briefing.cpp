@@ -82,6 +82,9 @@ std::optional<world::mission_start> tower_briefing::selected_start() const {
   }
   return std::nullopt;
 }
+std::string_view tower_briefing::footer() const noexcept {
+  return text_lines.size() > visible_lines ? "Type \x18, \x19, PGUP, PGDN,   <CR> to select,   <esc> to cancel" : "Type <CR> to return to the game...";
+}
 void tower_briefing::render(render::framebuffer &target, std::span<uint8_t const> const font) const {
   /// TOWER.EXE draws an unlabelled single frame, 22 text rows, a right-hand scroll thumb and an inverse footer
   graphics::interface_canvas canvas{target, font, 16, 640, 400};
@@ -115,9 +118,8 @@ void tower_briefing::render(render::framebuffer &target, std::span<uint8_t const
       screen.text(78, static_cast<int>(row + 1), std::string_view{&thumb, 1}, highlighted ? 15 : 7);
     }
   }
-  std::string_view const footer{count > visible_lines ? "Type \x18, \x19, PGUP, PGDN,   <CR> to select,   <esc> to cancel" : "Type <CR> to return to the game..."};
   screen.text(1, 23, std::string(line_width + 1, ' '), 15, 0);
-  screen.text(1 + static_cast<int>((line_width + 1 - footer.size()) / 2), 23, footer, 15, 0);
+  screen.text(1 + static_cast<int>((line_width + 1 - footer().size()) / 2), 23, footer(), 15, 0);
 }
 
 } // namespace corncob::game

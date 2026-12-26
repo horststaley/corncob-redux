@@ -281,6 +281,9 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   CMMotionManager *motion;
   corncob::ios::tilt_centre centre;
   bool was_flying;
+  UITouch *on_menu;                                                            // The finger on the menus, off the pad's buttons,
+  NSTimeInterval on_menu_since;                                                // and when it went down, by the system's uptime.
+  corncob::render::video_size shown_size;                                      // The frame last shown, which it touches.
   bool naming;                                                                 // Whether the last frame asked for a name.
   // The controller's buttons as last seen, to act on each press once.
   bool pad_menu;
@@ -412,7 +415,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     for(auto const tap : taps) names += (names.empty() ? "" : ",") + std::string{pad_name(tap)};
     return names;
   }};
-  session->line("controls", "names={} more={}", listed(buttons.every), listed(buttons.popped));
+  // With what the menus list, tapped itself.
+  session->line("controls", "names={},item more={}", listed(buttons.every), listed(buttons.popped));
   session->line("setting", "tilt={:.2f} tilt_available={:d}", [self sensitivity], motion.deviceMotionAvailable);
   session->line("storage", "backed_up={:d}", !unbacked);
   [self noteThermal];
@@ -911,6 +915,45 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   if(![self keysOf:presses change:key_action::release]) [super pressesCancelled:presses withEvent:event];
 }
 
+// Where a finger is on the frame shown, in its pixels.
+- (corncob::render::frame_point)placeOf:(UITouch *)touch {
+  CGPoint const point{[touch locationInView:self.view]};
+  CGRect const placed{corncob::ios::frame_placement([self safeArea], shown_size)};
+  if(CGRectIsNull(placed)) return {-1, -1};
+  CGFloat const scale{[self scale]};
+  return corncob::render::point_in_frame(point.x * scale, point.y * scale, placed.origin.x, placed.origin.y, placed.size.width, placed.size.height, shown_size);
+}
+
+// Touches off the pad's buttons come here. One finger at a time works the menus; in flight they do nothing.
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+  if(!game || was_flying || on_menu) return;
+  on_menu = touches.anyObject;
+  on_menu_since = on_menu.timestamp;
+  game->touch_menu([self placeOf:on_menu], on_menu.timestamp);
+}
+
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+  if(game && on_menu && [touches containsObject:on_menu]) game->move_on_menu([self placeOf:on_menu], on_menu.timestamp);
+}
+
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+  if(!on_menu || ![touches containsObject:on_menu]) return;
+  UITouch *const lifted{on_menu};
+  on_menu = nil;
+  if(!game) return;
+  try {
+    game->lift_from_menu([self placeOf:lifted], lifted.timestamp, lifted.timestamp - on_menu_since);
+  } catch(std::exception const &error) {
+    [self stopFor:error];
+  }
+}
+
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+  if(!on_menu || ![touches containsObject:on_menu]) return;
+  on_menu = nil;
+  if(game) game->cancel_menu_touch();
+}
+
 - (void)controller:(corncob::ios::hands &)held flying:(bool)flying {
   /// The first extended gamepad: its left stick flies, its right stick's x steers on the ground and yaws, the triggers
   /// work the throttle; A fires, B launches a missile, X brakes, Y changes the view and Menu opens the menu. In the
@@ -1078,6 +1121,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     centre.shown({.started{shown.flight_started}, .flying{shown.flying && !shown.halted}, .radio{shown.radio}, .stepped_out{shown.stepped_out}, .boarded{shown.boarded}},
                  read_at);
     was_flying = shown.flying;
+    shown_size = shown.size;
     for(auto const &note : centre.take_notes()) {
       if(session) session->write("tilt", note);
     }

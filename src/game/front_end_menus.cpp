@@ -48,6 +48,16 @@ int total(quality_counts const &counts) {
   /// Reports display the original signed, wrapping word totals rather than host-sized counters
   return maths::word(std::accumulate(counts.begin(), counts.end(), 0));
 }
+// The keys a career report lists along its foot, and those to tap: a report with no medals has no other side.
+std::string_view constexpr next_report{"\x18\x19 for next/prev"};
+std::string_view constexpr leave_report{"ESC, BS, or CR to exit"};
+std::string_view report_keys(bool const statistics, bool const medals) {
+  return !medals ? "Type \x18\x19 for next/prev, or ESC, BS, or CR to exit"
+    : statistics ? "Type \x18\x19 for next/prev, <INS> for medals, or ESC, BS, or CR to exit"
+    : "Type \x18\x19 for next/prev, <INS> for stats, or ESC, BS, or CR to exit";
+}
+std::string_view constexpr cancels{" Almost anything else cancels..."};
+std::string_view constexpr leaving{"Escape returns without starting a flight."};
 std::string pilot_label(pilot_record const *const pilot, bool const abbreviated = false) {
   /// Main menus spell ranks out; the narrower roster panels use MOAG's abbreviated rank names
   return pilot ? std::string{abbreviated ? rank_abbreviation(pilot->rank()) : rank_name(pilot->rank())} + " " + pilot->name()
@@ -219,9 +229,7 @@ void report(graphics::menu_canvas &screen, pilot_record const *const pilot, bool
   } else if(post) {
     screen.text(24, 23, "Type almost any key to continue...", 13);
   } else {
-    screen.text(columns && !global ? 16 : 7, 23, columns && !global ? "Type \x18\x19 for next/prev, or ESC, BS, or CR to exit"
-      : global ? "Type \x18\x19 for next/prev, <INS> for medals, or ESC, BS, or CR to exit"
-      : "Type \x18\x19 for next/prev, <INS> for stats, or ESC, BS, or CR to exit", 2);
+    screen.text(columns && !global ? 16 : 7, 23, report_keys(columns, !columns || global), 2);
   }
 }
 
@@ -239,12 +247,24 @@ void front_end::render_menus(render::framebuffer &target) const {
     auto const found{remembered_selection.find(menu)};
     return found == remembered_selection.end() ? (menu == interface_page::menu ? 2u : 0u) : found->second;
   }};
+  using enum menu_spot::tapped;
+  using enum interface_command;
+  // Only the page's own list is to be tapped, not one it is drawn over.
+  auto rows_of{[&](interface_page const menu, int const x, int const y, int const right, unsigned int const count){
+    if(page == menu) spot_rows(x, y, right, count);
+  }};
+  // A line of text, with the words in it that can be tapped.
+  using tappable = std::pair<std::string_view, decltype(menu_spot::act)>;
+  auto spot_line{[&](int const x, int const y, std::string_view const line, std::initializer_list<tappable> const words){
+    for(auto const &[phrase, act] : words) spot_words(x, y, line, phrase, act);
+  }};
   auto options{[&](int const x, int const y, auto const &labels, unsigned int const highlighted){
     for(unsigned int n{0}; n != labels.size(); ++n) screen.option(x, y + static_cast<int>(n), labels[n], n == highlighted);
   }};
   screen.frame("Main Menu");
   screen.text(10, 6, "Use arrow keys or type highlighted letter to choose action:", 11);
   options(27, 8, main_choices, selected(interface_page::menu));
+  if(!session_running) rows_of(interface_page::menu, 27, 8, 70, main_choices.size());
   screen.text(9, 21, "Active pilot:", 14);
   screen.text(24, 21, pilot_label(pilot));
   screen.text(9, 22, "Theater-of-Operations:", 14);
@@ -281,6 +301,7 @@ void front_end::render_menus(render::framebuffer &target) const {
       "mission builder \\Instructions", "Other Worlds gameplay \\Hints", "Other Worlds \\Title animation", "\\Return to main menu",
     };
     options(14, 8, choices, selection);
+    rows_of(interface_page::campaigns, 14, 8, 70, choices.size());
     screen.text(12, 18, "One pilot roster; independent careers in each campaign.", 14);
     screen.text(12, 20, "World selection: Left/Right switches groups.");
   } else if(view == interface_page::campaign_victory) {
@@ -311,6 +332,7 @@ void front_end::render_menus(render::framebuffer &target) const {
       "\\1 Basic Mission", "\\2 Junky Corridor", "\\3 Vertical Mission", "\\Return to campaigns",
     };
     options(15, 9, choices, selection);
+    rows_of(interface_page::demonstrations, 15, 9, 70, choices.size());
     screen.text(12, 16, "Original recorded aircraft motion and weapon events.", 14);
     screen.text(12, 18, "Escape stops playback; demonstrations do not affect careers.");
   } else if(roster) {
@@ -319,6 +341,7 @@ void front_end::render_menus(render::framebuffer &target) const {
     screen.text(4, 7, "Use arrow keys or type highlighted letter");
     screen.text(12, 8, "to choose action:");
     options(10, 10, roster_choices, selected(interface_page::roster));
+    rows_of(interface_page::roster, 10, 10, 46, roster_choices.size());
     screen.text(3, 21, "Active pilot:  " + pilot_label(pilot, true));
     unsigned int const first{view == interface_page::pilots && selection >= 14 ? selection - 13 : 0};
     auto const pilots{campaign.pilots()};
@@ -327,6 +350,7 @@ void front_end::render_menus(render::framebuffer &target) const {
       if(pilots[n].selected()) screen.text(48, row, "\x10");
       screen.text(49, row, pilot_label(&pilots[n], true).substr(0, 28), view == interface_page::pilots && n == selection ? 15 : 1);
     }
+    if(page == interface_page::pilots) spot_rows(49, 8, 77, std::min(static_cast<unsigned int>(pilots.size()) - first, visible_choices()), first, shows_first);
     if(view == interface_page::pilots || view == interface_page::pilot_delete || view == interface_page::pilot_resurrect) {
       unsigned int const chosen_index{view == interface_page::pilots ? selection : pilot_index};
       std::string_view const action{pilot_action == roster_action::activate ? "activate" : pilot_action == roster_action::remove ? "delete"
@@ -336,6 +360,7 @@ void front_end::render_menus(render::framebuffer &target) const {
       screen.panel(2, 6, 45, 21);
       std::string const instruction{"Select pilot with \x18\x19, <CR> to " + std::string{action}};
       screen.text(24 - static_cast<int>(instruction.size()) / 2, 7, instruction, 4);
+      if(page == interface_page::pilots) spot_line(24 - static_cast<int>(instruction.size()) / 2, 7, instruction, {{instruction.substr(instruction.find('<')), accept}});
       auto const &chosen{pilots[chosen_index]};
       auto const totals{chosen.career()};
       auto const peak{chosen.individual_records()};
@@ -369,14 +394,20 @@ void front_end::render_menus(render::framebuffer &target) const {
       screen.text(4, 10, renaming ? "Enter new name for " + campaign.pilots()[pilot_index].name() : "Enter name for new pilot.");
       screen.text(4, 11, "(Maximum of 20 characters)");
       screen.text(6, 12, entered_name + "_", 4);
-      if(view == interface_page::pilot_activate) screen.rich_text(4, 14, "Activate " + entered_name + "? [\\Yes or \\No]");
+      if(view == interface_page::pilot_activate) {
+        screen.rich_text(4, 14, "Activate " + entered_name + "? [\\Yes or \\No]");
+        spot_line(4, 14, "Activate " + entered_name + "? [Yes or No]", {{"[Yes ", 'y'}, {" No]", 'n'}});
+      }
     }
     if(view == interface_page::pilot_delete || view == interface_page::pilot_resurrect) {
       screen.colours(14, 6, 5);
       screen.heading(view == interface_page::pilot_delete ? "Confirm Deletion" : "Confirm Resurrection");
       screen.panel(3, 9, 59, 15);
-      screen.text(5, 11, std::string{"Type <ENTER> to "} + (view == interface_page::pilot_delete ? "delete " : "resurrect ") + pilot_label(&campaign.pilots()[pilot_index], true), 14);
-      screen.text(5, 12, " Almost anything else cancels...");
+      std::string const confirm{std::string{"Type <ENTER> to "} + (view == interface_page::pilot_delete ? "delete " : "resurrect ") + pilot_label(&campaign.pilots()[pilot_index], true)};
+      screen.text(5, 11, confirm, 14);
+      screen.text(5, 12, cancels);
+      spot_line(5, 11, confirm, {{confirm, accept}});
+      spot_line(5, 12, cancels, {{cancels, cancel}});
     }
   } else if(combat) {
     screen.text(4, 6, "Current Pilot:");
@@ -385,6 +416,7 @@ void front_end::render_menus(render::framebuffer &target) const {
     screen.text(7, 8, active && *active < worlds.size() ? worlds[*active].title : "none", 14);
     screen.text(4, 10, "Choose with arrow keys or letter", 15);
     options(4, 13, combat_choices, selected(interface_page::theatres));
+    rows_of(interface_page::theatres, 4, 13, 46, combat_choices.size());
     screen.text(36, 18, combat_invulnerable ? "(Inv)" : "(Std)");
     screen.text(33, 19, controls.beginner_flight ? "(Beginner)" : "(Advanced)");
     screen.text(36, 20, comments_enabled ? "(On) " : "(Off)");
@@ -396,6 +428,7 @@ void front_end::render_menus(render::framebuffer &target) const {
       screen.text(49, row, catalog[i].required ? "\xfe" : " ", 14);
       screen.text(50, row, catalog[i].title.substr(0, 27), view == interface_page::new_theatre && i == selection ? 15 : 1);
     }
+    if(page == interface_page::new_theatre) spot_rows(50, 7, 77, std::min(static_cast<unsigned int>(catalog.size()) - first_world, visible_choices()), first_world, shows_first);
     if(catalog.size() > 6) screen.text(50, 13, std::format("{}-{} of {}  \x18\x19 scroll", first_world + 1, std::min(first_world + 6, static_cast<unsigned int>(catalog.size())), catalog.size()), 14);
     screen.text(47, 14, std::string{"\xc3"} + std::string(30, '\xc4') + '\xb4', 6);
     screen.text(49, 15, "Your Open Theaters:", 14);
@@ -405,6 +438,10 @@ void front_end::render_menus(render::framebuffer &target) const {
       if(active && i == *active) screen.text(49, row, "\x10");
       screen.text(50, row, worlds[i].title.substr(0, 27) + (worlds[i].objectives_remaining == 0 ? "\x03" : ""), view != interface_page::theatres && view != interface_page::new_theatre && i == selection ? 15 : 1);
     }
+    if(!worlds.empty() && (page == interface_page::open_theatre || page == interface_page::theatre_delete || page == interface_page::theatre_records)) {
+      // A finished tap deletes nothing: that takes the words beside the list.
+      spot_rows(50, 16, 77, std::min(static_cast<unsigned int>(worlds.size()) - first, visible_choices()), first, page == interface_page::theatre_delete ? shows : shows_first);
+    }
     if(view == interface_page::new_theatre) {
       screen.colours(4, 7, 4);
       screen.heading("Choose a Theater of Operations");
@@ -412,7 +449,9 @@ void front_end::render_menus(render::framebuffer &target) const {
       screen.panel(2, 6, 45, 21);
       screen.text(4, 7, "Choose desired theater of operations with", 4);
       screen.text(4, 8, "\x18\x19.  Select theater of operations with", 4);
-      screen.text(4, 9, "<CR> or abort with <BS> or <ESC>.", 4);
+      std::string_view constexpr choosing{"<CR> or abort with <BS> or <ESC>."};
+      screen.text(4, 9, choosing, 4);
+      spot_line(4, 9, choosing, {{"<CR>", accept}, {"abort with <BS> or <ESC>", cancel}});
       screen.text(2, 10, std::string{"\xc3"} + std::string(42, '\xc4') + '\xb4', 4);
       screen.text(24 - static_cast<int>(catalog[selection].title.size()) / 2, 11, catalog[selection].title, 14);
       auto const bytes{world::theatre_briefing(catalog[selection].name)};
@@ -420,7 +459,9 @@ void front_end::render_menus(render::framebuffer &target) const {
       std::string line;
       std::getline(text, line);
       if(line.starts_with("X ")) std::getline(text, line);
-      screen.text(4, 12, "Left/Right groups; B: edit a fresh copy", 4);
+      std::string_view constexpr also{"Left/Right groups; B: edit a fresh copy"};
+      screen.text(4, 12, also, 4);
+      spot_line(4, 12, also, {{"Left/Right groups", next}, {"B: edit a fresh copy", 'b'}});
       for(int row{13}; row <= 20 && std::getline(text, line) && line.find('\f') == std::string::npos; ++row) {
         if(!line.empty() && line.back() == '\r') line.pop_back();
         screen.rich_text(4, row, line, 1, 40);
@@ -432,7 +473,9 @@ void front_end::render_menus(render::framebuffer &target) const {
       screen.colours(1, 7, 4);
       screen.heading(view == interface_page::open_theatre ? "Activate an Open Theater" : view == interface_page::theatre_delete ? "Delete a Theater" : "View Status of a Theater");
       screen.panel(2, 6, 45, 21);
-      screen.text(4, 7, "Select theater with \x18\x19, <CR> to select", 4);
+      std::string_view constexpr choosing{"Select theater with \x18\x19, <CR> to select"};
+      screen.text(4, 7, choosing, 4);
+      if(page == view) spot_line(4, 7, choosing, {{"<CR> to select", accept}});
       screen.text(24 - static_cast<int>(chosen.title.size() + 5) / 2, 9, chosen.title + " T.O.");
       screen.text(4, 10, std::format("{} misn{}.  {} objctvs killed, {} remain.", record.sorties(), record.sorties() == 1 ? "" : "s", totals.objectives_completed, chosen.objectives_remaining));
       screen.text(4, 11, chosen.stored_aircraft == 0 ? "There are no planes remaining in storage." : std::format("There are {} plane{} remaining in storage.", chosen.stored_aircraft, chosen.stored_aircraft == 1 ? "" : "s"));
@@ -449,7 +492,11 @@ void front_end::render_menus(render::framebuffer &target) const {
       screen.text(5, 18, std::format("{} primary kills \xc4\xc4 {} other kills", primary(peaks), secondary(peaks)));
       screen.text(4, 19, "Best mission score = " + std::to_string(record.best_sortie_score()) + ":");
       screen.text(5, 20, std::format("{} primary kills \xc4\xc4 {} other kills", primary(best), secondary(best)));
-      if(view == interface_page::theatre_records && detailed_records) report(screen, &record, true, "CAREER REPORT:  " + chosen.title + " Theater of Operations");
+      if(view == interface_page::theatre_records && detailed_records) {
+        report(screen, &record, true, "CAREER REPORT:  " + chosen.title + " Theater of Operations");
+        spots.clear();                                                         // The report covers the list.
+        spot_line(16, 23, report_keys(true, false), {{next_report, down}, {leave_report, accept}});
+      }
     }
   } else if(training_menu) {
     screen.colours(1, 3, 6);
@@ -458,6 +505,7 @@ void front_end::render_menus(render::framebuffer &target) const {
     screen.text(22, 6, "Use arrow keys or type highlighted");
     screen.text(26, 7, "letter to choose action:");
     options(24, 9, training_choices, selected(interface_page::training));
+    rows_of(interface_page::training, 24, 9, 74, training_choices.size());
     screen.text(15, 17, "Current choices:", 14);
     screen.text(18, 18, std::string{"Plane:  "} + (training.invincible ? "Invulnerable" : "Standard"));
     auto strength{[](int const q){
@@ -483,6 +531,7 @@ void front_end::render_menus(render::framebuffer &target) const {
         quality ? "modify enemy \\Ground vehicle" : "change number of \\Ground-Vehicle sites",
         quality ? "modify \\AAA wickedness" : "change number of \\AAA sites", "\\Return to previous menu"};
       options(left + 4, 12, labels, editor ? training_field : selection);
+      rows_of(quality ? interface_page::training_wickedness : interface_page::training_counts, left + 4, 12, right - 1, labels.size());
       for(unsigned int n{0}; n != 3; ++n) {
         auto const &defence{n == 0 ? training.kla : n == 1 ? training.vehicles : training.aaa};
         screen.text(52, 12 + static_cast<int>(n), "currently " + std::to_string(quality ? defence.quality + 1 : static_cast<int>(defence.count)), n == (editor ? training_field : selection) ? 15 : 7);
@@ -528,20 +577,31 @@ void front_end::render_menus(render::framebuffer &target) const {
       screen.text(15, 16, "1 Enemy Saucers:");
       screen.text(39, 16, "random spread of strength");
       screen.text(3, 19, "Note:  Training missions are much harder than the combat missions.");
-      screen.text(21, 21, "Type <CR> to continue, <ESC> to abort", 14);
+      std::string_view constexpr going{"Type <CR> to continue, <ESC> to abort"};
+      screen.text(21, 21, going, 14);
+      spot_line(21, 21, going, {{"Type <CR> to continue", accept}, {"<ESC> to abort", cancel}});
     } else if(view == interface_page::starting_airfield) {
       bool const multiple{prepared_world && world::multiple_airfields(*prepared_world)};
-      screen.text(multiple ? 6 : 11, 6, multiple ? "Choose an airfield with arrows; Enter flies, I shows details." : "There is only one airfield in this Theater-of-Operation.", 14);
+      std::string_view const airfields{multiple ? "Choose an airfield with arrows; Enter flies, I shows details." : "There is only one airfield in this Theater-of-Operation."};
+      bool const choosing{page == interface_page::starting_airfield};
+      screen.text(multiple ? 6 : 11, 6, airfields, 14);
       if(multiple) {
+        if(choosing) {
+          spot_line(6, 6, airfields, {{"Enter flies", accept}, {"I shows details", 'i'}});
+          spot_rows(5, 8, 76, world::airfield_count, 0, shows_first);
+          spot_line(6, 19, leaving, {{leaving, cancel}});
+        }
         for(unsigned int field{0}; field != world::airfield_count; ++field) {
           int const row{8 + static_cast<int>(field)};
           auto const status{resources::survey_airfield(*prepared_world, field)};
           screen.option(5, row, world::airfield_names[field], field == selection);
           screen.text(47, row, std::format("{} planes  {} MO", status.planes, status.objectives), 15);
         }
-        screen.text(6, 19, "Escape returns without starting a flight.", 14);
+        screen.text(6, 19, leaving, 14);
       } else {
-        screen.text(6, 7, "Type <CR> to fly, `i' for detailed info, or <ESC> to abort mission.", 14);
+        std::string_view constexpr going{"Type <CR> to fly, `i' for detailed info, or <ESC> to abort mission."};
+        screen.text(6, 7, going, 14);
+        if(choosing) spot_line(6, 7, going, {{"Type <CR> to fly", accept}, {"`i' for detailed info", 'i'}, {"<ESC> to abort mission", cancel}});
         screen.text(34, 13, "RDU International", 15);
         screen.text(39, 14, "Airport", 15);
         auto const status{prepared_world ? resources::survey_airfield(*prepared_world) : resources::airfield_status{}};
@@ -571,7 +631,9 @@ void front_end::render_menus(render::framebuffer &target) const {
         for(unsigned int row{0}; row < height; ++row) screen.text(76, 6 + static_cast<int>(top + row), " ", 7, 7);
       }
       screen.text(3, 21, std::string(74, ' '), 15, 0);
-      screen.text(16, 21, "Type \x18\x19 <P-UP> <P-DN> etc, or <CR> to return...", 15, 0);
+      std::string_view constexpr reading{"Type \x18\x19 <P-UP> <P-DN> etc, or <CR> to return..."};
+      screen.text(16, 21, reading, 15, 0);
+      spot_line(16, 21, reading, {{"<CR> to return", accept}});
     }
   } else if(view == interface_page::control_setup) {
     screen.colours(1, 3, 6);
@@ -625,9 +687,10 @@ void front_end::render_menus(render::framebuffer &target) const {
       "Back",
     };
     // The panel shows nineteen rows, so the list scrolls to keep the selection in view; arrows mark rows out of view.
-    unsigned int constexpr shown{19};
+    unsigned int const shown{page == interface_page::control_setup ? visible_choices() : 19u};
     unsigned int const first{selection < shown ? 0u : selection - shown + 1};
     options(10, 5, std::span{labels}.subspan(first, shown), selection - first);
+    if(page == interface_page::control_setup) spot_rows(10, 5, 71, shown, first);
     if(first > 0) screen.text(72, 5, "\x18", 14);
     if(first + shown < labels.size()) screen.text(72, 23, "\x19", 14);
     // The help sits in the panel's bottom border.
@@ -648,6 +711,10 @@ void front_end::render_menus(render::framebuffer &target) const {
     for(unsigned int row{0}; row < 12; ++row) screen.text(73, 7 + static_cast<int>(row), row == first * 11 / count ? "#" : "|", 14);
     screen.option(6, 20, "Restore control defaults", selection == count);
     screen.option(6, 21, return_page == interface_page::control_setup ? "Back to options" : "Back", selection == count + 1);
+    if(page == interface_page::bindings) {
+      spot_rows(6, 7, 72, std::min(12u, count - first), first);
+      spot_rows(6, 20, 72, 2, count);
+    }
   } else if(view == interface_page::high_score_menu || view == interface_page::score_delete || view == interface_page::score_delete_confirmation) {
     screen.colours(1, 3, 6);
     bool const deleting{view != interface_page::high_score_menu};
@@ -657,15 +724,20 @@ void front_end::render_menus(render::framebuffer &target) const {
     screen.text(24, 9, "letter to choose action:");
     if(deleting) {
       options(22, 11, delete_choices, selected(interface_page::score_delete));
+      rows_of(interface_page::score_delete, 22, 11, 67, delete_choices.size());
     } else {
       options(22, 11, score_choices, selected(interface_page::high_score_menu));
+      rows_of(interface_page::high_score_menu, 22, 11, 67, score_choices.size());
     }
     if(view == interface_page::score_delete_confirmation) {
       screen.colours(4, 7, 5, 4);
       screen.heading("Confirm Deletion");
       screen.panel(19, 9, 61, 15);
-      screen.text(21, 11, "Type <ENTER> to delete high score list", 14);
-      screen.text(21, 12, " Almost anything else cancels...");
+      std::string_view constexpr confirm{"Type <ENTER> to delete high score list"};
+      screen.text(21, 11, confirm, 14);
+      screen.text(21, 12, cancels);
+      spot_line(21, 11, confirm, {{confirm, accept}});
+      spot_line(21, 12, cancels, {{cancels, cancel}});
     }
   } else if(view == interface_page::high_scores) {
     std::array<std::string_view, 3> constexpr titles{"High Scores", "Top Careers", "Fastest Careers"};
@@ -704,6 +776,7 @@ void front_end::render_menus(render::framebuffer &target) const {
     screen.text(5, 9 + static_cast<int>(count), "Type almost any key to continue...");
   } else if(view == interface_page::records || view == interface_page::medals) {
     report(screen, &campaign.pilots()[pilot_index], detailed_records, "CAREER REPORT");
+    spot_line(7, 23, report_keys(detailed_records, true), {{next_report, down}, {detailed_records ? "<INS> for medals" : "<INS> for stats", details}, {leave_report, accept}});
   } else if(view == interface_page::current_score) {
     /// ISCORE evaluates a temporary record as though the pilot had just landed, without saving that speculative sortie
     auto result{latest_result.value_or(sortie_statistics{})};
@@ -765,14 +838,18 @@ void front_end::render_menus(render::framebuffer &target) const {
     canvas.rectangle((left + 1) * 8, (bottom - 1) * 16, right * 8, bottom * 16, render::rgba_pixel{});
     if(page == interface_page::documentation && document_chapter == 0) {
       if(numeric_input.empty()) {
-        screen.text(4, 23, "Choose a chapter number for more info, <CR> to continue or <ESC> to exit", 15, 0);
+        std::string_view constexpr choosing{"Choose a chapter number for more info, <CR> to continue or <ESC> to exit"};
+        screen.text(4, 23, choosing, 15, 0);
+        spot_line(4, 23, choosing, {{"<CR> to continue", accept}, {"<ESC> to exit", cancel}});
       } else {
         // MOAG replaces the entire instruction row with its grey chapter-number input field.
         screen.text(1, 23, std::string(78, ' '), 8, 7);
         screen.text(4, 23, "Enter a Chapter number:  " + numeric_input + "_", 8, 7);
       }
     } else {
-      screen.text(context ? 13 : 14, bottom - 1, "Type \x18 \x19 <P-UP> <P-DN> etc..., <CR> or <ESC> to exit", 15, 0);
+      std::string_view constexpr reading{"Type \x18 \x19 <P-UP> <P-DN> etc..., <CR> or <ESC> to exit"};
+      screen.text(context ? 13 : 14, bottom - 1, reading, 15, 0);
+      spot_line(context ? 13 : 14, bottom - 1, reading, {{"<CR>", accept}, {"<ESC> to exit", cancel}});
     }
   }
   if(page == interface_page::unavailable_pilot || page == interface_page::resurrect_activate) {
@@ -785,7 +862,9 @@ void front_end::render_menus(render::framebuffer &target) const {
       : stockade && pilot_action == roster_action::resurrect ? "Pilot is in the Stockade" : "Pilot Cannot be Activated");
     screen.panel(6, 12, 70, 17, 12);
     if(page == interface_page::resurrect_activate) {
-      screen.text(8, 14, "Activate " + pilot_label(&chosen) + "? [Yes or No]");
+      std::string const activate{"Activate " + pilot_label(&chosen) + "? [Yes or No]"};
+      screen.text(8, 14, activate);
+      spot_line(8, 14, activate, {{"[Yes ", 'y'}, {" No]", 'n'}});
     } else if(unnecessary) {
       screen.text(8, 13, pilot_label(&chosen) + " is not dead or captured.");
       screen.text(8, 14, "You can only resurrect dead or captured pilots.");
@@ -797,7 +876,9 @@ void front_end::render_menus(render::framebuffer &target) const {
         screen.text(8, 14, "Release is scheduled for " + release_date(chosen.suspended_until()) + ".");
         screen.text(9, 16, "Type almost any key to continue...");
       } else {
-        screen.text(8, 15, "Do you want to resurrect the pilot?  (Y or N)");
+        std::string_view constexpr resurrect{"Do you want to resurrect the pilot?  (Y or N)"};
+        screen.text(8, 15, resurrect);
+        spot_line(8, 15, resurrect, {{" (Y ", 'y'}, {" N)", 'n'}});
       }
     }
   }
@@ -809,7 +890,9 @@ void front_end::render_menus(render::framebuffer &target) const {
     screen.text(8, 11, "has already been completed!  Deleted theaters");
     screen.text(8, 12, "can not be counted toward Combat Master status.");
     screen.text(8, 14, "Are you sure you want to delete this theater?");
-    screen.text(8, 15, "Type `y' to confirm, anything else cancels ");
+    std::string_view constexpr confirm{"Type `y' to confirm, anything else cancels "};
+    screen.text(8, 15, confirm);
+    spot_line(8, 15, confirm, {{"Type `y' to confirm", 'y'}, {"anything else cancels", cancel}});
   }
   if(page == interface_page::no_objectives) {
     screen.colours(4, 7, 5);
@@ -817,8 +900,12 @@ void front_end::render_menus(render::framebuffer &target) const {
     screen.panel(14, 9, 63, 15);
     screen.text(16, 10, "There are no mission objectives remaining in");
     screen.text(16, 11, "this Theater of Operations.");
-    screen.text(20, 13, "Type <ESC> to abort,");
-    screen.text(21, 14, "or almost anything else to continue...");
+    std::string_view constexpr abort{"Type <ESC> to abort,"};
+    std::string_view constexpr going{"or almost anything else to continue..."};
+    screen.text(20, 13, abort);
+    screen.text(21, 14, going);
+    spot_line(20, 13, abort, {{abort, cancel}});
+    spot_line(21, 14, going, {{going, accept}});
   }
   if(page == interface_page::career_announcement) {
     auto const &announcement{announcements.at(announcement_index)};
@@ -851,12 +938,16 @@ void front_end::render_menus(render::framebuffer &target) const {
     int row{14};
     if(reserves != 0) {
       screen.text(19, 13, std::format("(However, you have {} plane{} in storage.)", reserves, reserves == 1 ? "" : "s"));
-      screen.text(20, 15, "Type 'P' to pull a new plane from storage.");
+      std::string_view constexpr pull{"Type 'P' to pull a new plane from storage."};
+      screen.text(20, 15, pull);
+      spot_line(20, 15, pull, {{pull, 'p'}});
       row = 16;
     }
-    screen.text(18, row++, "Type <CR> to continue with the mission anyway.");
-    screen.text(30, row++, "Type <ESC> to abort.");
-    screen.text(17, row, "Type almost anything else to select a new tower.");
+    for(auto const &[column, line, act] : std::initializer_list<std::tuple<int, std::string_view, decltype(menu_spot::act)>>{
+      {18, "Type <CR> to continue with the mission anyway.", accept}, {30, "Type <ESC> to abort.", cancel}, {17, "Type almost anything else to select a new tower.", ' '}}) {
+      screen.text(column, row, line);
+      spot_line(column, row++, line, {{line, act}});
+    }
   }
   if(page == interface_page::notice) {
     // Wrap long file paths rather than losing the destination at the right edge of the dialog.

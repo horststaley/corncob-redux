@@ -1037,6 +1037,7 @@ void front_end::draw_menu(graphics::interface_canvas &canvas, std::string_view c
     int const y{112 + static_cast<int>(n - first) * 24};
     if(n == selection) canvas.rectangle(96, y, 600, y + 16, {0, 0, 85});
     canvas.text(112, y, choices[n], n == selection ? yellow : grey);
+    spots.push_back({.left{112}, .top{y - 4}, .right{600}, .bottom{y + 20}, .act{n}});
   }
   if(!feedback.empty()) canvas.text(24, 316, feedback.substr(0, 74), yellow);
   canvas.text(72, 348, "Arrows select   Enter accepts   Esc returns", grey);
@@ -1045,6 +1046,7 @@ void front_end::draw_menu(graphics::interface_canvas &canvas, std::string_view c
 void front_end::render(render::framebuffer &target) const {
   /// Menus and helper-program artwork share the native window but retain their original video-mode pixel sizes
   shown_name.clear();
+  spots.clear();
   if(page == interface_page::radio) {
     target = radio_backdrop;
     auto draw_message{[&](render::framebuffer &image){
@@ -1081,6 +1083,10 @@ void front_end::render(render::framebuffer &target) const {
   }
   if(page == interface_page::briefing) {
     tower.render(target, assets.file("font16.bin"));
+    int const column{1 + static_cast<int>((tower_briefing::line_width + 1 - tower.footer().size()) / 2)};
+    spot_words(column, 23, tower.footer(), "<CR> to select", interface_command::accept);
+    spot_words(column, 23, tower.footer(), "<CR> to return to the game", interface_command::accept);
+    spot_words(column, 23, tower.footer(), "<esc> to cancel", interface_command::cancel);
     return;
   }
   if(page == interface_page::boss) {
@@ -1350,6 +1356,123 @@ void front_end::adjust_setting(int const direction) {
   }
   save_settings();
 }
+unsigned int front_end::visible_choices() const {
+  /// As the pages draw them; a page that isn't here shows its whole list
+  switch(page) {
+  case interface_page::control_setup:
+    return 19;
+  case interface_page::pilots:
+    return 14;
+  case interface_page::bindings:
+    return 12;
+  case interface_page::new_theatre:
+  case interface_page::open_theatre:
+  case interface_page::theatre_delete:
+  case interface_page::theatre_records:
+    return 6;
+  default:
+    return choice_count();
+  }
+}
+void front_end::spot_rows(int const column, int const row, int const right, unsigned int const count, unsigned int const first, menu_spot::tapped const answer) const {
+  /// The whole width of the list answers, as its choices are short and the iPhone's buttons cover some of their starts
+  for(unsigned int n{0}; n != count; ++n) {
+    int const top{(row + static_cast<int>(n)) * 16};
+    spots.push_back({.left{column * 8}, .top{top}, .right{(right + 1) * 8}, .bottom{top + 16}, .act{first + n}, .answer{answer}});
+  }
+}
+void front_end::spot_words(int const column, int const row, std::string_view const line, std::string_view const words, decltype(menu_spot::act) const act) const {
+  auto const at{line.find(words)};
+  if(at == std::string_view::npos) return;
+  int const left{(column + static_cast<int>(at)) * 8};
+  spots.push_back({.left{left}, .top{row * 16}, .right{left + static_cast<int>(words.size()) * 8}, .bottom{(row + 1) * 16}, .act{act}});
+}
+bool front_end::any_key_continues() const {
+  switch(page) {
+  case interface_page::title:
+  case interface_page::ending:
+  case interface_page::story:
+  case interface_page::outcome:
+  case interface_page::sortie_summary:
+  case interface_page::career_announcement:
+  case interface_page::post_mission_report:
+  case interface_page::campaign_victory:
+  case interface_page::high_scores:
+  case interface_page::notice:
+  case interface_page::current_score:
+  case interface_page::radio:
+  case interface_page::boss:
+  case interface_page::help:
+    return true;
+  case interface_page::briefing:
+    return tower.lines().empty();
+  case interface_page::unavailable_pilot:
+    // Asked nothing, as of a pilot in the stockade or in no need of resurrection.
+    return !campaign.pilots()[pilot_index].unavailable();
+  default:
+    return false;
+  }
+}
+std::optional<std::string> front_end::tap(double const x, double const y) {
+  /// A place between things to tap goes to the nearest, if that is near
+  if(binding_capture || page == interface_page::flight) return std::nullopt;
+  if(any_key_continues()) {
+    command(interface_command::accept);
+    return "any";
+  }
+  double constexpr near{8.0};
+  menu_spot const *nearest{nullptr};
+  double distance{near * near};
+  for(auto const &spot : spots) {
+    double const across{std::max({spot.left - x, 0.0, x - spot.right})};
+    double const down{std::max({spot.top - y, 0.0, y - spot.bottom})};
+    if(double const away{across * across + down * down}; away < distance) {
+      nearest = &spot;
+      distance = away;
+    }
+  }
+  if(!nearest) return std::nullopt;
+  auto const [act, answer]{std::pair{nearest->act, nearest->answer}};          // Acting may draw another page's.
+  if(auto const *const choice{std::get_if<unsigned int>(&act)}) {
+    bool const shown{selection == *choice};
+    selection = *choice;
+    if(answer == menu_spot::tapped::acts || (answer == menu_spot::tapped::shows_first && shown)) accept();
+    return std::to_string(*choice);
+  }
+  if(auto const *const letter{std::get_if<char>(&act)}) {
+    character(static_cast<unsigned char>(*letter));
+    return *letter == ' ' ? "space" : std::string{*letter};
+  }
+  auto const given{std::get<interface_command>(act)};
+  command(given);
+  switch(given) {
+  case interface_command::accept:
+    return "enter";
+  case interface_command::cancel:
+    return "escape";
+  case interface_command::details:
+    return "insert";
+  case interface_command::down:
+    return "down";
+  default:
+    return "right";
+  }
+}
+std::span<menu_spot const> front_end::tappable() const noexcept {
+  return spots;
+}
+void front_end::drag(int const rows) {
+  if(binding_capture || rows == 0) return;
+  if(page == interface_page::briefing) {
+    tower.move(rows);
+  } else if(page == interface_page::documentation || page == interface_page::registration || page == interface_page::menu_information || page == interface_page::airfield_information) {
+    for(int n{0}; n < std::abs(rows); ++n) command(rows < 0 ? interface_command::up : interface_command::down);
+  } else if(int const count{static_cast<int>(choice_count())}, foot{static_cast<int>(visible_choices()) - 1}; count > foot + 1) {
+    // The list moves with its selection at the foot of what shows: a drag keeps it there, or leaves it above.
+    int const from{rows > 0 ? std::max(static_cast<int>(selection), foot) : static_cast<int>(selection)};
+    selection = static_cast<unsigned int>(std::clamp(from + rows, std::min(from, foot), count - 1));
+  }
+}
 void front_end::wheel(int const steps) {
   // Wheel motion stops at list ends; keyboard navigation retains wraparound.
   if(binding_capture || steps == 0) return;
@@ -1359,7 +1482,7 @@ void front_end::wheel(int const steps) {
   }
   if(page == interface_page::documentation || page == interface_page::registration || page == interface_page::menu_information || page == interface_page::airfield_information) {
     for(int n{0}; n < std::abs(steps) * 3; ++n) command(steps < 0 ? interface_command::up : interface_command::down);
-  } else if(page != interface_page::flight && page != interface_page::radio && page != interface_page::story && page != interface_page::title) {
+  } else if(choice_count() > 1) {                                              // Elsewhere the selection may be what a question is about.
     selection = static_cast<unsigned int>(std::clamp(static_cast<int>(selection) + steps, 0, static_cast<int>(choice_count()) - 1));
   }
 }

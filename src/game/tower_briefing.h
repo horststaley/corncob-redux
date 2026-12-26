@@ -33,6 +33,7 @@ public:
   unsigned int maximum_scroll() const noexcept;
   std::span<std::string const> lines() const noexcept;
   std::optional<world::mission_start> selected_start() const;
+  std::string_view footer() const noexcept;
   void render(render::framebuffer &target, std::span<uint8_t const> font) const;
 };
 

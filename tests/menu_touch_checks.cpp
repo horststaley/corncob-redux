@@ -1,0 +1,543 @@
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <format>
+#include <functional>
+#include <iostream>
+#include <map>
+#include <memory>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+#include "game/front_end.h"
+#include "game/menu_pointer.h"
+#include "game/menu_touch.h"
+#include "platform/storage.h"
+#include "render/framebuffer.h"
+#include "resources/assets.h"
+
+namespace {
+
+namespace game = corncob::game;
+namespace render = corncob::render;
+namespace world = corncob::world;
+using game::interface_page;
+using enum game::interface_command;
+
+unsigned int failures{0};
+
+void check(bool const passed, std::string const &what) {
+  if(passed) return;
+  std::cerr << "FAILED: " << what << '\n';
+  ++failures;
+}
+
+void check_pointer() {
+  /// Made-up presses on a page that shows at 10 seconds
+  game::menu_pointer pointer;
+  pointer.opened(10.0);
+  pointer.press(100, 100, 10.2);
+  check(!pointer.release(100, 100), "a press as the page opens is no tap");
+  pointer.press(100, 100, 10.25);
+  check(pointer.release(100, 100), "one once it has settled is");
+  check(!pointer.release(100, 100), "a press lifts once");
+  pointer.opened(20.0, game::menu_pointer::settling_after_flight);
+  pointer.press(100, 100, 20.9);
+  check(!pointer.release(100, 100), "a page after flight settles for longer");
+  pointer.press(100, 100, 30.0);
+  pointer.opened(30.1);
+  check(pointer.move(100, 0) == 0 && !pointer.release(100, 100), "a press doesn't outlive its page");
+
+  pointer.press(100, 100, 40.0);
+  check(pointer.move(108, 92) == 0 && pointer.release(108, 92), "a tap may stray 8 pixels");
+  pointer.press(100, 100, 40.0);
+  check(pointer.move(100, 91) == 0 && pointer.move(100, 100) == 0 && !pointer.release(100, 100), "a drag that comes back is no tap");
+  pointer.press(100, 100, 40.0);
+  check(!pointer.release(100, 60), "nor is one seen only as it lifts");
+  pointer.press(100, 100, 40.0);
+  check(pointer.move(120, 100) == 0 && !pointer.release(120, 100), "a drag to the side is no tap, and scrolls nothing");
+
+  pointer.press(100, 100, 40.0);
+  int rows{0};
+  for(double y{100}; y > 20; y -= 3) rows += pointer.move(100, y);
+  check(rows == 4, std::format("dragging up 78 pixels a little at a time scrolls 4 rows on, not {}", rows));
+  rows += pointer.move(100, 133);
+  check(rows == -2, std::format("and then down to 33 below its start, 2 rows back from it, not {}", rows));
+  pointer.press(300, 300, 41.0);
+  check(pointer.move(100, 100) == 2, "a second press doesn't move the first");
+  pointer.cancel();
+  check(pointer.move(100, 0) == 0 && !pointer.release(100, 100), "a press cancelled is gone");
+}
+
+void check_places() {
+  /// The corners and the middle of a menu, placed as each window places it
+  render::video_size constexpr menu{640, 400};
+  for(auto const aspect : {render::display_aspect::square_pixels, render::display_aspect::crt}) {
+    for(auto const &[width, height] : {std::pair{640, 400}, {1280, 800}, {1920, 1080}, {1000, 1900}, {500, 300}}) {
+      auto const placed{render::fit_viewport(width, height, 640, 400, aspect)};
+      for(auto const &[x, y] : {std::pair{0.0, 0.0}, {320.0, 200.0}, {640.0, 400.0}, {112.0, 316.5}}) {
+        auto const back{render::point_in_frame(placed.x + x * placed.width / 640.0, placed.y + y * placed.height / 400.0, placed.x, placed.y, placed.width, placed.height, menu)};
+        check(std::abs(back.x - x) < 1e-9 && std::abs(back.y - y) < 1e-9, std::format("{},{} of the menu isn't found again in a window of {}x{}", x, y, width, height));
+      }
+    }
+  }
+  auto const nowhere{render::point_in_frame(5, 5, 0, 0, 0, 0, menu)};
+  check(nowhere.x < 0 && nowhere.y < 0, "a point is in a frame that isn't shown");
+}
+
+// The menus over a career of their own, in a folder of theirs.
+struct menus {
+  std::filesystem::path folder;
+  corncob::resources::collection assets{corncob::resources::front_end_asset()};
+  game::campaign_store career;
+  game::front_end front;
+  render::framebuffer frame{};
+
+  explicit menus(std::filesystem::path const &folder) :
+    folder{folder},
+    career{folder},
+    front{assets, career, true} {
+  }
+  menus(menus const &) = delete;
+  menus &operator=(menus const &) = delete;
+
+  // Letters typed, with a newline for Enter and a tilde for Escape.
+  void type(std::string_view const letters) {
+    for(char const letter : letters) {
+      if(letter == '\n') front.command(accept);
+      else if(letter == '~') front.command(cancel);
+      else front.character(static_cast<unsigned char>(letter));
+    }
+  }
+  void draw() {front.render(frame);}
+  // Taps the middle of what is there.
+  std::optional<std::string> tap(game::menu_spot const &spot) {
+    return front.tap((spot.left + spot.right) / 2.0, (spot.top + spot.bottom) / 2.0);
+  }
+};
+
+std::string name_of(decltype(game::menu_spot::act) const &act) {
+  if(auto const *const choice{std::get_if<unsigned int>(&act)}) return std::to_string(*choice);
+  if(auto const *const letter{std::get_if<char>(&act)}) return *letter == ' ' ? "space" : std::string{*letter};
+  switch(std::get<game::interface_command>(act)) {
+  case accept:
+    return "enter";
+  case cancel:
+    return "escape";
+  case details:
+    return "insert";
+  case down:
+    return "down";
+  case next:
+    return "right";
+  default:
+    return "?";
+  }
+}
+
+// The same by the keys: a choice by the arrows, and Enter where the tap takes it.
+void press_keys(menus &shown, game::menu_spot const &spot) {
+  auto &front{shown.front};
+  if(auto const *const choice{std::get_if<unsigned int>(&spot.act)}) {
+    front.command(home);
+    for(unsigned int n{0}; n != *choice; ++n) front.command(down);
+    if(spot.answer != game::menu_spot::tapped::shows) front.command(accept);
+  } else if(auto const *const letter{std::get_if<char>(&spot.act)}) {
+    front.character(static_cast<unsigned char>(*letter));
+  } else {
+    front.command(std::get<game::interface_command>(spot.act));
+  }
+}
+
+std::map<std::string, std::string> files_in(std::filesystem::path const &folder) {
+  std::map<std::string, std::string> found;
+  for(auto const &entry : std::filesystem::recursive_directory_iterator{folder}) {
+    if(!entry.is_regular_file()) continue;
+    auto const bytes{corncob::platform::read_binary(entry.path())};
+    found.emplace(entry.path().lexically_relative(folder).string(), std::string{bytes.begin(), bytes.end()});
+  }
+  return found;
+}
+
+// What differs between two menus, or nothing.
+std::string difference(menus &one, menus &other) {
+  if(one.front.current_page() != other.front.current_page()) {
+    return std::format("page {} rather than {}", std::to_underlying(one.front.current_page()), std::to_underlying(other.front.current_page()));
+  }
+  if(one.front.quitting() != other.front.quitting()) return "quitting";
+  if(one.front.capturing_binding() != other.front.capturing_binding()) return "waiting for a binding";
+  auto const launch{one.front.take_launch()};
+  auto const expected{other.front.take_launch()};
+  if(launch.has_value() != expected.has_value()) return "a launch";
+  if(launch && (launch->theatre != expected->theatre || launch->invincible != expected->invincible || launch->comments != expected->comments
+                || launch->reserve_aircraft != expected->reserve_aircraft || launch->airfield != expected->airfield || launch->editing != expected->editing
+                || launch->recording != expected->recording || launch->training.has_value() != expected->training.has_value())) return "the launch";
+  if(one.front.take_finish() != other.front.take_finish()) return "the sortie's end";
+  if(one.front.take_map() != other.front.take_map()) return "the map";
+  if(files_in(one.folder) != files_in(other.folder)) return "the career's files";
+  // A page of the folder's name differs with it.
+  if(one.front.current_page() == interface_page::notice) return {};
+  if(one.front.in_flight()) return {};
+  one.draw();
+  other.draw();
+  auto same{[](render::rgba_pixel const &a, render::rgba_pixel const &b){return a.red == b.red && a.green == b.green && a.blue == b.blue;}};
+  return std::ranges::equal(one.frame.pixels, other.frame.pixels, same) ? "" : "the picture";
+}
+
+// A page, how to come to it, and what it has to tap, by name.
+struct scenario {
+  std::string name;
+  std::string career;
+  std::function<void(menus &)> open;
+  interface_page page;
+  std::string items;
+};
+
+std::function<void(menus &)> typed(std::string letters) {
+  return [letters = std::move(letters)](menus &shown){shown.type(letters);};
+}
+
+std::string numbers(unsigned int const count) {
+  std::string all;
+  for(unsigned int n{0}; n != count; ++n) all += (n == 0 ? "" : " ") + std::to_string(n);
+  return all;
+}
+
+// The careers the pages need, each in a folder to copy.
+void make_careers(std::filesystem::path const &folder) {
+  auto const pristine{world::load_theatre("morning")};
+  game::sortie_statistics uncounted;
+  uncounted.mark(game::sortie_status::invincible);
+  auto complete{pristine};
+  for(auto &object : complete.objects) object.flags |= std::to_underlying(world::object_flag::objective_complete);
+  auto bare{pristine};
+  for(auto &object : bare.objects) {
+    if(object.type == world::object_type::aircraft) object.flags |= 0x100;
+  }
+  auto make{[&](std::string const &name, std::function<void(game::campaign_store &)> const &fill){
+    game::campaign_store career{folder / name};
+    career.keyboard_control(true);
+    fill(career);
+  }};
+  make("new", [](auto &){});
+  make("pilots", [&](auto &career){
+    for(int n{0}; n != 20; ++n) career.create_pilot("Pilot " + std::to_string(n), n == 0);
+    career.activate(0);
+    for(int n{0}; n != 8; ++n) career.open_theatre("dusk", world::load_theatre("dusk"));
+    career.open_theatre("morning", pristine);
+  });
+  make("complete", [&](auto &career){
+    career.create_pilot("Finished");
+    career.open_theatre("dusk", world::load_theatre("dusk"));
+    career.open_theatre("morning", pristine);
+    career.finish_sortie("morning", complete, uncounted);
+  });
+  make("bare", [&](auto &career){
+    career.create_pilot("Stranded");
+    career.open_theatre("morning", pristine);
+    career.finish_sortie("morning", bare, uncounted);
+  });
+  make("dead", [&](auto &career){
+    career.create_pilot("Dead");
+    career.open_theatre("morning", pristine);
+    game::sortie_statistics fatal;
+    fatal.mark(game::sortie_status::killed);
+    career.finish_sortie("training", pristine, fatal);
+    career.deactivate();
+  });
+}
+
+std::vector<scenario> scenarios() {
+  using enum interface_page;
+  auto flying{[](std::function<void(game::front_end &)> then){
+    return [then = std::move(then)](menus &shown){
+      shown.front.begin_flight();
+      then(shown.front);
+    };
+  }};
+  auto report{[](menus &shown){
+    game::sortie_statistics result;
+    result.mark(game::sortie_status::landed);
+    shown.front.finish_sortie(result);
+    while(shown.front.current_page() != sortie_summary) shown.front.command(accept);
+  }};
+  return {
+    {"main menu", "pilots", typed(""), menu, numbers(11)},
+    {"paused menu", "pilots", flying([](auto &front){front.show_menu();}), menu, numbers(4)},
+    {"end of the sortie", "pilots", flying([](auto &front){front.ask_to_end_sortie();}), quit_confirmation, numbers(2)},
+    {"campaigns", "pilots", typed("s"), campaigns, numbers(9)},
+    {"demonstrations", "pilots", typed("sd"), demonstrations, numbers(4)},
+    {"Earth's worlds", "pilots", typed("se"), new_theatre, "0 1 2 3 enter escape right b"},
+    {"other worlds", "pilots", typed("so"), new_theatre, "0 1 2 3 4 5 enter escape right b"},
+    {"roster", "pilots", typed("d"), roster, numbers(9)},
+    {"pilots to activate", "pilots", typed("da"), interface_page::pilots, numbers(14) + " enter"},
+    {"pilots to delete", "pilots", typed("dl"), interface_page::pilots, numbers(14) + " enter"},
+    {"pilots to rename", "pilots", typed("dn"), interface_page::pilots, numbers(14) + " enter"},
+    {"deleting a pilot", "pilots", typed("dl\n"), pilot_delete, "enter escape"},
+    {"activating a new pilot", "pilots", typed("dcSomebody\n"), pilot_activate, "y n"},
+    {"a dead pilot", "dead", typed("da\n"), unavailable_pilot, "y n"},
+    {"resurrecting a pilot", "dead", typed("de\n"), pilot_resurrect, "enter escape"},
+    {"activating a resurrected pilot", "dead", typed("de\n\n"), resurrect_activate, "y n"},
+    {"a pilot alive already", "pilots", typed("de\n"), unavailable_pilot, ""},
+    {"pilot's medals", "pilots", typed("dv"), records, "down insert enter"},
+    {"pilot's statistics", "pilots", [](menus &shown){shown.type("dv"); shown.front.command(details);}, records, "down insert enter"},
+    {"combat", "pilots", typed("c"), theatres, numbers(10)},
+    {"open worlds", "pilots", typed("ca"), open_theatre, numbers(6) + " enter"},
+    {"worlds to delete", "pilots", typed("cd"), theatre_delete, numbers(6) + " enter"},
+    {"worlds' records", "pilots", typed("cv"), theatre_records, numbers(6) + " enter"},
+    {"a world's report", "pilots", typed("cv\n"), theatre_records, "down enter"},
+    {"deleting a finished world", "complete", [](menus &shown){shown.type("cd"); shown.front.command(down); shown.type("\n");}, completed_theatre, "y escape"},
+    {"a finished world", "complete", typed("cf"), no_objectives, "escape enter"},
+    {"no aircraft", "bare", typed("cf\n"), no_aircraft, "p enter escape space"},
+    {"airfield", "pilots", typed("cf"), starting_airfield, "enter i escape"},
+    {"airfield's details", "pilots", typed("cfi"), airfield_information, "enter"},
+    {"training", "pilots", typed("t"), training, numbers(7)},
+    {"training's enemies", "pilots", typed("tn"), training_counts, numbers(4)},
+    {"training's skill", "pilots", typed("tw"), training_wickedness, numbers(4)},
+    {"training's number", "pilots", typed("tw\n"), training_value, ""},
+    {"training's briefing", "pilots", typed("tf"), mission_briefing, "enter escape"},
+    {"options", "pilots", typed("o"), control_setup, numbers(19)},
+    {"controls", "pilots", typed("o\n"), bindings, numbers(12) + " +2"},
+    {"scores", "pilots", typed("h"), high_score_menu, numbers(6)},
+    {"high scores", "pilots", typed("hs"), high_scores, ""},
+    {"scores to delete", "pilots", typed("hd"), score_delete, numbers(5)},
+    {"deleting scores", "pilots", typed("hds"), score_delete_confirmation, "enter escape"},
+    {"manual's chapters", "pilots", typed("v"), documentation, "enter escape"},
+    {"a chapter", "pilots", typed("v3\n"), documentation, "enter escape"},
+    {"a menu's information", "pilots", typed("i"), menu_information, "enter escape"},
+    {"hints", "pilots", typed("sh"), registration, "enter escape"},
+    {"registration", "pilots", typed("r"), registration, "enter escape"},
+    {"a notice", "new", typed("da"), notice, ""},
+    {"sortie's summary", "pilots", report, sortie_summary, ""},
+    {"mission's report", "pilots", [report](menus &shown){report(shown); shown.type("\n");}, post_mission_report, ""},
+    {"score so far", "pilots", flying([](auto &front){front.show_current_score({});}), current_score, ""},
+    {"tower's briefing", "pilots", flying([](auto &front){front.show_intelligence(world::load_theatre("morning"));}), briefing, "enter escape"},
+    {"DOS", "pilots", flying([](auto &front){front.show_boss();}), boss, ""},
+  };
+}
+
+// The careers' folder, and one to work in, copied from it afresh for each.
+struct workshop {
+  std::filesystem::path careers;
+  std::filesystem::path bench;
+
+  std::unique_ptr<menus> open(scenario const &chosen, std::string_view const place) const {
+    auto const folder{bench / place};
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder.parent_path());
+    std::filesystem::copy(careers / chosen.career, folder, std::filesystem::copy_options::recursive);
+    auto made{std::make_unique<menus>(folder)};
+    chosen.open(*made);
+    made->draw();
+    return made;
+  }
+};
+
+void check_page(workshop const &shop, scenario const &chosen, std::set<interface_page> &seen) {
+  /// Each item is where the page shows it, and does what the keys do, files, launch and picture alike
+  auto const about{" of " + chosen.name};
+  auto const first{shop.open(chosen, "one")};
+  if(first->front.current_page() != chosen.page) {
+    check(false, std::format("page {} opened, not {},{}", std::to_underlying(first->front.current_page()), std::to_underlying(chosen.page), about));
+    return;
+  }
+  seen.insert(chosen.page);
+  std::vector<game::menu_spot> const spots(first->front.tappable().begin(), first->front.tappable().end());
+  std::string names;
+  for(auto const &spot : spots) names += (names.empty() ? "" : " ") + name_of(spot.act);
+  std::string expected{chosen.items};
+  if(auto const more{expected.find(" +2")}; more != std::string::npos) {
+    unsigned int const count{static_cast<unsigned int>(first->front.options().bindings.size())};
+    expected.replace(more, 3, std::format(" {} {}", count, count + 1));
+  }
+  check(names == expected, std::format("the items{} are '{}', not '{}'", about, names, expected));
+  for(std::size_t n{0}; n != spots.size(); ++n) {
+    auto const &spot{spots[n]};
+    check(spot.left >= 0 && spot.top >= 0 && spot.right <= static_cast<int>(first->frame.width) && spot.bottom <= static_cast<int>(first->frame.height)
+            && spot.right > spot.left && spot.bottom >= spot.top + 16, "item " + name_of(spot.act) + about + " is off the page, or too small");
+    for(std::size_t other{n + 1}; other != spots.size(); ++other) {
+      auto const &next{spots[other]};
+      check(spot.right <= next.left || next.right <= spot.left || spot.bottom <= next.top || next.bottom <= spot.top,
+            std::format("items {} and {}{} overlap", name_of(spot.act), name_of(next.act), about));
+    }
+    auto const tapped{shop.open(chosen, "one")};
+    auto const keyed{shop.open(chosen, "two")};
+    check(tapped->tap(spot) == name_of(spot.act), "a tap on item " + name_of(spot.act) + about + " is named otherwise");
+    // Where the first tap shows a choice beside the list, the second takes it.
+    if(spot.answer == game::menu_spot::tapped::shows_first && tapped->front.current_page() == chosen.page && !tapped->front.capturing_binding()) {
+      tapped->draw();
+      check(files_in(tapped->folder) == files_in(keyed->folder), "showing item " + name_of(spot.act) + about + " changed the career");
+      tapped->tap(spot);
+    }
+    press_keys(*keyed, spot);
+    auto const differs{difference(*tapped, *keyed)};
+    check(differs.empty(), std::format("a tap on item {}{} does other than its keys: {}", name_of(spot.act), about, differs));
+  }
+  if(spots.empty()) {
+    // Any key goes on, but where something is typed.
+    auto const tapped{shop.open(chosen, "one")};
+    auto const keyed{shop.open(chosen, "two")};
+    bool const typing{chosen.page == interface_page::training_value};
+    check(tapped->front.tap(320, 200) == (typing ? std::nullopt : std::optional<std::string>{"any"}), "a tap anywhere" + about + " is named otherwise");
+    if(!typing) keyed->front.command(accept);
+    auto const differs{difference(*tapped, *keyed)};
+    check(differs.empty(), "a tap anywhere" + about + " does other than Enter: " + differs);
+  } else {
+    auto const beside{shop.open(chosen, "one")};
+    auto const still{shop.open(chosen, "two")};
+    check(!beside->front.tap(2, 2), "a tap beside everything" + about + " took something");
+    auto const differs{difference(*beside, *still)};
+    check(differs.empty(), "a tap beside everything" + about + " did something: " + differs);
+  }
+}
+
+unsigned int first_row(menus &shown) {
+  shown.draw();
+  unsigned int lowest{~0u};
+  for(auto const &spot : shown.front.tappable()) {
+    if(auto const *const choice{std::get_if<unsigned int>(&spot.act)}) lowest = std::min(lowest, *choice);
+  }
+  return lowest;
+}
+
+void check_scrolling(workshop const &shop) {
+  auto const all{scenarios()};
+  auto named{[&](std::string_view const name) -> scenario const & {return *std::ranges::find(all, name, &scenario::name);}};
+  for(auto const &[name, last] : {std::pair{"options", 14u}, {"other worlds", ~0u}, {"pilots to activate", 6u}, {"open worlds", 3u}}) {
+    auto const shown{shop.open(named(name), "one")};
+    std::string const about{std::string{" of "} + name};
+    auto const top{first_row(*shown)};
+    shown->front.drag(-3);
+    check(first_row(*shown) == top, "dragging back from the top moved the list" + about);
+    shown->front.drag(3);
+    check(first_row(*shown) == top + 3, "dragging 3 rows moved the list by another number" + about);
+    shown->front.drag(-2);
+    check(first_row(*shown) == top + 1, "dragging back 2 moved the list by another number" + about);
+    shown->front.drag(1000);
+    auto const foot{first_row(*shown)};
+    check(last == ~0u ? foot > top + 3 : foot == last, std::format("dragging to the end left {} at the top{}", foot, about));
+    shown->front.drag(-1000);
+    check(first_row(*shown) == top, "dragging back to the top didn't come to it" + about);
+  }
+  // The controls turn by the twelve.
+  auto const controls{shop.open(named("controls"), "one")};
+  controls->front.drag(1);
+  check(first_row(*controls) == 12, "dragging the controls on didn't show the next twelve");
+  controls->front.drag(-1);
+  check(first_row(*controls) == 0, "dragging the controls back didn't show the first twelve");
+  controls->front.drag(1000);
+  auto const last_controls{first_row(*controls)};
+  check(last_controls + 12 >= controls->front.options().bindings.size() && last_controls % 12 == 0, "dragging the controls to the end didn't show the last");
+  for(auto const name : {"main menu", "roster", "deleting a finished world"}) {
+    auto const dragged{shop.open(named(name), "one")};
+    auto const still{shop.open(named(name), "two")};
+    dragged->front.drag(3);
+    auto const differs{difference(*dragged, *still)};
+    check(differs.empty(), std::string{"a drag changed a page with nothing to scroll, "} + name + ": " + differs);
+  }
+  for(auto const name : {"a chapter", "hints", "a menu's information", "airfield's details", "tower's briefing"}) {
+    auto const dragged{shop.open(named(name), "one")};
+    auto const keyed{shop.open(named(name), "two")};
+    dragged->front.drag(5);
+    for(int n{0}; n != 5; ++n) keyed->front.command(down);
+    auto const differs{difference(*dragged, *keyed)};
+    check(differs.empty(), std::string{"a drag scrolled other than the arrows do in "} + name + ": " + differs);
+  }
+  // The question is about the second world, wherever the wheel turns meanwhile.
+  auto const asked{shop.open(named("deleting a finished world"), "one")};
+  asked->front.wheel(-3);
+  asked->front.wheel(3);
+  asked->type("y");
+  auto const left{asked->career.theatres()};
+  check(left.size() == 1 && left.front().definition == "dusk", "the wheel over the question had another world deleted");
+}
+
+void check_deleting(workshop const &shop) {
+  /// Tapping a world in the list of those to delete, however often, deletes none
+  auto const all{scenarios()};
+  auto const shown{shop.open(*std::ranges::find(all, std::string{"worlds to delete"}, &scenario::name), "one")};
+  auto const before{shown->career.theatres().size()};
+  for(int n{0}; n != 3; ++n) {
+    shown->draw();
+    std::vector<game::menu_spot> const spots(shown->front.tappable().begin(), shown->front.tappable().end());
+    for(auto const &spot : spots) {
+      if(std::holds_alternative<unsigned int>(spot.act)) shown->tap(spot);
+    }
+  }
+  check(shown->career.theatres().size() == before && shown->front.current_page() == interface_page::theatre_delete, "a tap on a world deleted it");
+}
+
+void check_touch(workshop const &shop) {
+  /// The whole way, from a press on the main menu to the page it opens
+  auto const all{scenarios()};
+  auto const shown{shop.open(all.front(), "one")};
+  auto &front{shown->front};
+  game::menu_touch touch{front};
+  auto place{[&](unsigned int const choice){
+    shown->draw();
+    for(auto const &spot : front.tappable()) {
+      if(auto const *const each{std::get_if<unsigned int>(&spot.act)}; each && *each == choice) return render::frame_point{(spot.left + spot.right) / 2.0, (spot.top + spot.bottom) / 2.0};
+    }
+    throw std::runtime_error{"no such choice to tap"};
+  }};
+  double now{100};
+  auto tap{[&](render::frame_point const at, double const wait){
+    now += wait;
+    touch.frame(now);
+    touch.press(at, now);
+    return touch.release(at, now + 0.1);
+  }};
+  auto const opened{tap(place(5), 1)};
+  check(opened && opened->page == interface_page::menu && opened->item == "5" && front.current_page() == interface_page::control_setup, "a tap on Options didn't open them");
+  check(!tap(place(0), 0.15) && front.current_page() == interface_page::control_setup, "the second tap of two quick ones chose from the page the first opened");
+  auto const missed{tap({2, 2}, 1)};
+  check(missed && missed->item == "none", "a tap beside everything isn't told of");
+  now += 1;
+  auto const row{place(10)};
+  touch.press(row, now);
+  for(int n{1}; n <= 40; ++n) touch.move({row.x, row.y - n}, now + n * 0.01);
+  auto const dragged{touch.release({row.x, row.y - 40}, now + 0.5)};
+  check(dragged && !dragged->item && dragged->rows == 2 && first_row(*shown) == 2 && front.current_page() == interface_page::control_setup, "a drag didn't scroll the options by 2");
+  front.command(cancel);
+  front.begin_flight();
+  now += 10;
+  touch.frame(now);
+  touch.press({320, 200}, now);
+  check(!touch.release({320, 200}, now) && front.in_flight(), "a tap in flight did something");
+  front.show_menu();
+  check(!tap(place(3), 0.5) && front.current_page() == interface_page::menu, "a tap still meant for flight chose from the paused menu");
+  check(tap(place(0), 2).has_value() && front.in_flight(), "a tap didn't go on with the flight");
+  front.show_menu();
+  now += 5;
+  touch.frame(now);
+  auto const resume{place(0)};
+  touch.press(resume, now + 5);
+  touch.cancel();
+  check(!touch.release(resume, now + 5.1) && front.current_page() == interface_page::menu, "a press cancelled chose something");
+}
+
+} // anonymous namespace
+
+int main(int const argc, char const *const argv[]) {
+  /// Taps, clicks, drags and the wheel on every page of the menus, against the keys
+  if(argc < 2) throw std::invalid_argument{"menu_touch_checks requires a scratch directory"};
+  std::filesystem::path const scratch{argv[1]};
+  if(scratch.filename() != "menu-touch-checks") throw std::invalid_argument{"menu touch check directory must be named menu-touch-checks"};
+  std::filesystem::remove_all(scratch);
+  check_pointer();
+  check_places();
+  workshop const shop{.careers{scratch / "careers"}, .bench{scratch / "bench"}};
+  make_careers(shop.careers);
+  std::set<interface_page> seen;
+  for(auto const &each : scenarios()) check_page(shop, each, seen);
+  check_scrolling(shop);
+  check_deleting(shop);
+  check_touch(shop);
+  std::filesystem::remove_all(scratch);
+  if(failures != 0) return EXIT_FAILURE;
+  std::cout << std::format("taps, clicks, drags and the wheel: all checks passed, on {} pages\n", seen.size());
+  return EXIT_SUCCESS;
+}
