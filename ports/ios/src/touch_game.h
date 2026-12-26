@@ -63,9 +63,9 @@ struct shown_frame {
   std::bitset<game::control_count> lit;
   bool chasing{false};
   bool pages{false};
-  // Where the gauges are in the frame shown, in its pixels, while flying an aircraft; the frame is size.
+  // Where the gauges are in the frame shown, in its pixels, while flying an aircraft.
   std::optional<frame_area> gauges;
-  render::video_size size{0, 0};
+  render::video_size size{0, 0};                                               // The frame's, in the menus too.
 };
 
 // The game, flown by touch, tilt, keyboard and controller, a frame at a time from the display's refresh, as
@@ -92,6 +92,16 @@ public:
   void control(game::control_id id);
   // Whether the view is from outside, however it was chosen.
   bool chasing() const noexcept;
+  // A finger on the menus, off the pad's buttons, in the pixels of the frame shown, at a time of frame()'s clock: a tap
+  // chooses what it lifts on, and a drag scrolls. In flight they do nothing.
+  void touch_menu(render::frame_point at, double now);
+  void move_on_menu(render::frame_point at);
+  void lift_from_menu(render::frame_point at, double held);
+  void cancel_menu_touch();
+  // The frame just made, of the menus or of flight, is on the screen, at a time of frame()'s clock.
+  void frame_seen(double now);
+  // Or it could not be shown, so nothing on it can be tapped.
+  void menu_unseen();
   // Leaving the screen, for the home screen or a call: flight pauses into the menu, as when the desktop window loses focus.
   void leave();
   // Advances to now, in seconds of a steady clock, and draws; false once the game has ended. A flight frame's timing ends

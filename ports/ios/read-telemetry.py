@@ -234,6 +234,12 @@ def summarise(session):
     if popped:
         print(f"  MORE pressed {len(presses.get('more', []))} times; in its pop-out, "
               + (", ".join(f"{name} pressed {len(presses[name])} times" for name in popped if name in presses) or "nothing pressed"))
+    tapped = collections.Counter(f"{fields.get('page', '?')} {fields.get('item', '?')}" for _, fields in session.kind("touch") if fields.get("control") == "item")
+    if tapped:
+        print("  menu items tapped, by their page: " + ", ".join(f"{name} {count} time{'s' if count > 1 else ''}" for name, count in tapped.most_common()))
+    scrolled = session.kind("scroll")
+    if scrolled:
+        print(f"  menus dragged {len(scrolled)} time{'s' if len(scrolled) > 1 else ''}, {sum(whole(fields.get('rows')) for _, fields in scrolled)} rows in all")
     centres = [fields for _, fields in session.kind("tilt") if fields.get("event") == "centre"]
     # The centre a session began with, taken before it.
     carried = [fields for _, fields in session.kind("tilt") if fields.get("event") == "carried"]
