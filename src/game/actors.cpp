@@ -595,6 +595,13 @@ actor_effects const &actors::felt(unsigned int const player) const noexcept {
   /// What the last pass did to this player
   return effects[player];
 }
+void actors::release(unsigned int const player) noexcept {
+  /// Nothing the last pass did to this player reaches the next pass or the time between; the sounds and the parking stay
+  auto &own{effects[player]};
+  static_cast<vehicle_effects &>(own) = {};
+  own.hallucination = own.orb_distortion = 0;
+  own.attraction = maths::fixed_vector{0, 0, 0};
+}
 void actors::advance(std::span<actor_context const> const players, flight::time_step const step, bool const keep_airfield) {
   /// Update actors throughout the world; local objectives and production use installation-centred censuses.
   if(step.seconds > 0) steering_elapsed(players, step.seconds);

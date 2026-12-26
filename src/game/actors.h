@@ -73,6 +73,7 @@ public:
   // With the airfield kept, the tower a player nears doesn't make its own the start.
   void advance(std::span<actor_context const> players, flight::time_step step, bool keep_airfield = false);
   actor_effects const &felt(unsigned int player) const noexcept;
+  void release(unsigned int player) noexcept;
 };
 
 } // namespace corncob::game

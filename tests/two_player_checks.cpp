@@ -217,6 +217,30 @@ void check_wrecks(corncob::resources::geometry_bank const &geometry) {
   }
 }
 
+void check_rescue(corncob::resources::geometry_bank const &geometry) {
+  /// A rescue ends one life alone: starting again within the same step, the player isn't rescued again
+  world::theatre theatre;
+  theatre.start = {0, -3000, 0};
+  theatre.objects.push_back({
+    .position{0, 0, 0},
+    .attitude{},
+    .type{world::object_type::rescue_van},
+    .flags{static_cast<uint16_t>(geometry.definition(world::object_type::rescue_van).flags | std::to_underlying(world::object_flag::special))},
+    .timer{20'000},
+  });
+  game::session session{geometry, std::move(theatre)};
+  session.start_in_aircraft({1'000'000, 0, 50}, {});
+  session.add_second_player({0, 0, 50}, {});
+  session.select(1);
+  session.press(game::action::eject);
+  const_cast<world::theatre &>(session.world()).objects.front().position = maths::world_position{session.pilot().position};
+  session.advance({});
+  require(session.player() == game::player_mode::rescued, "the van did not rescue the player beside it");
+  session.start_in_aircraft({100'000, 0, 50}, {});
+  session.advance_time({}, 0.001);
+  require(session.player() == game::player_mode::in_aircraft, "a player who started again was rescued from their last life");
+}
+
 void check_nearest(corncob::resources::geometry_bank const &geometry) {
   /// A KLA between two players turns to the nearer, whichever is first
   for(bool const swapped : {false, true}) {
@@ -463,6 +487,7 @@ int main() {
   check_out_and_again(geometry);
   check_aircraft_kept(geometry);
   check_wrecks(geometry);
+  check_rescue(geometry);
   check_nearest(geometry);
   check_census(geometry);
   check_step(geometry);
