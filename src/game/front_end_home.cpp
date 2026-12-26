@@ -436,6 +436,7 @@ void front_end::switch_menus() {
   /// Each kind of menu has its own list, in which the switch stays the choice
   settings.classic_menus = !settings.classic_menus;
   if(!session_running) remembered_selection.erase(interface_page::menu);       // A paused flight's menu is the same in both.
+  if(settings.classic_menus) flight_before = interface_page::menu;             // The original ones have no More to come back to.
   list_top.reset();
   options_group = option_group::game;
   auto const shown{options_in(options_group)};
