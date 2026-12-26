@@ -86,6 +86,7 @@ struct scene_settings {
   static double constexpr maximum_gunsight_size{3.0};
   double gunsight_size{1.0};                                                   // Multiplier after scaling from the original 640x350 display.
   double ground_range{8.0};                                                    // Ground-field spread relative to the original altitude-scaled range.
+  double simple_models{0};                                                     // N64 only: what reaches fewer pixels than this from its middle shows the original's model for middle distances.
   bool runway_detail{false};                                                   // Presentation only: runway joints, side stripes and edge lines.
   bool haze{false};                                                            // Presentation only: full-colour 3D view with distance haze and a sky gradient.
   bool sun_lighting{false};                                                    // Presentation only: polygon faces shaded by the sun.

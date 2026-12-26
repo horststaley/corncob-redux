@@ -17,8 +17,13 @@ double session::update_frame(double const timestamp, input_state const &requeste
 void session::advance_time(input_state const &requested, double seconds) {
   if(!std::isfinite(seconds) || seconds <= 0 || paused || visiting_tower || finished()) return;
   input_state input{requested};
+  double longest{timing::maximum_step};
+#ifdef N64
+  // Two players' steps cost the N64 nearly twice one's, so theirs are as few as the original's own step allows.
+  if(other) longest = seconds / std::ceil(seconds / timing::seconds_per_step);
+#endif // N64
   while(seconds > 1e-12 && !paused && !visiting_tower && !finished()) {
-    double const duration{std::min(seconds, timing::maximum_step)};
+    double const duration{std::min(seconds, longest)};
     elapsed_phase += duration;
     bool const tick{elapsed_phase + 1e-12 >= timing::seconds_per_step};
     if(tick) elapsed_phase -= timing::seconds_per_step;
