@@ -1128,6 +1128,7 @@ void check_two_notices(std::filesystem::path const &scratch) {
     check(shown.front.current_page() == there, "the notice isn't raised" + from);
     shown.front.set_fullscreen(!shown.front.options().fullscreen);
     check(shown.front.current_page() == interface_page::notice, "a screen that can't be kept isn't told of" + from);
+    check(!shown.front.fills_screen(), "an original page's notice has the new pages' look" + from);
     shown.type("\n");
     check(shown.front.current_page() == there, "a notice doesn't lead back" + from);
     shown.type("\n");
