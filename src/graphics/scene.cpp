@@ -1386,15 +1386,22 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
     } else {
       stride.reset();
     }
+    if(observer.rival && observer.rival->type == world::object_type::ground_crew && observer.rival_player) {
+      rival_stride.advance(observer.rival->position, observer.rival->attitude.heading * 2 * std::numbers::pi / 65536,
+                           observer.rival_player->walking && observer.rival_player->standing, timer);
+    } else {
+      rival_stride.reset();
+    }
   } else {
     crew_turns.clear();
   }
   auto person{[&](world::placed_object const &object){
     double const heading{object.attitude.heading * 2 * std::numbers::pi / 65536};
-    auto const &player{observer.player};
-    // The pilot is the chase camera's subject, or in first person the body that casts only a shadow.
+    // The pilot is the chase camera's subject, or in first person the body that casts only a shadow; or the other player's.
     bool const followed{observer.subject && &object == &*observer.subject};
-    if(followed || (observer.body && &object == &*observer.body)) {
+    bool const other{observer.rival && &object == &*observer.rival};
+    auto const &player{other ? observer.rival_player : observer.player};
+    if(followed || other || (observer.body && &object == &*observer.body)) {
       // The pilot's red shirt, and no face on the back of the head, as the on-foot player model has them.
       figure_colours const pilot{.shirt{12}, .trousers{0x6d13}, .face{false}};
       if(player && !player->standing) {
@@ -1404,7 +1411,7 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
       }
       // The stride steps only while the chase view shows the pilot, so in first person the body stands.
       stride_state const standing;
-      auto const &steps{followed ? stride : standing};
+      auto const &steps{followed ? stride : other ? rival_stride : standing};
       return build_figure(pose(walking(steps.phase, steps.amplitude)), heading, pilot);
     }
     uint32_t const seed{(static_cast<uint32_t>(object.position.x) * 73'856'093u) ^ (static_cast<uint32_t>(object.position.y) * 19'349'663u)};
