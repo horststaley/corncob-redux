@@ -760,7 +760,18 @@ void check_touch(workshop const &shop) {
   for(int n{1}; n <= 40; ++n) touch.move({row.x, row.y - n}, now + n * 0.01);
   auto const dragged{touch.release({row.x, row.y - 40}, now + 0.5)};
   check(dragged && !dragged->item && dragged->rows == 2 && first_row(*shown) == 2 && front.current_page() == interface_page::control_setup, "a drag didn't scroll the options by 2");
+  // Only what it scrolled counts: from here to the options' end, and nothing on a page with nothing to scroll.
+  shown->draw();
+  now += 1;
+  touch.press({320, 390}, now);
+  auto const far{touch.release({320, 0}, now + 0.5)};
+  check(far && !far->item && far->rows == static_cast<int>(first_row(*shown)) - 2 && far->rows < 24, "a drag past the options' end counts other than what it scrolled");
   front.command(cancel);
+  shown->draw();
+  touch.frame(now + 1);
+  now += 2;
+  touch.press({320, 390}, now);
+  check(!touch.release({320, 300}, now + 0.5) && front.current_page() == interface_page::menu, "a drag on the main menu, which doesn't scroll, is told of");
   front.begin_flight();
   now += 10;
   touch.frame(now);

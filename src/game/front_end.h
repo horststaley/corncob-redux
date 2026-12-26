@@ -256,7 +256,8 @@ public:
   bool bind_input(int key, int mouse = -1);
   void wheel(int steps);
   // Moves a text, or a list longer than shows at once, by rows, as a drag does: positive towards its end.
-  void drag(int rows);
+  // Returns how many it moved, either way.
+  int drag(int rows);
   // Taps or clicks a place of the page as last drawn, in its pixels. What it took, for the session's record: a choice's
   // number, a key's name, or "any" where any key goes on; none where there is nothing to tap.
   std::optional<std::string> tap(double x, double y);

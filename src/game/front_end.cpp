@@ -1498,20 +1498,27 @@ std::span<menu_spot const> front_end::tappable() const noexcept {
 unsigned int front_end::acts() const noexcept {
   return acted;
 }
-void front_end::drag(int const rows) {
-  if(binding_capture || rows == 0) return;
+int front_end::drag(int const rows) {
+  if(binding_capture || rows == 0) return 0;
   ++acted;
+  auto moved{[](unsigned int const from, unsigned int const to){return std::abs(static_cast<int>(to) - static_cast<int>(from));}};
   if(page == interface_page::briefing) {
+    auto const from{tower.first_line()};
     tower.move(rows);
+    return moved(from, tower.first_line());
   } else if(page == interface_page::documentation || page == interface_page::registration || page == interface_page::menu_information || page == interface_page::airfield_information) {
+    auto const from{scroll};
     for(int n{0}; n < std::abs(rows); ++n) command(rows < 0 ? interface_command::up : interface_command::down);
+    return moved(from, scroll);
   } else if(int const length{static_cast<int>(list_length())}, shown{static_cast<int>(visible_choices())}; length > shown) {
     // The selection stays, unless it would leave what shows.
     int const from{static_cast<int>(first_shown())};
     int const top{std::clamp(from + rows, 0, std::max(from, length - shown))};
     list_top = static_cast<unsigned int>(top);
     if(static_cast<int>(selection) < length) selection = static_cast<unsigned int>(std::clamp(static_cast<int>(selection), top, std::min(top + shown, length) - 1));
+    return std::abs(top - from);
   }
+  return 0;
 }
 void front_end::wheel(int const steps) {
   // Wheel motion stops at list ends; keyboard navigation retains wraparound.

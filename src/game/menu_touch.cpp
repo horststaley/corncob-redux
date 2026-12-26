@@ -1,5 +1,4 @@
 #include "menu_touch.h"
-#include <cstdlib>
 #include <utility>
 
 namespace corncob::game {
@@ -32,10 +31,8 @@ void menu_touch::press(render::frame_point const at, double const now) {
 
 void menu_touch::move(render::frame_point const at, double const now) {
   follow(now);
-  int const rows{pointer.move(at.x, at.y)};
-  front.drag(rows);
+  scrolled += front.drag(pointer.move(at.x, at.y));
   acts = front.acts();
-  scrolled += std::abs(rows);
 }
 
 std::optional<menu_gesture> menu_touch::release(render::frame_point const at, double const now) {
