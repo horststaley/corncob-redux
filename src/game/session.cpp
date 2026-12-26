@@ -936,7 +936,7 @@ void session::advance_step(input_state const &requested, flight::time_step const
     each_state([&](player_state &state){
       if(!state.controlled_aircraft) return;
       auto &timer{theatre.objects[*state.controlled_aircraft].timer};
-      if(state.remote || !on_foot_view(state)) timer = 32'000;
+      if((state.remote && !out(state)) || !on_foot_view(state)) timer = 32'000;
       else if(timer == 0) state.controlled_aircraft.reset();
     });
   }
