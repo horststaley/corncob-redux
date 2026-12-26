@@ -1098,7 +1098,7 @@ void check_notice(std::filesystem::path const &scratch) {
 void check_two_notices(std::filesystem::path const &scratch) {
   /// Alt+Enter over a notice, when the settings can't be written, tells of that too, and the way back is still there
   menus shown{fresh(scratch / "notice")};
-  shown.type("da");
+  shown.type("pa");
   check(shown.front.current_page() == interface_page::notice, "nothing is told of nobody to activate");
   std::filesystem::create_directory(shown.folder / "redux.cfg.tmp");
   game::menu_touch touch{shown.front};
