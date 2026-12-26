@@ -56,12 +56,12 @@ std::vector<std::string> briefing_lines(std::string_view const name, size_t cons
 } // anonymous namespace
 
 void front_end::use_screen(graphics::menu_screen const &filled) {
-  /// A phone that unfolds shows more rows, so a list is placed anew, and nothing drawn before can be tapped
+  /// A phone that unfolds shows more rows, so a list is placed anew, and nothing drawn before can be tapped. A finger held
+  /// meanwhile is over another place, on the original pages too, and is dropped
   if(filled == page_screen) return;
   page_screen = filled;
-  if(!fills_screen()) return;
-  list_top.reset();
   ++acted;
+  if(fills_screen()) list_top.reset();
 }
 bool front_end::fills_screen() const noexcept {
   return page == interface_page::missions || page == interface_page::mission;
