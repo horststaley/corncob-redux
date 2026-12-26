@@ -85,8 +85,13 @@ void front_end::navigate(interface_page const destination) {
     try {
       list_missions();                                                         // Which may have changed since it showed.
     } catch(std::exception const &error) {
-      notice(error.what());                                                    // A saved world can't be read,
-      information_return = interface_page::menu;                               // nor could it on any way back here.
+      // A saved world can't be read, nor could it on any way back here: a notice just read may have told of it already.
+      if(page == interface_page::notice) {
+        navigate(interface_page::menu);
+      } else {
+        notice(error.what());
+        information_return = interface_page::menu;
+      }
       return;
     }
   }
@@ -202,8 +207,8 @@ void front_end::finish_reports() {
   }
   /// MOAG returns an unavailable named pilot to the roster and resumes with the disposable trainee
   if(!campaign.can_fly()) campaign.deactivate();
+  navigate(interface_page::menu);                                              // First, so that a saved world that can't be read is told of there.
   sync_pilot();
-  navigate(interface_page::menu);
 }
 void front_end::accept() {
   /// Reproduce MOAG's menu hierarchy while retaining one native session and save store

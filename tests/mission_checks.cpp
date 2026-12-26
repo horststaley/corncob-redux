@@ -705,6 +705,36 @@ void check_damage(std::filesystem::path const &scratch) {
     check(shown.front.current_page() == interface_page::menu, "a damaged world keeps its notice from being left" + from);
   }
 }
+void check_damage_meanwhile(std::filesystem::path const &scratch) {
+  /// A saved world damaged while the list or a flight's reports show is told of once, and any key then leads to the main menu
+  for(std::string const way : {"le", "lo", "lf", "l\ne", "l\nf", "l\n\n"}) {
+    menus shown{fresh(scratch / "damage")};
+    shown.career.create_pilot("Avery");
+    shown.career.open_theatre("morning", world::load_theatre("morning"));
+    shown.type(way.substr(0, way.size() - 1));
+    damage(shown.folder);
+    shown.type(way.substr(way.size() - 1));
+    if(way == "lo") shown.type("e");
+    check(shown.front.current_page() == interface_page::notice, "a world damaged as the list shows isn't told of after " + way);
+    shown.type("\n");
+    check(shown.front.current_page() == interface_page::menu, "a world damaged as the list shows keeps its notice from being left after " + way);
+  }
+  for(char const key : {'\n', '~', 'f'}) {
+    menus shown{fresh(scratch / "damage")};
+    shown.career.create_pilot("Avery");
+    shown.type("l\n\n");
+    shown.land(shown.launch("a flight").theatre, {game::sortie_status::home, game::sortie_status::landed});
+    shown.type("\n");
+    damage(shown.folder);
+    int notices{0};
+    for(int n{0}; n != 9 && shown.front.current_page() != interface_page::menu; ++n) {
+      shown.type(std::string{shown.front.current_page() == interface_page::notice ? '\n' : key});
+      if(shown.front.current_page() == interface_page::notice) ++notices;
+    }
+    check(shown.front.current_page() == interface_page::menu && notices == 1, std::format("a world damaged after a flight keeps its reports from being left by {}, or is told of {} times", static_cast<int>(key), notices));
+  }
+}
+
 void check_classic(std::filesystem::path const &scratch) {
   /// The option brings the original main menu back, for the next run too
   menus shown{fresh(scratch / "classic")};
@@ -782,6 +812,7 @@ int main(int const argc, char const *const argv[]) {
   check_notice(scratch);
   check_two_notices(scratch);
   check_damage(scratch);
+  check_damage_meanwhile(scratch);
   check_classic(scratch);
   check_settings(scratch);
   std::filesystem::remove_all(scratch);
