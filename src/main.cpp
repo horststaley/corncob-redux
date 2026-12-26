@@ -78,11 +78,11 @@ void consume_held_keys(GLFWwindow *const window, corncob::game::key_state &state
     if(glfwGetKey(window, key) == GLFW_PRESS) state.consumed_key_releases.set(static_cast<unsigned int>(key));
   }
 }
-// Does what a key, button or controller asks, which may begin another match.
+// Does what a key, button or controller asks, or a frame of the game, which may begin another match or end one.
 template<typename T> void act(GLFWwindow *const window, corncob::game::key_state &state, T const &use) {
   bool const over{match_over(state)};
   use();
-  if(over && !match_over(state)) consume_held_keys(window, state);
+  if(over != match_over(state)) consume_held_keys(window, state);
 }
 
 int startup_failure(std::string const &message) {
@@ -955,7 +955,7 @@ auto main(int const argc, char const *const argv[])->int {
         game_seconds = scripted->advance(*game, elapsed);
         input = {.stick{scripted->stick()}};
       } else {
-        game_seconds = game->update_frame(now, input, fast_forwarding);
+        act(window.get(), state, [&]{game_seconds = game->update_frame(now, input, fast_forwarding);});
       }
       corncob::render::mark_frame(corncob::render::frame_part::simulation);
       if(scripted && scripted->finished()) break;
