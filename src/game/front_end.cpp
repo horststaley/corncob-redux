@@ -1168,11 +1168,13 @@ void front_end::finish_editing() {
   session_running = false;
   sync_pilot();
   navigate(interface_page::theatres);
+  menu_before = flight_before;                                                 // A pause has led back to its own menu.
 }
 void front_end::begin_flight() {
   /// A newly created native session owns the selected theatre until its sortie ends
   session_running = true;
   page = interface_page::flight;
+  flight_before = menu_before;
 }
 void front_end::show_flight_help() {
   if(page == interface_page::bindings) return;

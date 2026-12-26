@@ -246,6 +246,7 @@ private:
   interface_page menu_before{interface_page::menu};                            // which of the pages that lead to the others did last,
   interface_page demonstrations_before{interface_page::campaigns};             // which led to the demonstrations,
   interface_page title_before{interface_page::menu};                           // to the title animation,
+  interface_page flight_before{interface_page::menu};                          // to a flight,
   interface_page launch_before{interface_page::theatres};                      // and where a launch given up does.
   bool straight{false};                                                        // The airfield is settled, and isn't asked for.
   bool offers_again{false};                                                    // The sortie now ending was launched here.
