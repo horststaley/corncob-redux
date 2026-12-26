@@ -1188,7 +1188,8 @@ void front_end::finish_editing() {
   session_running = false;
   sync_pilot();
   navigate(interface_page::theatres);
-  menu_before = flight_before;                                                 // A pause has led back to its own menu.
+  // A pause has led back to its own menu. The original menus, chosen during it, have no More to come back to.
+  menu_before = settings.classic_menus ? interface_page::menu : flight_before;
 }
 void front_end::begin_flight() {
   /// A newly created native session owns the selected theatre until its sortie ends
