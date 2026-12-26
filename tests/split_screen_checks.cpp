@@ -13,6 +13,7 @@
 #include "game/session.h"
 #include "game/split_screen.h"
 #include "game/two_players.h"
+#include "graphics/world_backend.h"
 #include "resources/assets.h"
 #include "resources/cockpit_mask.h"
 #include "world/theatre_catalog.h"
@@ -93,6 +94,22 @@ void check_pads(corncob::resources::geometry_bank const &geometry) {
     require(session.is_paused() == pausing, "both players' Start at once did not count once");
     before = {};
   }
+
+  // a button held while the controllers change hands, or as a game starts, is nobody's until let go
+  before = {};
+  auto const flaps_before{std::array{of(0, flaps), of(1, flaps)}};
+  hold(0, {.device{3}, .y{true}});
+  require(of(0, flaps) == flaps_before[0], "a button held as the game started moved the flaps");
+  hold(1, {.device{3}, .y{true}});
+  require(of(1, flaps) == flaps_before[1], "a button held on a controller that became the other player's moved their flaps");
+  hold(1, {.device{3}});
+  hold(1, {.device{3}, .y{true}});
+  require(of(1, flaps) != flaps_before[1], "a controller that changed hands no longer moves the flaps");
+  before = {};
+
+  auto const looking{hold(0, {.up{true}}, {.view{.left{true}, .below{true}}})[0].view};
+  require(looking.up && looking.left && looking.below && looking.modifier && !looking.right && !looking.down, "looking with the controller stops looking with the keyboard");
+  require(!hold(0, {}, {.view{.below{true}}})[0].view.modifier, "the controller looks around by itself");
 
   hold(1, {.right_stick{true}});
   require(of(1, [](game::session const &game){return game.player();}) == game::player_mode::on_foot && session.player() == game::player_mode::in_aircraft, "a player did not leave their aircraft alone");
@@ -193,6 +210,103 @@ void check_picture(corncob::resources::geometry_bank &geometry, corncob::resourc
   require(std::ranges::all_of(picture.pixels, [](auto const &pixel){return pixel.red == pixel.green && pixel.green == pixel.blue;}), "a monochrome screen shows a colour");
 }
 
+class failing_backend final : public corncob::graphics::world_backend {
+private:
+  unsigned int left;                                                           // How many views it draws, black, before it fails.
+
+  void render(corncob::graphics::world_frame const &, corncob::graphics::view_drawing const &, render::framebuffer &) override {
+    if(left-- == 0) throw std::runtime_error{"failed for the test"};
+  }
+
+public:
+  explicit failing_backend(unsigned int const views) : left{views} {}
+};
+
+void check_failure(corncob::resources::geometry_bank &geometry, corncob::resources::collection const &assets) {
+  /// The graphics card failing at either half, that very picture has both as the processor draws them
+  auto const cockpit{corncob::resources::decode_cockpit_mask(corncob::resources::cockpit_asset())};
+  game::session session{geometry, world::load_theatre(game::two_player_world)};
+  game::begin_two_players(session);
+  session.press(game::action::pause);
+  corncob::graphics::scene_settings settings;
+  settings.resolution = {640, 400};
+  settings.ground_points = 0;
+  auto modern{settings};
+  modern.renderer = corncob::graphics::renderer_kind::gpu;
+  modern.haze = modern.smooth_edges = true;
+  game::split_screen plain{geometry, cockpit, assets.file("font8.bin")};
+  plain.configure(settings);
+  render::framebuffer expected;
+  plain.render(session, {}, false, expected);
+  for(unsigned int const views : {0u, 1u}) {
+    failing_backend backend{views};
+    game::split_screen screen{geometry, cockpit, assets.file("font8.bin")};
+    screen.configure(modern);
+    screen.configure_fallback(settings);
+    screen.attach(&backend);
+    render::framebuffer picture;
+    screen.render(session, {}, false, picture);
+    require(!backend.failure().empty() && std::ranges::equal(picture.pixels, expected.pixels, same), "the graphics card's failure left the halves unlike");
+  }
+}
+
+void check_readings(corncob::resources::geometry_bank &geometry, corncob::resources::collection const &assets) {
+  /// A tall, narrow picture's dividing line leaves the readings whole, and one who is out is told of a pause too
+  auto const cockpit{corncob::resources::decode_cockpit_mask(corncob::resources::cockpit_asset())};
+  game::session session{geometry, world::load_theatre(game::two_player_world)};
+  game::begin_two_players(session);
+  game::split_screen screen{geometry, cockpit, assets.file("font8.bin")};
+  corncob::graphics::scene_settings settings;
+  settings.resolution = {640, 4000};
+  settings.ground_points = 0;
+  screen.configure(settings);
+  render::framebuffer picture;
+  screen.render(session, {}, false, picture);
+  auto lettered{[&](unsigned int const half){
+    auto const from{picture.pixels.begin() + half * 2000 * 640};
+    return std::count_if(from, from + 16 * 640, [](auto const &pixel){return same(pixel, corncob::graphics::hud_green);});
+  }};
+  require(lettered(0) > 100 && lettered(1) == lettered(0), "the line between the halves covers the readings");
+
+  session.select(1);
+  session.relocate({.title{}, .position{session.world().start.x, session.world().start.y + 200'000, 100}});
+  session.select(0);
+  session.advance({});
+  session.select(1);
+  require(session.player() == game::player_mode::dead && game::flight_line(session) == "OUT", "one who is out is not told so");
+  session.press(game::action::pause);
+  require(game::flight_line(session) == "OUT  PAUSED", "one who is out is not told that the game is paused");
+  session.press(game::action::pause);
+  session.select(0);
+  session.press(game::action::eject);
+  require(game::flight_line(session) == "ON FOOT", "one on foot is not told so");
+  session.press(game::action::pause);
+  require(game::flight_line(session) == "ON FOOT  PAUSED", "one on foot is not told that the game is paused");
+}
+
+void check_other(corncob::resources::geometry_bank const &geometry) {
+  /// A player on foot is seen by the other until they die
+  game::session session{geometry, world::load_theatre(game::two_player_world)};
+  game::begin_two_players(session);
+  auto seen{[&]{
+    auto const rival{session.render_camera(false).rival};
+    return rival ? std::optional{rival->type} : std::nullopt;
+  }};
+  auto ended{[&]{
+    session.select(1);
+    bool const dead{session.player() == game::player_mode::dead};
+    session.select(0);
+    return dead;
+  }};
+  session.select(1);
+  session.relocate({.title{}, .position{session.world().start.x, session.world().start.y + 200'000, 60'000}});
+  session.press(game::action::eject);
+  session.select(0);
+  require(seen() == world::object_type::ground_crew, "a player on foot is not seen");
+  for(unsigned int step{0}; step != 4000 && !ended(); ++step) session.advance({});
+  require(ended() && !seen(), "a player who fell to their death still stands there");
+}
+
 void check_menu(corncob::resources::collection const &assets, std::filesystem::path const &scratch) {
   /// The main menu has the game only where it is offered, starts it with a controller connected, and returns with nothing kept
   std::filesystem::remove_all(scratch);
@@ -233,6 +347,9 @@ int main(int const argc, char const *const argv[]) {
   check_pads(geometry);
   check_start(geometry);
   check_picture(geometry, assets);
+  check_failure(geometry, assets);
+  check_readings(geometry, assets);
+  check_other(geometry);
   check_menu(assets, scratch);
   std::cout << "Two players share one screen, each with their own controller, view and readings" << std::endl;
   return EXIT_SUCCESS;

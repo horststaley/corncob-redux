@@ -716,6 +716,7 @@ auto main(int const argc, char const *const argv[])->int {
       if(!launch->comments) game->press(corncob::game::action::toggle_messages);
       game->set_beginner_flight(front.flight_controls().beginner_flight);
       if(split) corncob::game::begin_two_players(*game);
+      pads_before = {};
       front.begin_flight();
       // A menu shortcut can launch on its press; its later release belongs to that menu, not the new flight/editor.
       for(int key{GLFW_KEY_SPACE}; key <= GLFW_KEY_LAST; ++key) {

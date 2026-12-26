@@ -220,6 +220,7 @@ private:
   void enter_aircraft(unsigned int index);
   void leave_aircraft();
   void retain_aircraft();
+  void refresh_enemies();
   std::optional<world::placed_object> body(player_state const &state, bool on_foot) const;
   std::optional<graphics::flown_aircraft> flown(bool on_foot) const;
   std::optional<graphics::aircraft_wake> wake() const;

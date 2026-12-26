@@ -1,6 +1,8 @@
 #pragma once
 
 #include <array>
+#include <optional>
+#include <span>
 #include "flight/controls.h"
 #include "game/session.h"
 #include "graphics/scene.h"
@@ -19,7 +21,11 @@ private:
   std::array<graphics::scene_renderer, 2> renderers;
   std::array<render::framebuffer, 2> halves;
   std::span<uint8_t const> font;
+  std::optional<graphics::scene_settings> fallback;
+  graphics::world_backend *backend{nullptr};
   render::rgba_pixel lettering;                                                // The readings' colour: green, or white on a monochrome screen.
+
+  void draw_half(unsigned int player, session &game, flight::control_input const &controls, bool replacement_models);
 
 public:
   // The font is the interface's, 8 pixels high, and must outlast this.
@@ -27,6 +33,7 @@ public:
                render::video_mode video = render::video_mode::ega);
   // The settings' resolution is the whole picture's; its height is halved for each view.
   void configure(graphics::scene_settings settings);
+  // What both halves are drawn with, by the processor, from the picture in which the graphics card fails.
   void configure_fallback(graphics::scene_settings settings);
   void attach(graphics::world_backend *backend) noexcept;
   // Draws both players' views into the output; paused, nothing in them moves. The game comes back with the player

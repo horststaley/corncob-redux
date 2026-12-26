@@ -525,12 +525,12 @@ proximity_sound const &actors::proximity() const noexcept {
   return effects.front().sound;
 }
 
-void actors::refresh_census(maths::world_position const &observer) {
+void actors::refresh_census(maths::world_position const &observer, maths::world_position const *const second) {
   /// Prime freshly loaded/relocated neighbourhoods before goals consume the preceding active-object counts
   previous_counts.fill(0);
   for(auto const &object : theatre.objects) {
     if(object.has(world::object_flag::present) && object.has(world::object_flag::updates)
-      && world::in_active_neighbourhood(object.position, observer)) {
+      && (world::in_active_neighbourhood(object.position, observer) || (second && world::in_active_neighbourhood(object.position, *second)))) {
       count_actor(object, previous_counts);
     }
   }
@@ -595,6 +595,13 @@ actor_effects const &actors::felt(unsigned int const player) const noexcept {
   /// What the last pass did to this player
   return effects[player];
 }
+void actors::release(unsigned int const player) noexcept {
+  /// Nothing the last pass did to this player reaches the next pass or the time between; the sounds and the parking stay
+  auto &own{effects[player]};
+  static_cast<vehicle_effects &>(own) = {};
+  own.hallucination = own.orb_distortion = 0;
+  own.attraction = maths::fixed_vector{0, 0, 0};
+}
 void actors::advance(std::span<actor_context const> const players, flight::time_step const step, bool const keep_airfield) {
   /// Update actors throughout the world; local objectives and production use installation-centred censuses.
   if(step.seconds > 0) steering_elapsed(players, step.seconds);
@@ -610,7 +617,7 @@ void actors::advance(std::span<actor_context const> const players, flight::time_
   effects = {};
   for(auto const &player : players) static_cast<vehicle_effects&>(effects[player.player]) = weapons.take_vehicle_effects(player.player);
   effects.front().sound.kla_quality = last_kla_quality;
-  if(!census_ready) refresh_census(players.front().observer);
+  if(!census_ready) refresh_census(players.front().observer, players.size() > 1 ? &players[1].observer : nullptr);
   flight::time_step const decisions{step.elapsed, step.normal, step.seconds > 0 ? timing::seconds_per_step : 0};
   quality_counts aaa{};
   quality_counts kla{};

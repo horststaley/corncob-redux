@@ -48,29 +48,41 @@ split_screen::split_screen(resources::geometry_bank &geometry, resources::cockpi
   lettering{video == render::video_mode::hercules ? render::rgba_pixel{255, 255, 255} : graphics::hud_green} {
 }
 void split_screen::configure(graphics::scene_settings settings) {
+  fallback.reset();
   settings.resolution.height /= 2;
   for(auto &renderer : renderers) renderer.configure(settings);
 }
 void split_screen::configure_fallback(graphics::scene_settings settings) {
+  fallback = settings;
   settings.resolution.height /= 2;
   for(auto &renderer : renderers) renderer.configure_fallback(settings);
 }
-void split_screen::attach(graphics::world_backend *const backend) noexcept {
-  for(auto &renderer : renderers) renderer.attach(backend);
+void split_screen::attach(graphics::world_backend *const value) noexcept {
+  backend = value;
+  for(auto &renderer : renderers) renderer.attach(value);
+}
+void split_screen::draw_half(unsigned int const player, session &game, flight::control_input const &controls, bool const replacement_models) {
+  game.select(player);
+  auto const readings{flight_readings(game, controls)};
+  auto const *const panel{game.player() == player_mode::in_aircraft ? &readings : nullptr};
+  auto const observer{game.render_camera(replacement_models)};
+  if(game.is_paused()) {
+    renderers[player].preview(game.world(), observer, game.frame_number(), readings.timer, game.random_stream(), halves[player], panel);
+  } else {
+    renderers[player].render(game.world(), observer, game.frame_number(), readings.timer, game.random_stream(), halves[player], panel);
+  }
+  draw_line(halves[player], font, flight_line(game), lettering);
 }
 void split_screen::render(session &game, std::array<flight::control_input, 2> const &controls, bool const replacement_models, render::framebuffer &output) {
   unsigned int const selected{game.selected_player()};
-  for(unsigned int player{0}; player != renderers.size(); ++player) {
-    game.select(player);
-    auto const readings{flight_readings(game, controls[player])};
-    auto const *const panel{game.player() == player_mode::in_aircraft ? &readings : nullptr};
-    auto const observer{game.render_camera(replacement_models)};
-    if(game.is_paused()) {
-      renderers[player].preview(game.world(), observer, game.frame_number(), readings.timer, game.random_stream(), halves[player], panel);
-    } else {
-      renderers[player].render(game.world(), observer, game.frame_number(), readings.timer, game.random_stream(), halves[player], panel);
-    }
-    draw_line(halves[player], font, flight_line(game), lettering);
+  auto draw{[&]{
+    for(unsigned int player{0}; player != renderers.size(); ++player) draw_half(player, game, controls[player], replacement_models);
+  }};
+  draw();
+  if(fallback && backend && !backend->failure().empty()) {
+    // The card having failed at one half, both are drawn again alike.
+    configure(graphics::scene_settings{*fallback});
+    draw();
   }
   game.select(selected);
   output.width = halves[0].width;
@@ -78,7 +90,8 @@ void split_screen::render(session &game, std::array<flight::control_input, 2> co
   output.pixels.resize(halves[0].pixels.size());
   std::ranges::copy(halves[0].pixels, output.pixels.begin());
   output.pixels.insert(output.pixels.end(), halves[1].pixels.begin(), halves[1].pixels.end());
-  unsigned int const line{std::max(output.height / 350, 1u)};
+  // Thinner than the readings' margin, which goes by the width where the picture is tall.
+  unsigned int const line{std::max(std::min(output.height / 350, output.width / 300), 1u)};
   auto const middle{output.pixels.begin() + static_cast<std::ptrdiff_t>(halves[0].pixels.size())};
   std::fill(middle - static_cast<std::ptrdiff_t>(line * output.width), middle + static_cast<std::ptrdiff_t>(line * output.width), render::rgba_pixel{0, 0, 0});
 }
