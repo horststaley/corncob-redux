@@ -237,6 +237,7 @@ void session::press(action const command) {
   }
   if(paused || visiting_tower || finished() || out(*this)) return;
   bool const flying{mode == player_mode::in_aircraft || (remote && controlled_aircraft)};
+  bool const armed{!course && !(match && match->waiting(selected))};           // Who has lost their aircraft fights again in the next.
   switch(command) {
   case action::throttle_up:
     if(!flying || landing.crash_landing) break;
@@ -273,13 +274,13 @@ void session::press(action const command) {
     }
     break;
   case action::drop_bomb:
-    if(!course && flying) weapons.drop_bomb(aircraft, fast_ticks, {});
+    if(armed && flying) weapons.drop_bomb(aircraft, fast_ticks, {});
     break;
   case action::plant_charge:
-    if(!course && mode == player_mode::on_foot) weapons.plant_charge(person.position);
+    if(armed && mode == player_mode::on_foot) weapons.plant_charge(person.position);
     break;
   case action::arm_charges:
-    if(!course) weapons.arm_charges();
+    if(armed) weapons.arm_charges();
     break;
   case action::call_rescue:
     if(mode == player_mode::on_foot && person.standing && !at_home()
@@ -301,7 +302,7 @@ void session::press(action const command) {
     }
     break;
   case action::toggle_remote:
-    if(mode == player_mode::on_foot && controlled_aircraft) {
+    if(mode == player_mode::on_foot && controlled_aircraft && !match) {
       remote = !remote;
       notice = remote ? "Remote flight controls on" : "Remote flight controls off";
     }
@@ -600,7 +601,7 @@ void session::enter_aircraft(unsigned int const index) {
 
 void session::check_aircraft_entry() {
   /// The retained aircraft needs a four-thousand-centimetre departure before a two-thousand-centimetre re-entry
-  if(mode != player_mode::on_foot) return;
+  if(mode != player_mode::on_foot || match) return;                             // Two who fight start again in a new one instead.
   if(controlled_aircraft) {
     if(auto const distance{interaction_range(aircraft.position, person.position)}; distance && *distance > reentry_departure_distance) reentry_allowed = true;
   }
@@ -627,7 +628,6 @@ void session::retain_aircraft() {
 void session::leave_aircraft() {
   /// E steps onto the support surface when grounded and otherwise transfers flight velocity to the falling pilot
   if(!controlled_aircraft) return;
-  aircraft_left = true;
   rocket_requested = false;
   weapons.rearm_person();
   person.walking_remainder = vec2<int32_t>{0, 0};
@@ -765,12 +765,12 @@ void session::update_scenery() {
     auto const player{nearer_player(object.position)};
     auto const &visitor{state_of(player)};
     auto const observer{other ? observer_of(visitor) : this->observer()};
-    bool const on_foot{visitor.mode == player_mode::on_foot};
+    bool const boarding{visitor.mode == player_mode::on_foot && !match};
     if(object.type == world::object_type::aircraft && !world::in_active_neighbourhood(object.position, observer)) continue;
     if(object.type == world::object_type::aircraft && !flown_by(i)) {
       // Only the first player can have arrived on foot, to be put aboard from farther off.
       bool const arriving{player != 0 && std::exchange(parking.new_arrival, false)};
-      bool const boarded{advance_parked_aircraft(object, theatre.start, observer, parking, on_foot)};
+      bool const boarded{advance_parked_aircraft(object, theatre.start, observer, parking, boarding)};
       if(arriving) parking.new_arrival = true;
       if(boarded) {
         select(player);
@@ -873,6 +873,11 @@ void session::advance_step(input_state const &requested, flight::time_step const
   std::array<input_state, 2> inputs{requested, second_input};
   auto &input{inputs.front()};
   if(course) input.weapons = {};
+  if(match) {
+    for(unsigned int const player : {0u, 1u}) {
+      if(match->waiting(player)) inputs[player].weapons = {};
+    }
+  }
   if(recording && !paused && !visiting_tower) {
     auto const frames{recording->frames()};
     if(recorded_index >= frames.size()) {

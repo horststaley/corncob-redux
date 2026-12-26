@@ -129,7 +129,6 @@ struct player_state {
   rocket_charge rocket_timer;
   portal_transfer pending_portal{portal_transfer::none};
   bool rocket_requested{false};
-  bool aircraft_left{false};                                                   // Since starting, whatever they have boarded since.
   std::string notice;
   bool low_altitude{false};
 };

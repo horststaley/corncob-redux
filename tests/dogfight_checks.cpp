@@ -2,6 +2,7 @@
 #include <array>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -139,6 +140,18 @@ void check_losses(geometry_bank const &geometry) {
     for(unsigned int step{0}; step != 400 && broken.score() == score{0, 0}; ++step) broken.session.advance({});
     require(broken.mode(player) == in_aircraft && broken.score() == lost, "a crash landing is not the other's win");
     require(broken.of(player, [](game::session &game){return game::flight_line(game).ends_with("  AIRCRAFT LOST");}), "a player still aboard a broken aircraft is not told it is lost");
+    // Nor do they fight on until they start again.
+    auto const fired{[&](fight &both){
+      auto const &objects{both.session.world().objects};
+      return std::ranges::count_if(std::span{objects}.last(2 * game::combat::bullet_capacity), [](auto const &object){return object.flags != 0;});
+    }};
+    broken.of(player, [](game::session &game){game.press(game::action::drop_bomb); return true;});
+    broken.session.set_second_input({.weapons{.gun{true}, .missile{true}}});
+    for(unsigned int step{0}; step != 6; ++step) {
+      broken.session.advance({.weapons{.gun{player == 0}, .missile{player == 0}}});
+      if(player == 0) broken.session.set_second_input({});
+    }
+    require(broken.of(player, [](game::session &game){return game.bomb_supply() == 3;}) && (player == 0 || fired(broken) == 0), "a player who has lost their aircraft fights on");
 
     both.of(player, [](game::session &game){game.press(game::action::eject); return true;});
     both.session.advance({});
@@ -146,7 +159,7 @@ void check_losses(geometry_bank const &geometry) {
     both.wait();
     require(both.mode(player) == in_aircraft, "a player who left their aircraft did not start again");
 
-    // Another aircraft boarded in that very step doesn't make up for it.
+    // Nobody boards another aircraft instead.
     fight changing{geometry};
     changing.of(player, [](game::session &game){
       auto const parked{std::ranges::find_if(game.world().objects, [](auto const &object){
@@ -158,9 +171,9 @@ void check_losses(geometry_bank const &geometry) {
       return true;
     });
     changing.session.advance({});
-    require(changing.mode(player) == in_aircraft && changing.score() == lost, "a player who changed aircraft in one step lost none");
+    require(changing.mode(player) == on_foot && changing.score() == lost, "a player who left their aircraft boarded another");
     changing.wait();
-    require(changing.score() == lost, "a player who changed aircraft lost more than one");
+    require(changing.mode(player) == in_aircraft && changing.score() == lost, "a player beside another aircraft did not start again in their own");
 
     // The other is where this one would start: they start at the other end.
     both.of(other, [&](game::session &game){game.start_in_aircraft({start, game.world().start.y, 175}, {}); return true;});
@@ -184,6 +197,19 @@ void check_losses(geometry_bank const &geometry) {
     });
     for(unsigned int step{0}; step != 3; ++step) walking.session.advance({});
     require(walking.mode(player) == in_aircraft && walking.mode(other) == on_foot && std::abs(walking.place(player) - ends[1]) < 1000, "a player started again beside the other's pilot");
+
+    // The short way to a place can lead across the world's ends.
+    fight across{geometry};
+    across.crash(player);
+    for(unsigned int step{0}; step != game::dogfight::wait; ++step) across.session.advance({});
+    across.of(other, [](game::session &game){
+      const_cast<corncob::flight::aircraft_state &>(game.craft()).position.y += 50'000; // Clear of who starts there.
+      game.press(game::action::eject);
+      const_cast<game::person_state &>(game.pilot()).position.x = std::numeric_limits<int32_t>::max();
+      return true;
+    });
+    for(unsigned int step{0}; step != 3; ++step) across.session.advance({});
+    require(across.mode(player) == in_aircraft && std::abs(across.place(player) - std::max(ends[0], ends[1])) < 1000, "a player started again at the end nearer to the other across the world's ends");
   }
 
   // Both at once, whoever goes first.
@@ -246,35 +272,58 @@ void check_match(geometry_bank const &geometry) {
   require(!session.is_paused() && both.score() == std::array{0u, 0u}, "Start does not go on");
 }
 
-void check_no_room(geometry_bank const &geometry) {
-  /// Another match begins though there is no room for an aircraft: whoever has none starts as soon as there is
-  fight both{geometry};
-  auto &session{both.session};
-  auto &objects{const_cast<corncob::world::theatre &>(session.world()).objects};
-  auto const slots{std::span{objects}.last(2 * game::combat::bullet_capacity + game::combat::effect_capacity).first(game::combat::effect_capacity)};
-  for(unsigned int round{0}; round != game::dogfight::wins_needed; ++round) {
-    session.press(game::action::eject);
-    // The time of the aircraft left runs out, so that its slot is no longer the player's to start again in.
-    for(auto &slot : slots) {
-      if(slot.type == corncob::world::object_type::aircraft) slot.timer = 1;
-    }
-    both.wait();
-  }
+void fill(std::span<world::placed_object> const slots) {
   for(auto &slot : slots) {
     if(slot.flags != 0) continue;
-    slot.type = corncob::world::object_type::shard;
+    slot.type = world::object_type::shard;
     slot.flags = 1;
     slot.timer = 6000;
   }
-  session.press(game::action::pause);
-  require(both.score() == std::array{0u, 0u} && both.mode(0) != game::player_mode::in_aircraft, "a match without room for an aircraft did not begin, or there was room");
-  for(unsigned int step{0}; step != 10; ++step) session.advance({});
-  require(both.mode(0) != game::player_mode::in_aircraft && both.score() == std::array{0u, 0u}, "waiting for room counts as a loss");
+}
+
+void check_no_room(geometry_bank const &geometry) {
+  /// Whoever finds no room for an aircraft starts as soon as there is, and of two the other then goes where that one isn't
+  using enum game::player_mode;
+  fight both{geometry};
+  auto &session{both.session};
+  auto &objects{const_cast<world::theatre &>(session.world()).objects};
+  auto const slots{std::span{objects}.last(2 * game::combat::bullet_capacity + game::combat::effect_capacity).first(game::combat::effect_capacity)};
+  std::array const ends{both.place(0), both.place(1)};
+  session.press(game::action::eject);
+  both.crash(1);
+  const_cast<game::person_state &>(session.pilot()).position.x = ends[1];
+  // The time of the aircraft left runs out, so that its slot is no longer the player's to start again in.
   for(auto &slot : slots) {
-    if(slot.type == corncob::world::object_type::shard) slot.flags = 0;
+    if(slot.type == world::object_type::aircraft) slot.timer = 1;
   }
   for(unsigned int step{0}; step != 10; ++step) session.advance({});
-  require(both.mode(0) == game::player_mode::in_aircraft && both.mode(1) == game::player_mode::in_aircraft && both.score() == std::array{0u, 0u}, "a player did not start once there was room");
+  for(unsigned int step{10}; step <= game::dogfight::wait + 10; ++step) {
+    fill(slots);
+    session.advance({});
+  }
+  require(both.score() == std::array{1u, 1u} && both.mode(0) == on_foot, "waiting for room counts as a loss, or there was room");
+  require(both.mode(1) == in_aircraft && std::abs(both.place(1) - ends[0]) < 1000, "a player started beside one who could not");
+  for(auto &slot : slots) {
+    if(slot.type == world::object_type::shard) slot.flags = 0;
+  }
+  for(unsigned int step{0}; step != 10; ++step) session.advance({});
+  require(both.mode(0) == in_aircraft && both.mode(1) == in_aircraft && both.score() == std::array{1u, 1u}, "a player did not start once there was room");
+}
+
+void check_leftovers(geometry_bank const &geometry) {
+  /// Nothing left flying at a match's end is there in the next
+  fight both{geometry};
+  auto &session{both.session};
+  for(unsigned int round{0}; round != game::dogfight::wins_needed; ++round) {
+    both.crash(0);
+    both.wait();
+  }
+  auto &objects{const_cast<world::theatre &>(session.world()).objects};
+  auto const placed{std::span{objects}.last(2 * game::combat::bullet_capacity + game::combat::effect_capacity)};
+  fill(placed);
+  session.press(game::action::pause);
+  require(session.contest()->wins(1) == 0 && both.mode(0) == game::player_mode::in_aircraft && both.mode(1) == game::player_mode::in_aircraft, "another match did not begin");
+  require(std::ranges::count_if(placed, [](auto const &object){return object.flags != 0;}) == 2, "more than the two aircraft came into the next match");
 }
 
 } // anonymous namespace
@@ -286,6 +335,7 @@ int main() {
   check_shooting(geometry);
   check_match(geometry);
   check_no_room(geometry);
+  check_leftovers(geometry);
   std::cout << "Two players fight to five wins, start again after each loss, and play again" << std::endl;
   return EXIT_SUCCESS;
 }

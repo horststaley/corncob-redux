@@ -89,6 +89,7 @@ void session::begin_dogfight(std::array<start_place, 2> const &starts) {
   if(!other) throw std::logic_error{"A dogfight needs two players"};
   places = starts;
   match = dogfight{};
+  weapons.clear_effects();                                                     // Nothing left flying decides the next match.
   for(unsigned int const player : {0u, 1u}) start_again(player, places[player]);
 }
 void session::start_again(unsigned int const player, start_place const &place) {
@@ -121,17 +122,16 @@ void session::judge(flight::time_step const step) {
       state.mode = player_mode::dead;
       state.notice = "Shot down";
     }
-    lost[player] = state.mode != player_mode::in_aircraft || state.aircraft_left || state.landing.crash_landing;
+    lost[player] = state.mode != player_mode::in_aircraft || state.landing.crash_landing;
   }
   auto const again{match->advance(lost, step.clock_tick)};
   for(unsigned int const player : {0u, 1u}) {
     if(!again[player]) continue;
-    // Both starting again have a place each; one alone goes where the other isn't.
-    auto const opponent{observer_of(state_of(1 - player))};                    // The pilot, once they have left their aircraft.
-    auto from_opponent{[&](start_place const &place){
-      return std::abs(static_cast<int64_t>(place.position.x) - opponent.x) + std::abs(static_cast<int64_t>(place.position.y) - opponent.y);
-    }};
-    start_again(player, places[again[1 - player] ? player : from_opponent(places[1]) > from_opponent(places[0]) ? 1 : 0]);
+    // Of both starting again the first has their own end. Anyone else goes where the other isn't: the pilot, once they have
+    // left their aircraft.
+    auto const opponent{observer_of(state_of(1 - player))};
+    bool const first{(player == 0 && again[1]) || world::second_is_nearer(opponent, places[0].position, places[1].position)};
+    start_again(player, places[first ? 0 : 1]);
   }
   if(match->over()) paused = true;
 }

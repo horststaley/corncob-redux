@@ -128,6 +128,8 @@ public:
   unsigned int selected_player() const noexcept;
   // The player who fired the round, missile or bomb, or planted the charge, that is now at this index; none for the rest.
   std::optional<unsigned int> owner(unsigned int index) const noexcept;
+  // Takes away all that isn't one of the world's own objects: aircraft placed since, what was fired, blasts and wreckage.
+  void clear_effects() noexcept;
   // Adds a pool of rounds for the second player after every other object, or takes it away again.
   void second_pool(bool wanted);
   void impact_sound() noexcept;
