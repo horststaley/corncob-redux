@@ -186,11 +186,11 @@ void check_match(geometry_bank const &geometry) {
   /// A whole match: five wins end it, the game waits, and Start begins another or Back leaves
   fight both{geometry};
   auto &session{both.session};
-  std::array<game::pad_sample, 2> before{};
+  std::array<game::pad_history, 2> history{};
   auto hold{[&](game::pad_sample const &pad){
     std::array<std::optional<game::pad_sample>, 2> const pads{std::nullopt, pad};
     std::array<game::input_state, 2> inputs{};
-    return game::fly_with_pads(session, pads, before, inputs);
+    return game::fly_with_pads(session, pads, history, inputs);
   }};
   for(unsigned int round{1}; round <= 5; ++round) {
     require(!session.is_paused() && !hold({.back{true}}) && !hold({}), "a match ended early");
