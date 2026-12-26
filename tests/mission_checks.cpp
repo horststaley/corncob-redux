@@ -1124,6 +1124,14 @@ void check_damage_meanwhile(std::filesystem::path const &scratch) {
     shown.type("\n");
     check(shown.front.current_page() == (way == "lo" ? interface_page::missions : interface_page::menu), "a world damaged as the list shows keeps its notice from being left after " + way);
   }
+  menus building{fresh(scratch / "damage")};
+  building.career.create_pilot("Avery");
+  building.career.open_theatre("morning", world::load_theatre("morning"));
+  building.type("co");
+  check(building.front.current_page() == interface_page::new_theatre, "the worlds to open don't show");
+  damage(building.folder);
+  building.type("b");
+  check(building.front.current_page() == interface_page::notice && !building.front.take_launch(), "a world damaged as another is to be built in isn't told of");
   for(char const key : {'\n', '~', 'f'}) {
     menus shown{fresh(scratch / "damage")};
     shown.career.create_pilot("Avery");
@@ -1189,7 +1197,7 @@ void check_damage_on_roster(std::filesystem::path const &scratch) {
 
 void check_damage_elsewhere(std::filesystem::path const &scratch) {
   /// A damaged world of the other campaign's is told of, and leaves the menus in the campaign they were in: its worlds fly on
-  for(std::string const way : {"f", "l", "lo", "so"}) {
+  for(std::string const way : {"f", "l", "lo", "so", "lto", "co>", "co<"}) {
     menus shown{fresh(scratch / "damage")};
     shown.career.create_pilot("Avery");
     shown.career.open_theatre("morning", world::load_theatre("morning"));
@@ -1198,17 +1206,45 @@ void check_damage_elsewhere(std::filesystem::path const &scratch) {
     shown.career.select_campaign(world::campaign_id::earth);
     damage(shown.folder / "other_worlds");
     if(way == "f" || way == "l") shown.front.options().last_mission = game::flown_mission{.theatre{"other_worlds/quari"}, .airfield{2}, .pilot{"Avery"}};
-    shown.type(way);
+    shown.type(way.substr(0, way.find_first_of("<>")));
+    if(way.starts_with("co")) shown.front.command(way.ends_with('>') ? next : previous); // Along the groups of worlds to open.
     std::string const about{std::format(" after '{}'", way)};
     check(shown.front.current_page() == interface_page::notice, "a damaged world of the other campaign's isn't told of" + about);
     check(shown.career.current_campaign() == world::campaign_id::earth, "a damaged world of the other campaign's is chosen all the same" + about);
     check(shown.career.active_pilot() && shown.career.active_pilot()->name() == "Avery", "a damaged world of the other campaign's stands the pilot down" + about);
+    if(way == "lto") {
+      shown.type("\n\n\n");
+      check(shown.launch("the tab left").theatre == "training", "a damaged world leaves another tab showing than the one left");
+      continue;
+    }
     for(int n{0}; n != 5 && shown.front.current_page() != interface_page::menu; ++n) shown.type(shown.front.current_page() == interface_page::notice ? "\n" : "~");
     shown.front.options().last_mission.reset();
     shown.type("l");
     check(shown.front.current_page() == interface_page::missions, "a damaged world of the other campaign's keeps the list from showing" + about);
     shown.type("\n\n");
     check(shown.launch("a mission of the campaign that is well" + about).theatre == "morning", "another mission flies" + about);
+  }
+}
+
+void check_damage_at_start(std::filesystem::path const &scratch) {
+  /// A world damaged since the last run, in the campaign chosen last, is told of as the game starts, and the menus open on the
+  /// other campaign. One damaged in the other isn't met
+  for(bool const other : {false, true}) {
+    menus before{fresh(scratch / "damage")};
+    before.career.create_pilot("Avery");
+    before.career.open_theatre("morning", world::load_theatre("morning"));
+    before.career.select_campaign(world::campaign_id::other_worlds);
+    before.career.open_theatre("other_worlds/quari", world::load_theatre("other_worlds/quari"));
+    before.front.options().world_group = world::theatre_group::other_worlds;
+    before.front.options().save(before.folder / "redux.cfg");
+    damage(before.folder / (other ? "other_worlds" : "THT"));
+    std::string const about{other ? " in the campaign chosen last" : " in the campaign not chosen last"};
+    menus shown{before.folder};
+    check(shown.front.current_page() == (other ? interface_page::notice : interface_page::menu), "the start tells wrongly of a damaged world" + about);
+    if(other) shown.type("\n");
+    check(shown.front.current_page() == interface_page::menu, "a damaged world keeps the menus from opening" + about);
+    shown.type("l\n\n");
+    check(shown.launch("the world that is well" + about).theatre == (other ? "morning" : "other_worlds/quari"), "another world flies" + about);
   }
 }
 
@@ -1328,6 +1364,7 @@ int main(int const argc, char const *const argv[]) {
   check_damage_alive(scratch);
   check_damage_on_roster(scratch);
   check_damage_elsewhere(scratch);
+  check_damage_at_start(scratch);
   check_asked_about(scratch);
   check_classic(scratch);
   check_settings(scratch);

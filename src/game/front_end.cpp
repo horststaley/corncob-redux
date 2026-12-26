@@ -43,7 +43,8 @@ front_end::front_end(resources::collection const &assets, campaign_store &campai
   page = start_in_flight ? interface_page::flight : skip_intro ? interface_page::menu : interface_page::story;
   group = campaign.current_campaign() == world::campaign_id::earth ? world::theatre_group::earth : world::theatre_group::other_worlds;
   // The menus reopen on the campaign chosen last, which lists the pilot's open theatres in it.
-  if(!start_in_flight && settings.world_group != world::theatre_group::earth && settings.world_group != group) choose_group(settings.world_group);
+  // One whose saved worlds can't be read is told of, and the menus open on the other.
+  if(!start_in_flight && settings.world_group != world::theatre_group::earth && settings.world_group != group) attempt([this]{choose_group(settings.world_group);});
   session_running = start_in_flight;
   saved_theatres = campaign.theatres();
   combat_invulnerable = campaign.combat_invincible();
@@ -861,8 +862,10 @@ void front_end::command(interface_command const command) {
     if(page == interface_page::control_setup) adjust_setting(-1);
     if(page == interface_page::missions || page == interface_page::mission) attempt([this]{choose_tab((shown_tab() + 3) % 4);});
     if(page == interface_page::new_theatre) {
-      choose_group(static_cast<world::theatre_group>((std::to_underlying(group) + 2) % 3));
-      selection = 0;
+      attempt([this]{
+        choose_group(static_cast<world::theatre_group>((std::to_underlying(group) + 2) % 3));
+        selection = 0;
+      });
     }
     if(page == interface_page::help && help_index != 0) --help_index;
     break;
@@ -871,8 +874,10 @@ void front_end::command(interface_command const command) {
     if(page == interface_page::control_setup) adjust_setting(1);
     if(page == interface_page::missions || page == interface_page::mission) attempt([this]{choose_tab((shown_tab() + 1) % 4);});
     if(page == interface_page::new_theatre) {
-      choose_group(static_cast<world::theatre_group>((std::to_underlying(group) + 1) % 3));
-      selection = 0;
+      attempt([this]{
+        choose_group(static_cast<world::theatre_group>((std::to_underlying(group) + 1) % 3));
+        selection = 0;
+      });
     }
     if(page == interface_page::help || page == interface_page::story || page == interface_page::title) accept();
     break;
@@ -1751,16 +1756,18 @@ void front_end::character(uint32_t const codepoint) {
     return;
   }
   if(page == interface_page::new_theatre && (codepoint == 'b' || codepoint == 'B')) {
-    auto const &definition{world::theatres(group)[selection]};
-    campaign.open_theatre(definition.name, world::load_theatre(definition.name));
-    saved_theatres = campaign.theatres();
-    remember_group(group);                                                // Building in a theatre opens it, as accepting it would.
-    pending_launch = launch_request{
-      .theatre{std::string{definition.name}},
-      .invincible{true},
-      .comments{false},
-      .editing{true},
-    };
+    attempt([this]{
+      auto const &definition{world::theatres(group)[selection]};
+      campaign.open_theatre(definition.name, world::load_theatre(definition.name));
+      saved_theatres = campaign.theatres();
+      remember_group(group);                                                   // Building in a theatre opens it, as accepting it would.
+      pending_launch = launch_request{
+        .theatre{std::string{definition.name}},
+        .invincible{true},
+        .comments{false},
+        .editing{true},
+      };
+    });
     return;
   }
   /// Text prompts own characters; elsewhere the yellow original shortcut executes its menu entry immediately
