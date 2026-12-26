@@ -1,15 +1,26 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <filesystem>
+#include <format>
 #include <iostream>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
+#include "game/front_end.h"
+#include "graphics/page_canvas.h"
 #include "ports/ios/src/menu_settings.h"
+#include "resources/assets.h"
 
 namespace {
 
-using namespace corncob::ios;
+namespace game = corncob::game;
+namespace graphics = corncob::graphics;
+namespace ios = corncob::ios;
+namespace render = corncob::render;
+namespace resources = corncob::resources;
 
 unsigned int failures{0};
 
@@ -21,7 +32,7 @@ void check(bool const passed, std::string const &what) {
 
 void check_guard() {
   /// Made-up touches: when each began and lifted, with the menu up at 100 seconds
-  settings_guard guard;
+  ios::settings_guard guard;
   check(!guard.meant(5.0, 5.1), "a touch before the buttons ever showed changes nothing");
   guard.shown(100.0);
   check(!guard.meant(99.5, 100.4), "a touch held as the page opens changes nothing, however short");
@@ -40,7 +51,7 @@ void check_guard() {
 }
 
 void check_steps() {
-  tilt_steps steps;
+  ios::tilt_steps steps;
   double now{10.0};
   double sensitivity{0.0};
   for(double const next : {0.5, 0.75, 1.0, 1.5, 2.0}) {
@@ -57,56 +68,144 @@ void check_steps() {
   check(!steps.tap(3.0, 50.0), "one over the highest is taken as the highest");
 }
 
-// The part of a screen clear of its notch and corners, in points.
+// A screen, and the part of it clear of its notch and corners, in points.
 struct screen {
   std::string_view name;
+  double across;
+  double down;
   double left;
   double top;
   double width;
   double height;
 };
+std::array<screen, 6> constexpr screens{{{"iPhone", 874, 402, 62, 0, 750, 381}, {"iPhone Duo", 594, 432, 0, 0, 594, 432}, {"unfolded iPhone Duo", 951, 669, 0, 0, 951, 635},
+                                         {"iPad", 1210, 834, 0, 24, 1210, 790}, {"small iPhone", 844, 390, 47, 0, 750, 369}, {"smallest iPhone", 667, 375, 0, 0, 667, 375}}};
 
-bool apart(settings_place const &one, settings_place const &other, double const by) {
+bool apart(ios::menu_place const &one, ios::menu_place const &other, double const by) {
   return one.left + one.width + by <= other.left || other.left + other.width + by <= one.left || one.top + one.height + by <= other.top || other.top + other.height + by <= one.top;
 }
 
 void check_places() {
-  /// On each kind of screen, clear of each other, of MENU's place in play, of the arrows and of the menu's title and choices
-  for(screen const &area : {screen{"iPhone", 62, 0, 750, 381}, {"iPhone Duo", 0, 0, 594, 432}, {"unfolded iPhone Duo", 0, 0, 951, 635}, {"iPad", 0, 24, 1210, 790},
-                            {"small iPhone", 47, 0, 750, 369}, {"smallest iPhone", 0, 0, 667, 375}}) {
+  /// On each kind of screen every button is on it, clear of the menu and of whatever shows with it
+  for(auto const &area : screens) {
     std::string const on{" on the " + std::string{area.name}};
-    double const size{std::clamp(area.height / 6.0, 44.0, 76.0)};              // As the pad's buttons are.
-    double const gap{size * 0.2};
+    auto const places{ios::lay_out_menus({area.left, area.top, area.width, area.height})};
     double const right{area.left + area.width};
     double const foot{area.top + area.height};
-    settings_place const menu{right - gap - size, area.top + gap, size, size};
-    settings_place const up{area.left + 2 * gap + size, foot - 2 * (gap + size), size, size};
-    settings_place const across{area.left + gap, foot - gap - size, 3 * size + 2 * gap, size};
-    // The menu, 640 by 400, is as large as fits, in the middle; its title's box is from 168 to 464 across, and 80 high.
-    double const scale{std::min(area.width / 640.0, area.height / 400.0)};
-    settings_place const title{area.left + (area.width - 640.0 * scale) / 2 + 168.0 * scale, area.top + (area.height - 400.0 * scale) / 2, 296.0 * scale, 80.0 * scale};
-    // The choices' text, the paused menu's further left, starts 112 across and as far down.
-    settings_place const choices{title.left - 56.0 * scale, title.top + 112.0 * scale, 488.0 * scale, 192.0 * scale};
-    auto const places{settings_places(area.left, area.top, size)};
-    for(std::size_t index{0}; index < places.size(); ++index) {
-      auto const &place{places[index]};
-      check(place.left >= area.left && place.top >= area.top && place.left + place.width <= right && place.top + place.height <= foot, "a button is on the screen" + on);
-      check(place.height >= 44.0, "a button is tall enough for a thumb" + on);
-      check(apart(place, up, gap) && apart(place, across, gap), "a button is clear of the arrows" + on);
-      check(apart(place, title, 8.0), "a button is clear of the title" + on);
-      check(apart(place, choices, 2.0), "a button is clear of the menu's choices" + on);
-      check(apart(place, menu, area.width / 2), "a button is far from MENU" + on);
-      for(std::size_t other{index + 1}; other < places.size(); ++other) check(apart(place, places[other], gap - 1e-9), "the buttons are clear of each other" + on);
+    check(ios::unit_of(places.menu) >= 0.75, "the menu is too small to read" + on);
+    std::vector<std::pair<std::string_view, ios::menu_place>> const always{{"the menu", places.menu}, {"up", places.up}, {"down", places.down}, {"OK", places.accept}, {"BACK", places.back}, {"ABC", places.keyboard}};
+    auto with_settings{always};
+    for(auto const &[name, place] : {std::pair{"TILT", places.settings[0]}, {"LOG", places.settings[1]}, {"SEND", places.settings[2]}}) with_settings.emplace_back(name, place);
+    auto with_arrows{always};
+    with_arrows.emplace_back("left", places.left);
+    with_arrows.emplace_back("right", places.right);
+    for(auto const &shown : {with_settings, with_arrows}) {
+      for(size_t index{0}; index < shown.size(); ++index) {
+        auto const &[name, place]{shown[index]};
+        check(place.left >= area.left && place.top >= area.top && place.left + place.width <= right + 1e-9 && place.top + place.height <= foot + 1e-9, std::string{name} + " is off the screen" + on);
+        check(place.width >= 44.0 && place.height >= 44.0, std::string{name} + " is too small for a thumb" + on);
+        for(size_t other{index + 1}; other < shown.size(); ++other) {
+          check(apart(place, shown[other].second, index == 0 ? 4.0 : 8.0), std::format("{} and {} are too near{}", name, shown[other].first, on));
+        }
+      }
+    }
+    // MENU's place in play, where a finger may still be tapping as the menu opens.
+    ios::menu_place const menu{right - 60, area.top, 60, 60};
+    for(auto const &place : places.settings) check(apart(place, menu, area.width / 2), "a setting is near MENU" + on);
+  }
+}
+
+void check_pages(std::filesystem::path const &folder) {
+  /// The mission picker has each whole screen's shape, and all it has to tap is a thumb high and clear of the buttons
+  std::filesystem::remove_all(folder);
+  std::filesystem::create_directories(folder);
+  game::campaign_store career{folder};
+  resources::collection const assets{resources::front_end_asset()};
+  for(auto const &each : screens) {
+    std::string const on{" on the " + std::string{each.name}};
+    ios::menu_place const area{each.left, each.top, each.width, each.height};
+    auto const menu{ios::lay_out_menus(area).menu};
+    double const unit{ios::unit_of(menu)};
+    game::front_end front{assets, career, true};
+    front.use_screen(ios::fill_screen(each.across, each.down, area));
+    check(!front.fills_screen() && front.page_size().width == 640 && front.page_size().height == 400, "an original page has another shape" + on);
+    front.character('l');
+    // Each tab's list, and then with a mission's buttons beside it.
+    for(char const tab : {'t', 'e', '\n', 'o', '\n', 'p', '\n'}) {
+      if(tab == '\n') {
+        front.command(game::interface_command::accept);
+        check(front.current_page() == game::interface_page::mission, "a mission's buttons don't show" + on);
+      } else {
+        front.character(static_cast<unsigned char>(tab));
+      }
+      render::framebuffer frame;
+      front.render(frame);
+      auto const size{front.page_size()};
+      check(front.fills_screen() && std::abs(size.width * unit - each.across) <= unit && std::abs(size.height * unit - each.down) <= unit, "the missions don't fill the screen" + on);
+      check(frame.width == 2 * size.width && frame.height == 2 * size.height, "the missions are drawn in another shape" + on);
+      for(auto const corner : {size_t{0}, size_t{frame.width} - 1, frame.pixels.size() - frame.width, frame.pixels.size() - 1}) {
+        auto const &colour{frame.pixels[corner]};
+        auto const &paper{graphics::page_canvas::paper};
+        check(colour.red == paper.red && colour.green == paper.green && colour.blue == paper.blue, "the missions' blue stops short of a corner" + on);
+      }
+      unsigned int rows{0};
+      double lowest{each.down};
+      for(auto const &spot : front.tappable()) {
+        double const high{(spot.bottom - spot.top) * unit};
+        lowest = std::min(lowest, high);
+        check(high >= 44.0 && (spot.right - spot.left) * unit >= 44.0, std::format("something to tap is {:.1f} points high{}", high, on));
+        check(spot.left * unit >= menu.left - unit && spot.right * unit <= menu.left + menu.width + unit && spot.top * unit >= menu.top - unit && spot.bottom * unit <= menu.top + menu.height + unit,
+              "something to tap is under the buttons" + on);
+        if(std::holds_alternative<unsigned int>(spot.act)) ++rows;
+      }
+      if(tab != 'o') continue;
+      check(rows >= (each.name == "unfolded iPhone Duo" ? 9u : 5u), std::format("only {} missions show{}", rows, on));
+      std::cout << std::format("{}: {} missions show, and nothing to tap is less than {:.1f} points high\n", each.name, rows, lowest);
     }
   }
 }
 
+void check_no_screen() {
+  /// Until the app's view has a size, the pages keep a window's
+  check(ios::fill_screen(0, 0, {}) == corncob::graphics::menu_screen{}, "a view of no size gives the pages one");
+}
+
+void check_folding(std::filesystem::path const &folder) {
+  /// Unfolding shows more of the list, with the same mission chosen and none of the page left empty
+  game::campaign_store career{folder};
+  resources::collection const assets{resources::front_end_asset()};
+  game::front_end front{assets, career, true};
+  auto shape{[&](screen const &each){front.use_screen(ios::fill_screen(each.across, each.down, {each.left, each.top, each.width, each.height}));}};
+  auto rows{[&]{
+    render::framebuffer frame;
+    front.render(frame);
+    return std::ranges::count_if(front.tappable(), [](auto const &spot){return std::holds_alternative<unsigned int>(spot.act);});
+  }};
+  shape(screens[1]);
+  front.character('l');
+  front.character('o');
+  auto const folded{rows()};
+  front.drag(100);
+  check(rows() == folded, "a folded list dragged to its end is as long");
+  shape(screens[2]);
+  check(front.tappable().empty(), "what the folded screen drew can still be tapped");
+  auto const unfolded{rows()};
+  check(unfolded > folded, std::format("unfolding shows {} missions after {}", unfolded, folded));
+}
+
 } // anonymous namespace
 
-int main() {
+int main(int const count, char const *const *const arguments) {
+  if(count != 2) {
+    std::cerr << "Usage: menu_settings_checks FOLDER\n";
+    return EXIT_FAILURE;
+  }
   check_guard();
   check_steps();
   check_places();
+  check_pages(arguments[1]);
+  check_no_screen();
+  check_folding(arguments[1]);
   if(failures == 0) std::cout << "the menus' settings buttons: all checks passed\n";
   return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

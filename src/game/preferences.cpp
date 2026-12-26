@@ -17,6 +17,12 @@ namespace keys = platform::key;
 // The settings file's names for world::theatre_group, in its order.
 std::array<std::string_view, 3> constexpr world_group_names{"earth", "other_worlds", "practice"};
 
+std::optional<world::theatre_group> group_named(std::string_view const name) noexcept {
+  auto const found{std::ranges::find(world_group_names, name)};
+  if(found == world_group_names.end()) return std::nullopt;
+  return static_cast<world::theatre_group>(found - world_group_names.begin());
+}
+
 // Older files saved every look as 1 or 0, chosen or not: a 0 reads as never chosen, unless the look was on by default.
 std::optional<bool> legacy_choice(bool const saved, bool const was_default) noexcept {
   if(saved || was_default) return saved;
@@ -121,6 +127,7 @@ preferences preferences::load(std::filesystem::path const &path) {
   std::ifstream input{path};
   std::string line;
   while(std::getline(input, line)) {
+    if(line.ends_with('\r')) line.pop_back();
     std::istringstream row{line};
     std::string name;
     row >> name;
@@ -182,8 +189,31 @@ preferences preferences::load(std::filesystem::path const &path) {
     } else if(name == "world_group") {
       std::string value;
       row >> value;
-      auto const found{std::ranges::find(world_group_names, value)};
-      if(found != world_group_names.end()) result.world_group = static_cast<world::theatre_group>(found - world_group_names.begin());
+      result.world_group = group_named(value).value_or(result.world_group);
+    } else if(name == "classic_menus") {
+      int value{0};
+      if(row >> value) result.classic_menus = value != 0;
+    } else if(name == "last_mission") {
+      // The world and the airfield, or training and the group it was flown in, and then the pilot.
+      flown_mission mission;
+      row >> mission.theatre;
+      bool sound{false};
+      if(mission.training()) {
+        std::string value;
+        row >> value;
+        auto const named{group_named(value)};
+        sound = named.has_value();
+        mission.trained_in = named.value_or(mission.trained_in);
+      } else {
+        unsigned int airfield{0};
+        sound = row >> airfield && airfield < world::airfield_count && (row.peek() == ' ' || row.eof()) && world::known_theatre(mission.theatre);
+        mission.airfield = airfield;
+      }
+      if(sound) {
+        row.get();                                                             // One space; a name may start with more.
+        std::getline(row, mission.pilot);
+        result.last_mission = std::move(mission);
+      }
     } else if(name == "bind") {
       unsigned int index{0};
       int key{0};
@@ -199,6 +229,13 @@ preferences preferences::load(std::filesystem::path const &path) {
   }
   result.resolve_looks();
   return result;
+}
+bool flown_mission::training() const noexcept {
+  return theatre == "training";
+}
+world::theatre_group flown_mission::group() const {
+  /// Whose menus lead to it, and so whose pilots fly it
+  return training() ? trained_in : world::group_for(theatre);
 }
 void preferences::apply_looks(graphics::scene_settings &target, bool const gpu) const noexcept {
   for(auto const &look : modern_looks) target.*look.value = looks[std::to_underlying(look.id)].value_or(gpu || look.cpu_default);
@@ -221,7 +258,17 @@ void preferences::save(std::filesystem::path const &path) const {
     << "\nground_points " << scene.ground_points << "\nground_range " << scene.ground_range << "\nrenderer " << (scene.renderer == graphics::renderer_kind::gpu ? "gpu" : "cpu")
     << "\nmouse_sensitivity " << mouse_sensitivity << "\ninvert_mouse " << invert_mouse << "\nsustained_fire " << sustained_fire
     << "\nchase_hud " << scene.chase_hud
+    << "\nclassic_menus " << classic_menus
     << "\nworld_group " << world_group_names[std::to_underlying(world_group)] << '\n';
+  if(last_mission) {
+    text << "last_mission " << last_mission->theatre << ' ';
+    if(last_mission->training()) {
+      text << world_group_names[std::to_underlying(last_mission->trained_in)];
+    } else {
+      text << last_mission->airfield.value_or(world::central_airfield);
+    }
+    text << ' ' << last_mission->pilot << '\n';
+  }
   for(auto const &look : modern_looks) {
     auto const &choice{looks[std::to_underlying(look.id)]};
     text << look.name << ' ' << (!choice ? "default" : *choice ? "on" : "off") << '\n';

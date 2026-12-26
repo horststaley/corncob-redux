@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -12,6 +13,7 @@
 #include "game/tower_briefing.h"
 #include "graphics/interface.h"
 #include "graphics/menu_canvas.h"
+#include "graphics/menu_screen.h"
 #include "graphics/space_sequence.h"
 #include "graphics/title_sequence.h"
 #include "resources/cockpit_mask.h"
@@ -45,6 +47,8 @@ enum class interface_page {
   demonstrations,
   campaign_victory,
   theatres,
+  missions,
+  mission,
   new_theatre,
   open_theatre,
   theatre_records,
@@ -124,6 +128,9 @@ struct control_setup {
 };
 
 class front_end {
+public:
+  static render::video_size constexpr menu_size{640, 400};                     // In which places on the original menus are given.
+
 private:
   resources::collection const &assets;
   resources::collection expansion_assets;
@@ -196,6 +203,28 @@ private:
   mutable std::string shown_name;                                              // The heading or title the latest menu frame drew.
   unsigned int document_chapter{0};
   std::string numeric_input;
+  // The mission picker: its worlds, whether its training tab shows instead, and where the pages it shares go back to.
+  struct mission_choice {
+    enum class progress {
+      untouched,
+      begun,
+      finished,
+    };
+    world::theatre_definition const *world;
+    progress state{progress::untouched};
+    std::optional<unsigned int> saved{};                                       // The one of the pilot's open theatres it flies in,
+    unsigned int copies{0};                                                    // of so many.
+  };
+  std::vector<mission_choice> mission_choices;
+  static std::string_view constexpr mission_tabs{"teop"};                      // Each tab's letter, as they stand: training, then the groups.
+  bool training_tab{false};
+  graphics::menu_screen page_screen;                                           // Which the pages that aren't the original's fill.
+  interface_page notice_before{interface_page::menu};                          // Where a notice returns to,
+  interface_page menu_before{interface_page::menu};                            // the combat and training menus,
+  interface_page launch_before{interface_page::theatres};                      // and where a launch given up does.
+  bool straight{false};                                                        // The airfield is settled, and isn't asked for.
+  bool offers_again{false};                                                    // The sortie now ending was launched here.
+  bool again_once_alive{false};                                                // Resurrecting the pilot flies again.
   bool detailed_records{false};
   bool combat_invulnerable{false};
   bool comments_enabled{true};
@@ -206,6 +235,7 @@ private:
   double story_intensity{0.0};
   bool advancing_story{false};
   unsigned int help_index{0};
+  unsigned int notices{0};                                                     // Told of so far.
   unsigned int scroll{0};
   unsigned int outcome_index{0};
   std::string selected_theatre;
@@ -220,6 +250,8 @@ private:
   resources::collection const &campaign_assets() const noexcept;
   void choose_group(world::theatre_group selected, bool remember = true);
   void remember_group(world::theatre_group chosen);
+  // Changes a setting now and on disk, and no other there.
+  void remember(std::function<void(preferences &)> const &change);
   void accept();
   void navigate(interface_page destination);
   void sync_pilot();
@@ -227,8 +259,44 @@ private:
   std::string_view document_text(std::string_view name) const;
   void document(std::string_view text, unsigned int section);
   void notice(std::string message);
+  // Does it, or says why it can't be done.
+  void attempt(std::function<void()> const &act);
   void launch_combat();
+  void launch();
+  launch_request training_launch() const;
+  bool ready_to_fly();
   void finish_reports();
+  bool reporting() const noexcept;
+  bool may_fly_again() const noexcept;                                         // From a report.
+  // The last mission flown, or the active theatre; none before either.
+  std::optional<flown_mission> mission_to_repeat() const;
+  void fly_again();
+  // Whether to resurrect a pilot, before flying again, and what follows if not.
+  void ask_about(unsigned int pilot);
+  void leave_pilot();
+  void stand_down();
+  void leave_inactive();
+  // Takes a world as the menus do by hand, opening or activating it: at once, from an airfield given or else the one
+  // its flights start at, or asking which.
+  void fly_mission(std::string_view theatre, bool at_once, std::optional<unsigned int> airfield = std::nullopt);
+  void fly_straight();
+  void open_missions();
+  void list_missions();
+  void choose_tab(unsigned int tab);
+  void focus(interface_page part);
+  void press_mission_button(char button);
+  unsigned int chosen_mission() const;
+  // Where the picker's tabs and its list of so many rows stand, each row a box and the gap under it.
+  struct mission_list {
+    int tabs;
+    int tabs_foot;
+    int top;
+    int pitch;
+    int rows;
+    int foot;
+  };
+  mission_list lay_out_missions() const noexcept;
+  void render_missions(render::framebuffer &target) const;
   void render_menus(render::framebuffer &target) const;
   unsigned int choice_count() const;
   // How many of the page's choices show at once, where the list may be longer, how long the list is, and the first that
@@ -257,16 +325,24 @@ public:
   bool capturing_binding() const noexcept;
   bool bind_input(int key, int mouse = -1);
   void wheel(int steps);
+  // Draws the pages that aren't the original's to fill this screen, for fingers if it has a thumb's height: larger letters,
+  // taller rows and no hints about keys.
+  void use_screen(graphics::menu_screen const &filled);
+  // Whether the page fills its screen, and in what places on it are given, whatever size it is drawn at.
+  bool fills_screen() const noexcept;
+  render::video_size page_size() const noexcept;
+  // How far a drag goes for each row of the page's list.
+  double drag_row() const noexcept;
   // Moves a text, or a list longer than shows at once, by rows, as a drag does: positive towards its end.
   // Returns how many it moved, either way.
   int drag(int rows);
-  // Taps or clicks a place of the page as last drawn, in its pixels. What it took, for the session's record: a choice's
+  // Taps or clicks a place of the page as last drawn, in its places. What it took, for the session's record: a choice's
   // number, a key's name, or "any" where any key goes on; none where there is nothing to tap.
   std::optional<std::string> tap(double x, double y);
   // What the page last drawn has to tap.
   std::span<menu_spot const> tappable() const noexcept;
   // Which of the pages that follow one another under one name shows: the story's pictures, the career's announcements, the
-  // guide's chapters, the help's screens, and the list of worlds or the report over it.
+  // guide's chapters, the help's screens, the list of worlds or the report over it, and a notice over another.
   unsigned int current_part() const noexcept;
   // How often a key, a tap, a drag or the wheel has acted on the pages.
   unsigned int acts() const noexcept;

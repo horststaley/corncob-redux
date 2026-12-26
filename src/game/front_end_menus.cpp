@@ -17,10 +17,10 @@ namespace corncob::game {
 
 namespace {
 
-std::array<std::string_view, 11> constexpr main_choices{
+std::array<std::string_view, 13> constexpr main_choices{
   "\\Duty roster", "\\Combat missions", "\\Training missions", "display \\High score list", "\\Select campaign / world group",
   "\\Options and controls", "\\Music toggle", "\\View  the Corncob 3D documentation",
-  "save documentation as \\PDF", "get \\Information about this menu", "e\\Xit game",
+  "save documentation as \\PDF", "get \\Information about this menu", "e\\Xit game", "mission \\List", "\\Fly again",
 };
 std::array<std::string_view, 9> constexpr roster_choices{
   "\\Create Pilot", "\\Activate Pilot", "\\Deactivate Pilot", "de\\Lete Pilot", "r\\Esurrect Pilot",
@@ -262,10 +262,25 @@ void front_end::render_menus(render::framebuffer &target) const {
   auto options{[&](int const x, int const y, auto const &labels, unsigned int const highlighted){
     for(unsigned int n{0}; n != labels.size(); ++n) screen.option(x, y + static_cast<int>(n), labels[n], n == highlighted);
   }};
+  // The way back into the air from a report, tapped anywhere in the corner below it.
+  auto again{[&]{
+    if(!may_fly_again()) return;
+    if(page_screen.thumb > 0) {
+      screen.text(63, 23, " Fly again \x10 ", 1, 7);
+    } else {
+      screen.text(59, 23, "F or \x1a: fly again", 15);
+    }
+    spots.push_back({.left{58 * 8}, .top{22 * 16}, .right{640}, .bottom{400}, .act{'f'}});
+  }};
+  interface_page const beneath{page == interface_page::notice ? notice_before : page};
+  interface_page const view{beneath == interface_page::menu_information ? information_return : page == interface_page::notice ? notice_before
+    : page == interface_page::no_aircraft || page == interface_page::no_objectives ? interface_page::starting_airfield
+    : page == interface_page::completed_theatre ? interface_page::theatre_delete
+    : page == interface_page::unavailable_pilot || page == interface_page::resurrect_activate ? interface_page::pilots : page};
   screen.frame("Main Menu");
   screen.text(10, 6, "Use arrow keys or type highlighted letter to choose action:", 11);
-  options(27, 8, main_choices, selected(interface_page::menu));
-  if(!session_running) rows_of(interface_page::menu, 27, 8, 70, main_choices.size());
+  options(27, 8, std::span{main_choices}.first(page == interface_page::menu && !session_running && !settings.classic_menus ? 13 : 11), selected(interface_page::menu));
+  if(!session_running) rows_of(interface_page::menu, 27, 8, 70, choice_count());
   screen.text(9, 21, "Active pilot:", 14);
   screen.text(24, 21, pilot_label(pilot));
   screen.text(9, 22, "Theater-of-Operations:", 14);
@@ -274,10 +289,6 @@ void front_end::render_menus(render::framebuffer &target) const {
   screen.text(19, 23, controls.joystick_device == -2 || !joystick_found ? "Keyboard" : "Joystick");
   screen.text(53, 23, "Music", 14);
   screen.text(59, 23, music_on ? "On " : "Off", 11);
-  interface_page const view{page == interface_page::menu_information || page == interface_page::notice ? information_return
-    : page == interface_page::no_aircraft || page == interface_page::no_objectives ? interface_page::starting_airfield
-    : page == interface_page::completed_theatre ? interface_page::theatre_delete
-    : page == interface_page::unavailable_pilot || page == interface_page::resurrect_activate ? interface_page::pilots : page};
   bool const roster{view == interface_page::roster || view == interface_page::pilots || view == interface_page::pilot_name
     || view == interface_page::pilot_activate || view == interface_page::pilot_delete || view == interface_page::pilot_resurrect};
   bool const combat{view == interface_page::theatres || view == interface_page::new_theatre || view == interface_page::open_theatre
@@ -655,7 +666,7 @@ void front_end::render_menus(render::framebuffer &target) const {
       bool const on{s.*modern_looks[std::to_underlying(id)].value};
       return label + (on ? "On" : "Off") + (on && settings.gpu_drawing && !settings.chosen(id) ? " (GPU default)" : "");
     }};
-    std::array<std::string, 33> const labels{
+    std::array<std::string, 34> const labels{
       "Configure key and mouse bindings",
       std::string{"Flight input: "} + (controls.joystick_device == -2 ? "Keyboard" : joystick_found ? "Joystick (automatic)" : "Joystick (none found)"),
       std::string{"Flight model: "} + (controls.beginner_flight ? "Beginner" : "Advanced"),
@@ -680,6 +691,7 @@ void front_end::render_menus(render::framebuffer &target) const {
       look("Dust and smoke (GPU): ", look_id::dust_smoke),
       look("Ground texture (GPU): ", look_id::ground_texture),
       std::string{"Third-person HUD: "} + (s.chase_hud ? "On" : "Off"),
+      std::string{"Classic menus: "} + (settings.classic_menus ? "On" : "Off"),
       look("Living people: ", look_id::living_people),
       look("Glow around lights: ", look_id::glow),
       look("Smooth edges: ", look_id::smooth_edges),
@@ -801,8 +813,10 @@ void front_end::render_menus(render::framebuffer &target) const {
     pilot_record preview{mission_prior};
     preview.finish_sortie(latest_result.value_or(sortie_statistics{}));
     report(screen, &preview, true, mission_report_title, latest_result, &mission_prior);
+    again();
   } else if(view == interface_page::post_mission_report) {
     report(screen, returned_pilot ? &*returned_pilot : nullptr, false, "POST-MISSION CAREER REPORT");
+    again();
   } else if((view == interface_page::menu && session_running) || view == interface_page::quit_confirmation) {
     if(view == interface_page::quit_confirmation) {
       std::array<std::string_view, 2> constexpr choices{"Yes", "No - return"};
@@ -971,6 +985,7 @@ void front_end::render_menus(render::framebuffer &target) const {
     int const height{std::max(8, static_cast<int>(rows) + 4)};
     int const top{std::min(9, 24 - height)};
     int const bottom{top + height - 1};
+    spots.clear();                                                             // Of the page beneath: a tap anywhere goes on.
     screen.heading("Information");
     screen.panel(8, top, 72, bottom);
     for(unsigned int row{0}; row != rows; ++row) screen.text(10, top + 2 + static_cast<int>(row), lines[row]);

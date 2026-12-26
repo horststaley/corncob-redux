@@ -2,23 +2,43 @@
 
 #include <array>
 #include <optional>
+#include "graphics/menu_screen.h"
 
 namespace corncob::ios {
 
-// The menus' buttons that change a setting, TILT, LOG and SEND, kept safe from touches not meant for them. Times are
+// The menus' buttons, and among them those that change a setting, TILT, LOG and SEND, kept safe from touches not meant for them. Times are
 // seconds of one steady clock.
 
-// A button's place, in the pad's points.
-struct settings_place {
+// A place on the screen, in the pad's points.
+struct menu_place {
   double left;
   double top;
   double width;
   double height;
 };
 
-// The places of TILT, LOG and SEND, one under another from the top left of the area that starts at left and top, for
-// menus whose other buttons have sides of size. MENU, in play, is at the top right.
-std::array<settings_place, 3> settings_places(double left, double top, double size);
+// Where the menus' buttons are and where the menu is, which none of them covers.
+struct menu_layout {
+  menu_place menu;                                                             // What the menu may fill.
+  menu_place up;
+  menu_place down;
+  menu_place left;                                                             // Not shown with the settings, which may take their place:
+  menu_place right;                                                            // the main menu has nothing for them to do.
+  menu_place accept;
+  menu_place back;
+  menu_place keyboard;
+  std::array<menu_place, 3> settings;                                          // TILT, LOG and SEND, far from MENU, whose place in play is the top right.
+};
+
+// The layout on a screen whose part clear of its notch and corners this is: a column at each edge, or on a screen too
+// narrow for that a row along the foot.
+menu_layout lay_out_menus(menu_place const &area);
+
+// That whole screen, so wide and high, as the pages that fill it are drawn: what they say where the menu is, and nothing
+// to tap less than 44 points high.
+graphics::menu_screen fill_screen(double width, double height, menu_place const &area);
+// How many points each of its units is.
+double unit_of(menu_place const &menu);
 
 // Tells a tap meant for a settings button from a stray touch, as of a thumb at rest or one still tapping where a button
 // was in flight.

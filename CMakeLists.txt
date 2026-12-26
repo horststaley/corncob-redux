@@ -181,6 +181,7 @@ add_library(corncob_core STATIC
   src/game/tower_briefing.h
   src/game/front_end.cpp
   src/game/front_end_menus.cpp
+  src/game/front_end_missions.cpp
   src/resources/airfield_survey.cpp
   src/resources/airfield_survey.h
   src/resources/survey_types.h
@@ -287,6 +288,8 @@ add_library(corncob_core STATIC
   src/resources/radio_messages.h
   src/graphics/menu_canvas.cpp
   src/graphics/menu_canvas.h
+  src/graphics/page_canvas.cpp
+  src/graphics/page_canvas.h
   src/graphics/interface.cpp
   src/graphics/interface.h
   src/graphics/frame_time_overlay.cpp
@@ -611,6 +614,7 @@ if(BUILD_TESTING)
   corncob_check(tower_checks native_tower_briefings "${PROJECT_BINARY_DIR}/tower-checks")
   corncob_check(menu_checks native_menu_pixels "${PROJECT_SOURCE_DIR}/tests/reference/menus.txt" "${PROJECT_BINARY_DIR}/menu-checks")
   corncob_check(menu_touch_checks menu_taps "${PROJECT_BINARY_DIR}/menu-touch-checks")
+  corncob_check(mission_checks missions "${PROJECT_BINARY_DIR}/mission-checks")
   corncob_check(score_checks native_score "${PROJECT_SOURCE_DIR}/tests/reference/score.bin")
   corncob_check(pilot_checks native_pilots "${PROJECT_SOURCE_DIR}/tests/reference/pilots.bin")
   corncob_check(career_review_checks native_career_review "${PROJECT_SOURCE_DIR}/tests/reference/career_review.bin")
@@ -644,7 +648,7 @@ if(BUILD_TESTING)
   # As the app builds it: no fused multiply-adds, which its spec assumes.
   set_source_files_properties(ports/ios/src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
   # The iOS menus' buttons that change a setting: where they are, and which touches count.
-  corncob_check(menu_settings_checks ios_menu_settings)
+  corncob_check(menu_settings_checks ios_menu_settings "${PROJECT_BINARY_DIR}/menu-settings-checks")
   target_sources(menu_settings_checks PRIVATE ports/ios/src/menu_settings.cpp ports/ios/src/menu_settings.h)
   # The iOS game's record of a play session, in C++ and POSIX, checked where there is POSIX; and its reader, on a session
   # the check leaves, where there is Python.

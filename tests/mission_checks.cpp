@@ -1,0 +1,1279 @@
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+#include "game/front_end.h"
+#include "game/menu_touch.h"
+#include "graphics/page_canvas.h"
+#include "render/framebuffer.h"
+#include "resources/airfield_survey.h"
+#include "resources/assets.h"
+#include "world/airfields.h"
+#include "world/theatre_catalog.h"
+
+namespace {
+
+namespace game = corncob::game;
+namespace graphics = corncob::graphics;
+namespace world = corncob::world;
+using game::interface_page;
+using enum game::interface_command;
+
+unsigned int failures{0};
+
+void check(bool const passed, std::string const &what) {
+  if(passed) return;
+  std::cerr << "FAILED: " << what << '\n';
+  ++failures;
+}
+
+std::filesystem::path fresh(std::filesystem::path const &folder) {
+  std::filesystem::remove_all(folder);
+  std::filesystem::create_directories(folder);
+  return folder;
+}
+
+// The menus over a career in a folder, with the presses they took counted.
+struct menus {
+  std::filesystem::path folder;
+  corncob::resources::collection assets{corncob::resources::front_end_asset()};
+  game::campaign_store career;
+  game::front_end front;
+  corncob::render::framebuffer frame;
+  int presses{0};
+
+  explicit menus(std::filesystem::path const &folder, bool const fingers = false) :
+    folder{folder},
+    career{folder},
+    front{assets, career, true} {
+    // As the iPhone's, whose rows are a thumb high and whose buttons stand beside the page.
+    if(fingers) front.use_screen({.height{416}, .left{158}, .across{956}, .down{440}, .thumb{49}});
+  }
+  menus(menus const &) = delete;
+  menus &operator=(menus const &) = delete;
+
+  // Letters typed, with a newline for Enter and a tilde for Escape.
+  void type(std::string_view const letters) {
+    for(char const letter : letters) {
+      ++presses;
+      if(letter == '\n') front.command(accept);
+      else if(letter == '~') front.command(cancel);
+      else front.character(static_cast<unsigned char>(letter));
+    }
+  }
+  // Taps an item where the page shows it, scrolling its list on to it, which counts as no press.
+  void tap(decltype(game::menu_spot::act) const &act) {
+    for(int n{0}; n != 40; ++n) {
+      front.render(frame);
+      for(auto const &spot : front.tappable()) {
+        if(spot.act != act) continue;
+        ++presses;
+        front.tap((spot.left + spot.right) / 2.0, (spot.top + spot.bottom) / 2.0);
+        return;
+      }
+      front.drag(1);
+    }
+    throw std::runtime_error{"nothing of that name to tap"};
+  }
+  game::launch_request launch(std::string const &what) {
+    auto const asked{front.take_launch()};
+    check(asked.has_value(), what + " launched nothing");
+    if(asked) front.begin_flight();
+    return asked.value_or(game::launch_request{});
+  }
+  // Ends the flight as the game does, with the world as it was.
+  void land(std::string const &theatre, std::initializer_list<game::sortie_status> const ended) {
+    game::sortie_statistics result;
+    for(auto const each : ended) result.mark(each);
+    auto const before{career.active_pilot() ? std::optional{*career.active_pilot()} : std::nullopt};
+    auto const scenery{world::load_theatre(theatre == "training" ? "morning" : theatre)};
+    career.finish_sortie(theatre, scenery, result);
+    front.finish_sortie(result, before ? &*before : nullptr);
+    presses = 0;
+  }
+};
+
+unsigned int constexpr missions{11}, again{12};                                // Their rows on the main menu.
+
+void check_reach(std::filesystem::path const &scratch) {
+  /// Every mission in five presses or fewer by taps and by keys, the arrows' scrolling aside
+  std::string_view constexpr tabs{"eop"};
+  for(bool const tapping : {true, false}) {
+    for(auto const group : {world::theatre_group::earth, world::theatre_group::other_worlds, world::theatre_group::practice}) {
+      auto const worlds{world::theatres(group)};
+      for(unsigned int n{0}; n != worlds.size(); ++n) {
+        std::string const about{std::string{worlds[n].name} + (tapping ? " by taps" : " by keys")};
+        menus shown{fresh(scratch / "reach"), tapping};
+        char const tab{tabs[std::to_underlying(group)]};
+        if(tapping) {
+          shown.tap(missions);
+          shown.tap(tab);
+          shown.tap(n);
+          shown.tap('f');
+        } else {
+          shown.type("l");
+          for(unsigned int turn{0}; turn != std::to_underlying(group); ++turn) shown.front.command(next);
+          for(unsigned int row{0}; row != n; ++row) shown.front.command(down);
+          shown.type("\n\n");
+        }
+        if(shown.front.current_page() == interface_page::no_aircraft) shown.type("\n");
+        check(shown.presses <= 5, std::format("{} took {} presses", about, shown.presses));
+        auto const flown{shown.launch(about)};
+        check(flown.theatre == worlds[n].name && !flown.editing && !flown.invincible && flown.comments, about + " launched otherwise");
+        check(shown.career.theatres().size() == 1, about + " opened other than one world");
+      }
+    }
+    menus shown{fresh(scratch / "reach"), tapping};
+    if(tapping) {
+      shown.tap(missions);
+      shown.tap('t');
+      shown.tap('f');
+    } else {
+      shown.type("l");
+      shown.front.command(previous);
+      shown.type("\n\n");
+    }
+    check(shown.launch("training").training.has_value(), "the training mission isn't one");
+  }
+}
+
+void check_objectives(std::filesystem::path const &scratch) {
+  /// What the picker says of a world not begun is what a career begins it with
+  for(auto const group : {world::theatre_group::earth, world::theatre_group::other_worlds, world::theatre_group::practice}) {
+    for(auto const &each : world::theatres(group)) {
+      game::campaign_store career{fresh(scratch / "objectives")};
+      auto const begun{world::load_theatre(each.name)};
+      career.open_theatre(each.name, begun);
+      check(career.theatres().front().objectives_remaining == static_cast<int>(corncob::resources::survey_airfield(begun, world::airfield_count).objectives), std::string{each.name} + "'s objectives are counted otherwise");
+    }
+  }
+}
+
+// Whether words stand alone on the page last drawn, small and in a colour, and then how far down their middle is.
+std::optional<int> height_of(menus const &shown, std::string const &words, corncob::render::rgba_pixel const &colour, graphics::page_canvas::size const letters = graphics::page_canvas::size::small) {
+  int constexpr middle{100};
+  corncob::render::framebuffer sample;
+  auto const font{shown.assets.menu_font()};
+  graphics::page_canvas canvas{sample, font, graphics::menu_screen{}};
+  // A blank on either side, so that neither "12 planes" nor "2 planes in storage" shows "2 planes".
+  canvas.text(0, middle, " " + words + " ", letters, colour);
+  int const wide{(static_cast<int>(words.size()) + 2) * canvas.letter(letters)};
+  int const tall{2 * canvas.letter(letters)};
+  auto inked{[&](corncob::render::framebuffer const &frame, int const x, int const y){
+    auto const &at{frame.pixels[static_cast<unsigned int>(y) * frame.width + static_cast<unsigned int>(x)]};
+    return at.red == colour.red && at.green == colour.green && at.blue == colour.blue;
+  }};
+  auto stands{[&](int const left, int const top){
+    for(int y{0}; y != tall; ++y) {
+      for(int x{0}; x != wide; ++x) {
+        if(inked(sample, x, middle - tall / 2 + y) != inked(shown.frame, left + x, top + y)) return false;
+      }
+    }
+    return true;
+  }};
+  for(int top{0}; top + tall <= static_cast<int>(shown.frame.height); ++top) {
+    for(int left{0}; left + wide <= static_cast<int>(shown.frame.width); ++left) {
+      if(stands(left, top)) return top + tall / 2;
+    }
+  }
+  return std::nullopt;
+}
+
+void check_progress(std::filesystem::path const &scratch) {
+  /// The list marks the worlds begun and finished, and says how many objectives and planes each has left
+  using canvas = graphics::page_canvas;
+  auto const worlds{world::theatres(world::theatre_group::earth)};
+  auto counted{[](unsigned int const count, std::string const &what){return std::format("{} {}{}", count, what, count == 1 ? "" : "s");}};
+  auto look_at{[&](menus &shown, std::string_view const name){
+    shown.type("le");
+    for(auto const &each : worlds) {
+      if(each.name == name) break;
+      shown.front.command(down);
+    }
+    shown.front.render(shown.frame);
+  }};
+  // Whether a mark stands in the row of a world, and in no other.
+  auto marked{[&](menus &shown, std::string const &mark, corncob::render::rgba_pixel const &colour, std::string_view const name){
+    auto const at{height_of(shown, mark, colour, canvas::size::label)};
+    auto const row{static_cast<unsigned int>(std::ranges::find(worlds, name, &world::theatre_definition::name) - worlds.begin())};
+    return at && std::ranges::any_of(shown.front.tappable(), [&](game::menu_spot const &spot){return spot.act == decltype(spot.act){row} && spot.top < *at && *at < spot.bottom;});
+  }};
+  std::string const begun{"\x07"}, finished{"\xfb"};
+  for(auto const &each : worlds) {
+    menus shown{fresh(scratch / "progress")};
+    look_at(shown, each.name);
+    std::string const name{each.name};
+    auto const objectives{corncob::resources::survey_airfield(world::load_theatre(each.name), world::airfield_count).objectives};
+    check(height_of(shown, "Not begun, " + (objectives == 0 ? "no objectives" : counted(objectives, "objective")), canvas::cyan).has_value(), name + "'s objectives aren't told before it is begun");
+    check(height_of(shown, counted(each.reserve_aircraft, "plane") + " in storage", canvas::cyan).has_value(), name + "'s planes aren't told before it is begun");
+    check(!height_of(shown, begun, canvas::cyan, canvas::size::label) && !height_of(shown, finished, canvas::green, canvas::size::label) && !height_of(shown, "Last played", canvas::cyan), name + " is marked before it is begun");
+  }
+  // A world begun, with an objective reached and a plane lost, then finished, and then begun once more beside.
+  game::sortie_statistics uncounted;
+  uncounted.mark(game::sortie_status::invincible);
+  menus shown{fresh(scratch / "progress")};
+  shown.career.create_pilot("Avery");
+  shown.type("le\n\n");
+  shown.land(shown.launch("a first flight").theatre, {game::sortie_status::home, game::sortie_status::landed});
+  std::string const flown{shown.front.options().last_mission->theatre};
+  auto scenery{world::load_theatre(flown)};
+  auto const whole{shown.career.theatres().front()};
+  auto objectives{[&]{return corncob::resources::survey_airfield(scenery, world::airfield_count).objectives;}};
+  auto const all{objectives()};
+  for(auto &object : scenery.objects) {
+    if(objectives() == all) object.flags |= std::to_underlying(world::object_flag::objective_complete);
+  }
+  auto const partly{scenery};
+  shown.career.finish_sortie(flown, partly, uncounted);
+  auto expect{[&](std::string const &what, std::string const &facts, bool const over){
+    menus later{shown.folder};
+    look_at(later, flown);
+    check(height_of(later, facts, canvas::cyan).has_value(), "the list doesn't say '" + facts + "' of " + what);
+    check(height_of(later, "Last played", canvas::cyan).has_value(), "the list doesn't say which world was played last");
+    check(marked(later, begun, canvas::cyan, flown) != over && marked(later, finished, canvas::green, flown) == over, "the list marks " + what + " otherwise");
+    auto const saved{later.career.theatres()};
+    auto const copies{std::ranges::count_if(saved, [&](auto const &each){return each.definition == flown;})};
+    check(height_of(later, std::format("{} open: More... has all", copies), canvas::cyan).has_value() == (copies > 1), "the list tells otherwise of how many are open");
+  }};
+  auto const left{shown.career.theatres().front()};
+  check(left.objectives_remaining == whole.objectives_remaining - 1, "no objective was reached");
+  expect("a world begun", counted(static_cast<unsigned int>(left.objectives_remaining), "objective") + " left", false);
+  expect("a world begun", counted(left.stored_aircraft, "plane") + " in storage", false);
+  for(auto &object : scenery.objects) object.flags |= std::to_underlying(world::object_flag::objective_complete);
+  shown.career.finish_sortie(flown, scenery, uncounted);
+  expect("a world finished", "Finished", true);
+  shown.career.open_theatre(flown, world::load_theatre(flown));
+  std::string const anew{counted(static_cast<unsigned int>(whole.objectives_remaining), "objective") + " left"};
+  expect("a world begun again", anew, false);
+  // The one now active counts, and with neither active the one unfinished.
+  auto const copies{shown.career.theatres()};
+  unsigned int const over{copies.front().objectives_remaining == 0 ? 0u : 1u};
+  shown.career.activate_theatre(over);
+  expect("a finished world active", "Finished", true);
+  auto const other{std::ranges::find_if(worlds, [&](auto const &each){return each.name != flown;})};
+  shown.career.open_theatre(other->name, world::load_theatre(other->name));
+  expect("a world begun again, another active", anew, false);
+  shown.career.activate_theatre(1 - over);
+  shown.career.finish_sortie(flown, partly, uncounted);
+  shown.career.open_theatre(flown, world::load_theatre(flown));
+  expect("a world begun a third time", anew, false);
+}
+
+void check_by_hand(std::filesystem::path const &scratch) {
+  /// The picker and Fly again launch and save what the original menus do
+  auto same{[](game::launch_request const &one, game::launch_request const &other){
+    return one.theatre == other.theatre && one.invincible == other.invincible && one.comments == other.comments && one.reserve_aircraft == other.reserve_aircraft && one.airfield == other.airfield;
+  }};
+  menus picked{fresh(scratch / "picked")};
+  menus by_hand{fresh(scratch / "by-hand")};
+  for(auto *const each : {&picked, &by_hand}) each->career.create_pilot("Avery");
+  picked.type("lo");
+  picked.front.command(down);
+  picked.type("a");
+  by_hand.type("so");
+  by_hand.front.command(down);
+  by_hand.type("\nf");
+  check(picked.front.current_page() == interface_page::starting_airfield && by_hand.front.current_page() == interface_page::starting_airfield, "Airfield doesn't ask which");
+  for(auto *const each : {&picked, &by_hand}) {
+    each->front.command(home);
+    each->front.command(down);
+    each->type("\n");
+  }
+  auto const first{picked.launch("the picker")};
+  check(same(first, by_hand.launch("the menus")) && first.airfield == 1, "the picker launches other than the menus");
+  auto files{[](std::filesystem::path const &folder){
+    std::vector<std::pair<std::string, std::string>> found;
+    for(auto const &entry : std::filesystem::recursive_directory_iterator{folder}) {
+      if(!entry.is_regular_file()) continue;
+      std::ifstream input{entry.path(), std::ios::binary};
+      found.emplace_back(entry.path().lexically_relative(folder).string(), std::string{std::istreambuf_iterator<char>{input}, {}});
+    }
+    std::ranges::sort(found);
+    return found;
+  }};
+  check(files(picked.folder) == files(by_hand.folder), "the picker saves other than the menus");
+  for(auto *const each : {&picked, &by_hand}) each->land(first.theatre, {game::sortie_status::home, game::sortie_status::landed});
+  picked.type("\nf");
+  check(picked.presses == 2, "flying again from the report took other than two presses");
+  check(same(picked.launch("Fly again"), first), "Fly again flies otherwise");
+  // Another world meanwhile, and Fly again goes back to that one; then after a restart, too.
+  picked.land(first.theatre, {game::sortie_status::home, game::sortie_status::landed});
+  picked.type("\n\n");
+  while(picked.front.current_page() != interface_page::menu) picked.type("\n");
+  picked.type("sp\n~");
+  menus restarted{picked.folder};
+  restarted.tap(again);
+  check(restarted.presses == 1 && same(restarted.launch("Fly again after a restart"), first), "Fly again after a restart flies otherwise");
+  check(restarted.career.active_pilot() && restarted.career.active_pilot()->name() == "Avery", "Fly again flies another pilot");
+  menus reopened{picked.folder};
+  reopened.type("sp\n~");
+  check(reopened.front.options().world_group == world::theatre_group::practice, "the practice worlds aren't chosen");
+  reopened.type("l");
+  reopened.front.render(reopened.frame);
+  reopened.type("\n\n");
+  check(reopened.launch("the picker after a restart").theatre == first.theatre, "the picker doesn't open on the last world flown");
+}
+
+void check_underlay(std::filesystem::path const &scratch) {
+  /// The pages drawn over the original main menu show no more of it than they did
+  for(std::string const way : {"h", "hd", "hds", "d", "s", "c", "t", "o", "i", "p"}) {
+    menus shown{fresh(scratch / "underlay")};
+    shown.career.create_pilot("Avery");
+    shown.type(way);
+    corncob::render::framebuffer original;
+    shown.front.options().classic_menus = true;
+    shown.front.render(original);
+    shown.front.options().classic_menus = false;
+    shown.front.render(shown.frame);
+    bool const same{std::ranges::equal(shown.frame.pixels, original.pixels, [](auto const &a, auto const &b){return a.red == b.red && a.green == b.green && a.blue == b.blue;})};
+    check(same, "the new rows of the main menu show under the page of '" + way + "'");
+  }
+}
+void check_after_death(std::filesystem::path const &scratch) {
+  /// A pilot who died is asked about, and Fly again resurrects nobody by itself
+  for(auto const &[answer, alive, ended] : {std::tuple{'y', true, game::sortie_status::killed}, {'n', false, game::sortie_status::killed}, {'y', true, game::sortie_status::captured}}) {
+    menus shown{fresh(scratch / "death")};
+    shown.career.create_pilot("Avery");
+    shown.type("l\n\n");
+    auto const first{shown.launch("a first flight")};
+    shown.land(first.theatre, {ended});
+    shown.type("\nf");
+    check(shown.front.current_page() == interface_page::unavailable_pilot && !shown.career.can_fly(), "a dead pilot isn't asked about");
+    shown.front.render(shown.frame);
+    shown.tap(answer);
+    if(alive) {
+      check(shown.presses <= 3, std::format("flying again after a fatal crash took {} presses", shown.presses));
+      check(shown.launch("Fly again once resurrected").theatre == first.theatre && shown.career.active_pilot() && shown.career.active_pilot()->resurrections() == 1, "a resurrected pilot flies otherwise");
+    } else {
+      check(shown.front.current_page() == interface_page::menu && !shown.front.take_launch() && !shown.career.active_pilot(), "a pilot left dead goes on otherwise than after the reports");
+      check(shown.career.pilots().front().unavailable(), "a pilot left dead was resurrected");
+    }
+  }
+  // Fly again asks from the main menu too, once the reports are over and after a restart, until told to leave the pilot dead.
+  for(bool const restarts : {false, true}) {
+    for(auto const answer : {'y', 'n'}) {
+      menus crashed{fresh(scratch / "death")};
+      crashed.career.create_pilot(" Avery  Two ");
+      crashed.type("l\n\n");
+      auto const first{crashed.launch("a first flight")};
+      crashed.land(first.theatre, {game::sortie_status::killed});
+      if(!restarts) for(int n{0}; n != 9 && crashed.front.current_page() != interface_page::menu; ++n) crashed.type("\n");
+      std::unique_ptr<menus> const reopened{restarts ? std::make_unique<menus>(crashed.folder) : nullptr};
+      auto &now{reopened ? *reopened : crashed};
+      std::string const when{restarts ? " after a restart" : " after the reports"};
+      now.type("f");
+      check(now.front.current_page() == interface_page::unavailable_pilot && !now.front.take_launch(), "a dead pilot isn't asked about" + when);
+      now.type(std::string{answer});
+      auto const *const pilot{now.career.active_pilot()};
+      if(answer == 'y') {
+        check(now.launch("Fly again once resurrected" + when).theatre == first.theatre && pilot && pilot->name() == " Avery  Two ", "a resurrected pilot doesn't fly again" + when);
+        check(now.career.theatres().size() == 1, "a resurrected pilot flies another copy of the world" + when);
+      } else {
+        check(now.front.current_page() == interface_page::menu && !now.front.take_launch() && !pilot, "a pilot left dead goes on otherwise" + when);
+        now.type("f");
+        check(now.launch("the trainee" + when).theatre == first.theatre && !now.career.active_pilot(), "the trainee doesn't fly again" + when);
+      }
+    }
+  }
+  // With nobody active the trainee flies only once whoever flew last has been stood down.
+  for(auto const &[way, died] : {std::pair{"dd", false}, {"de\n\nn", true}, {"de\n\n\n", true}, {"de\n\n~", true}}) {
+    menus stood{fresh(scratch / "death")};
+    stood.career.create_pilot("Avery");
+    stood.type("l\n\n");
+    auto const flown{stood.launch("a first flight").theatre};
+    if(died) {
+      stood.land(flown, {game::sortie_status::killed});
+    } else {
+      stood.land(flown, {game::sortie_status::home, game::sortie_status::landed});
+    }
+    for(int n{0}; n != 9 && stood.front.current_page() != interface_page::menu; ++n) stood.type("\n");
+    stood.type(way);
+    check(stood.front.current_page() == interface_page::roster && !stood.career.active_pilot() && !stood.career.pilots().front().unavailable(), "the roster doesn't stand a pilot down");
+    stood.type("rf");
+    check(stood.launch("the trainee").theatre == flown && !stood.career.active_pilot(), "a pilot stood down flies again unasked");
+  }
+  // One in the stockade is told of once, and then the trainee flies.
+  menus jailed{fresh(scratch / "death")};
+  jailed.career.create_pilot("Avery");
+  jailed.type("l\n\n");
+  auto const taken{jailed.launch("a first flight").theatre};
+  game::sortie_statistics careless;
+  careless.mark(game::sortie_status::home);
+  careless.mark(game::sortie_status::landed);
+  careless.friendly_destroyed = 2;
+  jailed.career.finish_sortie(taken, world::load_theatre(taken), careless);
+  jailed.front.finish_sortie(careless);
+  for(int n{0}; n != 9 && jailed.front.current_page() != interface_page::menu; ++n) jailed.type("\n");
+  jailed.type("f");
+  check(jailed.front.current_page() == interface_page::unavailable_pilot && !jailed.front.take_launch() && !jailed.career.pilots().front().unavailable(), "a suspended pilot isn't told of");
+  jailed.type(" ");
+  check(jailed.front.current_page() == interface_page::menu && !jailed.front.take_launch(), "a suspended pilot's page leads elsewhere than to the main menu");
+  jailed.type("f");
+  check(jailed.launch("the trainee").theatre == taken && !jailed.career.active_pilot(), "the trainee doesn't fly in a suspended pilot's place");
+  // Another pilot, once active, flies it instead.
+  menus relieved{fresh(scratch / "death")};
+  relieved.career.create_pilot("Avery");
+  relieved.type("l\n\n");
+  auto const shared{relieved.launch("a first flight").theatre};
+  relieved.land(shared, {game::sortie_status::home, game::sortie_status::landed});
+  for(int n{0}; n != 9 && relieved.front.current_page() != interface_page::menu; ++n) relieved.type("\n");
+  relieved.career.create_pilot("Blake");
+  relieved.type("f");
+  check(relieved.launch("Fly again for another pilot").theatre == shared && relieved.career.active_pilot()->name() == "Blake" && relieved.front.options().last_mission->pilot == "Blake", "the pilot now active doesn't fly again");
+  // Under another name they are still asked about.
+  menus renamed{fresh(scratch / "death")};
+  renamed.career.create_pilot("Avery");
+  renamed.type("l\n\n");
+  renamed.land(renamed.launch("a first flight").theatre, {game::sortie_status::home, game::sortie_status::landed});
+  for(int n{0}; n != 9 && renamed.front.current_page() != interface_page::menu; ++n) renamed.type("\n");
+  renamed.type("dn\nBlake\n");
+  auto const &kept{renamed.front.options().last_mission};
+  check(renamed.career.active_pilot()->name() != "Avery" && kept && kept->pilot == renamed.career.active_pilot()->name(), "a renamed pilot isn't who flew last");
+  // Letting go of the question leaves nothing of it for the roster's.
+  menus shown{fresh(scratch / "death")};
+  shown.career.create_pilot("Avery");
+  shown.type("l\n\n");
+  shown.land(shown.launch("a first flight").theatre, {game::sortie_status::killed});
+  shown.type("\nf~da\ny");
+  check(shown.front.current_page() == interface_page::roster && !shown.front.take_launch(), "resurrecting from the roster launched something");
+}
+
+void check_two_careers(std::filesystem::path const &scratch) {
+  /// A pilot dead in the campaign of the last mission doesn't fly it, and one dead only in the other does
+  std::string const quari{"other_worlds/quari"};
+  for(bool const dead_there : {true, false}) {
+    menus shown{fresh(scratch / "two")};
+    auto &career{shown.career};
+    career.create_pilot("Avery");
+    career.select_campaign(world::campaign_id::other_worlds);
+    if(!career.active_pilot()) career.create_pilot("Avery");
+    career.select_campaign(dead_there ? world::campaign_id::other_worlds : world::campaign_id::earth);
+    game::sortie_statistics fatal;
+    fatal.mark(game::sortie_status::killed);
+    std::string const flown{dead_there ? quari : "morning"};
+    career.open_theatre(flown, world::load_theatre(flown));
+    career.finish_sortie(flown, world::load_theatre(flown), fatal);
+    career.select_campaign(world::campaign_id::earth);
+    check(career.active_pilot() && career.can_fly() == dead_there, "the pilot isn't as the test means");
+    menus later{shown.folder};
+    later.career.select_campaign(world::campaign_id::earth);
+    later.front.options().last_mission = game::flown_mission{.theatre{quari}, .airfield{2}, .pilot{"Avery"}};
+    later.type("f");
+    if(dead_there) {
+      check(later.front.current_page() == interface_page::notice && !later.front.take_launch(), "a pilot dead in the last mission's campaign flew it again");
+    } else {
+      check(later.launch("Fly again in the campaign the pilot lives in").theatre == quari, "a pilot dead in another campaign flies otherwise");
+      auto const *const pilot{later.career.active_pilot()};
+      check(pilot && pilot->name() == "Avery" && later.front.options().last_mission->pilot == "Avery", "the trainee flies in place of a pilot dead only in another campaign");
+    }
+  }
+}
+
+void check_training(std::filesystem::path const &scratch) {
+  /// Training is flown again in the campaign it was flown in, by its pilot there, whatever the menus show since
+  using enum world::theatre_group;
+  for(auto const flown : {earth, other_worlds, practice}) {
+    for(auto const [restarts, active] : {std::pair{false, false}, {false, true}, {true, false}, {true, true}}) {
+      auto const there{flown == earth ? world::campaign_id::earth : world::campaign_id::other_worlds};
+      auto const elsewhere{flown == earth ? world::campaign_id::other_worlds : world::campaign_id::earth};
+      std::string const when{std::format(" in group {}{}{}", std::to_underlying(flown), restarts ? " after a restart" : "", active ? ", its pilot active" : "")};
+      menus shown{fresh(scratch / "training")};
+      // The namesake in the other campaign is dead.
+      shown.career.create_pilot("Avery");
+      shown.career.select_campaign(world::campaign_id::other_worlds);
+      if(!shown.career.active_pilot()) shown.career.create_pilot("Avery");
+      shown.career.select_campaign(elsewhere);
+      game::sortie_statistics fatal;
+      fatal.mark(game::sortie_status::killed);
+      std::string const deadly{flown == earth ? "other_worlds/quari" : "morning"};
+      shown.career.open_theatre(deadly, world::load_theatre(deadly));
+      shown.career.finish_sortie(deadly, world::load_theatre(deadly), fatal);
+      menus trained{shown.folder};
+      std::string_view constexpr tabs{"eop"};
+      trained.type("l");
+      trained.type(tabs.substr(std::to_underlying(flown), 1));
+      if(!trained.career.active_pilot()) trained.career.activate(0);
+      trained.type("t\n\n");
+      check(trained.launch("training" + when).theatre == "training" && trained.career.current_campaign() == there && trained.career.active_pilot(), "training isn't flown as the test means" + when);
+      trained.land("training", {game::sortie_status::home, game::sortie_status::landed});
+      for(int n{0}; n != 9 && trained.front.current_page() != interface_page::menu; ++n) trained.type("\n");
+      if(!active) trained.career.deactivate();
+      trained.type(flown == earth ? "lo" : "le");
+      trained.type("~");
+      check(trained.front.current_page() == interface_page::menu && trained.career.current_campaign() == elsewhere && trained.career.can_fly() != active, "the other campaign isn't shown" + when);
+      std::unique_ptr<menus> const reopened{restarts ? std::make_unique<menus>(trained.folder) : nullptr};
+      auto &now{reopened ? *reopened : trained};
+      now.type("f");
+      check(now.launch("training again" + when).theatre == "training", "training again flies something else" + when);
+      check(now.career.current_campaign() == there && now.career.active_pilot() && now.career.active_pilot()->name() == "Avery", "training again is flown in another campaign" + when);
+      check(now.front.options().last_mission && now.front.options().last_mission->group() == flown, "training again is remembered in another group" + when);
+      // The list, too, opens in that campaign.
+      menus listed{trained.folder};
+      listed.type(flown == earth ? "lo~" : "le~");
+      check(listed.career.current_campaign() == elsewhere, "the list's tabs don't choose the other campaign" + when);
+      listed.type("l");
+      check(listed.career.current_campaign() == there, "the list opens in another campaign than the last training's" + when);
+      listed.type("\n\n");
+      check(listed.launch("training from the list" + when).theatre == "training", "the list doesn't open on the last training" + when);
+    }
+  }
+}
+
+void check_namesake(std::filesystem::path const &scratch) {
+  /// A new pilot given a deleted one's name is somebody else, who doesn't fly unasked
+  menus shown{fresh(scratch / "namesake")};
+  shown.career.create_pilot("Avery");
+  shown.type("l\n\n");
+  auto const flown{shown.launch("a first flight").theatre};
+  shown.land(flown, {game::sortie_status::home, game::sortie_status::landed});
+  for(int n{0}; n != 9 && shown.front.current_page() != interface_page::menu; ++n) shown.type("\n");
+  shown.type("dl\n\n");
+  check(shown.front.current_page() == interface_page::roster && shown.career.pilots().empty(), "the roster doesn't delete a pilot");
+  shown.type("cAvery\nn");
+  check(shown.career.pilots().size() == 1 && !shown.career.active_pilot(), "the roster doesn't create a pilot and leave them inactive");
+  shown.type("rf");
+  check(shown.launch("the trainee").theatre == flown && !shown.career.active_pilot(), "a new pilot flies in the place of a deleted one of the same name");
+  // Deleting the active pilot stands whoever flew last down too, as deactivating them does.
+  menus other{fresh(scratch / "namesake")};
+  other.career.create_pilot("Avery");
+  other.type("l\n\n");
+  other.land(other.launch("another first flight").theatre, {game::sortie_status::home, game::sortie_status::landed});
+  for(int n{0}; n != 9 && other.front.current_page() != interface_page::menu; ++n) other.type("\n");
+  other.type("dcBlake\nyl");
+  other.front.command(down);
+  other.type("\n\n");
+  check(other.career.pilots().size() == 1 && other.career.pilots()[0].name() == "Avery" && !other.career.active_pilot(), "the active pilot isn't the one deleted");
+  other.type("rf");
+  other.launch("the trainee");
+  check(!other.career.active_pilot(), "a pilot flies unasked once the active one is deleted");
+}
+
+void check_stood_down(std::filesystem::path const &scratch) {
+  /// Of the roster's pilots only the one who flew last counts for Fly again, also when another is active or another campaign shows
+  auto flown_by_avery{[&](std::string_view const world){
+    auto shown{std::make_unique<menus>(fresh(scratch / "stood-down"))};
+    auto &career{shown->career};
+    career.create_pilot("Avery");
+    if(world.starts_with("other")) {
+      career.select_campaign(world::campaign_id::other_worlds);
+      if(!career.active_pilot()) career.create_pilot("Avery");
+      career.select_campaign(world::campaign_id::earth);
+    }
+    shown->front.options().last_mission = game::flown_mission{.theatre{std::string{world}}, .airfield{2}, .pilot{"Avery"}};
+    return shown;
+  }};
+  auto remembered{[](menus &shown){return shown.front.options().last_mission->pilot;}};
+  auto kill{[](menus &shown){
+    game::sortie_statistics fatal;
+    fatal.mark(game::sortie_status::killed);
+    shown.career.open_theatre("morning", world::load_theatre("morning"));
+    shown.career.finish_sortie("morning", world::load_theatre("morning"), fatal);
+  }};
+  // Another, resurrected and not wanted for duty, leaves whoever flew last to fly again.
+  auto const another{flown_by_avery("morning")};
+  another->career.create_pilot("Blake");
+  kill(*another);
+  another->career.deactivate();
+  another->type("de");
+  another->front.command(another->career.pilots()[0].name() == "Blake" ? home : end);
+  another->type("\n\nn");
+  check(std::ranges::none_of(another->career.pilots(), &game::pilot_record::unavailable) && !another->career.active_pilot(), "another pilot isn't resurrected and left inactive");
+  check(remembered(*another) == "Avery", "a pilot resurrected and left inactive stands down another");
+  // The one who flew last is stood down by that, though it was in the campaign that doesn't show.
+  auto const elsewhere{flown_by_avery("other_worlds/quari")};
+  kill(*elsewhere);
+  elsewhere->career.deactivate();
+  elsewhere->type("de\n\nn");
+  check(elsewhere->career.current_campaign() == world::campaign_id::earth && !elsewhere->career.pilots().front().unavailable(), "the roster shows another campaign than the test means");
+  check(remembered(*elsewhere).empty(), "a pilot resurrected and left inactive isn't stood down in the other campaign");
+  // Deleting them does it too, with another active.
+  auto const deleted{flown_by_avery("morning")};
+  deleted->career.create_pilot("Blake");
+  deleted->type("dl");
+  deleted->front.command(deleted->career.pilots()[0].name() == "Avery" ? home : end);
+  deleted->type("\n\n");
+  check(deleted->career.pilots().size() == 1 && deleted->career.active_pilot() && deleted->career.active_pilot()->name() == "Blake", "whoever flew last isn't the one deleted");
+  check(remembered(*deleted).empty(), "whoever flew last is remembered once deleted");
+}
+
+void check_trainee_settings(std::filesystem::path const &scratch) {
+  /// The trainee's settings last a flight: the next has the defaults, by Fly again as by hand
+  corncob::world::training_setup const usual;
+  for(std::string const way : {"f", "cf\n", "tf\n"}) {
+    bool const combat{way == "cf\n"};
+    menus shown{fresh(scratch / "trainee")};
+    shown.type(way == "tf\n" ? "t" : "c");
+    if(way == "tf\n") {
+      for(int n{0}; n != 4; ++n) shown.front.command(down);
+      shown.type("\n~tf\n");
+      auto const first{shown.launch("a first training")};
+      check(first.training && first.training->invincible != usual.invincible && first.invincible != usual.invincible, "the trainee's training isn't set");
+    } else {
+      for(int n{0}; n != 5; ++n) shown.front.command(down);
+      shown.type("\n");
+      for(int n{0}; n != 2; ++n) shown.front.command(down);
+      shown.type("\n~l\n\n");
+      auto const first{shown.launch("a first flight")};
+      check(first.invincible && !first.comments, "the trainee's flight isn't set");
+    }
+    shown.land(way == "tf\n" ? "training" : "morning", {game::sortie_status::home, game::sortie_status::landed});
+    if(combat) for(int n{0}; n != 9 && shown.front.current_page() != interface_page::menu; ++n) shown.type("\n");
+    shown.type(combat ? way : "\nf");
+    auto const next{shown.launch("the next flight")};
+    if(way == "tf\n") {
+      check(next.training && next.training->invincible == usual.invincible && next.invincible == usual.invincible && next.comments, "the trainee's training lasts for more than one");
+    } else {
+      check(!next.invincible && next.comments, "the trainee's settings last for more than a flight, by '" + way + "'");
+    }
+  }
+}
+
+// A career whose one open world has all its objectives reached.
+void finish_morning(menus &shown) {
+  game::sortie_statistics uncounted;
+  uncounted.mark(game::sortie_status::invincible);
+  auto done{world::load_theatre("morning")};
+  for(auto &object : done.objects) object.flags |= std::to_underlying(world::object_flag::objective_complete);
+  shown.career.open_theatre("morning", world::load_theatre("morning"));
+  shown.career.finish_sortie("morning", done, uncounted);
+}
+
+void check_steps(std::filesystem::path const &scratch) {
+  /// What the picker and Fly again leave behind for the next step
+  using enum interface_page;
+  // With nothing flown and no world open, Fly again opens the list.
+  menus untried{fresh(scratch / "steps")};
+  untried.type("f");
+  check(untried.front.current_page() == missions && !untried.front.take_launch(), "Fly again with nothing flown doesn't open the missions");
+  // Each tab is one along from the last, both ways round, and begins at its first world, whatever was chosen on the one before.
+  auto const first_of{[](world::theatre_group const group){return std::string{world::theatres(group)[0].name};}};
+  std::vector<std::string> const firsts{"training", first_of(world::theatre_group::earth), first_of(world::theatre_group::other_worlds), first_of(world::theatre_group::practice)};
+  for(auto const &[way, by] : {std::pair{previous, 3u}, {next, 1u}}) {
+    for(unsigned int from{0}; from != 4; ++from) {
+      menus turned{fresh(scratch / "steps")};
+      turned.type("l");
+      turned.front.character(static_cast<unsigned char>("teop"[from]));
+      if(from != 0) for(int n{0}; n != 3; ++n) turned.front.command(down);
+      turned.front.command(way);
+      turned.type("\n\n");
+      check(turned.launch("a tab").theatre == firsts[(from + by) % 4], std::format("the tab {} on from the {}th begins elsewhere than at its first world", by, from));
+    }
+  }
+  // The buttons begin at FLY each time, and the list beside them stays where it was.
+  menus again{fresh(scratch / "steps")};
+  again.type("l\n");
+  again.front.command(down);
+  again.type("~\n\n");
+  check(again.launch("FLY").theatre == firsts[1], "a mission's buttons begin elsewhere than at FLY");
+  menus listed{fresh(scratch / "steps"), true};
+  auto top{[&]{
+    listed.front.render(listed.frame);
+    for(auto const &spot : listed.front.tappable()) if(auto const *const row{std::get_if<unsigned int>(&spot.act)}) return *row;
+    return ~0u;
+  }};
+  listed.type("lo");
+  top();
+  listed.front.drag(2);
+  check(top() == 2, "the missions aren't dragged on by two");
+  listed.type("\n");
+  check(listed.front.current_page() == mission && top() == 2, "a mission's buttons move the list beside them");
+  listed.type("~");
+  check(listed.front.current_page() == missions && top() == 2, "leaving a mission's buttons moves the list");
+  listed.type("o");
+  check(top() == 0, "a tab chosen doesn't begin at its first world");
+  // On a report Right flies again, as F does, and other letters don't.
+  for(auto const &[letter, flies] : {std::pair{'f', true}, {'F', true}, {'x', false}, {'\0', true}}) {
+    menus reported{fresh(scratch / "steps")};
+    reported.type("l\n\n");
+    reported.land(reported.launch("a first flight").theatre, {game::sortie_status::home, game::sortie_status::landed});
+    reported.type("\n");
+    if(letter == '\0') reported.front.command(next);
+    else reported.front.character(static_cast<unsigned char>(letter));
+    check(reported.front.take_launch().has_value() == flies, std::format("{} on a report flies otherwise", letter == '\0' ? "Right" : std::string{letter}));
+  }
+  // A campaign's victory comes before the next flight.
+  menus victor{fresh(scratch / "steps")};
+  victor.career.create_pilot("General");
+  victor.career.select_campaign(world::campaign_id::other_worlds);
+  if(!victor.career.active_pilot()) victor.career.create_pilot("General");
+  for(auto const &definition : world::other_worlds_catalog) {
+    if(!definition.required) continue;
+    auto freed{world::load_theatre(definition.name)};
+    for(auto &object : freed.objects) object.flags |= std::to_underlying(world::object_flag::objective_complete);
+    victor.career.open_theatre(definition.name, freed);
+    victor.career.finish_sortie(definition.name, freed, {.objectives_completed{20}});
+  }
+  victor.type("lt\n\n");
+  victor.launch("a flight to victory");
+  victor.career.select_campaign(world::campaign_id::other_worlds);
+  game::sortie_statistics landed;
+  landed.mark(game::sortie_status::landed);
+  game::pilot_record const recruit;
+  victor.front.finish_sortie(landed, &recruit);
+  victor.type("\nf");
+  check(victor.front.current_page() == campaign_victory && !victor.front.take_launch(), "Fly again passes over the campaign's victory");
+  // On the roster, Enter leaves what is said of a pilot.
+  menus alive{fresh(scratch / "steps")};
+  alive.career.create_pilot("Avery");
+  alive.type("de\n");
+  check(alive.front.current_page() == unavailable_pilot, "a pilot alive is resurrected");
+  alive.type("\n");
+  check(alive.front.current_page() == roster, "what is said of a pilot leads elsewhere than to the roster");
+  // Each switch of the options works its own setting, where the original menus list them.
+  using graphics::scene_settings;
+  for(auto const &[row, look] : {std::pair{24, &scene_settings::living_people}, {25, &scene_settings::glow}, {26, &scene_settings::smooth_edges}, {27, &scene_settings::haze}, {28, &scene_settings::sun_lighting},
+                                 {29, &scene_settings::runway_detail}, {30, &scene_settings::aircraft_shadows}}) {
+    menus chosen{fresh(scratch / "steps")};
+    auto &options{chosen.front.options()};
+    options.classic_menus = true;
+    chosen.type("o");
+    for(int n{0}; n != row; ++n) chosen.front.command(down);
+    auto const before{options.scene};
+    chosen.front.command(next);
+    auto after{options.scene};
+    check(after.*look != before.*look, std::format("option {} doesn't turn its setting", row));
+    after.*look = before.*look;
+    check(after.living_people == before.living_people && after.glow == before.glow && after.smooth_edges == before.smooth_edges && after.haze == before.haze && after.sun_lighting == before.sun_lighting
+          && after.runway_detail == before.runway_detail && after.aircraft_shadows == before.aircraft_shadows && after.renderer == before.renderer, std::format("option {} turns another setting", row));
+  }
+  menus drawn{fresh(scratch / "steps")};
+  drawn.front.options().classic_menus = true;
+  drawn.type("o");
+  for(int n{0}; n != 31; ++n) drawn.front.command(down);
+  auto const renderer{drawn.front.options().scene.renderer};
+  drawn.front.command(next);
+  check(drawn.front.options().scene.renderer != renderer, "option 31 doesn't change the renderer");
+  // Given up at the question of a finished world, Fly again leads back to the main menu, and flying by hand asks for the airfield.
+  menus finished{fresh(scratch / "steps")};
+  finished.career.create_pilot("Avery");
+  finish_morning(finished);
+  finished.type("~lf");
+  finished.front.take_launch();
+  menus over{finished.folder};
+  over.type("l\nf");
+  over.launch("a finished world");
+  over.front.finish_editing();
+  over.type("~f");
+  check(over.front.current_page() == no_objectives, "Fly again doesn't ask about a finished world");
+  over.type("~");
+  check(over.front.current_page() == menu, "Fly again given up doesn't lead back to the main menu");
+  over.type("cf");
+  check(over.front.current_page() == no_objectives, "flying by hand doesn't ask about a finished world");
+  over.type("\n");
+  check(over.front.current_page() == starting_airfield && !over.front.take_launch(), "Fly again given up has the next flight by hand skip the airfield");
+  // Whoever flew last flies with their own settings, and it is them who is asked about.
+  menus own{fresh(scratch / "steps")};
+  own.career.create_pilot("Avery");
+  own.career.create_pilot("Blake");
+  own.career.activate(own.career.pilots()[0].name() == "Blake" ? 0 : 1);
+  own.career.open_theatre("morning", world::load_theatre("morning"));
+  own.career.combat_invincible(true);
+  own.career.deactivate();
+  own.front.options().last_mission = game::flown_mission{.theatre{"morning"}, .airfield{2}, .pilot{"Blake"}};
+  own.type("f");
+  check(own.launch("Fly again for whoever flew last").invincible && own.career.active_pilot() && own.career.active_pilot()->name() == "Blake", "whoever flew last flies with other settings than theirs");
+  game::sortie_statistics fatal;
+  fatal.mark(game::sortie_status::killed);
+  own.career.finish_sortie("morning", world::load_theatre("morning"), fatal);
+  own.front.finish_editing();
+  own.career.deactivate();
+  own.type("~f");
+  check(own.front.current_page() == unavailable_pilot, "whoever flew last isn't asked about once dead");
+  own.type("y");
+  own.launch("Fly again once resurrected");
+  check(own.career.active_pilot() && own.career.active_pilot()->name() == "Blake" && own.career.can_fly(), "another than whoever flew last is asked about");
+  // That question answered, the roster's own lead nowhere but to the roster.
+  own.career.finish_sortie("morning", world::load_theatre("morning"), fatal);
+  own.front.finish_editing();
+  own.career.deactivate();
+  own.type("~da");
+  own.front.command(own.career.pilots()[0].name() == "Blake" ? home : end);
+  own.type("\ny");
+  check(own.front.current_page() == roster && !own.front.take_launch() && own.career.can_fly(), "a pilot resurrected on the roster flies at once");
+  // A pilot dead in one campaign alone is still the active one there, and is kept from flying wherever that is chosen.
+  for(std::string const way : {"lo~cf", "lo~tf", "lotf", "lo\nf", "f"}) {
+    menus made{fresh(scratch / "steps")};
+    made.career.create_pilot("Avery");
+    made.career.select_campaign(world::campaign_id::other_worlds);
+    if(!made.career.active_pilot()) made.career.create_pilot("Avery");
+    made.career.open_theatre("other_worlds/quari", world::load_theatre("other_worlds/quari"));
+    made.career.finish_sortie("other_worlds/quari", world::load_theatre("other_worlds/quari"), fatal);
+    made.career.select_campaign(world::campaign_id::earth);
+    menus later{made.folder};
+    later.career.select_campaign(world::campaign_id::earth);
+    if(way == "f") later.front.options().last_mission = game::flown_mission{.theatre{"training"}, .pilot{"Avery"}, .trained_in{world::theatre_group::other_worlds}};
+    later.type(way);
+    check(later.career.active_pilot() && later.front.current_page() == notice && !later.front.take_launch(), "a dead pilot isn't kept from flying by '" + way + "'");
+  }
+  // The group is kept for the next run.
+  menus kept{fresh(scratch / "steps")};
+  kept.type("lp");
+  menus const next_run{kept.folder};
+  check(next_run.career.pilots().empty() && game::preferences::load(kept.folder / "redux.cfg").world_group == world::theatre_group::practice, "the group chosen isn't kept");
+}
+
+void check_pictures(std::filesystem::path const &scratch) {
+  /// The pages these menus add, drawn as they were last looked at, by a hash of their pixels; one changed on purpose takes
+  /// the new hash, which its failure gives
+  struct picture {
+    std::string_view name;
+    std::string_view letters;
+    int downs;
+    std::string_view after;
+    uint64_t desktop;
+    uint64_t phone;
+  };
+  std::array<picture, 9> constexpr pictures{{
+    {"every mission", "l", 0, "", 0xdd418903630593, 0x19c2a4b3129eaf4e},
+    {"a question about whoever flew last", "", 0, "", 0x4b97a17b01474a57, 0x4b97a17b01474a57},
+    {"the main menu", "", 0, "", 0x8c0baaee9175b93f, 0x8c0baaee9175b93f},
+    {"Earth's missions", "le", 1, "", 0xafcafa8730eb2734, 0x18e5df2e819e209e},
+    {"the end of the other worlds", "lo", 20, "", 0x93ef7079eea3a6b6, 0xa9edaff14080f443},
+    {"a mission's buttons", "le", 0, "\n", 0x24eb4f430b27fd51, 0xa4bc86fcdaf35312},
+    {"the training mission's buttons", "lt", 0, "\n", 0x76cf1c1e9da70d32, 0x8d05d06eaef7790f},
+    {"a finished mission", "le", 0, "", 0x47a772188b315410, 0xb02c273666015fca},
+    {"a flight's report", "l", 0, "\nf", 0xda0de052465ef96f, 0x343891dab12e3d52},
+  }};
+  auto hashed{[](corncob::render::framebuffer const &frame, uint64_t hash = 0xcbf29ce484222325ull){
+    for(auto const &pixel : frame.pixels) {
+      for(auto const part : {pixel.red, pixel.green, pixel.blue}) hash = (hash ^ part) * 0x100000001b3ull;
+    }
+    return hash;
+  }};
+  for(auto const &each : pictures) {
+    for(bool const phone : {false, true}) {
+      menus shown{fresh(scratch / "pictures"), phone};
+      if(each.name == "a finished mission") finish_morning(shown);
+      if(each.name == "a question about whoever flew last") {
+        for(std::string_view const name : {"Avery", "Blake", "Casey"}) shown.career.create_pilot(name);
+        game::sortie_statistics fatal;
+        fatal.mark(game::sortie_status::killed);
+        shown.career.activate(1);
+        std::string const killed{shown.career.active_pilot()->name()};
+        shown.career.open_theatre("morning", world::load_theatre("morning"));
+        shown.career.finish_sortie("morning", world::load_theatre("morning"), fatal);
+        shown.career.deactivate();
+        shown.front.options().last_mission = game::flown_mission{.theatre{"morning"}, .airfield{2}, .pilot{killed}};
+        shown.type("dn~rf");                                                   // The roster asked last for a pilot to rename.
+      }
+      shown.type(each.letters);
+      for(int n{0}; n != each.downs; ++n) shown.front.command(down);
+      shown.type(each.after);
+      if(each.name == "a flight's report") {
+        shown.land(shown.launch("a flight to report").theatre, {game::sortie_status::home, game::sortie_status::landed});
+        shown.type("\n");
+      }
+      shown.front.render(shown.frame);
+      auto hash{hashed(shown.frame)};
+      if(each.name == "every mission") {
+        // Each with what its briefing begins with.
+        for(char const tab : {'e', 'o', 'p'}) {
+          shown.front.character(static_cast<unsigned char>(tab));
+          for(unsigned int n{0}; n != world::theatres(static_cast<world::theatre_group>(tab == 'e' ? 0 : tab == 'o' ? 1 : 2)).size(); ++n) {
+            shown.front.render(shown.frame);
+            hash = hashed(shown.frame, hash);
+            shown.front.command(down);
+          }
+        }
+      }
+      check(hash == (phone ? each.phone : each.desktop), std::format("the picture of {}{} is another: {:#x}", each.name, phone ? " on a phone" : "", hash));
+    }
+  }
+}
+
+void check_older_careers(std::filesystem::path const &scratch) {
+  /// With no mission remembered, the open world is flown from where its flights start, as by hand
+  std::vector<unsigned int> airfields;
+  for(std::string_view const letters : {"f", "cf\n"}) {
+    menus shown{fresh(scratch / "older")};
+    shown.career.create_pilot("Avery");
+    shown.type("so");
+    shown.front.command(down);
+    shown.type("\n~");
+    shown.type(letters);
+    airfields.push_back(shown.launch("an open world").airfield);
+  }
+  check(airfields[0] == airfields[1], std::format("an open world is flown from airfield {}, not {} as by hand", airfields[0], airfields[1]));
+}
+
+void check_corner(std::filesystem::path const &scratch) {
+  /// On a report only the words themselves fly again: right beside them any key goes on
+  menus shown{fresh(scratch / "corner")};
+  shown.type("l\n\n");
+  shown.land(shown.launch("a flight").theatre, {game::sortie_status::home, game::sortie_status::landed});
+  shown.type("\n");
+  shown.front.render(shown.frame);
+  auto const spots{shown.front.tappable()};
+  if(spots.size() != 1 || spots.front().act != decltype(spots.front().act){'f'}) {
+    check(false, "a report has other than Fly again to tap");
+    return;
+  }
+  check(shown.front.tap(spots.front().left - 2, spots.front().top + 24) == "any" && !shown.front.take_launch(), "a tap beside Fly again flew");
+}
+
+void check_ways_back(std::filesystem::path const &scratch) {
+  /// What the picker shares with the original menus goes back to whichever it came from
+  menus shown{fresh(scratch / "back")};
+  using enum interface_page;
+  for(auto const &[letters, page] : std::initializer_list<std::pair<std::string_view, interface_page>>{
+        {"lm", theatres}, {"~", interface_page::missions}, {"tm", interface_page::training}, {"r", interface_page::missions}, {"ea", starting_airfield}, {"~", interface_page::missions}, {"\n", mission}, {"~", interface_page::missions},
+        {"~", menu}, {"c", theatres}, {"f", starting_airfield}, {"~", theatres}, {"r", menu}, {"t", interface_page::training}, {"~", menu}}) {
+    shown.type(letters);
+    check(shown.front.current_page() == page, std::format("'{}' leads to page {}, not {}", letters, std::to_underlying(shown.front.current_page()), std::to_underlying(page)));
+  }
+  // The world chosen stays over another page, and the list opens on the group the original menus chose meanwhile.
+  for(auto const &[way, flown] : {std::pair{"m~f", "dusk"}, {"~sp~~lf", "other_worlds/default"}}) {
+    menus kept{fresh(scratch / "back")};
+    kept.type("l");
+    kept.front.command(down);
+    kept.type(way);
+    auto const asked{kept.front.take_launch()};
+    check(asked && asked->theatre == flown, std::format("'{}' flies {}, not {}", way, asked ? asked->theatre : "nothing", flown));
+  }
+  // Once back at the main menu, the campaigns' way to the combat menu goes back to it, as it always has.
+  menus round{fresh(scratch / "back")};
+  round.type("lm~~s\n\n");
+  check(round.front.current_page() == theatres, "the campaigns don't lead to the combat menu");
+  round.type("r");
+  check(round.front.current_page() == interface_page::menu, std::format("the combat menu goes back to page {} from the campaigns", std::to_underlying(round.front.current_page())));
+}
+
+void check_failures(std::filesystem::path const &scratch) {
+  /// A launch that can't be made says why, by a letter, a tap and Fly again as by Enter
+  for(std::string_view const way : {"l\n\n", "lf", "l", "f", "\nf"}) {
+    menus shown{fresh(scratch / "full"), way == "l"};
+    shown.career.create_pilot("Avery");
+    for(unsigned int n{0}; n != 20; ++n) shown.career.open_theatre("white_sands", world::load_theatre("white_sands"));
+    if(way == "\nf") {
+      shown.type("tf\n");
+      shown.land(shown.launch("training").theatre, {});
+    }
+    shown.front.options().last_mission = game::flown_mission{.theatre{"dusk"}, .airfield{4}};
+    try {
+      shown.type(way);
+      if(way == "l") shown.tap('f');
+    } catch(std::exception const &error) {
+      check(false, std::string{"a launch that can't be made ended the game: "} + error.what());
+    }
+    check(shown.front.current_page() == interface_page::notice && !shown.front.take_launch(), "a pilot with twenty theaters open isn't told so by '" + std::string{way} + "'");
+  }
+}
+
+void check_wheel(std::filesystem::path const &scratch) {
+  /// The wheel goes through the worlds and stops at their ends, from the buttons beside them too
+  menus shown{fresh(scratch / "wheel")};
+  shown.type("lo");
+  shown.front.wheel(3);
+  shown.type("\n");
+  shown.front.wheel(-1);
+  check(shown.front.current_page() == interface_page::missions, "the wheel over a mission's buttons doesn't go back to the worlds");
+  shown.type("f");
+  check(shown.launch("a mission by the wheel").theatre == world::theatres(world::theatre_group::other_worlds)[2].name, "the wheel comes to another world");
+  menus far{fresh(scratch / "wheel")};
+  far.type("lo");
+  far.front.wheel(100);
+  far.type("f");
+  check(far.launch("the last mission by the wheel").theatre == world::theatres(world::theatre_group::other_worlds).back().name, "the wheel goes past the last world");
+}
+
+// Cuts a folder's saved worlds short.
+void damage(std::filesystem::path const &folder) {
+  bool damaged{false};
+  for(auto const &file : std::filesystem::recursive_directory_iterator{folder}) {
+    if(file.path().extension() != ".THT") continue;
+    std::filesystem::resize_file(file.path(), 100);
+    damaged = true;
+  }
+  check(damaged, "there is no saved world to damage");
+}
+
+void check_notice(std::filesystem::path const &scratch) {
+  /// A tap anywhere leaves a notice, over whatever there is to tap on the page beneath it
+  menus shown{fresh(scratch / "notice")};
+  shown.career.create_pilot("Avery");
+  for(int n{0}; n != 20; ++n) shown.career.open_theatre("morning", world::load_theatre("morning"));
+  shown.type("se");
+  shown.front.render(shown.frame);
+  auto const beneath{shown.front.tappable()};
+  for(auto const &spot : std::vector<game::menu_spot>{beneath.begin(), beneath.end()}) {
+    shown.type("\n");
+    shown.front.render(shown.frame);
+    check(shown.front.current_page() == interface_page::notice && shown.front.tappable().empty(), "a world too many isn't told of, alone");
+    shown.front.tap((spot.left + spot.right) / 2.0, (spot.top + spot.bottom) / 2.0);
+    check(shown.front.current_page() == interface_page::new_theatre, std::format("a tap at {}, {} doesn't leave a notice", (spot.left + spot.right) / 2, (spot.top + spot.bottom) / 2));
+  }
+}
+
+void check_two_notices(std::filesystem::path const &scratch) {
+  /// Alt+Enter over a notice, when the settings can't be written, tells of that too, and the way back is still there
+  menus shown{fresh(scratch / "notice")};
+  shown.type("da");
+  check(shown.front.current_page() == interface_page::notice, "nothing is told of nobody to activate");
+  std::filesystem::create_directory(shown.folder / "redux.cfg.tmp");
+  game::menu_touch touch{shown.front};
+  auto tap{[&](double const now){
+    touch.press({320, 200}, now);
+    return touch.release({320, 200}).has_value();
+  }};
+  shown.front.render(shown.frame);
+  touch.frame(0);
+  touch.press({320, 200}, 1);
+  shown.front.set_fullscreen(!shown.front.options().fullscreen);
+  check(shown.front.current_page() == interface_page::notice, "a screen that can't be kept isn't told of");
+  shown.front.render(shown.frame);
+  touch.frame(2);
+  check(!touch.release({320, 200}) && !tap(2.2) && shown.front.current_page() == interface_page::notice, "a notice over another takes a tap meant for that");
+  touch.press({320, 200}, 2.3);
+  check(touch.release({320, 200}).has_value(), "a notice over another takes no tap once it has settled");
+  check(shown.front.current_page() == interface_page::roster, "a tap on a notice over another leads elsewhere than back");
+  shown.type("a");
+  shown.front.set_fullscreen(!shown.front.options().fullscreen);
+  shown.type("\n");
+  check(shown.front.current_page() == interface_page::roster, "a notice over another can't be left");
+  // Pages with a way back of their own keep it over a notice.
+  for(auto const &[way, there, before] : {std::tuple{"~i", interface_page::menu_information, interface_page::menu}, {"sh", interface_page::registration, interface_page::campaigns}}) {
+    shown.type(way);
+    std::string const from{std::format(" from page {}", std::to_underlying(there))};
+    check(shown.front.current_page() == there, "the notice isn't raised" + from);
+    shown.front.set_fullscreen(!shown.front.options().fullscreen);
+    check(shown.front.current_page() == interface_page::notice, "a screen that can't be kept isn't told of" + from);
+    shown.type("\n");
+    check(shown.front.current_page() == there, "a notice doesn't lead back" + from);
+    shown.type("\n");
+    check(shown.front.current_page() == before, "the way back is lost to a notice" + from);
+  }
+  // F4 opens the controls over any page, also over a notice, be it their own.
+  menus helped{fresh(scratch / "notice-help")};
+  helped.type("da");
+  helped.front.command(help);
+  check(helped.front.current_page() == interface_page::bindings, "F4 over a notice doesn't open the controls");
+  helped.type("~");
+  check(helped.front.current_page() == interface_page::notice, "F4 over a notice doesn't lead back to it");
+  auto const from{shown.front.current_page()};
+  shown.front.command(help);
+  shown.type("\n");
+  shown.front.bind_input(290, -1);
+  check(shown.front.current_page() == interface_page::notice, "a key that can't be bound isn't told of");
+  shown.front.command(help);
+  check(shown.front.current_page() == interface_page::bindings, "F4 on the controls' notice doesn't lead to them");
+  shown.type("~");
+  check(shown.front.current_page() == from, "the way back is lost to F4 on the controls' notice");
+  shown.front.set_fullscreen(!shown.front.options().fullscreen);
+  shown.front.command(help);
+  shown.front.set_fullscreen(!shown.front.options().fullscreen);
+  shown.type("\n~");
+  check(shown.front.current_page() == from, "the way back is lost to a notice over the controls opened from another");
+}
+
+void check_damage(std::filesystem::path const &scratch) {
+  /// A saved world that can't be read is told of, and every page can still be left
+  for(bool const other : {false, true}) {
+    menus shown{fresh(scratch / "damage")};
+    shown.career.create_pilot("Avery");
+    if(other) shown.career.select_campaign(world::campaign_id::other_worlds);
+    std::string const theatre{other ? "other_worlds/quari" : "morning"};
+    shown.career.open_theatre(theatre, world::load_theatre(theatre));
+    if(other) shown.career.select_campaign(world::campaign_id::earth);
+    damage(shown.folder);
+    shown.type(other ? "lo" : "l");
+    check(shown.front.current_page() == interface_page::notice, "a damaged world isn't told of");
+    for(int n{0}; n != 3 && shown.front.current_page() != interface_page::menu; ++n) {
+      shown.front.render(shown.frame);
+      shown.type("\n");
+    }
+    check(shown.front.current_page() == interface_page::menu, "a damaged world keeps its notice from being left");
+  }
+  // One damaged meanwhile is met on the way back to the list, which leads to the main menu instead.
+  for(auto const &[way, there] : {std::pair{"lm", interface_page::theatres}, {"ltm", interface_page::training}, {"la", interface_page::starting_airfield}, {"l", interface_page::bindings}}) {
+    menus shown{fresh(scratch / "damage")};
+    shown.career.create_pilot("Avery");
+    shown.career.open_theatre("dusk", world::load_theatre("dusk"));
+    shown.type(way);
+    if(there == interface_page::bindings) shown.front.command(help);
+    std::string const from{std::format(" from page {}", std::to_underlying(there))};
+    check(shown.front.current_page() == there, "the damage isn't met" + from);
+    damage(shown.folder);
+    shown.type("~");
+    check(shown.front.current_page() == interface_page::notice, "a damaged world isn't told of on the way back" + from);
+    shown.type("\n");
+    check(shown.front.current_page() == interface_page::menu, "a damaged world keeps its notice from being left" + from);
+  }
+}
+void check_damage_meanwhile(std::filesystem::path const &scratch) {
+  /// A saved world damaged while the list or a flight's reports show is told of once, and any key then leads to the main menu
+  for(std::string const way : {"le", "lo", "lf", "l\ne", "l\nf", "l\n\n"}) {
+    menus shown{fresh(scratch / "damage")};
+    shown.career.create_pilot("Avery");
+    shown.career.open_theatre("morning", world::load_theatre("morning"));
+    shown.type(way.substr(0, way.size() - 1));
+    damage(shown.folder);
+    shown.type(way.substr(way.size() - 1));
+    if(way == "lo") shown.type("e");
+    check(shown.front.current_page() == interface_page::notice, "a world damaged as the list shows isn't told of after " + way);
+    shown.type("\n");
+    check(shown.front.current_page() == interface_page::menu, "a world damaged as the list shows keeps its notice from being left after " + way);
+  }
+  for(char const key : {'\n', '~', 'f'}) {
+    menus shown{fresh(scratch / "damage")};
+    shown.career.create_pilot("Avery");
+    shown.type("l\n\n");
+    shown.land(shown.launch("a flight").theatre, {game::sortie_status::home, game::sortie_status::landed});
+    shown.type("\n");
+    damage(shown.folder);
+    int notices{0};
+    for(int n{0}; n != 9 && shown.front.current_page() != interface_page::menu; ++n) {
+      shown.type(std::string{shown.front.current_page() == interface_page::notice ? '\n' : key});
+      if(shown.front.current_page() == interface_page::notice) ++notices;
+    }
+    check(shown.front.current_page() == interface_page::menu && notices == 1, std::format("a world damaged after a flight keeps its reports from being left by {}, or is told of {} times", static_cast<int>(key), notices));
+  }
+}
+
+void check_damage_alive(std::filesystem::path const &scratch) {
+  /// A saved world damaged while its dead pilot is asked about is told of too once they are alive, by Fly again and on the
+  /// roster. Left dead, they leave the trainee, whose worlds are others
+  for(bool const reports : {true, false}) {
+    for(char const answer : {'y', 'n'}) {
+      menus shown{fresh(scratch / "damage")};
+      shown.career.create_pilot("Avery");
+      shown.type("l\n\n");
+      shown.land(shown.launch("a flight").theatre, {game::sortie_status::killed});
+      shown.type("\n");
+      if(reports) {
+        shown.type("f");
+      } else {
+        for(int n{0}; n != 9 && shown.front.current_page() != interface_page::menu; ++n) shown.type("\n");
+        shown.type("da\n");
+      }
+      std::string const about{std::format(" {} answering {}", reports ? "to fly again," : "on the roster,", answer)};
+      check(shown.front.current_page() == interface_page::unavailable_pilot, "nothing is asked of a dead pilot" + about);
+      damage(shown.folder);
+      shown.type(std::string{answer});
+      if(answer == 'y') {
+        check(shown.front.current_page() == interface_page::notice, "a damaged world isn't told of" + about);
+        shown.type("\n");
+      }
+      check(shown.front.current_page() == (reports ? interface_page::menu : interface_page::roster), "the question leads elsewhere" + about);
+    }
+  }
+}
+
+void check_damage_on_roster(std::filesystem::path const &scratch) {
+  /// A damaged world of the active pilot's is told of over the roster, and not over a question about whoever is next in it
+  for(auto const &[way, left] : {std::pair{"l\n\n", 1u}, {"cCasey\nn", 3u}}) {
+    menus shown{fresh(scratch / "damage")};
+    shown.career.create_pilot("Avery");
+    shown.career.create_pilot("Blake");
+    shown.career.open_theatre("morning", world::load_theatre("morning"));
+    shown.type("d");
+    damage(shown.folder);
+    shown.type(way);
+    std::string const about{std::format(" after '{}'", way)};
+    check(shown.front.current_page() == interface_page::notice, "a damaged world isn't told of" + about);
+    shown.type("\n");
+    check(shown.front.current_page() == interface_page::roster, "a damaged world leads elsewhere than to the roster" + about);
+    check(shown.career.pilots().size() == left, "a damaged world changes another pilot" + about);
+  }
+}
+
+void check_classic(std::filesystem::path const &scratch) {
+  /// The option brings the original main menu back, for the next run too
+  menus shown{fresh(scratch / "classic")};
+  shown.type("o");
+  for(int n{0}; n != 23; ++n) shown.front.command(down);
+  shown.front.command(next);
+  shown.type("~");
+  menus later{shown.folder};
+  for(auto *const each : {&shown, &later}) {
+    each->front.render(each->frame);
+    check(each->front.options().classic_menus && each->front.current_page() == interface_page::menu && each->front.tappable().size() == 11, "the option doesn't bring the original main menu back");
+  }
+}
+void check_settings(std::filesystem::path const &scratch) {
+  /// The last mission is kept with the settings, and one that can't be flown is none
+  auto const path{fresh(scratch / "settings") / "redux.cfg"};
+  auto read{[&](std::string_view const line){
+    std::ofstream{path} << line << "\nmusic_volume 35\n";
+    auto const kept{game::preferences::load(path)};
+    check(kept.music_volume == 35, std::string{"a setting after '"} + std::string{line} + "' is lost");
+    return kept.last_mission;
+  }};
+  check(!read("invert_mouse 1"), "an older file has a last mission");
+  for(auto const line : {"last_mission", "last_mission dusk", "last_mission nowhere 4", "last_mission dusk 9", "last_mission dusk -1", "last_mission dusk 2x", "last_mission dusk 2.5 Avery"}) check(!read(line), std::string{"'"} + line + "' is a last mission");
+  auto const unnamed{read("last_mission dusk 2")};
+  check(unnamed && unnamed->pilot.empty(), "a last mission of the trainee's names somebody");
+  auto const last{read("last_mission other_worlds/quari 7 Avery Two")};
+  check(last && last->theatre == "other_worlds/quari" && last->airfield == 7 && last->pilot == "Avery Two", "a last mission is read otherwise");
+  auto kept{game::preferences::load(path)};
+  kept.save(path);
+  auto const again{game::preferences::load(path)};
+  check(again.last_mission == last, "a last mission is written otherwise");
+  // Training names its group in the airfield's place.
+  for(auto const line : {"last_mission training", "last_mission training 4", "last_mission training mars Avery"}) check(!read(line), std::string{"'"} + line + "' is a last mission");
+  auto const trained{read("last_mission training practice Avery Two")};
+  check(trained && trained->training() && trained->group() == world::theatre_group::practice && !trained->airfield && trained->pilot == "Avery Two", "a last training is read otherwise");
+  kept = game::preferences::load(path);
+  kept.save(path);
+  check(game::preferences::load(path).last_mission == trained, "a last training is written otherwise");
+  check(read("last_mission training earth").has_value(), "the trainee's last training is none");
+  auto const returned{read("last_mission dusk 2 Avery\r")};
+  check(returned && returned->pilot == "Avery", "a line ended as on Windows names another pilot");
+  check(read("last_mission dusk 2\r").has_value(), "a line ended as on Windows is no last mission");
+  // Classic menus are off in older files, and kept once chosen.
+  for(auto const &[line, classic] : {std::pair{"invert_mouse 1", false}, {"classic_menus 1", true}, {"classic_menus 0", false}, {"classic_menus", false}, {"classic_menus on", false}}) {
+    read(line);
+    auto chosen{game::preferences::load(path)};
+    check(chosen.classic_menus == classic, std::string{"'"} + line + "' chooses other menus");
+    chosen.save(path);
+    check(game::preferences::load(path).classic_menus == classic, "the choice of menus is written otherwise");
+  }
+}
+
+} // anonymous namespace
+
+int main(int const argc, char const *const argv[]) {
+  /// The mission picker and Fly again, against the original menus
+  if(argc < 2) throw std::invalid_argument{"mission_checks requires a scratch directory"};
+  std::filesystem::path const scratch{argv[1]};
+  if(scratch.filename() != "mission-checks") throw std::invalid_argument{"mission check directory must be named mission-checks"};
+  check_reach(scratch);
+  check_objectives(scratch);
+  check_progress(scratch);
+  check_by_hand(scratch);
+  check_underlay(scratch);
+  check_after_death(scratch);
+  check_two_careers(scratch);
+  check_training(scratch);
+  check_namesake(scratch);
+  check_stood_down(scratch);
+  check_trainee_settings(scratch);
+  check_steps(scratch);
+  check_pictures(scratch);
+  check_older_careers(scratch);
+  check_corner(scratch);
+  check_ways_back(scratch);
+  check_failures(scratch);
+  check_wheel(scratch);
+  check_notice(scratch);
+  check_two_notices(scratch);
+  check_damage(scratch);
+  check_damage_meanwhile(scratch);
+  check_damage_alive(scratch);
+  check_damage_on_roster(scratch);
+  check_classic(scratch);
+  check_settings(scratch);
+  std::filesystem::remove_all(scratch);
+  if(failures != 0) return EXIT_FAILURE;
+  std::cout << "the mission picker and Fly again: all checks passed\n";
+  return EXIT_SUCCESS;
+}

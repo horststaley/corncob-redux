@@ -47,7 +47,7 @@ using resolution_limits = render::resolution_limits;
 double constexpr frame_warm_up{1.0};
 
 // The menus' pages, by name, for the session's record.
-std::array<std::string_view, 53> constexpr page_names{
+std::array<std::string_view, 55> constexpr page_names{
   "title",
   "ending",
   "story",
@@ -56,6 +56,8 @@ std::array<std::string_view, 53> constexpr page_names{
   "demonstrations",
   "campaign_victory",
   "theatres",
+  "missions",
+  "mission",
   "new_theatre",
   "open_theatre",
   "theatre_records",
@@ -851,6 +853,10 @@ void touch_game::set_view_size(render::video_size const pixels) {
   self->view_size = pixels;
 }
 
+void touch_game::set_menu_screen(graphics::menu_screen const &screen) {
+  self->front->use_screen(screen);
+}
+
 void touch_game::key(int const code, key_action const change, int const modifiers) {
   auto &s{*self};
   if(code < 0 || code > keys::last) return;
@@ -1240,6 +1246,8 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     front.render(s.frame);
     shown.pixels = &s.frame;
     shown.size = {s.frame.width, s.frame.height};
+    shown.fills = front.fills_screen();
+    shown.places = front.page_size();
     shown.naming = front.editing_name();
     shown.settings = front.current_page() == game::interface_page::menu;
     shown.menu_text = shown.naming || front.asking_number() || front.current_page() == game::interface_page::briefing;

@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include "game/preferences.h"
+#include "graphics/menu_screen.h"
 #include "launch_options.h"
 #include "platform/key_codes.h"
 #include "render/framebuffer.h"
@@ -66,6 +67,8 @@ struct shown_frame {
   // Where the gauges are in the frame shown, in its pixels, while flying an aircraft.
   std::optional<frame_area> gauges;
   render::video_size size{0, 0};                                               // The frame's, in the menus too.
+  bool fills{false};                                                           // A menu that has the whole screen's shape,
+  render::video_size places{0, 0};                                             // and in what places on a menu are given.
 };
 
 // The game, flown by touch, tilt, keyboard and controller, a frame at a time from the display's refresh, as
@@ -84,6 +87,8 @@ public:
 
   // The 3D view's size, the screen's area clear of its rounded corners and notch in pixels, unless --resolution says.
   void set_view_size(render::video_size pixels);
+  // The screen that the menus' newer pages fill.
+  void set_menu_screen(graphics::menu_screen const &screen);
   // A key of a hardware keyboard, or an on-screen button standing for one, by its GLFW code.
   void key(int code, platform::key_action change, int modifiers);
   // A character typed, on the hardware or the on-screen keyboard, by the key with this code where known.

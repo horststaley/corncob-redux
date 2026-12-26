@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 #include "graphics/scene.h"
+#include "world/airfields.h"
 #include "world/theatre_catalog.h"
 
 namespace corncob::game {
@@ -127,6 +128,19 @@ static_assert([]{
 // A look's command-line flag: its name with hyphens, such as "smooth-edges".
 std::string look_flag(look_entry const &look);
 
+// A mission as last flown: its world, "training" for the training mission, the airfield it left from, if known, and who
+// flew it, whose name is empty for the trainee. Training belongs to no world, so it keeps the group it was flown in.
+struct flown_mission {
+  std::string theatre;
+  std::optional<unsigned int> airfield{};
+  std::string pilot;
+  world::theatre_group trained_in{world::theatre_group::earth};
+
+  bool training() const noexcept;
+  world::theatre_group group() const;
+  bool operator==(flown_mission const &) const = default;
+};
+
 struct preferences {
   static double constexpr minimum_mouse_sensitivity{1};
   static double constexpr maximum_mouse_sensitivity{200};
@@ -141,6 +155,8 @@ struct preferences {
   std::vector<control_binding> bindings{default_bindings()};
   std::array<std::optional<bool>, modern_looks.size()> looks{};                // Each look as chosen, or none if never chosen.
   world::theatre_group world_group{world::theatre_group::earth};               // The campaign or world group the menus last showed.
+  bool classic_menus{false};                                                   // The original's menus alone, as they were.
+  std::optional<flown_mission> last_mission;                                   // To fly again, or none before the first.
   bool gpu_drawing{false};                                                     // Whether the GPU renderer draws the 3D views. Not saved.
   // Sets each look in target as chosen, or else to the default of the renderer drawing: the GPU, or else the CPU.
   void apply_looks(graphics::scene_settings &target, bool gpu) const noexcept;
