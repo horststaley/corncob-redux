@@ -16,9 +16,9 @@
 
 namespace {
 
-using namespace corncob::ios;
 namespace game = corncob::game;
 namespace graphics = corncob::graphics;
+namespace ios = corncob::ios;
 namespace render = corncob::render;
 namespace resources = corncob::resources;
 
@@ -32,7 +32,7 @@ void check(bool const passed, std::string const &what) {
 
 void check_guard() {
   /// Made-up touches: when each began and lifted, with the menu up at 100 seconds
-  settings_guard guard;
+  ios::settings_guard guard;
   check(!guard.meant(5.0, 5.1), "a touch before the buttons ever showed changes nothing");
   guard.shown(100.0);
   check(!guard.meant(99.5, 100.4), "a touch held as the page opens changes nothing, however short");
@@ -51,7 +51,7 @@ void check_guard() {
 }
 
 void check_steps() {
-  tilt_steps steps;
+  ios::tilt_steps steps;
   double now{10.0};
   double sensitivity{0.0};
   for(double const next : {0.5, 0.75, 1.0, 1.5, 2.0}) {
@@ -81,7 +81,7 @@ struct screen {
 std::array<screen, 6> constexpr screens{{{"iPhone", 874, 402, 62, 0, 750, 381}, {"iPhone Duo", 594, 432, 0, 0, 594, 432}, {"unfolded iPhone Duo", 951, 669, 0, 0, 951, 635},
                                          {"iPad", 1210, 834, 0, 24, 1210, 790}, {"small iPhone", 844, 390, 47, 0, 750, 369}, {"smallest iPhone", 667, 375, 0, 0, 667, 375}}};
 
-bool apart(menu_place const &one, menu_place const &other, double const by) {
+bool apart(ios::menu_place const &one, ios::menu_place const &other, double const by) {
   return one.left + one.width + by <= other.left || other.left + other.width + by <= one.left || one.top + one.height + by <= other.top || other.top + other.height + by <= one.top;
 }
 
@@ -89,11 +89,11 @@ void check_places() {
   /// On each kind of screen every button is on it, clear of the menu and of whatever shows with it
   for(auto const &area : screens) {
     std::string const on{" on the " + std::string{area.name}};
-    auto const places{lay_out_menus({area.left, area.top, area.width, area.height})};
+    auto const places{ios::lay_out_menus({area.left, area.top, area.width, area.height})};
     double const right{area.left + area.width};
     double const foot{area.top + area.height};
-    check(unit_of(places.menu) >= 0.75, "the menu is too small to read" + on);
-    std::vector<std::pair<std::string_view, menu_place>> const always{{"the menu", places.menu}, {"up", places.up}, {"down", places.down}, {"OK", places.accept}, {"BACK", places.back}, {"ABC", places.keyboard}};
+    check(ios::unit_of(places.menu) >= 0.75, "the menu is too small to read" + on);
+    std::vector<std::pair<std::string_view, ios::menu_place>> const always{{"the menu", places.menu}, {"up", places.up}, {"down", places.down}, {"OK", places.accept}, {"BACK", places.back}, {"ABC", places.keyboard}};
     auto with_settings{always};
     for(auto const &[name, place] : {std::pair{"TILT", places.settings[0]}, {"LOG", places.settings[1]}, {"SEND", places.settings[2]}}) with_settings.emplace_back(name, place);
     auto with_arrows{always};
@@ -110,7 +110,7 @@ void check_places() {
       }
     }
     // MENU's place in play, where a finger may still be tapping as the menu opens.
-    menu_place const menu{right - 60, area.top, 60, 60};
+    ios::menu_place const menu{right - 60, area.top, 60, 60};
     for(auto const &place : places.settings) check(apart(place, menu, area.width / 2), "a setting is near MENU" + on);
   }
 }
@@ -123,11 +123,11 @@ void check_pages(std::filesystem::path const &folder) {
   resources::collection const assets{resources::front_end_asset()};
   for(auto const &each : screens) {
     std::string const on{" on the " + std::string{each.name}};
-    menu_place const area{each.left, each.top, each.width, each.height};
-    auto const menu{lay_out_menus(area).menu};
-    double const unit{unit_of(menu)};
+    ios::menu_place const area{each.left, each.top, each.width, each.height};
+    auto const menu{ios::lay_out_menus(area).menu};
+    double const unit{ios::unit_of(menu)};
     game::front_end front{assets, career, true};
-    front.use_screen(fill_screen(each.across, each.down, area));
+    front.use_screen(ios::fill_screen(each.across, each.down, area));
     check(!front.fills_screen() && front.page_size().width == 640 && front.page_size().height == 400, "an original page has another shape" + on);
     front.character('l');
     for(char const tab : {'t', 'e', 'o', 'p'}) {
@@ -164,7 +164,7 @@ void check_folding(std::filesystem::path const &folder) {
   game::campaign_store career{folder};
   resources::collection const assets{resources::front_end_asset()};
   game::front_end front{assets, career, true};
-  auto shape{[&](screen const &each){front.use_screen(fill_screen(each.across, each.down, {each.left, each.top, each.width, each.height}));}};
+  auto shape{[&](screen const &each){front.use_screen(ios::fill_screen(each.across, each.down, {each.left, each.top, each.width, each.height}));}};
   auto rows{[&]{
     render::framebuffer frame;
     front.render(frame);
