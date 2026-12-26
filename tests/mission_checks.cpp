@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -641,13 +642,13 @@ void check_trainee_settings(std::filesystem::path const &scratch) {
 }
 
 // A career whose one open world has all its objectives reached.
-void finish_morning(menus &shown) {
+void finish(menus &shown, std::string const &theatre) {
   game::sortie_statistics uncounted;
   uncounted.mark(game::sortie_status::invincible);
-  auto done{world::load_theatre("morning")};
+  auto done{world::load_theatre(theatre)};
   for(auto &object : done.objects) object.flags |= std::to_underlying(world::object_flag::objective_complete);
-  shown.career.open_theatre("morning", world::load_theatre("morning"));
-  shown.career.finish_sortie("morning", done, uncounted);
+  shown.career.open_theatre(theatre, world::load_theatre(theatre));
+  shown.career.finish_sortie(theatre, done, uncounted);
 }
 
 void check_steps(std::filesystem::path const &scratch) {
@@ -758,7 +759,7 @@ void check_steps(std::filesystem::path const &scratch) {
   // Given up at the question of a finished world, Fly again leads back to the main menu, and flying by hand asks for the airfield.
   menus finished{fresh(scratch / "steps")};
   finished.career.create_pilot("Avery");
-  finish_morning(finished);
+  finish(finished, "morning");
   finished.type("~lf");
   finished.front.take_launch();
   menus over{finished.folder};
@@ -855,7 +856,7 @@ void check_pictures(std::filesystem::path const &scratch) {
   for(auto const &each : pictures) {
     for(bool const phone : {false, true}) {
       menus shown{fresh(scratch / "pictures"), phone};
-      if(each.name == "a finished mission") finish_morning(shown);
+      if(each.name == "a finished mission") finish(shown, "morning");
       if(each.name == "a question about whoever flew last") {
         for(std::string_view const name : {"Avery", "Blake", "Casey"}) shown.career.create_pilot(name);
         game::sortie_statistics fatal;
@@ -921,6 +922,14 @@ void check_corner(std::filesystem::path const &scratch) {
     return;
   }
   check(shown.front.tap(spots.front().left - 2, spots.front().top + 24) == "any" && !shown.front.take_launch(), "a tap beside Fly again flew");
+  // On a phone the words are a thumb high, the original pages being drawn at three quarters or more there.
+  menus phone{fresh(scratch / "corner"), true};
+  phone.type("l\n\n");
+  phone.land(phone.launch("a flight").theatre, {game::sortie_status::home, game::sortie_status::landed});
+  phone.type("\n");
+  phone.front.render(phone.frame);
+  auto const thumbs{phone.front.tappable()};
+  check(thumbs.size() == 1 && (thumbs.front().bottom - thumbs.front().top) * 0.75 >= 44, "Fly again on a report is too small for a thumb");
 }
 
 void check_ways_back(std::filesystem::path const &scratch) {
@@ -1049,6 +1058,47 @@ void check_beneath_notice(std::filesystem::path const &scratch) {
     shown.front.set_fullscreen(!shown.front.options().fullscreen);
     shown.front.render(shown.frame);
     check(std::ranges::equal(beneath, shown.frame.pixels, [](auto const &a, auto const &b){return a.red == b.red && a.green == b.green && a.blue == b.blue;}), "a notice over a question isn't drawn over the roster");
+  }
+}
+
+void check_beneath_question(std::filesystem::path const &scratch) {
+  /// The airfields beneath the question about a finished world mark the one it is to be flown from, with a notice over it too
+  using enum interface_page;
+  auto same{[](auto const &one, auto const &other){
+    return std::ranges::equal(one.pixels, other.pixels, [](auto const &a, auto const &b){return a.red == b.red && a.green == b.green && a.blue == b.blue;});
+  }};
+  // The question alone, and with a notice over it.
+  auto asked{[&](bool const again, unsigned int const airfield){
+    menus shown{fresh(scratch / "question")};
+    shown.career.create_pilot("Avery");
+    finish(shown, "other_worlds/quari");
+    if(again) {
+      shown.front.options().last_mission = game::flown_mission{.theatre{"other_worlds/quari"}, .airfield{airfield}, .pilot{"Avery"}};
+      shown.type("f");
+    } else {
+      shown.type("lom");                                                       // To the original menu of its campaign.
+      shown.type("f\n");
+      check(shown.front.current_page() == starting_airfield, "the airfields don't show");
+      shown.front.command(home);
+      for(unsigned int n{0}; n != airfield; ++n) shown.front.command(down);
+      shown.type("~f");
+    }
+    check(shown.front.current_page() == no_objectives, "a finished world isn't asked about");
+    std::array<corncob::render::framebuffer, 2> drawn;
+    shown.front.render(drawn[0]);
+    std::filesystem::create_directory(shown.folder / "redux.cfg.tmp");
+    shown.front.set_fullscreen(!shown.front.options().fullscreen);
+    check(shown.front.current_page() == notice, "a screen that can't be kept isn't told of over the question");
+    shown.front.render(drawn[1]);
+    return drawn;
+  }};
+  auto const again{asked(true, 3)};
+  auto const hand{asked(false, 3)};
+  auto const another{asked(true, 0)};
+  for(size_t n{0}; n != again.size(); ++n) {
+    std::string const about{n == 0 ? "" : " beneath a notice"};
+    check(same(again[n], hand[n]), "Fly again's question stands over another airfield than by hand" + about);
+    check(!same(again[n], another[n]), "the question doesn't show the airfield flown from" + about);
   }
 }
 
@@ -1411,6 +1461,7 @@ int main(int const argc, char const *const argv[]) {
   check_wheel(scratch);
   check_notice(scratch);
   check_beneath_notice(scratch);
+  check_beneath_question(scratch);
   check_two_notices(scratch);
   check_damage(scratch);
   check_damage_meanwhile(scratch);

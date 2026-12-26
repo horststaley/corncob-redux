@@ -745,10 +745,10 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   return {area.origin.x, area.origin.y, area.size.width, area.size.height};
 }
 
-// Where the frame goes: a menu made to fill the screen on all of it, the others clear of their buttons, and all else in
-// the whole of what is clear.
+// Where the frame goes: a menu made to fill the screen on all of it, the others clear of their buttons, and all else, or
+// one without buttons, in the whole of what is clear.
 - (CGRect)frameArea {
-  if(!shown_beside) return [self safeArea];
+  if(!shown_beside || (options.no_controls && !shown_filling)) return [self safeArea];
   CGFloat const scale{[self scale]};
   if(shown_filling) return CGRectMake(0, 0, self.view.bounds.size.width * scale, self.view.bounds.size.height * scale);
   auto const menu{corncob::ios::lay_out_menus([self menuArea]).menu};
