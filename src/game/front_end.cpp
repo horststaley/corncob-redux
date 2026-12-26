@@ -1025,30 +1025,31 @@ void front_end::show_outcome(unsigned int const index) {
   outcome_index = std::min(index, static_cast<unsigned int>(outcomes.size() - 1));
   page = interface_page::outcome;
 }
-void front_end::draw_menu(graphics::interface_canvas &canvas, std::string_view const title, std::span<std::string_view const> const choices) const {
+void front_end::draw_menu(graphics::interface_canvas &canvas, graphics::menu_canvas &screen, std::string_view const title, std::span<std::string_view const> const choices) const {
   /// Retain a simple BIOS-font interface, with selection and instructions visible at the same time
-  canvas.clear();
+  screen.clear();
+  screen.name(title);
   canvas.rectangle(4, 20, 636, 392, blue);
   canvas.box(0, 16, 640, 396, yellow);
   canvas.box(2, 18, 638, 394, white);
   canvas.rectangle(168, 0, 464, 76, blue);
   canvas.box(172, 4, 460, 72, white);
-  canvas.text(272, 12, "Corncob 3D", white);
-  canvas.text(316 - static_cast<int>(title.size()) * 4, 44, title, grey);
+  screen.text_at(272, 12, "Corncob 3D", white);
+  screen.text_at(316 - static_cast<int>(title.size()) * 4, 44, title, grey);
   if(!choices.empty()) {
-    canvas.text(80, 92, page == interface_page::training || page == interface_page::control_setup
+    screen.text_at(80, 92, page == interface_page::training || page == interface_page::control_setup
       ? "Left/Right changes values; Enter selects" : "Use arrow keys and Enter to choose an action:", {85, 255, 255});
   }
   unsigned int const first{selection < 8 ? 0 : selection - 7};
   for(unsigned int n{first}; n < choices.size() && n < first + 8; ++n) {
     int const y{112 + static_cast<int>(n - first) * 24};
     if(n == selection) canvas.rectangle(96, y, 600, y + 16, {0, 0, 85});
-    canvas.text(112, y, choices[n], n == selection ? yellow : grey);
+    screen.text_at(112, y, choices[n], n == selection ? yellow : grey);
     spots.push_back({.left{112}, .top{y - 4}, .right{600}, .bottom{y + 20}, .act{n}});
   }
-  if(!feedback.empty()) canvas.text(24, 316, feedback.substr(0, 74), yellow);
-  canvas.text(72, 348, "Arrows select   Enter accepts   Esc returns", grey);
-  canvas.text(72, 368, "F4: flight controls and help", grey);
+  if(!feedback.empty()) screen.text_at(24, 316, feedback.substr(0, 74), yellow);
+  screen.text_at(72, 348, "Arrows select   Enter accepts   Esc returns", grey);
+  screen.text_at(72, 368, "F4: flight controls and help", grey);
 }
 void front_end::render(render::framebuffer &target) const {
   /// Menus and helper-program artwork share the native window but retain their original video-mode pixel sizes
@@ -1545,12 +1546,10 @@ void front_end::settle_list() {
   }
 }
 bool front_end::on_words(double const x, double const y) const {
-  /// The space between two words counts as theirs
+  /// As the page last showed them
   using graphics::menu_canvas;
   if(x < 0 || y < 0 || x >= menu_canvas::columns * 8 || y >= menu_canvas::rows * 16) return false;
-  unsigned int const column{static_cast<unsigned int>(x) / 8};
-  unsigned int const at{static_cast<unsigned int>(y) / 16 * menu_canvas::columns + column};
-  return letters[at] || (column != 0 && column + 1 != menu_canvas::columns && letters[at - 1] && letters[at + 1]);
+  return letters[static_cast<unsigned int>(y) / 16 * menu_canvas::columns + static_cast<unsigned int>(x) / 8];
 }
 void front_end::override_flight_model(bool const beginner) noexcept {
   controls.beginner_flight = beginner;

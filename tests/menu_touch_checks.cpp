@@ -660,6 +660,24 @@ void check_words(workshop const &shop) {
   auto const shown{shop.open(*std::ranges::find(all, std::string{"activating a new pilot"}, &scenario::name), "one")};
   auto const yes{shown->front.tappable().front()};
   check(shown->front.tap((yes.left + yes.right) / 2, yes.bottom + 6) == "y", "a tap just under a word misses it");
+  // So does one between it and the page's border.
+  for(std::string const name : {"deleting a pilot", "deleting scores", "deleting a finished world", "other worlds"}) {
+    auto const page{shop.open(*std::ranges::find(all, name, &scenario::name), "one")};
+    auto const spots{page->front.tappable()};
+    auto const first{*std::ranges::find_if(spots, [](auto const &spot){return !std::holds_alternative<unsigned int>(spot.act);})};
+    check(page->front.tap(first.left - 1, (first.top + first.bottom) / 2) == name_of(first.act), "a tap between a word and the border misses it on the page of " + name);
+  }
+  // A paused flight's menus stand between the rows: only the words they show count, not those of the main menu.
+  for(auto const &[name, last] : {std::pair{"paused menu", 3u}, std::pair{"end of the sortie", 1u}}) {
+    auto const &chosen{*std::ranges::find(all, std::string{name}, &scenario::name)};
+    auto tapped{[&](int const x, int const y){return shop.open(chosen, "one")->front.tap(x, y);}};
+    int const end{108 + static_cast<int>(last + 1) * 24};
+    check(!tapped(200, 104), std::string{"a tap on the words above the choices takes one on the page of "} + name);
+    for(int x{116}; x < 600; x += 8) {
+      if(x > 440) check(tapped(x, 104) == "0", std::format("a tap above the first choice, at {}, misses it on the page of {}", x, name));
+      check(tapped(x, end + 4) == std::to_string(last), std::format("a tap under the last choice, at {}, misses it on the page of {}", x, name));
+    }
+  }
 }
 
 void check_backslashes(workshop const &shop) {

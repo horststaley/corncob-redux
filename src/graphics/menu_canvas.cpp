@@ -15,6 +15,21 @@ void menu_canvas::colours(unsigned int const ink, unsigned int const paper, unsi
   border = line;
   emphasis = highlight;
 }
+void menu_canvas::clear() {
+  /// An empty screen has no words and no name
+  canvas.clear();
+  drawn.reset();
+  lines.reset();
+  shown_name.clear();
+}
+void menu_canvas::mark(int const column, int const row, char const letter) noexcept {
+  /// A cell holds what was last drawn in it; CP437 keeps its shades, borders and blocks together
+  if(column < 0 || column >= static_cast<int>(columns) || row < 0 || row >= static_cast<int>(rows)) return;
+  unsigned int const at{static_cast<unsigned int>(row) * columns + static_cast<unsigned int>(column)};
+  auto const code{static_cast<unsigned char>(letter)};
+  drawn.set(at, letter != ' ');
+  lines.set(at, code >= 0xb0 && code <= 0xdf);
+}
 void menu_canvas::shadow(int const left, int const top, int const right, int const bottom) {
   /// Keep shadows inside the surrounding double frame
   canvas.text_shadow(std::max(8, left * 8), std::max(80, top * 16), std::min(632, (right + 1) * 8), std::min(384, (bottom + 1) * 16));
@@ -23,9 +38,17 @@ void menu_canvas::text(int const column, int const row, std::string_view const v
   /// Opaque character cells also erase an earlier selection or a longer dynamic value
   canvas.rectangle(column * 8, row * 16, (column + static_cast<int>(value.size())) * 8, (row + 1) * 16, render::ega_palette.at(background == 16 ? this->background : background));
   canvas.text(column * 8, row * 16, value, render::ega_palette.at(colour == 16 ? foreground : colour));
-  if(row < 0 || row >= static_cast<int>(rows)) return;
-  for(int n{0}; n != static_cast<int>(value.size()); ++n) {
-    if(int const at{column + n}; at >= 0 && at < static_cast<int>(columns)) drawn.set(static_cast<unsigned int>(row) * columns + static_cast<unsigned int>(at), value[static_cast<unsigned int>(n)] != ' ');
+  for(unsigned int n{0}; n != value.size(); ++n) mark(column + static_cast<int>(n), row, value[n]);
+}
+void menu_canvas::text_at(int const x, int const y, std::string_view const value, render::rgba_pixel const colour) {
+  /// Between two rows or columns, a letter is in every cell it reaches
+  canvas.text(x, y, value, colour);
+  for(unsigned int n{0}; n != value.size(); ++n) {
+    if(value[n] == ' ') continue;
+    int const left{x + static_cast<int>(n) * 8};
+    for(int row{y / 16}; row <= (y + 15) / 16; ++row) {
+      for(int column{left / 8}; column <= (left + 7) / 8; ++column) mark(column, row, value[n]);
+    }
   }
 }
 void menu_canvas::rich_text(int const column, int const row, std::string_view const value, unsigned int const colour, unsigned int const width) {
@@ -76,7 +99,7 @@ void menu_canvas::panel(int const left, int const top, int const right, int cons
 }
 void menu_canvas::frame(std::string_view const title) {
   /// Preserve MOAG's double outside frame and overlapping title plaque
-  canvas.clear();
+  clear();
   panel(0, 1, 79, 24, 14, true, false);
   heading(title);
 }
@@ -103,8 +126,14 @@ void menu_canvas::name(std::string_view const title) {
 std::string_view menu_canvas::name() const noexcept {
   return shown_name;
 }
-menu_canvas::lettering const &menu_canvas::letters() const noexcept {
-  return drawn;
+menu_canvas::lettering menu_canvas::letters() const noexcept {
+  /// The cell between a border and a word is blank
+  auto const words{drawn & ~lines};
+  auto found{drawn};
+  for(unsigned int at{0}; at != found.size(); ++at) {
+    if(unsigned int const column{at % columns}; column != 0 && column + 1 != columns && words[at - 1] && words[at + 1]) found.set(at);
+  }
+  return found;
 }
 void menu_canvas::option(int const column, int const row, std::string_view const label, bool const selected) {
   /// The DOS selection brightens the wording; its shortcut stays yellow without adding a modern highlight bar

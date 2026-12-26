@@ -24,12 +24,18 @@ public:
 
 private:
   lettering drawn;
+  lettering lines;                                                            // Those of drawn that hold a border or a bar.
+
+  void mark(int column, int row, char letter) noexcept;
 
 public:
   explicit menu_canvas(interface_canvas &canvas);
+  void clear();
   void colours(unsigned int foreground, unsigned int background, unsigned int border, unsigned int emphasis = 14);
   void shadow(int left, int top, int right, int bottom);
   void text(int column, int row, std::string_view text, unsigned int colour = 16, unsigned int background = 16);
+  // For a menu whose lines aren't rows of cells: from a pixel on, in a colour of its own.
+  void text_at(int x, int y, std::string_view text, render::rgba_pixel colour);
   void rich_text(int column, int row, std::string_view text, unsigned int colour = 16, unsigned int width = columns);
   void rich_text(int column, int row, std::string_view text, unsigned int colour, unsigned int width, bool &highlighted);
   void panel(int left, int top, int right, int bottom, unsigned int colour = 16, bool double_border = false, bool shadow = true);
@@ -38,7 +44,8 @@ public:
   // A screen titled other than by its heading, or not at all, names itself here.
   void name(std::string_view title);
   std::string_view name() const noexcept;
-  lettering const &letters() const noexcept;
+  // The cells that are words' or marks', the space between two words with them.
+  lettering letters() const noexcept;
   void option(int column, int row, std::string_view label, bool selected);
 };
 

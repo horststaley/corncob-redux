@@ -242,7 +242,7 @@ private:
   void spot_rows(int column, int row, int right, unsigned int count, unsigned int first = 0, menu_spot::tapped answer = menu_spot::tapped::acts) const;
   // The words of a line drawn from a cell, to tap.
   void spot_words(int column, int row, std::string_view line, std::string_view words, decltype(menu_spot::act) act) const;
-  void draw_menu(graphics::interface_canvas &canvas, std::string_view title, std::span<std::string_view const> choices) const;
+  void draw_menu(graphics::interface_canvas &canvas, graphics::menu_canvas &screen, std::string_view title, std::span<std::string_view const> choices) const;
 
 public:
   front_end(resources::collection const &assets, campaign_store &campaign, bool skip_intro = false, bool start_in_flight = false, std::optional<control_setup> controls = std::nullopt, std::optional<bool> music_enabled = std::nullopt);

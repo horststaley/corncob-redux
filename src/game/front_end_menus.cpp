@@ -807,13 +807,11 @@ void front_end::render_menus(render::framebuffer &target) const {
     if(view == interface_page::quit_confirmation) {
       std::array<std::string_view, 2> constexpr choices{"Yes", "No - return"};
       std::string_view constexpr heading{"End this sortie?"};
-      draw_menu(canvas, heading, choices);
-      screen.name(heading);
+      draw_menu(canvas, screen, heading, choices);
     } else {
       std::array<std::string_view, 4> constexpr choices{"Resume flight", "Options and controls", "Control bindings", "End current sortie"};
       std::string_view constexpr heading{"Main menu"};
-      draw_menu(canvas, heading, choices);
-      screen.name(heading);
+      draw_menu(canvas, screen, heading, choices);
     }
   }
   if(page == interface_page::documentation || page == interface_page::registration || page == interface_page::menu_information) {
@@ -827,8 +825,7 @@ void front_end::render_menus(render::framebuffer &target) const {
       std::array<std::string_view, 9> constexpr titles{"", "Main Menu Information", "Duty Roster Menu Information", "Combat Missions Information", "", "Keyboard/Joystick Information", "Training Missions Information", "High Score Menu Information", "Delete a High Score List"};
       screen.heading(titles.at(information_section));
     } else {
-      canvas.clear();
-      screen.name({});
+      screen.clear();
     }
     screen.panel(left, top, right, bottom, 16, false, context);
     unsigned int const visible{static_cast<unsigned int>(bottom - top - 2)};
