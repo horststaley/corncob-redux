@@ -691,6 +691,25 @@ void check_story(workshop const &shop) {
   for(int const x : {-300, 320, 940}) {
     check(next == told([&](auto &front){check(front.tap(x, 200) == "any", std::format("a tap on the story at {}, 200 is named otherwise", x));}), std::format("a tap on the story at {}, 200 does other than Enter", x));
   }
+  // Each of its pictures settles on its own.
+  std::filesystem::remove_all(shop.bench / "one");
+  game::campaign_store career{shop.bench / "one"};
+  game::front_end front{assets, career, false};
+  render::framebuffer frame;
+  game::menu_touch touch{front};
+  auto tap{[&](double const now){
+    touch.press({320, 200}, now);
+    return touch.release({320, 200}).has_value();
+  }};
+  front.render(frame);
+  touch.frame(0);
+  check(tap(1), "a tap doesn't go on with the story");
+  auto const first{front.current_part()};
+  for(unsigned int n{0}; n != 100 && front.current_part() == first; ++n) front.advance(0.1);
+  check(front.current_page() == interface_page::story && front.current_part() != first, "the story's first picture is its last");
+  front.render(frame);
+  touch.frame(20);
+  check(!tap(20.2) && tap(20.3), "a second quick tap skips the story's next picture");
 }
 
 void check_stale(workshop const &shop) {

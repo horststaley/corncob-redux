@@ -1502,12 +1502,16 @@ std::span<menu_spot const> front_end::tappable() const noexcept {
 }
 unsigned int front_end::current_part() const noexcept {
   switch(page) {
+  case interface_page::story:
+    return story_index;
   case interface_page::career_announcement:
     return announcement_index;
   case interface_page::documentation:
     return document_chapter;
   case interface_page::help:
     return help_index;
+  case interface_page::theatre_records:
+    return detailed_records ? 1 : 0;                                           // The report covers the list.
   default:
     return 0;
   }
