@@ -1,0 +1,212 @@
+#include <algorithm>
+#include <array>
+#include <cstdlib>
+#include <filesystem>
+#include <iostream>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <vector>
+#include "game/campaign.h"
+#include "game/front_end.h"
+#include "game/session.h"
+#include "game/split_screen.h"
+#include "game/two_players.h"
+#include "resources/assets.h"
+#include "resources/cockpit_mask.h"
+#include "world/theatre_catalog.h"
+
+namespace {
+
+namespace game = corncob::game;
+namespace maths = corncob::maths;
+namespace render = corncob::render;
+namespace world = corncob::world;
+
+void require(bool const condition, std::string const &message) {
+  if(!condition) throw std::runtime_error{message};
+}
+bool same(render::rgba_pixel const &a, render::rgba_pixel const &b) {
+  return a.red == b.red && a.green == b.green && a.blue == b.blue;
+}
+
+void check_sharing() {
+  /// One controller is the second player's, who has no keyboard; of two or more, the first two are one each
+  std::array<int, 3> constexpr devices{2, 5, 7};
+  using shared = std::array<std::optional<int>, 2>;
+  require(game::share_pads({}) == shared{}, "a controller was found where none is connected");
+  require(game::share_pads(std::span{devices}.first(1)) == shared{std::nullopt, 2}, "the only controller is not the second player's");
+  require(game::share_pads(devices) == shared{2, 5}, "two controllers are not one each");
+}
+
+void check_pads(corncob::resources::geometry_bank const &geometry) {
+  /// Each controller acts for its own player: a held button once, the stick beside the keyboard's, and Start for both
+  game::session session{geometry, world::load_theatre(game::two_player_world)};
+  game::begin_two_players(session);
+  auto of{[&](unsigned int const player, auto const &read){
+    session.select(player);
+    auto result{read(session)};
+    session.select(0);
+    return result;
+  }};
+  auto flaps{[](game::session const &game){return game.craft().flaps;}};
+  auto view{[](game::session const &game){return std::array{game.chasing(), game.cockpit_shown()};}};
+  std::array<game::pad_sample, 2> before{};
+  auto hold{[&](unsigned int const player, game::pad_sample const &pad, game::input_state const &keyboard = {}){
+    std::array<std::optional<game::pad_sample>, 2> pads{};
+    pads[player] = pad;
+    std::array<game::input_state, 2> inputs{keyboard, game::input_state{}};
+    game::fly_with_pads(session, pads, before, inputs);
+    return inputs;
+  }};
+  bool const first_flaps{of(0, flaps)};
+  bool const second_flaps{of(1, flaps)};
+  hold(1, {.y{true}});
+  hold(1, {.y{true}});
+  require(of(1, flaps) != second_flaps && of(0, flaps) == first_flaps, "a held flaps button did not move its own player's flaps once");
+  hold(1, {});
+
+  auto const flown{hold(1, {.stick{32'767, -32'767}, .a{true}, .left_bumper{true}, .left_trigger{true}, .right_trigger{true}})};
+  auto const &second{flown[1]};
+  require(second.stick.roll > 0 && second.stick.pitch < 0 && second.stick.rudder > 0 && second.throttle_up && second.weapons.gun && second.weapons.missile, "a controller does not fly");
+  require(flown[0].stick.roll == 0 && !flown[0].weapons.gun && !flown[0].throttle_up, "one player's controller flew the other's aircraft");
+  auto const both{hold(0, {.stick{32'767, 0}, .right_trigger{true}}, {.stick{.roll{-512}}, .throttle_up{true}})};
+  require(both[0].stick.roll == -512 && both[0].weapons.gun && both[0].throttle_up, "the first player's keyboard and controller do not act together");
+
+  for(auto const &expected : {std::array{true, false}, std::array{false, true}, std::array{false, false}}) {
+    hold(1, {.back{true}});
+    hold(1, {});
+    require(of(1, view) == expected && of(0, view) == std::array{false, false}, "Back does not go round its own player's views");
+  }
+  hold(1, {.start{true}});
+  require(session.is_paused() && of(0, [](game::session const &game){return game.is_paused();}), "Start did not pause both players");
+  hold(1, {});
+  hold(0, {.start{true}});
+  require(!session.is_paused(), "the other player's Start did not go on");
+
+  hold(1, {.right_stick{true}});
+  require(of(1, [](game::session const &game){return game.player();}) == game::player_mode::on_foot && session.player() == game::player_mode::in_aircraft, "a player did not leave their aircraft alone");
+  auto const walk{hold(1, {.stick{0, -32'767}, .a{true}})};
+  require(walk[1].walk_forward && walk[1].jump && !walk[1].throttle_up, "a controller does not walk");
+}
+
+void check_start(corncob::resources::geometry_bank const &geometry) {
+  /// Both begin on the runway in whole aircraft, apart and facing, and can take off past each other
+  game::session session{geometry, world::load_theatre(game::two_player_world)};
+  game::begin_two_players(session);
+  auto place{[&](unsigned int const player){
+    session.select(player);
+    require(session.player() == game::player_mode::in_aircraft && session.aircraft_damage().total == 0, "a player does not start in a whole aircraft");
+    maths::world_position at{session.craft().position};
+    session.select(0);
+    return at;
+  }};
+  require(session.two_players() && session.selected_player() == 0, "the game does not start with two players");
+  require(place(1).x - place(0).x > 300'000, "the players do not start apart");
+  game::input_state input{.throttle_up{true}};
+  session.set_second_input(input);
+  for(unsigned int step{0}; step != 200; ++step) session.advance(input);
+  input = {.stick{.pitch{200}}};
+  session.set_second_input(input);
+  for(unsigned int step{0}; step != 300; ++step) session.advance(input);
+  require(place(0).z > 2000 && place(1).z > 2000, "the players did not both take off");
+}
+
+void check_picture(corncob::resources::geometry_bank &geometry, corncob::resources::collection const &assets) {
+  /// Each half is its own player's view, with their readings and the other's aircraft in it, and holds still while paused
+  auto const cockpit{corncob::resources::decode_cockpit_mask(corncob::resources::cockpit_asset())};
+  game::session session{geometry, world::load_theatre(game::two_player_world)};
+  game::begin_two_players(session);
+  maths::world_position const start{session.world().start.x, session.world().start.y - 6000, corncob::flight::landing_state::aircraft_height};
+  session.start_in_aircraft(start, {});
+  session.select(1);
+  session.start_in_aircraft({start.x + 9000, start.y, start.z}, {.heading{32'768}});
+  session.select(0);
+  game::split_screen screen{geometry, cockpit, assets.file("font8.bin")};
+  corncob::graphics::scene_settings settings;
+  settings.resolution = {640, 401};
+  settings.ground_points = 0;
+  screen.configure(settings);
+  auto draw{[&]{
+    render::framebuffer picture;
+    screen.render(session, {}, false, picture);
+    require(picture.width == 640 && picture.height == 400 && picture.pixels.size() == 640 * 400, "the picture is not both halves");
+    require(session.selected_player() == 0, "drawing left the other player selected");
+    return picture;
+  }};
+  // The rows of one half that differ between two pictures, below the line of readings.
+  auto changed{[](render::framebuffer const &a, render::framebuffer const &b, unsigned int const half){
+    unsigned int count{0};
+    for(unsigned int y{half * 200 + 16}; y != half * 200 + 198; ++y) {
+      for(unsigned int x{0}; x != 640; ++x) count += !same(a.pixels[y * 640 + x], b.pixels[y * 640 + x]);
+    }
+    return count;
+  }};
+  draw();
+  auto const facing{draw()};
+  for(unsigned int const half : {0u, 1u}) {
+    auto const from{facing.pixels.begin() + half * 200 * 640};
+    require(std::count_if(from, from + 16 * 640, [](auto const &pixel){return same(pixel, corncob::graphics::hud_green);}) > 100, "a half has no readings");
+  }
+  require(std::all_of(facing.pixels.begin() + 199 * 640, facing.pixels.begin() + 201 * 640, [](auto const &pixel){return same(pixel, {0, 0, 0});}), "no line divides the halves");
+  session.select(1);
+  session.start_in_aircraft({start.x - 9000, start.y, start.z}, {.heading{32'768}});
+  session.select(0);
+  require(changed(facing, draw(), 0) > 100, "the first player does not see the second's aircraft");
+  session.select(1);
+  session.start_in_aircraft({start.x + 9000, start.y, start.z}, {.heading{32'768}});
+  session.select(0);
+  session.start_in_aircraft({start.x + 18'000, start.y, start.z}, {});
+  require(changed(facing, draw(), 1) > 100, "the second player does not see the first's aircraft");
+
+  session.press(game::action::pause);
+  auto const paused{draw()};
+  auto const later{draw()};
+  require(std::ranges::equal(paused.pixels, later.pixels, same), "a paused picture moves");
+}
+
+void check_menu(corncob::resources::collection const &assets, std::filesystem::path const &scratch) {
+  /// The main menu has the game only where it is offered, starts it with a controller connected, and returns with nothing kept
+  std::filesystem::remove_all(scratch);
+  game::campaign_store career{scratch};
+  auto const front{std::make_unique<game::front_end>(assets, career, true)};
+  render::framebuffer plain;
+  front->render(plain);
+  front->character('w');
+  require(front->current_page() == game::interface_page::menu && !front->take_launch(), "a game for two started where none is offered");
+  front->offer_two_players(false);
+  render::framebuffer offered;
+  front->render(offered);
+  require(!std::ranges::equal(plain.pixels, offered.pixels, same), "the menu does not show the game for two");
+  front->character('w');
+  require(front->current_page() == game::interface_page::notice && !front->take_launch(), "a game for two started with no controller");
+  front->command(game::interface_command::accept);
+  front->offer_two_players(true);
+  front->command(game::interface_command::end);
+  front->command(game::interface_command::accept);
+  auto const launch{front->take_launch()};
+  require(launch && launch->two_players && launch->theatre == game::two_player_world && !launch->training, "the menu did not start a game for two over White Sands");
+  front->begin_flight();
+  front->leave_sortie();
+  require(front->take_finish(), "a game for two cannot be left");
+  front->finish_two_players();
+  require(front->current_page() == game::interface_page::menu && !front->take_finish() && !front->in_flight(), "leaving a game for two did not return to the main menu");
+  require(career.pilots().empty() && career.theatres().empty(), "a game for two wrote to the careers");
+}
+
+} // anonymous namespace
+
+int main(int const argc, char const *const argv[]) {
+  std::filesystem::path const scratch{argc == 2 ? argv[1] : ""};
+  if(scratch.filename() != "split-screen-checks") throw std::invalid_argument{"split_screen_checks requires a scratch directory named split-screen-checks"};
+  corncob::resources::geometry_bank geometry{corncob::resources::engine_data_asset()};
+  corncob::resources::collection const assets{corncob::resources::front_end_asset()};
+  check_sharing();
+  check_pads(geometry);
+  check_start(geometry);
+  check_picture(geometry, assets);
+  check_menu(assets, scratch);
+  std::cout << "Two players share one screen, each with their own controller, view and readings" << std::endl;
+  return EXIT_SUCCESS;
+}

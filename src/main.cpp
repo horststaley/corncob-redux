@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
@@ -28,7 +29,9 @@
 #include "game/front_end.h"
 #include "game/key_input.h"
 #include "game/session.h"
+#include "game/split_screen.h"
 #include "game/timing.h"
+#include "game/two_players.h"
 #include "graphics/frame_time_overlay.h"
 #include "graphics/scene.h"
 #include "gpu/world_renderer.h"
@@ -600,6 +603,9 @@ auto main(int const argc, char const *const argv[])->int {
     front.set_renderer_problem(preferences.scene.renderer == corncob::graphics::renderer_kind::gpu ? gpu_problem : std::string{});
     renderer->attach(gpu_renderer.get());
   }};
+  // With two players, their views and each one's controller as it was held at the last frame.
+  std::unique_ptr<corncob::game::split_screen> split;
+  std::array<corncob::game::pad_sample, 2> pads_before{};
   corncob::render::framebuffer flight_frame;
   bool flight_frame_valid{false};
   // Whether the last flight frame stayed on the graphics card, finished there, for the window to show from there; the
@@ -686,14 +692,14 @@ auto main(int const argc, char const *const argv[])->int {
       editing_session = launch->editing;
       demonstration_session = !launch->recording.empty();
       auto world{launch->training ? corncob::world::generate_training(geometry, *launch->training) : corncob::world::load_theatre(theatre_name)};
-      if(auto saved{launch->training || demonstration_session || editing_session ? std::nullopt : campaign->load_world(theatre_name)}) {
+      if(auto saved{launch->training || demonstration_session || editing_session || launch->two_players ? std::nullopt : campaign->load_world(theatre_name)}) {
         saved->sky = world.sky;
         saved->environment = world.environment;
         saved->briefing = std::move(world.briefing);
         saved->missions = std::move(world.missions);
         world = std::move(*saved);
       }
-      world.expansion = campaign->current_campaign() == corncob::world::campaign_id::other_worlds;
+      world.expansion = !launch->two_players && campaign->current_campaign() == corncob::world::campaign_id::other_worlds;
       corncob::world::select_airfield(world, launch->airfield);
       game = std::make_unique<corncob::game::session>(geometry, std::move(world), reserve_aircraft);
       game->set_experimental_clearance(game->world().expansion || (campaign->active_pilot() && campaign->active_pilot()->awards(corncob::game::medal::combat_master) != 0));
@@ -703,11 +709,13 @@ auto main(int const argc, char const *const argv[])->int {
       renderer->configure(preferences.scene);
       renderer->finish_on_gpu(direct_present);
       renderer->initialise(game->camera().position, game->random_stream());
+      split = launch->two_players ? std::make_unique<corncob::game::split_screen>(geometry, cockpit, interface_assets.file("font8.bin"), video) : nullptr;
       game->set_invincible(launch->invincible);
       if(launch->editing) game->begin_builder();
       if(demonstration_session) game->begin_recording(expansion_assets.file("dmo/" + launch->recording + ".dmo"));
       if(!launch->comments) game->press(corncob::game::action::toggle_messages);
       game->set_beginner_flight(front.flight_controls().beginner_flight);
+      if(split) corncob::game::begin_two_players(*game);
       front.begin_flight();
       // A menu shortcut can launch on its press; its later release belongs to that menu, not the new flight/editor.
       for(int key{GLFW_KEY_SPACE}; key <= GLFW_KEY_LAST; ++key) {
@@ -751,7 +759,8 @@ auto main(int const argc, char const *const argv[])->int {
       }
     }
 #endif // NDEBUG
-    corncob::game::input_state input;
+    std::array<corncob::game::input_state, 2> inputs{};                        // The second player's is used with two only.
+    auto &input{inputs[0]};
     bool fast_forwarding{false};
     auto configure_renderer{[&]{
       choose_renderer();
@@ -766,10 +775,15 @@ auto main(int const argc, char const *const argv[])->int {
         settings.resolution = {static_cast<unsigned int>(std::clamp(width, static_cast<int>(resolution_limits::minimum_width), static_cast<int>(resolution_limits::maximum_width))), static_cast<unsigned int>(std::clamp(height, static_cast<int>(resolution_limits::minimum_height), static_cast<int>(resolution_limits::maximum_height)))};
       }
       renderer->configure(settings);
+      if(split) {
+        split->configure(settings);
+        split->attach(gpu_renderer.get());
+      }
       // A frame the GPU fails to draw is drawn on the CPU, with the looks the CPU's defaults give.
       if(preferences.gpu_drawing) {
         preferences.apply_looks(settings, false);
         renderer->configure_fallback(settings);
+        if(split) split->configure_fallback(settings);
       }
     }};
     configure_renderer();
@@ -784,6 +798,12 @@ auto main(int const argc, char const *const argv[])->int {
     if(!scripted) game->set_beginner_flight(front.flight_controls().beginner_flight);
     bool drawn_live{false};
     auto draw_flight{[&](bool const preview){
+      if(split) {
+        split->render(*game, {inputs[0].stick, inputs[1].stick}, preferences.gpu_drawing && preferences.scene.replacement_models, flight_frame);
+        flight_frame_kept = false;
+        flight_frame_valid = true;
+        return;
+      }
       observer = game->render_camera(preferences.gpu_drawing && preferences.scene.replacement_models);
 #ifndef NDEBUG
       if(no_cockpit) observer.cockpit = false;
@@ -900,8 +920,18 @@ auto main(int const argc, char const *const argv[])->int {
           input.walk_forward = held(GLFW_KEY_KP_5);
           input.walk_backward = held(GLFW_KEY_KP_0);
         }
-        if(auto const joystick{walking ? std::nullopt : corncob::platform::poll_joystick(front.flight_controls().joystick_device)}) {
+        if(auto const joystick{walking || split ? std::nullopt : corncob::platform::poll_joystick(front.flight_controls().joystick_device)}) {
           corncob::game::apply_joystick(input, *joystick, input.view.modifier || game->looking_around());
+        }
+        if(split) {
+          auto const devices{corncob::game::share_pads(corncob::platform::connected_pads())};
+          std::array<std::optional<corncob::game::pad_sample>, 2> pads{};
+          for(unsigned int player{0}; player != pads.size(); ++player) {
+            if(devices[player]) pads[player] = corncob::platform::poll_pad(*devices[player]);
+          }
+          corncob::game::fly_with_pads(*game, pads, pads_before, inputs);
+          inputs[1].weapons.sustained = preferences.sustained_fire;
+          game->set_second_input(inputs[1]);
         }
       }
       corncob::render::mark_frame(corncob::render::frame_part::input);
@@ -926,6 +956,11 @@ auto main(int const argc, char const *const argv[])->int {
     update_audio();
     if(!inspect && (front.take_finish() || (front.in_flight() && game->finished()))) {
       if(slalom_mode || scripted) break;                                       // Source experiments and scenes never write into a named pilot's campaign.
+      if(split) {                                                              // Nor does a game for two players.
+        front.finish_two_players();
+        split.reset();
+        continue;
+      }
       auto const result{game->results(front.take_abort())};
       auto const previous{campaign->active_pilot() ? std::optional{*campaign->active_pilot()} : std::nullopt};
       auto const active_theatre{campaign->active_theatre()};
@@ -974,6 +1009,7 @@ auto main(int const argc, char const *const argv[])->int {
       if(clock_was_flying) game->suspend_clock();
       clock_was_flying = false;
       front.set_joystick_found(corncob::platform::poll_joystick(front.flight_controls().joystick_device).has_value());
+      front.offer_two_players(!corncob::platform::connected_pads().empty());
       front.render(frame);
       show_title(front.screen_title());
       presenter.present(frame);

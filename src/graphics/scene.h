@@ -48,6 +48,7 @@ struct camera {
   std::optional<maths::world_position> aim_point{};
   std::optional<player_presence> player{};
   std::optional<world::placed_object> body{};                                  // The player's walker or aircraft: in first person it casts a shadow, but is not drawn.
+  std::optional<world::placed_object> rival{};                                 // With two players, the other's walker or occupied aircraft, neither of which is in the world.
   double elapsed{0};                                                           // Seconds of the session's game clock, which drift the clouds.
   std::optional<flown_aircraft> flown{};                                       // The aircraft the player flies, if any: its propeller disc and vapour.
   std::optional<aircraft_wake> wake{};                                         // The player's aircraft, which raises dust and trails smoke.

@@ -200,7 +200,7 @@ private:
   void enter_aircraft(unsigned int index);
   void leave_aircraft();
   void retain_aircraft();
-  std::optional<world::placed_object> body(bool on_foot) const;
+  std::optional<world::placed_object> body(player_state const &state, bool on_foot) const;
   std::optional<graphics::flown_aircraft> flown(bool on_foot) const;
   std::optional<graphics::aircraft_wake> wake() const;
   std::optional<graphics::surface_demand> surfaces() const;
@@ -218,6 +218,9 @@ public:
     return other.has_value();
   }
   void select(unsigned int player) noexcept;
+  unsigned int selected_player() const noexcept {
+    return selected;
+  }
   // The selected player starts again, unhurt, aboard a new standard aircraft standing at this place with its engine off.
   // Throws if no aircraft can be placed.
   void start_in_aircraft(maths::world_position const &position, maths::angles attitude);

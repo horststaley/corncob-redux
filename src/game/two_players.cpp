@@ -1,0 +1,119 @@
+#include "two_players.h"
+#include <cmath>
+#include <format>
+#include "game/joystick.h"
+#include "graphics/chase_hud.h"
+
+namespace corncob::game {
+
+namespace {
+
+void add_input(input_state &input, input_state const &more) noexcept {
+  if(input.stick.roll == 0 && input.stick.pitch == 0) {
+    input.stick.roll = more.stick.roll;
+    input.stick.pitch = more.stick.pitch;
+    input.joystick_controlled = more.joystick_controlled;
+  }
+  if(input.stick.rudder == 0) input.stick.rudder = more.stick.rudder;
+  input.stick.brakes = input.stick.brakes || more.stick.brakes;
+  input.throttle_up = input.throttle_up || more.throttle_up;
+  input.throttle_down = input.throttle_down || more.throttle_down;
+  input.walk_forward = input.walk_forward || more.walk_forward;
+  input.walk_backward = input.walk_backward || more.walk_backward;
+  input.jump = input.jump || more.jump;
+  input.weapons.gun = input.weapons.gun || more.weapons.gun;
+  input.weapons.missile = input.weapons.missile || more.weapons.missile;
+  if(more.view.modifier) input.view = more.view;
+}
+
+} // anonymous namespace
+
+std::array<std::optional<int>, 2> share_pads(std::span<int const> const connected) noexcept {
+  if(connected.empty()) return {};
+  if(connected.size() == 1) return {std::nullopt, connected[0]};
+  return {connected[0], connected[1]};
+}
+
+input_state fly_with_pad(session &game, pad_sample const &now, pad_sample const &before) {
+  auto pressed{[&](bool pad_sample::*const button){return (now.*button) && !(before.*button);}};
+  if(pressed(&pad_sample::start)) game.press(action::pause);
+  if(pressed(&pad_sample::back)) {
+    // From the open view to the one from behind, then the cockpit's panel, and round again.
+    if(game.chasing()) {
+      game.press(action::first_person);
+    } else {
+      game.press(game.cockpit_shown() ? action::toggle_cockpit : action::third_person);
+    }
+  }
+  if(pressed(&pad_sample::x)) game.press(action::drop_bomb);
+  if(pressed(&pad_sample::y)) game.press(action::toggle_flaps);
+  bool const walking{game.player() == player_mode::on_foot};
+  if(pressed(&pad_sample::right_stick)) game.press(walking ? action::parachute : action::eject);
+  input_state input;
+  auto const roll{joystick_axis(now.stick.x)};
+  auto const pitch{joystick_axis(now.stick.y)};
+  if(walking) {
+    int constexpr rest{128};                                                   // A quarter of the stick's reach, as it is read.
+    input.stick.roll = roll;
+    input.walk_forward = pitch < -rest;
+    input.walk_backward = pitch > rest;
+    input.jump = now.a;
+  } else {
+    input.stick.roll = roll;
+    input.stick.pitch = pitch;
+    input.stick.rudder = static_cast<int16_t>((now.left_bumper - now.right_bumper) * 512);
+    input.stick.brakes = now.left_stick;
+    input.joystick_controlled = true;
+    input.throttle_up = now.a;
+    input.throttle_down = now.b;
+  }
+  input.weapons.gun = now.right_trigger;
+  input.weapons.missile = now.left_trigger;
+  input.view = {
+    .left{now.left},
+    .right{now.right},
+    .up{now.up},
+    .down{now.down},
+    .modifier{now.left || now.right || now.up || now.down},
+  };
+  return input;
+}
+void fly_with_pads(session &game, std::array<std::optional<pad_sample>, 2> const &now, std::array<pad_sample, 2> &before,
+                   std::array<input_state, 2> &inputs) {
+  unsigned int const selected{game.selected_player()};
+  for(unsigned int player{0}; player != now.size(); ++player) {
+    auto const sample{now[player].value_or(pad_sample{})};
+    game.select(player);
+    if(now[player]) add_input(inputs[player], fly_with_pad(game, sample, before[player]));
+    before[player] = sample;
+  }
+  game.select(selected);
+}
+
+void begin_two_players(session &game) {
+  auto const &start{game.world().start};
+  int32_t constexpr height{flight::landing_state::aircraft_height};
+  // The runway lies along x, 8,000 south of the start and 4,000 to each side, from 117,689 west of it to 275,527 east.
+  maths::world_position const west{start.x - 110'000, start.y - 6000, height};
+  maths::world_position const east{start.x + 268'000, start.y - 10'000, height};
+  game.start_in_aircraft(west, {});
+  game.add_second_player(east, {.heading{32'768}});
+  for(unsigned int const player : {1u, 0u}) {
+    game.select(player);
+    if(game.cockpit_shown()) game.press(action::toggle_cockpit);
+  }
+}
+
+std::string flight_line(session const &game) {
+  if(game.player() == player_mode::on_foot) return game.is_paused() ? "ON FOOT  PAUSED" : "ON FOOT";
+  if(game.player() != player_mode::in_aircraft) return "OUT";
+  auto const readings{graphics::read_hud(game.craft())};
+  auto line{std::format("{:3} MPH  {:5} FT  THROTTLE {:3}%  BOMBS {}  DAMAGE {}", std::lround(readings.airspeed), std::lround(readings.altitude),
+                        game.craft().throttle / 2, game.bomb_supply(), game.aircraft_damage().total)};
+  if(game.craft().flaps) line += "  FLAPS";
+  if(game.craft().stalled && !game.craft().on_ground) line += "  STALL";
+  if(game.is_paused()) line += "  PAUSED";
+  return line;
+}
+
+} // namespace corncob::game

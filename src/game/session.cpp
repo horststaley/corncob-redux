@@ -1197,12 +1197,14 @@ void session::start_in_aircraft(maths::world_position const &position, maths::an
   fresh.rear = rear;
   fresh.chase_view = chase_view;
   fresh.ground_detail = ground_detail;
+  bool const panel{cockpit};
   static_cast<player_state &>(*this) = std::move(fresh);
   person.position = maths::world_position{position};
   auto const index{weapons.spawn(world::object_type::aircraft, position)};
   if(!index) throw std::runtime_error{"No free aircraft slot"};
   theatre.objects[*index].attitude = attitude;
   enter_aircraft(*index);
+  cockpit = panel;
 }
 maths::world_position session::observer() const {
   /// The camera's position alone: the simulation reads it for every object it updates, each step
@@ -1242,7 +1244,7 @@ graphics::camera session::camera() const {
       // While the parachute swings, the pilot's pitch is that swing.
       .swing{person.swing_frames != 0 ? std::bit_cast<int16_t>(person.attitude.pitch) : int16_t{0}},
     }},
-    .body{body(on_foot)},
+    .body{body(*this, on_foot)},
     .elapsed{fast_ticks / timing::pit_frequency},
     // Flown by remote control from the ground, it is still the player's aircraft.
     .flown{flown(on_foot && !remote)},
@@ -1292,20 +1294,20 @@ std::optional<graphics::surface_demand> session::surfaces() const {
     .object{*controlled_aircraft},
   };
 }
-std::optional<world::placed_object> session::body(bool const on_foot) const {
+std::optional<world::placed_object> session::body(player_state const &state, bool const on_foot) const {
   /// A presentation-only copy of the walker or the occupied aircraft, never inserted into the simulation or saved world
   if(on_foot) {
     return world::placed_object{
-      .position{person.position.x, person.position.y, person.position.z - flight::landing_state::aircraft_height},
-      .attitude{.heading{person.attitude.heading}},
+      .position{state.person.position.x, state.person.position.y, state.person.position.z - flight::landing_state::aircraft_height},
+      .attitude{.heading{state.person.attitude.heading}},
       .type{world::object_type::ground_crew},
       .flags{1},
     };
   }
-  if(!controlled_aircraft || airframe_destroyed) return std::nullopt;
-  auto result{theatre.objects[*controlled_aircraft]};
-  result.position = aircraft.position;
-  result.attitude = aircraft.attitude;
+  if(!state.controlled_aircraft || state.airframe_destroyed) return std::nullopt;
+  auto result{theatre.objects[*state.controlled_aircraft]};
+  result.position = state.aircraft.position;
+  result.attitude = state.aircraft.attitude;
   result.flags |= std::to_underlying(world::object_flag::present);
   return result;
 }
@@ -1316,6 +1318,7 @@ graphics::camera session::render_camera(bool const replacement_models) const {
   if(!builder && !map) {
     observer.wake = wake();
     observer.surfaces = surfaces();
+    if(other) observer.rival = body(*other, on_foot_view(*other));
   }
   if(!chase_view || map || builder) return observer;
   bool const on_foot{viewing_on_foot()};
@@ -1676,6 +1679,7 @@ void session::set_beginner_flight(bool const enabled) noexcept {
   /// The original beginner aerodynamics adds gentle pitch-to-level feedback without changing the force model
   beginner_flight = enabled;
   angular.beginner_flight = enabled;
+  if(other) other->angular.beginner_flight = enabled;
 }
 void session::set_experimental_clearance(bool const permitted) noexcept {
   /// Campaign rank grants access to the black experimental aircraft's throttle

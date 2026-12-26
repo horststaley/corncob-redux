@@ -9,6 +9,7 @@
 #include <vector>
 #include "platform/storage.h"
 #include "game/report_format.h"
+#include "game/two_players.h"
 #include "render/palette.h"
 #include "resources/airfield_survey.h"
 #include "resources/assets.h"
@@ -228,6 +229,17 @@ void front_end::accept() {
           break;
         case 10:
           quit_requested = true;
+          break;
+        case 11:
+          if(*two_player_pad) {
+            pending_launch = launch_request{
+              .theatre{two_player_world},
+              .comments{false},
+              .two_players{true},
+            };
+          } else {
+            notice("Two players need a controller: one for the second player,\nwith the first at the keyboard, or one each.\nConnect one and choose this again.");
+          }
           break;
         }
       }
@@ -996,6 +1008,12 @@ void front_end::finish_editing() {
   sync_pilot();
   navigate(interface_page::theatres);
 }
+void front_end::finish_two_players() {
+  /// Two players' game leaves no result, score or saved theatre behind
+  session_running = false;
+  pending_finish = pending_abort = false;
+  navigate(interface_page::menu);
+}
 void front_end::begin_flight() {
   /// A newly created native session owns the selected theatre until its sortie ends
   session_running = true;
@@ -1129,7 +1147,7 @@ unsigned int front_end::choice_count() const {
   /// Counts describe the original selectable entries, excluding status text and panel decorations
   switch(page) {
   case interface_page::menu:
-    return session_running ? 4 : 11;
+    return session_running ? 4 : two_player_pad ? 12 : 11;
   case interface_page::roster:
     return 9;
   case interface_page::theatres:
@@ -1185,6 +1203,9 @@ void front_end::set_renderer_problem(std::string reason) {
 }
 void front_end::set_joystick_found(bool const found) noexcept {
   joystick_found = found;
+}
+void front_end::offer_two_players(bool const controller_connected) noexcept {
+  two_player_pad = controller_connected;
 }
 void front_end::set_fullscreen(bool const enabled) {
   settings.fullscreen = enabled;
@@ -1541,7 +1562,7 @@ void front_end::character(uint32_t const codepoint) {
   std::string_view shortcuts;
   switch(page) {
   case interface_page::menu:
-    if(!session_running) shortcuts = "dcthsomvpix";
+    if(!session_running) shortcuts = two_player_pad ? "dcthsomvpixw" : "dcthsomvpix";
     break;
   case interface_page::campaigns:
     shortcuts = "eopdbihtr";

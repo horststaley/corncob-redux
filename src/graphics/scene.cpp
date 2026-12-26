@@ -1316,10 +1316,10 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
 
   // The sun is infinitely distant: its billboard must not occlude scenery.
   drawing.clear_depth_buffer();
-  // Room for every object and the player, so that the list never moves as it grows; and the objects present, in order,
+  // Room for every object and the players, so that the list never moves as it grows; and the objects present, in order,
   // for the radar below, as the theatre doesn't change while the frame is drawn.
   std::vector<visible_object> visible;
-  visible.reserve(theatre.objects.size() + 1);
+  visible.reserve(theatre.objects.size() + 2);
   present_objects.clear();
   for(auto const &object : theatre.objects) {
     if(!object.has(world::object_flag::present)) continue;
@@ -1337,6 +1337,9 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   }};
   if(observer.subject) {
     if(auto item{as_player(*observer.subject)}) visible.push_back(*item);
+  }
+  if(observer.rival) {
+    if(auto item{as_player(*observer.rival)}) visible.push_back(*item);
   }
   if(!observer.map_mode) {
     // Sorting the objects' places gives the order sorting the objects would, moving less.
