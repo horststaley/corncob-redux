@@ -331,20 +331,10 @@ void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera
 
 #ifdef N64
 double scene_renderer::model_radius(resources::model_address const address) {
-  /// How far a model reaches from its origin, and a little more, for rounding
+  /// How far a model reaches from its origin, whatever its animation, and a little more, for rounding
   auto const [entry, first]{model_radii.try_emplace(address, 0.0)};
-  double &radius{entry->second};
-  if(first) {
-    for(unsigned int octant{0}; octant != 8; ++octant) {
-      for(resources::primitive const &shape : painter_list(geometry, geometry.commands(address, octant))) {
-        resources::for_each_extent(shape, [&](maths::fixed_vector const &point, int const reach){
-          radius = std::max(radius, std::sqrt(view_point{point}.length_sq()) + reach);
-        });
-      }
-    }
-    radius = radius * (1 + 1.0 / 1024) + 1;
-  }
-  return radius;
+  if(first) entry->second = geometry.reach(address) * (1 + 1.0 / 1024) + 1;
+  return entry->second;
 }
 bool scene_renderer::out_of_view(double const radius, view_point const &origin, std::span<view_parameters const> const views) noexcept {
   /// Whether nothing of a model can show: the ball round it is outside each view, wider by a few pixels for its lines and dots

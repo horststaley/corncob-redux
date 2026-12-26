@@ -156,6 +156,8 @@ public:
   primitive const &drawing(unsigned int index) const;
   uint8_t colour(colour_reference reference) const noexcept;
   void animate(unsigned int frame);
+  // How far a model's shapes reach from its origin, wherever animate_particles puts them; without end if animate moves them.
+  double reach(model_address address) const;
   particle_animation initial_particles() const;
   void animate_particles(particle_animation const &state);
   void set_map_colours(uint16_t timer);

@@ -1,6 +1,9 @@
 #include "geometry_bank.h"
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <optional>
+#include <ranges>
 #include <stdexcept>
 #include <utility>
 #include "resources/actor_tables.h"
@@ -473,6 +476,21 @@ void geometry_bank::animate(unsigned int const frame) {
       } else if constexpr(std::is_same_v<shape_type, disc_cloud>) shape.discs[binding.vertex].diameter = static_cast<uint16_t>(value);
     }, primitives[binding.primitive]);
   }
+}
+double geometry_bank::reach(model_address const address) const {
+  auto const particles{initial_particles().reaches()};
+  double result{0};
+  for(unsigned int octant{0}; octant != 8; ++octant) {
+    for(auto const &command : commands(address, octant)) {
+      auto const same{[&](auto const &binding){return binding.primitive == command.primitive_index;}};
+      if(std::ranges::any_of(animation_bindings, same)) return std::numeric_limits<double>::infinity();
+      for_each_extent(primitives[command.primitive_index], [&](maths::fixed_vector const &point, int const radius){
+        result = std::max(result, std::sqrt(vec3<double>{point}.length_sq()) + radius);
+      });
+      for(auto const &binding : particle_bindings | std::views::filter(same)) result = std::max(result, particles[binding.particle]);
+    }
+  }
+  return result;
 }
 particle_animation geometry_bank::initial_particles() const {
   /// Each sortie owns its mutable particle animation while sharing the original immutable templates
