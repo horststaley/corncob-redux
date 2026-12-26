@@ -135,8 +135,9 @@ void front_end::information(unsigned int const section) {
   navigate(interface_page::menu_information);
 }
 void front_end::notice(std::string message) {
-  /// Report a failed operation inside the same menu without discarding its selection or saved state
-  information_return = page;
+  /// Report a failed operation inside the same menu without discarding its selection or saved state. One raised over another
+  /// leads back to where that did
+  if(page != interface_page::notice) information_return = page;
   feedback = std::move(message);
   navigate(interface_page::notice);
 }
