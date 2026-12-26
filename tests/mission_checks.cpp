@@ -1032,6 +1032,34 @@ void check_failures(std::filesystem::path const &scratch) {
   }
 }
 
+void check_unkept_options(std::filesystem::path const &scratch) {
+  /// A change that can't be kept is told of, whichever way it was made, and Enter goes back to the option
+  for(bool const classic : {false, true}) {
+    for(auto const &[letters, file] : {std::pair{"os", "PILOT.SCR.tmp"}, {"og", "redux.cfg.tmp"}}) {
+      if(classic && std::string_view{letters} == "os") continue;               // Their music is on the main menu.
+      for(auto const by : {previous, next, accept}) {
+        menus shown{fresh(scratch / "unkept")};
+        shown.front.options().classic_menus = classic;
+        shown.type(classic ? "o" : letters);
+        if(classic) shown.front.command(down);
+        // A folder in the way of the file.
+        std::filesystem::create_directory(shown.career.save_directory() / file);
+        std::filesystem::create_directory(shown.folder / file);
+        std::string const about{std::format(" by command {} after '{}'{}", std::to_underlying(by), letters, classic ? " in the original menus" : "")};
+        try {
+          shown.front.command(by);
+        } catch(std::exception const &) {
+          check(false, "an option that can't be kept ends the game" + about);
+          continue;
+        }
+        check(shown.front.current_page() == interface_page::notice, "nothing is told of an option that can't be kept" + about);
+        shown.type("\n");
+        check(shown.front.current_page() == interface_page::control_setup, "the way back from an option that can't be kept leads elsewhere" + about);
+      }
+    }
+  }
+}
+
 void check_notices(std::filesystem::path const &scratch) {
   /// What goes wrong on a new page is told in its own look and size, and a tap anywhere goes back to it
   using size = graphics::page_canvas::size;
@@ -2088,6 +2116,7 @@ int main(int const argc, char const *const argv[]) {
   check_ways_back(scratch);
   check_failures(scratch);
   check_notices(scratch);
+  check_unkept_options(scratch);
   check_original_notice(scratch);
   check_arrows(scratch);
   check_wheel(scratch);

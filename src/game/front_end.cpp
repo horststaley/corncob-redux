@@ -931,7 +931,7 @@ void front_end::command(interface_command const command) {
     if(page == interface_page::records || page == interface_page::medals) detailed_records = !detailed_records;
     break;
   case interface_command::previous:
-    if(page == interface_page::control_setup) adjust_setting(-1);
+    if(page == interface_page::control_setup) attempt([this]{adjust_setting(-1);});
     choose_beside(-1);
     if(page == interface_page::missions || page == interface_page::mission) attempt([this]{choose_tab((shown_tab() + 3) % 4);});
     if(page == interface_page::new_theatre) {
@@ -944,7 +944,7 @@ void front_end::command(interface_command const command) {
     break;
   case interface_command::next:
     if(may_fly_again()) attempt([this]{fly_again();});
-    if(page == interface_page::control_setup) adjust_setting(1);
+    if(page == interface_page::control_setup) attempt([this]{adjust_setting(1);});
     choose_beside(1);
     if(page == interface_page::missions || page == interface_page::mission) attempt([this]{choose_tab((shown_tab() + 1) % 4);});
     if(page == interface_page::new_theatre) {
