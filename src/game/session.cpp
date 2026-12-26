@@ -7,6 +7,7 @@
 #include <numbers>
 #include <span>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 #include "maths/continuous.h"
 #include "maths/integer.h"
@@ -20,6 +21,8 @@
 namespace corncob::game {
 
 namespace {
+
+std::string_view constexpr boarded_notice{"Aircraft boarded - +/- throttle, arrows fly, Z/X rudder, F flaps, E exits"};
 
 bool has(resources::object_definition const &definition, world::object_property const property) noexcept {
   /// Keep original type properties distinct from each placed object's changing live flags
@@ -173,14 +176,20 @@ void session::press(action const command) {
   if(command == action::toggle_invulnerability) {
     set_invincible(theatre.expansion ? !invincible : true);
     if(invincible) {
-      damage = {};
-      damage.invincible = true;
-      angular.wing_damage = angular.rudder_damage = angular.stability_damage = 0;
-      damage.maximum_throttle = 200;
+      each_state([](player_state &state){
+        state.damage = {};
+        state.damage.invincible = true;
+        state.angular.wing_damage = state.angular.rudder_damage = state.angular.stability_damage = 0;
+        state.damage.maximum_throttle = 200;
+      });
     }
     return;
   }
   if(command == action::toggle_messages) {
+    if(other) {
+      notice = "There is no radio with two players";
+      return;
+    }
     messages = !messages;
     if(!messages) radio.reset();
     return;
@@ -188,8 +197,8 @@ void session::press(action const command) {
   if(command == action::toggle_map) {
     if(map) {
       map.reset();
-    } else if(theatre.training) {
-      notice = "Map mode is not available in training missions";
+    } else if(theatre.training || other) {
+      notice = other ? "Map mode is not available with two players" : "Map mode is not available in training missions";
     } else {
       map.emplace(this->observer());
     }
@@ -228,7 +237,7 @@ void session::press(action const command) {
     cockpit = !cockpit;
     return;
   }
-  if(paused || visiting_tower || finished()) return;
+  if(paused || visiting_tower || finished() || out(*this)) return;
   bool const flying{mode == player_mode::in_aircraft || (remote && controlled_aircraft)};
   switch(command) {
   case action::throttle_up:
@@ -546,9 +555,9 @@ void session::enter_aircraft(unsigned int const index) {
     notice = "Aircraft re-entered";
     return;
   }
-  weapons.rearm();
   if(controlled_aircraft) theatre.objects[*controlled_aircraft].aircraft_parking_flags |= aircraft_parking::keep_pose;
   controlled_aircraft = index;
+  weapons.rearm();
   aircraft = flight::aircraft_state{};
   rocket_timer = {
     .previous_tick{static_cast<uint16_t>(fast_ticks >> 6)},
@@ -579,7 +588,7 @@ void session::enter_aircraft(unsigned int const index) {
   mode = player_mode::in_aircraft;
   remote = false;
   cockpit = true;
-  notice = "Aircraft boarded - +/- throttle, arrows fly, Z/X rudder, F flaps, E exits";
+  notice = boarded_notice;
 }
 
 void session::check_aircraft_entry() {
@@ -592,6 +601,7 @@ void session::check_aircraft_entry() {
     auto const &object{theatre.objects[i]};
     if(object.type != world::object_type::aircraft || !object.has(world::object_flag::present)) continue;
     if(controlled_aircraft == i && !reentry_allowed) continue;
+    if(other && other->controlled_aircraft == i) continue;
     if(auto const distance{interaction_range(object.position, person.position)}; distance && *distance <= contact_distance) {
       enter_aircraft(i);
       return;
@@ -739,21 +749,34 @@ void session::update_aircraft(input_state const &input, flight::time_step const 
 
 void session::update_scenery() {
   /// Apply nearby permanent handlers while the session owns tower handoffs and one-time objective credit
-  if(theatre.expansion && at_home()) world::select_airfield(theatre, world::nearest_airfield(theatre, this->observer()));
+  // Two players keep the airfield they began at.
+  if(theatre.expansion && !other && at_home()) world::select_airfield(theatre, world::nearest_airfield(theatre, this->observer()));
   for(unsigned int i{0}; i != theatre.objects.size(); ++i) {
     auto &object{theatre.objects[i]};
     if(!object.has(world::object_flag::present) || !object.has(world::object_flag::updates)) continue;
-    auto const observer{this->observer()};
+    auto const player{nearer_player(object.position)};
+    auto const &visitor{state_of(player)};
+    auto const observer{other ? observer_of(visitor) : this->observer()};
+    bool const on_foot{visitor.mode == player_mode::on_foot};
     if(object.type == world::object_type::aircraft && !world::in_active_neighbourhood(object.position, observer)) continue;
-    if(object.type == world::object_type::aircraft && controlled_aircraft != i) {
-      if(advance_parked_aircraft(object, theatre.start, observer, parking, mode == player_mode::on_foot)) enter_aircraft(i);
+    if(object.type == world::object_type::aircraft && !flown_by(i)) {
+      // Only the first player can have arrived on foot, to be put aboard from farther off.
+      bool const arriving{player != 0 && std::exchange(parking.new_arrival, false)};
+      bool const boarded{advance_parked_aircraft(object, theatre.start, observer, parking, on_foot)};
+      if(arriving) parking.new_arrival = true;
+      if(boarded) {
+        select(player);
+        enter_aircraft(i);
+      }
     }
-    switch(advance_scenery(object, observer, mode == player_mode::on_foot, fast_ticks)) {
+    switch(advance_scenery(object, observer, state_of(player).mode == player_mode::on_foot, fast_ticks)) {
     case scenery_event::contact:
+      select(player);
       weapons.complete(object);
       notice = "Contact established - objective complete";
       break;
     case scenery_event::tower:
+      if(other) break;                                                          // One player's visit would stop the other's flight.
       clock.suspend();
       tower_request = visiting_tower = true;
       notice = "Airbase intelligence";
@@ -839,7 +862,11 @@ void session::advance(input_state const &input, std::optional<std::function_ref<
   advance_step(input, {}, draw_frame);
 }
 void session::advance_step(input_state const &requested, flight::time_step const step, std::optional<std::function_ref<void()>> const draw_frame) {
-  input_state input{requested};
+  std::array<input_state, 2> inputs{requested, second_input};
+  if(other) {
+    for(auto &each : inputs) each.accelerated_walking = false;                 // Two players' time never runs fast, so neither walks fast.
+  }
+  auto &input{inputs.front()};
   if(course) input.weapons = {};
   if(recording && !paused && !visiting_tower) {
     auto const frames{recording->frames()};
@@ -897,17 +924,42 @@ void session::advance_step(input_state const &requested, flight::time_step const
     return;
   }
   if(paused || visiting_tower || finished()) return;
-  walking = input.walk_forward || input.walk_backward || input.strafe != 0;
-  if(step.clock_tick && input.throttle_up) press(action::throttle_up);
-  if(step.clock_tick && input.throttle_down) press(action::throttle_down);
+  // Each stage of the step is done for both players before the next, so that neither gains by being the first. One who is
+  // out takes no part from the step after.
+  std::array<bool, 2> const playing{!out(state_of(0)), other && !out(state_of(1))};
+  unsigned int const chosen{selected};
+  // The step begins with the first player, whoever is chosen, and each later stage with the player the last ended with, as
+  // changing player costs the N64 more than some stages do. A stage's order is the same every step.
+  select(0);
+  auto each_player{[&](auto &&stage){
+    for(unsigned int const player : {selected, selected ^ 1u}) {
+      if(!playing[player]) continue;
+      select(player);
+      stage(inputs[player]);
+    }
+  }};
   advance_clock();
   if(step.clock_tick) frame = advance_frame(frame);
-  if(step.clock_tick) {
+  // A placed aircraft's time runs out in the end. With two players one lasts as long as it is flown, or looked on from by
+  // the one who died in it; left on foot, it is its pilot's no more once its time is up: its slot may be another's next.
+  if(other) {
+    each_state([&](player_state &state){
+      if(!state.controlled_aircraft) return;
+      auto &timer{theatre.objects[*state.controlled_aircraft].timer};
+      if((state.remote && !out(state)) || !on_foot_view(state)) timer = 32'000;
+      else if(timer == 0) state.controlled_aircraft.reset();
+    });
+  }
+  each_player([&](input_state const &input){
+    walking = input.walk_forward || input.walk_backward || input.strafe != 0;
+    if(!step.clock_tick) return;
+    if(input.throttle_up) press(action::throttle_up);
+    if(input.throttle_down) press(action::throttle_down);
     vision.advance(aircraft.body_force.z, mode != player_mode::in_aircraft, frame, {
       .elapsed{timing::physics_units_per_step},
       .normal{timing::physics_units_per_step},
     });
-  }
+  });
   for(auto &object : theatre.objects) {
     switch(object.type) {
     case world::object_type::wire_forcefield_x:
@@ -920,22 +972,59 @@ void session::advance_step(input_state const &requested, flight::time_step const
       break;
     }
   }
-  auto const observer{this->observer()};
+  std::array<maths::world_position, 2> observers;
+  auto context{[&](unsigned int const player) -> actor_context {
+    auto const &state{state_of(player)};
+    observers[player] = observer_of(state);
+    return {
+      .observer{observers[player]},
+      .target{state.controlled_aircraft ? state.aircraft.position : state.person.position},
+      .target_velocity{state.aircraft.velocity},
+      .on_foot{state.mode == player_mode::on_foot},
+      .timer{fast_ticks},
+      .player{player},
+    };
+  }};
+  // One who is out is nobody's target.
+  std::array<actor_context, 2> const contexts{context(playing[0] ? 0 : 1), context(playing[1] ? 1 : 0)};
+  auto const &observer{contexts.front().observer};
   auto const previous_objectives{weapons.stats().objectives_completed};
   // the original proximity channels consume the previous object pass before rebuilding their distances
   audible_proximity = enemies.proximity();
-  weapons.move(observer, step, mode == player_mode::on_foot, fast_ticks);
-  auto const &effects{enemies.advance({
-    .observer{observer},
-    .target{controlled_aircraft ? aircraft.position : person.position},
-    .target_velocity{aircraft.velocity},
-    .on_foot{mode == player_mode::on_foot},
-    .timer{fast_ticks},
-  }, step)};
-  if(step.clock_tick && effects.parking != parking_reset::unchanged) {
-    parking.resetting = effects.parking == parking_reset::enable;
+  weapons.move(observer, step, contexts.front().on_foot, fast_ticks, contexts.front().player);
+  // Two players keep the airfield they began at, whichever tower one of them nears.
+  enemies.advance(std::span{contexts}.first(playing[0] && playing[1] ? 2 : 1), step, other.has_value());
+  if(auto const reset{enemies.felt(0).parking}; step.clock_tick && reset != parking_reset::unchanged) {
+    parking.resetting = reset == parking_reset::enable;
     if(parking.resetting) parking.placed_count = 0;
   }
+  each_player([&](input_state const &){
+    feel_enemies(enemies.felt(selected), step);
+  });
+  weapons.collisions(observer);
+  update_scenery();
+  if(draw_frame) {
+    select(chosen);
+    (*draw_frame)();
+  }
+  select(0);                                                                   // Whoever the picture or the scenery's handlers left selected.
+  each_player([&](input_state const &){
+    meet_world(step);
+  });
+  each_player([&](input_state const &input){
+    move_player(input, enemies.felt(selected), step);
+  });
+  each_player([&](input_state const &input){
+    fire_weapons(input, step);
+  });
+  if(step.clock_tick) particles.advance(random);
+  each_player([&](input_state const &input){
+    report(input, previous_objectives, step);
+  });
+  select(chosen);
+}
+void session::feel_enemies(actor_effects const &effects, flight::time_step const step) {
+  /// What the actors' pass did to the player's view, course and freedom
   orb_distortion = effects.orb_distortion;
   if(mode == player_mode::on_foot && effects.capture_closing) {
     if(step.seconds > 0) {
@@ -954,7 +1043,7 @@ void session::advance_step(input_state const &requested, flight::time_step const
     std::array<int16_t, 3> constexpr rates{310, 186, 242};
     palette_phase[axis] += static_cast<uint16_t>(maths::multiply(timed_word(rates[axis], step), maths::word(effects.hallucination)));
   }
-  if(std::ranges::none_of(theatre.objects, [](auto const &object){
+  if(palette_phase != vec3<uint16_t>{0, 0, 0} && std::ranges::none_of(theatre.objects, [](auto const &object){
     return object.type == world::object_type::mindbender && object.has(world::object_flag::present);
   })) {
     palette_phase = vec3<uint16_t>{0, 0, 0};
@@ -963,17 +1052,16 @@ void session::advance_step(input_state const &requested, flight::time_step const
     mode = player_mode::rescued;
     notice = "Rescued";
   }
-
-  weapons.collisions(observer);
-  update_scenery();
-  if(draw_frame) (*draw_frame)();
+}
+void session::meet_world(flight::time_step const step) {
+  /// Portals and orbit, then what the player stands on and has flown into
   auto const transfer{std::exchange(pending_portal, portal_transfer::none)};
   if(transfer != portal_transfer::none) {
     transfer_portal(aircraft.position, theatre.start, transfer, random);
     continuous = {};
     flight::restore_attack_reading(aircraft);
     orb_distortion = 0;
-    enemies.refresh_census(aircraft.position);
+    refresh_enemies();
     retain_aircraft();
   }
   if(controlled_aircraft && (theatre.expansion || (experimental_clearance && aircraft.variant == flight::aircraft_variant::experimental))
@@ -983,6 +1071,9 @@ void session::advance_step(input_state const &requested, flight::time_step const
   }
   find_surfaces();
   check_aircraft_collisions(step);
+}
+void session::move_player(input_state const &input, actor_effects const &effects, flight::time_step const step) {
+  /// The player's head, aircraft and person, in the original's order
   angular.wing_damage = damage.wing;
   angular.rudder_damage = damage.rudder;
   angular.stability_damage = damage.stability;
@@ -1048,6 +1139,9 @@ void session::advance_step(input_state const &requested, flight::time_step const
     keep_person_out_of_solids(person_before);
     check_aircraft_entry();
   }
+}
+void session::fire_weapons(input_state const &input, flight::time_step const step) {
+  /// The rocket and the guns, once everyone has moved
   bool const rocket_ready{rocket_timer.advance(aircraft, static_cast<uint16_t>(fast_ticks >> 6), static_cast<uint16_t>(step.elapsed), static_cast<uint16_t>(step.normal))};
   if(rocket_ready && rocket_requested && !airframe_destroyed && (mode == player_mode::in_aircraft || remote)) {
     aircraft.rocket = true;
@@ -1064,7 +1158,9 @@ void session::advance_step(input_state const &requested, flight::time_step const
     .remote{remote},
     .crashed{landing.crash_landing},
   }, fast_ticks, step);
-  if(step.clock_tick) particles.advance(random);
+}
+void session::report(input_state const &input, unsigned int const previous_objectives, flight::time_step const step) {
+  /// The warnings, the slalom's progress and the radio, from where the step left the player
   bool const was_low{low_altitude};
   low_altitude = mode == player_mode::in_aircraft && !aircraft.on_ground && aircraft.position.z >= 0 && aircraft.position.z < (was_low ? 5000 : 4500);
   if(course && course->advance(this->observer(), mode == player_mode::in_aircraft ? aircraft.on_ground : person.standing, at_home())) {
@@ -1090,14 +1186,85 @@ maths::random_source &session::random_stream() noexcept {
 }
 
 bool session::viewing_on_foot() const {
+  return on_foot_view(*this);
+}
+bool session::on_foot_view(player_state const &state) const {
   /// The camera follows the pilot rather than the aircraft
-  return mode != player_mode::in_aircraft && (!controlled_aircraft || theatre.objects[*controlled_aircraft].has(world::object_flag::present));
+  return state.mode != player_mode::in_aircraft && (!state.controlled_aircraft || theatre.objects[*state.controlled_aircraft].has(world::object_flag::present));
+}
+maths::world_position session::observer_of(player_state const &state) const {
+  return maths::world_position{on_foot_view(state) ? state.person.position : state.aircraft.position};
+}
+player_state const &session::state_of(unsigned int const player) const noexcept {
+  return other && player != selected ? *other : *this;
+}
+bool session::out(player_state const &state) noexcept {
+  /// Neither walking nor flying any more: killed, captured, rescued or home
+  return state.mode != player_mode::on_foot && state.mode != player_mode::in_aircraft;
+}
+unsigned int session::nearer_player(maths::world_position const &position) const {
+  /// The player nearer to a place, of those still in the game
+  if(!other || out(state_of(1))) return 0;
+  return out(state_of(0)) || world::second_is_nearer(position, observer_of(state_of(0)), observer_of(state_of(1))) ? 1 : 0;
+}
+void session::select(unsigned int const player) noexcept {
+  if(!other || player > 1 || player == selected) return;
+  std::swap(static_cast<player_state &>(*this), *other);
+  selected = player;
+}
+void session::each_state(std::function_ref<void(player_state &)> const change) {
+  change(*this);
+  if(other) change(*other);
+}
+void session::add_second_player(maths::world_position const &position, maths::angles const attitude) {
+  /// The first player keeps their own state; the second begins aboard, and neither hears the radio, whose notices stop the game
+  // One player's aircraft can run out of time, even flown, and its slot be free or another's: then it is too late to join.
+  bool const kept{!controlled_aircraft || (theatre.objects[*controlled_aircraft].type == world::object_type::aircraft && theatre.objects[*controlled_aircraft].flags != 0)};
+  if(other || course || recording || builder || map || visiting_tower || !kept) throw std::logic_error{"A second player cannot join this game"};
+  maths::world_position const start{position};                                  // The place may be the first player's own, which choosing the second puts away.
+  other.emplace();
+  select(1);
+  try {
+    start_in_aircraft(start, attitude);
+  } catch(...) {
+    select(0);
+    other.reset();
+    throw;
+  }
+  select(0);
+  messages = false;
+  radio.reset();
+}
+void session::start_in_aircraft(maths::world_position const &position, maths::angles const attitude) {
+  /// All the player had is new but how they like their view; the aircraft they had is gone, its slot free for the new one
+  /// Looking around ends too, as on leaving an aircraft: it takes the stick from the aircraft
+  // What can run out of memory comes first; boarding then tells them the same in the room this has taken.
+  player_state fresh;
+  fresh.notice = boarded_notice;
+  auto const flags{controlled_aircraft ? std::exchange(theatre.objects[*controlled_aircraft].flags, uint16_t{0}) : uint16_t{0}};
+  auto const index{weapons.spawn(world::object_type::aircraft, position)};
+  if(!index) {
+    if(controlled_aircraft) theatre.objects[*controlled_aircraft].flags = flags;
+    throw std::runtime_error{"No free aircraft slot"};
+  }
+  fresh.rear = rear;
+  fresh.chase_view = chase_view;
+  fresh.ground_detail = ground_detail;
+  fresh.person.position = maths::world_position{position};
+  enemies.release(selected);                                                   // A rescue or a capture was the last life's.
+  bool const cockpit_kept{cockpit};
+  static_cast<player_state &>(*this) = std::move(fresh);
+  theatre.objects[*index].attitude = attitude;
+  enter_aircraft(*index);
+  cockpit = cockpit_kept;
+  if(selected == 0) parking.new_arrival = false;
+  refresh_enemies();
 }
 maths::world_position session::observer() const {
   /// The camera's position alone: the simulation reads it for every object it updates, each step
   if(builder) return builder->camera().position;
   if(map) return map->camera().position;
-  return maths::world_position{viewing_on_foot() ? person.position : aircraft.position};
+  return observer_of(*this);
 }
 graphics::camera session::camera() const {
   if(builder) return builder->camera();
@@ -1328,6 +1495,7 @@ bool session::in_builder() const noexcept {
   return builder.has_value();
 }
 void session::begin_recording(std::span<uint8_t const> const data) {
+  if(other) throw std::logic_error{"Two players cannot watch a recording"};
   recording.emplace(data);
   recorded_index = recorded_ticks = 0;
   recording_complete = false;
@@ -1351,6 +1519,7 @@ void session::begin_recording(std::span<uint8_t const> const data) {
 }
 void session::begin_builder() {
   /// A builder copy remains frozen until saved; its original embedded definition is never modified.
+  if(other) throw std::logic_error{"Two players cannot build a mission"};
   builder.emplace(theatre, geometry);
   invincible = true;
 }
@@ -1444,6 +1613,11 @@ sortie_statistics session::results(bool const aborted) const {
   if(aborted) result.mark(sortie_status::aborted);
   return result;
 }
+player_state const *session::flown_by(unsigned int const index) const noexcept {
+  /// The player whose aircraft a placed object is, or none
+  if(controlled_aircraft == index) return this;
+  return other && other->controlled_aircraft == index ? &*other : nullptr;
+}
 world::theatre session::snapshot() const {
   /// Preserve permanent live placements and return the retained aircraft to the saved world, excluding ephemeral particles and bullets
   world::theatre result;
@@ -1462,12 +1636,12 @@ world::theatre session::snapshot() const {
     auto const &object{theatre.objects[i]};
     auto const &definition{geometry.definition(object.type)};
     if(i >= weapons.stored_objects() && (definition.properties & std::to_underlying(world::object_property::temporary)) != 0) continue;
-    if(controlled_aircraft == i) {
+    if(auto const *const owner{flown_by(i)}) {
       auto retained{object};
       retained.flags |= std::to_underlying(world::object_flag::present);
-      retained.position = maths::world_position{aircraft.position};
-      retained.attitude = aircraft.attitude;
-      if(landing.crash_landing || airframe_destroyed) retained.flags = static_cast<uint16_t>((retained.flags | 0x104u) & ~8u);
+      retained.position = maths::world_position{owner->aircraft.position};
+      retained.attitude = owner->aircraft.attitude;
+      if(owner->landing.crash_landing || owner->airframe_destroyed) retained.flags = static_cast<uint16_t>((retained.flags | 0x104u) & ~8u);
       result.objects.push_back(std::move(retained));
     } else if(object.has(world::object_flag::present)) result.objects.push_back(object);
   }
@@ -1475,8 +1649,8 @@ world::theatre session::snapshot() const {
 }
 bool session::finished() const noexcept {
   if(recording_complete) return true;
-  /// Terminal sortie states leave flight input and simulation to the result/front-end flow
-  return mode != player_mode::on_foot && mode != player_mode::in_aircraft;
+  /// Terminal sortie states leave flight input and simulation to the result/front-end flow; of two players, once both are out
+  return out(*this) && (!other || out(*other));
 }
 void session::relocate(world::mission_start const &start) {
   continuous = {};
@@ -1505,7 +1679,7 @@ void session::relocate(world::mission_start const &start) {
   };
   left_ground = true;
   retain_aircraft();
-  enemies.refresh_census(aircraft.position);
+  refresh_enemies();
   notice = start.title;
 }
 bool session::request_exit() {
@@ -1559,12 +1733,12 @@ void session::resume_from_tower() {
 void session::set_invincible(bool const value) noexcept {
   /// Training's invulnerability setting is the original damage immunity flag
   invincible = value;
-  damage.invincible = value;
+  each_state([value](player_state &state){state.damage.invincible = value;});
 }
 void session::set_beginner_flight(bool const enabled) noexcept {
   /// The original beginner aerodynamics adds gentle pitch-to-level feedback without changing the force model
   beginner_flight = enabled;
-  angular.beginner_flight = enabled;
+  each_state([enabled](player_state &state){state.angular.beginner_flight = enabled;});
 }
 void session::set_experimental_clearance(bool const permitted) noexcept {
   /// Campaign rank grants access to the black experimental aircraft's throttle
@@ -1573,16 +1747,23 @@ void session::set_experimental_clearance(bool const permitted) noexcept {
 void session::begin_scripted_flight(maths::world_position const &position, maths::angles const attitude, int16_t const speed,
                                     uint16_t const throttle, bool const flaps, uint32_t const seed, bool const experimental) {
   /// A new aircraft flying from here for a scripted flight: seeded, invulnerable and without radio messages
+  // One of two players starts again for it, first, as that changes nothing if there is no room.
+  if(other) start_in_aircraft(position, attitude);
   random = maths::random_source{seed};
   messages = false;
   set_invincible(true);
   set_experimental_clearance(true);
-  auto const index{weapons.spawn(world::object_type::aircraft, position)};
-  if(!index) throw std::runtime_error{"No free aircraft slot"};
-  auto &object{theatre.objects[*index]};
-  object.flags &= static_cast<uint16_t>(~0x104u);
-  if(experimental) object.flags |= 0x2000;
-  enter_aircraft(*index);
+  if(!other) {
+    auto const index{weapons.spawn(world::object_type::aircraft, position)};
+    if(!index) throw std::runtime_error{"No free aircraft slot"};
+    auto &object{theatre.objects[*index]};
+    object.flags &= static_cast<uint16_t>(~0x104u);
+    if(experimental) object.flags |= 0x2000;
+    enter_aircraft(*index);
+  } else if(experimental) {
+    theatre.objects[*controlled_aircraft].flags |= 0x2000;
+    aircraft.variant = flight::aircraft_variant::experimental;
+  }
   aircraft.position = position;
   aircraft.attitude = attitude;
   aircraft.world_to_body = maths::make_rotation(attitude);
@@ -1596,7 +1777,13 @@ void session::begin_scripted_flight(maths::world_position const &position, maths
   landing.stopped = false;
   left_ground = !aircraft.on_ground;
   retain_aircraft();
-  enemies.refresh_census(position);
+  refresh_enemies();
+}
+void session::refresh_enemies() {
+  /// The enemies about the players still in the game are counted afresh, the selected one having come from elsewhere
+  if(!other || out(*other)) return enemies.refresh_census(aircraft.position);
+  auto const second{observer_of(*other)};
+  enemies.refresh_census(aircraft.position, &second);
 }
 
 } // namespace corncob::game
