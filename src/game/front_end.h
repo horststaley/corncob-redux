@@ -332,6 +332,9 @@ private:
   void render_missions(render::framebuffer &target) const;
   // The main menu and the options, unless they are the original's, and the pages with all the rest and before leaving.
   bool at_home() const noexcept;
+  // On a phone's screen, where nothing but Exit, once answered, closes the app.
+  bool on_phone() const noexcept;
+  void leave_game();
   bool grouped_options() const noexcept;
   void render_home(render::framebuffer &target) const;
   void render_more(render::framebuffer &target) const;
@@ -435,6 +438,8 @@ public:
   // The heading or title of the screen last drawn, for the window's title; empty on screens drawn without one.
   std::string_view screen_title() const noexcept;
   bool quitting() const noexcept;
+  // Whether Escape does anything on the page: a phone's main menu has nothing before it.
+  bool goes_back() const noexcept;
   interface_page current_page() const noexcept;
 };
 

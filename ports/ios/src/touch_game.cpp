@@ -1251,6 +1251,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     shown.fills = front.fills_screen();
     shown.places = front.page_size();
     shown.naming = front.editing_name();
+    shown.back = front.goes_back();
     shown.settings = front.current_page() == game::interface_page::menu;
     shown.menu_text = shown.naming || front.asking_number() || front.current_page() == game::interface_page::briefing;
     s.frame_timer.cancel();

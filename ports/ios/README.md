@@ -175,8 +175,10 @@ On foot's pop-out: **RESCUE** (calls rescue), **CHUTE**, **MAP**, **RADIO**,
 the flight buttons, from where you stand.
 
 In the menus, the arrows move as the arrow keys do, **OK** is Enter and
-**BACK** is Escape. Where the game asks for a name, **ABC** brings up the
-on-screen keyboard. The main menu, the missions, the options and **More** fill
+**BACK** is Escape. The main menu has nothing to go back to, so **BACK** isn't
+shown there and Escape does nothing: only **Exit game**, under **More**, or
+**Exit** in the original menus, closes the app, and it asks first. Where the
+game asks for a name, **ABC** brings up the on-screen keyboard. The main menu, the missions, the options and **More** fill
 the screen, with as many rows as fit it at a thumb's height, more of them on an
 unfolded iPhone Duo; the original menus keep their own shape, between the
 buttons. The options leave out the mouse's and the window's, which do nothing

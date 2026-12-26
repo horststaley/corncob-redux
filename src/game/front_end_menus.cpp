@@ -309,10 +309,10 @@ void front_end::render_menus(render::framebuffer &target) const {
     screen.colours(1, 3, 6);
     screen.heading("Campaigns and Worlds");
     screen.panel(8, 6, 71, 21);
-    std::array<std::string_view, 9> constexpr choices{
+    std::array<std::string_view, 9> const choices{
       "\\Earth campaign", "\\Other Worlds campaign", "\\Practice and example worlds",
       "recorded \\Demonstration flights", "mission \\Builder",
-      "mission builder \\Instructions", "Other Worlds gameplay \\Hints", "Other Worlds \\Title animation", "\\Return to main menu",
+      "mission builder \\Instructions", "Other Worlds gameplay \\Hints", "Other Worlds \\Title animation", menu_before == interface_page::more ? "\\Return to More" : "\\Return to main menu",
     };
     options(14, 8, choices, selection);
     rows_of(interface_page::campaigns, 14, 8, 70, choices.size());

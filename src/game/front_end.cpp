@@ -54,7 +54,7 @@ front_end::front_end(resources::collection const &assets, campaign_store &campai
 }
 unsigned int front_end::first_choice(interface_page const of) const noexcept {
   /// The original main menu opens on its training missions
-  return of == interface_page::menu && settings.classic_menus ? 2 : 0;
+  return of == interface_page::menu && settings.classic_menus && !session_running ? 2 : 0;
 }
 resources::collection const &front_end::campaign_assets() const noexcept {
   return campaign.current_campaign() == world::campaign_id::earth ? assets : expansion_assets;
@@ -338,7 +338,7 @@ void front_end::accept() {
           information(1);
           break;
         case 10:
-          quit_requested = true;
+          leave_game();
           break;
         }
       }
@@ -967,11 +967,8 @@ void front_end::command(interface_command const command) {
     case interface_page::menu:
       if(session_running) {
         page = interface_page::flight;
-      } else if(at_home()) {
-        navigate(interface_page::leaving);
-        selection = 1;
-      } else {
-        quit_requested = true;
+      } else if(!on_phone()) {
+        leave_game();
       }
       break;
     case interface_page::mission_briefing:
@@ -1032,6 +1029,9 @@ void front_end::command(interface_command const command) {
       } else {
         navigate(menu_before);
       }
+      break;
+    case interface_page::registration:
+      navigate(settings.classic_menus ? interface_page::menu : information_return);
       break;
     case interface_page::unavailable_pilot:
       accept();
@@ -1157,6 +1157,7 @@ void front_end::begin_flight() {
   /// A newly created native session owns the selected theatre until its sortie ends
   session_running = true;
   page = interface_page::flight;
+  menu_before = interface_page::menu;                                          // Where leaving its outcome goes.
 }
 void front_end::show_flight_help() {
   if(page == interface_page::bindings) return;
@@ -2151,6 +2152,9 @@ bool front_end::in_flight() const noexcept {
 }
 std::string_view front_end::screen_title() const noexcept {
   return shown_name;
+}
+bool front_end::goes_back() const noexcept {
+  return page != interface_page::menu || session_running || !on_phone();
 }
 bool front_end::quitting() const noexcept {
   /// Keep window-system shutdown outside the core menu state machine

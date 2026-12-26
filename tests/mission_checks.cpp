@@ -15,7 +15,9 @@
 #include <string_view>
 #include <vector>
 #include "game/front_end.h"
+#include "game/key_input.h"
 #include "game/menu_touch.h"
+#include "game/session.h"
 #include "graphics/page_canvas.h"
 #include "render/framebuffer.h"
 #include "resources/airfield_survey.h"
@@ -1331,6 +1333,41 @@ void check_every_action(std::filesystem::path const &scratch) {
   check(building.front.in_flight(), "Escape on the paused menu does other than go on");
 }
 
+void check_returns(std::filesystem::path const &scratch) {
+  /// Ways back that a mission, a paused flight or the campaigns' page lie between
+  menus flown{fresh(scratch / "returns")};
+  flown.type("m\nf");
+  check(flown.front.take_launch().has_value(), "the first world doesn't fly");
+  flown.front.begin_flight();
+  game::sortie_statistics landed;
+  landed.mark(game::sortie_status::home);
+  landed.mark(game::sortie_status::landed);
+  flown.front.finish_sortie(landed);
+  check(flown.front.current_page() == interface_page::outcome, "a flight has no outcome");
+  flown.type("~");
+  check(flown.front.current_page() == interface_page::menu, "Escape on a flight's outcome goes elsewhere than to the main menu");
+  menus paused{fresh(scratch / "returns-paused")};
+  paused.front.begin_flight();
+  paused.front.show_menu();
+  paused.front.command(down);
+  paused.type("\na");
+  for(int n{0}; n != 8 && !paused.front.options().classic_menus; ++n) {
+    paused.front.command(next);
+    if(!paused.front.options().classic_menus) {
+      paused.front.command(previous);
+      paused.front.command(down);
+    }
+  }
+  check(paused.front.options().classic_menus, "a paused flight's options don't bring the original menus back");
+  paused.type("~\n");
+  check(paused.front.current_page() == interface_page::control_setup, "changing the menus moves a paused flight's choice");
+  for(auto const &[way, page] : std::initializer_list<std::pair<std::string_view, interface_page>>{{"rcr", interface_page::more}, {"rc~", interface_page::more}, {"rch~", interface_page::campaigns}, {"rch\n", interface_page::campaigns}, {"rci~", interface_page::campaigns}, {"rh~", interface_page::more}, {"rr~", interface_page::more}}) {
+    menus shown{fresh(scratch / "returns-pages")};
+    shown.type(way);
+    check(shown.front.current_page() == page, std::format("'{}' comes back to another page, {}", way, static_cast<int>(shown.front.current_page())));
+  }
+}
+
 void check_leaving(std::filesystem::path const &scratch) {
   /// Leaving takes a deliberate answer, however the question comes up
   for(std::string_view const way : {"~", "rx"}) {
@@ -1341,6 +1378,52 @@ void check_leaving(std::filesystem::path const &scratch) {
       shown.type(answer);
       check(shown.front.quitting() == leaves, std::format("'{}' to leaving does otherwise", answer));
       check(leaves || shown.front.current_page() == (way == "~" ? interface_page::menu : interface_page::more), "staying goes elsewhere than where the player was");
+    }
+  }
+}
+
+void check_back(std::filesystem::path const &scratch) {
+  /// BACK is Escape's key: on a phone's main menu it leaves the app running, after a flight's reports too, and Exit asks first
+  using corncob::platform::key_action;
+  corncob::graphics::menu_screen constexpr phone{.height{360}, .left{60}, .top{8}, .across{760}, .down{376}, .thumb{44}};
+  for(bool const classic : {false, true}) {
+    for(bool const on_phone : {true, false}) {
+      std::string const about{std::format(" with the {} menus on {}", classic ? "original" : "new", on_phone ? "a phone" : "the desktop")};
+      auto open{[&](menus &shown){
+        shown.front.options().classic_menus = classic;
+        if(on_phone) shown.front.use_screen(phone);
+      }};
+      menus shown{fresh(scratch / "back")};
+      open(shown);
+      std::unique_ptr<game::session> none;
+      bool sound{false};
+      game::key_state keys{.game{none}, .front{shown.front}, .sound_enabled{sound}};
+      auto back{[&]{
+        for(auto const change : {key_action::press, key_action::release}) game::handle_key(keys, corncob::platform::key::escape, change, 0);
+      }};
+      shown.front.begin_flight();
+      check(shown.front.goes_back(), "a flight has no way back" + about);
+      game::sortie_statistics landed;
+      landed.mark(game::sortie_status::home);
+      landed.mark(game::sortie_status::landed);
+      shown.front.finish_sortie(landed);
+      for(int n{0}; n != 12 && shown.front.current_page() != interface_page::menu; ++n) back();
+      check(shown.front.current_page() == interface_page::menu && !shown.front.quitting(), "Escape doesn't come from the reports to the main menu" + about);
+      check(shown.front.goes_back() != on_phone, "BACK shows on the main menu otherwise than where it does something" + about);
+      back();
+      check(shown.front.quitting() == (classic && !on_phone), "Escape on the main menu ends the game otherwise" + about);
+      if(on_phone) check(shown.front.current_page() == interface_page::menu, "Escape on a phone's main menu goes elsewhere" + about);
+      menus other{fresh(scratch / "exit")};
+      open(other);
+      other.type(classic ? "x" : "rx");
+      check(other.front.quitting() == (classic && !on_phone), "Exit ends the game otherwise" + about);
+      if(!other.front.quitting()) {
+        check(other.front.current_page() == interface_page::leaving && other.front.goes_back(), "Exit doesn't ask" + about);
+        other.type("~");
+        check(!other.front.quitting() && other.front.current_page() == (classic ? interface_page::menu : interface_page::more), "staying goes elsewhere" + about);
+        other.type("xx");
+        check(other.front.quitting(), "Exit, answered, doesn't end the game" + about);
+      }
     }
   }
 }
@@ -1379,6 +1462,8 @@ int main(int const argc, char const *const argv[]) {
   check_classic(scratch);
   check_every_action(scratch);
   check_leaving(scratch);
+  check_back(scratch);
+  check_returns(scratch);
   check_settings(scratch);
   std::filesystem::remove_all(scratch);
   if(failures != 0) return EXIT_FAILURE;
