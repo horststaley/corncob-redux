@@ -27,6 +27,8 @@ public:
   // Has a player who could not start again try at the next tick.
   void retry(unsigned int player) noexcept;
   unsigned int wins(unsigned int player) const noexcept;
+  // Whether a player has lost their aircraft and not started again.
+  bool waiting(unsigned int player) const noexcept;
   std::optional<unsigned int> winner() const noexcept;
   // Won, and looked on at long enough: nothing counts any more.
   bool over() const noexcept;

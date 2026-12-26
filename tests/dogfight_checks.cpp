@@ -138,6 +138,7 @@ void check_losses(geometry_bank const &geometry) {
     });
     for(unsigned int step{0}; step != 400 && broken.score() == score{0, 0}; ++step) broken.session.advance({});
     require(broken.mode(player) == in_aircraft && broken.score() == lost, "a crash landing is not the other's win");
+    require(broken.of(player, [](game::session &game){return game::flight_line(game).ends_with("  AIRCRAFT LOST");}), "a player still aboard a broken aircraft is not told it is lost");
 
     both.of(player, [](game::session &game){game.press(game::action::eject); return true;});
     both.session.advance({});
@@ -152,6 +153,21 @@ void check_losses(geometry_bank const &geometry) {
     both.wait();
     both.wait();
     require(both.mode(player) == in_aircraft && std::abs(both.place(player) - away) > 300'000, "a player started again beside the other");
+
+    // The other has left their aircraft at one end and stands at the other: it is the pilot who counts.
+    fight walking{geometry};
+    std::array const ends{walking.place(player), walking.place(other)};
+    walking.crash(player);
+    walking.session.advance({});
+    for(unsigned int step{1}; step != game::dogfight::wait; ++step) walking.session.advance({});
+    walking.of(other, [&](game::session &game){
+      const_cast<corncob::flight::aircraft_state &>(game.craft()).position.y += 50'000; // Off the runway, clear of who starts there.
+      game.press(game::action::eject);
+      const_cast<game::person_state &>(game.pilot()).position.x = ends[0];
+      return true;
+    });
+    for(unsigned int step{0}; step != 3; ++step) walking.session.advance({});
+    require(walking.mode(player) == in_aircraft && walking.mode(other) == on_foot && std::abs(walking.place(player) - ends[1]) < 1000, "a player started again beside the other's pilot");
   }
 
   // Both at once, whoever goes first.

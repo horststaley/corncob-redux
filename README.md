@@ -316,8 +316,8 @@ aircraft is lost when it is shot down, at a damage of 20 (the line shows
 11/20), when it crashes, and when its pilot leaves it, whatever caused it: the
 other player, White Sands' own defences, or the ground. Both losing theirs at
 the same moment win one each. The first to five wins has won, but at five all
-the next loss decides. Then Start or P begins another match, and Back leaves;
-the Escape menu leaves at any time.
+the next loss decides. Then Start or P begins another match, and Back or
+Escape leaves; before that, the Escape menu leaves.
 
 | Option | Purpose |
 | --- | --- |

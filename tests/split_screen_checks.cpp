@@ -12,6 +12,7 @@
 #include <vector>
 #include "game/campaign.h"
 #include "game/front_end.h"
+#include "game/key_input.h"
 #include "game/session.h"
 #include "game/split_screen.h"
 #include "game/two_players.h"
@@ -422,6 +423,35 @@ void check_menu(corncob::resources::collection const &assets, std::filesystem::p
   require(career.pilots().empty() && career.theatres().empty(), "a game for two wrote to the careers");
 }
 
+void check_end_keys(corncob::resources::geometry_bank const &geometry, corncob::resources::collection const &assets, std::filesystem::path const &scratch) {
+  /// At a match's end the keyboard's P begins another and Escape leaves; before it both show the menu
+  namespace keys = corncob::platform::key;
+  using enum game::interface_page;
+  game::campaign_store career{scratch};
+  auto session{std::make_unique<game::session>(geometry, world::load_theatre(game::two_player_world))};
+  game::begin_two_players(*session);
+  auto const front{std::make_unique<game::front_end>(assets, career, true)};
+  bool sound{false};
+  game::key_state state{session, *front, sound};
+  auto press{[&](int const key){
+    front->begin_flight();
+    game::handle_key(state, key, corncob::platform::key_action::release, 0);
+  }};
+  for(int const key : {static_cast<int>(keys::escape), static_cast<int>(keys::letter('P'))}) {
+    press(key);
+    require(front->current_page() == menu && !front->take_finish() && !session->is_paused(), "a key ended or paused a match that goes on");
+  }
+  for(unsigned int round{0}; round != game::dogfight::wins_needed; ++round) {
+    session->press(game::action::eject);
+    for(unsigned int step{0}; step <= game::dogfight::wait; ++step) session->advance({});
+  }
+  require(session->contest()->over(), "five losses did not end the match");
+  press(keys::escape);
+  require(front->take_finish(), "Escape does not leave once a match is over");
+  press(keys::letter('P'));
+  require(front->current_page() == flight && !session->contest()->over() && !session->is_paused(), "P does not begin another match");
+}
+
 } // anonymous namespace
 
 int main(int const argc, char const *const argv[]) {
@@ -438,6 +468,7 @@ int main(int const argc, char const *const argv[]) {
   check_other(geometry);
   check_parachute(geometry, assets);
   check_menu(assets, scratch);
+  check_end_keys(geometry, assets, scratch);
   std::cout << "Two players share one screen, each with their own controller, view and readings" << std::endl;
   return EXIT_SUCCESS;
 }

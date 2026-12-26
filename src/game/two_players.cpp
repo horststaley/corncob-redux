@@ -176,7 +176,7 @@ std::string flight_line(session const &game) {
       return std::format("YOU {} {}-{}   START OR P: PLAY AGAIN   BACK OR ESC: LEAVE", match->winner() == player ? "WIN" : "LOSE", match->wins(player), match->wins(1 - player));
     }
     wins = std::format("WINS {}-{}  ", match->wins(player), match->wins(1 - player));
-    if(game.player() != player_mode::in_aircraft) return wins + "AIRCRAFT LOST" + paused;
+    if(match->waiting(player) || game.player() != player_mode::in_aircraft) return wins + "AIRCRAFT LOST" + paused;
   }
   if(game.player() == player_mode::on_foot) return "ON FOOT" + paused;
   if(game.player() != player_mode::in_aircraft) return "OUT" + paused;

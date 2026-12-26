@@ -26,6 +26,9 @@ void dogfight::retry(unsigned int const player) noexcept {
 unsigned int dogfight::wins(unsigned int const player) const noexcept {
   return scores[player];
 }
+bool dogfight::waiting(unsigned int const player) const noexcept {
+  return waits[player] != 0;
+}
 std::optional<unsigned int> dogfight::winner() const noexcept {
   if(scores[0] == scores[1] || (scores[0] < wins_needed && scores[1] < wins_needed)) return std::nullopt;
   return scores[0] > scores[1] ? 0 : 1;

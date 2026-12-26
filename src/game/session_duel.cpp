@@ -126,7 +126,7 @@ void session::judge(flight::time_step const step) {
   for(unsigned int const player : {0u, 1u}) {
     if(!again[player]) continue;
     // Both starting again have a place each; one alone goes where the other isn't.
-    maths::world_position const opponent{state_of(1 - player).aircraft.position};
+    auto const opponent{observer_of(state_of(1 - player))};                    // The pilot, once they have left their aircraft.
     auto from_opponent{[&](start_place const &place){
       return std::abs(static_cast<int64_t>(place.position.x) - opponent.x) + std::abs(static_cast<int64_t>(place.position.y) - opponent.y);
     }};
