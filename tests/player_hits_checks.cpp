@@ -94,6 +94,8 @@ void check_shots(geometry_bank const &geometry) {
     guns.shoot(player, {.gun{true}}, 60);
     require(guns.damage(1 - player) >= 5 && guns.damage(player) == 0, "a player's guns do not hurt the other alone");
     duel missiles{geometry};
+    // aloft, as from the runway it falls to the ground before it is there
+    for(unsigned int const each : {0u, 1u}) missiles.of(each, [](game::session &game){const_cast<corncob::flight::aircraft_state &>(game.craft()).position.z += 20'000;});
     missiles.shoot(player, {.missile{true}}, 1);
     missiles.shoot(player, {}, 40);
     require(missiles.damage(1 - player) >= 6 && missiles.damage(player) == 0, "a player's missile does not hurt the other alone");
@@ -312,6 +314,22 @@ void check_ramming(geometry_bank const &geometry) {
 
 } // anonymous namespace
 
+void check_level_missile(geometry_bank const &geometry) {
+  /// A missile fired from the runway goes off on the ground ahead at any frame rate, and hurts its own aircraft alike
+  for(double const rate : {25.5, 27.0, 50.0, 59.94, 60.0, 75.0, 144.0}) {
+    for(unsigned int const player : {0u, 1u}) {
+      duel parked{geometry};
+      game::input_state const firing{.weapons{.missile{true}}};
+      for(double time{0}; time < 3; time += 1 / rate) {
+        auto const &input{parked.session.sounds().missiles == 0 ? firing : game::input_state{}};
+        parked.session.set_second_input(player == 1 ? input : game::input_state{});
+        parked.session.advance_time(player == 0 ? input : game::input_state{}, 1 / rate);
+      }
+      require(parked.session.sounds().missiles == 1 && parked.damage(player) == 6, "at " + std::to_string(rate) + " frames a second a missile fired on the runway cost " + std::to_string(parked.damage(player)));
+    }
+  }
+}
+
 int main() {
   geometry_bank const geometry{corncob::resources::engine_data_asset()};
   check_shots(geometry);
@@ -320,6 +338,7 @@ int main() {
   check_foot(geometry);
   check_spent(geometry);
   check_ramming(geometry);
+  check_level_missile(geometry);
   std::cout << "Two players hurt each other alike, whichever goes first" << std::endl;
   return EXIT_SUCCESS;
 }
