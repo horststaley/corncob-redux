@@ -964,6 +964,31 @@ void check_edges(workshop const &shop) {
   }
 }
 
+void check_gaps(workshop const &shop) {
+  /// Beside the buttons of the menus' newer pages, on a heading or in a gap, a tap does nothing
+  unsigned int tried{0};
+  for(auto const &each : scenarios()) {
+    if(each.page != interface_page::missions && each.page != interface_page::mission) continue;
+    for(double const thumb : {0.0, 44.0}) {
+      auto const shown{shop.open(each, "one")};
+      shown->front.use_screen({.thumb{thumb}});
+      shown->draw();
+      std::vector<game::menu_spot> const spots{shown->front.tappable().begin(), shown->front.tappable().end()};
+      for(double y{1.5}; y < 400; y += 2) {
+        for(double x{1.5}; x < 640; x += 2) {
+          if(std::ranges::any_of(spots, [&](auto const &spot){return x >= spot.left - 1 && x < spot.right + 1 && y >= spot.top - 1 && y < spot.bottom + 1;})) continue;
+          ++tried;
+          if(auto const took{shown->front.tap(x, y)}) {
+            check(false, std::format("a tap at {}, {} beside the buttons of {} takes {}", x, y, each.name, *took));
+            y = 400;
+            break;
+          }
+        }
+      }
+    }
+  }
+  check(tried > 1000, "nothing stands beside the buttons");
+}
 void check_words(workshop const &shop) {
   /// Words beside what can be tapped do nothing, as those of a question whose answers stand under it
   unsigned int tried{0};
@@ -1194,6 +1219,7 @@ int main(int const argc, char const *const argv[]) {
   check_rows(shop);
   check_next(shop);
   check_edges(shop);
+  check_gaps(shop);
   check_words(shop);
   check_backslashes(shop);
   check_names(shop);

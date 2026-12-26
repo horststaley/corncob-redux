@@ -1526,10 +1526,11 @@ bool front_end::any_key_continues() const {
   }
 }
 std::optional<std::string> front_end::tap(double const x, double const y) {
-  /// A place between things to tap goes to the nearest, if that is near, and one where two meet to the one it starts. Other
-  /// words beside one do nothing, so that a tap on a question isn't its answer
+  /// On an original page a place between things to tap goes to the nearest, if that is near, and one where two meet to the one
+  /// it starts. Other words beside one do nothing, so that a tap on a question isn't its answer. A page of buttons, which has no
+  /// such words, takes a tap only on them
   if(binding_capture || pending_launch || page == interface_page::flight || !shown_as_drawn()) return std::nullopt;
-  double const near{any_key_continues() ? 0.5 : 8.0};                          // Beside what else there is to tap, any key goes on.
+  double const near{any_key_continues() || letters.none() ? 0.5 : 8.0};        // Beside what else there is to tap, any key goes on.
   menu_spot const *nearest{nullptr};
   double distance{near * near};
   for(auto const &spot : spots) {
