@@ -51,7 +51,8 @@ struct menus {
     folder{folder},
     career{folder},
     front{assets, career, true} {
-    front.use_fingers(fingers);
+    // As the iPhone's, whose rows are a thumb high and whose buttons stand beside the page.
+    if(fingers) front.use_screen({.height{416}, .left{158}, .across{956}, .down{440}, .thumb{49}});
   }
   menus(menus const &) = delete;
   menus &operator=(menus const &) = delete;
@@ -248,6 +249,33 @@ void check_ways_back(std::filesystem::path const &scratch) {
   // The world chosen stays, and its group is what the menus chose meanwhile.
   shown.type("l");
   shown.type("mosp~~");
+  // Once back at the main menu, the campaigns' way to the combat menu goes back to it, as it always has.
+  menus round{fresh(scratch / "back")};
+  round.type("lm~~s\n\n");
+  check(round.front.current_page() == theatres, "the campaigns don't lead to the combat menu");
+  round.type("r");
+  check(round.front.current_page() == interface_page::menu, std::format("the combat menu goes back to page {} from the campaigns", std::to_underlying(round.front.current_page())));
+}
+
+void check_failures(std::filesystem::path const &scratch) {
+  /// A launch that can't be made says why, by a letter, a tap and Fly again as by Enter
+  for(std::string_view const way : {"l\n\n", "lf", "l", "f", "\nf"}) {
+    menus shown{fresh(scratch / "full"), way == "l"};
+    shown.career.create_pilot("Avery");
+    for(unsigned int n{0}; n != 20; ++n) shown.career.open_theatre("white_sands", world::load_theatre("white_sands"));
+    if(way == "\nf") {
+      shown.type("tf\n");
+      shown.land(shown.launch("training").theatre, {});
+    }
+    shown.front.options().last_mission = game::flown_mission{.theatre{"dusk"}, .airfield{4}};
+    try {
+      shown.type(way);
+      if(way == "l") shown.tap('f');
+    } catch(std::exception const &error) {
+      check(false, std::string{"a launch that can't be made ended the game: "} + error.what());
+    }
+    check(shown.front.current_page() == interface_page::notice && !shown.front.take_launch(), "a pilot with twenty theaters open isn't told so by '" + std::string{way} + "'");
+  }
 }
 
 void check_wheel(std::filesystem::path const &scratch) {
@@ -298,6 +326,7 @@ int main(int const argc, char const *const argv[]) {
   check_by_hand(scratch);
   check_after_death(scratch);
   check_ways_back(scratch);
+  check_failures(scratch);
   check_wheel(scratch);
   check_settings(scratch);
   std::filesystem::remove_all(scratch);

@@ -265,7 +265,7 @@ void front_end::render_menus(render::framebuffer &target) const {
   // The way back into the air from a report, tapped anywhere in the corner below it.
   auto again{[&]{
     if(!may_fly_again()) return;
-    if(finger_menus) {
+    if(page_screen.thumb > 0) {
       screen.text(63, 23, " Fly again \x10 ", 1, 7);
     } else {
       screen.text(59, 23, "F or \x1a: fly again", 15);

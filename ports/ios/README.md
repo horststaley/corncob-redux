@@ -176,7 +176,9 @@ the flight buttons, from where you stand.
 
 In the menus, the arrows move as the arrow keys do, **OK** is Enter and
 **BACK** is Escape. Where the game asks for a name, **ABC** brings up the
-on-screen keyboard. On the main menu, **LOG ON**, below **TILT**, turns the
+on-screen keyboard. The mission list fills the screen, with as many missions as
+fit it at a thumb's height, more of them on an unfolded iPhone Duo; the original
+menus keep their own shape, between the buttons. On the main menu, **LOG ON**, below **TILT**, turns the
 record of play sessions off, and **LOG OFF** on again; **SEND ON** and **SEND
 OFF**, below it, do so for sending them, in a build that can (see [Play sessions](#play-sessions)).
 

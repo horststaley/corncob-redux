@@ -2,11 +2,13 @@
 
 #include <string_view>
 #include "graphics/interface.h"
+#include "graphics/menu_screen.h"
 
 namespace corncob::graphics {
 
-// A page of large boxes to tap, in the menus' colours and letters. Places are in 640 by 400 whatever is drawn: for
-// fingers twice as finely, which has room for letters between the sizes a coarser page has.
+// A page of large boxes to tap, in the menus' colours and letters, that fills its screen. Places are the screen's units
+// from where its 640 begin: for fingers drawn twice as finely, which has room for letters between the sizes a coarser page
+// has.
 class page_canvas {
 public:
   enum class size {
@@ -30,12 +32,14 @@ public:
 
 private:
   int detail;
+  int left;
+  int top;
   interface_canvas canvas;
 
   int pixels(size letters) const noexcept;
 
 public:
-  page_canvas(render::framebuffer &target, std::span<uint8_t const> font, bool fingers);
+  page_canvas(render::framebuffer &target, std::span<uint8_t const> font, menu_screen const &screen);
   // How wide a letter is.
   int letter(size letters) const noexcept;
   void fill(box const &area, render::rgba_pixel colour);

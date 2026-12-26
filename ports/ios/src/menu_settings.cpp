@@ -1,5 +1,6 @@
 #include "menu_settings.h"
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace corncob::ios {
@@ -8,14 +9,14 @@ namespace {
 
 // The sensitivities TILT steps through; 0 turns tilt off.
 std::array<double, 6> constexpr sensitivities{0.0, 0.5, 0.75, 1.0, 1.5, 2.0};
+double constexpr thumb{44.0};                                                  // The least anything to tap may measure.
 
 } // anonymous namespace
 
 menu_layout lay_out_menus(menu_place const &area) {
-  /// Columns while they leave the menu's rows, 46 of its 400 high, a thumb's height or little less
-  double constexpr smallest{44.0};
+  /// Columns while they leave the menu wide enough for its words to be read
   double constexpr narrowest{0.75};
-  double const size{std::clamp(area.height / 6.0, smallest, 76.0)};
+  double const size{std::clamp(area.height / 6.0, thumb, 76.0)};
   double const across{area.width - 2.6 * size};
   double const right{area.left + area.width};
   double const foot{area.top + area.height};
@@ -39,9 +40,9 @@ menu_layout lay_out_menus(menu_place const &area) {
       .settings{setting(0), setting(1), setting(2)},
     };
   }
-  double const gap{smallest * 0.2};
-  double const step{smallest + gap};
-  auto along{[&](double const x){return menu_place{x, foot - step, smallest, smallest};}};
+  double const gap{thumb * 0.2};
+  double const step{thumb + gap};
+  auto along{[&](double const x){return menu_place{x, foot - step, thumb, thumb};}};
   auto from_left{[&](int const n){return along(area.left + gap + n * step);}};
   auto from_right{[&](int const n){return along(right - (n + 1) * step);}};
   return {
@@ -54,6 +55,25 @@ menu_layout lay_out_menus(menu_place const &area) {
     .back{from_right(1)},
     .keyboard{from_right(2)},
     .settings{from_left(2), from_left(3), from_left(4)},
+  };
+}
+
+double unit_of(menu_place const &menu) {
+  return std::min(menu.width / 640.0, menu.height / 400.0);
+}
+
+graphics::menu_screen fill_screen(double const width, double const height, menu_place const &area) {
+  auto const menu{lay_out_menus(area).menu};
+  double const unit{unit_of(menu)};
+  if(unit <= 0.0) return {};                                                   // The app's view has no size yet.
+  auto units{[&](double const points){return static_cast<int>(std::lround(points / unit));}};
+  return {
+    .height{static_cast<int>(menu.height / unit)},
+    .left{units(menu.left + menu.width / 2) - 320},
+    .top{units(menu.top)},
+    .across{units(width)},
+    .down{units(height)},
+    .thumb{static_cast<int>(std::ceil(thumb / unit))},
   };
 }
 

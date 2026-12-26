@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <filesystem>
 #include <format>
 #include <iostream>
 #include <optional>
@@ -8,7 +9,10 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#include "game/front_end.h"
+#include "graphics/page_canvas.h"
 #include "ports/ios/src/menu_settings.h"
+#include "resources/assets.h"
 
 namespace {
 
@@ -60,14 +64,18 @@ void check_steps() {
   check(!steps.tap(3.0, 50.0), "one over the highest is taken as the highest");
 }
 
-// The part of a screen clear of its notch and corners, in points.
+// A screen, and the part of it clear of its notch and corners, in points.
 struct screen {
   std::string_view name;
+  double across;
+  double down;
   double left;
   double top;
   double width;
   double height;
 };
+std::array<screen, 6> constexpr screens{{{"iPhone", 874, 402, 62, 0, 750, 381}, {"iPhone Duo", 594, 432, 0, 0, 594, 432}, {"unfolded iPhone Duo", 951, 669, 0, 0, 951, 635},
+                                         {"iPad", 1210, 834, 0, 24, 1210, 790}, {"small iPhone", 844, 390, 47, 0, 750, 369}, {"smallest iPhone", 667, 375, 0, 0, 667, 375}}};
 
 bool apart(menu_place const &one, menu_place const &other, double const by) {
   return one.left + one.width + by <= other.left || other.left + other.width + by <= one.left || one.top + one.height + by <= other.top || other.top + other.height + by <= one.top;
@@ -75,15 +83,12 @@ bool apart(menu_place const &one, menu_place const &other, double const by) {
 
 void check_places() {
   /// On each kind of screen every button is on it, clear of the menu and of whatever shows with it
-  for(screen const &area : {screen{"iPhone", 62, 0, 750, 381}, {"iPhone Duo", 0, 0, 594, 432}, {"unfolded iPhone Duo", 0, 0, 951, 635}, {"iPad", 0, 24, 1210, 790},
-                            {"small iPhone", 47, 0, 750, 369}, {"smallest iPhone", 0, 0, 667, 375}}) {
+  for(auto const &area : screens) {
     std::string const on{" on the " + std::string{area.name}};
     auto const places{lay_out_menus({area.left, area.top, area.width, area.height})};
     double const right{area.left + area.width};
     double const foot{area.top + area.height};
-    // The menu, 640 by 400, is as large as fits; the mission picker's rows are 46 high.
-    double const scale{std::min(places.menu.width / 640.0, places.menu.height / 400.0)};
-    check(46.0 * scale >= 36.0, std::format("a row of the menu is {:.1f} high{}", 46.0 * scale, on));
+    check(unit_of(places.menu) >= 0.75, "the menu is too small to read" + on);
     std::vector<std::pair<std::string_view, menu_place>> const always{{"the menu", places.menu}, {"up", places.up}, {"down", places.down}, {"OK", places.accept}, {"BACK", places.back}, {"ABC", places.keyboard}};
     auto with_settings{always};
     for(auto const &[name, place] : {std::pair{"TILT", places.settings[0]}, {"LOG", places.settings[1]}, {"SEND", places.settings[2]}}) with_settings.emplace_back(name, place);
@@ -106,12 +111,87 @@ void check_places() {
   }
 }
 
+void check_pages(std::filesystem::path const &folder) {
+  /// The mission picker has each whole screen's shape, and all it has to tap is a thumb high and clear of the buttons
+  using namespace corncob;
+  std::filesystem::remove_all(folder);
+  std::filesystem::create_directories(folder);
+  game::campaign_store career{folder};
+  resources::collection const assets{resources::front_end_asset()};
+  for(auto const &each : screens) {
+    std::string const on{" on the " + std::string{each.name}};
+    menu_place const area{each.left, each.top, each.width, each.height};
+    auto const menu{lay_out_menus(area).menu};
+    double const unit{unit_of(menu)};
+    game::front_end front{assets, career, true};
+    front.use_screen(fill_screen(each.across, each.down, area));
+    check(!front.fills_screen() && front.page_size().width == 640 && front.page_size().height == 400, "an original page has another shape" + on);
+    front.character('l');
+    for(char const tab : {'t', 'e', 'o', 'p'}) {
+      front.character(static_cast<unsigned char>(tab));
+      render::framebuffer frame;
+      front.render(frame);
+      auto const size{front.page_size()};
+      check(front.fills_screen() && std::abs(size.width * unit - each.across) <= unit && std::abs(size.height * unit - each.down) <= unit, "the missions don't fill the screen" + on);
+      check(frame.width == 2 * size.width && frame.height == 2 * size.height, "the missions are drawn in another shape" + on);
+      for(auto const corner : {std::size_t{0}, std::size_t{frame.width} - 1, frame.pixels.size() - frame.width, frame.pixels.size() - 1}) {
+        auto const &colour{frame.pixels[corner]};
+        auto const &paper{graphics::page_canvas::paper};
+        check(colour.red == paper.red && colour.green == paper.green && colour.blue == paper.blue, "the missions' blue stops short of a corner" + on);
+      }
+      unsigned int rows{0};
+      double lowest{each.down};
+      for(auto const &spot : front.tappable()) {
+        double const high{(spot.bottom - spot.top) * unit};
+        lowest = std::min(lowest, high);
+        check(high >= 44.0 && (spot.right - spot.left) * unit >= 44.0, std::format("something to tap is {:.1f} points high{}", high, on));
+        check(spot.left * unit >= menu.left - unit && spot.right * unit <= menu.left + menu.width + unit && spot.top * unit >= menu.top - unit && spot.bottom * unit <= menu.top + menu.height + unit,
+              "something to tap is under the buttons" + on);
+        if(std::holds_alternative<unsigned int>(spot.act)) ++rows;
+      }
+      if(tab != 'o') continue;
+      check(rows >= (each.name == "unfolded iPhone Duo" ? 9u : 5u), std::format("only {} missions show{}", rows, on));
+      std::cout << std::format("{}: {} missions show, and nothing to tap is less than {:.1f} points high\n", each.name, rows, lowest);
+    }
+  }
+}
+
+void check_folding(std::filesystem::path const &folder) {
+  /// Unfolding shows more of the list, with the same mission chosen and none of the page left empty
+  using namespace corncob;
+  game::campaign_store career{folder};
+  resources::collection const assets{resources::front_end_asset()};
+  game::front_end front{assets, career, true};
+  auto shape{[&](screen const &each){front.use_screen(fill_screen(each.across, each.down, {each.left, each.top, each.width, each.height}));}};
+  auto rows{[&]{
+    render::framebuffer frame;
+    front.render(frame);
+    return std::ranges::count_if(front.tappable(), [](auto const &spot){return std::holds_alternative<unsigned int>(spot.act);});
+  }};
+  shape(screens[1]);
+  front.character('l');
+  front.character('o');
+  auto const folded{rows()};
+  front.drag(100);
+  check(rows() == folded, "a folded list dragged to its end is as long");
+  shape(screens[2]);
+  check(front.tappable().empty(), "what the folded screen drew can still be tapped");
+  auto const unfolded{rows()};
+  check(unfolded > folded, std::format("unfolding shows {} missions after {}", unfolded, folded));
+}
+
 } // anonymous namespace
 
-int main() {
+int main(int const count, char const *const *const arguments) {
+  if(count != 2) {
+    std::cerr << "Usage: menu_settings_checks FOLDER\n";
+    return EXIT_FAILURE;
+  }
   check_guard();
   check_steps();
   check_places();
+  check_pages(arguments[1]);
+  check_folding(arguments[1]);
   if(failures == 0) std::cout << "the menus' settings buttons: all checks passed\n";
   return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
