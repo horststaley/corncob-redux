@@ -321,6 +321,7 @@ void front_end::accept() {
       } else if(selection == 2) {
         campaign.deactivate();
         sync_pilot();
+        stand_down();
       } else if(selection == 7) {
         information(2);
       } else if(selection == 8) {
@@ -390,7 +391,7 @@ void front_end::accept() {
       }
       break;
     case interface_page::resurrect_activate:
-      navigate(interface_page::roster);
+      leave_inactive();
       break;
     case interface_page::pilot_name:
       if(renaming) {
@@ -950,7 +951,7 @@ void front_end::command(interface_command const command) {
       accept();
       break;
     case interface_page::resurrect_activate:
-      navigate(interface_page::roster);
+      leave_inactive();
       break;
     case interface_page::campaign_victory:
     case interface_page::post_mission_report:
@@ -1797,6 +1798,9 @@ void front_end::character(uint32_t const codepoint) {
         attempt([this]{fly_again();});
         return;
       }
+    } else if(!resurrecting) {
+      leave_inactive();
+      return;
     }
     if(again_once_alive) {
       leave_pilot();

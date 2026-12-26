@@ -272,6 +272,8 @@ private:
   // Whether to resurrect a pilot, before flying again, and what follows if not.
   void ask_about(unsigned int pilot);
   void leave_pilot();
+  void stand_down();
+  void leave_inactive();
   // Takes a world as the menus do by hand, opening or activating it: at once, from an airfield given or else the one
   // its flights start at, or asking which.
   void fly_mission(std::string_view theatre, bool at_once, std::optional<unsigned int> airfield = std::nullopt);

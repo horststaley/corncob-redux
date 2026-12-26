@@ -207,6 +207,21 @@ void check_by_hand(std::filesystem::path const &scratch) {
   check(reopened.launch("the picker after a restart").theatre == first.theatre, "the picker doesn't open on the last world flown");
 }
 
+void check_underlay(std::filesystem::path const &scratch) {
+  /// The pages drawn over the original main menu show no more of it than they did
+  for(std::string const way : {"h", "hd", "hds", "d", "s", "c", "t", "o", "i"}) {
+    menus shown{fresh(scratch / "underlay")};
+    shown.career.create_pilot("Avery");
+    shown.type(way);
+    corncob::render::framebuffer original;
+    shown.front.options().classic_menus = true;
+    shown.front.render(original);
+    shown.front.options().classic_menus = false;
+    shown.front.render(shown.frame);
+    bool const same{std::ranges::equal(shown.frame.pixels, original.pixels, [](auto const &a, auto const &b){return a.red == b.red && a.green == b.green && a.blue == b.blue;})};
+    check(same, "the new rows of the main menu show under the page of '" + way + "'");
+  }
+}
 void check_after_death(std::filesystem::path const &scratch) {
   /// A pilot who died is asked about, and Fly again resurrects nobody by itself
   for(auto const &[answer, alive] : {std::pair{'y', true}, {'n', false}}) {
@@ -253,6 +268,23 @@ void check_after_death(std::filesystem::path const &scratch) {
       }
     }
   }
+  // With nobody active the trainee flies only once whoever flew last has been stood down.
+  for(auto const &[way, died] : {std::pair{"dd", false}, {"de\n\nn", true}, {"de\n\n\n", true}, {"de\n\n~", true}}) {
+    menus stood{fresh(scratch / "death")};
+    stood.career.create_pilot("Avery");
+    stood.type("l\n\n");
+    auto const flown{stood.launch("a first flight").theatre};
+    if(died) {
+      stood.land(flown, {game::sortie_status::killed});
+    } else {
+      stood.land(flown, {game::sortie_status::home, game::sortie_status::landed});
+    }
+    for(int n{0}; n != 9 && stood.front.current_page() != interface_page::menu; ++n) stood.type("\n");
+    stood.type(way);
+    check(stood.front.current_page() == interface_page::roster && !stood.career.active_pilot() && !stood.career.pilots().front().unavailable(), "the roster doesn't stand a pilot down");
+    stood.type("rf");
+    check(stood.launch("the trainee").theatre == flown && !stood.career.active_pilot(), "a pilot stood down flies again unasked");
+  }
   // Under another name they are still asked about.
   menus renamed{fresh(scratch / "death")};
   renamed.career.create_pilot("Avery");
@@ -290,12 +322,14 @@ void check_two_careers(std::filesystem::path const &scratch) {
     check(career.active_pilot() && career.can_fly() == dead_there, "the pilot isn't as the test means");
     menus later{shown.folder};
     later.career.select_campaign(world::campaign_id::earth);
-    later.front.options().last_mission = game::flown_mission{.theatre{quari}, .airfield{2}};
+    later.front.options().last_mission = game::flown_mission{.theatre{quari}, .airfield{2}, .pilot{"Avery"}};
     later.type("f");
     if(dead_there) {
       check(later.front.current_page() == interface_page::notice && !later.front.take_launch(), "a pilot dead in the last mission's campaign flew it again");
     } else {
       check(later.launch("Fly again in the campaign the pilot lives in").theatre == quari, "a pilot dead in another campaign flies otherwise");
+      auto const *const pilot{later.career.active_pilot()};
+      check(pilot && pilot->name() == "Avery" && later.front.options().last_mission->pilot == "Avery", "the trainee flies in place of a pilot dead only in another campaign");
     }
   }
 }
@@ -420,6 +454,7 @@ int main(int const argc, char const *const argv[]) {
   check_reach(scratch);
   check_objectives(scratch);
   check_by_hand(scratch);
+  check_underlay(scratch);
   check_after_death(scratch);
   check_two_careers(scratch);
   check_older_careers(scratch);
