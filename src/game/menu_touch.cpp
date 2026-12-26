@@ -31,7 +31,7 @@ void menu_touch::frame(double const now) {
 }
 
 void menu_touch::press(render::frame_point const at, double const now) {
-  if(follow() && shown->page != interface_page::flight) pointer.press(at.x, at.y, now);
+  if(follow() && shown->page != interface_page::flight) pointer.press(at.x, at.y, now, front.drag_row());
 }
 
 void menu_touch::move(render::frame_point const at) {

@@ -47,7 +47,7 @@ using resolution_limits = render::resolution_limits;
 double constexpr frame_warm_up{1.0};
 
 // The menus' pages, by name, for the session's record.
-std::array<std::string_view, 53> constexpr page_names{
+std::array<std::string_view, 55> constexpr page_names{
   "title",
   "ending",
   "story",
@@ -56,6 +56,8 @@ std::array<std::string_view, 53> constexpr page_names{
   "demonstrations",
   "campaign_victory",
   "theatres",
+  "missions",
+  "mission",
   "new_theatre",
   "open_theatre",
   "theatre_records",
@@ -336,6 +338,7 @@ touch_game::state::state(launch_options chosen, std::filesystem::path const &doc
                                             options.no_music ? std::optional{false} : std::nullopt);
   keys.emplace(game::key_state{.game{game}, .front{*front}, .sound_enabled{sound_on}});
   menu.emplace(*front);
+  front->use_fingers(true);
   keys->scripted = scripted.has_value();
   auto &settings{preferences()};
   // The screen fills the device; the 3D view takes its size from it, as the desktop game's does from its window.

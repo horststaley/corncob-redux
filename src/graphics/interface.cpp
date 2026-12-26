@@ -11,7 +11,7 @@ interface_canvas::interface_canvas(render::framebuffer &target, std::span<uint8_
   font{font},
   font_height{font_height} {
   /// Menus retain EGA text geometry while original VGA title/outcome panels use their native 320 by 200 pixels
-  assert(width <= 640 && height <= 480 && font.size() == font_height * 256);
+  assert(width <= 1280 && height <= 960 && font.size() == font_height * 256);
   target.pixels.resize(width * height);
   target.width = width;
   target.height = height;

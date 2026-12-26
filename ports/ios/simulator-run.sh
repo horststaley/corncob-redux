@@ -164,6 +164,8 @@ menu_places='
 import re, sys
 line, width, height = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 across, down, top, left, bottom, right = map(float, re.match(r"screen: (\d+)x(\d+) points .*? insets top (\d+) left (\d+) bottom (\d+) right (\d+)", line).groups())
+column = 1.3 * min(max((down - top - bottom) / 6, 44), 76)  # The buttons at each edge of an iPhone, as lay_out_menus has them.
+left, right = left + column, right + column
 scale = min((across - left - right) / 640, (down - top - bottom) / 400)
 def place(x, y):
     u = (left + (across - left - right - 640 * scale) / 2 + x * scale) / across

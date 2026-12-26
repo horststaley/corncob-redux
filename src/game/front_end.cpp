@@ -23,7 +23,6 @@ namespace {
 
 render::rgba_pixel constexpr white{255, 255, 255}, grey{170, 170, 170}, yellow{255, 255, 85}, blue{0, 0, 170};
 
-
 } // anonymous namespace
 
 front_end::front_end(resources::collection const &assets, campaign_store &campaign, bool const skip_intro, bool const start_in_flight, std::optional<control_setup> const controls, std::optional<bool> const music_enabled) :
@@ -66,13 +65,15 @@ void front_end::choose_group(world::theatre_group const selected, bool const rem
 }
 void front_end::remember_group(world::theatre_group const chosen) {
   /// The next run's menus open on the group chosen
-  if(settings.world_group == chosen) return;
-  settings.world_group = chosen;
+  if(settings.world_group != chosen) remember([chosen](preferences &kept){kept.world_group = chosen;});
+}
+void front_end::remember(std::function<void(preferences &)> const &change) {
+  change(settings);
   try {
     // Only this key changes on disk, so settings given on the command line for this run are not kept with it.
     auto const path{campaign.root_directory() / "redux.cfg"};
     auto stored{preferences::load(path)};
-    stored.world_group = chosen;
+    change(stored);
     stored.save(path);
   } catch(std::exception const &) {
     // Only where the next run's menus start depends on it; leaving Options reports a settings file that cannot be written.
@@ -85,6 +86,10 @@ void front_end::navigate(interface_page const destination) {
   page = destination;
   auto const found{remembered_selection.find(page)};
   selection = found == remembered_selection.end() ? (page == interface_page::menu ? 2u : 0u) : found->second;
+  if(page == interface_page::missions) {
+    list_missions();                                                           // Which may have changed since it showed.
+    selection = std::min(selection, choice_count() - 1);
+  }
 }
 void front_end::sync_pilot() {
   /// Activating a different career restores that pilot's menu preferences
@@ -148,7 +153,30 @@ void front_end::launch_combat() {
     ? interface_page::no_objectives : interface_page::starting_airfield);
   if(page == interface_page::starting_airfield) selection = starting_airfield;
 }
+void front_end::launch() {
+  /// The one way out of the menus to a mission, which is remembered to fly again
+  pending_launch = std::exchange(prepared_launch, std::nullopt);
+  offers_again = true;
+  flown_mission const flown{.theatre{pending_launch->theatre}, .airfield{pending_launch->airfield}};
+  if(!settings.last_mission || settings.last_mission->theatre != flown.theatre || settings.last_mission->airfield != flown.airfield) {
+    remember([&flown](preferences &kept){kept.last_mission = flown;});
+  }
+}
+launch_request front_end::training_launch() const {
+  return {
+    .theatre{"training"},
+    .training{training},
+    .invincible{training.invincible},
+    .comments{comments_enabled},
+  };
+}
+bool front_end::ready_to_fly() {
+  if(campaign.can_fly()) return true;
+  notice("This pilot is not available for duty.");
+  return false;
+}
 void front_end::finish_reports() {
+  again_once_alive = false;
   if(std::exchange(pending_campaign_victory, false)) {
     navigate(interface_page::campaign_victory);
     return;
@@ -194,9 +222,11 @@ void front_end::accept() {
           navigate(interface_page::roster);
           break;
         case 1:
+          menu_before = interface_page::menu;
           navigate(interface_page::theatres);
           break;
         case 2:
+          menu_before = interface_page::menu;
           navigate(interface_page::training);
           break;
         case 3:
@@ -230,6 +260,12 @@ void front_end::accept() {
           break;
         case 10:
           quit_requested = true;
+          break;
+        case 11:
+          open_missions();
+          break;
+        case 12:
+          fly_again();
           break;
         }
       }
@@ -342,7 +378,11 @@ void front_end::accept() {
       navigate(campaign.pilots()[pilot_index].selected() ? interface_page::roster : interface_page::resurrect_activate);
       break;
     case interface_page::unavailable_pilot:
-      navigate(interface_page::roster);
+      if(again_once_alive) {
+        finish_reports();
+      } else {
+        navigate(interface_page::roster);
+      }
       break;
     case interface_page::resurrect_activate:
       navigate(interface_page::roster);
@@ -396,7 +436,7 @@ void front_end::accept() {
       if(selection == 0) {
         return_page = interface_page::control_setup;
         navigate(interface_page::bindings);
-      } else if(selection == 32) {
+      } else if(selection == 33) {
         save_settings();
         navigate(interface_page::menu);
       } else {
@@ -416,16 +456,8 @@ void front_end::accept() {
     case interface_page::training:
       switch(selection) {
       case 0:
-        if(!campaign.can_fly()) {
-          notice("This pilot is not available for duty.");
-          break;
-        }
-        prepared_launch = launch_request{
-          .theatre{"training"},
-          .training{training},
-          .invincible{training.invincible},
-          .comments{comments_enabled},
-        };
+        if(!ready_to_fly()) break;
+        prepared_launch = training_launch();
         navigate(interface_page::mission_briefing);
         break;
       case 1:
@@ -446,9 +478,15 @@ void front_end::accept() {
         information(6);
         break;
       case 6:
-        navigate(interface_page::menu);
+        navigate(menu_before);
         break;
       }
+      break;
+    case interface_page::missions:
+      focus(interface_page::mission);
+      break;
+    case interface_page::mission:
+      press_mission_button(std::string_view{training_tab ? "fm" : "fam"}.at(selection));
       break;
     case interface_page::training_wickedness:
     case interface_page::training_counts:
@@ -483,11 +521,10 @@ void front_end::accept() {
     case interface_page::theatres:
       switch(selection) {
       case 0:
-        if(campaign.can_fly()) {
-          launch_combat();
-        } else {
-          notice("This pilot is not available for duty.");
-        }
+        if(!ready_to_fly()) break;
+        launch_before = interface_page::theatres;
+        straight = false;
+        launch_combat();
         break;
       case 1:
         navigate(interface_page::new_theatre);
@@ -519,7 +556,7 @@ void front_end::accept() {
         information(3);
         break;
       case 9:
-        navigate(interface_page::menu);
+        navigate(menu_before);
         break;
       }
       break;
@@ -559,7 +596,11 @@ void front_end::accept() {
       navigate(interface_page::theatres);
       break;
     case interface_page::no_objectives:
-      navigate(interface_page::starting_airfield);
+      if(straight) {
+        fly_straight();
+      } else {
+        navigate(interface_page::starting_airfield);
+      }
       break;
     case interface_page::theatre_records:
       if(detailed_records) {
@@ -582,7 +623,7 @@ void front_end::accept() {
       [[fallthrough]];
     case interface_page::no_aircraft:
     case interface_page::mission_briefing:
-      pending_launch = std::exchange(prepared_launch, std::nullopt);
+      launch();
       break;
     case interface_page::airfield_information:
       navigate(interface_page::starting_airfield);
@@ -777,6 +818,7 @@ void front_end::command(interface_command const command) {
     break;
   case interface_command::previous:
     if(page == interface_page::control_setup) adjust_setting(-1);
+    if(page == interface_page::missions || page == interface_page::mission) choose_tab(((training_tab ? 0 : 1 + std::to_underlying(group)) + 3) % 4);
     if(page == interface_page::new_theatre) {
       choose_group(static_cast<world::theatre_group>((std::to_underlying(group) + 2) % 3));
       selection = 0;
@@ -784,7 +826,9 @@ void front_end::command(interface_command const command) {
     if(page == interface_page::help && help_index != 0) --help_index;
     break;
   case interface_command::next:
+    if(may_fly_again()) fly_again();
     if(page == interface_page::control_setup) adjust_setting(1);
+    if(page == interface_page::missions || page == interface_page::mission) choose_tab(((training_tab ? 0 : 1 + std::to_underlying(group)) + 1) % 4);
     if(page == interface_page::new_theatre) {
       choose_group(static_cast<world::theatre_group>((std::to_underlying(group) + 1) % 3));
       selection = 0;
@@ -814,6 +858,13 @@ void front_end::command(interface_command const command) {
     case interface_page::campaigns:
       navigate(interface_page::menu);
       break;
+    case interface_page::theatres:
+    case interface_page::training:
+      navigate(menu_before);
+      break;
+    case interface_page::mission:
+      focus(interface_page::missions);
+      break;
     case interface_page::flight:
       ask_to_end_sortie();
       break;
@@ -835,7 +886,7 @@ void front_end::command(interface_command const command) {
     case interface_page::no_aircraft:
     case interface_page::starting_airfield:
       prepared_launch.reset();
-      navigate(interface_page::theatres);
+      navigate(launch_before);
       break;
     case interface_page::airfield_information:
       navigate(interface_page::starting_airfield);
@@ -887,6 +938,8 @@ void front_end::command(interface_command const command) {
       }
       break;
     case interface_page::unavailable_pilot:
+      accept();
+      break;
     case interface_page::resurrect_activate:
       navigate(interface_page::roster);
       break;
@@ -1142,21 +1195,29 @@ void front_end::render(render::framebuffer &target) const {
     title->render(target);
     return;
   }
+  if(page == interface_page::missions || page == interface_page::mission) {
+    render_missions(target);
+    return;
+  }
   render_menus(target);
 }
 unsigned int front_end::choice_count() const {
   /// Counts describe the original selectable entries, excluding status text and panel decorations
   switch(page) {
   case interface_page::menu:
-    return session_running ? 4 : 11;
+    return session_running ? 4 : settings.classic_menus ? 11 : 13;
   case interface_page::roster:
     return 9;
   case interface_page::theatres:
     return 10;
+  case interface_page::missions:
+    return training_tab ? 1 : static_cast<unsigned int>(mission_choices.size());
+  case interface_page::mission:
+    return training_tab ? 2 : 3;
   case interface_page::training:
     return 7;
   case interface_page::control_setup:
-    return 33;
+    return 34;
   case interface_page::bindings:
     return static_cast<unsigned int>(settings.bindings.size()) + 2;
   case interface_page::training_counts:
@@ -1340,30 +1401,33 @@ void front_end::adjust_setting(int const direction) {
     settings.scene.chase_hud = !settings.scene.chase_hud;
     break;
   case 23:
-    settings.choose(look_id::living_people, !settings.scene.living_people);
+    settings.classic_menus = !settings.classic_menus;
     break;
   case 24:
-    settings.choose(look_id::glow, !settings.scene.glow);
+    settings.choose(look_id::living_people, !settings.scene.living_people);
     break;
   case 25:
-    settings.choose(look_id::smooth_edges, !settings.scene.smooth_edges);
+    settings.choose(look_id::glow, !settings.scene.glow);
     break;
   case 26:
-    settings.choose(look_id::haze, !settings.scene.haze);
+    settings.choose(look_id::smooth_edges, !settings.scene.smooth_edges);
     break;
   case 27:
-    settings.choose(look_id::sun_lighting, !settings.scene.sun_lighting);
+    settings.choose(look_id::haze, !settings.scene.haze);
     break;
   case 28:
-    settings.choose(look_id::runway_detail, !settings.scene.runway_detail);
+    settings.choose(look_id::sun_lighting, !settings.scene.sun_lighting);
     break;
   case 29:
-    settings.choose(look_id::aircraft_shadows, !settings.scene.aircraft_shadows);
+    settings.choose(look_id::runway_detail, !settings.scene.runway_detail);
     break;
   case 30:
-    settings.scene.renderer = settings.scene.renderer == graphics::renderer_kind::gpu ? graphics::renderer_kind::cpu : graphics::renderer_kind::gpu;
+    settings.choose(look_id::aircraft_shadows, !settings.scene.aircraft_shadows);
     break;
   case 31:
+    settings.scene.renderer = settings.scene.renderer == graphics::renderer_kind::gpu ? graphics::renderer_kind::cpu : graphics::renderer_kind::gpu;
+    break;
+  case 32:
     settings.choose(look_id::replacement_models, !settings.scene.replacement_models);
     break;
   default:
@@ -1384,6 +1448,8 @@ unsigned int front_end::visible_choices() const {
   case interface_page::open_theatre:
   case interface_page::theatre_delete:
   case interface_page::theatre_records:
+  case interface_page::missions:
+  case interface_page::mission:
     return 6;
   default:
     return choice_count();
@@ -1391,15 +1457,17 @@ unsigned int front_end::visible_choices() const {
 }
 unsigned int front_end::list_length() const {
   /// The controls' last two choices stand below their list
-  return page == interface_page::bindings ? static_cast<unsigned int>(settings.bindings.size()) : choice_count();
+  return page == interface_page::bindings ? static_cast<unsigned int>(settings.bindings.size())
+    : page == interface_page::mission ? (training_tab ? 1 : static_cast<unsigned int>(mission_choices.size())) : choice_count();
 }
 unsigned int front_end::first_shown() const {
   /// The arrows keep their selection at the foot of a list, and turn the controls by the page; once dragged or tapped, a
   /// list moves only as far as shows its selection, so that what a finger is on stays there
   unsigned int const shown{visible_choices()};
   unsigned int const length{list_length()};
-  unsigned int const foot{selection < shown ? 0 : selection - shown + 1};
-  if(list_top) return selection >= length ? *list_top : std::clamp(*list_top, foot, selection);
+  unsigned int const chosen{page == interface_page::mission ? chosen_mission() : selection};
+  unsigned int const foot{chosen < shown ? 0 : chosen - shown + 1};
+  if(list_top) return chosen >= length ? *list_top : std::clamp(*list_top, foot, chosen);
   return page == interface_page::bindings ? std::min(selection, length - 1) / shown * shown : foot;
 }
 void front_end::spot_rows(int const column, int const row, int const right, unsigned int const count, unsigned int const first, menu_spot::tapped const answer) const {
@@ -1414,6 +1482,12 @@ void front_end::spot_words(int const column, int const row, std::string_view con
   if(at == std::string_view::npos) return;
   int const left{(column + static_cast<int>(at)) * 8};
   spots.push_back({.left{left}, .top{row * 16}, .right{left + static_cast<int>(words.size()) * 8}, .bottom{(row + 1) * 16}, .act{act}});
+}
+bool front_end::reporting() const noexcept {
+  return page == interface_page::sortie_summary || page == interface_page::career_announcement || page == interface_page::post_mission_report;
+}
+bool front_end::may_fly_again() const noexcept {
+  return reporting() && offers_again && !settings.classic_menus;
 }
 bool front_end::any_key_continues() const {
   switch(page) {
@@ -1445,10 +1519,6 @@ std::optional<std::string> front_end::tap(double const x, double const y) {
   /// A place between things to tap goes to the nearest, if that is near, and one where two meet to the one it starts. Other
   /// words beside one do nothing, so that a tap on a question isn't its answer
   if(binding_capture || pending_launch || page == interface_page::flight || !shown_as_drawn()) return std::nullopt;
-  if(any_key_continues()) {
-    command(interface_command::accept);
-    return "any";
-  }
   double constexpr near{8.0};
   menu_spot const *nearest{nullptr};
   double distance{near * near};
@@ -1464,10 +1534,15 @@ std::optional<std::string> front_end::tap(double const x, double const y) {
       distance = away;
     }
   }
-  if(!nearest) return std::nullopt;
+  if(!nearest) {
+    if(!any_key_continues()) return std::nullopt;
+    command(interface_command::accept);
+    return "any";
+  }
   auto const [act, answer]{std::pair{nearest->act, nearest->answer}};
   ++acted;
   if(auto const *const choice{std::get_if<unsigned int>(&act)}) {
+    if(page == interface_page::mission) focus(interface_page::missions);
     bool const shown{selection == *choice};
     list_top = first_shown();
     selection = *choice;
@@ -1524,6 +1599,7 @@ int front_end::drag(int const rows) {
   if(page == interface_page::theatre_records && detailed_records) return 0;    // The report covers the list.
   ++acted;
   auto moved{[](unsigned int const from, unsigned int const to){return std::abs(static_cast<int>(to) - static_cast<int>(from));}};
+  if(page == interface_page::mission) focus(interface_page::missions);
   if(page == interface_page::briefing) {
     auto const from{tower.first_line()};
     tower.move(rows);
@@ -1546,6 +1622,7 @@ void front_end::wheel(int const steps) {
   // Wheel motion stops at list ends; keyboard navigation retains wraparound.
   if(binding_capture || steps == 0) return;
   ++acted;
+  if(page == interface_page::mission) focus(interface_page::missions);
   if(page == interface_page::briefing) {
     tower.move(steps * 3);
     return;
@@ -1705,6 +1782,14 @@ void front_end::character(uint32_t const codepoint) {
       if(resurrecting) campaign.resurrect(pilot_index);
       campaign.activate(pilot_index);
       sync_pilot();
+      if(std::exchange(again_once_alive, false)) {
+        fly_again();
+        return;
+      }
+    }
+    if(again_once_alive) {
+      finish_reports();
+      return;
     }
     navigate(interface_page::roster);
     return;
@@ -1714,6 +1799,19 @@ void front_end::character(uint32_t const codepoint) {
       accept();
     } else {
       navigate(interface_page::theatres);
+    }
+    return;
+  }
+  if(may_fly_again() && (codepoint == 'f' || codepoint == 'F')) {
+    fly_again();
+    return;
+  }
+  if(page == interface_page::missions || page == interface_page::mission) {
+    char const letter{codepoint < 128 ? static_cast<char>(std::tolower(static_cast<int>(codepoint))) : '\0'};
+    if(auto const tab{mission_tabs.find(letter)}; tab != std::string_view::npos) {
+      choose_tab(static_cast<unsigned int>(tab));
+    } else if(letter == 'f' || letter == 'm' || (letter == 'a' && !training_tab)) {
+      press_mission_button(letter);
     }
     return;
   }
@@ -1755,7 +1853,7 @@ void front_end::character(uint32_t const codepoint) {
   std::string_view shortcuts;
   switch(page) {
   case interface_page::menu:
-    if(!session_running) shortcuts = "dcthsomvpix";
+    if(!session_running) shortcuts = settings.classic_menus ? "dcthsomvpix" : "dcthsomvpixlf";
     break;
   case interface_page::campaigns:
     shortcuts = "eopdbihtr";

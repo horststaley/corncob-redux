@@ -212,6 +212,7 @@ static_assert([]{
 std::span<theatre_definition const> theatres(theatre_group group) noexcept;
 std::span<theatre_definition const> campaign_theatres(campaign_id campaign) noexcept;
 theatre_definition const &find_theatre(std::string_view name);
+bool known_theatre(std::string_view name) noexcept;
 theatre_group group_for(std::string_view name);
 theatre load_theatre(std::string_view name);
 std::span<uint8_t const> theatre_briefing(std::string_view name);

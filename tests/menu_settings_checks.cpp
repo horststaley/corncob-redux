@@ -1,10 +1,13 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <format>
 #include <iostream>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 #include "ports/ios/src/menu_settings.h"
 
 namespace {
@@ -66,38 +69,40 @@ struct screen {
   double height;
 };
 
-bool apart(settings_place const &one, settings_place const &other, double const by) {
+bool apart(menu_place const &one, menu_place const &other, double const by) {
   return one.left + one.width + by <= other.left || other.left + other.width + by <= one.left || one.top + one.height + by <= other.top || other.top + other.height + by <= one.top;
 }
 
 void check_places() {
-  /// On each kind of screen, clear of each other, of MENU's place in play, of the arrows and of the menu's title and choices
+  /// On each kind of screen every button is on it, clear of the menu and of whatever shows with it
   for(screen const &area : {screen{"iPhone", 62, 0, 750, 381}, {"iPhone Duo", 0, 0, 594, 432}, {"unfolded iPhone Duo", 0, 0, 951, 635}, {"iPad", 0, 24, 1210, 790},
                             {"small iPhone", 47, 0, 750, 369}, {"smallest iPhone", 0, 0, 667, 375}}) {
     std::string const on{" on the " + std::string{area.name}};
-    double const size{std::clamp(area.height / 6.0, 44.0, 76.0)};              // As the pad's buttons are.
-    double const gap{size * 0.2};
+    auto const places{lay_out_menus({area.left, area.top, area.width, area.height})};
     double const right{area.left + area.width};
     double const foot{area.top + area.height};
-    settings_place const menu{right - gap - size, area.top + gap, size, size};
-    settings_place const up{area.left + 2 * gap + size, foot - 2 * (gap + size), size, size};
-    settings_place const across{area.left + gap, foot - gap - size, 3 * size + 2 * gap, size};
-    // The menu, 640 by 400, is as large as fits, in the middle; its title's box is from 168 to 464 across, and 80 high.
-    double const scale{std::min(area.width / 640.0, area.height / 400.0)};
-    settings_place const title{area.left + (area.width - 640.0 * scale) / 2 + 168.0 * scale, area.top + (area.height - 400.0 * scale) / 2, 296.0 * scale, 80.0 * scale};
-    // The choices' text, the paused menu's further left, starts 112 across and as far down.
-    settings_place const choices{title.left - 56.0 * scale, title.top + 112.0 * scale, 488.0 * scale, 192.0 * scale};
-    auto const places{settings_places(area.left, area.top, size)};
-    for(std::size_t index{0}; index < places.size(); ++index) {
-      auto const &place{places[index]};
-      check(place.left >= area.left && place.top >= area.top && place.left + place.width <= right && place.top + place.height <= foot, "a button is on the screen" + on);
-      check(place.height >= 44.0, "a button is tall enough for a thumb" + on);
-      check(apart(place, up, gap) && apart(place, across, gap), "a button is clear of the arrows" + on);
-      check(apart(place, title, 8.0), "a button is clear of the title" + on);
-      check(apart(place, choices, 2.0), "a button is clear of the menu's choices" + on);
-      check(apart(place, menu, area.width / 2), "a button is far from MENU" + on);
-      for(std::size_t other{index + 1}; other < places.size(); ++other) check(apart(place, places[other], gap - 1e-9), "the buttons are clear of each other" + on);
+    // The menu, 640 by 400, is as large as fits; the mission picker's rows are 46 high.
+    double const scale{std::min(places.menu.width / 640.0, places.menu.height / 400.0)};
+    check(46.0 * scale >= 36.0, std::format("a row of the menu is {:.1f} high{}", 46.0 * scale, on));
+    std::vector<std::pair<std::string_view, menu_place>> const always{{"the menu", places.menu}, {"up", places.up}, {"down", places.down}, {"OK", places.accept}, {"BACK", places.back}, {"ABC", places.keyboard}};
+    auto with_settings{always};
+    for(auto const &[name, place] : {std::pair{"TILT", places.settings[0]}, {"LOG", places.settings[1]}, {"SEND", places.settings[2]}}) with_settings.emplace_back(name, place);
+    auto with_arrows{always};
+    with_arrows.emplace_back("left", places.left);
+    with_arrows.emplace_back("right", places.right);
+    for(auto const &shown : {with_settings, with_arrows}) {
+      for(std::size_t index{0}; index < shown.size(); ++index) {
+        auto const &[name, place]{shown[index]};
+        check(place.left >= area.left && place.top >= area.top && place.left + place.width <= right + 1e-9 && place.top + place.height <= foot + 1e-9, std::string{name} + " is off the screen" + on);
+        check(place.width >= 44.0 && place.height >= 44.0, std::string{name} + " is too small for a thumb" + on);
+        for(std::size_t other{index + 1}; other < shown.size(); ++other) {
+          check(apart(place, shown[other].second, index == 0 ? 4.0 : 8.0), std::format("{} and {} are too near{}", name, shown[other].first, on));
+        }
+      }
     }
+    // MENU's place in play, where a finger may still be tapping as the menu opens.
+    menu_place const menu{right - 60, area.top, 60, 60};
+    for(auto const &place : places.settings) check(apart(place, menu, area.width / 2), "a setting is near MENU" + on);
   }
 }
 

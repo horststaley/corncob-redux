@@ -320,34 +320,26 @@ pad_buttons every_pad_button(bool const sends) {
 }
 
 - (void)layoutMenus:(CGRect)area {
-  /// The arrows at the left thumb and the choices at the right; where settings may be changed, their buttons at the top
-  /// left, far from MENU, whose place in play is the top right
-  CGFloat const size{std::clamp<CGFloat>(area.size.height / 6.0, 44.0, 76.0)};
-  CGFloat const gap{size * 0.2};
-  CGFloat const left{CGRectGetMinX(area) + gap};
-  CGFloat const right{CGRectGetMaxX(area) - gap - size};
-  CGFloat const bottom{CGRectGetMaxY(area) - gap - size};
-  CGFloat const top{CGRectGetMinY(area) + gap};
-  auto add{[&](pad_button const which, std::string const &label, CGFloat const x, CGFloat const y, CGFloat const wide = 1.0){
-    keys.push_back({{which}, label, CGRectMake(x, y, size * wide, size), false, false});
+  /// The arrows at the left thumb and the choices at the right, off the menu; where settings may be changed, their
+  /// buttons in place of the arrows left and right
+  auto const places{corncob::ios::lay_out_menus({CGRectGetMinX(area), CGRectGetMinY(area), area.size.width, area.size.height})};
+  auto add{[&](pad_button const which, std::string const &label, corncob::ios::menu_place const &place){
+    keys.push_back({{which}, label, CGRectMake(place.left, place.top, place.width, place.height), false, false});
   }};
-  add(pad_button::up, "\u25B2", left + size + gap, bottom - (size + gap));
-  add(pad_button::left, "\u25C0", left, bottom);
-  add(pad_button::down, "\u25BC", left + size + gap, bottom);
-  add(pad_button::right, "\u25B6", left + 2 * (size + gap), bottom);
-  add(pad_button::accept, "OK", right, bottom);
-  add(pad_button::back, "BACK", right, bottom - (size + gap));
-  if(scene.settings) {
-    auto const places{corncob::ios::settings_places(CGRectGetMinX(area), CGRectGetMinY(area), size)};
-    auto set{[&](std::size_t const index, pad_button const which, std::string const &label){
-      auto const &place{places[index]};
-      keys.push_back({{which}, label, CGRectMake(place.left, place.top, place.width, place.height), false, false});
-    }};
-    set(0, pad_button::sensitivity, scene.sensitivity);
-    if(_recording.length > 0) set(1, pad_button::telemetry, _recording.UTF8String);
-    if(_sending.length > 0) set(2, pad_button::sending, _sending.UTF8String);
+  add(pad_button::up, "\u25B2", places.up);
+  add(pad_button::down, "\u25BC", places.down);
+  if(!scene.settings) {
+    add(pad_button::left, "\u25C0", places.left);
+    add(pad_button::right, "\u25B6", places.right);
   }
-  if(scene.typing) add(pad_button::keyboard, "ABC", right - size * 0.6, top + size + gap, 1.6);
+  add(pad_button::accept, "OK", places.accept);
+  add(pad_button::back, "BACK", places.back);
+  if(scene.settings) {
+    add(pad_button::sensitivity, scene.sensitivity, places.settings[0]);
+    if(_recording.length > 0) add(pad_button::telemetry, _recording.UTF8String, places.settings[1]);
+    if(_sending.length > 0) add(pad_button::sending, _sending.UTF8String, places.settings[2]);
+  }
+  if(scene.typing) add(pad_button::keyboard, "ABC", places.keyboard);
 }
 
 - (void)layoutPlay:(CGRect)area {

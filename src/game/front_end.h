@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -45,6 +46,8 @@ enum class interface_page {
   demonstrations,
   campaign_victory,
   theatres,
+  missions,
+  mission,
   new_theatre,
   open_theatre,
   theatre_records,
@@ -124,6 +127,9 @@ struct control_setup {
 };
 
 class front_end {
+public:
+  static render::video_size constexpr menu_size{640, 400};                     // In which places on the menus are given.
+
 private:
   resources::collection const &assets;
   resources::collection expansion_assets;
@@ -196,6 +202,27 @@ private:
   mutable std::string shown_name;                                              // The heading or title the latest menu frame drew.
   unsigned int document_chapter{0};
   std::string numeric_input;
+  // The mission picker: its worlds, whether its training tab shows instead, and where the pages it shares go back to.
+  struct mission_choice {
+    enum class progress {
+      untouched,
+      begun,
+      finished,
+    };
+    world::theatre_definition const *world;
+    progress state{progress::untouched};
+    std::optional<unsigned int> saved{};                                       // The one of the pilot's open theatres it flies in,
+    unsigned int copies{0};                                                    // of so many.
+  };
+  std::vector<mission_choice> mission_choices;
+  static std::string_view constexpr mission_tabs{"teop"};                       // Each tab's letter, as they stand: training, then the groups.
+  bool training_tab{false};
+  bool finger_menus{false};
+  interface_page menu_before{interface_page::menu};                            // Where the combat and training menus return to,
+  interface_page launch_before{interface_page::theatres};                      // and where a launch given up does.
+  bool straight{false};                                                        // The airfield is settled, and isn't asked for.
+  bool offers_again{false};                                                    // The sortie now ending was launched here.
+  bool again_once_alive{false};                                                // Resurrecting the pilot flies again.
   bool detailed_records{false};
   bool combat_invulnerable{false};
   bool comments_enabled{true};
@@ -220,6 +247,8 @@ private:
   resources::collection const &campaign_assets() const noexcept;
   void choose_group(world::theatre_group selected, bool remember = true);
   void remember_group(world::theatre_group chosen);
+  // Changes a setting now and on disk, and no other there.
+  void remember(std::function<void(preferences &)> const &change);
   void accept();
   void navigate(interface_page destination);
   void sync_pilot();
@@ -228,7 +257,26 @@ private:
   void document(std::string_view text, unsigned int section);
   void notice(std::string message);
   void launch_combat();
+  void launch();
+  launch_request training_launch() const;
+  bool ready_to_fly();
   void finish_reports();
+  bool reporting() const noexcept;
+  bool may_fly_again() const noexcept;                                          // From a report.
+  // The last mission flown, or the active theatre; none before either.
+  std::optional<flown_mission> mission_to_repeat() const;
+  void fly_again();
+  // Takes a world as the menus do by hand, opening or activating it: at once, from an airfield given or else the one
+  // its flights start at, or asking which.
+  void fly_mission(std::string_view theatre, bool at_once, std::optional<unsigned int> airfield = std::nullopt);
+  void fly_straight();
+  void open_missions();
+  void list_missions();
+  void choose_tab(unsigned int tab);
+  void focus(interface_page part);
+  void press_mission_button(char button);
+  unsigned int chosen_mission() const;
+  void render_missions(render::framebuffer &target) const;
   void render_menus(render::framebuffer &target) const;
   unsigned int choice_count() const;
   // How many of the page's choices show at once, where the list may be longer, how long the list is, and the first that
@@ -257,6 +305,10 @@ public:
   bool capturing_binding() const noexcept;
   bool bind_input(int key, int mouse = -1);
   void wheel(int steps);
+  // Draws the menus that have it for fingers: larger letters, taller rows and no hints about keys.
+  void use_fingers(bool fingers) noexcept;
+  // How far a drag goes for each row of the page's list.
+  double drag_row() const noexcept;
   // Moves a text, or a list longer than shows at once, by rows, as a drag does: positive towards its end.
   // Returns how many it moved, either way.
   int drag(int rows);
