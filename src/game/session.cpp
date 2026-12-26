@@ -930,14 +930,22 @@ void session::advance_step(input_state const &requested, flight::time_step const
   }};
   advance_clock();
   if(step.clock_tick) frame = advance_frame(frame);
-  // A placed aircraft's time runs out in the end. With two players one lasts until its pilot leaves it on foot, who has it
-  // no more once its time is up: its slot may be another's next.
+  // A placed aircraft's time runs out in the end. With two players one lasts as long as it is flown, and is its pilot's no
+  // more once its time is up: its slot may be another's next.
   if(other) {
     each_state([&](player_state &state){
       if(!state.controlled_aircraft) return;
       auto &timer{theatre.objects[*state.controlled_aircraft].timer};
-      if(state.mode != player_mode::on_foot || state.remote) timer = 32'000;
-      else if(timer == 0) state.controlled_aircraft.reset();
+      if(state.mode == player_mode::in_aircraft || (state.mode == player_mode::on_foot && state.remote)) {
+        timer = 32'000;
+      } else if(timer == 0) {
+        // one whose view stayed with it, having died aboard, looks on from there
+        if(!on_foot_view(state)) {
+          state.person.position = maths::world_position{state.aircraft.position};
+          state.person.attitude = state.aircraft.attitude;
+        }
+        state.controlled_aircraft.reset();
+      }
     });
   }
   each_player([&](input_state const &input){
@@ -1048,7 +1056,7 @@ void session::meet_world(flight::time_step const step) {
     continuous = {};
     flight::restore_attack_reading(aircraft);
     orb_distortion = 0;
-    enemies.refresh_census(aircraft.position);
+    refresh_enemies();
     retain_aircraft();
   }
   if(controlled_aircraft && (theatre.expansion || (experimental_clearance && aircraft.variant == flight::aircraft_variant::experimental))
@@ -1221,6 +1229,7 @@ void session::add_second_player(maths::world_position const &position, maths::an
 }
 void session::start_in_aircraft(maths::world_position const &position, maths::angles const attitude) {
   /// All the player had is new but how they like their view; the aircraft they had is gone, its slot free for the new one
+  /// Looking around ends too, as on leaving an aircraft: it takes the stick from the aircraft
   auto const flags{controlled_aircraft ? std::exchange(theatre.objects[*controlled_aircraft].flags, uint16_t{0}) : uint16_t{0}};
   auto const index{weapons.spawn(world::object_type::aircraft, position)};
   if(!index) {
@@ -1658,7 +1667,7 @@ void session::relocate(world::mission_start const &start) {
   };
   left_ground = true;
   retain_aircraft();
-  enemies.refresh_census(aircraft.position);
+  refresh_enemies();
   notice = start.title;
 }
 bool session::request_exit() {
@@ -1750,6 +1759,12 @@ void session::begin_scripted_flight(maths::world_position const &position, maths
   left_ground = !aircraft.on_ground;
   retain_aircraft();
   enemies.refresh_census(position);
+}
+void session::refresh_enemies() {
+  /// The enemies about the players are counted afresh, the selected one having come from elsewhere
+  if(!other) return enemies.refresh_census(aircraft.position);
+  auto const second{observer_of(*other)};
+  enemies.refresh_census(aircraft.position, &second);
 }
 
 } // namespace corncob::game
