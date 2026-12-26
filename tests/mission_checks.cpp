@@ -1369,6 +1369,8 @@ void check_returns(std::filesystem::path const &scratch) {
   menus watched{fresh(scratch / "returns-title")};
   watched.type("rt~\n");
   check(watched.front.current_page() == interface_page::title, "the title animation doesn't come back to where it was chosen");
+  watched.type("~ct~\n");
+  check(watched.front.current_page() == interface_page::title, "the title animation doesn't come back to where the campaigns' page had it chosen");
   menus folded{fresh(scratch / "returns-folded")};
   folded.type("oc");
   folded.front.command(end);
@@ -1377,7 +1379,7 @@ void check_returns(std::filesystem::path const &scratch) {
   folded.front.render(frame);
   auto const rows{std::ranges::count_if(folded.front.tappable(), [](auto const &spot){return std::holds_alternative<unsigned int>(spot.act);})};
   check(rows != 0, "the controls' options are empty once the screen is a phone's");
-  for(auto const &[way, page] : std::initializer_list<std::pair<std::string_view, interface_page>>{{"rcr", interface_page::more}, {"rc~", interface_page::more}, {"rch~", interface_page::campaigns}, {"rch\n", interface_page::campaigns}, {"rci~", interface_page::campaigns}, {"rh~", interface_page::more}, {"rr~", interface_page::more}}) {
+  for(auto const &[way, page] : std::initializer_list<std::pair<std::string_view, interface_page>>{{"rcr", interface_page::more}, {"rc~", interface_page::more}, {"rch~", interface_page::campaigns}, {"rch\n", interface_page::campaigns}, {"rci~", interface_page::campaigns}, {"rct~", interface_page::campaigns}, {"rct\n", interface_page::campaigns}, {"rt~", interface_page::more}, {"rh~", interface_page::more}, {"rr~", interface_page::more}}) {
     menus shown{fresh(scratch / "returns-pages")};
     shown.type(way);
     check(shown.front.current_page() == page, std::format("'{}' comes back to another page, {}", way, static_cast<int>(shown.front.current_page())));
