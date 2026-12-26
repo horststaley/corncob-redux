@@ -118,13 +118,42 @@ static double within(double const value, double const limit) {
 }
 
 double tilt_walk_turn(double const roll_rad, double const sensitivity) {
-  double const share = beyond_dead_zone(roll_rad) / (TILT_FULL_DEGREES / effective_sensitivity(sensitivity));
-  return TILT_WALK_TURN_RATE * within(share, 1.0);
+  double const share = within(beyond_dead_zone(roll_rad) / (TILT_FULL_DEGREES / effective_sensitivity(sensitivity)), 1.0);
+  double const left = 1.0 - fabs(share);
+  double const rate = TILT_WALK_TURN_RATE * (1.0 - left * left * left);
+  return share < 0.0 ? -rate : rate;
 }
 
 double tilt_walk_look(double const pitch_rad, double const sensitivity) {
   double const degrees = beyond_dead_zone(pitch_rad) * TILT_WALK_LOOK_GAIN * effective_sensitivity(sensitivity);
   return within(degrees, TILT_WALK_LOOK_LIMIT_DEGREES);
+}
+
+double tilt_swivel_rate(tilt_vec3 const g, tilt_vec3 const rotation) {
+  if(!usable(g) || !isfinite(rotation.x) || !isfinite(rotation.y) || !isfinite(rotation.z)) return 0.0;
+  double const scale = largest(fabs(g.x), fabs(g.y), fabs(g.z));
+  tilt_vec3 const scaled = {g.x / scale, g.y / scale, g.z / scale};
+  double const length = sqrt(scaled.x * scaled.x + scaled.y * scaled.y + scaled.z * scaled.z);
+  tilt_vec3 const down = {scaled.x / length, scaled.y / length, scaled.z / length};
+  /* No faster about an axis than can be measured, which also keeps the sums below from overflowing. */
+  double const fastest = TILT_SWIVEL_FASTEST * pi / 180.0;
+  tilt_vec3 const turn = {within(rotation.x, fastest), within(rotation.y, fastest), within(rotation.z, fastest)};
+  /* The turn about down, less the wheel's: what is left is how fast the way the screen faces turns about the vertical. */
+  double const along = down.x * down.x + down.y * down.y;
+  double const share = along < TILT_SWIVEL_FLAT ? along / TILT_SWIVEL_FLAT : 1.0;
+  double const swivel = (turn.x * down.x + turn.y * down.y + (1.0 - share) * turn.z * down.z) / (1.0 - share * down.z * down.z);
+  return within(swivel * 180.0 / pi, TILT_SWIVEL_FASTEST);
+}
+
+double tilt_swivel_step(double *const behind, double const turned, double const seconds) {
+  double const kept = *behind >= -TILT_SWIVEL_PLAY && *behind <= TILT_SWIVEL_PLAY ? *behind : 0.0;
+  *behind = 0.0;
+  if(!isfinite(turned) || !isfinite(seconds) || seconds < 0.0) return 0.0;
+  double const leak = TILT_SWIVEL_LEAK * seconds;
+  double const sum = kept + turned;
+  double const left = sum > leak ? sum - leak : sum < -leak ? sum + leak : 0.0;
+  *behind = within(left, TILT_SWIVEL_PLAY);
+  return left - *behind;
 }
 
 tilt_angles tilt_deflection(tilt_vec3 const gravity, tilt_orientation const orientation, tilt_vec3 const reference) {

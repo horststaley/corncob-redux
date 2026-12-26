@@ -29,6 +29,8 @@ int16_t walking_strafe(bool const left, bool const right) {
 
 void walk_by_tilt(game::input_state &input, tilt_reading const &tilt, game::person_state const &pilot) {
   input.stick.roll = walking_turn(tilt_walk_turn(tilt.deflection.roll, tilt.sensitivity));
+  // The session's yaw is positive left, as its headings are.
+  input.look_yaw = static_cast<int16_t>(std::lround(std::clamp(-tilt.swivel * units_per_degree, -32'767.0, 32'767.0)));
   double const look{tilt_walk_look(tilt.deflection.pitch, tilt.sensitivity)};
   if(pilot.swing_frames > 0) {
     // Tilted forward or back past the dead zone, the stick moves enough to end the swing, as the original's does.

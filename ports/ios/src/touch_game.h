@@ -106,6 +106,8 @@ public:
   // The made-up hand's gravity now, for a run whose tilt the app reads as it does the device's: in the device's axes, its
   // screen in landscape right and mounted as its body. None for other runs.
   std::optional<tilt_vec3> hand_gravity() const;
+  // How fast that hand turns now, in radians a second about each of the same axes.
+  tilt_vec3 hand_rotation() const;
   // The label of the pad's button the walking hand holds, or null for none.
   char const *hand_button() const;
   // Whether the frame shown, at seconds from the start, is the one the launch options asked a capture of: once the

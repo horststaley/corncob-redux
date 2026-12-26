@@ -273,6 +273,9 @@ struct touch_game::state {
     bool by_controller{false};
     std::optional<tilt_reading> walking;
   } steered;
+  // How far the device swivelled on foot since the record's last walk line, and turned the pilot by it, in degrees.
+  double swivelled{0};
+  double swivel_turned{0};
 
   state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue);
   ~state();
@@ -806,11 +809,12 @@ void touch_game::state::observe(double const now, hands const &held) {
     log.line("stick", "source=controller x={:.3f} y={:.3f} rudder={:.3f}", held.stick_x, held.stick_y, held.rudder);
   } else if(steered.walking) {
     // On foot the tilt, steadied as it always is, held to the side and forward or back of its centre in degrees, the
-    // turn it asks for in degrees a second, positive right, and the view's pitch it holds in degrees, positive up.
+    // turn it asks for in degrees a second, positive right, and the view's pitch it holds in degrees, positive up; and how
+    // far the device swivelled since the last such line, and turned the pilot by it, in degrees, positive right.
     auto const &tilt{*steered.walking};
-    log.line("walk", "source={} roll={:.1f} pitch={:.1f} turn={:.1f} look={:.1f}", source, tilt.deflection.roll * 180.0 / std::numbers::pi,
+    log.line("walk", "source={} roll={:.1f} pitch={:.1f} turn={:.1f} look={:.1f} swivel={:.1f} swivel_turn={:.1f}", source, tilt.deflection.roll * 180.0 / std::numbers::pi,
              tilt.deflection.pitch * 180.0 / std::numbers::pi, tilt_walk_turn(tilt.deflection.roll, tilt.sensitivity),
-             tilt_walk_look(tilt.deflection.pitch, tilt.sensitivity));
+             tilt_walk_look(tilt.deflection.pitch, tilt.sensitivity), std::exchange(swivelled, 0), std::exchange(swivel_turned, 0));
   } else if(steered.stick) {
     // The stick as flown: steadied, as the device's tilt always is, unless the made-up tilt is flown raw.
     log.line("stick", "source={} x={} y={} steadied={:d}", source, steered.stick->axes.x, steered.stick->axes.y, !options.raw_tilt);
@@ -821,6 +825,9 @@ void touch_game::state::observe(double const now, hands const &held) {
     log.line("flight", "speed={:.0f} alt={:.0f} heading={:.0f} pitch={:.1f} roll={:.1f} throttle={} flaps={:d} ground={:d} stalled={:d} autopilot={:d}", readings.airspeed,
              readings.altitude, compass_degrees(craft.attitude.heading), signed_degrees(craft.attitude.pitch), signed_degrees(craft.attitude.roll), craft.throttle,
              craft.flaps, craft.on_ground, craft.stalled, game->autopilot_engaged());
+  } else if(here.player == game::player_mode::on_foot) {
+    // Where the pilot faces, by the compass, which grows turning right.
+    log.line("pilot", "heading={:.1f}", compass_degrees(static_cast<maths::angle>(-game->pilot().attitude.heading)));
   }
 }
 
@@ -929,6 +936,10 @@ std::optional<tilt_vec3> touch_game::hand_gravity() const {
   if(!s.options.tilt_roll) return std::nullopt;
   bool const made{s.tilt_aloft && s.aloft_for >= 0.5};
   return made ? held_at(*s.options.tilt_roll, *s.options.tilt_back) : held_at(0.0, 40.0);
+}
+
+tilt_vec3 touch_game::hand_rotation() const {
+  return self->options.tilt_walk ? walking_rotation(self->walked) : tilt_vec3{};
 }
 
 char const *touch_game::hand_button() const {
@@ -1114,6 +1125,10 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
           input.stick.pitch = game::joystick_axis(stick->axes.y);
         } else if(walking_by_tilt) {
           walk_by_tilt(input, *tilt, s.game->pilot());
+          if(!s.halted()) {
+            s.swivelled += tilt->swivelled;
+            s.swivel_turned += tilt->swivel;
+          }
         }
       }
       input.weapons.gun = input.weapons.gun || held.gun;

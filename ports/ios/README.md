@@ -62,20 +62,33 @@ On foot, the tilt is for walking rather than flying. Stepping out of an
 aircraft makes how far back you hold the phone then the centre, so you can tilt
 it back however suits walking; **LEVEL** centres it again. Climbing into an
 aircraft takes the centre afresh in the same way, for flying. Turning the
-screen like a wheel turns you, clockwise to the right, at a rate in proportion
-to the tilt beyond the same 2 degrees that do nothing, with no squared curve,
-so a few degrees already turn you and the rate is steady to aim with:
+screen like a wheel turns you, clockwise to the right, for as long as you hold
+it there, beyond the same 2 degrees that do nothing. The rate rises quickly for
+the first few degrees, so a small tilt already turns you, and then more and more
+slowly:
 
-| Tilt | 5° | 10° | 20° | 30° | 32° or more |
-| --- | --- | --- | --- | --- | --- |
-| Turn, degrees a second | 9 | 24 | 54 | 84 | 90 |
+| Tilt | 3° | 3.4° | 5° | 7° | 10° | 20° | 32° or more |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Turn, degrees a second | 9 | 12 | 24 | 38 | 54 | 84 | 90 |
+
+Swivelling the phone about the vertical, as when you turn on the spot with it,
+turns you as far as the phone turned, however you hold it, upright, leaning back
+or lying down: right is clockwise seen from above. It adds to the turn a tilt
+gives, and turning the screen like a wheel doesn't count as a swivel too, except
+with the screen nearly flat, facing the ceiling or the floor, where the two are
+the same motion. The first degree does nothing, nor does a turn slower than a
+degree a second, so a hand's tremor and a gyroscope's drift leave you facing
+where you were. Turning over in bed, or a car's bend, turns the phone, and so
+you. A swivel has no centre: **LEVEL** makes the new hold straight for the tilt,
+and leaves you facing the way you then face.
 
 Tilting the top towards you looks up and away from you looks down, as far as
 you hold it: 2 degrees of view for each degree of tilt beyond the 2 that do
 nothing, up to the game's limit of nearly straight up or down. The view stays
 where it is while you hold the phone still, and comes back level when you
 bring the phone back to level. **▲** and **▼** walk forward and back. The
-sensitivity below scales the turn and the look as it does the stick.
+sensitivity below scales the tilt's turn and look as it does the stick; a swivel
+turns you as far at any of them, but not with tilt off.
 
 A controller's left stick on foot works as before, as a mouse does on the PC:
 it turns you, and looks up and down at a rate, through the original's joystick
@@ -242,8 +255,10 @@ sent either.
   turning over; the stick the tilt or a controller gives, once a second, as the
   game's stick values, the tilt's as flown, after its steadying; on foot, where
   the tilt walks rather than flies, once a second instead, the tilt held to the
-  side and forward or back, the turn it asks for in degrees a second and the
-  view's pitch it holds; the
+  side and forward or back, the turn it asks for in degrees a second, the
+  view's pitch it holds, how far the device swivelled about the vertical since
+  the last, and how far that turned the pilot; on foot, once a second, the way
+  the pilot faces, in degrees by the compass; the
   tilt's sensitivity; controllers connecting and disconnecting, by their kind;
 - the aircraft once a second: airspeed in mph and altitude in feet, as the
   dials read, heading, pitch (positive nose down) and roll in degrees, as the
@@ -527,7 +542,7 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 | `--capture-at=SECONDS` | when `--capture` saves, which needs it: `--capture=still.png --capture-at=10`; with `--simulate-tilt=walk`, in a session the walking hand walks, once the pilot has walked that long |
 | `--frame-times=FILE` | logs each flight frame's time, as the PC game's option does |
 | `--seconds=N` | ends the app after N seconds |
-| `--simulate-tilt=ROLL,BACK`, `wave`, `shaky` or `walk` | a made-up tilt, sampled 60 times a second and steadied as the device's is: the screen turned ROLL degrees and tilted BACK from upright, or rolling and pitching to and fro, or a shaky hand, holding near the centre and then rolling into a bank, with a hand's tremor and the sensor's noise; free flight then starts in an aircraft 300 metres up rather than on foot, and it prints what the tilt does to the aircraft once a second, and for the shaky hand, whose hold and turn are timed from launch, as the wave is, how much the stick and the aircraft shook in its first flight and how far the steadying trails the tilt. A set hold starts at 0,40 and is made half a second into the flight. `walk` walks only a free flight, whose pilot it first seats in an aircraft on the ground: in training, a demonstration, the builder or a flight from the reserve's aircraft it holds no tilt that steers, and a controller connected flies as it does without a made-up tilt. The app reads it and a set hold as it reads the device's, on the unfolded iPhone Duo as a body a quarter turn from the screen measures them. It holds the screen 8.5 degrees left side down, tilted back 45 as the flight starts and 30 for half a second as the pilot steps out a second later, then level, runs by the seconds the game has walked the pilot, which a pause holds, turns left, then right, looks up, then down, back to level after each, and, held level, presses the buttons to strafe left, then right; last, tilted back 45 again, it strafes the pilot back into the aircraft, which ends the walk; it prints the tilt, the turn, the heading and the view's pitch once a second, and for each stretch whether the pilot turned, looked and strafed as meant |
+| `--simulate-tilt=ROLL,BACK`, `wave`, `shaky` or `walk` | a made-up tilt, sampled 60 times a second and steadied as the device's is: the screen turned ROLL degrees and tilted BACK from upright, or rolling and pitching to and fro, or a shaky hand, holding near the centre and then rolling into a bank, with a hand's tremor and the sensor's noise; free flight then starts in an aircraft 300 metres up rather than on foot, and it prints what the tilt does to the aircraft once a second, and for the shaky hand, whose hold and turn are timed from launch, as the wave is, how much the stick and the aircraft shook in its first flight and how far the steadying trails the tilt. A set hold starts at 0,40 and is made half a second into the flight. `walk` walks only a free flight, whose pilot it first seats in an aircraft on the ground: in training, a demonstration, the builder or a flight from the reserve's aircraft it holds no tilt that steers, and a controller connected flies as it does without a made-up tilt. The app reads it and a set hold as it reads the device's, on the unfolded iPhone Duo as a body a quarter turn from the screen measures them. It holds the screen 8.5 degrees left side down, tilted back 45 as the flight starts and 30 for half a second as the pilot steps out a second later, then level, runs by the seconds the game has walked the pilot, which a pause holds, turns left, then right, looks up, then down, back to level after each, swivels right about the vertical, then left, and, held level, presses the buttons to strafe left, then right; last, tilted back 45 again, it strafes the pilot back into the aircraft, which ends the walk; it prints the tilt, the turn, the heading and the view's pitch once a second, and for each stretch whether the pilot turned, looked and strafed as meant |
 | `--raw-tilt` | flies the wave's or the shaky hand's samples unsteadied, mapped to the stick as before GEN-144, to compare |
 | `--throttle-up=SECONDS` | holds the throttle open from the start |
 | `--press=KEY@SECONDS,…` | presses keys at set times, 0 seconds or more: `enter`, `escape`, `space`, the arrows or a letter |
@@ -542,7 +557,8 @@ Files are in the app's Documents folder. [simulator-run.sh](simulator-run.sh)
 is what CI runs in the simulator: free flight in White Sands with each
 renderer, flown by the made-up tilt, with the session's record on and off;
 the shaky hand's flight raw and steadied; the walking hand on foot with stills
-of it turning left, turning right and back level; stills of the White Sands
+of it turning left, turning right, back level and swivelled right, the first
+drawn by the CPU as well; stills of the White Sands
 landing; a short session through the menu and a crash, each read by
 read-telemetry.py; sessions sent to a stand-in for the receiver, by
 [simulator-send.sh](simulator-send.sh);

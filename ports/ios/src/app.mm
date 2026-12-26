@@ -761,14 +761,15 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 // hand's, as this device would measure it.
 - (std::optional<corncob::ios::motion_sample>)gravity {
   if(auto const hand{game->hand_gravity()}) {
-    return corncob::ios::motion_sample{corncob::ios::as_measured(*hand, [self orientation], [self screenQuarters]), CACurrentMediaTime()};
+    return corncob::ios::motion_sample{corncob::ios::as_measured(*hand, [self orientation], [self screenQuarters]), CACurrentMediaTime(),
+                                       corncob::ios::as_measured(game->hand_rotation(), [self orientation], [self screenQuarters])};
   }
   CMDeviceMotion *const now{motion.deviceMotion};
   if(!now || !std::isfinite(now.timestamp)) return std::nullopt;
   tilt_vec3 const measured{now.gravity.x, now.gravity.y, now.gravity.z};
   bool const finite{std::isfinite(measured.x) && std::isfinite(measured.y) && std::isfinite(measured.z)};
   if(!finite || (measured.x == 0 && measured.y == 0 && measured.z == 0)) return std::nullopt;
-  return corncob::ios::motion_sample{measured, now.timestamp};
+  return corncob::ios::motion_sample{measured, now.timestamp, {now.rotationRate.x, now.rotationRate.y, now.rotationRate.z}};
 }
 
 // Whether the screen may be mounted turned from the device's body, in whose axes Core Motion measures: a phone's screen
