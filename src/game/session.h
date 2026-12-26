@@ -9,6 +9,7 @@
 #include "flight/landing.h"
 #include "game/actors.h"
 #include "game/combat.h"
+#include "game/dogfight.h"
 #include "game/map_view.h"
 #include "game/mission_builder.h"
 #include "game/pilot_motion.h"
@@ -133,6 +134,12 @@ struct player_state {
   bool low_altitude{false};
 };
 
+// Where a player's aircraft starts.
+struct start_place {
+  maths::world_position position{0, 0, 0};
+  maths::angles attitude{};
+};
+
 // The world and its player, whose own state it inherits, so that the two stay apart. With two players it holds the state of
 // the selected one, and the other's beside it.
 class session : private player_state {
@@ -176,6 +183,8 @@ private:
   std::optional<player_state> other;                                           // With two players, the one not selected; the selected one's is this.
   unsigned int selected{0};
   input_state second_input;
+  std::optional<dogfight> match;
+  std::array<start_place, 2> places;                                           // Where the match's players start.
 
   static bool out(player_state const &state) noexcept;
   player_state const &state_of(unsigned int player) const noexcept;
@@ -213,6 +222,7 @@ private:
   std::optional<world::placed_object> target(player_state const &state) const;
   std::array<blows, 2> find_blows() const;
   void suffer(blows const &found, flight::time_step step);
+  void judge(flight::time_step step);
   void keep_aircraft_out_of_solids(maths::world_position const &before, flight::time_step step);
   void keep_person_out_of_solids(maths::world_position const &before);
   void enter_portal(world::placed_object &portal, flight::time_step step);
@@ -246,6 +256,10 @@ public:
   // The selected player starts again, unhurt, aboard a new standard aircraft standing at this place with its engine off.
   // Throws if no aircraft can be placed.
   void start_in_aircraft(maths::world_position const &position, maths::angles attitude);
+  // Has the two players fight, each in a new aircraft at their own place. Whoever loses theirs starts again, at the place
+  // farther from the other. Once it is over the game is paused, and going on begins another.
+  void begin_dogfight(std::array<start_place, 2> const &starts);
+  dogfight const *contest() const noexcept;                                    // None unless they fight.
   // The second player's controls for the steps that follow; those given to the steps are the first's, whoever is selected.
   void set_second_input(input_state const &input) {
     second_input = input;

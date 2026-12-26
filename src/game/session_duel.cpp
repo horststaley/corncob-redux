@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstdlib>
+#include <stdexcept>
 #include "session.h"
 
 namespace corncob::game {
@@ -73,6 +74,60 @@ void session::suffer(blows const &found, flight::time_step const step) {
     flight::apply_damage(damage, aircraft, 75, random, step);
     notice = "Aircraft rammed - E ejects";
   }
+}
+
+void session::begin_dogfight(std::array<start_place, 2> const &starts) {
+  if(!other) throw std::logic_error{"A dogfight needs two players"};
+  places = starts;
+  match = dogfight{};
+  unsigned int const chosen{selected};
+  for(unsigned int const player : {0u, 1u}) {
+    select(player);
+    start_in_aircraft(places[player].position, places[player].attitude);
+  }
+  select(chosen);
+}
+dogfight const *session::contest() const noexcept {
+  return match ? &*match : nullptr;
+}
+void session::judge(flight::time_step const step) {
+  /// Who has lost their aircraft in this step, once all that happened in it has, and who starts again
+  if(!match) return;
+  std::array<bool, 2> lost{};
+  for(unsigned int const player : {0u, 1u}) {
+    player_state &state{player == selected ? *this : *other};
+    if(state.mode == player_mode::in_aircraft && state.damage.total >= dogfight::fatal_damage) {
+      auto wreck{theatre.objects[*state.controlled_aircraft]};
+      wreck.position = state.aircraft.position;
+      wreck.velocity = state.aircraft.velocity;
+      weapons.explosion(wreck.position);
+      weapons.shatter(wreck, 10, true);
+      state.airframe_destroyed = true;
+      ++state.aircraft_losses;
+      state.mode = player_mode::dead;
+      state.notice = "Shot down";
+    }
+    lost[player] = state.mode != player_mode::in_aircraft || state.landing.crash_landing;
+  }
+  auto const again{match->advance(lost, step.clock_tick)};
+  for(unsigned int const player : {0u, 1u}) {
+    if(!again[player]) continue;
+    // Both starting again have a place each; one alone goes where the other isn't.
+    maths::world_position const opponent{state_of(1 - player).aircraft.position};
+    auto from_opponent{[&](start_place const &place){
+      return std::abs(static_cast<int64_t>(place.position.x) - opponent.x) + std::abs(static_cast<int64_t>(place.position.y) - opponent.y);
+    }};
+    auto const &place{places[again[1 - player] ? player : from_opponent(places[1]) > from_opponent(places[0]) ? 1 : 0]};
+    unsigned int const chosen{selected};
+    select(player);
+    try {
+      start_in_aircraft(place.position, place.attitude);
+    } catch(std::runtime_error const &) {
+      match->retry(player);                                                    // No room for an aircraft just now.
+    }
+    select(chosen);
+  }
+  if(match->over()) paused = true;
 }
 
 } // namespace corncob::game

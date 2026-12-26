@@ -930,7 +930,7 @@ auto main(int const argc, char const *const argv[])->int {
           for(unsigned int player{0}; player != pads.size(); ++player) {
             if(devices[player]) pads[player] = corncob::platform::poll_pad(*devices[player]);
           }
-          corncob::game::fly_with_pads(*game, pads, pads_before, inputs);
+          if(corncob::game::fly_with_pads(*game, pads, pads_before, inputs)) front.leave_sortie();
           inputs[1].weapons.sustained = preferences.sustained_fire;
           game->set_second_input(inputs[1]);
         }

@@ -44,15 +44,18 @@ std::array<std::optional<int>, 2> share_pads(std::span<int const> connected) noe
 //   stick: pitch and roll (on foot: walk and turn)  A: throttle up (on foot: jump)  B: throttle down
 //   right trigger: guns  left trigger: missiles  X: bomb  Y: flaps  bumpers: rudder  left stick pressed: brakes
 //   right stick pressed: eject, then parachute  D-pad: look around  Back: the next view  Start: pause
-void fly_with_pads(session &game, std::array<std::optional<pad_sample>, 2> const &now, std::array<pad_sample, 2> &before,
+//
+// True if a player leaves: Back does that once a dogfight is over, when Start begins another.
+bool fly_with_pads(session &game, std::array<std::optional<pad_sample>, 2> const &now, std::array<pad_sample, 2> &before,
                    std::array<input_state, 2> &inputs);
 
 // Puts both players in standard aircraft at the two ends of White Sands' runway, each heading for the other's end but to
 // one side of the other, with nothing over the view: no cockpit panel, and no rear-view mirror until turned on, as in half
-// a screen it lies right under the aircraft seen from behind.
+// a screen it lies right under the aircraft seen from behind. Then they fight.
 void begin_two_players(session &game);
 
-// The selected player's readings, in place of the panel: speed, height, throttle, bombs, damage, and what needs saying.
+// The selected player's readings, in place of the panel: wins, theirs first, speed, height, throttle, bombs, damage, and
+// what needs saying.
 std::string flight_line(session const &game);
 
 } // namespace corncob::game

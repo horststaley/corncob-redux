@@ -213,6 +213,7 @@ void session::press(action const command) {
     return;
   }
   if(command == action::pause) {
+    if(match && match->over()) begin_dogfight(places);
     if(!paused) clock.suspend();
     paused = !paused;
     host_clock.reset();
@@ -1032,6 +1033,7 @@ void session::advance_step(input_state const &requested, flight::time_step const
   each_player([&](input_state const &input){
     report(input, previous_objectives, step);
   });
+  judge(step);
   select(chosen);
 }
 void session::feel_enemies(actor_effects const &effects, flight::time_step const step) {
@@ -1665,8 +1667,9 @@ world::theatre session::snapshot() const {
 }
 bool session::finished() const noexcept {
   if(recording_complete) return true;
-  /// Terminal sortie states leave flight input and simulation to the result/front-end flow; of two players, once both are out
-  return out(*this) && (!other || out(*other));
+  /// Terminal sortie states leave flight input and simulation to the result/front-end flow; of two players, once both are out,
+  /// but in a dogfight they start again
+  return !match && out(*this) && (!other || out(*other));
 }
 void session::relocate(world::mission_start const &start) {
   continuous = {};
