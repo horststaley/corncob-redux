@@ -231,7 +231,7 @@ void check_after_death(std::filesystem::path const &scratch) {
   for(bool const restarts : {false, true}) {
     for(auto const answer : {'y', 'n'}) {
       menus crashed{fresh(scratch / "death")};
-      crashed.career.create_pilot("Avery Two");
+      crashed.career.create_pilot(" Avery  Two ");
       crashed.type("l\n\n");
       auto const first{crashed.launch("a first flight")};
       crashed.land(first.theatre, {game::sortie_status::killed});
@@ -244,7 +244,7 @@ void check_after_death(std::filesystem::path const &scratch) {
       now.type(std::string{answer});
       auto const *const pilot{now.career.active_pilot()};
       if(answer == 'y') {
-        check(now.launch("Fly again once resurrected" + when).theatre == first.theatre && pilot && pilot->name() == "Avery Two", "a resurrected pilot doesn't fly again" + when);
+        check(now.launch("Fly again once resurrected" + when).theatre == first.theatre && pilot && pilot->name() == " Avery  Two ", "a resurrected pilot doesn't fly again" + when);
         check(now.career.theatres().size() == 1, "a resurrected pilot flies another copy of the world" + when);
       } else {
         check(now.front.current_page() == interface_page::menu && !now.front.take_launch() && !pilot, "a pilot left dead goes on otherwise" + when);
