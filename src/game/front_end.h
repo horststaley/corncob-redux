@@ -219,7 +219,8 @@ private:
   static std::string_view constexpr mission_tabs{"teop"};                      // Each tab's letter, as they stand: training, then the groups.
   bool training_tab{false};
   graphics::menu_screen page_screen;                                           // Which the pages that aren't the original's fill.
-  interface_page menu_before{interface_page::menu};                            // Where the combat and training menus return to,
+  interface_page notice_before{interface_page::menu};                          // Where a notice returns to,
+  interface_page menu_before{interface_page::menu};                            // the combat and training menus,
   interface_page launch_before{interface_page::theatres};                      // and where a launch given up does.
   bool straight{false};                                                        // The airfield is settled, and isn't asked for.
   bool offers_again{false};                                                    // The sortie now ending was launched here.

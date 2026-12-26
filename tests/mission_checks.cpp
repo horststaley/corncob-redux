@@ -669,6 +669,18 @@ void check_two_notices(std::filesystem::path const &scratch) {
   check(shown.front.current_page() == interface_page::notice, "a screen that can't be kept isn't told of");
   shown.type("\n");
   check(shown.front.current_page() == interface_page::roster, "a notice over another can't be left");
+  // Pages with a way back of their own keep it over a notice.
+  for(auto const &[way, there, before] : {std::tuple{"~i", interface_page::menu_information, interface_page::menu}, {"sh", interface_page::registration, interface_page::campaigns}}) {
+    shown.type(way);
+    std::string const from{std::format(" from page {}", std::to_underlying(there))};
+    check(shown.front.current_page() == there, "the notice isn't raised" + from);
+    shown.front.set_fullscreen(!shown.front.options().fullscreen);
+    check(shown.front.current_page() == interface_page::notice, "a screen that can't be kept isn't told of" + from);
+    shown.type("\n");
+    check(shown.front.current_page() == there, "a notice doesn't lead back" + from);
+    shown.type("\n");
+    check(shown.front.current_page() == before, "the way back is lost to a notice" + from);
+  }
 }
 
 void check_damage(std::filesystem::path const &scratch) {

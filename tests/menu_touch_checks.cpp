@@ -1113,6 +1113,40 @@ void check_deleting(workshop const &shop) {
   check(shown->career.theatres().size() == before && shown->front.current_page() == interface_page::theatre_delete, "a tap on a world deleted it");
 }
 
+void check_mission_drag(workshop const &shop) {
+  /// A drag that begins on a mission's buttons scrolls the list beside them as far as one on the list does, and leaves the
+  /// buttons only for that
+  auto const all{scenarios()};
+  auto const shown{shop.open(all.front(), "pilots")};
+  auto &front{shown->front};
+  game::menu_touch touch{front};
+  double now{1};
+  auto dragged{[&](double const by){
+    render::frame_point at{320, 200};
+    touch.frame(now += 1);
+    touch.press(at, now);
+    for(double gone{0}; gone < std::abs(by); gone += 3) {
+      at.y += std::copysign(3.0, by);
+      touch.move(at, now += 0.01);
+      shown->draw();
+      touch.frame(now);
+    }
+    return touch.release(at, now);
+  }};
+  shown->type("lo");
+  front.command(end);
+  shown->type("\n");
+  shown->draw();
+  unsigned int const last{first_row(*shown)};
+  auto const back{dragged(300)};
+  check(last == 2 && back && back->rows == 2 && first_row(*shown) == 0 && front.current_page() == interface_page::missions, "a drag from a mission's buttons doesn't scroll the list to its start");
+  shown->type("\n");
+  check(front.current_page() == interface_page::mission && !dragged(300) && front.current_page() == interface_page::mission, "a drag that scrolls nothing leaves a mission's buttons");
+  shown->type("~e\n");
+  shown->draw();
+  check(front.current_page() == interface_page::mission && !dragged(-300) && front.current_page() == interface_page::mission, "a drag beside a short list leaves a mission's buttons");
+}
+
 void check_touch(workshop const &shop) {
   /// The whole way, from a press on the main menu to the page it opens
   auto const all{scenarios()};
@@ -1226,6 +1260,7 @@ int main(int const argc, char const *const argv[]) {
   check_deleting(shop);
   check_bars(shop);
   check_story(shop);
+  check_mission_drag(shop);
   check_touch(shop);
   std::filesystem::remove_all(scratch);
   if(failures != 0) return EXIT_FAILURE;

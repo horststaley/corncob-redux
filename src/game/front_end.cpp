@@ -90,7 +90,7 @@ void front_end::navigate(interface_page const destination) {
         navigate(interface_page::menu);
       } else {
         notice(error.what());
-        information_return = interface_page::menu;
+        notice_before = interface_page::menu;
       }
       return;
     }
@@ -142,7 +142,7 @@ void front_end::information(unsigned int const section) {
 void front_end::notice(std::string message) {
   /// Report a failed operation inside the same menu without discarding its selection or saved state. One raised over another
   /// leads back to where that did
-  if(page != interface_page::notice) information_return = page;
+  if(page != interface_page::notice) notice_before = page;
   feedback = std::move(message);
   navigate(interface_page::notice);
 }
@@ -708,7 +708,7 @@ void front_end::accept() {
       break;
     case interface_page::notice:
       feedback.clear();
-      navigate(information_return);
+      navigate(notice_before);
       break;
     case interface_page::help:
       if(++help_index == help_screens.size()) navigate(return_page);
@@ -1631,7 +1631,6 @@ int front_end::drag(int const rows) {
   if(page == interface_page::theatre_records && detailed_records) return 0;    // The report covers the list.
   ++acted;
   auto moved{[](unsigned int const from, unsigned int const to){return std::abs(static_cast<int>(to) - static_cast<int>(from));}};
-  if(page == interface_page::mission) focus(interface_page::missions);
   if(page == interface_page::briefing) {
     auto const from{tower.first_line()};
     tower.move(rows);
@@ -1644,6 +1643,10 @@ int front_end::drag(int const rows) {
     // The selection stays, unless it would leave what shows.
     int const from{static_cast<int>(first_shown())};
     int const top{std::clamp(from + rows, 0, std::max(from, length - shown))};
+    if(page == interface_page::mission) {
+      if(top == from) return 0;
+      focus(interface_page::missions);
+    }
     list_top = static_cast<unsigned int>(top);
     if(static_cast<int>(selection) < length) selection = static_cast<unsigned int>(std::clamp(static_cast<int>(selection), top, std::min(top + shown, length) - 1));
     return std::abs(top - from);
