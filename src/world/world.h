@@ -234,6 +234,18 @@ inline bool in_active_neighbourhood(maths::world_position const &position, maths
   }
   return true;
 }
+inline bool second_is_nearer(maths::world_position const &position, maths::world_position const &first, maths::world_position const &second) noexcept {
+  /// Whether the second place is nearer than the first, each taken the short way across the world's ends
+  auto const distance_squared{[&position](maths::world_position const &place) {
+    double sum{0};
+    for(unsigned int axis{0}; axis != 3; ++axis) {
+      double const delta{static_cast<double>(maths::dword(static_cast<int64_t>(place[axis]) - position[axis]))};
+      sum += delta * delta;
+    }
+    return sum;
+  }};
+  return distance_squared(second) < distance_squared(first);
+}
 
 theatre decode_theatre(std::span<uint8_t const> source);
 std::vector<uint8_t> encode_theatre(theatre const &source);
