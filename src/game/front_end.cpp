@@ -338,8 +338,8 @@ void front_end::accept() {
         navigate(interface_page::pilot_name);
       } else if(selection == 2) {
         campaign.deactivate();
-        sync_pilot();
         stand_down();
+        sync_pilot();
       } else if(selection == 7) {
         information(2);
       } else if(selection == 8) {
@@ -367,8 +367,8 @@ void front_end::accept() {
           navigate(interface_page::unavailable_pilot);
         } else {
           campaign.activate(pilot_index);
-          sync_pilot();
           navigate(interface_page::roster);
+          sync_pilot();
         }
         break;
       case roster_action::remove:
@@ -397,8 +397,8 @@ void front_end::accept() {
       campaign.delete_pilot(pilot_index);
       // Deleting the active pilot leaves duty to the trainee, as deactivating them does; a later pilot of the name is another.
       if(gone.selected() || (settings.last_mission && settings.last_mission->pilot == gone.name())) stand_down();
+      navigate(interface_page::roster);                                        // First, so that a saved world that can't be read is told of there.
       sync_pilot();
-      navigate(interface_page::roster);
       break;
     }
     case interface_page::pilot_resurrect:
@@ -436,8 +436,8 @@ void front_end::accept() {
       break;
     case interface_page::pilot_activate:
       campaign.create_pilot(entered_name, selection == 0);
-      sync_pilot();
       navigate(interface_page::roster);
+      sync_pilot();
       break;
     case interface_page::records:
     case interface_page::medals:

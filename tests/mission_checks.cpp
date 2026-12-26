@@ -810,6 +810,24 @@ void check_damage_alive(std::filesystem::path const &scratch) {
   }
 }
 
+void check_damage_on_roster(std::filesystem::path const &scratch) {
+  /// A damaged world of the active pilot's is told of over the roster, and not over a question about whoever is next in it
+  for(auto const &[way, left] : {std::pair{"l\n\n", 1u}, {"cCasey\nn", 3u}}) {
+    menus shown{fresh(scratch / "damage")};
+    shown.career.create_pilot("Avery");
+    shown.career.create_pilot("Blake");
+    shown.career.open_theatre("morning", world::load_theatre("morning"));
+    shown.type("d");
+    damage(shown.folder);
+    shown.type(way);
+    std::string const about{std::format(" after '{}'", way)};
+    check(shown.front.current_page() == interface_page::notice, "a damaged world isn't told of" + about);
+    shown.type("\n");
+    check(shown.front.current_page() == interface_page::roster, "a damaged world leads elsewhere than to the roster" + about);
+    check(shown.career.pilots().size() == left, "a damaged world changes another pilot" + about);
+  }
+}
+
 void check_classic(std::filesystem::path const &scratch) {
   /// The option brings the original main menu back, for the next run too
   menus shown{fresh(scratch / "classic")};
@@ -889,6 +907,7 @@ int main(int const argc, char const *const argv[]) {
   check_damage(scratch);
   check_damage_meanwhile(scratch);
   check_damage_alive(scratch);
+  check_damage_on_roster(scratch);
   check_classic(scratch);
   check_settings(scratch);
   std::filesystem::remove_all(scratch);
