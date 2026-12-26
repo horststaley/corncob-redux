@@ -581,7 +581,7 @@ void check_stood_down(std::filesystem::path const &scratch) {
   another->career.create_pilot("Blake");
   kill(*another);
   another->career.deactivate();
-  another->type("de");
+  another->type("pe");
   another->front.command(another->career.pilots()[0].name() == "Blake" ? home : end);
   another->type("\n\nn");
   check(std::ranges::none_of(another->career.pilots(), &game::pilot_record::unavailable) && !another->career.active_pilot(), "another pilot isn't resurrected and left inactive");
@@ -590,13 +590,13 @@ void check_stood_down(std::filesystem::path const &scratch) {
   auto const elsewhere{flown_by_avery("other_worlds/quari")};
   kill(*elsewhere);
   elsewhere->career.deactivate();
-  elsewhere->type("de\n\nn");
+  elsewhere->type("pe\n\nn");
   check(elsewhere->career.current_campaign() == world::campaign_id::earth && !elsewhere->career.pilots().front().unavailable(), "the roster shows another campaign than the test means");
   check(remembered(*elsewhere).empty(), "a pilot resurrected and left inactive isn't stood down in the other campaign");
   // Deleting them does it too, with another active.
   auto const deleted{flown_by_avery("morning")};
   deleted->career.create_pilot("Blake");
-  deleted->type("dl");
+  deleted->type("pl");
   deleted->front.command(deleted->career.pilots()[0].name() == "Avery" ? home : end);
   deleted->type("\n\n");
   check(deleted->career.pilots().size() == 1 && deleted->career.active_pilot() && deleted->career.active_pilot()->name() == "Blake", "whoever flew last isn't the one deleted");
@@ -606,28 +606,28 @@ void check_stood_down(std::filesystem::path const &scratch) {
 void check_trainee_settings(std::filesystem::path const &scratch) {
   /// The trainee's settings last a flight: the next has the defaults, by Fly again as by hand
   corncob::world::training_setup const usual;
-  for(std::string const way : {"f", "cf\n", "tf\n"}) {
-    bool const combat{way == "cf\n"};
+  for(std::string const way : {"f", "mmf\n", "mtmf\n"}) {
+    bool const combat{way == "mmf\n"};
     menus shown{fresh(scratch / "trainee")};
-    shown.type(way == "tf\n" ? "t" : "c");
-    if(way == "tf\n") {
+    shown.type(way == "mtmf\n" ? "mtm" : "mm");
+    if(way == "mtmf\n") {
       for(int n{0}; n != 4; ++n) shown.front.command(down);
-      shown.type("\n~tf\n");
+      shown.type("\nf\n");
       auto const first{shown.launch("a first training")};
       check(first.training && first.training->invincible != usual.invincible && first.invincible != usual.invincible, "the trainee's training isn't set");
     } else {
       for(int n{0}; n != 5; ++n) shown.front.command(down);
       shown.type("\n");
       for(int n{0}; n != 2; ++n) shown.front.command(down);
-      shown.type("\n~l\n\n");
+      shown.type("\n~\n\n");
       auto const first{shown.launch("a first flight")};
       check(first.invincible && !first.comments, "the trainee's flight isn't set");
     }
-    shown.land(way == "tf\n" ? "training" : "morning", {game::sortie_status::home, game::sortie_status::landed});
+    shown.land(way == "mtmf\n" ? "training" : "morning", {game::sortie_status::home, game::sortie_status::landed});
     if(combat) for(int n{0}; n != 9 && shown.front.current_page() != interface_page::menu; ++n) shown.type("\n");
     shown.type(combat ? way : "\nf");
     auto const next{shown.launch("the next flight")};
-    if(way == "tf\n") {
+    if(way == "mtmf\n") {
       check(next.training && next.training->invincible == usual.invincible && next.invincible == usual.invincible && next.comments, "the trainee's training lasts for more than one");
     } else {
       check(!next.invincible && next.comments, "the trainee's settings last for more than a flight, by '" + way + "'");
@@ -658,7 +658,7 @@ void check_steps(std::filesystem::path const &scratch) {
   for(auto const &[way, by] : {std::pair{previous, 3u}, {next, 1u}}) {
     for(unsigned int from{0}; from != 4; ++from) {
       menus turned{fresh(scratch / "steps")};
-      turned.type("l");
+      turned.type("m");
       turned.front.character(static_cast<unsigned char>("teop"[from]));
       if(from != 0) for(int n{0}; n != 3; ++n) turned.front.command(down);
       turned.front.command(way);
@@ -668,7 +668,7 @@ void check_steps(std::filesystem::path const &scratch) {
   }
   // The buttons begin at FLY each time, and the list beside them stays where it was.
   menus again{fresh(scratch / "steps")};
-  again.type("l\n");
+  again.type("m\n");
   again.front.command(down);
   again.type("~\n\n");
   check(again.launch("FLY").theatre == firsts[1], "a mission's buttons begin elsewhere than at FLY");
@@ -678,7 +678,7 @@ void check_steps(std::filesystem::path const &scratch) {
     for(auto const &spot : listed.front.tappable()) if(auto const *const row{std::get_if<unsigned int>(&spot.act)}) return *row;
     return ~0u;
   }};
-  listed.type("lo");
+  listed.type("mo");
   top();
   listed.front.drag(2);
   check(top() == 2, "the missions aren't dragged on by two");
@@ -691,7 +691,7 @@ void check_steps(std::filesystem::path const &scratch) {
   // On a report Right flies again, as F does, and other letters don't.
   for(auto const &[letter, flies] : {std::pair{'f', true}, {'F', true}, {'x', false}, {'\0', true}}) {
     menus reported{fresh(scratch / "steps")};
-    reported.type("l\n\n");
+    reported.type("m\n\n");
     reported.land(reported.launch("a first flight").theatre, {game::sortie_status::home, game::sortie_status::landed});
     reported.type("\n");
     if(letter == '\0') reported.front.command(next);
@@ -710,7 +710,7 @@ void check_steps(std::filesystem::path const &scratch) {
     victor.career.open_theatre(definition.name, freed);
     victor.career.finish_sortie(definition.name, freed, {.objectives_completed{20}});
   }
-  victor.type("lt\n\n");
+  victor.type("mt\n\n");
   victor.launch("a flight to victory");
   victor.career.select_campaign(world::campaign_id::other_worlds);
   game::sortie_statistics landed;
@@ -722,7 +722,7 @@ void check_steps(std::filesystem::path const &scratch) {
   // On the roster, Enter leaves what is said of a pilot.
   menus alive{fresh(scratch / "steps")};
   alive.career.create_pilot("Avery");
-  alive.type("de\n");
+  alive.type("pe\n");
   check(alive.front.current_page() == unavailable_pilot, "a pilot alive is resurrected");
   alive.type("\n");
   check(alive.front.current_page() == roster, "what is said of a pilot leads elsewhere than to the roster");
@@ -754,17 +754,17 @@ void check_steps(std::filesystem::path const &scratch) {
   menus finished{fresh(scratch / "steps")};
   finished.career.create_pilot("Avery");
   finish_morning(finished);
-  finished.type("~lf");
+  finished.type("~mf");
   finished.front.take_launch();
   menus over{finished.folder};
-  over.type("l\nf");
+  over.type("m\nf");
   over.launch("a finished world");
   over.front.finish_editing();
-  over.type("~f");
+  over.type("~~f");
   check(over.front.current_page() == no_objectives, "Fly again doesn't ask about a finished world");
   over.type("~");
   check(over.front.current_page() == menu, "Fly again given up doesn't lead back to the main menu");
-  over.type("cf");
+  over.type("mmf");
   check(over.front.current_page() == no_objectives, "flying by hand doesn't ask about a finished world");
   over.type("\n");
   check(over.front.current_page() == starting_airfield && !over.front.take_launch(), "Fly again given up has the next flight by hand skip the airfield");
@@ -793,12 +793,12 @@ void check_steps(std::filesystem::path const &scratch) {
   own.career.finish_sortie("morning", world::load_theatre("morning"), fatal);
   own.front.finish_editing();
   own.career.deactivate();
-  own.type("~da");
+  own.type("~pa");
   own.front.command(own.career.pilots()[0].name() == "Blake" ? home : end);
   own.type("\ny");
   check(own.front.current_page() == roster && !own.front.take_launch() && own.career.can_fly(), "a pilot resurrected on the roster flies at once");
   // A pilot dead in one campaign alone is still the active one there, and is kept from flying wherever that is chosen.
-  for(std::string const way : {"lo~cf", "lo~tf", "lotf", "lo\nf", "f"}) {
+  for(std::string const way : {"mo~cf", "mo~tf", "motf", "mo\nf", "f"}) {
     menus made{fresh(scratch / "steps")};
     made.career.create_pilot("Avery");
     made.career.select_campaign(world::campaign_id::other_worlds);
@@ -814,7 +814,7 @@ void check_steps(std::filesystem::path const &scratch) {
   }
   // The group is kept for the next run.
   menus kept{fresh(scratch / "steps")};
-  kept.type("lp");
+  kept.type("mp");
   menus const next_run{kept.folder};
   check(next_run.career.pilots().empty() && game::preferences::load(kept.folder / "redux.cfg").world_group == world::theatre_group::practice, "the group chosen isn't kept");
 }
@@ -830,16 +830,23 @@ void check_pictures(std::filesystem::path const &scratch) {
     uint64_t desktop;
     uint64_t phone;
   };
-  std::array<picture, 9> constexpr pictures{{
-    {"every mission", "l", 0, "", 0xdd418903630593, 0x19c2a4b3129eaf4e},
+  std::array<picture, 16> constexpr pictures{{
+    {"every mission", "m", 0, "", 0x19dd93ad7bfaf593, 0x19c2a4b3129eaf4e},
     {"a question about whoever flew last", "", 0, "", 0x4b97a17b01474a57, 0x4b97a17b01474a57},
-    {"the main menu", "", 0, "", 0x8c0baaee9175b93f, 0x8c0baaee9175b93f},
-    {"Earth's missions", "le", 1, "", 0xafcafa8730eb2734, 0x18e5df2e819e209e},
-    {"the end of the other worlds", "lo", 20, "", 0x93ef7079eea3a6b6, 0xa9edaff14080f443},
-    {"a mission's buttons", "le", 0, "\n", 0x24eb4f430b27fd51, 0xa4bc86fcdaf35312},
-    {"the training mission's buttons", "lt", 0, "\n", 0x76cf1c1e9da70d32, 0x8d05d06eaef7790f},
-    {"a finished mission", "le", 0, "", 0x47a772188b315410, 0xb02c273666015fca},
-    {"a flight's report", "l", 0, "\nf", 0xda0de052465ef96f, 0x343891dab12e3d52},
+    {"the main menu", "", 0, "", 0xc2b6a15691086a8b, 0xafc7326242b5ef53},
+    {"the main menu after a flight", "", 2, "", 0xd8f26c69684fffd1, 0x78f38056d28e23e9},
+    {"More", "r", 1, "", 0x28bf7065fbd9197e, 0xee3cc3cb53cdb849},
+    {"the question before leaving", "rx", 0, "", 0x74568be365448274, 0xcd4fe1190085b92a},
+    {"the controls", "oc", 1, "", 0x1bc76ef6e213a10d, 0xafe53fd4c8821bd9},
+    {"the graphics", "og", 20, "", 0xcfd5fdbbb26e957e, 0xb77ae9722805c86e},
+    {"the sound", "os", 0, "", 0x3e52b51f4426af6e, 0xcdd5f3cc5bed59d4},
+    {"the game's options", "oa", 1, "", 0xc6b5baacdda3e670, 0xc8914c7337adf25},
+    {"Earth's missions", "me", 1, "", 0x8ee4aec8fe927934, 0x18e5df2e819e209e},
+    {"the end of the other worlds", "mo", 20, "", 0x6df6c1fc3994d2b6, 0xa9edaff14080f443},
+    {"a mission's buttons", "me", 0, "\n", 0x131aecc1507b2551, 0xa4bc86fcdaf35312},
+    {"the training mission's buttons", "mt", 0, "\n", 0x23d7f4e20b470732, 0x8d05d06eaef7790f},
+    {"a finished mission", "me", 0, "", 0x75f692b58ad52410, 0xb02c273666015fca},
+    {"a flight's report", "m", 0, "\nf", 0xda0de052465ef96f, 0x343891dab12e3d52},
   }};
   auto hashed{[](corncob::render::framebuffer const &frame, uint64_t hash = 0xcbf29ce484222325ull){
     for(auto const &pixel : frame.pixels) {
@@ -851,6 +858,7 @@ void check_pictures(std::filesystem::path const &scratch) {
     for(bool const phone : {false, true}) {
       menus shown{fresh(scratch / "pictures"), phone};
       if(each.name == "a finished mission") finish_morning(shown);
+      if(each.name == "the main menu after a flight") shown.front.options().last_mission = game::flown_mission{.theatre{"dusk"}, .airfield{2}};
       if(each.name == "a question about whoever flew last") {
         for(std::string_view const name : {"Avery", "Blake", "Casey"}) shown.career.create_pilot(name);
         game::sortie_statistics fatal;
@@ -861,7 +869,7 @@ void check_pictures(std::filesystem::path const &scratch) {
         shown.career.finish_sortie("morning", world::load_theatre("morning"), fatal);
         shown.career.deactivate();
         shown.front.options().last_mission = game::flown_mission{.theatre{"morning"}, .airfield{2}, .pilot{killed}};
-        shown.type("dn~rf");                                                   // The roster asked last for a pilot to rename.
+        shown.type("pn~rf");                                                   // The roster asked last for a pilot to rename.
       }
       shown.type(each.letters);
       for(int n{0}; n != each.downs; ++n) shown.front.command(down);
@@ -1136,7 +1144,7 @@ void check_two_notices(std::filesystem::path const &scratch) {
   }
   // F4 opens the controls over any page, also over a notice, be it their own.
   menus helped{fresh(scratch / "notice-help")};
-  helped.type("da");
+  helped.type("pa");
   helped.front.command(help);
   check(helped.front.current_page() == interface_page::bindings, "F4 over a notice doesn't open the controls");
   helped.type("~");
