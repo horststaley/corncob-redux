@@ -605,7 +605,7 @@ auto main(int const argc, char const *const argv[])->int {
   }};
   // With two players, their views and each one's controller as it was held at the last frame.
   std::unique_ptr<corncob::game::split_screen> split;
-  std::array<corncob::game::pad_sample, 2> pads_before{};
+  std::array<corncob::game::pad_history, 2> pad_histories{};
   corncob::render::framebuffer flight_frame;
   bool flight_frame_valid{false};
   // Whether the last flight frame stayed on the graphics card, finished there, for the window to show from there; the
@@ -716,7 +716,7 @@ auto main(int const argc, char const *const argv[])->int {
       if(!launch->comments) game->press(corncob::game::action::toggle_messages);
       game->set_beginner_flight(front.flight_controls().beginner_flight);
       if(split) corncob::game::begin_two_players(*game);
-      pads_before = {};
+      pad_histories = {};
       front.begin_flight();
       // A menu shortcut can launch on its press; its later release belongs to that menu, not the new flight/editor.
       for(int key{GLFW_KEY_SPACE}; key <= GLFW_KEY_LAST; ++key) {
@@ -930,7 +930,7 @@ auto main(int const argc, char const *const argv[])->int {
           for(unsigned int player{0}; player != pads.size(); ++player) {
             if(devices[player]) pads[player] = corncob::platform::poll_pad(*devices[player]);
           }
-          corncob::game::fly_with_pads(*game, pads, pads_before, inputs);
+          corncob::game::fly_with_pads(*game, pads, pad_histories, inputs);
           inputs[1].weapons.sustained = preferences.sustained_fire;
           game->set_second_input(inputs[1]);
         }
