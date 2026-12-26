@@ -233,6 +233,7 @@ private:
   unsigned int visible_choices() const;
   unsigned int list_length() const;
   unsigned int first_shown() const;
+  void show_foot();
   bool any_key_continues() const;
   // Rows of choices to tap, count of them from first on, from a cell to the column at right.
   void spot_rows(int column, int row, int right, unsigned int count, unsigned int first = 0, menu_spot::tapped answer = menu_spot::tapped::acts) const;

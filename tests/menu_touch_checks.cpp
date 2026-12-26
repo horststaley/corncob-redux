@@ -485,6 +485,14 @@ void check_scrolling(workshop const &shop) {
   auto const restore{front.tappable()[12]};
   check(restore.act == decltype(restore.act){last + 12} && controls->tap(restore).has_value(), "the controls' defaults can't be tapped");
   check(first_row(*controls) == 0, "a tap under the controls' list moved it");
+  // Whatever else comes to what stands under it shows its end.
+  for(auto const &go : {std::function{[&]{front.command(end);}}, {[&]{front.command(up);}}, {[&]{front.wheel(1000);}}}) {
+    front.drag(5);
+    front.drag(-1000);
+    front.command(home);
+    go();
+    check(first_row(*controls) == last, "the controls' end doesn't show with what stands under it chosen");
+  }
   for(auto const name : {"main menu", "roster", "deleting a finished world"}) {
     auto const dragged{shop.open(named(name), "one")};
     auto const still{shop.open(named(name), "two")};
@@ -571,12 +579,46 @@ void check_stale(workshop const &shop) {
     check(front.current_page() != interface_page::ending, "a tap held while a key sped the ending up slowed it down");
     shown->draw();
   }
+  // Nor on the controls' page, once the key it waits for has come.
+  auto const waiting{shop.open(named("controls"), "one")};
+  auto const bound{shop.open(named("controls"), "two")};
+  for(auto *const each : {waiting.get(), bound.get()}) {
+    each->front.command(accept);
+    each->draw();
+  }
+  game::menu_touch finger{waiting->front};
+  render::frame_point const defaults{320, 328};
+  finger.frame(0);
+  finger.press(defaults, 1);
+  for(auto *const each : {waiting.get(), bound.get()}) {
+    each->front.bind_input('P', -1);
+    each->draw();
+  }
+  check(!finger.release(defaults, 1.1), "a tap held while a control was bound did something");
+  auto const changed{difference(*waiting, *bound)};
+  check(changed.empty(), "a tap held while a control was bound changed something: " + changed);
   auto const report{shop.open(named("worlds' records"), "one")};
   auto const row{last_row(*report)};
   report->tap(row);
   report->draw();
   report->tap(row);
   check(!report->tap(row) && report->front.current_page() == interface_page::theatre_records, "a tap on the list under a report left it");
+}
+
+void check_edges(workshop const &shop) {
+  /// The line where two things to tap meet is the second's, as the mouse can point at it to the pixel
+  for(auto const &each : scenarios()) {
+    auto const first{shop.open(each, "one")};
+    std::vector<game::menu_spot> const spots{first->front.tappable().begin(), first->front.tappable().end()};
+    for(auto const &spot : spots) {
+      auto const above{std::ranges::find_if(spots, [&](auto const &other){return other.bottom == spot.top && other.left < spot.right && other.right > spot.left;})};
+      if(above == spots.end()) continue;
+      auto const shown{shop.open(each, "one")};
+      auto const got{shown->front.tap((std::max(spot.left, above->left) + std::min(spot.right, above->right)) / 2, spot.top)};
+      check(got == name_of(spot.act), std::format("the top edge of {} answers as {} on the page of {}", name_of(spot.act), got.value_or("none"), each.name));
+      break;
+    }
+  }
 }
 
 void check_backslashes(workshop const &shop) {
@@ -712,6 +754,7 @@ int main(int const argc, char const *const argv[]) {
   check_scrolling(shop);
   check_twice(shop);
   check_stale(shop);
+  check_edges(shop);
   check_backslashes(shop);
   check_names(shop);
   check_deleting(shop);

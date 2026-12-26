@@ -747,6 +747,7 @@ void front_end::command(interface_command const command) {
     } else {
       unsigned int const count{choice_count()};
       selection = (selection + (command == interface_command::up ? count - 1 : 1)) % count;
+      show_foot();
     }
     break;
   case interface_command::home:
@@ -761,6 +762,7 @@ void front_end::command(interface_command const command) {
       scroll_to(static_cast<unsigned int>(document_lines.size()));
     } else {
       selection = choice_count() - 1;
+      show_foot();
     }
     break;
   case interface_command::page_down:
@@ -1213,6 +1215,7 @@ bool front_end::capturing_binding() const noexcept {
 }
 bool front_end::bind_input(int const key, int const mouse) {
   if(!binding_capture || (key < 0 && mouse < 0)) return false;
+  ++acted;
   binding_capture = false;
   if(key >= 290 && key <= 293) {
     notice("F1-F4 are reserved for boss, intelligence, score and control help.");
@@ -1432,7 +1435,7 @@ bool front_end::any_key_continues() const {
   }
 }
 std::optional<std::string> front_end::tap(double const x, double const y) {
-  /// A place between things to tap goes to the nearest, if that is near
+  /// A place between things to tap goes to the nearest, if that is near, and one where two meet to the one it starts
   if(binding_capture || pending_launch || page == interface_page::flight || drawn != acted) return std::nullopt;
   if(any_key_continues()) {
     command(interface_command::accept);
@@ -1442,6 +1445,10 @@ std::optional<std::string> front_end::tap(double const x, double const y) {
   menu_spot const *nearest{nullptr};
   double distance{near * near};
   for(auto const &spot : spots) {
+    if(x >= spot.left && x < spot.right && y >= spot.top && y < spot.bottom) {
+      nearest = &spot;
+      break;
+    }
     double const across{std::max({spot.left - x, 0.0, x - spot.right})};
     double const down{std::max({spot.top - y, 0.0, y - spot.bottom})};
     if(double const away{across * across + down * down}; away < distance) {
@@ -1515,7 +1522,12 @@ void front_end::wheel(int const steps) {
     for(int n{0}; n < std::abs(steps) * 3; ++n) command(steps < 0 ? interface_command::up : interface_command::down);
   } else if(choice_count() > 1) {                                              // Elsewhere the selection may be what a question is about.
     selection = static_cast<unsigned int>(std::clamp(static_cast<int>(selection) + steps, 0, static_cast<int>(choice_count()) - 1));
+    show_foot();
   }
+}
+void front_end::show_foot() {
+  /// Whatever moves on to a choice under a list, but for a tap on it, shows the list's end
+  if(selection >= list_length()) list_top.reset();
 }
 void front_end::override_flight_model(bool const beginner) noexcept {
   controls.beginner_flight = beginner;
