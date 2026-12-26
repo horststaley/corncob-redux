@@ -182,6 +182,7 @@ void settings_checks(std::filesystem::path const &scratch) {
   resources::collection assets{resources::front_end_asset()};
   game::campaign_store career{scratch};
   game::front_end front{assets, career, true};
+  front.options().classic_menus = true;
   front.character('o');
   require(front.current_page() == game::interface_page::control_setup, "options shortcut did not open the options");
   front.command(game::interface_command::end);
@@ -271,6 +272,7 @@ void replacement_settings_checks(std::filesystem::path const &scratch) {
   resources::collection assets{resources::front_end_asset()};
   game::campaign_store career{scratch};
   game::front_end front{assets, career, true};
+  front.options().classic_menus = true;
   front.character('o');
   require(front.current_page() == game::interface_page::control_setup, "options shortcut did not open the options");
   front.command(game::interface_command::end);
@@ -365,6 +367,7 @@ void default_look_checks(std::filesystem::path const &scratch) {
   resources::collection assets{resources::front_end_asset()};
   game::campaign_store career{career_directory};
   game::front_end front{assets, career, true};
+  front.options().classic_menus = true;
   front.character('o');
   require(front.current_page() == game::interface_page::control_setup, "options shortcut did not open the options");
   front.command(game::interface_command::end);

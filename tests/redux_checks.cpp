@@ -873,6 +873,7 @@ void menu_checks(std::filesystem::path const &scratch) {
   corncob::resources::collection assets{corncob::resources::front_end_asset()};
   game::campaign_store career{scratch};
   game::front_end front{assets, career, true};
+  front.options().classic_menus = true;
   for(auto const &binding : front.options().bindings) {
     require(!binding.matches_key(-1) && !binding.matches_key(-2), "unknown keyboard events matched an unassigned control");
     if(binding.key >= 0) require(binding.matches_key(binding.key), "primary keyboard binding did not match");

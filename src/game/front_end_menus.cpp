@@ -17,10 +17,10 @@ namespace corncob::game {
 
 namespace {
 
-std::array<std::string_view, 13> constexpr main_choices{
+std::array<std::string_view, 11> constexpr main_choices{
   "\\Duty roster", "\\Combat missions", "\\Training missions", "display \\High score list", "\\Select campaign / world group",
   "\\Options and controls", "\\Music toggle", "\\View  the Corncob 3D documentation",
-  "save documentation as \\PDF", "get \\Information about this menu", "e\\Xit game", "mission \\List", "\\Fly again",
+  "save documentation as \\PDF", "get \\Information about this menu", "e\\Xit game",
 };
 std::array<std::string_view, 9> constexpr roster_choices{
   "\\Create Pilot", "\\Activate Pilot", "\\Deactivate Pilot", "de\\Lete Pilot", "r\\Esurrect Pilot",
@@ -245,6 +245,8 @@ void front_end::render_menus(render::framebuffer &target) const {
   auto const active{campaign.active_theatre()};
   auto selected{[&](interface_page const menu){
     if(page == menu) return selection;
+    // The main menu behind another page has nothing chosen while the player never sees it.
+    if(menu == interface_page::menu && !settings.classic_menus) return ~0u;
     auto const found{remembered_selection.find(menu)};
     return found == remembered_selection.end() ? (menu == interface_page::menu ? 2u : 0u) : found->second;
   }};
@@ -279,7 +281,7 @@ void front_end::render_menus(render::framebuffer &target) const {
     : page == interface_page::unavailable_pilot || page == interface_page::resurrect_activate ? interface_page::pilots : page};
   screen.frame("Main Menu");
   screen.text(10, 6, "Use arrow keys or type highlighted letter to choose action:", 11);
-  options(27, 8, std::span{main_choices}.first(page == interface_page::menu && !session_running && !settings.classic_menus ? 13 : 11), selected(interface_page::menu));
+  options(27, 8, main_choices, selected(interface_page::menu));
   if(!session_running) rows_of(interface_page::menu, 27, 8, 70, choice_count());
   screen.text(9, 21, "Active pilot:", 14);
   screen.text(24, 21, pilot_label(pilot));
@@ -340,8 +342,8 @@ void front_end::render_menus(render::framebuffer &target) const {
     screen.colours(1, 3, 6);
     screen.heading("Recorded Demonstration Flights");
     screen.panel(8, 6, 71, 21);
-    std::array<std::string_view, 4> constexpr choices{
-      "\\1 Basic Mission", "\\2 Junky Corridor", "\\3 Vertical Mission", "\\Return to campaigns",
+    std::array<std::string_view, 4> const choices{
+      "\\1 Basic Mission", "\\2 Junky Corridor", "\\3 Vertical Mission", demonstrations_before == interface_page::campaigns ? "\\Return to campaigns" : "\\Return",
     };
     options(15, 9, choices, selection);
     rows_of(interface_page::demonstrations, 15, 9, 70, choices.size());

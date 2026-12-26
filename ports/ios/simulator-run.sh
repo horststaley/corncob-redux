@@ -157,8 +157,9 @@ walk_by_hand() {
 }
 
 # Where the menus' Options and a drag up their list are, for devicehubctl: x and y of each as fractions of the screenshot
-# WIDTH by HEIGHT, the simulator's own, from the line the app logs of its screen. The menu, 640 by 400, is as large as
-# fits the screen clear of its notch, in its middle. A screenshot taller than wide stands in portrait: turned upright, as
+# WIDTH by HEIGHT, the simulator's own, from the line the app logs of its screen. The new menus fill the screen, and
+# what they have to tap is clear of its notch and of the buttons at its edges: 640 units wide in the middle, as high as the
+# rest. A screenshot taller than wide stands in portrait: turned upright, as
 # shoot turns it, its right edge is the top.
 menu_places='
 import re, sys
@@ -168,10 +169,11 @@ column = 1.3 * min(max((down - top - bottom) / 6, 44), 76)  # The buttons at eac
 left, right = left + column, right + column
 scale = min((across - left - right) / 640, (down - top - bottom) / 400)
 def place(x, y):
+    """Where so many units across, and that part of the way down, is on the screenshot."""
     u = (left + (across - left - right - 640 * scale) / 2 + x * scale) / across
-    v = (top + (down - top - bottom - 400 * scale) / 2 + y * scale) / down
+    v = (top + (down - top - bottom) * y) / down
     return (1 - v, u) if height > width else (u, v)
-print(" ".join(f"{part:.4f}" for at in ((420, 216), (420, 330), (420, 200)) for part in place(*at)))
+print(" ".join(f"{part:.4f}" for at in ((160, 0.85), (160, 0.85), (160, 0.4)) for part in place(*at)))
 '
 # A finger on the menus of the run NAME, once it is up: it taps Options, then drags their list up. What it does shows in
 # the session's record; what goes wrong is said here. It leaves NAME.touched once both are done, and begins nothing more
@@ -219,7 +221,7 @@ tap_menus() {
     # A run taken again has a new session, which may lack what the finger did in the take that was lost.
     rm "$out/$name.touched" 2> /dev/null && [[ ! -f $out/$name-take1.log ]] && break
   done
-  recorded "$name" 'touch control=item held=[0-9.]+ page=menu item=5$'
+  recorded "$name" 'touch control=item held=[0-9.]+ page=menu item=3$'
   recorded "$name" 'context scene=menu:control_setup '
   recorded "$name" 'scroll page=control_setup rows=[1-9][0-9]*$'
 }

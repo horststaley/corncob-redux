@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <functional>
 #include <map>
 #include <optional>
@@ -13,7 +14,7 @@
 #include "game/tower_briefing.h"
 #include "graphics/interface.h"
 #include "graphics/menu_canvas.h"
-#include "graphics/menu_screen.h"
+#include "graphics/page_canvas.h"
 #include "graphics/space_sequence.h"
 #include "graphics/title_sequence.h"
 #include "resources/cockpit_mask.h"
@@ -49,6 +50,8 @@ enum class interface_page {
   theatres,
   missions,
   mission,
+  more,
+  leaving,
   new_theatre,
   open_theatre,
   theatre_records,
@@ -106,8 +109,16 @@ struct launch_request {
   std::string recording{};
 };
 
-// Something to tap on a menu's page, in the page's pixels, and what it does: takes a choice by its number, gives a
-// command, or types a letter.
+// A step of a choice's value, down or up.
+struct menu_step {
+  unsigned int choice;
+  int by;
+
+  bool operator==(menu_step const &) const = default;
+};
+
+// Something to tap on a menu's page, in the page's pixels, and what it does: takes a choice by its number, steps
+// one's value, gives a command, or types a letter.
 struct menu_spot {
   enum class tapped {
     acts,
@@ -118,8 +129,16 @@ struct menu_spot {
   int top;
   int right;
   int bottom;
-  std::variant<unsigned int, interface_command, char> act;
+  std::variant<unsigned int, interface_command, char, menu_step> act;
   tapped answer{tapped::acts};
+};
+
+// The groups the options stand in.
+enum class option_group {
+  controls,
+  graphics,
+  sound,
+  game,
 };
 
 struct control_setup {
@@ -171,6 +190,8 @@ private:
   bool joystick_found{true};
   bool binding_capture{false};
   void adjust_setting(int direction);
+  void choose_beside(int by);
+  void toggle_music();
   void save_settings();
   tower_briefing tower;
   interface_page boss_return{interface_page::flight};
@@ -188,7 +209,7 @@ private:
   std::vector<resources::cockpit_mask> help_screens;
   interface_page page{interface_page::title};
   interface_page return_page{interface_page::menu};
-  unsigned int selection{2};
+  unsigned int selection{0};
   std::map<interface_page, unsigned int> remembered_selection;
   unsigned int training_field{0};
   interface_page training_editor{interface_page::training_counts};
@@ -218,9 +239,12 @@ private:
   std::vector<mission_choice> mission_choices;
   static std::string_view constexpr mission_tabs{"teop"};                      // Each tab's letter, as they stand: training, then the groups.
   bool training_tab{false};
+  static std::string_view constexpr option_tabs{"cgsa"};
+  option_group options_group{option_group::graphics};
   graphics::menu_screen page_screen;                                           // Which the pages that aren't the original's fill.
   interface_page notice_before{interface_page::menu};                          // Where a notice returns to,
-  interface_page menu_before{interface_page::menu};                            // the combat and training menus,
+  interface_page menu_before{interface_page::menu};                            // which of the pages that lead to the others did last,
+  interface_page demonstrations_before{interface_page::campaigns};             // which led to the demonstrations,
   interface_page launch_before{interface_page::theatres};                      // and where a launch given up does.
   bool straight{false};                                                        // The airfield is settled, and isn't asked for.
   bool offers_again{false};                                                    // The sortie now ending was launched here.
@@ -254,6 +278,7 @@ private:
   void remember(std::function<void(preferences &)> const &change);
   void accept();
   void navigate(interface_page destination);
+  unsigned int first_choice(interface_page of) const noexcept;
   void sync_pilot();
   void information(unsigned int section);
   std::string_view document_text(std::string_view name) const;
@@ -286,8 +311,8 @@ private:
   void focus(interface_page part);
   void press_mission_button(char button);
   unsigned int chosen_mission() const;
-  // Where the picker's tabs and its list of so many rows stand, each row a box and the gap under it.
-  struct mission_list {
+  // Where a page's tabs and its list of so many rows stand, each row a box and the gap under it.
+  struct page_list {
     int tabs;
     int tabs_foot;
     int top;
@@ -295,8 +320,38 @@ private:
     int rows;
     int foot;
   };
-  mission_list lay_out_missions() const noexcept;
+  page_list lay_out_list() const noexcept;
+  int page_foot() const noexcept;
+  // What the pages that fill the screen share.
+  void spot(graphics::page_canvas::box const &area, decltype(menu_spot::act) act, menu_spot::tapped answer = menu_spot::tapped::acts) const;
+  void draw_heading(graphics::page_canvas &canvas, int middle, std::string_view heading, std::string_view aside) const;
+  void draw_tabs(graphics::page_canvas &canvas, page_list const &places, std::array<std::string_view, 4> const &names, std::string_view letters, unsigned int chosen) const;
+  void draw_scrolling(graphics::page_canvas &canvas, int x, page_list const &places, unsigned int first, unsigned int end, unsigned int length) const;
+  void draw_keys(graphics::page_canvas &canvas, std::string_view keys, std::string_view escape) const;
+  std::string pilot_in_short() const;
   void render_missions(render::framebuffer &target) const;
+  // The main menu and the options, unless they are the original's, and the pages with all the rest and before leaving.
+  bool at_home() const noexcept;
+  bool grouped_options() const noexcept;
+  void render_home(render::framebuffer &target) const;
+  void render_more(render::framebuffer &target) const;
+  void render_leaving(render::framebuffer &target) const;
+  void render_options(render::framebuffer &target) const;
+  void choose_more();
+  void build_world();
+  void play_title();
+  void read_registration();
+  void read_manual();
+  void read_text(std::string_view name);
+  void save_manuals();
+  // An option goes by its row in the original menus' list, however it is shown.
+  std::vector<unsigned int> options_in(option_group group) const;
+  unsigned int chosen_option() const;
+  void choose_options(option_group group);
+  void step_options(int by);
+  void switch_menus();
+  std::string option_value(unsigned int option) const;
+  std::string option_note(unsigned int option, std::string_view about) const;
   void render_menus(render::framebuffer &target) const;
   unsigned int choice_count() const;
   // How many of the page's choices show at once, where the list may be longer, how long the list is, and the first that
