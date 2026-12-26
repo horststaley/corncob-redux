@@ -4,6 +4,8 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <type_traits>
+#include <vector>
 #include "flight/continuous.h"
 #include "flight/damage.h"
 #include "flight/landing.h"
@@ -90,12 +92,12 @@ struct input_state {
   map_input map{};
 };
 
-// One player: their person, aircraft, damage and view.
-struct player_state {
+// One player: their person, aircraft, damage and view. What can be copied as plain memory is kept together, as the player
+// selected changes several times a step, which costs the N64 far more a member at a time.
+struct player_values {
   flight::aircraft_state aircraft;
   flight::damage_state damage;
   uint32_t last_wall_damage{0};
-  std::vector<unsigned int> aircraft_contacts;
   std::optional<uint32_t> last_solid_damage;
   uint16_t sortie_flags{0};
   uint16_t aircraft_losses{0};
@@ -129,8 +131,12 @@ struct player_state {
   rocket_charge rocket_timer;
   portal_transfer pending_portal{portal_transfer::none};
   bool rocket_requested{false};
-  std::string notice;
   bool low_altitude{false};
+};
+static_assert(std::is_trivially_copyable_v<player_values>);
+struct player_state : player_values {
+  alignas(player_values) std::vector<unsigned int> aircraft_contacts;          // So that none of it lies in the padding the values end with, which select swaps too.
+  std::string notice;
 };
 
 // Where a player's aircraft starts.

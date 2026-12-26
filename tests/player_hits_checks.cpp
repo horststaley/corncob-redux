@@ -185,6 +185,7 @@ void check_same_step(geometry_bank const &geometry) {
       .timer{32'000},
     };
     orb->collision_extents = maths::fixed_vector{6000, 6000, 6000};
+    const_cast<world::theatre &>(at_orb.session.world()).mark_slot(static_cast<unsigned int>(orb - at_orb.objects().begin()), false);
     at_orb.step({}, {});
     require(at_orb.mode(0) == game::player_mode::dead && at_orb.mode(1) == game::player_mode::dead, "of two aircraft in one orb, one lived");
   }

@@ -3,7 +3,9 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <numbers>
 #include <span>
 #include <stdexcept>
@@ -20,6 +22,21 @@
 namespace corncob::game {
 
 namespace {
+
+// Swaps two values eight bytes at a time, as a copy of either whole would push the rest out of the N64's small cache.
+void exchange(player_values &a, player_values &b) noexcept {
+  static_assert(sizeof(player_values) % sizeof(uint64_t) == 0);
+  auto *const left{reinterpret_cast<std::byte *>(&a)};
+  auto *const right{reinterpret_cast<std::byte *>(&b)};
+  for(size_t i{0}; i != sizeof(player_values); i += sizeof(uint64_t)) {
+    uint64_t first;
+    uint64_t second;
+    std::memcpy(&first, left + i, sizeof first);
+    std::memcpy(&second, right + i, sizeof second);
+    std::memcpy(left + i, &second, sizeof second);
+    std::memcpy(right + i, &first, sizeof first);
+  }
+}
 
 bool has(resources::object_definition const &definition, world::object_property const property) noexcept {
   /// Keep original type properties distinct from each placed object's changing live flags
@@ -317,7 +334,8 @@ void session::find_surfaces() {
   landing.surface_height = 0;
   landing.runway = false;
   person.surface_height = 0;
-  for(auto const &object : theatre.objects) {
+  for(unsigned int i{theatre.next_object(0)}; i != theatre.objects.size(); i = theatre.next_object(i + 1)) {
+    auto const &object{theatre.objects[i]};
     if(!object.has(world::object_flag::present)) continue;
     auto const &definition{geometry.definition(object.type)};
     auto within_xy{[&](maths::world_position const &point){
@@ -370,7 +388,7 @@ void session::check_aircraft_collisions(flight::time_step const step) {
   /// QCRASH tests the player's point against unrotated object boxes and treats runways and portals specially
   if(!controlled_aircraft) return;
   std::vector<unsigned int> contacts;
-  for(unsigned int i{0}; i != theatre.objects.size(); ++i) {
+  for(unsigned int i{theatre.next_object(0)}; i != theatre.objects.size(); i = theatre.next_object(i + 1)) {
     if(touches_aircraft(*this, i)) meet_object(i, world::placed_object{theatre.objects[i]}, contacts, step);
   }
   aircraft_contacts = std::move(contacts);
@@ -656,6 +674,7 @@ void session::leave_aircraft() {
   }
   retain_aircraft();
   theatre.objects.at(*controlled_aircraft).flags |= std::to_underlying(world::object_flag::present);
+  theatre.mark_slot(*controlled_aircraft, false);
   reentry_allowed = false;
   mode = player_mode::on_foot;
   remote = false;
@@ -759,7 +778,7 @@ void session::update_scenery() {
   /// Apply nearby permanent handlers while the session owns tower handoffs and one-time objective credit
   // Two players keep the airfield they began at.
   if(theatre.expansion && !other && at_home()) world::select_airfield(theatre, world::nearest_airfield(theatre, this->observer()));
-  for(unsigned int i{0}; i != theatre.objects.size(); ++i) {
+  for(unsigned int i{theatre.next_object(0)}; i != theatre.objects.size(); i = theatre.next_object(i + 1)) {
     auto &object{theatre.objects[i]};
     if(!object.has(world::object_flag::present) || !object.has(world::object_flag::updates)) continue;
     auto const player{nearer_player(object.position)};
@@ -965,7 +984,8 @@ void session::advance_step(input_state const &requested, flight::time_step const
       .normal{timing::physics_units_per_step},
     });
   });
-  for(auto &object : theatre.objects) {
+  for(unsigned int i{theatre.next_object(0)}; i != theatre.objects.size(); i = theatre.next_object(i + 1)) {
+    auto &object{theatre.objects[i]};
     switch(object.type) {
     case world::object_type::wire_forcefield_x:
     case world::object_type::wire_forcefield_y:
@@ -1230,7 +1250,9 @@ unsigned int session::nearer_player(maths::world_position const &position) const
 }
 void session::select(unsigned int const player) noexcept {
   if(!other || player > 1 || player == selected) return;
-  std::swap(static_cast<player_state &>(*this), *other);
+  exchange(static_cast<player_values &>(*this), static_cast<player_values &>(*other));
+  aircraft_contacts.swap(other->aircraft_contacts);
+  notice.swap(other->notice);
   selected = player;
   weapons.select_player(player);
 }
@@ -1613,7 +1635,8 @@ bool session::remote_control() const noexcept {
 bool session::at_home(uint16_t const maximum_distance) const {
   /// HOMEDETECT uses the nearby control tower's three-dimensional range at the original one-sixty-fourth scale
   auto const &position{(mode == player_mode::in_aircraft || (mode == player_mode::dead && airframe_destroyed)) ? aircraft.position : person.position};
-  for(auto const &object : theatre.objects) {
+  for(unsigned int i{theatre.next_object(0)}; i != theatre.objects.size(); i = theatre.next_object(i + 1)) {
+    auto const &object{theatre.objects[i]};
     if(object.type != world::object_type::control_tower || !object.has(world::object_flag::present)) continue;
     maths::fixed_vector relative{0, 0, 0};
     bool nearby{true};
@@ -1741,6 +1764,7 @@ void session::resume_from_tower() {
   if(controlled_aircraft && !airframe_destroyed) {
     auto &object{theatre.objects[*controlled_aircraft]};
     object.flags = 1;
+    theatre.mark_slot(*controlled_aircraft, false);
     object.pose = world::model_pose::normal;
     aircraft.attitude.pitch = static_cast<maths::angle>(-1500);
     aircraft.position.z = flight::landing_state::aircraft_height;

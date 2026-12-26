@@ -34,7 +34,7 @@ std::array<session::blows, 2> session::find_blows() {
     auto const &state{state_of(player)};
     auto const &hit{found[player].target};
     if(out(state)) continue;
-    for(unsigned int i{0}; i != theatre.objects.size(); ++i) {
+    for(unsigned int i{theatre.next_object(0)}; i != theatre.objects.size(); i = theatre.next_object(i + 1)) {
       auto const &object{theatre.objects[i]};
       if(!object.has(world::object_flag::present)) continue;
       if(state.controlled_aircraft && touches_aircraft(state, i)) found[player].contacts.push_back({i, world::placed_object{object}});
