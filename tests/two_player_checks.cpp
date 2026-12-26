@@ -243,6 +243,29 @@ void check_rescue(corncob::resources::geometry_bank const &geometry) {
   session.start_in_aircraft({100'000, 0, 50}, {});
   session.advance_time({}, 0.001);
   require(session.player() == game::player_mode::in_aircraft, "a player who started again was rescued from their last life");
+
+  // the same of a van that turns from something it met at the step's end, which the player feels only in the next step
+  auto met{[&](uint32_t const seed, bool const again) -> std::optional<game::player_mode> {
+    world::theatre meeting;
+    meeting.start = {0, 3000, 0};
+    for(auto const type : {world::object_type::rescue_van, world::object_type::flotsam_1}) {
+      auto const special{type == world::object_type::rescue_van ? std::to_underlying(world::object_flag::special) : 0};
+      meeting.objects.push_back({.position{0, 0, 0}, .attitude{}, .type{type}, .flags{static_cast<uint16_t>(geometry.definition(type).flags | special)}, .timer{20'000}});
+    }
+    game::session one{geometry, std::move(meeting)};
+    one.add_second_player({1'000'000, 0, 50}, {});
+    one.random_stream() = maths::random_source{seed};
+    one.advance({});
+    if(one.player() != game::player_mode::on_foot) return std::nullopt;
+    for(auto &object : std::span{const_cast<world::theatre &>(one.world()).objects}.first(2)) object.flags = 0;
+    if(again) one.start_in_aircraft({100'000, 0, 50}, {});
+    one.advance({});
+    return one.player();
+  }};
+  uint32_t seed{0};
+  while(seed != 100 && met(seed, false) != game::player_mode::rescued) ++seed;
+  require(seed != 100, "no van turned from what it met");
+  require(met(seed, true) == game::player_mode::in_aircraft, "a player who started again was rescued by a van their last life met");
 }
 
 void check_nearest(corncob::resources::geometry_bank const &geometry) {
@@ -567,8 +590,10 @@ void check_no_room(corncob::resources::geometry_bank const &geometry) {
 }
 
 void check_capture(corncob::resources::geometry_bank const &geometry) {
-  /// What a contact did to the only player left reaches them, whichever they are
-  for(unsigned int const player : {0u, 1u}) {
+  /// What a contact did to the only player left reaches them, whichever they are, and not the other who starts again; nor
+  /// does it reach their own next life
+  enum class next {none, other_starts, starts_again};
+  for(auto const &[player, then] : {std::pair{0u, next::none}, std::pair{1u, next::none}, std::pair{1u, next::other_starts}, std::pair{0u, next::starts_again}, std::pair{1u, next::starts_again}}) {
     world::theatre theatre;
     theatre.objects.push_back({
       .position{300, 0, 0},
@@ -581,16 +606,20 @@ void check_capture(corncob::resources::geometry_bank const &geometry) {
     game::actors actors{geometry, theatre, weapons};
     maths::world_position const place{0, 0, 0};
     maths::fixed_vector const still{0, 0, 0};
-    std::array<game::actor_context, 1> const players{game::actor_context{place, place, still, true, 0, player}};
-    weapons.move(place, {5, 5}, true);
+    maths::world_position const away{1'000'000, 0, 0};                         // Out of the van's own reach by the next pass.
+    auto context{[&](unsigned int const each){return game::actor_context{away, away, still, true, 0, each};}};
+    std::array<game::actor_context, 2> const players{context(then == next::other_starts ? 1 - player : player), context(player)};
+    weapons.move(place, {5, 5}, true, 0, player);
     world::placed_object attacker{};
     attacker.type = world::object_type::flotsam_1;                             // Which such a van turns from, unharmed.
     attacker.flags = 9;
     weapons.damage(0, attacker);
-    actors.advance(players, {5, 5});
+    if(then == next::other_starts) actors.release(1 - player);
+    if(then == next::starts_again) actors.release(player);
+    actors.advance(std::span{players}.first(then == next::other_starts ? 2 : 1), {5, 5});
     auto const &felt{actors.felt(player)};
     auto const &spared{actors.felt(1 - player)};
-    require((felt.capture_pending || felt.rescued) && !spared.capture_pending && !spared.rescued, "a contact's effect went to the wrong player");
+    require((felt.capture_pending || felt.rescued) == (then != next::starts_again) && !spared.capture_pending && !spared.rescued, "a contact's effect went to the wrong player");
   }
 }
 

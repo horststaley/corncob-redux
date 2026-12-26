@@ -596,7 +596,8 @@ actor_effects const &actors::felt(unsigned int const player) const noexcept {
   return effects[player];
 }
 void actors::release(unsigned int const player) noexcept {
-  /// Nothing the last pass did to this player reaches the next pass or the time between; the sounds and the parking stay
+  /// Nothing the last pass, or a contact since, did to this player reaches the next pass or the time between; the sounds and the parking stay
+  weapons.take_vehicle_effects(player);
   auto &own{effects[player]};
   static_cast<vehicle_effects &>(own) = {};
   own.hallucination = own.orb_distortion = 0;
@@ -615,8 +616,7 @@ void actors::advance(std::span<actor_context const> const players, flight::time_
     return;
   }
   effects = {};
-  // Contacts are resolved around the first player still in the game.
-  static_cast<vehicle_effects&>(effects[players.front().player]) = weapons.take_vehicle_effects();
+  for(auto const &player : players) static_cast<vehicle_effects&>(effects[player.player]) = weapons.take_vehicle_effects(player.player);
   effects.front().sound.kla_quality = last_kla_quality;
   if(!census_ready) refresh_census(players.front().observer, players.size() > 1 ? &players[1].observer : nullptr);
   flight::time_step const decisions{step.elapsed, step.normal, step.seconds > 0 ? timing::seconds_per_step : 0};
