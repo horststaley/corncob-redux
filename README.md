@@ -312,7 +312,7 @@ of the game goes into a career or a saved theater.
 
 The two fight: whoever loses their aircraft gives the other a win, and starts
 again three seconds later at the end of the runway farther from the other. An
-aircraft is lost when it is shot down, at a damage of 20, when it crashes, and
+aircraft is lost when it is shot down, at a damage of 20 (the line shows 11/20), when it crashes, and
 when its pilot leaves it, whatever caused it: the other player, White Sands' own
 defences, or the ground. Both losing theirs at the same moment win one each. The
 first to five wins has won, but at five all the next loss decides. Then Start or

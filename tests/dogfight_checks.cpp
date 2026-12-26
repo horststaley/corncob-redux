@@ -46,6 +46,13 @@ void check_score() {
   require(match.advance({true, false}, true) == players{true, false} && wins(match) == score{0, 1}, "a player did not start again after the wait, or lost twice");
   match.retry(0);
   require(match.advance({true, false}, true) == players{true, false} && wins(match) == score{0, 1}, "one who could not start again did not try once more");
+  // One whose wait ends in the step the match is won stays where they are.
+  game::dogfight last;
+  for(unsigned int round{0}; round != 4; ++round) lose(last, true, false);
+  last.advance({false, true}, true);
+  for(unsigned int tick{0}; tick != game::dogfight::wait - 1; ++tick) last.advance({}, true);
+  require(last.advance({true, false}, true) == players{} && last.winner() == 1u, "a player started again though the match was won");
+
   match.advance({true, true}, true);
   require(wins(match) == score{1, 2}, "two losses in one step were not both counted");
 
@@ -122,6 +129,15 @@ void check_losses(geometry_bank const &geometry) {
     require(both.mode(player) == in_aircraft && both.place(player) == start && both.score() == lost, "a player did not start again on the runway");
     require(both.of(player, [](game::session &game){return game.bomb_supply() == 3 && game.aircraft_damage().total == 0;}), "a player did not start again whole");
 
+    // A landing that breaks the aircraft is a loss too, though its pilot is still aboard.
+    fight broken{geometry};
+    broken.of(player, [](game::session &game){
+      game.relocate({.title{}, .position{game.world().start.x, game.world().start.y + 200'000, 400}});
+      return true;
+    });
+    for(unsigned int step{0}; step != 400 && broken.score() == score{0, 0}; ++step) broken.session.advance({});
+    require(broken.mode(player) == in_aircraft && broken.score() == lost, "a crash landing is not the other's win");
+
     both.of(player, [](game::session &game){game.press(game::action::eject); return true;});
     both.session.advance({});
     require(both.score() == score{2 * lost[0], 2 * lost[1]}, "leaving the aircraft is not the other's win");
@@ -188,7 +204,7 @@ void check_match(geometry_bank const &geometry) {
   hold({});
   require(!hold({.start{true}}) && !session.is_paused(), "Start does not begin another match");
   require(both.score() == std::array{0u, 0u} && both.mode(0) == game::player_mode::in_aircraft && both.mode(1) == game::player_mode::in_aircraft, "another match did not start level");
-  require(game::flight_line(session).starts_with("WINS 0-0  "), "a player's wins are not shown");
+  require(game::flight_line(session).starts_with("WINS 0-0  ") && game::flight_line(session).ends_with("DAMAGE 0/20"), "a player's wins, or how near they are to being lost, are not shown");
   hold({});
   hold({.start{true}});
   require(session.is_paused() && game::flight_line(session).ends_with("PAUSED"), "Start does not pause a match");
