@@ -1018,15 +1018,17 @@ void session::advance_step(input_state const &requested, flight::time_step const
   each_player([&](input_state const &){
     meet_world(step);
   });
-  // What hits two players is found for both before it hurts either, so that neither gains by being the first.
-  std::optional<std::array<blows, 2>> hits;
-  if(other) hits = find_blows();
+  // What hits two players is found for both before it hurts either, and has hurt both before either moves on, so that
+  // neither gains by being the first, nor by being selected.
+  if(other) {
+    auto const hits{find_blows()};
+    select(0);
+    each_player([&](input_state const &){
+      suffer(hits[selected], step);
+    });
+  }
   each_player([&](input_state const &input){
-    if(hits) {
-      suffer((*hits)[selected], step);
-    } else {
-      check_aircraft_collisions(step);
-    }
+    if(!other) check_aircraft_collisions(step);
     move_player(input, enemies.felt(selected), step);
   });
   each_player([&](input_state const &input){
