@@ -106,6 +106,18 @@ void check_shots(geometry_bank const &geometry) {
     plain.put_round(player, plain.place(1 - player));
     plain.step({}, {});
     require(plain.damage(1 - player) == 1, "an aircraft placed without its kind's flags is not hit");
+    // One that stands in White Sands is met as a box, which a fast round that ends past its middle is still in.
+    duel boxed{geometry};
+    boxed.shoot(player, {.gun{true}}, 1);
+    auto const flown{boxed.of(1 - player, [](game::session &game){return maths::world_position{game.craft().position};})};
+    for(auto &object : std::span{boxed.objects()}.last(game::combat::effect_capacity + 2 * game::combat::bullet_capacity)) {
+      if(object.type == aircraft) object.flags = 0x1f0;
+    }
+    auto &fast{boxed.round(player)};
+    fast.position = {flown.x - 4800, flown.y, flown.z};
+    fast.velocity = maths::fixed_vector{6000, 0, 0};
+    boxed.step({}, {});
+    require(boxed.damage(1 - player) == 1, "an aircraft of the world's lost its box as a player flew it");
     duel struck{geometry};
     struck.shoot(player, {.missile{true}}, 1);
     auto const fired{std::ranges::find_if(struck.objects(), [](auto const &object){return object.type == missile && object.flags != 0;})};
@@ -214,6 +226,19 @@ void check_foot(geometry_bank const &geometry) {
       require((both.mode(player) == game::player_mode::dead) != invincible, "a round did not kill the one on foot, or did an invulnerable one");
       require(both.mode(1 - player) == game::player_mode::in_aircraft, "the one who fired is out");
     }
+  }
+  // Whoever is shot fires no more, though the trigger is held.
+  for(unsigned int const player : {0u, 1u}) {
+    duel both{geometry};
+    both.of(player, [](game::session &game){game.press(game::action::eject);});
+    both.shoot(1 - player, {.gun{true}}, 1);
+    both.put_round(1 - player, {both.middle.x, both.middle.y, 50'000});
+    for(unsigned int i{0}; i != 2; ++i) both.step({}, {});                     // The other's guns are ready by then.
+    both.put_round(1 - player, both.place(player));
+    both.shoot(player, {.gun{true}}, 1);
+    auto const from{both.objects().end() - static_cast<int>((2 - player) * game::combat::bullet_capacity)};
+    require(both.mode(player) == game::player_mode::dead, "a round did not kill the one on foot");
+    require(std::none_of(from, from + game::combat::bullet_capacity, [](auto const &object){return object.flags != 0;}), "one shot on foot fired in the same step");
   }
   duel own{geometry};
   own.session.press(game::action::eject);

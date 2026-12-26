@@ -18,9 +18,9 @@ std::optional<world::placed_object> session::target(player_state const &state) c
   if(out(state)) return std::nullopt;
   auto result{body(state, state.mode == player_mode::on_foot)};
   if(result) {
-    // As its kind is made: the worlds place some aircraft without what a round needs to hit them.
+    // With all its kind has besides its own: the worlds place some aircraft without what a round needs to hit them.
     auto const &definition{geometry.definition(result->type)};
-    result->flags = definition.flags;
+    result->flags |= definition.flags;
     result->collision_extents = maths::fixed_vector{definition.collision_extents};
     result->collision_group = 1;                                               // Apart from the players' rounds, as an aircraft is.
   }

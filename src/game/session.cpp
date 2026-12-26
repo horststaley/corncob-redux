@@ -1039,6 +1039,7 @@ void session::advance_step(input_state const &requested, flight::time_step const
     move_player(input, enemies.felt(selected), step);
   });
   each_player([&](input_state const &input){
+    if(other && out(*this)) return;                                            // Killed on foot, they would fire the aircraft they left.
     fire_weapons(input, step);
   });
   if(step.clock_tick) particles.advance(random);
