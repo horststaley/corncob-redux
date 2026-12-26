@@ -216,9 +216,9 @@ private:
     unsigned int copies{0};                                                    // of so many.
   };
   std::vector<mission_choice> mission_choices;
-  static std::string_view constexpr mission_tabs{"teop"};                       // Each tab's letter, as they stand: training, then the groups.
+  static std::string_view constexpr mission_tabs{"teop"};                      // Each tab's letter, as they stand: training, then the groups.
   bool training_tab{false};
-  graphics::menu_screen page_screen;                                          // Which the pages that aren't the original's fill.
+  graphics::menu_screen page_screen;                                           // Which the pages that aren't the original's fill.
   interface_page menu_before{interface_page::menu};                            // Where the combat and training menus return to,
   interface_page launch_before{interface_page::theatres};                      // and where a launch given up does.
   bool straight{false};                                                        // The airfield is settled, and isn't asked for.
@@ -265,7 +265,7 @@ private:
   bool ready_to_fly();
   void finish_reports();
   bool reporting() const noexcept;
-  bool may_fly_again() const noexcept;                                          // From a report.
+  bool may_fly_again() const noexcept;                                         // From a report.
   // The last mission flown, or the active theatre; none before either.
   std::optional<flown_mission> mission_to_repeat() const;
   void fly_again();
