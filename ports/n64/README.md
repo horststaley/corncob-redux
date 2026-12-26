@@ -25,9 +25,9 @@ disc as one fan and repeats less of the scene's and the backend's work, again
 drawing just what step 4 drew: 27.7 frames a second on the runway and 25.2 over
 the airfield, and the landing's slowest second at 23.5, in ares. GEN-199, the
 sixth, leaves the world's empty places for objects, and the models out of view,
-out of the work, again drawing just what step 4 drew: the ROM now runs at 37.5
-frames a second on the runway and 29.8 over the airfield, and the landing's
-slowest second at 27.5, in ares. Step 5 also sends the benchmark's results over
+out of the work, again drawing just what step 4 drew: the ROM now runs at 37.7
+frames a second on the runway and 31.0 over the airfield, and the landing's
+slowest second at 28.3, in ares. Step 5 also sends the benchmark's results over
 a SummerCart64's USB port, for a program on a computer to read from a console,
 an Analogue 3D among them. To get on a console, see [playing it on a Mac or a
 console](#playing-it-on-a-mac-or-a-console).
@@ -202,10 +202,10 @@ lines for a program to read, one for each flight, between a `BENCH begin` and a
 
 ```
 BENCH begin stages=4
-BENCH stage=runway frames=368 mean_ms=27.14 fps=36.84 low1_ms=27.83 worst_ms=27.96 slowest_second_fps=36.55 polygons_mean=224 polygons_max=224 rdp_lag_ms=0.30 input_ms=0.02 simulation_ms=4.33 ...
-BENCH stage=airfield frames=932 mean_ms=32.19 fps=31.06 low1_ms=36.99 worst_ms=37.60 slowest_second_fps=28.56 ...
-BENCH stage=two_players frames=509 mean_ms=39.24 fps=25.48 low1_ms=50.58 worst_ms=52.64 slowest_second_fps=21.25 ...
-BENCH stage=two_players_firing frames=412 mean_ms=48.58 fps=20.59 low1_ms=97.50 worst_ms=105.62 slowest_second_fps=13.75 ...
+BENCH stage=runway frames=368 mean_ms=27.13 fps=36.85 low1_ms=27.71 worst_ms=27.83 slowest_second_fps=36.61 polygons_mean=224 polygons_max=224 rdp_lag_ms=0.29 input_ms=0.03 simulation_ms=4.24 ...
+BENCH stage=airfield frames=929 mean_ms=32.29 fps=30.97 low1_ms=37.34 worst_ms=38.53 slowest_second_fps=28.51 ...
+BENCH stage=two_players frames=511 mean_ms=39.06 fps=25.60 low1_ms=52.09 worst_ms=54.08 slowest_second_fps=20.48 ...
+BENCH stage=two_players_firing frames=406 mean_ms=49.42 fps=20.24 low1_ms=98.73 worst_ms=108.81 slowest_second_fps=13.19 ...
 BENCH end
 ```
 
@@ -242,13 +242,13 @@ With two players, new in GEN-199:
 
 | Where | Mean | 1% low | Slowest second | Worst frame |
 | --- | --- | --- | --- | --- |
-| Both firing in bursts | 25.48 fps, 39.2 ms | 50.6 ms | 21.25 fps | 52.6 ms |
-| Both firing all the time | 20.59 fps, 48.6 ms | 97.5 ms | 13.75 fps | 105.6 ms |
+| Both firing in bursts | 25.60 fps, 39.1 ms | 52.1 ms | 20.48 fps | 54.1 ms |
+| Both firing all the time | 20.24 fps, 49.4 ms | 98.7 ms | 13.19 fps | 108.8 ms |
 
 The aim was 20 frames a second in the slowest second of the first. Of a frame
-of the first the simulation is 10.2 ms, the scenes 18.3 and drawing 8.7. One
-player's flights, in the same ROM, are at 36.84 fps on the runway and 31.06
-over the airfield, the landing's slowest second at 28.56.
+of the first the simulation is 10.2 ms, the scenes 18.2 and drawing 8.6. One
+player's flights, in the same ROM, are at 36.85 fps on the runway and 30.97
+over the airfield, the landing's slowest second at 28.51.
 
 White Sands has no town; its airfield, with the tower, hangars and fuel
 dumps, is its only built-up place, so the landing over it stands for the
@@ -264,7 +264,7 @@ milliseconds:
 | Drawing the world's polygons: on the CPU in the trial, handing them to the RSP since | 155 | 26 | 21 | 13.2 | 8.2 | 8.45 | 9.15 | 8.40 | 7.56 |
 | Finishing the frame on the RDP: the panel around the views, and the gunsight | | 7 | 2 | 1.9 | 1.9 | 1.87 | 1.85 | 1.92 | 1.96 |
 | Cockpit: the panel's instruments; in the trial, the panel, and the frame turned to colours | 77 | 3 | 3 | 2.2 | 2.2 | 2.24 | 2.22 | 2.09 | 2.05 |
-| Shadows: the palette's shades for them, worked out though there are none until step 3 | 0 | 1 | 1 | 0.3 | 0.2 | 0.24 | 0.25 | 0.26 | 0.25 |
+| Shadows: the palette's shades for them, worked out though there are none until step 3 | 0 | 1 | 1 | 0.3 | 0.2 | 0.24 | 0.25 | 0.25 | 0.26 |
 | Copy to the display, and the text over it | 25 | 1 | 1 | 0.6 | 0.5 | 0.51 | 0.50 | 0.53 | 0.53 |
 
 On the runway the parts are, in steps 1 to 4: the simulation 120, 17, 11.1 and
@@ -675,7 +675,7 @@ cockpit and the world's two files.
 ## What the next step needs
 
 20 frames a second is 50 ms a frame. In ares the landing's slowest second now
-takes 36 ms a frame, and its worst frame 39.2. What is left to know is the
+takes 35 ms a frame, and its worst frame 38.0. What is left to know is the
 console's own speed:
 
 - **On a console**: ares counts the CPU's and the RSP's cycles but draws the
