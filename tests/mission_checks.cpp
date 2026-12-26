@@ -991,7 +991,7 @@ void check_notices(std::filesystem::path const &scratch) {
         shown.front.render(shown.frame);
         check(shown.front.current_page() == interface_page::notice, "nothing is told of" + about);
         check(shown.front.fills_screen() && shown.front.page_size().width == whole.width && shown.front.page_size().height == whole.height, "a notice has another size than its page" + about);
-        if(!fingers) check(height_of(shown, "Information", graphics::page_canvas::white, size::title) && height_of(shown, "Press any key to continue", graphics::page_canvas::yellow), "a notice has another look than its page" + about);
+        if(!fingers) check(height_of(shown, "Information", graphics::page_canvas::white, size::title) && height_of(shown, "Press almost any key to continue", graphics::page_canvas::yellow), "a notice has another look than its page" + about);
         shown.front.tap(across * whole.width - (fingers ? 158 : 0), down * whole.height);
         check(shown.front.current_page() == from, "a tap on a notice doesn't go back" + about);
       }
