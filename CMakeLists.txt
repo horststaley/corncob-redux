@@ -203,6 +203,7 @@ add_library(corncob_core STATIC
   src/game/slalom.cpp
   src/game/slalom.h
   src/game/session.cpp
+  src/game/session_duel.cpp
   src/game/session_elapsed.cpp
   src/game/split_screen.cpp
   src/game/two_players.cpp
