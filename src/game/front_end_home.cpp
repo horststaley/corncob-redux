@@ -132,7 +132,9 @@ void front_end::use_screen(graphics::menu_screen const &filled) {
   if(filled == page_screen) return;
   page_screen = filled;
   ++acted;
-  if(fills_screen()) list_top.reset();
+  if(!fills_screen()) return;
+  if(grouped_options()) selection = std::min(selection, choice_count() - 1);   // A phone has fewer options.
+  list_top.reset();
 }
 bool front_end::on_phone() const noexcept {
   return page_screen.thumb > 0;

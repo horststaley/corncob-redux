@@ -1361,6 +1361,17 @@ void check_returns(std::filesystem::path const &scratch) {
   check(paused.front.options().classic_menus, "a paused flight's options don't bring the original menus back");
   paused.type("~\n");
   check(paused.front.current_page() == interface_page::control_setup, "changing the menus moves a paused flight's choice");
+  menus watched{fresh(scratch / "returns-title")};
+  watched.type("rt~\n");
+  check(watched.front.current_page() == interface_page::title, "the title animation doesn't come back to where it was chosen");
+  menus folded{fresh(scratch / "returns-folded")};
+  folded.type("oc");
+  folded.front.command(end);
+  folded.front.use_screen({.height{180}, .down{180}, .thumb{44}});
+  corncob::render::framebuffer frame;
+  folded.front.render(frame);
+  auto const rows{std::ranges::count_if(folded.front.tappable(), [](auto const &spot){return std::holds_alternative<unsigned int>(spot.act);})};
+  check(rows != 0, "the controls' options are empty once the screen is a phone's");
   for(auto const &[way, page] : std::initializer_list<std::pair<std::string_view, interface_page>>{{"rcr", interface_page::more}, {"rc~", interface_page::more}, {"rch~", interface_page::campaigns}, {"rch\n", interface_page::campaigns}, {"rci~", interface_page::campaigns}, {"rh~", interface_page::more}, {"rr~", interface_page::more}}) {
     menus shown{fresh(scratch / "returns-pages")};
     shown.type(way);

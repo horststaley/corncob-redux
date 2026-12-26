@@ -106,7 +106,7 @@ void front_end::navigate(interface_page const destination) {
   auto const found{remembered_selection.find(page)};
   selection = found == remembered_selection.end() ? first_choice(page) : found->second;
   if(page == interface_page::menu || page == interface_page::more || page == interface_page::missions) menu_before = page;
-  if(page == interface_page::missions) selection = std::min(selection, choice_count() - 1);
+  if(page == interface_page::missions || grouped_options()) selection = std::min(selection, choice_count() - 1);
 }
 void front_end::sync_pilot() {
   /// Activating a different career restores that pilot's menu preferences
@@ -177,6 +177,7 @@ void front_end::build_world() {
 void front_end::play_title() {
   choose_group(world::theatre_group::other_worlds, false);                     // Watching its title animation is not choosing a campaign.
   title.emplace(expansion_assets, true);
+  if(page == interface_page::more) remembered_selection[page] = selection;     // The original menus don't come back to theirs.
   page = interface_page::title;
 }
 void front_end::toggle_music() {
