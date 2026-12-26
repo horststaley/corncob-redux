@@ -175,10 +175,14 @@ On foot's pop-out: **RESCUE** (calls rescue), **CHUTE**, **MAP**, **RADIO**,
 the flight buttons, from where you stand.
 
 In the menus, the arrows move as the arrow keys do, **OK** is Enter and
-**BACK** is Escape. Where the game asks for a name, **ABC** brings up the
-on-screen keyboard. The mission list fills the screen, with as many missions as
-fit it at a thumb's height, more of them on an unfolded iPhone Duo; the original
-menus keep their own shape, between the buttons. On the main menu, **LOG ON**, below **TILT**, turns the
+**BACK** is Escape. The main menu has nothing to go back to, so **BACK** isn't
+shown there and Escape does nothing: only **Exit game**, under **More**, or
+**Exit** in the original menus, closes the app, and it asks first. Where the
+game asks for a name, **ABC** brings up the on-screen keyboard. The main menu, the missions, the options and **More** fill
+the screen, with as many rows as fit it at a thumb's height, more of them on an
+unfolded iPhone Duo; the original menus keep their own shape, between the
+buttons. The options leave out the mouse's and the window's, which do nothing
+here. On the main menu, **LOG ON**, below **TILT**, turns the
 record of play sessions off, and **LOG OFF** on again; **SEND ON** and **SEND
 OFF**, below it, do so for sending them, in a build that can (see [Play sessions](#play-sessions)).
 
@@ -190,10 +194,10 @@ D-pad and A and B.
 
 ### Renderers
 
-The game starts on the CPU renderer, the original's look. **Renderer: GPU** in
-the modern looks' options draws the 3D views with Metal and turns on every
-modern look not chosen otherwise, as on the Mac and PC. Saves and settings stay
-in the app's own storage. The Files app shows its Documents folder, where the
+The game starts on the CPU renderer, the original's look. **Renderer** in
+the options, under Graphics, draws the 3D views with Metal once set to GPU, and
+turns on every modern look not chosen otherwise, as on the Mac and PC. Saves
+and settings stay in the app's own storage. The Files app shows its Documents folder, where the
 developer options below write frame times and stills.
 
 Leaving the app, for the home screen or a call, pauses the flight in the menu,
@@ -243,7 +247,8 @@ sent either.
   paused; the aircraft touching down and lifting off, landing, crashing,
   ejecting and the like, and each sortie's result and score;
 - each tap on a menu, as `item`, with the page, how long it was held and what
-  it took: a choice's number, a key such as `enter`, `any` on a page any key
+  it took: a choice's number, with `+` or `-` for a step of an option's value, a
+  key such as `enter`, `any` on a page any key
   leaves, or `none`; and each drag, with the rows it scrolled;
 - each on-screen button pressed, by name, and how long it was held: a game
   control by the control's name, such as `throttle_up`, `gun` or `parachute`,

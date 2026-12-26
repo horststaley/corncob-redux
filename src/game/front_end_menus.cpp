@@ -17,10 +17,10 @@ namespace corncob::game {
 
 namespace {
 
-std::array<std::string_view, 13> constexpr main_choices{
+std::array<std::string_view, 11> constexpr main_choices{
   "\\Duty roster", "\\Combat missions", "\\Training missions", "display \\High score list", "\\Select campaign / world group",
   "\\Options and controls", "\\Music toggle", "\\View  the Corncob 3D documentation",
-  "save documentation as \\PDF", "get \\Information about this menu", "e\\Xit game", "mission \\List", "\\Fly again",
+  "save documentation as \\PDF", "get \\Information about this menu", "e\\Xit game",
 };
 std::array<std::string_view, 9> constexpr roster_choices{
   "\\Create Pilot", "\\Activate Pilot", "\\Deactivate Pilot", "de\\Lete Pilot", "r\\Esurrect Pilot",
@@ -279,7 +279,7 @@ void front_end::render_menus(render::framebuffer &target) const {
     : page == interface_page::unavailable_pilot || page == interface_page::resurrect_activate ? interface_page::pilots : page};
   screen.frame("Main Menu");
   screen.text(10, 6, "Use arrow keys or type highlighted letter to choose action:", 11);
-  options(27, 8, std::span{main_choices}.first(page == interface_page::menu && !session_running && !settings.classic_menus ? 13 : 11), selected(interface_page::menu));
+  options(27, 8, main_choices, selected(interface_page::menu));
   if(!session_running) rows_of(interface_page::menu, 27, 8, 70, choice_count());
   screen.text(9, 21, "Active pilot:", 14);
   screen.text(24, 21, pilot_label(pilot));
@@ -307,10 +307,10 @@ void front_end::render_menus(render::framebuffer &target) const {
     screen.colours(1, 3, 6);
     screen.heading("Campaigns and Worlds");
     screen.panel(8, 6, 71, 21);
-    std::array<std::string_view, 9> constexpr choices{
+    std::array<std::string_view, 9> const choices{
       "\\Earth campaign", "\\Other Worlds campaign", "\\Practice and example worlds",
       "recorded \\Demonstration flights", "mission \\Builder",
-      "mission builder \\Instructions", "Other Worlds gameplay \\Hints", "Other Worlds \\Title animation", "\\Return to main menu",
+      "mission builder \\Instructions", "Other Worlds gameplay \\Hints", "Other Worlds \\Title animation", menu_before == interface_page::more ? "\\Return to More" : "\\Return to main menu",
     };
     options(14, 8, choices, selection);
     rows_of(interface_page::campaigns, 14, 8, 70, choices.size());
@@ -340,8 +340,8 @@ void front_end::render_menus(render::framebuffer &target) const {
     screen.colours(1, 3, 6);
     screen.heading("Recorded Demonstration Flights");
     screen.panel(8, 6, 71, 21);
-    std::array<std::string_view, 4> constexpr choices{
-      "\\1 Basic Mission", "\\2 Junky Corridor", "\\3 Vertical Mission", "\\Return to campaigns",
+    std::array<std::string_view, 4> const choices{
+      "\\1 Basic Mission", "\\2 Junky Corridor", "\\3 Vertical Mission", demonstrations_before == interface_page::campaigns ? "\\Return to campaigns" : "\\Return",
     };
     options(15, 9, choices, selection);
     rows_of(interface_page::demonstrations, 15, 9, 70, choices.size());
@@ -971,16 +971,8 @@ void front_end::render_menus(render::framebuffer &target) const {
     }
   }
   if(page == interface_page::notice) {
-    // Wrap long file paths rather than losing the destination at the right edge of the dialog.
-    unsigned int constexpr columns{61};
     unsigned int constexpr maximum_rows{19};
-    std::vector<std::string> lines;
-    std::istringstream text{feedback};
-    std::string line;
-    while(std::getline(text, line)) {
-      if(line.empty()) lines.emplace_back();
-      for(unsigned int start{0}; start < line.size(); start += columns) lines.push_back(line.substr(start, columns));
-    }
+    auto const lines{notice_lines(61)};
     unsigned int const rows{std::min(static_cast<unsigned int>(lines.size()), maximum_rows)};
     int const height{std::max(8, static_cast<int>(rows) + 4)};
     int const top{std::min(9, 24 - height)};

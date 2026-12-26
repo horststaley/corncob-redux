@@ -4,8 +4,8 @@ While the [GPU renderer](../gpu-renderer) draws, every modern look starts on,
 and so will each new look. These pictures show the key scenes with every look
 on together, beside the GPU's default before (GEN-77): every look then but
 living people, the aircraft and building shadows, replacement models,
-time-of-day skies and propellers and vapour, which started off. A look you turn off in Options and
-controls, or with its flag, stays off.
+time-of-day skies and propellers and vapour, which started off. A look you turn off
+in Options, under Graphics, or with its flag, stays off.
 
 ## Captures
 

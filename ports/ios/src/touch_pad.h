@@ -65,6 +65,7 @@ using control_set = std::bitset<game::control_count>;
 struct pad_scene {
   pad_context context{pad_context::menus};
   bool typing{false};                                                          // A page asking for typing: the keyboard's button.
+  bool back{true};                                                             // The page has one before it: BACK shows.
   bool settings{false};                                                        // The menu whose TILT, LOG and SEND show.
   std::string sensitivity;                                                     // The tilt button's label.
   control_set available;                                                       // The controls that apply now.

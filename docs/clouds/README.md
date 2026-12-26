@@ -3,7 +3,7 @@
 Clouds are a sparse layer of soft cumulus, 1 to 1.5 kilometres up, with clear
 sky between them, drifting slowly with the wind. Only the GPU renderer draws
 them; the CPU renderer never does, and draws exactly as before with them on.
-Toggle them in Options and controls, on the **Clouds (GPU)** row, where they are
+Toggle them in Options, on the **Clouds** row under Graphics, where they are
 saved, or with `--clouds on|off`. Like every modern look, they start on while
 the GPU renderer draws, unless you turned them off, and stay off with the CPU
 renderer unless you turned them on. They change only what is drawn: flight,

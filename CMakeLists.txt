@@ -181,6 +181,7 @@ add_library(corncob_core STATIC
   src/game/tower_briefing.h
   src/game/front_end.cpp
   src/game/front_end_menus.cpp
+  src/game/front_end_home.cpp
   src/game/front_end_missions.cpp
   src/resources/airfield_survey.cpp
   src/resources/airfield_survey.h

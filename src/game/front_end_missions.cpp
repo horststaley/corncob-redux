@@ -5,9 +5,7 @@
 #include <sstream>
 #include <utility>
 #include "front_end.h"
-#include "game/menu_pointer.h"
 #include "game/report_format.h"
-#include "graphics/page_canvas.h"
 #include "resources/airfield_survey.h"
 #include "world/airfields.h"
 #include "world/theatre_catalog.h"
@@ -55,37 +53,6 @@ std::vector<std::string> briefing_lines(std::string_view const name, size_t cons
 
 } // anonymous namespace
 
-void front_end::use_screen(graphics::menu_screen const &filled) {
-  /// A phone that unfolds shows more rows, so a list is placed anew, and nothing drawn before can be tapped. A finger held
-  /// meanwhile is over another place, on the original pages too, and is dropped
-  if(filled == page_screen) return;
-  page_screen = filled;
-  ++acted;
-  if(fills_screen()) list_top.reset();
-}
-bool front_end::fills_screen() const noexcept {
-  return page == interface_page::missions || page == interface_page::mission;
-}
-render::video_size front_end::page_size() const noexcept {
-  return fills_screen() ? render::video_size{static_cast<unsigned int>(page_screen.across), static_cast<unsigned int>(page_screen.down)} : menu_size;
-}
-front_end::mission_list front_end::lay_out_missions() const noexcept {
-  /// As many rows as fit, and some of what is left over the heading; a mouse's page keeps a line at its foot for the keys
-  int constexpr gap{4};
-  int constexpr heading{36};
-  int const tab{page_screen.tall(46, 20)};
-  int const row{page_screen.tall(43, 22) + gap};
-  int const foot{page_screen.height - (page_screen.thumb > 0 ? gap : 26)};
-  int const room{foot + gap - (heading + tab + gap)};
-  int const rows{std::max(1, room / row)};
-  int const over{std::clamp((room - rows * row) / 2, 0, 12)};
-  int const pitch{(room - over) / rows};
-  int const top{heading + over + tab + gap};
-  return {.tabs{heading + over}, .tabs_foot{top - gap}, .top{top}, .pitch{pitch}, .rows{rows}, .foot{top + rows * pitch - gap}};
-}
-double front_end::drag_row() const noexcept {
-  return fills_screen() ? lay_out_missions().pitch : menu_pointer::row_height;
-}
 unsigned int front_end::chosen_mission() const {
   /// The world whose buttons show, also while one of them is the choice
   if(page == interface_page::missions) return selection;
@@ -145,7 +112,6 @@ void front_end::press_mission_button(char const button) {
   if(page == interface_page::mission) focus(interface_page::missions);
   launch_before = interface_page::missions;
   if(button == 'm') {
-    menu_before = interface_page::missions;
     navigate(training_tab ? interface_page::training : interface_page::theatres);
   } else if(training_tab) {
     fly_mission("training", true);
@@ -252,24 +218,10 @@ void front_end::render_missions(render::framebuffer &target) const {
   using enum page_canvas::size;
   using enum page_canvas::align;
   page_canvas canvas{target, menu_font, page_screen};
-  shown_name = "Missions";
-  auto spot{[&](page_canvas::box const &area, decltype(menu_spot::act) const act, menu_spot::tapped const answer = menu_spot::tapped::acts){
-    spots.push_back({.left{page_screen.left + area.left}, .top{page_screen.top + area.top}, .right{page_screen.left + area.right}, .bottom{page_screen.top + area.bottom}, .act{act}, .answer{answer}});
-  }};
-  auto const [tabs_top, tabs_foot, top, pitch, rows, foot]{lay_out_missions()};
-  canvas.text(10, tabs_top / 2, shown_name, title, page_canvas::white);
-  auto const *const pilot{campaign.active_pilot()};
-  canvas.text(630, tabs_top / 2, pilot ? std::string{rank_abbreviation(pilot->rank())} + " " + pilot->name() : "2nd Lt. trainee", small, page_canvas::cyan, right);
-  std::array<std::string_view, 4> constexpr tabs{"Training", "Earth", "Other Worlds", "Practice"};
-  unsigned int const tab{training_tab ? 0u : 1u + std::to_underlying(group)};
-  for(unsigned int n{0}; n != tabs.size(); ++n) {
-    int const at{8 + static_cast<int>(n) * 157};
-    page_canvas::box const area{at, tabs_top, at + 153, tabs_foot};
-    canvas.fill(area, n == tab ? page_canvas::grey : page_canvas::paper);
-    canvas.outline(area, page_canvas::yellow);
-    canvas.text((area.left + area.right) / 2, (area.top + area.bottom) / 2, tabs[n], label, n == tab ? page_canvas::paper : page_canvas::yellow, middle);
-    spot(area, mission_tabs[n]);
-  }
+  auto const places{lay_out_list()};
+  auto const [tabs_top, tabs_foot, top, pitch, rows, foot]{places};
+  draw_heading(canvas, tabs_top / 2, "Missions", pilot_in_short());
+  draw_tabs(canvas, places, {"Training", "Earth", "Other Worlds", "Practice"}, mission_tabs, training_tab ? 0u : 1u + std::to_underlying(group));
   unsigned int const chosen{chosen_mission()};
   unsigned int const length{list_length()};
   unsigned int const first{first_shown()};
@@ -289,11 +241,7 @@ void front_end::render_missions(render::framebuffer &target) const {
     canvas.text(44, halfway, training_tab ? "Training mission" : mission_choices[n].world->title, label, n == chosen ? page_canvas::yellow : page_canvas::white);
     spot(area, n, menu_spot::tapped::shows_first);
   }
-  if(end - first < length) {
-    int const height{foot - top};
-    canvas.fill({372, top, 376, foot}, page_canvas::line);
-    canvas.fill({372, top + height * static_cast<int>(first) / static_cast<int>(length), 376, top + height * static_cast<int>(end) / static_cast<int>(length)}, page_canvas::yellow);
-  }
+  draw_scrolling(canvas, 372, places, first, end, length);
   canvas.outline({380, top, 632, foot}, page_canvas::yellow);
   canvas.outline({383, top + 3, 629, foot - 3}, page_canvas::yellow);
   int constexpr inner{392};
@@ -350,7 +298,7 @@ void front_end::render_missions(render::framebuffer &target) const {
     button({inner, others, 504, others_foot}, 1, "Airfield", small, 'a');
     button({510, others, edge, others_foot}, 2, "More...", small, 'm');
   }
-  if(page_screen.thumb == 0) canvas.text(320, page_screen.height - 13, "Arrows and Enter, or click   Left/Right: campaign   Esc: back", small, page_canvas::grey, middle);
+  draw_keys(canvas, "Arrows and Enter, or click   Left/Right: campaign", "Esc: back");
 }
 
 } // namespace corncob::game

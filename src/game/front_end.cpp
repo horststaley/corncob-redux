@@ -41,6 +41,7 @@ front_end::front_end(resources::collection const &assets, campaign_store &campai
   /// One state machine replaces the original title, menu, help and outcome helper processes
   settings = preferences::load(campaign.root_directory() / "redux.cfg");
   page = start_in_flight ? interface_page::flight : skip_intro ? interface_page::menu : interface_page::story;
+  selection = first_choice(page);
   group = campaign.current_campaign() == world::campaign_id::earth ? world::theatre_group::earth : world::theatre_group::other_worlds;
   // The menus reopen on the campaign chosen last, which lists the pilot's open theatres in it.
   if(!start_in_flight && settings.world_group != world::theatre_group::earth && settings.world_group != group) choose_group(settings.world_group);
@@ -50,6 +51,10 @@ front_end::front_end(resources::collection const &assets, campaign_store &campai
   comments_enabled = campaign.inflight_comments();
   for(auto const name : {"img/3d2.img", "img/3d3.img", "img/3d4.img", "img/3d5.img", "img/3d6.img",
     "img/3d7.img", "img/3d8.img", "img/3d9.img", "img/3d10.img", "img/3d13.img"}) help_screens.push_back(resources::decode_cockpit_mask(assets.file(name)));
+}
+unsigned int front_end::first_choice(interface_page const of) const noexcept {
+  /// The original main menu opens on its training missions
+  return of == interface_page::menu && settings.classic_menus && !session_running ? 2 : 0;
 }
 resources::collection const &front_end::campaign_assets() const noexcept {
   return campaign.current_campaign() == world::campaign_id::earth ? assets : expansion_assets;
@@ -99,9 +104,9 @@ void front_end::navigate(interface_page const destination) {
   list_top.reset();
   page = destination;
   auto const found{remembered_selection.find(page)};
-  selection = found == remembered_selection.end() ? (page == interface_page::menu ? 2u : 0u) : found->second;
-  if(page == interface_page::menu) menu_before = interface_page::menu;
-  if(page == interface_page::missions) selection = std::min(selection, choice_count() - 1);
+  selection = found == remembered_selection.end() ? first_choice(page) : found->second;
+  if(page == interface_page::menu || page == interface_page::more || page == interface_page::missions) menu_before = page;
+  if(page == interface_page::missions || grouped_options()) selection = std::min(selection, choice_count() - 1);
 }
 void front_end::sync_pilot() {
   /// Activating a different career restores that pilot's menu preferences
@@ -138,6 +143,49 @@ void front_end::information(unsigned int const section) {
   document(document_text("moag.inf"), section);
   if(!document_lines.empty()) document_lines.erase(document_lines.begin());
   navigate(interface_page::menu_information);
+}
+void front_end::read_manual() {
+  document_chapter = 0;
+  numeric_input.clear();
+  document(document_text("corncob.doc"), 0);
+  navigate(interface_page::documentation);
+}
+void front_end::read_text(std::string_view const name) {
+  auto text{std::string{document_text(name)}};
+  std::ranges::replace(text, '\f', '\n');
+  document(text, 0);
+  information_return = page;
+  navigate(interface_page::registration);
+}
+void front_end::read_registration() {
+  document(document_text("moag.inf"), 9);
+  if(!document_lines.empty()) document_lines.erase(document_lines.begin());
+  information_return = page;
+  navigate(interface_page::registration);
+}
+void front_end::save_manuals() {
+  auto const directory{std::filesystem::absolute(campaign.save_directory() / "documentation").lexically_normal()};
+  for(auto const name : {"earth", "other_worlds", "hints", "mission_builder"}) platform::write_binary(directory / (std::string{name} + ".pdf"), resources::documentation_pdf(name));
+  notice("PDF manuals saved to:\n" + directory.string() + "\n\nearth.pdf, other_worlds.pdf, hints.pdf, mission_builder.pdf");
+}
+void front_end::build_world() {
+  choose_group(world::theatre_group::practice);
+  navigate(interface_page::new_theatre);
+  selection = 0;
+  character('b');
+}
+void front_end::play_title() {
+  choose_group(world::theatre_group::other_worlds, false);                     // Watching its title animation is not choosing a campaign.
+  title.emplace(expansion_assets, true);
+  if(!settings.classic_menus) {                                                // The original menus go back to the main one.
+    remembered_selection[page] = selection;
+    title_before = page;
+  }
+  page = interface_page::title;
+}
+void front_end::toggle_music() {
+  music_on = !music_on;
+  campaign.music_enabled(music_on);
 }
 void front_end::notice(std::string message) {
   /// Report a failed operation inside the same menu without discarding its selection or saved state. One raised over another
@@ -209,8 +257,12 @@ void front_end::finish_reports() {
   }
   /// MOAG returns an unavailable named pilot to the roster and resumes with the disposable trainee
   if(!campaign.can_fly()) campaign.deactivate();
-  navigate(interface_page::menu);                                              // First, so that a saved world that can't be read is told of there.
+  return_home();                                                               // First, so that a saved world that can't be read is told of there.
   sync_pilot();
+}
+void front_end::return_home() {
+  navigate(interface_page::menu);
+  if(at_home()) selection = 0;                                                 // To fly again.
 }
 void front_end::accept() {
   /// Reproduce MOAG's menu hierarchy while retaining one native session and save store
@@ -226,7 +278,7 @@ void front_end::accept() {
       break;
     case interface_page::title:
       title.reset();
-      navigate(interface_page::menu);
+      navigate(std::exchange(title_before, interface_page::menu));
       break;
     case interface_page::story:
       advancing_story = true;
@@ -241,6 +293,24 @@ void front_end::accept() {
           show_flight_help();
         } else {
           ask_to_end_sortie();
+        }
+      } else if(at_home()) {
+        switch(selection) {
+        case 0:
+          fly_again();
+          break;
+        case 1:
+          open_missions();
+          break;
+        case 2:
+          navigate(interface_page::roster);
+          break;
+        case 3:
+          navigate(interface_page::control_setup);
+          break;
+        default:
+          navigate(interface_page::more);
+          break;
         }
       } else {
         switch(selection) {
@@ -263,35 +333,31 @@ void front_end::accept() {
           navigate(interface_page::control_setup);
           break;
         case 6:
-          music_on = !music_on;
-          campaign.music_enabled(music_on);
+          toggle_music();
           break;
         case 7:
-          document_chapter = 0;
-          numeric_input.clear();
-          document(document_text("corncob.doc"), 0);
-          navigate(interface_page::documentation);
+          read_manual();
           break;
         case 8:
-          {
-          auto const directory{std::filesystem::absolute(campaign.save_directory() / "documentation").lexically_normal()};
-          for(auto const name : {"earth", "other_worlds", "hints", "mission_builder"}) platform::write_binary(directory / (std::string{name} + ".pdf"), resources::documentation_pdf(name));
-          notice("PDF manuals saved to:\n" + directory.string() + "\n\nearth.pdf, other_worlds.pdf, hints.pdf, mission_builder.pdf");
-        }
+          save_manuals();
           break;
         case 9:
           information(1);
           break;
         case 10:
-          quit_requested = true;
-          break;
-        case 11:
-          open_missions();
-          break;
-        case 12:
-          fly_again();
+          leave_game();
           break;
         }
+      }
+      break;
+    case interface_page::more:
+      choose_more();
+      break;
+    case interface_page::leaving:
+      if(selection == 0) {
+        quit_requested = true;
+      } else {
+        navigate(menu_before);
       }
       break;
     case interface_page::campaigns:
@@ -299,29 +365,21 @@ void front_end::accept() {
         choose_group(static_cast<world::theatre_group>(selection));
         navigate(interface_page::new_theatre);
       } else if(selection == 3) {
+        demonstrations_before = page;
         navigate(interface_page::demonstrations);
       } else if(selection == 4) {
-        choose_group(world::theatre_group::practice);
-        navigate(interface_page::new_theatre);
-        selection = 0;
-        character('b');
+        build_world();
       } else if(selection < 7) {
-        auto text{std::string{document_text(selection == 5 ? "mbuilder.doc" : "hints.txt")}};
-        std::ranges::replace(text, '\f', '\n');
-        document(text, 0);
-        information_return = interface_page::campaigns;
-        navigate(interface_page::registration);
+        read_text(selection == 5 ? "mbuilder.doc" : "hints.txt");
       } else if(selection == 7) {
-        choose_group(world::theatre_group::other_worlds, false);            // Nor is watching its title animation.
-        title.emplace(expansion_assets, true);
-        page = interface_page::title;
+        play_title();
       } else {
-        navigate(interface_page::menu);
+        navigate(menu_before);
       }
       break;
     case interface_page::demonstrations:
       if(selection == 3) {
-        navigate(interface_page::campaigns);
+        navigate(demonstrations_before);
       } else {
         choose_group(world::theatre_group::practice, false);                // Playing a demonstration is not choosing a campaign.
         std::array<std::string_view, 3> constexpr recordings{"demo1", "demo5", "demo6"};
@@ -466,10 +524,10 @@ void front_end::accept() {
       if(++announcement_index == announcements.size()) navigate(interface_page::post_mission_report);
       break;
     case interface_page::control_setup:
-      if(selection == 0) {
+      if(chosen_option() == 0) {
         return_page = interface_page::control_setup;
         navigate(interface_page::bindings);
-      } else if(selection == 33) {
+      } else if(chosen_option() == 33) {
         save_settings();
         navigate(interface_page::menu);
       } else {
@@ -674,7 +732,7 @@ void front_end::accept() {
       } else if(selection == 4) {
         information(7);
       } else {
-        navigate(interface_page::menu);
+        navigate(menu_before);
       }
       break;
     case interface_page::score_delete:
@@ -725,7 +783,11 @@ void front_end::accept() {
       break;
     case interface_page::outcome:
       session_running = false;
-      navigate(latest_result ? interface_page::sortie_summary : interface_page::menu);
+      if(latest_result) {
+        navigate(interface_page::sortie_summary);
+      } else {
+        return_home();
+      }
       break;
     case interface_page::flight:
       break;
@@ -818,6 +880,10 @@ void front_end::command(interface_command const command) {
     } else if(page == interface_page::records || page == interface_page::medals) {
       unsigned int const count{static_cast<unsigned int>(campaign.pilots().size())};
       pilot_index = (pilot_index + (command == interface_command::up ? count - 1 : 1)) % count;
+    } else if(grouped_options()) {
+      step_options(command == interface_command::up ? -1 : 1);
+    } else if(at_home()) {
+      step_home(command == interface_command::up ? -1 : 1);
     } else {
       unsigned int const count{choice_count()};
       selection = (selection + (command == interface_command::up ? count - 1 : 1)) % count;
@@ -851,6 +917,7 @@ void front_end::command(interface_command const command) {
     break;
   case interface_command::previous:
     if(page == interface_page::control_setup) adjust_setting(-1);
+    choose_beside(-1);
     if(page == interface_page::missions || page == interface_page::mission) attempt([this]{choose_tab(((training_tab ? 0 : 1 + std::to_underlying(group)) + 3) % 4);});
     if(page == interface_page::new_theatre) {
       choose_group(static_cast<world::theatre_group>((std::to_underlying(group) + 2) % 3));
@@ -861,6 +928,7 @@ void front_end::command(interface_command const command) {
   case interface_command::next:
     if(may_fly_again()) attempt([this]{fly_again();});
     if(page == interface_page::control_setup) adjust_setting(1);
+    choose_beside(1);
     if(page == interface_page::missions || page == interface_page::mission) attempt([this]{choose_tab(((training_tab ? 0 : 1 + std::to_underlying(group)) + 1) % 4);});
     if(page == interface_page::new_theatre) {
       choose_group(static_cast<world::theatre_group>((std::to_underlying(group) + 1) % 3));
@@ -886,14 +954,19 @@ void front_end::command(interface_command const command) {
       show_outcome(14);
       break;
     case interface_page::demonstrations:
-      navigate(interface_page::campaigns);
+      navigate(demonstrations_before);
       break;
     case interface_page::campaigns:
-      navigate(interface_page::menu);
+    case interface_page::leaving:
+      navigate(menu_before);
       break;
     case interface_page::theatres:
     case interface_page::training:
       navigate(menu_before);
+      break;
+    case interface_page::missions:
+    case interface_page::more:
+      navigate(interface_page::menu);
       break;
     case interface_page::mission:
       focus(interface_page::missions);
@@ -907,8 +980,8 @@ void front_end::command(interface_command const command) {
     case interface_page::menu:
       if(session_running) {
         page = interface_page::flight;
-      } else {
-        quit_requested = true;
+      } else if(!on_phone()) {
+        leave_game();
       }
       break;
     case interface_page::mission_briefing:
@@ -967,8 +1040,11 @@ void front_end::command(interface_command const command) {
         document_chapter = 0;
         document(document_text("corncob.doc"), 0);
       } else {
-        navigate(interface_page::menu);
+        navigate(menu_before);
       }
+      break;
+    case interface_page::registration:
+      navigate(settings.classic_menus ? interface_page::menu : information_return);
       break;
     case interface_page::unavailable_pilot:
       accept();
@@ -988,7 +1064,7 @@ void front_end::command(interface_command const command) {
     case interface_page::title:
     case interface_page::story:
       title.reset();
-      navigate(interface_page::menu);
+      navigate(std::exchange(title_before, interface_page::menu));
       break;
     case interface_page::boss:
       page = boss_return;
@@ -997,8 +1073,11 @@ void front_end::command(interface_command const command) {
     case interface_page::quit_confirmation:
       page = interface_page::flight;
       break;
+    case interface_page::outcome:
+      return_home();
+      break;
     default:
-      navigate(interface_page::menu);
+      navigate(menu_before);
       break;
     }
     break;
@@ -1082,18 +1161,20 @@ bool front_end::take_map() {
 void front_end::show_menu() {
   /// The native helper flow can return to a retained flight without recreating its world
   if(page == interface_page::flight) session_running = true;
-  page = interface_page::menu;
+  page = menu_before = interface_page::menu;
   selection = 0;
 }
 void front_end::finish_editing() {
   session_running = false;
   sync_pilot();
   navigate(interface_page::theatres);
+  menu_before = flight_before;                                                 // A pause has led back to its own menu.
 }
 void front_end::begin_flight() {
   /// A newly created native session owns the selected theatre until its sortie ends
   session_running = true;
   page = interface_page::flight;
+  flight_before = menu_before;
 }
 void front_end::show_flight_help() {
   if(page == interface_page::bindings) return;
@@ -1231,15 +1312,29 @@ void front_end::render(render::framebuffer &target) const {
   }
   if(page == interface_page::missions || page == interface_page::mission) {
     render_missions(target);
-    return;
+  } else if(at_home()) {
+    render_home(target);
+  } else if(page == interface_page::more) {
+    render_more(target);
+  } else if(page == interface_page::leaving) {
+    render_leaving(target);
+  } else if(grouped_options()) {
+    render_options(target);
+  } else if(fills_screen()) {
+    render_notice(target);
+  } else {
+    render_menus(target);
   }
-  render_menus(target);
 }
 unsigned int front_end::choice_count() const {
   /// Counts describe the original selectable entries, excluding status text and panel decorations
   switch(page) {
   case interface_page::menu:
-    return session_running ? 4 : settings.classic_menus ? 11 : 13;
+    return session_running ? 4 : at_home() ? 5 : 11;
+  case interface_page::more:
+    return 12;
+  case interface_page::leaving:
+    return 2;
   case interface_page::roster:
     return 9;
   case interface_page::theatres:
@@ -1251,7 +1346,7 @@ unsigned int front_end::choice_count() const {
   case interface_page::training:
     return 7;
   case interface_page::control_setup:
-    return 34;
+    return settings.classic_menus ? 34 : static_cast<unsigned int>(options_in(options_group).size());
   case interface_page::bindings:
     return static_cast<unsigned int>(settings.bindings.size()) + 2;
   case interface_page::training_counts:
@@ -1351,8 +1446,15 @@ bool front_end::bind_input(int const key, int const mouse) {
   }
   return true;
 }
+void front_end::choose_beside(int const by) {
+  /// Left and right between the boxes beside each other on the main menu, the columns, and the two answers
+  int const count{static_cast<int>(choice_count())};
+  if(at_home() && selection != 0) selection = selection % 2 == 0 ? selection - 1 : selection + 1;
+  if(page == interface_page::leaving) selection = static_cast<unsigned int>((static_cast<int>(selection) + count + by) % count);
+  if(page == interface_page::more) selection = static_cast<unsigned int>((static_cast<int>(selection) + count + by * count / 2) % count);
+}
 void front_end::adjust_setting(int const direction) {
-  switch(selection) {
+  switch(chosen_option()) {
   case 1:
     controls.joystick_device = controls.joystick_device == -2 ? -1 : -2;
     campaign.keyboard_control(controls.joystick_device == -2);
@@ -1435,7 +1537,7 @@ void front_end::adjust_setting(int const direction) {
     settings.scene.chase_hud = !settings.scene.chase_hud;
     break;
   case 23:
-    settings.classic_menus = !settings.classic_menus;
+    switch_menus();
     break;
   case 24:
     settings.choose(look_id::living_people, !settings.scene.living_people);
@@ -1464,6 +1566,9 @@ void front_end::adjust_setting(int const direction) {
   case 32:
     settings.choose(look_id::replacement_models, !settings.scene.replacement_models);
     break;
+  case 34:
+    toggle_music();                                                            // Kept with the career, not the settings.
+    return;
   default:
     return;
   }
@@ -1473,7 +1578,7 @@ unsigned int front_end::visible_choices() const {
   /// As the pages draw them; a page that isn't here shows its whole list
   switch(page) {
   case interface_page::control_setup:
-    return 19;
+    return settings.classic_menus ? 19 : static_cast<unsigned int>(lay_out_list().rows);
   case interface_page::pilots:
     return 14;
   case interface_page::bindings:
@@ -1485,7 +1590,7 @@ unsigned int front_end::visible_choices() const {
     return 6;
   case interface_page::missions:
   case interface_page::mission:
-    return static_cast<unsigned int>(lay_out_missions().rows);
+    return static_cast<unsigned int>(lay_out_list().rows);
   default:
     return choice_count();
   }
@@ -1588,6 +1693,12 @@ std::optional<std::string> front_end::tap(double const x, double const y) {
   if(auto const *const letter{std::get_if<char>(&act)}) {
     character(static_cast<unsigned char>(*letter));
     return *letter == ' ' ? "space" : std::string{*letter};
+  }
+  if(auto const *const step{std::get_if<menu_step>(&act)}) {
+    list_top = first_shown();
+    selection = step->choice;
+    attempt([&]{adjust_setting(step->by);});
+    return std::to_string(step->choice) + (step->by < 0 ? "-" : "+");
   }
   auto const given{std::get<interface_command>(act)};
   command(given);
@@ -1731,12 +1842,14 @@ std::optional<world::mission_start> front_end::take_relocation() {
 void front_end::character(uint32_t const codepoint) {
   if(pending_launch) return;
   ++acted;
+  if(grouped_options()) {
+    auto const tab{codepoint < 128 ? option_tabs.find(static_cast<char>(std::tolower(static_cast<int>(codepoint)))) : std::string_view::npos};
+    if(tab != std::string_view::npos) choose_options(static_cast<option_group>(tab));
+    return;
+  }
   if(page == interface_page::control_setup || page == interface_page::bindings) return;
-  if(page == interface_page::menu && !session_running && (codepoint == 'r' || codepoint == 'R')) {
-    document(document_text("moag.inf"), 9);
-    if(!document_lines.empty()) document_lines.erase(document_lines.begin());
-    information_return = interface_page::menu;
-    navigate(interface_page::registration);
+  if(page == interface_page::menu && !session_running && !at_home() && (codepoint == 'r' || codepoint == 'R')) {
+    read_registration();
     return;
   }
   if(page == interface_page::new_theatre && (codepoint == 'b' || codepoint == 'B')) {
@@ -1899,7 +2012,13 @@ void front_end::character(uint32_t const codepoint) {
   std::string_view shortcuts;
   switch(page) {
   case interface_page::menu:
-    if(!session_running) shortcuts = settings.classic_menus ? "dcthsomvpix" : "dcthsomvpixlf";
+    if(!session_running) shortcuts = at_home() ? "fmpor" : "dcthsomvpix";
+    break;
+  case interface_page::more:
+    shortcuts = "scdbtrmpuhix";
+    break;
+  case interface_page::leaving:
+    shortcuts = codepoint == 'y' || codepoint == 'Y' || codepoint == 'n' || codepoint == 'N' ? "yn" : "xs";
     break;
   case interface_page::campaigns:
     shortcuts = "eopdbihtr";
@@ -2053,6 +2172,9 @@ bool front_end::in_flight() const noexcept {
 }
 std::string_view front_end::screen_title() const noexcept {
   return shown_name;
+}
+bool front_end::goes_back() const noexcept {
+  return page != interface_page::menu || session_running || !on_phone();
 }
 bool front_end::quitting() const noexcept {
   /// Keep window-system shutdown outside the core menu state machine

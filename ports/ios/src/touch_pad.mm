@@ -16,7 +16,7 @@ using corncob::ios::pad_tap;
 namespace corncob::ios {
 
 bool pad_scene::operator==(pad_scene const &other) const {
-  return context == other.context && typing == other.typing && settings == other.settings && sensitivity == other.sensitivity
+  return context == other.context && typing == other.typing && back == other.back && settings == other.settings && sensitivity == other.sensitivity
     && available == other.available && lit == other.lit && chasing == other.chasing && pages == other.pages && CGRectEqualToRect(gauges, other.gauges);
 }
 
@@ -333,7 +333,7 @@ pad_buttons every_pad_button(bool const sends) {
     add(pad_button::right, "\u25B6", places.right);
   }
   add(pad_button::accept, "OK", places.accept);
-  add(pad_button::back, "BACK", places.back);
+  if(scene.back) add(pad_button::back, "BACK", places.back);
   if(scene.settings) {
     add(pad_button::sensitivity, scene.sensitivity, places.settings[0]);
     if(_recording.length > 0) add(pad_button::telemetry, _recording.UTF8String, places.settings[1]);
