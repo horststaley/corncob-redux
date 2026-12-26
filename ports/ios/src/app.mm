@@ -284,7 +284,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   UITouch *on_menu;                                                            // The finger on the menus, off the pad's buttons,
   NSTimeInterval on_menu_since;                                                // when it went down, by the system's uptime,
   CGRect on_menu_area;                                                         // and the screen it went down on.
-  corncob::render::video_size shown_size;                                      // The frame last shown, which it touches.
+  corncob::render::video_size shown_size;                                      // The frame last shown, which it touches,
+  CGRect shown_area;                                                           // and the screen that one was placed on.
   bool naming;                                                                 // Whether the last frame asked for a name.
   // The controller's buttons as last seen, to act on each press once.
   bool pad_menu;
@@ -920,7 +921,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 // Where a finger is on the frame shown, in its pixels.
 - (corncob::render::frame_point)placeOf:(UITouch *)touch {
   CGPoint const point{[touch locationInView:self.view]};
-  CGRect const placed{corncob::ios::frame_placement([self safeArea], shown_size)};
+  CGRect const placed{corncob::ios::frame_placement(shown_area, shown_size)};
   if(CGRectIsNull(placed)) return {-1, -1};
   CGFloat const scale{[self scale]};
   return corncob::render::point_in_frame(point.x * scale, point.y * scale, placed.origin.x, placed.origin.y, placed.size.width, placed.size.height, shown_size);
@@ -938,7 +939,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   if(!game || was_flying || on_menu) return;
   on_menu = touches.anyObject;
   on_menu_since = on_menu.timestamp;
-  on_menu_area = [self safeArea];
+  on_menu_area = shown_area;
   game->touch_menu([self placeOf:on_menu], on_menu.timestamp);
 }
 
@@ -1142,13 +1143,15 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       [self becomeFirstResponder];
     }
     [pad show:[self padScene:shown]];
-    shown_now = presenter->present(shown.pixels, (__bridge id<MTLTexture>)shown.texture, shown.texture_size, shown.readout, [self safeArea]);
+    CGRect const area{[self safeArea]};
+    shown_now = presenter->present(shown.pixels, (__bridge id<MTLTexture>)shown.texture, shown.texture_size, shown.readout, area);
     if(!shown_now) {
       game->drop_frame_timing();
       game->menu_unseen();
     } else {
       game->frame_seen(CACurrentMediaTime());
       shown_size = shown.size;
+      shown_area = area;
       if(!presented) std::cout << "presented: the first frame" << std::endl;
       presented = true;
     }
