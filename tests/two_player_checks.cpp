@@ -576,7 +576,9 @@ void check_no_room(corncob::resources::geometry_bank const &geometry) {
   session.start_in_aircraft(place, {});
   // Every free slot is taken by a shard.
   auto fill{[](game::session &filled, std::size_t const first){
-    auto &objects{const_cast<world::theatre &>(filled.world()).objects};
+    auto &theatre{const_cast<world::theatre &>(filled.world())};
+    auto &objects{theatre.objects};
+    theatre.empty_slots.clear();
     for(auto i{first}; i != first + game::combat::effect_capacity; ++i) {
       if(objects[i].flags != 0 || objects[i].type == world::object_type::aircraft) continue;
       objects[i].type = world::object_type::shard;

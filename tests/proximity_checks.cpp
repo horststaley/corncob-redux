@@ -29,6 +29,7 @@ int main(int const argc, char const *const argv[]) {
     corncob::game::combat weapons{geometry, theatre};
     corncob::game::actors actors{geometry, theatre, weapons};
     for(unsigned int actor{0}; actor != count; ++actor, offset += 74) theatre.objects[actor] = corncob::tests::read_actor(data, offset);
+    theatre.empty_slots.clear();
     corncob::maths::fixed_vector const velocity{0, 0, 0};
     auto const &actual{actors.advance({observer, target, velocity, on_foot, 0}, {}).sound};
     if(count == 1 && (actual.orb_distance != data.word(offset) || actual.kla_distance != data.word(offset + 2)

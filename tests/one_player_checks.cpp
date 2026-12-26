@@ -28,9 +28,13 @@ struct digest {
 };
 
 void add_state(digest &result, corncob::game::session &game) {
-  /// All the simulation decides, and where it has got to in the random stream
-  for(auto const &object : game.world().objects) {
+  /// All the simulation decides, and where it has got to in the random stream; no object may be in a slot marked empty, as
+  /// passes over the objects would leave it out
+  auto const &world{game.world()};
+  for(unsigned int index{0}; index != world.objects.size(); ++index) {
+    auto const &object{world.objects[index]};
     if(object.flags == 0) continue;
+    if(world.next_object(index) != index) throw std::runtime_error{"An object is in a slot known to be empty"};
     result.add_vector(object.position);
     result.add_angles(object.attitude);
     result.add_vector(object.velocity);
