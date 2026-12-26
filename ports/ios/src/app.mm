@@ -282,7 +282,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   corncob::ios::tilt_centre centre;
   bool was_flying;
   UITouch *on_menu;                                                            // The finger on the menus, off the pad's buttons,
-  NSTimeInterval on_menu_since;                                                // and when it went down, by the system's uptime.
+  NSTimeInterval on_menu_since;                                                // when it went down, by the system's uptime,
+  CGRect on_menu_area;                                                         // and the screen it went down on.
   corncob::render::video_size shown_size;                                      // The frame last shown, which it touches.
   bool naming;                                                                 // Whether the last frame asked for a name.
   // The controller's buttons as last seen, to act on each press once.
@@ -925,19 +926,29 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   return corncob::render::point_in_frame(point.x * scale, point.y * scale, placed.origin.x, placed.origin.y, placed.size.width, placed.size.height, shown_size);
 }
 
+// Lets go of a finger once the screen has changed under it, as when a phone unfolds: it is over another place of the page.
+- (void)dropMovedFinger {
+  if(!on_menu || CGRectEqualToRect([self safeArea], on_menu_area)) return;
+  on_menu = nil;
+  if(game) game->cancel_menu_touch();
+}
+
 // Touches off the pad's buttons come here. One finger at a time works the menus; in flight they do nothing.
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
   if(!game || was_flying || on_menu) return;
   on_menu = touches.anyObject;
   on_menu_since = on_menu.timestamp;
+  on_menu_area = [self safeArea];
   game->touch_menu([self placeOf:on_menu], on_menu.timestamp);
 }
 
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+  [self dropMovedFinger];
   if(game && on_menu && [touches containsObject:on_menu]) game->move_on_menu([self placeOf:on_menu], on_menu.timestamp);
 }
 
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+  [self dropMovedFinger];
   if(!on_menu || ![touches containsObject:on_menu]) return;
   UITouch *const lifted{on_menu};
   on_menu = nil;

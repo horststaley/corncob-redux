@@ -257,6 +257,17 @@ void make_careers(std::filesystem::path const &folder) {
     career.finish_sortie("training", pristine, fatal);
     career.deactivate();
   });
+  make("general", [&](auto &career){
+    career.create_pilot("General");
+    career.select_campaign(world::campaign_id::other_worlds);
+    for(auto const &definition : world::other_worlds_catalog) {
+      if(!definition.required) continue;
+      auto freed{world::load_theatre(definition.name)};
+      for(auto &object : freed.objects) object.flags |= std::to_underlying(world::object_flag::objective_complete);
+      career.open_theatre(definition.name, freed);
+      career.finish_sortie(definition.name, freed, {.objectives_completed{20}});
+    }
+  });
 }
 
 std::vector<scenario> scenarios() {
@@ -278,6 +289,17 @@ std::vector<scenario> scenarios() {
     result.mark(game::sortie_status::landed);
     shown.front.finish_sortie(result);
     while(shown.front.current_page() != sortie_summary) shown.front.command(accept);
+  }};
+  // The pages after a flight that made a recruit a general, up to one.
+  auto promoted{[](interface_page const last){
+    return [last](menus &shown){
+      game::sortie_statistics result;
+      result.mark(game::sortie_status::landed);
+      shown.career.select_campaign(world::campaign_id::other_worlds);
+      game::pilot_record const recruit;
+      shown.front.finish_sortie(result, &recruit);
+      for(int n{0}; n != 40 && shown.front.current_page() != last; ++n) shown.front.command(accept);
+    };
   }};
   return {
     {"main menu", "pilots", typed(""), menu, numbers(11)},
@@ -331,6 +353,17 @@ std::vector<scenario> scenarios() {
     {"a notice", "new", typed("da"), notice, ""},
     {"sortie's summary", "pilots", report, sortie_summary, ""},
     {"mission's report", "pilots", [report](menus &shown){report(shown); shown.type("\n");}, post_mission_report, ""},
+    {"a flight's outcome", "general", promoted(outcome), outcome, ""},
+    {"a promotion", "general", promoted(career_announcement), career_announcement, ""},
+    {"the campaign's victory", "general", promoted(campaign_victory), campaign_victory, ""},
+    {"title animation", "pilots", typed("st"), title, ""},
+    {"the ending", "pilots", [](menus &shown){shown.front.begin_ending({}, std::array<render::rgba_pixel, 16>{});}, ending, ""},
+    {"a radio message", "pilots", [](menus &shown){
+      // Over the flight's last frame, in place of which the main menu's does.
+      shown.draw();
+      shown.front.begin_flight();
+      shown.front.show_radio(corncob::resources::radio_notice::training, shown.frame);
+    }, radio, ""},
     {"score so far", "pilots", flying([](auto &front){front.show_current_score({});}), current_score, ""},
     {"tower's briefing", "pilots", flying([](auto &front){front.show_intelligence(world::load_theatre("morning"));}), briefing, "enter escape"},
     {"empty tower's briefing", "pilots", flying([](auto &front){
@@ -577,6 +610,30 @@ void check_bars(workshop const &shop) {
       auto const took{shown->front.tap(x, y)};
       check(took == (any ? std::optional<std::string>{"any"} : std::nullopt), std::format("a tap beside the picture at {}, {} on the page of {} takes {}", x, y, each.name, took.value_or("nothing")));
     }
+  }
+}
+
+void check_story(workshop const &shop) {
+  /// The story the game opens with goes on by a tap anywhere, as by Enter
+  corncob::resources::collection const assets{corncob::resources::front_end_asset()};
+  auto told{[&](std::function<void(game::front_end &)> const &act){
+    std::filesystem::remove_all(shop.bench / "one");
+    game::campaign_store career{shop.bench / "one"};
+    game::front_end front{assets, career, false};
+    render::framebuffer frame;
+    front.render(frame);
+    check(front.current_page() == interface_page::story, "the game doesn't open with its story");
+    act(front);
+    front.advance(0.1);
+    front.render(frame);
+    std::vector<unsigned int> seen;
+    for(auto const &pixel : frame.pixels) seen.push_back(static_cast<unsigned int>(pixel.red) << 16 | static_cast<unsigned int>(pixel.green) << 8 | pixel.blue);
+    return seen;
+  }};
+  auto const next{told([](auto &front){front.command(accept);})};
+  check(next != told([](auto &){}), "Enter doesn't go on with the story");
+  for(int const x : {-300, 320, 940}) {
+    check(next == told([&](auto &front){check(front.tap(x, 200) == "any", std::format("a tap on the story at {}, 200 is named otherwise", x));}), std::format("a tap on the story at {}, 200 does other than Enter", x));
   }
 }
 
@@ -925,6 +982,7 @@ int main(int const argc, char const *const argv[]) {
   check_names(shop);
   check_deleting(shop);
   check_bars(shop);
+  check_story(shop);
   check_touch(shop);
   std::filesystem::remove_all(scratch);
   if(failures != 0) return EXIT_FAILURE;
