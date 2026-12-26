@@ -984,6 +984,7 @@ void front_end::render_menus(render::framebuffer &target) const {
     int const height{std::max(8, static_cast<int>(rows) + 4)};
     int const top{std::min(9, 24 - height)};
     int const bottom{top + height - 1};
+    spots.clear();                                                             // Of the page beneath: a tap anywhere goes on.
     screen.heading("Information");
     screen.panel(8, top, 72, bottom);
     for(unsigned int row{0}; row != rows; ++row) screen.text(10, top + 2 + static_cast<int>(row), lines[row]);

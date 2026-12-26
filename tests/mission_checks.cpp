@@ -631,6 +631,34 @@ void check_wheel(std::filesystem::path const &scratch) {
   check(far.launch("the last mission by the wheel").theatre == world::theatres(world::theatre_group::other_worlds).back().name, "the wheel goes past the last world");
 }
 
+// Cuts a folder's saved worlds short.
+void damage(std::filesystem::path const &folder) {
+  bool damaged{false};
+  for(auto const &file : std::filesystem::recursive_directory_iterator{folder}) {
+    if(file.path().extension() != ".THT") continue;
+    std::filesystem::resize_file(file.path(), 100);
+    damaged = true;
+  }
+  check(damaged, "there is no saved world to damage");
+}
+
+void check_notice(std::filesystem::path const &scratch) {
+  /// A tap anywhere leaves a notice, over whatever there is to tap on the page beneath it
+  menus shown{fresh(scratch / "notice")};
+  shown.career.create_pilot("Avery");
+  for(int n{0}; n != 20; ++n) shown.career.open_theatre("morning", world::load_theatre("morning"));
+  shown.type("se");
+  shown.front.render(shown.frame);
+  auto const beneath{shown.front.tappable()};
+  for(auto const &spot : std::vector<game::menu_spot>{beneath.begin(), beneath.end()}) {
+    shown.type("\n");
+    shown.front.render(shown.frame);
+    check(shown.front.current_page() == interface_page::notice && shown.front.tappable().empty(), "a world too many isn't told of, alone");
+    shown.front.tap((spot.left + spot.right) / 2.0, (spot.top + spot.bottom) / 2.0);
+    check(shown.front.current_page() == interface_page::new_theatre, std::format("a tap at {}, {} doesn't leave a notice", (spot.left + spot.right) / 2, (spot.top + spot.bottom) / 2));
+  }
+}
+
 void check_damage(std::filesystem::path const &scratch) {
   /// A saved world that can't be read is told of, and every page can still be left
   for(bool const other : {false, true}) {
@@ -640,13 +668,7 @@ void check_damage(std::filesystem::path const &scratch) {
     std::string const theatre{other ? "other_worlds/quari" : "morning"};
     shown.career.open_theatre(theatre, world::load_theatre(theatre));
     if(other) shown.career.select_campaign(world::campaign_id::earth);
-    bool damaged{false};
-    for(auto const &file : std::filesystem::recursive_directory_iterator{shown.folder}) {
-      if(file.path().extension() != ".THT") continue;
-      std::filesystem::resize_file(file.path(), 100);
-      damaged = true;
-    }
-    check(damaged, "there is no saved world to damage");
+    damage(shown.folder);
     shown.type(other ? "lo" : "l");
     check(shown.front.current_page() == interface_page::notice, "a damaged world isn't told of");
     for(int n{0}; n != 3 && shown.front.current_page() != interface_page::menu; ++n) {
@@ -654,6 +676,21 @@ void check_damage(std::filesystem::path const &scratch) {
       shown.type("\n");
     }
     check(shown.front.current_page() == interface_page::menu, "a damaged world keeps its notice from being left");
+  }
+  // One damaged meanwhile is met on the way back to the list, which leads to the main menu instead.
+  for(auto const &[way, there] : {std::pair{"lm", interface_page::theatres}, {"ltm", interface_page::training}, {"la", interface_page::starting_airfield}, {"l", interface_page::bindings}}) {
+    menus shown{fresh(scratch / "damage")};
+    shown.career.create_pilot("Avery");
+    shown.career.open_theatre("dusk", world::load_theatre("dusk"));
+    shown.type(way);
+    if(there == interface_page::bindings) shown.front.command(help);
+    std::string const from{std::format(" from page {}", std::to_underlying(there))};
+    check(shown.front.current_page() == there, "the damage isn't met" + from);
+    damage(shown.folder);
+    shown.type("~");
+    check(shown.front.current_page() == interface_page::notice, "a damaged world isn't told of on the way back" + from);
+    shown.type("\n");
+    check(shown.front.current_page() == interface_page::menu, "a damaged world keeps its notice from being left" + from);
   }
 }
 void check_classic(std::filesystem::path const &scratch) {
@@ -730,6 +767,7 @@ int main(int const argc, char const *const argv[]) {
   check_ways_back(scratch);
   check_failures(scratch);
   check_wheel(scratch);
+  check_notice(scratch);
   check_damage(scratch);
   check_classic(scratch);
   check_settings(scratch);
