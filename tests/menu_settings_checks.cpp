@@ -17,6 +17,10 @@
 namespace {
 
 using namespace corncob::ios;
+namespace game = corncob::game;
+namespace graphics = corncob::graphics;
+namespace render = corncob::render;
+namespace resources = corncob::resources;
 
 unsigned int failures{0};
 
@@ -113,7 +117,6 @@ void check_places() {
 
 void check_pages(std::filesystem::path const &folder) {
   /// The mission picker has each whole screen's shape, and all it has to tap is a thumb high and clear of the buttons
-  using namespace corncob;
   std::filesystem::remove_all(folder);
   std::filesystem::create_directories(folder);
   game::campaign_store career{folder};
@@ -158,7 +161,6 @@ void check_pages(std::filesystem::path const &folder) {
 
 void check_folding(std::filesystem::path const &folder) {
   /// Unfolding shows more of the list, with the same mission chosen and none of the page left empty
-  using namespace corncob;
   game::campaign_store career{folder};
   resources::collection const assets{resources::front_end_asset()};
   game::front_end front{assets, career, true};
