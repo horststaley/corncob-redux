@@ -186,7 +186,10 @@ void front_end::build_world() {
 void front_end::play_title() {
   choose_group(world::theatre_group::other_worlds, false);                     // Watching its title animation is not choosing a campaign.
   title.emplace(expansion_assets, true);
-  if(page == interface_page::more) remembered_selection[page] = selection;     // The original menus don't come back to theirs.
+  if(!settings.classic_menus) {                                                // The original menus go back to the main one.
+    remembered_selection[page] = selection;
+    title_before = page;
+  }
   page = interface_page::title;
 }
 void front_end::toggle_music() {
@@ -294,7 +297,7 @@ void front_end::accept() {
       break;
     case interface_page::title:
       title.reset();
-      navigate(menu_before);
+      navigate(std::exchange(title_before, interface_page::menu));
       break;
     case interface_page::story:
       advancing_story = true;
@@ -1078,7 +1081,7 @@ void front_end::command(interface_command const command) {
     case interface_page::title:
     case interface_page::story:
       title.reset();
-      navigate(menu_before);
+      navigate(std::exchange(title_before, interface_page::menu));
       break;
     case interface_page::boss:
       page = boss_return;
