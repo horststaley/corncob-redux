@@ -187,7 +187,7 @@ private:
   interface_page information_return{interface_page::menu};
   unsigned int information_section{1};
   std::optional<unsigned int> list_top;                                        // Where a drag or a tap left the page's list, or none.
-  mutable std::vector<menu_spot> spots;                                        // What the latest frame drew to tap.
+  mutable std::vector<menu_spot> spots;                                        // What the latest frame drew to tap; none once anything has acted on it.
   mutable std::string shown_name;                                              // The heading or title the latest menu frame drew.
   unsigned int document_chapter{0};
   std::string numeric_input;

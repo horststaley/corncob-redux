@@ -663,6 +663,7 @@ void front_end::accept() {
 void front_end::command(interface_command const command) {
   /// Text readers scroll; entry lists navigate; confirmation dialogs accept only their documented keys
   if(pending_launch) return;                                                   // The page is left already, though the flight is still to come.
+  spots.clear();
   if(page == interface_page::briefing) {
     if(tower.lines().empty()) {
       page = interface_page::flight;
@@ -1448,7 +1449,8 @@ std::optional<std::string> front_end::tap(double const x, double const y) {
     }
   }
   if(!nearest) return std::nullopt;
-  auto const [act, answer]{std::pair{nearest->act, nearest->answer}};          // Acting may draw another page's.
+  auto const [act, answer]{std::pair{nearest->act, nearest->answer}};
+  spots.clear();
   if(auto const *const choice{std::get_if<unsigned int>(&act)}) {
     bool const shown{selection == *choice};
     if(*choice < list_length()) list_top = first_shown();
@@ -1469,8 +1471,12 @@ std::optional<std::string> front_end::tap(double const x, double const y) {
     return "escape";
   case interface_command::details:
     return "insert";
+  case interface_command::up:
+    return "up";
   case interface_command::down:
     return "down";
+  case interface_command::previous:
+    return "left";
   default:
     return "right";
   }
@@ -1480,6 +1486,7 @@ std::span<menu_spot const> front_end::tappable() const noexcept {
 }
 void front_end::drag(int const rows) {
   if(binding_capture || rows == 0) return;
+  spots.clear();
   if(page == interface_page::briefing) {
     tower.move(rows);
   } else if(page == interface_page::documentation || page == interface_page::registration || page == interface_page::menu_information || page == interface_page::airfield_information) {
@@ -1495,6 +1502,7 @@ void front_end::drag(int const rows) {
 void front_end::wheel(int const steps) {
   // Wheel motion stops at list ends; keyboard navigation retains wraparound.
   if(binding_capture || steps == 0) return;
+  spots.clear();
   if(page == interface_page::briefing) {
     tower.move(steps * 3);
     return;
@@ -1542,6 +1550,7 @@ std::optional<world::mission_start> front_end::take_relocation() {
 }
 void front_end::character(uint32_t const codepoint) {
   if(pending_launch) return;
+  spots.clear();
   if(page == interface_page::control_setup || page == interface_page::bindings) return;
   if(page == interface_page::menu && !session_running && (codepoint == 'r' || codepoint == 'R')) {
     document(document_text("moag.inf"), 9);

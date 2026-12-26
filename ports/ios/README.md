@@ -558,7 +558,9 @@ renderer, flown by the made-up tilt, with the session's record on and off;
 the shaky hand's flight raw and steadied; the walking hand on foot with stills
 of it turning left, turning right and back level; stills of the White Sands
 landing; a short session through the menu and a crash, each read by
-read-telemetry.py; sessions sent to a stand-in for the receiver, by
+read-telemetry.py; a finger, by the devicehubctl below, that taps **Options** on
+the main menu and drags their list, which the session's record must show;
+sessions sent to a stand-in for the receiver, by
 [simulator-send.sh](simulator-send.sh);
 and on a standard iPhone, the iPhone Duo, an iPad and a small iPhone,
 screenshots of the buttons in the main menu, before a flight and with one

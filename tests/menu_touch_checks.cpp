@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 #include "game/front_end.h"
 #include "game/menu_pointer.h"
@@ -94,7 +95,7 @@ struct menus {
   corncob::resources::collection assets{corncob::resources::front_end_asset()};
   game::campaign_store career;
   game::front_end front;
-  render::framebuffer frame{};
+  render::framebuffer frame;
 
   explicit menus(std::filesystem::path const &folder) :
     folder{folder},
@@ -129,8 +130,12 @@ std::string name_of(decltype(game::menu_spot::act) const &act) {
     return "escape";
   case details:
     return "insert";
+  case up:
+    return "up";
   case down:
     return "down";
+  case previous:
+    return "left";
   case next:
     return "right";
   default:
@@ -277,8 +282,9 @@ std::vector<scenario> scenarios() {
     {"end of the sortie", "pilots", flying([](auto &front){front.ask_to_end_sortie();}), quit_confirmation, numbers(2)},
     {"campaigns", "pilots", typed("s"), campaigns, numbers(9)},
     {"demonstrations", "pilots", typed("sd"), demonstrations, numbers(4)},
-    {"Earth's worlds", "pilots", typed("se"), new_theatre, "0 1 2 3 enter escape right b"},
-    {"other worlds", "pilots", typed("so"), new_theatre, "0 1 2 3 4 5 enter escape right b"},
+    {"Earth's worlds", "pilots", typed("se"), new_theatre, "0 1 2 3 enter escape left right b"},
+    {"other worlds", "pilots", typed("so"), new_theatre, "0 1 2 3 4 5 enter escape left right b"},
+    {"practice worlds", "pilots", typed("sp"), new_theatre, "0 1 2 enter escape left right b"},
     {"roster", "pilots", typed("d"), roster, numbers(9)},
     {"pilots to activate", "pilots", typed("da"), interface_page::pilots, numbers(14) + " enter"},
     {"pilots to delete", "pilots", typed("dl"), interface_page::pilots, numbers(14) + " enter"},
@@ -290,13 +296,13 @@ std::vector<scenario> scenarios() {
     {"resurrecting a pilot", "dead", typed("de\n"), pilot_resurrect, "enter escape"},
     {"activating a resurrected pilot", "dead", typed("de\n\n"), resurrect_activate, "y n"},
     {"a pilot alive already", "pilots", typed("de\n"), unavailable_pilot, ""},
-    {"pilot's medals", "pilots", typed("dv"), records, "down insert enter"},
-    {"pilot's statistics", "pilots", [](menus &shown){shown.type("dv"); shown.front.command(details);}, records, "down insert enter"},
+    {"pilot's medals", "pilots", typed("dv"), records, "up down insert enter"},
+    {"pilot's statistics", "pilots", [](menus &shown){shown.type("dv"); shown.front.command(details);}, records, "up down insert enter"},
     {"combat", "pilots", typed("c"), theatres, numbers(10)},
     {"open worlds", "pilots", typed("ca"), open_theatre, numbers(6) + " enter"},
     {"worlds to delete", "pilots", typed("cd"), theatre_delete, numbers(6) + " enter"},
     {"worlds' records", "pilots", typed("cv"), theatre_records, numbers(6) + " enter"},
-    {"a world's report", "pilots", typed("cv\n"), theatre_records, "down enter"},
+    {"a world's report", "pilots", typed("cv\n"), theatre_records, "up down enter"},
     {"deleting a finished world", "complete", [](menus &shown){shown.type("cd"); shown.front.command(down); shown.type("\n");}, completed_theatre, "y escape"},
     {"a finished world", "complete", typed("cf"), no_objectives, "escape enter"},
     {"no aircraft", "bare", typed("cf\n"), no_aircraft, "p enter escape space"},
@@ -326,14 +332,18 @@ std::vector<scenario> scenarios() {
     {"tower's briefing", "pilots", flying([](auto &front){front.show_intelligence(world::load_theatre("morning"));}), briefing, "enter escape"},
     {"pilots to activate, dragged", "pilots", dragged("da", 3), interface_page::pilots, numbers(14, 3) + " enter", true},
     {"pilots to delete, dragged", "pilots", dragged("dl", 100), interface_page::pilots, numbers(14, 6) + " enter", true},
-    {"other worlds, dragged", "pilots", dragged("so", 3), new_theatre, numbers(6, 3) + " enter escape right b", true},
+    {"other worlds, dragged", "pilots", dragged("so", 3), new_theatre, numbers(6, 3) + " enter escape left right b", true},
+    {"other worlds' end", "pilots", dragged("so", 100), new_theatre, numbers(6, 8) + " enter escape left right b", true},
     {"open worlds, dragged", "pilots", dragged("ca", 2), open_theatre, numbers(6, 2) + " enter", true},
+    {"open worlds' end", "pilots", dragged("ca", 100), open_theatre, numbers(6, 3) + " enter", true},
     {"worlds to delete, dragged", "pilots", dragged("cd", 3), theatre_delete, numbers(6, 3) + " enter", true},
     {"worlds' records, dragged", "pilots", dragged("cv", 1), theatre_records, numbers(6, 1) + " enter", true},
+    {"worlds' records' end", "pilots", dragged("cv", 100), theatre_records, numbers(6, 3) + " enter", true},
     {"options, dragged", "pilots", dragged("o", 3), control_setup, numbers(19, 3), true},
     {"options' end", "pilots", dragged("o", 100), control_setup, numbers(19, 14), true},
-    {"controls, dragged", "pilots", dragged("o\n", 13), bindings, numbers(12, 13) + " +2", true},
-    {"controls, dragged again", "pilots", dragged("o\n", 25), bindings, numbers(12, 25) + " +2", true},
+    {"controls, dragged", "pilots", dragged("o\n", 12), bindings, numbers(12, 12) + " +2", true},
+    {"controls, dragged again", "pilots", dragged("o\n", 24), bindings, numbers(12, 24) + " +2", true},
+    {"controls' end", "pilots", dragged("o\n", 100), bindings, numbers(12, 28) + " +2", true},
     {"DOS", "pilots", flying([](auto &front){front.show_boss();}), boss, ""},
   };
 }
@@ -433,7 +443,7 @@ unsigned int first_row(menus &shown) {
 
 void check_scrolling(workshop const &shop) {
   auto const all{scenarios()};
-  auto named{[&](std::string_view const name) -> scenario const & {return *std::ranges::find(all, name, &scenario::name);}};
+  auto named{[&](std::string_view const name)->scenario const& {return *std::ranges::find(all, name, &scenario::name);}};
   for(auto const &[name, last] : {std::pair{"options", 14u}, {"controls", ~0u}, {"other worlds", ~0u}, {"pilots to activate", 6u}, {"open worlds", 3u}}) {
     auto const shown{shop.open(named(name), "one")};
     std::string const about{std::string{" of "} + name};
@@ -499,6 +509,62 @@ void check_twice(workshop const &shop) {
     auto const expected{once->front.take_launch()};
     check(expected && launch && launch->theatre == expected->theatre && launch->reserve_aircraft == expected->reserve_aircraft && launch->airfield == expected->airfield,
           std::format("two taps on {} of {} launch other than one", item, name));
+  }
+}
+
+void check_stale(workshop const &shop) {
+  /// What was drawn before a key, a letter or another tap changed the page takes nothing, until it is drawn again
+  auto const all{scenarios()};
+  auto named{[&](std::string_view const name)->scenario const& {return *std::ranges::find(all, name, &scenario::name);}};
+  auto last_row{[](menus &shown){
+    std::optional<game::menu_spot> row;
+    for(auto const &spot : shown.front.tappable()) if(std::holds_alternative<unsigned int>(spot.act)) row = spot;
+    return row.value();
+  }};
+  for(auto const change : {next, previous}) {
+    auto const shown{shop.open(named("other worlds"), "one")};
+    auto const still{shop.open(named("other worlds"), "two")};
+    auto const row{last_row(*shown)};
+    game::menu_touch touch{shown->front};
+    render::frame_point const at{(row.left + row.right) / 2.0, (row.top + row.bottom) / 2.0};
+    touch.frame(0);
+    touch.press(at, 1);
+    for(auto *const each : {shown.get(), still.get()}) each->front.command(change);
+    auto const gesture{touch.release(at, 1.1)};
+    check(gesture && gesture->item == "none", "a tap held while the worlds changed took one of the others");
+    auto const differs{difference(*shown, *still)};
+    check(differs.empty(), "a tap held while the worlds changed did something: " + differs);
+  }
+  auto const report{shop.open(named("worlds' records"), "one")};
+  auto const row{last_row(*report)};
+  report->tap(row);
+  report->draw();
+  report->tap(row);
+  check(!report->tap(row) && report->front.current_page() == interface_page::theatre_records, "a tap on the list under a report left it");
+}
+
+void check_backslashes(workshop const &shop) {
+  /// Backslashes in a name are drawn, so that the question's words are where they are after any name as long
+  auto const all{scenarios()};
+  auto const &chosen{*std::ranges::find(all, std::string{"activating a pilot named with backslashes"}, &scenario::name)};
+  auto plain{chosen};
+  plain.open = typed("dcA/B/C\n");
+  auto const one{shop.open(chosen, "one")};
+  auto const other{shop.open(plain, "two")};
+  auto const spots{one->front.tappable()};
+  check(spots.size() == 2, "activating a pilot doesn't ask Yes or No");
+  for(auto const &spot : spots) {
+    bool same{true};
+    bool ink{false};
+    for(int y{spot.top}; y != spot.bottom; ++y) {
+      for(int x{spot.left}; x != spot.right; ++x) {
+        auto at{[&](menus const &shown){return shown.frame.pixels[static_cast<unsigned int>(y) * shown.frame.width + static_cast<unsigned int>(x)];}};
+        auto const [a, b, corner]{std::tuple{at(*one), at(*other), one->frame.pixels[static_cast<unsigned int>(spot.top) * one->frame.width + static_cast<unsigned int>(spot.left)]}};
+        same = same && a.red == b.red && a.green == b.green && a.blue == b.blue;
+        ink = ink || a.red != corner.red || a.green != corner.green || a.blue != corner.blue;
+      }
+    }
+    check(same && ink, "the words of " + name_of(spot.act) + " aren't where they are tapped, after a name with backslashes");
   }
 }
 
@@ -585,6 +651,8 @@ int main(int const argc, char const *const argv[]) {
   for(auto const &each : scenarios()) check_page(shop, each, seen);
   check_scrolling(shop);
   check_twice(shop);
+  check_stale(shop);
+  check_backslashes(shop);
   check_deleting(shop);
   check_touch(shop);
   std::filesystem::remove_all(scratch);

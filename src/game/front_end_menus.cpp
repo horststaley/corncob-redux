@@ -49,7 +49,8 @@ int total(quality_counts const &counts) {
   return maths::word(std::accumulate(counts.begin(), counts.end(), 0));
 }
 // The keys a career report lists along its foot, and those to tap: a report with no medals has no other side.
-std::string_view constexpr next_report{"\x18\x19 for next/prev"};
+std::string_view constexpr last_report{"\x18"};
+std::string_view constexpr next_report{"\x19 for next/prev"};
 std::string_view constexpr leave_report{"ESC, BS, or CR to exit"};
 std::string_view report_keys(bool const statistics, bool const medals) {
   return !medals ? "Type \x18\x19 for next/prev, or ESC, BS, or CR to exit"
@@ -466,7 +467,7 @@ void front_end::render_menus(render::framebuffer &target) const {
       if(line.starts_with("X ")) std::getline(text, line);
       std::string_view constexpr also{"Left/Right groups; B: edit a fresh copy"};
       screen.text(4, 12, also, 4);
-      spot_line(4, 12, also, {{"Left/Right groups", next}, {"B: edit a fresh copy", 'b'}});
+      spot_line(4, 12, also, {{"Left", previous}, {"Right groups", next}, {"B: edit a fresh copy", 'b'}});
       for(int row{13}; row <= 20 && std::getline(text, line) && line.find('\f') == std::string::npos; ++row) {
         if(!line.empty() && line.back() == '\r') line.pop_back();
         screen.rich_text(4, row, line, 1, 40);
@@ -500,7 +501,7 @@ void front_end::render_menus(render::framebuffer &target) const {
       if(view == interface_page::theatre_records && detailed_records) {
         report(screen, &record, true, "CAREER REPORT:  " + chosen.title + " Theater of Operations");
         spots.clear();                                                         // The report covers the list.
-        spot_line(16, 23, report_keys(true, false), {{next_report, down}, {leave_report, accept}});
+        spot_line(16, 23, report_keys(true, false), {{last_report, up}, {next_report, down}, {leave_report, accept}});
       }
     }
   } else if(training_menu) {
@@ -781,7 +782,7 @@ void front_end::render_menus(render::framebuffer &target) const {
     screen.text(5, 9 + static_cast<int>(count), "Type almost any key to continue...");
   } else if(view == interface_page::records || view == interface_page::medals) {
     report(screen, &campaign.pilots()[pilot_index], detailed_records, "CAREER REPORT");
-    spot_line(7, 23, report_keys(detailed_records, true), {{next_report, down}, {detailed_records ? "<INS> for medals" : "<INS> for stats", details}, {leave_report, accept}});
+    spot_line(7, 23, report_keys(detailed_records, true), {{last_report, up}, {next_report, down}, {detailed_records ? "<INS> for medals" : "<INS> for stats", details}, {leave_report, accept}});
   } else if(view == interface_page::current_score) {
     /// ISCORE evaluates a temporary record as though the pilot had just landed, without saving that speculative sortie
     auto result{latest_result.value_or(sortie_statistics{})};
