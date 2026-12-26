@@ -603,9 +603,15 @@ auto main(int const argc, char const *const argv[])->int {
     front.set_renderer_problem(preferences.scene.renderer == corncob::graphics::renderer_kind::gpu ? gpu_problem : std::string{});
     renderer->attach(gpu_renderer.get());
   }};
+  // A key held as a flight begins or ends belongs to what was shown before, so its release does nothing after.
+  auto consume_held_keys{[&]{
+    for(int key{GLFW_KEY_SPACE}; key <= GLFW_KEY_LAST; ++key) {
+      if(glfwGetKey(window.get(), key) == GLFW_PRESS) state.consumed_key_releases.set(static_cast<unsigned int>(key));
+    }
+  }};
   // With two players, their views and each one's controller as it was held at the last frame.
   std::unique_ptr<corncob::game::split_screen> split;
-  std::array<corncob::game::pad_sample, 2> pads_before{};
+  std::array<corncob::game::pad_history, 2> pad_histories{};
   corncob::render::framebuffer flight_frame;
   bool flight_frame_valid{false};
   // Whether the last flight frame stayed on the graphics card, finished there, for the window to show from there; the
@@ -716,12 +722,10 @@ auto main(int const argc, char const *const argv[])->int {
       if(!launch->comments) game->press(corncob::game::action::toggle_messages);
       game->set_beginner_flight(front.flight_controls().beginner_flight);
       if(split) corncob::game::begin_two_players(*game);
-      pads_before = {};
+      pad_histories = {};
       front.begin_flight();
       // A menu shortcut can launch on its press; its later release belongs to that menu, not the new flight/editor.
-      for(int key{GLFW_KEY_SPACE}; key <= GLFW_KEY_LAST; ++key) {
-        if(glfwGetKey(window.get(), key) == GLFW_PRESS) state.consumed_key_releases.set(static_cast<unsigned int>(key));
-      }
+      consume_held_keys();
       observer = game->camera();
       flight_frame_valid = false;
       clock_was_flying = true;
@@ -930,7 +934,7 @@ auto main(int const argc, char const *const argv[])->int {
           for(unsigned int player{0}; player != pads.size(); ++player) {
             if(devices[player]) pads[player] = corncob::platform::poll_pad(*devices[player]);
           }
-          if(corncob::game::fly_with_pads(*game, pads, pads_before, inputs)) front.leave_sortie();
+          if(corncob::game::fly_with_pads(*game, pads, pad_histories, inputs)) front.leave_sortie();
           inputs[1].weapons.sustained = preferences.sustained_fire;
           game->set_second_input(inputs[1]);
         }
@@ -959,6 +963,7 @@ auto main(int const argc, char const *const argv[])->int {
       if(slalom_mode || scripted) break;                                       // Source experiments and scenes never write into a named pilot's campaign.
       if(split) {                                                              // Nor does a game for two players.
         front.finish_two_players();
+        consume_held_keys();                                                   // Keys still held from flying choose nothing in the menu.
         split.reset();
         continue;
       }

@@ -1265,7 +1265,6 @@ void session::start_in_aircraft(maths::world_position const &position, maths::an
   fresh.chase_view = chase_view;
   fresh.ground_detail = ground_detail;
   enemies.release(selected);                                                   // A rescue or a capture was the last life's.
-  weapons.take_vehicle_effects(selected);
   bool const cockpit_kept{cockpit};
   static_cast<player_state &>(*this) = std::move(fresh);
   person.position = maths::world_position{position};

@@ -596,7 +596,8 @@ actor_effects const &actors::felt(unsigned int const player) const noexcept {
   return effects[player];
 }
 void actors::release(unsigned int const player) noexcept {
-  /// Nothing the last pass did to this player reaches the next pass or the time between; the sounds and the parking stay
+  /// Nothing the last pass, or a contact since, did to this player reaches the next pass or the time between; the sounds and the parking stay
+  weapons.take_vehicle_effects(player);
   auto &own{effects[player]};
   static_cast<vehicle_effects &>(own) = {};
   own.hallucination = own.orb_distortion = 0;
