@@ -85,7 +85,8 @@ void front_end::navigate(interface_page const destination) {
     try {
       list_missions();                                                         // Which may have changed since it showed.
     } catch(std::exception const &error) {
-      notice(error.what());                                                    // A saved world can't be read.
+      notice(error.what());                                                    // A saved world can't be read,
+      information_return = interface_page::menu;                               // nor could it on any way back here.
       return;
     }
   }
@@ -134,9 +135,8 @@ void front_end::information(unsigned int const section) {
   navigate(interface_page::menu_information);
 }
 void front_end::notice(std::string message) {
-  /// Report a failed operation inside the same menu without discarding its selection or saved state, or in the main one if
-  /// going back to that failed too
-  information_return = page == interface_page::notice ? interface_page::menu : page;
+  /// Report a failed operation inside the same menu without discarding its selection or saved state
+  information_return = page;
   feedback = std::move(message);
   navigate(interface_page::notice);
 }
