@@ -16,7 +16,7 @@ struct menu_screen {
 
   bool operator==(menu_screen const &) const = default;
   // How high something to tap is: enough for a finger, or as low as a mouse can do with.
-  int constexpr tall(int const finger, int const mouse) const noexcept {
+  constexpr int tall(int const finger, int const mouse) const noexcept {
     return thumb > 0 ? std::max(finger, thumb) : mouse;
   }
 };
