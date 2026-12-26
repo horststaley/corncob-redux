@@ -15,6 +15,7 @@
 #include "game/front_end.h"
 #include "game/joystick.h"
 #include "game/key_input.h"
+#include "game/menu_touch.h"
 #include "game/session.h"
 #include "game/statistics.h"
 #include "graphics/chase_hud.h"
@@ -199,7 +200,8 @@ struct touch_game::state {
   resources::collection expansion_assets;
   std::unique_ptr<game::front_end> front;
   bool sound_on;
-  std::optional<game::key_state> keys;                                         // Made with the front end.
+  std::optional<game::key_state> keys;                                         // Made with the front end,
+  std::optional<game::menu_touch> menu;                                        // as is this.
   std::bitset<keys::last + 1> held_keys{};
   audio::effects sound;
   audio::music music;
@@ -333,6 +335,7 @@ touch_game::state::state(launch_options chosen, std::filesystem::path const &doc
   front = std::make_unique<game::front_end>(interface_assets, *campaign, options.skip_intro, scene != nullptr || options.theatre_chosen, std::nullopt,
                                             options.no_music ? std::optional{false} : std::nullopt);
   keys.emplace(game::key_state{.game{game}, .front{*front}, .sound_enabled{sound_on}});
+  menu.emplace(*front);
   keys->scripted = scripted.has_value();
   auto &settings{preferences()};
   // The screen fills the device; the 3D view takes its size from it, as the desktop game's does from its window.
@@ -875,6 +878,39 @@ void touch_game::control(game::control_id const id) {
   game::activate_control(*s.keys, id);
 }
 
+void touch_game::touch_menu(render::frame_point const at, double const now) {
+  auto &s{*self};
+  if(!s.keys->scripted) s.menu->press(at, now);
+}
+
+void touch_game::move_on_menu(render::frame_point const at) {
+  self->menu->move(at);
+}
+
+void touch_game::lift_from_menu(render::frame_point const at, double const held) {
+  /// Taps are recorded beside the pad's buttons, which the same presses are counted with
+  auto &s{*self};
+  auto const gesture{s.menu->release(at)};
+  if(!gesture || !s.session_log) return;
+  if(gesture->item) {
+    s.session_log->line("touch", "control=item held={:.3f} page={} item={}", held, page_name(gesture->page), *gesture->item);
+  } else {
+    s.session_log->line("scroll", "page={} rows={}", page_name(gesture->page), gesture->rows);
+  }
+}
+
+void touch_game::cancel_menu_touch() {
+  self->menu->cancel();
+}
+
+void touch_game::frame_seen(double const now) {
+  self->menu->frame(now);
+}
+
+void touch_game::menu_unseen() {
+  self->menu->unseen();
+}
+
 void touch_game::end_frame_timing() {
   /// The record closes now rather than when the next frame begins
   self->end_record();
@@ -893,6 +929,7 @@ void touch_game::leave() {
   // The time away isn't the last frame's.
   s.end_record();
   s.held_keys.reset();
+  s.menu->cancel();
   if(s.front->in_flight() && !s.keys->scripted) s.front->show_menu();
   s.game->suspend_clock();
   // The session hears of the menu now, not once the app is back, so that the time away is the menu's.
@@ -1202,6 +1239,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     front.set_joystick_found(held.controller || tilt.has_value());
     front.render(s.frame);
     shown.pixels = &s.frame;
+    shown.size = {s.frame.width, s.frame.height};
     shown.naming = front.editing_name();
     shown.settings = front.current_page() == game::interface_page::menu;
     shown.menu_text = shown.naming || front.asking_number() || front.current_page() == game::interface_page::briefing;
