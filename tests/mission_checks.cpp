@@ -364,6 +364,72 @@ void check_two_careers(std::filesystem::path const &scratch) {
   }
 }
 
+void check_training(std::filesystem::path const &scratch) {
+  /// Training is flown again in the campaign it was flown in, by its pilot there, whatever the menus show since
+  using enum world::theatre_group;
+  for(auto const flown : {earth, other_worlds, practice}) {
+    for(auto const [restarts, active] : {std::pair{false, false}, {false, true}, {true, false}, {true, true}}) {
+      auto const there{flown == earth ? world::campaign_id::earth : world::campaign_id::other_worlds};
+      auto const elsewhere{flown == earth ? world::campaign_id::other_worlds : world::campaign_id::earth};
+      std::string const when{std::format(" in group {}{}{}", std::to_underlying(flown), restarts ? " after a restart" : "", active ? ", its pilot active" : "")};
+      menus shown{fresh(scratch / "training")};
+      // The namesake in the other campaign is dead.
+      shown.career.create_pilot("Avery");
+      shown.career.select_campaign(world::campaign_id::other_worlds);
+      if(!shown.career.active_pilot()) shown.career.create_pilot("Avery");
+      shown.career.select_campaign(elsewhere);
+      game::sortie_statistics fatal;
+      fatal.mark(game::sortie_status::killed);
+      std::string const deadly{flown == earth ? "other_worlds/quari" : "morning"};
+      shown.career.open_theatre(deadly, world::load_theatre(deadly));
+      shown.career.finish_sortie(deadly, world::load_theatre(deadly), fatal);
+      menus trained{shown.folder};
+      std::string_view constexpr tabs{"eop"};
+      trained.type("l");
+      trained.type(tabs.substr(std::to_underlying(flown), 1));
+      if(!trained.career.active_pilot()) trained.career.activate(0);
+      trained.type("t\n\n");
+      check(trained.launch("training" + when).theatre == "training" && trained.career.current_campaign() == there && trained.career.active_pilot(), "training isn't flown as the test means" + when);
+      trained.land("training", {game::sortie_status::home, game::sortie_status::landed});
+      for(int n{0}; n != 9 && trained.front.current_page() != interface_page::menu; ++n) trained.type("\n");
+      if(!active) trained.career.deactivate();
+      trained.type(flown == earth ? "lo" : "le");
+      trained.type("~");
+      check(trained.front.current_page() == interface_page::menu && trained.career.current_campaign() == elsewhere && trained.career.can_fly() != active, "the other campaign isn't shown" + when);
+      std::unique_ptr<menus> const reopened{restarts ? std::make_unique<menus>(trained.folder) : nullptr};
+      auto &now{reopened ? *reopened : trained};
+      now.type("f");
+      check(now.launch("training again" + when).theatre == "training", "training again flies something else" + when);
+      check(now.career.current_campaign() == there && now.career.active_pilot() && now.career.active_pilot()->name() == "Avery", "training again is flown in another campaign" + when);
+      check(now.front.options().last_mission && now.front.options().last_mission->group() == flown, "training again is remembered in another group" + when);
+      // The list, too, opens in that campaign.
+      menus listed{trained.folder};
+      listed.type(flown == earth ? "lo~" : "le~");
+      check(listed.career.current_campaign() == elsewhere, "the list's tabs don't choose the other campaign" + when);
+      listed.type("l");
+      check(listed.career.current_campaign() == there, "the list opens in another campaign than the last training's" + when);
+      listed.type("\n\n");
+      check(listed.launch("training from the list" + when).theatre == "training", "the list doesn't open on the last training" + when);
+    }
+  }
+}
+
+void check_namesake(std::filesystem::path const &scratch) {
+  /// A new pilot given a deleted one's name is somebody else, who doesn't fly unasked
+  menus shown{fresh(scratch / "namesake")};
+  shown.career.create_pilot("Avery");
+  shown.type("l\n\n");
+  auto const flown{shown.launch("a first flight").theatre};
+  shown.land(flown, {game::sortie_status::home, game::sortie_status::landed});
+  for(int n{0}; n != 9 && shown.front.current_page() != interface_page::menu; ++n) shown.type("\n");
+  shown.type("dl\n\n");
+  check(shown.front.current_page() == interface_page::roster && shown.career.pilots().empty(), "the roster doesn't delete a pilot");
+  shown.type("cAvery\nn");
+  check(shown.career.pilots().size() == 1 && !shown.career.active_pilot(), "the roster doesn't create a pilot and leave them inactive");
+  shown.type("rf");
+  check(shown.launch("the trainee").theatre == flown && !shown.career.active_pilot(), "a new pilot flies in the place of a deleted one of the same name");
+}
+
 void check_older_careers(std::filesystem::path const &scratch) {
   /// With no mission remembered, the open world is flown from where its flights start, as by hand
   std::vector<unsigned int> airfields;
@@ -510,6 +576,14 @@ void check_settings(std::filesystem::path const &scratch) {
   kept.save(path);
   auto const again{game::preferences::load(path)};
   check(again.last_mission == last, "a last mission is written otherwise");
+  // Training names its group in the airfield's place.
+  for(auto const line : {"last_mission training", "last_mission training 4", "last_mission training mars Avery"}) check(!read(line), std::string{"'"} + line + "' is a last mission");
+  auto const trained{read("last_mission training practice Avery Two")};
+  check(trained && trained->training() && trained->group() == world::theatre_group::practice && !trained->airfield && trained->pilot == "Avery Two", "a last training is read otherwise");
+  kept = game::preferences::load(path);
+  kept.save(path);
+  check(game::preferences::load(path).last_mission == trained, "a last training is written otherwise");
+  check(read("last_mission training earth").has_value(), "the trainee's last training is none");
   auto const returned{read("last_mission dusk 2 Avery\r")};
   check(returned && returned->pilot == "Avery", "a line ended as on Windows names another pilot");
   check(read("last_mission dusk 2\r").has_value(), "a line ended as on Windows is no last mission");
@@ -536,6 +610,8 @@ int main(int const argc, char const *const argv[]) {
   check_underlay(scratch);
   check_after_death(scratch);
   check_two_careers(scratch);
+  check_training(scratch);
+  check_namesake(scratch);
   check_older_careers(scratch);
   check_corner(scratch);
   check_ways_back(scratch);

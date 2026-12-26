@@ -129,12 +129,15 @@ static_assert([]{
 std::string look_flag(look_entry const &look);
 
 // A mission as last flown: its world, "training" for the training mission, the airfield it left from, if known, and who
-// flew it, whose name is empty for the trainee.
+// flew it, whose name is empty for the trainee. Training belongs to no world, so it keeps the group it was flown in.
 struct flown_mission {
   std::string theatre;
   std::optional<unsigned int> airfield{};
   std::string pilot;
+  world::theatre_group trained_in{world::theatre_group::earth};
 
+  bool training() const noexcept;
+  world::theatre_group group() const;
   bool operator==(flown_mission const &) const = default;
 };
 

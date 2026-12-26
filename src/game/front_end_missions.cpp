@@ -123,10 +123,8 @@ void front_end::list_missions() {
 void front_end::open_missions() {
   /// The picker opens on the mission flown last
   auto const last{mission_to_repeat()};
-  training_tab = last && last->theatre == "training";
-  if(last && !training_tab) {
-    if(auto const wanted{world::group_for(last->theatre)}; wanted != group) choose_group(wanted);
-  }
+  training_tab = last && last->training();
+  if(last && last->group() != group) choose_group(last->group());
   navigate(interface_page::missions);
   selection = 0;
   if(last && !training_tab) {
@@ -184,9 +182,7 @@ void front_end::fly_again() {
   }
   if(page != interface_page::menu) navigate(interface_page::menu);
   launch_before = interface_page::menu;
-  if(last->theatre != "training") {
-    if(auto const wanted{world::group_for(last->theatre)}; wanted != group) choose_group(wanted);
-  }
+  if(last->group() != group) choose_group(last->group());
   auto const pilots{campaign.pilots()};
   if(auto const flew{std::ranges::find(pilots, last->pilot, &pilot_record::name)}; !campaign.active_pilot() && flew != pilots.end()) {
     unsigned int const index{static_cast<unsigned int>(flew - pilots.begin())};

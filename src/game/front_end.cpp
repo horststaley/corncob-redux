@@ -172,7 +172,12 @@ void front_end::launch() {
   pending_launch = std::exchange(prepared_launch, std::nullopt);
   offers_again = true;
   auto const *const pilot{campaign.active_pilot()};
-  flown_mission const flown{.theatre{pending_launch->theatre}, .airfield{pending_launch->airfield}, .pilot{pilot ? pilot->name() : ""}};
+  flown_mission flown{.theatre{pending_launch->theatre}, .pilot{pilot ? pilot->name() : ""}};
+  if(flown.training()) {
+    flown.trained_in = group;
+  } else {
+    flown.airfield = pending_launch->airfield;
+  }
   if(settings.last_mission != flown) remember([&flown](preferences &kept){kept.last_mission = flown;});
 }
 launch_request front_end::training_launch() const {
@@ -380,11 +385,14 @@ void front_end::accept() {
         break;
       }
       break;
-    case interface_page::pilot_delete:
+    case interface_page::pilot_delete: {
+      auto const gone{campaign.pilots()[pilot_index].name()};
       campaign.delete_pilot(pilot_index);
+      if(settings.last_mission && settings.last_mission->pilot == gone) stand_down(); // A later pilot of the name is another.
       sync_pilot();
       navigate(interface_page::roster);
       break;
+    }
     case interface_page::pilot_resurrect:
       campaign.resurrect(pilot_index);
       navigate(campaign.pilots()[pilot_index].selected() ? interface_page::roster : interface_page::resurrect_activate);
