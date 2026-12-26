@@ -627,6 +627,7 @@ void session::retain_aircraft() {
 void session::leave_aircraft() {
   /// E steps onto the support surface when grounded and otherwise transfers flight velocity to the falling pilot
   if(!controlled_aircraft) return;
+  aircraft_left = true;
   rocket_requested = false;
   weapons.rearm_person();
   person.walking_remainder = vec2<int32_t>{0, 0};

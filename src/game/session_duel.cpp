@@ -120,7 +120,7 @@ void session::judge(flight::time_step const step) {
       state.mode = player_mode::dead;
       state.notice = "Shot down";
     }
-    lost[player] = state.mode != player_mode::in_aircraft || state.landing.crash_landing;
+    lost[player] = state.mode != player_mode::in_aircraft || state.aircraft_left || state.landing.crash_landing;
   }
   auto const again{match->advance(lost, step.clock_tick)};
   for(unsigned int const player : {0u, 1u}) {

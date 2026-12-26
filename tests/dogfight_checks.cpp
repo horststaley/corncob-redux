@@ -146,6 +146,22 @@ void check_losses(geometry_bank const &geometry) {
     both.wait();
     require(both.mode(player) == in_aircraft, "a player who left their aircraft did not start again");
 
+    // Another aircraft boarded in that very step doesn't make up for it.
+    fight changing{geometry};
+    changing.of(player, [](game::session &game){
+      auto const parked{std::ranges::find_if(game.world().objects, [](auto const &object){
+        return object.type == world::object_type::aircraft && object.has(world::object_flag::present) && object.position.z == corncob::flight::landing_state::aircraft_height;
+      })};
+      require(parked != game.world().objects.end(), "White Sands has no aircraft standing on its ground");
+      game.start_in_aircraft({parked->position.x + 1200, parked->position.y - 1800, parked->position.z}, {}); // The pilot steps out right beside it.
+      game.press(game::action::eject);
+      return true;
+    });
+    changing.session.advance({});
+    require(changing.mode(player) == in_aircraft && changing.score() == lost, "a player who changed aircraft in one step lost none");
+    changing.wait();
+    require(changing.score() == lost, "a player who changed aircraft lost more than one");
+
     // The other is where this one would start: they start at the other end.
     both.of(other, [&](game::session &game){game.start_in_aircraft({start, game.world().start.y, 175}, {}); return true;});
     auto const away{both.place(player)};
