@@ -201,6 +201,8 @@ void check_by_hand(std::filesystem::path const &scratch) {
   check(restarted.presses == 1 && same(restarted.launch("Fly again after a restart"), first), "Fly again after a restart flies otherwise");
   check(restarted.career.active_pilot() && restarted.career.active_pilot()->name() == "Avery", "Fly again flies another pilot");
   menus reopened{picked.folder};
+  reopened.type("sp\n~");
+  check(reopened.front.options().world_group == world::theatre_group::practice, "the practice worlds aren't chosen");
   reopened.type("l");
   reopened.front.render(reopened.frame);
   reopened.type("\n\n");
@@ -224,12 +226,12 @@ void check_underlay(std::filesystem::path const &scratch) {
 }
 void check_after_death(std::filesystem::path const &scratch) {
   /// A pilot who died is asked about, and Fly again resurrects nobody by itself
-  for(auto const &[answer, alive] : {std::pair{'y', true}, {'n', false}}) {
+  for(auto const &[answer, alive, ended] : {std::tuple{'y', true, game::sortie_status::killed}, {'n', false, game::sortie_status::killed}, {'y', true, game::sortie_status::captured}}) {
     menus shown{fresh(scratch / "death")};
     shown.career.create_pilot("Avery");
     shown.type("l\n\n");
     auto const first{shown.launch("a first flight")};
-    shown.land(first.theatre, {game::sortie_status::killed});
+    shown.land(first.theatre, {ended});
     shown.type("\nf");
     check(shown.front.current_page() == interface_page::unavailable_pilot && !shown.career.can_fly(), "a dead pilot isn't asked about");
     shown.front.render(shown.frame);
@@ -303,6 +305,16 @@ void check_after_death(std::filesystem::path const &scratch) {
   check(jailed.front.current_page() == interface_page::menu && !jailed.front.take_launch(), "a suspended pilot's page leads elsewhere than to the main menu");
   jailed.type("f");
   check(jailed.launch("the trainee").theatre == taken && !jailed.career.active_pilot(), "the trainee doesn't fly in a suspended pilot's place");
+  // Another pilot, once active, flies it instead.
+  menus relieved{fresh(scratch / "death")};
+  relieved.career.create_pilot("Avery");
+  relieved.type("l\n\n");
+  auto const shared{relieved.launch("a first flight").theatre};
+  relieved.land(shared, {game::sortie_status::home, game::sortie_status::landed});
+  for(int n{0}; n != 9 && relieved.front.current_page() != interface_page::menu; ++n) relieved.type("\n");
+  relieved.career.create_pilot("Blake");
+  relieved.type("f");
+  check(relieved.launch("Fly again for another pilot").theatre == shared && relieved.career.active_pilot()->name() == "Blake" && relieved.front.options().last_mission->pilot == "Blake", "the pilot now active doesn't fly again");
   // Under another name they are still asked about.
   menus renamed{fresh(scratch / "death")};
   renamed.career.create_pilot("Avery");
@@ -441,6 +453,44 @@ void check_wheel(std::filesystem::path const &scratch) {
   check(far.launch("the last mission by the wheel").theatre == world::theatres(world::theatre_group::other_worlds).back().name, "the wheel goes past the last world");
 }
 
+void check_damage(std::filesystem::path const &scratch) {
+  /// A saved world that can't be read is told of, and every page can still be left
+  for(bool const other : {false, true}) {
+    menus shown{fresh(scratch / "damage")};
+    shown.career.create_pilot("Avery");
+    if(other) shown.career.select_campaign(world::campaign_id::other_worlds);
+    std::string const theatre{other ? "other_worlds/quari" : "morning"};
+    shown.career.open_theatre(theatre, world::load_theatre(theatre));
+    if(other) shown.career.select_campaign(world::campaign_id::earth);
+    bool damaged{false};
+    for(auto const &file : std::filesystem::recursive_directory_iterator{shown.folder}) {
+      if(file.path().extension() != ".THT") continue;
+      std::filesystem::resize_file(file.path(), 100);
+      damaged = true;
+    }
+    check(damaged, "there is no saved world to damage");
+    shown.type(other ? "lo" : "l");
+    check(shown.front.current_page() == interface_page::notice, "a damaged world isn't told of");
+    for(int n{0}; n != 3 && shown.front.current_page() != interface_page::menu; ++n) {
+      shown.front.render(shown.frame);
+      shown.type("\n");
+    }
+    check(shown.front.current_page() == interface_page::menu, "a damaged world keeps its notice from being left");
+  }
+}
+void check_classic(std::filesystem::path const &scratch) {
+  /// The option brings the original main menu back, for the next run too
+  menus shown{fresh(scratch / "classic")};
+  shown.type("o");
+  for(int n{0}; n != 23; ++n) shown.front.command(down);
+  shown.front.command(next);
+  shown.type("~");
+  menus later{shown.folder};
+  for(auto *const each : {&shown, &later}) {
+    each->front.render(each->frame);
+    check(each->front.options().classic_menus && each->front.current_page() == interface_page::menu && each->front.tappable().size() == 11, "the option doesn't bring the original main menu back");
+  }
+}
 void check_settings(std::filesystem::path const &scratch) {
   /// The last mission is kept with the settings, and one that can't be flown is none
   auto const path{fresh(scratch / "settings") / "redux.cfg"};
@@ -460,6 +510,9 @@ void check_settings(std::filesystem::path const &scratch) {
   kept.save(path);
   auto const again{game::preferences::load(path)};
   check(again.last_mission == last, "a last mission is written otherwise");
+  auto const returned{read("last_mission dusk 2 Avery\r")};
+  check(returned && returned->pilot == "Avery", "a line ended as on Windows names another pilot");
+  check(read("last_mission dusk 2\r").has_value(), "a line ended as on Windows is no last mission");
   // Classic menus are off in older files, and kept once chosen.
   for(auto const &[line, classic] : {std::pair{"invert_mouse 1", false}, {"classic_menus 1", true}, {"classic_menus 0", false}, {"classic_menus", false}, {"classic_menus on", false}}) {
     read(line);
@@ -488,6 +541,8 @@ int main(int const argc, char const *const argv[]) {
   check_ways_back(scratch);
   check_failures(scratch);
   check_wheel(scratch);
+  check_damage(scratch);
+  check_classic(scratch);
   check_settings(scratch);
   std::filesystem::remove_all(scratch);
   if(failures != 0) return EXIT_FAILURE;

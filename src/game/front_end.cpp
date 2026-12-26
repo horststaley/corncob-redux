@@ -81,16 +81,21 @@ void front_end::remember(std::function<void(preferences &)> const &change) {
 }
 void front_end::navigate(interface_page const destination) {
   /// Each original menu remembers its highlighted entry when a child screen closes
+  if(destination == interface_page::missions && page != interface_page::mission) {
+    try {
+      list_missions();                                                         // Which may have changed since it showed.
+    } catch(std::exception const &error) {
+      notice(error.what());                                                    // A saved world can't be read.
+      return;
+    }
+  }
   remembered_selection[page] = selection;
   list_top.reset();
   page = destination;
   auto const found{remembered_selection.find(page)};
   selection = found == remembered_selection.end() ? (page == interface_page::menu ? 2u : 0u) : found->second;
   if(page == interface_page::menu) menu_before = interface_page::menu;
-  if(page == interface_page::missions) {
-    list_missions();                                                           // Which may have changed since it showed.
-    selection = std::min(selection, choice_count() - 1);
-  }
+  if(page == interface_page::missions) selection = std::min(selection, choice_count() - 1);
 }
 void front_end::sync_pilot() {
   /// Activating a different career restores that pilot's menu preferences
@@ -129,8 +134,9 @@ void front_end::information(unsigned int const section) {
   navigate(interface_page::menu_information);
 }
 void front_end::notice(std::string message) {
-  /// Report a failed operation inside the same menu without discarding its selection or saved state
-  information_return = page;
+  /// Report a failed operation inside the same menu without discarding its selection or saved state, or in the main one if
+  /// going back to that failed too
+  information_return = page == interface_page::notice ? interface_page::menu : page;
   feedback = std::move(message);
   navigate(interface_page::notice);
 }
