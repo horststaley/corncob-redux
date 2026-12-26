@@ -170,6 +170,13 @@ void check_pages(std::filesystem::path const &folder) {
       if(shown.letters == "og" || shown.letters == "mo") rows_shown += std::format("{} rows of {}, ", rows.size(), shown.name);
       // The mouse's own options, and the window's, do nothing here.
       if(shown.letters == "oc") check(rows.size() == 2, "options that do nothing on a phone show" + at);
+      if(shown.letters == "og") {
+        front.drag(100);
+        front.render(frame);
+        unsigned int last{0};
+        for(auto const &spot : front.tappable()) if(auto const *const choice{std::get_if<unsigned int>(&spot.act)}) last = std::max(last, *choice);
+        check(last + 1 == 21, std::format("{} rows, not all but the window's, are{}", last + 1, at));
+      }
     }
     game::front_end original{assets, career, true};
     original.options().classic_menus = true;
