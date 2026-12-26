@@ -268,6 +268,36 @@ void check_rescue(corncob::resources::geometry_bank const &geometry) {
   require(met(seed, true) == game::player_mode::in_aircraft, "a player who started again was rescued by a van their last life met");
 }
 
+void check_walking(corncob::resources::geometry_bank const &geometry) {
+  /// Time does not run fast for two players, so neither walks any faster for asking
+  auto walked{[&](bool const fast){
+    world::theatre theatre;
+    theatre.start = {0, 3000, 0};
+    game::session session{geometry, std::move(theatre)};
+    session.start_in_aircraft({0, 0, 50}, {});
+    session.add_second_player({1'000'000, 0, 50}, {});
+    std::array<maths::world_position, 2> places{};
+    for(unsigned int const player : {1u, 0u}) {
+      session.select(player);
+      session.press(game::action::eject);
+      places[player] = maths::world_position{session.pilot().position};
+    }
+    game::input_state input{.walk_forward{true}};
+    input.accelerated_walking = fast;
+    session.set_second_input(input);
+    for(unsigned int frame{0}; frame != 40; ++frame) session.update_frame(frame / 30.0, input, fast);
+    std::array<int32_t, 2> result{};
+    for(unsigned int const player : {1u, 0u}) {
+      session.select(player);
+      result[player] = std::abs(session.pilot().position.x - places[player].x) + std::abs(session.pilot().position.y - places[player].y);
+    }
+    return result;
+  }};
+  auto const plain{walked(false)};
+  require(plain[0] > 0 && plain[1] == plain[0], "two players do not walk alike");
+  require(walked(true) == plain, "a player walks faster than time runs");
+}
+
 void check_nearest(corncob::resources::geometry_bank const &geometry) {
   /// A KLA between two players turns to the nearer, whichever is first
   for(bool const swapped : {false, true}) {
@@ -633,6 +663,7 @@ int main() {
   check_aircraft_kept(geometry);
   check_wrecks(geometry);
   check_rescue(geometry);
+  check_walking(geometry);
   check_nearest(geometry);
   check_census(geometry);
   check_census_moved(geometry);
