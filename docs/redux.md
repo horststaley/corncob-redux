@@ -313,6 +313,19 @@ for flight, and the analogue flight response is unchanged. While the joystick is
 chosen but none is connected, the main menu's Control line shows Keyboard, the
 input actually in use, and the Options row says no joystick is found.
 
+With two players on one screen, `game::split_screen` draws the two views with a
+`scene_renderer` each, at half the height, one after the other: on the
+processor, or with the one GPU backend, whose picture of each view is read back
+and joined to the other's, so `--direct-present` and `--deferred-readback` have
+no effect there. On macOS that is OpenGL, as in the game for one: Metal draws
+only the iPhone app and the capture tool. Each player's view has the other's
+aircraft, or the other on foot, added to it. `platform::poll_pad` reads a
+controller through GLFW's own table of layouts; of one GLFW doesn't know, the
+first two axes fly, and the first five buttons are guns, missiles, throttle up,
+throttle down and bombs. The keyboard's player is always the first, whom the
+sound is for. The world starts afresh from the embedded White Sands, whichever
+campaign is chosen, and the game is never saved.
+
 `redux.cfg` sits at the top of the save directory whichever campaign is chosen;
 earlier builds saved it inside the Other Worlds or practice folder while one of
 those was chosen, where it was never read back. It also records the campaign or

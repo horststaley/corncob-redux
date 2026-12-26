@@ -283,6 +283,35 @@ Press **Escape** or **P** during play for the pause menu and options, or **F4** 
 current control bindings. Changes in the options menu save automatically.
 Losing window focus releases the mouse and pauses play.
 
+### Two players on one screen
+
+**Two players on one screen**, at the end of the main menu, puts two aircraft
+at the two ends of White Sands' runway, the first player's view above the
+second's. It needs a controller: with one, the second player has it and the
+first the keyboard; with two, each has one, and the first can use the keyboard
+as well. The iPhone app doesn't have it.
+
+![Two players over White Sands' runway: above, the first behind the second's aircraft; below, the second's from behind, with the first in its mirror](docs/two-players/gpu.jpg)
+
+| Controller | In the aircraft | On foot |
+| --- | --- | --- |
+| Left stick | Pitch and roll | Walk and turn |
+| A / B | Throttle up / down | A jumps |
+| Right / left trigger | Guns / missiles | Right trigger fires the pistol |
+| X, Y | Drop a bomb, flaps | |
+| Bumpers | Rudder | |
+| Left stick pressed | Brakes | |
+| Right stick pressed | Eject | Open the parachute |
+| D-pad | Look around | Look around |
+| Back | Next view: open, from behind, instrument panel | The same |
+| Start | Pause both players | The same |
+
+A line along the top of each view gives that player's speed, height, throttle,
+bombs and damage. There is no map, radio, tower or fast-forward, and nothing
+of the game goes into a career or a saved theater. The game ends when both
+players are out, or from the Escape menu. The players can't hurt each other
+yet.
+
 | Option | Purpose |
 | --- | --- |
 | `--resolution window` | Match the 3D view to the window; the default. |
