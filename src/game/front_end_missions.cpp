@@ -223,11 +223,7 @@ void front_end::fly_mission(std::string_view const theatre, bool const at_once, 
     launch();
     return;
   }
-  if(auto const wanted{world::group_for(theatre)}; wanted != group) {
-    choose_group(wanted);
-  } else {
-    remember_group(group);
-  }
+  remember_group(group);                                                       // The world's: the list shows it, or Fly again chose it.
   // Each campaign has a pilot of the name for itself, who may be dead in one and well in the other.
   if(!ready_to_fly()) return;
   list_missions();

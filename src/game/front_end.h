@@ -343,8 +343,8 @@ public:
   // What the page last drawn has to tap.
   std::span<menu_spot const> tappable() const noexcept;
   // Which of the pages that follow one another under one name shows: the story's pictures, the career's announcements, the
-  // guide's chapters, the help's screens, the radio's messages, and the list of worlds or the report over it.
-  // guide's chapters, the help's screens, the list of worlds or the report over it, and a notice over another.
+  // guide's chapters, the help's screens, the radio's messages, the list of worlds or the report over it, and a notice over
+  // another.
   unsigned int current_part() const noexcept;
   // How often a key, a tap, a drag or the wheel has acted on the pages.
   unsigned int acts() const noexcept;
