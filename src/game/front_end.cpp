@@ -1558,8 +1558,8 @@ void front_end::adjust_setting(int const direction) {
     settings.choose(look_id::replacement_models, !settings.scene.replacement_models);
     break;
   case 34:
-    toggle_music();
-    break;
+    toggle_music();                                                            // Kept with the career, not the settings.
+    return;
   default:
     return;
   }

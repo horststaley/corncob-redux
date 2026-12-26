@@ -1286,8 +1286,11 @@ void check_options(std::filesystem::path const &scratch) {
   }};
   shown.type("s");
   bool const before{music()};
+  auto const saved{kept(shown)};
+  shown.front.options().music_volume = 90;                                     // As if given for this run alone.
   shown.front.command(next);
   check(music() != before, "the music's switch isn't kept");
+  check(kept(shown) == saved, "the music's switch saves the settings of this run");
 }
 
 void check_classic(std::filesystem::path const &scratch) {
