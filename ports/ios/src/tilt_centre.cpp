@@ -65,18 +65,30 @@ bool tilt_centre::on_another(tilt_screen const &screen) const {
 void tilt_centre::start_afresh() {
   tilt_steady_reset(&steady);
   swivel_rate.reset();
-  swivel_behind = 0;
 }
 
 void tilt_centre::swivel(tilt_reading &reading, motion_sample const &sample, double const since) {
   // The same sample again.
   if(since == 0 && swivel_rate) return;
+  // A rotation not measured is no sample, rather than none turned.
+  if(!std::isfinite(sample.rotation.x) || !std::isfinite(sample.rotation.y) || !std::isfinite(sample.rotation.z)) {
+    swivel_rate.reset();
+    return;
+  }
   double const rate{tilt_swivel_rate(sample.gravity, sample.rotation)};
   if(swivel_rate && since > 0 && since <= TILT_STEADY_GAP_SECONDS) {
-    // As far as at the mean of the two samples' rates.
+    // As far as at the mean of the two samples' rates; steadied as the tilt is, so that a tremor wider than the play doesn't
+    // carry a drift through it. The angle steadied is measured from where the last left it, so it never goes round.
     reading.swivelled = (*swivel_rate + rate) / 2 * since;
-    reading.swivel = tilt_swivel_step(&swivel_behind, reading.swivelled, since);
+    swivel_waiting += reading.swivelled / degrees;
+    swivel_steady.roll.value = 0;
+    double const through{tilt_steady_step(&swivel_steady, {swivel_waiting, 0}, since).roll};
+    swivel_waiting -= through;
+    reading.swivel = tilt_swivel_step(&swivel_behind, through * degrees, since);
   } else {
+    // Primed, so that the first sample is steadied too.
+    swivel_steady = {.roll{.value{0}, .speed{0}, .primed{1}}, .pitch{}};
+    swivel_waiting = 0;
     swivel_behind = 0;
   }
   swivel_rate = rate;
@@ -154,7 +166,10 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   if(due && since > 0 && !on_side && (flying || *due == cause::level) && !stale(now) && screen.settled) take(held, screen);
   if(!(sensitivity > 0)) return std::nullopt;
   // The first frame back from a long pause is read before the pause is known to have ended.
-  if(due || on_side || stale(now) || !screen.settled) return tilt_reading{.sensitivity{sensitivity}, .measured{false}};
+  if(due || on_side || stale(now) || !screen.settled) {
+    swivel_rate.reset();
+    return tilt_reading{.sensitivity{sensitivity}, .measured{false}};
+  }
   auto const measured{tilt_deflection(held, screen.orientation, reference)};
   auto const steadied{tilt_steady_step(&steady, measured, since)};
   tilt_reading reading{steadied, sensitivity};

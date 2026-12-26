@@ -108,6 +108,8 @@ public:
   std::optional<tilt_vec3> hand_gravity() const;
   // How fast that hand turns now, in radians a second about each of the same axes.
   tilt_vec3 hand_rotation() const;
+  // When, in seconds of that hand's own clock.
+  double hand_time() const noexcept;
   // The label of the pad's button the walking hand holds, or null for none.
   char const *hand_button() const;
   // Whether the frame shown, at seconds from the start, is the one the launch options asked a capture of: once the

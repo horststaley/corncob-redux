@@ -245,6 +245,8 @@ struct touch_game::state {
   bool walking_session{false};                                                 // Whether the walking hand walks this session's pilot,
   double aboard{-1};                                                           // the seconds the pilot has sat in the aircraft it is
                                                                                // to step out of, negative before.
+  double hand_time{0};                                                         // The made-up hand's clock, which a slow frame holds back as
+                                                                               // it does the seconds walked.
   double walked{-1};                                                           // The seconds the session has walked the walking hand's
                                                                                // pilot since first seen walking; negative before,
   double walking_reported{-1};                                                 // last reported,
@@ -921,6 +923,8 @@ void touch_game::record(telemetry::recorder *const session) {
   s.session_log = session;
   s.last_seen.reset();
   s.sampled = -1;
+  s.swivelled = 0;
+  s.swivel_turned = 0;
   // What happened before it isn't its to tell.
   s.on_ground_seen.reset();
   auto const result{s.game->results()};
@@ -940,6 +944,10 @@ std::optional<tilt_vec3> touch_game::hand_gravity() const {
 
 tilt_vec3 touch_game::hand_rotation() const {
   return self->options.tilt_walk ? walking_rotation(self->walked) : tilt_vec3{};
+}
+
+double touch_game::hand_time() const noexcept {
+  return self->hand_time;
 }
 
 char const *touch_game::hand_button() const {
@@ -1020,6 +1028,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   if(auto const relocation{front.take_relocation()}; relocation && s.game->player() == game::player_mode::in_aircraft) s.game->relocate(*relocation);
   double const elapsed{std::min(now - s.previous_time, 0.1)};
   s.previous_time = now;
+  s.hand_time += elapsed;
   if(s.tilt_aloft && front.in_flight() && !s.halted()) s.aloft_for += elapsed;
   front.advance(elapsed);
   game::input_state input;
@@ -1177,6 +1186,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     }
     s.observer = s.game->camera();
   }
+  if(!s.steered.walking) s.swivelled = s.swivel_turned = 0;
   // Audio.
   s.music.select(s.audio_unavailable ? audio::music_cue::silent : front.music());
   auto audio_frame{audio::observe(*s.game)};

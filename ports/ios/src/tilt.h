@@ -51,7 +51,7 @@ typedef struct {
 #define TILT_WALK_LOOK_LIMIT_DEGREES 90.0
 
 /* On foot, swivelling the device about the vertical turns the pilot as far as it turned. The pilot follows it with this
-   much play, in degrees, so that a hand's tremor turns nothing; and what the play holds leaks away at this many degrees a
+   much play, in degrees, so that what steadying leaves of a hand's tremor turns nothing; and what the play holds leaks away at this many degrees a
    second, so that a gyroscope's slow drift never fills it. The fastest swivel counted, in degrees a second, is about the
    most a gyroscope measures. */
 #define TILT_SWIVEL_PLAY 1.0

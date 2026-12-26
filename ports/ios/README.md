@@ -69,7 +69,7 @@ slowly:
 
 | Tilt | 3° | 3.4° | 5° | 7° | 10° | 20° | 32° or more |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Turn, degrees a second | 9 | 12 | 24 | 38 | 54 | 84 | 90 |
+| Turn, degrees a second | 9 | 12 | 24 | 38 | 55 | 84 | 90 |
 
 Swivelling the phone about the vertical, as when you turn on the spot with it,
 turns you as far as the phone turned, however you hold it, upright, leaning back
@@ -78,8 +78,8 @@ gives, and turning the screen like a wheel doesn't count as a swivel too, except
 with the screen nearly flat, facing the ceiling or the floor, where the two are
 the same motion. The first degree does nothing, nor does a turn slower than a
 degree a second, so a hand's tremor and a gyroscope's drift leave you facing
-where you were. Turning over in bed, or a car's bend, turns the phone, and so
-you. A swivel has no centre: **LEVEL** makes the new hold straight for the tilt,
+where you were. Turning over in bed, or a car's bend, turns you as far as it
+turns the phone about the vertical. A swivel has no centre: **LEVEL** makes the new hold straight for the tilt,
 and leaves you facing the way you then face.
 
 Tilting the top towards you looks up and away from you looks down, as far as
@@ -557,8 +557,8 @@ Files are in the app's Documents folder. [simulator-run.sh](simulator-run.sh)
 is what CI runs in the simulator: free flight in White Sands with each
 renderer, flown by the made-up tilt, with the session's record on and off;
 the shaky hand's flight raw and steadied; the walking hand on foot with stills
-of it turning left, turning right, back level and swivelled right, the first
-drawn by the CPU as well; stills of the White Sands
+of it starting, turning left, turning right, back level and swivelled right,
+the first two drawn by the CPU as well; stills of the White Sands
 landing; a short session through the menu and a crash, each read by
 read-telemetry.py; sessions sent to a stand-in for the receiver, by
 [simulator-send.sh](simulator-send.sh);

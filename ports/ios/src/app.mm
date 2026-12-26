@@ -761,7 +761,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 // hand's, as this device would measure it.
 - (std::optional<corncob::ios::motion_sample>)gravity {
   if(auto const hand{game->hand_gravity()}) {
-    return corncob::ios::motion_sample{corncob::ios::as_measured(*hand, [self orientation], [self screenQuarters]), CACurrentMediaTime(),
+    return corncob::ios::motion_sample{corncob::ios::as_measured(*hand, [self orientation], [self screenQuarters]), game->hand_time(),
                                        corncob::ios::as_measured(game->hand_rotation(), [self orientation], [self screenQuarters])};
   }
   CMDeviceMotion *const now{motion.deviceMotion};

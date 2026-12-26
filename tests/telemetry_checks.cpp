@@ -101,6 +101,9 @@ void recorder_checks(fs::path const &root) {
     session.line("walk", "source=tilt roll=0.5 pitch=0.5 turn=0.0 look=0.0 swivel=12.5 swivel_turn=11.0");
     session.line("pilot", "heading=355.0");
     session.line("pilot", "heading=6.0");
+    // Aboard an aircraft and back, which is no turn on foot.
+    session.line("context", "scene={}", session.scene());
+    session.line("pilot", "heading=96.0");
     auto const until{std::chrono::steady_clock::now() + std::chrono::milliseconds{1100}};
     while(std::chrono::steady_clock::now() < until) {
       session.frame(1.0 / 60, 0.004, 1.0 / 60);

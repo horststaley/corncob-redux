@@ -76,8 +76,10 @@ private:
   int quarters{0};                                                             // The quarter turns of the screen it was taken on.
   std::optional<tilt_screen> last_screen;
   tilt_steady steady{};
-  std::optional<double> swivel_rate;                                           // The last sample's, in degrees a second,
-  double swivel_behind{0};                                                     // and the swivel its play holds, as tilt_swivel_step has it.
+  std::optional<double> swivel_rate;                                           // The last sample's, in degrees a second; none to start afresh.
+  tilt_steady swivel_steady{};                                                 // The swivel's steadying, on the roll's angle,
+  double swivel_waiting{0};                                                    // what that hasn't yet let through, in radians,
+  double swivel_behind{0};                                                     // and what the play holds, as tilt_swivel_step has it.
   double sampled_at{0};                                                        // When the last sample read was measured.
   double last_read{0};                                                         // When the tilt was last asked for,
   bool returned{false};                                                        // and whether a time without that has ended with no sample since.
