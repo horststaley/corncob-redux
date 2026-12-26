@@ -82,10 +82,10 @@ flight_scene const *find_flight_scene(std::string_view const name) noexcept {
   return found == scenes.end() ? nullptr : &*found;
 }
 
-flight::control_input approach_pilot::operator()(session &game) {
+flight::control_input approach_pilot::operator()(session &game, double const updates_per_second) {
   auto const &craft{game.craft()};
   double const climb{craft.velocity.z * metres_per_second(craft)};
-  double const climb_rate{(climb - previous_climb) * 60};
+  double const climb_rate{(climb - previous_climb) * updates_per_second};
   previous_climb = climb;
   flight::control_input stick{};
   // Once the player has left the aircraft, as after --eject-at, the pilot leaves the stick alone.

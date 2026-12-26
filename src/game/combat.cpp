@@ -139,6 +139,7 @@ void combat::second_pool(bool const wanted) {
   if(wanted != had) {
     for(unsigned int i{first}; i != first + bullet_capacity; ++i) theatre.mark_slot(i, wanted);
   }
+  two_players = wanted;
 }
 unsigned int combat::nearest_viewer(maths::world_position const &position) const noexcept {
   if(!viewers[1].playing) return 0;
@@ -665,6 +666,9 @@ void combat::update_projectile(unsigned int const index, flight::time_step const
     if(object.timer <= 3) object.pose = object.timer <= 2 ? world::model_pose::red_explosion : world::model_pose::yellow_explosion;
     break;
   case missile:
+    // One fired level sinks at a constant rate, and stops at the ground only if a step ends exactly there, which goes by the
+    // frame rate. With two players it always goes off there; one player's game keeps to how it was.
+    if(two_players && object.position.z < 0) object.position.z = 0;
     if(object.position.z == 0) {
       detonate(index);
       return;

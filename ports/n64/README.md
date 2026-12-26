@@ -62,8 +62,39 @@ game doesn't put the pilot in.
 | D-pad | Look around (hold) | Look around (hold) |
 | Start | Pause menu; after a crash, fly again | |
 
-The pause menu has four items: resume, fly again from the runway, the frame
-rate readout on or off, and the benchmark.
+The pause menu has five items: resume, fly again from the runway, two players,
+the frame rate readout on or off, and the benchmark.
+
+### Two players
+
+**Two players**, in the pause menu, begins the PC's dogfight over White Sands,
+the first player's view above the second's, with the controllers in ports 1 and
+2; without one in port 2 the item says `Plug in pad 2`. The rules are the PC's
+([Two players on one screen](../../README.md#two-players-on-one-screen)):
+whoever loses their aircraft gives the other a win and starts again three
+seconds later on the runway, and the first to five wins has won. Then Start
+begins another match and B leaves. Each player has the controls above, as in
+flight, and either works the pause menu, which stops both; its third item is
+then `One player`, back to a flight alone.
+
+![Two players on the N64, seen from behind: above, the first with blasts beside their aircraft, below, the second](../../docs/two-players/n64.png)
+
+A line on each half has that player's readings: the wins, theirs first, the
+speed, the height, the throttle in percent and the damage, as in
+`2-1 240 mph 1200 ft T80 D11/20`; an aircraft is lost at 20.
+
+So that two views fit, a two-player game draws less than one player's, on the
+N64 alone:
+
+- the open view, without the cockpit's panel or the rear view (C down changes
+  between it and the view from behind);
+- 28 ground dots in each view rather than 80, and none in the last two pixels
+  or so below the horizon;
+- for what is less than 8 pixels from its middle to its edge, the simpler model
+  the original shows at middle distances;
+- steps of the game of up to 34 ms, about the original's own, rather than 17.
+
+One player's flights keep all of these as they were.
 
 ## Playing it on a Mac or a console
 
@@ -135,7 +166,7 @@ rates should be a console's rather than ares's.
 
 The benchmark, in the pause menu, or flown as soon as it starts by
 `corncob-benchmark.z64`, times every frame, part by part, with the PC's own
-frame timer (`--frame-times` on the PC), over two flights:
+frame timer (`--frame-times` on the PC), over four flights:
 
 1. **Runway start**: a new free flight, sitting on the runway for 12 seconds,
    from the cockpit.
@@ -143,6 +174,11 @@ frame timer (`--frame-times` on the PC), over two flights:
    1.5 km out, low over the airfield's buildings, past the tower, to the
    touchdown and rollout: 32 seconds of game time, which the N64 flies in 32
    seconds since step 2 (in step 1 they took about 73).
+3. **Two players**: two aircraft flown at each other over the airfield from its
+   two ends, for 22 seconds, one view above the other. Both fire as people do:
+   two seconds of guns in every five, and a missile each every three.
+4. **Two, all firing**: the same with both players' guns and missiles held down
+   all the way, the hardest there is.
 
 Each flight's first 2 seconds are left out. The results stay on the screen
 until Start: each flight's mean frame rate, its slowest whole second, its mean
@@ -156,8 +192,8 @@ emulators read), and on a console over a SummerCart64's USB port, which
 the USB port, a write waits up to 100 ms for it: on a SummerCart64 only the
 first, libdragon's own as the ROM starts, before anything is drawn, after which
 the rest are dropped at once; on an EverDrive, each. `corncob-benchmark.z64`
-writes nothing while it times its frames, only before the first flight and once
-both are done, so none of its figures waits, unless the RDP stops drawing,
+writes nothing while it times its frames, only as each flight starts and once
+all are done, so none of its figures waits, unless the RDP stops drawing,
 which it reports in the frame it happens; `corncob-stills.z64` writes a line
 for every frame, and the stills, so its figures are an emulator's alone.
 Besides the lines written for reading, the results are written once more as
@@ -165,9 +201,11 @@ lines for a program to read, one for each flight, between a `BENCH begin` and a
 `BENCH end` line:
 
 ```
-BENCH begin stages=2
-BENCH stage=runway frames=377 mean_ms=26.54 fps=37.68 low1_ms=27.20 worst_ms=27.27 slowest_second_fps=37.28 polygons_mean=224 polygons_max=224 rdp_lag_ms=0.29 input_ms=0.01 simulation_ms=4.20 ...
-BENCH stage=airfield frames=931 mean_ms=32.22 fps=31.04 low1_ms=37.16 worst_ms=38.01 slowest_second_fps=28.27 ...
+BENCH begin stages=4
+BENCH stage=runway frames=368 mean_ms=27.13 fps=36.85 low1_ms=27.71 worst_ms=27.83 slowest_second_fps=36.61 polygons_mean=224 polygons_max=224 rdp_lag_ms=0.29 input_ms=0.03 simulation_ms=4.24 ...
+BENCH stage=airfield frames=929 mean_ms=32.29 fps=30.97 low1_ms=37.34 worst_ms=38.53 slowest_second_fps=28.51 ...
+BENCH stage=two_players frames=511 mean_ms=39.06 fps=25.60 low1_ms=52.09 worst_ms=54.08 slowest_second_fps=20.48 ...
+BENCH stage=two_players_firing frames=406 mean_ms=49.42 fps=20.24 low1_ms=98.73 worst_ms=108.81 slowest_second_fps=13.19 ...
 BENCH end
 ```
 
@@ -199,6 +237,18 @@ panel's bookkeeping took the landing from 75.4 ms a frame to 77.9.
 | On the runway, in the cockpit, the airfield ahead | 2.05 fps, 487 ms | 4.57 fps, 219 ms | 16.31 fps, 61.3 ms | 22.07 fps, 45.3 ms | 27.11 fps, 36.9 ms | 27.50 fps, 36.4 ms | 27.70 fps, 36.1 ms | 37.68 fps, 26.5 ms | 304 |
 | Over the airfield, on the scripted landing past the tower | 2.00 fps, 500 ms mean, 1% low 564 ms | 4.27 fps, 234 ms mean, 1% low 249 ms | 12.61 fps, 79.3 ms mean, 1% low 85.0 ms | 17.95 fps, 55.7 ms mean, 1% low 61.2 ms | 23.27 fps, 43.0 ms mean, 1% low 47.7 ms | 24.28 fps, 41.2 ms mean, 1% low 45.8 ms | 25.21 fps, 39.7 ms mean, 1% low 44.7 ms | 31.04 fps, 32.2 ms mean, 1% low 37.2 ms | 294 mean |
 | The busiest view: the landing's slowest second and busiest frame | 1.78 fps, worst frame 569 ms | 4.12 fps, worst frame 249 ms | 12.06 fps, worst frame 85.1 ms | 17.15 fps, worst frame 61.8 ms | 21.67 fps, worst frame 48.2 ms | 22.90 fps, worst frame 47.1 ms | 23.46 fps, worst frame 44.9 ms | 28.27 fps, worst frame 38.0 ms | 304 |
+
+With two players, new in GEN-199:
+
+| Where | Mean | 1% low | Slowest second | Worst frame |
+| --- | --- | --- | --- | --- |
+| Both firing in bursts | 25.60 fps, 39.1 ms | 52.1 ms | 20.48 fps | 54.1 ms |
+| Both firing all the time | 20.24 fps, 49.4 ms | 98.7 ms | 13.19 fps | 108.8 ms |
+
+The aim was 20 frames a second in the slowest second of the first. Of a frame
+of the first the simulation is 10.2 ms, the scenes 18.2 and drawing 8.6. One
+player's flights, in the same ROM, are at 36.85 fps on the runway and 30.97
+over the airfield, the landing's slowest second at 28.51.
 
 White Sands has no town; its airfield, with the tower, hangars and fuel
 dumps, is its only built-up place, so the landing over it stands for the
@@ -529,8 +579,10 @@ What was turned off or simplified to get these:
 ### Stills
 
 `corncob-stills.z64` flies the benchmark, writing the whole frame to the
-emulator's log at nine of its frames: the runway at its 15th frame, and the
-landing at its 40th, 80th, 120th, 160th, 200th, 240th, 280th and 300th. Every
+emulator's log at nine of its frames for one player: the runway at its 15th
+frame, and the landing at its 40th, 80th, 120th, 160th, 200th, 240th, 280th and
+300th; and, since GEN-199, at the 40th, 100th, 120th and 200th of each of the
+two for two players, which the comparisons below leave out. Every
 frame of the stills ROM moves the game on by exactly 0.1 s, however long it
 took, but for the free flight's first, which only starts the game's clock, as
 on the PC; so the same frame is the same moment in any build. (In step 1 the

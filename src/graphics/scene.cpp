@@ -1499,19 +1499,25 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   for(auto const &item : visible) {
     auto const &object{*item.object};
     auto const origin{rotate(rotation, item.relative)};
+    auto model{item.model};
     // A stage that no replacement names, such as damage or a wreck, keeps its original model.
-    auto const *const replacement{drawn(object.type, item.model)};
+    auto const *const replacement{drawn(object.type, model)};
 #ifdef N64
     if(!replacement && !figured(object) && !aircraft_shadowed && !building_shadowed && !settings.glow) {
       // What no view shows is left out before its shapes are gone through. Its colours are the next object's to set, but for a
       // shard's or a portal's, which stay for those after it that have none.
-      if(out_of_view(model_radius(item.model), origin, views)) {
+      double const radius{model_radius(model)};
+      if(out_of_view(radius, origin, views)) {
         if(object.shard_colour || object.portal_colour) geometry.prepare_object_colours(object, timer, shared_random);
         ++statistics.objects;
         continue;
       }
+      if(settings.simple_models > 0 && radius * views[0].focal_x < settings.simple_models * std::abs(origin.x)) {
+        auto const levels{geometry.appearance(object)};
+        if(model == levels.near && levels.middle != 0) model = levels.middle;
+      }
       // A round, a puff or an explosion is a single disc, the same however it is turned. No rule sets a round's colour.
-      auto const shapes{geometry.commands(item.model, 0)};
+      auto const shapes{geometry.commands(model, 0)};
       auto const *const discs{shapes.size() == 1 ? std::get_if<resources::disc_cloud>(&geometry.drawing(shapes.front().primitive_index)) : nullptr};
       if(discs && discs->discs.size() == 1 && discs->discs.front().position == maths::fixed_vector{0, 0, 0} && !discs->discs.front().surface_anchor) {
         if(object.type != world::object_type::bullets) geometry.prepare_object_colours(object, timer, shared_random);
@@ -1549,7 +1555,7 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
     } else if(replacement) {
       draw_shapes(std::span{replacement->shapes}, matrix, origin, views, object_glow(object.type, item.model));
     } else {
-      draw_model(item.model, model_octant(item.relative, inverse), matrix, origin, views, object_glow(object.type, item.model));
+      draw_model(model, model_octant(item.relative, inverse), matrix, origin, views, object_glow(object.type, model));
     }
     ++statistics.objects;
     if(aircraft_shadowed && casts_shadow(object.type)) {

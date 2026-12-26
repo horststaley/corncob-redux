@@ -2,10 +2,12 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <exception>
 #include <malloc.h>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -13,6 +15,9 @@
 #include "game/flight_scene.h"
 #include "game/joystick.h"
 #include "game/session.h"
+#include "game/split_screen.h"
+#include "game/two_players.h"
+#include "graphics/chase_hud.h"
 #include "graphics/scene.h"
 #include "render/frame_timing.h"
 #include "render/framebuffer.h"
@@ -147,11 +152,12 @@ game::input_state controller_input(joypad_inputs_t const &pad, bool const walkin
 
 // The controller is read at every vertical blank, many to a frame, and the buttons pressed are kept until the game takes
 // them, so that a press between two frames isn't lost.
-uint16_t volatile buttons_pressed{0};
+std::array<uint16_t volatile, 2> buttons_pressed{};
 
-void read_controller(void *) {
+void read_controllers(void *) {
   joypad_poll();
-  buttons_pressed = buttons_pressed | joypad_get_buttons_pressed(JOYPAD_PORT_1).raw;
+  buttons_pressed[0] = buttons_pressed[0] | joypad_get_buttons_pressed(JOYPAD_PORT_1).raw;
+  buttons_pressed[1] = buttons_pressed[1] | joypad_get_buttons_pressed(JOYPAD_PORT_2).raw;
 }
 
 struct controller {
@@ -159,10 +165,11 @@ struct controller {
   joypad_buttons_t pressed;                                                    // Since the last take.
 };
 
-controller take_controller() noexcept {
+// A player's controller: the first's is in the first port, and the second's in the second.
+controller take_controller(unsigned int const player) noexcept {
   disable_interrupts();
-  controller const taken{joypad_get_inputs(JOYPAD_PORT_1), {.raw = buttons_pressed}};
-  buttons_pressed = 0;
+  controller const taken{joypad_get_inputs(player == 0 ? JOYPAD_PORT_1 : JOYPAD_PORT_2), {.raw = buttons_pressed[player]}};
+  buttons_pressed[player] = 0;
   enable_interrupts();
   return taken;
 }
@@ -171,7 +178,7 @@ controller take_controller() noexcept {
 // reads it after the CPU has moved on, so the CPU waits for it to be done with the last one first.
 surface_t cpu_frame;
 
-void present(render::framebuffer const &frame) {
+void present(render::framebuffer const &frame, unsigned int const shown_height) {
   if(!cpu_frame.buffer) cpu_frame = surface_alloc(FMT_RGBA16, screen_width, screen_height);
   rspq_wait();
   auto *const target{static_cast<uint16_t *>(cpu_frame.buffer)};
@@ -196,9 +203,9 @@ void present(render::framebuffer const &frame) {
   }
   data_cache_hit_writeback(cpu_frame.buffer, cpu_frame.stride * cpu_frame.height);
   // A view's drawing may have left the scissor on its own rectangle.
-  rdpq_set_scissor(0, 0, screen_width, screen_height);
+  rdpq_set_scissor(0, 0, screen_width, shown_height);
   rdpq_set_mode_copy(false);
-  rdpq_tex_blit(&cpu_frame, static_cast<float>((screen_width - width) / 2), static_cast<float>((screen_height - height) / 2), nullptr);
+  rdpq_tex_blit(&cpu_frame, static_cast<float>((screen_width - width) / 2), static_cast<float>((shown_height - std::min(height, shown_height)) / 2), nullptr);
 }
 
 // Lines of text, drawn by the CPU in libdragon's 8x8 font on black, each into a small picture of its own that the RDP lays
@@ -333,29 +340,84 @@ std::string fixed(double const value, int const decimals = 1) {
   return buffer.data();
 }
 
+// The benchmark's flights for two players: level over the airfield from its two ends, each seeing the other come, and both
+// firing, as people do or all the time.
+enum class firing {bursts, always};
+class crossing {
+private:
+  static game::flight_scene constexpr first_scene{.hold_height{30}};
+  static game::flight_scene constexpr second_scene{.hold_height{40}};
+  std::array<game::approach_pilot, 2> pilots{game::approach_pilot{first_scene}, game::approach_pilot{second_scene}};
+  firing mode;
+  double flown{0};
+
+public:
+  static double constexpr duration{22};
+
+  crossing(game::session &game, firing const mode) : mode{mode} {
+    auto const &start{game.world().start};
+    for(unsigned int const player : {1u, 0u}) {
+      game.select(player);
+      game.begin_scripted_flight({start.x + (player == 0 ? -10'000 : 310'000), start.y + (player == 0 ? -6000 : -10'000), player == 0 ? 3000 : 4000},
+                                 {.heading{static_cast<maths::angle>(player == 0 ? 0 : 32'768)}}, 5200, 100, false, 7, false);
+      if(game.cockpit_shown()) game.press(game::action::toggle_cockpit);         // As in a match.
+    }
+  }
+  void advance(game::session &game, double const seconds) {
+    if(seconds <= 0) return;
+    // each frame's time at once, as players' own flights take it; in bursts, two seconds of guns in every five, and a
+    // missile every three from each, its trigger held until it leaves
+    auto const missiles_due{2 * (static_cast<unsigned int>(flown / 3) + 1)};
+    game::weapon_controls const weapons{.gun{mode == firing::always || std::fmod(flown, 5.0) < 2}, .missile{mode == firing::always || game.sounds().missiles < missiles_due}};
+    game.select(1);
+    game.set_second_input({.stick{pilots[1](game, 1 / seconds)}, .weapons{weapons}});
+    game.select(0);
+    game.advance_time({.stick{pilots[0](game, 1 / seconds)}, .weapons{weapons}}, seconds);
+    flown += seconds;
+  }
+  bool finished() const noexcept {return flown >= duration;}
+};
+
 // One flight: its session, its renderer and, while the benchmark flies it, its scripted pilot.
 struct flight {
   std::unique_ptr<game::session> game;
-  std::unique_ptr<graphics::scene_renderer> renderer;
+  std::array<std::unique_ptr<graphics::scene_renderer>, 2> renderers;          // One for each player's view.
   std::unique_ptr<game::scripted_flight> scripted;
+  std::unique_ptr<crossing> crossed;                                           // The same for two players.
+
+  bool two_players() const noexcept {return game && game->two_players();}
 };
 
-graphics::scene_settings view_settings() {
+graphics::scene_settings view_settings(unsigned int const height) {
   graphics::scene_settings settings;
-  settings.resolution = {screen_width, screen_height};
+  settings.resolution = {screen_width, height};
   settings.render_threads = 1;
   // The RDP draws the 3D views, through the renderer's backend, as the PC's GPU renderer does.
   settings.renderer = graphics::renderer_kind::gpu;
   // The original's ground dots, an eighth of what the PC draws by default.
   settings.ground_points = graphics::scene_settings::original_ground_points;
+  if(height < screen_height) {
+    // Half as many in half the screen, and none beyond 64 times the observer's height, two pixels or so below the horizon
+    // there: five of the seven doublings of distance the others reach over, so five sevenths of the dots.
+    settings.ground_points = graphics::scene_settings::original_ground_points / 2 * 5 / 7;
+    settings.ground_range = 2;
+    settings.simple_models = 8;
+  }
   return settings;
+}
+
+std::unique_ptr<graphics::scene_renderer> make_renderer(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, graphics::world_backend &backend,
+                                                        game::session &game, unsigned int const height) {
+  auto made{std::make_unique<graphics::scene_renderer>(geometry, cockpit, render::video_mode::ega_low)};
+  made->configure(view_settings(height));
+  made->attach(&backend);
+  made->finish_on_gpu(true);
+  made->initialise(game.camera().position, game.random_stream());
+  return made;
 }
 
 flight start_flight(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, graphics::world_backend &backend,
                     game::flight_scene const *const scene = nullptr) {
-  // The flight this one replaces may have frames still queued for the RSP, which reads model corners its scene keeps:
-  // they are read before that scene goes.
-  rspq_wait();
   flight made;
   // White Sands' pilot starts on foot, where the only aircraft is the experimental one, which the game doesn't put the pilot
   // in. A free flight here starts as the PC's does when the pilot takes a reserve aircraft: in it, on the runway at the start.
@@ -366,12 +428,36 @@ flight start_flight(resources::geometry_bank &geometry, resources::cockpit_mask 
     made.scripted = std::make_unique<game::scripted_flight>(*scene);
     made.scripted->start(*made.game);
   }
-  made.renderer = std::make_unique<graphics::scene_renderer>(geometry, cockpit, render::video_mode::ega_low);
-  made.renderer->configure(view_settings());
-  made.renderer->attach(&backend);
-  made.renderer->finish_on_gpu(true);
-  made.renderer->initialise(made.game->camera().position, made.game->random_stream());
+  made.renderers[0] = make_renderer(geometry, cockpit, backend, *made.game, screen_height);
   return made;
+}
+
+// A dogfight for two over White Sands, one view above the other, or the benchmark's crossing.
+flight start_two_players(resources::geometry_bank &geometry, resources::cockpit_mask const &cockpit, graphics::world_backend &backend, std::optional<firing> const crossed) {
+  flight made;
+  made.game = std::make_unique<game::session>(geometry, world::load_theatre(game::two_player_world));
+  made.game->set_beginner_flight(true);
+  game::begin_two_players(*made.game);
+  if(crossed) made.crossed = std::make_unique<crossing>(*made.game, *crossed);
+  for(auto &renderer : made.renderers) renderer = make_renderer(geometry, cockpit, backend, *made.game, screen_height / 2);
+  return made;
+}
+
+// A player's readings in the 40 characters the screen has across, after the wins, theirs first.
+std::string short_flight_line(game::session const &game) {
+  std::string wins;
+  if(auto const *const match{game.contest()}) {
+    unsigned int const player{game.selected_player()};
+    wins = std::to_string(match->wins(player)) + "-" + std::to_string(match->wins(1 - player));
+    if(match->over()) return (match->winner() == player ? "You win " : "You lose ") + wins + "  Start: again  B: leave";
+    wins += " ";
+    if(game.lost_aircraft()) return wins + "Aircraft lost";
+  }
+  if(game.player() != game::player_mode::in_aircraft) return wins + "Aircraft lost";
+  auto const readings{graphics::read_hud(game.craft())};
+  return wins + std::to_string(std::lround(readings.airspeed)) + " mph " + std::to_string(std::lround(readings.altitude)) + " ft T" + std::to_string(game.craft().throttle / 2)
+    + " D" + std::to_string(game.aircraft_damage().total) + "/" + std::to_string(game::dogfight::fatal_damage)
+    + (game.craft().stalled && !game.craft().on_ground ? " STALL" : "");
 }
 
 // The benchmark's stages, each timed by itself, and what each found.
@@ -398,10 +484,11 @@ std::pair<uint64_t, uint32_t> rdp_lag_so_far() noexcept {
 
 class benchmark {
 private:
-  enum class stage {runway, airfield, done};
+  enum class stage {runway, airfield, two_players, two_players_firing, done};
   stage current{stage::done};
   double stage_start{0};
-  std::array<stage_result, 2> results{{{.name{"Runway start"}, .key{"runway"}}, {.name{"Over the airfield"}, .key{"airfield"}}}};
+  std::array<stage_result, 4> results{{{.name{"Runway"}, .key{"runway"}}, {.name{"Airfield"}, .key{"airfield"}},
+                                       {.name{"Two players"}, .key{"two_players"}}, {.name{"Two, all firing"}, .key{"two_players_firing"}}}};
   unsigned int second_frames{0};
   double second_start{0};
   uint64_t lag_start{0};
@@ -414,6 +501,12 @@ public:
 
   bool running() const noexcept {return current != stage::done;}
   bool flying_scene() const noexcept {return current == stage::airfield;}
+  // How two players fire, in a stage of theirs.
+  std::optional<firing> two_players() const noexcept {
+    if(current == stage::two_players) return firing::bursts;
+    if(current == stage::two_players_firing) return firing::always;
+    return std::nullopt;
+  }
   unsigned int frame_in_stage() const noexcept {return stage_frames;}
   std::span<stage_result const> outcome() const noexcept {return results;}
   void begin(double const now) noexcept {
@@ -431,7 +524,7 @@ public:
   }
   // Records a frame drawn; true when the stage is over and the next must begin.
   bool record(render::frame_record const &frame, unsigned int const polygons, double const now, bool const scene_finished) {
-    auto &result{results[current == stage::runway ? 0 : 1]};
+    auto &result{results[static_cast<unsigned int>(current)]};
     ++stage_frames;
     auto const [lag, lagged]{rdp_lag_so_far()};
     if(now - stage_start >= warm_up) {
@@ -457,7 +550,7 @@ public:
     }
     bool const over{current == stage::runway ? now - stage_start >= runway_seconds : scene_finished};
     if(over) {
-      current = current == stage::runway ? stage::airfield : stage::done;
+      current = static_cast<stage>(static_cast<unsigned int>(current) + 1);
       stage_start = second_start = now;
       second_frames = 0;
     }
@@ -466,13 +559,12 @@ public:
 };
 
 // A stage's results as the results screen shows them, 39 characters a line at most, to fit the screen's 320 pixels.
-std::array<std::string, 5> summary_lines(stage_result const &result) {
+std::array<std::string, 4> summary_lines(stage_result const &result) {
   auto const summary{render::summarise(result.frames, 0)};
   auto const part{[&](render::frame_part const which){return fixed(summary.parts[static_cast<std::size_t>(which)], 0);}};
   using enum render::frame_part;
   return {
-    std::string{result.name} + ": " + fixed(summary.mean > 0 ? 1000 / summary.mean : 0) + " fps",
-    "  slowest second " + fixed(result.slowest_second) + " fps",
+    std::string{result.name} + ": " + fixed(summary.mean > 0 ? 1000 / summary.mean : 0) + " fps, slowest " + fixed(result.slowest_second),
     "  polygons: mean " + std::to_string(result.frames.empty() ? 0u : result.polygons / static_cast<unsigned int>(result.frames.size()))
       + ", busiest " + std::to_string(result.busiest_polygons),
     "  ms: sim " + part(simulation) + " scene " + part(scene) + " draw " + part(draw),
@@ -519,6 +611,9 @@ int run() {
   // The RDP's Z-buffer, the frame's size, and what it draws with.
   surface_t depth{surface_alloc(FMT_RGBA16, screen_width, screen_height)};
   corncob::n64::rdp_backend backend{depth};
+  // Two players' views take turns with half of it, the RDP drawing one after the other.
+  surface_t half_depth{surface_make_sub(&depth, 0, 0, screen_width, screen_height / 2)};
+  corncob::n64::rdp_backend half_backend{half_depth};
   bool reported_failure{false};
   overlay text;
   surface_t const *last_shown{nullptr};
@@ -534,7 +629,20 @@ int run() {
   bool show_rate{true};
   bool paused{false};
   unsigned int menu_choice{0};
-  std::array<char const *, 4> constexpr menu{"Resume", "Fly again", "Frame rate", "Benchmark"};
+  std::array<char const *, 5> constexpr menu{"Resume", "Fly again", "Two players", "Frame rate", "Benchmark"};
+  // Whether port 2 has a controller to fly with: a mouse has neither Start nor the triggers.
+  auto constexpr second_pad{[]{
+    auto const style{joypad_get_style(JOYPAD_PORT_2)};
+    return style == JOYPAD_STYLE_N64 || style == JOYPAD_STYLE_GCN;
+  }};
+  // A new flight takes the last one's place, which goes first: there isn't the memory for both. It may have frames still
+  // queued for the RSP, which reads model corners its scene keeps.
+  auto start{[&](unsigned int const players, game::flight_scene const *const scene = nullptr, std::optional<firing> const crossed = std::nullopt){
+    rspq_wait();
+    current = {};
+    current = players == 2 ? start_two_players(geometry, cockpit, half_backend, crossed) : start_flight(geometry, cockpit, backend, scene);
+    debugf("Flight started: %s\n", memory_line().c_str());
+  }};
   // The frame rate shown: frames counted over the last half second.
   unsigned int rate_frames{0};
   double rate_start{seconds_now()};
@@ -558,9 +666,11 @@ int run() {
   for(;;) {
     timer.begin();
 #ifdef CORNCOB_N64_PROFILE
-    profile::sampling = bench.flying_scene();
+    profile::sampling = bench.flying_scene() || bench.two_players().has_value();
 #endif // CORNCOB_N64_PROFILE
-    auto const [pad, pressed]{take_controller()};
+    std::array<controller, 2> const controllers{take_controller(0), take_controller(1)};
+    // Either of two players works the menu.
+    joypad_buttons_t const pressed{.raw = static_cast<uint16_t>(controllers[0].pressed.raw | (current.two_players() ? controllers[1].pressed.raw : 0))};
     auto &game{*current.game};
     bool const benchmarking{bench.running()};
     // A press that works the menu or the results, or starts a flight afresh, doesn't reach the flight it leads to.
@@ -569,25 +679,34 @@ int run() {
       // The benchmark's results stay up until Start.
       if(pressed.start) {
         showing_results = false;
-        current = start_flight(geometry, cockpit, backend);
+        start(1);
       }
     } else if(paused) {
       if(pressed.d_up) menu_choice = (menu_choice + static_cast<unsigned int>(menu.size()) - 1) % static_cast<unsigned int>(menu.size());
       if(pressed.d_down) menu_choice = (menu_choice + 1) % static_cast<unsigned int>(menu.size());
       if(pressed.start || pressed.b) paused = false;
-      if(pressed.a) {
+      if(pressed.a && (menu_choice != 2 || current.two_players() || second_pad())) {
         paused = false;
-        if(menu_choice == 1) current = start_flight(geometry, cockpit, backend);
-        if(menu_choice == 2) show_rate = !show_rate;
-        if(menu_choice == 3) {
-          current = start_flight(geometry, cockpit, backend);
+        if(menu_choice == 1) start(current.two_players() ? 2 : 1);
+        if(menu_choice == 2) start(current.two_players() ? 1 : 2);
+        if(menu_choice == 3) show_rate = !show_rate;
+        if(menu_choice == 4) {
+          start(1);
           bench.begin(seconds_now());
         }
       }
       if(!paused) current.game->suspend_clock();
+    } else if(!benchmarking && game.contest() && game.contest()->over()) {
+      // The match won, the game stands still until another begins or the players leave.
+      held = pressed.start || pressed.b;
+      if(pressed.start) {
+        game.press(game::action::pause);
+      } else if(pressed.b) {
+        start(1);
+      }
     } else if(!benchmarking && pressed.start) {
       if(game.finished()) {
-        current = start_flight(geometry, cockpit, backend);
+        start(current.two_players() ? 2 : 1);
         held = true;
       } else {
         paused = true;
@@ -596,12 +715,25 @@ int run() {
     }
     auto &flying{*current.game};
     game::input_state input;
+    game::input_state second_input;
     if(!held && !paused && !benchmarking) {
-      bool const walking{flying.player() == game::player_mode::on_foot && !flying.remote_control()};
-      input = controller_input(pad, walking);
-      if(pressed.c_up) flying.press(game::action::toggle_flaps);
-      if(pressed.c_down) flying.press(flying.render_camera().external ? game::action::first_person : game::action::third_person);
+      auto control{[&](controller const &held_now){
+        bool const walking{flying.player() == game::player_mode::on_foot && !flying.remote_control()};
+        if(held_now.pressed.c_up) flying.press(game::action::toggle_flaps);
+        if(held_now.pressed.c_down) {
+          flying.press(flying.chasing() ? game::action::first_person : game::action::third_person);
+          if(current.two_players() && flying.cockpit_shown() && !flying.chasing()) flying.press(game::action::toggle_cockpit);
+        }
+        return controller_input(held_now.pad, walking);
+      }};
+      input = control(controllers[0]);
+      if(current.two_players()) {
+        flying.select(1);
+        second_input = control(controllers[1]);
+        flying.select(0);
+      }
     }
+    if(current.two_players()) flying.set_second_input(second_input);
     render::mark_frame(render::frame_part::input);
 #ifdef CORNCOB_N64_STILLS
     // A still is of the same moment however fast the frames come: each moves the flight on by a tenth of a second. The
@@ -619,40 +751,29 @@ int run() {
       if(current.scripted) {
         current.scripted->advance(flying, elapsed);
         input = {.stick{current.scripted->stick()}};
+      } else if(current.crossed) {
+        current.crossed->advance(flying, elapsed);
       } else {
         flying.update_frame(flight_now, input);
       }
     }
     render::mark_frame(render::frame_part::simulation);
-    auto const observer{flying.render_camera()};
-    graphics::instrument_telemetry const telemetry{
-      .aircraft{flying.craft()},
-      .controls{input.stick},
-      .paused{flying.is_paused() || paused},
-      .completed{flying.statistics().objectives_completed != 0},
-      .autopilot{flying.autopilot_engaged()},
-      .low_altitude{flying.low_altitude_warning()},
-      .timer{static_cast<uint16_t>(flying.timer())},
-      .bombs{flying.bomb_supply()},
-      .rocket_colour{flying.rocket_indicator_colour()},
-      .damage{&flying.aircraft_damage()},
-    };
-    auto const *const panel{flying.player() == game::player_mode::in_aircraft ? &telemetry : nullptr};
     surface_t *const surface{display_get()};
     render::mark_frame(render::frame_part::swap);
     rdpq_attach(surface, &depth);
     text.begin_frame();
+    std::array<std::string, 2> readings;                                       // Each of two players', on their own half.
     if(showing_results) {
       overlay::box(0, 0, screen_width, screen_height, RGBA32(0, 0, 0, 255));
       text.text(8, 8, "Corncob Redux N64 benchmark");
       text.text(8, 20, memory_line());
-      int y{40};
+      int y{34};
       for(auto const &result : bench.outcome()) {
         for(auto const &line : summary_lines(result)) {
           text.text(8, y, line);
-          y += 12;
+          y += 10;
         }
-        y += 8;
+        y += 5;
       }
       text.text(8, 220, "Start: fly");
     } else if(paused) {
@@ -666,43 +787,69 @@ int run() {
       }
     } else {
       // The RDP draws the frame, unless it can't: the CPU draws it then, and every frame after it, and the RDP copies it.
-      auto &renderer{*current.renderer};
-      backend.settle();
-      auto const timer_value{static_cast<uint16_t>(flying.timer())};
-      bool kept{false};
-      if(backend.finishes_frames()) {
-        kept = renderer.render_kept(flying.world(), observer, flying.frame_number(), timer_value, flying.random_stream(), frame, panel);
-        last_polygons = kept ? backend.polygons() : 0;
-      } else {
-        last_polygons = renderer.render(flying.world(), observer, flying.frame_number(), timer_value, flying.random_stream(), frame, panel).polygons;
-      }
-      if(!kept) {
-        if(!backend.failure().empty() && !reported_failure) {
-          debugf("The RDP stopped drawing: %s\n", backend.failure().c_str());
+      auto draw{[&](corncob::n64::rdp_backend &drawer, game::input_state const &controls){
+        auto &renderer{*current.renderers[flying.selected_player()]};
+        auto const observer{flying.render_camera()};
+        auto const telemetry{game::flight_readings(flying, controls.stick)};
+        auto const *const panel{flying.player() == game::player_mode::in_aircraft ? &telemetry : nullptr};
+        drawer.settle();
+        if(!drawer.finishes_frames()) {
+          last_polygons += renderer.render(flying.world(), observer, flying.frame_number(), telemetry.timer, flying.random_stream(), frame, panel).polygons;
+          return false;
+        }
+        bool const kept{renderer.render_kept(flying.world(), observer, flying.frame_number(), telemetry.timer, flying.random_stream(), frame, panel)};
+        if(kept) last_polygons += drawer.polygons();
+        return kept;
+      }};
+      auto show{[&](corncob::n64::rdp_backend const &drawer){
+        if(!drawer.failure().empty() && !reported_failure) {
+          debugf("The RDP stopped drawing: %s\n", drawer.failure().c_str());
           reported_failure = true;
         }
-        present(frame);
+        present(frame, current.two_players() ? screen_height / 2 : screen_height);
+      }};
+      last_polygons = 0;
+      if(current.two_players()) {
+        // Each view is drawn into its own half of the screen, as a screen of that size.
+        rdpq_detach();
+        for(unsigned int player{0}; player != 2; ++player) {
+          unsigned int const top{player * screen_height / 2};
+          auto half{surface_make_sub(surface, 0, top, screen_width, screen_height / 2)};
+          rdpq_attach(&half, &half_depth);
+          flying.select(player);
+          if(!draw(half_backend, player == 0 ? input : second_input)) show(half_backend);
+          readings[player] = short_flight_line(flying);
+          rdpq_detach();
+        }
+        flying.select(0);
+        rdpq_attach(surface, &depth);
+      } else if(!draw(backend, input)) {
+        show(backend);
       }
     }
     render::mark_frame(render::frame_part::copy);
     if(!showing_results && !paused) {
+      if(current.two_players()) {
+        for(unsigned int player{0}; player != 2; ++player) text.text(4, 4 + static_cast<int>(player * screen_height / 2), readings[player]);
+        overlay::box(0, screen_height / 2 - 1, screen_width, 2, RGBA32(0, 0, 0, 255));
+      }
       if(show_rate || benchmarking) {
-        text.text(4, 4, fixed(shown_rate) + " fps " + fixed(shown_milliseconds, 0) + " ms" + (benchmarking ? "  benchmark" : ""));
+        text.text(4, current.two_players() ? 228 : 4, fixed(shown_rate) + " fps " + fixed(shown_milliseconds, 0) + " ms" + (benchmarking ? "  benchmark" : ""));
       }
       // The PC's notices name its keys after a dash, which the N64 leaves off.
-      if(auto const message{flying.message().substr(0, flying.message().find(" - "))}; !message.empty()) {
+      if(auto const message{flying.message().substr(0, flying.message().find(" - "))}; !message.empty() && !current.two_players()) {
         text.text(4, 16, message, graphics_make_color(255, 255, 255, 255));
       }
       if(flying.finished() && !benchmarking) text.text(92, 60, "Start: fly again");
     }
     // Paused, the frame shown keeps the text it was drawn with, which isn't drawn over it again; only the menu is.
     if(paused) {
-      overlay::box(96, 40, 128, 16 + 12 * static_cast<int>(menu.size()), RGBA32(0, 0, 0, 255));
+      overlay::box(84, 40, 152, 16 + 12 * static_cast<int>(menu.size()), RGBA32(0, 0, 0, 255));
       for(unsigned int item{0}; item != menu.size(); ++item) {
         std::string line{item == menu_choice ? "> " : "  "};
-        line += menu[item];
-        if(item == 2) line += show_rate ? ": on" : ": off";
-        text.text(104, 48 + 12 * static_cast<int>(item), line, item == menu_choice ? graphics_make_color(255, 255, 85, 255) : graphics_make_color(255, 255, 255, 255));
+        line += item != 2 ? menu[item] : current.two_players() ? "One player" : second_pad() ? menu[item] : "Plug in pad 2";
+        if(item == 3) line += show_rate ? ": on" : ": off";
+        text.text(92, 48 + 12 * static_cast<int>(item), line, item == menu_choice ? graphics_make_color(255, 255, 85, 255) : graphics_make_color(255, 255, 255, 255));
       }
     }
     render::mark_frame(render::frame_part::overlay);
@@ -729,18 +876,24 @@ int run() {
       // same frame shows the same view whatever draws it, though a stage that ends after so many seconds may still end at
       // another frame.
       unsigned int const shown_frame{bench.frame_in_stage() + 1};
-      debugf("%s frame %u: %u polygons\n", bench.flying_scene() ? "Airfield" : "Runway", shown_frame, last_polygons);
+      std::string const flown{bench.flying_scene() ? "airfield" : bench.two_players() == firing::bursts ? "two players" : bench.two_players() ? "two players firing" : "runway"};
+      debugf("%s frame %u: %u polygons\n", flown.c_str(), shown_frame, last_polygons);
+      std::array<unsigned int, 1> constexpr runway_stills{15};
       std::array<unsigned int, 8> constexpr airfield_stills{40, 80, 120, 160, 200, 240, 280, 300};
-      if((!bench.flying_scene() && shown_frame == 15) || (bench.flying_scene() && std::ranges::contains(airfield_stills, shown_frame))) {
+      std::array<unsigned int, 4> constexpr two_player_stills{40, 100, 120, 200};
+      if(bench.flying_scene() ? std::ranges::contains(airfield_stills, shown_frame) : std::ranges::contains(bench.two_players() ? std::span<unsigned int const>{two_player_stills} : runway_stills, shown_frame)) {
         rspq_wait();
-        debugf("Still: %s frame %u\n", bench.flying_scene() ? "airfield" : "runway", shown_frame);
+        debugf("Still: %s frame %u\n", flown.c_str(), shown_frame);
         dump(*surface);
       }
 #endif // CORNCOB_N64_STILLS
-      bool const scene_finished{current.scripted && current.scripted->finished()};
+      bool const scene_finished{(current.scripted && current.scripted->finished()) || (current.crossed && current.crossed->finished())};
       if(bench.record(record, last_polygons, shown, scene_finished)) {
         if(bench.flying_scene()) {
-          current = start_flight(geometry, cockpit, backend, landing);
+          start(1, landing);
+          bench.stage_ready(seconds_now());
+        } else if(bench.two_players()) {
+          start(2, nullptr, bench.two_players());
           bench.stage_ready(seconds_now());
         } else {
           report(bench.outcome());
@@ -765,7 +918,7 @@ int main() {
   display_init(RESOLUTION_320x240, DEPTH_16_BPP, 3, GAMMA_NONE, FILTERS_RESAMPLE);
   rdpq_init();
   joypad_init();
-  vi_install_vblank_handler(read_controller, nullptr);
+  vi_install_vblank_handler(read_controllers, nullptr);
   if(!is_memory_expanded()) {
     // The renderer's frame buffers need more than the 4 MB a console has without the Expansion Pak: see README.md.
     surface_t *const surface{display_get()};
