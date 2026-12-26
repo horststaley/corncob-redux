@@ -60,6 +60,13 @@ struct weapon_supply {
   int16_t missile_offset{240};
 };
 
+// Where a player is watching from, for what goes by the players' distance.
+struct combat_viewer {
+  maths::world_position position{0, 0, 0};
+  bool on_foot{false};
+  bool playing{false};
+};
+
 struct sound_cues {
   uint32_t gunshots{0};
   uint32_t missiles{0};
@@ -72,17 +79,18 @@ private:
   world::theatre &theatre;
   maths::random_source random;
   flight::time_step tick_step;
-  maths::world_position current_observer{0, 0, 0};
-  bool observer_on_foot{false};
-  unsigned int observing_player{0};
+  std::array<combat_viewer, 2> viewers;
   uint32_t current_tick{0};
-  std::array<vehicle_effects, 2> hit_vehicle_effects;                          // One each for two players.
+  std::array<vehicle_effects, 2> hit_vehicle_effects;
   uint16_t vehicle_site_rest{300};
   uint16_t crater_arm_timer{2900};
   unsigned int scenery_count;
   unsigned int effect_cursor{0};
-  unsigned int bullet_cursor{0};
-  weapon_supply supply;
+  // Two players' weapons, their rounds each from a pool of their own once the second has joined, and the one selected.
+  std::array<weapon_supply, 2> supplies;
+  std::array<unsigned int, 2> bullet_cursors{0, 0};
+  unsigned int selected{0};
+  std::vector<uint8_t> firers;                                                 // Over the objects: the player who fired each, counted from 1, or 0.
   sortie_statistics statistics;
   sound_cues cues;
   std::vector<uint64_t> contact_pairs;
@@ -104,7 +112,9 @@ private:
   std::optional<overlap_candidate> overlap_candidate_of(uint32_t index) const;
   bool overlap_candidates_hold() const;
   void detonate(unsigned int index);
-  void update_projectile(unsigned int index, maths::world_position const &observer, flight::time_step step);
+  void mark_fired(unsigned int index) noexcept;
+  unsigned int nearest_viewer(maths::world_position const &position) const noexcept;
+  void update_projectile(unsigned int index, flight::time_step step);
 
 public:
   static unsigned int constexpr effect_capacity{320};
@@ -113,6 +123,13 @@ public:
 
   combat(resources::geometry_bank const &geometry, world::theatre &theatre, uint32_t seed = 2'949'243u);
   maths::random_source &random_stream() noexcept;
+  // The player who fires, arms, rearms and is asked about from now on, 0 or 1; any other number changes nothing.
+  void select_player(unsigned int player) noexcept;
+  unsigned int selected_player() const noexcept;
+  // The player who fired the round, missile or bomb, or planted the charge, that is now at this index; none for the rest.
+  std::optional<unsigned int> owner(unsigned int index) const noexcept;
+  // Adds a pool of rounds for the second player after every other object, or takes it away again.
+  void second_pool(bool wanted);
   void impact_sound() noexcept;
   vehicle_effects take_vehicle_effects(unsigned int player = 0);
   void observe_vehicle_site(uint16_t rest) noexcept;
@@ -129,6 +146,8 @@ public:
   void detonate_object(unsigned int index);
   void fire(weapon_controls const &controls, weapon_origin const &origin, uint32_t tick, flight::time_step step);
   void move(maths::world_position const &observer, flight::time_step step, bool on_foot = false, uint32_t fast_ticks = 0, unsigned int player = 0);
+  // The same with each player's own view: a bomb arms far enough from who dropped it, or from the nearest player.
+  void move(std::array<combat_viewer, 2> const &players, flight::time_step step, uint32_t fast_ticks);
   void collide(unsigned int a, unsigned int b);
   void collisions(maths::world_position const &observer);
   void advance(maths::world_position const &observer, flight::time_step step);
