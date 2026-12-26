@@ -326,6 +326,52 @@ void check_leftovers(geometry_bank const &geometry) {
   require(std::ranges::count_if(placed, [](auto const &object){return object.flags != 0;}) == 2, "more than the two aircraft came into the next match");
 }
 
+void check_left(geometry_bank const &geometry) {
+  /// Whoever leaves their aircraft fires and sets off nothing from then on, also before the step that counts it
+  for(unsigned int const player : {0u, 1u}) {
+    fight both{geometry};
+    auto &objects{const_cast<world::theatre &>(both.session.world()).objects};
+    auto const added{std::span{objects}.last(2 * game::combat::bullet_capacity + game::combat::effect_capacity)};
+    auto const fired{[&]{
+      return std::ranges::count_if(added, [](auto const &slot){return slot.flags != 0 && slot.type != world::object_type::aircraft;});
+    }};
+    both.session.select(player);
+    both.session.press(game::action::eject);
+    both.session.press(game::action::plant_charge);
+    both.session.press(game::action::arm_charges);
+    game::input_state const firing{.weapons{.gun{true}}};
+    both.session.set_second_input(firing);
+    both.session.advance(firing);
+    require(both.score()[1 - player] == 1, "leaving the aircraft is no loss");
+    // The other's gun fires; theirs doesn't.
+    require(fired() == 1, "one who had left their aircraft fired, or planted a charge");
+  }
+}
+
+void check_slots(geometry_bank const &geometry) {
+  /// Another match gives both an aircraft, whichever slot the pool's next is
+  for(unsigned int const player : {0u, 1u}) {
+    fight both{geometry};
+    auto &session{both.session};
+    auto &objects{const_cast<world::theatre &>(session.world()).objects};
+    auto const slots{std::span{objects}.last(2 * game::combat::bullet_capacity + game::combat::effect_capacity).first(game::combat::effect_capacity)};
+    auto const standing{[](auto const &slot){return slot.type == world::object_type::aircraft && slot.flags != 0;}};
+    std::array const starts{game::start_place{maths::world_position{session.craft().position}, {}},
+                            game::start_place{both.of(1, [](game::session &game){return maths::world_position{game.craft().position};}), {.heading{32'768}}}};
+    // A bomb takes the only free slot, the one before the player's aircraft, so that the pool goes on from theirs.
+    auto const theirs{std::ranges::find_if(slots, [&](auto const &slot){
+      return standing(slot) && slot.position.x == starts[player].position.x;
+    })};
+    require(theirs != slots.end(), "a player has no aircraft in the pool");
+    fill(slots);
+    auto const at{static_cast<size_t>(theirs - slots.begin())};
+    slots[(at + slots.size() - 1) % slots.size()].flags = 0;
+    session.press(game::action::drop_bomb);
+    session.begin_dogfight(starts);
+    require(std::ranges::count_if(slots, standing) == 2, "a player's start took away the other's new aircraft");
+  }
+}
+
 } // anonymous namespace
 
 int main() {
@@ -336,6 +382,8 @@ int main() {
   check_match(geometry);
   check_no_room(geometry);
   check_leftovers(geometry);
+  check_left(geometry);
+  check_slots(geometry);
   std::cout << "Two players fight to five wins, start again after each loss, and play again" << std::endl;
   return EXIT_SUCCESS;
 }

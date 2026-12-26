@@ -237,7 +237,7 @@ void session::press(action const command) {
   }
   if(paused || visiting_tower || finished() || out(*this)) return;
   bool const flying{mode == player_mode::in_aircraft || (remote && controlled_aircraft)};
-  bool const armed{!course && !(match && match->waiting(selected))};           // Who has lost their aircraft fights again in the next.
+  bool const armed{!course && may_fire(selected)};
   switch(command) {
   case action::throttle_up:
     if(!flying || landing.crash_landing) break;
@@ -875,7 +875,7 @@ void session::advance_step(input_state const &requested, flight::time_step const
   if(course) input.weapons = {};
   if(match) {
     for(unsigned int const player : {0u, 1u}) {
-      if(match->waiting(player)) inputs[player].weapons = {};
+      if(!may_fire(player)) inputs[player].weapons = {};
     }
   }
   if(recording && !paused && !visiting_tower) {
@@ -1265,10 +1265,12 @@ void session::add_second_player(maths::world_position const &position, maths::an
 void session::start_in_aircraft(maths::world_position const &position, maths::angles const attitude) {
   /// All the player had is new but how they like their view; the aircraft they had is gone, its slot free for the new one
   /// Looking around ends too, as on leaving an aircraft: it takes the stick from the aircraft
-  auto const flags{controlled_aircraft ? std::exchange(theatre.objects[*controlled_aircraft].flags, uint16_t{0}) : uint16_t{0}};
+  // In another match the other's new aircraft can have it already.
+  bool const theirs{controlled_aircraft && !(other && other->controlled_aircraft == controlled_aircraft)};
+  auto const flags{theirs ? std::exchange(theatre.objects[*controlled_aircraft].flags, uint16_t{0}) : uint16_t{0}};
   auto const index{weapons.spawn(world::object_type::aircraft, position)};
   if(!index) {
-    if(controlled_aircraft) theatre.objects[*controlled_aircraft].flags = flags;
+    if(theirs) theatre.objects[*controlled_aircraft].flags = flags;
     throw std::runtime_error{"No free aircraft slot"};
   }
   player_state fresh;

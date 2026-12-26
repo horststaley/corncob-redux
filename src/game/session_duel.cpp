@@ -102,6 +102,10 @@ void session::start_again(unsigned int const player, start_place const &place) {
   }
   select(chosen);
 }
+bool session::may_fire(unsigned int const player) const noexcept {
+  /// Who has lost their aircraft fights again in the next, from the moment they leave it
+  return !match || (!match->waiting(player) && state_of(player).mode == player_mode::in_aircraft);
+}
 dogfight const *session::contest() const noexcept {
   return match ? &*match : nullptr;
 }
