@@ -552,9 +552,10 @@ void session::enter_aircraft(unsigned int const index) {
     notice = "Aircraft re-entered";
     return;
   }
-  weapons.rearm();
   if(controlled_aircraft) theatre.objects[*controlled_aircraft].aircraft_parking_flags |= aircraft_parking::keep_pose;
   controlled_aircraft = index;
+  notice = "Aircraft boarded - +/- throttle, arrows fly, Z/X rudder, F flaps, E exits"; // Before all else, as it can run out of memory.
+  weapons.rearm();
   aircraft = flight::aircraft_state{};
   rocket_timer = {
     .previous_tick{static_cast<uint16_t>(fast_ticks >> 6)},
@@ -585,7 +586,6 @@ void session::enter_aircraft(unsigned int const index) {
   mode = player_mode::in_aircraft;
   remote = false;
   cockpit = true;
-  notice = "Aircraft boarded - +/- throttle, arrows fly, Z/X rudder, F flaps, E exits";
 }
 
 void session::check_aircraft_entry() {
@@ -1241,23 +1241,19 @@ void session::start_in_aircraft(maths::world_position const &position, maths::an
     if(controlled_aircraft) theatre.objects[*controlled_aircraft].flags = flags;
     throw std::runtime_error{"No free aircraft slot"};
   }
-  bool const cockpit_kept{cockpit};
-  begin_life(position);
-  theatre.objects[*index].attitude = attitude;
-  enter_aircraft(*index);
-  cockpit = cockpit_kept;
-  refresh_enemies();
-}
-void session::begin_life(maths::world_position const &position) {
-  /// Nothing of the player's last life is left, nor of what was about to happen to them, but how they like their view
   player_state fresh;
   fresh.rear = rear;
   fresh.chase_view = chase_view;
   fresh.ground_detail = ground_detail;
   fresh.person.position = maths::world_position{position};
   enemies.release(selected);                                                   // A rescue or a capture was the last life's.
+  bool const cockpit_kept{cockpit};
   static_cast<player_state &>(*this) = std::move(fresh);
+  theatre.objects[*index].attitude = attitude;
+  enter_aircraft(*index);
+  cockpit = cockpit_kept;
   if(selected == 0) parking.new_arrival = false;
+  refresh_enemies();
 }
 maths::world_position session::observer() const {
   /// The camera's position alone: the simulation reads it for every object it updates, each step
@@ -1746,21 +1742,23 @@ void session::set_experimental_clearance(bool const permitted) noexcept {
 void session::begin_scripted_flight(maths::world_position const &position, maths::angles const attitude, int16_t const speed,
                                     uint16_t const throttle, bool const flaps, uint32_t const seed, bool const experimental) {
   /// A new aircraft flying from here for a scripted flight: seeded, invulnerable and without radio messages
+  // One of two players starts again for it, first, as that changes nothing if there is no room.
+  if(other) start_in_aircraft(position, attitude);
   random = maths::random_source{seed};
   messages = false;
   set_invincible(true);
   set_experimental_clearance(true);
-  auto const index{weapons.spawn(world::object_type::aircraft, position)};
-  if(!index) throw std::runtime_error{"No free aircraft slot"};
-  auto &object{theatre.objects[*index]};
-  object.flags &= static_cast<uint16_t>(~0x104u);
-  if(experimental) object.flags |= 0x2000;
-  if(other) {
-    // one of two players begins as when starting again
-    if(controlled_aircraft) theatre.objects[*controlled_aircraft].flags = 0;
-    begin_life(position);
+  if(!other) {
+    auto const index{weapons.spawn(world::object_type::aircraft, position)};
+    if(!index) throw std::runtime_error{"No free aircraft slot"};
+    auto &object{theatre.objects[*index]};
+    object.flags &= static_cast<uint16_t>(~0x104u);
+    if(experimental) object.flags |= 0x2000;
+    enter_aircraft(*index);
+  } else if(experimental) {
+    theatre.objects[*controlled_aircraft].flags |= 0x2000;
+    aircraft.variant = flight::aircraft_variant::experimental;
   }
-  enter_aircraft(*index);
   aircraft.position = position;
   aircraft.attitude = attitude;
   aircraft.world_to_body = maths::make_rotation(attitude);

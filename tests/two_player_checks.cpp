@@ -292,11 +292,12 @@ void check_scripted(corncob::resources::geometry_bank const &geometry) {
     session.add_second_player(player == 1 ? at_portal : away, {});
     session.select(player);
     session.press(game::action::toggle_look);
-    require(session.look_mode_on(), "the player is not looking around");
+    session.press(game::action::toggle_cockpit);
+    require(session.look_mode_on() && !session.cockpit_shown(), "the player is not looking around without the panel");
     session.advance({});
     require(session.statistics().objectives_completed == 1, "the player did not meet the portal");
     session.begin_scripted_flight({200'000, 0, 30'000}, {}, 5000, 100, false, 1);
-    require(!session.look_mode_on(), "looking around outlasted the life it began in");
+    require(!session.look_mode_on() && !session.cockpit_shown(), "looking around outlasted the life it began in, or the panel came back");
     require(std::ranges::count_if(session.world().objects, [](auto const &object){return object.type == world::object_type::aircraft && object.flags != 0;}) == 2, "the aircraft of the last life is still there");
     session.advance({});
     require(std::abs(session.craft().position.x - 200'000) < 10'000, "a portal met in the last life took the scripted flight away");
@@ -710,6 +711,7 @@ void check_no_room(corncob::resources::geometry_bank const &geometry) {
   game::session full{geometry, std::move(parked)};
   for(unsigned int step{0}; step != 200 && full.player() == game::player_mode::on_foot; ++step) full.advance({});
   require(full.player() == game::player_mode::in_aircraft, "a pilot did not board the aircraft beside them");
+  full.add_second_player({place.x + 10'000, place.y, place.z}, {});
   fill(full, placed + 1);
   auto const &own{full.world().objects[placed]};
   auto const flags{own.flags};
@@ -721,6 +723,14 @@ void check_no_room(corncob::resources::geometry_bank const &geometry) {
     refused = true;
   }
   require(refused && full.player() == game::player_mode::in_aircraft && full.craft().position == stood && flags != 0 && own.flags == flags, "a player who could not start again lost their aircraft");
+  auto stream{full.random_stream()};
+  refused = false;
+  try {
+    full.begin_scripted_flight({place.x + 5000, place.y, 30'000}, {}, 5000, 100, false, 1);
+  } catch(std::runtime_error const &) {
+    refused = true;
+  }
+  require(refused && full.craft().position == stood && !full.aircraft_damage().invincible && full.random_stream().next() == stream.next(), "a scripted flight that could not begin changed the game");
 }
 
 void check_late(corncob::resources::geometry_bank const &geometry) {
