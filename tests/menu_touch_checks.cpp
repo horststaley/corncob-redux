@@ -568,6 +568,18 @@ void check_twice(workshop const &shop) {
   }
 }
 
+void check_bars(workshop const &shop) {
+  /// The black beside the picture goes on where any key does, and is nothing to tap elsewhere
+  for(auto const &each : scenarios()) {
+    for(auto const &[x, y] : {std::pair{-300, 200}, {940, 200}, {320, -300}, {320, 700}}) {
+      auto const shown{shop.open(each, "one")};
+      bool const any{shown->front.tappable().empty() && each.page != interface_page::training_value};
+      auto const took{shown->front.tap(x, y)};
+      check(took == (any ? std::optional<std::string>{"any"} : std::nullopt), std::format("a tap beside the picture at {}, {} on the page of {} takes {}", x, y, each.name, took.value_or("nothing")));
+    }
+  }
+}
+
 void check_stale(workshop const &shop) {
   /// What was drawn before a key, a letter or another tap changed the page takes nothing, until it is drawn again
   auto const all{scenarios()};
@@ -619,6 +631,18 @@ void check_stale(workshop const &shop) {
     shown->front.set_fullscreen(true);
     shown->draw();
     check(!touch.release(at, 1.1), "a tap held while the window changed took an option");
+  }
+  // Nor once the wheel has turned, though its page stays.
+  {
+    auto const shown{shop.open(named("options"), "one")};
+    auto const spot{shown->front.tappable()[1]};
+    render::frame_point const at{(spot.left + spot.right) / 2.0, (spot.top + spot.bottom) / 2.0};
+    game::menu_touch touch{shown->front};
+    touch.frame(0);
+    touch.press(at, 1);
+    shown->front.wheel(1);
+    shown->draw();
+    check(!touch.release(at, 1.1), "a tap held while the wheel turned took an option");
   }
   // Nor where something other than a key has changed the page.
   {
@@ -869,6 +893,13 @@ void check_touch(workshop const &shop) {
   touch.press(resume, now + 5);
   touch.cancel();
   check(!touch.release(resume, now + 5.1) && front.current_page() == interface_page::menu, "a press cancelled chose something");
+  // A flight gone on with and left again before any frame never showed, so that a tap is meant for the menu.
+  now += 6;
+  touch.frame(now);
+  front.command(accept);
+  check(front.in_flight(), "Enter didn't go on with the flight");
+  front.show_menu();
+  check(tap(place(0), 0).has_value() && front.in_flight(), "a tap after a flight of no frame at all is refused");
 }
 
 } // anonymous namespace
@@ -893,6 +924,7 @@ int main(int const argc, char const *const argv[]) {
   check_backslashes(shop);
   check_names(shop);
   check_deleting(shop);
+  check_bars(shop);
   check_touch(shop);
   std::filesystem::remove_all(scratch);
   if(failures != 0) return EXIT_FAILURE;
