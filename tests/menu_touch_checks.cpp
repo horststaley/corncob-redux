@@ -86,8 +86,10 @@ void check_places() {
       }
     }
   }
-  auto const nowhere{render::point_in_frame(5, 5, 0, 0, 0, 0, menu)};
-  check(nowhere.x < 0 && nowhere.y < 0, "a point is in a frame that isn't shown");
+  for(auto const &[width, height] : {std::pair{0, 0}, {0, 10}, {10, 0}}) {
+    auto const nowhere{render::point_in_frame(5, 5, 0, 0, width, height, menu)};
+    check(nowhere.x < 0 && nowhere.y < 0, "a point is in a frame that isn't shown");
+  }
 }
 
 // The menus over a career of their own, in a folder of theirs.
@@ -579,6 +581,59 @@ void check_scrolling(workshop const &shop) {
   check(left.size() == 1 && left.front().definition == "dusk", "the wheel over the question had another world deleted");
 }
 
+void check_lists(workshop const &shop) {
+  /// Where a list stands: as the keys leave it, under a tap, and once it is left
+  auto const all{scenarios()};
+  auto named{[&](std::string_view const name)->scenario const& {return *std::ranges::find(all, name, &scenario::name);}};
+  auto row_of{[](menus &shown, unsigned int const choice){
+    shown.draw();
+    auto const spots{shown.front.tappable()};
+    auto const found{std::ranges::find(spots, decltype(game::menu_spot::act){choice}, &game::menu_spot::act)};
+    return found == spots.end() ? std::optional<game::menu_spot>{} : *found;
+  }};
+  for(auto const &[name, rows] : {std::pair{"options", 19u}, {"pilots to activate", 14u}, {"open worlds", 6u}, {"other worlds", 6u}}) {
+    auto const shown{shop.open(named(name), "one")};
+    std::string const about{std::string{" of "} + name};
+    for(unsigned int n{0}; n != rows; ++n) shown->front.command(down);
+    check(first_row(*shown) == 1 && row_of(*shown, rows), "the arrow down to the first row that doesn't show moves the list by other than a row" + about);
+    // What a tap takes in a list the arrows moved stays under the finger.
+    auto const before{row_of(*shown, 1).value_or(game::menu_spot{})};
+    shown->front.tap(before.right - 4, before.top + 4);
+    if(shown->front.current_page() != named(name).page) continue;
+    auto const after{row_of(*shown, 1)};
+    check(after && after->top == before.top, "a tap in a list the arrows moved puts what it took elsewhere" + about);
+  }
+  // A list left is placed anew, and so is one whose worlds change.
+  auto const left{shop.open(named("pilots to activate, dragged"), "one")};
+  left->front.command(home);
+  left->front.drag(3);
+  left->type("~rca");
+  check(left->front.current_page() == interface_page::open_theatre && first_row(*left) == 0, "a list stands as another was dragged");
+  auto const turned{shop.open(named("other worlds, dragged"), "one")};
+  turned->front.command(next);
+  turned->front.command(previous);
+  check(first_row(*turned) == 0, "the worlds changed stand as those before were dragged");
+  // Between two, the nearer is taken.
+  auto const between{shop.open(named("combat"), "one")};
+  auto const near{row_of(*between, 5).value_or(game::menu_spot{})};
+  check(between->front.tap(near.left - 4, near.bottom - 2) == "5", "a tap beside two choices takes the farther");
+  // What stands under the controls' list stays chosen as that is dragged.
+  auto const dragged{shop.open(named("controls"), "one")};
+  auto const still{shop.open(named("controls"), "two")};
+  for(auto *const each : {dragged.get(), still.get()}) {
+    each->front.options().bindings[0].key = 'P';
+    each->front.command(end);
+    each->front.command(up);
+  }
+  dragged->front.drag(-3);
+  for(auto *const each : {dragged.get(), still.get()}) each->front.command(accept);
+  check(!dragged->front.capturing_binding() && files_in(dragged->folder) == files_in(still->folder), "a drag of the controls moves the choice under them");
+  // What a drag moves can't be tapped where it stood, until it is drawn again.
+  auto const moved{shop.open(named("options"), "one")};
+  moved->front.drag(1);
+  check(moved->front.tappable().empty(), "a list just dragged can be tapped where it stood");
+}
+
 void check_twice(workshop const &shop) {
   /// A second tap before the game takes the launch the first asked for does nothing
   auto const all{scenarios()};
@@ -591,8 +646,9 @@ void check_twice(workshop const &shop) {
     auto const &spot{*std::ranges::find_if(spots, [&](game::menu_spot const &each){return name_of(each.act) == item;})};
     twice->tap(spot);
     twice->tap(spot);
-    twice->type("\n");
+    twice->type("i\n");
     once->tap(spot);
+    check(twice->front.current_page() == once->front.current_page(), std::format("a letter after two taps on {} of {} leaves the page", item, name));
     check(files_in(twice->folder) == files_in(once->folder), std::format("two taps on {} of {} changed the career twice", item, name));
     auto const launch{twice->front.take_launch()};
     auto const expected{once->front.take_launch()};
@@ -689,17 +745,18 @@ void check_stale(workshop const &shop) {
     shown->draw();
     check(!touch.release(at, 1.1), "a tap held while the window changed took an option");
   }
-  // Nor once the wheel has turned, though its page stays.
-  {
-    auto const shown{shop.open(named("options"), "one")};
-    auto const spot{shown->front.tappable()[1]};
+  // Nor once the wheel has turned or a letter was typed, though its page stays.
+  for(auto const &[name, item, act] : {std::tuple{"options", 1u, std::function<void(game::front_end &)>{[](auto &front){front.wheel(1);}}},
+                                       {"combat", 9u, [](auto &front){front.character('p');}}}) {
+    auto const shown{shop.open(named(name), "one")};
+    auto const spot{shown->front.tappable()[item]};
     render::frame_point const at{(spot.left + spot.right) / 2.0, (spot.top + spot.bottom) / 2.0};
     game::menu_touch touch{shown->front};
     touch.frame(0);
     touch.press(at, 1);
-    shown->front.wheel(1);
+    act(shown->front);
     shown->draw();
-    check(!touch.release(at, 1.1), "a tap held while the wheel turned took an option");
+    check(!touch.release(at, 1.1) && shown->front.current_page() == named(name).page && !shown->front.quitting(), std::string{"a tap held while the wheel turned or a letter was typed took a choice of the page of "} + name);
   }
   // Nor where something other than a key has changed the page.
   {
@@ -734,6 +791,53 @@ void check_stale(workshop const &shop) {
   report->draw();
   report->tap(row);
   check(!report->tap(row) && report->front.current_page() == interface_page::theatre_records, "a tap on the list under a report left it");
+}
+
+void check_rows(workshop const &shop) {
+  /// What a finger is told to have scrolled, and which presses count
+  auto const all{scenarios()};
+  auto const &options{*std::ranges::find(all, std::string_view{"options"}, &scenario::name)};
+  render::frame_point constexpr low{200, 200};
+  render::frame_point constexpr high{200, 150};
+  // Rows scrolled are told once, and not of a drag that was dropped or whose page a key has left.
+  auto const shown{shop.open(options, "one")};
+  game::menu_touch touch{shown->front};
+  auto dragged{[&](double const now){
+    shown->draw();
+    touch.frame(now);
+    touch.press(low, now + 1);
+    touch.move(high, now + 1.1);
+  }};
+  dragged(0);
+  auto const told{touch.release(high, 1.2)};
+  check(told && told->rows == 3 && !told->item, "a drag over the options isn't told as 3 rows");
+  shown->front.command(home);
+  dragged(2);
+  touch.cancel();
+  check(!touch.release(high, 3.2), "a drag dropped is told as it lifts");
+  shown->front.command(home);
+  dragged(4);
+  shown->front.command(cancel);
+  shown->draw();
+  check(shown->front.current_page() != options.page && !touch.release(high, 5.2), "a drag is told of the page a key has since shown");
+  // A page settles from the frame that shows it, not from the first press on it.
+  auto const settled{shop.open(options, "one")};
+  game::menu_touch finger{settled->front};
+  auto const spot{settled->front.tappable()[1]};
+  render::frame_point const at{(spot.left + spot.right) / 2.0, (spot.top + spot.bottom) / 2.0};
+  finger.frame(0);
+  finger.press(at, 1);
+  check(finger.release(at, 1.1).has_value(), "the first press on a page that has settled is no tap");
+  // One that follows a key before the next frame is a tap of its own.
+  settled->front.command(down);
+  settled->draw();
+  finger.press(at, 2);
+  check(finger.release(at, 2.1).has_value(), "a press right after a key is no tap");
+  // In flight there is nothing to tap.
+  settled->front.begin_flight();
+  finger.frame(3);
+  finger.press(at, 5);
+  check(!finger.release(at, 5.1), "a press in flight is told as one on the menus");
 }
 
 void check_edges(workshop const &shop) {
@@ -974,8 +1078,10 @@ int main(int const argc, char const *const argv[]) {
   std::set<interface_page> seen;
   for(auto const &each : scenarios()) check_page(shop, each, seen);
   check_scrolling(shop);
+  check_lists(shop);
   check_twice(shop);
   check_stale(shop);
+  check_rows(shop);
   check_edges(shop);
   check_words(shop);
   check_backslashes(shop);
