@@ -985,7 +985,7 @@ void session::advance_step(input_state const &requested, flight::time_step const
   auto const previous_objectives{weapons.stats().objectives_completed};
   // the original proximity channels consume the previous object pass before rebuilding their distances
   audible_proximity = enemies.proximity();
-  weapons.move(observer, step, contexts.front().on_foot, fast_ticks);
+  weapons.move(observer, step, contexts.front().on_foot, fast_ticks, contexts.front().player);
   // Two players keep the airfield they began at, whichever tower one of them nears.
   enemies.advance(std::span{contexts}.first(playing[0] && playing[1] ? 2 : 1), step, other.has_value());
   if(auto const reset{enemies.felt(0).parking}; step.clock_tick && reset != parking_reset::unchanged) {
