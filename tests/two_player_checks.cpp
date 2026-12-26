@@ -310,6 +310,106 @@ void check_census(corncob::resources::geometry_bank const &geometry) {
   }
 }
 
+void check_census_moved(corncob::resources::geometry_bank const &geometry) {
+  /// They are counted again as a player joins, starts again or is moved, around those still in the game alone
+  auto launched{[&](uint32_t const seed, bool const again, bool const other_out){
+    world::theatre theatre;
+    theatre.start = {other_out ? 0 : 10'000'000, 0, 0};
+    auto place{[&](world::object_type const type, maths::world_position const &position, unsigned int const quality, uint16_t const timer){
+      theatre.objects.push_back({
+        .position{maths::world_position{position}},
+        .attitude{},
+        .type{type},
+        .flags{static_cast<uint16_t>((geometry.definition(type).flags & ~0x7000u) | (quality << 12))},
+        .timer{timer},
+      });
+    }};
+    int32_t constexpr away{4'000'000};
+    place(world::object_type::saucer, {0, 0, 30'000}, 2, 32'000);
+    for(int32_t i{0}; i != 4; ++i) place(world::object_type::kla, {(other_out ? away : 0) + i * 1000, 0, 30'000}, 0, 24'000);
+    place(world::object_type::rescue_van, {away, 0, 0}, 0, 20'000);
+    game::session session{geometry, std::move(theatre)};
+    maths::world_position const far{8'000'000, 0, 30'000};
+    session.start_in_aircraft(far, {});
+    if(other_out) {
+      session.add_second_player({away, 0, 50}, {});
+      session.select(1);
+      session.press(game::action::eject);
+      auto &objects{const_cast<world::theatre &>(session.world()).objects};
+      auto &van{*std::ranges::find(objects, world::object_type::rescue_van, &world::placed_object::type)};
+      van.flags |= std::to_underlying(world::object_flag::special);
+      for(unsigned int step{0}; step != 100 && session.player() == game::player_mode::on_foot; ++step) {
+        van.position = maths::world_position{session.pilot().position};
+        session.advance({});
+      }
+      require(session.player() == game::player_mode::rescued, "a player was not rescued");
+      session.select(0);
+      const_cast<world::theatre &>(session.world()).start.x = 10'000'000;
+    } else if(again) {
+      session.add_second_player({far.x + 10'000, 0, 30'000}, {});
+    }
+    session.relocate({.title{}, .position{other_out ? 0 : far.x, 0, 30'000}});
+    session.random_stream() = maths::random_source{seed};
+    if(again) {
+      session.select(1);
+      session.start_in_aircraft({0, 0, 30'000}, {});
+      session.select(0);
+    } else if(!other_out) {
+      session.add_second_player({0, 0, 30'000}, {});
+    }
+    session.advance({});
+    return std::ranges::count(session.world().objects, world::object_type::kla, &world::placed_object::type);
+  }};
+  bool one_launched{false};
+  for(uint32_t seed{0}; seed != 20; ++seed) {
+    require(launched(seed, false, false) == 4 && launched(seed, true, false) == 4, "the enemies near a player who had just begun were not counted");
+    one_launched = one_launched || launched(seed, false, true) > 4;
+  }
+  require(one_launched, "the enemies near a player who is out were counted");
+}
+
+void check_arrival(corncob::resources::geometry_bank const &geometry) {
+  /// Whoever begins aboard and leaves boards another aircraft only beside it, not from afar as one who arrives on foot
+  auto place{[&](world::theatre &theatre, world::object_type const type, maths::world_position const &position){
+    theatre.objects.push_back({
+      .position{maths::world_position{position}},
+      .attitude{},
+      .type{type},
+      .flags{geometry.definition(type).flags},
+      .timer{20'000},
+    });
+  }};
+  auto near_tower{[&]{
+    world::theatre theatre;
+    theatre.start = {3001 - 2 * 65'536, -16'000, 0};
+    place(theatre, world::object_type::control_tower, {0, 0, 0});
+    place(theatre, world::object_type::aircraft, theatre.start);
+    theatre.objects.back().aircraft_parking_flags = game::aircraft_parking::positioned;
+    return theatre;
+  }};
+  int32_t constexpr height{corncob::flight::landing_state::aircraft_height};
+  for(unsigned int const player : {0u, 1u}) {
+    game::session session{geometry, near_tower()};
+    auto const &start{session.world().start};
+    // Beyond the reach of one beside it, and for the second, nearer than the first, who stands 3000 away.
+    maths::world_position const near{start.x + (player == 0 ? 5000 : 2500), start.y, height};
+    if(player == 0) session.start_in_aircraft(near, {});
+    else session.add_second_player(near, {});
+    session.advance({});
+    session.select(player);
+    session.press(game::action::eject);
+    session.advance({});
+    session.advance({});
+    require(session.player() == game::player_mode::on_foot, "a player who left their aircraft was put aboard another from afar");
+    if(player == 0) continue;
+    session.start_in_aircraft({start.x + 100'000, start.y, height}, {});
+    session.select(0);
+    require(session.player() == game::player_mode::on_foot, "the first player did not wait to board");
+    session.advance({});
+    require(session.player() == game::player_mode::in_aircraft, "the second player's part ended the first's arrival");
+  }
+}
+
 void check_step(corncob::resources::geometry_bank const &geometry) {
   /// Within a step both players move after the picture is drawn, not one before it, and it is the selected player's
   two_player_game both{geometry};
@@ -351,6 +451,18 @@ void check_whole_game(corncob::resources::geometry_bank const &geometry) {
     }
     require(refused && !session.in_builder() && !session.in_recording(), "two players began what only one can");
   }
+  world::theatre doorway;
+  doorway.start = {0, 3000, 0};
+  doorway.objects.push_back({.position{0, 0, 0}, .attitude{}, .type{world::object_type::tower_doorway}, .flags{geometry.definition(world::object_type::tower_doorway).flags}, .timer{20'000}});
+  game::session visiting{geometry, std::move(doorway)};
+  visiting.advance({});
+  bool kept_out{false};
+  try {
+    visiting.add_second_player({100'000, 0, 720}, {});
+  } catch(std::logic_error const &) {
+    kept_out = true;
+  }
+  require(kept_out && !visiting.two_players() && visiting.take_tower(), "a player joined while the tower had stopped the game");
   session.press(game::action::toggle_messages);
   for(unsigned int step{0}; step != 50; ++step) session.advance({.throttle_up{step < 6}});
   require(!session.messages_enabled() && !session.take_radio(), "two players heard the radio");
@@ -494,6 +606,8 @@ int main() {
   check_rescue(geometry);
   check_nearest(geometry);
   check_census(geometry);
+  check_census_moved(geometry);
+  check_arrival(geometry);
   check_step(geometry);
   check_whole_game(geometry);
   check_airfield_kept(geometry);
