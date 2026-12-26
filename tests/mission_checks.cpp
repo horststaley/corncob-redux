@@ -1257,6 +1257,13 @@ void check_damage_elsewhere(std::filesystem::path const &scratch) {
     check(shown.front.current_page() == interface_page::notice, "a damaged world of the other campaign's isn't told of" + about);
     check(shown.career.current_campaign() == world::campaign_id::earth, "a damaged world of the other campaign's is chosen all the same" + about);
     check(shown.career.active_pilot() && shown.career.active_pilot()->name() == "Avery", "a damaged world of the other campaign's stands the pilot down" + about);
+    if(way == "l") {
+      shown.type("\n");
+      check(shown.front.current_page() == interface_page::missions, "a damaged campaign flown last keeps the list of the other from showing");
+      shown.type("\n\n");
+      check(shown.launch("a world of the other campaign").theatre == "morning", "the list beside a damaged campaign flies another world");
+      continue;
+    }
     if(way == "lto") {
       shown.type("\n\n\n");
       check(shown.launch("the tab left").theatre == "training", "a damaged world leaves another tab showing than the one left");

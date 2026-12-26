@@ -121,16 +121,22 @@ void front_end::list_missions() {
   }
 }
 void front_end::open_missions() {
-  /// The picker opens on the mission flown last
+  /// The picker opens on the mission flown last, or if its campaign's worlds can't be read, on the campaign the menus are in
   auto const last{mission_to_repeat()};
   training_tab = last && last->training();
-  if(last && last->group() != group) choose_group(last->group());
+  std::string unread;
+  try {
+    if(last && last->group() != group) choose_group(last->group());
+  } catch(std::exception const &error) {
+    unread = error.what();
+  }
   navigate(interface_page::missions);
   selection = 0;
   if(last && !training_tab) {
     auto const found{std::ranges::find(mission_choices, last->theatre, [](mission_choice const &each){return each.world->name;})};
     if(found != mission_choices.end()) selection = static_cast<unsigned int>(found - mission_choices.begin());
   }
+  if(!unread.empty()) notice(unread);
 }
 unsigned int front_end::shown_tab() const noexcept {
   return training_tab ? 0 : 1 + std::to_underlying(group);
