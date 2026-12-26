@@ -709,9 +709,11 @@ void combat::update_projectile(unsigned int const index, flight::time_step const
   }
   static_cast<void>(step);
 }
-void combat::move(maths::world_position const &observer, flight::time_step const step, bool const on_foot, uint32_t const fast_ticks) {
+void combat::move(maths::world_position const &observer, flight::time_step const step, bool const on_foot, uint32_t const fast_ticks, unsigned int const player) {
   /// One player's view, for everything
-  move({combat_viewer{maths::world_position{observer}, on_foot, true}, combat_viewer{}}, step, fast_ticks);
+  std::array<combat_viewer, 2> views;
+  views[player] = combat_viewer{maths::world_position{observer}, on_foot, true};
+  move(views, step, fast_ticks);
 }
 void combat::move(std::array<combat_viewer, 2> const &players, flight::time_step const step, uint32_t const fast_ticks) {
   /// Advance independent effect/bullet lifetimes and retain fixed pool indices for collisions and later saves

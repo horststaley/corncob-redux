@@ -38,13 +38,20 @@ struct pad_sample {
 // first can fly with the keyboard.
 std::array<std::optional<int>, 2> share_pads(std::span<int const> connected) noexcept;
 
+// What is kept of a player's controller from one call of fly_with_pads to the next.
+struct pad_history {
+  pad_sample before;                                                           // As it counted at the last call.
+  pad_sample stale;                                                            // What has been held since before it was the player's.
+};
+
 // Adds each connected controller's part to its player's controls, which hold the keyboard's for the first player: either's
-// buttons, and the controller's stick when the keys leave it alone. Buttons newly pressed since `before`, which is kept for
-// the next call, give the commands; what is held on a controller that has just become the player's gives none until let go:
+// buttons, and the controller's stick when the keys leave it alone. Buttons newly pressed since the last call give the
+// commands. Whatever is held on a controller that has just become the player's, the stick too, counts for nothing until
+// let go:
 //   stick: pitch and roll (on foot: walk and turn)  A: throttle up (on foot: jump)  B: throttle down
 //   right trigger: guns  left trigger: missiles  X: bomb  Y: flaps  bumpers: rudder  left stick pressed: brakes
 //   right stick pressed: eject, then parachute  D-pad: look around  Back: the next view  Start: pause
-void fly_with_pads(session &game, std::array<std::optional<pad_sample>, 2> const &now, std::array<pad_sample, 2> &before,
+void fly_with_pads(session &game, std::array<std::optional<pad_sample>, 2> const &now, std::array<pad_history, 2> &history,
                    std::array<input_state, 2> &inputs);
 
 // Puts both players in standard aircraft at the two ends of White Sands' runway, each heading for the other's end but to

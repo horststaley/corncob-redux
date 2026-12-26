@@ -55,12 +55,12 @@ void check_pads(corncob::resources::geometry_bank const &geometry) {
   }};
   auto flaps{[](game::session const &game){return game.craft().flaps;}};
   auto view{[](game::session const &game){return std::array{game.chasing(), game.rear_mirror(), game.cockpit_shown()};}};
-  std::array<game::pad_sample, 2> before{};
+  std::array<game::pad_history, 2> history{};
   auto hold{[&](unsigned int const player, game::pad_sample const &pad, game::input_state const &keyboard = {}){
     std::array<std::optional<game::pad_sample>, 2> pads{};
     pads[player] = pad;
     std::array<game::input_state, 2> inputs{keyboard, game::input_state{}};
-    game::fly_with_pads(session, pads, before, inputs);
+    game::fly_with_pads(session, pads, history, inputs);
     return inputs;
   }};
   bool const first_flaps{of(0, flaps)};
@@ -92,13 +92,13 @@ void check_pads(corncob::resources::geometry_bank const &geometry) {
     // hold() lets go of the other's controller, so both are given here
     std::array<std::optional<game::pad_sample>, 2> const pads{game::pad_sample{.start{true}}, game::pad_sample{.start{true}}};
     std::array<game::input_state, 2> inputs{};
-    game::fly_with_pads(session, pads, before, inputs);
+    game::fly_with_pads(session, pads, history, inputs);
     require(session.is_paused() == pausing, "both players' Start at once did not count once");
-    before = {};
+    history = {};
   }
 
   // a button held while the controllers change hands, or as a game starts, is nobody's until let go
-  before = {};
+  history = {};
   auto const flaps_before{std::array{of(0, flaps), of(1, flaps)}};
   hold(0, {.device{3}, .y{true}});
   require(of(0, flaps) == flaps_before[0], "a button held as the game started moved the flaps");
@@ -107,7 +107,25 @@ void check_pads(corncob::resources::geometry_bank const &geometry) {
   hold(1, {.device{3}});
   hold(1, {.device{3}, .y{true}});
   require(of(1, flaps) != flaps_before[1], "a controller that changed hands no longer moves the flaps");
-  before = {};
+  // nor does the stick fly, or anything else held act; each counts again once it has been let go, whatever is held still
+  auto idle{[](game::input_state const &input){
+    return input.stick.roll == 0 && input.stick.pitch == 0 && input.stick.rudder == 0 && !input.stick.brakes && !input.throttle_up && !input.throttle_down
+      && !input.weapons.gun && !input.weapons.missile && !input.view.modifier;
+  }};
+  for(int const device : {4, 5}) {
+    game::pad_sample const all{.device{device}, .stick{20'000, -32'767}, .a{true}, .b{true}, .left_bumper{true}, .left_trigger{true}, .right_trigger{true}, .left_stick{true}, .up{true}};
+    require(idle(hold(1, all)[1]) && idle(hold(1, all)[1]), "what is held on a controller that became the other player's flies their aircraft");
+    auto turned{all};
+    turned.stick = {-20'000, 0};
+    require(idle(hold(1, turned)[1]), "a stick held since before a controller changed hands flies once it is moved");
+    hold(1, {.device{device}, .stick{3000, -3000}, .right_trigger{true}});
+    auto const again{hold(1, all)[1]};
+    require(again.stick.roll > 0 && again.stick.pitch < 0 && again.stick.rudder > 0 && again.stick.brakes && again.throttle_up && again.throttle_down
+      && again.weapons.missile && again.view.modifier && !again.weapons.gun, "what was let go doesn't act again, or what wasn't does");
+    hold(1, {.device{device}});
+    require(hold(1, all)[1].weapons.gun, "a trigger let go does not fire again");
+  }
+  history = {};
 
   auto const looking{hold(0, {.up{true}}, {.view{.left{true}, .below{true}, .modifier{true}}})[0].view};
   require(looking.up && looking.left && looking.below && looking.modifier && !looking.right && !looking.down, "looking with the controller stops looking with the keyboard");

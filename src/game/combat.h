@@ -145,7 +145,7 @@ public:
   void arm_charges();
   void detonate_object(unsigned int index);
   void fire(weapon_controls const &controls, weapon_origin const &origin, uint32_t tick, flight::time_step step);
-  void move(maths::world_position const &observer, flight::time_step step, bool on_foot = false, uint32_t fast_ticks = 0);
+  void move(maths::world_position const &observer, flight::time_step step, bool on_foot = false, uint32_t fast_ticks = 0, unsigned int player = 0);
   // The same with each player's own view: a bomb arms far enough from who dropped it, or from the nearest player.
   void move(std::array<combat_viewer, 2> const &players, flight::time_step step, uint32_t fast_ticks);
   void collide(unsigned int a, unsigned int b);
