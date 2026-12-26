@@ -433,7 +433,7 @@ void check_settings(std::filesystem::path const &scratch) {
     return kept.last_mission;
   }};
   check(!read("invert_mouse 1"), "an older file has a last mission");
-  for(auto const line : {"last_mission", "last_mission dusk", "last_mission nowhere 4", "last_mission dusk 9", "last_mission dusk -1"}) check(!read(line), std::string{"'"} + line + "' is a last mission");
+  for(auto const line : {"last_mission", "last_mission dusk", "last_mission nowhere 4", "last_mission dusk 9", "last_mission dusk -1", "last_mission dusk 2x", "last_mission dusk 2.5 Avery"}) check(!read(line), std::string{"'"} + line + "' is a last mission");
   auto const unnamed{read("last_mission dusk 2")};
   check(unnamed && unnamed->pilot.empty(), "a last mission of the trainee's names somebody");
   auto const last{read("last_mission other_worlds/quari 7 Avery Two")};
