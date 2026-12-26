@@ -1204,6 +1204,7 @@ void front_end::set_joystick_found(bool const found) noexcept {
   joystick_found = found;
 }
 void front_end::set_fullscreen(bool const enabled) {
+  ++acted;
   settings.fullscreen = enabled;
   try {
     save_settings();
@@ -1397,7 +1398,7 @@ unsigned int front_end::first_shown() const {
   unsigned int const length{list_length()};
   unsigned int const foot{selection < shown ? 0 : selection - shown + 1};
   if(list_top) return selection >= length ? *list_top : std::clamp(*list_top, foot, selection);
-  return page == interface_page::bindings ? std::min(std::min(selection, length - 1) / shown * shown, length - shown) : foot;
+  return page == interface_page::bindings ? std::min(selection, length - 1) / shown * shown : foot;
 }
 void front_end::spot_rows(int const column, int const row, int const right, unsigned int const count, unsigned int const first, menu_spot::tapped const answer) const {
   /// The whole width of the list answers, as its choices are short and the iPhone's buttons cover some of their starts

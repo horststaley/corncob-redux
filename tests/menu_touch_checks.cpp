@@ -484,19 +484,23 @@ void check_scrolling(workshop const &shop) {
     for(int n{0}; n != 4; ++n) back->front.command(down);
     check(first_row(*back) == 0, std::string{"the arrow down scrolls a list dragged before, of "} + name);
   }
-  // The controls' last page is a full one, so that a drag from it goes both ways, and what stands under it leaves it be.
+  // The keys turn the controls by the page, whose last may be short; a drag goes on from there, and what stands under the
+  // list leaves it be.
   auto const controls{shop.open(named("controls"), "one")};
   auto &front{controls->front};
-  unsigned int const last{static_cast<unsigned int>(front.options().bindings.size()) - 12};
+  unsigned int const count{static_cast<unsigned int>(front.options().bindings.size())};
+  unsigned int const last{(count - 1) / 12 * 12};
   front.command(end);
-  check(first_row(*controls) == last, "the controls' last page isn't a full one");
-  front.drag(-1);
-  front.drag(5);
-  check(first_row(*controls) == last, "the controls' list doesn't come back to its end");
+  check(first_row(*controls) == last, "End doesn't show the controls' last page");
+  check(front.drag(5) == 0 && first_row(*controls) == last, "the controls' last page was dragged past its end");
+  check(front.drag(-1) == 1 && first_row(*controls) == last - 1, "a drag from the controls' last page doesn't go on from there");
+  front.drag(-1000);
+  front.drag(1000);
+  check(first_row(*controls) == count - 12, "the controls' list isn't dragged to a full page at its end");
   front.drag(-1000);
   controls->draw();
   auto const restore{front.tappable()[12]};
-  check(restore.act == decltype(restore.act){last + 12} && controls->tap(restore).has_value(), "the controls' defaults can't be tapped");
+  check(restore.act == decltype(restore.act){count} && controls->tap(restore).has_value(), "the controls' defaults can't be tapped");
   check(first_row(*controls) == 0, "a tap under the controls' list moved it");
   // Whatever else comes to what stands under it shows its end.
   for(auto const &go : {std::function{[&]{front.command(end);}}, {[&]{front.command(up);}}, {[&]{front.wheel(1000);}}}) {
@@ -591,6 +595,18 @@ void check_stale(workshop const &shop) {
     front.advance(24.0);
     check(front.current_page() != interface_page::ending, "a tap held while a key sped the ending up slowed it down");
     shown->draw();
+  }
+  // Nor once Alt+Enter has changed the window, which the options show.
+  {
+    auto const shown{shop.open(named("options"), "one")};
+    auto const spot{shown->front.tappable()[1]};
+    render::frame_point const at{(spot.left + spot.right) / 2.0, (spot.top + spot.bottom) / 2.0};
+    game::menu_touch touch{shown->front};
+    touch.frame(0);
+    touch.press(at, 1);
+    shown->front.set_fullscreen(true);
+    shown->draw();
+    check(!touch.release(at, 1.1), "a tap held while the window changed took an option");
   }
   // Nor on the controls' page, once the key it waits for has come.
   auto const waiting{shop.open(named("controls"), "one")};
