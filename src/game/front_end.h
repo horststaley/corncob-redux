@@ -283,6 +283,7 @@ private:
   void fly_straight();
   void open_missions();
   void list_missions();
+  unsigned int shown_tab() const noexcept;
   void choose_tab(unsigned int tab);
   void focus(interface_page part);
   void press_mission_button(char button);

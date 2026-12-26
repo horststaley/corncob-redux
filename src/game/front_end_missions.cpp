@@ -132,6 +132,9 @@ void front_end::open_missions() {
     if(found != mission_choices.end()) selection = static_cast<unsigned int>(found - mission_choices.begin());
   }
 }
+unsigned int front_end::shown_tab() const noexcept {
+  return training_tab ? 0 : 1 + std::to_underlying(group);
+}
 void front_end::choose_tab(unsigned int const tab) {
   if(page == interface_page::mission) focus(interface_page::missions);
   training_tab = tab == 0;
@@ -261,7 +264,7 @@ void front_end::render_missions(render::framebuffer &target) const {
   auto const *const pilot{campaign.active_pilot()};
   canvas.text(630, tabs_top / 2, pilot ? std::string{rank_abbreviation(pilot->rank())} + " " + pilot->name() : "2nd Lt. trainee", small, page_canvas::cyan, right);
   std::array<std::string_view, 4> constexpr tabs{"Training", "Earth", "Other Worlds", "Practice"};
-  unsigned int const tab{training_tab ? 0u : 1u + std::to_underlying(group)};
+  unsigned int const tab{shown_tab()};
   for(unsigned int n{0}; n != tabs.size(); ++n) {
     int const at{8 + static_cast<int>(n) * 157};
     page_canvas::box const area{at, tabs_top, at + 153, tabs_foot};

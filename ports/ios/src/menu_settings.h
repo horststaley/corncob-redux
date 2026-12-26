@@ -6,8 +6,8 @@
 
 namespace corncob::ios {
 
-// The menus' buttons, and among them those that change a setting, TILT, LOG and SEND, kept safe from touches not meant for them. Times are
-// seconds of one steady clock.
+// The menus' buttons, and among them those that change a setting, TILT, LOG and SEND, kept safe from touches not meant for
+// them. Times are seconds of one steady clock.
 
 // A place on the screen, in the pad's points.
 struct menu_place {

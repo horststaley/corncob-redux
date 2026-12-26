@@ -851,7 +851,7 @@ void front_end::command(interface_command const command) {
     break;
   case interface_command::previous:
     if(page == interface_page::control_setup) adjust_setting(-1);
-    if(page == interface_page::missions || page == interface_page::mission) attempt([this]{choose_tab(((training_tab ? 0 : 1 + std::to_underlying(group)) + 3) % 4);});
+    if(page == interface_page::missions || page == interface_page::mission) attempt([this]{choose_tab((shown_tab() + 3) % 4);});
     if(page == interface_page::new_theatre) {
       choose_group(static_cast<world::theatre_group>((std::to_underlying(group) + 2) % 3));
       selection = 0;
@@ -861,7 +861,7 @@ void front_end::command(interface_command const command) {
   case interface_command::next:
     if(may_fly_again()) attempt([this]{fly_again();});
     if(page == interface_page::control_setup) adjust_setting(1);
-    if(page == interface_page::missions || page == interface_page::mission) attempt([this]{choose_tab(((training_tab ? 0 : 1 + std::to_underlying(group)) + 1) % 4);});
+    if(page == interface_page::missions || page == interface_page::mission) attempt([this]{choose_tab((shown_tab() + 1) % 4);});
     if(page == interface_page::new_theatre) {
       choose_group(static_cast<world::theatre_group>((std::to_underlying(group) + 1) % 3));
       selection = 0;
