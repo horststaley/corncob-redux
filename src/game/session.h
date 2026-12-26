@@ -230,7 +230,6 @@ public:
   // The second player's controls for the steps that follow; those given to the steps are the first's, whoever is selected.
   void set_second_input(input_state const &input) {
     second_input = input;
-    second_input.accelerated_walking = false;                                  // Two players' time never runs fast, so neither walks fast.
   }
   session(session const &) = delete;
   session &operator=(session const &) = delete;

@@ -860,6 +860,9 @@ void session::advance(input_state const &input, std::optional<std::function_ref<
 }
 void session::advance_step(input_state const &requested, flight::time_step const step, std::optional<std::function_ref<void()>> const draw_frame) {
   std::array<input_state, 2> inputs{requested, second_input};
+  if(other) {
+    for(auto &each : inputs) each.accelerated_walking = false;                 // Two players' time never runs fast, so neither walks fast.
+  }
   auto &input{inputs.front()};
   if(course) input.weapons = {};
   if(recording && !paused && !visiting_tower) {
@@ -1212,7 +1215,9 @@ void session::each_state(std::function_ref<void(player_state &)> const change) {
 }
 void session::add_second_player(maths::world_position const &position, maths::angles const attitude) {
   /// The first player keeps their own state; the second begins aboard, and neither hears the radio, whose notices stop the game
-  if(other || course || recording || builder || map || visiting_tower) throw std::logic_error{"A second player cannot join this game"};
+  // One player's aircraft can run out of time, even flown, and its slot be free or another's: then it is too late to join.
+  bool const kept{!controlled_aircraft || (theatre.objects[*controlled_aircraft].type == world::object_type::aircraft && theatre.objects[*controlled_aircraft].flags != 0)};
+  if(other || course || recording || builder || map || visiting_tower || !kept) throw std::logic_error{"A second player cannot join this game"};
   other.emplace();
   select(1);
   try {
@@ -1759,7 +1764,7 @@ void session::begin_scripted_flight(maths::world_position const &position, maths
   landing.stopped = false;
   left_ground = !aircraft.on_ground;
   retain_aircraft();
-  enemies.refresh_census(position);
+  refresh_enemies();
 }
 void session::refresh_enemies() {
   /// The enemies about the players still in the game are counted afresh, the selected one having come from elsewhere

@@ -271,7 +271,7 @@ void check_rescue(corncob::resources::geometry_bank const &geometry) {
 
 void check_walking(corncob::resources::geometry_bank const &geometry) {
   /// Time does not run fast for two players, so neither walks any faster for asking
-  auto walked{[&](bool const fast){
+  auto walked{[&](bool const fast, bool const framed){
     world::theatre theatre;
     theatre.start = {0, 3000, 0};
     game::session session{geometry, std::move(theatre)};
@@ -286,7 +286,10 @@ void check_walking(corncob::resources::geometry_bank const &geometry) {
     game::input_state input{.walk_forward{true}};
     input.accelerated_walking = fast;
     session.set_second_input(input);
-    for(unsigned int frame{0}; frame != 40; ++frame) session.update_frame(frame / 30.0, input, fast);
+    for(unsigned int frame{0}; frame != 40; ++frame) {
+      if(framed) session.update_frame(frame / 30.0, input, fast);
+      else session.advance(input);
+    }
     std::array<int32_t, 2> result{};
     for(unsigned int const player : {1u, 0u}) {
       session.select(player);
@@ -294,9 +297,11 @@ void check_walking(corncob::resources::geometry_bank const &geometry) {
     }
     return result;
   }};
-  auto const plain{walked(false)};
-  require(plain[0] > 0 && plain[1] == plain[0], "two players do not walk alike");
-  require(walked(true) == plain, "a player walks faster than time runs");
+  for(bool const framed : {true, false}) {
+    auto const plain{walked(false, framed)};
+    require(plain[0] > 0 && plain[1] == plain[0], "two players do not walk alike");
+    require(walked(true, framed) == plain, "a player walks faster than time runs");
+  }
 }
 
 void check_nearest(corncob::resources::geometry_bank const &geometry) {
@@ -366,7 +371,7 @@ void check_census(corncob::resources::geometry_bank const &geometry) {
 
 void check_census_moved(corncob::resources::geometry_bank const &geometry) {
   /// They are counted again as a player joins, starts again or is moved, around those still in the game alone
-  auto launched{[&](uint32_t const seed, bool const again, bool const other_out){
+  auto launched{[&](uint32_t const seed, bool const again, bool const other_out, bool const scripted = false){
     world::theatre theatre;
     theatre.start = {other_out ? 0 : 10'000'000, 0, 0};
     auto place{[&](world::object_type const type, maths::world_position const &position, unsigned int const quality, uint16_t const timer){
@@ -411,12 +416,14 @@ void check_census_moved(corncob::resources::geometry_bank const &geometry) {
     } else if(!other_out) {
       session.add_second_player({0, 0, 30'000}, {});
     }
+    if(scripted) session.begin_scripted_flight(far, {}, 0, 0, false, seed, false);
     session.advance({});
     return std::ranges::count(session.world().objects, world::object_type::kla, &world::placed_object::type);
   }};
   bool one_launched{false};
   for(uint32_t seed{0}; seed != 20; ++seed) {
     require(launched(seed, false, false) == 4 && launched(seed, true, false) == 4, "the enemies near a player who had just begun were not counted");
+    require(launched(seed, false, false, true) == 4, "the enemies near the other player were not counted as a scripted flight began");
     one_launched = one_launched || launched(seed, false, true) > 4;
   }
   require(one_launched, "the enemies near a player who is out were counted");
@@ -645,6 +652,30 @@ void check_no_room(corncob::resources::geometry_bank const &geometry) {
   require(refused && full.player() == game::player_mode::in_aircraft && full.craft().position == stood && flags != 0 && own.flags == flags, "a player who could not start again lost their aircraft");
 }
 
+void check_late(corncob::resources::geometry_bank const &geometry) {
+  /// Nobody joins once the first player's aircraft has run out of time, flown or left behind, as its slot may be another's
+  for(bool const walking : {false, true}) {
+    game::session session{geometry, world::theatre{}};
+    session.start_in_aircraft({0, 0, 50}, {});
+    if(walking) session.press(game::action::eject);
+    auto &objects{const_cast<world::theatre &>(session.world()).objects};
+    auto const own{std::ranges::find_if(objects, [](auto const &object){return object.type == world::object_type::aircraft && object.flags != 0;})};
+    require(own != objects.end(), "the first player has no aircraft");
+    own->timer = 1;
+    for(unsigned int step{0}; step != 3; ++step) session.advance({});
+    require(own->flags == 0, "one player's aircraft did not run out of time");
+    bool refused{false};
+    try {
+      session.add_second_player({100'000, 0, 50}, {});
+    } catch(std::logic_error const &) {
+      refused = true;
+    }
+    require(refused && !session.two_players(), "a player joined one whose aircraft had run out of time");
+    session.start_in_aircraft({0, 0, 50}, {});
+    session.add_second_player({100'000, 0, 50}, {});
+  }
+}
+
 void check_capture(corncob::resources::geometry_bank const &geometry) {
   /// What a contact did to the only player left reaches them, whichever they are, and not the other who starts again; nor
   /// does it reach their own next life
@@ -699,6 +730,7 @@ int main() {
   check_whole_game(geometry);
   check_airfield_kept(geometry);
   check_no_room(geometry);
+  check_late(geometry);
   check_capture(geometry);
   std::cout << "Two players fly, pause, end and start again apart, and enemies go for the nearer" << std::endl;
   return EXIT_SUCCESS;
