@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <functional>
 #include <optional>
 #include <string>
@@ -195,6 +196,24 @@ private:
   void find_surfaces();
   void check_aircraft_entry();
   void check_aircraft_collisions(flight::time_step step);
+  bool touches_aircraft(player_state const &state, unsigned int index) const;
+  void meet_object(unsigned int index, world::placed_object const &attacker, std::vector<unsigned int> &contacts, flight::time_step step);
+  // What hits one of two players in a step: objects their aircraft touches and the other's rounds, each as it was when
+  // found, and the other's aircraft (session_duel.cpp).
+  struct blow {
+    unsigned int index;
+    world::placed_object object;
+  };
+  struct blows {
+    std::vector<blow> contacts;
+    std::vector<blow> rounds;
+    std::optional<world::placed_object> target;                                // What of the player the rounds hit.
+    bool rammed{false};
+  };
+  std::optional<uint32_t> last_ram;                                            // When the two aircraft last met.
+  std::optional<world::placed_object> target(player_state const &state) const;
+  std::array<blows, 2> find_blows();
+  void suffer(blows const &found, flight::time_step step);
   void keep_aircraft_out_of_solids(maths::world_position const &before, flight::time_step step);
   void keep_person_out_of_solids(maths::world_position const &before);
   void enter_portal(world::placed_object &portal, flight::time_step step);

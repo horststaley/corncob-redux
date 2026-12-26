@@ -369,51 +369,60 @@ void session::check_aircraft_collisions(flight::time_step const step) {
   if(!controlled_aircraft) return;
   std::vector<unsigned int> contacts;
   for(unsigned int i{0}; i != theatre.objects.size(); ++i) {
-    auto &object{theatre.objects[i]};
-    if(i == *controlled_aircraft || !object.has(world::object_flag::present) || !object.has(world::object_flag::player_contact)) continue;
-    auto const &definition{geometry.definition(object.type)};
-    bool inside{true};
-    for(unsigned int axis{0}; axis != 3; ++axis) {
-      if(std::abs(static_cast<int64_t>(aircraft.position[axis]) - object.position[axis]) >= static_cast<uint16_t>(object.collision_extents[axis])) inside = false;
-    }
-    if(!inside || object.type == world::object_type::crater || has(definition, world::object_property::runway)) continue;
-    if(step.seconds > 0) {
-      contacts.push_back(i);
-      bool const projectile{object.type == world::object_type::bullets || object.type == world::object_type::missile
-        || object.type == world::object_type::aa_shell || object.type == world::object_type::bomb};
-      if(!projectile && !step.clock_tick && std::binary_search(aircraft_contacts.begin(), aircraft_contacts.end(), i)) continue;
-    }
-    if(has(definition, world::object_property::portal)) {
-      enter_portal(object, step);
-      continue;
-    }
-    auto const attacker{object};
-    fatal_contact = object.type;
-    bool const fatal_orb{object.type == world::object_type::generator_orb && object.quality() == 4};
+    if(touches_aircraft(*this, i)) meet_object(i, world::placed_object{theatre.objects[i]}, contacts, step);
+  }
+  aircraft_contacts = std::move(contacts);
+}
+bool session::touches_aircraft(player_state const &state, unsigned int const index) const {
+  /// Whether the point of a player's aircraft is in an object's box
+  auto const &object{theatre.objects[index]};
+  if(index == *state.controlled_aircraft || !object.has(world::object_flag::present) || !object.has(world::object_flag::player_contact)) return false;
+  for(unsigned int axis{0}; axis != 3; ++axis) {
+    if(std::abs(static_cast<int64_t>(state.aircraft.position[axis]) - object.position[axis]) >= static_cast<uint16_t>(object.collision_extents[axis])) return false;
+  }
+  return object.type != world::object_type::crater && !has(geometry.definition(object.type), world::object_property::runway);
+}
+void session::meet_object(unsigned int const i, world::placed_object const &attacker, std::vector<unsigned int> &contacts, flight::time_step const step) {
+  /// What an object the aircraft has touched, as it was then, does to it, and it to the object if that is still there
+  auto &object{theatre.objects[i]};
+  auto const &definition{geometry.definition(attacker.type)};
+  if(step.seconds > 0) {
+    contacts.push_back(i);
+    bool const projectile{attacker.type == world::object_type::bullets || attacker.type == world::object_type::missile
+      || attacker.type == world::object_type::aa_shell || attacker.type == world::object_type::bomb};
+    if(!projectile && !step.clock_tick && std::binary_search(aircraft_contacts.begin(), aircraft_contacts.end(), i)) return;
+  }
+  if(has(definition, world::object_property::portal)) {
+    enter_portal(object, step);
+    return;
+  }
+  fatal_contact = attacker.type;
+  bool const fatal_orb{attacker.type == world::object_type::generator_orb && attacker.quality() == 4};
+  // With two players, what the first has just destroyed still hurts the second, but is destroyed only once.
+  if(object.type == attacker.type && object.flags != 0) {
     if(has(definition, world::object_property::collision_callback)) {
       weapons.damage(i, attacker, true);
     } else if(object.has(world::object_flag::collision_callback)) object.timer = 0;
-    unsigned int hits{attacker.has(world::object_flag::heavy_attack) ? 75u : attacker.has(world::object_flag::six_hit_attack) ? 6u : 1u};
-    if(attacker.has(world::object_flag::heavy_attack)) {
-      if(damage.total > hits) continue;
-      aircraft.velocity.x = static_cast<int16_t>(maths::negate(aircraft.velocity.x) >> 1);
-      aircraft.velocity.y = static_cast<int16_t>(maths::negate(aircraft.velocity.y) >> 1);
-    }
-    if(has(definition, world::object_property::forcefield)) {
-      if(fast_ticks - last_wall_damage < 200) continue;
-      last_wall_damage = fast_ticks;
-      hits *= 2;
-    }
-    flight::apply_damage(damage, aircraft, hits, random, step);
-    notice = "Aircraft damaged - E ejects";
-    if(fatal_orb && mode == player_mode::in_aircraft && !damage.invincible) {
-      airframe_destroyed = true;
-      ++aircraft_losses;
-      mode = player_mode::dead;
-      notice = "Fatal impact - objective complete";
-    }
   }
-  aircraft_contacts = std::move(contacts);
+  unsigned int hits{attacker.has(world::object_flag::heavy_attack) ? 75u : attacker.has(world::object_flag::six_hit_attack) ? 6u : 1u};
+  if(attacker.has(world::object_flag::heavy_attack)) {
+    if(damage.total > hits) return;
+    aircraft.velocity.x = static_cast<int16_t>(maths::negate(aircraft.velocity.x) >> 1);
+    aircraft.velocity.y = static_cast<int16_t>(maths::negate(aircraft.velocity.y) >> 1);
+  }
+  if(has(definition, world::object_property::forcefield)) {
+    if(fast_ticks - last_wall_damage < 200) return;
+    last_wall_damage = fast_ticks;
+    hits *= 2;
+  }
+  flight::apply_damage(damage, aircraft, hits, random, step);
+  notice = "Aircraft damaged - E ejects";
+  if(fatal_orb && mode == player_mode::in_aircraft && !damage.invincible) {
+    airframe_destroyed = true;
+    ++aircraft_losses;
+    mode = player_mode::dead;
+    notice = "Fatal impact - objective complete";
+  }
 }
 
 void session::keep_aircraft_out_of_solids(maths::world_position const &before, flight::time_step const step) {
@@ -1009,10 +1018,21 @@ void session::advance_step(input_state const &requested, flight::time_step const
   each_player([&](input_state const &){
     meet_world(step);
   });
+  // What hits two players is found for both before it hurts either, and has hurt both before either moves on, so that
+  // neither gains by being the first, nor by being selected.
+  if(other) {
+    auto const hits{find_blows()};
+    select(0);
+    each_player([&](input_state const &){
+      suffer(hits[selected], step);
+    });
+  }
   each_player([&](input_state const &input){
+    if(!other) check_aircraft_collisions(step);
     move_player(input, enemies.felt(selected), step);
   });
   each_player([&](input_state const &input){
+    if(other && out(*this)) return;                                            // Killed on foot, they would fire the aircraft they left.
     fire_weapons(input, step);
   });
   if(step.clock_tick) particles.advance(random);
@@ -1052,7 +1072,7 @@ void session::feel_enemies(actor_effects const &effects, flight::time_step const
   }
 }
 void session::meet_world(flight::time_step const step) {
-  /// Portals and orbit, then what the player stands on and has flown into
+  /// Portals and orbit, then what the player stands on
   auto const transfer{std::exchange(pending_portal, portal_transfer::none)};
   if(transfer != portal_transfer::none) {
     transfer_portal(aircraft.position, theatre.start, transfer, random);
@@ -1068,7 +1088,6 @@ void session::meet_world(flight::time_step const step) {
     notice = theatre.expansion ? "You have gone into orbit!" : "You have saved Earth from alien attack!";
   }
   find_surfaces();
-  check_aircraft_collisions(step);
 }
 void session::move_player(input_state const &input, actor_effects const &effects, flight::time_step const step) {
   /// The player's head, aircraft and person, in the original's order
