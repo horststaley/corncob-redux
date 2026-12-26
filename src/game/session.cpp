@@ -918,8 +918,11 @@ void session::advance_step(input_state const &requested, flight::time_step const
   // out takes no part from the step after.
   std::array<bool, 2> const playing{!out(state_of(0)), other && !out(state_of(1))};
   unsigned int const chosen{selected};
+  // The one selected goes first, so that a stage begins with the player the last ended with: choosing one costs the N64
+  // more than some stages do. Each step makes an even number of them before its picture and after it, so a stage's order is
+  // the same every step.
   auto each_player{[&](auto &&stage){
-    for(unsigned int player{0}; player != 2; ++player) {
+    for(unsigned int const player : {selected, selected ^ 1u}) {
       if(!playing[player]) continue;
       select(player);
       stage(inputs[player]);
@@ -927,10 +930,18 @@ void session::advance_step(input_state const &requested, flight::time_step const
   }};
   advance_clock();
   if(step.clock_tick) frame = advance_frame(frame);
+  // A placed aircraft's time runs out in the end. With two players one lasts until its pilot leaves it on foot, who has it
+  // no more once its time is up: its slot may be another's next.
+  if(other) {
+    each_state([&](player_state &state){
+      if(!state.controlled_aircraft) return;
+      auto &timer{theatre.objects[*state.controlled_aircraft].timer};
+      if(state.mode != player_mode::on_foot || state.remote) timer = 32'000;
+      else if(timer == 0) state.controlled_aircraft.reset();
+    });
+  }
   each_player([&](input_state const &input){
     walking = input.walk_forward || input.walk_backward || input.strafe != 0;
-    // A placed aircraft's time runs out in the end; with two players it lasts as long as it is flown.
-    if(other && controlled_aircraft && (mode == player_mode::in_aircraft || remote)) theatre.objects[*controlled_aircraft].timer = 32'000;
     if(!step.clock_tick) return;
     if(input.throttle_up) press(action::throttle_up);
     if(input.throttle_down) press(action::throttle_down);
@@ -971,9 +982,8 @@ void session::advance_step(input_state const &requested, flight::time_step const
   // the original proximity channels consume the previous object pass before rebuilding their distances
   audible_proximity = enemies.proximity();
   weapons.move(observer, step, contexts.front().on_foot, fast_ticks);
-  maths::world_position const airfield{theatre.start};
-  enemies.advance(std::span{contexts}.first(playing[0] && playing[1] ? 2 : 1), step);
-  if(other) theatre.start = maths::world_position{airfield};                   // A tower one of them nears makes its airfield nobody's.
+  // Two players keep the airfield they began at, whichever tower one of them nears.
+  enemies.advance(std::span{contexts}.first(playing[0] && playing[1] ? 2 : 1), step, other.has_value());
   if(auto const reset{enemies.felt(0).parking}; step.clock_tick && reset != parking_reset::unchanged) {
     parking.resetting = reset == parking_reset::enable;
     if(parking.resetting) parking.placed_count = 0;
@@ -1221,12 +1231,12 @@ void session::start_in_aircraft(maths::world_position const &position, maths::an
   fresh.rear = rear;
   fresh.chase_view = chase_view;
   fresh.ground_detail = ground_detail;
-  bool const panel{cockpit};
+  bool const cockpit_kept{cockpit};
   static_cast<player_state &>(*this) = std::move(fresh);
   person.position = maths::world_position{position};
   theatre.objects[*index].attitude = attitude;
   enter_aircraft(*index);
-  cockpit = panel;
+  cockpit = cockpit_kept;
 }
 maths::world_position session::observer() const {
   /// The camera's position alone: the simulation reads it for every object it updates, each step
@@ -1464,6 +1474,7 @@ bool session::in_builder() const noexcept {
   return builder.has_value();
 }
 void session::begin_recording(std::span<uint8_t const> const data) {
+  if(other) throw std::logic_error{"Two players cannot watch a recording"};
   recording.emplace(data);
   recorded_index = recorded_ticks = 0;
   recording_complete = false;
@@ -1487,6 +1498,7 @@ void session::begin_recording(std::span<uint8_t const> const data) {
 }
 void session::begin_builder() {
   /// A builder copy remains frozen until saved; its original embedded definition is never modified.
+  if(other) throw std::logic_error{"Two players cannot build a mission"};
   builder.emplace(theatre, geometry);
   invincible = true;
 }

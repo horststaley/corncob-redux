@@ -70,7 +70,8 @@ public:
   void refresh_census(maths::world_position const &observer);
   actor_effects const &advance(actor_context const &context, flight::time_step step);
   // One or two players, each actor going for the nearer; felt() is then what it did to each.
-  void advance(std::span<actor_context const> players, flight::time_step step);
+  // With the airfield kept, the tower a player nears doesn't make its own the start.
+  void advance(std::span<actor_context const> players, flight::time_step step, bool keep_airfield = false);
   actor_effects const &felt(unsigned int player) const noexcept;
 };
 

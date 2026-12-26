@@ -595,7 +595,7 @@ actor_effects const &actors::felt(unsigned int const player) const noexcept {
   /// What the last pass did to this player
   return effects[player];
 }
-void actors::advance(std::span<actor_context const> const players, flight::time_step const step) {
+void actors::advance(std::span<actor_context const> const players, flight::time_step const step, bool const keep_airfield) {
   /// Update actors throughout the world; local objectives and production use installation-centred censuses.
   if(step.seconds > 0) steering_elapsed(players, step.seconds);
   if(step.seconds > 0 && !step.clock_tick) {
@@ -718,10 +718,16 @@ void actors::advance(std::span<actor_context const> const players, flight::time_
         ++object.timer;
         break;
       }
-      if(auto const reset{tower_parking_reset(object.position, context.observer)}; reset != parking_reset::unchanged) effects.front().parking = reset;
-      theatre.start.x = maths::dword(static_cast<int64_t>(object.position.x) + 3001 - 2 * 65'536);
-      theatre.start.y = maths::dword(static_cast<int64_t>(object.position.y) - 16'000);
+      {
       ++object.timer;
+      int32_t const start_x{maths::dword(static_cast<int64_t>(object.position.x) + 3001 - 2 * 65'536)};
+      int32_t const start_y{maths::dword(static_cast<int64_t>(object.position.y) - 16'000)};
+      // the airfield kept, its own tower alone still parks its aircraft
+      if(keep_airfield && (theatre.start.x != start_x || theatre.start.y != start_y)) break;
+      if(auto const reset{tower_parking_reset(object.position, context.observer)}; reset != parking_reset::unchanged) effects.front().parking = reset;
+      theatre.start.x = start_x;
+      theatre.start.y = start_y;
+    }
       break;
     case fuel_dump:
     case tet:
