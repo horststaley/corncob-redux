@@ -1095,10 +1095,11 @@ void front_end::render(render::framebuffer &target) const {
   if(page == interface_page::briefing) {
     letters = tower.render(target, assets.file("font16.bin"));
     if(tower.lines().empty()) return;                                          // That page has no footer.
-    int const column{1 + static_cast<int>((tower_briefing::line_width + 1 - tower.footer().size()) / 2)};
-    spot_words(column, 23, tower.footer(), "<CR> to select", interface_command::accept);
-    spot_words(column, 23, tower.footer(), "<CR> to return to the game", interface_command::accept);
-    spot_words(column, 23, tower.footer(), "<esc> to cancel", interface_command::cancel);
+    auto const footer{tower.footer()};
+    int const column{1 + static_cast<int>((tower_briefing::line_width + 1 - footer.size()) / 2)};
+    std::string_view constexpr choosing{"<CR> to select"};
+    spot_words(column, 23, footer, footer.contains(choosing) ? choosing : footer, interface_command::accept);
+    spot_words(column, 23, footer, "<esc> to cancel", interface_command::cancel);
     return;
   }
   if(page == interface_page::boss) {
@@ -1535,7 +1536,7 @@ void front_end::wheel(int const steps) {
   }
   if(page == interface_page::documentation || page == interface_page::registration || page == interface_page::menu_information || page == interface_page::airfield_information) {
     for(int n{0}; n < std::abs(steps) * 3; ++n) command(steps < 0 ? interface_command::up : interface_command::down);
-  } else if(choice_count() > 1) {                                              // Elsewhere the selection may be what a question is about.
+  } else if(choice_count() > 1 && page != interface_page::pilot_activate) {    // A question's selection, or its answer, isn't seen.
     selection = static_cast<unsigned int>(std::clamp(static_cast<int>(selection) + steps, 0, static_cast<int>(choice_count()) - 1));
     settle_list();
   }

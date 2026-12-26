@@ -6,7 +6,7 @@ namespace corncob::graphics {
 
 namespace {
 
-char joined(std::string_view const line, std::size_t const at) noexcept {
+char joined(std::string_view const line, size_t const at) noexcept {
   /// However wide, the space between two words of a line is theirs, unlike what is around them
   return line[at] == ' ' && at > line.find_first_not_of(' ') && at < line.find_last_not_of(' ') ? '-' : line[at];
 }

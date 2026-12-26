@@ -20,7 +20,7 @@ public:
   static unsigned int constexpr columns{80};
   static unsigned int constexpr rows{25};
   // Which of its cells hold a letter or a mark, row after row.
-  using lettering = std::bitset<std::size_t{columns} * rows>;
+  using lettering = std::bitset<size_t{columns} * rows>;
 
 private:
   lettering drawn;

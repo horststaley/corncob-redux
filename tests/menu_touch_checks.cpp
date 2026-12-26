@@ -19,6 +19,7 @@
 #include "platform/storage.h"
 #include "render/framebuffer.h"
 #include "resources/assets.h"
+#include "world/airfields.h"
 
 namespace {
 
@@ -337,6 +338,12 @@ std::vector<scenario> scenarios() {
       world.briefing.clear();
       front.show_intelligence(world);
     }), briefing, ""},
+    {"short tower's briefing", "pilots", flying([](auto &front){
+      auto scenery{world::load_theatre("morning")};
+      scenery.briefing = "The theatre.\n";
+      for(unsigned int n{0}; n != world::airfield_count; ++n) scenery.briefing += "\f\nOne line of an airfield's.\n";
+      front.show_intelligence(scenery);
+    }), briefing, "enter"},
     {"pilots to activate, dragged", "pilots", dragged("da", 3), interface_page::pilots, numbers(14, 3) + " enter", true},
     {"pilots to delete, dragged", "pilots", dragged("dl", 100), interface_page::pilots, numbers(14, 6) + " enter", true},
     {"other worlds, dragged", "pilots", dragged("so", 3), new_theatre, numbers(6, 3) + " enter escape left right b", true},
@@ -390,11 +397,11 @@ void check_page(workshop const &shop, scenario const &chosen, std::set<interface
     expected.replace(more, 3, std::format(" {} {}", count, count + 1));
   }
   check(names == expected, std::format("the items{} are '{}', not '{}'", about, names, expected));
-  for(std::size_t n{0}; n != spots.size(); ++n) {
+  for(size_t n{0}; n != spots.size(); ++n) {
     auto const &spot{spots[n]};
     check(spot.left >= 0 && spot.top >= 0 && spot.right <= static_cast<int>(first->frame.width) && spot.bottom <= static_cast<int>(first->frame.height)
             && spot.right > spot.left && spot.bottom >= spot.top + 16, "item " + name_of(spot.act) + about + " is off the page, or too small");
-    for(std::size_t other{n + 1}; other != spots.size(); ++other) {
+    for(size_t other{n + 1}; other != spots.size(); ++other) {
       auto const &next{spots[other]};
       check(spot.right <= next.left || next.right <= spot.left || spot.bottom <= next.top || next.bottom <= spot.top,
             std::format("items {} and {}{} overlap", name_of(spot.act), name_of(next.act), about));
@@ -525,6 +532,11 @@ void check_scrolling(workshop const &shop) {
     auto const differs{difference(*dragged, *keyed)};
     check(differs.empty(), std::string{"a drag scrolled other than the arrows do in "} + name + ": " + differs);
   }
+  // The wheel answers no question either whose answers aren't seen to be chosen.
+  auto const activated{shop.open(named("activating a new pilot"), "one")};
+  activated->front.wheel(1);
+  activated->front.command(accept);
+  check(activated->career.active_pilot() && activated->career.active_pilot()->name() == "Somebody", "the wheel over the question left a new pilot inactive");
   // The question is about the second world, wherever the wheel turns meanwhile.
   auto const asked{shop.open(named("deleting a finished world"), "one")};
   asked->front.wheel(-3);
@@ -697,6 +709,8 @@ void check_words(workshop const &shop) {
     auto const first{*std::ranges::find_if(spots, [](auto const &spot){return !std::holds_alternative<unsigned int>(spot.act);})};
     check(page->front.tap(first.left - 1, (first.top + first.bottom) / 2) == name_of(first.act), "a tap between a word and the border misses it on the page of " + name);
   }
+  // A line with a single answer is all its own.
+  for(double const x : {188, 220, 440}) check(shop.open(*std::ranges::find(all, std::string{"short tower's briefing"}, &scenario::name), "one")->front.tap(x, 376) == "enter", std::format("a tap at {} on the way out of a short briefing misses it", x));
   // The wider gaps in a line of words are its own, and so is the one between its end and the border it stands in.
   for(auto const &[name, x, y] : {std::tuple{"options", 560, 386}, std::tuple{"options", 84, 386}, std::tuple{"other worlds", 60, 140}, std::tuple{"other worlds", 476, 210}, std::tuple{"other worlds", 480, 210}, std::tuple{"a dead pilot", 347, 245}}) {
     auto const took{shop.open(*std::ranges::find(all, std::string{name}, &scenario::name), "one")->front.tap(x, y)};
