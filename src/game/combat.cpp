@@ -121,8 +121,12 @@ std::optional<unsigned int> combat::owner(unsigned int const index) const noexce
 }
 void combat::second_pool(bool const wanted) {
   /// The pool goes after every other object, so that none changes its place
-  theatre.objects.resize(scenery_count + effect_capacity + (wanted ? 2 : 1) * bullet_capacity);
-  firers.resize(theatre.objects.size());
+  unsigned int const count{scenery_count + effect_capacity + (wanted ? 2 : 1) * bullet_capacity};
+  // room for both lists first, so that neither grows without the other
+  theatre.objects.reserve(count);
+  firers.reserve(count);
+  theatre.objects.resize(count);
+  firers.resize(count);
 }
 unsigned int combat::nearest_viewer(maths::world_position const &position) const noexcept {
   if(!viewers[1].playing) return 0;
@@ -710,10 +714,8 @@ void combat::update_projectile(unsigned int const index, flight::time_step const
   static_cast<void>(step);
 }
 void combat::move(maths::world_position const &observer, flight::time_step const step, bool const on_foot, uint32_t const fast_ticks, unsigned int const player) {
-  /// One player's view, for everything
-  std::array<combat_viewer, 2> views;
-  views[player] = combat_viewer{maths::world_position{observer}, on_foot, true};
-  move(views, step, fast_ticks);
+  /// One player's view, for everything, what the other fired too
+  move({combat_viewer{maths::world_position{observer}, on_foot, player == 0}, combat_viewer{maths::world_position{observer}, on_foot, player == 1}}, step, fast_ticks);
 }
 void combat::move(std::array<combat_viewer, 2> const &players, flight::time_step const step, uint32_t const fast_ticks) {
   /// Advance independent effect/bullet lifetimes and retain fixed pool indices for collisions and later saves

@@ -1218,11 +1218,12 @@ void session::each_state(std::function_ref<void(player_state &)> const change) {
 void session::add_second_player(maths::world_position const &position, maths::angles const attitude) {
   /// The first player keeps their own state; the second begins aboard, and neither hears the radio, whose notices stop the game
   if(other || course || recording || builder || map || visiting_tower) throw std::logic_error{"A second player cannot join this game"};
-  other.emplace();
+  maths::world_position const start{position};                                  // The place may be one of the objects', which the pool moves.
   weapons.second_pool(true);
+  other.emplace();
   select(1);
   try {
-    start_in_aircraft(position, attitude);
+    start_in_aircraft(start, attitude);
   } catch(...) {
     select(0);
     weapons.second_pool(false);
