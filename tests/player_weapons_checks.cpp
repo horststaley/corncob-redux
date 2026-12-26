@@ -222,6 +222,16 @@ void check_bombs(geometry_bank const &geometry) {
     require(armed(0u, second_far) != second_far && armed(1u, second_far) == second_far, "a bomb did not arm by its distance from who dropped it");
     require(!armed(std::nullopt, second_far), "an enemy's bomb armed beside a player");
   }
+
+  // with one player's view alone, either's bomb goes by it
+  for(unsigned int const dropper : {0u, 1u}) {
+    for(unsigned int const viewer : {0u, 1u}) {
+      sky both{geometry};
+      auto const bomb{both.drop(dropper)};
+      both.weapons.move(both.position, {}, false, 0, viewer);
+      require(!both.theatre.objects[bomb].has(world::object_flag::heavy_attack), "a bomb armed beside the one player watching");
+    }
+  }
 }
 
 void check_vehicles(geometry_bank const &geometry) {
@@ -267,6 +277,15 @@ void check_session(geometry_bank const &geometry) {
   auto const &placed{session.world().objects};
   require(std::none_of(placed.end() - 2 * game::combat::bullet_capacity, placed.end() - game::combat::bullet_capacity, [](auto const &round){return round.flags != 0;})
           && std::any_of(placed.end() - game::combat::bullet_capacity, placed.end(), [](auto const &round){return round.flags != 0;}), "the second player's rounds are not in their own pool");
+
+  // the second may join where one of the objects is, though the objects move in memory as they do
+  game::session beside{geometry, world::decode_theatre(corncob::resources::white_sands_asset())};
+  beside.start_in_aircraft(start, {});
+  auto const &marker{beside.world().objects.front().position};
+  maths::world_position const place{marker};
+  beside.add_second_player(marker, {});
+  beside.select(1);
+  require(beside.craft().position == place, "the second player did not start where they were put");
 }
 
 } // anonymous namespace
