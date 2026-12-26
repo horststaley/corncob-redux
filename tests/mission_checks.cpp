@@ -681,6 +681,21 @@ void check_two_notices(std::filesystem::path const &scratch) {
     shown.type("\n");
     check(shown.front.current_page() == before, "the way back is lost to a notice" + from);
   }
+  // F4 opens the controls over any page, also over a notice, be it their own.
+  auto const from{shown.front.current_page()};
+  shown.front.command(help);
+  shown.type("\n");
+  shown.front.bind_input(290, -1);
+  check(shown.front.current_page() == interface_page::notice, "a key that can't be bound isn't told of");
+  shown.front.command(help);
+  check(shown.front.current_page() == interface_page::bindings, "F4 on the controls' notice doesn't lead to them");
+  shown.type("~");
+  check(shown.front.current_page() == from, "the way back is lost to F4 on the controls' notice");
+  shown.front.set_fullscreen(!shown.front.options().fullscreen);
+  shown.front.command(help);
+  shown.front.set_fullscreen(!shown.front.options().fullscreen);
+  shown.type("\n~");
+  check(shown.front.current_page() == from, "the way back is lost to a notice over the controls opened from another");
 }
 
 void check_damage(std::filesystem::path const &scratch) {
