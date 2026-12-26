@@ -24,7 +24,7 @@ public:
 
 private:
   lettering drawn;
-  lettering sides;                                                            // Those of drawn that hold a panel's side or a bar.
+  lettering sides;                                                             // Those of drawn that hold a panel's side or a bar.
 
   void mark(int column, int row, char letter) noexcept;
   void mark_line(int column, int row, std::string_view line) noexcept;
