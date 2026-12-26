@@ -819,6 +819,13 @@ void check_touch(workshop const &shop) {
   auto const opened{tap(early, 1)};
   check(opened && opened->page == interface_page::menu && opened->item == "5" && front.current_page() == interface_page::control_setup, "a tap on Options didn't open them");
   check(!tap(place(0), 0.15) && front.current_page() == interface_page::control_setup, "the second tap of two quick ones chose from the page the first opened");
+  auto const eager{place(10)};
+  touch.press(eager, now + 0.05);
+  auto const hasty{touch.release({eager.x, eager.y - 40}, now + 0.09)};
+  check(hasty && !hasty->item && hasty->rows == 2 && first_row(*shown) == 2, "a drag as soon as the options opened didn't scroll them");
+  touch.press({eager.x, eager.y - 40}, now + 0.1);
+  touch.release(eager, now + 0.2);
+  check(first_row(*shown) == 0, "a drag back didn't scroll the options back");
   auto const missed{tap({2, 2}, 1)};
   check(missed && missed->item == "none", "a tap beside everything isn't told of");
   now += 1;

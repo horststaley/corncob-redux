@@ -33,7 +33,8 @@ public:
   void frame(double now);
   void press(render::frame_point at, double now);
   void move(render::frame_point at, double now);
-  // None if nothing was held, or the page came too lately to be meant.
+  // None if nothing was held, or it was a tap on a page that came too lately for one to be meant. A drag may begin at once,
+  // as it chooses nothing.
   std::optional<menu_gesture> release(render::frame_point at, double now);
   void cancel();
 };

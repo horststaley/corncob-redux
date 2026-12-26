@@ -1135,6 +1135,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     shown_now = presenter->present(shown.pixels, (__bridge id<MTLTexture>)shown.texture, shown.texture_size, shown.readout, [self safeArea]);
     if(!shown_now) {
       game->drop_frame_timing();
+      game->cancel_menu_touch();                                               // It was on what still shows, not on what was to.
     } else if(!presented) {
       presented = true;
       std::cout << "presented: the first frame" << std::endl;

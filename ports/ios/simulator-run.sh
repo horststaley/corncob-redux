@@ -206,7 +206,8 @@ tap_menus() {
     # It has had the app's time to finish in, or never saw it up.
     kill "$by" 2> /dev/null
     wait "$by" 2> /dev/null
-    rm "$out/$name.touched" 2> /dev/null && break
+    # A run taken again has a new session, which may lack what the finger did in the take that was lost.
+    rm "$out/$name.touched" 2> /dev/null && [[ ! -f $out/$name-take1.log ]] && break
   done
   recorded "$name" 'touch control=item held=[0-9.]+ page=menu item=5$'
   recorded "$name" 'context scene=menu:control_setup '
