@@ -4,6 +4,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <string_view>
 #include <utility>
 #include "game/actors.h"
@@ -187,32 +188,34 @@ void check_aircraft_kept(corncob::resources::geometry_bank const &geometry) {
 }
 
 void check_wrecks(corncob::resources::geometry_bank const &geometry) {
-  /// The aircraft of a player who is out runs out of time too, and their view stays where it was
+  /// The aircraft of a player who died on foot runs out of time too; one they died in stays, as they look on from it
   for(bool const aboard : {false, true}) {
     two_player_game both{geometry};
     auto &session{both.session};
     if(aboard) {
       session.select(1);
-      session.relocate({.title{}, .position{both.first.x, both.first.y + 200'000, 100}, .heading{0x3000}});
+      session.relocate({.title{}, .position{both.first.x, both.first.y + 200'000, 100}});
       session.select(0);
       session.advance({});
       require(both.mode(1) == game::player_mode::dead, "an aircraft in the ground did not crash");
     } else {
       both.fall(1);
     }
-    auto view{[](game::session const &game){return maths::world_position{game.camera().position};}};
-    auto facing{[](game::session const &game){auto const attitude{game.camera().attitude}; return std::array{attitude.heading, attitude.pitch, attitude.roll};}};
+    auto view{[](game::session const &game){
+      auto const seen{game.render_camera(false)};
+      return std::tuple{maths::world_position{seen.position}, seen.attitude.heading, seen.attitude.pitch, seen.attitude.roll, seen.cockpit, seen.body.has_value()};
+    }};
     auto const seen{both.of(1, view)};
-    auto const faced{both.of(1, facing)};
     auto const at{both.place(1)};
     auto &objects{const_cast<world::theatre &>(session.world()).objects};
     auto const left{std::ranges::find_if(objects, [&](auto const &object){return object.type == world::object_type::aircraft && object.flags != 0 && object.position == at;})};
     require(left != objects.end(), "a player who is out has no aircraft left behind");
     for(unsigned int step{0}; step != 200; ++step) session.advance({});
-    require(left->timer < 31'900, "the aircraft of a player who is out lasts for ever");
+    require((left->timer < 31'900) != aboard, "the aircraft left by a player who is out lasts for ever, or the one they died in doesn't last");
     left->timer = 1;
     for(unsigned int step{0}; step != 3; ++step) session.advance({});
-    require(left->flags == 0 && both.of(1, view) == seen && both.of(1, facing) == faced, "a player's view did not outlast their aircraft");
+    require((left->flags == 0) != aboard, "an aircraft was not gone once its time was up, or was while looked on from");
+    require(both.of(1, view) == seen, "a player's view changed after their end");
     require(both.mode(0) == game::player_mode::in_aircraft, "one player's end was the other's too");
   }
 }
