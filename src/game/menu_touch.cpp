@@ -35,9 +35,10 @@ void menu_touch::press(render::frame_point const at, double const now) {
 }
 
 void menu_touch::move(render::frame_point const at) {
-  follow();
+  /// A drag from a mission's buttons goes on in the list beside them, seen along with them
+  bool const seen{follow()};
   scrolled += front.drag(pointer.move(at.x, at.y));
-  shown = front.current_page();                                                // A drag from a mission's buttons goes on in the list beside them.
+  if(seen) shown = current();
   acts = front.acts();
 }
 

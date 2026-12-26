@@ -235,6 +235,7 @@ private:
   double story_intensity{0.0};
   bool advancing_story{false};
   unsigned int help_index{0};
+  unsigned int notices{0};                                                     // Told of so far.
   unsigned int scroll{0};
   unsigned int outcome_index{0};
   std::string selected_theatre;
@@ -341,7 +342,7 @@ public:
   // What the page last drawn has to tap.
   std::span<menu_spot const> tappable() const noexcept;
   // Which of the pages that follow one another under one name shows: the story's pictures, the career's announcements, the
-  // guide's chapters, the help's screens, and the list of worlds or the report over it.
+  // guide's chapters, the help's screens, the list of worlds or the report over it, and a notice over another.
   unsigned int current_part() const noexcept;
   // How often a key, a tap, a drag or the wheel has acted on the pages.
   unsigned int acts() const noexcept;

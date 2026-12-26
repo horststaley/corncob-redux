@@ -145,6 +145,7 @@ void front_end::notice(std::string message) {
   if(page == interface_page::bindings && return_page == interface_page::notice) return_page = notice_before;
   if(page != interface_page::notice) notice_before = page;
   feedback = std::move(message);
+  ++notices;
   navigate(interface_page::notice);
 }
 void front_end::attempt(std::function<void()> const &act) {
@@ -1622,6 +1623,8 @@ unsigned int front_end::current_part() const noexcept {
     return help_index;
   case interface_page::theatre_records:
     return detailed_records ? 1 : 0;                                           // The report covers the list.
+  case interface_page::notice:
+    return notices;
   default:
     return 0;
   }

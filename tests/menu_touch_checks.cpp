@@ -1132,11 +1132,11 @@ void check_mission_drag(workshop const &shop) {
     touch.press(at, now);
     for(double gone{0}; gone < std::abs(by); gone += 3) {
       at.y += std::copysign(3.0, by);
-      touch.move(at, now += 0.01);
+      touch.move(at);
       shown->draw();
-      touch.frame(now);
+      touch.frame(now += 0.01);
     }
-    return touch.release(at, now);
+    return touch.release(at);
   }};
   shown->type("lo");
   front.command(end);
@@ -1199,7 +1199,7 @@ void check_touch(workshop const &shop) {
   front.use_screen({.height{500}, .down{500}, .thumb{44}});
   shown->draw();
   touch.frame(now);
-  check(!touch.release({eager.x, eager.y - 100}, now + 0.1) && first_row(*shown) == 0, "a finger held still as the phone unfolds scrolled the page");
+  check(!touch.release({eager.x, eager.y - 100}) && first_row(*shown) == 0, "a finger held still as the phone unfolds scrolled the page");
   front.use_screen({});
   auto const missed{tap({2, 2}, 1)};
   check(missed && missed->item == "none", "a tap beside everything isn't told of");
