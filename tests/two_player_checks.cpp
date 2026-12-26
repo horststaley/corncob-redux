@@ -4,6 +4,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include "game/actors.h"
 #include "game/session.h"
 #include "resources/assets.h"
@@ -142,6 +143,18 @@ void check_aircraft_kept(corncob::resources::geometry_bank const &geometry) {
   // The first pilot steps out beside the second's aircraft, near enough to board one that was free.
   for(unsigned int step{0}; step != 50; ++step) session.advance({});
   require(both.mode(0) == game::player_mode::on_foot && both.mode(1) == game::player_mode::on_foot, "a player boarded the other's aircraft");
+  // One left to itself, far from both, has the time any placed aircraft has.
+  two_player_game apart{geometry};
+  apart.session.select(1);
+  apart.session.relocate({.title{}, .position{apart.place_high()}});
+  apart.session.press(game::action::eject);
+  apart.session.press(game::action::parachute);
+  apart.session.select(0);
+  for(unsigned int step{0}; step != 1000; ++step) apart.session.advance({});
+  require(apart.mode(1) == game::player_mode::on_foot, "the second player did not come down by parachute");
+  auto const &objects{apart.session.world().objects};
+  auto const left{std::ranges::find_if(objects, [at = apart.place(1)](auto const &object){return object.type == world::object_type::aircraft && object.position == at;})};
+  require(left != objects.end() && left->timer < 31'900, "an aircraft left behind lasts for ever");
 }
 
 void check_nearest(corncob::resources::geometry_bank const &geometry) {
@@ -173,6 +186,118 @@ void check_nearest(corncob::resources::geometry_bank const &geometry) {
   }
 }
 
+void check_step(corncob::resources::geometry_bank const &geometry) {
+  /// Within a step both players move after the picture is drawn, not one before it, and it is the selected player's
+  two_player_game both{geometry};
+  auto &session{both.session};
+  session.set_second_input({.throttle_up{true}});
+  for(unsigned int step{0}; step != 100; ++step) session.advance({.throttle_up{true}});
+  for(unsigned int const chosen : {0u, 1u}) {
+    auto const first{both.place(0)};
+    auto const second{both.place(1)};
+    session.select(chosen);
+    unsigned int pictures{0};
+    session.advance({.throttle_up{true}}, [&]{
+      ++pictures;
+      require(session.selected_player() == chosen && session.craft().position == (chosen == 0 ? first : second), "the picture was not the selected player's");
+      session.select(1 - chosen);
+      require(session.craft().position == (chosen == 0 ? second : first), "one player moved before the picture and the other after it");
+      session.select(chosen);
+    });
+    require(pictures == 1 && session.selected_player() == chosen, "a step did not leave the selection as it was");
+    require(both.place(0) != first && both.place(1) != second, "a step did not move both players");
+  }
+}
+
+void check_whole_game(corncob::resources::geometry_bank const &geometry) {
+  /// What holds for the whole game holds for both players: invulnerability, no radio, both aircraft saved
+  two_player_game both{geometry};
+  auto &session{both.session};
+  auto invincible{[](game::session const &game){return game.aircraft_damage().invincible;}};
+  session.press(game::action::toggle_invulnerability);
+  require(both.of(0, invincible) && both.of(1, invincible), "one player was left vulnerable");
+  session.set_invincible(false);
+  require(!both.of(0, invincible) && !both.of(1, invincible), "one player was left invulnerable");
+  session.press(game::action::toggle_messages);
+  for(unsigned int step{0}; step != 50; ++step) session.advance({.throttle_up{step < 6}});
+  require(!session.messages_enabled() && !session.take_radio(), "two players heard the radio");
+  auto const saved{session.snapshot()};
+  for(auto const &place : {both.place(0), both.place(1)}) {
+    require(std::ranges::count_if(saved.objects, [&](auto const &object){return object.type == world::object_type::aircraft && object.position == place;}) == 1, "a player's aircraft was not saved");
+  }
+}
+
+void check_airfield_kept(corncob::resources::geometry_bank const &geometry) {
+  /// A tower one player nears does not move the other's airfield
+  auto theatre{world::decode_theatre(corncob::resources::white_sands_asset())};
+  auto const tower{std::ranges::find(theatre.objects, world::object_type::control_tower, &world::placed_object::type)};
+  require(tower != theatre.objects.end(), "White Sands has no tower");
+  theatre.start.y -= 1'000'000;
+  maths::world_position const start{theatre.start};
+  maths::world_position const near{tower->position.x, tower->position.y - 20'000, corncob::flight::landing_state::aircraft_height};
+  for(bool const joined : {false, true}) {
+    game::session session{geometry, theatre};
+    session.start_in_aircraft(near, {});
+    if(joined) session.add_second_player({start.x, start.y, near.z}, {});
+    session.advance({});
+    require((session.world().start == start) == joined, joined ? "a tower moved both players' airfield" : "a tower did not become the only player's airfield");
+  }
+}
+
+void check_no_room(corncob::resources::geometry_bank const &geometry) {
+  /// With no slot left for an aircraft nobody joins and the game goes on, and starting again takes the slot of one's own
+  auto theatre{world::decode_theatre(corncob::resources::white_sands_asset())};
+  auto const placed{theatre.objects.size()};
+  game::session session{geometry, std::move(theatre)};
+  maths::world_position const place{session.world().start.x, session.world().start.y, corncob::flight::landing_state::aircraft_height};
+  session.start_in_aircraft(place, {});
+  // Every free slot is taken by a shard.
+  auto &objects{const_cast<world::theatre &>(session.world()).objects};
+  for(auto i{placed}; i != placed + game::combat::effect_capacity; ++i) {
+    if(objects[i].flags != 0 || objects[i].type == world::object_type::aircraft) continue;
+    objects[i].type = world::object_type::shard;
+    objects[i].flags = 1;
+    objects[i].timer = 6000;
+  }
+  bool refused{false};
+  try {
+    session.add_second_player(place, {});
+  } catch(std::runtime_error const &) {
+    refused = true;
+  }
+  require(refused && !session.two_players() && session.selected_player() == 0 && session.player() == game::player_mode::in_aircraft && session.messages_enabled(), "a player who could not join left the game changed");
+  session.start_in_aircraft(place, {});
+  require(session.player() == game::player_mode::in_aircraft, "a player could not start again in their own aircraft's slot");
+}
+
+void check_capture(corncob::resources::geometry_bank const &geometry) {
+  /// What a contact did to the only player left reaches them, whichever they are
+  for(unsigned int const player : {0u, 1u}) {
+    world::theatre theatre;
+    theatre.objects.push_back({
+      .position{300, 0, 0},
+      .attitude{},
+      .type{world::object_type::rescue_van},
+      .flags{static_cast<uint16_t>(geometry.definition(world::object_type::rescue_van).flags | std::to_underlying(world::object_flag::special))},
+      .timer{20'000},
+    });
+    game::combat weapons{geometry, theatre};
+    game::actors actors{geometry, theatre, weapons};
+    maths::world_position const place{0, 0, 0};
+    maths::fixed_vector const still{0, 0, 0};
+    std::array<game::actor_context, 1> const players{game::actor_context{place, place, still, true, 0, player}};
+    weapons.move(place, {5, 5}, true);
+    world::placed_object attacker{};
+    attacker.type = world::object_type::flotsam_1;                             // Which such a van turns from, unharmed.
+    attacker.flags = 9;
+    weapons.damage(0, attacker);
+    actors.advance(players, {5, 5});
+    auto const &felt{actors.felt(player)};
+    auto const &spared{actors.felt(1 - player)};
+    require((felt.capture_pending || felt.rescued) && !spared.capture_pending && !spared.rescued, "a contact's effect went to the wrong player");
+  }
+}
+
 } // anonymous namespace
 
 int main() {
@@ -182,6 +307,11 @@ int main() {
   check_out_and_again(geometry);
   check_aircraft_kept(geometry);
   check_nearest(geometry);
+  check_step(geometry);
+  check_whole_game(geometry);
+  check_airfield_kept(geometry);
+  check_no_room(geometry);
+  check_capture(geometry);
   std::cout << "Two players fly, pause, end and start again apart, and enemies go for the nearer" << std::endl;
   return EXIT_SUCCESS;
 }

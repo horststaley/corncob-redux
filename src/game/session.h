@@ -177,6 +177,8 @@ private:
 
   static bool out(player_state const &state) noexcept;
   player_state const &state_of(unsigned int player) const noexcept;
+  player_state const *flown_by(unsigned int index) const noexcept;
+  void each_state(std::function_ref<void(player_state &)> change);               // What holds for the whole game, for both players.
   bool on_foot_view(player_state const &state) const;
   maths::world_position observer_of(player_state const &state) const;
   unsigned int nearer_player(maths::world_position const &position) const;
@@ -218,6 +220,9 @@ public:
     return other.has_value();
   }
   void select(unsigned int player) noexcept;
+  unsigned int selected_player() const noexcept {
+    return selected;
+  }
   // The selected player starts again, unhurt, aboard a new standard aircraft standing at this place with its engine off.
   // Throws if no aircraft can be placed.
   void start_in_aircraft(maths::world_position const &position, maths::angles attitude);
