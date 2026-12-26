@@ -98,6 +98,7 @@ struct launch_request {
   unsigned int airfield{4};
   bool editing{false};
   std::string recording{};
+  bool two_players{false};                                                     // On one screen, outside any pilot's career.
 };
 
 struct control_setup {
@@ -144,6 +145,7 @@ private:
   preferences settings;
   std::string renderer_problem;
   bool joystick_found{true};
+  std::optional<bool> two_player_pad;                                          // Where two players are offered, whether a controller is connected.
   bool binding_capture{false};
   void adjust_setting(int direction);
   void save_settings();
@@ -216,6 +218,8 @@ public:
   void set_renderer_problem(std::string reason);
   // Whether the chosen joystick is connected, so the menus name the input actually in use.
   void set_joystick_found(bool found) noexcept;
+  // Adds the game for two players on one screen to the main menu. It needs a controller, of which one may be connected.
+  void offer_two_players(bool controller_connected) noexcept;
   void set_fullscreen(bool enabled);
   bool capturing_binding() const noexcept;
   bool bind_input(int key, int mouse = -1);
@@ -240,6 +244,7 @@ public:
   void command(interface_command command);
   void begin_flight();
   void finish_editing();
+  void finish_two_players();
   void show_menu();
   void show_intelligence(world::theatre const &world, unsigned int airfield = tower_briefing::central_airfield);
   void show_current_score(sortie_statistics const &result, bool training = false);

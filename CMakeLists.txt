@@ -204,6 +204,8 @@ add_library(corncob_core STATIC
   src/game/slalom.h
   src/game/session.cpp
   src/game/session_elapsed.cpp
+  src/game/split_screen.cpp
+  src/game/two_players.cpp
   src/game/session.h
   src/game/flight_scene.cpp
   src/game/flight_scene.h
@@ -511,6 +513,7 @@ if(BUILD_TESTING)
   corncob_check(session_checks scripted_session)
   corncob_check(one_player_checks one_player_unchanged)
   corncob_check(two_player_checks two_players)
+  corncob_check(split_screen_checks split_screen "${PROJECT_BINARY_DIR}/split-screen-checks")
   corncob_check(runway_detail_checks runway_detail "${PROJECT_BINARY_DIR}/runway-detail-checks")
   corncob_check(haze_checks haze "${PROJECT_BINARY_DIR}/haze-checks")
   corncob_check(sun_lighting_checks sun_lighting "${PROJECT_BINARY_DIR}/sun-lighting-checks")

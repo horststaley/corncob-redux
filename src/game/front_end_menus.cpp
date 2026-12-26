@@ -245,6 +245,7 @@ void front_end::render_menus(render::framebuffer &target) const {
   screen.frame("Main Menu");
   screen.text(10, 6, "Use arrow keys or type highlighted letter to choose action:", 11);
   options(27, 8, main_choices, selected(interface_page::menu));
+  if(two_player_pad) screen.option(27, 19, "t\\Wo players on one screen", selected(interface_page::menu) == main_choices.size());
   screen.text(9, 21, "Active pilot:", 14);
   screen.text(24, 21, pilot_label(pilot));
   screen.text(9, 22, "Theater-of-Operations:", 14);
