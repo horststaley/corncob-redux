@@ -134,6 +134,9 @@ void front_end::use_screen(graphics::menu_screen const &filled) {
   ++acted;
   if(fills_screen()) list_top.reset();
 }
+bool front_end::on_phone() const noexcept {
+  return page_screen.thumb > 0;
+}
 bool front_end::at_home() const noexcept {
   return page == interface_page::menu && !session_running && !settings.classic_menus;
 }
@@ -287,6 +290,15 @@ void front_end::render_leaving(render::framebuffer &target) const {
   draw_keys(canvas, "Arrows and Enter, or X to exit", "Esc: stay");
 }
 
+void front_end::leave_game() {
+  /// The original menus end the game at once, but an app that closes itself looks as if it had crashed
+  if(settings.classic_menus && !on_phone()) {
+    quit_requested = true;
+  } else {
+    navigate(interface_page::leaving);
+    selection = 1;
+  }
+}
 void front_end::choose_more() {
   switch(selection) {
   case 0:
@@ -324,8 +336,7 @@ void front_end::choose_more() {
     information(1);
     break;
   case 11:
-    navigate(interface_page::leaving);
-    selection = 1;
+    leave_game();
     break;
   }
 }
@@ -363,7 +374,7 @@ void front_end::step_options(int const by) {
 void front_end::switch_menus() {
   /// Each kind of menu has its own list, in which the switch stays the choice
   settings.classic_menus = !settings.classic_menus;
-  remembered_selection.erase(interface_page::menu);
+  if(!session_running) remembered_selection.erase(interface_page::menu);       // A paused flight's menu is the same in both.
   list_top.reset();
   options_group = option_group::game;
   auto const shown{options_in(options_group)};
