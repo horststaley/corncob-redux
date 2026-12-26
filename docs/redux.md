@@ -149,7 +149,7 @@ The gunsight's four solid strokes, gap and thickness scale together from the
 Its saved size multiplier ranges from 0.5 to 3, with 1 as the default. It remains
 an indexed overlay and retains the original four-stroke artwork.
 
-The original guns keep a firing-rate average (`combat::gun_average`): each
+The original guns keep a firing-rate average (`weapon_supply::gun_average`): each
 round adds two, each gun period (two BIOS ticks for the machine gun, one for
 the cannon) takes one away, and a held trigger fires only while it is at most
 32. A held gun therefore halves its rate after about 32 rounds. With the average

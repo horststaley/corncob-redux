@@ -88,24 +88,12 @@ struct input_state {
   map_input map{};
 };
 
-
-class session {
-#ifndef NDEBUG
-  friend struct capture_access;                                                // Optional developer capture tool; absent from release builds.
-#endif // NDEBUG
-private:
-  resources::geometry_bank const &geometry;
-  world::theatre theatre;
-  combat weapons;
-  actors enemies;
-  proximity_sound audible_proximity;
+// One player: their person, aircraft, damage and view.
+struct player_state {
   flight::aircraft_state aircraft;
   flight::damage_state damage;
-  maths::random_source &random;
-  resources::particle_animation particles;
   uint32_t last_wall_damage{0};
   std::vector<unsigned int> aircraft_contacts;
-  std::vector<resources::solid_box> solids;                                    // the world's scenery boxes, where they stand
   std::optional<uint32_t> last_solid_damage;
   uint16_t sortie_flags{0};
   uint16_t aircraft_losses{0};
@@ -114,17 +102,12 @@ private:
   bool left_ground{false};
   flight::angular_response angular;
   flight::landing_state landing;
-  aircraft_parking parking;
-  flight::atmosphere atmosphere;
   person_state person;
   flight::continuous_state continuous;
   maths::motion_fraction person_fraction;
   vec2<double> tumble_fraction{0, 0};
   vec2<double> head_fraction{0, 0};
-  double elapsed_phase{0};
-  double pit_fraction{0};
   double capture_fraction{0};
-  timing::frame_clock host_clock;
   vision_state vision;
   std::optional<unsigned int> controlled_aircraft;
   player_mode mode{player_mode::on_foot};
@@ -135,11 +118,40 @@ private:
   bool cockpit{true};
   bool chase_view{false};
   bool ground_detail{true};
-  bool paused{false};
   bool look_mode{false};
   bool looking{false};
   bool walking{false};
   maths::angles head_angles;
+  uint16_t orb_distortion{0};
+  vec3<uint16_t> palette_phase{0, 0, 0};
+  rocket_charge rocket_timer;
+  portal_transfer pending_portal{portal_transfer::none};
+  bool rocket_requested{false};
+  std::string notice;
+  bool low_altitude{false};
+};
+
+// The world and its player, whose own state it inherits, so that the two stay apart. With two players it holds the state of
+// the selected one, and the other's beside it.
+class session : private player_state {
+#ifndef NDEBUG
+  friend struct capture_access;                                                // Optional developer capture tool; absent from release builds.
+#endif // NDEBUG
+private:
+  resources::geometry_bank const &geometry;
+  world::theatre theatre;
+  combat weapons;
+  actors enemies;
+  proximity_sound audible_proximity;
+  maths::random_source &random;
+  resources::particle_animation particles;
+  std::vector<resources::solid_box> solids;                                    // the world's scenery boxes, where they stand
+  aircraft_parking parking;
+  flight::atmosphere atmosphere;
+  double elapsed_phase{0};
+  double pit_fraction{0};
+  timing::frame_clock host_clock;
+  bool paused{false};
   std::optional<map_view> map;
   std::optional<mission_builder> builder;
   std::optional<slalom_course> course;
@@ -150,23 +162,31 @@ private:
   bool experimental_clearance{false};
   bool beginner_flight{false};
   bool invincible{false};
-  uint16_t orb_distortion{0};
-  vec3<uint16_t> palette_phase{0, 0, 0};
   uint32_t fast_ticks{0};
   sortie_clock clock;
-  rocket_charge rocket_timer;
-  portal_transfer pending_portal{portal_transfer::none};
-  bool rocket_requested{false};
   uint16_t frame{0};
-  std::string notice;
   bool messages{true};
   bool exit_warned{false};
   bool tower_request{false};
   bool visiting_tower{false};
-  bool low_altitude{false};
   bool steering_warned{false};
   std::optional<resources::radio_notice> radio;
+  std::optional<player_state> other;                                           // With two players, the one not selected; the selected one's is this.
+  unsigned int selected{0};
+  input_state second_input;
 
+  static bool out(player_state const &state) noexcept;
+  player_state const &state_of(unsigned int player) const noexcept;
+  player_state const *flown_by(unsigned int index) const noexcept;
+  void each_state(std::function_ref<void(player_state &)> change);               // What holds for the whole game, for both players.
+  bool on_foot_view(player_state const &state) const;
+  maths::world_position observer_of(player_state const &state) const;
+  unsigned int nearer_player(maths::world_position const &position) const;
+  void feel_enemies(actor_effects const &effects, flight::time_step step);
+  void meet_world(flight::time_step step);
+  void move_player(input_state const &input, actor_effects const &effects, flight::time_step step);
+  void fire_weapons(input_state const &input, flight::time_step step);
+  void report(input_state const &input, unsigned int previous_objectives, flight::time_step step);
   void advance_step(input_state const &input, flight::time_step step, std::optional<std::function_ref<void()>> draw_frame);
   void update_person_elapsed(input_state const &input, flight::time_step step);
   void update_aircraft(input_state const &input, flight::time_step step);
@@ -182,6 +202,7 @@ private:
   void enter_aircraft(unsigned int index);
   void leave_aircraft();
   void retain_aircraft();
+  void refresh_enemies();
   std::optional<world::placed_object> body(bool on_foot) const;
   std::optional<graphics::flown_aircraft> flown(bool on_foot) const;
   std::optional<graphics::aircraft_wake> wake() const;
@@ -193,6 +214,23 @@ private:
 public:
   session(resources::geometry_bank const &geometry, world::theatre theatre, bool reserve_aircraft = false);
   void press(action command);
+  // A second player, aboard a standard aircraft standing at this place. Commands, readings and views are the selected
+  // player's: the first's, 0, unless select says otherwise. Pausing pauses both. There is no map, radio or tower visit.
+  void add_second_player(maths::world_position const &position, maths::angles attitude);
+  bool two_players() const noexcept {
+    return other.has_value();
+  }
+  void select(unsigned int player) noexcept;
+  unsigned int selected_player() const noexcept {
+    return selected;
+  }
+  // The selected player starts again, unhurt, aboard a new standard aircraft standing at this place with its engine off.
+  // Throws if no aircraft can be placed.
+  void start_in_aircraft(maths::world_position const &position, maths::angles attitude);
+  // The second player's controls for the steps that follow; those given to the steps are the first's, whoever is selected.
+  void set_second_input(input_state const &input) {
+    second_input = input;
+  }
   session(session const &) = delete;
   session &operator=(session const &) = delete;
   session(session &&) = delete;

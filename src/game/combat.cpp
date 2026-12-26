@@ -133,11 +133,11 @@ void combat::explosion(maths::world_position const &position, uint16_t const dam
 bool combat::shoot(weapon_origin const &origin, bool const cannon, flight::time_step const step) {
   /// BULSTRT alternates wing muzzles; the finite pistol shares the pool and uses the person's orientation
   if(origin.on_foot && !origin.remote) {
-    muzzle_offset = 0;
-    gun_average = 33;
-    if(pistol_rounds == 0) return false;
-    --pistol_rounds;
-  } else if(muzzle_offset == 0) muzzle_offset = 720;
+    supply.muzzle_offset = 0;
+    supply.gun_average = 33;
+    if(supply.pistol_rounds == 0) return false;
+    --supply.pistol_rounds;
+  } else if(supply.muzzle_offset == 0) supply.muzzle_offset = 720;
   auto const index{allocate(true)};
   if(!index) return false;
   auto const &definition{geometry.definition(world::object_type::bullets)};
@@ -152,10 +152,10 @@ bool combat::shoot(weapon_origin const &origin, bool const cannon, flight::time_
     .collision_group{definition.collision_group},
     .collision_extents{maths::fixed_vector{definition.collision_extents}},
   };
-  offset(object, origin.body_to_world, {0, muzzle_offset, 0});
-  muzzle_offset = maths::negate(muzzle_offset);
+  offset(object, origin.body_to_world, {0, supply.muzzle_offset, 0});
+  supply.muzzle_offset = maths::negate(supply.muzzle_offset);
   ++cues.gunshots;
-  gun_average += 2;
+  supply.gun_average += 2;
   return true;
 }
 bool combat::launch_missile(weapon_origin const &origin, flight::time_step const /*step*/) {
@@ -167,15 +167,15 @@ bool combat::launch_missile(weapon_origin const &origin, flight::time_step const
   object.attitude = origin.attitude;
   object.velocity = maths::transform(origin.body_to_world, {maths::word(origin.forward_airflow + 125), 0, 0});
   object.timer = 100;
-  offset(object, origin.body_to_world, {0, missile_offset, 0});
-  missile_offset = maths::negate(missile_offset);
+  offset(object, origin.body_to_world, {0, supply.missile_offset, 0});
+  supply.missile_offset = maths::negate(supply.missile_offset);
   ++cues.missiles;
-  missile_average += 5;
+  supply.missile_average += 5;
   return true;
 }
 bool combat::drop_bomb(flight::aircraft_state &aircraft, uint32_t const tick, flight::time_step const /*step*/) {
   /// STRTBOMB copies the aircraft pose and preserves the original word-by-word recoil writes
-  if(bombs == 0) return false;
+  if(supply.bombs == 0) return false;
   auto const index{spawn(world::object_type::bomb, aircraft.position)};
   if(!index) return false;
   auto &object{theatre.objects[*index]};
@@ -192,13 +192,13 @@ bool combat::drop_bomb(flight::aircraft_state &aircraft, uint32_t const tick, fl
     *values[recoil + 1] = maths::word(*values[recoil + 1] - borrow);
   }
   offset(object, aircraft.body_to_world, {-500, 0, -500});
-  --bombs;
-  bomb_replacement_tick = tick;
+  --supply.bombs;
+  supply.bomb_replacement_tick = tick;
   return true;
 }
 bool combat::plant_charge(maths::world_position const &position) {
   /// The one carried assassin charge is stationary and harmless until D releases it
-  if(!charge_available) return false;
+  if(!supply.charge_available) return false;
   auto const index{spawn(world::object_type::bomb, position)};
   if(!index) return false;
   auto &object{theatre.objects[*index]};
@@ -208,7 +208,7 @@ bool combat::plant_charge(maths::world_position const &position) {
   object.collision_extents.x = 0;
   object.collision_group = 0;
   object.timer = 3200;
-  charge_available = false;
+  supply.charge_available = false;
   return true;
 }
 void combat::arm_charges() {
@@ -222,10 +222,10 @@ void combat::arm_charges() {
 }
 void combat::fire(weapon_controls const &controls, weapon_origin const &origin, uint32_t const tick, flight::time_step const step) {
   /// Recovery and fire delays follow the original BIOS-rate counters independently of frame count
-  if(tick >= gun_ready_tick) {
-    gun_ready_tick = (tick / 64 + (controls.cannon ? 1 : 2)) * 64;
-    if(gun_average != 0) --gun_average;
-    if(missile_average != 0) --missile_average;
+  if(tick >= supply.gun_ready_tick) {
+    supply.gun_ready_tick = (tick / 64 + (controls.cannon ? 1 : 2)) * 64;
+    if(supply.gun_average != 0) --supply.gun_average;
+    if(supply.missile_average != 0) --supply.missile_average;
     // Each shot adds two to the average and each period takes one away, so after about 32 shots the guns fall to half rate.
     // Sustained fire keeps the full rate for aircraft guns (never the pistol). The 32-bullet pool holds a single gun's
     // full-rate stream, since its rounds expire before the 32nd after them is fired, but not two overlapping streams:
@@ -233,17 +233,17 @@ void combat::fire(weapon_controls const &controls, weapon_origin const &origin, 
     // about two seconds until older rounds expire. The shared average prevents that in the original by bringing the
     // cannon in at half rate.
     bool const sustained{controls.sustained && !(origin.on_foot && !origin.remote)};
-    if((controls.gun || controls.cannon) && (sustained || gun_average <= 32)) shoot(origin, controls.cannon, step);
+    if((controls.gun || controls.cannon) && (sustained || supply.gun_average <= 32)) shoot(origin, controls.cannon, step);
     // Hold the average at the limit so turning the option off mid-sortie resumes as a hot gun would, not locked out.
-    if(sustained) gun_average = std::min(gun_average, 32u);
+    if(sustained) supply.gun_average = std::min(supply.gun_average, 32u);
   }
-  if(tick >= missile_ready_tick) {
-    missile_ready_tick = (tick / 64 + 2) * 64;
-    if(controls.missile && missile_average <= 16) launch_missile(origin, step);
+  if(tick >= supply.missile_ready_tick) {
+    supply.missile_ready_tick = (tick / 64 + 2) * 64;
+    if(controls.missile && supply.missile_average <= 16) launch_missile(origin, step);
   }
-  if(bombs < bomb_capacity && tick - bomb_replacement_tick >= 540u * 64u * static_cast<unsigned int>(step.normal) / static_cast<unsigned int>(step.elapsed)) {
-    ++bombs;
-    bomb_replacement_tick = tick;
+  if(supply.bombs < bomb_capacity && tick - supply.bomb_replacement_tick >= 540u * 64u * static_cast<unsigned int>(step.normal) / static_cast<unsigned int>(step.elapsed)) {
+    ++supply.bombs;
+    supply.bomb_replacement_tick = tick;
   }
 }
 
@@ -255,9 +255,9 @@ void combat::observe_vehicle_site(uint16_t const rest) noexcept {
   /// VESTTIM leaves the last visited quality's rest interval for its subsequent collision reset
   vehicle_site_rest = rest;
 }
-vehicle_effects combat::take_vehicle_effects() {
+vehicle_effects combat::take_vehicle_effects(unsigned int const player) {
   /// Contacts discovered during collision processing feed the next retained actor pass
-  return std::exchange(hit_vehicle_effects, {});
+  return std::exchange(hit_vehicle_effects[player], {});
 }
 void combat::impact_sound() noexcept {
   /// BIGBOOM requests impact audio without creating an additional geometric explosion
@@ -424,7 +424,7 @@ contact_continuation combat::damage(unsigned int const index, world::placed_obje
   bool const vehicle{object.type == ground_vehicle || object.type == rescue_van};
   if(vehicle) object.position.z = 0;
   auto const react_vehicle{[&]{
-    reset_vehicle(object, current_observer, vehicle_tier(object, current_observer), observer_on_foot, random, hit_vehicle_effects);
+    reset_vehicle(object, current_observer, vehicle_tier(object, current_observer), observer_on_foot, random, hit_vehicle_effects[observing_player]);
   }};
   if(object.type == ground_crew && (geometry.definition(attacker.type).properties & std::to_underlying(world::object_property::forcefield)) != 0) return original_partner;
   if(object.type == alien && attacker.type != bullets) return original_partner;
@@ -665,11 +665,12 @@ void combat::update_projectile(unsigned int const index, maths::world_position c
   }
   static_cast<void>(step);
 }
-void combat::move(maths::world_position const &observer, flight::time_step const step, bool const on_foot, uint32_t const fast_ticks) {
+void combat::move(maths::world_position const &observer, flight::time_step const step, bool const on_foot, uint32_t const fast_ticks, unsigned int const player) {
   /// Advance independent effect/bullet lifetimes and retain fixed pool indices for collisions and later saves
   tick_step = step;
   current_observer = maths::world_position{observer};
   observer_on_foot = on_foot;
+  observing_player = player;
   current_tick = fast_ticks;
   for(unsigned int i{scenery_count}; i != scenery_count + effect_capacity; ++i) {
     auto &object{theatre.objects[i]};
@@ -856,12 +857,12 @@ void combat::advance(maths::world_position const &observer, flight::time_step co
 }
 void combat::rearm_person() noexcept {
   /// Every ejection supplies the native twenty pistol rounds and one assassin charge
-  pistol_rounds = 20;
-  charge_available = true;
+  supply.pistol_rounds = 20;
+  supply.charge_available = true;
 }
 void combat::rearm() noexcept {
   /// Boarding resets the aircraft's three-bomb supply, leaving carried pistol ammunition separate
-  bombs = bomb_capacity;
+  supply.bombs = bomb_capacity;
 }
 sortie_statistics const &combat::stats() const noexcept {
   /// Present shared destruction and objective totals to the campaign/scoring owner
@@ -873,11 +874,11 @@ sound_cues const &combat::sounds() const noexcept {
 }
 unsigned int combat::bomb_supply() const noexcept {
   /// Report remaining aircraft bombs for cockpit indicators
-  return bombs;
+  return supply.bombs;
 }
 unsigned int combat::ammunition() const noexcept {
   /// The on-foot pistol has twenty shots rather than the aircraft's replenishing gun counter
-  return pistol_rounds;
+  return supply.pistol_rounds;
 }
 
 void combat::observe_defences(quality_counts const &aaa, quality_counts const &kla) {

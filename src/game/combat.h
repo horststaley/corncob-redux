@@ -46,6 +46,20 @@ enum class contact_continuation {
   fragment_partner
 };
 
+// One player's weapons: how hot the guns are, and what is left to fire.
+struct weapon_supply {
+  unsigned int gun_average{0};
+  unsigned int missile_average{0};
+  uint32_t gun_ready_tick{0};
+  uint32_t missile_ready_tick{0};
+  uint32_t bomb_replacement_tick{0};
+  unsigned int bombs{3};
+  unsigned int pistol_rounds{0};
+  bool charge_available{false};
+  int16_t muzzle_offset{720};
+  int16_t missile_offset{240};
+};
+
 struct sound_cues {
   uint32_t gunshots{0};
   uint32_t missiles{0};
@@ -60,23 +74,15 @@ private:
   flight::time_step tick_step;
   maths::world_position current_observer{0, 0, 0};
   bool observer_on_foot{false};
+  unsigned int observing_player{0};
   uint32_t current_tick{0};
-  vehicle_effects hit_vehicle_effects;
+  std::array<vehicle_effects, 2> hit_vehicle_effects;                          // One each for two players.
   uint16_t vehicle_site_rest{300};
   uint16_t crater_arm_timer{2900};
   unsigned int scenery_count;
   unsigned int effect_cursor{0};
   unsigned int bullet_cursor{0};
-  unsigned int gun_average{0};
-  unsigned int missile_average{0};
-  uint32_t gun_ready_tick{0};
-  uint32_t missile_ready_tick{0};
-  uint32_t bomb_replacement_tick{0};
-  unsigned int bombs{3};
-  unsigned int pistol_rounds{0};
-  bool charge_available{false};
-  int16_t muzzle_offset{720};
-  int16_t missile_offset{240};
+  weapon_supply supply;
   sortie_statistics statistics;
   sound_cues cues;
   std::vector<uint64_t> contact_pairs;
@@ -108,7 +114,7 @@ public:
   combat(resources::geometry_bank const &geometry, world::theatre &theatre, uint32_t seed = 2'949'243u);
   maths::random_source &random_stream() noexcept;
   void impact_sound() noexcept;
-  vehicle_effects take_vehicle_effects();
+  vehicle_effects take_vehicle_effects(unsigned int player = 0);
   void observe_vehicle_site(uint16_t rest) noexcept;
   unsigned int scatter(world::placed_object const &source, unsigned int count, fragment_pattern pattern, flight::time_step step, uint8_t collision_group = 0);
   void shatter(world::placed_object const &source, unsigned int count, bool outward);
@@ -122,7 +128,7 @@ public:
   void arm_charges();
   void detonate_object(unsigned int index);
   void fire(weapon_controls const &controls, weapon_origin const &origin, uint32_t tick, flight::time_step step);
-  void move(maths::world_position const &observer, flight::time_step step, bool on_foot = false, uint32_t fast_ticks = 0);
+  void move(maths::world_position const &observer, flight::time_step step, bool on_foot = false, uint32_t fast_ticks = 0, unsigned int player = 0);
   void collide(unsigned int a, unsigned int b);
   void collisions(maths::world_position const &observer);
   void advance(maths::world_position const &observer, flight::time_step step);
