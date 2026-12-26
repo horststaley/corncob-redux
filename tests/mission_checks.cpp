@@ -1346,6 +1346,8 @@ void check_returns(std::filesystem::path const &scratch) {
   check(flown.front.current_page() == interface_page::outcome, "a flight has no outcome");
   flown.type("~");
   check(flown.front.current_page() == interface_page::menu, "Escape on a flight's outcome goes elsewhere than to the main menu");
+  flown.type("\n");
+  check(flown.front.take_launch().has_value(), "Enter after Escape on a flight's outcome doesn't fly again");
   menus paused{fresh(scratch / "returns-paused")};
   paused.front.begin_flight();
   paused.front.show_menu();

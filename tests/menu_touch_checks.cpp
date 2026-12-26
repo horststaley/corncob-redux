@@ -1005,9 +1005,11 @@ void check_gaps(workshop const &shop) {
   /// Beside the buttons of the menus' newer pages, on a heading or in a gap, a tap does nothing
   unsigned int tried{0};
   for(auto const &each : scenarios()) {
-    if(each.page != interface_page::missions && each.page != interface_page::mission) continue;
+    std::set const pages{interface_page::missions, interface_page::mission, interface_page::menu, interface_page::more, interface_page::leaving, interface_page::control_setup};
+    if(!pages.contains(each.page) || std::string_view{each.name} == "paused menu") continue;
     for(double const thumb : {0.0, 44.0}) {
       auto const shown{shop.open(each, "one")};
+      if(shown->front.options().classic_menus) continue;
       shown->front.use_screen({.thumb{thumb}});
       shown->draw();
       std::vector<game::menu_spot> const spots{shown->front.tappable().begin(), shown->front.tappable().end()};

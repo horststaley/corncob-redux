@@ -6,10 +6,10 @@ grain, and soft undulation in its shade, fading with distance. Near the ground,
 on a low pass or on final, the grain streams past and the patches grow as you
 descend, so that height and speed read better. Only the GPU renderer draws it;
 the CPU renderer never does, and draws exactly as before with it on. Toggle it
-in Options and controls, on the **Ground texture (GPU)** row, where it is saved,
+in Options, on the **Ground texture** row under Graphics, where it is saved,
 or with `--ground-texture on|off`. Like every modern look, it starts on while
 the GPU renderer draws, unless you turned it off, and Options shows it as
-"On (GPU default)" until you choose. It changes only what is drawn: the ground
+"On", marked "GPU default", until you choose. It changes only what is drawn: the ground
 stays flat for flight and collisions, and flight, enemies, the simulation's
 random numbers and saved missions are the same with it on or off.
 

@@ -291,6 +291,7 @@ private:
   launch_request training_launch() const;
   bool ready_to_fly();
   void finish_reports();
+  void return_home();
   bool reporting() const noexcept;
   bool may_fly_again() const noexcept;                                         // From a report.
   // The last mission flown, or the active theatre; none before either.

@@ -254,9 +254,12 @@ void front_end::finish_reports() {
   }
   /// MOAG returns an unavailable named pilot to the roster and resumes with the disposable trainee
   if(!campaign.can_fly()) campaign.deactivate();
-  navigate(interface_page::menu);                                              // First, so that a saved world that can't be read is told of there.
-  if(at_home()) selection = 0;                                                 // To fly again.
+  return_home();                                                               // First, so that a saved world that can't be read is told of there.
   sync_pilot();
+}
+void front_end::return_home() {
+  navigate(interface_page::menu);
+  if(at_home()) selection = 0;                                                 // To fly again.
 }
 void front_end::accept() {
   /// Reproduce MOAG's menu hierarchy while retaining one native session and save store
@@ -777,7 +780,11 @@ void front_end::accept() {
       break;
     case interface_page::outcome:
       session_running = false;
-      navigate(latest_result ? interface_page::sortie_summary : interface_page::menu);
+      if(latest_result) {
+        navigate(interface_page::sortie_summary);
+      } else {
+        return_home();
+      }
       break;
     case interface_page::flight:
       break;
@@ -1060,6 +1067,9 @@ void front_end::command(interface_command const command) {
     case interface_page::current_score:
     case interface_page::quit_confirmation:
       page = interface_page::flight;
+      break;
+    case interface_page::outcome:
+      return_home();
       break;
     default:
       navigate(menu_before);
