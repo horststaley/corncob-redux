@@ -7,11 +7,11 @@ plumes over burning wrecks, bomb craters and explosions. Only the GPU renderer
 draws them. The CPU renderer never does, and draws exactly as before with them
 on.
 
-Toggle them in Options and controls, on the **Dust and smoke (GPU)** row,
-which sits after **Propellers and vapour (GPU)** and is saved, or with
+Toggle them in Options, on the **Dust and smoke** row under Graphics,
+which sits after **Propellers and vapour** and is saved, or with
 `--dust-smoke on|off`. Like every modern look, they start on while the GPU
-renderer draws, unless you turned them off, and Options shows them as "On (GPU
-default)" until you choose; with the CPU renderer, which never draws them, they
+renderer draws, unless you turned them off, and Options shows them as "On", marked "GPU
+default", until you choose; with the CPU renderer, which never draws them, they
 stay off unless you turned them on. Once chosen, on or off, the choice is saved.
 They change only what is drawn. Flight, collisions, enemies, the simulation's
 random numbers, recordings and saved missions are the same with them on or off.

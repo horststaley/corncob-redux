@@ -310,8 +310,10 @@ default then, where `0` reads as chosen off. Rebinding replaces a conflicting bi
 within the same control context. Flight and walking can reuse a key. F1-F4 and
 Escape retain their interface roles. Original joystick buttons remain supported
 for flight, and the analogue flight response is unchanged. While the joystick is
-chosen but none is connected, the main menu's Control line shows Keyboard, the
-input actually in use, and the Options row says no joystick is found.
+chosen but none is connected, Flight input in Options, under Controls, says that
+the keyboard flies. With Classic menus on, the main menu's Control line shows
+Keyboard, the input actually in use, and the Options row says no joystick is
+found.
 
 `redux.cfg` sits at the top of the save directory whichever campaign is chosen;
 earlier builds saved it inside the Other Worlds or practice folder while one of

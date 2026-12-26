@@ -106,6 +106,7 @@ int main(int const argc, char const *const argv[]) {
   require(reopened.pilots().size() == 1 && reopened.pilots()[0].sorties() == 1, "expansion career did not survive restart");
 
   auto front{std::make_unique<game::front_end>(assets, reopened, true)};
+  front->options().classic_menus = true;
   // main applies command-line settings to the front end's settings for one run; choosing a campaign keeps them out of redux.cfg.
   auto const stored_fov{game::preferences::load(scratch / "redux.cfg").scene.horizontal_fov};
   front->options().scene.horizontal_fov = stored_fov + 7;
@@ -131,6 +132,7 @@ int main(int const argc, char const *const argv[]) {
   {
     game::campaign_store introduced{scratch};
     game::front_end opening{assets, introduced, false};
+    opening.options().classic_menus = true;
     for(unsigned int step{0}; step != 1000 && opening.current_page() != game::interface_page::title; ++step) {
       opening.command(accept);
       opening.advance(1.0);
@@ -142,6 +144,7 @@ int main(int const argc, char const *const argv[]) {
   require(game::preferences::load(scratch / "redux.cfg").scene.horizontal_fov == stored_fov, "choosing a campaign saved this run's command-line settings");
   game::campaign_store restarted{scratch};
   auto relaunched{std::make_unique<game::front_end>(assets, restarted, true)};
+  relaunched->options().classic_menus = true;
   require(restarted.current_campaign() == world::campaign_id::other_worlds && restarted.theatres().size() == 2 && restarted.active_theatre() == 1u,
     "a restart lost the pilot's open expansion theatres");
   // The practice worlds are their own group within the expansion's campaign, and reopen on their own list.
@@ -152,6 +155,7 @@ int main(int const argc, char const *const argv[]) {
   require(game::preferences::load(scratch / "redux.cfg").world_group == world::theatre_group::practice, "the practice group was not saved");
   game::campaign_store practising{scratch};
   auto const practice_front{std::make_unique<game::front_end>(assets, practising, true)};
+  practice_front->options().classic_menus = true;
   practice_front->character('c');
   practice_front->character('o');
   require(practice_front->current_page() == game::interface_page::new_theatre, "the theatre list is unreachable after a restart");
@@ -189,6 +193,7 @@ int main(int const argc, char const *const argv[]) {
   require(practising.theatres().back().title == builder_world.title, "a theatre saved under the old builder title kept it");
   // Nor does watching the Other Worlds title animation choose that campaign.
   auto const viewer{std::make_unique<game::front_end>(assets, practising, true)};
+  viewer->options().classic_menus = true;
   viewer->character('s');
   viewer->character('t');
   require(viewer->current_page() == game::interface_page::title, "the Other Worlds title animation is unreachable");
@@ -246,6 +251,7 @@ int main(int const argc, char const *const argv[]) {
     return beginner;
   }()};
   auto const flown{std::make_unique<game::front_end>(assets, resumed, true, false, game::control_setup{.joystick_device{-2}, .beginner_flight{!restored_beginner}})};
+  flown->options().classic_menus = true;
   require(resumed.current_campaign() == world::campaign_id::other_worlds && flown->flight_controls().beginner_flight == restored_beginner,
     "the restored campaign did not bring its pilot's flight model");
   flown->override_flight_model(!restored_beginner);
@@ -294,6 +300,7 @@ int main(int const argc, char const *const argv[]) {
   }
   require(victory.active_pilot()->rank() == game::pilot_rank::general, "required expansion campaign did not grant General");
   auto celebration{std::make_unique<game::front_end>(assets, victory, true)};
+  celebration->options().classic_menus = true;
   celebration->finish_sortie(result, &prior);
   for(unsigned int page{0}; page != 40 && celebration->current_page() != game::interface_page::campaign_victory; ++page) celebration->command(accept);
   require(celebration->current_page() == game::interface_page::campaign_victory, "Master of Corncob celebration was omitted");

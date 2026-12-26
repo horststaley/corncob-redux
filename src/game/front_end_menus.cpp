@@ -262,10 +262,28 @@ void front_end::render_menus(render::framebuffer &target) const {
   auto options{[&](int const x, int const y, auto const &labels, unsigned int const highlighted){
     for(unsigned int n{0}; n != labels.size(); ++n) screen.option(x, y + static_cast<int>(n), labels[n], n == highlighted);
   }};
+  // The way back into the air from a report, tapped anywhere in the corner below it.
+  auto again{[&]{
+    if(!may_fly_again()) return;
+    if(page_screen.thumb > 0) {
+      screen.text(63, 23, " Fly again \x10 ", 1, 7);
+    } else {
+      screen.text(59, 23, "F or \x1a: fly again", 15);
+    }
+    spots.push_back({.left{58 * 8}, .top{(page_screen.thumb > 0 ? 21 : 22) * 16}, .right{640}, .bottom{400}, .act{'f'}}); // A thumb high on the smallest iPhone too.
+  }};
+  interface_page const beneath{page == interface_page::notice ? notice_before : page};
+  bool const about_airfield{beneath == interface_page::no_objectives || beneath == interface_page::no_aircraft};
+  interface_page const view{beneath == interface_page::menu_information ? information_return
+    : about_airfield ? interface_page::starting_airfield
+    : beneath == interface_page::completed_theatre ? interface_page::theatre_delete
+    : beneath == interface_page::unavailable_pilot || beneath == interface_page::resurrect_activate ? interface_page::pilots : beneath};
+  // What the page has selected, or had as a notice was raised over it; beneath a question about an airfield, that one.
+  unsigned int const marked{about_airfield ? starting_airfield : selected(beneath)};
   screen.frame("Main Menu");
   screen.text(10, 6, "Use arrow keys or type highlighted letter to choose action:", 11);
   options(27, 8, main_choices, selected(interface_page::menu));
-  if(!session_running) rows_of(interface_page::menu, 27, 8, 70, main_choices.size());
+  if(!session_running) rows_of(interface_page::menu, 27, 8, 70, choice_count());
   screen.text(9, 21, "Active pilot:", 14);
   screen.text(24, 21, pilot_label(pilot));
   screen.text(9, 22, "Theater-of-Operations:", 14);
@@ -274,10 +292,6 @@ void front_end::render_menus(render::framebuffer &target) const {
   screen.text(19, 23, controls.joystick_device == -2 || !joystick_found ? "Keyboard" : "Joystick");
   screen.text(53, 23, "Music", 14);
   screen.text(59, 23, music_on ? "On " : "Off", 11);
-  interface_page const view{page == interface_page::menu_information || page == interface_page::notice ? information_return
-    : page == interface_page::no_aircraft || page == interface_page::no_objectives ? interface_page::starting_airfield
-    : page == interface_page::completed_theatre ? interface_page::theatre_delete
-    : page == interface_page::unavailable_pilot || page == interface_page::resurrect_activate ? interface_page::pilots : page};
   bool const roster{view == interface_page::roster || view == interface_page::pilots || view == interface_page::pilot_name
     || view == interface_page::pilot_activate || view == interface_page::pilot_delete || view == interface_page::pilot_resurrect};
   bool const combat{view == interface_page::theatres || view == interface_page::new_theatre || view == interface_page::open_theatre
@@ -296,12 +310,12 @@ void front_end::render_menus(render::framebuffer &target) const {
     screen.colours(1, 3, 6);
     screen.heading("Campaigns and Worlds");
     screen.panel(8, 6, 71, 21);
-    std::array<std::string_view, 9> constexpr choices{
+    std::array<std::string_view, 9> const choices{
       "\\Earth campaign", "\\Other Worlds campaign", "\\Practice and example worlds",
       "recorded \\Demonstration flights", "mission \\Builder",
-      "mission builder \\Instructions", "Other Worlds gameplay \\Hints", "Other Worlds \\Title animation", "\\Return to main menu",
+      "mission builder \\Instructions", "Other Worlds gameplay \\Hints", "Other Worlds \\Title animation", menu_before == interface_page::more ? "\\Return to More" : "\\Return to main menu",
     };
-    options(14, 8, choices, selection);
+    options(14, 8, choices, marked);
     rows_of(interface_page::campaigns, 14, 8, 70, choices.size());
     screen.text(12, 18, "One pilot roster; independent careers in each campaign.", 14);
     screen.text(12, 20, "World selection: Left/Right switches groups.");
@@ -329,10 +343,10 @@ void front_end::render_menus(render::framebuffer &target) const {
     screen.colours(1, 3, 6);
     screen.heading("Recorded Demonstration Flights");
     screen.panel(8, 6, 71, 21);
-    std::array<std::string_view, 4> constexpr choices{
-      "\\1 Basic Mission", "\\2 Junky Corridor", "\\3 Vertical Mission", "\\Return to campaigns",
+    std::array<std::string_view, 4> const choices{
+      "\\1 Basic Mission", "\\2 Junky Corridor", "\\3 Vertical Mission", demonstrations_before == interface_page::campaigns ? "\\Return to campaigns" : "\\Return",
     };
-    options(15, 9, choices, selection);
+    options(15, 9, choices, marked);
     rows_of(interface_page::demonstrations, 15, 9, 70, choices.size());
     screen.text(12, 16, "Original recorded aircraft motion and weapon events.", 14);
     screen.text(12, 18, "Escape stops playback; demonstrations do not affect careers.");
@@ -344,16 +358,17 @@ void front_end::render_menus(render::framebuffer &target) const {
     options(10, 10, roster_choices, selected(interface_page::roster));
     rows_of(interface_page::roster, 10, 10, 46, roster_choices.size());
     screen.text(3, 21, "Active pilot:  " + pilot_label(pilot, true));
-    unsigned int const first{page == interface_page::pilots ? first_shown() : view == interface_page::pilots && selection >= 14 ? selection - 13 : 0};
+    // A question is about the pilot asked for, wherever it was asked from.
+    unsigned int const chosen_index{view == interface_page::pilots && beneath != interface_page::unavailable_pilot && beneath != interface_page::resurrect_activate ? marked : pilot_index};
+    unsigned int const first{page == interface_page::pilots ? first_shown() : view == interface_page::pilots && chosen_index >= 14 ? chosen_index - 13 : 0};
     auto const pilots{campaign.pilots()};
     for(unsigned int n{first}; n < pilots.size() && n < first + 14; ++n) {
       int const row{8 + static_cast<int>(n - first)};
       if(pilots[n].selected()) screen.text(48, row, "\x10");
-      screen.text(49, row, pilot_label(&pilots[n], true).substr(0, 28), view == interface_page::pilots && n == selection ? 15 : 1);
+      screen.text(49, row, pilot_label(&pilots[n], true).substr(0, 28), view == interface_page::pilots && n == chosen_index ? 15 : 1);
     }
     if(page == interface_page::pilots) spot_rows(49, 8, 77, std::min(static_cast<unsigned int>(pilots.size()) - first, visible_choices()), first, shows_first);
     if(view == interface_page::pilots || view == interface_page::pilot_delete || view == interface_page::pilot_resurrect) {
-      unsigned int const chosen_index{view == interface_page::pilots ? selection : pilot_index};
       std::string_view const action{pilot_action == roster_action::activate ? "activate" : pilot_action == roster_action::remove ? "delete"
         : pilot_action == roster_action::rename ? "rename" : "resurrect"};
       screen.colours(1, 7, 4);
@@ -427,22 +442,22 @@ void front_end::render_menus(render::framebuffer &target) const {
     screen.text(36, 20, comments_enabled ? "(On) " : "(Off)");
     screen.text(49, 6, "Theaters-of-Operation:", 14);
     auto const catalog{world::theatres(group)};
-    unsigned int const first_world{page == interface_page::new_theatre ? first_shown() : view == interface_page::new_theatre && selection >= 6 ? selection - 5 : 0};
+    unsigned int const first_world{page == interface_page::new_theatre ? first_shown() : view == interface_page::new_theatre && marked >= 6 ? marked - 5 : 0};
     for(unsigned int i{first_world}; i < catalog.size() && i < first_world + 6; ++i) {
       int const row{7 + static_cast<int>(i - first_world)};
       screen.text(49, row, catalog[i].required ? "\xfe" : " ", 14);
-      screen.text(50, row, catalog[i].title.substr(0, 27), view == interface_page::new_theatre && i == selection ? 15 : 1);
+      screen.text(50, row, catalog[i].title.substr(0, 27), view == interface_page::new_theatre && i == marked ? 15 : 1);
     }
     if(page == interface_page::new_theatre) spot_rows(50, 7, 77, std::min(static_cast<unsigned int>(catalog.size()) - first_world, visible_choices()), first_world, shows_first);
     if(catalog.size() > 6) screen.text(50, 13, std::format("{}-{} of {}  \x18\x19 scroll", first_world + 1, std::min(first_world + 6, static_cast<unsigned int>(catalog.size())), catalog.size()), 14);
     screen.text(47, 14, std::string{"\xc3"} + std::string(30, '\xc4') + '\xb4', 6);
     screen.text(49, 15, "Your Open Theaters:", 14);
     bool const choosing_open{page == interface_page::open_theatre || page == interface_page::theatre_delete || page == interface_page::theatre_records};
-    unsigned int const first{choosing_open ? first_shown() : selection > 5 && view != interface_page::theatres && view != interface_page::new_theatre ? selection - 5 : 0};
+    unsigned int const first{choosing_open ? first_shown() : marked > 5 && view != interface_page::theatres && view != interface_page::new_theatre ? marked - 5 : 0};
     for(unsigned int i{first}; i < worlds.size() && i < first + 6; ++i) {
       int const row{16 + static_cast<int>(i - first)};
       if(active && i == *active) screen.text(49, row, "\x10");
-      screen.text(50, row, worlds[i].title.substr(0, 27) + (worlds[i].objectives_remaining == 0 ? "\x03" : ""), view != interface_page::theatres && view != interface_page::new_theatre && i == selection ? 15 : 1);
+      screen.text(50, row, worlds[i].title.substr(0, 27) + (worlds[i].objectives_remaining == 0 ? "\x03" : ""), view != interface_page::theatres && view != interface_page::new_theatre && i == marked ? 15 : 1);
     }
     if(!worlds.empty() && choosing_open) {
       // A finished tap deletes nothing: that takes the words beside the list.
@@ -459,8 +474,8 @@ void front_end::render_menus(render::framebuffer &target) const {
       screen.text(4, 9, choosing, 4);
       spot_line(4, 9, choosing, {{"<CR>", accept}, {"abort with <BS> or <ESC>", cancel}});
       screen.text(2, 10, std::string{"\xc3"} + std::string(42, '\xc4') + '\xb4', 4);
-      screen.text(24 - static_cast<int>(catalog[selection].title.size()) / 2, 11, catalog[selection].title, 14);
-      auto const bytes{world::theatre_briefing(catalog[selection].name)};
+      screen.text(24 - static_cast<int>(catalog[marked].title.size()) / 2, 11, catalog[marked].title, 14);
+      auto const bytes{world::theatre_briefing(catalog[marked].name)};
       std::istringstream text{std::string{reinterpret_cast<char const*>(bytes.data()), bytes.size()}};
       std::string line;
       std::getline(text, line);
@@ -472,8 +487,8 @@ void front_end::render_menus(render::framebuffer &target) const {
         if(!line.empty() && line.back() == '\r') line.pop_back();
         screen.rich_text(4, row, line, 1, 40);
       }
-    } else if(view != interface_page::theatres && selection < worlds.size()) {
-      auto const &chosen{worlds[selection]};
+    } else if(view != interface_page::theatres && marked < worlds.size()) {
+      auto const &chosen{worlds[marked]};
       auto const &record{chosen.pilot};
       auto const totals{record.career()};
       screen.colours(1, 7, 4);
@@ -536,11 +551,11 @@ void front_end::render_menus(render::framebuffer &target) const {
       std::array<std::string, 4> const labels{quality ? "modify enemy \\Missile wickedness" : "change number of \\Missile sites",
         quality ? "modify enemy \\Ground vehicle" : "change number of \\Ground-Vehicle sites",
         quality ? "modify \\AAA wickedness" : "change number of \\AAA sites", "\\Return to previous menu"};
-      options(left + 4, 12, labels, editor ? training_field : selection);
+      options(left + 4, 12, labels, editor ? training_field : marked);
       rows_of(quality ? interface_page::training_wickedness : interface_page::training_counts, left + 4, 12, right - 1, labels.size());
       for(unsigned int n{0}; n != 3; ++n) {
         auto const &defence{n == 0 ? training.kla : n == 1 ? training.vehicles : training.aaa};
-        screen.text(52, 12 + static_cast<int>(n), "currently " + std::to_string(quality ? defence.quality + 1 : static_cast<int>(defence.count)), n == (editor ? training_field : selection) ? 15 : 7);
+        screen.text(52, 12 + static_cast<int>(n), "currently " + std::to_string(quality ? defence.quality + 1 : static_cast<int>(defence.count)), n == (editor ? training_field : marked) ? 15 : 7);
       }
       if(editor) {
         auto const &defence{training_field == 0 ? training.kla : training_field == 1 ? training.vehicles : training.aaa};
@@ -600,7 +615,7 @@ void front_end::render_menus(render::framebuffer &target) const {
         for(unsigned int field{0}; field != world::airfield_count; ++field) {
           int const row{8 + static_cast<int>(field)};
           auto const status{resources::survey_airfield(*prepared_world, field)};
-          screen.option(5, row, world::airfield_names[field], field == selection);
+          screen.option(5, row, world::airfield_names[field], field == marked);
           screen.text(47, row, std::format("{} planes  {} MO", status.planes, status.objectives), 15);
         }
         screen.text(6, 19, leaving, 14);
@@ -655,7 +670,7 @@ void front_end::render_menus(render::framebuffer &target) const {
       bool const on{s.*modern_looks[std::to_underlying(id)].value};
       return label + (on ? "On" : "Off") + (on && settings.gpu_drawing && !settings.chosen(id) ? " (GPU default)" : "");
     }};
-    std::array<std::string, 33> const labels{
+    std::array<std::string, 34> const labels{
       "Configure key and mouse bindings",
       std::string{"Flight input: "} + (controls.joystick_device == -2 ? "Keyboard" : joystick_found ? "Joystick (automatic)" : "Joystick (none found)"),
       std::string{"Flight model: "} + (controls.beginner_flight ? "Beginner" : "Advanced"),
@@ -680,6 +695,7 @@ void front_end::render_menus(render::framebuffer &target) const {
       look("Dust and smoke (GPU): ", look_id::dust_smoke),
       look("Ground texture (GPU): ", look_id::ground_texture),
       std::string{"Third-person HUD: "} + (s.chase_hud ? "On" : "Off"),
+      std::string{"Classic menus: "} + (settings.classic_menus ? "On" : "Off"),
       look("Living people: ", look_id::living_people),
       look("Glow around lights: ", look_id::glow),
       look("Smooth edges: ", look_id::smooth_edges),
@@ -694,8 +710,8 @@ void front_end::render_menus(render::framebuffer &target) const {
     };
     // The panel shows nineteen rows, so the list scrolls to keep the selection in view; arrows mark rows out of view.
     unsigned int const shown{page == interface_page::control_setup ? visible_choices() : 19u};
-    unsigned int const first{page == interface_page::control_setup ? first_shown() : selection < shown ? 0u : selection - shown + 1};
-    options(10, 5, std::span{labels}.subspan(first, shown), selection - first);
+    unsigned int const first{page == interface_page::control_setup ? first_shown() : marked < shown ? 0u : marked - shown + 1};
+    options(10, 5, std::span{labels}.subspan(first, shown), marked - first);
     if(page == interface_page::control_setup) spot_rows(10, 5, 71, shown, first);
     if(first > 0) screen.text(72, 5, "\x18", 14);
     if(first + shown < labels.size()) screen.text(72, 23, "\x19", 14);
@@ -706,17 +722,17 @@ void front_end::render_menus(render::framebuffer &target) const {
     screen.heading("Control Bindings");
     screen.panel(3, 4, 76, 23);
     unsigned int const count{static_cast<unsigned int>(settings.bindings.size())};
-    unsigned int const first{page == interface_page::bindings ? first_shown() : std::min(selection, count - 1) / 12 * 12};
+    unsigned int const first{page == interface_page::bindings ? first_shown() : std::min(marked, count - 1) / 12 * 12};
     screen.text(6, 5, binding_capture ? "Press a key or mouse button; Escape cancels." : "Enter: rebind   Delete while capturing: clear", 15);
     for(unsigned int n{first}; n < std::min(first + 12, count); ++n) {
       auto const &b{settings.bindings[n]};
       std::string const scope{b.context == control_context::walking ? "Walk  " : b.context == control_context::flight ? "Flight" : "Both  "};
-      screen.option(6, 7 + static_cast<int>(n - first), std::format("{}  {:28} {}", scope, b.name, binding_capture && n == selection ? "..." : binding_name(b)), n == selection);
+      screen.option(6, 7 + static_cast<int>(n - first), std::format("{}  {:28} {}", scope, b.name, binding_capture && n == marked ? "..." : binding_name(b)), n == marked);
     }
     screen.text(62, 6, std::format("{}-{}/{}", first + 1, std::min(first + 12, count), count), 14);
     for(unsigned int row{0}; row < 12; ++row) screen.text(73, 7 + static_cast<int>(row), row == first * 11 / count ? "#" : "|", 14);
-    screen.option(6, 20, "Restore control defaults", selection == count);
-    screen.option(6, 21, return_page == interface_page::control_setup ? "Back to options" : "Back", selection == count + 1);
+    screen.option(6, 20, "Restore control defaults", marked == count);
+    screen.option(6, 21, return_page == interface_page::control_setup ? "Back to options" : "Back", marked == count + 1);
     if(page == interface_page::bindings) {
       spot_rows(6, 7, 72, std::min(12u, count - first), first);
       spot_rows(6, 20, 72, 2, count);
@@ -801,8 +817,10 @@ void front_end::render_menus(render::framebuffer &target) const {
     pilot_record preview{mission_prior};
     preview.finish_sortie(latest_result.value_or(sortie_statistics{}));
     report(screen, &preview, true, mission_report_title, latest_result, &mission_prior);
+    again();
   } else if(view == interface_page::post_mission_report) {
     report(screen, returned_pilot ? &*returned_pilot : nullptr, false, "POST-MISSION CAREER REPORT");
+    again();
   } else if((view == interface_page::menu && session_running) || view == interface_page::quit_confirmation) {
     if(view == interface_page::quit_confirmation) {
       std::array<std::string_view, 2> constexpr choices{"Yes", "No - return"};
@@ -893,7 +911,7 @@ void front_end::render_menus(render::framebuffer &target) const {
     screen.colours(5, 6, 14);
     screen.heading("Theater is Complete");
     screen.panel(6, 9, 55, 16);
-    screen.text(8, 10, "Warning!  theater " + worlds[selection].title);
+    screen.text(8, 10, "Warning!  theater " + worlds[marked].title);
     screen.text(8, 11, "has already been completed!  Deleted theaters");
     screen.text(8, 12, "can not be counted toward Combat Master status.");
     screen.text(8, 14, "Are you sure you want to delete this theater?");
@@ -957,20 +975,13 @@ void front_end::render_menus(render::framebuffer &target) const {
     }
   }
   if(page == interface_page::notice) {
-    // Wrap long file paths rather than losing the destination at the right edge of the dialog.
-    unsigned int constexpr columns{61};
     unsigned int constexpr maximum_rows{19};
-    std::vector<std::string> lines;
-    std::istringstream text{feedback};
-    std::string line;
-    while(std::getline(text, line)) {
-      if(line.empty()) lines.emplace_back();
-      for(unsigned int start{0}; start < line.size(); start += columns) lines.push_back(line.substr(start, columns));
-    }
+    auto const lines{notice_lines(61)};
     unsigned int const rows{std::min(static_cast<unsigned int>(lines.size()), maximum_rows)};
     int const height{std::max(8, static_cast<int>(rows) + 4)};
     int const top{std::min(9, 24 - height)};
     int const bottom{top + height - 1};
+    spots.clear();                                                             // Of the page beneath: a tap anywhere goes on.
     screen.heading("Information");
     screen.panel(8, top, 72, bottom);
     for(unsigned int row{0}; row != rows; ++row) screen.text(10, top + 2 + static_cast<int>(row), lines[row]);

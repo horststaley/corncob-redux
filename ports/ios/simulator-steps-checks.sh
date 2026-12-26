@@ -1133,21 +1133,23 @@ unanswered() {
 }
 
 # Where touches at places given to devicehubctl, for a screenshot WIDTH by HEIGHT, come out on the menu of the screen in
-# LINE: x and y of each, of its 640 by 400. devicehubctl's part is its quarterTurns and touchPoints, at the commit ios.yml
-# names, with no turn of its own recorded; then the glass, as the iPhone stands in portrait, is seen by an app held
-# landscape right or left.
+# LINE: units across of its 640, and the percentage of the way down, of each. devicehubctl's part is its quarterTurns and
+# touchPoints, at the commit ios.yml names, with no turn of its own recorded; then the glass, as the iPhone stands in
+# portrait, is seen by an app held landscape right or left.
 comes_out='
 import re, sys
 line, width, height = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 across, down, top, left, bottom, right = map(float, re.match(r"screen: (\d+)x(\d+) points .*? insets top (\d+) left (\d+) bottom (\d+) right (\d+)", line).groups())
 places = list(map(float, sys.argv[4:]))
+column = 1.3 * min(max((down - top - bottom) / 6, 44), 76)
+left, right = left + column, right + column
 scale = min((across - left - right) / 640, (down - top - bottom) / 400)
 for x, y in zip(places[::2], places[1::2]):
     for turn in range(1 if width > height else 0):
         x, y = y, 1 - x
     x, y = (y, 1 - x) if "landscape right" in line else (1 - y, x)
     print(round((x * across - left - (across - left - right - 640 * scale) / 2) / scale),
-          round((y * down - top - (down - top - bottom - 400 * scale) / 2) / scale), end=" ")
+          round(100 * (y * down - top) / (down - top - bottom)), end=" ")
 '
 
 # Where a finger touches the menus: each way up of the iPhone, and each of the screenshots the simulator may save.
@@ -1157,8 +1159,8 @@ touches() {
   local screen='screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high'
   places=$(python3 -I -c "$menu_places" "$screen")
   # shellcheck disable=SC2086
-  check "touches: places sent as they show, on a landscape screenshot, come out half a turn off, as that run's did, on Campaigns" \
-    "$(python3 -I -c "$comes_out" "$screen" 2622 1206 $places)" is "220 205 220 91 220 221 "
+  check "touches: places sent as they show, on a landscape screenshot, come out half a turn off, as that run's did" \
+    "$(python3 -I -c "$comes_out" "$screen" 2622 1206 $places)" is "480 20 480 20 480 65 "
   for held in right left; do
     line=${screen/landscape right/landscape $held}
     for size in '2622 1206' '1206 2622'; do
@@ -1166,7 +1168,7 @@ touches() {
       sent=$(python3 -I -c "$touch_places" "$line" $size $places)
       # shellcheck disable=SC2086
       check "touches: held landscape $held, with a screenshot of ${size/ /x}, Options is tapped, and dragged up" \
-        "$(python3 -I -c "$comes_out" "$line" $size $sent)" is "420 216 420 330 420 200 "
+        "$(python3 -I -c "$comes_out" "$line" $size $sent)" is "160 85 160 85 160 40 "
     done
   done
   # shellcheck disable=SC2086
