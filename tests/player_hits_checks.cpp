@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <cstdlib>
 #include <iostream>
+#include <ranges>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -183,6 +185,38 @@ void check_foot(geometry_bank const &geometry) {
   require(own.mode(0) == game::player_mode::on_foot, "a player's own round killed them");
 }
 
+void check_spent(geometry_bank const &geometry) {
+  /// Every round that hits is spent, though the first has killed, or though it has no collision of its own
+  duel afoot{geometry};
+  afoot.of(1, [](game::session &game){game.press(game::action::eject);});
+  auto const pool{std::span{afoot.objects()}.last(2 * game::combat::bullet_capacity).first(game::combat::bullet_capacity)};
+  auto const flying{[](auto const &round){return round.flags != 0;}};
+  // Those in flight wait at a place, still.
+  auto const gather{[&](maths::world_position const &position){
+    for(auto &round : pool | std::views::filter(flying)) {
+      round.position = maths::world_position{position};
+      round.velocity = maths::fixed_vector{0, 0, 0};
+    }
+  }};
+  for(unsigned int i{0}; i != 7; ++i) {
+    afoot.shoot(0, {.gun{true}}, 1);
+    gather({afoot.middle.x, afoot.middle.y, 50'000});
+  }
+  require(std::ranges::count_if(pool, flying) > 1 && afoot.mode(1) == game::player_mode::on_foot, "too few rounds were fired, or one has hit");
+  auto const eyes{afoot.place(1)};
+  gather({eyes.x, eyes.y, 300});                                               // On the body, which stands below the eyes.
+  afoot.step({}, {});
+  require(afoot.mode(1) == game::player_mode::dead && std::ranges::none_of(pool, flying), "a round that hit is still flying");
+
+  duel remote{geometry};
+  remote.shoot(0, {.gun{true}}, 1);
+  remote.round(0).flags = 1;                                                   // As one fired by remote control.
+  remote.put_round(0, remote.place(1));
+  for(unsigned int i{0}; i != 3; ++i) remote.step({}, {});
+  require(remote.damage(1) == 1, "one round hit more than once");
+  require(remote.of(1, [](game::session &game){return game.results().contacting_type;}) == std::to_underlying(bullets), "a round is not told of as what hit last");
+}
+
 void check_ramming(geometry_bank const &geometry) {
   /// Two aircraft flown into each other are hurt alike, once, and turned back
   for(unsigned int const selected : {0u, 1u}) {
@@ -202,6 +236,11 @@ void check_ramming(geometry_bank const &geometry) {
       require(both.damage(0) == once && both.damage(1) == once, "two aircraft that met were hurt again at once");
       for(unsigned int i{0}; i != 100 && both.damage(0) == once; ++i) both.step({}, {});
       require(both.damage(0) == 2 * once && both.damage(1) == 2 * once, "two aircraft that stay together are not hurt again");
+      if(!invincible) require(both.of(selected, [](game::session &game){return game.results().contacting_type;}) == std::to_underlying(aircraft), "a ramming is not told of as what hit last");
+      // one who starts again right there is spared as long as the other
+      both.of(selected, [&](game::session &game){game.start_in_aircraft(both.place(1 - selected), {});});
+      both.step({}, {});
+      require(both.damage(selected) == 0 && both.damage(1 - selected) == 2 * once, "two aircraft that met were hurt apart after one started again");
     }
   }
 }
@@ -214,6 +253,7 @@ int main() {
   check_bombs(geometry);
   check_same_step(geometry);
   check_foot(geometry);
+  check_spent(geometry);
   check_ramming(geometry);
   std::cout << "Two players hurt each other alike, whichever goes first" << std::endl;
   return EXIT_SUCCESS;
