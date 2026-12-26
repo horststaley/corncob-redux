@@ -1451,6 +1451,17 @@ void check_returns(std::filesystem::path const &scratch) {
   check(paused.front.options().classic_menus, "a paused flight's options don't bring the original menus back");
   paused.type("~\n");
   check(paused.front.current_page() == interface_page::control_setup, "changing the menus moves a paused flight's choice");
+  // A demonstration, or a session of the builder, ends at the worlds, which lead back to where it was chosen.
+  for(std::string const way : {"rd1", "rcd1", "rb"}) {
+    menus played{fresh(scratch / "returns-played")};
+    played.type(way);
+    if(way == "rb") played.type("\n");
+    check(played.front.take_launch().has_value(), std::format("'{}' doesn't fly", way));
+    played.front.begin_flight();
+    played.front.finish_editing();
+    played.type("~");
+    check(played.front.current_page() == interface_page::more, std::format("what '{}' flew doesn't lead back to More", way));
+  }
   menus watched{fresh(scratch / "returns-title")};
   watched.type("rt~\n");
   check(watched.front.current_page() == interface_page::title, "the title animation doesn't come back to where it was chosen");

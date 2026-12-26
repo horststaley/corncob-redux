@@ -1173,7 +1173,6 @@ void front_end::begin_flight() {
   /// A newly created native session owns the selected theatre until its sortie ends
   session_running = true;
   page = interface_page::flight;
-  menu_before = interface_page::menu;                                          // Where leaving its outcome goes.
 }
 void front_end::show_flight_help() {
   if(page == interface_page::bindings) return;
