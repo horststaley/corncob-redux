@@ -393,9 +393,10 @@ void front_end::accept() {
       }
       break;
     case interface_page::pilot_delete: {
-      auto const gone{campaign.pilots()[pilot_index].name()};
+      auto const gone{campaign.pilots()[pilot_index]};
       campaign.delete_pilot(pilot_index);
-      if(settings.last_mission && settings.last_mission->pilot == gone) stand_down(); // A later pilot of the name is another.
+      // Deleting the active pilot leaves duty to the trainee, as deactivating them does; a later pilot of the name is another.
+      if(gone.selected() || (settings.last_mission && settings.last_mission->pilot == gone.name())) stand_down();
       sync_pilot();
       navigate(interface_page::roster);
       break;
@@ -1816,19 +1817,21 @@ void front_end::character(uint32_t const codepoint) {
   if(page == interface_page::unavailable_pilot || page == interface_page::resurrect_activate) {
     bool const resurrecting{page == interface_page::unavailable_pilot};
     if((codepoint == 'y' || codepoint == 'Y') && (!resurrecting || campaign.pilots()[pilot_index].unavailable())) {
-      if(resurrecting) campaign.resurrect(pilot_index);
-      campaign.activate(pilot_index);
-      sync_pilot();
-      if(std::exchange(again_once_alive, false)) {
-        attempt([this]{fly_again();});
-        return;
-      }
+      attempt([&]{
+        if(resurrecting) campaign.resurrect(pilot_index);
+        campaign.activate(pilot_index);
+        bool const again{std::exchange(again_once_alive, false)};
+        navigate(again ? interface_page::menu : interface_page::roster);       // First, so that a saved world that can't be read is told of there.
+        sync_pilot();
+        if(again) fly_again();
+      });
+      return;
     } else if(!resurrecting) {
       leave_inactive();
       return;
     }
     if(again_once_alive) {
-      leave_pilot();
+      attempt([this]{leave_pilot();});
       return;
     }
     navigate(interface_page::roster);

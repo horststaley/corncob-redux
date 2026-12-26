@@ -1123,7 +1123,11 @@ void check_mission_drag(workshop const &shop) {
   game::menu_touch touch{front};
   double now{1};
   auto dragged{[&](double const by){
-    render::frame_point at{320, 200};
+    // From FLY, the first of the buttons.
+    auto const spots{front.tappable()};
+    auto const fly{std::ranges::find(spots, decltype(game::menu_spot::act){'f'}, &game::menu_spot::act)};
+    if(fly == spots.end()) throw std::runtime_error{"no way to fly the mission"};
+    render::frame_point at{(fly->left + fly->right) / 2.0, (fly->top + fly->bottom) / 2.0};
     touch.frame(now += 1);
     touch.press(at, now);
     for(double gone{0}; gone < std::abs(by); gone += 3) {
@@ -1142,6 +1146,7 @@ void check_mission_drag(workshop const &shop) {
   auto const back{dragged(300)};
   check(last == 2 && back && back->rows == 2 && first_row(*shown) == 0 && front.current_page() == interface_page::missions, "a drag from a mission's buttons doesn't scroll the list to its start");
   shown->type("\n");
+  shown->draw();
   check(front.current_page() == interface_page::mission && !dragged(300) && front.current_page() == interface_page::mission, "a drag that scrolls nothing leaves a mission's buttons");
   shown->type("~e\n");
   shown->draw();

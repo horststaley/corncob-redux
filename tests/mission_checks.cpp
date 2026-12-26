@@ -540,6 +540,19 @@ void check_namesake(std::filesystem::path const &scratch) {
   check(shown.career.pilots().size() == 1 && !shown.career.active_pilot(), "the roster doesn't create a pilot and leave them inactive");
   shown.type("rf");
   check(shown.launch("the trainee").theatre == flown && !shown.career.active_pilot(), "a new pilot flies in the place of a deleted one of the same name");
+  // Deleting the active pilot stands whoever flew last down too, as deactivating them does.
+  menus other{fresh(scratch / "namesake")};
+  other.career.create_pilot("Avery");
+  other.type("l\n\n");
+  other.land(other.launch("another first flight").theatre, {game::sortie_status::home, game::sortie_status::landed});
+  for(int n{0}; n != 9 && other.front.current_page() != interface_page::menu; ++n) other.type("\n");
+  other.type("dcBlake\nyl");
+  other.front.command(down);
+  other.type("\n\n");
+  check(other.career.pilots().size() == 1 && other.career.pilots()[0].name() == "Avery" && !other.career.active_pilot(), "the active pilot isn't the one deleted");
+  other.type("rf");
+  other.launch("the trainee");
+  check(!other.career.active_pilot(), "a pilot flies unasked once the active one is deleted");
 }
 
 void check_older_careers(std::filesystem::path const &scratch) {
@@ -582,9 +595,15 @@ void check_ways_back(std::filesystem::path const &scratch) {
     shown.type(letters);
     check(shown.front.current_page() == page, std::format("'{}' leads to page {}, not {}", letters, std::to_underlying(shown.front.current_page()), std::to_underlying(page)));
   }
-  // The world chosen stays, and its group is what the menus chose meanwhile.
-  shown.type("l");
-  shown.type("mosp~~");
+  // The world chosen stays over another page, and the list opens on the group the original menus chose meanwhile.
+  for(auto const &[way, flown] : {std::pair{"m~f", "dusk"}, {"~sp~~lf", "other_worlds/default"}}) {
+    menus kept{fresh(scratch / "back")};
+    kept.type("l");
+    kept.front.command(down);
+    kept.type(way);
+    auto const asked{kept.front.take_launch()};
+    check(asked && asked->theatre == flown, std::format("'{}' flies {}, not {}", way, asked ? asked->theatre : "nothing", flown));
+  }
   // Once back at the main menu, the campaigns' way to the combat menu goes back to it, as it always has.
   menus round{fresh(scratch / "back")};
   round.type("lm~~s\n\n");
@@ -762,6 +781,35 @@ void check_damage_meanwhile(std::filesystem::path const &scratch) {
   }
 }
 
+void check_damage_alive(std::filesystem::path const &scratch) {
+  /// A saved world damaged while its dead pilot is asked about is told of too once they are alive, by Fly again and on the
+  /// roster. Left dead, they leave the trainee, whose worlds are others
+  for(bool const reports : {true, false}) {
+    for(char const answer : {'y', 'n'}) {
+      menus shown{fresh(scratch / "damage")};
+      shown.career.create_pilot("Avery");
+      shown.type("l\n\n");
+      shown.land(shown.launch("a flight").theatre, {game::sortie_status::killed});
+      shown.type("\n");
+      if(reports) {
+        shown.type("f");
+      } else {
+        for(int n{0}; n != 9 && shown.front.current_page() != interface_page::menu; ++n) shown.type("\n");
+        shown.type("da\n");
+      }
+      std::string const about{std::format(" {} answering {}", reports ? "to fly again," : "on the roster,", answer)};
+      check(shown.front.current_page() == interface_page::unavailable_pilot, "nothing is asked of a dead pilot" + about);
+      damage(shown.folder);
+      shown.type(std::string{answer});
+      if(answer == 'y') {
+        check(shown.front.current_page() == interface_page::notice, "a damaged world isn't told of" + about);
+        shown.type("\n");
+      }
+      check(shown.front.current_page() == (reports ? interface_page::menu : interface_page::roster), "the question leads elsewhere" + about);
+    }
+  }
+}
+
 void check_classic(std::filesystem::path const &scratch) {
   /// The option brings the original main menu back, for the next run too
   menus shown{fresh(scratch / "classic")};
@@ -840,6 +888,7 @@ int main(int const argc, char const *const argv[]) {
   check_two_notices(scratch);
   check_damage(scratch);
   check_damage_meanwhile(scratch);
+  check_damage_alive(scratch);
   check_classic(scratch);
   check_settings(scratch);
   std::filesystem::remove_all(scratch);
