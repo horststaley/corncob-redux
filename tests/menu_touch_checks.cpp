@@ -722,7 +722,8 @@ void check_bars(workshop const &shop) {
   for(auto const &each : scenarios()) {
     for(auto const &[x, y] : {std::pair{-300, 200}, {940, 200}, {320, -300}, {320, 700}}) {
       auto const shown{shop.open(each, "one")};
-      bool const any{shown->front.tappable().empty() && each.page != interface_page::training_value};
+      bool const report{each.page == interface_page::sortie_summary || each.page == interface_page::post_mission_report};
+      bool const any{report || (shown->front.tappable().empty() && each.page != interface_page::training_value)};
       auto const took{shown->front.tap(x, y)};
       check(took == (any ? std::optional<std::string>{"any"} : std::nullopt), std::format("a tap beside the picture at {}, {} on the page of {} takes {}", x, y, each.name, took.value_or("nothing")));
     }
