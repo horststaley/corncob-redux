@@ -145,16 +145,19 @@ double tilt_swivel_rate_held(tilt_vec3 const g, tilt_vec3 const steadied, tilt_v
   /* No faster about an axis than can be measured, which also keeps the sums below from overflowing. */
   double const fastest = TILT_SWIVEL_FASTEST * pi / 180.0;
   tilt_vec3 const turn = {within(rotation.x, fastest), within(rotation.y, fastest), within(rotation.z, fastest)};
-  /* The turn about down, less the wheel's: what is left is how fast the way the screen faces turns about the vertical. The
-     wheel's own part, as far as it counts, is by the way the player sees it, clockwise to the right: the way it goes round
-     about down where the screen faces up, and the other way where it faces down. */
-  double const steady_along = hold.x * hold.x + hold.y * hold.y;
-  /* A screen laid flat faster than its steadied hold follows counts as nearly flat at once, which keeps the divisor below
-     from nearing zero. */
-  double const most_along = 2.0 * (down.x * down.x + down.y * down.y);
-  double const along = steady_along < most_along ? steady_along : most_along;
-  double const share = along < TILT_SWIVEL_FLAT ? along / TILT_SWIVEL_FLAT : 1.0;
-  double const swivel = (turn.x * down.x + turn.y * down.y - (1.0 - share) * turn.z * fabs(down.z)) / (1.0 - share * down.z * down.z);
+  /* How flat the screen lies, by the square of gravity's share along it, as steadied; but a screen laid flat faster than
+     that follows is at most twice as far from flat as it is now, which keeps what follows from nearing a division by 0. */
+  double const along = down.x * down.x + down.y * down.y;
+  double const steady = hold.x * hold.x + hold.y * hold.y;
+  double const ratio = steady < 2.0 * along ? steady / along : 2.0;
+  double const flat = steady < 2.0 * along ? steady : 2.0 * along;
+  /* How much the wheel's turn counts, clockwise to the right as the player sees it: none but nearly flat, and all of it flat. */
+  double const wheel = flat < TILT_SWIVEL_FLAT ? 1.0 - flat / TILT_SWIVEL_FLAT : 0.0;
+  double const facing = wheel > 0.0 ? sqrt(1.0 - flat) : 0.0;
+  /* The turn of the way the screen faces about the vertical, and the wheel's own turn, each counted by the steadied hold
+     alone. Each comes back to where it was over a tremor, so the two add up to next to none, however they shake together.
+     Where the hold is the steadied one, ratio is 1 and this is the turn about down less the wheel's part. */
+  double const swivel = ((turn.x * down.x + turn.y * down.y) * ratio - wheel * facing * turn.z) / (wheel + (1.0 - wheel) * flat);
   return within(swivel * 180.0 / pi, TILT_SWIVEL_FASTEST);
 }
 

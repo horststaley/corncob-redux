@@ -62,9 +62,10 @@ typedef struct {
    of gravity's share along the screen is this, the wheel's turn counts more and more as a swivel, clockwise to the right as
    the player sees it. Over the face, where the screen faces down, that is the other way round about the vertical, so there
    a swivel turns the pilot less and less, not at all about 21 degrees from flat, and then the other way. How flat the
-   screen lies is steadied over these seconds, or a tremor back and forth in time with one round would add up to a turn. */
+   screen lies is steadied, twice over these seconds, or a tremor back and forth in time with one round would add up to a
+   turn. */
 #define TILT_SWIVEL_FLAT 0.15
-#define TILT_SWIVEL_FLAT_SECONDS 0.5
+#define TILT_SWIVEL_FLAT_SECONDS 0.1
 
 /* The tilt from the reference, in radians, before it is shaped into the stick: roll positive turning the screen
    clockwise, pitch positive tilting its top towards the player. */

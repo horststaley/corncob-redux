@@ -86,8 +86,9 @@ that hold, in `gravity_turn` and `formula` of `tilt_swivel_rate`.
 
 The first degree of a swivel does nothing, nor does a turn slower than a degree a
 second, so a hand's tremor and a gyroscope's drift leave you facing where you
-were. Turning over in bed, or a car's bend, turns you as far as it turns the
-phone about the vertical. A swivel has no centre: **LEVEL** makes the new hold
+were. A car's bend turns you as far as the car turns, and turning over in bed as
+far as the way the screen faces goes round about the vertical, besides what the
+tilt then held turns you. A swivel has no centre: **LEVEL** makes the new hold
 straight for the tilt, and leaves you facing the way you then face.
 
 Tilting the top towards you looks up and away from you looks down, as far as
@@ -265,7 +266,8 @@ sent either.
   the tilt walks rather than flies, once a second instead, the tilt held to the
   side and forward or back, the turn it asks for in degrees a second, the
   view's pitch it holds, how far the device swivelled about the vertical since
-  the last, and how far that turned the pilot; on foot, once a second, the way
+  the last, and how far that turned the pilot, but for the part of a second in
+  which a walk ends; on foot, once a second, the way
   the pilot faces, in degrees by the compass; the
   tilt's sensitivity; controllers connecting and disconnecting, by their kind;
 - the aircraft once a second: airspeed in mph and altitude in feet, as the

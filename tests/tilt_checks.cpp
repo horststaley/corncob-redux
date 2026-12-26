@@ -633,6 +633,8 @@ void swivel_checks() {
           for(double const other : {1.0, -1.0}) {
             swivelling both{device, start, geometry};
             double const together{both.follow(moving(start, {other * side * 40, 0, side * 12}, 1), 1.5)};
+            require(std::abs(both.swivelled - wheel.swivelled - other * hand.swivelled) < 0.25,
+                    what + std::format("rolled the device swivelled {:.2f}, swivelled {:.2f}, and both at once {:.2f}", wheel.swivelled, other * hand.swivelled, both.swivelled));
             require(std::abs(together - by_roll - other * there) < (wheel_share == 0 ? 0.5 : 4.5),
                     what + std::format("rolled the pilot turned {:.2f}, swivelled {:.2f}, and both at once {:.2f}", by_roll, other * there, together));
           }
@@ -651,7 +653,7 @@ void swivel_checks() {
         }
         // Tremor of a degree back and forth in time with one round, either way, which could add up to a turn where the hold
         // changes how much counts.
-        for(double const hertz : {5.0, 9.0}) {
+        for(double const hertz : {5.0, 7.0, 9.0, 12.0, 14.0}) {
           for(bool const wheel : {false, true}) {
             for(double phase{0}; phase < 2 * pi; phase += pi / 4) {
               swivelling shaky{device, start, geometry};
@@ -715,7 +717,7 @@ void swivel_checks() {
   std::cout << std::format("a tremor of a degree with drift under it turns the pilot {:.2f} degrees at most", most_shaken) << std::endl;
   require(most_shaken < 0.5, "a tremor turned the pilot");
   std::cout << std::format("a tremor of a degree back and forth in time with one round turns the pilot {:.2f} degrees a second at most", most_in_time) << std::endl;
-  require(most_in_time < 0.75, "a tremor in time turned the pilot");
+  require(most_in_time < 0.1, "a tremor in time turned the pilot");
   // A frame's swivel of more than half a turn goes round, as headings do.
   for(double const swivel : {40.0, -170.0, 250.0, -498.75}) {
     game::session walk{geometry, world::theatre{}};
@@ -747,6 +749,26 @@ void swivel_checks() {
     auto const after{device.frame(held(0, 0), {.flying{true}})};
     require(after->measured && after->swivelled == 0 && after->swivel == 0, "a swivel was made up across " + what);
   }
+  // Lifted from flat over the face to where a swivel turns the pilot its own way again, in a fifth of a second and swivelling
+  // right all along: it goes the other way for less than half a second after.
+  for(auto const orientation : {TILT_LANDSCAPE_RIGHT, TILT_LANDSCAPE_LEFT}) {
+    swivelling lifted{{.screen{.orientation{orientation}, .settled{true}, .width{1206}, .height{2622}}}, {0, -90, 0}, geometry};
+    motion const lift{[](double const seconds){return hold{40 * seconds, -90 + 23 * std::min(5 * seconds, 1.0), 0};}};
+    double wrong{0};
+    for(int frame{1}; frame <= 120; ++frame) {
+      double const before{lifted.swivelled};
+      lifted.frame(lift, frame / 60.0);
+      if(lifted.swivelled < before) wrong = frame / 60.0;
+    }
+    require(wrong > 0.1 && wrong < 0.7 && lifted.turned > 30, std::format("lifted from over the face, a swivel went the other way for {:.2f} s and turned {:.2f} in two", wrong, lifted.turned));
+  }
+  // Brought in a tenth of a second from upright to where a swivel over the face turns nothing, and then swivelled 60 degrees a
+  // second: it turns the pilot for about half a second only.
+  {
+    swivelling brought{{.screen{.orientation{TILT_LANDSCAPE_RIGHT}, .settled{true}, .width{1206}, .height{2622}}}, {0, 0, 0}, geometry};
+    brought.follow([](double const seconds){return hold{60 * std::max(seconds - 0.1, 0.0), -69 * std::min(10 * seconds, 1.0), 0};}, 4);
+    require(brought.furthest < 40, std::format("brought over the face, a swivel that turns nothing there turned the pilot {:.2f}", brought.furthest));
+  }
   // Laid flat from upright in a third of a second with a small tremor, or from one sample to the next, face up or down, faster
   // than the hold steadied follows: no more is turned than the tremor could.
   for(double const over : {1.0, -1.0}) {
@@ -762,7 +784,7 @@ void swivel_checks() {
     made_up_device laid{device};
     laid.start(0, 0);
     for(int frame{0}; frame != 30; ++frame) laid.frame(held(0, 0), {.flying{true}});
-    auto const flat{laid.frame({0, 0, -over}, {.flying{true}})};
+    auto const flat{laid.frame({0, 0, -over}, {.flying{true}}, 1, {2, 1, 0})};
     require(flat->measured && flat->swivelled == 0 && flat->swivel == 0, "laid exactly flat at once, the pilot turned");
   }
   // What isn't measured turns nothing.

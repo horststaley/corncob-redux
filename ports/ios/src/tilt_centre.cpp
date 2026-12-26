@@ -78,9 +78,12 @@ void tilt_centre::swivel(tilt_reading &reading, motion_sample const &sample, dou
   }
   bool const goes_on{swivel_rate && since > 0 && since <= TILT_STEADY_GAP_SECONDS};
   double const nearer{goes_on ? since / (since + TILT_SWIVEL_FLAT_SECONDS) : 1};
-  auto const &gravity{sample.gravity};
-  swivel_gravity = {std::lerp(swivel_gravity.x, gravity.x, nearer), std::lerp(swivel_gravity.y, gravity.y, nearer), std::lerp(swivel_gravity.z, gravity.z, nearer)};
-  double const rate{tilt_swivel_rate_held(gravity, swivel_gravity, sample.rotation)};
+  auto const towards{[&](tilt_vec3 const &from, tilt_vec3 const &to){
+    return tilt_vec3{std::lerp(from.x, to.x, nearer), std::lerp(from.y, to.y, nearer), std::lerp(from.z, to.z, nearer)};
+  }};
+  swivel_gravity[0] = towards(swivel_gravity[0], sample.gravity);
+  swivel_gravity[1] = towards(swivel_gravity[1], swivel_gravity[0]);
+  double const rate{tilt_swivel_rate_held(sample.gravity, swivel_gravity[1], sample.rotation)};
   if(goes_on) {
     // As far as at the mean of the two samples' rates; steadied as the tilt is, so that a tremor wider than the play doesn't
     // carry a drift through it. The angle steadied is measured from where the last left it, so it never goes round.
