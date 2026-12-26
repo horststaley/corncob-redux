@@ -25,9 +25,9 @@ disc as one fan and repeats less of the scene's and the backend's work, again
 drawing just what step 4 drew: 27.7 frames a second on the runway and 25.2 over
 the airfield, and the landing's slowest second at 23.5, in ares. GEN-199, the
 sixth, leaves the world's empty places for objects, and the models out of view,
-out of the work, again drawing just what step 4 drew: the ROM now runs at 37.5
-frames a second on the runway and 29.8 over the airfield, and the landing's
-slowest second at 27.5, in ares. Step 5 also sends the benchmark's results over
+out of the work, again drawing just what step 4 drew: the ROM now runs at 37.7
+frames a second on the runway and 31.0 over the airfield, and the landing's
+slowest second at 28.3, in ares. Step 5 also sends the benchmark's results over
 a SummerCart64's USB port, for a program on a computer to read from a console,
 an Analogue 3D among them. To get on a console, see [playing it on a Mac or a
 console](#playing-it-on-a-mac-or-a-console).
@@ -623,7 +623,7 @@ cockpit and the world's two files.
 ## What the next step needs
 
 20 frames a second is 50 ms a frame. In ares the landing's slowest second now
-takes 36 ms a frame, and its worst frame 39.2. What is left to know is the
+takes 35 ms a frame, and its worst frame 38.0. What is left to know is the
 console's own speed:
 
 - **On a console**: ares counts the CPU's and the RSP's cycles but draws the
