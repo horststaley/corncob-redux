@@ -61,6 +61,7 @@ void front_end::choose_group(world::theatre_group const selected, bool const rem
   sync_pilot();
   outcomes = campaign_assets().outcomes();
   remembered_selection[interface_page::new_theatre] = 0;
+  list_top.reset();
   if(remember) remember_group(group);
 }
 void front_end::remember_group(world::theatre_group const chosen) {
@@ -80,6 +81,7 @@ void front_end::remember_group(world::theatre_group const chosen) {
 void front_end::navigate(interface_page const destination) {
   /// Each original menu remembers its highlighted entry when a child screen closes
   remembered_selection[page] = selection;
+  list_top.reset();
   page = destination;
   auto const found{remembered_selection.find(page)};
   selection = found == remembered_selection.end() ? (page == interface_page::menu ? 2u : 0u) : found->second;
@@ -660,6 +662,7 @@ void front_end::accept() {
 }
 void front_end::command(interface_command const command) {
   /// Text readers scroll; entry lists navigate; confirmation dialogs accept only their documented keys
+  if(pending_launch) return;                                                   // The page is left already, though the flight is still to come.
   if(page == interface_page::briefing) {
     if(tower.lines().empty()) {
       page = interface_page::flight;
@@ -1374,6 +1377,19 @@ unsigned int front_end::visible_choices() const {
     return choice_count();
   }
 }
+unsigned int front_end::list_length() const {
+  /// The controls' last two choices stand below their list
+  return page == interface_page::bindings ? static_cast<unsigned int>(settings.bindings.size()) : choice_count();
+}
+unsigned int front_end::first_shown() const {
+  /// The arrows keep their selection at the foot of a list, and turn the controls by the page; once dragged or tapped, a
+  /// list moves only as far as shows its selection, so that what a finger is on stays there
+  unsigned int const shown{visible_choices()};
+  unsigned int const length{list_length()};
+  unsigned int const foot{selection < shown ? 0 : selection - shown + 1};
+  if(list_top) return selection >= length ? *list_top : std::clamp(*list_top, foot, selection);
+  return page == interface_page::bindings ? std::min(selection, length - 1) / shown * shown : foot;
+}
 void front_end::spot_rows(int const column, int const row, int const right, unsigned int const count, unsigned int const first, menu_spot::tapped const answer) const {
   /// The whole width of the list answers, as its choices are short and the iPhone's buttons cover some of their starts
   for(unsigned int n{0}; n != count; ++n) {
@@ -1415,7 +1431,7 @@ bool front_end::any_key_continues() const {
 }
 std::optional<std::string> front_end::tap(double const x, double const y) {
   /// A place between things to tap goes to the nearest, if that is near
-  if(binding_capture || page == interface_page::flight) return std::nullopt;
+  if(binding_capture || pending_launch || page == interface_page::flight) return std::nullopt;
   if(any_key_continues()) {
     command(interface_command::accept);
     return "any";
@@ -1435,6 +1451,7 @@ std::optional<std::string> front_end::tap(double const x, double const y) {
   auto const [act, answer]{std::pair{nearest->act, nearest->answer}};          // Acting may draw another page's.
   if(auto const *const choice{std::get_if<unsigned int>(&act)}) {
     bool const shown{selection == *choice};
+    if(*choice < list_length()) list_top = first_shown();
     selection = *choice;
     if(answer == menu_spot::tapped::acts || (answer == menu_spot::tapped::shows_first && shown)) accept();
     return std::to_string(*choice);
@@ -1467,10 +1484,12 @@ void front_end::drag(int const rows) {
     tower.move(rows);
   } else if(page == interface_page::documentation || page == interface_page::registration || page == interface_page::menu_information || page == interface_page::airfield_information) {
     for(int n{0}; n < std::abs(rows); ++n) command(rows < 0 ? interface_command::up : interface_command::down);
-  } else if(int const count{static_cast<int>(choice_count())}, foot{static_cast<int>(visible_choices()) - 1}; count > foot + 1) {
-    // The list moves with its selection at the foot of what shows: a drag keeps it there, or leaves it above.
-    int const from{rows > 0 ? std::max(static_cast<int>(selection), foot) : static_cast<int>(selection)};
-    selection = static_cast<unsigned int>(std::clamp(from + rows, std::min(from, foot), count - 1));
+  } else if(int const length{static_cast<int>(list_length())}, shown{static_cast<int>(visible_choices())}; length > shown) {
+    // The selection stays, unless it would leave what shows.
+    int const from{static_cast<int>(first_shown())};
+    int const top{std::clamp(from + rows, 0, std::max(from, length - shown))};
+    list_top = static_cast<unsigned int>(top);
+    if(static_cast<int>(selection) < length) selection = static_cast<unsigned int>(std::clamp(static_cast<int>(selection), top, std::min(top + shown, length) - 1));
   }
 }
 void front_end::wheel(int const steps) {
@@ -1522,6 +1541,7 @@ std::optional<world::mission_start> front_end::take_relocation() {
   return std::exchange(pending_relocation, std::nullopt);
 }
 void front_end::character(uint32_t const codepoint) {
+  if(pending_launch) return;
   if(page == interface_page::control_setup || page == interface_page::bindings) return;
   if(page == interface_page::menu && !session_running && (codepoint == 'r' || codepoint == 'R')) {
     document(document_text("moag.inf"), 9);

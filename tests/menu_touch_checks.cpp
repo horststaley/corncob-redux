@@ -163,7 +163,7 @@ std::map<std::string, std::string> files_in(std::filesystem::path const &folder)
 }
 
 // What differs between two menus, or nothing.
-std::string difference(menus &one, menus &other) {
+std::string difference(menus &one, menus &other, bool const pictured = true) {
   if(one.front.current_page() != other.front.current_page()) {
     return std::format("page {} rather than {}", std::to_underlying(one.front.current_page()), std::to_underlying(other.front.current_page()));
   }
@@ -180,7 +180,7 @@ std::string difference(menus &one, menus &other) {
   if(files_in(one.folder) != files_in(other.folder)) return "the career's files";
   // A page of the folder's name differs with it.
   if(one.front.current_page() == interface_page::notice) return {};
-  if(one.front.in_flight()) return {};
+  if(one.front.in_flight() || !pictured) return {};
   one.draw();
   other.draw();
   auto same{[](render::rgba_pixel const &a, render::rgba_pixel const &b){return a.red == b.red && a.green == b.green && a.blue == b.blue;}};
@@ -194,15 +194,16 @@ struct scenario {
   std::function<void(menus &)> open;
   interface_page page;
   std::string items;
+  bool scrolled{false};                                                        // By a drag, which the arrows scroll otherwise than.
 };
 
 std::function<void(menus &)> typed(std::string letters) {
   return [letters = std::move(letters)](menus &shown){shown.type(letters);};
 }
 
-std::string numbers(unsigned int const count) {
+std::string numbers(unsigned int const count, unsigned int const first = 0) {
   std::string all;
-  for(unsigned int n{0}; n != count; ++n) all += (n == 0 ? "" : " ") + std::to_string(n);
+  for(unsigned int n{first}; n != first + count; ++n) all += (n == first ? "" : " ") + std::to_string(n);
   return all;
 }
 
@@ -258,6 +259,12 @@ std::vector<scenario> scenarios() {
       then(shown.front);
     };
   }};
+  auto dragged{[](std::string letters, int const rows){
+    return [letters = std::move(letters), rows](menus &shown){
+      shown.type(letters);
+      shown.front.drag(rows);
+    };
+  }};
   auto report{[](menus &shown){
     game::sortie_statistics result;
     result.mark(game::sortie_status::landed);
@@ -278,6 +285,7 @@ std::vector<scenario> scenarios() {
     {"pilots to rename", "pilots", typed("dn"), interface_page::pilots, numbers(14) + " enter"},
     {"deleting a pilot", "pilots", typed("dl\n"), pilot_delete, "enter escape"},
     {"activating a new pilot", "pilots", typed("dcSomebody\n"), pilot_activate, "y n"},
+    {"activating a pilot named with backslashes", "pilots", typed("dcA\\B\\C\n"), pilot_activate, "y n"},
     {"a dead pilot", "dead", typed("da\n"), unavailable_pilot, "y n"},
     {"resurrecting a pilot", "dead", typed("de\n"), pilot_resurrect, "enter escape"},
     {"activating a resurrected pilot", "dead", typed("de\n\n"), resurrect_activate, "y n"},
@@ -293,6 +301,7 @@ std::vector<scenario> scenarios() {
     {"a finished world", "complete", typed("cf"), no_objectives, "escape enter"},
     {"no aircraft", "bare", typed("cf\n"), no_aircraft, "p enter escape space"},
     {"airfield", "pilots", typed("cf"), starting_airfield, "enter i escape"},
+    {"airfields", "pilots", typed("so\nf"), starting_airfield, "enter i " + numbers(9) + " escape"},
     {"airfield's details", "pilots", typed("cfi"), airfield_information, "enter"},
     {"training", "pilots", typed("t"), training, numbers(7)},
     {"training's enemies", "pilots", typed("tn"), training_counts, numbers(4)},
@@ -315,6 +324,16 @@ std::vector<scenario> scenarios() {
     {"mission's report", "pilots", [report](menus &shown){report(shown); shown.type("\n");}, post_mission_report, ""},
     {"score so far", "pilots", flying([](auto &front){front.show_current_score({});}), current_score, ""},
     {"tower's briefing", "pilots", flying([](auto &front){front.show_intelligence(world::load_theatre("morning"));}), briefing, "enter escape"},
+    {"pilots to activate, dragged", "pilots", dragged("da", 3), interface_page::pilots, numbers(14, 3) + " enter", true},
+    {"pilots to delete, dragged", "pilots", dragged("dl", 100), interface_page::pilots, numbers(14, 6) + " enter", true},
+    {"other worlds, dragged", "pilots", dragged("so", 3), new_theatre, numbers(6, 3) + " enter escape right b", true},
+    {"open worlds, dragged", "pilots", dragged("ca", 2), open_theatre, numbers(6, 2) + " enter", true},
+    {"worlds to delete, dragged", "pilots", dragged("cd", 3), theatre_delete, numbers(6, 3) + " enter", true},
+    {"worlds' records, dragged", "pilots", dragged("cv", 1), theatre_records, numbers(6, 1) + " enter", true},
+    {"options, dragged", "pilots", dragged("o", 3), control_setup, numbers(19, 3), true},
+    {"options' end", "pilots", dragged("o", 100), control_setup, numbers(19, 14), true},
+    {"controls, dragged", "pilots", dragged("o\n", 13), bindings, numbers(12, 13) + " +2", true},
+    {"controls, dragged again", "pilots", dragged("o\n", 25), bindings, numbers(12, 25) + " +2", true},
     {"DOS", "pilots", flying([](auto &front){front.show_boss();}), boss, ""},
   };
 }
@@ -366,6 +385,14 @@ void check_page(workshop const &shop, scenario const &chosen, std::set<interface
     auto const tapped{shop.open(chosen, "one")};
     auto const keyed{shop.open(chosen, "two")};
     check(tapped->tap(spot) == name_of(spot.act), "a tap on item " + name_of(spot.act) + about + " is named otherwise");
+    if(std::holds_alternative<unsigned int>(spot.act) && tapped->front.current_page() == chosen.page && !tapped->front.quitting()) {
+      // What was tapped is still under the finger, for the next tap.
+      tapped->draw();
+      auto const now{tapped->front.tappable()};
+      bool const covered{std::ranges::none_of(now, [](game::menu_spot const &each){return std::holds_alternative<unsigned int>(each.act);})}; // By a world's report.
+      check(covered || std::ranges::any_of(now, [&](game::menu_spot const &each){return each.act == spot.act && each.left == spot.left && each.top == spot.top;}),
+            "a tap on item " + name_of(spot.act) + about + " moved it");
+    }
     // Where the first tap shows a choice beside the list, the second takes it.
     if(spot.answer == game::menu_spot::tapped::shows_first && tapped->front.current_page() == chosen.page && !tapped->front.capturing_binding()) {
       tapped->draw();
@@ -373,7 +400,8 @@ void check_page(workshop const &shop, scenario const &chosen, std::set<interface
       tapped->tap(spot);
     }
     press_keys(*keyed, spot);
-    auto const differs{difference(*tapped, *keyed)};
+    // A list the arrows scrolled stands otherwise, though its page does the same.
+    auto const differs{difference(*tapped, *keyed, !chosen.scrolled || tapped->front.current_page() != chosen.page)};
     check(differs.empty(), std::format("a tap on item {}{} does other than its keys: {}", name_of(spot.act), about, differs));
   }
   if(spots.empty()) {
@@ -406,7 +434,7 @@ unsigned int first_row(menus &shown) {
 void check_scrolling(workshop const &shop) {
   auto const all{scenarios()};
   auto named{[&](std::string_view const name) -> scenario const & {return *std::ranges::find(all, name, &scenario::name);}};
-  for(auto const &[name, last] : {std::pair{"options", 14u}, {"other worlds", ~0u}, {"pilots to activate", 6u}, {"open worlds", 3u}}) {
+  for(auto const &[name, last] : {std::pair{"options", 14u}, {"controls", ~0u}, {"other worlds", ~0u}, {"pilots to activate", 6u}, {"open worlds", 3u}}) {
     auto const shown{shop.open(named(name), "one")};
     std::string const about{std::string{" of "} + name};
     auto const top{first_row(*shown)};
@@ -422,15 +450,12 @@ void check_scrolling(workshop const &shop) {
     shown->front.drag(-1000);
     check(first_row(*shown) == top, "dragging back to the top didn't come to it" + about);
   }
-  // The controls turn by the twelve.
-  auto const controls{shop.open(named("controls"), "one")};
-  controls->front.drag(1);
-  check(first_row(*controls) == 12, "dragging the controls on didn't show the next twelve");
-  controls->front.drag(-1);
-  check(first_row(*controls) == 0, "dragging the controls back didn't show the first twelve");
-  controls->front.drag(1000);
-  auto const last_controls{first_row(*controls)};
-  check(last_controls + 12 >= controls->front.options().bindings.size() && last_controls % 12 == 0, "dragging the controls to the end didn't show the last");
+  // The arrows go on from where a drag left the list, a row at a time.
+  auto const options{shop.open(named("options, dragged"), "one")};
+  options->front.command(up);
+  check(first_row(*options) == 2, "the arrow up from a dragged list's top moved it by other than a row");
+  for(int n{0}; n != 19; ++n) options->front.command(down);
+  check(first_row(*options) == 3, "the arrow down past a dragged list's foot moved it by other than a row");
   for(auto const name : {"main menu", "roster", "deleting a finished world"}) {
     auto const dragged{shop.open(named(name), "one")};
     auto const still{shop.open(named(name), "two")};
@@ -453,6 +478,28 @@ void check_scrolling(workshop const &shop) {
   asked->type("y");
   auto const left{asked->career.theatres()};
   check(left.size() == 1 && left.front().definition == "dusk", "the wheel over the question had another world deleted");
+}
+
+void check_twice(workshop const &shop) {
+  /// A second tap before the game takes the launch the first asked for does nothing
+  auto const all{scenarios()};
+  for(auto const &[name, item] : {std::pair{"airfield", "enter"}, {"airfields", "enter"}, {"training's briefing", "enter"}, {"no aircraft", "p"}, {"no aircraft", "enter"},
+                                  {"Earth's worlds", "b"}, {"demonstrations", "1"}}) {
+    auto const &chosen{*std::ranges::find(all, std::string{name}, &scenario::name)};
+    auto const twice{shop.open(chosen, "one")};
+    auto const once{shop.open(chosen, "two")};
+    std::vector<game::menu_spot> const spots(twice->front.tappable().begin(), twice->front.tappable().end());
+    auto const &spot{*std::ranges::find_if(spots, [&](game::menu_spot const &each){return name_of(each.act) == item;})};
+    twice->tap(spot);
+    twice->tap(spot);
+    twice->type("\n");
+    once->tap(spot);
+    check(files_in(twice->folder) == files_in(once->folder), std::format("two taps on {} of {} changed the career twice", item, name));
+    auto const launch{twice->front.take_launch()};
+    auto const expected{once->front.take_launch()};
+    check(expected && launch && launch->theatre == expected->theatre && launch->reserve_aircraft == expected->reserve_aircraft && launch->airfield == expected->airfield,
+          std::format("two taps on {} of {} launch other than one", item, name));
+  }
 }
 
 void check_deleting(workshop const &shop) {
@@ -490,7 +537,10 @@ void check_touch(workshop const &shop) {
     touch.press(at, now);
     return touch.release(at, now + 0.1);
   }};
-  auto const opened{tap(place(5), 1)};
+  auto const early{place(5)};
+  touch.press(early, now);
+  check(!touch.release(early, now + 0.1) && front.current_page() == interface_page::menu, "a tap as the first page showed chose from it");
+  auto const opened{tap(early, 1)};
   check(opened && opened->page == interface_page::menu && opened->item == "5" && front.current_page() == interface_page::control_setup, "a tap on Options didn't open them");
   check(!tap(place(0), 0.15) && front.current_page() == interface_page::control_setup, "the second tap of two quick ones chose from the page the first opened");
   auto const missed{tap({2, 2}, 1)};
@@ -534,6 +584,7 @@ int main(int const argc, char const *const argv[]) {
   std::set<interface_page> seen;
   for(auto const &each : scenarios()) check_page(shop, each, seen);
   check_scrolling(shop);
+  check_twice(shop);
   check_deleting(shop);
   check_touch(shop);
   std::filesystem::remove_all(scratch);

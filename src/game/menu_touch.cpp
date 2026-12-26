@@ -5,8 +5,7 @@
 namespace corncob::game {
 
 menu_touch::menu_touch(front_end &front) :
-  front{front},
-  shown{front.current_page()} {
+  front{front} {
 }
 
 void menu_touch::follow(double const now) {
@@ -37,7 +36,7 @@ void menu_touch::move(render::frame_point const at, double const now) {
 
 std::optional<menu_gesture> menu_touch::release(render::frame_point const at, double const now) {
   move(at, now);
-  menu_gesture gesture{.page{shown}, .item{}, .rows{std::exchange(scrolled, 0)}};
+  menu_gesture gesture{.page{*shown}, .item{}, .rows{std::exchange(scrolled, 0)}};
   if(!pointer.release(at.x, at.y)) return gesture.rows == 0 ? std::nullopt : std::optional{gesture};
   gesture.item = front.tap(at.x, at.y).value_or("none");
   return gesture;

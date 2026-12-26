@@ -186,6 +186,7 @@ private:
   interface_page training_editor{interface_page::training_counts};
   interface_page information_return{interface_page::menu};
   unsigned int information_section{1};
+  std::optional<unsigned int> list_top;                                        // Where a drag or a tap left the page's list, or none.
   mutable std::vector<menu_spot> spots;                                        // What the latest frame drew to tap.
   mutable std::string shown_name;                                              // The heading or title the latest menu frame drew.
   unsigned int document_chapter{0};
@@ -225,8 +226,11 @@ private:
   void finish_reports();
   void render_menus(render::framebuffer &target) const;
   unsigned int choice_count() const;
-  // How many of the page's choices show at once, where the list may be longer.
+  // How many of the page's choices show at once, where the list may be longer, how long the list is, and the first that
+  // shows.
   unsigned int visible_choices() const;
+  unsigned int list_length() const;
+  unsigned int first_shown() const;
   bool any_key_continues() const;
   // Rows of choices to tap, count of them from first on, from a cell to the column at right.
   void spot_rows(int column, int row, int right, unsigned int count, unsigned int first = 0, menu_spot::tapped answer = menu_spot::tapped::acts) const;

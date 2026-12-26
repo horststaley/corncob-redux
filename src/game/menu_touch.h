@@ -21,7 +21,7 @@ class menu_touch {
 private:
   front_end &front;
   menu_pointer pointer{};
-  interface_page shown;                                                        // As last seen, whose drawing the player touches.
+  std::optional<interface_page> shown{};                                       // As last seen, whose drawing the player touches; none before the first.
   int scrolled{0};
 
   void follow(double now);

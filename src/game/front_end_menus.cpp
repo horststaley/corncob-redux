@@ -343,7 +343,7 @@ void front_end::render_menus(render::framebuffer &target) const {
     options(10, 10, roster_choices, selected(interface_page::roster));
     rows_of(interface_page::roster, 10, 10, 46, roster_choices.size());
     screen.text(3, 21, "Active pilot:  " + pilot_label(pilot, true));
-    unsigned int const first{view == interface_page::pilots && selection >= 14 ? selection - 13 : 0};
+    unsigned int const first{page == interface_page::pilots ? first_shown() : view == interface_page::pilots && selection >= 14 ? selection - 13 : 0};
     auto const pilots{campaign.pilots()};
     for(unsigned int n{first}; n < pilots.size() && n < first + 14; ++n) {
       int const row{8 + static_cast<int>(n - first)};
@@ -395,8 +395,12 @@ void front_end::render_menus(render::framebuffer &target) const {
       screen.text(4, 11, "(Maximum of 20 characters)");
       screen.text(6, 12, entered_name + "_", 4);
       if(view == interface_page::pilot_activate) {
-        screen.rich_text(4, 14, "Activate " + entered_name + "? [\\Yes or \\No]");
-        spot_line(4, 14, "Activate " + entered_name + "? [Yes or No]", {{"[Yes ", 'y'}, {" No]", 'n'}});
+        // The name as typed, whose backslashes mark nothing.
+        std::string const activate{"Activate " + entered_name};
+        int const question{4 + static_cast<int>(activate.size())};
+        screen.text(4, 14, activate);
+        screen.rich_text(question, 14, "? [\\Yes or \\No]");
+        spot_line(question, 14, "? [Yes or No]", {{"[Yes ", 'y'}, {" No]", 'n'}});
       }
     }
     if(view == interface_page::pilot_delete || view == interface_page::pilot_resurrect) {
@@ -422,7 +426,7 @@ void front_end::render_menus(render::framebuffer &target) const {
     screen.text(36, 20, comments_enabled ? "(On) " : "(Off)");
     screen.text(49, 6, "Theaters-of-Operation:", 14);
     auto const catalog{world::theatres(group)};
-    unsigned int const first_world{view == interface_page::new_theatre && selection >= 6 ? selection - 5 : 0};
+    unsigned int const first_world{page == interface_page::new_theatre ? first_shown() : view == interface_page::new_theatre && selection >= 6 ? selection - 5 : 0};
     for(unsigned int i{first_world}; i < catalog.size() && i < first_world + 6; ++i) {
       int const row{7 + static_cast<int>(i - first_world)};
       screen.text(49, row, catalog[i].required ? "\xfe" : " ", 14);
@@ -432,13 +436,14 @@ void front_end::render_menus(render::framebuffer &target) const {
     if(catalog.size() > 6) screen.text(50, 13, std::format("{}-{} of {}  \x18\x19 scroll", first_world + 1, std::min(first_world + 6, static_cast<unsigned int>(catalog.size())), catalog.size()), 14);
     screen.text(47, 14, std::string{"\xc3"} + std::string(30, '\xc4') + '\xb4', 6);
     screen.text(49, 15, "Your Open Theaters:", 14);
-    unsigned int const first{selection > 5 && view != interface_page::theatres && view != interface_page::new_theatre ? selection - 5 : 0};
+    bool const choosing_open{page == interface_page::open_theatre || page == interface_page::theatre_delete || page == interface_page::theatre_records};
+    unsigned int const first{choosing_open ? first_shown() : selection > 5 && view != interface_page::theatres && view != interface_page::new_theatre ? selection - 5 : 0};
     for(unsigned int i{first}; i < worlds.size() && i < first + 6; ++i) {
       int const row{16 + static_cast<int>(i - first)};
       if(active && i == *active) screen.text(49, row, "\x10");
       screen.text(50, row, worlds[i].title.substr(0, 27) + (worlds[i].objectives_remaining == 0 ? "\x03" : ""), view != interface_page::theatres && view != interface_page::new_theatre && i == selection ? 15 : 1);
     }
-    if(!worlds.empty() && (page == interface_page::open_theatre || page == interface_page::theatre_delete || page == interface_page::theatre_records)) {
+    if(!worlds.empty() && choosing_open) {
       // A finished tap deletes nothing: that takes the words beside the list.
       spot_rows(50, 16, 77, std::min(static_cast<unsigned int>(worlds.size()) - first, visible_choices()), first, page == interface_page::theatre_delete ? shows : shows_first);
     }
@@ -688,7 +693,7 @@ void front_end::render_menus(render::framebuffer &target) const {
     };
     // The panel shows nineteen rows, so the list scrolls to keep the selection in view; arrows mark rows out of view.
     unsigned int const shown{page == interface_page::control_setup ? visible_choices() : 19u};
-    unsigned int const first{selection < shown ? 0u : selection - shown + 1};
+    unsigned int const first{page == interface_page::control_setup ? first_shown() : selection < shown ? 0u : selection - shown + 1};
     options(10, 5, std::span{labels}.subspan(first, shown), selection - first);
     if(page == interface_page::control_setup) spot_rows(10, 5, 71, shown, first);
     if(first > 0) screen.text(72, 5, "\x18", 14);
@@ -700,7 +705,7 @@ void front_end::render_menus(render::framebuffer &target) const {
     screen.heading("Control Bindings");
     screen.panel(3, 4, 76, 23);
     unsigned int const count{static_cast<unsigned int>(settings.bindings.size())};
-    unsigned int const first{selection < count ? (selection / 12) * 12 : (count - 1) / 12 * 12};
+    unsigned int const first{page == interface_page::bindings ? first_shown() : std::min(selection, count - 1) / 12 * 12};
     screen.text(6, 5, binding_capture ? "Press a key or mouse button; Escape cancels." : "Enter: rebind   Delete while capturing: clear", 15);
     for(unsigned int n{first}; n < std::min(first + 12, count); ++n) {
       auto const &b{settings.bindings[n]};
