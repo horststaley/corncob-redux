@@ -134,8 +134,8 @@ void check_pages(std::filesystem::path const &folder) {
     struct shown_page {
       std::string_view letters;
       std::string_view name;
-      std::size_t unfolded;
-      std::size_t others;
+      size_t unfolded;
+      size_t others;
     };
     for(auto const &shown : std::initializer_list<shown_page>{{"", "main menu", 5, 5}, {"r", "more", 12, 12}, {"rx", "leaving", 2, 2}, {"oc", "controls", 2, 2}, {"og", "graphics", 7, 4}, {"os", "sound", 3, 3},
                                                               {"oa", "game", 5, 4}, {"mt", "training", 1, 1}, {"me", "missions on Earth", 4, 4}, {"mo", "other worlds", 9, 5}, {"mp", "practice", 3, 3},

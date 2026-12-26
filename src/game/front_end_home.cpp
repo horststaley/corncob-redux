@@ -225,7 +225,7 @@ void front_end::render_home(render::framebuffer &target) const {
     canvas.card(area, selection == index);
     int const halfway{(area.top + area.bottom) / 2};
     lettered(canvas, area.left + inset, halfway - (letters == label ? 11 : 14), name, letters, selection == index ? page_canvas::yellow : page_canvas::white);
-    canvas.text(area.left + inset, halfway + (letters == label ? 13 : 16), about.substr(0, static_cast<std::size_t>((area.right - area.left - inset - 6) / canvas.letter(small))), small, page_canvas::cyan);
+    canvas.text(area.left + inset, halfway + (letters == label ? 13 : 16), about.substr(0, static_cast<size_t>((area.right - area.left - inset - 6) / canvas.letter(small))), small, page_canvas::cyan);
     spot(area, index);
   }};
   int const again{(foot - top - 2 * apart) * 36 / 100};
@@ -355,7 +355,7 @@ std::vector<unsigned int> front_end::options_in(option_group const group) const 
 unsigned int front_end::chosen_option() const {
   if(settings.classic_menus) return selection;
   auto const shown{options_in(options_group)};
-  return shown.at(std::min<std::size_t>(selection, shown.size() - 1));
+  return shown.at(std::min<size_t>(selection, shown.size() - 1));
 }
 void front_end::choose_options(option_group const group) {
   options_group = group;
