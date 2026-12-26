@@ -245,8 +245,8 @@ struct touch_game::state {
   bool walking_session{false};                                                 // Whether the walking hand walks this session's pilot,
   double aboard{-1};                                                           // the seconds the pilot has sat in the aircraft it is
                                                                                // to step out of, negative before.
-  double hand_time{0};                                                         // The made-up hand's clock, which a slow frame holds back as
-                                                                               // it does the seconds walked.
+  double hand_time{0};                                                         // The made-up hand's clock: the seconds walked while it walks the
+                                                                               // pilot, and otherwise each frame's, a late one's a tenth at most.
   double walked{-1};                                                           // The seconds the session has walked the walking hand's
                                                                                // pilot since first seen walking; negative before,
   double walking_reported{-1};                                                 // last reported,
@@ -943,7 +943,8 @@ std::optional<tilt_vec3> touch_game::hand_gravity() const {
 }
 
 tilt_vec3 touch_game::hand_rotation() const {
-  return self->options.tilt_walk ? walking_rotation(self->walked) : tilt_vec3{};
+  /// None while a pause holds the walking hand
+  return self->options.tilt_walk && self->walking_live() ? walking_rotation(self->walked) : tilt_vec3{};
 }
 
 double touch_game::hand_time() const noexcept {
@@ -1159,7 +1160,10 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       // fast-forward is held, which the simulator's runs never do.
       bool const walked_live{s.walked >= 0 && s.walking_live()};
       double const simulated{s.game->update_frame(now, input, fast_forwarding)};
-      if(walked_live) s.walked += simulated;
+      if(walked_live) {
+        s.walked += simulated;
+        s.hand_time += simulated - elapsed;                                    // As fast as the hand moves, fast forward too.
+      }
       if(s.aboard >= 0) s.aboard += simulated;
     }
     render::mark_frame(render::frame_part::simulation);

@@ -627,11 +627,11 @@ void swivel_checks() {
           auto const shake{[](double const seconds, double const hertz, double const at){
             return 0.6 * std::sin(2 * pi * hertz * seconds + at) + 0.5 * std::sin(2 * pi * (hertz + 2.1) * seconds + 2 * at);
           }};
+          shaky.turned = shaky.furthest = 0;
           shaky.follow([&](double const seconds){
             return hold{start.facing + shake(seconds, 9.1, phase) + 0.3 * seconds, start.back + shake(seconds, 8.7, 1.2), start.roll + shake(seconds, 8.3, 2.1 * phase)};
           }, 30);
-          // On their side, the player's tremor is a roll beyond the dead zone at moments, which turns as a tilt does.
-          if(start.roll == 0) most_shaken = std::max(most_shaken, shaky.furthest);
+          most_shaken = std::max(most_shaken, shaky.furthest);
         }
         swivelling drifting{device, start, geometry};
         drifting.turned = drifting.furthest = 0;
@@ -678,16 +678,26 @@ void swivel_checks() {
     double const off{std::remainder(-degrees(static_cast<maths::angle>(walk.pilot().attitude.heading - before)) - swivel, 360.0)};
     require(std::abs(off) < 0.01, std::format("a swivel of {} in a frame turned {:.2f} from it", swivel, off));
   }
-  // A sample that measures no rotation, or a phone exactly on its side, is no swivel, nor is there one across it.
-  for(bool const on_side : {false, true}) {
+  // A sample that measures no rotation, a phone exactly on its side, or a fifth of a second with no sample is no swivel, nor is
+  // there one across it.
+  for(std::string const what : {"no rotation", "on its side", "no sample"}) {
     made_up_device device{.screen{.orientation{TILT_LANDSCAPE_RIGHT}, .settled{true}, .width{1206}, .height{2622}}};
     device.start(0, 0);
     tilt_vec3 const spin{held(0, 0).x * 4, 0, 0};
     for(int frame{0}; frame != 30; ++frame) device.frame(held(0, 0), {.flying{true}}, 1, spin);
     require(device.frame(held(0, 0), {.flying{true}}, 1, spin)->swivel > 3, "the device wasn't swivelling");
-    auto const gap{device.frame(on_side ? tilt_vec3{0, -1, 0} : held(0, 0), {.flying{true}}, 1, on_side ? tilt_vec3{} : tilt_vec3{nan, 0, 0})};
+    if(what == "no sample") {
+      for(int frame{0}; frame != 12; ++frame) {
+        device.now += 1.0 / 60;
+        require(!device.centre.read(std::nullopt, device.screen, 1, device.now), "a tilt was read from no sample");
+      }
+    } else {
+      bool const on_side{what == "on its side"};
+      auto const gap{device.frame(on_side ? tilt_vec3{0, -1, 0} : held(0, 0), {.flying{true}}, 1, on_side ? tilt_vec3{} : tilt_vec3{nan, 0, 0})};
+      require(gap->swivelled == 0 && gap->swivel == 0, "a swivel was made up of " + what);
+    }
     auto const after{device.frame(held(0, 0), {.flying{true}})};
-    require(gap->swivel == 0 && after->measured && after->swivelled == 0 && after->swivel == 0, "a swivel was made up across a sample that isn't one");
+    require(after->measured && after->swivelled == 0 && after->swivel == 0, "a swivel was made up across " + what);
   }
   // What isn't measured turns nothing.
   for(double const odd : {nan, std::numeric_limits<double>::infinity()}) {

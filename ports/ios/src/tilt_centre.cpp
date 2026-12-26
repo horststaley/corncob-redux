@@ -153,7 +153,10 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   if(now - last_read > TILT_STEADY_GAP_SECONDS) returned = true;
   if(returned || !screen.settled || !(sensitivity > 0)) start_afresh();
   last_read = now;
-  if(!sample) return std::nullopt;
+  if(!sample) {
+    swivel_rate.reset();
+    return std::nullopt;
+  }
   // Each sample counts once, by how long after the last it was measured: the same one again leaves the tilt as it is, and
   // is no hold to take a centre from. Nor is the first after a time without readings, which may be from before it.
   double const since{std::exchange(returned, false) ? 0 : sample->at - sampled_at};
