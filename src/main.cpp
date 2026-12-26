@@ -58,6 +58,7 @@ static_assert(GLFW_RELEASE == static_cast<int>(corncob::platform::key_action::re
 static_assert(GLFW_MOD_SHIFT == corncob::platform::shift_modifier && GLFW_MOD_CONTROL == corncob::platform::control_modifier && GLFW_MOD_ALT == corncob::platform::alt_modifier);
 using corncob::game::activate_control;
 using corncob::game::applies;
+using corncob::game::match_over;
 
 struct window_state : corncob::game::key_state {
   corncob::render::framebuffer &frame;
@@ -70,6 +71,19 @@ struct window_state : corncob::game::key_state {
   double wheel_remainder{0};
   bool changing_window_mode{false};
 };
+
+// A key held as a flight or a match begins or ends belongs to what came before, so its release does nothing after.
+void consume_held_keys(GLFWwindow *const window, corncob::game::key_state &state) {
+  for(int key{GLFW_KEY_SPACE}; key <= GLFW_KEY_LAST; ++key) {
+    if(glfwGetKey(window, key) == GLFW_PRESS) state.consumed_key_releases.set(static_cast<unsigned int>(key));
+  }
+}
+// Does what a key, button or controller asks, or a frame of the game, which may begin another match or end one.
+template<typename T> void act(GLFWwindow *const window, corncob::game::key_state &state, T const &use) {
+  bool const over{match_over(state)};
+  use();
+  if(over != match_over(state)) consume_held_keys(window, state);
+}
 
 int startup_failure(std::string const &message) {
   /// Report actionable startup errors while leaving unexpected engine failures uncaught
@@ -505,7 +519,7 @@ auto main(int const argc, char const *const argv[])->int {
     // media keys can be unknown; -1 is also our unassigned-binding sentinel
     if(key == GLFW_KEY_UNKNOWN) return;
     auto &state{*static_cast<window_state*>(glfwGetWindowUserPointer(window))};
-    corncob::game::handle_key(state, key, static_cast<corncob::platform::key_action>(action), modifiers);
+    act(window, state, [&]{corncob::game::handle_key(state, key, static_cast<corncob::platform::key_action>(action), modifiers);});
     if(state.close_requested) glfwSetWindowShouldClose(window, GLFW_TRUE);
   });
   glfwSetMouseButtonCallback(window.get(), [](GLFWwindow *window, int button, int action, int){
@@ -518,7 +532,7 @@ auto main(int const argc, char const *const argv[])->int {
     if(!state.front.in_flight() || action != GLFW_RELEASE || !glfwGetWindowAttrib(window, GLFW_FOCUSED)) return;
     bool const walking{state.game->player() == corncob::game::player_mode::on_foot && !state.game->remote_control()};
     for(auto const &binding : state.front.options().bindings) {
-      if(applies(binding, walking) && binding.mouse == button) activate_control(state, binding.id);
+      if(applies(binding, walking) && binding.mouse == button) act(window, state, [&]{activate_control(state, binding.id);});
     }
   });
   glfwSetScrollCallback(window.get(), [](GLFWwindow *window, double, double y){
@@ -719,9 +733,7 @@ auto main(int const argc, char const *const argv[])->int {
       pad_histories = {};
       front.begin_flight();
       // A menu shortcut can launch on its press; its later release belongs to that menu, not the new flight/editor.
-      for(int key{GLFW_KEY_SPACE}; key <= GLFW_KEY_LAST; ++key) {
-        if(glfwGetKey(window.get(), key) == GLFW_PRESS) state.consumed_key_releases.set(static_cast<unsigned int>(key));
-      }
+      consume_held_keys(window.get(), state);
       observer = game->camera();
       flight_frame_valid = false;
       clock_was_flying = true;
@@ -930,7 +942,9 @@ auto main(int const argc, char const *const argv[])->int {
           for(unsigned int player{0}; player != pads.size(); ++player) {
             if(devices[player]) pads[player] = corncob::platform::poll_pad(*devices[player]);
           }
-          corncob::game::fly_with_pads(*game, pads, pad_histories, inputs);
+          act(window.get(), state, [&]{
+            if(corncob::game::fly_with_pads(*game, pads, pad_histories, inputs)) front.leave_sortie();
+          });
           inputs[1].weapons.sustained = preferences.sustained_fire;
           game->set_second_input(inputs[1]);
         }
@@ -941,7 +955,7 @@ auto main(int const argc, char const *const argv[])->int {
         game_seconds = scripted->advance(*game, elapsed);
         input = {.stick{scripted->stick()}};
       } else {
-        game_seconds = game->update_frame(now, input, fast_forwarding);
+        act(window.get(), state, [&]{game_seconds = game->update_frame(now, input, fast_forwarding);});
       }
       corncob::render::mark_frame(corncob::render::frame_part::simulation);
       if(scripted && scripted->finished()) break;
@@ -959,6 +973,7 @@ auto main(int const argc, char const *const argv[])->int {
       if(slalom_mode || scripted) break;                                       // Source experiments and scenes never write into a named pilot's campaign.
       if(split) {                                                              // Nor does a game for two players.
         front.finish_two_players();
+        consume_held_keys(window.get(), state);                                // Keys still held from flying choose nothing in the menu.
         split.reset();
         continue;
       }

@@ -21,6 +21,8 @@ struct key_state {
   bool close_requested{false};                                                 // Escape ended the scene.
 };
 
+// Whether two players' dogfight is won and waits: to play again or to leave, as its last line says.
+bool match_over(key_state const &state) noexcept;
 // Whether a binding acts while walking, or while flying.
 bool applies(control_binding const &binding, bool walking);
 // What a binding does when its key, button or touch is released in flight.

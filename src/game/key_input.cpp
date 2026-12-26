@@ -6,6 +6,10 @@ namespace corncob::game {
 namespace keys = platform::key;
 using platform::key_action;
 
+bool match_over(key_state const &state) noexcept {
+  return state.game && state.game->contest() && state.game->contest()->over();
+}
+
 bool applies(control_binding const &binding, bool const walking) {
   return binding.context == control_context::both || binding.context == (walking ? control_context::walking : control_context::flight);
 }
@@ -62,7 +66,8 @@ void activate_control(key_state &state, control_id const id) {
     game.press(action::toggle_messages);
     break;
   case control_id::pause:
-    state.front.show_menu();
+    if(match_over(state)) game.press(action::pause);                            // Another match begins.
+    else state.front.show_menu();
     break;
   case control_id::bomb:
     game.press(action::drop_bomb);
@@ -317,7 +322,8 @@ void handle_key(key_state &state, int const key, key_action const change, int co
     return;
   }
   if(key == keys::escape) {
-    front.show_menu();
+    if(match_over(state)) front.leave_sortie();
+    else front.show_menu();
     return;
   }
   if(key == keys::function(1)) {

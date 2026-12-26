@@ -213,6 +213,7 @@ void session::press(action const command) {
     return;
   }
   if(command == action::pause) {
+    if(match && match->over()) begin_dogfight(places);
     if(!paused) clock.suspend();
     paused = !paused;
     host_clock.reset();
@@ -236,6 +237,7 @@ void session::press(action const command) {
   }
   if(paused || visiting_tower || finished() || out(*this)) return;
   bool const flying{mode == player_mode::in_aircraft || (remote && controlled_aircraft)};
+  bool const armed{!course && may_fire(selected)};
   switch(command) {
   case action::throttle_up:
     if(!flying || landing.crash_landing) break;
@@ -272,13 +274,13 @@ void session::press(action const command) {
     }
     break;
   case action::drop_bomb:
-    if(!course && flying) weapons.drop_bomb(aircraft, fast_ticks, {});
+    if(armed && flying) weapons.drop_bomb(aircraft, fast_ticks, {});
     break;
   case action::plant_charge:
-    if(!course && mode == player_mode::on_foot) weapons.plant_charge(person.position);
+    if(armed && mode == player_mode::on_foot) weapons.plant_charge(person.position);
     break;
   case action::arm_charges:
-    if(!course) weapons.arm_charges();
+    if(armed) weapons.arm_charges();
     break;
   case action::call_rescue:
     if(mode == player_mode::on_foot && person.standing && !at_home()
@@ -300,7 +302,7 @@ void session::press(action const command) {
     }
     break;
   case action::toggle_remote:
-    if(mode == player_mode::on_foot && controlled_aircraft) {
+    if(mode == player_mode::on_foot && controlled_aircraft && !match) {
       remote = !remote;
       notice = remote ? "Remote flight controls on" : "Remote flight controls off";
     }
@@ -599,7 +601,7 @@ void session::enter_aircraft(unsigned int const index) {
 
 void session::check_aircraft_entry() {
   /// The retained aircraft needs a four-thousand-centimetre departure before a two-thousand-centimetre re-entry
-  if(mode != player_mode::on_foot) return;
+  if(mode != player_mode::on_foot || match) return;                             // Two who fight start again in a new one instead.
   if(controlled_aircraft) {
     if(auto const distance{interaction_range(aircraft.position, person.position)}; distance && *distance > reentry_departure_distance) reentry_allowed = true;
   }
@@ -763,12 +765,12 @@ void session::update_scenery() {
     auto const player{nearer_player(object.position)};
     auto const &visitor{state_of(player)};
     auto const observer{other ? observer_of(visitor) : this->observer()};
-    bool const on_foot{visitor.mode == player_mode::on_foot};
+    bool const boarding{visitor.mode == player_mode::on_foot && !match};
     if(object.type == world::object_type::aircraft && !world::in_active_neighbourhood(object.position, observer)) continue;
     if(object.type == world::object_type::aircraft && !flown_by(i)) {
       // Only the first player can have arrived on foot, to be put aboard from farther off.
       bool const arriving{player != 0 && std::exchange(parking.new_arrival, false)};
-      bool const boarded{advance_parked_aircraft(object, theatre.start, observer, parking, on_foot)};
+      bool const boarded{advance_parked_aircraft(object, theatre.start, observer, parking, boarding)};
       if(arriving) parking.new_arrival = true;
       if(boarded) {
         select(player);
@@ -1033,12 +1035,14 @@ void session::advance_step(input_state const &requested, flight::time_step const
   });
   each_player([&](input_state const &input){
     if(other && out(*this)) return;                                            // Killed on foot, they would fire the aircraft they left.
+    if(!may_fire(selected)) inputs[selected].weapons = {};                     // Lost in this very step, too.
     fire_weapons(input, step);
   });
   if(step.clock_tick) particles.advance(random);
   each_player([&](input_state const &input){
     report(input, previous_objectives, step);
   });
+  judge(step);
   select(chosen);
 }
 void session::feel_enemies(actor_effects const &effects, flight::time_step const step) {
@@ -1257,10 +1261,12 @@ void session::add_second_player(maths::world_position const &position, maths::an
 void session::start_in_aircraft(maths::world_position const &position, maths::angles const attitude) {
   /// All the player had is new but how they like their view; the aircraft they had is gone, its slot free for the new one
   /// Looking around ends too, as on leaving an aircraft: it takes the stick from the aircraft
-  auto const flags{controlled_aircraft ? std::exchange(theatre.objects[*controlled_aircraft].flags, uint16_t{0}) : uint16_t{0}};
+  // In another match the other's new aircraft can have it already.
+  bool const theirs{controlled_aircraft && !(other && other->controlled_aircraft == controlled_aircraft)};
+  auto const flags{theirs ? std::exchange(theatre.objects[*controlled_aircraft].flags, uint16_t{0}) : uint16_t{0}};
   auto const index{weapons.spawn(world::object_type::aircraft, position)};
   if(!index) {
-    if(controlled_aircraft) theatre.objects[*controlled_aircraft].flags = flags;
+    if(theirs) theatre.objects[*controlled_aircraft].flags = flags;
     throw std::runtime_error{"No free aircraft slot"};
   }
   player_state fresh;
@@ -1675,8 +1681,9 @@ world::theatre session::snapshot() const {
 }
 bool session::finished() const noexcept {
   if(recording_complete) return true;
-  /// Terminal sortie states leave flight input and simulation to the result/front-end flow; of two players, once both are out
-  return out(*this) && (!other || out(*other));
+  /// Terminal sortie states leave flight input and simulation to the result/front-end flow; of two players, once both are out,
+  /// but in a dogfight they start again
+  return !match && out(*this) && (!other || out(*other));
 }
 void session::relocate(world::mission_start const &start) {
   continuous = {};

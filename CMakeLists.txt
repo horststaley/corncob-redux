@@ -204,6 +204,7 @@ add_library(corncob_core STATIC
   src/game/slalom.h
   src/game/session.cpp
   src/game/session_duel.cpp
+  src/game/dogfight.cpp
   src/game/session_elapsed.cpp
   src/game/split_screen.cpp
   src/game/two_players.cpp
@@ -516,6 +517,7 @@ if(BUILD_TESTING)
   corncob_check(two_player_checks two_players)
   corncob_check(player_weapons_checks player_weapons)
   corncob_check(player_hits_checks player_hits)
+  corncob_check(dogfight_checks dogfight)
   corncob_check(split_screen_checks split_screen "${PROJECT_BINARY_DIR}/split-screen-checks")
   corncob_check(runway_detail_checks runway_detail "${PROJECT_BINARY_DIR}/runway-detail-checks")
   corncob_check(haze_checks haze "${PROJECT_BINARY_DIR}/haze-checks")
