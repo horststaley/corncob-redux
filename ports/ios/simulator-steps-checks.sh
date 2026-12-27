@@ -1023,7 +1023,7 @@ takes() {
   printf '%s\n' 1 1 1 > "$stand_in/late"
   take stuck-still 200 13 > "$stand_in/out"
   check "take: a run the simulator was too slow for in each of its takes fails" "$(calls run) $failed" is "3 1"
-  check "take: and says so" "$(cat "$stand_in/out")" has "::error::stuck-still was lost to a slow simulator in each of its 3 takes, the last to its slow step"
+  check "take: and says so" "$(cat "$stand_in/out")" has "::error::stuck-still was lost in each of its 3 takes, the last to its slow step"
   check "take: each time it is taken again is warned of" "$(grep -c '::warning::stuck-still is taken again' "$stand_in/out")" is 2
   check "take: and is a slow step" "$slow" is $'stuck-still: taken again, take 1 lost to its slow step\nstuck-still: taken again, take 2 lost to its slow step\n'
   check "take: each take's log is kept" "$(cat "$out/stuck-still-take1.log") / $(cat "$out/stuck-still-take2.log")" is \
@@ -1048,7 +1048,7 @@ takes() {
   failed=0
   take next-still 300 13 > "$stand_in/out"
   check "take: once a run has failed for want of time, no more are begun, and each fails, and says so" \
-    "$(calls run) $failed $(cat "$stand_in/out")" is "1 1 ::error::next-still is not run: takes lost to a slow simulator have used up their time"
+    "$(calls run) $failed $(cat "$stand_in/out")" is "1 1 ::error::next-still is not run: lost takes have used up their time"
   check "fetch: what it left none of is told of without another run's time" "$(fetch next-still flight.log flight.log)" is \
     "::error::next-still left no flight.log"
   out_of_time=0
@@ -1166,7 +1166,7 @@ pauses() {
   flying_shaky
   fly_shaky steadied > "$stand_in/out"
   check "shaky: one paused in each of its three takes fails, and isn't flown a fourth time" "$(calls launch) $failed" is "3 1"
-  check "shaky: and says so" "$(cat "$stand_in/out")" has "::error::shaky-steadied was lost to a slow simulator in each of its 3 takes, the last to a pause"
+  check "shaky: and says so" "$(cat "$stand_in/out")" has "::error::shaky-steadied was lost in each of its 3 takes, the last to a pause"
   check "shaky: and what it didn't measure" "$(cat "$stand_in/out")" has "::error::shaky-steadied measured no flight near centre"
 
   flight measured measured
@@ -1203,7 +1203,7 @@ unmeasured() {
   at_once "one that left the flight for the menus" paused measured "9.000 context scene=menu:menu page=menu player=flying remote=0 view=cockpit paused=0 renderer=gpu drawing=gpu"
   at_once "one whose player left the aircraft" paused measured "9.000 context ${in_flight/player=flying/player=on_foot}"
   at_once "one whose game was paused" paused measured "9.000 context ${in_flight/paused=0/paused=1}"
-  at_once "one whose drawing fell back to the CPU" paused measured "9.000 context ${in_flight/drawing=gpu/drawing=cpu}"
+  at_once "one whose view changed" paused measured "9.000 context ${in_flight/view=cockpit/view=chase}"
   at_once "one whose aircraft came down" "the aircraft came down in it" measured
   at_once "one paused that also came down" paused "the aircraft came down in it"
   at_once "one that came down in the stretch it was paused in" paused measured "9.000 flight ${in_air/alt=968/alt=12}"
@@ -1217,10 +1217,12 @@ unmeasured() {
   at_once "one paused that crashed" paused measured "" "42.000 crash signal=SIGSEGV"
   at_once "one paused that didn't close its session" paused measured "" ""
   at_once "one paused that ended early" paused measured "" "31.000 end"
+  at_once "one paused that ended half a second early" paused measured "" "41.500 end"
 
   # In the wrong context from its first frame to its last.
-  for wrong in "${in_flight/player=flying/player=on_foot}" "${in_flight/page=flight/page=menu}" "${in_flight/paused=0/paused=1}"; do
-    in_flight=$wrong at_once "one never seen flying, but ${wrong#scene=* }" paused measured
+  for wrong in "${in_flight/player=flying/player=on_foot}" "${in_flight/page=flight/page=menu}" "${in_flight/paused=0/paused=1}" \
+      "${in_flight/drawing=gpu/drawing=cpu}"; do
+    in_flight=$wrong at_once "one in the wrong context throughout, ${wrong#scene=* }," paused measured
   done
 
   flight paused measured
@@ -1236,6 +1238,13 @@ unmeasured() {
   printf '%s\n' "0.717 context $in_flight" "42.510 end" > "$stand_in/flight-1.session"
   fly_shaky steadied > "$stand_in/out"
   check "shaky: nor does one whose session doesn't say how high it was pass for one" "$(calls launch) $failed" is "1 1"
+
+  flight paused measured
+  flight measured measured
+  flying_shaky
+  printf '%s\n' "3.068 context $in_flight" "3.068 flight $in_air" "42.500 end" > "$stand_in/flight-1.session"
+  fly_shaky steadied > "$stand_in/out"
+  check "shaky: one paused that started slowly and ended early fails at once" "$(calls launch) $failed" is "1 1"
 
   flight paused measured
   flight measured measured

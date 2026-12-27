@@ -477,14 +477,15 @@ measured() {
 }
 
 # For awk: whether a session is of one flight, flown to its end: in one context, an aircraft in flight, its game not
-# paused; nothing happening to it, such as touching down; each second in the air and 200 metres up, 656 feet, too high to
-# have dipped below the 100 that the app's flying_clear wants in between; and ended no sooner than the seconds in least.
+# paused, drawn by the GPU as asked; nothing happening to it, such as touching down; each second in the air and 200
+# metres up, 656 feet, too high to have dipped below the 100 that the app's flying_clear wants in between; and ended no
+# sooner than the seconds in least, nor than 2 short of them from its context, logged once the first frame's work is done.
 flown_whole='
-$2 == "context" { ++contexts; if (!/ page=flight / || !/ player=flying / || !/ paused=0 /) astray = 1 }
+$2 == "context" { if (++contexts == 1) from = $1; if (!/ page=flight / || !/ player=flying / || !/ paused=0 / || !/ drawing=gpu$/) astray = 1 }
 $2 == "event" { astray = 1 }
 $2 == "flight" { ++seconds; height = -1; for (i = 3; i <= NF; ++i) if ($i ~ /^alt=/) height = substr($i, 5) + 0; if (height < 656 || !/ ground=0 /) astray = 1 }
 { at = $1 + 0 }
-END { exit !(contexts == 1 && seconds && !astray && at >= least + 0) }
+END { exit !(contexts == 1 && seconds && !astray && at >= least + 0 && at - from >= least - 2) }
 '
 
 # Notes that the shaky hand's flight NAME is lost if a pause is all that kept it from being measured. The app says the
@@ -509,7 +510,7 @@ take_once() {
   (( failed |= before ))
 }
 
-# The run NAME, as run takes it, taken again while it is lost to a slow simulator: up to its takes, each begun only while
+# The run NAME, as run takes it, taken again while it is lost: up to its takes, each begun only while
 # there is time left for that, which each lost take and each one after it spends, so that they take a bounded time of the
 # job's. The last can go past it, by a take. Once a run has failed for want of that time, no more are begun. Each time is
 # a warning, a slow step, and keeps a log, screenshot error and session of its own; a run whose takes or time have run
@@ -518,7 +519,7 @@ take() {
   local name=$1 time=1 began=$SECONDS
   if (( out_of_time )); then
     ran=
-    echo "::error::$name is not run: takes lost to a slow simulator have used up their time"
+    echo "::error::$name is not run: lost takes have used up their time"
     failed=1
     return
   fi
@@ -527,7 +528,7 @@ take() {
     (( lost_left -= SECONDS - began ))
     (( lost_left > 0 )) || out_of_time=1
     if (( time >= takes )); then
-      echo "::error::$name was lost to a slow simulator in each of its $takes takes, the last to $lost_to"
+      echo "::error::$name was lost in each of its $takes takes, the last to $lost_to"
       failed=1
       return
     fi

@@ -624,11 +624,11 @@ screenshot or the check after it never came, is taken again: up to three takes
 in all, while lost takes and those after them have cost less than 20 minutes,
 each earlier take's log and session kept as `NAME-takeN.log`. So is a shaky
 hand's flight, raw or steadied, if a pause of over a second in a stretch it was
-to measure is all that went wrong: the app says so, and its session that it
-never left the flight, stayed up and flew to the end. A pause that lasts until
-the flight is to end leaves the app no time to say so, and fails. Once a run has
-failed for want of any of those 20 minutes, the runs left are not begun, and
-fail.
+to measure is all that went wrong: the app says so, and its session shows that
+it never left the flight, stayed up and flew to the end. A pause that lasts
+until the flight is to end leaves the app no time to say so, and fails. Once a
+run has failed for want of any of those 20 minutes, the runs left are not begun,
+and fail.
 
 An app that crashes, stops on an error, ends early or without closing its
 session, begins but shows nothing, or never ends fails at once, and is never
