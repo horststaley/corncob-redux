@@ -477,11 +477,12 @@ measured() {
 }
 
 # For awk: whether a session is of one flight, flown to its end: in one context, an aircraft in flight, its game not
-# paused; each second in the air and 100 metres up, 328 feet, as the app's flying_clear wants it; and ended no sooner than
-# the seconds in least.
+# paused; nothing happening to it, such as touching down; each second in the air and 200 metres up, 656 feet, too high to
+# have dipped below the 100 that the app's flying_clear wants in between; and ended no sooner than the seconds in least.
 flown_whole='
 $2 == "context" { ++contexts; if (!/ page=flight / || !/ player=flying / || !/ paused=0 /) astray = 1 }
-$2 == "flight" { ++seconds; height = -1; for (i = 3; i <= NF; ++i) if ($i ~ /^alt=/) height = substr($i, 5) + 0; if (height < 328 || !/ ground=0 /) astray = 1 }
+$2 == "event" { astray = 1 }
+$2 == "flight" { ++seconds; height = -1; for (i = 3; i <= NF; ++i) if ($i ~ /^alt=/) height = substr($i, 5) + 0; if (height < 656 || !/ ground=0 /) astray = 1 }
 { at = $1 + 0 }
 END { exit !(contexts == 1 && seconds && !astray && at >= least + 0) }
 '

@@ -1203,9 +1203,12 @@ unmeasured() {
   at_once "one that left the flight for the menus" paused measured "9.000 context scene=menu:menu page=menu player=flying remote=0 view=cockpit paused=0 renderer=gpu drawing=gpu"
   at_once "one whose player left the aircraft" paused measured "9.000 context ${in_flight/player=flying/player=on_foot}"
   at_once "one whose game was paused" paused measured "9.000 context ${in_flight/paused=0/paused=1}"
+  at_once "one whose drawing fell back to the CPU" paused measured "9.000 context ${in_flight/drawing=gpu/drawing=cpu}"
   at_once "one whose aircraft came down" "the aircraft came down in it" measured
   at_once "one paused that also came down" paused "the aircraft came down in it"
   at_once "one that came down in the stretch it was paused in" paused measured "9.000 flight ${in_air/alt=968/alt=12}"
+  at_once "one that touched down between two seconds" paused measured "9.500 event name=touchdown speed=136"
+  at_once "one that may have dipped too low between two" paused measured "9.000 flight ${in_air/alt=968/alt=655}"
   at_once "one on the ground in it" paused measured "9.000 flight ${in_air/ground=0/ground=1}"
   at_once "one with too few frames" measured "too few frames"
   at_once "one that says nothing of a stretch" measured ""
