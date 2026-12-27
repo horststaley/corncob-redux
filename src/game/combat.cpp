@@ -119,6 +119,9 @@ std::optional<unsigned int> combat::owner(unsigned int const index) const noexce
   if(index >= firers.size() || firers[index] == 0 || theatre.objects[index].flags == 0) return std::nullopt;
   return firers[index] - 1u;
 }
+void combat::clear_effects() noexcept {
+  for(unsigned int i{scenery_count}; i != theatre.objects.size(); ++i) theatre.objects[i].flags = 0;
+}
 void combat::second_pool(bool const wanted) {
   /// The pool goes after every other object, so that none changes its place
   unsigned int const count{scenery_count + effect_capacity + (wanted ? 2 : 1) * bullet_capacity};

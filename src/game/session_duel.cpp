@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstdlib>
+#include <stdexcept>
 #include "session.h"
 
 namespace corncob::game {
@@ -82,6 +83,68 @@ void session::suffer(blows const &found, flight::time_step const step) {
     flight::apply_damage(damage, aircraft, 75, random, step);
     notice = "Aircraft rammed - E ejects";
   }
+}
+
+void session::begin_dogfight(std::array<start_place, 2> const &starts) {
+  if(!other) throw std::logic_error{"A dogfight needs two players"};
+  places = starts;
+  match = dogfight{};
+  weapons.clear_effects();                                                     // Nothing left flying decides the next match.
+  for(unsigned int const player : {0u, 1u}) start_again(player, places[player]);
+}
+void session::start_again(unsigned int const player, start_place const &place) {
+  unsigned int const chosen{selected};
+  select(player);
+  try {
+    start_in_aircraft(place.position, place.attitude);
+  } catch(std::runtime_error const &) {
+    match->retry(player);                                                      // No room for an aircraft just now.
+  }
+  select(chosen);
+}
+bool session::lost(player_state const &state) noexcept {
+  /// Whether a player has no aircraft fit to fight in: left, crashed, or broken up
+  return state.mode != player_mode::in_aircraft || state.landing.crash_landing || state.damage.total >= dogfight::fatal_damage;
+}
+bool session::may_fire(unsigned int const player) const noexcept {
+  /// Who has lost their aircraft fights again in the next, from the moment they lose it
+  return !match || !lost(state_of(player));
+}
+bool session::lost_aircraft() const noexcept {
+  return match && lost(*this);
+}
+dogfight const *session::contest() const noexcept {
+  return match ? &*match : nullptr;
+}
+void session::judge(flight::time_step const step) {
+  /// Who has lost their aircraft in this step, once all that happened in it has, and who starts again
+  if(!match) return;
+  std::array<bool, 2> losses{};
+  for(unsigned int const player : {0u, 1u}) {
+    player_state &state{player == selected ? *this : *other};
+    if(state.mode == player_mode::in_aircraft && state.damage.total >= dogfight::fatal_damage) {
+      auto wreck{theatre.objects[*state.controlled_aircraft]};
+      wreck.position = state.aircraft.position;
+      wreck.velocity = state.aircraft.velocity;
+      weapons.explosion(wreck.position);
+      weapons.shatter(wreck, 10, true);
+      state.airframe_destroyed = true;
+      ++state.aircraft_losses;
+      state.mode = player_mode::dead;
+      state.notice = "Shot down";
+    }
+    losses[player] = lost(state);
+  }
+  auto const again{match->advance(losses, step.clock_tick)};
+  for(unsigned int const player : {0u, 1u}) {
+    if(!again[player]) continue;
+    // Of both starting again the first has their own end. Anyone else goes where the other isn't: the pilot, once they have
+    // left their aircraft.
+    auto const opponent{observer_of(state_of(1 - player))};
+    bool const first{(player == 0 && again[1]) || world::second_is_nearer(opponent, places[0].position, places[1].position)};
+    start_again(player, places[first ? 0 : 1]);
+  }
+  if(match->over()) paused = true;
 }
 
 } // namespace corncob::game

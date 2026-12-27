@@ -70,11 +70,10 @@ input_state fly_with_pad(session &game, pad_sample const &now, pad_sample const 
   if(pressed(&pad_sample::y)) game.press(action::toggle_flaps);
   bool const on_foot{game.player() == player_mode::on_foot};
   if(pressed(&pad_sample::right_stick)) game.press(on_foot ? action::parachute : action::eject);
-  bool const walking{on_foot && !game.remote_control()};
   input_state input;
   auto const roll{joystick_axis(now.stick.x)};
   auto const pitch{joystick_axis(now.stick.y)};
-  if(walking) {
+  if(on_foot) {
     int constexpr rest{128};                                                   // A quarter of the stick's reach, as it is read.
     input.stick.roll = roll;
     input.walk_forward = pitch < -rest;
@@ -124,11 +123,13 @@ std::array<std::optional<int>, 2> share_pads(std::span<int const> const connecte
   return {connected[0], connected[1]};
 }
 
-void fly_with_pads(session &game, std::array<std::optional<pad_sample>, 2> const &now, std::array<pad_history, 2> &history,
+bool fly_with_pads(session &game, std::array<std::optional<pad_sample>, 2> const &now, std::array<pad_history, 2> &history,
                    std::array<input_state, 2> &inputs) {
   unsigned int const selected{game.selected_player()};
   // Both pressing Start at once pause the game once, rather than pause it and go on.
   bool pausing{false};
+  bool leaving{false};
+  bool const over{game.contest() && game.contest()->over()};
   for(unsigned int player{0}; player != now.size(); ++player) {
     auto sample{now[player].value_or(pad_sample{})};
     auto &[before, stale]{history[player]};
@@ -139,11 +140,13 @@ void fly_with_pads(session &game, std::array<std::optional<pad_sample>, 2> const
     leave_out_stale(sample, stale);
     pausing = pausing || (sample.start && !before.start);
     game.select(player);
-    if(now[player]) add_input(inputs[player], fly_with_pad(game, sample, before), game.look_mode_on());
+    leaving = leaving || (over && sample.back && !before.back);
+    if(now[player] && !over) add_input(inputs[player], fly_with_pad(game, sample, before), game.look_mode_on());
     before = sample;
   }
   game.select(selected);
-  if(pausing) game.press(action::pause);
+  if(pausing && !leaving) game.press(action::pause);
+  return leaving;
 }
 
 void begin_two_players(session &game) {
@@ -152,22 +155,34 @@ void begin_two_players(session &game) {
   // The runway lies along x, 8,000 south of the start and 4,000 to each side, from 117,689 west of it to 275,527 east.
   maths::world_position const west{start.x - 110'000, start.y - 6000, height};
   maths::world_position const east{start.x + 268'000, start.y - 10'000, height};
+  std::array<start_place, 2> const places{start_place{maths::world_position{west}, {}}, start_place{maths::world_position{east}, {.heading{32'768}}}};
   game.start_in_aircraft(west, {});
-  game.add_second_player(east, {.heading{32'768}});
+  game.add_second_player(east, places[1].attitude);
   for(unsigned int const player : {1u, 0u}) {
     game.select(player);
     if(game.cockpit_shown()) game.press(action::toggle_cockpit);
     if(game.rear_mirror()) game.press(action::toggle_rear);
   }
+  game.begin_dogfight(places);
 }
 
 std::string flight_line(session const &game) {
   std::string const paused{game.is_paused() ? "  PAUSED" : ""};
+  std::string wins;
+  if(auto const *const match{game.contest()}) {
+    unsigned int const player{game.selected_player()};
+    if(match->over()) {
+      return std::format("YOU {} {}-{}   START OR P: PLAY AGAIN   BACK OR ESC: LEAVE", match->winner() == player ? "WIN" : "LOSE", match->wins(player), match->wins(1 - player));
+    }
+    wins = std::format("WINS {}-{}  ", match->wins(player), match->wins(1 - player));
+    if(game.lost_aircraft()) return wins + "AIRCRAFT LOST" + paused;
+  }
   if(game.player() == player_mode::on_foot) return "ON FOOT" + paused;
   if(game.player() != player_mode::in_aircraft) return "OUT" + paused;
   auto const readings{graphics::read_hud(game.craft())};
-  auto line{std::format("{:3} MPH  {:5} FT  THROTTLE {:3}%  BOMBS {}  DAMAGE {}", std::lround(readings.airspeed), std::lround(readings.altitude),
-                        game.craft().throttle / 2, game.bomb_supply(), game.aircraft_damage().total)};
+  auto line{wins + std::format("{:3} MPH  {:5} FT  THROTTLE {:3}%  BOMBS {}  DAMAGE {}{}", std::lround(readings.airspeed), std::lround(readings.altitude),
+                        game.craft().throttle / 2, game.bomb_supply(), game.aircraft_damage().total,
+                        game.contest() ? std::format("/{}", dogfight::fatal_damage) : "")};
   if(game.craft().flaps) line += "  FLAPS";
   if(game.craft().stalled && !game.craft().on_ground) line += "  STALL";
   return line + paused;
