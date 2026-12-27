@@ -18,7 +18,7 @@ people cast the shadows of their moving figures. There are none at night or
 with the sun on the horizon. Both renderers draw them, the GPU renderer on
 its replacement models too. They change only what is drawn. They start on
 while the GPU renderer draws and off with the CPU renderer; toggle them in
-Options and controls, where they are saved, or with `--aircraft-shadows on|off`. (The monochrome display, with no
+Options, under Graphics, where they are saved, or with `--aircraft-shadows on|off`. (The monochrome display, with no
 shades, dithers them in black, as before.)
 
 ## Aircraft shadow captures

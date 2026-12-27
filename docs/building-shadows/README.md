@@ -45,7 +45,7 @@ as the orb did, and the burning wreck that a destroyed fuel dump, aircraft,
 radar dish or tower leaves where it fell casts too, since it no longer moves.
 In the slalom course the barn and the trees cast, while its flying traffic,
 saucer sites drawn as aircraft, does not. They change only what is drawn.
-Toggle them in Options and controls, where they are saved, or with
+Toggle them in Options, under Graphics, where they are saved, or with
 `--building-shadows on|off`. They start on while the GPU renderer draws,
 unless you turned them off, and off with the CPU renderer until you turn them
 on.

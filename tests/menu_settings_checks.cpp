@@ -5,6 +5,7 @@
 #include <format>
 #include <iostream>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -116,7 +117,7 @@ void check_places() {
 }
 
 void check_pages(std::filesystem::path const &folder) {
-  /// The mission picker has each whole screen's shape, and all it has to tap is a thumb high and clear of the buttons
+  /// Each new page has each whole screen's shape, and all it has to tap is a thumb's size and clear of the buttons
   std::filesystem::remove_all(folder);
   std::filesystem::create_directories(folder);
   game::campaign_store career{folder};
@@ -126,42 +127,62 @@ void check_pages(std::filesystem::path const &folder) {
     ios::menu_place const area{each.left, each.top, each.width, each.height};
     auto const menu{ios::lay_out_menus(area).menu};
     double const unit{ios::unit_of(menu)};
-    game::front_end front{assets, career, true};
-    front.use_screen(ios::fill_screen(each.across, each.down, area));
-    check(!front.fills_screen() && front.page_size().width == 640 && front.page_size().height == 400, "an original page has another shape" + on);
-    front.character('l');
-    // Each tab's list, and then with a mission's buttons beside it.
-    for(char const tab : {'t', 'e', '\n', 'o', '\n', 'p', '\n'}) {
-      if(tab == '\n') {
-        front.command(game::interface_command::accept);
-        check(front.current_page() == game::interface_page::mission, "a mission's buttons don't show" + on);
-      } else {
-        front.character(static_cast<unsigned char>(tab));
+    std::string rows_shown;
+    double lowest{each.down};
+    // Each page's letters from the main menu, and how many of its rows show at the least on the unfolded iPhone Duo and on
+    // the others.
+    struct shown_page {
+      std::string_view letters;
+      std::string_view name;
+      size_t unfolded;
+      size_t others;
+    };
+    for(auto const &shown : std::initializer_list<shown_page>{{"", "main menu", 5, 5}, {"r", "more", 12, 12}, {"rx", "leaving", 2, 2}, {"oc", "controls", 2, 2}, {"og", "graphics", 7, 4}, {"os", "sound", 3, 3},
+                                                              {"oa", "game", 5, 4}, {"mt", "training", 1, 1}, {"me", "missions on Earth", 4, 4}, {"mo", "other worlds", 9, 5}, {"mp", "practice", 3, 3},
+                                                              {"me\n", "a mission's buttons", 4, 4}, {"mo\n", "a mission's buttons in the other worlds", 9, 5}, {"mt\n", "the training's buttons", 1, 1}}) {
+      std::string const at{" of " + std::string{shown.name} + on};
+      game::front_end front{assets, career, true};
+      front.use_screen(ios::fill_screen(each.across, each.down, area));
+      for(char const letter : shown.letters) {
+        if(letter == '\n') front.command(game::interface_command::accept);
+        else front.character(static_cast<unsigned char>(letter));
       }
       render::framebuffer frame;
       front.render(frame);
       auto const size{front.page_size()};
-      check(front.fills_screen() && std::abs(size.width * unit - each.across) <= unit && std::abs(size.height * unit - each.down) <= unit, "the missions don't fill the screen" + on);
-      check(frame.width == 2 * size.width && frame.height == 2 * size.height, "the missions are drawn in another shape" + on);
+      check(front.fills_screen() && std::abs(size.width * unit - each.across) <= unit && std::abs(size.height * unit - each.down) <= unit, "the page doesn't fill the screen" + at);
+      check(frame.width == 2 * size.width && frame.height == 2 * size.height, "the page is drawn in another shape" + at);
       for(auto const corner : {size_t{0}, size_t{frame.width} - 1, frame.pixels.size() - frame.width, frame.pixels.size() - 1}) {
         auto const &colour{frame.pixels[corner]};
         auto const &paper{graphics::page_canvas::paper};
-        check(colour.red == paper.red && colour.green == paper.green && colour.blue == paper.blue, "the missions' blue stops short of a corner" + on);
+        check(colour.red == paper.red && colour.green == paper.green && colour.blue == paper.blue, "the blue stops short of a corner" + at);
       }
-      unsigned int rows{0};
-      double lowest{each.down};
+      std::set<unsigned int> rows;
       for(auto const &spot : front.tappable()) {
         double const high{(spot.bottom - spot.top) * unit};
         lowest = std::min(lowest, high);
-        check(high >= 44.0 && (spot.right - spot.left) * unit >= 44.0, std::format("something to tap is {:.1f} points high{}", high, on));
+        check(high >= 44.0 && (spot.right - spot.left) * unit >= 44.0, std::format("something to tap is {:.1f} by {:.1f} points{}", (spot.right - spot.left) * unit, high, at));
         check(spot.left * unit >= menu.left - unit && spot.right * unit <= menu.left + menu.width + unit && spot.top * unit >= menu.top - unit && spot.bottom * unit <= menu.top + menu.height + unit,
-              "something to tap is under the buttons" + on);
-        if(std::holds_alternative<unsigned int>(spot.act)) ++rows;
+              "something to tap is under the buttons" + at);
+        if(auto const *const choice{std::get_if<unsigned int>(&spot.act)}) rows.insert(*choice);
       }
-      if(tab != 'o') continue;
-      check(rows >= (each.name == "unfolded iPhone Duo" ? 9u : 5u), std::format("only {} missions show{}", rows, on));
-      std::cout << std::format("{}: {} missions show, and nothing to tap is less than {:.1f} points high\n", each.name, rows, lowest);
+      check(rows.size() >= (each.name == "unfolded iPhone Duo" ? shown.unfolded : shown.others), std::format("only {} rows show{}", rows.size(), at));
+      if(shown.letters == "og" || shown.letters == "mo") rows_shown += std::format("{} rows of {}, ", rows.size(), shown.name);
+      // The mouse's own options, and the window's, do nothing here.
+      if(shown.letters == "oc") check(rows.size() == 2, "options that do nothing on a phone show" + at);
+      if(shown.letters == "og") {
+        front.drag(100);
+        front.render(frame);
+        unsigned int last{0};
+        for(auto const &spot : front.tappable()) if(auto const *const choice{std::get_if<unsigned int>(&spot.act)}) last = std::max(last, *choice);
+        check(last + 1 == 21, std::format("{} rows, not all but the window's, are{}", last + 1, at));
+      }
     }
+    game::front_end original{assets, career, true};
+    original.options().classic_menus = true;
+    original.use_screen(ios::fill_screen(each.across, each.down, area));
+    check(!original.fills_screen() && original.page_size().width == 640 && original.page_size().height == 400, "an original page has another shape" + on);
+    std::cout << std::format("{}: {}and nothing to tap is less than {:.1f} points high\n", each.name, rows_shown, lowest);
   }
 }
 
@@ -182,7 +203,7 @@ void check_folding(std::filesystem::path const &folder) {
     return std::ranges::count_if(front.tappable(), [](auto const &spot){return std::holds_alternative<unsigned int>(spot.act);});
   }};
   shape(screens[1]);
-  front.character('l');
+  front.character('m');
   front.character('o');
   auto const folded{rows()};
   front.drag(100);

@@ -19,7 +19,7 @@ every other model stay the original. Collisions and the rest of the game use
 the original models.
 
 They start on while the GPU renderer draws. Turn them off with "Replacement
-models (GPU)" in Options and controls, or with `--replacement-models off`; the
+models" in Options, under Graphics, or with `--replacement-models off`; the
 original renderer never draws them. [docs/replacement-models.md](../replacement-models.md)
 describes their format.
 

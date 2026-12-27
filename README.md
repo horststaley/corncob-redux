@@ -186,13 +186,13 @@ Tests are off by default; enable `-DBUILD_TESTING=ON` when developing.
 ## Modern looks
 
 Each look is optional and changes only what is drawn. Turn it on or off in
-**Options and controls** (Escape or P during play), where it is saved, or with
+**Options**, under Graphics (Escape or P during play), where it is saved, or with
 its flag for one run.
 
 | Look | Flag | Options row | What it does |
 | --- | --- | --- | --- |
 | [Runway detail](docs/runway-detail) | `--runway-detail on\|off` | Runway detail | Pavement joints, side stripes and edge lines on runways. |
-| [Haze and sky gradient](docs/haze) | `--haze on\|off` | Haze and sky gradient | The 3D view in full colour, fading into the air with distance, under a shaded sky. |
+| [Haze and sky gradient](docs/haze) | `--haze on\|off` | Haze and sky | The 3D view in full colour, fading into the air with distance, under a shaded sky. |
 | [Sun lighting](docs/sun-lighting) | `--sun-lighting on\|off` | Sun lighting | Shades each face of the models by the sun, for a low-poly look. |
 | [Smooth edges](docs/smooth-edges) | `--smooth-edges on\|off` | Smooth edges | Smooths the edges of polygons, lines and discs in the 3D view. |
 | [Glow around lights](docs/glow) | `--glow on\|off` | Glow around lights | A soft glow around the sun, explosions, flames and lights. |
@@ -200,25 +200,25 @@ its flag for one run.
 | [Aircraft shadows](docs/aircraft-shadows) | `--aircraft-shadows on\|off` | Aircraft shadows | Aircraft, vehicles and people on foot cast flat shadows on the ground, a darker shade of what they fall on. |
 | [Building shadows](docs/building-shadows) | `--building-shadows on\|off` | Building shadows | The control tower, radar, platform and other structures cast flat shadows on the ground and runways, a darker shade of what they fall on. |
 | [Sharp instruments](docs/sharp-instruments) | `--sharp-instruments on\|off` | Sharp instruments | The cockpit's gauges drawn sharp at the window's resolution instead of enlarged pixels. |
-| [Clouds](docs/clouds) | `--clouds on\|off` | Clouds (GPU) | A sparse layer of soft cumulus drifting with the wind, drawn by the GPU renderer only; a cloud thins to clear in front of nearby buildings and aircraft. |
-| [Time-of-day skies](docs/time-of-day-skies) | `--time-of-day-skies on\|off` | Time-of-day skies (GPU) | A warm sunrise or sunset around a low sun and along the horizon, and faint stars by night, over haze's sky gradient, drawn by the GPU renderer only. |
-| [Propellers and vapour](docs/prop-vapour) | `--prop-vapour on\|off` | Propellers and vapour (GPU) | A blurred propeller disc on your aircraft that follows the throttle, and faint vapour from its wingtips in hard turns, drawn by the GPU renderer only. |
-| [Dust and smoke](docs/dust-smoke) | `--dust-smoke on\|off` | Dust and smoke (GPU) | Dust from wheels at touchdown and on the roll-out and from vehicles on sand, a smoke trail from a damaged aircraft, and plumes over burning wrecks and explosions, drawn by the GPU renderer only. |
-| [Ground texture](docs/ground-texture) | `--ground-texture on\|off` | Ground texture (GPU) | A subtle texture on the flat ground, drawn by the GPU renderer only: sand with ripples and low dunes at White Sands, grass in Atkinsville and Dusk, earth in Wasteland, fading with distance, so that height and speed read better near the ground. |
-| [Replacement models](docs/replacement-models) | `--replacement-models on\|off` | Replacement models (GPU) | More detailed White Sands objects and aircraft, in the original's look, drawn by the GPU renderer only. The player's aircraft moves its ailerons, elevators, rudder and flaps with the controls. |
+| [Clouds](docs/clouds) | `--clouds on\|off` | Clouds | A sparse layer of soft cumulus drifting with the wind, drawn by the GPU renderer only; a cloud thins to clear in front of nearby buildings and aircraft. |
+| [Time-of-day skies](docs/time-of-day-skies) | `--time-of-day-skies on\|off` | Time-of-day skies | A warm sunrise or sunset around a low sun and along the horizon, and faint stars by night, over haze's sky gradient, drawn by the GPU renderer only. |
+| [Propellers and vapour](docs/prop-vapour) | `--prop-vapour on\|off` | Propellers and vapour | A blurred propeller disc on your aircraft that follows the throttle, and faint vapour from its wingtips in hard turns, drawn by the GPU renderer only. |
+| [Dust and smoke](docs/dust-smoke) | `--dust-smoke on\|off` | Dust and smoke | Dust from wheels at touchdown and on the roll-out and from vehicles on sand, a smoke trail from a damaged aircraft, and plumes over burning wrecks and explosions, drawn by the GPU renderer only. |
+| [Ground texture](docs/ground-texture) | `--ground-texture on\|off` | Ground texture | A subtle texture on the flat ground, drawn by the GPU renderer only: sand with ripples and low dunes at White Sands, grass in Atkinsville and Dusk, earth in Wasteland, fading with distance, so that height and speed read better near the ground. |
+| [Replacement models](docs/replacement-models) | `--replacement-models on\|off` | Replacement models | More detailed White Sands objects and aircraft, in the original's look, drawn by the GPU renderer only. The player's aircraft moves its ailerons, elevators, rudder and flaps with the controls. |
 
 **GPU mode.** The [GPU renderer](docs/gpu-renderer) draws the 3D views with
 OpenGL 3.3 (4.1 on macOS) on the graphics card. Choose it with the **Renderer**
-row in Options and controls, where it is saved and takes effect at once, or
+row in **Options**, where it is saved and takes effect at once, or
 with `--renderer gpu`. While it draws, every look above starts on, as each new
 look will, and Options shows a look you have not chosen that the GPU turns on
-as "On (GPU default)". A look you turn off stays off, and one you turn on stays on, with either renderer; a flag such as
+as "On", with "GPU default" under it. A look you turn off stays off, and one you turn on stays on, with either renderer; a flag such as
 `--glow off` chooses for that run only. With the original CPU renderer, looks
 you never chose stay off, and it never draws the clouds, time-of-day skies, the
 propeller discs and vapour, dust and smoke, the ground texture or the replacement
 models. If the
 GPU renderer cannot start, the CPU renderer draws instead and Options shows
-"GPU unavailable, using CPU"; the map and the monochrome display always use the
+that the GPU is unavailable; the map and the monochrome display always use the
 CPU renderer.
 
 Each look's folder describes it in full, with CI's captures of it off and on.
@@ -232,7 +232,7 @@ an average that each round raises by two and each firing period lowers by one,
 and holds fire while the average is above 32. With that limit its 32-round
 bullet pool never runs out.
 
-Turn **Sustained gunfire** on in Options and controls, or use
+Turn **Sustained gunfire** on in **Options**, or use
 `--sustained-fire on` for one run, and both guns keep their full rate (about 9
 rounds a second for the machine gun, 18 for the cannon) for as long as you
 hold the trigger. The bullet pool holds either gun's full-rate stream on its
@@ -262,7 +262,7 @@ What Redux improves over the original:
 - Behind your aircraft, a green HUD shows its airspeed and altitude, which that
   view otherwise lacks, a sight that marks where the guns' rounds go, and a
   rear-view mirror that R turns off and on. Turn **Third-person HUD** off in
-  Options and controls, or with `--chase-hud off`.
+  **Options**, or with `--chase-hud off`.
 - Separate, saved music and sound-effects volumes. Alt+Enter switches fullscreen
   and restores the previous window size when returning.
 - Adjustable ground detail and field range give a clearer sense of movement,
@@ -275,11 +275,13 @@ What Redux improves over the original:
   and debris still do.
 - Menus work with the mouse: click an item to choose it, and drag or turn the
   wheel to scroll lists, documentation and tower briefings.
-- Every mission is in one list: **mission List**, on the main menu, has a tab for
-  training and for each campaign, marks the worlds begun and finished, opens on
-  the last one flown and flies the one chosen. **Fly again**, there and on the
-  reports after a flight, flies the last mission again from the same airfield.
-  **Classic menus**, in the options, leaves the original menus alone.
+- A short main menu: **Fly again**, there and on the reports after a flight,
+  flies the last mission again from the same airfield; **Missions** has every
+  world in one list, with a tab for training and for each campaign, marks those
+  begun and finished, and opens on the last one flown; **Pilots**; **Options**,
+  in groups, each with a line on what it does; and **More** for all the rest.
+  **Classic menus**, among the options for the game, brings the original menus
+  back.
 - Reviewed manuals with corrected spelling, updated controls and more complete key
   descriptions. PDF export includes clickable contents and chapter bookmarks.
 - The 3D view is drawn on several processor cores at once, so that high
@@ -317,7 +319,7 @@ Command-line options override saved display settings for that run.
 
 A wider ground-detail range adds more distant coverage while retaining nearby
 dots. Increase `--ground-detail` for a denser field. Both settings are
-available in Options and controls and save automatically when changed there.
+available in **Options** and save automatically when changed there.
 
 Create a named pilot to save your career; the default trainee is temporary.
 Redux uses its own save directory, separate from Corncob C++. Display and binding
@@ -330,7 +332,7 @@ preferences live in `redux.cfg` there, independently of the active pilot.
 [Flying hints](assets/documentation/hints.pdf) ·
 [Mission builder](assets/documentation/mission_builder.pdf)
 
-The menu's **Save documentation as PDF** option writes all four to a
+**Manuals as PDF**, under **More** on the main menu, writes all four to a
 `documentation` subdirectory inside your save directory and shows its location.
 Historical DOS hardware requirements and contact details are retained for
 reference and clearly labelled.

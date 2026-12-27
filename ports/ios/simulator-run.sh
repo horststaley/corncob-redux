@@ -208,7 +208,7 @@ tap_menus() {
     rm "$out/$name.touched" 2> /dev/null && worked=1 && [[ ! -f $out/$name-take1.log ]] && break
   done
   [[ -n $worked ]] || { echo "::error::$name: the finger didn't get to tap and drag the menus, as the warnings above say"; failed=1; return; }
-  recorded "$name" 'touch control=item held=[0-9.]+ page=menu item=5$'
+  recorded "$name" 'touch control=item held=[0-9.]+ page=menu item=3$'
   recorded "$name" 'context scene=menu:control_setup '
   recorded "$name" 'scroll page=control_setup rows=[1-9][0-9]*$'
 }
