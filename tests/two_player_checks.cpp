@@ -736,7 +736,8 @@ void check_no_room(corncob::resources::geometry_bank const &geometry) {
 }
 
 void check_late(corncob::resources::geometry_bank const &geometry) {
-  /// Nobody joins once the first player's aircraft has run out of time, flown or left behind, as its slot may be another's
+  /// Somebody can join however long the first player has flown, or since they lost the aircraft they left, but not once it
+  /// was blown up and something else stands in its slot
   for(bool const walking : {false, true}) {
     game::session session{geometry, world::theatre{}};
     session.start_in_aircraft({0, 0, 50}, {});
@@ -746,14 +747,23 @@ void check_late(corncob::resources::geometry_bank const &geometry) {
     require(own != objects.end(), "the first player has no aircraft");
     own->timer = 1;
     for(unsigned int step{0}; step != 3; ++step) session.advance({});
-    require(own->flags == 0, "one player's aircraft did not run out of time");
+    require((own->flags == 0) == walking, "one player's aircraft ran out of time in flight, or did not once left");
+    session.add_second_player({100'000, 0, 50}, {});
+    require(session.two_players() && session.player() == (walking ? game::player_mode::on_foot : game::player_mode::in_aircraft), "a player joining changed the first");
+  }
+  {
+    game::session session{geometry, world::theatre{}};
+    session.start_in_aircraft({0, 0, 50}, {});
+    session.press(game::action::eject);
+    auto &objects{const_cast<world::theatre &>(session.world()).objects};
+    std::ranges::find_if(objects, [](auto const &object){return object.type == world::object_type::aircraft && object.flags != 0;})->type = world::object_type::destroyed_fuel_dump;
     bool refused{false};
     try {
       session.add_second_player({100'000, 0, 50}, {});
     } catch(std::logic_error const &) {
       refused = true;
     }
-    require(refused && !session.two_players(), "a player joined one whose aircraft had run out of time");
+    require(refused && !session.two_players(), "a player joined one whose aircraft was blown up");
     session.start_in_aircraft({0, 0, 50}, {});
     session.add_second_player({100'000, 0, 50}, {});
   }
