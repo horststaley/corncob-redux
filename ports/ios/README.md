@@ -637,8 +637,8 @@ before the simulator has shown it. A crash in `MTLSimDriver`, the simulator's
 own Metal driver, is no exception: it aborts the app when the service that runs
 the app's drawing is lost, and the stack doesn't show whether that drawing was
 the cause. A shaky hand's flight not measured for any other reason than a pause
-fails at once too. Each failure's error line names the run, and the step that
-was slow with its time.
+fails at once too. Each failure's error line names the run and, if it was lost,
+what to: the step that was slow, with its time, or the pause.
 [simulator-steps-checks.sh](simulator-steps-checks.sh) tries all this on a
 stand-in for `simctl` that stalls, on any machine, as CI does before the runs.
 Its `touches` group checks, in under a second, that the finger is sent where the

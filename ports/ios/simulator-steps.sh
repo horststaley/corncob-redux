@@ -15,8 +15,8 @@ linger_limit=30                                                       # The seco
 launched=                                                             # The run's simctl launch, ending with the app.
 ran=                                                                  # The seconds the run took, from its launch to its end.
 stopped=0                                                             # 1 if the script stopped the run's launch.
-late=0                                                                # 1 if the run was lost to a slow simulator.
-lost_to=                                                              # The slow step it was lost to, and its time.
+late=0                                                                # 1 if the run was lost, to a slow simulator or a pause.
+lost_to=                                                              # What it was lost to: the slow step, and its time, or the pause.
 slow=                                                                 # The slow steps, a line each.
 rebooted=                                                             # The UDIDs of stuck simulators a reboot was tried on.
 out_of_time=0                                                         # 1 once a run failed for want of time for lost takes.
@@ -188,7 +188,7 @@ end_app() {
   return 0
 }
 
-# Notes that the run NAME is lost to a slow STEP, to be taken again, unless it turns out to have failed by itself.
+# Notes that the run NAME is lost to a slow STEP, or a pause, to be taken again, unless it turns out to have failed by itself.
 lose() {
   late=1
   lost_to=$2
@@ -476,28 +476,29 @@ measured() {
   grep -q "^shaky hand, $2, $shaky: " "$out/$1.log" 2> /dev/null
 }
 
-# For awk: whether a session is of one flight, flown to its end: in one context, an aircraft in flight, its game not
+# For awk: whether a session is of one flight and nothing else: in one context, an aircraft in flight, its game not
 # paused, drawn by the GPU as asked; nothing happening to it, such as touching down; each second in the air and 200
-# metres up, 656 feet, too high to have dipped below the 100 that the app's flying_clear wants in between; and ended no
-# sooner than the seconds in least, nor than 2 short of them from its context, logged once the first frame's work is done.
-flown_whole='
-$2 == "context" { if (++contexts == 1) from = $1; if (!/ page=flight / || !/ player=flying / || !/ paused=0 / || !/ drawing=gpu$/) astray = 1 }
+# metres up, 656 feet, too high to have dipped below the 100 that the app's flying_clear wants in between.
+only_flown='
+$2 == "context" { ++contexts; if (!/ page=flight / || !/ player=flying / || !/ paused=0 / || !/ drawing=gpu$/) astray = 1 }
 $2 == "event" { astray = 1 }
 $2 == "flight" { ++seconds; height = -1; for (i = 3; i <= NF; ++i) if ($i ~ /^alt=/) height = substr($i, 5) + 0; if (height < 656 || !/ ground=0 /) astray = 1 }
-{ at = $1 + 0 }
-END { exit !(contexts == 1 && seconds && !astray && at >= least + 0 && at - from >= least - 2) }
+END { exit !(contexts == 1 && seconds && !astray) }
 '
 
 # Notes that the shaky hand's flight NAME is lost if a pause is all that kept it from being measured. The app says the
-# same where it left the flight, or the aircraft came down in the paused stretch too, so its session must rule those out.
+# same where it left the flight, or the aircraft came down in the paused stretch too, so its session must rule those out;
+# and that it flew to its end, but for 2 seconds, is told by the seconds it logs of its tilt as it flies, once each.
 lose_paused() {
-  local name=$1 stretch paused=
+  local name=$1 stretch flown paused=
   for stretch in "${shaky_stretches[@]}"; do
     measured "$name" "$stretch" && continue
     grep -q "^shaky hand, $stretch: a pause, or time out of flight, fell in it" "$out/$name.log" || return
     paused+="${paused:+ and }$stretch"
   done
-  [[ -n $paused ]] && awk -v least="$shaky_seconds" "$flown_whole" "$out/telemetry/$name.log" 2> /dev/null || return
+  flown=$(sed -n 's/^tilt at \([0-9]*\) s: .*/\1/p' "$out/$name.log" | tail -n 1)
+  [[ -n $paused ]] && (( ${flown:-0} >= shaky_seconds - 2 )) || return
+  awk "$only_flown" "$out/telemetry/$name.log" 2> /dev/null || return
   lose "$name" "a pause in its flight $paused"
 }
 

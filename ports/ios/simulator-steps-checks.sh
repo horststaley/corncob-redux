@@ -1089,12 +1089,13 @@ of_stretch() {
   esac
 }
 # The next flight's log and session: its stretches as of_stretch has them, then what its session says after its first
-# context, up to its end, if ENDS is not empty.
+# context, up to its end, if ENDS is not empty; and the last second it logged of its flight, 41 if LAST isn't given.
 flights=0
 flight() {
-  local near=$1 bank=$2 more=${3:-} ends=${4-"42.510 end"}
+  local near=$1 bank=$2 more=${3:-} ends=${4-"42.510 end"} last=${5-41}
   (( flights += 1 ))
-  { echo "presented: the first frame"; of_stretch 'near centre' "$near"; of_stretch 'rolling into a bank' "$bank"; } > "$stand_in/flight-$flights.log"
+  { echo "presented: the first frame"; of_stretch 'near centre' "$near"; of_stretch 'rolling into a bank' "$bank"
+    echo "tilt at 7 s: stick +0 +0 of 32767"; [[ -z $last ]] || echo "tilt at $last s: stick +0 +0 of 32767"; } > "$stand_in/flight-$flights.log"
   printf '%s\n' "0.046 app state=foreground" "0.717 context $in_flight" "0.717 flight $in_air" ${more:+"$more"} ${ends:+"$ends"} > "$stand_in/flight-$flights.session"
 }
 in_flight="scene=white_sands:flying:cockpit:gpu page=flight kind=free_flight world=white_sands aircraft=standard player=flying remote=0 view=cockpit paused=0 renderer=gpu drawing=gpu"
@@ -1159,6 +1160,13 @@ pauses() {
   check "shaky: one paused in both is flown again" "$(went)" is "2 0 0"
   check "shaky: and both are named" "$(cat "$stand_in/out")" has "was lost to a pause in its flight near centre and rolling into a bank"
 
+  flight paused measured "" "45.100 end" 40
+  flight measured measured
+  flying_shaky
+  printf '%s\n' "3.000 context $in_flight" "3.000 flight $in_air" "45.100 end" > "$stand_in/flight-1.session"
+  fly_shaky steadied > "$stand_in/out"
+  check "shaky: one paused whose first frame was slow is flown again" "$(went)" is "2 0 0"
+
   flight paused measured
   flight measured paused
   flight paused measured
@@ -1216,8 +1224,9 @@ unmeasured() {
   at_once "one paused that says nothing of the other stretch" paused ""
   at_once "one paused that crashed" paused measured "" "42.000 crash signal=SIGSEGV"
   at_once "one paused that didn't close its session" paused measured "" ""
-  at_once "one paused that ended early" paused measured "" "31.000 end"
-  at_once "one paused that ended half a second early" paused measured "" "41.500 end"
+  at_once "one paused that ended early" paused measured "" "31.000 end" 30
+  at_once "one paused that ended early, but took until later to close its session" paused measured "" "42.510 end" 39
+  at_once "one paused that says no more of its flight after 7 s" paused measured "" "42.510 end" ""
 
   # In the wrong context from its first frame to its last.
   for wrong in "${in_flight/player=flying/player=on_foot}" "${in_flight/page=flight/page=menu}" "${in_flight/paused=0/paused=1}" \
@@ -1238,13 +1247,6 @@ unmeasured() {
   printf '%s\n' "0.717 context $in_flight" "42.510 end" > "$stand_in/flight-1.session"
   fly_shaky steadied > "$stand_in/out"
   check "shaky: nor does one whose session doesn't say how high it was pass for one" "$(calls launch) $failed" is "1 1"
-
-  flight paused measured
-  flight measured measured
-  flying_shaky
-  printf '%s\n' "3.068 context $in_flight" "3.068 flight $in_air" "42.500 end" > "$stand_in/flight-1.session"
-  fly_shaky steadied > "$stand_in/out"
-  check "shaky: one paused that started slowly and ended early fails at once" "$(calls launch) $failed" is "1 1"
 
   flight paused measured
   flight measured measured
