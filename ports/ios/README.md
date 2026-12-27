@@ -675,10 +675,12 @@ already, which it only reads, instead of downloading them.
 
 It needs podman, `gh` signed in, git, jq, unzip, 110 GB of free disk to set up and
 40 for a run, and 40 GB of free memory, of which a run uses at most 24, with 12
-processors, and leaves the rest to the machine's other work. It waits for room,
-an hour unless `--wait` says otherwise, and for another run of its own to end.
-Its timed flights run first, with no other simulator of its own beside them; the
-rest then run at the same time, on five simulators.
+processors, and leaves the rest to the machine's other work. It waits until that
+memory and disk and 6 processors are free, an hour unless `--wait` says
+otherwise, and for another run of its own to end. Its timed flights run first,
+with no other simulator of its own beside them; the rest then run at the same
+time, on five simulators. The machine's other work can slow the flights, so
+`results.txt` says how many processors it kept busy during each job.
 
 It tests only an app that GitHub built of that very commit: the build keeps the
 id of the files it was made from, `source-tree.txt`, and any other is refused. A

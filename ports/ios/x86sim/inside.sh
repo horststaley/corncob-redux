@@ -73,9 +73,26 @@ make() {
   done 3<<< "$devices"
 }
 
+# The processors' time so far: all of it and what was busy of it, in hundredths of a second, how many processors there are,
+# and what this container used, in millionths.
+processors() {
+  awk '/^cpu / { for (i = 2; i <= 9; ++i) all += $i; busy = all - $5 - $6 }
+    /^cpu[0-9]/ { ++count }
+    /^usage_usec / { own = $2 }
+    END { printf "%d %d %d %d\n", all, busy, count, own }' "$machine/proc/stat" "$machine/sys/fs/cgroup/cpu.stat" 2> /dev/null
+}
+
+# How busy the rest of the machine was since BEFORE, which processors printed.
+beside() {
+  echo "$1 $(processors)" | awk '
+    NF == 8 && $4 && $8 && $7 && $5 > $1 { printf "beside other work on %.1f of the machine'"'"'s %d processors\n", $7 * (($6 - $2) - ($8 - $4) / 10000) / ($5 - $1), $7; told = 1 }
+    END { if (!told) print "how busy the machine was could not be told" }'
+}
+
 # One job, NAME, of these PARTS, which are all of one role: its own copy of that role's simulator, and simulator-run.sh on it.
 job() {
-  local name=$1 role=${2%%:*} began=$SECONDS status=0 parts=
+  local name=$1 role=${2%%:*} began=$SECONDS status=0 parts='' before
+  before=$(processors)
   shift
   [[ $role != iphone ]] || parts=${*#iphone:}
   {
@@ -87,7 +104,8 @@ job() {
   (( status == 0 )) || { x86sim --phone "run-$name" ps; x86sim limits; free -m; } > "$work/logs/$name-after.log" 2>&1
   x86sim device delete "run-$name" --stop >> "$work/logs/$name.log" 2>&1
   echo "$status" > "$work/status/$name"
-  say "$name: $( (( status == 0 )) && echo passed || echo "FAILED, with $status") in $(( (SECONDS - began) / 60 )) min $(( (SECONDS - began) % 60 )) s"
+  echo "$name: $( (( status == 0 )) && echo passed || echo "FAILED, with $status") in $(( (SECONDS - began) / 60 )) min $(( (SECONDS - began) % 60 )) s, $(beside "$before")" > "$work/status/$name.txt"
+  say "$(< "$work/status/$name.txt")"
 }
 
 # Those of a job's parts, "$2", that are among the parts asked for, "$1".
@@ -168,6 +186,7 @@ run() {
   {
     grep -HE '^::(error|warning)::' "$work"/logs/*.log | sed "s|^$work/logs/||"
     echo
+    cat "$work"/status/*.txt
     echo "Parts made: $(tr '\n' ' ' <<< "$made")"
     [[ ! -r /sys/fs/cgroup/memory.peak ]] || echo "Memory used at most, files kept in memory too: $(( $(< /sys/fs/cgroup/memory.peak) / 1048576 )) MB"
     [[ $asked == "$all" || $(sort <<< "$asked") == "$(sort <<< "$all")" ]] || echo "Only some of the parts were asked for."

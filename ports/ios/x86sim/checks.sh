@@ -176,7 +176,7 @@ x86sim --phone device-a64-run-hands swipe 232 872 747 872 500"
 # The runs in the container, on a copy of the scripts whose simulator-run.sh is a stand-in with the same parts.
 runs() {
   local tree=$made/tree/ports/ios machine=$made/container
-  mkdir -p "$tree" "$machine/proc/self" "$machine/sys/class/net/lo" "$made/app/Corncob.app"
+  mkdir -p "$tree" "$machine/proc/self" "$machine/sys/class/net/lo" "$machine/sys/fs/cgroup" "$made/app/Corncob.app"
   cp -r "$here" "$tree/"
   sed -n '/^roles=/,/^fi$/p' "$ios/simulator-run.sh" > "$tree/simulator-run.sh"
   # It notes when it began and ended; it fails, ends early or leaves a part out as MADE/runs-PART says.
@@ -188,6 +188,11 @@ parts=$role
 [[ $role != iphone ]] || parts=$(printf 'iphone:%s ' $IPHONE_PARTS)
 name=${udid#device-a64-run-}
 echo "begun $name" >> "$MADE/order"
+# While the flights are made, 8 of 24 processors are busy for ten seconds, 3 of them with the container's own work.
+if [[ $name == flights ]]; then
+  sed -i -E 's/^cpu .*/cpu 5000 1000 1000 90000 70000 500 500 0 0 0/' "$MACHINE/proc/stat"
+  echo "usage_usec 40000000" > "$MACHINE/sys/fs/cgroup/cpu.stat"
+fi
 sleep 0.3
 echo "ended $name" >> "$MADE/order"
 echo "$name" | tee "$2/warm-up-$role.log" "$2/telemetry/$name.log" > "$2/$name.png"
@@ -208,6 +213,8 @@ STAND_IN
   printf 'NoNewPrivs:\t1\n' >> "$machine/proc/self/status"
   inside() {
     rm -f "$made/runs" "$made/order"
+    { echo "cpu 0 0 0 80000 64000 0 0 0 0 0"; printf 'cpu%d 0 0 0 0 0 0 0 0 0 0\n' {0..23}; } > "$machine/proc/stat"
+    echo "usage_usec 10000000" > "$machine/sys/fs/cgroup/cpu.stat"
     fresh
     MACHINE=$machine WORK=$made/work APP_ZIP=$made/app.zip X86SIM_DATA=$made/data "$tree/x86sim/inside.sh" run "$@" > "$made/said" 2>&1
   }
@@ -222,6 +229,8 @@ iphone on device-a64-run-menus, iPhone 18 Pro: menus crash controls
 iphone on device-a64-run-sending, iPhone 18 Pro: home sending
 small on device-a64-run-small, iPhone 17e"
   check "inside: the timed flights are alone" "$(head -n 2 "$made/order" | tr '\n' ' ')" is "begun flights ended flights "
+  check "inside: how busy the machine's other work was meanwhile is in the results" "$(grep '^flights: ' "$made/work/out/results.txt")" has " s, beside other work on 5.0 of the machine's 24 processors"
+  check "inside: where that can't be told, they say so" "$(grep '^duo: ' "$made/work/out/results.txt")" has " s, how busy the machine was could not be told"
   check "inside: others are made at the same time" "$(sed -n '3,6p' "$made/order" | grep -c begun)" is 4
   check "inside: what they leave is in one folder, with files of the same name kept apart" "$(cd "$made/work/out/simulator" && find . -type f | sort | tr '\n' ' ')" \
     is "./duo.png ./flights.png ./hands.png ./ipad.png ./menus.png ./sending.png ./small.png ./telemetry/duo.log ./telemetry/flights.log ./telemetry/hands.log ./telemetry/ipad.log ./telemetry/menus.log ./telemetry/sending.log ./telemetry/small.log ./warm-up-duo.log ./warm-up-ipad.log ./warm-up-iphone-hands.log ./warm-up-iphone-menus.log ./warm-up-iphone-sending.log ./warm-up-iphone.log ./warm-up-small.log "
@@ -263,8 +272,19 @@ host() {
   mkdir -p "$machine"/{proc,dev,sys/class/drm,usr/share/{containers,vulkan/icd.d,glvnd/egl_vendor.d}} "$repository/ports/ios" "$repository/tools/session-receiver"
   touch "$machine"/dev/nvidia{0,ctl,-uvm,-modeset} "$machine/usr/share/vulkan/icd.d/nvidia_icd.json" "$machine/usr/share/glvnd/egl_vendor.d/10_nvidia.json"
   echo '{"syscalls": []}' > "$machine/usr/share/containers/seccomp.json"
-  room() { echo "MemAvailable: $(( $1 * 1048576 )) kB" > "$machine/proc/meminfo"; echo "$2 1 1 1/1 1" > "$machine/proc/loadavg"; }
-  room 60 1.5
+  room() { # GB of free memory, and how many of 24 processors have nothing to do
+    echo "MemAvailable: $(( $1 * 1048576 )) kB" > "$machine/proc/meminfo"
+    { echo "cpu 1 2 3 4 5 6 7 8 0 0"; printf 'cpu%d 0 0 0 0 0 0 0 0 0 0\n' {0..23}; } > "$machine/proc/stat"
+    echo "$2" > "$made/free"
+  }
+  # The ten seconds over which those are looked at pass at once.
+  cat > "$made/bin/sleep" << 'STAND_IN'
+#!/usr/bin/env bash
+[[ $1 == 10 ]] || exec /bin/sleep "$@"
+awk -v free="$(cat "$MADE/free")" '$1 == "cpu" { $5 += free * 900; $6 += free * 100; $2 += (24 - free) * 1000 } 1' "$MACHINE/proc/stat" > "$MADE/stat" &&
+  mv "$MADE/stat" "$MACHINE/proc/stat"
+STAND_IN
+  room 60 6
   cp -r "$here" "$repository/ports/ios/"
   cp "$ios/simulator-run.sh" "$repository/ports/ios/"
   touch "$repository/tools/session-receiver/session_receiver.py"
@@ -273,7 +293,6 @@ host() {
   git -C "$repository" -c user.name=checks -c user.email=checks@example.com commit --quiet --message checks
   commit=$(git -C "$repository" rev-parse HEAD)
   tree=$(git -C "$repository" rev-parse 'HEAD^{tree}')
-  printf '#!/bin/sh\necho 24\n' > "$made/bin/nproc"
   printf '#!/bin/sh\n' > "$made/bin/ldconfig"
   # Its volumes and the container are files; what is run in the container is MADE/in-container.
   cat > "$made/bin/podman" << 'STAND_IN'
@@ -447,19 +466,22 @@ STAND_IN
   wait "$second"
   check "run: the second then passes" "$? $(left)" is "0 nothing"
 
-  room 39 1.5
+  room 39 6
   host_does run "$commit" --wait 0 --out "$made/results"
   check "run: too little memory ends with 4, and nothing begun" "$? $(tail -n 1 "$made/said") $(asked | grep -c '^podman run')" is "4 There was no room in 0 minutes: 39 GB of memory are free, of the 40 wanted: 24 for this and 16 for the rest. 0"
-  room 60 18.2
+  room 60 5
   host_does run "$commit" --wait 0 --out "$made/results"
-  check "run: so does a busy machine" "$? $(tail -n 1 "$made/said")" is "4 There was no room in 0 minutes: the machine is busy, with a load of 18.2 on 24 processors."
-  room 60 1.5
+  check "run: so does a busy machine" "$? $(tail -n 1 "$made/said")" is "4 There was no room in 0 minutes: 5 of the machine's processors are free, of the 6 wanted."
+  rm "$machine/proc/stat"
+  host_does run "$commit" --wait 0 --out "$made/results"
+  check "run: processors that can't be looked at are not taken for free" "$? $(tail -n 1 "$made/said")" is "1 This machine's free memory, processors or disk could not be read."
+  room 60 6
   echo 39 > "$made/disk"
   host_does run "$commit" --wait 0 --out "$made/results"
   check "run: and a full disk" "$? $(tail -n 1 "$made/said")" is "4 There was no room in 0 minutes: 39 GB of podman's disk are free, of the 40 wanted."
   echo > "$made/disk"
   host_does run "$commit" --wait 0 --out "$made/results"
-  check "run: a disk that can't be read is not taken for room" "$? $(tail -n 1 "$made/said") $(asked | grep -c '^podman run')" is "1 This machine's free memory, load or disk could not be read. 0"
+  check "run: a disk that can't be read is not taken for room" "$? $(tail -n 1 "$made/said") $(asked | grep -c '^podman run')" is "1 This machine's free memory, processors or disk could not be read. 0"
   echo 195 > "$made/disk"
 
   : > "$made/github/artifact"

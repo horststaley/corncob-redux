@@ -67,21 +67,31 @@ begin() {
 
 free_disk() { df --output=avail --block-size=1G "$(podman info --format '{{.Store.GraphRoot}}')" | tail -n 1 | tr -d ' '; }
 
+# How many of the machine's processors had nothing to do, over ten seconds. Its load average tells less: it lags, and counts
+# what waits for the disk.
+free_processors() {
+  { cat "$machine/proc/stat" && sleep 10 && cat "$machine/proc/stat"; } | awk '
+    /^cpu / { sign = seen++ ? 1 : -1; for (i = 2; i <= 9; ++i) all += sign * $i; idle += sign * ($5 + $6) }
+    /^cpu[0-9]/ { ++lines }
+    END { if (seen != 2 || all <= 0 || !lines) exit 1; printf "%d\n", idle / all * lines / 2 }'
+}
+
 # Waits up to MINUTES until the machine has room for a run, with its other work's share left. Prints why it waits.
 await_room() {
-  local minutes=$1 why='' last='' memory load disk
+  local minutes=$1 why='' last='' memory processors disk
   local until=$(( SECONDS + minutes * 60 ))
   while :; do
     memory=$(awk '/^MemAvailable:/ { print int($2 / 1048576) }' "$machine/proc/meminfo")
-    load=$(cut -d ' ' -f 1 "$machine/proc/loadavg")
+    processors=$(free_processors) || processors=
     disk=$(free_disk) || disk=
-    [[ $memory =~ ^[0-9]+$ && $load =~ ^[0-9]+\.[0-9]+$ && $disk =~ ^[0-9]+$ ]] || die "This machine's free memory, load or disk could not be read."
+    [[ $memory =~ ^[0-9]+$ && $processors =~ ^[0-9]+$ && $disk =~ ^[0-9]+$ ]] || die "This machine's free memory, processors or disk could not be read."
     if (( memory < MEMORY + SPARE )); then
       why="$memory GB of memory are free, of the $(( MEMORY + SPARE )) wanted: $MEMORY for this and $SPARE for the rest"
     elif (( disk < 40 )); then
       why="$disk GB of podman's disk are free, of the 40 wanted"
-    elif (( ${load%.*} >= $(nproc) - CPUS / 2 )); then
-      why="the machine is busy, with a load of $load on $(nproc) processors"
+    elif (( processors < CPUS / 2 )); then
+      # Half of what a run may use, as it gives way to the machine's other work.
+      why="$processors of the machine's processors are free, of the $(( CPUS / 2 )) wanted"
     else
       return 0
     fi
@@ -89,7 +99,7 @@ await_room() {
     # Said again only when it is something else that is short.
     [[ ${why//[0-9.]/} == "${last//[0-9.]/}" ]] || say "waiting, up to $minutes minutes: $why"
     last=$why
-    sleep 15
+    sleep 5
   done
 }
 
