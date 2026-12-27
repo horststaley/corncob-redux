@@ -1218,6 +1218,8 @@ unmeasured() {
   at_once "one paused that also came down" paused "the aircraft came down in it"
   at_once "one that came down in the stretch it was paused in" paused measured "9.000 flight ${in_air/alt=968/alt=12}"
   at_once "one that touched down between two seconds" paused measured "9.500 event name=touchdown speed=136"
+  at_once "one whose app was left for long, with no session after" paused measured "20.000 left part=1"
+  at_once "one whose recording was turned off" paused measured "20.000 telemetry state=off"
   at_once "one that may have dipped too low between two" paused measured "9.000 flight ${in_air/alt=968/alt=655}"
   at_once "one on the ground in it" paused measured "9.000 flight ${in_air/ground=0/ground=1}"
   at_once "one with too few frames" measured "too few frames"

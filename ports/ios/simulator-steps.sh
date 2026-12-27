@@ -481,11 +481,12 @@ measured() {
 }
 
 # For awk: whether a session is of one flight and nothing else: in one context, an aircraft in flight, its game not
-# paused, drawn by the GPU as asked; nothing happening to it, such as touching down; each second in the air and 200
-# metres up, 656 feet, too high to have dipped below the 100 that the app's flying_clear wants in between.
+# paused, drawn by the GPU as asked; nothing happening to it, such as touching down; not closed as the flight went on,
+# the app left for long or its recording turned off; each second in the air and 200 metres up, 656 feet, too high to have
+# dipped below the 100 that the app's flying_clear wants in between.
 only_flown='
 $2 == "context" { ++contexts; if (!/ page=flight / || !/ player=flying / || !/ paused=0 / || !/ drawing=gpu$/) astray = 1 }
-$2 == "event" { astray = 1 }
+$2 == "event" || $2 == "left" || $2 == "telemetry" { astray = 1 }
 $2 == "flight" { ++seconds; height = -1; for (i = 3; i <= NF; ++i) if ($i ~ /^alt=/) height = substr($i, 5) + 0; if (height < 656 || !/ ground=0 /) astray = 1 }
 END { exit !(contexts == 1 && seconds && !astray) }
 '
