@@ -95,7 +95,7 @@ from stray touches. They show on that menu alone, not on radio messages or other
 pages, far from where **MENU** is in play. A touch counts only if it begins a
 second or more after the menu shows and lasts no more than a second: a thumb at
 rest, or a quick second tap after **MENU**, changes nothing. Nor does one beside
-the button: it goes to the menu.
+the button.
 
 ### Menus
 
@@ -107,7 +107,9 @@ page opens too, takes one tap. Words that name a key, such as `<ESC> to exit`,
 can be tapped too, and pages that any key leaves, anywhere.
 A world to delete is taken only by its words, `<CR> to select`. The arrows,
 **OK** and **BACK** work as before, as do a keyboard and a controller. A page
-takes no tap in its first quarter second, or first second after flight.
+takes no tap in its first quarter second, or first second after flight. No
+button covers the menu: they stand in a column at each edge, or on a folded
+iPhone Duo in a row below it.
 
 ### Buttons
 
@@ -174,7 +176,9 @@ the flight buttons, from where you stand.
 
 In the menus, the arrows move as the arrow keys do, **OK** is Enter and
 **BACK** is Escape. Where the game asks for a name, **ABC** brings up the
-on-screen keyboard. On the main menu, **LOG ON**, below **TILT**, turns the
+on-screen keyboard. The mission list fills the screen, with as many missions as
+fit it at a thumb's height, more of them on an unfolded iPhone Duo; the original
+menus keep their own shape, between the buttons. On the main menu, **LOG ON**, below **TILT**, turns the
 record of play sessions off, and **LOG OFF** on again; **SEND ON** and **SEND
 OFF**, below it, do so for sending them, in a build that can (see [Play sessions](#play-sessions)).
 

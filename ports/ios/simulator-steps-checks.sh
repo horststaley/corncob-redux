@@ -1141,6 +1141,8 @@ import re, sys
 line, width, height = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 across, down, top, left, bottom, right = map(float, re.match(r"screen: (\d+)x(\d+) points .*? insets top (\d+) left (\d+) bottom (\d+) right (\d+)", line).groups())
 places = list(map(float, sys.argv[4:]))
+column = 1.3 * min(max((down - top - bottom) / 6, 44), 76)
+left, right = left + column, right + column
 scale = min((across - left - right) / 640, (down - top - bottom) / 400)
 for x, y in zip(places[::2], places[1::2]):
     for turn in range(1 if width > height else 0):
@@ -1158,7 +1160,7 @@ touches() {
   places=$(python3 -I -c "$menu_places" "$screen")
   # shellcheck disable=SC2086
   check "touches: places sent as they show, on a landscape screenshot, come out half a turn off, as that run's did, on Campaigns" \
-    "$(python3 -I -c "$comes_out" "$screen" 2622 1206 $places)" is "220 205 220 91 220 221 "
+    "$(python3 -I -c "$comes_out" "$screen" 2622 1206 $places)" is "220 206 220 92 220 222 "
   for held in right left; do
     line=${screen/landscape right/landscape $held}
     for size in '2622 1206' '1206 2622'; do

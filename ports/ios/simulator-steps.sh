@@ -272,11 +272,13 @@ shoot() {
 }
 
 # Where the menus' Options and a drag up their list are, x and y of each, as fractions of the screen as the app shows it,
-# upright, from the line the app logs of it. The menu, 640 by 400, is as large as fits the screen clear of its notch, in
-# its middle.
+# upright, from the line the app logs of it. The menu, 640 by 400, is as large as fits the screen clear of its notch and
+# of the buttons at its edges, in the middle of what is left.
 menu_places='
 import re, sys
 across, down, top, left, bottom, right = map(float, re.match(r"screen: (\d+)x(\d+) points .*? insets top (\d+) left (\d+) bottom (\d+) right (\d+)", sys.argv[1]).groups())
+column = 1.3 * min(max((down - top - bottom) / 6, 44), 76)  # The buttons at each edge of an iPhone, as lay_out_menus has them.
+left, right = left + column, right + column
 scale = min((across - left - right) / 640, (down - top - bottom) / 400)
 def place(x, y):
     return ((left + (across - left - right - 640 * scale) / 2 + x * scale) / across,

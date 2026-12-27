@@ -264,10 +264,16 @@ auto main(int const argc, char const *const argv[])->int {
   }
   renderer->initialise(game->camera().position, game->random_stream());
   corncob::resources::collection interface_assets{corncob::resources::front_end_asset()};
-  corncob::game::front_end front{interface_assets, *campaign, arguments.contains("skip-intro"), slalom_mode || scene || !arguments["theatre"].defaulted(), corncob::game::control_setup{
-    .joystick_device{arguments["joystick"].defaulted() ? (campaign->keyboard_control() ? -2 : -1) : joystick_device},
-    .beginner_flight{arguments["flight-model"].defaulted() ? (!campaign->active_pilot() || campaign->active_pilot()->beginner_flight()) : flight_model == "beginner"},
-  }, arguments.contains("no-music") ? std::optional{false} : std::nullopt};
+  std::optional<corncob::game::front_end> menus;
+  try {
+    menus.emplace(interface_assets, *campaign, arguments.contains("skip-intro"), slalom_mode || scene || !arguments["theatre"].defaulted(), corncob::game::control_setup{
+      .joystick_device{arguments["joystick"].defaulted() ? (campaign->keyboard_control() ? -2 : -1) : joystick_device},
+      .beginner_flight{arguments["flight-model"].defaulted() ? (!campaign->active_pilot() || campaign->active_pilot()->beginner_flight()) : flight_model == "beginner"},
+    }, arguments.contains("no-music") ? std::optional{false} : std::nullopt);
+  } catch(std::exception const &error) {
+    return startup_failure(error.what());                                      // The pilot's saved worlds, listed on the menus, can't be read.
+  }
+  auto &front{*menus};
   if(!arguments["flight-model"].defaulted()) front.override_flight_model(flight_model == "beginner");
   auto &preferences{front.options()};
   if(arguments.contains("fullscreen") && arguments.contains("windowed")) return startup_failure("use either --fullscreen or --windowed");
