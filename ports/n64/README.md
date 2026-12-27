@@ -202,10 +202,10 @@ lines for a program to read, one for each flight, between a `BENCH begin` and a
 
 ```
 BENCH begin stages=4
-BENCH stage=runway frames=368 mean_ms=27.13 fps=36.85 low1_ms=27.71 worst_ms=27.83 slowest_second_fps=36.61 polygons_mean=224 polygons_max=224 rdp_lag_ms=0.29 input_ms=0.03 simulation_ms=4.24 ...
-BENCH stage=airfield frames=929 mean_ms=32.29 fps=30.97 low1_ms=37.34 worst_ms=38.53 slowest_second_fps=28.51 ...
-BENCH stage=two_players frames=511 mean_ms=39.06 fps=25.60 low1_ms=52.09 worst_ms=54.08 slowest_second_fps=20.48 ...
-BENCH stage=two_players_firing frames=406 mean_ms=49.42 fps=20.24 low1_ms=98.73 worst_ms=108.81 slowest_second_fps=13.19 ...
+BENCH stage=runway frames=369 mean_ms=27.08 fps=36.93 low1_ms=27.69 worst_ms=27.77 slowest_second_fps=36.68 polygons_mean=224 polygons_max=224 rdp_lag_ms=0.29 input_ms=0.02 simulation_ms=4.41 ...
+BENCH stage=airfield frames=934 mean_ms=32.11 fps=31.14 low1_ms=36.93 worst_ms=37.75 slowest_second_fps=28.72 ...
+BENCH stage=two_players frames=525 mean_ms=38.07 fps=26.27 low1_ms=54.67 worst_ms=58.55 slowest_second_fps=21.38 ...
+BENCH stage=two_players_firing frames=421 mean_ms=47.48 fps=21.06 low1_ms=82.24 worst_ms=89.70 slowest_second_fps=14.80 ...
 BENCH end
 ```
 
@@ -242,13 +242,13 @@ With two players, new in GEN-199:
 
 | Where | Mean | 1% low | Slowest second | Worst frame |
 | --- | --- | --- | --- | --- |
-| Both firing in bursts | 25.60 fps, 39.1 ms | 52.1 ms | 20.48 fps | 54.1 ms |
-| Both firing all the time | 20.24 fps, 49.4 ms | 98.7 ms | 13.19 fps | 108.8 ms |
+| Both firing in bursts | 26.27 fps, 38.1 ms | 54.7 ms | 21.38 fps | 58.5 ms |
+| Both firing all the time | 21.06 fps, 47.5 ms | 82.2 ms | 14.80 fps | 89.7 ms |
 
 The aim was 20 frames a second in the slowest second of the first. Of a frame
-of the first the simulation is 10.2 ms, the scenes 18.2 and drawing 8.6. One
-player's flights, in the same ROM, are at 36.85 fps on the runway and 30.97
-over the airfield, the landing's slowest second at 28.51.
+of the first the simulation is 9.4 ms, the scenes 18.1 and drawing 8.4. One
+player's flights, in the same ROM, are at 36.93 fps on the runway and 31.14
+over the airfield, the landing's slowest second at 28.72.
 
 White Sands has no town; its airfield, with the tower, hangars and fuel
 dumps, is its only built-up place, so the landing over it stands for the
