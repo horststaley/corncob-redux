@@ -4,7 +4,6 @@
     devicehubctl DEVICE touch X Y           taps, at fractions of the screenshot, as devicehubctl takes them
     devicehubctl DEVICE drag X Y X Y        drags from the first to the second
     devicehubctl DEVICE hinge DEGREES       folds or unfolds the iPhone Duo: 0 is shut, 180 flat
-    devicehubctl DEVICE screen              prints which of its screens is in use, outer or inner
 """
 
 import json
@@ -13,14 +12,16 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 
 
 def x86sim(device, *arguments):
     subprocess.run(["x86sim", "--phone", device, *arguments], check=True, stdout=subprocess.DEVNULL)
 
 
-def fold(device, **wanted):
-    """x86Sim's sim_fold, which only its server for agents has: the hinge moved as WANTED, and how it is then."""
+def fold(device, angle):
+    """x86Sim's sim_fold, which only its server for agents has: the hinge moved to ANGLE, and the screen then in use. It has
+    no way to ask that alone: with no angle it opens the phone."""
     server = subprocess.Popen(["x86sim", "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
     def tell(**message):
@@ -38,14 +39,14 @@ def fold(device, **wanted):
     try:
         ask(0, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "devicehubctl", "version": "1"}})
         tell(method="notifications/initialized")
-        answer = ask(1, "tools/call", {"name": "sim_fold", "arguments": {"phone": device, **wanted}})
+        answer = ask(1, "tools/call", {"name": "sim_fold", "arguments": {"phone": device, "angle": angle}})
     finally:
         server.stdin.close()
         server.wait()
     result = answer.get("result", {})
     if "structuredContent" not in result or result.get("isError"):
         sys.exit("x86Sim could not move the hinge: " + json.dumps(answer))
-    return result["structuredContent"]
+    return result["structuredContent"]["screen"]
 
 
 def pixels(device, places):
@@ -68,12 +69,15 @@ match sys.argv[1:]:
     case [device, "drag", *places] if len(places) == 4:
         x86sim(device, "swipe", *pixels(device, list(map(float, places))), "500")
     case [device, "hinge", degrees]:
-        screen = fold(device, angle=float(degrees))["screen"]
-        # The system changes screens at 85 degrees.
-        if screen != ("inner" if float(degrees) > 85 else "outer"):
-            sys.exit(f"The hinge was moved to {degrees} degrees, but the {screen} screen is in use")
-    case [device, "screen"]:
-        print(fold(device)["screen"])
+        # The system changes screens at 85 degrees, and on a busy machine only some time after the hinge has moved.
+        wanted = "inner" if float(degrees) > 85 else "outer"
+        for wait in (1, 2, 3, None):
+            screen = fold(device, float(degrees))
+            if screen == wanted:
+                break
+            if wait is None:
+                sys.exit(f"The hinge was moved to {degrees} degrees, but the {screen} screen is in use")
+            time.sleep(wait)
     case _:
         print("x86Sim's stand-in for devicehubctl has no: " + " ".join(sys.argv[1:]), file=sys.stderr)
         sys.exit(64)

@@ -25,8 +25,15 @@ shift
 phone=(x86sim --phone "$device")
 name=${device#device-a64-}
 case $command in
-  # At a limit of the machine's, x86Sim waits for room; simulator-steps.sh gives a boot 600 s, and 120 after a shutdown.
-  boot) exec x86sim start "$name" --wait 590 ;;
+  boot)
+    # One that runs is refused, as by simctl.
+    state=$("${phone[@]}" ps 2>&1)
+    [[ $state == *"is not running"* ]] || { echo "Unable to boot device in current state: Booted" >&2; exit 149; }
+    # simulator-steps.sh drops what simctl says of a boot, so it goes to a log.
+    [[ -z ${BOOT_LOG:-} ]] || exec >> "$BOOT_LOG" 2>&1
+    # At a limit of the machine's, x86Sim waits for room; simulator-steps.sh gives a boot 600 s, and 120 after a shutdown.
+    exec x86sim start "$name" --wait "${BOOT_WAIT:-590}"
+    ;;
   bootstatus) exec "${phone[@]}" wait home 590 ;;
   shutdown) exec x86sim stop "$name" ;;
   install) exec "${phone[@]}" install "$@" ;;
@@ -41,20 +48,25 @@ case $command in
   io)
     [[ ${1:-} == screenshot ]] || refuse "${given[@]}"
     shift
+    wanted=
     if [[ $1 == --display=* ]]; then
-      # x86Sim takes the screen in use, so that has to be the one asked for: 3 is the iPhone Duo's inner one.
+      # 3 is the iPhone Duo's inner one.
       case ${1#*=} in
         primary) wanted=outer ;;
         3) wanted=inner ;;
         *) refuse "${given[@]}" ;;
       esac
       shift
-      used=$(devicehubctl "$device" screen) || exit 1
-      [[ $used == "$wanted" ]] || { echo "The iPhone Duo's $used screen is in use, not its $wanted one" >&2; exit 1; }
     fi
     (( $# == 1 )) && [[ $1 != -* ]] || refuse "${given[@]}"
     # A frame drawn since, where one is: a still screen draws none, and is as it was.
-    exec "${phone[@]}" screenshot "$1" --fresh=1500
+    "${phone[@]}" screenshot "$1" --fresh=1500 || exit
+    [[ -n $wanted ]] || exit 0
+    # x86Sim takes the screen in use, which has to be the one asked for: the inner one alone is over 1600 pixels both ways.
+    read -r width height < <(od --address-radix=n --format=u4 --endian=big --skip-bytes=16 --read-bytes=8 "$1")
+    used=outer
+    (( width <= 1600 || height <= 1600 )) || used=inner
+    [[ $used == "$wanted" ]] || { rm -f "$1"; echo "The iPhone Duo's $used screen is in use, not its $wanted one" >&2; exit 1; }
     ;;
   *) refuse "${given[@]}" ;;
 esac

@@ -56,19 +56,35 @@ with open(made / "asked", "a") as asked:
     print("x86sim", *arguments, file=asked)
 if "screenshot" in arguments:
     from PIL import Image
-    Image.new("RGB", tuple(map(int, (made / "size").read_text().split()))).save(arguments[arguments.index("screenshot") + 1], format="PNG")
+    size = (made / "size").read_text()
+    if "device-a64-duo" in arguments:
+        size = "2853 2007" if float((made / "angle").read_text()) > 85 else "1398 2034"
+    Image.new("RGB", tuple(map(int, size.split()))).save(arguments[arguments.index("screenshot") + 1], format="PNG")
+if arguments[-1:] == ["ps"]:
+    print("some processes" if (made / "started").exists() else f"x86sim: {arguments[1]} is not running (no launchd_sim of it)")
+    sys.exit()
+if arguments[:1] == ["start"]:
+    if (made / "refuses").exists():
+        print("no room: load 44.5, a boot needs it under 24.0")
+        sys.exit(1)
+    print("booting (pid 1)")
+    if "X86SIM_CACHE" in os.environ:
+        pathlib.Path(os.environ["X86SIM_CACHE"], f"launcher-boot-device-a64-{arguments[1]}.log").write_text("SpringBoard is up\n")
 if arguments == ["mcp"]:
     for line in sys.stdin:
         message = json.loads(line)
         if message.get("method") == "tools/call":
             angle = made / "angle"
             wanted = message["params"]["arguments"]
-            if "angle" in wanted and not (made / "stuck").exists():
-                angle.write_text(str(wanted["angle"]))
+            before = angle.read_text() if angle.exists() else "0"
+            # As x86Sim's own does, it opens the phone if it is told no angle.
+            if not (made / "stuck").exists():
+                angle.write_text(str(wanted.get("angle", 180)))
             if wanted["phone"] != "device-a64-duo":
                 print(json.dumps({"id": message["id"], "result": {"isError": True}}), flush=True)
                 continue
-            screen = "inner" if angle.exists() and float(angle.read_text()) > 85 else "outer"
+            # The screens change some time after the hinge has moved, where that is slow.
+            screen = "inner" if float(before if (made / "slow").exists() else angle.read_text()) > 85 else "outer"
             print(json.dumps({"id": message["id"], "result": {"structuredContent": {"screen": screen}}}), flush=True)
         elif "id" in message:
             print(json.dumps({"id": message["id"], "result": {}}), flush=True)
@@ -110,7 +126,7 @@ simulators() {
   local PATH=$here/bin:$PATH on=device-a64-run-duo places
 
   fresh
-  xcrun simctl boot $on
+  xcrun simctl boot $on > "$made/boot.log"
   xcrun simctl bootstatus $on -b
   xcrun simctl install $on an.app
   xcrun simctl get_app_container $on a.game data
@@ -119,7 +135,8 @@ simulators() {
   xcrun simctl launch $on com.apple.springboard
   xcrun simctl terminate $on a.game
   xcrun simctl shutdown $on
-  check "simctl: each command is x86Sim's own" "$(asked)" is "x86sim start run-duo --wait 590
+  check "simctl: each command is x86Sim's own" "$(asked)" is "x86sim --phone $on ps
+x86sim start run-duo --wait 590
 x86sim --phone $on wait home 590
 x86sim --phone $on install an.app
 x86sim --phone $on get_app_container a.game data
@@ -137,6 +154,14 @@ x86sim stop run-duo"
     refused+="$? "
   done
   check "simctl: anything else is refused, and x86Sim not asked" "$refused$(asked)" is "64 64 64 64 64 64 64 "
+  fresh
+  BOOT_WAIT=2400 BOOT_LOG=$made/boots.log xcrun simctl boot $on
+  check "simctl: what x86Sim says of a boot is kept, and it waits as long as it is told" "$? $(cat "$made/boots.log") $(asked | tail -n 1)" is "0 booting (pid 1) x86sim start run-duo --wait 2400"
+  touch "$made/started"
+  fresh
+  xcrun simctl boot $on 2> /dev/null
+  check "simctl: a simulator that runs isn't booted again" "$? $(asked | grep -c start)" is "149 0"
+  rm "$made/started"
   echo 3 > "$made/ends"
   xcrun simctl terminate $on a.game
   check "simctl: x86Sim's own exit status is passed on" "$?" is 3
@@ -160,13 +185,21 @@ x86sim --phone device-a64-run-hands swipe 232 872 747 872 500"
 
   on=device-a64-duo
   devicehubctl $on hinge 180
-  check "devicehubctl: the hinge is opened, and the inner screen is then in use" "$? $(cat "$made/angle") $(devicehubctl $on screen)" is "0 180.0 inner"
+  check "devicehubctl: the hinge is opened, and the inner screen is then in use" "$? $(cat "$made/angle")" is "0 180.0"
   xcrun simctl io $on screenshot --display=3 "$made/inner.png"
   check "simctl: a screenshot is taken of the inner screen" "$?" is 0
   xcrun simctl io $on screenshot --display=primary "$made/outer.png" 2> /dev/null
-  check "simctl: but none of the outer one, not in use" "$? $(ls "$made" | grep -c outer.png)" is "1 0"
+  check "simctl: but none of the outer one, not in use" "$? $(find "$made" -name outer.png)" is "1 "
+  touch "$made/slow"
+  devicehubctl $on hinge 0
+  check "devicehubctl: a shut phone's outer screen is waited for" "$? $(cat "$made/angle")" is "0 0.0"
+  rm "$made/slow"
+  xcrun simctl io $on screenshot --display=primary "$made/outer.png"
+  check "simctl: a screenshot of the outer screen leaves the phone shut" "$? $(cat "$made/angle") $(find "$made" -name outer.png -printf '%f')" is "0 0.0 outer.png"
+  xcrun simctl io $on screenshot --display=3 "$made/other.png" 2> /dev/null
+  check "simctl: and there is none of the inner one then" "$? $(find "$made" -name other.png)" is "1 "
   touch "$made/stuck"
-  devicehubctl $on hinge 0 2> /dev/null
+  devicehubctl $on hinge 180 2> /dev/null
   check "devicehubctl: a hinge that doesn't move fails" "$?" is 1
   rm "$made/stuck"
   devicehubctl device-a64-run-hands hinge 180 2> /dev/null
@@ -176,7 +209,7 @@ x86sim --phone device-a64-run-hands swipe 232 872 747 872 500"
 # The runs in the container, on a copy of the scripts whose simulator-run.sh is a stand-in with the same parts.
 runs() {
   local tree=$made/tree/ports/ios machine=$made/container
-  mkdir -p "$tree" "$machine/proc/self" "$machine/sys/class/net/lo" "$machine/sys/fs/cgroup" "$made/app/Corncob.app"
+  mkdir -p "$tree" "$machine/proc/self" "$machine/sys/class/net/lo" "$machine/sys/fs/cgroup" "$made/cache" "$made/app/Corncob.app"
   cp -r "$here" "$tree/"
   sed -n '/^roles=/,/^fi$/p' "$ios/simulator-run.sh" > "$tree/simulator-run.sh"
   # It notes when it began and ended; it fails, ends early or leaves a part out as MADE/runs-PART says.
@@ -216,7 +249,7 @@ STAND_IN
     { echo "cpu 0 0 0 80000 64000 0 0 0 0 0"; printf 'cpu%d 0 0 0 0 0 0 0 0 0 0\n' {0..23}; } > "$machine/proc/stat"
     echo "usage_usec 10000000" > "$machine/sys/fs/cgroup/cpu.stat"
     fresh
-    MACHINE=$machine WORK=$made/work APP_ZIP=$made/app.zip X86SIM_DATA=$made/data "$tree/x86sim/inside.sh" run "$@" > "$made/said" 2>&1
+    MACHINE=$machine WORK=$made/work APP_ZIP=$made/app.zip X86SIM_DATA=$made/data X86SIM_CACHE=$made/cache "$tree/x86sim/inside.sh" run "$@" > "$made/said" 2>&1
   }
 
   inside
@@ -235,6 +268,14 @@ small on device-a64-run-small, iPhone 17e"
   check "inside: what they leave is in one folder, with files of the same name kept apart" "$(cd "$made/work/out/simulator" && find . -type f | sort | tr '\n' ' ')" \
     is "./duo.png ./flights.png ./hands.png ./ipad.png ./menus.png ./sending.png ./small.png ./telemetry/duo.log ./telemetry/flights.log ./telemetry/hands.log ./telemetry/ipad.log ./telemetry/menus.log ./telemetry/sending.log ./telemetry/small.log ./warm-up-duo.log ./warm-up-ipad.log ./warm-up-iphone-hands.log ./warm-up-iphone-menus.log ./warm-up-iphone-sending.log ./warm-up-iphone.log ./warm-up-small.log "
   check "inside: every simulator is deleted" "$(asked | grep -c 'device delete run-.* --stop')" is 7
+
+  check "inside: each boot's own log is kept" "$(cat "$made/work/out/logs/duo-boot.log")" is "booting (pid 1)
+SpringBoard is up"
+  touch "$made/refuses"
+  inside small
+  check "inside: a phone that x86Sim doesn't start fails, and the results say why" "$? $(ls "$made/runs" 2> /dev/null) $(cat "$made/work/out/results.txt")" \
+    has "1  small.log:::error::x86Sim did not start the iPhone 17e in 0 s: no room: load 44.5, a boot needs it under 24.0"
+  rm "$made/refuses"
 
   inside duo crash
   check "inside: parts can be made alone, and the results say so" "$? $(sort "$made/runs" | tr '\n' ';') $(grep -c '^Only some' "$made/work/out/results.txt")" \

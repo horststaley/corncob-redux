@@ -89,17 +89,32 @@ beside() {
     END { if (!told) print "how busy the machine was could not be told" }'
 }
 
+# Starts NAME's phone, which waits its turn while the machine is as busy as x86Sim lets no phone start on: outside the time
+# that simulator-steps.sh gives a boot, and for longer.
+start_phone() {
+  local name=$1 model=$2 began=$SECONDS
+  if BOOT_WAIT=2400 xcrun simctl boot "device-a64-run-$name"; then
+    echo "$model: started after $(( SECONDS - began )) s"
+  else
+    echo "::error::x86Sim did not start the $model in $(( SECONDS - began )) s: $(tail -n 1 "$BOOT_LOG")"
+    return 1
+  fi
+}
+
 # One job, NAME, of these PARTS, which are all of one role: its own copy of that role's simulator, and simulator-run.sh on it.
 job() {
   local name=$1 role=${2%%:*} began=$SECONDS status=0 parts='' before
   before=$(processors)
   shift
   [[ $role != iphone ]] || parts=${*#iphone:}
+  local -x BOOT_LOG=$work/logs/$name-boot.log
   {
-    x86sim saved restore "corncob-$role" "run-$name" && x86sim gpu "run-$name" set nvidia &&
+    x86sim saved restore "corncob-$role" "run-$name" && x86sim gpu "run-$name" set nvidia && start_phone "$name" "$(model_of "$role")" &&
       SIMULATORS="$role"$'\t'"device-a64-run-$name"$'\t'"$(model_of "$role")" IPHONE_PARTS=$parts DEVICEHUBCTL=devicehubctl \
         "$runner" "$app" "$work/jobs/$name"
   } > "$work/logs/$name.log" 2>&1 || status=$?
+  # x86Sim's own log of the phone's boot, after what it said as it was asked for it.
+  cat "$X86SIM_CACHE"/launcher-boot-*"run-$name".log >> "$BOOT_LOG" 2>&1
   # What a phone that failed still had running tells why.
   (( status == 0 )) || { x86sim --phone "run-$name" ps; x86sim limits; free -m; } > "$work/logs/$name-after.log" 2>&1
   x86sim device delete "run-$name" --stop >> "$work/logs/$name.log" 2>&1
