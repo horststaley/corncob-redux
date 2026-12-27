@@ -823,12 +823,19 @@ void session::update_person(input_state const &input, flight::time_step const st
     person.tumble.x = maths::word(static_cast<int32_t>(person.tumble.x) * 9500 / 10'100);
     person.tumble.y = maths::word(static_cast<int32_t>(person.tumble.y) * 9500 / 10'100);
     // the original adds tumble.x to AX after copying yaw into CX; only the second component actually changes the view
-    // fast forward's steps come ten times as often, but turn the pilot and look up and down no faster than without it
-    int const slower{input.accelerated_walking ? static_cast<int>(timing::fast_forward_multiplier) : 1};
-    int16_t const yaw{maths::word(-input.stick.roll / slower)};
-    int16_t const pitch{maths::word(-input.stick.pitch / slower + person.tumble.y)};
-    person.attitude.heading += static_cast<maths::angle>(timed_word(static_cast<int16_t>(yaw >> 1), step) * 2);
-    person.attitude.pitch += static_cast<maths::angle>(timed_word(static_cast<int16_t>(pitch >> 1), step) * 2);
+    auto turned{[&](int const by){
+      return timed_word(static_cast<int16_t>(maths::word(by) >> 1), step) * 2;
+    }};
+    if(input.accelerated_walking) {
+      // fast forward's steps come ten times as often, but turn the pilot and look up and down no faster than without it
+      double constexpr each{1.0 / timing::fast_forward_multiplier};
+      maths::turn(person.attitude.heading, turned(-input.stick.roll) * each, person_fraction.angles.x);
+      maths::turn(person.attitude.pitch, turned(-input.stick.pitch) * each, person_fraction.angles.y);
+      person.attitude.pitch += static_cast<maths::angle>(turned(person.tumble.y));
+    } else {
+      person.attitude.heading += static_cast<maths::angle>(turned(-input.stick.roll));
+      person.attitude.pitch += static_cast<maths::angle>(turned(-input.stick.pitch + person.tumble.y));
+    }
     int16_t const roll{std::bit_cast<int16_t>(person.attitude.roll)};
     person.attitude.roll += static_cast<maths::angle>(timed_word(static_cast<int16_t>(maths::negate(roll) >> 6), step));
     swing_parachute(person, input.stick);

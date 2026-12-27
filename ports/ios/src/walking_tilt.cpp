@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <utility>
 #include "game/key_input.h"
 #include "game/session.h"
 
@@ -60,30 +61,36 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
   auto const keys{looking_around ? game::walking_keys{} : held};
   walking_turned turned{.by_key{keys.left != keys.right}};
   if(keys.turning()) key_turned = now;
+  // What a look key did in the last frame it was held in. It may have moved nothing, the view already as far up or down as it
+  // goes, and then leaves it raised as it was.
+  int const pitch{std::bit_cast<int16_t>(pilot.attitude.pitch)};
+  if(looked_from) {
+    if(pitch != walking_pitch(*looked_from + raised)) raised = view_of(pilot) - *looked_from;
+  } else if(looked_at && pitch != *looked_at) {
+    moved = true;
+  }
+  looked_from.reset();
+  looked_at.reset();
   bool const centred{centres != centre};
   if(centred) {
     centre = centres;
-    looked = false;
+    moved = false;
     raised = 0;
   }
   if(tilt) {
     auto steady{*tilt};
     if(key_turned && now - *key_turned < rest) steady.deflection.roll = steady.swivel = 0;
-    if(looked) {
-      // From where the tilt held it as the key moved it, so that the tilt's move since then moves the view too. A key that
-      // couldn't move it, already as far up or down as it goes, leaves it raised as it was.
-      double const from{looked_from.value_or(look_of(*tilt))};
-      if(std::bit_cast<int16_t>(pilot.attitude.pitch) != walking_pitch(from + raised)) raised = view_of(pilot) - from;
-    }
-    looked = false;
+    if(std::exchange(moved, false)) raised = view_of(pilot) - look_of(*tilt);
     walk_by_tilt(input, steady, pilot, raised);
     turned.by_tilt = (input.stick.roll != 0 && !looking_around) || input.look_yaw != 0;
     turned.swivel = steady.swivel;
     // A key moves the view on from where it is, but from level where a centre was just taken.
     if(keys.looking() && !centred) input.look_pitch = 0;
   }
-  looked = looked || keys.looking();
-  looked_from = tilt && keys.looking() ? std::optional{look_of(*tilt)} : std::nullopt;
+  if(keys.looking()) {
+    if(tilt) looked_from = look_of(*tilt);
+    else looked_at = pitch;
+  }
   game::walk_by_keys(input, keys);
   return turned;
 }

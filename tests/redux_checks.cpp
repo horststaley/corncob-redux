@@ -762,6 +762,20 @@ void walking_key_checks(std::filesystem::path const &scratch) {
   auto const [turned_fast, looked_fast, glanced_fast]{stepped(true)};
   require(turned > 5000 && std::abs(turned - turned_fast) < 100 && looked > 3000 && std::abs(looked - looked_fast) < 100, "fixed steps turn faster in fast forward");
   require(glanced > 8000 && glanced < 10'000 && std::abs(glanced - glanced_fast) < 200, std::format("a glance by fixed steps went {}, and {} in fast forward", glanced, glanced_fast).c_str());
+  // Nor does a small deflection of the stick, which a tenth of would be no whole number of units.
+  auto deflected{[&](int16_t const by, bool const fast){
+    game::session session{geometry, field};
+    auto const from{session.pilot().attitude};
+    for(int step{0}; step != (fast ? 100 : 10); ++step) session.advance({.stick{.roll{by}, .pitch{by}}, .accelerated_walking{fast}});
+    auto const to{session.pilot().attitude};
+    return std::array{corncob::maths::word(to.heading - from.heading), corncob::maths::word(to.pitch - from.pitch)};
+  }};
+  for(int16_t const by : std::array<int16_t, 5>{5, 10, -5, -10, 37}) {
+    auto const slow{deflected(by, false)};
+    auto const fast{deflected(by, true)};
+    require(slow[0] != 0 && std::abs(slow[0] - fast[0]) <= 1 && std::abs(slow[1] - fast[1]) <= 1,
+            std::format("fixed steps turned {} and {} for a stick at {}, and {} and {} in fast forward", slow[0], slow[1], by, fast[0], fast[1]).c_str());
+  }
   // In flight the same keys fly.
   require(!held(bindings, {keys::left, keys::up}, false).turning() && !held(bindings, {keys::left, keys::up}, false).looking(), "the walking keys act in flight");
   require(bindings.at(static_cast<size_t>(roll_left)).matches_key(keys::left) && !bindings.at(static_cast<size_t>(roll_left)).meets(bindings.at(static_cast<size_t>(turn_left))),
@@ -790,6 +804,13 @@ void walking_key_checks(std::filesystem::path const &scratch) {
   auto const again{game::preferences::load(scratch / "older.cfg")};
   require(std::ranges::equal(again.bindings, chosen, [](auto const &a, auto const &b){return a.id == b.id && a.key == b.key && a.alternate == b.alternate && a.mouse == b.mouse;}),
           "the new controls aren't saved as they were loaded");
+  // A file with a line for one control only leaves the older ones their keys, though it has that one share another's.
+  {
+    std::ofstream partial{scratch / "partial.cfg"};
+    partial << "bind 0 " << static_cast<int>('A') << " -1 -1\n";
+  }
+  auto const partial{game::preferences::load(scratch / "partial.cfg")};
+  require(partial.bindings.at(0).key == 'A' && partial.bindings.at(static_cast<size_t>(autopilot)).key == 'A', "a settings file with one control took another's key");
 }
 
 void fast_forward_checks() {

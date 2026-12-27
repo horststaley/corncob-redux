@@ -152,8 +152,8 @@ walk_by_hand() {
   # The console's lines end in a carriage return, so the line's end isn't matched.
   meant=$(grep -c '^walking hand, .*: as meant' "$out/$name.log")
   (( meant == 16 )) || { echo "::error::$name: ${meant:-0} of the walking hand's 16 stretches went as meant"; failed=1; }
-  recorded "$name" 'walk source=made_up .* swivel=[1-9][0-9.]* swivel_turn=[1-9][0-9.]* by=tilt'
-  recorded "$name" 'walk source=made_up .* by=key'
+  recorded "$name" 'walk source=made_up .* swivel=[1-9][0-9.]* swivel_turn=[1-9][0-9.]* by=tilt$'
+  recorded "$name" 'walk source=made_up .* by=key$'
   recorded "$name" 'pilot heading=[0-9.]+$'
   recorded "$name" "tilt event=centre cause=flight .* quarters=$quarters x="
   recorded "$name" "tilt event=centre cause=stepped_out .* quarters=$quarters x="

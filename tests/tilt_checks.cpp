@@ -795,6 +795,16 @@ void key_checks() {
     pilot.hold_for(0.5, -20, 40, right, fast);
     pilot.clock += 1;
     require(pilot.hold_for(0.4, -20, 40, {}, fast) < -20 && pilot.by_tilt, "the moment after a key outlasted a time away");
+    // With tilt off, a key at the limit moves nothing either: after LEVEL, the tilt levels the view all the same.
+    for(bool const tapped : {false, true}) {
+      pilot.hold_for(4, [](double){return held(0, 30);}, up, fast, 0, 0);
+      pilot.device.centre.level(pilot.device.now);
+      pilot.hold_for(0.1, [](double){return held(0, 30);}, {}, fast, 0, 0);
+      if(tapped) pilot.hold_for(0.1, [](double){return held(0, 30);}, up, fast, 0, 0);
+      require(std::abs(pilot.view() - 87.89) < 0.01, std::format("with tilt off, LEVEL and a key left the view at {:+.2f}", pilot.view()));
+      pilot.hold_for(1, 0, 30, {}, fast);
+      require(std::abs(pilot.view()) < 0.05, std::format("turned on after LEVEL{}, the tilt held the view at {:+.2f}", tapped ? " and a key" : "", pilot.view()));
+    }
     // Stepping out with tilt off takes a centre too, which levels nothing the keys raise afterwards.
     steered_walk off{duo(TILT_LANDSCAPE_RIGHT), geometry};
     off.step_out(0, 40, 0);

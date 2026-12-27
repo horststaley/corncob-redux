@@ -44,10 +44,11 @@ control_binding binding(control_id const id, std::string name, control_context c
   };
 }
 
-// A control newer than the settings file, which has no line for it, gives up those of its keys that the file has for
-// another control acting at the same time, as binding them now would take them from it.
+// The controls that turn the pilot and look up and down came after the others: where a settings file has no line for one, it
+// gives up those of its keys that the file has for another control acting at the same time, as binding them now would take
+// them from it.
 void yield_saved_keys(std::vector<control_binding> &bindings, std::vector<bool> const &saved) {
-  for(size_t i{0}; i < bindings.size(); ++i) {
+  for(auto i{static_cast<size_t>(control_id::turn_left)}; i < bindings.size(); ++i) {
     if(saved[i]) continue;
     auto &newer{bindings[i]};
     for(size_t other{0}; other < bindings.size(); ++other) {
