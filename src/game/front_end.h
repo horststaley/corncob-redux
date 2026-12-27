@@ -1,15 +1,20 @@
 #pragma once
 
+#include <array>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <variant>
 #include "audio/music_cue.h"
 #include "game/campaign.h"
 #include "game/preferences.h"
 #include "game/session.h"
 #include "game/tower_briefing.h"
 #include "graphics/interface.h"
+#include "graphics/menu_canvas.h"
+#include "graphics/page_canvas.h"
 #include "graphics/space_sequence.h"
 #include "graphics/title_sequence.h"
 #include "resources/cockpit_mask.h"
@@ -43,6 +48,10 @@ enum class interface_page {
   demonstrations,
   campaign_victory,
   theatres,
+  missions,
+  mission,
+  more,
+  leaving,
   new_theatre,
   open_theatre,
   theatre_records,
@@ -101,12 +110,47 @@ struct launch_request {
   bool two_players{false};                                                     // On one screen, outside any pilot's career.
 };
 
+// A step of a choice's value, down or up.
+struct menu_step {
+  unsigned int choice;
+  int by;
+
+  bool operator==(menu_step const &) const = default;
+};
+
+// Something to tap on a menu's page, in the page's pixels, and what it does: takes a choice by its number, steps
+// one's value, gives a command, or types a letter.
+struct menu_spot {
+  enum class tapped {
+    acts,
+    shows_first,                                                               // Shows the choice beside the list, and takes it once shown.
+    shows,
+  };
+  int left;
+  int top;
+  int right;
+  int bottom;
+  std::variant<unsigned int, interface_command, char, menu_step> act;
+  tapped answer{tapped::acts};
+};
+
+// The groups the options stand in.
+enum class option_group {
+  controls,
+  graphics,
+  sound,
+  game,
+};
+
 struct control_setup {
   int joystick_device{-1};
   bool beginner_flight{true};
 };
 
 class front_end {
+public:
+  static render::video_size constexpr menu_size{640, 400};                     // In which places on the original menus are given.
+
 private:
   resources::collection const &assets;
   resources::collection expansion_assets;
@@ -148,6 +192,8 @@ private:
   std::optional<bool> two_player_pad;                                          // Where two players are offered, whether a controller is connected.
   bool binding_capture{false};
   void adjust_setting(int direction);
+  void choose_beside(int by);
+  void toggle_music();
   void save_settings();
   tower_briefing tower;
   interface_page boss_return{interface_page::flight};
@@ -165,15 +211,49 @@ private:
   std::vector<resources::cockpit_mask> help_screens;
   interface_page page{interface_page::title};
   interface_page return_page{interface_page::menu};
-  unsigned int selection{2};
+  unsigned int selection{0};
   std::map<interface_page, unsigned int> remembered_selection;
   unsigned int training_field{0};
   interface_page training_editor{interface_page::training_counts};
   interface_page information_return{interface_page::menu};
   unsigned int information_section{1};
+  std::optional<unsigned int> list_top;                                        // Where a drag or a tap left the page's list, or none.
+  mutable graphics::menu_canvas::lettering letters;                            // The words of an original page as last drawn.
+  mutable std::vector<menu_spot> spots;                                        // What the latest frame drew to tap,
+  unsigned int acted{0};                                                       // which goes for nothing once anything has acted since:
+  mutable std::optional<unsigned int> drawn;                                   // how often it had by that frame.
+  mutable interface_page drawn_page{interface_page::title};                    // The page it showed, which not only those change.
   mutable std::string shown_name;                                              // The heading or title the latest menu frame drew.
   unsigned int document_chapter{0};
   std::string numeric_input;
+  // The mission picker: its worlds, whether its training tab shows instead, and where the pages it shares go back to.
+  struct mission_choice {
+    enum class progress {
+      untouched,
+      begun,
+      finished,
+    };
+    world::theatre_definition const *world;
+    progress state{progress::untouched};
+    std::optional<unsigned int> saved{};                                       // The one of the pilot's open theatres it flies in,
+    unsigned int copies{0};                                                    // of so many.
+  };
+  std::vector<mission_choice> mission_choices;
+  static std::string_view constexpr mission_tabs{"teop"};                      // Each tab's letter, as they stand: training, then the groups.
+  bool training_tab{false};
+  static std::string_view constexpr option_tabs{"cgsa"};
+  static unsigned int constexpr more_choices{12};                              // Without two players, after them where they are offered.
+  option_group options_group{option_group::graphics};
+  graphics::menu_screen page_screen;                                           // Which the pages that aren't the original's fill.
+  interface_page notice_before{interface_page::menu};                          // Where a notice returns to,
+  interface_page menu_before{interface_page::menu};                            // which of the pages that lead to the others did last,
+  interface_page demonstrations_before{interface_page::campaigns};             // which led to the demonstrations,
+  interface_page title_before{interface_page::menu};                           // to the title animation,
+  interface_page flight_before{interface_page::menu};                          // to a flight,
+  interface_page launch_before{interface_page::theatres};                      // and where a launch given up does.
+  bool straight{false};                                                        // The airfield is settled, and isn't asked for.
+  bool offers_again{false};                                                    // The sortie now ending was launched here.
+  bool again_once_alive{false};                                                // Resurrecting the pilot flies again.
   bool detailed_records{false};
   bool combat_invulnerable{false};
   bool comments_enabled{true};
@@ -184,6 +264,7 @@ private:
   double story_intensity{0.0};
   bool advancing_story{false};
   unsigned int help_index{0};
+  unsigned int notices{0};                                                     // Told of so far.
   unsigned int scroll{0};
   unsigned int outcome_index{0};
   std::string selected_theatre;
@@ -193,23 +274,117 @@ private:
   std::vector<saved_theatre> saved_theatres;
   bool quit_requested{false};
   bool session_running{false};
+  unsigned int radio_messages{0};                                              // Shown so far.
   bool music_on{true};
 
   resources::collection const &campaign_assets() const noexcept;
   void choose_group(world::theatre_group selected, bool remember = true);
   void remember_group(world::theatre_group chosen);
+  // Changes a setting now and on disk, and no other there.
+  void remember(std::function<void(preferences &)> const &change);
   void accept();
   void navigate(interface_page destination);
+  unsigned int first_choice(interface_page of) const noexcept;
   void sync_pilot();
   void information(unsigned int section);
   std::string_view document_text(std::string_view name) const;
   void document(std::string_view text, unsigned int section);
   void notice(std::string message);
+  // Does it, or says why it can't be done.
+  void attempt(std::function<void()> const &act);
   void launch_combat();
+  void open_chosen_world();
+  void launch();
+  void launch_two_players();
+  launch_request training_launch() const;
+  bool ready_to_fly();
   void finish_reports();
+  void return_home();
+  bool reporting() const noexcept;
+  bool may_fly_again() const noexcept;                                         // From a report.
+  // The last mission flown, or the active theatre; none before either.
+  std::optional<flown_mission> mission_to_repeat() const;
+  void fly_again();
+  // Whether to resurrect a pilot, before flying again, and what follows if not.
+  void ask_about(unsigned int pilot);
+  void leave_pilot();
+  void stand_down();
+  void leave_inactive();
+  // Takes a world as the menus do by hand, opening or activating it: at once, from an airfield given or else the one
+  // its flights start at, or asking which.
+  void fly_mission(std::string_view theatre, bool at_once, std::optional<unsigned int> airfield = std::nullopt);
+  void fly_straight();
+  void open_missions();
+  void list_missions();
+  unsigned int shown_tab() const noexcept;
+  void choose_tab(unsigned int tab);
+  void focus(interface_page part);
+  void press_mission_button(char button);
+  unsigned int chosen_mission() const;
+  // Where a page's tabs and its list of so many rows stand, each row a box and the gap under it.
+  struct page_list {
+    int tabs;
+    int tabs_foot;
+    int top;
+    int pitch;
+    int rows;
+    int foot;
+  };
+  page_list lay_out_list() const noexcept;
+  int page_foot() const noexcept;
+  // What the pages that fill the screen share.
+  void spot(graphics::page_canvas::box const &area, decltype(menu_spot::act) act, menu_spot::tapped answer = menu_spot::tapped::acts) const;
+  void draw_heading(graphics::page_canvas &canvas, int middle, std::string_view heading, std::string_view aside) const;
+  void draw_tabs(graphics::page_canvas &canvas, page_list const &places, std::array<std::string_view, 4> const &names, std::string_view letters, unsigned int chosen) const;
+  void draw_scrolling(graphics::page_canvas &canvas, int x, page_list const &places, unsigned int first, unsigned int end, unsigned int length) const;
+  void draw_keys(graphics::page_canvas &canvas, std::string_view keys, std::string_view escape) const;
+  std::string pilot_in_short() const;
+  void render_missions(render::framebuffer &target) const;
+  // The main menu and the options, unless they are the original's, and the pages with all the rest and before leaving.
+  bool at_home() const noexcept;
+  bool fills_screen(interface_page which) const noexcept;
+  void step_home(int by);
+  // On a phone's screen, where nothing but Exit, once answered, closes the app.
+  bool on_phone() const noexcept;
+  void leave_game();
+  bool grouped_options() const noexcept;
+  void render_home(render::framebuffer &target) const;
+  void render_more(render::framebuffer &target) const;
+  void render_leaving(render::framebuffer &target) const;
+  void render_notice(render::framebuffer &target) const;
+  std::vector<std::string> notice_lines(size_t columns) const;
+  void render_options(render::framebuffer &target) const;
+  void choose_more();
+  void build_world();
+  void play_title();
+  void read_registration();
+  void read_manual();
+  void read_text(std::string_view name);
+  void save_manuals();
+  // An option goes by its row in the original menus' list, however it is shown.
+  std::vector<unsigned int> options_in(option_group group) const;
+  unsigned int chosen_option() const;
+  void choose_options(option_group group);
+  void step_options(int by);
+  void switch_menus();
+  std::string option_value(unsigned int option) const;
+  std::string option_note(unsigned int option, std::string_view about) const;
   void render_menus(render::framebuffer &target) const;
   unsigned int choice_count() const;
-  void draw_menu(graphics::interface_canvas &canvas, std::string_view title, std::span<std::string_view const> choices) const;
+  // How many of the page's choices show at once, where the list may be longer, how long the list is, and the first that
+  // shows.
+  unsigned int visible_choices() const;
+  unsigned int list_length() const;
+  unsigned int first_shown() const;
+  void settle_list();
+  bool on_words(double x, double y) const;
+  bool shown_as_drawn() const noexcept;
+  bool any_key_continues() const;
+  // Rows of choices to tap, count of them from first on, from a cell to the column at right.
+  void spot_rows(int column, int row, int right, unsigned int count, unsigned int first = 0, menu_spot::tapped answer = menu_spot::tapped::acts) const;
+  // The words of a line drawn from a cell, to tap.
+  void spot_words(int column, int row, std::string_view line, std::string_view words, decltype(menu_spot::act) act) const;
+  void draw_menu(graphics::interface_canvas &canvas, graphics::menu_canvas &screen, std::string_view title, std::span<std::string_view const> choices) const;
 
 public:
   front_end(resources::collection const &assets, campaign_store &campaign, bool skip_intro = false, bool start_in_flight = false, std::optional<control_setup> controls = std::nullopt, std::optional<bool> music_enabled = std::nullopt);
@@ -224,6 +399,28 @@ public:
   bool capturing_binding() const noexcept;
   bool bind_input(int key, int mouse = -1);
   void wheel(int steps);
+  // Draws the pages that aren't the original's to fill this screen, for fingers if it has a thumb's height: larger letters,
+  // taller rows and no hints about keys.
+  void use_screen(graphics::menu_screen const &filled);
+  // Whether the page fills its screen, and in what places on it are given, whatever size it is drawn at.
+  bool fills_screen() const noexcept;
+  render::video_size page_size() const noexcept;
+  // How far a drag goes for each row of the page's list.
+  double drag_row() const noexcept;
+  // Moves a text, or a list longer than shows at once, by rows, as a drag does: positive towards its end.
+  // Returns how many it moved, either way.
+  int drag(int rows);
+  // Taps or clicks a place of the page as last drawn, in its places. What it took, for the session's record: a choice's
+  // number, a key's name, or "any" where any key goes on; none where there is nothing to tap.
+  std::optional<std::string> tap(double x, double y);
+  // What the page last drawn has to tap.
+  std::span<menu_spot const> tappable() const noexcept;
+  // Which of the pages that follow one another under one name shows: the story's pictures, the career's announcements, the
+  // guide's chapters, the help's screens, the radio's messages, the list of worlds or the report over it, and a notice over
+  // another.
+  unsigned int current_part() const noexcept;
+  // How often a key, a tap, a drag or the wheel has acted on the pages.
+  unsigned int acts() const noexcept;
   control_setup const &flight_controls() const noexcept;
   // A flight model chosen for this run, held over the pilot's setting the menus restored.
   void override_flight_model(bool beginner) noexcept;
@@ -259,6 +456,8 @@ public:
   // The heading or title of the screen last drawn, for the window's title; empty on screens drawn without one.
   std::string_view screen_title() const noexcept;
   bool quitting() const noexcept;
+  // Whether Escape does anything on the page: a phone's main menu has nothing before it.
+  bool goes_back() const noexcept;
   interface_page current_page() const noexcept;
 };
 

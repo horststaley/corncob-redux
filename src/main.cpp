@@ -28,6 +28,7 @@
 #include "game/flight_scene.h"
 #include "game/front_end.h"
 #include "game/key_input.h"
+#include "game/menu_touch.h"
 #include "game/session.h"
 #include "game/split_screen.h"
 #include "game/timing.h"
@@ -55,13 +56,15 @@ static_assert(GLFW_KEY_RIGHT_SUPER == corncob::platform::key::right_super && GLF
 static_assert(GLFW_KEY_0 == corncob::platform::key::digit_0 && GLFW_KEY_EQUAL == corncob::platform::key::equal && GLFW_KEY_RIGHT_BRACKET == corncob::platform::key::right_bracket);
 static_assert(GLFW_RELEASE == static_cast<int>(corncob::platform::key_action::release) && GLFW_PRESS == static_cast<int>(corncob::platform::key_action::press)
               && GLFW_REPEAT == static_cast<int>(corncob::platform::key_action::repeat));
+static_assert(decltype(corncob::game::key_state::consumed_button_releases){}.size() == GLFW_MOUSE_BUTTON_LAST + 1);
 static_assert(GLFW_MOD_SHIFT == corncob::platform::shift_modifier && GLFW_MOD_CONTROL == corncob::platform::control_modifier && GLFW_MOD_ALT == corncob::platform::alt_modifier);
-using corncob::game::activate_control;
 using corncob::game::applies;
 using corncob::game::match_over;
 
 struct window_state : corncob::game::key_state {
   corncob::render::framebuffer &frame;
+  corncob::render::display_aspect aspect;
+  corncob::game::menu_touch menu;
   double look_x{0};
   double look_y{0};
   double last_x{0};
@@ -82,7 +85,25 @@ void consume_held_keys(GLFWwindow *const window, corncob::game::key_state &state
 template<typename T> void act(GLFWwindow *const window, corncob::game::key_state &state, T const &use) {
   bool const over{match_over(state)};
   use();
-  if(over != match_over(state)) consume_held_keys(window, state);
+  if(over == match_over(state)) return;
+  consume_held_keys(window, state);
+  for(int button{GLFW_MOUSE_BUTTON_1}; button <= GLFW_MOUSE_BUTTON_LAST; ++button) {
+    if(glfwGetMouseButton(window, button) == GLFW_PRESS) state.consumed_button_releases.set(static_cast<unsigned int>(button));
+  }
+}
+
+// The place in the frame shown that a place in the window, as the cursor's, is over.
+corncob::render::frame_point place_in_frame(GLFWwindow *const window, corncob::render::framebuffer const &frame, corncob::render::display_aspect const aspect, double const x, double const y) {
+  int width{0};
+  int height{0};
+  glfwGetWindowSize(window, &width, &height);
+  int across{0};
+  int down{0};
+  glfwGetFramebufferSize(window, &across, &down);
+  // The frame is placed in the framebuffer's pixels, which may be finer than the window's units.
+  auto const placed{corncob::render::fit_viewport(across, down, static_cast<int>(frame.width), static_cast<int>(frame.height), aspect)};
+  return corncob::render::point_in_frame(x * across / std::max(width, 1), y * down / std::max(height, 1), placed.x, placed.y, placed.width, placed.height,
+                                         {frame.width, frame.height});
 }
 
 int startup_failure(std::string const &message) {
@@ -264,10 +285,16 @@ auto main(int const argc, char const *const argv[])->int {
   }
   renderer->initialise(game->camera().position, game->random_stream());
   corncob::resources::collection interface_assets{corncob::resources::front_end_asset()};
-  corncob::game::front_end front{interface_assets, *campaign, arguments.contains("skip-intro"), slalom_mode || scene || !arguments["theatre"].defaulted(), corncob::game::control_setup{
-    .joystick_device{arguments["joystick"].defaulted() ? (campaign->keyboard_control() ? -2 : -1) : joystick_device},
-    .beginner_flight{arguments["flight-model"].defaulted() ? (!campaign->active_pilot() || campaign->active_pilot()->beginner_flight()) : flight_model == "beginner"},
-  }, arguments.contains("no-music") ? std::optional{false} : std::nullopt};
+  std::optional<corncob::game::front_end> menus;
+  try {
+    menus.emplace(interface_assets, *campaign, arguments.contains("skip-intro"), slalom_mode || scene || !arguments["theatre"].defaulted(), corncob::game::control_setup{
+      .joystick_device{arguments["joystick"].defaulted() ? (campaign->keyboard_control() ? -2 : -1) : joystick_device},
+      .beginner_flight{arguments["flight-model"].defaulted() ? (!campaign->active_pilot() || campaign->active_pilot()->beginner_flight()) : flight_model == "beginner"},
+    }, arguments.contains("no-music") ? std::optional{false} : std::nullopt);
+  } catch(std::exception const &error) {
+    return startup_failure(error.what());                                      // The pilot's saved worlds, listed on the menus, can't be read.
+  }
+  auto &front{*menus};
   if(!arguments["flight-model"].defaulted()) front.override_flight_model(flight_model == "beginner");
   auto &preferences{front.options()};
   if(arguments.contains("fullscreen") && arguments.contains("windowed")) return startup_failure("use either --fullscreen or --windowed");
@@ -511,7 +538,7 @@ auto main(int const argc, char const *const argv[])->int {
   glfwMakeContextCurrent(window.get());
   glfwSwapInterval(1);
   bool sound_enabled{!arguments.contains("no-sound")};
-  window_state state{{.game{game}, .front{front}, .sound_enabled{sound_enabled}}, frame};
+  window_state state{{.game{game}, .front{front}, .sound_enabled{sound_enabled}}, frame, aspect, corncob::game::menu_touch{front}};
   state.scripted = scripted.has_value();
   corncob::platform::window_mode display_mode{*window};
   glfwSetWindowUserPointer(window.get(), &state);
@@ -529,11 +556,20 @@ auto main(int const argc, char const *const argv[])->int {
       if(action == GLFW_PRESS) state.front.bind_input(-1, button);
       return;
     }
-    if(!state.front.in_flight() || action != GLFW_RELEASE || !glfwGetWindowAttrib(window, GLFW_FOCUSED)) return;
-    bool const walking{state.game->player() == corncob::game::player_mode::on_foot && !state.game->remote_control()};
-    for(auto const &binding : state.front.options().bindings) {
-      if(applies(binding, walking) && binding.mouse == button) act(window, state, [&]{activate_control(state, binding.id);});
+    if(!state.front.in_flight() && button == GLFW_MOUSE_BUTTON_LEFT) {
+      double x{0};
+      double y{0};
+      glfwGetCursorPos(window, &x, &y);
+      auto const place{place_in_frame(window, state.frame, state.aspect, x, y)};
+      if(action == GLFW_PRESS) {
+        state.menu.press(place, glfwGetTime());
+      } else {
+        state.menu.release(place);
+      }
+      return;
     }
+    if(!state.front.in_flight() || !glfwGetWindowAttrib(window, GLFW_FOCUSED)) return;
+    act(window, state, [&]{corncob::game::handle_button(state, button, static_cast<corncob::platform::key_action>(action));});
   });
   glfwSetScrollCallback(window.get(), [](GLFWwindow *window, double, double y){
     auto &state{*static_cast<window_state*>(glfwGetWindowUserPointer(window))};
@@ -547,6 +583,7 @@ auto main(int const argc, char const *const argv[])->int {
     auto &state{*static_cast<window_state*>(glfwGetWindowUserPointer(window))};
     if(!state.mouse_captured || !glfwGetWindowAttrib(window, GLFW_FOCUSED)) {
       state.mouse_primed = false;
+      if(!state.scripted && !state.front.in_flight()) state.menu.move(place_in_frame(window, state.frame, state.aspect, x, y));
       return;
     }
     if(state.mouse_primed) {
@@ -557,9 +594,14 @@ auto main(int const argc, char const *const argv[])->int {
     state.last_y = y;
     state.mouse_primed = true;
   });
+  glfwSetWindowSizeCallback(window.get(), [](GLFWwindow *window, int, int){
+    // The cursor, held still, would be over another place of the menu.
+    static_cast<window_state*>(glfwGetWindowUserPointer(window))->menu.cancel();
+  });
   glfwSetWindowFocusCallback(window.get(), [](GLFWwindow *window, int focused){
     auto &state{*static_cast<window_state*>(glfwGetWindowUserPointer(window))};
     if(!focused) {
+      state.menu.cancel();
       state.look_x = state.look_y = 0;
       state.mouse_primed = state.mouse_captured = false;
       glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
@@ -1029,6 +1071,7 @@ auto main(int const argc, char const *const argv[])->int {
       front.render(frame);
       show_title(front.screen_title());
       presenter.present(frame);
+      state.menu.frame(glfwGetTime());
       ++frame_number;
       flight_shown = false;
       wait_for_next_frame();
@@ -1068,6 +1111,7 @@ auto main(int const argc, char const *const argv[])->int {
     } else {
       presenter.present(frame);
     }
+    state.menu.frame(glfwGetTime());
     flight_shown = drawn_live;
     wait_for_next_frame();
     if(frame_timer.running()) {

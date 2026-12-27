@@ -19,9 +19,10 @@ struct present_uniforms {
 
 } // anonymous namespace
 
-CGRect frame_placement(CGRect const area, render::video_size const size) {
+CGRect frame_placement(CGRect const area, render::video_size const size, bool const fills) {
   /// The frame is at most 1920 across, which a whole-number scale would leave small on wider screens
   if(size.width == 0 || size.height == 0) return CGRectNull;
+  if(fills) return area;
   double const scale{std::min(area.size.width / size.width, area.size.height / size.height)};
   double const width{size.width * scale};
   double const height{size.height * scale};
@@ -78,7 +79,7 @@ id<MTLTexture> metal_presenter::upload(std::array<id<MTLTexture>, 3> &textures, 
 }
 
 bool metal_presenter::present(render::framebuffer const *const pixels, id<MTLTexture> const texture, render::video_size const texture_size,
-                              render::framebuffer const *const readout, CGRect const area) {
+                              render::framebuffer const *const readout, CGRect const area, bool const fills) {
   @autoreleasepool {
     // The textures written now were last shown three frames ago, which the GPU must be done with.
     dispatch_semaphore_wait(in_flight, DISPATCH_TIME_FOREVER);
@@ -121,7 +122,7 @@ bool metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
         [commands commit];
         return false;
       }
-      CGRect const placed{frame_placement(area, size)};
+      CGRect const placed{frame_placement(area, size, fills)};
       double const scale{placed.size.width / size.width};
       present_uniforms uniforms{
         .rectangle{static_cast<float>(placed.origin.x), static_cast<float>(placed.origin.y), static_cast<float>(placed.size.width), static_cast<float>(placed.size.height)},

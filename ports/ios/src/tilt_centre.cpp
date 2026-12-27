@@ -62,6 +62,46 @@ bool tilt_centre::on_another(tilt_screen const &screen) const {
   return last_screen && (last_screen->width != screen.width || last_screen->height != screen.height || last_screen->quarters != screen.quarters);
 }
 
+void tilt_centre::start_afresh() {
+  tilt_steady_reset(&steady);
+  swivel_rate.reset();
+}
+
+void tilt_centre::swivel(tilt_reading &reading, motion_sample const &sample, double const since) {
+  // The same sample again.
+  if(since == 0 && swivel_rate) return;
+  // Gravity or a rotation not measured is no sample, rather than none turned.
+  auto const finite{[](tilt_vec3 const &v){return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);}};
+  if(!finite(sample.gravity) || !finite(sample.rotation)) {
+    swivel_rate.reset();
+    return;
+  }
+  bool const goes_on{swivel_rate && since > 0 && since <= TILT_STEADY_GAP_SECONDS};
+  double const nearer{goes_on ? since / (since + TILT_SWIVEL_FLAT_SECONDS) : 1};
+  auto const towards{[&](tilt_vec3 const &from, tilt_vec3 const &to){
+    return tilt_vec3{std::lerp(from.x, to.x, nearer), std::lerp(from.y, to.y, nearer), std::lerp(from.z, to.z, nearer)};
+  }};
+  swivel_gravity[0] = towards(swivel_gravity[0], sample.gravity);
+  swivel_gravity[1] = towards(swivel_gravity[1], swivel_gravity[0]);
+  double const rate{tilt_swivel_rate_held(sample.gravity, swivel_gravity[1], sample.rotation)};
+  if(goes_on) {
+    // As far as at the mean of the two samples' rates; steadied as the tilt is, so that a tremor wider than the play doesn't
+    // carry a drift through it. The angle steadied is measured from where the last left it, so it never goes round.
+    reading.swivelled = (*swivel_rate + rate) / 2 * since;
+    swivel_waiting += reading.swivelled / degrees;
+    swivel_steady.roll.value = 0;
+    double const through{tilt_steady_step(&swivel_steady, {swivel_waiting, 0}, since).roll};
+    swivel_waiting -= through;
+    reading.swivel = tilt_swivel_step(&swivel_behind, through * degrees, since);
+  } else {
+    // Primed, so that the first sample is steadied too.
+    swivel_steady = {.roll{.value{0}, .speed{0}, .primed{1}}, .pitch{}};
+    swivel_waiting = 0;
+    swivel_behind = 0;
+  }
+  swivel_rate = rate;
+}
+
 void tilt_centre::take(tilt_vec3 const &held, tilt_screen const &screen) {
   quarters = screen.quarters;
   if(*due == cause::level) {
@@ -70,7 +110,7 @@ void tilt_centre::take(tilt_vec3 const &held, tilt_screen const &screen) {
   }
   reference = tilt_recentre(*due == cause::level ? held : leaning(held, lean, screen.orientation), tilt_default_reference(screen.orientation));
   taken_in = screen.orientation;
-  tilt_steady_reset(&steady);
+  start_afresh();
   taken_for = *due;
   notes.push_back(line("centre") + (taken_for == cause::long_pause ? std::format(" away={:.1f}", away) : ""));
   due.reset();
@@ -113,15 +153,18 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
     // The screen turned over from one landscape to the other: the same hold has the device's x and y the other way round.
     reference = {-reference.x, -reference.y, reference.z};
     taken_in = screen.orientation;
-    tilt_steady_reset(&steady);
+    start_afresh();
     notes.push_back(std::format("event=turn orientation={}", ios::name(taken_in)));
   }
   // The steadying starts afresh after a screen not known to be in landscape, tilt off, or a time without readings, whether
   // or not gravity is measured meanwhile. The samples' own times don't show the last where the device slept in it.
   if(now - last_read > TILT_STEADY_GAP_SECONDS) returned = true;
-  if(returned || !screen.settled || !(sensitivity > 0)) tilt_steady_reset(&steady);
+  if(returned || !screen.settled || !(sensitivity > 0)) start_afresh();
   last_read = now;
-  if(!sample) return std::nullopt;
+  if(!sample) {
+    swivel_rate.reset();
+    return std::nullopt;
+  }
   // Each sample counts once, by how long after the last it was measured: the same one again leaves the tilt as it is, and
   // is no hold to take a centre from. Nor is the first after a time without readings, which may be from before it.
   double const since{std::exchange(returned, false) ? 0 : sample->at - sampled_at};
@@ -134,10 +177,15 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   if(due && since > 0 && !on_side && (flying || *due == cause::level) && !stale(now) && screen.settled) take(held, screen);
   if(!(sensitivity > 0)) return std::nullopt;
   // The first frame back from a long pause is read before the pause is known to have ended.
-  if(due || on_side || stale(now) || !screen.settled) return tilt_reading{.sensitivity{sensitivity}, .measured{false}};
+  if(due || on_side || stale(now) || !screen.settled) {
+    swivel_rate.reset();
+    return tilt_reading{.sensitivity{sensitivity}, .measured{false}};
+  }
   auto const measured{tilt_deflection(held, screen.orientation, reference)};
   auto const steadied{tilt_steady_step(&steady, measured, since)};
-  return tilt_reading{steadied, sensitivity};
+  tilt_reading reading{steadied, sensitivity};
+  swivel(reading, *sample, since);
+  return reading;
 }
 
 std::vector<std::string> tilt_centre::take_notes() {

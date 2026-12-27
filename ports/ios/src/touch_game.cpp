@@ -15,6 +15,7 @@
 #include "game/front_end.h"
 #include "game/joystick.h"
 #include "game/key_input.h"
+#include "game/menu_touch.h"
 #include "game/session.h"
 #include "game/statistics.h"
 #include "graphics/chase_hud.h"
@@ -46,7 +47,7 @@ using resolution_limits = render::resolution_limits;
 double constexpr frame_warm_up{1.0};
 
 // The menus' pages, by name, for the session's record.
-std::array<std::string_view, 53> constexpr page_names{
+auto constexpr page_names{std::to_array<std::string_view>({
   "title",
   "ending",
   "story",
@@ -55,6 +56,10 @@ std::array<std::string_view, 53> constexpr page_names{
   "demonstrations",
   "campaign_victory",
   "theatres",
+  "missions",
+  "mission",
+  "more",
+  "leaving",
   "new_theatre",
   "open_theatre",
   "theatre_records",
@@ -100,7 +105,7 @@ std::array<std::string_view, 53> constexpr page_names{
   "quit_confirmation",
   "outcome",
   "flight",
-};
+})};
 static_assert(page_names.size() == std::to_underlying(game::interface_page::flight) + 1, "every page has a name");
 
 std::string_view page_name(game::interface_page const page) {
@@ -199,7 +204,8 @@ struct touch_game::state {
   resources::collection expansion_assets;
   std::unique_ptr<game::front_end> front;
   bool sound_on;
-  std::optional<game::key_state> keys;                                         // Made with the front end.
+  std::optional<game::key_state> keys;                                         // Made with the front end,
+  std::optional<game::menu_touch> menu;                                        // as is this.
   std::bitset<keys::last + 1> held_keys{};
   audio::effects sound;
   audio::music music;
@@ -245,6 +251,8 @@ struct touch_game::state {
   bool walking_session{false};                                                 // Whether the walking hand walks this session's pilot,
   double aboard{-1};                                                           // the seconds the pilot has sat in the aircraft it is
                                                                                // to step out of, negative before.
+  double hand_time{0};                                                         // The made-up hand's clock: the seconds walked while it walks the
+                                                                               // pilot, and otherwise each frame's, a late one's a tenth at most.
   double walked{-1};                                                           // The seconds the session has walked the walking hand's
                                                                                // pilot since first seen walking; negative before,
   double walking_reported{-1};                                                 // last reported,
@@ -273,6 +281,9 @@ struct touch_game::state {
     bool by_controller{false};
     std::optional<tilt_reading> walking;
   } steered;
+  // How far the device swivelled on foot since the record's last walk line, and turned the pilot by it, in degrees.
+  double swivelled{0};
+  double swivel_turned{0};
 
   state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue);
   ~state();
@@ -333,6 +344,7 @@ touch_game::state::state(launch_options chosen, std::filesystem::path const &doc
   front = std::make_unique<game::front_end>(interface_assets, *campaign, options.skip_intro, scene != nullptr || options.theatre_chosen, std::nullopt,
                                             options.no_music ? std::optional{false} : std::nullopt);
   keys.emplace(game::key_state{.game{game}, .front{*front}, .sound_enabled{sound_on}});
+  menu.emplace(*front);
   keys->scripted = scripted.has_value();
   auto &settings{preferences()};
   // The screen fills the device; the 3D view takes its size from it, as the desktop game's does from its window.
@@ -806,11 +818,12 @@ void touch_game::state::observe(double const now, hands const &held) {
     log.line("stick", "source=controller x={:.3f} y={:.3f} rudder={:.3f}", held.stick_x, held.stick_y, held.rudder);
   } else if(steered.walking) {
     // On foot the tilt, steadied as it always is, held to the side and forward or back of its centre in degrees, the
-    // turn it asks for in degrees a second, positive right, and the view's pitch it holds in degrees, positive up.
+    // turn it asks for in degrees a second, positive right, and the view's pitch it holds in degrees, positive up; and how
+    // far the device swivelled since the last such line, and turned the pilot by it, in degrees, positive right.
     auto const &tilt{*steered.walking};
-    log.line("walk", "source={} roll={:.1f} pitch={:.1f} turn={:.1f} look={:.1f}", source, tilt.deflection.roll * 180.0 / std::numbers::pi,
+    log.line("walk", "source={} roll={:.1f} pitch={:.1f} turn={:.1f} look={:.1f} swivel={:.1f} swivel_turn={:.1f}", source, tilt.deflection.roll * 180.0 / std::numbers::pi,
              tilt.deflection.pitch * 180.0 / std::numbers::pi, tilt_walk_turn(tilt.deflection.roll, tilt.sensitivity),
-             tilt_walk_look(tilt.deflection.pitch, tilt.sensitivity));
+             tilt_walk_look(tilt.deflection.pitch, tilt.sensitivity), std::exchange(swivelled, 0), std::exchange(swivel_turned, 0));
   } else if(steered.stick) {
     // The stick as flown: steadied, as the device's tilt always is, unless the made-up tilt is flown raw.
     log.line("stick", "source={} x={} y={} steadied={:d}", source, steered.stick->axes.x, steered.stick->axes.y, !options.raw_tilt);
@@ -821,6 +834,9 @@ void touch_game::state::observe(double const now, hands const &held) {
     log.line("flight", "speed={:.0f} alt={:.0f} heading={:.0f} pitch={:.1f} roll={:.1f} throttle={} flaps={:d} ground={:d} stalled={:d} autopilot={:d}", readings.airspeed,
              readings.altitude, compass_degrees(craft.attitude.heading), signed_degrees(craft.attitude.pitch), signed_degrees(craft.attitude.roll), craft.throttle,
              craft.flaps, craft.on_ground, craft.stalled, game->autopilot_engaged());
+  } else if(here.player == game::player_mode::on_foot) {
+    // Where the pilot faces, by the compass, which grows turning right.
+    log.line("pilot", "heading={:.1f}", compass_degrees(static_cast<maths::angle>(-game->pilot().attitude.heading)));
   }
 }
 
@@ -846,6 +862,10 @@ touch_game::~touch_game() {
 
 void touch_game::set_view_size(render::video_size const pixels) {
   self->view_size = pixels;
+}
+
+void touch_game::set_menu_screen(graphics::menu_screen const &screen) {
+  self->front->use_screen(screen);
 }
 
 void touch_game::key(int const code, key_action const change, int const modifiers) {
@@ -875,6 +895,39 @@ void touch_game::control(game::control_id const id) {
   game::activate_control(*s.keys, id);
 }
 
+void touch_game::touch_menu(render::frame_point const at, double const now) {
+  auto &s{*self};
+  if(!s.keys->scripted) s.menu->press(at, now);
+}
+
+void touch_game::move_on_menu(render::frame_point const at) {
+  self->menu->move(at);
+}
+
+void touch_game::lift_from_menu(render::frame_point const at, double const held) {
+  /// Taps are recorded beside the pad's buttons, which the same presses are counted with
+  auto &s{*self};
+  auto const gesture{s.menu->release(at)};
+  if(!gesture || !s.session_log) return;
+  if(gesture->item) {
+    s.session_log->line("touch", "control=item held={:.3f} page={} item={}", held, page_name(gesture->page), *gesture->item);
+  } else {
+    s.session_log->line("scroll", "page={} rows={}", page_name(gesture->page), gesture->rows);
+  }
+}
+
+void touch_game::cancel_menu_touch() {
+  self->menu->cancel();
+}
+
+void touch_game::frame_seen(double const now) {
+  self->menu->frame(now);
+}
+
+void touch_game::menu_unseen() {
+  self->menu->unseen();
+}
+
 void touch_game::end_frame_timing() {
   /// The record closes now rather than when the next frame begins
   self->end_record();
@@ -893,6 +946,7 @@ void touch_game::leave() {
   // The time away isn't the last frame's.
   s.end_record();
   s.held_keys.reset();
+  s.menu->cancel();
   if(s.front->in_flight() && !s.keys->scripted) s.front->show_menu();
   s.game->suspend_clock();
   // The session hears of the menu now, not once the app is back, so that the time away is the menu's.
@@ -914,6 +968,8 @@ void touch_game::record(telemetry::recorder *const session) {
   s.session_log = session;
   s.last_seen.reset();
   s.sampled = -1;
+  s.swivelled = 0;
+  s.swivel_turned = 0;
   // What happened before it isn't its to tell.
   s.on_ground_seen.reset();
   auto const result{s.game->results()};
@@ -929,6 +985,15 @@ std::optional<tilt_vec3> touch_game::hand_gravity() const {
   if(!s.options.tilt_roll) return std::nullopt;
   bool const made{s.tilt_aloft && s.aloft_for >= 0.5};
   return made ? held_at(*s.options.tilt_roll, *s.options.tilt_back) : held_at(0.0, 40.0);
+}
+
+tilt_vec3 touch_game::hand_rotation() const {
+  /// None while a pause holds the walking hand
+  return self->options.tilt_walk && self->walking_live() ? walking_rotation(self->walked) : tilt_vec3{};
+}
+
+double touch_game::hand_time() const noexcept {
+  return self->hand_time;
 }
 
 char const *touch_game::hand_button() const {
@@ -1009,6 +1074,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   if(auto const relocation{front.take_relocation()}; relocation && s.game->player() == game::player_mode::in_aircraft) s.game->relocate(*relocation);
   double const elapsed{std::min(now - s.previous_time, 0.1)};
   s.previous_time = now;
+  s.hand_time += elapsed;
   if(s.tilt_aloft && front.in_flight() && !s.halted()) s.aloft_for += elapsed;
   front.advance(elapsed);
   game::input_state input;
@@ -1114,6 +1180,10 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
           input.stick.pitch = game::joystick_axis(stick->axes.y);
         } else if(walking_by_tilt) {
           walk_by_tilt(input, *tilt, s.game->pilot());
+          if(!s.halted()) {
+            s.swivelled += tilt->swivelled;
+            s.swivel_turned += tilt->swivel;
+          }
         }
       }
       input.weapons.gun = input.weapons.gun || held.gun;
@@ -1135,7 +1205,10 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       // fast-forward is held, which the simulator's runs never do.
       bool const walked_live{s.walked >= 0 && s.walking_live()};
       double const simulated{s.game->update_frame(now, input, fast_forwarding)};
-      if(walked_live) s.walked += simulated;
+      if(walked_live) {
+        s.walked += simulated;
+        s.hand_time += simulated - elapsed;                                    // As fast as the hand moves, fast forward too.
+      }
       if(s.aboard >= 0) s.aboard += simulated;
     }
     render::mark_frame(render::frame_part::simulation);
@@ -1162,6 +1235,8 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     }
     s.observer = s.game->camera();
   }
+  // Another time on foot starts its own sums; a moment without a measured tilt in this one leaves them.
+  if(!front.in_flight() || !s.on_foot()) s.swivelled = s.swivel_turned = 0;
   // Audio.
   s.music.select(s.audio_unavailable ? audio::music_cue::silent : front.music());
   auto audio_frame{audio::observe(*s.game)};
@@ -1202,7 +1277,11 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     front.set_joystick_found(held.controller || tilt.has_value());
     front.render(s.frame);
     shown.pixels = &s.frame;
+    shown.size = {s.frame.width, s.frame.height};
+    shown.fills = front.fills_screen();
+    shown.places = front.page_size();
     shown.naming = front.editing_name();
+    shown.back = front.goes_back();
     shown.settings = front.current_page() == game::interface_page::menu;
     shown.menu_text = shown.naming || front.asking_number() || front.current_page() == game::interface_page::briefing;
     s.frame_timer.cancel();
