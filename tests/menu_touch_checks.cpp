@@ -196,7 +196,7 @@ std::string difference(menus &one, menus &other, bool const pictured = true) {
   if(launch.has_value() != expected.has_value()) return "a launch";
   if(launch && (launch->theatre != expected->theatre || launch->invincible != expected->invincible || launch->comments != expected->comments
                 || launch->reserve_aircraft != expected->reserve_aircraft || launch->airfield != expected->airfield || launch->editing != expected->editing
-                || launch->recording != expected->recording || launch->training.has_value() != expected->training.has_value())) return "the launch";
+                || launch->recording != expected->recording || launch->two_players != expected->two_players || launch->training.has_value() != expected->training.has_value())) return "the launch";
   if(one.front.take_finish() != other.front.take_finish()) return "the sortie's end";
   if(one.front.take_map() != other.front.take_map()) return "the map";
   if(files_in(one.folder) != files_in(other.folder)) return "the career's files";
@@ -315,6 +315,9 @@ std::vector<scenario> scenarios() {
       for(int n{0}; n != 40 && shown.front.current_page() != last; ++n) shown.front.command(accept);
     };
   }};
+  auto offered{[](bool const controller){
+    return [controller](menus &shown){shown.front.offer_two_players(controller);};
+  }};
   // The same after a flight the menus launched, which they offer again.
   auto flown{[report](std::string letters){
     return [report, letters = std::move(letters)](menus &shown){
@@ -327,6 +330,8 @@ std::vector<scenario> scenarios() {
   }};
   std::vector<scenario> all{
     {"the original main menu", "pilots", typed(""), menu, numbers(11)},
+    {"the original main menu with two players", "pilots", offered(true), menu, numbers(12)},
+    {"the original main menu with two players and no controller", "pilots", offered(false), menu, numbers(12)},
     {"paused menu", "pilots", flying([](auto &front){front.show_menu();}), menu, numbers(4)},
     {"end of the sortie", "pilots", flying([](auto &front){front.ask_to_end_sortie();}), quit_confirmation, numbers(2)},
     {"campaigns", "pilots", typed("s"), campaigns, numbers(9)},
@@ -432,6 +437,8 @@ std::vector<scenario> scenarios() {
   all.append_range(std::vector<scenario>{
     {"main menu", "pilots", typed(""), menu, numbers(5) + " escape"},
     {"more", "pilots", typed("r"), more, numbers(12) + " escape"},
+    {"more with two players", "pilots", [offered](menus &shown){shown.type("r"); offered(true)(shown);}, more, numbers(13) + " escape"},
+    {"more with two players and no controller", "pilots", [offered](menus &shown){shown.type("r"); offered(false)(shown);}, more, numbers(13) + " escape"},
     {"leaving", "pilots", typed("~"), leaving, numbers(2) + " escape"},
     {"graphics", "pilots", typed("o"), control_setup, options(9)},
     {"controls' options", "pilots", typed("oc"), control_setup, options(4, 0, true)},
@@ -1320,6 +1327,58 @@ void check_touch(workshop const &shop) {
   check(tap(place(0), 0).has_value() && front.in_flight(), "a tap after a flight of no frame at all is refused");
 }
 
+void check_two_players(workshop const &shop, std::string_view const from) {
+  /// A press and its lift on the choice that starts a game for two, with a controller and without
+  auto const all{scenarios()};
+  auto const &chosen{*std::ranges::find(all, from, &scenario::name)};
+  auto const about{" of " + chosen.name};
+  auto const shown{shop.open(chosen, "one")};
+  auto &front{shown->front};
+  unsigned int const count{static_cast<unsigned int>(std::ranges::count_if(front.tappable(), [](game::menu_spot const &each){return std::holds_alternative<unsigned int>(each.act);}))};
+  game::menu_touch touch{front};
+  double now{100};
+  auto show{[&]{
+    shown->draw();
+    touch.frame(now);
+    now += 1;
+  }};
+  auto place{[&]{
+    for(auto const &spot : front.tappable()) {
+      if(spot.act == decltype(spot.act){count}) return render::frame_point{(spot.left + spot.right) / 2.0, (spot.top + spot.bottom) / 2.0};
+    }
+    throw std::runtime_error{"no choice of two players to tap"};
+  }};
+  front.offer_two_players(false);
+  show();
+  auto const row{place()};
+  touch.press(row, now);
+  check(!touch.release({row.x, row.y - 40}) && front.current_page() == chosen.page, "a drag from the choice of two players" + about + " chose something");
+  show();
+  touch.press(row, now);
+  auto const refused{touch.release(row)};
+  check(refused && refused->item == std::to_string(count) && front.current_page() == interface_page::notice && !front.take_launch(), "a click on the choice of two players" + about + " doesn't ask for a controller");
+  show();
+  touch.press(row, now);
+  auto const read{touch.release(row)};
+  check(read && read->item == "any" && front.current_page() == chosen.page && !front.take_launch(), "a click on the notice doesn't go back to where it" + about + " was raised");
+
+  // Connected since the menu was drawn, as a controller may be at any time.
+  show();
+  touch.press(row, now);
+  front.offer_two_players(true);
+  auto const started{touch.release(row)};
+  auto const launch{front.take_launch()};
+  check(started && started->item == std::to_string(count) && launch && launch->two_players, "a click on the choice of two players" + about + " doesn't start their game");
+
+  auto const lettered{shop.open(chosen, "two")};
+  lettered->type("w");
+  check(!lettered->front.take_launch() && lettered->front.current_page() == chosen.page, "the letter of two players' choice" + about + " does something where it isn't offered");
+  lettered->front.offer_two_players(true);
+  lettered->type("w");
+  auto const typed{lettered->front.take_launch()};
+  check(typed && typed->two_players, "the letter of two players' choice" + about + " doesn't start their game");
+}
+
 } // anonymous namespace
 
 int main(int const argc, char const *const argv[]) {
@@ -1351,6 +1410,8 @@ int main(int const argc, char const *const argv[]) {
   check_radio(shop);
   check_mission_drag(shop);
   check_touch(shop);
+  check_two_players(shop, "the original main menu");
+  check_two_players(shop, "more");
   std::filesystem::remove_all(scratch);
   if(failures != 0) return EXIT_FAILURE;
   std::cout << std::format("taps, clicks, drags and the wheel: all checks passed, on {} pages\n", seen.size());

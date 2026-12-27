@@ -203,15 +203,16 @@ private:
   void leave_aircraft();
   void retain_aircraft();
   void refresh_enemies();
-  std::optional<world::placed_object> body(bool on_foot) const;
+  std::optional<world::placed_object> body(player_state const &state, bool on_foot) const;
+  graphics::player_presence presence(player_state const &state, bool on_foot) const;
   std::optional<graphics::flown_aircraft> flown(bool on_foot) const;
   std::optional<graphics::aircraft_wake> wake() const;
   std::optional<graphics::surface_demand> surfaces() const;
   maths::world_position gun_aim() const;
   maths::world_position observer() const;                                      // camera().position, without the rest.
-  bool viewing_on_foot() const;
 
 public:
+  bool viewing_on_foot() const;                                                // The camera follows the pilot rather than the aircraft.
   session(resources::geometry_bank const &geometry, world::theatre theatre, bool reserve_aircraft = false);
   void press(action command);
   // A second player, aboard a standard aircraft standing at this place. Commands, readings and views are the selected

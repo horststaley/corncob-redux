@@ -305,6 +305,9 @@ void handle_key(key_state &state, int const key, key_action const change, int co
     front.abort_sortie();
     return;
   }
+  // One of two players has no invulnerability, and neither has a tower to call or a career to score.
+  if(game->two_players() && (key == keys::function(2) || key == keys::function(3)
+    || (key == keys::letter('I') && (modifiers & platform::alt_modifier) != 0))) return;
   if(key == keys::letter('I') && (modifiers & platform::alt_modifier) != 0) {
     game->press(action::toggle_invulnerability);
     return;

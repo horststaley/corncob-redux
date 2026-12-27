@@ -21,11 +21,11 @@ int constexpr gap{4};                                                          /
 int constexpr heading_height{36};
 
 // The rest of the game, as it stands down one column and then the other.
-std::array<std::string_view, 12> constexpr more_choices{
+std::array<std::string_view, 12> constexpr more_names{
   "High \\Scores", "\\Campaigns", "\\Demonstrations", "World \\Builder", "\\Title animation", "\\Registration",
   "\\Manual", "Manuals as \\PDF", "B\\uilder's manual", "\\Hints", "Original menus' \\Info", "E\\xit game",
 };
-unsigned int constexpr more_rows{more_choices.size() / 2};
+unsigned int constexpr more_rows{more_names.size() / 2};
 
 // An option by its row in the original menus' list, or after that list's end.
 struct option_row {
@@ -277,18 +277,20 @@ void front_end::render_home(render::framebuffer &target) const {
 }
 void front_end::render_more(render::framebuffer &target) const {
   /// All else the original main menu and its campaign menu lead to
+  static_assert(more_names.size() == more_choices);
   page_canvas canvas{target, menu_font, page_screen};
   draw_heading(canvas, 20, "More", pilot_in_short());
   int constexpr top{40};
-  int const pitch{(page_foot() + gap - top) / static_cast<int>(more_rows)};
-  for(unsigned int n{0}; n != more_choices.size(); ++n) {
-    int const left{n < more_rows ? 8 : 322};
-    int const y{top + static_cast<int>(n % more_rows) * pitch};
-    page_canvas::box const area{left, y, left + 310, y + pitch - gap};
+  int const pitch{(page_foot() + gap - top) / static_cast<int>(more_rows + (two_player_pad ? 1 : 0))};
+  for(unsigned int n{0}; n != choice_count(); ++n) {
+    bool const both{n == more_choices};                                        // Two players, under both columns.
+    int const left{n < more_rows || both ? 8 : 322};
+    int const y{top + static_cast<int>(both ? more_rows : n % more_rows) * pitch};
+    page_canvas::box const area{left, y, both ? 632 : left + 310, y + pitch - gap};
     canvas.card(area, n == selection);
     int const halfway{(area.top + area.bottom) / 2};
     if(n == selection) canvas.text(left + 5, halfway, "\x10", label, page_canvas::yellow);
-    lettered(canvas, left + 24, halfway, more_choices[n], label, n == selection ? page_canvas::yellow : page_canvas::white);
+    lettered(canvas, left + 24, halfway, both ? "T\\wo players on one screen" : more_names[n], label, n == selection ? page_canvas::yellow : page_canvas::white);
     spot(area, n);
   }
   draw_keys(canvas, "Click, or arrows and Enter   Letters work too", "Esc: back");
@@ -397,6 +399,9 @@ void front_end::choose_more() {
     break;
   case 11:
     leave_game();
+    break;
+  case more_choices:
+    launch_two_players();
     break;
   }
 }

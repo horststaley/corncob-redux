@@ -9,6 +9,7 @@
 #include <vector>
 #include "platform/storage.h"
 #include "game/report_format.h"
+#include "game/two_players.h"
 #include "render/palette.h"
 #include "resources/airfield_survey.h"
 #include "resources/assets.h"
@@ -255,6 +256,18 @@ void front_end::launch() {
   }
   if(settings.last_mission != flown) remember([&flown](preferences &kept){kept.last_mission = flown;});
 }
+void front_end::launch_two_players() {
+  /// Not one of the pilot's missions, so it isn't what flies again
+  if(*two_player_pad) {
+    pending_launch = launch_request{
+      .theatre{two_player_world},
+      .comments{false},
+      .two_players{true},
+    };
+  } else {
+    notice("Two players need a controller: one for the second player,\nwith the first at the keyboard, or one each.\nConnect one and choose this again.");
+  }
+}
 launch_request front_end::training_launch() const {
   return {
     .theatre{"training"},
@@ -365,6 +378,9 @@ void front_end::accept() {
           break;
         case 10:
           leave_game();
+          break;
+        case 11:
+          launch_two_players();
           break;
         }
       }
@@ -1191,6 +1207,15 @@ void front_end::finish_editing() {
   // A pause has led back to its own menu. The original menus, chosen during it, have no More to come back to.
   menu_before = settings.classic_menus ? interface_page::menu : flight_before;
 }
+void front_end::finish_two_players() {
+  /// Two players' game leaves no result, score or saved theatre behind
+  session_running = false;
+  pending_finish = pending_abort = false;
+  // Back to the choice that started it, the last of its menu, to play again. The main menu's own is still to fly again.
+  remembered_selection.erase(interface_page::menu);
+  navigate(settings.classic_menus ? interface_page::menu : interface_page::more);
+  selection = choice_count() - 1;
+}
 void front_end::begin_flight() {
   /// A newly created native session owns the selected theatre until its sortie ends
   session_running = true;
@@ -1351,9 +1376,9 @@ unsigned int front_end::choice_count() const {
   /// Counts describe the original selectable entries, excluding status text and panel decorations
   switch(page) {
   case interface_page::menu:
-    return session_running ? 4 : at_home() ? 5 : 11;
+    return session_running ? 4 : at_home() ? 5 : two_player_pad ? 12 : 11;
   case interface_page::more:
-    return 12;
+    return more_choices + (two_player_pad ? 1 : 0);
   case interface_page::leaving:
     return 2;
   case interface_page::roster:
@@ -1416,6 +1441,9 @@ void front_end::set_renderer_problem(std::string reason) {
 void front_end::set_joystick_found(bool const found) noexcept {
   joystick_found = found;
 }
+void front_end::offer_two_players(bool const controller_connected) noexcept {
+  two_player_pad = controller_connected;
+}
 void front_end::set_fullscreen(bool const enabled) {
   ++acted;
   settings.fullscreen = enabled;
@@ -1468,11 +1496,12 @@ bool front_end::bind_input(int const key, int const mouse) {
   return true;
 }
 void front_end::choose_beside(int const by) {
-  /// Left and right between the boxes beside each other on the main menu, the columns, and the two answers
+  /// Left and right between the boxes beside each other on the main menu, the columns, and the two answers. Nothing is beside
+  /// the box for two players, under both columns
   int const count{static_cast<int>(choice_count())};
   if(at_home() && selection != 0) selection = selection % 2 == 0 ? selection - 1 : selection + 1;
   if(page == interface_page::leaving) selection = static_cast<unsigned int>((static_cast<int>(selection) + count + by) % count);
-  if(page == interface_page::more) selection = static_cast<unsigned int>((static_cast<int>(selection) + count + by * count / 2) % count);
+  if(page == interface_page::more && selection < more_choices) selection = (selection + more_choices / 2) % more_choices;
 }
 void front_end::adjust_setting(int const direction) {
   switch(chosen_option()) {
@@ -2034,10 +2063,10 @@ void front_end::character(uint32_t const codepoint) {
   std::string_view shortcuts;
   switch(page) {
   case interface_page::menu:
-    if(!session_running) shortcuts = at_home() ? "fmpor" : "dcthsomvpix";
+    if(!session_running) shortcuts = at_home() ? "fmpor" : two_player_pad ? "dcthsomvpixw" : "dcthsomvpix";
     break;
   case interface_page::more:
-    shortcuts = "scdbtrmpuhix";
+    shortcuts = two_player_pad ? "scdbtrmpuhixw" : "scdbtrmpuhix";
     break;
   case interface_page::leaving:
     shortcuts = codepoint == 'y' || codepoint == 'Y' || codepoint == 'n' || codepoint == 'N' ? "yn" : "xs";
