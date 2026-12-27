@@ -1,0 +1,735 @@
+#!/usr/bin/env python3
+"""Writes the snowy mall, GEN-245's open-air shopping centre at Christmas, in assets/worlds/snowmall.
+
+The world follows a real open-air mall's layout: its buildings' outlines, its walkways, car parks and roads are where the
+real ones are, from OpenStreetMap's data, (c) OpenStreetMap contributors, under the Open Database Licence (ODbL) 1.0,
+https://www.openstreetmap.org/copyright; the outlines below, simplified and turned from that data, are under that licence
+too. Every name, sign, colour and model is original: no real mall's, shop's or city's name or logo is here.
+
+- snowmall.cct: the objects, the airstrip in the north car park, its control tower and the aircraft;
+- snowmall.twr: the sky, atmosphere and briefing;
+- snowmall.scenery: the shops, walkways, car parks, roads, trees and cars, under snow, and the snow that falls on them.
+
+docs/snowmall describes the mall and docs/world-scenery.md the scenery's format. Run from the repository root:
+
+    python3 tools/make_snowmall.py              # writes the world's files and their provenance
+    python3 tools/make_snowmall.py --check      # checks that the files hold what this script writes
+    python3 tools/make_snowmall.py --pictures docs/snowmall   # also draws the map, with Pillow
+
+The layout is in the real mall's metres, east and north of its middle after turning it 43 degrees anticlockwise, which
+sets its walkways along the world's axes, as solid boxes need. A metre is SCALE world units.
+"""
+import argparse
+import hashlib
+import json
+import math
+import pathlib
+import sys
+
+import make_cobworks as kit
+from make_cobworks import BLACK, BLUE, DARK_GREY, LIGHT_BLUE, LIGHT_GREY, LIGHT_RED, RED, WHITE, YELLOW
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+FOLDER = ROOT / 'assets' / 'worlds' / 'snowmall'
+
+TITLE = 'The Snowy Mall'                  # A working name, until the owner picks one.
+SCALE = 16                                # World units to the real mall's metre.
+INSET = 4                                 # Metres each building stands back from its real outline, to widen the walkways.
+ORIGIN = (9500, 12800)                    # The mall's middle in the world: the whole site is in one neighbourhood.
+SNOW_TOP = 4000                           # How high the snow falls from, in world units.
+
+# EGA palette indices the world gives its own colours: fir green, as green itself is the tiles' snow, warm stone and brick
+# walls, and the blue shade of snow.
+FIR, BRICK, STONE, SHADE = 3, 5, 6, 13
+PALETTE = {FIR: (6, 29, 18), BRICK: (42, 23, 17), STONE: (54, 45, 33), SHADE: (46, 51, 59)}
+SKY = (31, 39, 52)                        # A grey-blue snow sky, well under the snow's white.
+GROUND = (57, 59, 63)                     # Snow, a little under the roofs' white.
+
+# Heights in metres.
+ONE_STOREY, TWO_STOREYS, STORE, GARAGE = 8.5, 12, 18, 11
+# The buildings: outline, height, the colours of the walls that face north and south and of those that face east and west,
+# and whether shopfronts line them. The five big stores have a name on their fronts: see SIGNS.
+BUILDINGS = {
+    'zoomingdales': ([(26, 113), (25, 169), (94, 169), (93, 112)], STORE, (LIGHT_GREY, DARK_GREY), False),
+    'spaceys': ([(8, -79), (100, -77), (100, -156), (8, -156)], STORE, (STONE, BRICK), False),
+    'neiman_martians': ([(30, -242), (49, -223), (80, -223), (98, -242), (98, -273), (79, -292), (49, -292), (30, -273)],
+                        STORE, (STONE, LIGHT_GREY), False),
+    'snowstrom': ([(166, -555), (218, -529), (232, -503), (216, -474), (203, -481), (189, -452), (191, -444), (155, -429),
+                   (125, -451), (109, -478), (123, -496), (139, -501)], STORE, (LIGHT_GREY, DARK_GREY), False),
+    'restoration_spaceware': ([(-212, 61), (-211, 103), (-168, 103), (-168, 61)], TWO_STOREYS + 2, (LIGHT_GREY, DARK_GREY), False),
+    'north_west': ([(-165, 156), (-165, 225), (-132, 225), (-132, 156)], TWO_STOREYS, (STONE, BRICK), True),
+    'grill': ([(-57, 141), (-55, 172), (-46, 178), (-28, 178), (-28, 141)], ONE_STOREY, (BRICK, STONE), True),
+    'corner': ([(146, 178), (152, 181), (191, 223), (145, 222)], ONE_STOREY, (BRICK, STONE), True),
+    'block_a': ([(-150, 58), (-129, 58), (-131, 109), (-150, 108)], ONE_STOREY, (STONE, BRICK), True),
+    'block_b': ([(-122, 50), (-82, 50), (-82, 64), (-21, 64), (-22, 110), (-122, 111)], ONE_STOREY, (STONE, LIGHT_GREY), True),
+    'block_c': ([(-139, -14), (-130, -22), (-81, -20), (-81, 11), (-88, 11), (-88, 36), (-138, 40)], ONE_STOREY, (BRICK, STONE), True),
+    'block_d': ([(-80, -68), (-22, -68), (-21, 59), (-67, 59), (-67, -49), (-80, -49)], ONE_STOREY, (STONE, BRICK), True),
+    'block_e': ([(-8, 10), (51, 12), (52, 55), (-7, 55)], TWO_STOREYS, (LIGHT_GREY, STONE), True),
+    'block_f': ([(-7, 63), (52, 62), (50, 101), (1, 110), (-9, 105), (-12, 97)], TWO_STOREYS, (STONE, BRICK), True),
+    'block_g': ([(-6, -69), (55, -69), (56, -7), (37, -7), (37, 1), (-8, 0)], ONE_STOREY, (STONE, LIGHT_GREY), True),
+    'block_h': ([(62, -69), (100, -69), (100, -1), (63, -1)], ONE_STOREY, (BRICK, STONE), True),
+    'block_i': ([(63, 7), (98, 8), (98, 51), (64, 51)], TWO_STOREYS, (STONE, BRICK), True),
+    'block_j': ([(64, 58), (101, 58), (98, 102), (65, 101)], ONE_STOREY, (LIGHT_GREY, STONE), True),
+    'block_k': ([(-84, -148), (-75, -158), (-55, -137), (-7, -136), (-7, -93), (-21, -83), (-22, -78), (-80, -80)], ONE_STOREY,
+                (STONE, BRICK), True),
+    'plaza_west': ([(-52, -146), (-54, -178), (9, -242), (18, -243), (51, -208), (26, -183), (-4, -163), (-4, -145)], ONE_STOREY,
+                   (LIGHT_GREY, STONE), True),
+    'plaza_east': ([(41, -158), (100, -158), (100, -195), (90, -210), (69, -189), (58, -191), (41, -173)], ONE_STOREY,
+                   (STONE, LIGHT_GREY), True),
+    'garage_north': ([(114, -136), (117, 58), (193, 57), (189, -137)], GARAGE, (LIGHT_GREY, LIGHT_GREY), False),
+    'garage_south': ([(119, -171), (118, -237), (143, -303), (193, -306), (258, -279), (211, -171)], GARAGE, (LIGHT_GREY, LIGHT_GREY), False),
+    'electric_cars': ([(113, -344), (97, -303), (113, -293), (133, -337)], ONE_STOREY, (LIGHT_GREY, DARK_GREY), False),
+    'kitchens': ([(244, -490), (287, -471), (254, -398), (236, -406), (207, -431)], TWO_STOREYS, (STONE, BRICK), False),
+}
+# Roofs over the walkways, on posts, that no snow falls under: the pavilion where Santa will sit, and two canopies. Each
+# is its outline and its height in metres.
+PAVILIONS = {'pavilion': ([(-20, -85), (-20, -66), (7, -66), (7, -85)], 11), 'canopy_west': ([(-21, 0), (-8, 0), (-8, 26), (-21, 26)], 10),
+             'canopy_east': ([(52, 47), (64, 47), (64, 66), (52, 66)], 13)}
+# Paving, cleared of snow, between the shops; car parks; and roads, by their middle lines and widths, all in metres.
+PAVING = [[(-126, 46), (-126, 118), (108, 118), (108, 46)], [(-88, -86), (-88, 46), (108, 46), (108, -86)],
+          [(-58, -160), (-58, -86), (106, -86), (106, -160)], [(-58, -180), (-58, -160), (106, -160), (106, -217), (88, -221), (-14, -221)],
+          [(-14, -221), (106, -221), (106, -240), (4, -240)], [(6, -240), (30, -240), (30, -262), (22, -256)]]
+CAR_PARKS = {
+    # Cut away along the runway, which the surface would hide, as it lies on the ground.
+    'north': [(-114, 133), (-114, 226), (144, 226), (142, 177), (199, 178), (196, 88), (118, 89), (107, 181), (9, 181), (10, 128)],
+    'north_edge': [(-114, 240), (-114, 256), (144, 256), (144, 240)],
+    'north_west': [(-204, 135), (-204, 236), (-168, 236), (-168, 153), (-168, 135)],
+    'west': [(-147, -75), (-101, -75), (-101, -37), (-155, -31), (-157, 26), (-166, 38), (-214, 38), (-207, -9), (-190, -72)],
+    'plum': [(-170, -95), (-102, -210), (-63, -195), (-101, -154), (-101, -88), (-160, -88)],
+    'boulevard': [(-47, -212), (50, -315), (8, -359), (2, -366), (-80, -245)],
+    'south': [(20, -365), (109, -338), (92, -306), (65, -312)],
+    'snowstrom_west': [(50, -512), (35, -499), (30, -424), (76, -400), (106, -461), (99, -488)],
+    'snowstrom_east': [(285, -340), (175, -374), (193, -415), (260, -390), (296, -470), (316, -470), (330, -430)],
+}
+ROADS = [
+    ([(-222, 270), (-224, 199), (-234, 54), (-229, 0), (-214, -45), (-197, -92), (-150, -165), (-102, -240), (-50, -325), (-2, -400),
+      (20, -470), (22, -570)], 20),
+    ([(-250, 270), (330, 270)], 20),
+    ([(213, 260), (213, -110), (226, -154), (262, -235), (298, -310), (350, -430), (385, -520)], 20),
+    ([(-2, -400), (110, -364), (205, -331), (298, -307), (375, -285)], 18),
+    ([(110, 81), (109, -246), (133, -306), (152, -350), (160, -420)], 8),
+    ([(-13, 122), (-123, 123), (-160, 122), (-160, 40)], 7),
+    ([(-160, 40), (-151, -28), (-95, -33), (-95, -141), (-86, -163), (47, -302), (66, -305), (106, -281)], 7),
+    ([(-51, -198), (-100, -238)], 8), ([(-196, -86), (-95, -82)], 8), ([(110, 74), (213, 74)], 8), ([(110, -164), (222, -152)], 9),
+]
+# The runway lies along the north edge of the north car park, clear of every building beyond its ends.
+RUNWAY_WEST, RUNWAY_Y, RUNWAY_PIECES = -108, 233, 10
+CLEAR_OF_RUNWAY = 15                      # Metres either side of its middle that no car, tree or lamp stands in.
+FAR_FRONTS, FAR_SMALL = 1400, 1200        # How far off shopfronts and small things give way to plainer models, ...
+DISTANT_FRONTS, DISTANT_SMALL = 3200, 2400   # ... and those to the plainest.
+CAR_COLOURS = [RED, BLUE, DARK_GREY, FIR, LIGHT_GREY, BRICK]
+AWNINGS = [RED, FIR, BLUE, LIGHT_RED]
+# The names on the big stores: the building, the side it is on, the letters' colour, the board's, and the letters' cell in world units.
+SIGNS = [
+    ('zoomingdales', 'ZOOMINGDALE\'S', 'south', WHITE, BLACK, 9), ('zoomingdales', 'ZOOMINGDALE\'S', 'north', WHITE, BLACK, 9),
+    ('spaceys', 'SPACEY\'S', 'west', WHITE, RED, 13), ('spaceys', 'SPACEY\'S', 'north', WHITE, RED, 13),
+    ('neiman_martians', 'NEIMAN\nMARTIANS', 'north', BLACK, WHITE, 7), ('neiman_martians', 'NEIMAN\nMARTIANS', 'south', BLACK, WHITE, 7),
+    ('snowstrom', 'SNOWSTROM', 'north', WHITE, BLUE, 9),
+    ('restoration_spaceware', 'RESTORATION\nSPACEWARE', 'south', WHITE, DARK_GREY, 7),
+    ('restoration_spaceware', 'RESTORATION\nSPACEWARE', 'east', WHITE, DARK_GREY, 7),
+]
+kit.FONT.setdefault('\'', ['00100', '00100', '01000', '00000', '00000', '00000', '00000'])
+
+
+def scatter(*numbers):
+    """A share, 0 to 1, by the numbers alone, so that every run writes the same mall."""
+    value = 0x811c9dc5
+    for number in numbers:
+        value = ((value ^ (int(number) & 0xffffffff)) * 0x01000193) & 0xffffffff
+        value ^= value >> 15
+    return ((value * 0x9e3779b9) & 0xffffffff) / 2 ** 32
+
+
+def area(points):
+    return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(points, points[1:] + points[:1])) / 2
+
+
+def inset(points, distance):
+    """An outline moved in by `distance`, its corners where its moved sides meet, anticlockwise."""
+    if area(points) < 0:
+        points = points[::-1]
+    sides = []
+    for a, b in zip(points, points[1:] + points[:1]):
+        length = math.dist(a, b)
+        dx, dy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+        sides.append(((a[0] - dy * distance, a[1] + dx * distance), (dx, dy)))
+    result = []
+    for (p, d), (q, e) in zip(sides[-1:] + sides[:-1], sides):
+        cross = d[0] * e[1] - d[1] * e[0]
+        if abs(cross) < 1e-6:
+            result.append(q)
+            continue
+        t = ((q[0] - p[0]) * e[1] - (q[1] - p[1]) * e[0]) / cross
+        result.append((p[0] + d[0] * t, p[1] + d[1] * t))
+    return result
+
+
+def spans(points, y):
+    """Where a level line crosses an outline, in pairs, west to east."""
+    crossings = []
+    for (ax, ay), (bx, by) in zip(points, points[1:] + points[:1]):
+        if (ay <= y) != (by <= y):
+            crossings.append(ax + (y - ay) * (bx - ax) / (by - ay))
+    crossings.sort()
+    return list(zip(crossings[::2], crossings[1::2]))
+
+
+def trapezoids(points, tallest):
+    """An outline cut into convex pieces with level tops and bottoms, none taller than `tallest` nor leaning by more than half that: (y0, west, east at y0,
+    y1, west, east at y1)."""
+    levels = sorted({round(y, 6) for _, y in points})
+    result = []
+    for low, high in zip(levels, levels[1:]):
+        if high - low < 1e-3:
+            continue
+        hair = (high - low) * 1e-6
+        lean = max((abs(a - b) for low_span, high_span in zip(spans(points, low + hair), spans(points, high - hair))
+                    for a, b in zip(low_span, high_span)), default=0)
+        parts = max(1, math.ceil((high - low) / tallest), math.ceil(lean * 2 / tallest))
+        for part in range(parts):
+            y0, y1 = low + (high - low) * part / parts, low + (high - low) * (part + 1) / parts
+            for (a, b), (c, d) in zip(spans(points, y0 + hair), spans(points, y1 - hair)):
+                result.append((y0, a, b, y1, c, d))
+    return result
+
+
+def scaled(points):
+    return [(x * SCALE, y * SCALE) for x, y in points]
+
+
+class Site:
+    """The mall's scenery, its larger pieces cut to a model's reach and gathered into models by where they stand."""
+    CELL, PIECE = 600, 440                # World units: a piece stays within a cell's middle by a model's reach.
+
+    def __init__(self):
+        self.scenery = kit.Scenery(ORIGIN, PALETTE, 'tools/make_snowmall.py', 'docs/snowmall')
+        self.cells = {}
+        self.order = []
+
+    def cell(self, group, x, y):
+        """The group's models round here, near, far and distant, in the world's axes."""
+        key = (group, math.floor(x / self.CELL), math.floor(y / self.CELL))
+        if key not in self.cells:
+            name = f'{group}_{key[1]}_{key[2]}'.replace('-', 'm')
+            self.cells[key] = (kit.Model(name, group.replace('_', ' ')), kit.Model(f'{name}_far', f'{group.replace("_", " ")}, from afar'),
+                               kit.Model(f'{name}_distant', f'{group.replace("_", " ")}, from far off'))
+            self.order.append(key)
+        return self.cells[key]
+
+    def polygon(self, group, colour, points, near=True, far=True, distant=None, by=None):
+        """A shape of the group's, in the models round it, or round `by`, the wall it is on."""
+        x, y = by or (sum(p[axis] for p in points) / len(points) for axis in (0, 1))
+        models = self.cell(group, x, y)
+        for model, wanted in zip(models, (near, far, far if distant is None else distant)):
+            if wanted:
+                model.polygon(colour, points)
+
+    def solid(self, group, low, high):
+        self.cell(group, (low[0] + high[0]) / 2, (low[1] + high[1]) / 2)[0].solid(low, high)
+
+    def flat(self, group, colour, points, z, far=True):
+        """A level surface over an outline in world units."""
+        for y0, a, b, y1, c, d in trapezoids(points, self.PIECE):
+            parts = max(1, math.ceil(max(b - a, d - c) / self.PIECE))
+            for part in range(parts):
+                s, t = part / parts, (part + 1) / parts
+                corners = [(a + (b - a) * s, y0, z), (a + (b - a) * t, y0, z), (c + (d - c) * t, y1, z), (c + (d - c) * s, y1, z)]
+                corners = [p for i, p in enumerate(corners) if math.dist(p, corners[i - 1]) > 0.05]
+                if len(corners) >= 3:
+                    self.polygon(group, colour, corners, far=far)
+
+    def finish(self):
+        """The gathered models, written into the scenery and placed where they stand."""
+        for key in self.order:
+            near, far, distant = self.cells[key]
+            if 0 < len(distant.shapes) < len(far.shapes):
+                self.scenery.models[distant.name] = distant
+                far.far(distant, DISTANT_FRONTS)
+            if far.shapes and (len(far.shapes) < len(near.shapes) or far.distant):
+                self.scenery.models[far.name] = far
+                near.far(far, FAR_FRONTS)
+            self.scenery.models[near.name] = near
+            self.scenery.place(near.name, (0, 0, 0))
+        return self.scenery
+
+
+def building(site, name):
+    """A building: walls under a lip of snow, a snowy roof with its plant, solid boxes, and shopfronts if it has them."""
+    outline, tall, (north_south, east_west), shops = BUILDINGS[name]
+    points = scaled(inset(outline, INSET))
+    top = tall * SCALE
+    garage = name.startswith('garage')
+    for index, (a, b) in enumerate(zip(points, points[1:] + points[:1])):
+        length = math.dist(a, b)
+        if length < 1:
+            continue
+        along = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
+        out = (along[1], -along[0])
+        colour = north_south if abs(out[1]) > abs(out[0]) else east_west
+
+        def at(u, z, depth=0.0):
+            return (a[0] + along[0] * u + out[0] * depth, a[1] + along[1] * u + out[1] * depth, z)
+
+        parts = math.ceil(length / site.PIECE)
+
+        def wall(u):
+            """The middle of the piece of wall at `u`."""
+            return at((min(parts - 1, math.floor(u * parts / length)) + 0.5) * length / parts, 0)[:2]
+
+        def panel(colour, u0, u1, z0, z1, depth, far=True, near=True, distant=None):
+            site.polygon(name, colour, [at(u0, z0, depth), at(u1, z0, depth), at(u1, z1, depth), at(u0, z1, depth)], near, far, distant,
+                         by=wall((u0 + u1) / 2))
+        for part in range(parts):
+            u0, u1 = length * part / parts, length * (part + 1) / parts
+            panel(colour, u0, u1, 0, top, 0)
+            panel(WHITE, u0, u1, top - 6, top + 3, 1.0, distant=False)
+            if shops:                     # From far off, the lit shopfronts as one strip.
+                panel(YELLOW, u0, u1, 8, 46, 0.6, near=False, far=False, distant=True)
+            if garage:                    # Three open decks, dark between their parapets.
+                for deck in range(3):
+                    panel(BLACK, u0, u1, 14 + deck * 56, 38 + deck * 56, 0.6)
+            else:                         # Snow drifted along the wall's foot.
+                site.polygon(name, WHITE, [at(u0, 0.9, 9), at(u1, 0.9, 9), at(u1, 5, 0.5), at(u0, 5, 0.5)], far=False)
+        if shops:
+            bays = max(1, round(length / 170))
+            for bay in range(bays):
+                u0, u1 = length * bay / bays + 12, length * (bay + 1) / bays - 12
+                if u1 - u0 < 50:
+                    continue
+                awning = AWNINGS[int(scatter(index, bay, len(name), round(a[0])) * len(AWNINGS))]
+                panel(YELLOW, u0, u1 - 34, 8, 46, 0.6, distant=False)
+                panel(BLACK, u1 - 26, u1, 0, 46, 0.6, far=False)
+                for post in (1, 2):
+                    middle = u0 + (u1 - 34 - u0) * post / 3
+                    panel(DARK_GREY, middle - 1.5, middle + 1.5, 8, 46, 1.0, far=False)
+                site.polygon(name, awning, [at(u0 - 4, 50, 22), at(u1 + 4, 50, 22), at(u1 + 4, 64, 0.8), at(u0 - 4, 64, 0.8)],
+                             distant=False, by=wall((u0 + u1) / 2))
+                panel(awning, u0 - 4, u1 + 4, 44, 50, 22, far=False)
+        elif not garage:                  # A big store: tall windows, lit, and doors under a snowy canopy in the middle.
+            windows = int(length // 150)
+            for window in range(windows):
+                middle = length * (window + 0.5) / windows
+                if abs(middle - length / 2) > 90:
+                    panel(YELLOW, middle - 40, middle + 40, 10, 70, 0.6)
+                    panel(DARK_GREY, middle - 2, middle + 2, 10, 70, 1.0, far=False)
+            if length > 300:
+                middle = length / 2
+                panel(BLACK, middle - 50, middle + 50, 0, 62, 0.8)
+                panel(YELLOW, middle - 44, middle - 3, 0, 56, 1.2, far=False)
+                panel(YELLOW, middle + 3, middle + 44, 0, 56, 1.2, far=False)
+                site.polygon(name, WHITE, [at(middle - 64, 70, 40), at(middle + 64, 70, 40), at(middle + 64, 76, 0.8), at(middle - 64, 76, 0.8)],
+                             distant=False, by=wall(middle))
+                panel(east_west, middle - 64, middle + 64, 62, 70, 40, far=False)
+    site.flat(name, WHITE, points, top)
+    # The solid boxes, in slices thin enough for a slanting wall, just inside the walls drawn.
+    slanted = any(abs(a[0] - b[0]) > 40 and abs(a[1] - b[1]) > 40 for a, b in zip(points, points[1:] + points[:1]))
+    for y0, a, b, y1, c, d in trapezoids(points, 30 if slanted else site.PIECE * 2):
+        west, east = (a + c) / 2, (b + d) / 2
+        if east - west > 1:
+            site.solid(name, (west, y0, 0), (east, y1, top))
+    # On the roof, the plant every mall's roof carries, each box with its own snow.
+    if not garage:
+        for number in range(max(2, round(abs(area(points)) / 160000))):
+            x0, x1 = min(p[0] for p in points), max(p[0] for p in points)
+            y0, y1 = min(p[1] for p in points), max(p[1] for p in points)
+            x, y = x0 + (x1 - x0) * (0.2 + 0.6 * scatter(number, 1, round(x0))), y0 + (y1 - y0) * (0.2 + 0.6 * scatter(number, 2, round(y0)))
+            wide, deep, high = (30 + 40 * scatter(number, which, round(x0 + y0)) for which in (3, 4, 5))
+            if any(west < x - wide and x + wide < east for west, east in spans(points, y)):
+                for far in (True, False):
+                    model = site.cell(name, x, y)[1 if far else 0]
+                    model.box((x - wide, y - deep, top), (x + wide, y + deep, top + high * 0.6), SHADE, top=WHITE)
+
+
+def roof_garden(site):
+    """The rooftop restaurant on Restoration Spaceware: a glass house with a snowy roof, trees in tubs and lit tables."""
+    name = 'restoration_spaceware'
+    points = scaled(inset(BUILDINGS[name][0], INSET))
+    top = BUILDINGS[name][1] * SCALE
+    x, y = sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points)
+    for model in site.cell(name, x, y):
+        model.box((x - 130, y - 90, top), (x + 130, y + 90, top + 60), LIGHT_BLUE, top=WHITE)
+        for side in (-1, 1):
+            model.polygon(WHITE, [(x - 136, y + side * 96, top + 60), (x + 136, y + side * 96, top + 60), (x + 136, y, top + 92), (x - 136, y, top + 92)])
+    for number in range(6):
+        for side in (-1, 1):
+            px, py = x - 200 + number * 80, y + side * 170
+            site.cell(name, px, py)[0].box((px - 10, py - 10, top), (px + 10, py + 10, top + 12), YELLOW, top=WHITE)
+    model = site.cell(name, x, y)[0]
+    model.solid((x - 130, y - 90, top), (x + 130, y + 90, top + 90))
+
+
+def pavilion(site, name):
+    """A roof on posts over a walkway: solid itself, open below for an aircraft, and dry under it."""
+    outline, tall = PAVILIONS[name]
+    points = scaled(outline)
+    (x0, y0), (x1, y1) = (min(p[0] for p in points), min(p[1] for p in points)), (max(p[0] for p in points), max(p[1] for p in points))
+    top = tall * SCALE
+    model, new = site.scenery.model(name, 'a snowy roof over a walkway, on posts')
+    far, _ = site.scenery.model(f'{name}_far', 'a snowy roof over a walkway, from afar')
+    ridge = 40 if name == 'pavilion' else 14
+    x, y = (x0 + x1) / 2, (y0 + y1) / 2
+    corners = [(x0, y0, top), (x1, y0, top), (x1, y1, top), (x0, y1, top)]
+    for each in (model, far):
+        each.polygon(BRICK, corners)
+        for a, b in zip(corners, corners[1:] + corners[:1]):
+            each.polygon(WHITE if a[1] == b[1] else SHADE, [a, b, (x, y, top + ridge)])
+        for px in (x0 + 8, x1 - 8):
+            for py in (y0 + 8, y1 - 8):
+                each.polygon(DARK_GREY, [(px - 5, py, 0), (px + 5, py, 0), (px + 5, py, top), (px - 5, py, top)])
+                each.polygon(DARK_GREY, [(px, py - 5, 0), (px, py + 5, 0), (px, py + 5, top), (px, py - 5, top)])
+    # Lights along the eaves.
+    for a, b in zip(corners, corners[1:] + corners[:1]):
+        count = round(math.dist(a, b) / 40)
+        for light in range(count):
+            t = (light + 0.5) / count
+            model.disc((RED, YELLOW, LIGHT_BLUE)[light % 3], 6, (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, top - 4))
+    model.solid((x0, y0, top), (x1, y1, top + ridge * 0.5))
+    model.shelter((x0, y0, 0), (x1, y1, top + ridge))
+    models = site.scenery.models          # the far model is written before the one it stands in for
+    models[name] = models.pop(name)
+    model.far(far, FAR_SMALL)
+    site.scenery.place(name, (0, 0, 0))
+
+
+def store_signs(site):
+    """The big stores' names, on boards over their doors."""
+    for number, (name, text, side, colour, board, cell) in enumerate(SIGNS):
+        points = scaled(inset(BUILDINGS[name][0], INSET))
+        out = {'north': (0, 1), 'south': (0, -1), 'east': (1, 0), 'west': (-1, 0)}[side]
+        # The longest wall that faces that way.
+        walls = []
+        for a, b in zip(points, points[1:] + points[:1]):
+            length = math.dist(a, b)
+            facing = ((b[1] - a[1]) / length, -(b[0] - a[0]) / length)
+            if facing[0] * out[0] + facing[1] * out[1] > 0.7:
+                walls.append((length, a, b, facing))
+        length, a, b, facing = max(walls)
+        along = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
+        lines = text.split('\n')
+        widths = [kit.text_rectangles(line, cell)[1] for line in lines]
+        width = max(widths)
+        assert width + cell * 4 < length, (text, side, width, length)
+        base = BUILDINGS[name][1] * SCALE * 0.5
+        high = cell * (9 * len(lines) + 2)
+        title = ' '.join(lines)
+
+        def at(u, z, depth):
+            return (a[0] + along[0] * (length / 2 + u) + facing[0] * depth, a[1] + along[1] * (length / 2 + u) + facing[1] * depth, base + z)
+        far, _ = site.scenery.model(f'sign_{number}_far', f'the sign "{title}", from afar')
+        model, _ = site.scenery.model(f'sign_{number}', f'the sign "{title}"')
+        for each in (far, model):
+            half = width / 2 + cell * 2
+            each.polygon(board, [at(-half, 0, 2), at(half, 0, 2), at(half, high, 2), at(-half, high, 2)])
+            each.polygon(WHITE, [at(-half, high, 7), at(half, high, 7), at(half, high + 5, 2), at(-half, high + 5, 2)])
+        for row, (line, across) in enumerate(zip(lines, widths)):
+            model.text(line, colour, at(-across / 2, high - cell * (2 + 9 * row), 3), along, cell)
+        model.far(far, cell * kit.FAR_SIGN_CELLS)
+        site.scenery.place(f'sign_{number}', (0, 0, 0))
+
+
+def grounds(site):
+    """Paving, car parks and roads, each a little over the last, and the snow ploughed up beside the roads."""
+    for points in PAVING:
+        site.flat('paving', LIGHT_GREY, scaled(points), 0.3)
+    for points in CAR_PARKS.values():
+        site.flat('car_park', SHADE, scaled(points), 0.5)
+    for points, wide in ROADS:
+        half = wide * SCALE / 2
+        line = scaled(points)
+        for a, b in zip(line, line[1:]):
+            length = math.dist(a, b)
+            dx, dy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+            start, end = -half * 0.35, length + half * 0.35   # past each bend, so that none is left open
+            parts = math.ceil((end - start) / site.PIECE)
+            for part in range(parts):
+                u0, u1 = start + (end - start) * part / parts, start + (end - start) * (part + 1) / parts
+
+                def strip(v0, v1, z, colour, s0=u0, s1=u1, far=True, z1=None):
+                    site.polygon('road', colour, [(a[0] + dx * u - dy * v, a[1] + dy * u + dx * v, h) for u, v, h in
+                                                  ((s0, v0, z), (s1, v0, z), (s1, v1, z1 or z), (s0, v1, z1 or z))], far=far)
+                strip(-half, half, 0.8, DARK_GREY)
+                if wide > 10:
+                    strip(-10, 10, 1.1, WHITE)          # The snowy strip between the two ways.
+
+
+def small(site, name, title, near, far, distant=None):
+    """A small thing's model and its plainer ones for afar and far off, once each: `near`, `far` and `distant` draw them."""
+    if name not in site.scenery.models:
+        if distant:
+            plainest, _ = site.scenery.model(f'{name}_distant', f'{title}, from far off')
+            distant(plainest)
+        plain, _ = site.scenery.model(f'{name}_far', f'{title}, from afar')
+        far(plain)
+        if distant:
+            plain.far(plainest, DISTANT_SMALL)
+        model, _ = site.scenery.model(name, title)
+        near(model)
+        model.far(plain, FAR_SMALL)
+    return name
+
+
+def car(site, colour):
+    def near(model):
+        model.box((-15, -36, 4), (15, 36, 14), colour)
+        model.box((-13, -20, 14), (13, 18, 23), LIGHT_BLUE, top=WHITE)
+        model.polygon(WHITE, [(-13, 19, 14.6), (13, 19, 14.6), (13, 34, 14.6), (-13, 34, 14.6)])
+
+    def far(model):
+        model.box((-15, -36, 4), (15, 36, 20), colour, top=WHITE)
+
+    def distant(model):
+        model.polygon(colour, [(-15, -36, 12), (15, -36, 12), (15, 36, 12), (-15, 36, 12)])
+    return small(site, f'car_{colour}', 'a parked car under snow', near, far, distant)
+
+
+def conifer(site, tall):
+    """A conifer: three skirts of green, each under its own snow."""
+    def skirt(model, z0, z1, half, sides):
+        ring = [(half * math.cos(i * 2 * math.pi / sides), half * math.sin(i * 2 * math.pi / sides), z0) for i in range(sides)]
+        for i, (a, b) in enumerate(zip(ring, ring[1:] + ring[:1])):
+            tip = (0, 0, z1)
+            model.polygon(FIR, [a, b, tip])
+            snow = [tuple(p[k] + (tip[k] - p[k]) * 0.6 for k in range(3)) for p in (a, b)]
+            snow = [(p[0] * 1.06, p[1] * 1.06, p[2] + 0.8) for p in snow]
+            model.polygon(WHITE if i % 2 else SHADE, [*snow, (0, 0, z1 + 1.5)])
+
+    def near(model):
+        model.box((-4, -4, 0), (4, 4, tall * 0.18), BRICK)
+        for z0, z1, half in ((0.15, 0.6, 0.3), (0.4, 0.82, 0.23), (0.62, 1, 0.16)):
+            skirt(model, tall * z0, tall * z1, tall * half, 5)
+
+    def far(model):
+        skirt(model, tall * 0.12, tall, tall * 0.28, 3)
+
+    def distant(model):
+        half = tall * 0.24
+        for x, y in ((half, 0), (0, half)):
+            model.polygon(FIR, [(-x, -y, tall * 0.1), (x, y, tall * 0.1), (0, 0, tall)])
+    return small(site, f'conifer_{tall}', 'a snowy conifer', near, far, distant)
+
+
+def lamp(site):
+    def near(model):
+        model.box((-2, -2, 0), (2, 2, 92), DARK_GREY)
+        model.box((-7, -7, 92), (7, 7, 106), YELLOW, top=WHITE)
+
+    def far(model):
+        model.polygon(DARK_GREY, [(-2, 0, 0), (2, 0, 0), (2, 0, 92), (-2, 0, 92)])
+        model.polygon(YELLOW, [(-7, 0, 92), (7, 0, 92), (7, 0, 106), (-7, 0, 106)])
+    return small(site, 'lamp', 'a lantern on its post', near, far)
+
+
+def inside_any(outlines, x, y, room=0):
+    return any(west - room < x < east + room for points in outlines for west, east in spans(points, y))
+
+
+def near_road(x, y, room):
+    for points, wide in ROADS:
+        for a, b in zip(points, points[1:]):
+            length = math.dist(a, b)
+            t = max(0, min(1, ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / length ** 2))
+            if math.dist((x, y), (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)) < wide / 2 + room:
+                return True
+    return False
+
+
+def furnish(site):
+    """Cars in the car parks, conifers beside the roads and lanterns down the walkways."""
+    buildings = [b[0] for b in BUILDINGS.values()]
+
+    def runway(x, y, room=0):
+        return abs(y - RUNWAY_Y) < CLEAR_OF_RUNWAY + room and -150 < x < 160
+    for number, points in enumerate(CAR_PARKS.values()):
+        ys = [y for _, y in points]
+        for row in range(int((max(ys) - min(ys)) // 13)):
+            y = min(ys) + 8 + row * 13
+            for west, east in spans(points, y):
+                for bay in range(int((east - west - 6) // 3.4)):
+                    x = west + 5 + bay * 3.4
+                    if scatter(number, row, bay) > 0.2 or runway(x, y) or near_road(x, y, 4) or inside_any(buildings, x, y, 3):
+                        continue
+                    if not all(inside_any([points], x, y + side) for side in (-4, 4)):
+                        continue
+                    colour = CAR_COLOURS[int(scatter(number, row, bay, 7) * len(CAR_COLOURS))]
+                    site.scenery.place(car(site, colour), (x * SCALE, y * SCALE, 0.5))
+    for number, (points, wide) in enumerate(ROADS[:4]):
+        for leg, (a, b) in enumerate(zip(points, points[1:])):
+            length = math.dist(a, b)
+            for step in range(int(length // 24)):
+                for side in (-1, 1):
+                    t = (step + 0.5) * 24 / length
+                    away = side * (wide / 2 + 6 + 5 * scatter(number, leg, step, side + 1))
+                    x = a[0] + (b[0] - a[0]) * t - (b[1] - a[1]) / length * away
+                    y = a[1] + (b[1] - a[1]) * t + (b[0] - a[0]) / length * away
+                    if near_road(x, y, 3) or runway(x, y, 12) or inside_any(buildings, x, y, 5):
+                        continue
+                    tall = (110, 150, 190)[int(scatter(number, leg, step, side + 5) * 3)]
+                    site.scenery.place(conifer(site, tall), (x * SCALE, y * SCALE, 0))
+    for x, ys in ((-14.5, range(-60, 118, 22)), (57.5, range(-60, 118, 22)), (106, range(-150, 118, 24))):
+        for y in ys:
+            if not inside_any([p[0] for p in PAVILIONS.values()], x, y, 2):
+                site.scenery.place(lamp(site), ((x + 4.5) * SCALE, y * SCALE, 0.3))
+    for y, xs in ((59.5, range(-74, 100, 24)), (4, range(-60, 100, 24)), (-73.5, range(-70, 100, 24))):
+        for x in xs:
+            if not inside_any([p[0] for p in PAVILIONS.values()], x, y, 2) and not inside_any(buildings, x, y, -3):
+                site.scenery.place(lamp(site), (x * SCALE, (y + 2) * SCALE, 0.3))
+
+
+def mall():
+    site = Site()
+    grounds(site)
+    for name in BUILDINGS:
+        building(site, name)
+    roof_garden(site)
+    site.finish()
+    for name in PAVILIONS:
+        pavilion(site, name)
+    store_signs(site)
+    furnish(site)
+    return site.scenery
+
+
+def objects():
+    """The runway, from its west end, the control tower that makes it home, and the aircraft beside it."""
+    result = []
+
+    def add(kind, x, y, z, flags, timer=32000, attitude=(0, 0, 0)):
+        result.append({'type': kit.OBJECT_TYPES[kind], 'position': (ORIGIN[0] + x, ORIGIN[1] + y, z), 'flags': flags, 'timer': timer,
+                       'attitude': attitude})
+    west, y = RUNWAY_WEST * SCALE, RUNWAY_Y * SCALE
+    add('runway_end_1', west, y, 0, 0x111)
+    for piece in range(1, RUNWAY_PIECES - 1):
+        add('runway_piece', west + kit.RUNWAY_PIECE * piece, y, 0, 0x111)
+    add('runway_end', west + kit.RUNWAY_PIECE * (RUNWAY_PIECES - 1), y, 0, 0x111)
+    # As the store's airstrip is laid out: the start beside the runway, and the tower where that start is its own.
+    start = (west + kit.RUNWAY_PIECE + 260, y + kit.BOARDING, 7.2)
+    for spare in range(kit.SPARES + 1):
+        add('aircraft', start[0] - kit.PARKING_SPACING * spare, start[1], start[2], 0x11, attitude=kit.PARKED)
+    tower = (start[0] - kit.TOWER_TO_START[0], start[1] - kit.TOWER_TO_START[1])
+    add('control_tower', *tower, 160, 0x1b9, timer=32002)
+    add('tower_doorway', tower[0], tower[1] - 20, 0, 0x11)
+    return result, (ORIGIN[0] + start[0], ORIGIN[1] + start[1], start[2])
+
+
+# The first line, the sun, gravity, air, stars and atmosphere, is Morning's (the original's morning.twr) but for the sun,
+# small and pale through the snow, so that the aircraft flies as it does there; the rest is the mall's own. As in the
+# original's, a section for each of nine airfields follows, and the tower shows the fifth, the central one's.
+BRIEFING = f'''X 14000 90 15 -48 6000 0 6000
+{TITLE}
+  An open-air mall at
+Christmas, under snow and
+with more falling. Fly down
+its walkways, over its
+roofs, or land and walk.
+''' + ''.join('\f\n' if airfield != kit.CENTRAL_AIRFIELD else '''\f
+------------------------------------------------------------------------
+------------------ Welcome to the Car Park Airstrip --------------------
+------------------------------------------------------------------------
+
+  The mall is south of the runway. No missions today: it's Christmas.
+
+''' for airfield in range(kit.AIRFIELDS)) + '\f\n'
+
+
+def files():
+    scenery = mall().written(f'{TITLE}: an open-air shopping centre at Christmas. Layout (c) OpenStreetMap contributors, ODbL 1.0').split('\n')
+    scenery.insert(scenery.index('scenery 1') + 1, f'snow {SNOW_TOP * 100}')
+    return {
+        'snowmall.cct': kit.theatre(*objects(), SKY, GROUND),
+        'snowmall.twr': BRIEFING.replace('\n', '\r\n').encode('ascii'),
+        'snowmall.scenery': '\n'.join(scenery).encode('ascii'),
+    }
+
+
+SOURCES = {
+    'snowmall.cct': 'the mall\'s objects: the runway in the north car park, its control tower and the aircraft',
+    'snowmall.twr': 'the mall\'s sky, atmosphere and briefing',
+    'snowmall.scenery': 'the mall\'s shops, walkways, car parks, roads, trees and cars, under falling snow; its layout is from OpenStreetMap\'s data',
+}
+
+
+def provenance(contents):
+    return json.dumps({
+        'reference': f'{TITLE}: GEN-245\'s open-air shopping centre at Christmas, under falling snow',
+        'origin': 'Made for the horststaley/corncob-redux fork by tools/make_snowmall.py, which writes every file. The layout, '
+                  'where the buildings, walkways, car parks and roads are, follows a real open-air mall\'s, from OpenStreetMap\'s '
+                  'data, simplified, turned and scaled. Everything else is original work: the names and signs are made up, and '
+                  'no real mall\'s, shop\'s or city\'s name, logo or sign is used. The briefing\'s first line, its sun, gravity, air, '
+                  'stars and atmosphere, is Morning\'s, from the original\'s morning.twr, but for a smaller, paler sun. The objects place the original game\'s '
+                  'own object types, drawn with its own models, none of which is copied here.',
+        'layout': {'source': 'https://www.openstreetmap.org', 'attribution': '\u00a9 OpenStreetMap contributors',
+                   'licence': 'Open Database License (ODbL) 1.0', 'licence_url': 'https://opendatacommons.org/licenses/odbl/1-0/',
+                   'retrieved': '2026-12-27',
+                   'note': 'The outlines in tools/make_snowmall.py, and the layout in snowmall.scenery, are derived from that data and offered under the same licence.'},
+        'generator': 'tools/make_snowmall.py',
+        'files': [{'path': name, 'source': SOURCES[name], 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+                  for name, data in contents.items()],
+    }, indent=2, ensure_ascii=False) + '\n'
+
+
+def draw_map(path):
+    """The mall from above, north up: buildings, paving, car parks, roads and the runway, with the big stores' names."""
+    from PIL import Image, ImageDraw
+    scale, (left, right, bottom, top) = 2, (-255, 395, -580, 290)
+    image = Image.new('RGB', ((right - left) * scale, (top - bottom) * scale), (236, 240, 246))
+    draw = ImageDraw.Draw(image)
+
+    def at(points):
+        return [((x - left) * scale, (top - y) * scale) for x, y in points]
+    for points in CAR_PARKS.values():
+        draw.polygon(at(points), fill=(205, 212, 224))
+    for points in PAVING:
+        draw.polygon(at(points), fill=(180, 180, 180))
+    for points, wide in ROADS:
+        draw.line(at(points), fill=(95, 95, 100), width=wide * scale, joint='curve')
+    for name, (points, *_) in BUILDINGS.items():
+        big = any(name == sign[0] for sign in SIGNS)
+        draw.polygon(at(inset(points, INSET)), fill=(196, 84, 70) if big else (150, 160, 150) if name.startswith('garage') else (222, 178, 140),
+                     outline=(60, 50, 45))
+    for points, _ in PAVILIONS.values():
+        draw.polygon(at(points), fill=(120, 170, 120), outline=(40, 80, 40))
+    length = kit.RUNWAY_PIECE * RUNWAY_PIECES / SCALE
+    west = RUNWAY_WEST - kit.RUNWAY_PIECE / SCALE / 2
+    draw.rectangle([*at([(west, RUNWAY_Y + 4)])[0], *at([(west + length, RUNWAY_Y - 4)])[0]], fill=(30, 30, 30))
+
+    def label(text, x, y, colour=(255, 255, 255)):
+        rectangles, width = kit.text_rectangles(text, 2)
+        (px, py), = at([(x, y)])
+        px, py = px - width // 2, py - 7
+        draw.rectangle([px - 4, py - 4, px + width + 3, py + 17], fill=(40, 40, 60))
+        kit.draw_text(draw, rectangles, px, py, colour)
+    for name, text in dict((sign[0], sign[1]) for sign in SIGNS).items():
+        points = BUILDINGS[name][0]
+        label(text.replace('\n', ' '), sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points))
+    label('RUNWAY', 0, RUNWAY_Y)
+    label('SANTA\'S PAVILION', -6, -80, (255, 230, 120))
+    label('THE TREE', 64, -205, (255, 230, 120))
+    image.save(path, optimize=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser.add_argument('--check', action='store_true', help='check the files instead of writing them')
+    parser.add_argument('--pictures', type=pathlib.Path, help='also draw the map into this folder, with Pillow')
+    args = parser.parse_args()
+    contents = files()
+    written = dict(contents)
+    written['provenance.json'] = provenance(contents).encode('utf-8')
+    if args.check:
+        stale = [name for name, data in written.items() if not (FOLDER / name).is_file() or (FOLDER / name).read_bytes() != data]
+        if stale:
+            print('Not as tools/make_snowmall.py writes them: ' + ', '.join(stale), file=sys.stderr)
+            return 1
+        print(f'All {len(written)} files in assets/worlds/snowmall are as tools/make_snowmall.py writes them.')
+        return 0
+    FOLDER.mkdir(parents=True, exist_ok=True)
+    for name, data in written.items():
+        (FOLDER / name).write_bytes(data)
+    if args.pictures:
+        args.pictures.mkdir(parents=True, exist_ok=True)
+        draw_map(args.pictures / 'map.png')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

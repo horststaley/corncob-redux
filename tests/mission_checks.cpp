@@ -844,10 +844,10 @@ void check_pictures(std::filesystem::path const &scratch) {
     void (*prepare)(menus &shown){nullptr};
   };
   std::array<picture, 35> constexpr pictures{{
-    {"every mission", "m", 0, "", 0x19dd93ad7bfaf593, 0x19c2a4b3129eaf4e},
+    {"every mission", "m", 0, "", 0xf151e3989858a8c2, 0x6964e53e0022c96f},
     {"a question about whoever flew last", "", 0, "", 0x4b97a17b01474a57, 0x4b97a17b01474a57},
-    {"the main menu", "", 0, "", 0xc2b6a15691086a8b, 0xafc7326242b5ef53},
-    {"the main menu after a flight", "", 2, "", 0xd8f26c69684fffd1, 0x78f38056d28e23e9},
+    {"the main menu", "", 0, "", 0x556cd6863e79a1ac, 0xd58567109860c07},
+    {"the main menu after a flight", "", 2, "", 0x6d8a8eb534085e82, 0xa400c2bb558b88e5},
     {"More", "r", 1, "", 0x28bf7065fbd9197e, 0xee3cc3cb53cdb849},
     {"the question before leaving", "rx", 0, "", 0x74568be365448274, 0xcd4fe1190085b92a},
     {"the controls", "oc", 1, "", 0x1bc76ef6e213a10d, 0xafe53fd4c8821bd9},
@@ -855,12 +855,12 @@ void check_pictures(std::filesystem::path const &scratch) {
     {"the sound", "os", 0, "", 0x3e52b51f4426af6e, 0xcdd5f3cc5bed59d4},
     {"the game's options", "oa", 1, "", 0xc6b5baacdda3e670, 0xc8914c7337adf25},
     {"Earth's missions", "me", 1, "", 0x8ee4aec8fe927934, 0x18e5df2e819e209e},
-    {"the end of the other worlds", "mo", 20, "", 0x6df6c1fc3994d2b6, 0xa9edaff14080f443},
+    {"the end of the other worlds", "mo", 20, "", 0x3c022d24cf2d6d33, 0xf475e419e918bdd4},
     {"a mission's buttons", "me", 0, "\n", 0x131aecc1507b2551, 0xa4bc86fcdaf35312},
     {"the training mission's buttons", "mt", 0, "\n", 0x23d7f4e20b470732, 0x8d05d06eaef7790f},
     {"a finished mission", "me", 0, "", 0x75f692b58ad52410, 0xb02c273666015fca},
     {"a flight's report", "m", 0, "\nf", 0xda0de052465ef96f, 0x343891dab12e3d52},
-    {"the main menu after training", "", 0, "", 0x90b13b667b21053d, 0xf381e71db6a70123, [](menus &shown){shown.front.options().last_mission = game::flown_mission{.theatre{"training"}};}},
+    {"the main menu after training", "", 0, "", 0xbc7e7eded829a7aa, 0x8665f7504ec38f97, [](menus &shown){shown.front.options().last_mission = game::flown_mission{.theatre{"training"}};}},
     {"what keeps Fly again from flying", "f", 0, "", 0xdd8e0a3073e633b0, 0xfcc9a6e7252acd81, [](menus &shown){
       shown.career.create_pilot("Avery");
       for(unsigned int n{0}; n != 20; ++n) shown.career.open_theatre("white_sands", world::load_theatre("white_sands"));

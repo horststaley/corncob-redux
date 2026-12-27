@@ -40,6 +40,8 @@ zero-based mission start, and `--slalom` selects the recovered slalom course.
 Use `--size=1280x720` for quick previews and omit it for native 4K output.
 `--world=other_worlds/cobworks` loads COBWORKS, Home & Yard, the store that
 the fork adds to Other Worlds; see [cobworks](cobworks).
+`--world=other_worlds/snowmall` loads the snowy mall, where snow falls; see
+[snowmall](snowmall).
 
 The player starts at the mission or theatre spawn unless `--eye` or `--pilot`
 sets their position. An explicit `--pilot` separates the player from the
@@ -223,7 +225,7 @@ propeller disc and wingtip vapour off and on from the chase camera and from
 outside, in hard pulls, and on the White Sands landing.
 
 CI's `base-comparison` job checks that a change leaves the captures of the
-looks as they were: it draws the still cameras of the other capture jobs, 121
+looks as they were: it draws the still cameras of the other capture jobs, 125
 cameras with six stills from the landing among them, with the base commit's
 capture tool and with the change's, and expects the same bytes. Only sequences,
 such as the propeller and vapour pulls, are not among them. It draws them with
@@ -234,9 +236,9 @@ renderer with the original and the replacement models, or the original models
 alone while a change redraws the replacement models (the monochrome display on
 the CPU, which alone draws it). A look the base's capture tool does not know
 yet, as dust and smoke and the ground texture until they are in the base, is
-left out, and its summary says so; so are COBWORKS's 17 cameras while the base
-does not know `other_worlds/cobworks`, or while a change redraws the store, its
-files in `assets/worlds/cobworks` differing from the base's, as the COBWORKS job
+left out, and its summary says so; so are COBWORKS's 17 cameras and the snowy
+mall's 4 while the base does not know the world, or while a change redraws it,
+its files in `assets/worlds` differing from the base's, as the world's own job
 shows. While a change redraws a look on purpose,
 as GEN-73 redraws the aircraft and building shadows, the comparison skips the
 combinations that turn the look on, and its summary counts what it skipped. Its
@@ -319,6 +321,10 @@ holding 150 m: from just outside the garden doors, over the airstrip, in
 through them and past the departments' shelving, signs and cages, to about
 500 m short of the east wall after 31 seconds. Its pilot holds the height with
 the stick alone, the throttle at half, and never flares.
+
+`snowmall-walk` flies south down the long walk of the [snowy mall](snowmall) in
+the falling snow, holding 90 m: from over the car park, in between the shops and
+under the canopies, for 19 seconds.
 
 The landing in stock Redux and with the modern looks (haze, sun lighting, smooth
 edges and glow), at 1920x1080 and 30 fps, 32 seconds long, encoded with ffmpeg:

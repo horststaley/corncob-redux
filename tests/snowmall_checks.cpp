@@ -1,0 +1,257 @@
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <iostream>
+#include <limits>
+#include <memory>
+#include <numeric>
+#include <ranges>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+#include "game/flight_scene.h"
+#include "game/session.h"
+#include "graphics/scene.h"
+#include "graphics/snowfall.h"
+#include "maths/random.h"
+#include "resources/assets.h"
+#include "resources/cockpit_mask.h"
+#include "resources/geometry_bank.h"
+#include "resources/world_scenery.h"
+#include "world/theatre_catalog.h"
+
+namespace {
+
+namespace game = corncob::game;
+namespace graphics = corncob::graphics;
+namespace maths = corncob::maths;
+namespace render = corncob::render;
+namespace resources = corncob::resources;
+namespace world = corncob::world;
+
+std::string_view constexpr mall_name{"other_worlds/snowmall"};
+
+void require(bool const value, char const *message) {
+  if(!value) throw std::runtime_error{message};
+}
+
+void refused(std::string_view const text, std::string_view const reason) {
+  try {
+    resources::parse_world_scenery(text);
+  } catch(std::invalid_argument const &error) {
+    if(!std::string_view{error.what()}.contains(reason)) throw std::runtime_error{std::string{"malformed snow was refused for another reason: "} + error.what()};
+    return;
+  }
+  throw std::runtime_error{std::string{"malformed snow was accepted: "} + std::string{text}};
+}
+
+void format_checks() {
+  /// The snow and its shelters, which stand where their pieces do and are not solid
+  auto const scenery{resources::parse_world_scenery(
+    "scenery 1\n"
+    "snow 400000\n"
+    "model hall\n"
+    "shelter  -10 0 0  30 50 100\n"                                            // a model of shelters alone draws nothing
+    "place hall 1000 2000 300 0\n"
+    "place hall 1000 2000 300 90\n")};
+  require(scenery.snow && scenery.snow->top == 400'000 && scenery.snow->shelters.size() == 2, "the snow was misread");
+  auto const &shelters{scenery.snow->shelters};
+  require(shelters[0].low == maths::world_position{980, 2000, 300} && shelters[0].high == maths::world_position{1060, 2100, 500}, "a shelter was misplaced");
+  require(shelters[1].low == maths::world_position{900, 1980, 300} && shelters[1].high == maths::world_position{1000, 2060, 500}, "a turned shelter was misplaced");
+  require(resources::solid_boxes(scenery).empty(), "a shelter is solid");
+  require(!resources::parse_world_scenery("scenery 1\nmodel hall\nshelter 0 0 0 1 1 1\nplace hall 0 0 0 0\n").snow, "a shelter alone brought snow");
+
+  refused("scenery 1\nsnow\n", "scenery line 2: snow takes the height it falls from");
+  refused("scenery 1\nsnow 0\n", "a height in world units must be a whole number from 1");
+  refused("scenery 1\nsnow 5\nsnow 5\n", "scenery line 3: the snow is set twice");
+  refused("scenery 1\nshelter 0 0 0 1 1 1\n", "a box follows the model it belongs to");
+  refused("scenery 1\nmodel hall\nshelter 0 0 0 1 1\n", "shelter takes its lowest corner x y z and its highest");
+  refused("scenery 1\nmodel hall\nshelter 0 0 0 1 1 1\nplace hall 0 0 0 45\n", "a model with boxes turns by whole quarter turns alone");
+  refused("scenery 1\nmodel hall\nshelter 0 0 0 9 9 9\nplace hall 2147483647 0 0 0\n", "the model's boxes reach past the world's ends");
+  refused("scenery 1\nmodel hall\nshelter 0 0 0 1 1 1\nmodel wall\npoint 1  0 0 0\nfar hall 100\n", "a far model has no boxes");
+}
+
+void snowfall_checks() {
+  resources::snowfall const open{.top{400'000}, .shelters{}};
+  maths::world_position const eye{1'000'000, 1'500'000, 200'000};
+  auto const flakes{graphics::falling_snow(open, eye, 10, 0)};
+  auto within{[](std::vector<graphics::snowflake> const &snow, double const distance){
+    // offsets are in model units of two world units
+    return std::ranges::count_if(snow, [&](graphics::snowflake const &flake){return flake.offset.length() * 2 < distance;});
+  }};
+  // denser near the eye: a sphere of a fourth of another's radius holds far more than its 64th of the flakes
+  auto const near{within(flakes, 16'384)};
+  auto const far{within(flakes, 65'536)};
+  require(far > 1'000 && near > 100 && near * 64 > far * 4, "the snow is no denser near the eye");
+  // the same place at the same time has the same flakes, whoever looks and whatever was drawn between
+  graphics::falling_snow(open, {0, 0, 0}, 99, 0);
+  auto const again{graphics::falling_snow(open, eye, 10, 0)};
+  auto same{[](graphics::snowflake const &a, graphics::snowflake const &b){return a.offset == b.offset && a.diameter == b.diameter;}};
+  require(std::ranges::equal(flakes, again, same), "the same moment's snow differs");
+  // flakes stand in the world: an eye that moves sees those near it move the other way by as much, and time brings them down
+  auto nearest{[](std::vector<graphics::snowflake> const &snow, graphics::snowflake const &flake, double const x, double const z){
+    double best{std::numeric_limits<double>::max()};
+    for(auto const &other : snow) {
+      auto const offset{other.offset - flake.offset};
+      if(other.diameter == flake.diameter) best = std::min(best, std::hypot(offset.x - x, offset.y, offset.z - z));
+    }
+    return best;
+  }};
+  auto const moved{graphics::falling_snow(open, {eye.x + 600, eye.y, eye.z}, 10, 0)};
+  auto const later{graphics::falling_snow(open, eye, 10.1, 0)};
+  unsigned int followed{0};
+  for(auto const &flake : flakes) {
+    if(flake.offset.length() * 2 > 6'000) continue;
+    ++followed;
+    require(nearest(moved, flake, -300, 0) < 1e-6, "the snow moves with the eye");
+    // a tenth of a second takes a flake 60 to 120 model units down, less or more of a wind and sway of under 60
+    require(nearest(later, flake, 35, -90) < 75, "the snow does not fall");
+  }
+  require(followed > 5, "no flakes are near the eye");
+  // none nearer than asked, below the ground or over its top
+  require(within(graphics::falling_snow(open, eye, 10, 4'000), 3'800) == 0, "snow falls against the eye");
+  for(auto const &flake : graphics::falling_snow(open, {0, 0, 1'000}, 3, 0)) require(1'000 + flake.offset.z * 2 > 0, "snow falls below the ground");
+  for(auto const &flake : graphics::falling_snow(open, {0, 0, 399'000}, 3, 0)) require(399'000 + flake.offset.z * 2 < 400'000, "snow falls from over its top");
+  require(graphics::falling_snow(open, {0, 0, 5'000'000}, 3, 0).empty(), "snow falls round an eye far over it");
+  // none in a shelter, and as much as ever outside it
+  resources::snowfall const sheltered{.top{400'000}, .shelters{{.low{980'000, 1'480'000, 0}, .high{1'020'000, 1'520'000, 300'000}}}};
+  auto const round{graphics::falling_snow(sheltered, eye, 10, 0)};
+  auto inside{[](graphics::snowflake const &flake){
+    return std::abs(flake.offset.x) < 10'000 && std::abs(flake.offset.y) < 10'000 && flake.offset.z < 50'000;
+  }};
+  require(std::ranges::none_of(round, inside), "snow falls in a shelter");
+  require(std::ssize(round) == std::ssize(flakes) - std::ranges::count_if(flakes, inside), "a shelter keeps the snow off the world outside it");
+  // across the world's ends the snow is whole: about as much round an eye there as elsewhere
+  auto const ends{graphics::falling_snow(open, {std::numeric_limits<int32_t>::max() - 100, 0, 200'000}, 10, 0)};
+  auto const east{std::ranges::count_if(ends, [](auto const &flake){return flake.offset.x > 0;})};
+  require(east * 10 > std::ssize(ends) * 4 && east * 10 < std::ssize(ends) * 6, "the snow stops at the world's end");
+}
+
+void world_checks() {
+  // The mall: a runway, its tower and four aircraft, nothing to fight, and all of it in the start's neighbourhood.
+  auto const mall{world::load_theatre(mall_name)};
+  auto count{[&](world::object_type const type){return std::ranges::count(mall.objects, type, &world::placed_object::type);}};
+  using type = world::object_type;
+  require(mall.scenery && mall.scenery->snow && !mall.scenery->snow->shelters.empty(), "it doesn't snow in the mall");
+  require(count(type::aircraft) == 4 && count(type::control_tower) == 1 && count(type::generator_orb) == 0 && mall.missions.empty(), "the mall is not a runway and its shops alone");
+  require(std::ranges::all_of(mall.objects, [&](auto const &object){return world::in_active_neighbourhood(object.position, mall.start);}), "an object is outside the mall's neighbourhood");
+  require(world::load_theatre(mall_name).scenery == mall.scenery, "the mall's scenery is parsed again for every copy");
+  for(std::string_view const store : {"spaceys", "neiman_martians", "zoomingdales", "snowstrom", "restoration_spaceware"}) {
+    require(std::ranges::any_of(mall.scenery->models, [&](auto const &model){return model.name.starts_with(store);}), "a big store is missing");
+  }
+  // every shelter is dry: the snow round an eye in the middle of each never falls into it
+  for(auto const &shelter : mall.scenery->snow->shelters) {
+    maths::world_position const middle{std::midpoint(shelter.low.x, shelter.high.x), std::midpoint(shelter.low.y, shelter.high.y), std::midpoint(shelter.low.z, shelter.high.z)};
+    for(auto const &flake : graphics::falling_snow(*mall.scenery->snow, middle, 5, 0)) {
+      require(std::abs(flake.offset.x) * 2 >= middle.x - shelter.low.x || std::abs(flake.offset.y) * 2 >= middle.y - shelter.low.y
+              || std::abs(flake.offset.z) * 2 >= middle.z - shelter.low.z, "it snows under the mall's roofs");
+    }
+  }
+}
+
+void rendering_checks() {
+  /// The CPU renderer draws the snow, takes nothing from the random stream for it, and stays within a polygon budget
+  resources::geometry_bank geometry{resources::engine_data_asset()};
+  auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
+  auto const mall{world::load_theatre(mall_name)};
+  auto dry{mall};
+  auto without{*mall.scenery};
+  without.snow.reset();
+  dry.scenery = std::make_shared<resources::world_scenery const>(std::move(without));
+  uint32_t drawn_seed{0};
+  auto draw{[&](world::theatre const &theatre, graphics::camera const &view, render::framebuffer &frame){
+    graphics::scene_settings settings;
+    settings.resolution = {640, 350};
+    graphics::scene_renderer renderer{geometry, cockpit};
+    renderer.configure(settings);
+    maths::random_source random{7};
+    renderer.initialise(view.position, random);
+    auto const statistics{renderer.render(theatre, view, 0, 0, random, frame)};
+    drawn_seed = random.seed();
+    return statistics;
+  }};
+  render::framebuffer snowy;
+  render::framebuffer clear;
+  // down the long walk, over the middle of the mall from its south-west, and in the plaza
+  struct {
+    graphics::camera view;
+    unsigned int most;
+  } const views[]{
+    {{.position{926'800, 1'504'000, 9'000}, .attitude{.heading{49'152}}, .cockpit{false}}, 3'000},
+    {{.position{646'000, 752'000, 260'000}, .attitude{.heading{9'400}, .pitch{61'800}}, .cockpit{false}}, 3'000},
+    {{.position{982'000, 1'016'000, 12'000}, .attitude{.heading{59'500}}, .cockpit{false}}, 3'000},
+  };
+  for(auto const &[view, most] : views) {
+    auto const with{draw(mall, view, snowy)};
+    auto const seed{drawn_seed};
+    auto const bare{draw(dry, view, clear)};
+    require(with.discs > bare.discs + 300, "no snow falls in view");
+    require(with.polygons == bare.polygons && with.objects == bare.objects && with.polygons < most, "the mall draws more than its budget of polygons");
+    require(seed == drawn_seed, "the snow drew from the random stream");
+    auto const changed{std::ranges::count_if(std::views::iota(size_t{0}, snowy.pixels.size()), [&](size_t const index){
+      auto const &a{snowy.pixels[index]};
+      auto const &b{clear.pixels[index]};
+      return a.red != b.red || a.green != b.green || a.blue != b.blue;
+    })};
+    require(changed > 200 && changed < 640 * 350 / 20, "the falling snow is not seen, or hides the view");
+  }
+  // the map has no snow
+  graphics::camera map{views[0].view};
+  map.map_mode = true;
+  map.map_position = map.position;
+  require(draw(mall, map, snowy).discs == draw(dry, map, clear).discs, "it snows on the map");
+}
+
+void flight_checks() {
+  // A free flight starts on foot beside the runway, boards, and takes off eastward down it unhurt.
+  resources::geometry_bank const geometry{resources::engine_data_asset()};
+  auto const mall{world::load_theatre(mall_name)};
+  game::session flight{geometry, mall};
+  for(unsigned int frame{0}; frame != 8 && flight.player() == game::player_mode::on_foot; ++frame) flight.advance({});
+  auto const &craft{flight.craft()};
+  require(flight.player() == game::player_mode::in_aircraft && craft.on_ground && craft.attitude.heading == 0, "a free flight in the mall does not start on its runway");
+  auto const east{std::ranges::find(mall.objects, world::object_type::runway_end, &world::placed_object::type)->position};
+  game::input_state const takeoff{.stick{.pitch{100}}, .throttle_up{true}};
+  for(unsigned int frame{0}; frame != 1200 && craft.on_ground; ++frame) flight.advance(takeoff);
+  require(!craft.on_ground && craft.position.x < east.x && flight.aircraft_damage().total == 0, "a free flight in the mall does not take off down its runway");
+  // the scripted flight down the long walk, between the shops and under the canopies, unhurt to short of its far end
+  auto const *const scene{game::find_flight_scene("snowmall-walk")};
+  require(scene && scene->world == mall_name, "the mall's scripted flight is missing");
+  game::session flown{geometry, mall};
+  game::scripted_flight scripted{*scene};
+  scripted.start(flown);
+  while(!scripted.finished()) {
+    scripted.advance(flown, game::scripted_flight::update_seconds);
+    auto const &position{flown.craft().position};
+    require(std::abs(position.x - 926'800) < 2'000 && position.z > 7'000 && position.z < 12'000, "the scripted flight left the long walk's middle");
+  }
+  require(flown.aircraft_damage().total == 0 && flown.player() == game::player_mode::in_aircraft, "the scripted flight was hurt");
+  require(flown.craft().position.y < 1'220'000 && flown.craft().position.y > 1'150'000, "the scripted flight ends short of the walk's end, or past it");
+  // and the shops are solid: the same flight into the front of the shops beside the walk ends there
+  auto astray{*scene};
+  astray.start.x = 9'900;
+  game::session crashed{geometry, mall};
+  game::scripted_flight straying{astray};
+  straying.start(crashed);
+  while(!straying.finished()) straying.advance(crashed, game::scripted_flight::update_seconds);
+  require(crashed.craft().position.y > 1'440'000, "an aircraft flew through the shops");
+}
+
+} // anonymous namespace
+
+int main() try {
+  format_checks();
+  snowfall_checks();
+  world_checks();
+  rendering_checks();
+  flight_checks();
+  std::cout << "The mall, its falling snow and its flights checked" << std::endl;
+  return EXIT_SUCCESS;
+} catch(std::exception const &error) {
+  std::cerr << error.what() << '\n';
+  return EXIT_FAILURE;
+}

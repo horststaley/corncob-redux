@@ -281,6 +281,8 @@ void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera
   detail.update(observer.position, random, observer.ground_detail);
   if(!observer.ground_detail) return;
   bool const dark{dark_sky()};
+  // On snow the dots are its grey dimples; elsewhere they are black by day.
+  colour_index const dot{static_cast<colour_index>(dark ? 14 : theatre.scenery && theatre.scenery->snow ? 7 : 0)};
   // These are procedural motion cues: their field shrinks and expands with height, from a metre up.
   // Their footprint does too, a metre across at 200 metres up, so that they look the same from the runway as from altitude:
   // only the few within three heights or so are wider than the far dots.
@@ -315,7 +317,7 @@ void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera
       } else {
         // At night the ground's points are lights.
         if(indexed.colour) drawing.set_glow(dark ? night_light_glow : 0);
-        drawing.in(view).point(transformed, dark ? 14 : 0, std::max(ground_footprint, detail_footprint(view, point.x, far_width)));
+        drawing.in(view).point(transformed, dot, std::max(ground_footprint, detail_footprint(view, point.x, far_width)));
         if(indexed.colour) drawing.set_glow(0);
       }
     }
@@ -483,6 +485,26 @@ void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camer
     // A piece out of every view draws nothing; one in any is offered to them all, each recording in its own.
     if(std::ranges::none_of(views, [&](view_parameters const &view){return reaches(view, origin, model->reach);})) continue;
     draw_shapes(std::span{model->shapes}, maths::compose(rotation, maths::make_inverse_rotation(piece.attitude)), origin, views);
+  }
+}
+
+void scene_renderer::draw_snow(resources::snowfall const &snow, camera const &observer, maths::rotation const &rotation,
+                               std::span<view_parameters const> const views) {
+  /// Flakes as plain white discs, which take nothing from any random stream; the depth buffer hides those behind anything
+  // None shows inside the aircraft flown from its cockpit, nor against a walker's eye or a camera outside.
+  bool const seated{!observer.external && !(observer.player && observer.player->on_foot)};
+  drawing.set_glow(0);
+  for(auto const &flake : falling_snow(snow, observer.position, observer.elapsed, seated ? 4'000 : 400)) {
+    auto const centre{rotate(rotation, flake.offset)};
+    for(auto const &view : views) {
+      double const ahead{view.rear ? -centre.x : centre.x};
+      // Those well outside the view, by its whole width and height either side of its middle, are left out.
+      bool const beside{std::abs(centre.y) * view.focal_x > (view.bounds.right - view.bounds.left) * ahead};
+      bool const above_or_below{std::abs(centre.z) * view.focal_y > (view.bounds.bottom - view.bounds.top) * ahead};
+      if(ahead < 1 || beside || above_or_below) continue;
+      drawing.in(view).disc(view_point{centre}, flake.diameter, 15);
+      ++statistics.discs;
+    }
   }
 }
 
@@ -1607,6 +1629,7 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
       draw_model(item->model, model_octant(item->relative, inverse), matrix, origin, views.first(1));
     }
   }
+  if(theatre.scenery && theatre.scenery->snow && !observer.map_mode) draw_snow(*theatre.scenery->snow, observer, rotation, views);
   auto const plan{shadowed ? plan_shadows(theatre, observer, casters, gpu) : shadow_plan{}};
   // Clouds are the GPU renderer's alone: the CPU renderer never draws them. They are shown through the palette's
   // effects, a fade or colour cycling, in the original colours as in full colour, where they are hazed as the view is.

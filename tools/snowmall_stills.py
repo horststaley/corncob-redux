@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Capture the stills of the snowy mall, GEN-245's shopping centre, with corncob_capture, the GPU renderer beside the CPU's.
+
+As tools/cobworks_stills.py does: GPU mode with the modern looks on the left, the CPU renderer's original look on the
+right. docs/snowmall lists the views. Run from the repository root:
+
+    python3 tools/snowmall_stills.py build/corncob_capture docs/snowmall [VIEW ...]
+"""
+
+import argparse
+import concurrent.futures
+import pathlib
+import tempfile
+
+from PIL import Image
+
+from cobworks_stills import COMMON, RENDERERS, SIZE, caption, capture
+from make_snowmall import ORIGIN, RUNWAY_WEST, RUNWAY_Y, SCALE, objects
+from readme_screenshots import save
+
+WORLD = 'other_worlds/snowmall'
+
+
+def camera(eye, at, fov=80, time=20):
+    """A camera from `eye` to `at`, each in the mall's metres with its height in world units, `time` seconds in."""
+    def place(point):
+        return f'{ORIGIN[0] + point[0] * SCALE:g},{ORIGIN[1] + point[1] * SCALE:g},{point[2]:g}'
+    return [f'--eye={place(eye)}', f'--at={place(at)}', f'--fov={fov}', f'--advance={time}']
+
+
+START = objects()[1]
+# A free flight's start, as cobworks_stills takes the store's.
+FREE_FLIGHT = ['--seed=7', f'--pilot={START[0]:g},{START[1] - 30:g},{START[2]:g}', '--advance=0.5', '--chase']
+# Each view: its name, what it shows, its camera, and what it starts from if not STANDING.
+STANDING = [argument for argument in COMMON if not argument.startswith('--advance')]
+VIEWS = [
+    ('start', 'a free flight\'s start on the runway, from the chase camera', ['--fov=80'], FREE_FLIGHT),
+    ('overview', 'the whole mall from the south-west, 2,600 up', camera((-190, -330, 2600), (40, -40, 0), 75)),
+    ('north', 'the mall from over the north road', camera((40, 330, 900), (10, 60, 0))),
+    ('long-walk', 'down the long walkway to the pavilion, 90 up', camera((-14.5, 140, 90), (-14.5, 0, 70))),
+    ('east-walk', 'the east walkway from its north end, 90 up', camera((57.5, 108, 90), (57.5, 0, 70))),
+    ('pavilion', 'the pavilion where Santa will sit, from the walkway north of it, 40 up', camera((-13, -40, 40), (-6, -80, 60), 70)),
+    ('plaza', 'the plaza where the tree will stand, and Neiman Martians, 120 up', camera((20, -165, 120), (66, -215, 60))),
+    ('spaceys', 'Spacey\'s and its sign, from the walkway north of it', camera((30, -45, 330), (52, -90, 200))),
+    ('zoomingdales', 'Zoomingdale\'s from its south', camera((62, 82, 230), (59, 113, 150))),
+    ('spaceware', 'Restoration Spaceware and its roof garden, from the south-east', camera((-160, 25, 420), (-190, 80, 200))),
+    ('snowstrom', 'Snowstrom across the south road', camera((130, -370, 380), (165, -470, 100))),
+    ('on-foot', 'the plaza at a walking pilot\'s height', camera((33, -178, 9), (68, -215, 50))),
+    ('car-park', 'over the north car park and its runway, 150 up', camera((-125, 215, 150), (20, 225, 20))),
+]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser.add_argument('capture', help='the corncob_capture executable')
+    parser.add_argument('output', type=pathlib.Path, help='the folder the stills go in, such as docs/snowmall')
+    parser.add_argument('views', nargs='*', help='the views to take; all of them by default')
+    args = parser.parse_args()
+    args.output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as scratch, concurrent.futures.ThreadPoolExecutor(4) as workers:
+        def take(view, renderer, arguments):
+            frame = capture(args.capture, [f'--world={WORLD}', *arguments, *RENDERERS[renderer]], pathlib.Path(scratch) / f'{view}-{renderer}.png')
+            frame = frame.resize((SIZE[0] // 2, SIZE[1] // 2), Image.Resampling.LANCZOS)
+            caption(frame, f'{view}, {renderer}')
+            return frame
+        wanted = [view for view in VIEWS if not args.views or view[0] in args.views]
+        frames = {(view, renderer): workers.submit(take, view, renderer, [*(start[0] if start else STANDING), *arguments])
+                  for view, _, arguments, *start in wanted for renderer in RENDERERS}
+        for view, *_ in wanted:
+            pair = Image.new('RGB', (SIZE[0], SIZE[1] // 2))
+            for index, renderer in enumerate(RENDERERS):
+                pair.paste(frames[view, renderer].result(), (index * SIZE[0] // 2, 0))
+            save(pair, args.output / f'{view}.jpg')
+
+
+if __name__ == '__main__':
+    main()

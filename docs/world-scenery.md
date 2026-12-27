@@ -3,14 +3,16 @@
 A world made for the fork can carry its own scenery: buildings, shelving, signs
 and other fittings, drawn from flat polygons as the original's models are, so
 that both the CPU renderer and the GPU renderer draw it. GEN-94's store,
-[COBWORKS](cobworks), is the first world with scenery. The original worlds have
-none, and draw exactly as before.
+[COBWORKS](cobworks), is the first world with scenery, and GEN-245's [snowy
+mall](snowmall) the second, which also has falling snow. The original worlds
+have none, and draw exactly as before.
 
 Scenery mostly changes only what is drawn. A model can also give boxes:
 
 - **Solid boxes** stop the player's aircraft and the walking pilot, and keep
   the chase camera out.
 - **Camera blocks** keep the chase camera out, and nothing else.
+- **Shelters** keep falling snow out, and nothing else.
 
 Enemies and weapons never see scenery, and the map view shows the world's
 objects alone. A saved world's file never holds it: a career's saved world
@@ -50,11 +52,13 @@ place lamp 830000 950000 0 0
 | --- | --- |
 | `scenery 1` | The first statement: the format's version. |
 | `colour INDEX RED GREEN BLUE` | Sets palette colour `INDEX`, 0 to 15, to this red, green and blue, 0 to 63 each, as a theatre's own sky and ground colours are given, for this world. Colours 2 and 11 are each tile's ground and sky and cannot be set. Each colour is set at most once. |
+| `snow TOP` | Snow falls over the whole world, from `TOP` world units up. Given at most once; see [falling snow](#falling-snow). |
 | `model NAME` | Starts a model. The shape statements that follow it, up to the next `model` or `place`, are its shapes, drawn in that order. Each name is given once, and each model has at least one shape or box. |
 | `polygon`, `line`, `point`, `disc` | A shape of the model, as in a [replacement model](replacement-models.md#file-format): coordinates in model units, two centimetres each, from -32768 to 32767, around the piece's position, +x and +y along the world's x and y and +z up before its heading turns it. A shape's colour is 0 to 255; scenery takes none of the original's colour variables, which are set as each object is drawn, after the scenery. |
 | `solid X0 Y0 Z0 X1 Y1 Z1` | A solid box of the model, from its lowest corner to its highest, in model units around the piece's position, as a shape's coordinates are. Boxes are never drawn, so their coordinates may go beyond a shape's, up to ±2<sup>30</sup>, but a box is at most 2<sup>30</sup> model units, half the world, across. |
 | `far NAME DISTANCE` | The model's far model: the model named `NAME`, which comes before it and has no boxes, is drawn in its place once the eye is `DISTANCE` world units beyond the furthest the model reaches. The far model can have a far model of its own. A model has one far model at most. |
 | `camera_block X0 Y0 Z0 X1 Y1 Z1` | A box of the model that keeps the chase camera out and nothing else, given as a solid box is. |
+| `shelter X0 Y0 Z0 X1 Y1 Z1` | A box of the model that no snow falls in and nothing else, given as a solid box is. |
 | `place NAME X Y Z HEADING` | A piece of scenery: the model named `NAME`, which comes before it, at world position `X Y Z`, in the world's units as objects' positions are, turned by `HEADING` degrees, -360 to 360. |
 
 A far model is drawn as if it were the model itself: at the same piece's position and heading. The original's
@@ -103,6 +107,37 @@ camera and the aircraft. A box around the aircraft is left alone. In a world
 with scenery, the line across the ends of the world is the short one there,
 and the objects that keep the camera out are measured along it.
 
+## Falling snow
+
+A world whose scenery has `snow` has it falling all the time, whatever the
+settings, on either renderer and in every view of the world: the cockpit and
+its mirror, the third-person view, on foot and split screen, but not on the
+map. It is weather to look at alone. Nothing in the game's rules sees it.
+
+[src/graphics/snowfall.cpp](../src/graphics/snowfall.cpp) works out the flakes
+round the eye for each frame. Each flake has its place, fall, sway and size
+from a hash of its number, and where it is depends on those and the session's
+clock alone. So the snow keeps no state, takes nothing from the game's random
+stream, and is the same at the same moment of a flight on every machine. A
+flake stands in the world, falling and drifting with the wind, so one flown
+past goes by at the aircraft's own speed.
+
+The flakes are in three boxes centred on the eye, 328, 1,311 and 5,243 world
+units a side as distances are given in [docs/capture.md](capture.md), each with
+a few thousand, larger the further out so that they still show. That makes the
+snow densest near the eye. Each box repeats through the world, and its side
+divides the world's, so the snow has no edge where coordinates wrap. Each flake
+shows from its own distance in, so that the snow thins out rather than ending
+at a wall.
+
+No flake is drawn below the ground, over the snow's top, or in a shelter. None
+is within 40 units of the eye in the cockpit, so that none falls inside the
+aircraft, or within 4 of any other eye. Flakes are white discs, each drawn as
+the original draws a disc, and the depth buffer hides those behind anything. In
+a world with snow the ground's dots are grey by day, not black.
+
+## Drawing and reading
+
 Pieces are drawn in the order they are placed. A colour set by the scenery
 applies to everything the world draws, its objects included, and nowhere
 else.
@@ -116,3 +151,7 @@ draws a world's scenery in its own colours. It also checks that solid boxes
 are placed and turned as written, and that in COBWORKS the east wall stops the
 aircraft and the walls and roof keep the chase camera in, and that a view away
 from the store draws none of it.
+[tests/snowmall_checks.cpp](../tests/snowmall_checks.cpp) checks the snow: what
+its statements refuse, that it is densest near the eye, stands in the world and
+falls, that none falls in a shelter, and that it takes nothing from the random
+stream.

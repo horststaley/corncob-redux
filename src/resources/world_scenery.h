@@ -24,6 +24,7 @@ struct scenery_model {
   std::string name;
   std::vector<primitive> shapes;                                               // in paint order, in model units around the piece's position
   std::vector<scenery_box> boxes;
+  std::vector<scenery_box> shelters;                                           // where no snow falls, and nothing else
   double reach{0};                                                             // the furthest any shape reaches from the piece's position, in model units
   // The simpler model drawn in its place once the eye is far_distance world units beyond the model's reach, as the
   // original's objects have far models.
@@ -35,23 +36,29 @@ struct scenery_piece {
   maths::world_position position{0, 0, 0};                                     // world units, as objects' positions
   maths::angles attitude;                                                      // turned by its heading alone
 };
-struct world_scenery {
-  std::vector<scenery_model> models;
-  std::vector<scenery_piece> pieces;                                           // in the order they are drawn
-  // Palette colours the world sets for itself, as six-bit red, green and blue as a theatre's tile colours are; 2 and 11,
-  // the tiles' own ground and sky, are never set.
-  std::array<std::optional<std::array<uint8_t, 3>>, 16> colours;
-};
-
-// Reads a world's scenery; throws std::invalid_argument naming the line and what is wrong with it.
-world_scenery parse_world_scenery(std::string_view text);
-
 // A piece's box where it stands in the world, in world units, its sides along the world's axes.
 struct solid_box {
   maths::world_position low{0, 0, 0};
   maths::world_position high{0, 0, 0};
   bool camera_only{false};
 };
+// Snow falling over the whole world, all the time.
+struct snowfall {
+  int32_t top{0};                                                              // the height it falls from, in world units
+  std::vector<solid_box> shelters;                                             // where none falls, as under a roof
+};
+struct world_scenery {
+  std::vector<scenery_model> models;
+  std::vector<scenery_piece> pieces;                                           // in the order they are drawn
+  // Palette colours the world sets for itself, as six-bit red, green and blue as a theatre's tile colours are; 2 and 11,
+  // the tiles' own ground and sky, are never set.
+  std::array<std::optional<std::array<uint8_t, 3>>, 16> colours;
+  std::optional<snowfall> snow;
+};
+
+// Reads a world's scenery; throws std::invalid_argument naming the line and what is wrong with it.
+world_scenery parse_world_scenery(std::string_view text);
+
 // Every placed box, in the order the pieces are placed.
 std::vector<solid_box> solid_boxes(world_scenery const &scenery);
 // Where in a step, from 0 at its start to 1 at its end, and through which face its path first comes into a box.

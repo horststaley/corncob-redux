@@ -50,6 +50,25 @@ std::array constexpr scenes{
     .duration{31},
     .hold_height{150},
   },
+  // The snowy mall, south down its long walk at 90 m, X 9268, under its canopies' roofs, in the falling snow: from over
+  // the car park, in between the shops and past Santa's pavilion to short of the shops that close its far end.
+  flight_scene{
+    .name{"snowmall-walk"},
+    .world{"other_worlds/snowmall"},
+    .start{9268, 15300, 90},
+    .attitude{270, 0, 0},
+    .speed{9000},
+    .throttle{100},
+    .flaps{false},
+    .seed{7},
+    .lead_in{60},
+    .aim_x{0},
+    .slope{0},
+    .flare_height{0},
+    .flare_time{1},
+    .duration{19},
+    .hold_height{90},
+  },
 };
 
 } // anonymous namespace

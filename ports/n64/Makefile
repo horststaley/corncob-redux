@@ -34,7 +34,8 @@ ASSETS := cockpit.img engine.dat front_end.dat documentation.dat other_worlds.da
   white_sands.cct morning.cct dusk.cct wasteland.cct white_sands.twr morning.twr dusk.twr wasteland.twr \
   $(addprefix models/,control_tower.model aircraft.model generator_orb.model radar_dish.model radar_base.model platform.model \
     survey_marker.model tower_doorway.model experimental_aircraft.model rescue_van.model) \
-  $(addprefix worlds/cobworks/,cobworks.cct cobworks.twr cobworks.scenery alien.model vacuum.model)
+  $(addprefix worlds/cobworks/,cobworks.cct cobworks.twr cobworks.scenery alien.model vacuum.model) \
+  $(addprefix worlds/snowmall/,snowmall.cct snowmall.twr snowmall.scenery)
 
 # The game is C++26, compiled as the PC's release builds compile it; the platform layer is GNU C++, as libdragon's headers
 # want, and keeps its checks. On the N64 newlib makes int32_t a long; the PC's is an int, and the game's code mixes the

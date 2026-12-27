@@ -583,6 +583,7 @@ jobs:
           RESCUE="--world=white_sands --pilot=900,600,7.2 --attitude=0,0,0 --hold --rescue-at=0.2 --seed=7 --fov=60"
           COBWORKS="--world=other_worlds/cobworks --seed=7 --advance=0 --hold --flight"
           COBWORKS_START="--world=other_worlds/cobworks --seed=7 --pilot=5476.24,9750,7.2 --advance=0.5 --chase"
+          SNOWMALL="--world=other_worlds/snowmall --seed=7 --hold --flight --advance=20"
           # The replacement models job's rescue van, looked at from where that job looks at it.
           van=$($capture $RESCUE --advance=3 --size=640x350 --list-objects --output="$RUNNER_TEMP/compare/van.png" | grep -m1 ' type=48 ' || true)
           if [[ -z $van ]]; then
@@ -727,6 +728,11 @@ jobs:
             "cobworks-caged-alien|$COBWORKS --eye=9480,10070,20 --at=9450,10150,8 --fov=40"
             "cobworks-vacuum|$COBWORKS --eye=9580,9660,28 --at=9500,9700,10 --fov=50"
             "cobworks-inside-walls|$COBWORKS --eye=11800,9300,250 --at=13200,8300,350 --fov=80"
+            # Some of the snowmall job's stills, from tools/snowmall_stills.py
+            "snowmall-start|--world=other_worlds/snowmall --seed=7 --pilot=8359.68,16578,7.2 --advance=0.5 --chase --fov=80"
+            "snowmall-overview|$SNOWMALL --eye=6460,7520,2600 --at=10140,12160,0 --fov=75"
+            "snowmall-long-walk|$SNOWMALL --eye=9268,15040,90 --at=9268,12800,70 --fov=80"
+            "snowmall-plaza|$SNOWMALL --eye=9820,10160,120 --at=10556,9360,60 --fov=80"
             # The README screenshots job's stills that no camera above draws, from tools/readme_screenshots.py: the hero,
             # the glow pair and the Dusk airfield without the cockpit; its other pairs are among those above
             "readme-hero|--world=white_sands --seed=7 --hold --flight --external --pilot=-7100,-80,40 --attitude=180,0,-20 --eye=-6950,-260,60 --at=-7150,-60,40 --fov=50"
@@ -765,21 +771,25 @@ jobs:
               done
             fi
           done
-          # COBWORKS's cameras are left out while the base's capture tool does not know the world by its name, as before
-          # GEN-94's second part made it other_worlds/cobworks, and while this change redraws the store, its files in
-          # assets/worlds/cobworks differing from the base's, as GEN-94's third part gives its aliens and vacuums models
-          # of their own; the COBWORKS job shows the store as this change draws it. Both lapse once the change is the base.
-          cobworks=""
-          if ! grep -q '"other_worlds/cobworks"' "$RUNNER_TEMP/base/src/world/theatre_catalog.h"; then
-            cobworks="The base's capture tool does not know COBWORKS as other_worlds/cobworks yet, so the comparison leaves its cameras out."
-          elif ! diff -rq "$RUNNER_TEMP/base/assets/worlds/cobworks" assets/worlds/cobworks > /dev/null; then
-            cobworks="This change redraws COBWORKS, whose files differ from the base's, so the comparison leaves its cameras out; the COBWORKS job shows it."
-          fi
-          if [[ -n $cobworks ]]; then
+          # A world of the fork's own has its cameras left out while the base's capture tool does not know the world by its
+          # name, as before GEN-94's second part made COBWORKS other_worlds/cobworks and before GEN-245 added the mall, and
+          # while this change redraws it, its files in assets/worlds differing from the base's; the world's own job shows it
+          # as this change draws it. Both lapse once the change is the base.
+          left_out=()
+          for world in "cobworks|COBWORKS" "snowmall|the snowy mall"; do
+            id=${world%%|*}
+            name=${world#*|}
+            if ! grep -q "\"other_worlds/$id\"" "$RUNNER_TEMP/base/src/world/theatre_catalog.h"; then
+              left_out+=("The base's capture tool does not know $name as other_worlds/$id yet, so the comparison leaves its cameras out.")
+            elif ! diff -rq "$RUNNER_TEMP/base/assets/worlds/$id" "assets/worlds/$id" > /dev/null; then
+              left_out+=("This change redraws $name, whose files differ from the base's, so the comparison leaves its cameras out; its own job shows it.")
+            else
+              continue
+            fi
             for index in "${!cameras[@]}"; do
-              if [[ ${cameras[index]} == cobworks-* ]]; then unset 'cameras[index]'; fi
+              if [[ ${cameras[index]} == "$id"-* ]]; then unset 'cameras[index]'; fi
             done
-          fi
+          done
           # The CPU renderer, the GPU renderer with the original models and with the replacement models.
           renderers=("cpu|" "gpu|--renderer=gpu --replacement-models=off" "gpu-replacement-models|--renderer=gpu --replacement-models=on")
           # Without the replacement models while this commit redraws them: see the script.
@@ -847,7 +857,7 @@ jobs:
             echo "1920x1080, 1366x768 and 640x350, on the CPU renderer and on the GPU renderer with $models."
             if [[ $skipped != 0 ]]; then echo "$skipped captures of those, with looks this change redraws, were skipped."; fi
             if [[ -n $unknown ]]; then echo "The base's capture tool does not know $unknown yet, so the comparison leaves them out."; fi
-            if [[ -n $cobworks ]]; then echo "$cobworks"; fi
+            if [[ ${#left_out[@]} != 0 ]]; then printf '%s\n' "${left_out[@]}"; fi
             if [[ $flights != 0 ]]; then
               echo "$flights cameras fly the ground roll, which this change redraws: each is drawn once beside the base's instead, with no"
               echo "look on the CPU renderer, as redrawn-CAMERA-none-cpu-base.png and redrawn-CAMERA-none-cpu.png."
@@ -4495,6 +4505,92 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: cobworks
+          path: stills/
+          if-no-files-found: error
+          retention-days: 14
+
+  snowmall:
+    name: linux-x86_64 / RelWithDebInfo GEN-245 snowy mall
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    needs: capture-tools
+    if: ${{ !cancelled() && !(needs.capture-tools.result == 'success' && needs.capture-tools.outputs.captures == 'skip') }}
+    # An explicit shell runs each step with pipefail, so a failing capture fails its pipeline.
+    defaults:
+      run:
+        shell: bash
+    env:
+      # The GPU renderer draws through Mesa's software OpenGL here, in a headless EGL context.
+      LIBGL_ALWAYS_SOFTWARE: 'true'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      # The check needs only Python, so a stale file fails the job before the toolchain is installed.
+      - name: Check that the mall's files are as tools/make_snowmall.py writes them
+        run: python3 tools/make_snowmall.py --check
+      - name: Fetch the capture tools
+        uses: ./.github/actions/capture-tools
+        with:
+          built: ${{ needs.capture-tools.result }}
+          packages: python3-pil
+      - name: Capture the mall's stills
+        run: |
+          # The views are in the script and docs/snowmall/README.md; the pictures checked in there are these.
+          python3 tools/snowmall_stills.py build/corncob_capture stills | tee stills.txt
+          cp docs/snowmall/map.png stills/
+          {
+            echo '### The snowy mall, GEN-245'
+            echo
+            echo 'GPU on the left, CPU on the right, from the views in `tools/snowmall_stills.py`.'
+            echo
+            echo '| Still | Size |'
+            echo '| --- | --- |'
+            while read -r name size rest; do echo "| ${name%:} | $size $rest |"; done < stills.txt
+          } | tee stills/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Time both renderers down the long walk
+        if: env.FRAME_TIMES == 'true'
+        run: |
+          {
+            echo
+            echo '| Renderer | Polygons | Mean ms | 99th percentile ms |'
+            echo '| --- | --- | --- | --- |'
+            for renderer in cpu gpu; do
+              line=$(build/corncob_capture --world=other_worlds/snowmall --seed=7 --advance=5 --hold --flight \
+                --eye=9268,15040,90 --at=9268,12800,70 --fov=80 --size=1920x1080 --renderer=$renderer --time-frames=60 \
+                --output=timing.png | grep -v '^GPU renderer' | tr '\n' ' ')
+              polygons=$(grep -o 'polygons=[0-9]*' <<< "$line" | cut -d= -f2)
+              mean=$(grep -o 'mean_ms=[0-9.]*' <<< "$line" | cut -d= -f2)
+              p99=$(grep -o 'p99_ms=[0-9.]*' <<< "$line" | cut -d= -f2)
+              echo "| $renderer | $polygons | $mean | $p99 |"
+            done
+          } | tee -a stills/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Fly the scripted flight down the long walk
+        run: |
+          # snowmall-walk, as the game's --scene flies it, a frame every half second with each renderer: both must fly the
+          # same path, down the walk's middle at about 90, ending short of the shops at its far end.
+          for renderer in cpu gpu; do
+            mkdir -p walk-$renderer
+            build/corncob_capture --scene=snowmall-walk --frames=38 --fps=2 --size=320x180 --renderer=$renderer \
+              --output=walk-$renderer/%04d.png | grep '^frame=' | cut -d' ' -f1-6 > stills/walk-flight-$renderer.txt
+          done
+          cmp stills/walk-flight-cpu.txt stills/walk-flight-gpu.txt
+          flight=$(awk '{ split($2, p, "[=,]");
+                          if (p[2] < 9248 || p[2] > 9288 || p[4] < 70 || p[4] > 120) { print "frame " NR - 1 " left the walk: " $2 > "/dev/stderr"; exit 1 }
+                          y = p[3] }
+                        END { if (NR != 38 || y < 11500 || y > 12200) { print NR " frames, ending at y " y > "/dev/stderr"; exit 1 }
+                              printf "- %d frames on both renderers, the same path, ending at y %.0f", NR, y }' stills/walk-flight-cpu.txt)
+          {
+            echo
+            echo 'The scripted flight down the long walk, `snowmall-walk`, from `stills/walk-flight-*.txt`:'
+            echo
+            echo "$flight"
+          } | tee -a stills/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload stills
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: snowmall
           path: stills/
           if-no-files-found: error
           retention-days: 14

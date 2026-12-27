@@ -67,6 +67,9 @@ CORNCOB_N64_ASSET(cobworks_briefing, "worlds/cobworks/cobworks.twr")
 CORNCOB_N64_ASSET(cobworks_scenery, "worlds/cobworks/cobworks.scenery")
 CORNCOB_N64_ASSET(cobworks_alien_model, "worlds/cobworks/alien.model")
 CORNCOB_N64_ASSET(cobworks_vacuum_model, "worlds/cobworks/vacuum.model")
+CORNCOB_N64_ASSET(snowmall_world, "worlds/snowmall/snowmall.cct")
+CORNCOB_N64_ASSET(snowmall_briefing, "worlds/snowmall/snowmall.twr")
+CORNCOB_N64_ASSET(snowmall_scenery, "worlds/snowmall/snowmall.scenery")
 
 #undef CORNCOB_N64_ASSET
 

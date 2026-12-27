@@ -5,6 +5,8 @@
 #include <format>
 #include <limits>
 #include <optional>
+#include <ranges>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include "maths/integer.h"
@@ -45,6 +47,15 @@ step_path::bounds placed(scenery_box const &box, scenery_piece const &piece) {
   };
 }
 
+solid_box standing(scenery_box const &box, scenery_piece const &piece) {
+  /// Each box's corners in the world, which the reader has checked are within its coordinates
+  auto narrowed{[](step_path::point const &corner){
+    return maths::world_position{static_cast<int32_t>(corner[0]), static_cast<int32_t>(corner[1]), static_cast<int32_t>(corner[2])};
+  }};
+  auto const [low, high]{placed(box, piece)};
+  return {.low{narrowed(low)}, .high{narrowed(high)}, .camera_only{box.camera_only}};
+}
+
 } // anonymous namespace
 
 world_scenery parse_world_scenery(std::string_view const text) {
@@ -55,7 +66,7 @@ world_scenery parse_world_scenery(std::string_view const text) {
   auto finish_model{[&]{
     if(!open_model) return;
     auto &model{result.models[*open_model]};
-    if(model.shapes.empty() && model.boxes.empty()) {
+    if(model.shapes.empty() && model.boxes.empty() && model.shelters.empty()) {
       throw std::invalid_argument{std::format("scenery line {}: model \"{}\" has no shapes or boxes", open_model_line, model.name)};
     }
     model.reach = shape_reach(model.shapes);
@@ -74,6 +85,10 @@ world_scenery parse_world_scenery(std::string_view const text) {
       std::array<uint8_t, 3> value{0, 0, 0};
       for(size_t channel{0}; channel != 3; ++channel) value[channel] = static_cast<uint8_t>(statement.value(2 + channel, 0, 63, "a colour's channel"));
       result.colours[index] = value;
+    } else if(keyword == "snow") {
+      if(line.size() != 2) throw statement.fail("snow takes the height it falls from");
+      if(result.snow) throw statement.fail("the snow is set twice");
+      result.snow = {.top{static_cast<int32_t>(statement.value(1, 1, 1 << 30, "a height in world units"))}, .shelters{}};
     } else if(keyword == "model") {
       if(line.size() != 2) throw statement.fail("model takes one name");
       if(named(line[1]) != result.models.end()) throw statement.fail("the model is named twice");
@@ -92,14 +107,14 @@ world_scenery parse_world_scenery(std::string_view const text) {
       }};
       auto const degrees{statement.value(5, -360, 360, "a heading in degrees")};
       // a box keeps its sides along the world's axes, as the original's collision boxes do
-      if(!model->boxes.empty() && degrees % 90 != 0) throw statement.fail("a model with boxes turns by whole quarter turns alone");
+      if((!model->boxes.empty() || !model->shelters.empty()) && degrees % 90 != 0) throw statement.fail("a model with boxes turns by whole quarter turns alone");
       scenery_piece const piece{
         .model{static_cast<unsigned int>(model - result.models.begin())},
         .position{coordinate(2), coordinate(3), coordinate(4)},
         .attitude{.heading{static_cast<maths::angle>(std::lround(static_cast<double>(degrees) * 65536.0 / 360.0))}},
       };
       // a box is whole where it stands, never split by the world's ends nor cut short at them
-      for(auto const &box : model->boxes) {
+      for(auto const &box : std::array{std::span<scenery_box const>{model->boxes}, std::span<scenery_box const>{model->shelters}} | std::views::join) {
         auto const [low, high]{placed(box, piece)};
         auto const within{[](int64_t const value){return std::in_range<int32_t>(value);}};
         if(!std::ranges::all_of(low, within) || !std::ranges::all_of(high, within)) throw statement.fail("the model's boxes reach past the world's ends from here");
@@ -115,10 +130,10 @@ world_scenery parse_world_scenery(std::string_view const text) {
         throw statement.fail(std::format("no model is named \"{}\" before this one", line[1]));
       }
       // a piece's boxes are its own model's, wherever it is seen from
-      if(!far->boxes.empty()) throw statement.fail("a far model has no boxes");
+      if(!far->boxes.empty() || !far->shelters.empty()) throw statement.fail("a far model has no boxes");
       model.far_model = static_cast<unsigned int>(far - result.models.begin());
       model.far_distance = static_cast<double>(statement.value(2, 1, 1 << 30, "a distance in world units"));
-    } else if(keyword == "solid" || keyword == "camera_block") {
+    } else if(keyword == "solid" || keyword == "camera_block" || keyword == "shelter") {
       if(line.size() != 7) throw statement.fail(std::format("{} takes its lowest corner x y z and its highest", keyword));
       if(!open_model) throw statement.fail("a box follows the model it belongs to");
       scenery_box box{.camera_only{keyword == "camera_block"}};
@@ -130,7 +145,8 @@ world_scenery parse_world_scenery(std::string_view const text) {
         // a model unit is two world units: half the world across at most, so that a step meets the box from either side
         if(static_cast<int64_t>(box.high[axis]) - box.low[axis] > 1 << 30) throw statement.fail("a box is half the world across at most");
       }
-      result.models[*open_model].boxes.push_back(box);
+      auto &model{result.models[*open_model]};
+      (keyword == "shelter" ? model.shelters : model.boxes).push_back(box);
     } else if(!model_text::is_shape(keyword)) {
       throw statement.fail(std::format("unknown statement \"{}\"", keyword));
     } else if(!open_model) {
@@ -142,20 +158,18 @@ world_scenery parse_world_scenery(std::string_view const text) {
     }
   });
   finish_model();
+  if(result.snow) {
+    for(auto const &piece : result.pieces) {
+      for(auto const &box : result.models[piece.model].shelters) result.snow->shelters.push_back(standing(box, piece));
+    }
+  }
   return result;
 }
 
 std::vector<solid_box> solid_boxes(world_scenery const &scenery) {
-  /// Each box's corners in the world, which the reader has checked are within its coordinates
-  auto narrowed{[](step_path::point const &corner){
-    return maths::world_position{static_cast<int32_t>(corner[0]), static_cast<int32_t>(corner[1]), static_cast<int32_t>(corner[2])};
-  }};
   std::vector<solid_box> result;
   for(auto const &piece : scenery.pieces) {
-    for(auto const &box : scenery.models[piece.model].boxes) {
-      auto const [low, high]{placed(box, piece)};
-      result.push_back({.low{narrowed(low)}, .high{narrowed(high)}, .camera_only{box.camera_only}});
-    }
+    for(auto const &box : scenery.models[piece.model].boxes) result.push_back(standing(box, piece));
   }
   return result;
 }

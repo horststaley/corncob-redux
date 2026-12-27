@@ -1,0 +1,33 @@
+{
+  "reference": "The Snowy Mall: GEN-245's open-air shopping centre at Christmas, under falling snow",
+  "origin": "Made for the horststaley/corncob-redux fork by tools/make_snowmall.py, which writes every file. The layout, where the buildings, walkways, car parks and roads are, follows a real open-air mall's, from OpenStreetMap's data, simplified, turned and scaled. Everything else is original work: the names and signs are made up, and no real mall's, shop's or city's name, logo or sign is used. The briefing's first line, its sun, gravity, air, stars and atmosphere, is Morning's, from the original's morning.twr, but for a smaller, paler sun. The objects place the original game's own object types, drawn with its own models, none of which is copied here.",
+  "layout": {
+    "source": "https://www.openstreetmap.org",
+    "attribution": "© OpenStreetMap contributors",
+    "licence": "Open Database License (ODbL) 1.0",
+    "licence_url": "https://opendatacommons.org/licenses/odbl/1-0/",
+    "retrieved": "2026-12-27",
+    "note": "The outlines in tools/make_snowmall.py, and the layout in snowmall.scenery, are derived from that data and offered under the same licence."
+  },
+  "generator": "tools/make_snowmall.py",
+  "files": [
+    {
+      "path": "snowmall.cct",
+      "source": "the mall's objects: the runway in the north car park, its control tower and the aircraft",
+      "bytes": 1404,
+      "sha256": "cd366aa8941a1078d46125dc391dc8d515a52ea8b7e105a1ed6cea09e35969d2"
+    },
+    {
+      "path": "snowmall.twr",
+      "source": "the mall's sky, atmosphere and briefing",
+      "bytes": 503,
+      "sha256": "6eeb3632f5a2d64bdb38f1b121e39bbe242357c4c4dac4e9455443e29125c92b"
+    },
+    {
+      "path": "snowmall.scenery",
+      "source": "the mall's shops, walkways, car parks, roads, trees and cars, under falling snow; its layout is from OpenStreetMap's data",
+      "bytes": 866655,
+      "sha256": "e8ed7a47e64154c70f547f626b59118bf49ffe71e9ccc3258a70ef1fe5020e4b"
+    }
+  ]
+}

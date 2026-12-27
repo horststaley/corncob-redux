@@ -5,8 +5,8 @@ worth making, and GEN-109 is making it run at 20 frames a second. The ROM is
 free flight in White Sands, from the runway start through flying around,
 built with the open-source
 [libdragon](https://github.com/DragonMinded/libdragon) toolkit and measured in
-the [ares](https://ares-emu.net) emulator. Missions, COBWORKS, the menus and
-sound are left out: see [what a full port would take](#what-a-full-port-would-take).
+the [ares](https://ares-emu.net) emulator. Missions, COBWORKS, the snowy mall,
+the menus and sound are left out: see [what a full port would take](#what-a-full-port-would-take).
 
 GEN-109's first step draws the world, the cockpit panel and the frame's last
 pass on the N64's graphics hardware, the RSP and RDP, rather than in the game's
@@ -663,8 +663,9 @@ cockpit and the world's two files.
 - **Missions and campaigns**: the front end's pages are keyboard pages;
   they'd need a controller's way through them, and the campaign's saves would
   go to the cartridge's save memory or a Controller Pak.
-- **COBWORKS**: its files are already on the cartridge; it is busier than White
-  Sands, so slower.
+- **COBWORKS and the snowy mall**: their files are already on the cartridge;
+  they are busier than White Sands, so slower, and the mall's snow takes 1.3 MB
+  of the heap once it falls.
 - **Menus**: the front end drawn at 320x240, or at 640x480 interlaced.
 - **Sound**: the music converted at build time to libdragon's formats (wav64
   or xm64), not decoded as Ogg Vorbis, and the effects through libdragon's

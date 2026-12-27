@@ -68,7 +68,7 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
       options.resolution = size;
     } else if(name == "scene") {
       needs_value();
-      if(!game::find_flight_scene(value)) throw std::invalid_argument{"--scene must be white-sands-landing or cobworks-aisle"};
+      if(!game::find_flight_scene(value)) throw std::invalid_argument{"--scene must be white-sands-landing, cobworks-aisle or snowmall-walk"};
       options.scene = value;
     } else if(name == "hold-at") {
       needs_value();

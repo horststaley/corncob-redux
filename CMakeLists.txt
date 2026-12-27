@@ -246,6 +246,8 @@ add_library(corncob_core STATIC
   src/graphics/map_projection.h
   src/graphics/clouds.cpp
   src/graphics/clouds.h
+  src/graphics/snowfall.cpp
+  src/graphics/snowfall.h
   src/graphics/time_of_day.cpp
   src/graphics/time_of_day.h
   src/graphics/control_surfaces.cpp
@@ -364,6 +366,10 @@ embed_resource(cobworks_briefing worlds/cobworks/cobworks.twr)
 embed_resource(cobworks_scenery worlds/cobworks/cobworks.scenery)
 embed_resource(cobworks_alien_model worlds/cobworks/alien.model)
 embed_resource(cobworks_vacuum_model worlds/cobworks/vacuum.model)
+# The snowy mall, GEN-245's shopping centre at Christmas, made for the fork by tools/make_snowmall.py: see docs/snowmall.
+embed_resource(snowmall_world worlds/snowmall/snowmall.cct)
+embed_resource(snowmall_briefing worlds/snowmall/snowmall.twr)
+embed_resource(snowmall_scenery worlds/snowmall/snowmall.scenery)
 
 
 # The optional GPU world renderer loads OpenGL from whichever context it is given, so it links no GL library.
@@ -540,6 +546,7 @@ if(BUILD_TESTING)
   corncob_check(living_people_checks living_people "${PROJECT_BINARY_DIR}/living-people-checks")
   corncob_check(replacement_model_checks replacement_models)
   corncob_check(world_scenery_checks world_scenery)
+  corncob_check(snowmall_checks snowmall)
   corncob_check(forcefield_rule_checks forcefield_rules)
   corncob_check(gpu_checks gpu_renderer_settings settings "${PROJECT_BINARY_DIR}/gpu-checks")
   target_link_libraries(gpu_checks PRIVATE corncob_gpu)

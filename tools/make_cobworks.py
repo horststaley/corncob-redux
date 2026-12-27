@@ -191,6 +191,10 @@ class Model:
         """A box that keeps the chase camera out, and nothing else."""
         self.boxes.append(('camera_block', low, high))
 
+    def shelter(self, low, high):
+        """A box that no snow falls in, in a world that has snow."""
+        self.boxes.append(('shelter', low, high))
+
     def polygon(self, colour, points):
         self.shapes.append(('polygon', colour, None, points))
 
@@ -255,7 +259,10 @@ def vertex(point):
 
 
 class Scenery:
-    def __init__(self):
+    """A world's scenery: its models and the pieces that place them, from an origin in the world, with its own colours."""
+
+    def __init__(self, origin=(STORE_X, STORE_Y), palette=None, made_by='tools/make_cobworks.py', described='docs/cobworks'):
+        self.origin, self.palette, self.made_by, self.described = origin, palette or PALETTE, made_by, described
         self.models = {}
         self.pieces = []
 
@@ -271,9 +278,9 @@ class Scenery:
 
     def written(self, title):
         lines = [f'# {title}',
-                 '# Made for Corncob Redux by tools/make_cobworks.py; see docs/cobworks and docs/world-scenery.md.',
+                 f'# Made for Corncob Redux by {self.made_by}; see {self.described} and docs/world-scenery.md.',
                  'scenery 1']
-        lines += [f'colour {index} {r} {g} {b}' for index, (r, g, b) in sorted(PALETTE.items())]
+        lines += [f'colour {index} {r} {g} {b}' for index, (r, g, b) in sorted(self.palette.items())]
         # from the last model back, so that a far model's own far model takes the middle it was given
         for model in reversed(self.models.values()):
             if model.distant:
@@ -286,7 +293,7 @@ class Scenery:
         lines.append('')
         for name, (x, y, z) in self.pieces:
             cx, cy, cz = self.models[name].centre()
-            lines.append(f'place {name} {round((STORE_X + x + cx) * 100)} {round((STORE_Y + y + cy) * 100)} {round((z + cz) * 100)} 0')
+            lines.append(f'place {name} {round((self.origin[0] + x + cx) * 100)} {round((self.origin[1] + y + cy) * 100)} {round((z + cz) * 100)} 0')
         return '\n'.join(lines) + '\n'
 
 
@@ -1171,12 +1178,11 @@ def objects():
     return result, start
 
 
-def theatre():
+def theatre(placed, start, sky=SKY, ground=GROUND):
     """The objects as the original's 64-tile CCT stream, with XOR type words as the base game's files have them."""
     origin, tile = -128 * 65536, 32 * 65536
-    sky_ground = (SKY[0] << 32) | (SKY[1] << 26) | (SKY[2] << 20) | (GROUND[0] << 14) | (GROUND[1] << 8) | (GROUND[2] << 2)
+    sky_ground = (sky[0] << 32) | (sky[1] << 26) | (sky[2] << 20) | (ground[0] << 14) | (ground[1] << 8) | (ground[2] << 2)
     colours = sky_ground.to_bytes(5, 'big')
-    placed, start = objects()
     stored = []
     for item in placed:
         position = tuple(round(v * 100) for v in item['position'])
@@ -1322,7 +1328,7 @@ def files():
     scenery = Scenery()
     store(scenery)
     return {
-        'cobworks.cct': theatre(),
+        'cobworks.cct': theatre(*objects()),
         'cobworks.twr': BRIEFING.replace('\n', '\r\n').encode('ascii'),
         'cobworks.scenery': scenery.written('COBWORKS, Home & Yard: the store\'s buildings, under its roof of forcefields').encode('ascii'),
         'alien.model': alien_model().written().encode('ascii'),

@@ -8,8 +8,8 @@ rental that holds up the roof, the airstrip in the garden centre outside, the
 only place UFOs fly, and six missions in and round the store. Its name is original, and nothing in it uses a real store's name, logo,
 sign or slogan.
 
-The store is the world `other_worlds/cobworks`, last in the Other Worlds menu,
-after White Sands, with its own career files like any other world's; it is not
+The store is the world `other_worlds/cobworks`, in the Other Worlds menu after
+White Sands, with its own career files like any other world's; it is not
 one that completing the campaign needs. It is written by
 [tools/make_cobworks.py](../../tools/make_cobworks.py) in the world's own
 formats: its objects in a CCT, its briefing in a TWR, and its buildings and

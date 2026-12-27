@@ -190,11 +190,19 @@ inline std::array<theatre_definition, 3> constexpr practice_catalog{
 };
 // Worlds made for the fork, in the Other Worlds campaign and menu after the original's own, and after the practice
 // worlds in the campaign's list, so that the original's worlds keep their places in it.
-inline std::array<theatre_definition, 1> constexpr fork_worlds_catalog{
+inline std::array<theatre_definition, 2> constexpr fork_worlds_catalog{
   theatre_definition{
     .name{"other_worlds/cobworks"},
     .title{"COBWORKS, Home & Yard"},
     .dos_name{"cobworks"},
+    .reserve_aircraft{3},
+    .campaign{campaign_id::other_worlds},
+    .required{false},
+  },
+  theatre_definition{
+    .name{"other_worlds/snowmall"},
+    .title{"The Snowy Mall"},
+    .dos_name{"snowmall"},
     .reserve_aircraft{3},
     .campaign{campaign_id::other_worlds},
     .required{false},
