@@ -55,10 +55,10 @@ struct duel {
   maths::world_position place(unsigned int const player) {
     return of(player, [](game::session &game){return maths::world_position{game.player() == game::player_mode::in_aircraft ? game.craft().position : game.pilot().position};});
   }
-  // One step with each player's controls.
+  // One step with each player's controls, whoever is selected.
   void step(game::input_state const &first, game::input_state const &second) {
-    session.set_second_input(session.selected_player() == 0 ? second : first);
-    session.advance(session.selected_player() == 0 ? first : second);
+    session.set_second_input(second);
+    session.advance(first);
   }
   void shoot(unsigned int const player, game::weapon_controls const &weapons, unsigned int const steps) {
     game::input_state const firing{.weapons{weapons}};

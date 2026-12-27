@@ -29,6 +29,7 @@ int main(int const argc, char const *const argv[]) {
   game::campaign_store campaign{scratch};
   campaign.keyboard_control(true);
   auto storage{std::make_unique<game::front_end>(assets, campaign, true)};
+  storage->options().classic_menus = true;
   auto &initial{*storage};
   corncob::render::framebuffer frame;
   unsigned int failures{0};
@@ -98,6 +99,7 @@ int main(int const argc, char const *const argv[]) {
   ignored.mark(game::sortie_status::invincible);
   campaign.finish_sortie("morning", empty, ignored);
   auto empty_front{std::make_unique<game::front_end>(assets, campaign, true)};
+  empty_front->options().classic_menus = true;
   empty_front->character('c');
   empty_front->character('f');
   empty_front->command(accept);
@@ -124,6 +126,7 @@ int main(int const argc, char const *const argv[]) {
   if(reopened.theatres().front().stored_aircraft != stock) throw std::runtime_error{"uncounted sortie consumed a reserve"};
   for(unsigned int i{0}; i != stock; ++i) reopened.finish_sortie("morning", empty, returned, true);
   auto exhausted{std::make_unique<game::front_end>(assets, reopened, true)};
+  exhausted->options().classic_menus = true;
   exhausted->character('c');
   exhausted->character('f');
   exhausted->command(accept);
@@ -140,6 +143,7 @@ int main(int const argc, char const *const argv[]) {
   for(auto &object : completed.objects) object.flags |= std::to_underlying(world::object_flag::objective_complete);
   campaign.finish_sortie("morning", completed, ignored);
   auto completed_front{std::make_unique<game::front_end>(assets, campaign, true)};
+  completed_front->options().classic_menus = true;
   completed_front->character('c');
   completed_front->character('f');
   if(completed_front->current_page() != game::interface_page::no_objectives) throw std::runtime_error{"completed theater did not warn before flight"};
@@ -165,6 +169,7 @@ int main(int const argc, char const *const argv[]) {
   corncob::platform::write_binary(score_directory / "PILOT.HSC", corncob::platform::read_binary(std::filesystem::path{argv[1]}.parent_path() / "populated_scores.bin"));
   game::campaign_store score_campaign{score_directory};
   auto score_front{std::make_unique<game::front_end>(assets, score_campaign, true)};
+  score_front->options().classic_menus = true;
   score_front->character('h');
   score_front->character('s');
   check(*score_front, "populated-scores");
@@ -183,6 +188,7 @@ int main(int const argc, char const *const argv[]) {
   auto const before_report{*report_campaign.active_pilot()};
   auto const before_theatre{report_campaign.theatres().front().pilot};
   auto report_front{std::make_unique<game::front_end>(assets, report_campaign, true)};
+  report_front->options().classic_menus = true;
   game::sortie_statistics awarded{
     .resource_kills{400},
     .objectives_completed{20},
@@ -210,6 +216,7 @@ int main(int const argc, char const *const argv[]) {
   fatal.mark(game::sortie_status::killed);
   campaign.finish_sortie("training", pristine, fatal);
   auto dead_front{std::make_unique<game::front_end>(assets, campaign, true)};
+  dead_front->options().classic_menus = true;
   dead_front->character('d');
   dead_front->character('a');
   dead_front->command(accept);
@@ -240,6 +247,7 @@ int main(int const argc, char const *const argv[]) {
   campaign.finish_sortie("training", pristine, fatal);
   campaign.deactivate();
   auto manual{std::make_unique<game::front_end>(assets, campaign, true)};
+  manual->options().classic_menus = true;
   manual->character('d');
   manual->character('e');
   manual->command(accept);
@@ -253,6 +261,7 @@ int main(int const argc, char const *const argv[]) {
   captured.mark(game::sortie_status::captured);
   campaign.finish_sortie("training", pristine, captured);
   auto captive{std::make_unique<game::front_end>(assets, campaign, true)};
+  captive->options().classic_menus = true;
   captive->character('d');
   captive->character('a');
   captive->command(accept);
@@ -267,6 +276,7 @@ int main(int const argc, char const *const argv[]) {
   friendly.mark(game::sortie_status::home);
   campaign.finish_sortie("training", pristine, friendly);
   auto prisoner{std::make_unique<game::front_end>(assets, campaign, true)};
+  prisoner->options().classic_menus = true;
   prisoner->character('d');
   prisoner->character('a');
   prisoner->command(accept);

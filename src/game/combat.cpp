@@ -313,7 +313,7 @@ void combat::observe_vehicle_site(uint16_t const rest) noexcept {
 }
 vehicle_effects combat::take_vehicle_effects(unsigned int const player) {
   /// Contacts discovered during collision processing feed the next retained actor pass
-  return std::exchange(hit_vehicle_effects[player], {});
+  return player < hit_vehicle_effects.size() ? std::exchange(hit_vehicle_effects[player], {}) : vehicle_effects{};
 }
 void combat::impact_sound() noexcept {
   /// BIGBOOM requests impact audio without creating an additional geometric explosion
