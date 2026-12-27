@@ -130,18 +130,17 @@ void check_flown(geometry_bank const &geometry) {
   require(session.player() == game::player_mode::in_aircraft, "the pilot could not board their aircraft again");
 }
 
-void check_just_left(geometry_bank const &geometry) {
-  /// Left with next to no time to go, whichever step that is, the aircraft does not go at once
-  for(uint16_t const time : {uint16_t{0}, uint16_t{1}, uint16_t{2}}) {
-    for(unsigned int const aboard : {1u, 2u, 3u}) {
-      sortie one{geometry, training(geometry)};
-      one.aircraft().timer = time;
-      one.wait(aboard);
-      one.leave();
-      one.wait(1000);
-      require(one.aircraft().has(world::object_flag::present), "an aircraft was gone as soon as it was left");
-      one.require_pilots_own("after leaving an aircraft at the end of its time");
-    }
+void check_time_left(geometry_bank const &geometry) {
+  /// An aircraft flown keeps at least half its time, so that however long it was flown it doesn't go as soon as it is left
+  for(auto const &[before, after] : {std::pair{0u, lifetime}, std::pair{1u, lifetime}, std::pair{lifetime / 2 - 1, lifetime}, std::pair{lifetime / 2, lifetime / 2}, std::pair{lifetime, lifetime}}) {
+    sortie one{geometry, training(geometry)};
+    one.aircraft().timer = static_cast<uint16_t>(before);
+    one.wait(1);
+    require(one.aircraft().timer == after - 1, "an aircraft flown has the wrong time left");
+    one.leave();
+    one.wait(1000);
+    require(one.aircraft().has(world::object_flag::present), "an aircraft was gone as soon as it was left");
+    one.require_pilots_own("after leaving an aircraft flown for long");
   }
 }
 
@@ -222,21 +221,11 @@ void check_slot(geometry_bank const &geometry) {
   // Another aircraft it is, so that boarding it begins afresh.
   const_cast<game::person_state &>(session.pilot()).position = maths::world_position{place};
   one.wait(3);
-  require(session.player() == game::player_mode::in_aircraft && session.craft().position == place && session.craft().throttle == 20, "the pilot boarded the aircraft that is gone");
+  require(session.player() == game::player_mode::in_aircraft && session.craft().position == place && session.craft().throttle == 20, "boarding the aircraft in the slot did not begin afresh");
 }
 
-void check_tower(geometry_bank const &geometry) {
-  /// A visit to the tower leaves the aircraft few flags, and boarded again none, but its slot is still taken
-  world::theatre base;
-  base.start = maths::world_position{0, 0, 720};
-  base.objects.push_back({
-    .position{30'000, 0, 0},
-    .attitude{},
-    .type{world::object_type::tower_doorway},
-    .flags{geometry.definition(world::object_type::tower_doorway).flags},
-    .timer{32'000},
-  });
-  sortie one{geometry, std::move(base), true};
+void visit_tower(sortie &one) {
+  /// Out of the aircraft, into the tower and out again, to stand where nothing is boarded
   auto &session{one.session};
   one.leave();
   auto &person{const_cast<game::person_state &>(session.pilot())};
@@ -244,10 +233,34 @@ void check_tower(geometry_bank const &geometry) {
   one.wait(2);
   require(session.take_tower(), "the pilot did not reach the tower");
   session.resume_from_tower();
+  person.position = {20'000, 0, 720};
   one.wait(2);
-  person.position = maths::world_position{session.craft().position};
+}
+void board(sortie &one) {
+  auto &session{one.session};
+  const_cast<game::person_state &>(session.pilot()).position = maths::world_position{session.craft().position};
   one.wait(3);
-  require(session.player() == game::player_mode::in_aircraft, "the pilot did not board again after the tower");
+  require(session.player() == game::player_mode::in_aircraft && one.aircraft().flags == 0, "the pilot did not board again after the tower");
+}
+world::theatre tower_base(geometry_bank const &geometry) {
+  world::theatre result;
+  result.start = maths::world_position{0, 0, 720};
+  result.objects.push_back({
+    .position{30'000, 0, 0},
+    .attitude{},
+    .type{world::object_type::tower_doorway},
+    .flags{geometry.definition(world::object_type::tower_doorway).flags},
+    .timer{32'000},
+  });
+  return result;
+}
+
+void check_tower(geometry_bank const &geometry) {
+  /// A visit to the tower leaves the aircraft few flags, and boarded again none, but its slot is still taken
+  sortie one{geometry, tower_base(geometry), true};
+  auto &session{one.session};
+  visit_tower(one);
+  board(one);
   // More shots than there are slots, whose blasts and bits go round all of them.
   for(unsigned int step{0}; step != 6000; ++step) {
     session.advance({.weapons{.missile{true}}});
@@ -259,6 +272,35 @@ void check_tower(geometry_bank const &geometry) {
   one.require_pilots_own("after the tower");
   one.expire();
   one.require_pilots_own("once the aircraft ran out of time after the tower");
+}
+
+void check_tower_again(geometry_bank const &geometry) {
+  /// The player who has such an aircraft starts again in its slot if that is the only one, and keeps it from a second player
+  auto fill{[](sortie &one){
+    auto &world{const_cast<world::theatre &>(one.session.world())};
+    for(unsigned int slot{static_cast<unsigned int>(world.objects.size()) - game::combat::bullet_capacity - game::combat::effect_capacity}; slot != world.objects.size() - game::combat::bullet_capacity; ++slot) {
+      if(slot == one.slot || world.objects[slot].flags != 0) continue;
+      world.objects[slot] = {.position{0, 200'000, 0}, .attitude{}, .type{world::object_type::shard}, .flags{1}, .timer{20'000}};
+      world.mark_slot(slot, false);
+    }
+  }};
+  sortie alone{geometry, tower_base(geometry), true};
+  visit_tower(alone);
+  board(alone);
+  fill(alone);
+  alone.session.start_in_aircraft({0, 10'000, 720}, {});
+  require(alone.session.craft().position.y == 10'000 && alone.aircraft().type == world::object_type::aircraft && alone.aircraft().flags != 0, "a player could not start again in their own aircraft's slot");
+  sortie both{geometry, tower_base(geometry), true};
+  auto &session{both.session};
+  visit_tower(both);
+  session.add_second_player({0, 100'000, 720}, {});
+  board(both);
+  session.select(1);
+  session.press(game::action::eject);
+  session.start_in_aircraft({0, 110'000, 720}, {});
+  for(unsigned int tries{0}; tries != 2 * game::combat::effect_capacity; ++tries) session.start_in_aircraft({0, 100'000, 720}, {});
+  session.select(0);
+  require(both.aircraft().flags == 0 && session.snapshot().objects.size() == 3, "the second player's aircraft took the slot of the first's");
 }
 
 void check_worlds_own(geometry_bank const &geometry) {
@@ -338,11 +380,12 @@ int main() {
     {"left", check_left},
     {"fast forward", check_fast_forward},
     {"flown", check_flown},
-    {"just left", check_just_left},
+    {"time left", check_time_left},
     {"remote", check_remote},
     {"destroyed", check_destroyed},
     {"slot", check_slot},
     {"tower", check_tower},
+    {"tower again", check_tower_again},
     {"world's own", check_worlds_own},
     {"ends", check_ends},
     {"saved", check_saved},

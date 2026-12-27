@@ -577,11 +577,9 @@ void session::enter_aircraft(unsigned int const index) {
   aircraft_contacts.clear();
   /// Entering a parked aircraft adopts its pose and variant and resets the original flight state
   auto &object{theatre.objects.at(index)};
-  // One that has been repaired at the tower has no flags left once boarded, as a free slot has none.
-  auto hold_slot{[&]{ weapons.hold_slot(object.flags == 0 ? std::optional{index} : std::nullopt); }};
+  weapons.hold_slot(index);                                                    // One repaired at the tower has no flags left once boarded, as a free slot has none.
   if(controlled_aircraft == index) {
     object.flags &= static_cast<uint16_t>(~std::to_underlying(world::object_flag::present));
-    hold_slot();
     mode = player_mode::in_aircraft;
     remote = false;
     cockpit = true;
@@ -618,7 +616,6 @@ void session::enter_aircraft(unsigned int const index) {
     damage.maximum_throttle = 0;
   }
   object.flags &= static_cast<uint16_t>(~std::to_underlying(world::object_flag::present));
-  hold_slot();
   mode = player_mode::in_aircraft;
   remote = false;
   cockpit = true;
@@ -1325,9 +1322,11 @@ void session::start_in_aircraft(maths::world_position const &position, maths::an
   // In another match the other's new aircraft can have it already.
   bool const theirs{controlled_aircraft && !(other && other->controlled_aircraft == controlled_aircraft)};
   auto const flags{theirs ? std::exchange(theatre.objects[*controlled_aircraft].flags, uint16_t{0}) : uint16_t{0}};
+  auto const held{weapons.hold_slot(std::nullopt)};
   auto const index{weapons.spawn(world::object_type::aircraft, position)};
   if(!index) {
     if(theirs) theatre.objects[*controlled_aircraft].flags = flags;
+    weapons.hold_slot(held);
     throw std::runtime_error{"No free aircraft slot"};
   }
   fresh.rear = rear;
