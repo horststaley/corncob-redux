@@ -620,14 +620,23 @@ outlast every step, so that a slow screenshot never comes back after the app has
 ended on time.
 
 A run lost to the simulator, because its launch never began the app, or its
-screenshot or the check after it never came, is taken again: up to three takes in
-all, while lost takes and those after them have cost less than 20 minutes, each
-earlier take's log kept as `NAME-takeN.log`. Once a run has failed for want of
-that time, the runs left are not begun, and fail. An app that crashes, stops on
-an error, ends early or without closing its session, begins but shows nothing,
-or never ends fails at once, and is never taken again; only a run without a
-still may end well, as its session says, before the simulator has shown it. Each
-failure's error line names the run, and the step that was slow with its time.
+screenshot or the check after it never came, is taken again: up to three takes
+in all, while lost takes and those after them have cost less than 20 minutes,
+each earlier take's log and session kept as `NAME-takeN.log`. So is a shaky
+hand's flight, raw or steadied, if a pause of over a second in a stretch it was
+to measure is all that went wrong: the app says so, and its session that it
+never left the flight. Once a run has failed for want of that time, the runs
+left are not begun, and fail.
+
+An app that crashes, stops on an error, ends early or without closing its
+session, begins but shows nothing, or never ends fails at once, and is never
+taken again; only a run without a still may end well, as its session says,
+before the simulator has shown it. A crash in `MTLSimDriver`, the simulator's
+own Metal driver, is no exception: it aborts the app when the service that runs
+the app's drawing is lost, and the stack doesn't show whether that drawing was
+the cause. A shaky hand's flight not measured for any other reason than a pause
+fails at once too. Each failure's error line names the run, and the step that
+was slow with its time.
 [simulator-steps-checks.sh](simulator-steps-checks.sh) tries all this on a
 stand-in for `simctl` that stalls, on any machine, as CI does before the runs.
 Its `touches` group checks, in under a second, that the finger is sent where the

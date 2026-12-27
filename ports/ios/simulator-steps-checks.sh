@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Checks simulator-steps.sh's steps on a stand-in for simctl that stalls as each check says, as a slow simulator does:
 # a check that times out is asked again rather than taken for the app's end, a stuck simulator is rebooted once, a run lost
-# to a slow launch, screenshot or simulator is taken again, one whose app crashed, ended early or hung is not, and the
-# slow steps are listed. Checks simulator-send.sh's step that leaves the app as the receiver fails too, on made-up tries,
+# to a slow launch, screenshot or simulator is taken again, as is a shaky hand's flight that was paused, one whose app
+# crashed, ended early or hung is not, and the slow steps are listed. Checks simulator-send.sh's step that leaves the app as the receiver fails too, on made-up tries,
 # and that the finger's places come out where they were meant on the menus, by devicehubctl's arithmetic.
 # The groups of checks, which mostly wait, run at the same time, each on a stand-in of its own; one can be run alone. Needs
 # only bash, perl and python3.
@@ -10,7 +10,7 @@
 #   ports/ios/simulator-steps-checks.sh [GROUP]
 set -uo pipefail
 
-groups=(setup answers ending stuck launches losses crashes endings unshown belated wrongs leftovers pictures statuses takes unanswered touches)
+groups=(setup answers ending stuck launches losses crashes endings unshown belated wrongs leftovers pictures statuses takes pauses unmeasured unanswered touches)
 if (( $# == 0 )); then
   logs=$(mktemp -d) || exit 1
   running=()
@@ -597,6 +597,20 @@ crashes() {
   take crash-without-still 5 0 > "$stand_in/out"
   check "run: an app that crashes fails at once, though its launch ends with 0" "$(went)" is "1 1 1"
 
+  # As a run's session had it (#95): the service that ran the app's drawing had gone, which the app's own drawing can cause.
+  cat > "$stand_in/driver-crash" << 'SESSION'
+8.781 crash signal=SIGABRT number=6 code=0 address=0x1015bcb14
+8.781 bt n=0 addr=0x100449994 image=Corncob base=0x10041c000 symbol=_ZN7corncob3ios9telemetry11write_crashEiPKvi offset=0x914
+8.781 bt n=4 addr=0x1015e3970 image=libsystem_kernel.dylib base=0x1015b0000 symbol=abort_with_payload_wrapper_internal offset=0x0
+8.781 bt n=6 addr=0x10230e728 image=MTLSimDriver base=0x10230c000 symbol=_Z27sendXPCMessageWithReplySyncPU24objcproto13OS_xpc_object8NSObjectS1_ offset=0xc4
+8.781 bt n=7 addr=0x10230fe9c image=MTLSimDriver base=0x10230c000 symbol=-[MTLSimDevice_newBufferWithLength:options:pointer:copyBytes:deallocator:] offset=0x134
+8.781 bt n=12 addr=0x104e82a80 image=MetalSerializer base=0x104e70000 symbol=-[MTLSerializerRenderCommandEncoder_setFragmentBytes:length:atIndex:] offset=0x28
+SESSION
+  launching 'echo "presented: the first frame"; cp "$STAND_IN/driver-crash" "$documents/telemetry/session-1.log"' "$flying"
+  take driver-crash 5 0 > "$stand_in/out"
+  check "run: so does one that aborts in the simulator's Metal driver, as whose fault that is can't be told" "$(went)" is "1 1 1"
+  check "run: and says so" "$(cat "$stand_in/out")" has "::error::driver-crash crashed, as its session says"
+
   launching 'echo "presented: the first frame"; echo "3.000 frames n=60" > "$documents/telemetry/session-1.log"' "$flying"
   take killed 5 0 > "$stand_in/out"
   check "run: an app that ends without closing its session fails at once" "$(went)" is "1 1 1"
@@ -1063,6 +1077,165 @@ takes() {
   check "slow_steps: a slow step is listed, a quick one not" "$(slow_steps)" is $'Slow steps:\n  a slow step: 12 s'
   slow=
   check "slow_steps: none, when none were slow" "$(slow_steps)" is "Slow steps: none"
+}
+# What a flight of the shaky hand logs for its stretches, near centre and then rolling into a bank: measured, as
+# FLOWN says, or raw, or paused, or not measured for the reason given, or nothing if that is empty.
+of_stretch() {
+  case $2 in
+    measured) echo "shaky hand, $1, $flown: stick sd 91 126 of 32767" ;;
+    raw) echo "shaky hand, $1, raw: stick sd 473 667 of 32767" ;;
+    paused) echo "shaky hand, $1: a pause, or time out of flight, fell in it, so it isn't measured" ;;
+    ?*) echo "shaky hand, $1: $2, so it isn't measured" ;;
+  esac
+}
+# The next flight's log and session: its stretches as of_stretch has them, then what its session says after its first
+# context, up to its end, if ENDS is not empty.
+flights=0
+flight() {
+  local near=$1 bank=$2 more=${3:-} ends=${4-"42.510 end"}
+  (( flights += 1 ))
+  { echo "presented: the first frame"; of_stretch 'near centre' "$near"; of_stretch 'rolling into a bank' "$bank"; } > "$stand_in/flight-$flights.log"
+  printf '%s\n' "0.046 app state=foreground" "0.717 context $in_flight" ${more:+"$more"} ${ends:+"$ends"} > "$stand_in/flight-$flights.session"
+}
+in_flight="scene=white_sands:flying:cockpit:gpu page=flight kind=free_flight world=white_sands aircraft=standard player=flying remote=0 view=cockpit paused=0 renderer=gpu drawing=gpu"
+# Flies the flights made since the last, as the takes of the shaky hand's flight FLOWN.
+flying_shaky() {
+  local number scripts=()
+  for (( number = 1; number <= flights; ++number )); do
+    scripts+=("cat \"\$STAND_IN/flight-$number.log\"; cp \"\$STAND_IN/flight-$number.session\" \"\$documents/telemetry/session-1.log\"")
+  done
+  rm -f "$out/shaky-$flown"* "$out/telemetry/shaky-$flown"*
+  launching "${scripts[@]}"
+  flights=0
+}
+
+# That the next flight, as flight takes it after DESCRIPTION, fails at once, though the one after would be measured.
+at_once() {
+  local description=$1
+  shift
+  flight "$@"
+  flight measured measured
+  flying_shaky
+  fly_shaky steadied > "$stand_in/out"
+  check "shaky: $description fails at once" "$(calls launch) $failed" is "1 1"
+}
+
+# The shaky hand's flight taken again where a pause kept it from being measured.
+pauses() {
+  local flown stretch options
+  local -A near=(['near centre']=paused ['rolling into a bank']=measured) bank=(['near centre']=measured ['rolling into a bank']=paused)
+  check "shaky: its stretches are the app's" \
+    "$(grep 'shaky_windows\[\]' "$(dirname "$0")/src/made_up_tilt.h" | grep -o '"[^"]*"' | tr '\n' ,)" is '"near centre","rolling into a bank",'
+  check "shaky: and so are its words for a pause" "$(cat "$(dirname "$0")/src/touch_game.cpp")" has \
+    '"shaky hand, " << window.name << ": a pause, or time out of flight, fell in it'
+  for flown in raw steadied; do
+    options="--theatre=white_sands --renderer=gpu --simulate-tilt=shaky"
+    [[ $flown == raw ]] && options+=" --raw-tilt"
+    flight measured measured
+    flying_shaky
+    fly_shaky "$flown" > "$stand_in/out"
+    check "shaky, $flown: a flight measured whole is flown once, and nothing fails" "$(went)" is "1 0 0"
+    check "shaky, $flown: it is flown as asked" "$(commands)" is \
+      "launch --console-pty --terminate-running-process $device com.example.app $options --seconds=42 --no-sound --no-music"
+
+    for stretch in 'near centre' 'rolling into a bank'; do
+      flight "${near[$stretch]}" "${bank[$stretch]}"
+      flight measured measured
+      flying_shaky
+      fly_shaky "$flown" > "$stand_in/out"
+      check "shaky, $flown: one paused $stretch is flown again, and nothing fails" "$(went)" is "2 0 0"
+      check "shaky, $flown: which is warned of, with why" "$(cat "$stand_in/out")" has \
+        "::warning::shaky-$flown is taken again: take 1, logged as shaky-$flown-take1.log, was lost to a pause in its flight $stretch"
+      check "shaky, $flown: the paused take's log and session are kept" \
+        "$(cmp "$stand_in/flight-1.log" "$out/shaky-$flown-take1.log" 2>&1)$(cmp "$stand_in/flight-1.session" "$out/telemetry/shaky-$flown-take1.log" 2>&1)" is ""
+    done
+  done
+
+  flown=steadied
+  flight paused paused
+  flight measured measured
+  flying_shaky
+  fly_shaky steadied > "$stand_in/out"
+  check "shaky: one paused in both is flown again" "$(went)" is "2 0 0"
+  check "shaky: and both are named" "$(cat "$stand_in/out")" has "was lost to a pause in its flight near centre and rolling into a bank"
+
+  flight paused measured
+  flight measured paused
+  flight paused measured
+  flight measured measured
+  flying_shaky
+  fly_shaky steadied > "$stand_in/out"
+  check "shaky: one paused in each of its three takes fails, and isn't flown a fourth time" "$(calls launch) $failed" is "3 1"
+  check "shaky: and says so" "$(cat "$stand_in/out")" has "::error::shaky-steadied was lost to a slow simulator in each of its 3 takes, the last to a pause"
+  check "shaky: and what it didn't measure" "$(cat "$stand_in/out")" has "::error::shaky-steadied measured no flight near centre"
+
+  flight measured measured
+  flight paused measured
+  flight measured paused
+  flight measured measured
+  flying_shaky
+  echo 60 > "$stand_in/launch-stalls"
+  launch_limit=2
+  fly_shaky steadied > "$stand_in/out" 2>&1
+  launch_limit=9
+  check "shaky: a launch that never began the app counts among the three takes" "$(calls launch) $failed" is "3 1"
+
+  flight paused measured
+  flight measured measured
+  flying_shaky
+  lost_left=0
+  fly_shaky steadied > "$stand_in/out"
+  check "shaky: one paused with no time left for lost takes fails, and isn't flown again" "$(calls launch) $failed" is "1 1"
+  check "shaky: and says so" "$(cat "$stand_in/out")" has "was lost to a pause in its flight near centre, and no time is left to take it again"
+  out_of_time=0
+
+  flight paused measured
+  flight measured measured
+  flying_shaky
+  failed=1
+  fly_shaky steadied > "$stand_in/out"
+  check "shaky: a run that failed before it doesn't keep it from being flown again, and still counts" "$(calls launch) $failed" is "2 1"
+}
+
+# The shaky hand's flight not measured, or paused, in ways that aren't the simulator's: each fails at once.
+unmeasured() {
+  local flown=steadied wrong
+  at_once "one that left the flight for the menus" paused measured "9.000 context scene=menu:menu page=menu player=flying remote=0 view=cockpit paused=0 renderer=gpu drawing=gpu"
+  at_once "one whose player left the aircraft" paused measured "9.000 context ${in_flight/player=flying/player=on_foot}"
+  at_once "one whose game was paused" paused measured "9.000 context ${in_flight/paused=0/paused=1}"
+  at_once "one whose aircraft came down" "the aircraft came down in it" measured
+  at_once "one paused that also came down" paused "the aircraft came down in it"
+  at_once "one with too few frames" measured "too few frames"
+  at_once "one that says nothing of a stretch" measured ""
+  at_once "one steadied that was measured raw" measured raw
+  at_once "one paused that says nothing of the other stretch" paused ""
+  at_once "one paused that crashed" paused measured "" "42.000 crash signal=SIGSEGV"
+  at_once "one paused that didn't close its session" paused measured "" ""
+
+  # In the wrong context from its first frame to its last.
+  for wrong in "${in_flight/player=flying/player=on_foot}" "${in_flight/page=flight/page=menu}" "${in_flight/paused=0/paused=1}"; do
+    in_flight=$wrong at_once "one never seen flying, but ${wrong#scene=* }" paused measured
+  done
+
+  flight paused measured
+  flight measured measured
+  flying_shaky
+  sed -i '/ context /d' "$stand_in/flight-1.session"
+  fly_shaky steadied > "$stand_in/out"
+  check "shaky: one whose session doesn't say where it was fails at once" "$(calls launch) $failed" is "1 1"
+
+  flight paused measured
+  flight measured measured
+  flying_shaky
+  echo "ERROR: something" >> "$stand_in/flight-1.log"
+  fly_shaky steadied > "$stand_in/out"
+  check "shaky: one paused that stopped on an error fails at once" "$(calls launch) $failed" is "1 1"
+
+  flight paused paused
+  flight measured measured
+  flying_shaky
+  take another 5 0 > "$stand_in/out"
+  check "shaky: no other run is taken again for such a line" "$(went)" is "1 0 0"
 }
 
 # simulator-send.sh's step that leaves the app while the receiver fails, its own lines, with a made-up app and receiver.

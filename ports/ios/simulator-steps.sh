@@ -1,9 +1,10 @@
 # The steps of simulator-run.sh that a slow simulator can stall, each with a time of its own: making a device ready, a
 # step of which is tried again if it isn't answered; a run of the app, from its launch to its end, and its screenshot; a
 # check the simulator doesn't answer in time, asked again, with longer, before it counts as unanswered; and a simulator
-# that never ends the app, rebooted. A run lost to a slow launch, screenshot or simulator is taken again. Steps that took
-# long are kept for slow_steps, which lists them. Sourced by simulator-run.sh, by simulator-send.sh, and by
-# simulator-steps-checks.sh, which tries them on a simctl that stalls.
+# that never ends the app, rebooted. A run lost to a slow launch, screenshot or simulator is taken again, as is a shaky
+# hand's flight that a pause kept from being measured. Steps that took long are kept for slow_steps, which lists them.
+# Sourced by simulator-run.sh, by simulator-send.sh, and by simulator-steps-checks.sh, which tries them on a simctl that
+# stalls.
 #
 # They use simulator-run.sh's app, device, bundle, documents, out, display, crashing and failed.
 
@@ -21,6 +22,8 @@ rebooted=                                                             # The UDID
 out_of_time=0                                                         # 1 once a run failed for want of time for lost takes.
 takes=3                                                               # The times a run may be taken.
 lost_left=1200                                                        # The seconds that takes lost, and taken again, may still cost.
+shaky=                                                                # raw or steadied while the run is that flight of the shaky hand.
+shaky_stretches=('near centre' 'rolling into a bank')                 # What the app measures of it, as its shaky_windows names them.
 
 # COMMAND, killed after SECONDS with all it started, with 142 then; 127 if it can't be run. The time is kept outside
 # COMMAND: simctl launch passes a signal it gets on to the app, and ends with 0 once that has killed the app.
@@ -467,6 +470,34 @@ run() {
   fi
 }
 
+# Whether the shaky hand's flight NAME, in its last take, was measured over STRETCH.
+measured() {
+  grep -q "^shaky hand, $2, $shaky: " "$out/$1.log" 2> /dev/null
+}
+
+# Notes that the shaky hand's flight NAME is lost if a pause is all that kept it from being measured. The app says the
+# same of time out of flight, which is its own doing, so its session must also say that it never left the flight.
+lose_paused() {
+  local name=$1 session=$out/telemetry/$1.log stretch paused=
+  for stretch in "${shaky_stretches[@]}"; do
+    measured "$name" "$stretch" && continue
+    grep -q "^shaky hand, $stretch: a pause, or time out of flight, fell in it" "$out/$name.log" || return
+    paused+="${paused:+ and }$stretch"
+  done
+  [[ -n $paused && $(grep -Ec '^[0-9.]+ context ' "$session" 2> /dev/null) == 1 ]] || return
+  grep -Eq '^[0-9.]+ context .* page=flight .* player=flying .* paused=0 ' "$session" || return
+  lose "$name" "a pause in its flight $paused"
+}
+
+# One take of the run NAME, as run takes it: a shaky hand's flight that went well otherwise is lost if it was paused.
+take_once() {
+  local before=$failed
+  failed=0
+  run "$@"
+  [[ -z $shaky ]] || (( late || failed )) || lose_paused "$1"
+  (( failed |= before ))
+}
+
 # The run NAME, as run takes it, taken again while it is lost to a slow simulator: up to its takes, each begun only while
 # there is time left for that, which each lost take and each one after it spends, so that they take a bounded time of the
 # job's. The last can go past it, by a take. Once a run has failed for want of that time, no more are begun. Each time is
@@ -480,7 +511,7 @@ take() {
     failed=1
     return
   fi
-  run "$@"
+  take_once "$@"
   while (( late )); do
     (( lost_left -= SECONDS - began ))
     (( lost_left > 0 )) || out_of_time=1
@@ -505,9 +536,21 @@ take() {
     slow+="$name: taken again, take $time lost to $lost_to"$'\n'
     (( time += 1 ))
     began=$SECONDS
-    run "$@"
+    take_once "$@"
   done
   (( time == 1 )) || (( lost_left -= SECONDS - began ))
+}
+
+# The shaky hand's flight, raw or steadied as FLOWN says, which must be measured over each of its stretches.
+fly_shaky() {
+  local name=shaky-$1 stretch raw_tilt=
+  shaky=$1
+  [[ $shaky == raw ]] && raw_tilt=--raw-tilt
+  take "$name" 150 0 --theatre=white_sands --renderer=gpu --simulate-tilt=shaky ${raw_tilt:+"$raw_tilt"} --seconds=42 --no-sound --no-music
+  for stretch in "${shaky_stretches[@]}"; do
+    measured "$name" "$stretch" || { echo "::error::$name measured no flight $stretch"; failed=1; }
+  done
+  shaky=
 }
 
 # Whether the run NAME, in each of its takes, was on the screen that WHERE names, as its log last said: its still goes if

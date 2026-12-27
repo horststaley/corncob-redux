@@ -357,14 +357,8 @@ for (renderer, label), flights in pooled.items():
 PYTHON
     cat "$out/telemetry/overhead.md"
     # The shaky hand's flight, as before GEN-144, raw, and steadied: how much the tilt shakes the stick and the aircraft.
-    for flown in raw steadied; do
-      raw_tilt=
-      [[ $flown == raw ]] && raw_tilt=--raw-tilt
-      take "shaky-$flown" 150 0 --theatre=white_sands --renderer=gpu --simulate-tilt=shaky ${raw_tilt:+"$raw_tilt"} --seconds=42 --no-sound --no-music
-      for stretch in 'near centre' 'rolling into a bank'; do
-        grep -q "^shaky hand, $stretch, $flown: " "$out/shaky-$flown.log" || { echo "::error::shaky-$flown measured no flight $stretch"; failed=1; }
-      done
-    done
+    fly_shaky raw
+    fly_shaky steadied
     # The walking hand, its pilot stepping out of an aircraft with the screen held left side down and tilted back less
     # than it flew, then level. Then stills of it, each from a walk of its own, taken by the app once the pilot has walked
     # to its moment, whatever pauses and slow frames came first: on starting to walk, turning left, turning right, back
