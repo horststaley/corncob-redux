@@ -4,9 +4,10 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
-#include <tuple>
 #include <string_view>
+#include <tuple>
 #include <utility>
+#include <vector>
 #include "game/actors.h"
 #include "game/session.h"
 #include "resources/assets.h"
@@ -245,7 +246,8 @@ void check_rescue(corncob::resources::geometry_bank const &geometry) {
   require(session.player() == game::player_mode::in_aircraft, "a player who started again was rescued from their last life");
 
   // the same of a van that turns from something it met at the step's end, which the player feels only in the next step
-  auto met{[&](uint32_t const seed, bool const again) -> std::optional<game::player_mode> {
+  enum class then {nothing, starts_again, scripted};
+  auto met{[&](uint32_t const seed, then const next) -> std::optional<game::player_mode> {
     world::theatre meeting;
     meeting.start = {0, 3000, 0};
     for(auto const type : {world::object_type::rescue_van, world::object_type::flotsam_1}) {
@@ -258,19 +260,53 @@ void check_rescue(corncob::resources::geometry_bank const &geometry) {
     one.advance({});
     if(one.player() != game::player_mode::on_foot) return std::nullopt;
     for(auto &object : std::span{const_cast<world::theatre &>(one.world()).objects}.first(2)) object.flags = 0;
-    if(again) one.start_in_aircraft({100'000, 0, 50}, {});
+    if(next == then::starts_again) one.start_in_aircraft({100'000, 0, 50}, {});
+    if(next == then::scripted) one.begin_scripted_flight({100'000, 0, 30'000}, {}, 5000, 100, false, seed, false);
     one.advance({});
     return one.player();
   }};
   uint32_t seed{0};
-  while(seed != 100 && met(seed, false) != game::player_mode::rescued) ++seed;
+  while(seed != 100 && met(seed, then::nothing) != game::player_mode::rescued) ++seed;
   require(seed != 100, "no van turned from what it met");
-  require(met(seed, true) == game::player_mode::in_aircraft, "a player who started again was rescued by a van their last life met");
+  for(auto const next : {then::starts_again, then::scripted}) {
+    require(met(seed, next) == game::player_mode::in_aircraft, "a player who started again was rescued by a van their last life met");
+  }
+}
+
+void check_scripted(corncob::resources::geometry_bank const &geometry) {
+  /// One of two players begins a scripted flight as they start again: nothing of the last life goes on in it
+  for(unsigned int const player : {0u, 1u}) {
+    world::theatre theatre;
+    theatre.start = {0, 3000, 0};
+    theatre.objects.push_back({
+      .position{0, 0, 100'000},
+      .attitude{},
+      .type{world::object_type::portal},
+      .flags{static_cast<uint16_t>(geometry.definition(world::object_type::portal).flags | (4u << 12))}, // One that takes whoever meets it home.
+      .timer{20'000},
+    });
+    game::session session{geometry, std::move(theatre)};
+    maths::world_position const at_portal{0, 0, 100'000};
+    maths::world_position const away{1'000'000, 0, 100'000};
+    session.start_in_aircraft(player == 0 ? at_portal : away, {});
+    session.add_second_player(player == 1 ? at_portal : away, {});
+    session.select(player);
+    session.press(game::action::toggle_look);
+    session.press(game::action::toggle_cockpit);
+    require(session.look_mode_on() && !session.cockpit_shown(), "the player is not looking around without the panel");
+    session.advance({});
+    require(session.statistics().objectives_completed == 1, "the player did not meet the portal");
+    session.begin_scripted_flight({200'000, 0, 30'000}, {}, 5000, 100, false, 1);
+    require(!session.look_mode_on() && !session.cockpit_shown(), "looking around outlasted the life it began in, or the panel came back");
+    require(std::ranges::count_if(session.world().objects, [](auto const &object){return object.type == world::object_type::aircraft && object.flags != 0;}) == 2, "the aircraft of the last life is still there");
+    session.advance({});
+    require(std::abs(session.craft().position.x - 200'000) < 10'000, "a portal met in the last life took the scripted flight away");
+  }
 }
 
 void check_walking(corncob::resources::geometry_bank const &geometry) {
   /// Time does not run fast for two players, so neither walks any faster for asking
-  auto walked{[&](bool const fast){
+  auto walked{[&](bool const fast, bool const framed){
     world::theatre theatre;
     theatre.start = {0, 3000, 0};
     game::session session{geometry, std::move(theatre)};
@@ -285,7 +321,10 @@ void check_walking(corncob::resources::geometry_bank const &geometry) {
     game::input_state input{.walk_forward{true}};
     input.accelerated_walking = fast;
     session.set_second_input(input);
-    for(unsigned int frame{0}; frame != 40; ++frame) session.update_frame(frame / 30.0, input, fast);
+    for(unsigned int frame{0}; frame != 40; ++frame) {
+      if(framed) session.update_frame(frame / 30.0, input, fast);
+      else session.advance(input);
+    }
     std::array<int32_t, 2> result{};
     for(unsigned int const player : {1u, 0u}) {
       session.select(player);
@@ -293,9 +332,11 @@ void check_walking(corncob::resources::geometry_bank const &geometry) {
     }
     return result;
   }};
-  auto const plain{walked(false)};
-  require(plain[0] > 0 && plain[1] == plain[0], "two players do not walk alike");
-  require(walked(true) == plain, "a player walks faster than time runs");
+  for(bool const framed : {true, false}) {
+    auto const plain{walked(false, framed)};
+    require(plain[0] > 0 && plain[1] == plain[0], "two players do not walk alike");
+    require(walked(true, framed) == plain, "a player walks faster than time runs");
+  }
 }
 
 void check_nearest(corncob::resources::geometry_bank const &geometry) {
@@ -365,7 +406,7 @@ void check_census(corncob::resources::geometry_bank const &geometry) {
 
 void check_census_moved(corncob::resources::geometry_bank const &geometry) {
   /// They are counted again as a player joins, starts again or is moved, around those still in the game alone
-  auto launched{[&](uint32_t const seed, bool const again, bool const other_out){
+  auto launched{[&](uint32_t const seed, bool const again, bool const other_out, bool const scripted = false){
     world::theatre theatre;
     theatre.start = {other_out ? 0 : 10'000'000, 0, 0};
     auto place{[&](world::object_type const type, maths::world_position const &position, unsigned int const quality, uint16_t const timer){
@@ -410,12 +451,14 @@ void check_census_moved(corncob::resources::geometry_bank const &geometry) {
     } else if(!other_out) {
       session.add_second_player({0, 0, 30'000}, {});
     }
+    if(scripted) session.begin_scripted_flight(far, {}, 0, 0, false, seed, false);
     session.advance({});
     return std::ranges::count(session.world().objects, world::object_type::kla, &world::placed_object::type);
   }};
   bool one_launched{false};
   for(uint32_t seed{0}; seed != 20; ++seed) {
     require(launched(seed, false, false) == 4 && launched(seed, true, false) == 4, "the enemies near a player who had just begun were not counted");
+    require(launched(seed, false, false, true) == 4, "the enemies near the other player were not counted as a scripted flight began");
     one_launched = one_launched || launched(seed, false, true) > 4;
   }
   require(one_launched, "the enemies near a player who is out were counted");
@@ -484,6 +527,68 @@ void check_step(corncob::resources::geometry_bank const &geometry) {
     require(pictures == 1 && session.selected_player() == chosen, "a step did not leave the selection as it was");
     require(both.place(0) != first && both.place(1) != second, "a step did not move both players");
   }
+}
+
+void check_selection(corncob::resources::geometry_bank const &geometry) {
+  /// Who is selected decides whose picture and commands they are, and nothing about what happens
+  auto played{[&](unsigned int const chosen){
+    two_player_game both{geometry};
+    auto &session{both.session};
+    game::input_state const input{.throttle_up{true}, .weapons{.gun{true}, .missile{true}}};
+    session.set_second_input(input);
+    session.select(chosen);
+    for(unsigned int step{0}; step != 100; ++step) {
+      if(step % 2 == 0) session.advance(input);
+      else session.advance(input, []{});
+    }
+    std::vector<std::tuple<world::object_type, uint16_t, uint16_t, std::array<int32_t, 3>>> result;
+    for(auto const &object : session.world().objects) {
+      result.emplace_back(object.type, object.flags, object.timer, std::array{object.position.x, object.position.y, object.position.z});
+    }
+    for(unsigned int const player : {0u, 1u}) {
+      auto const place{both.place(player)};
+      result.emplace_back(world::object_type::aircraft, both.throttle(player), 0, std::array{place.x, place.y, place.z});
+    }
+    return result;
+  }};
+  require(played(0) == played(1), "selecting the other player changed the game");
+
+  // nor does drawing a picture within the step in which the scenery puts the second player aboard an aircraft
+  auto shots{[&](bool const drawn){
+    world::theatre theatre;
+    theatre.start = {0, 3000, 0};
+    theatre.objects.push_back({
+      .position{0, 0, 50},
+      .attitude{},
+      .type{world::object_type::aircraft},
+      .flags{geometry.definition(world::object_type::aircraft).flags},
+      .timer{20'000},
+    });
+    game::session session{geometry, std::move(theatre)};
+    session.start_in_aircraft({500'000, 0, 50}, {});
+    session.add_second_player({0, 0, 50}, {});
+    session.select(1);
+    session.press(game::action::eject);
+    const_cast<world::theatre &>(session.world()).objects.front().position = maths::world_position{session.pilot().position};
+    session.select(0);
+    game::input_state const input{.weapons{.gun{true}}};
+    session.set_second_input(input);
+    std::vector<int32_t> result;
+    bool boarded{false};
+    for(unsigned int step{0}; step != 20; ++step) {
+      if(drawn) session.advance(input, []{});
+      else session.advance(input);
+      session.select(1);
+      boarded = boarded || session.player() == game::player_mode::in_aircraft;
+      session.select(0);
+      for(auto const &object : session.world().objects) {
+        if(object.type == world::object_type::bullets && object.flags != 0) result.push_back(object.position.x);
+      }
+    }
+    require(boarded && !result.empty(), "the second player did not board the aircraft beside them, or nobody fired");
+    return result;
+  }};
+  require(shots(true) == shots(false), "drawing a picture changed who fired");
 }
 
 void check_whole_game(corncob::resources::geometry_bank const &geometry) {
@@ -606,6 +711,7 @@ void check_no_room(corncob::resources::geometry_bank const &geometry) {
   game::session full{geometry, std::move(parked)};
   for(unsigned int step{0}; step != 200 && full.player() == game::player_mode::on_foot; ++step) full.advance({});
   require(full.player() == game::player_mode::in_aircraft, "a pilot did not board the aircraft beside them");
+  full.add_second_player({place.x + 10'000, place.y, place.z}, {});
   fill(full, placed + 1);
   auto const &own{full.world().objects[placed]};
   auto const flags{own.flags};
@@ -617,6 +723,44 @@ void check_no_room(corncob::resources::geometry_bank const &geometry) {
     refused = true;
   }
   require(refused && full.player() == game::player_mode::in_aircraft && full.craft().position == stood && flags != 0 && own.flags == flags, "a player who could not start again lost their aircraft");
+  auto stream{full.random_stream()};
+  refused = false;
+  try {
+    full.begin_scripted_flight({place.x + 5000, place.y, 30'000}, {}, 5000, 100, false, 1);
+  } catch(std::runtime_error const &) {
+    refused = true;
+  }
+  require(refused && full.craft().position == stood && !full.aircraft_damage().invincible && full.random_stream().next() == stream.next(), "a scripted flight that could not begin changed the game");
+}
+
+void check_late(corncob::resources::geometry_bank const &geometry) {
+  /// Nobody joins once the first player's aircraft has run out of time, flown or left behind, as its slot may be another's
+  for(bool const walking : {false, true}) {
+    game::session session{geometry, world::theatre{}};
+    session.start_in_aircraft({0, 0, 50}, {});
+    if(walking) session.press(game::action::eject);
+    auto &objects{const_cast<world::theatre &>(session.world()).objects};
+    auto const own{std::ranges::find_if(objects, [](auto const &object){return object.type == world::object_type::aircraft && object.flags != 0;})};
+    require(own != objects.end(), "the first player has no aircraft");
+    own->timer = 1;
+    for(unsigned int step{0}; step != 3; ++step) session.advance({});
+    require(own->flags == 0, "one player's aircraft did not run out of time");
+    bool refused{false};
+    try {
+      session.add_second_player({100'000, 0, 50}, {});
+    } catch(std::logic_error const &) {
+      refused = true;
+    }
+    require(refused && !session.two_players(), "a player joined one whose aircraft had run out of time");
+    session.start_in_aircraft({0, 0, 50}, {});
+    session.add_second_player({100'000, 0, 50}, {});
+  }
+  // The second player can be placed by the first's own position.
+  game::session beside{geometry, world::decode_theatre(corncob::resources::white_sands_asset())};
+  beside.start_in_aircraft({100'000, 0, 175}, {});
+  beside.add_second_player(beside.craft().position, {});
+  beside.select(1);
+  require(beside.craft().position == maths::world_position{100'000, 0, 175}, "a player placed by the other's position began elsewhere");
 }
 
 void check_capture(corncob::resources::geometry_bank const &geometry) {
@@ -663,15 +807,18 @@ int main() {
   check_aircraft_kept(geometry);
   check_wrecks(geometry);
   check_rescue(geometry);
+  check_scripted(geometry);
   check_walking(geometry);
   check_nearest(geometry);
   check_census(geometry);
   check_census_moved(geometry);
   check_arrival(geometry);
   check_step(geometry);
+  check_selection(geometry);
   check_whole_game(geometry);
   check_airfield_kept(geometry);
   check_no_room(geometry);
+  check_late(geometry);
   check_capture(geometry);
   std::cout << "Two players fly, pause, end and start again apart, and enemies go for the nearer" << std::endl;
   return EXIT_SUCCESS;

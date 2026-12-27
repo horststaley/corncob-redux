@@ -271,6 +271,37 @@ shoot() {
   fi
 }
 
+# Where the menus' Options and a drag up their list are, x and y of each, as fractions of the screen as the app shows it,
+# upright, from the line the app logs of it. The menus fill the screen, and what they have to tap is clear of its notch and
+# of the buttons at its edges: 640 units wide in the middle, as high as the rest.
+menu_places='
+import re, sys
+across, down, top, left, bottom, right = map(float, re.match(r"screen: (\d+)x(\d+) points .*? insets top (\d+) left (\d+) bottom (\d+) right (\d+)", sys.argv[1]).groups())
+column = 1.3 * min(max((down - top - bottom) / 6, 44), 76)  # The buttons at each edge of an iPhone, as lay_out_menus has them.
+left, right = left + column, right + column
+scale = min((across - left - right) / 640, (down - top - bottom) / 400)
+def place(x, y):
+    """Where so many units across, and that part of the way down, is on the screen."""
+    return ((left + (across - left - right - 640 * scale) / 2 + x * scale) / across,
+            (top + (down - top - bottom) * y) / down)
+print(" ".join(f"{part:.4f}" for at in ((160, 0.85), (160, 0.85), (160, 0.4)) for part in place(*at)))
+'
+# Such places as devicehubctl is to be given them, to touch them on an iPhone that it has not turned itself: LINE, the
+# screenshot, WIDTH by HEIGHT, and x and y of each. The glass is touched as the iPhone stands in portrait. Held landscape
+# right, as the app says, its left edge is at the bottom, and held landscape left at the top. devicehubctl passes on the
+# places of a screenshot taller than wide as they are, and takes one wider than tall for landscape left, whichever it is:
+# it gives the glass (y, 1 - x) for (x, y), which is undone here.
+touch_places='
+import re, sys
+right = re.search(r", landscape (right|left),", sys.argv[1]).group(1) == "right"
+wide = int(sys.argv[2]) > int(sys.argv[3])
+places = list(map(float, sys.argv[4:]))
+if not places or len(places) % 2:
+    sys.exit("no places")
+for x, y in zip(places[::2], places[1::2]):
+    glass = (1 - y, x) if right else (y, 1 - x)
+    print("{:.4f} {:.4f}".format(*((1 - glass[1], glass[0]) if wide else glass)), end=" ")
+'
 # Whether the app whose log is LOG is up, which it says once it has presented its first frame.
 up() {
   grep -q '^presented: ' "$1" 2> /dev/null

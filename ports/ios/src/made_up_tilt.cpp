@@ -109,6 +109,14 @@ tilt_vec3 walking_gravity(double const seconds) {
   return stretch ? held_at(stretch->roll, stretch->back) : held_at(0.0, 30.0);
 }
 
+tilt_vec3 walking_rotation(double const seconds) {
+  // By the right-hand rule, a turn to the right is one about straight down, as gravity points.
+  auto const *const stretch{walking_stretch_at(seconds)};
+  auto const down{walking_gravity(seconds)};
+  double const rate{stretch ? radians(stretch->swivel) : 0.0};
+  return {down.x * rate, down.y * rate, down.z * rate};
+}
+
 double moved_right(maths::world_position const &from, maths::world_position const &to, maths::angle const heading) {
   auto const left{maths::rotation_real({static_cast<double>(heading), 0, 0}).apply({0, 1, 0})};
   double constexpr units_per_metre{100.0};

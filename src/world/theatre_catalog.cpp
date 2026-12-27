@@ -92,6 +92,11 @@ theatre_definition const &find_theatre(std::string_view const name) {
   }
   throw std::invalid_argument{"unknown theatre '" + std::string{name} + "'; use --list-theatres to list the available worlds"};
 }
+bool known_theatre(std::string_view const name) noexcept {
+  return std::ranges::any_of(std::array{theatre_group::earth, theatre_group::other_worlds, theatre_group::practice}, [name](theatre_group const group){
+    return std::ranges::contains(theatres(group), name, &theatre_definition::name);
+  });
+}
 theatre_group group_for(std::string_view const name) {
   /// Practice definitions never become an additional campaign completion requirement.
   for(auto const group : {theatre_group::earth, theatre_group::other_worlds, theatre_group::practice}) {

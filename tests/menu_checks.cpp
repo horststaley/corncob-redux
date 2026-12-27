@@ -27,6 +27,7 @@ int main(int const argc, char const *const argv[]) {
   game::campaign_store career{scratch};
   career.keyboard_control(true);
   auto const storage{std::make_unique<game::front_end>(assets, career, true)};
+  storage->options().classic_menus = true;                                     // The original's own.
   auto &front{*storage};
   corncob::render::framebuffer frame;
   unsigned int failures{0};
@@ -69,6 +70,7 @@ int main(int const argc, char const *const argv[]) {
     corncob::render::framebuffer keyboard_menu;
     front.render(keyboard_menu);
     auto const automatic{std::make_unique<game::front_end>(assets, career, true, false, game::control_setup{.joystick_device{-1}})};
+    automatic->options().classic_menus = true;
     corncob::render::framebuffer joystick_menu;
     automatic->render(joystick_menu);
     automatic->set_joystick_found(false);

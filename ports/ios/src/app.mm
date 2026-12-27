@@ -22,6 +22,7 @@
 #include <vector>
 #include <os/proc.h>
 #include <sys/sysctl.h>
+#include "game/front_end.h"
 #include "game/preferences.h"
 #include "hid_keys.h"
 #include "made_up_tilt.h"
@@ -281,6 +282,14 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   CMMotionManager *motion;
   corncob::ios::tilt_centre centre;
   bool was_flying;
+  UITouch *on_menu;                                                            // The finger on the menus, off the pad's buttons,
+  NSTimeInterval on_menu_since;                                                // when it went down, by the system's uptime,
+  CGRect on_menu_area;                                                         // and the screen it went down on.
+  corncob::render::video_size shown_size;                                      // The frame last shown, which it touches,
+  CGRect shown_area;                                                           // where on the screen it was placed,
+  bool shown_beside;                                                           // whether beside the menus' buttons
+  bool shown_filling;                                                          // or over the whole screen, with them on it.
+  corncob::render::video_size shown_places;                                    // In what places on it are given.
   bool naming;                                                                 // Whether the last frame asked for a name.
   // The controller's buttons as last seen, to act on each press once.
   bool pad_menu;
@@ -412,7 +421,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     for(auto const tap : taps) names += (names.empty() ? "" : ",") + std::string{pad_name(tap)};
     return names;
   }};
-  session->line("controls", "names={} more={}", listed(buttons.every), listed(buttons.popped));
+  // With what the menus list, tapped itself.
+  session->line("controls", "names={},item more={}", listed(buttons.every), listed(buttons.popped));
   session->line("setting", "tilt={:.2f} tilt_available={:d}", [self sensitivity], motion.deviceMotionAvailable);
   session->line("storage", "backed_up={:d}", !unbacked);
   [self noteThermal];
@@ -655,6 +665,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   corncob::ios::pad_scene scene{
     .context{!shown.flying ? pad_context::menus : shown.walking ? pad_context::walking : pad_context::flight},
     .typing{shown.menu_text},
+    .back{shown.back},
     .settings{shown.settings},
     .sensitivity{[self sensitivityLabel].UTF8String},
     .available{shown.available},
@@ -729,6 +740,22 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   return CGRectMake(area.origin.x * scale, area.origin.y * scale, area.size.width * scale, area.size.height * scale);
 }
 
+// That part of it, in points, as the menus are laid out in it.
+- (corncob::ios::menu_place)menuArea {
+  CGRect const area{UIEdgeInsetsInsetRect(self.view.bounds, self.view.safeAreaInsets)};
+  return {area.origin.x, area.origin.y, area.size.width, area.size.height};
+}
+
+// Where the frame goes: a menu made to fill the screen on all of it, the others clear of their buttons, and all else, or
+// one without buttons, in the whole of what is clear.
+- (CGRect)frameArea {
+  if(!shown_beside || (options.no_controls && !shown_filling)) return [self safeArea];
+  CGFloat const scale{[self scale]};
+  if(shown_filling) return CGRectMake(0, 0, self.view.bounds.size.width * scale, self.view.bounds.size.height * scale);
+  auto const menu{corncob::ios::lay_out_menus([self menuArea]).menu};
+  return CGRectMake(menu.left * scale, menu.top * scale, menu.width * scale, menu.height * scale);
+}
+
 - (tilt_orientation)orientation {
   return self.view.window.windowScene.interfaceOrientation == UIInterfaceOrientationLandscapeLeft ? TILT_LANDSCAPE_LEFT : TILT_LANDSCAPE_RIGHT;
 }
@@ -761,14 +788,15 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 // hand's, as this device would measure it.
 - (std::optional<corncob::ios::motion_sample>)gravity {
   if(auto const hand{game->hand_gravity()}) {
-    return corncob::ios::motion_sample{corncob::ios::as_measured(*hand, [self orientation], [self screenQuarters]), CACurrentMediaTime()};
+    return corncob::ios::motion_sample{corncob::ios::as_measured(*hand, [self orientation], [self screenQuarters]), game->hand_time(),
+                                       corncob::ios::as_measured(game->hand_rotation(), [self orientation], [self screenQuarters])};
   }
   CMDeviceMotion *const now{motion.deviceMotion};
   if(!now || !std::isfinite(now.timestamp)) return std::nullopt;
   tilt_vec3 const measured{now.gravity.x, now.gravity.y, now.gravity.z};
   bool const finite{std::isfinite(measured.x) && std::isfinite(measured.y) && std::isfinite(measured.z)};
   if(!finite || (measured.x == 0 && measured.y == 0 && measured.z == 0)) return std::nullopt;
-  return corncob::ios::motion_sample{measured, now.timestamp};
+  return corncob::ios::motion_sample{measured, now.timestamp, {now.rotationRate.x, now.rotationRate.y, now.rotationRate.z}};
 }
 
 // Whether the screen may be mounted turned from the device's body, in whose axes Core Motion measures: a phone's screen
@@ -852,6 +880,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 }
 
 - (void)leave {
+  on_menu = nil;                                                               // Its end may never come once the app is left.
   if(!game) return;
   try {
     game->leave();
@@ -909,6 +938,57 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 }
 - (void)pressesCancelled:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
   if(![self keysOf:presses change:key_action::release]) [super pressesCancelled:presses withEvent:event];
+}
+
+// Where a finger is on the menu shown, in its own places, however finely it is drawn.
+- (corncob::render::frame_point)placeOf:(UITouch *)touch {
+  CGPoint const point{[touch locationInView:self.view]};
+  CGRect const placed{corncob::ios::frame_placement(shown_area, shown_size, shown_filling)};
+  if(CGRectIsNull(placed)) return {-1, -1};
+  CGFloat const scale{[self scale]};
+  return corncob::render::point_in_frame(point.x * scale, point.y * scale, placed.origin.x, placed.origin.y, placed.size.width, placed.size.height,
+                                         shown_places);
+}
+
+// Lets go of a finger once the screen has changed under it, as when a phone unfolds: it is over another place of the page.
+// So is one that went down since, until a frame shows that was made for the screen as it is now.
+- (void)dropMovedFinger {
+  if(!on_menu || CGRectEqualToRect([self frameArea], on_menu_area)) return;
+  on_menu = nil;
+  if(game) game->cancel_menu_touch();
+}
+
+// Touches off the pad's buttons come here. One finger at a time works the menus; in flight they do nothing.
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+  if(!game || was_flying || on_menu) return;
+  on_menu = touches.anyObject;
+  on_menu_since = on_menu.timestamp;
+  on_menu_area = shown_area;
+  game->touch_menu([self placeOf:on_menu], on_menu.timestamp);
+}
+
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+  [self dropMovedFinger];
+  if(game && on_menu && [touches containsObject:on_menu]) game->move_on_menu([self placeOf:on_menu]);
+}
+
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+  [self dropMovedFinger];
+  if(!on_menu || ![touches containsObject:on_menu]) return;
+  UITouch *const lifted{on_menu};
+  on_menu = nil;
+  if(!game) return;
+  try {
+    game->lift_from_menu([self placeOf:lifted], lifted.timestamp - on_menu_since);
+  } catch(std::exception const &error) {
+    [self stopFor:error];
+  }
+}
+
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+  if(!on_menu || ![touches containsObject:on_menu]) return;
+  on_menu = nil;
+  if(game) game->cancel_menu_touch();
 }
 
 - (void)controller:(corncob::ios::hands &)held flying:(bool)flying {
@@ -1067,6 +1147,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       volatile int *const nowhere{nullptr};
       *nowhere = 1;
     }
+    CGSize const whole{self.view.bounds.size};
+    game->set_menu_screen(corncob::ios::fill_screen(whole.width, whole.height, [self menuArea]));
     if(!game->frame(now, held, shown)) {
       // The game ended: --seconds, a scene's end or Quit. An app may not close itself for good, but this one is done; a
       // still asked for and not yet made fails the run.
@@ -1078,6 +1160,9 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     centre.shown({.started{shown.flight_started}, .flying{shown.flying && !shown.halted}, .radio{shown.radio}, .stepped_out{shown.stepped_out}, .boarded{shown.boarded}},
                  read_at);
     was_flying = shown.flying;
+    shown_beside = !shown.flying && !shown.radio;                              // A radio message shows over the flight's last frame.
+    shown_filling = shown.fills;
+    shown_places = shown.places;
     for(auto const &note : centre.take_notes()) {
       if(session) session->write("tilt", note);
     }
@@ -1087,12 +1172,17 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       [self becomeFirstResponder];
     }
     [pad show:[self padScene:shown]];
-    shown_now = presenter->present(shown.pixels, (__bridge id<MTLTexture>)shown.texture, shown.texture_size, shown.readout, [self safeArea]);
+    CGRect const area{[self frameArea]};
+    shown_now = presenter->present(shown.pixels, (__bridge id<MTLTexture>)shown.texture, shown.texture_size, shown.readout, area, shown.fills);
     if(!shown_now) {
       game->drop_frame_timing();
-    } else if(!presented) {
+      game->menu_unseen();
+    } else {
+      game->frame_seen(CACurrentMediaTime());
+      shown_size = shown.size;
+      shown_area = area;
+      if(!presented) std::cout << "presented: the first frame" << std::endl;
       presented = true;
-      std::cout << "presented: the first frame" << std::endl;
     }
     if(!options.capture.empty() && !captured && game->ready_to_capture(now - started)) {
       captured = true;

@@ -392,33 +392,86 @@ void check_parachute(corncob::resources::geometry_bank &geometry, corncob::resou
   require(changed > 50, "a player does not see the other's parachute");
 }
 
-void check_menu(corncob::resources::collection const &assets, std::filesystem::path const &scratch) {
-  /// The main menu has the game only where it is offered, starts it with a controller connected, and returns with nothing kept
+void check_menu(corncob::resources::collection const &assets, std::filesystem::path const &scratch, bool const classic) {
+  /// More, or the original main menu, has the game only where it is offered, starts it with a controller connected, and has it
+  /// back with nothing kept: what flies again is still the mission before it
+  using enum game::interface_command;
   std::filesystem::remove_all(scratch);
+  {
+    game::preferences chosen;
+    chosen.classic_menus = classic;
+    chosen.save(scratch / "redux.cfg");
+  }
   game::campaign_store career{scratch};
   auto const front{std::make_unique<game::front_end>(assets, career, true)};
+  auto const page{classic ? game::interface_page::menu : game::interface_page::more};
+  if(!classic) front->character('r');
+  require(front->current_page() == page, "the page with the game for two did not open");
   render::framebuffer plain;
   front->render(plain);
   front->character('w');
-  require(front->current_page() == game::interface_page::menu && !front->take_launch(), "a game for two started where none is offered");
+  require(front->current_page() == page && !front->take_launch(), "a game for two started where none is offered");
   front->offer_two_players(false);
   render::framebuffer offered;
   front->render(offered);
   require(!std::ranges::equal(plain.pixels, offered.pixels, same), "the menu does not show the game for two");
   front->character('w');
   require(front->current_page() == game::interface_page::notice && !front->take_launch(), "a game for two started with no controller");
-  front->command(game::interface_command::accept);
+  front->command(accept);
+  require(front->current_page() == page, "the notice does not go back to where the game for two was chosen");
   front->offer_two_players(true);
-  front->command(game::interface_command::end);
-  front->command(game::interface_command::accept);
-  auto const launch{front->take_launch()};
-  require(launch && launch->two_players && launch->theatre == game::two_player_world && !launch->training, "the menu did not start a game for two over White Sands");
-  front->begin_flight();
-  front->leave_sortie();
-  require(front->take_finish(), "a game for two cannot be left");
-  front->finish_two_players();
-  require(front->current_page() == game::interface_page::menu && !front->take_finish() && !front->in_flight(), "leaving a game for two did not return to the main menu");
+  auto play{[&](bool const pausing){
+    front->command(next);                                                      // Nothing is beside it.
+    front->command(accept);
+    auto const launch{front->take_launch()};
+    require(launch && launch->two_players && launch->theatre == game::two_player_world && !launch->training, "the menu did not start a game for two over White Sands");
+    front->begin_flight();
+    if(pausing) {
+      // The options, looked at in a pause, leave the pause menu's own choice behind.
+      front->show_menu();
+      front->command(down);
+      front->command(accept);
+      front->command(cancel);
+      front->command(cancel);
+      require(front->in_flight(), "a pause does not lead back to the game for two");
+    }
+    front->leave_sortie();
+    require(front->take_finish(), "a game for two cannot be left");
+    front->finish_two_players();
+    require(front->current_page() == page && !front->take_finish() && !front->in_flight(), "leaving a game for two did not return to where it was chosen");
+  }};
+  front->command(end);
+  play(false);
+  play(true);                                                                  // Its choice is still the one shown.
+  require(!front->options().last_mission && !game::preferences::load(scratch / "redux.cfg").last_mission, "a game for two is kept to fly again");
   require(career.pilots().empty() && career.theatres().empty(), "a game for two wrote to the careers");
+
+  // Training, flown before a game for two, is what flies again after it.
+  if(classic) return;
+  front->command(cancel);
+  front->character('m');
+  front->character('t');
+  front->character('f');
+  auto const trained{front->take_launch()};
+  require(trained && trained->training, "the training mission did not start");
+  front->begin_flight();
+  front->finish_sortie({});
+  while(front->current_page() != game::interface_page::menu) front->command(accept);
+  auto const last{front->options().last_mission};
+  require(last && last->training(), "the training mission is not kept to fly again");
+  front->character('r');
+  front->command(home);
+  for(int n{0}; n != 3; ++n) front->command(next);
+  front->command(accept);
+  require(front->current_page() == game::interface_page::documentation, "the right arrow does not go between the high scores and the manual beside them");
+  front->command(cancel);
+  front->command(end);
+  play(true);
+  require(front->options().last_mission == last && game::preferences::load(scratch / "redux.cfg").last_mission == last, "a game for two changed what flies again");
+  front->command(cancel);
+  front->command(accept);
+  auto const again{front->take_launch()};
+  require(again && again->training && !again->two_players, "the main menu does not fly the mission before a game for two again");
 }
 
 } // anonymous namespace
@@ -436,7 +489,8 @@ int main(int const argc, char const *const argv[]) {
   check_readings(geometry, assets);
   check_other(geometry);
   check_parachute(geometry, assets);
-  check_menu(assets, scratch);
+  check_menu(assets, scratch, false);
+  check_menu(assets, scratch, true);
   std::cout << "Two players share one screen, each with their own controller, view and readings" << std::endl;
   return EXIT_SUCCESS;
 }

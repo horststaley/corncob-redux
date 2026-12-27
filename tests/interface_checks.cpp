@@ -41,6 +41,7 @@ int main(int const argc, char const *const argv[]) {
   game::campaign_store career{scratch};
   career.keyboard_control(true);
   game::front_end front{assets, career};
+  front.options().classic_menus = true;
   front.advance(0.4);
   front.render(frame);
   if(frame.width != 320 || frame.height != 200) throw std::runtime_error{"title lost its original VGA resolution"};
@@ -242,8 +243,10 @@ int main(int const argc, char const *const argv[]) {
   front.abort_sortie();
   if(!front.take_finish() || !front.take_abort() || front.take_abort()) throw std::runtime_error{"abort status was lost or repeated"};
   auto const startup_muted{std::make_unique<game::front_end>(assets, career, true, false, std::nullopt, false)};
+  startup_muted->options().classic_menus = true;
   if(startup_muted->music() != corncob::audio::music_cue::silent || !career.music_enabled()) throw std::runtime_error{"startup music override changed the saved preference"};
   auto const setup_storage{std::make_unique<game::front_end>(assets, career, true)};
+  setup_storage->options().classic_menus = true;
   auto &setup{*setup_storage};
   setup.character('o');
   setup.command(game::interface_command::down);
@@ -263,6 +266,7 @@ int main(int const argc, char const *const argv[]) {
   if(setup.music() != corncob::audio::music_cue::silent) throw std::runtime_error{"main-menu music toggle did not stop music"};
   game::campaign_store reopened{scratch};
   auto const restored_storage{std::make_unique<game::front_end>(assets, reopened, true)};
+  restored_storage->options().classic_menus = true;
   auto &restored{*restored_storage};
   if(restored.music() != corncob::audio::music_cue::silent || restored.flight_controls().joystick_device != -2
       || restored.flight_controls().beginner_flight || !reopened.combat_invincible() || reopened.inflight_comments()) throw std::runtime_error{"original menu preferences were lost on restart"};
@@ -282,6 +286,7 @@ int main(int const argc, char const *const argv[]) {
   restored.character('x');
   if(!restored.quitting()) throw std::runtime_error{"original exit shortcut did not quit immediately"};
   game::front_end intro{assets, reopened};
+  intro.options().classic_menus = true;
   for(unsigned int i{0}; i != 2; ++i) {
     intro.advance(0.4);
     intro.command(game::interface_command::accept);
