@@ -81,15 +81,19 @@ void consume_held_keys(GLFWwindow *const window, corncob::game::key_state &state
     if(glfwGetKey(window, key) == GLFW_PRESS) state.consumed_key_releases.set(static_cast<unsigned int>(key));
   }
 }
+// The same of the mouse's buttons, for a game for two; those of a flight for one act whenever they are let go.
+void consume_held_buttons(GLFWwindow *const window, corncob::game::key_state &state, bool const two_players) {
+  for(int button{GLFW_MOUSE_BUTTON_1}; button <= GLFW_MOUSE_BUTTON_LAST; ++button) {
+    state.consumed_button_releases.set(static_cast<unsigned int>(button), two_players && glfwGetMouseButton(window, button) == GLFW_PRESS);
+  }
+}
 // Does what a key, button or controller asks, or a frame of the game, which may begin another match or end one.
 template<typename T> void act(GLFWwindow *const window, corncob::game::key_state &state, T const &use) {
   bool const over{match_over(state)};
   use();
   if(over == match_over(state)) return;
   consume_held_keys(window, state);
-  for(int button{GLFW_MOUSE_BUTTON_1}; button <= GLFW_MOUSE_BUTTON_LAST; ++button) {
-    if(glfwGetMouseButton(window, button) == GLFW_PRESS) state.consumed_button_releases.set(static_cast<unsigned int>(button));
-  }
+  consume_held_buttons(window, state, true);
 }
 
 // The place in the frame shown that a place in the window, as the cursor's, is over.
@@ -776,6 +780,7 @@ auto main(int const argc, char const *const argv[])->int {
       front.begin_flight();
       // A menu shortcut can launch on its press; its later release belongs to that menu, not the new flight/editor.
       consume_held_keys(window.get(), state);
+      consume_held_buttons(window.get(), state, split != nullptr);
       observer = game->camera();
       flight_frame_valid = false;
       clock_was_flying = true;
