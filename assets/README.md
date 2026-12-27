@@ -84,7 +84,7 @@ file and its SHA-256; `python3 tools/make_cobworks.py --check` confirms that
 each holds what the script writes. [docs/cobworks](../docs/cobworks) shows the
 store.
 
-# The snowy mall, GEN-245's shopping centre
+# Stanfrost Shopping Center, GEN-245's mall
 
 `worlds/snowmall/` holds GEN-245's open-air shopping centre at Christmas, under
 falling snow: its objects (`snowmall.cct`), its briefing (`snowmall.twr`), and

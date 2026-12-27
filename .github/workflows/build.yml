@@ -776,7 +776,7 @@ jobs:
           # while this change redraws it, its files in assets/worlds differing from the base's; the world's own job shows it
           # as this change draws it. Both lapse once the change is the base.
           left_out=()
-          for world in "cobworks|COBWORKS" "snowmall|the snowy mall"; do
+          for world in "cobworks|COBWORKS" "snowmall|Stanfrost Shopping Center"; do
             id=${world%%|*}
             name=${world#*|}
             if ! grep -q "\"other_worlds/$id\"" "$RUNNER_TEMP/base/src/world/theatre_catalog.h"; then
@@ -4510,7 +4510,7 @@ jobs:
           retention-days: 14
 
   snowmall:
-    name: linux-x86_64 / RelWithDebInfo GEN-245 snowy mall
+    name: linux-x86_64 / RelWithDebInfo GEN-245 mall, Stanfrost Shopping Center
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: capture-tools
@@ -4540,7 +4540,7 @@ jobs:
           python3 tools/snowmall_stills.py build/corncob_capture stills | tee stills.txt
           cp docs/snowmall/map.png stills/
           {
-            echo '### The snowy mall, GEN-245'
+            echo '### Stanfrost Shopping Center, GEN-245 mall'
             echo
             echo 'GPU on the left, CPU on the right, from the views in `tools/snowmall_stills.py`.'
             echo

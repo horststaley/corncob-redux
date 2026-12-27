@@ -107,13 +107,15 @@ void snowfall_checks() {
   for(auto const &flake : flakes) {
     if(flake.offset.length() * 2 > 6'000) continue;
     ++followed;
-    require(nearest(moved, flake, -300, 0) < 1e-6, "the snow moves with the eye");
+    require(nearest(moved, flake, -300, 0) < 0.01, "the snow moves with the eye");
     // a tenth of a second takes a flake 60 to 120 model units down, less or more of a wind and sway of under 60
     require(nearest(later, flake, 35, -90) < 75, "the snow does not fall");
   }
   require(followed > 5, "no flakes are near the eye");
   // none nearer than asked, below the ground or over its top
-  require(within(graphics::falling_snow(open, eye, 10, 4'000), 3'800) == 0, "snow falls against the eye");
+  for(double const clear : {400.0, 4'000.0}) {
+    for(unsigned int second{0}; second != 50; ++second) require(within(graphics::falling_snow(open, eye, second, clear), clear) == 0, "snow falls against the eye");
+  }
   for(auto const &flake : graphics::falling_snow(open, {0, 0, 1'000}, 3, 0)) require(1'000 + flake.offset.z * 2 > 0, "snow falls below the ground");
   for(auto const &flake : graphics::falling_snow(open, {0, 0, 399'000}, 3, 0)) require(399'000 + flake.offset.z * 2 < 400'000, "snow falls from over its top");
   require(graphics::falling_snow(open, {0, 0, 5'000'000}, 3, 0).empty(), "snow falls round an eye far over it");
@@ -129,6 +131,14 @@ void snowfall_checks() {
   auto const ends{graphics::falling_snow(open, {std::numeric_limits<int32_t>::max() - 100, 0, 200'000}, 10, 0)};
   auto const east{std::ranges::count_if(ends, [](auto const &flake){return flake.offset.x > 0;})};
   require(east * 10 > std::ssize(ends) * 4 && east * 10 < std::ssize(ends) * 6, "the snow stops at the world's end");
+  // and a shelter just across them keeps it out: from the world's west end to 40,000 east of it, seen from its east end
+  int32_t constexpr west_end{std::numeric_limits<int32_t>::min()};
+  resources::snowfall const beyond{.top{400'000}, .shelters{{.low{west_end, -20'000, 0}, .high{west_end + 40'000, 20'000, 400'000}}}};
+  auto across{[](graphics::snowflake const &flake){
+    return flake.offset.x * 2 > 102 && flake.offset.x * 2 < 40'100 && std::abs(flake.offset.y * 2) < 20'000;
+  }};
+  auto const seam{graphics::falling_snow(beyond, {std::numeric_limits<int32_t>::max() - 100, 0, 200'000}, 10, 0)};
+  require(std::ranges::any_of(ends, across) && std::ranges::none_of(seam, across), "snow falls in a shelter across the world's end");
 }
 
 void world_checks() {
@@ -181,9 +191,9 @@ void rendering_checks() {
     graphics::camera view;
     unsigned int most;
   } const views[]{
-    {{.position{926'800, 1'504'000, 9'000}, .attitude{.heading{49'152}}, .cockpit{false}}, 3'000},
+    {{.position{926'800, 1'504'000, 9'000}, .attitude{.heading{49'152}}, .cockpit{false}}, 3'800},
     {{.position{646'000, 752'000, 260'000}, .attitude{.heading{9'400}, .pitch{61'800}}, .cockpit{false}}, 3'000},
-    {{.position{982'000, 1'016'000, 12'000}, .attitude{.heading{59'500}}, .cockpit{false}}, 3'000},
+    {{.position{982'000, 1'016'000, 12'000}, .attitude{.heading{59'500}}, .cockpit{false}}, 3'200},
   };
   for(auto const &[view, most] : views) {
     auto const with{draw(mall, view, snowy)};

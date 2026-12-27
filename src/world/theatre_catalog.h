@@ -201,7 +201,7 @@ inline std::array<theatre_definition, 2> constexpr fork_worlds_catalog{
   },
   theatre_definition{
     .name{"other_worlds/snowmall"},
-    .title{"The Snowy Mall"},
+    .title{"Stanfrost Shopping Center"},
     .dos_name{"snowmall"},
     .reserve_aircraft{3},
     .campaign{campaign_id::other_worlds},

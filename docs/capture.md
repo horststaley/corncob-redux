@@ -40,7 +40,7 @@ zero-based mission start, and `--slalom` selects the recovered slalom course.
 Use `--size=1280x720` for quick previews and omit it for native 4K output.
 `--world=other_worlds/cobworks` loads COBWORKS, Home & Yard, the store that
 the fork adds to Other Worlds; see [cobworks](cobworks).
-`--world=other_worlds/snowmall` loads the snowy mall, where snow falls; see
+`--world=other_worlds/snowmall` loads Stanfrost Shopping Center, where snow falls; see
 [snowmall](snowmall).
 
 The player starts at the mission or theatre spawn unless `--eye` or `--pilot`
@@ -236,7 +236,7 @@ renderer with the original and the replacement models, or the original models
 alone while a change redraws the replacement models (the monochrome display on
 the CPU, which alone draws it). A look the base's capture tool does not know
 yet, as dust and smoke and the ground texture until they are in the base, is
-left out, and its summary says so; so are COBWORKS's 17 cameras and the snowy
+left out, and its summary says so; so are COBWORKS's 17 cameras and the
 mall's 4 while the base does not know the world, or while a change redraws it,
 its files in `assets/worlds` differing from the base's, as the world's own job
 shows. While a change redraws a look on purpose,
@@ -322,7 +322,7 @@ through them and past the departments' shelving, signs and cages, to about
 500 m short of the east wall after 31 seconds. Its pilot holds the height with
 the stick alone, the throttle at half, and never flares.
 
-`snowmall-walk` flies south down the long walk of the [snowy mall](snowmall) in
+`snowmall-walk` flies south down the long walk of [Stanfrost Shopping Center](snowmall) in
 the falling snow, holding 90 m: from over the car park, in between the shops and
 under the canopies, for 19 seconds.
 

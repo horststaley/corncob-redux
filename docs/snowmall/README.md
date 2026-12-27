@@ -1,12 +1,11 @@
-# The Snowy Mall
+# Stanfrost Shopping Center
 
 GEN-245 adds a new Other Worlds theatre: an open-air shopping centre at
 Christmas, under snow, with more snow falling. You take off from a runway in
 its north car park and fly down its walkways, over its roofs, or land and walk.
-"The Snowy Mall" is a working name.
 
-This is its first part: the layout, the big stores, the walkways and plazas, the
-runway, the snow on the ground and roofs, and the falling snow. The other shops
+This is its first part: the layout, the mall's own sign, the big stores, the
+walkways and plazas, the runway, the snow on the ground and roofs, and the falling snow. The other shops
 and their signs, the tree and its lights, Santa and the children waiting to see
 Santa, the people and the missions are still to come, so for now nothing here can
 be attacked and nothing attacks.
@@ -51,41 +50,48 @@ solid roofs on posts: an aircraft can fly under them, and no snow falls there.
 
 ## The snow
 
-The ground, the roofs and the trees are white or the pale blue of snow in shade;
-the walkways have been cleared. The sky is a grey-blue well below the snow's white,
-so that roofs, signs and the runway stand out against it in the CPU renderer too,
-which has no haze or lighting to part them. The ground's dots, black by day
-elsewhere, are grey here. The briefing's first line, with the sun, gravity, air,
-stars and atmosphere, is Morning's, from the original's `morning.twr`, but for a
-smaller and paler sun, so that the aircraft flies as it does there.
+The ground, the roofs and the trees are white or the pale blue of snow in shade.
+The walkways are dusted: snow has drifted along the feet of the shops' walls and
+lies in ragged patches between them, with the paving's grey showing through, so
+that a walkway still reads as one from the air. The sky is a grey-blue well below
+the snow's white, so that roofs, signs and the runway stand out against it in the
+CPU renderer too, which has no haze or lighting to part them. The ground's dots,
+black by day elsewhere, are grey here. The briefing's first line, with the sun,
+gravity, air, stars and atmosphere, is Morning's, from the original's
+`morning.twr`, but for a smaller and paler sun, so that the aircraft flies as it
+does there.
 
 [Falling snow](../world-scenery.md#falling-snow) says how the flakes are made.
 They fall in this world alone, whatever the settings.
 
-What they cost, from this script's long-walk and overview cameras at 1920x1080 on
-a shared 24-core x86-64 Linux machine. Each figure is the middle of three runs'
-median frames, with the snow and with it taken out of the scenery. The GPU
-renderer drew through Mesa's software OpenGL, so only the difference says
-anything, and that is mostly the flakes' own work on the processor:
+What they cost, from this script's long-walk and overview cameras at 1920x1080, on
+a 24-core x86-64 Linux machine busy with other work. Each figure is the middle of
+five runs' median frames, with the snow and with it taken out of the scenery. The
+GPU renderer drew through Mesa's software OpenGL, which a real graphics card would
+be far faster than:
 
 | Renderer | Long walk, without | with | Overview, without | with |
 | --- | --- | --- | --- | --- |
-| CPU | 3.0 ms | 3.4 ms | 1.8 ms | 2.3 ms |
-| GPU | 11.0 ms | 12.1 ms | 10.8 ms | 11.8 ms |
-| GPU with haze, sun lighting, smooth edges and glow | 111.6 ms | 122.4 ms | 71.3 ms | 69.8 ms |
+| CPU | 4.1 ms | 5.2 ms | 2.1 ms | 3.3 ms |
+| GPU | 14.1 ms | 17.5 ms | 12.8 ms | 15.7 ms |
+| GPU with haze, sun lighting, smooth edges and glow | 141 ms | 156 ms | 88 ms | 102 ms |
 
-The last row's frames vary by more than the snow costs.
+Working out where the 77,000 flakes are, and which 14,000 or so show round the
+eye, takes about 0.35 ms of that, in either renderer. The rest is drawing them.
 
-The CPU renderer draws up to about 2,800 polygons here, in the long walk; the
-checks hold it under 3,000. Buildings, trees and cars have plainer models from
-afar for that.
+The CPU renderer draws up to about 3,650 polygons here in one view, in the long
+walk, and the checks hold it under 3,800. The cockpit's mirror draws the view
+behind as well: the scripted flight below draws 8,400 to 9,600 a frame in all,
+where COBWORKS's draws up to 6,800. Buildings, trees, cars and the snow on the
+walkways have plainer models from afar.
 
 ## The scripted flight
 
-`snowmall-walk` flies by itself south down the long walk at 90 for 19 seconds, from
-over the car park, in between the shops and under a canopy and the pavilion, to
-just short of the shops at the far end, through the snow. It flies the same path in
-either renderer and at any frame rate, as `cobworks-aisle` does.
+`snowmall-walk` flies by itself south down the long walk at 90 for 19 seconds,
+from over the car park, under the mall's sign, in between the shops and under a
+canopy and the pavilion, to just short of the shops at the far end, through the
+snow. It flies the same path in either renderer and at any frame rate, as
+`cobworks-aisle` does.
 
 ```sh
 corncob_capture --scene=snowmall-walk --frames=570 --size=1920x1080 --output=frames/%04d.png
@@ -118,9 +124,9 @@ The mall from over the north road:
 
 ![The mall from over the north road](north.jpg)
 
-Down the long walkway to the pavilion, 90 up:
+The mall's sign over the north end of the long walk, 90 up:
 
-![Down the long walkway to the pavilion, 90 up](long-walk.jpg)
+![The mall's sign over the north end of the long walk, 90 up](long-walk.jpg)
 
 The east walkway from its north end, 90 up:
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Capture the stills of the snowy mall, GEN-245's shopping centre, with corncob_capture, the GPU renderer beside the CPU's.
+"""Capture the stills of Stanfrost Shopping Center, GEN-245's mall, with corncob_capture, the GPU renderer beside the CPU's.
 
 As tools/cobworks_stills.py does: GPU mode with the modern looks on the left, the CPU renderer's original look on the
 right. docs/snowmall lists the views. Run from the repository root:
@@ -37,7 +37,7 @@ VIEWS = [
     ('start', 'a free flight\'s start on the runway, from the chase camera', ['--fov=80'], FREE_FLIGHT),
     ('overview', 'the whole mall from the south-west, 2,600 up', camera((-190, -330, 2600), (40, -40, 0), 75)),
     ('north', 'the mall from over the north road', camera((40, 330, 900), (10, 60, 0))),
-    ('long-walk', 'down the long walkway to the pavilion, 90 up', camera((-14.5, 140, 90), (-14.5, 0, 70))),
+    ('long-walk', 'the mall\'s sign over the north end of the long walk, 90 up', camera((-14.5, 140, 90), (-14.5, 0, 70))),
     ('east-walk', 'the east walkway from its north end, 90 up', camera((57.5, 108, 90), (57.5, 0, 70))),
     ('pavilion', 'the pavilion where Santa will sit, from the walkway north of it, 40 up', camera((-13, -40, 40), (-6, -80, 60), 70)),
     ('plaza', 'the plaza where the tree will stand, and Neiman Martians, 120 up', camera((20, -165, 120), (66, -215, 60))),

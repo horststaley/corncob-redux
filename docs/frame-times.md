@@ -26,7 +26,7 @@ mouse or switching to another window opens a menu or changes anything.
 `--scene cobworks-aisle` flies the same way down the main aisle of COBWORKS,
 the GEN-94 store, for 31 seconds (see
 [docs/cobworks](cobworks/README.md#the-scripted-flight)), and
-`--scene snowmall-walk` down the long walk of the snowy mall, in falling snow,
+`--scene snowmall-walk` down the long walk of Stanfrost Shopping Center, in falling snow,
 for 19 seconds (see [docs/snowmall](snowmall/README.md#the-scripted-flight)).
 
 ## The parts of a frame

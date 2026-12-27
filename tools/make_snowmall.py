@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the snowy mall, GEN-245's open-air shopping centre at Christmas, in assets/worlds/snowmall.
+"""Writes Stanfrost Shopping Center, GEN-245's open-air mall at Christmas, in assets/worlds/snowmall.
 
 The world follows a real open-air mall's layout: its buildings' outlines, its walkways, car parks and roads are where the
 real ones are, from OpenStreetMap's data, (c) OpenStreetMap contributors, under the Open Database Licence (ODbL) 1.0,
@@ -32,7 +32,7 @@ from make_cobworks import BLACK, BLUE, DARK_GREY, LIGHT_BLUE, LIGHT_GREY, LIGHT_
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FOLDER = ROOT / 'assets' / 'worlds' / 'snowmall'
 
-TITLE = 'The Snowy Mall'                  # A working name, until the owner picks one.
+TITLE = 'Stanfrost Shopping Center'       # The mall's name in the menus, which src/world/theatre_catalog.h has too, and on its sign.
 SCALE = 16                                # World units to the real mall's metre.
 INSET = 4                                 # Metres each building stands back from its real outline, to widen the walkways.
 ORIGIN = (9500, 12800)                    # The mall's middle in the world: the whole site is in one neighbourhood.
@@ -85,7 +85,7 @@ BUILDINGS = {
 # is its outline and its height in metres.
 PAVILIONS = {'pavilion': ([(-20, -85), (-20, -66), (7, -66), (7, -85)], 11), 'canopy_west': ([(-21, 0), (-8, 0), (-8, 26), (-21, 26)], 10),
              'canopy_east': ([(52, 47), (64, 47), (64, 66), (52, 66)], 13)}
-# Paving, cleared of snow, between the shops; car parks; and roads, by their middle lines and widths, all in metres.
+# Paving, dusted with snow, between the shops; car parks; and roads, by their middle lines and widths, all in metres.
 PAVING = [[(-126, 46), (-126, 118), (108, 118), (108, 46)], [(-88, -86), (-88, 46), (108, 46), (108, -86)],
           [(-58, -160), (-58, -86), (106, -86), (106, -160)], [(-58, -180), (-58, -160), (106, -160), (106, -217), (88, -221), (-14, -221)],
           [(-14, -221), (106, -221), (106, -240), (4, -240)], [(6, -240), (30, -240), (30, -262), (22, -256)]]
@@ -288,8 +288,15 @@ def building(site, name):
             if garage:                    # Three open decks, dark between their parapets.
                 for deck in range(3):
                     panel(BLACK, u0, u1, 14 + deck * 56, 38 + deck * 56, 0.6)
-            else:                         # Snow drifted along the wall's foot.
-                site.polygon(name, WHITE, [at(u0, 0.9, 9), at(u1, 0.9, 9), at(u1, 5, 0.5), at(u0, 5, 0.5)], far=False)
+            else:                         # Snow drifted along the wall's foot, wider here and narrower there.
+                site.polygon(name, WHITE, [at(u0, 0.9, 20), at(u1, 0.9, 20), at(u1, 6, 0.5), at(u0, 6, 0.5)], near=False, distant=False,
+                             by=wall((u0 + u1) / 2))
+                drifts = max(1, round((u1 - u0) / 110))
+                edges = [(u0 + (u1 - u0) * drift / drifts, 10 + 26 * scatter(index, part, drift % drifts, len(name), round(a[1])))
+                         for drift in range(drifts + 1)]
+                for (s, narrow), (t, broad) in zip(edges, edges[1:]):
+                    site.polygon(name, WHITE, [at(s, 0.9, narrow), at(t, 0.9, broad), at(t, 6, 0.5), at(s, 6, 0.5)], far=False,
+                                 by=wall((u0 + u1) / 2))
         if shops:
             bays = max(1, round(length / 170))
             for bay in range(bays):
@@ -391,6 +398,27 @@ def pavilion(site, name):
     site.scenery.place(name, (0, 0, 0))
 
 
+def entrance(site):
+    """The mall's own sign, on an arch over the north end of the long walk, to be read coming in and going out."""
+    west, east, y = (v * SCALE for v in (-26, 6, 111))
+    low, high, lines = 168, 292, list(zip(TITLE.upper().split(' ', 1), (9, 5), (112, 38)))
+    far, _ = site.scenery.model('entrance_far', f'the arch "{TITLE}", from afar')
+    model, _ = site.scenery.model('entrance', f'the arch "{TITLE}"')
+    for each in (far, model):
+        for post in (west, east):
+            each.box((post - 8, y - 8, 0), (post + 8, y + 8, high), BRICK)
+        each.box((west - 20, y - 6, low), (east + 20, y + 6, high), FIR, top=WHITE)
+        for side in (-1, 1):
+            each.polygon(WHITE, [(west - 20, y + side * 14, high), (east + 20, y + side * 14, high), (east + 20, y, high + 12), (west - 20, y, high + 12)])
+    for line, cell, up in lines:
+        across = kit.text_rectangles(line, cell)[1]
+        model.text(line, WHITE, ((west + east + across) / 2, y + 7, low + up), (-1, 0), cell)
+        model.text(line, WHITE, ((west + east - across) / 2, y - 7, low + up), (1, 0), cell)
+    model.solid((west - 20, y - 6, low), (east + 20, y + 6, high))
+    model.far(far, lines[0][1] * kit.FAR_SIGN_CELLS)
+    site.scenery.place('entrance', (0, 0, 0))
+
+
 def store_signs(site):
     """The big stores' names, on boards over their doors."""
     for number, (name, text, side, colour, board, cell) in enumerate(SIGNS):
@@ -427,10 +455,36 @@ def store_signs(site):
         site.scenery.place(f'sign_{number}', (0, 0, 0))
 
 
+def dusting(site):
+    """Snow left lying on the walkways, in ragged patches: thin pale ones, and white ones over and between them."""
+    walls = [inset(b[0], INSET) for b in BUILDINGS.values()]
+    roofs = [outline for outline, _ in PAVILIONS.values()]
+    pitch = 6.5                           # Metres between the patches' middles, before each is moved aside.
+    for number, points in enumerate(PAVING):
+        xs, ys = [p[0] for p in points], [p[1] for p in points]
+        for row in range(math.ceil((max(ys) - min(ys)) / pitch)):
+            for column in range(math.ceil((max(xs) - min(xs)) / pitch)):
+                def share(which, key=(number, row, column)):
+                    return scatter(*key, which)
+                x, y = min(xs) + (column + 0.2 + 0.6 * share(0)) * pitch, min(ys) + (row + 0.2 + 0.6 * share(1)) * pitch
+                if not inside_any([points], x, y, -2) or inside_any(walls, x, y, -1) or inside_any(roofs, x, y, 1):
+                    continue
+                white = share(2) < 0.6
+                long, wide, lean = 2 + 3.5 * share(3), 1 + 2 * share(4), math.pi * share(5)
+                ring = []
+                for corner in range(7):   # On an ellipse, each moved along it, so that the patch is ragged but convex.
+                    angle = (corner + 0.75 * share(6 + corner)) * 2 * math.pi / 7
+                    u, v = long * math.cos(angle), wide * math.sin(angle)
+                    ring.append(((x + u * math.cos(lean) - v * math.sin(lean)) * SCALE, (y + u * math.sin(lean) + v * math.cos(lean)) * SCALE,
+                                 0.5 if white else 0.4))
+                site.polygon('paving', WHITE if white else SHADE, ring, distant=white and long > 2.5)
+
+
 def grounds(site):
-    """Paving, car parks and roads, each a little over the last, and the snow ploughed up beside the roads."""
+    """Paving under its dusting of snow, car parks and roads, each a little over the last, and the snow ploughed up beside the roads."""
     for points in PAVING:
         site.flat('paving', LIGHT_GREY, scaled(points), 0.3)
+    dusting(site)
     for points in CAR_PARKS.values():
         site.flat('car_park', SHADE, scaled(points), 0.5)
     for points, wide in ROADS:
@@ -585,6 +639,7 @@ def mall():
     for name in PAVILIONS:
         pavilion(site, name)
     store_signs(site)
+    entrance(site)
     furnish(site)
     return site.scenery
 

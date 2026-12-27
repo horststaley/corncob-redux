@@ -46,7 +46,7 @@ std::span<uint8_t const> cobworks_scenery_asset() noexcept;
 std::span<uint8_t const> cobworks_alien_model_asset() noexcept;
 std::span<uint8_t const> cobworks_vacuum_model_asset() noexcept;
 
-// The snowy mall, GEN-245's shopping centre at Christmas, the Other World other_worlds/snowmall: see docs/snowmall.
+// Stanfrost Shopping Center, GEN-245's mall at Christmas, the Other World other_worlds/snowmall: see docs/snowmall.
 std::span<uint8_t const> snowmall_world_asset() noexcept;
 std::span<uint8_t const> snowmall_briefing_asset() noexcept;
 std::span<uint8_t const> snowmall_scenery_asset() noexcept;

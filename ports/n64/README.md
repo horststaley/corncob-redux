@@ -5,7 +5,7 @@ worth making, and GEN-109 is making it run at 20 frames a second. The ROM is
 free flight in White Sands, from the runway start through flying around,
 built with the open-source
 [libdragon](https://github.com/DragonMinded/libdragon) toolkit and measured in
-the [ares](https://ares-emu.net) emulator. Missions, COBWORKS, the snowy mall,
+the [ares](https://ares-emu.net) emulator. Missions, COBWORKS, the mall,
 the menus and sound are left out: see [what a full port would take](#what-a-full-port-would-take).
 
 GEN-109's first step draws the world, the cockpit panel and the frame's last
@@ -650,7 +650,7 @@ frames that a CPU frame without a rear-view mirror never draws into. Making
 those at the frame's size would be a change to the game's sources, the same on
 the PC, and might let a flight fit in 4 MB.
 
-The cartridge is 4 MB: the program, and 2.4 MB of assets in DragonFS. A
+The cartridge is 5.1 MB: the program, and 3.5 MB of assets in DragonFS. A
 White Sands flight reads four of them, 74 KB: the original's models, the
 cockpit and the world's two files.
 
@@ -663,8 +663,8 @@ cockpit and the world's two files.
 - **Missions and campaigns**: the front end's pages are keyboard pages;
   they'd need a controller's way through them, and the campaign's saves would
   go to the cartridge's save memory or a Controller Pak.
-- **COBWORKS and the snowy mall**: their files are already on the cartridge;
-  they are busier than White Sands, so slower, and the mall's snow takes 1.3 MB
+- **COBWORKS and the mall**: their files are already on the cartridge;
+  they are busier than White Sands, so slower, and the mall's snow takes 2.5 MB
   of the heap once it falls.
 - **Menus**: the front end drawn at 320x240, or at 640x480 interlaced.
 - **Sound**: the music converted at build time to libdragon's formats (wav64

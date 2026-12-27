@@ -1,5 +1,5 @@
 {
-  "reference": "The Snowy Mall: GEN-245's open-air shopping centre at Christmas, under falling snow",
+  "reference": "Stanfrost Shopping Center: GEN-245's open-air shopping centre at Christmas, under falling snow",
   "origin": "Made for the horststaley/corncob-redux fork by tools/make_snowmall.py, which writes every file. The layout, where the buildings, walkways, car parks and roads are, follows a real open-air mall's, from OpenStreetMap's data, simplified, turned and scaled. Everything else is original work: the names and signs are made up, and no real mall's, shop's or city's name, logo or sign is used. The briefing's first line, its sun, gravity, air, stars and atmosphere, is Morning's, from the original's morning.twr, but for a smaller, paler sun. The objects place the original game's own object types, drawn with its own models, none of which is copied here.",
   "layout": {
     "source": "https://www.openstreetmap.org",
@@ -20,14 +20,14 @@
     {
       "path": "snowmall.twr",
       "source": "the mall's sky, atmosphere and briefing",
-      "bytes": 503,
-      "sha256": "6eeb3632f5a2d64bdb38f1b121e39bbe242357c4c4dac4e9455443e29125c92b"
+      "bytes": 514,
+      "sha256": "0db1f032e3fa11afd6662489947e47381da615f090adb61ec209e77d7ff4a96e"
     },
     {
       "path": "snowmall.scenery",
       "source": "the mall's shops, walkways, car parks, roads, trees and cars, under falling snow; its layout is from OpenStreetMap's data",
-      "bytes": 866655,
-      "sha256": "e8ed7a47e64154c70f547f626b59118bf49ffe71e9ccc3258a70ef1fe5020e4b"
+      "bytes": 1189597,
+      "sha256": "47755edc4edf0be4b7cb8bc64d5c28b9748e48fce3d3b28b04ce584cc7c8b66e"
     }
   ]
 }

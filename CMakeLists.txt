@@ -366,7 +366,7 @@ embed_resource(cobworks_briefing worlds/cobworks/cobworks.twr)
 embed_resource(cobworks_scenery worlds/cobworks/cobworks.scenery)
 embed_resource(cobworks_alien_model worlds/cobworks/alien.model)
 embed_resource(cobworks_vacuum_model worlds/cobworks/vacuum.model)
-# The snowy mall, GEN-245's shopping centre at Christmas, made for the fork by tools/make_snowmall.py: see docs/snowmall.
+# Stanfrost Shopping Center, GEN-245's mall at Christmas, made for the fork by tools/make_snowmall.py: see docs/snowmall.
 embed_resource(snowmall_world worlds/snowmall/snowmall.cct)
 embed_resource(snowmall_briefing worlds/snowmall/snowmall.twr)
 embed_resource(snowmall_scenery worlds/snowmall/snowmall.scenery)

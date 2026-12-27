@@ -3,8 +3,8 @@
 A world made for the fork can carry its own scenery: buildings, shelving, signs
 and other fittings, drawn from flat polygons as the original's models are, so
 that both the CPU renderer and the GPU renderer draw it. GEN-94's store,
-[COBWORKS](cobworks), is the first world with scenery, and GEN-245's [snowy
-mall](snowmall) the second, which also has falling snow. The original worlds
+[COBWORKS](cobworks), is the first world with scenery, and GEN-245's
+mall, [Stanfrost Shopping Center](snowmall), the second, which also has falling snow. The original worlds
 have none, and draw exactly as before.
 
 Scenery mostly changes only what is drawn. A model can also give boxes:
@@ -123,8 +123,8 @@ flake stands in the world, falling and drifting with the wind, so one flown
 past goes by at the aircraft's own speed.
 
 The flakes are in three boxes centred on the eye, 328, 1,311 and 5,243 world
-units a side as distances are given in [docs/capture.md](capture.md), each with
-a few thousand, larger the further out so that they still show. That makes the
+units a side as distances are given in [docs/capture.md](capture.md), with 9,000,
+42,000 and 26,000, larger the further out so that they still show. That makes the
 snow densest near the eye. Each box repeats through the world, and its side
 divides the world's, so the snow has no edge where coordinates wrap. Each flake
 shows from its own distance in, so that the snow thins out rather than ending
