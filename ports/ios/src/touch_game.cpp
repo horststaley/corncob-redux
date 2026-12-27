@@ -1227,7 +1227,8 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       // fast-forward is held, which the simulator's runs never do.
       bool const walked_live{s.walked >= 0 && s.walking_live()};
       double const simulated{s.game->update_frame(now, input, fast_forwarding)};
-      if(s.game->being_captured()) turned = turned.captured();
+      s.steering.took(simulated);
+      if(!s.game->walked_freely()) turned = turned.captured();
       s.turned_by_key = s.turned_by_key || turned.by_key;
       s.turned_by_tilt = s.turned_by_tilt || turned.by_tilt;
       s.swivel_turned += turned.swivel;

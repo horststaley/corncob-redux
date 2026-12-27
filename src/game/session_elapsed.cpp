@@ -15,6 +15,7 @@ double session::update_frame(double const timestamp, input_state const &requeste
 }
 
 void session::advance_time(input_state const &requested, double seconds) {
+  free_on_foot = false;
   if(!std::isfinite(seconds) || seconds <= 0 || paused || visiting_tower || finished()) return;
   input_state input{requested};
   double longest{timing::maximum_step};

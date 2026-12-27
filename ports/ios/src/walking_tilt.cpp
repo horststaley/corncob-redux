@@ -61,8 +61,8 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
   auto const keys{looking_around ? game::walking_keys{} : held};
   walking_turned turned{.by_key{keys.left != keys.right}};
   if(keys.turning()) key_turned = now;
-  // What a look key did in the last frame it was held in. It may have moved nothing, the view already as far up or down as it
-  // goes, and then leaves it raised as it was.
+  // What a look key did in the last frame it was held in: the view stays where the key held it, however the device moved
+  // meanwhile. Where the tilt alone would hold it there too, as far up or down as it goes, it stays raised as it was.
   int const pitch{std::bit_cast<int16_t>(pilot.attitude.pitch)};
   if(looked_from) {
     if(pitch != walking_pitch(*looked_from + raised)) raised = view_of(pilot) - *looked_from;
@@ -71,9 +71,7 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
   }
   looked_from.reset();
   looked_at.reset();
-  // A frame that took no time, as while paused, levelled nothing with the key held, so the view is yet to be levelled.
-  bool const centred{centres != centre || (levelling && pitch == *levelling)};
-  levelling.reset();
+  bool const centred{centres != centre || levelling};
   if(centred) {
     centre = centres;
     moved = false;
@@ -92,10 +90,19 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
   if(keys.looking()) {
     if(tilt) looked_from = look_of(*tilt);
     else looked_at = pitch;
-    if(tilt && centred) levelling = pitch;
   }
+  levelling = centred && tilt && keys.looking();
   game::walk_by_keys(input, keys);
   return turned;
+}
+
+void walking_steering::took(double const seconds) noexcept {
+  if(seconds > 0) {
+    levelling = false;
+  } else {
+    looked_from.reset();
+    looked_at.reset();
+  }
 }
 
 } // namespace corncob::ios

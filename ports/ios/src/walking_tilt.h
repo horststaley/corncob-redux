@@ -51,7 +51,7 @@ struct walking_turned {
   bool by_tilt{false};
   double swivel{0};                                                            // In degrees, by the device's swivel, positive right.
 
-  // The same in a frame in which a vehicle captured the pilot, which drops the stick, and with it all but the swivel.
+  // The same in a frame a vehicle held the pilot captured throughout, which drops the stick, and with it all but the swivel.
   walking_turned captured() const noexcept {return {.by_tilt{swivel != 0}, .swivel{swivel}};}
 };
 
@@ -67,13 +67,16 @@ public:
   // the keys then do nothing, and of the tilt only a swivel turns the pilot.
   walking_turned steer(game::input_state &input, game::walking_keys const &keys, std::optional<tilt_reading> const &tilt, unsigned int centres, game::person_state const &pilot, double now,
                        bool looking_around = false);
+  // The seconds the session then took by that input. In none, as while paused, a key moved nothing, and LEVEL is yet to
+  // level the view.
+  void took(double seconds) noexcept;
 
 private:
   std::optional<double> key_turned;                                            // When a turning key was last held.
   // While a look key is held, where the tilt then held the view, in degrees, or without a tilt the pilot's pitch before it.
   std::optional<double> looked_from;
   std::optional<int> looked_at;
-  std::optional<int> levelling;                                                // The pilot's pitch before a centre levelled it with a look key held.
+  bool levelling{false};                                                       // Whether a centre levels the view in this frame, with a look key held.
   bool moved{false};                                                           // Whether keys have moved the view while no tilt held it,
   double raised{0};                                                            // and the degrees they left it raised by, from where a tilt holds it.
   unsigned int centre{0};                                                      // The centres taken when those were last so.

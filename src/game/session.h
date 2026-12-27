@@ -185,6 +185,7 @@ private:
   bool visiting_tower{false};
   bool steering_warned{false};
   std::optional<resources::radio_notice> radio;
+  bool free_on_foot{false};                                                    // Whether a pilot has walked in a step of this frame, not captured.
   std::optional<player_state> other;                                           // With two players, the one not selected; the selected one's is this.
   unsigned int selected{0};
   input_state second_input;
@@ -315,7 +316,7 @@ public:
     return look_mode;
   }
   bool looking_around() const noexcept;
-  bool being_captured() const noexcept;
+  bool walked_freely() const noexcept;
   bool chasing() const noexcept;
   bool in_map() const noexcept;
   bool in_builder() const noexcept;

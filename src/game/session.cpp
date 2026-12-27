@@ -1147,6 +1147,7 @@ void session::move_player(input_state const &input, actor_effects const &effects
   looking = look_mode || input.view.modifier;
   auto flight_input{input};
   auto const person_before{person.position};                                   // before a capture's approach moves the pilot too
+  free_on_foot = free_on_foot || (mode == player_mode::on_foot && !effects.capture_pending);
   if(mode == player_mode::on_foot && effects.capture_pending) {
     remote = false;
     auto const delta{effects.approach_target - person.position};
@@ -1623,9 +1624,10 @@ bool session::looking_around() const noexcept {
   /// Num Lock or held Control directs the keypad at the pilot's view instead of the aircraft's control surfaces
   return looking;
 }
-bool session::being_captured() const noexcept {
-  /// Whether a vehicle draws the pilot on foot to it, which leaves them no turn, look or step of their own
-  return mode == player_mode::on_foot && enemies.felt(selected).capture_pending;
+bool session::walked_freely() const noexcept {
+  /// Whether the pilot was on foot in any of the last frame's steps without a vehicle drawing them to it, which leaves them no
+  /// turn, look or step of their own
+  return free_on_foot;
 }
 bool session::chasing() const noexcept {
   /// Whether the view is from outside, behind the aircraft or the pilot, rather than the cockpit or the pilot's eyes
