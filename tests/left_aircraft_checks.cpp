@@ -15,7 +15,7 @@ namespace maths = corncob::maths;
 namespace world = corncob::world;
 using corncob::resources::geometry_bank;
 
-unsigned int constexpr lifetime{32'000};                                       // The steps a placed aircraft lasts.
+unsigned int constexpr lifetime{32'000};                                       // the steps a placed aircraft lasts
 
 void require(bool const condition, std::string const &message) {
   if(!condition) throw std::runtime_error{message};
@@ -26,7 +26,7 @@ world::theatre training(geometry_bank const &geometry) {
   return world::generate_training(geometry, {.kla{.count{0}}, .vehicles{.count{0}}, .aaa{.count{0}}}, 1);
 }
 
-// One player who begins aboard a placed aircraft, and its place among the world's objects.
+// one player who begins aboard a placed aircraft, and its place among the world's objects
 struct sortie {
   game::session session;
   unsigned int slot;
@@ -50,7 +50,7 @@ struct sortie {
     require(session.player() == game::player_mode::on_foot, "the pilot did not step out");
   }
   void leave_high() {
-    // By parachute, the aircraft diving into the ground on its side without them.
+    // by parachute, the aircraft diving into the ground on its side without them
     session.relocate({.title{}, .position{session.world().start.x, session.world().start.y + 200'000, 20'000}});
     const_cast<corncob::flight::aircraft_state &>(session.craft()).attitude = {.heading{0}, .pitch{2000}, .roll{16'000}};
     leave();
@@ -62,7 +62,7 @@ struct sortie {
     wait(3);
     require(aircraft().flags == 0, "an aircraft left behind outlasted its time");
   }
-  // The pilot sees from where they are, and walks and turns.
+  // the pilot sees from where they are, and walks and turns
   void require_pilots_own(std::string const &when) {
     auto own{[&]{
       auto const camera{session.camera()};
@@ -92,7 +92,7 @@ void check_left(geometry_bank const &geometry) {
   session.press(game::action::throttle_up);
   one.wait(20, {.throttle_up{true}});
   require(!session.remote_control() && session.craft().position == old, "an aircraft that is gone was flown by remote control");
-  // Away from where it stood and back, nobody boards it.
+  // away from where it stood and back, nobody boards it
   const_cast<game::person_state &>(session.pilot()).position.y += 10'000;
   one.wait(5);
   const_cast<game::person_state &>(session.pilot()).position = maths::world_position{old};
@@ -192,7 +192,7 @@ void check_destroyed(geometry_bank const &geometry) {
     one.require_pilots_own("once the aircraft was blown up");
     session.press(game::action::toggle_remote);
     one.require_pilots_own("with a wreck to fly by remote control");
-    one.aircraft().flags = 0;                                                  // As anything else that takes it away.
+    one.aircraft().flags = 0;                                                  // as anything else that takes it away
     one.require_pilots_own("once nothing was left of the aircraft");
   }
 }
@@ -210,7 +210,7 @@ void check_slot(geometry_bank const &geometry) {
     .type{world::object_type::aircraft},
     .flags{geometry.definition(world::object_type::aircraft).flags},
     .timer{20'000},
-    .aircraft_parking_flags{game::aircraft_parking::keep_pose},                // Not to be put in its row at the airfield.
+    .aircraft_parking_flags{game::aircraft_parking::keep_pose},                // not to be put in its row at the airfield
   };
   const_cast<world::theatre &>(session.world()).mark_slot(one.slot, false);
   auto const place{taken.position};
@@ -218,7 +218,7 @@ void check_slot(geometry_bank const &geometry) {
   one.wait(50, {.throttle_up{true}});
   require(!session.remote_control() && taken.position == place, "another aircraft in the slot was taken for the one left");
   one.require_pilots_own("once the slot was another's");
-  // Another aircraft it is, so that boarding it begins afresh.
+  // another aircraft it is, so that boarding it begins afresh
   const_cast<game::person_state &>(session.pilot()).position = maths::world_position{place};
   one.wait(3);
   require(session.player() == game::player_mode::in_aircraft && session.craft().position == place && session.craft().throttle == 20, "boarding the aircraft in the slot did not begin afresh");
@@ -261,7 +261,7 @@ void check_tower(geometry_bank const &geometry) {
   auto &session{one.session};
   visit_tower(one);
   board(one);
-  // More shots than there are slots, whose blasts and bits go round all of them.
+  // more shots than there are slots, whose blasts and bits go round all of them
   for(unsigned int step{0}; step != 6000; ++step) {
     session.advance({.weapons{.missile{true}}});
     require(one.aircraft().type == world::object_type::aircraft && !one.aircraft().has(world::object_flag::present), "something took the slot of an aircraft being flown");

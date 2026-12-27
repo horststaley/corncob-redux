@@ -87,7 +87,7 @@ private:
   uint16_t crater_arm_timer{2900};
   unsigned int scenery_count;
   unsigned int effect_cursor{0};
-  std::array<std::optional<unsigned int>, 2> held_slots;                       // One for each player.
+  std::array<std::optional<unsigned int>, 2> held_slots;                       // one for each player
   // Two players' weapons, their rounds each from a pool of their own once the second has joined, and the one selected.
   std::array<weapon_supply, 2> supplies;
   std::array<unsigned int, 2> bullet_cursors{0, 0};
@@ -143,8 +143,8 @@ public:
   void shatter(world::placed_object const &source, unsigned int count, bool outward);
   void rearm_person() noexcept;
   std::optional<unsigned int> spawn(world::object_type type, maths::world_position const &position);
-  // Keeps a slot from being given to another object though its flags are 0: one for the selected player, or none.
-  // Gives the one it kept before.
+  // keeps a slot from being given to another object though its flags are 0: one for the selected player, or none;
+  // gives the one it kept before
   std::optional<unsigned int> hold_slot(std::optional<unsigned int> index) noexcept;
   void explosion(maths::world_position const &position, uint16_t damaging_flags = 0);
   bool shoot(weapon_origin const &origin, bool cannon, flight::time_step step);
