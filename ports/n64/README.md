@@ -25,8 +25,8 @@ disc as one fan and repeats less of the scene's and the backend's work, again
 drawing just what step 4 drew: 27.7 frames a second on the runway and 25.2 over
 the airfield, and the landing's slowest second at 23.5, in ares. GEN-199, the
 sixth, leaves the world's empty places for objects, and the models out of view,
-out of the work, again drawing just what step 4 drew: the ROM now runs at 37.7
-frames a second on the runway and 31.0 over the airfield, and the landing's
+out of the work, again drawing just what step 4 drew: the ROM now runs at 36.8
+frames a second on the runway and 30.6 over the airfield, and the landing's
 slowest second at 28.3, in ares. Step 5 also sends the benchmark's results over
 a SummerCart64's USB port, for a program on a computer to read from a console,
 an Analogue 3D among them. To get on a console, see [playing it on a Mac or a
@@ -234,9 +234,9 @@ panel's bookkeeping took the landing from 75.4 ms a frame to 77.9.
 
 | Where | Trial | Step 1 | Step 2 | Step 3 | Step 4 | Step 5 | Step 5b | Step 6 | Polygons |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| On the runway, in the cockpit, the airfield ahead | 2.05 fps, 487 ms | 4.57 fps, 219 ms | 16.31 fps, 61.3 ms | 22.07 fps, 45.3 ms | 27.11 fps, 36.9 ms | 27.50 fps, 36.4 ms | 27.70 fps, 36.1 ms | 37.68 fps, 26.5 ms | 304 |
-| Over the airfield, on the scripted landing past the tower | 2.00 fps, 500 ms mean, 1% low 564 ms | 4.27 fps, 234 ms mean, 1% low 249 ms | 12.61 fps, 79.3 ms mean, 1% low 85.0 ms | 17.95 fps, 55.7 ms mean, 1% low 61.2 ms | 23.27 fps, 43.0 ms mean, 1% low 47.7 ms | 24.28 fps, 41.2 ms mean, 1% low 45.8 ms | 25.21 fps, 39.7 ms mean, 1% low 44.7 ms | 31.04 fps, 32.2 ms mean, 1% low 37.2 ms | 294 mean |
-| The busiest view: the landing's slowest second and busiest frame | 1.78 fps, worst frame 569 ms | 4.12 fps, worst frame 249 ms | 12.06 fps, worst frame 85.1 ms | 17.15 fps, worst frame 61.8 ms | 21.67 fps, worst frame 48.2 ms | 22.90 fps, worst frame 47.1 ms | 23.46 fps, worst frame 44.9 ms | 28.27 fps, worst frame 38.0 ms | 304 |
+| On the runway, in the cockpit, the airfield ahead | 2.05 fps, 487 ms | 4.57 fps, 219 ms | 16.31 fps, 61.3 ms | 22.07 fps, 45.3 ms | 27.11 fps, 36.9 ms | 27.50 fps, 36.4 ms | 27.70 fps, 36.1 ms | 36.77 fps, 27.2 ms | 304 |
+| Over the airfield, on the scripted landing past the tower | 2.00 fps, 500 ms mean, 1% low 564 ms | 4.27 fps, 234 ms mean, 1% low 249 ms | 12.61 fps, 79.3 ms mean, 1% low 85.0 ms | 17.95 fps, 55.7 ms mean, 1% low 61.2 ms | 23.27 fps, 43.0 ms mean, 1% low 47.7 ms | 24.28 fps, 41.2 ms mean, 1% low 45.8 ms | 25.21 fps, 39.7 ms mean, 1% low 44.7 ms | 30.64 fps, 32.6 ms mean, 1% low 37.7 ms | 294 mean |
+| The busiest view: the landing's slowest second and busiest frame | 1.78 fps, worst frame 569 ms | 4.12 fps, worst frame 249 ms | 12.06 fps, worst frame 85.1 ms | 17.15 fps, worst frame 61.8 ms | 21.67 fps, worst frame 48.2 ms | 22.90 fps, worst frame 47.1 ms | 23.46 fps, worst frame 44.9 ms | 28.29 fps, worst frame 38.2 ms | 304 |
 
 With two players, new in GEN-199:
 
@@ -259,21 +259,21 @@ milliseconds:
 
 | Part | Trial | Step 1 | Step 2 | Step 3 | Step 4 | Step 4 again | Step 5 | Step 5b | Step 6 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Simulation | 111 | 127 | 24 | 14.7 | 11.5 | 11.45 | 10.25 | 9.97 | 5.47 |
-| Scene: placing, sorting and clipping the world's objects, and recording them | 132 | 69 | 26 | 22.7 | 18.2 | 18.10 | 16.73 | 16.24 | 14.11 |
-| Drawing the world's polygons: on the CPU in the trial, handing them to the RSP since | 155 | 26 | 21 | 13.2 | 8.2 | 8.45 | 9.15 | 8.40 | 7.56 |
-| Finishing the frame on the RDP: the panel around the views, and the gunsight | | 7 | 2 | 1.9 | 1.9 | 1.87 | 1.85 | 1.92 | 1.96 |
-| Cockpit: the panel's instruments; in the trial, the panel, and the frame turned to colours | 77 | 3 | 3 | 2.2 | 2.2 | 2.24 | 2.22 | 2.09 | 2.05 |
+| Simulation | 111 | 127 | 24 | 14.7 | 11.5 | 11.45 | 10.25 | 9.97 | 5.60 |
+| Scene: placing, sorting and clipping the world's objects, and recording them | 132 | 69 | 26 | 22.7 | 18.2 | 18.10 | 16.73 | 16.24 | 14.46 |
+| Drawing the world's polygons: on the CPU in the trial, handing them to the RSP since | 155 | 26 | 21 | 13.2 | 8.2 | 8.45 | 9.15 | 8.40 | 7.60 |
+| Finishing the frame on the RDP: the panel around the views, and the gunsight | | 7 | 2 | 1.9 | 1.9 | 1.87 | 1.85 | 1.92 | 1.91 |
+| Cockpit: the panel's instruments; in the trial, the panel, and the frame turned to colours | 77 | 3 | 3 | 2.2 | 2.2 | 2.24 | 2.22 | 2.09 | 2.01 |
 | Shadows: the palette's shades for them, worked out though there are none until step 3 | 0 | 1 | 1 | 0.3 | 0.2 | 0.24 | 0.25 | 0.25 | 0.26 |
-| Copy to the display, and the text over it | 25 | 1 | 1 | 0.6 | 0.5 | 0.51 | 0.50 | 0.53 | 0.53 |
+| Copy to the display, and the text over it | 25 | 1 | 1 | 0.6 | 0.5 | 0.51 | 0.50 | 0.53 | 0.51 |
 
 On the runway the parts are, in steps 1 to 4: the simulation 120, 17, 11.1 and
 10.7, the scene 63, 20, 18.2 and 13.8, drawing 24, 18, 12.2 and 8.6, finishing
 7, 1.5, 1.4 and 1.4, and the cockpit 2, 1.4, 1.4 and 1.4; in step 4 measured
 again, step 5 and step 5b: the simulation 10.66, 9.90 and 9.79, the scene
 13.80, 13.64 and 13.55, drawing 8.84, 9.09 and 9.14, finishing 1.44, 1.42 and
-1.47, and the cockpit 1.38, 1.36 and 1.15; and in step 6, 4.20, 11.27, 7.37,
-1.46 and 1.23. The polygons are step 5b's: step 6 counts only those of models
+1.47, and the cockpit 1.38, 1.36 and 1.15; and in step 6, 4.42, 11.63, 7.51,
+1.45 and 1.19. The polygons are step 5b's: step 6 counts only those of models
 in view, 224 on the runway and 233 on average over the airfield, though it
 draws the same ones.
 The busiest view is the landing's slowest second, so its parts are the
@@ -675,7 +675,7 @@ cockpit and the world's two files.
 ## What the next step needs
 
 20 frames a second is 50 ms a frame. In ares the landing's slowest second now
-takes 35 ms a frame, and its worst frame 38.0. What is left to know is the
+takes 35 ms a frame, and its worst frame 38.2. What is left to know is the
 console's own speed:
 
 - **On a console**: ares counts the CPU's and the RSP's cycles but draws the
