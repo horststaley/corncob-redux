@@ -620,6 +620,12 @@ void session::enter_aircraft(unsigned int const index) {
   notice = boarded_notice;
 }
 
+void session::drop_walking_stick(input_state &input) {
+  /// What turned the pilot doesn't fly the aircraft they have just climbed into
+  input.stick.roll = input.stick.pitch = 0;
+  input.accelerated_walking = false;
+}
+
 void session::check_aircraft_entry() {
   /// The retained aircraft needs a four-thousand-centimetre departure before a two-thousand-centimetre re-entry
   if(mode != player_mode::on_foot || match) return;                             // Two who fight start again in a new one instead.
@@ -970,10 +976,12 @@ void session::advance_step(input_state const &requested, flight::time_step const
   // The step begins with the first player, whoever is chosen, and each later stage with the player the last ended with, as
   // changing player costs the N64 more than some stages do. A stage's order is the same every step.
   select(0);
+  bool const walked{!other && mode == player_mode::on_foot && !remote};
   auto each_player{[&](auto &&stage){
     for(unsigned int const player : {selected, selected ^ 1u}) {
       if(!playing[player]) continue;
       select(player);
+      if(walked && mode == player_mode::in_aircraft) drop_walking_stick(inputs[player]);
       stage(inputs[player]);
     }
   }};

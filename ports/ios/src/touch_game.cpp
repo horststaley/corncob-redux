@@ -528,6 +528,7 @@ void touch_game::state::launch(game::launch_request const &launch) {
   walking_turned = 0;
   walking_strafed = 0;
   walking = {};
+  steering = {};                                                               // The last flight's keys don't hold off the tilt in this one.
   editing_session = launch.editing;
   demonstration_session = !launch.recording.empty();
   flight_kind = launch.training ? "training" : editing_session ? "builder" : demonstration_session ? "demonstration" : "sortie";

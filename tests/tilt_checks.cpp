@@ -805,6 +805,23 @@ void key_checks() {
       pilot.hold_for(1, 0, 30, {}, fast);
       require(std::abs(pilot.view()) < 0.05, std::format("turned on after LEVEL{}, the tilt held the view at {:+.2f}", tapped ? " and a key" : "", pilot.view()));
     }
+    // LEVEL with a look key held levels the view though the frame it came in took no time, as while paused.
+    for(int const still : {0, 1, 3}) {
+      steered_walk paused{duo(TILT_LANDSCAPE_RIGHT), geometry};
+      paused.step_out(0, 40);
+      paused.hold_for(0.5, 0, 40, up, fast);
+      paused.hold_for(0.5, 0, 40, {}, fast);
+      require(paused.view() > 25, "a key didn't raise the view");
+      paused.device.centre.level(paused.device.now);
+      for(int frame{0}; frame != still; ++frame) {
+        auto const tilt{paused.device.frame(held(0, 40), {.flying{true}}, 1)};
+        game::input_state input;
+        paused.steering.steer(input, up, tilt, paused.device.centre.taken(), paused.walk.pilot(), paused.clock);
+      }
+      paused.hold_for(0.1, 0, 40, up, fast);
+      paused.hold_for(0.5, 0, 40, {}, fast);
+      require(std::abs(paused.view() - 6) < 1.1, std::format("LEVEL before {} frames that took no time left the view at {:+.2f}", still, paused.view()));
+    }
     // Stepping out with tilt off takes a centre too, which levels nothing the keys raise afterwards.
     steered_walk off{duo(TILT_LANDSCAPE_RIGHT), geometry};
     off.step_out(0, 40, 0);

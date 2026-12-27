@@ -238,6 +238,7 @@ private:
   void enter_portal(world::placed_object &portal, flight::time_step step);
   bool at_home(uint16_t maximum_distance = 4200) const;
   void enter_aircraft(unsigned int index);
+  static void drop_walking_stick(input_state &input);
   void leave_aircraft();
   void retain_aircraft();
   void refresh_enemies();

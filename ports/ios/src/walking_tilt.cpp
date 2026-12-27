@@ -71,7 +71,9 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
   }
   looked_from.reset();
   looked_at.reset();
-  bool const centred{centres != centre};
+  // A frame that took no time, as while paused, levelled nothing with the key held, so the view is yet to be levelled.
+  bool const centred{centres != centre || (levelling && pitch == *levelling)};
+  levelling.reset();
   if(centred) {
     centre = centres;
     moved = false;
@@ -90,6 +92,7 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
   if(keys.looking()) {
     if(tilt) looked_from = look_of(*tilt);
     else looked_at = pitch;
+    if(tilt && centred) levelling = pitch;
   }
   game::walk_by_keys(input, keys);
   return turned;

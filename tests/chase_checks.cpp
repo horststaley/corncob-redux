@@ -254,10 +254,20 @@ void surface_checks(r::geometry_bank const &geometry) {
   require(game.render_camera().surfaces && game.render_camera().surfaces->object == 0 && at(aileron) == 0 && at(elevator) == 0 && at(rudder) == 0 && at(flaps) == 0,
     "the boarded aircraft's controls are not at rest");
   // What turned the pilot, in the frame they climb aboard, doesn't move them either.
-  g::session boarded{geometry, theatre};
-  boarded.advance_time({.stick{.roll{512}, .pitch{-256}}, .accelerated_walking{true}}, 0.2);
-  require(boarded.player() == g::player_mode::in_aircraft && boarded.render_camera().surfaces, "the aircraft was not boarded within a frame");
-  require(std::ranges::all_of(boarded.render_camera().surfaces->controls, [](auto const by){return by == 0;}), "the stick that turned the pilot flew the aircraft they boarded");
+  // One that updates, as the theatres' do, is boarded earlier in the step than one that doesn't. Nor does the stick draw
+  // the message about steering on the ground, which is given only once.
+  for(uint16_t const flags : {uint16_t{1}, uint16_t{0x11}, uint16_t{0x1f1}}) {
+    for(double const seconds : {1.0 / 60, 0.2}) {
+      theatre.objects.back().flags = flags;
+      g::session boarded{geometry, theatre};
+      boarded.take_radio();
+      boarded.advance_time({.stick{.roll{512}, .pitch{-256}}, .accelerated_walking{true}}, seconds);
+      require(boarded.player() == g::player_mode::in_aircraft && boarded.render_camera().surfaces, "the aircraft was not boarded within a frame");
+      require(std::ranges::all_of(boarded.render_camera().surfaces->controls, [](auto const by){return by == 0;}), "the stick that turned the pilot flew the aircraft they boarded");
+      require(boarded.take_radio() != r::radio_notice::ground_steering, "the stick that turned the pilot drew the message about steering on the ground");
+    }
+  }
+  theatre.objects.back().flags = 1;
   // Only a drawn view carries them, as it does the wake.
   require(!game.camera().surfaces, "the simulation's own camera carries the control surfaces");
   g::input_state const held{.stick{.roll{512}, .pitch{-256}, .rudder{-512}}};

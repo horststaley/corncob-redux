@@ -73,6 +73,7 @@ private:
   // While a look key is held, where the tilt then held the view, in degrees, or without a tilt the pilot's pitch before it.
   std::optional<double> looked_from;
   std::optional<int> looked_at;
+  std::optional<int> levelling;                                                // The pilot's pitch before a centre levelled it with a look key held.
   bool moved{false};                                                           // Whether keys have moved the view while no tilt held it,
   double raised{0};                                                            // and the degrees they left it raised by, from where a tilt holds it.
   unsigned int centre{0};                                                      // The centres taken when those were last so.
