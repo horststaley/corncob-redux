@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 #include "game/campaign.h"
 #include "game/front_end.h"
@@ -493,13 +494,33 @@ void check_end_keys(corncob::resources::geometry_bank const &geometry, corncob::
     press(key);
     require(front->current_page() == menu && !front->take_finish() && !session->is_paused(), "a key ended or paused a match that goes on");
   }
-  for(unsigned int round{0}; round != game::dogfight::wins_needed; ++round) {
-    session->press(game::action::eject);
-    for(unsigned int step{0}; step <= game::dogfight::wait; ++step) session->advance({});
-  }
+  auto lose{[&]{
+    for(unsigned int round{0}; round != game::dogfight::wins_needed; ++round) {
+      session->press(game::action::eject);
+      for(unsigned int step{0}; step <= game::dogfight::wait; ++step) session->advance({});
+    }
+  }};
+  lose();
   require(session->contest()->over(), "five losses did not end the match");
   press(keys::escape);
   require(front->take_finish(), "Escape does not leave once a match is over");
+  // A mouse button held since before the end does nothing when it is let go; pressed again, it does what it is bound to.
+  auto &controls{front->options().bindings};
+  auto const pause{std::ranges::find(controls, game::control_id::pause, &game::control_binding::id)};
+  int const bound{std::exchange(pause->mouse, 3)};
+  auto button{[&](corncob::platform::key_action const change){
+    front->begin_flight();
+    game::handle_button(state, 3, change);
+  }};
+  state.consumed_button_releases.set(3);
+  button(corncob::platform::key_action::release);
+  require(session->contest()->over(), "a mouse button held as a match ended began another");
+  button(corncob::platform::key_action::press);
+  require(session->contest()->over(), "a mouse button acts before it is let go");
+  button(corncob::platform::key_action::release);
+  require(!session->contest()->over(), "a mouse button does not begin another match");
+  pause->mouse = bound;
+  lose();
   press(keys::letter('P'));
   require(front->current_page() == flight && !session->contest()->over() && !session->is_paused(), "P does not begin another match");
 }
