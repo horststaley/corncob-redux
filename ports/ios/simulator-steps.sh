@@ -188,7 +188,8 @@ end_app() {
   return 0
 }
 
-# Notes that the run NAME is lost to a slow STEP, or a pause, to be taken again, unless it turns out to have failed by itself.
+# Notes that the run NAME is lost to a slow STEP, or a pause, to be taken again, unless it turns out to have failed by
+# itself.
 lose() {
   late=1
   lost_to=$2

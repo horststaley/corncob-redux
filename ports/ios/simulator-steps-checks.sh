@@ -2,8 +2,9 @@
 # Checks simulator-steps.sh's steps on a stand-in for simctl that stalls as each check says, as a slow simulator does:
 # a check that times out is asked again rather than taken for the app's end, a stuck simulator is rebooted once, a run lost
 # to a slow launch, screenshot or simulator is taken again, as is a shaky hand's flight that was paused, one whose app
-# crashed, ended early or hung is not, and the slow steps are listed. Checks simulator-send.sh's step that leaves the app as the receiver fails too, on made-up tries,
-# and that the finger's places come out where they were meant on the menus, by devicehubctl's arithmetic.
+# crashed, ended early or hung is not, and the slow steps are listed. Checks simulator-send.sh's step that leaves the app
+# as the receiver fails too, on made-up tries, and that the finger's places come out where they were meant on the menus, by
+# devicehubctl's arithmetic.
 # The groups of checks, which mostly wait, run at the same time, each on a stand-in of its own; one can be run alone. Needs
 # only bash, perl and python3.
 #
@@ -597,7 +598,7 @@ crashes() {
   take crash-without-still 5 0 > "$stand_in/out"
   check "run: an app that crashes fails at once, though its launch ends with 0" "$(went)" is "1 1 1"
 
-  # As a run's session had it (#95): the service that ran the app's drawing had gone, which the app's own drawing can cause.
+  # As a run's session had it (#95): the service that ran the app's drawing had gone, which the app's own drawing may cause.
   cat > "$stand_in/driver-crash" << 'SESSION'
 8.781 crash signal=SIGABRT number=6 code=0 address=0x1015bcb14
 8.781 bt n=0 addr=0x100449994 image=Corncob base=0x10041c000 symbol=_ZN7corncob3ios9telemetry11write_crashEiPKvi offset=0x914
@@ -1078,6 +1079,7 @@ takes() {
   slow=
   check "slow_steps: none, when none were slow" "$(slow_steps)" is "Slow steps: none"
 }
+
 # What a flight of the shaky hand logs for its stretches, near centre and then rolling into a bank: measured, as
 # FLOWN says, or raw, or paused, or not measured for the reason given, or nothing if that is empty.
 of_stretch() {
@@ -1160,7 +1162,7 @@ pauses() {
   check "shaky: one paused in both is flown again" "$(went)" is "2 0 0"
   check "shaky: and both are named" "$(cat "$stand_in/out")" has "was lost to a pause in its flight near centre and rolling into a bank"
 
-  flight paused measured "" "45.100 end" 40
+  flight paused measured "" "" 40
   flight measured measured
   flying_shaky
   printf '%s\n' "3.000 context $in_flight" "3.000 flight $in_air" "45.100 end" > "$stand_in/flight-1.session"
