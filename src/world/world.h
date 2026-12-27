@@ -1,6 +1,8 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
+#include <bit>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -205,6 +207,10 @@ struct theatre {
   static int32_t constexpr origin{-128 * 65'536};
   std::array<world_tile, columns * rows> tiles{};
   std::vector<placed_object> objects;
+  // A bit for each object's slot, set while the slot is known to be empty: its flags are 0. Slots past the bits may hold
+  // objects. Only what fills and empties the slots of a running game keeps these, so that passes over the objects can leave
+  // out the many empty ones, which cost the N64 a wait for memory each.
+  std::vector<uint32_t> empty_slots;
   maths::world_position start{0, 0, 0};
   sky_parameters sky{};
   environment_parameters environment{};
@@ -222,7 +228,24 @@ struct theatre {
   std::shared_ptr<resources::replacement_bank const> models;
   // Always any_orb for the original worlds.
   forcefield_rule forcefields{forcefield_rule::any_orb};
+
+  // The first slot from this one on that may hold an object; the number of slots when none does.
+  unsigned int next_object(unsigned int index) const noexcept;
+  void mark_slot(unsigned int index, bool empty);
 };
+
+inline unsigned int theatre::next_object(unsigned int index) const noexcept {
+  auto const count{static_cast<unsigned int>(objects.size())};
+  while(index < count) {
+    unsigned int const word{index / 32};
+    if(word >= empty_slots.size()) return index;
+    uint32_t const held{~empty_slots[word] >> (index % 32)};
+    if((held & 1u) != 0) return index;
+    if(held != 0) return std::min(index + static_cast<unsigned int>(std::countr_zero(held)), count);
+    index = (word + 1) * 32;
+  }
+  return count;
+}
 
 // Inline, as the simulation asks it of every object for every object it updates, and of the same observer each time.
 inline bool in_active_neighbourhood(maths::world_position const &position, maths::world_position const &observer) noexcept {

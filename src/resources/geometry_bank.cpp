@@ -1,6 +1,9 @@
 #include "geometry_bank.h"
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <optional>
+#include <ranges>
 #include <stdexcept>
 #include <utility>
 #include "resources/actor_tables.h"
@@ -71,6 +74,19 @@ auto constexpr rules_by_type{[](bool const random){
 }};
 auto constexpr applying_rules{rules_by_type(false)};
 auto constexpr random_rules{rules_by_type(true)};
+// The rules that give a frame's every object the same colour: they come first, and no later rule has an address of theirs.
+size_t constexpr frame_rules{8};
+static_assert([]{
+  for(size_t i{0}; i != colour_rules.size(); ++i) {
+    auto const kind{colour_rules[i].kind};
+    bool const whole{kind == colour_rule_kind::random || kind == colour_rule_kind::alternate || kind == colour_rule_kind::radar};
+    if(whole != (i < frame_rules) || (whole && colour_rules[i].types != 0)) return false;
+    for(size_t first{0}; first != frame_rules && i >= frame_rules; ++first) {
+      if(colour_rules[first].address == colour_rules[i].address) return false;
+    }
+  }
+  return true;
+}());
 
 } // namespace
 
@@ -461,6 +477,21 @@ void geometry_bank::animate(unsigned int const frame) {
     }, primitives[binding.primitive]);
   }
 }
+double geometry_bank::reach(model_address const address) const {
+  auto const particles{initial_particles().reaches()};
+  double result{0};
+  for(unsigned int octant{0}; octant != 8; ++octant) {
+    for(auto const &command : commands(address, octant)) {
+      auto const same{[&](auto const &binding){return binding.primitive == command.primitive_index;}};
+      if(std::ranges::any_of(animation_bindings, same)) return std::numeric_limits<double>::infinity();
+      for_each_extent(primitives[command.primitive_index], [&](maths::fixed_vector const &point, int const radius){
+        result = std::max(result, std::sqrt(vec3<double>{point}.length_sq()) + radius);
+      });
+      for(auto const &binding : particle_bindings | std::views::filter(same)) result = std::max(result, particles[binding.particle]);
+    }
+  }
+  return result;
+}
 particle_animation geometry_bank::initial_particles() const {
   /// Each sortie owns its mutable particle animation while sharing the original immutable templates
   return particle_animation{source};
@@ -521,6 +552,17 @@ void geometry_bank::configure_sun(world::sky_parameters const &sky) {
 
 void geometry_bank::prepare_colours(world::placed_object const &object, unsigned int const frame, uint16_t const timer, uint8_t const random, bool const radar_active) {
   /// Apply the traced per-object quality, shared random and timer-based colour bindings.
+  prepare_frame_colours(frame, timer, random, radar_active);
+  prepare_object_colours(object, timer, random);
+}
+void geometry_bank::prepare_frame_colours(unsigned int const frame, uint16_t const timer, uint8_t const random, bool const radar_active) {
+  for(size_t index{0}; index != frame_rules; ++index) {
+    auto const &rule{packed_rules[index]};
+    auto const kind{static_cast<colour_rule_kind>(rule.kind)};
+    colours[rule.address] = kind == colour_rule_kind::random ? random : rule.values[kind == colour_rule_kind::alternate ? frame & 1u : radar_active && (timer & rule.timer_mask) != 0 ? 1 : 0];
+  }
+}
+void geometry_bank::prepare_object_colours(world::placed_object const &object, uint16_t const timer, uint8_t const random) {
   if(slalom_models && object.type == world::object_type::tet) colours[source_tetclr] = random;
   if(slalom_models) {
     colour_reference constexpr wing_colour_address{0x44ce};
@@ -533,20 +575,15 @@ void geometry_bank::prepare_colours(world::placed_object const &object, unsigned
   auto const type{std::to_underlying(object.type)};
   uint32_t const randomised{random_rules[type]};
   uint32_t const applying{applying_rules[type]};
-  for(unsigned int index{0}; (applying >> index) != 0; ++index) {
+  for(unsigned int index{frame_rules}; (applying >> index) != 0; ++index) {
     if(((applying >> index) & 1u) == 0) continue;
     auto const &rule{packed_rules[index]};
     uint8_t value{0};
     switch(static_cast<colour_rule_kind>(rule.kind)) {
     case colour_rule_kind::random:
-      value = random;
-      break;
     case colour_rule_kind::alternate:
-      value = rule.values[frame & 1u];
-      break;
     case colour_rule_kind::radar:
-      value = rule.values[radar_active && (timer & rule.timer_mask) != 0 ? 1 : 0];
-      break;
+      break;                                                                   // The frame's.
     case colour_rule_kind::flag_blink:
       value = rule.values[(object.flags & rule.flag_mask) != 0 && (timer & rule.timer_mask) != 0 ? 1 : 0];
       break;

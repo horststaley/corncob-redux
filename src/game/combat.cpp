@@ -76,6 +76,8 @@ combat::combat(resources::geometry_bank const &geometry, world::theatre &theatre
   /// Reserve the original independent effect and bullet pools without ever moving live object indices
   theatre.objects.resize(scenery_count + effect_capacity + bullet_capacity);
   firers.resize(theatre.objects.size());
+  theatre.empty_slots.clear();
+  for(unsigned int i{scenery_count}; i != theatre.objects.size(); ++i) theatre.mark_slot(i, true);
   for(unsigned int i{0}; i != scenery_count; ++i) {
     auto &object{theatre.objects[i]};
     auto const &definition{geometry.definition(object.type)};
@@ -98,6 +100,7 @@ std::optional<unsigned int> combat::allocate(bool const bullet) {
     if(theatre.objects[index].flags == 0) {
       std::erase_if(contact_pairs, [index](uint64_t pair){return static_cast<uint32_t>(pair >> 32) == index || static_cast<uint32_t>(pair) == index;});
       firers[index] = 0;
+      theatre.mark_slot(index, false);
       return index;
     }
   }
@@ -124,12 +127,18 @@ void combat::clear_effects() noexcept {
 }
 void combat::second_pool(bool const wanted) {
   /// The pool goes after every other object, so that none changes its place
-  unsigned int const count{scenery_count + effect_capacity + (wanted ? 2 : 1) * bullet_capacity};
-  // room for both lists first, so that neither grows without the other
+  unsigned int const first{scenery_count + effect_capacity + bullet_capacity};
+  unsigned int const count{first + (wanted ? bullet_capacity : 0)};
+  bool const had{theatre.objects.size() > first};
+  // room for every list first, so that none grows without the others
   theatre.objects.reserve(count);
   firers.reserve(count);
+  theatre.empty_slots.reserve((count + 31) / 32);
   theatre.objects.resize(count);
   firers.resize(count);
+  if(wanted != had) {
+    for(unsigned int i{first}; i != first + bullet_capacity; ++i) theatre.mark_slot(i, wanted);
+  }
 }
 unsigned int combat::nearest_viewer(maths::world_position const &position) const noexcept {
   if(!viewers[1].playing) return 0;
@@ -725,9 +734,13 @@ void combat::move(std::array<combat_viewer, 2> const &players, flight::time_step
   tick_step = step;
   viewers = players;
   current_tick = fast_ticks;
-  for(unsigned int i{scenery_count}; i != scenery_count + effect_capacity; ++i) {
+  // Slots emptied since the last step are found so here, and left out of every pass until they are taken again.
+  for(unsigned int i{theatre.next_object(scenery_count)}; i < scenery_count + effect_capacity; i = theatre.next_object(i + 1)) {
     auto &object{theatre.objects[i]};
-    if(object.flags == 0) continue;
+    if(object.flags == 0) {
+      theatre.mark_slot(i, true);
+      continue;
+    }
     object.flags &= 0x7fffu;
     if(object.timer == 0 || (object.timer & 0x8000u) != 0) {
       if((static_cast<uint16_t>(object.motion.gravity) & 0xff00u) != 0) explosion(object.position, 0x20);
@@ -740,9 +753,12 @@ void combat::move(std::array<combat_viewer, 2> const &players, flight::time_step
     }
     update_projectile(i, step);
   }
-  for(unsigned int i{scenery_count + effect_capacity}; i != theatre.objects.size(); ++i) {
+  for(unsigned int i{theatre.next_object(scenery_count + effect_capacity)}; i != theatre.objects.size(); i = theatre.next_object(i + 1)) {
     auto &object{theatre.objects[i]};
-    if(object.flags == 0) continue;
+    if(object.flags == 0) {
+      theatre.mark_slot(i, true);
+      continue;
+    }
     if(object.timer == 0 || (object.timer & 0x8000u) != 0) {
       object.flags = 0;
       continue;
@@ -784,7 +800,7 @@ bool combat::overlap_candidates() {
   // The objects stay where they are while the lists grow, so their count and place are read once.
   auto const *const placed{objects.data()};
   uint32_t const count{static_cast<uint32_t>(objects.size())};
-  for(uint32_t index{0}; index != count; ++index) {
+  for(uint32_t index{theatre.next_object(0)}; index != count; index = theatre.next_object(index + 1)) {
     if(!placed[index].has(world::object_flag::present)) continue;
     auto const candidate{overlap_candidate_of(index)};
     if(!candidate) return false;
@@ -827,7 +843,7 @@ bool combat::overlap_candidates_hold() const {
   size_t then{0};
   auto const *const placed{objects.data()};
   uint32_t const count{static_cast<uint32_t>(objects.size())};
-  for(uint32_t index{0}; index != count; ++index) {
+  for(uint32_t index{theatre.next_object(0)}; index != count; index = theatre.next_object(index + 1)) {
     if(!placed[index].has(world::object_flag::present)) continue;
     while(then != candidate_state.size() && candidate_state[then].index < index) ++then;
     if(then == candidate_state.size() || candidate_state[then].index != index) return false;

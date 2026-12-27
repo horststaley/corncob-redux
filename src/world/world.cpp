@@ -66,6 +66,16 @@ theatre decode_tiles(std::span<uint8_t const> const source, type_encoding const 
 
 } // anonymous namespace
 
+void theatre::mark_slot(unsigned int const index, bool const empty) {
+  /// Slots past the bits count as in use, so only an empty one needs a bit
+  unsigned int const word{index / 32};
+  if(word >= empty_slots.size()) {
+    if(!empty) return;
+    empty_slots.resize(word + 1);
+  }
+  uint32_t const bit{uint32_t{1} << (index % 32)};
+  empty_slots[word] = empty ? empty_slots[word] | bit : empty_slots[word] & ~bit;
+}
 theatre decode_theatre(std::span<uint8_t const> const source) {
   /// Older saves store plain type words; accept a format only after its entire 64-tile stream validates
   try {

@@ -85,7 +85,8 @@ actors::actors(resources::geometry_bank const &geometry, world::theatre &theatre
 }
 actor_census actors::census(maths::world_position const &centre) const {
   actor_census result{};
-  for(auto const &object : theatre.objects) {
+  for(unsigned int i{theatre.next_object(0)}; i != theatre.objects.size(); i = theatre.next_object(i + 1)) {
+    auto const &object{theatre.objects[i]};
     if(object.has(world::object_flag::present) && object.has(world::object_flag::updates)
       && world::in_active_neighbourhood(object.position, centre)) count_actor(object, result);
   }
@@ -99,7 +100,8 @@ bool actors::orbs_down(actor_census const &local) noexcept {
 bool actors::target_orbs_down(maths::world_position const &centre) const {
   /// A fork world's opt-in rule: the census's own orbs, but only those whose goal is their own destruction
   actor_census result{};
-  for(auto const &object : theatre.objects) {
+  for(unsigned int i{theatre.next_object(0)}; i != theatre.objects.size(); i = theatre.next_object(i + 1)) {
+    auto const &object{theatre.objects[i]};
     if(object.has(world::object_flag::present) && object.has(world::object_flag::updates)
       && (object.quality() == 0 || object.quality() == 4) && world::in_active_neighbourhood(object.position, centre)) count_actor(object, result);
   }
@@ -528,7 +530,8 @@ proximity_sound const &actors::proximity() const noexcept {
 void actors::refresh_census(maths::world_position const &observer, maths::world_position const *const second) {
   /// Prime freshly loaded/relocated neighbourhoods before goals consume the preceding active-object counts
   previous_counts.fill(0);
-  for(auto const &object : theatre.objects) {
+  for(unsigned int i{theatre.next_object(0)}; i != theatre.objects.size(); i = theatre.next_object(i + 1)) {
+    auto const &object{theatre.objects[i]};
     if(object.has(world::object_flag::present) && object.has(world::object_flag::updates)
       && (world::in_active_neighbourhood(object.position, observer) || (second && world::in_active_neighbourhood(object.position, *second)))) {
       count_actor(object, previous_counts);
@@ -544,7 +547,8 @@ void actors::steering_elapsed(std::span<actor_context const> const players, doub
     double const change{std::clamp(error * (1 - maths::decay(15.0 / 16.0, ratio)), -limit * ratio, limit * ratio)};
     maths::turn(current, change, fraction);
   }};
-  for(auto &object : theatre.objects) {
+  for(unsigned int i{theatre.next_object(0)}; i != theatre.objects.size(); i = theatre.next_object(i + 1)) {
+    auto &object{theatre.objects[i]};
     if(!object.has(world::object_flag::present) || !object.has(world::object_flag::updates)) continue;
     auto const &context{nearest(players, object.position)};
     if(object.type == world::object_type::kla && object.timer < 23900) {
@@ -624,7 +628,7 @@ void actors::advance(std::span<actor_context const> const players, flight::time_
   quality_counts kla{};
   actor_census counts{};
   active_updates.clear();
-  for(unsigned int i{0}; i != theatre.objects.size(); ++i) {
+  for(unsigned int i{theatre.next_object(0)}; i != theatre.objects.size(); i = theatre.next_object(i + 1)) {
     auto const &object{theatre.objects[i]};
     if(object.has(world::object_flag::present) && object.has(world::object_flag::updates)
       ) active_updates.push_back(i);

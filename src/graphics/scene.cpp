@@ -294,7 +294,14 @@ void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera
     view_point delta{static_cast<double>(maths::dword(static_cast<int64_t>(position.x) - observer.position.x)),
                      static_cast<double>(maths::dword(static_cast<int64_t>(position.y) - observer.position.y)),
                      static_cast<double>(position.z) - observer.position.z};
-    if(star) delta = delta / 256.0;
+    if(star) {
+      delta = delta / 256.0;
+    } else {
+      // Most ground dots are behind the view, which their depth's sign shows without working out the rest of their place.
+      auto const &forward{rotation.rows[0]};
+      double const ahead{forward.x * delta.x + forward.y * delta.y + forward.z * delta.z};
+      if(views[0].rear ? ahead > 0 : ahead < 0) return;
+    }
     auto const transformed{rotate(rotation, delta * 0.5)};
     for(auto const &view : views.first(star ? views.size() : 1)) {
       auto point{transformed};
@@ -322,6 +329,26 @@ void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera
   }
 }
 
+#ifdef N64
+double scene_renderer::model_radius(resources::model_address const address) {
+  /// How far a model reaches from its origin, whatever its animation, and a little more, for rounding
+  auto const [entry, first]{model_radii.try_emplace(address, 0.0)};
+  if(first) entry->second = geometry.reach(address) * (1 + 1.0 / 1024) + 1;
+  return entry->second;
+}
+bool scene_renderer::out_of_view(double const radius, view_point const &origin, std::span<view_parameters const> const views) noexcept {
+  /// Whether nothing of a model can show: the ball round it is outside each view, wider by a few pixels for its lines and dots
+  return std::ranges::all_of(views, [&](view_parameters const &view){
+    double constexpr edge{4};
+    double const ahead{(view.rear ? -origin.x : origin.x) + radius};
+    if(ahead <= 0) return true;
+    // a ball beside the view's side plane, by its slope alone: the plane's length is at most its two parts' sum
+    double const across{std::max(view.centre_x - view.bounds.left, view.bounds.right - view.centre_x) + edge};
+    double const down{std::max(view.centre_y - view.bounds.top, view.bounds.bottom - view.centre_y) + edge};
+    return (std::abs(origin.y) - radius) * view.focal_x > ahead * across || (std::abs(origin.z) - radius) * view.focal_y > ahead * down;
+  });
+}
+#endif
 void scene_renderer::draw_model(resources::model_address const address, unsigned int const octant, maths::rotation const &matrix,
                                 view_point const &origin, std::span<view_parameters const> const views, glow_rule const &glows) {
   draw_shapes(painter_list(geometry, geometry.commands(address, octant)), matrix, origin, views, glows);
@@ -944,7 +971,7 @@ std::span<instrument_mark const> scene_renderer::instrument_marks() const noexce
 // What a frame keeps from drawing its views to finishing it.
 struct scene_renderer::frame_state {
   // Its own output, deferred, and its buffers, exchanged with the renderer's while it waits; the GPU's ticket for it.
-  render::framebuffer target;
+  render::framebuffer target{.pixels{}};
   indexed_framebuffer indexed;
   std::vector<float> depth;
   std::vector<uint8_t> cloud_clearness;
@@ -969,14 +996,14 @@ struct scene_renderer::frame_state {
   std::optional<screen_point> gunsight;
   double gunsight_scale{1.0};
   // Alternative cockpit bitmaps were not preserved: adapt the normal panel while rendering the world at its real selected resolution.
-  indexed_framebuffer panel;
+  indexed_framebuffer panel{.pixels{}};                                        // Empty until a cockpit is shown.
   bool panel_from_mask{false};                                                 // The panel is the mask's but for the pixels written since.
   drawn_rows panel_written;
   std::optional<std::vector<sharp_instruments::shape>> sharp_marks;
   std::shared_ptr<sharp_instruments const> sharp_dials;
   hud_drawing hud;                                                             // The third-person view's HUD, if the frame shows it.
   std::optional<clip_rectangle> mirror_bounds;                                 // Where its rear-view mirror goes, if it shows one,
-  render::framebuffer mirror;                                                  // and the mirror's picture, exactly that size.
+  render::framebuffer mirror{.pixels{}};                                       // and the mirror's picture, exactly that size.
   double scale{1.0};
   double panel_top{0};
   double panel_left{0};
@@ -1250,9 +1277,6 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
     }
     state.panel_from_mask = true;
     state.panel_written.clear(panel.width, panel.height);
-  } else {
-    panel = {};
-    state.panel_from_mask = false;
   }
   auto &view_storage{state.view_storage};
   view_storage = {observer.cockpit ? cockpit_view : full_view, rear_view};
@@ -1321,7 +1345,8 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   std::vector<visible_object> visible;
   visible.reserve(theatre.objects.size() + 2);
   present_objects.clear();
-  for(auto const &object : theatre.objects) {
+  for(unsigned int i{theatre.next_object(0)}; i != theatre.objects.size(); i = theatre.next_object(i + 1)) {
+    auto const &object{theatre.objects[i]};
     if(!object.has(world::object_flag::present)) continue;
     present_objects.push_back(&object);
     if(beyond_draw_distance(object, observer)) continue;
@@ -1362,8 +1387,9 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
     geometry.set_map_colours(timer);
   }
   uint8_t const shared_random{observer.particles ? observer.particles->colour() : geometry.colour(0x31b6)};
-  bool const radar_active{std::ranges::any_of(theatre.objects, [&observer](auto const &object){
-    if(object.type != world::object_type::control_tower || !object.has(world::object_flag::present)) return false;
+  bool const radar_active{std::ranges::any_of(present_objects, [&observer](auto const *const present){
+    auto const &object{*present};
+    if(object.type != world::object_type::control_tower) return false;
     auto const delta{vec3<int64_t>{object.position} - vec3<int64_t>{observer.position}};
     if(std::max({std::abs(delta.x), std::abs(delta.y), std::abs(delta.z)}) >= 1'048'576) return false;
     return maths::magnitude({maths::word(static_cast<int32_t>(delta.x >> 6)), maths::word(static_cast<int32_t>(delta.y >> 6)), maths::word(static_cast<int32_t>(delta.z >> 6))}) <= 5200;
@@ -1469,14 +1495,39 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   }};
   // a world's own scenery is drawn by both renderers, before its objects; the map shows the objects alone
   if(theatre.scenery && !observer.map_mode) draw_scenery(*theatre.scenery, observer, rotation, views);
+  if(!visible.empty()) geometry.prepare_frame_colours(frame, timer, shared_random, radar_active);
   for(auto const &item : visible) {
     auto const &object{*item.object};
-    geometry.prepare_colours(object, frame, timer, shared_random, radar_active);
-    auto const inverse{maths::make_inverse_rotation(object.attitude)};
-    auto const matrix{geometry.definition(object.type).rotate_below_tier != 0 ? maths::compose(rotation, inverse) : rotation};
     auto const origin{rotate(rotation, item.relative)};
     // A stage that no replacement names, such as damage or a wreck, keeps its original model.
     auto const *const replacement{drawn(object.type, item.model)};
+#ifdef N64
+    if(!replacement && !figured(object) && !aircraft_shadowed && !building_shadowed && !settings.glow) {
+      // What no view shows is left out before its shapes are gone through. Its colours are the next object's to set, but for a
+      // shard's or a portal's, which stay for those after it that have none.
+      if(out_of_view(model_radius(item.model), origin, views)) {
+        if(object.shard_colour || object.portal_colour) geometry.prepare_object_colours(object, timer, shared_random);
+        ++statistics.objects;
+        continue;
+      }
+      // A round, a puff or an explosion is a single disc, the same however it is turned. No rule sets a round's colour.
+      auto const shapes{geometry.commands(item.model, 0)};
+      auto const *const discs{shapes.size() == 1 ? std::get_if<resources::disc_cloud>(&geometry.drawing(shapes.front().primitive_index)) : nullptr};
+      if(discs && discs->discs.size() == 1 && discs->discs.front().position == maths::fixed_vector{0, 0, 0} && !discs->discs.front().surface_anchor) {
+        if(object.type != world::object_type::bullets) geometry.prepare_object_colours(object, timer, shared_random);
+        auto const &disc{discs->discs.front()};
+        for(auto const &view : views) {
+          drawing.in(view).disc(view_point{origin}, disc.diameter, geometry.colour(disc.colour), std::nullopt);
+          ++statistics.discs;
+        }
+        ++statistics.objects;
+        continue;
+      }
+    }
+#endif
+    geometry.prepare_object_colours(object, timer, shared_random);
+    auto const inverse{maths::make_inverse_rotation(object.attitude)};
+    auto const matrix{geometry.definition(object.type).rotate_below_tier != 0 ? maths::compose(rotation, inverse) : rotation};
     std::optional<figure_shapes> figure;
     if(figured(object)) {
       figure = person(object);

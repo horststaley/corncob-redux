@@ -156,6 +156,8 @@ public:
   primitive const &drawing(unsigned int index) const;
   uint8_t colour(colour_reference reference) const noexcept;
   void animate(unsigned int frame);
+  // How far a model's shapes reach from its origin, wherever animate_particles puts them; without end if animate moves them.
+  double reach(model_address address) const;
   particle_animation initial_particles() const;
   void animate_particles(particle_animation const &state);
   void set_map_colours(uint16_t timer);
@@ -163,6 +165,9 @@ public:
   model_bounds const &bounds(model_address address) const noexcept;
   void configure_sun(world::sky_parameters const &sky);
   void prepare_colours(world::placed_object const &object, unsigned int frame, uint16_t timer, uint8_t random, bool radar_active);
+  // Its two parts: the colours that are alike for every object of a frame, and those that go by the object.
+  void prepare_frame_colours(unsigned int frame, uint16_t timer, uint8_t random, bool radar_active);
+  void prepare_object_colours(world::placed_object const &object, uint16_t timer, uint8_t random);
 };
 
 } // namespace corncob::resources
