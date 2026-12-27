@@ -1025,7 +1025,7 @@ void session::advance_step(input_state const &requested, flight::time_step const
   }
   select(0);                                                                   // Whoever the picture or the scenery's handlers left selected.
   each_player([&](input_state const &){
-    meet_world(step);
+    meet_world();
   });
   // What hits two players is found for both before it hurts either, and has hurt both before either moves on, so that
   // neither gains by being the first, nor by being selected.
@@ -1080,7 +1080,7 @@ void session::feel_enemies(actor_effects const &effects, flight::time_step const
     notice = "Rescued";
   }
 }
-void session::meet_world(flight::time_step const step) {
+void session::meet_world() {
   /// Portals and orbit, then what the player stands on
   auto const transfer{std::exchange(pending_portal, portal_transfer::none)};
   if(transfer != portal_transfer::none) {
