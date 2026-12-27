@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Stands in for devicehubctl on Linux: a finger and the iPhone Duo's hinge, as ports/ios's scripts use them, by x86Sim.
+
+    devicehubctl DEVICE touch X Y           taps, at fractions of the screenshot, as devicehubctl takes them
+    devicehubctl DEVICE drag X Y X Y        drags from the first to the second
+    devicehubctl DEVICE hinge DEGREES       folds or unfolds the iPhone Duo: 0 is shut, 180 flat
+    devicehubctl DEVICE screen              prints which of its screens is in use, outer or inner
+"""
+
+import json
+import pathlib
+import struct
+import subprocess
+import sys
+import tempfile
+
+
+def x86sim(device, *arguments):
+    subprocess.run(["x86sim", "--phone", device, *arguments], check=True, stdout=subprocess.DEVNULL)
+
+
+def fold(device, **wanted):
+    """x86Sim's sim_fold, which only its server for agents has: the hinge moved as WANTED, and how it is then."""
+    server = subprocess.Popen(["x86sim", "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+    def tell(**message):
+        server.stdin.write(json.dumps({"jsonrpc": "2.0", **message}) + "\n")
+        server.stdin.flush()
+
+    def ask(number, method, params):
+        tell(id=number, method=method, params=params)
+        for line in server.stdout:
+            answer = json.loads(line)
+            if answer.get("id") == number:
+                return answer
+        sys.exit("x86Sim's server ended without an answer")
+
+    try:
+        ask(0, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "devicehubctl", "version": "1"}})
+        tell(method="notifications/initialized")
+        answer = ask(1, "tools/call", {"name": "sim_fold", "arguments": {"phone": device, **wanted}})
+    finally:
+        server.stdin.close()
+        server.wait()
+    result = answer.get("result", {})
+    if "structuredContent" not in result or result.get("isError"):
+        sys.exit("x86Sim could not move the hinge: " + json.dumps(answer))
+    return result["structuredContent"]
+
+
+def pixels(device, places):
+    """PLACES in the pixels of the glass as the device stands in portrait. As devicehubctl does, it takes a screenshot
+    wider than tall for landscape left, whichever it is, and one taller than wide as the glass."""
+    with tempfile.TemporaryDirectory() as folder:
+        shot = pathlib.Path(folder, "screen.png")
+        x86sim(device, "screenshot", str(shot))
+        width, height = struct.unpack(">II", shot.read_bytes()[16:24])
+    found = []
+    for x, y in zip(places[::2], places[1::2]):
+        across, down = (y, 1 - x) if width > height else (x, y)
+        found += [str(round(across * (min(width, height) - 1))), str(round(down * (max(width, height) - 1)))]
+    return found
+
+
+match sys.argv[1:]:
+    case [device, "touch", *places] if len(places) == 2:
+        x86sim(device, "tap", *pixels(device, list(map(float, places))))
+    case [device, "drag", *places] if len(places) == 4:
+        x86sim(device, "swipe", *pixels(device, list(map(float, places))), "500")
+    case [device, "hinge", degrees]:
+        screen = fold(device, angle=float(degrees))["screen"]
+        # The system changes screens at 85 degrees.
+        if screen != ("inner" if float(degrees) > 85 else "outer"):
+            sys.exit(f"The hinge was moved to {degrees} degrees, but the {screen} screen is in use")
+    case [device, "screen"]:
+        print(fold(device)["screen"])
+    case _:
+        print("x86Sim's stand-in for devicehubctl has no: " + " ".join(sys.argv[1:]), file=sys.stderr)
+        sys.exit(64)

@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+"""Stands in for macOS's sips on Linux, as ports/ios's scripts use it: the size of a picture, a turn, a small copy.
+
+    sips -g pixelWidth -g pixelHeight PICTURE
+    sips --rotate 270 PICTURE                                       turned clockwise, in place
+    sips -s format bmp -z HEIGHT WIDTH PICTURE --out COPY
+"""
+
+import os
+import sys
+
+from PIL import Image
+
+match sys.argv[1:]:
+    case ["-g", "pixelWidth", "-g", "pixelHeight", name]:
+        with Image.open(name) as picture:
+            print(f"{os.path.abspath(name)}\n  pixelWidth: {picture.width}\n  pixelHeight: {picture.height}")
+    case ["--rotate", "270", name]:
+        with Image.open(name) as picture:
+            turned = picture.transpose(Image.Transpose.ROTATE_90)  # Pillow's turns are anticlockwise.
+        turned.save(name + ".turned", format="PNG")
+        os.replace(name + ".turned", name)
+    case ["-s", "format", "bmp", "-z", height, width, name, "--out", copy]:
+        with Image.open(name) as picture:
+            picture.convert("RGB").resize((int(width), int(height))).save(copy, format="BMP")
+    case _:
+        print("The stand-in for sips has no: " + " ".join(sys.argv[1:]), file=sys.stderr)
+        sys.exit(64)

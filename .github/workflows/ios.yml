@@ -78,6 +78,8 @@ jobs:
           [[ $(dwarfdump --uuid "$app/Corncob" | cut -d' ' -f2) == $(dwarfdump --uuid "$app.dSYM" | cut -d' ' -f2) ]] \
             || { echo "::error::The build made no dSYM that matches the app"; exit 1; }
           mkdir dist
+          # What it was built from, by which ports/ios/x86sim tells whether that is the very commit it is to test.
+          git rev-parse 'HEAD^{tree}' > dist/source-tree.txt
           if [[ $SDK == iphonesimulator ]]; then
             ditto -c -k --keepParent "$app" dist/Corncob-simulator.zip
           else

@@ -650,6 +650,54 @@ only where the stand-in receiver was to fail the session anyway, had nothing of
 it, and gets it once at the app's next start. simulator-steps-checks.sh tries
 that too.
 
+### On a Linux machine
+
+[x86sim/x86sim.sh](x86sim/x86sim.sh) runs the same simulator-run.sh on a Linux
+machine with an NVIDIA card, in [x86Sim](https://github.com/x86sim/x86sim), which
+runs Apple's simulators without a Mac. It takes the app that GitHub built of a
+commit and that commit's own scripts, and leaves the same logs, stills and
+recorded sessions as CI:
+
+```sh
+ports/ios/x86sim/x86sim.sh setup            # once
+ports/ios/x86sim/x86sim.sh run COMMIT       # or --run ID, a run of the iOS workflow
+ports/ios/x86sim/x86sim.sh run COMMIT --only duo --only crash
+ports/ios/x86sim/x86sim.sh remove
+```
+
+**Before you set it up:** Apple's terms allow its simulators and systems only on
+Apple's own computers. Whether to use them on another is for whoever sets it up
+to decide, so `setup` asks a person at the terminal before it downloads anything.
+Nothing of Apple's is in this repository or in the container's image: it is all
+in a podman volume on that machine, which `remove` deletes. `setup --copy-from
+VOLUME` takes Apple's systems from a podman volume that has them for x86Sim
+already, which it only reads, instead of downloading them.
+
+It needs podman, `gh` signed in, git, jq, unzip, 110 GB of free disk to set up and
+40 for a run, and 40 GB of free memory, of which a run uses at most 24, with 12
+processors, and leaves the rest to the machine's other work. It waits for room,
+an hour unless `--wait` says otherwise, and for another run of its own to end.
+Its timed flights run first, with no other simulator of its own beside them; the
+rest then run at the same time, on five simulators.
+
+It tests only an app that GitHub built of that very commit: the build keeps the
+id of the files it was made from, `source-tree.txt`, and any other is refused. A
+pull request's build is of its last commit merged with `master`, so it is refused
+once `master` has moved on, until that is merged too or `gh workflow run ios.yml
+--ref BRANCH` has built the commit itself.
+
+The container that runs the app has no network at all, no capabilities and no
+way to gain any, and works on a layer over the volume that goes with it. Only the
+download from Apple has a network, with private addresses and the machine's own
+closed. `gh` and its sign-in stay outside.
+
+In place of the Mac's tools, [x86sim/bin](x86sim/bin) has small ones of the same
+names that do what the scripts ask of them, `simctl` and devicehubctl by x86Sim,
+and refuse anything else, so that no step is passed over in silence. A part that
+is asked for and not made fails the run.
+[x86sim/checks.sh](x86sim/checks.sh) checks all this on stand-ins, without
+podman, a simulator or a graphics card.
+
 ### How it is built
 
 The top-level CMakeLists.txt builds the app when `CMAKE_SYSTEM_NAME` is `iOS`,

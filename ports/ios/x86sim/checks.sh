@@ -1,0 +1,443 @@
+#!/usr/bin/env bash
+# Checks this folder's scripts with no simulator, container or GitHub: on stand-ins for x86sim, podman and gh that note
+# what they are asked. Needs bash, git, jq, unzip, zip, and python3 with Pillow.
+#
+# The groups of checks run at the same time; one can be run alone.
+#
+#   ports/ios/x86sim/checks.sh [GROUP]
+set -uo pipefail
+export LC_ALL=C
+
+groups=(mac_tools simulators runs host)
+if (( $# == 0 )); then
+  logs=$(mktemp -d) || exit 1
+  problems=0 running=()
+  for group in "${groups[@]}"; do
+    "$0" "$group" > "$logs/$group" 2>&1 &
+    running+=($!)
+  done
+  for (( i = 0; i < ${#groups[@]}; ++i )); do
+    wait "${running[i]}" || problems=1
+    cat "$logs/${groups[i]}"
+  done
+  rm -rf "${logs:?}"
+  exit "$problems"
+fi
+[[ " ${groups[*]} " == *" $1 "* ]] || { echo "There is no group $1: they are ${groups[*]}" >&2; exit 1; }
+
+here=$(cd "$(dirname "$0")" && pwd) || exit 1
+ios=$(dirname "$here")
+made=$(mktemp -d) || exit 1
+trap 'rm -rf "${made:?}"' EXIT
+problems=0
+# Says whether ACTUAL is EXPECTED, or with has, has it in it, or with lacks, hasn't, for the check DESCRIPTION.
+check() {
+  local description=$1 actual=$2 how=$3 expected=$4
+  if [[ $how == is && $actual == "$expected" || $how == has && $actual == *"$expected"* || $how == lacks && $actual != *"$expected"* ]]; then
+    echo "ok: $description"
+  else
+    echo "FAILED: $description: $actual"
+    problems=1
+  fi
+}
+
+mkdir -p "$made/bin" "$made/tools"
+export MADE=$made
+asked() { cat "$made/asked" 2> /dev/null; }
+fresh() { rm -f "$made/asked"; }
+
+# x86Sim, whose screenshot is of the size in MADE/size, and whose iPhone Duo is as its hinge was last moved.
+cat > "$made/bin/x86sim" << 'STAND_IN'
+#!/usr/bin/env python3
+import json, os, pathlib, sys
+made = pathlib.Path(os.environ["MADE"])
+arguments = sys.argv[1:]
+with open(made / "asked", "a") as asked:
+    print("x86sim", *arguments, file=asked)
+if "screenshot" in arguments:
+    from PIL import Image
+    Image.new("RGB", tuple(map(int, (made / "size").read_text().split()))).save(arguments[arguments.index("screenshot") + 1], format="PNG")
+if arguments == ["mcp"]:
+    for line in sys.stdin:
+        message = json.loads(line)
+        if message.get("method") == "tools/call":
+            angle = made / "angle"
+            wanted = message["params"]["arguments"]
+            if "angle" in wanted and not (made / "stuck").exists():
+                angle.write_text(str(wanted["angle"]))
+            if wanted["phone"] != "device-a64-duo":
+                print(json.dumps({"id": message["id"], "result": {"isError": True}}), flush=True)
+                continue
+            screen = "inner" if angle.exists() and float(angle.read_text()) > 85 else "outer"
+            print(json.dumps({"id": message["id"], "result": {"structuredContent": {"screen": screen}}}), flush=True)
+        elif "id" in message:
+            print(json.dumps({"id": message["id"], "result": {}}), flush=True)
+sys.exit(int((made / "ends").read_text()) if (made / "ends").exists() else 0)
+STAND_IN
+chmod +x "$made/bin/x86sim"
+PATH=$made/bin:$PATH
+
+# The stand-ins for the Mac's tools.
+mac_tools() {
+  local PATH=$here/bin:$PATH picture=$made/tools/picture.png
+
+  python3 -c 'import sys; from PIL import Image; p = Image.new("RGB", (4, 6)); p.putpixel((3, 0), (255, 0, 0)); p.save(sys.argv[1])' "$picture"
+  check "sips: a picture's size" "$(sips -g pixelWidth -g pixelHeight "$picture" | awk '/pixelWidth/ {w = $2} /pixelHeight/ {h = $2} END {print w, h}')" is "4 6"
+  sips --rotate 270 "$picture" > /dev/null
+  check "sips: a turn of 270 degrees is clockwise, so the right edge is then the top" \
+    "$(python3 -c 'import sys; from PIL import Image; p = Image.open(sys.argv[1]); print(p.size, p.getpixel((0, 0)))' "$picture")" is "(6, 4) (255, 0, 0)"
+  sips -s format bmp -z 32 32 "$picture" --out "$made/tools/small.bmp"
+  check "sips: a small copy is a BMP that simulator-steps.sh counts the colours of" \
+    "$(source "$ios/simulator-steps.sh"; (( $(python3 -I -c "$count_colours" "$made/tools/small.bmp") > 1 )) && file -b "$made/tools/small.bmp" | cut -d, -f 1-2)" is "PC bitmap, Windows 3.x format"
+  sips --flip horizontal "$picture" 2> /dev/null
+  check "sips: anything else is refused" "$?" is 64
+
+  python3 -c 'import plistlib, sys; plistlib.dump({"CFBundleIdentifier": "a.game", "CorncobSessionReceiver": ""}, open(sys.argv[1], "wb"), fmt=plistlib.FMT_BINARY)' "$made/tools/Info.plist"
+  plutil -replace CorncobSessionReceiver -string "http://127.0.0.1:1" "$made/tools/Info.plist"
+  plutil -insert NSAppTransportSecurity -json '{"NSAllowsArbitraryLoads": true}' "$made/tools/Info.plist"
+  check "plutil: a key is read, set and added" "$(plutil -extract CFBundleIdentifier raw "$made/tools/Info.plist") $(python3 -c 'import plistlib, sys; p = plistlib.load(open(sys.argv[1], "rb")); print(p["CorncobSessionReceiver"], p["NSAppTransportSecurity"])' "$made/tools/Info.plist")" \
+    is "a.game http://127.0.0.1:1 {'NSAllowsArbitraryLoads': True}"
+  plutil -extract Nothing raw "$made/tools/Info.plist" 2> /dev/null
+  check "plutil: a key that isn't there fails" "$?" is 1
+  plutil -lint "$made/tools/Info.plist" 2> /dev/null
+  check "plutil: anything else is refused" "$?" is 64
+  mkdir "$made/tools/a.app" && ditto "$made/tools/a.app" "$made/tools/b.app" && ditto "$made/tools/a.app" "$made/tools/b.app" 2> /dev/null
+  check "ditto: a folder is copied, but never into one that is there" "$? $(ls "$made/tools/b.app")" is "64 "
+}
+
+# simctl's stand-in, and devicehubctl's.
+simulators() {
+  local PATH=$here/bin:$PATH on=device-a64-run-duo places
+
+  fresh
+  xcrun simctl boot $on
+  xcrun simctl bootstatus $on -b
+  xcrun simctl install $on an.app
+  xcrun simctl get_app_container $on a.game data
+  xcrun simctl spawn $on launchctl list
+  xcrun simctl launch --console-pty --terminate-running-process $on a.game --seconds=8
+  xcrun simctl launch $on com.apple.springboard
+  xcrun simctl terminate $on a.game
+  xcrun simctl shutdown $on
+  check "simctl: each command is x86Sim's own" "$(asked)" is "x86sim start run-duo --wait 590
+x86sim --phone $on wait home 590
+x86sim --phone $on install an.app
+x86sim --phone $on get_app_container a.game data
+x86sim --phone $on spawn launchctl list
+x86sim --phone $on launch --console-pty --terminate-running-process a.game --seconds=8
+x86sim --phone $on home
+x86sim --phone $on terminate a.game
+x86sim stop run-duo"
+  fresh
+  local refused='' command
+  for command in "simctl erase $on" "simctl io $on recordVideo a.mov" "simctl io $on screenshot --display=2 a.png" "simctl io $on screenshot --type=png a.png" \
+      "simctl boot F852F897-E237-4900-A00E-504F5C61EED1" "simctl list -j" "xcodebuild"; do
+    # shellcheck disable=SC2086 # Its words.
+    xcrun $command 2> /dev/null
+    refused+="$? "
+  done
+  check "simctl: anything else is refused, and x86Sim not asked" "$refused$(asked)" is "64 64 64 64 64 64 64 "
+  echo 3 > "$made/ends"
+  xcrun simctl terminate $on a.game
+  check "simctl: x86Sim's own exit status is passed on" "$?" is 3
+  rm "$made/ends"
+
+  # The finger: where the menus' Options is, by simulator-steps.sh, comes out there on the glass of an iPhone held
+  # landscape right, whichever way up the screenshot is.
+  source "$ios/simulator-steps.sh"
+  local screen="screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size" size
+  for size in "2622 1206" "1206 2622"; do
+    echo "$size" > "$made/size"
+    fresh
+    # shellcheck disable=SC2046,SC2086
+    places=$(python3 -I -c "$touch_places" "$screen" $size $(python3 -I -c "$menu_places" "$screen"))
+    # shellcheck disable=SC2086
+    set -- $places
+    devicehubctl device-a64-run-hands touch "$1" "$2" && devicehubctl device-a64-run-hands drag "$3" "$4" "$5" "$6"
+    check "devicehubctl: the finger goes where it is meant, by a screenshot of $size" "$(asked | grep -v screenshot)" is "x86sim --phone device-a64-run-hands tap 232 872
+x86sim --phone device-a64-run-hands swipe 232 872 747 872 500"
+  done
+
+  on=device-a64-duo
+  devicehubctl $on hinge 180
+  check "devicehubctl: the hinge is opened, and the inner screen is then in use" "$? $(cat "$made/angle") $(devicehubctl $on screen)" is "0 180.0 inner"
+  xcrun simctl io $on screenshot --display=3 "$made/inner.png"
+  check "simctl: a screenshot is taken of the inner screen" "$?" is 0
+  xcrun simctl io $on screenshot --display=primary "$made/outer.png" 2> /dev/null
+  check "simctl: but none of the outer one, not in use" "$? $(ls "$made" | grep -c outer.png)" is "1 0"
+  touch "$made/stuck"
+  devicehubctl $on hinge 0 2> /dev/null
+  check "devicehubctl: a hinge that doesn't move fails" "$?" is 1
+  rm "$made/stuck"
+  devicehubctl device-a64-run-hands hinge 180 2> /dev/null
+  check "devicehubctl: so does one that isn't there" "$?" is 1
+}
+
+# The runs in the container, on a copy of the scripts whose simulator-run.sh is a stand-in with the same parts.
+runs() {
+  local tree=$made/tree/ports/ios machine=$made/container
+  mkdir -p "$tree" "$machine/proc/self" "$machine/sys/class/net/lo" "$made/app/Corncob.app"
+  cp -r "$here" "$tree/"
+  sed -n '/^roles=/,/^fi$/p' "$ios/simulator-run.sh" > "$tree/simulator-run.sh"
+  # It notes when it began and ended; it fails, ends early or leaves a part out as MADE/runs-PART says.
+  cat >> "$tree/simulator-run.sh" << 'STAND_IN'
+mkdir -p "$2/telemetry"
+IFS=$'\t' read -r role udid model <<< "$SIMULATORS"
+echo "$role on $udid, $model${IPHONE_PARTS:+: $IPHONE_PARTS}" >> "$MADE/runs"
+parts=$role
+[[ $role != iphone ]] || parts=$(printf 'iphone:%s ' $IPHONE_PARTS)
+name=${udid#device-a64-run-}
+echo "begun $name" >> "$MADE/order"
+sleep 0.3
+echo "ended $name" >> "$MADE/order"
+echo "$name" | tee "$2/warm-up-$role.log" "$2/telemetry/$name.log" > "$2/$name.png"
+status=0
+for part in $parts; do
+  case $(cat "$MADE/part-$part" 2> /dev/null) in
+    fails) echo "::error::$part went wrong"; status=1 ;;
+    unmade) continue ;;
+  esac
+  echo "$part" >> "$2/parts.txt"
+done
+exit "$status"
+STAND_IN
+  chmod +x "$tree/simulator-run.sh"
+  touch "$made/app/Corncob.app/Info.plist"
+  (cd "$made/app" && zip -qr Corncob-simulator.zip Corncob.app && zip -q "$made/app.zip" Corncob-simulator.zip)
+  printf 'Cap%s:\t0000000000000000\n' Inh Prm Eff Bnd Amb > "$machine/proc/self/status"
+  printf 'NoNewPrivs:\t1\n' >> "$machine/proc/self/status"
+  inside() {
+    rm -f "$made/runs" "$made/order"
+    fresh
+    MACHINE=$machine WORK=$made/work APP_ZIP=$made/app.zip X86SIM_DATA=$made/data "$tree/x86sim/inside.sh" run "$@" > "$made/said" 2>&1
+  }
+
+  inside
+  check "inside: every part passes" "$? $(cat "$made/work/out/status.txt") $(tail -n 1 "$made/work/out/results.txt" | cut -d ' ' -f 1)" is "0 0 Passed"
+  check "inside: each part is made once, by its role's simulator" "$(sort "$made/runs")" is "duo on device-a64-run-duo, iPhone Duo
+ipad on device-a64-run-ipad, iPad Pro 11-inch (M5) (16GB)
+iphone on device-a64-run-flights, iPhone 18 Pro: flights shaky
+iphone on device-a64-run-hands, iPhone 18 Pro: walking landing session
+iphone on device-a64-run-menus, iPhone 18 Pro: menus crash controls
+iphone on device-a64-run-sending, iPhone 18 Pro: home sending
+small on device-a64-run-small, iPhone 17e"
+  check "inside: the timed flights are alone" "$(head -n 2 "$made/order" | tr '\n' ' ')" is "begun flights ended flights "
+  check "inside: others are made at the same time" "$(sed -n '3,6p' "$made/order" | grep -c begun)" is 4
+  check "inside: what they leave is in one folder, with files of the same name kept apart" "$(cd "$made/work/out/simulator" && find . -type f | sort | tr '\n' ' ')" \
+    is "./duo.png ./flights.png ./hands.png ./ipad.png ./menus.png ./sending.png ./small.png ./telemetry/duo.log ./telemetry/flights.log ./telemetry/hands.log ./telemetry/ipad.log ./telemetry/menus.log ./telemetry/sending.log ./telemetry/small.log ./warm-up-duo.log ./warm-up-ipad.log ./warm-up-iphone-hands.log ./warm-up-iphone-menus.log ./warm-up-iphone-sending.log ./warm-up-iphone.log ./warm-up-small.log "
+  check "inside: every simulator is deleted" "$(asked | grep -c 'device delete run-.* --stop')" is 7
+
+  inside duo crash
+  check "inside: parts can be made alone, and the results say so" "$? $(sort "$made/runs" | tr '\n' ';') $(grep -c '^Only some' "$made/work/out/results.txt")" \
+    is "0 duo on device-a64-run-duo, iPhone Duo;iphone on device-a64-run-menus, iPhone 18 Pro: crash; 1"
+  inside iphone
+  check "inside: iphone is all of the iPhone's parts" "$? $(grep -c '^iphone' "$made/runs") $(grep -vc '^iphone' "$made/runs")" is "0 4 0"
+  inside nonsense
+  check "inside: a part there isn't is refused" "$? $(cat "$made/said" "$made/runs" 2> /dev/null | head -n 1)" is "1 There is no part nonsense. They are:"
+
+  echo fails > "$made/part-ipad"
+  inside
+  check "inside: a part that fails fails the whole, the others made all the same" "$? $(cat "$made/work/out/status.txt") $(wc -l < "$made/runs") $(tail -n 1 "$made/work/out/results.txt" | cut -d ' ' -f 1)" is "1 1 7 FAILED"
+  check "inside: its error is in the results" "$(cat "$made/work/out/results.txt")" has "ipad.log:::error::ipad went wrong"
+  rm "$made/part-ipad"
+  echo unmade > "$made/part-iphone:home"
+  inside
+  check "inside: a part never made fails, though nothing else did, and is named" "$? $(grep -A 1 '^== Parts asked for' "$made/said" | tail -n 1)" is "1 iphone:home"
+  rm "$made/part-iphone:home"
+  sed -i 's/ iphone:crash//' "$tree/x86sim/inside.sh"
+  inside
+  check "inside: a part that no job has fails, before anything is run" "$? $(ls "$made/runs" 2> /dev/null)" is "1 "
+  cp "$here/inside.sh" "$tree/x86sim/"
+  mkdir "$machine/sys/class/net/tap0"
+  inside
+  check "inside: a container with a network is refused" "$? $(cat "$made/said")" is "1 The container has a network, which a run is not to have."
+  rmdir "$machine/sys/class/net/tap0"
+  sed -i '/^CapBnd/s/0$/1/' "$machine/proc/self/status"
+  inside
+  check "inside: so is one with a capability left" "$? $(cat "$made/said")" is "1 The container leaves its user a way to more than it needs."
+}
+
+# x86sim.sh, with podman and gh stood in for, on a repository of its own.
+host() {
+  local machine=$made/machine repository=$made/repository commit tree
+  mkdir -p "$machine"/{proc,dev,sys/class/drm,usr/share/{containers,vulkan/icd.d,glvnd/egl_vendor.d}} "$repository/ports/ios" "$repository/tools/session-receiver"
+  touch "$machine"/dev/nvidia{0,ctl,-uvm,-modeset} "$machine/usr/share/vulkan/icd.d/nvidia_icd.json" "$machine/usr/share/glvnd/egl_vendor.d/10_nvidia.json"
+  echo '{"syscalls": []}' > "$machine/usr/share/containers/seccomp.json"
+  room() { echo "MemAvailable: $(( $1 * 1048576 )) kB" > "$machine/proc/meminfo"; echo "$2 1 1 1/1 1" > "$machine/proc/loadavg"; }
+  room 60 1.5
+  cp -r "$here" "$repository/ports/ios/"
+  cp "$ios/simulator-run.sh" "$repository/ports/ios/"
+  touch "$repository/tools/session-receiver/session_receiver.py"
+  git -C "$repository" init --quiet
+  git -C "$repository" add .
+  git -C "$repository" -c user.name=checks -c user.email=checks@example.com commit --quiet --message checks
+  commit=$(git -C "$repository" rev-parse HEAD)
+  tree=$(git -C "$repository" rev-parse 'HEAD^{tree}')
+  printf '#!/bin/sh\necho 24\n' > "$made/bin/nproc"
+  printf '#!/bin/sh\n' > "$made/bin/ldconfig"
+  # Its volumes and the container are files; what is run in the container is MADE/in-container.
+  cat > "$made/bin/podman" << 'STAND_IN'
+#!/usr/bin/env bash
+echo "podman $*" >> "$MADE/asked"
+volumes=$MADE/volumes container=$MADE/running
+mkdir -p "$volumes"
+case "$1 $2" in
+  "volume exists") [[ -f $volumes/$3 ]] ;;
+  "volume create") touch "$volumes/$3" ;;
+  "volume rm") rm "$volumes/$3" ;;
+  "image exists") [[ -f $MADE/image ]] ;;
+  "image rm") rm -f "$MADE/image" ;;
+  "build "*) touch "$MADE/image" ;;
+  "info "*) echo "$MADE" ;;
+  "ps "*) cat "$MADE/using" 2> /dev/null; exit 0 ;;
+  "container exists") [[ -f $container ]] ;;
+  "rm "*)
+    # What runs in it ends with it.
+    [[ ! -s $container ]] || kill -KILL -- "-$(cat "$container")" 2> /dev/null
+    rm -f "$container"
+    ;;
+  "run "*) [[ ! -f $container ]] && touch "$container" ;;
+  "exec "*)
+    shift 2
+    if [[ $1 == sh && $3 == *tar* ]]; then
+      bash -c "${3//\/sim\/work/$MADE/work}"
+    else
+      setsid -w bash -c 'echo "$$" > "$0"; exec bash "$@"' "$container" "$MADE/in-container" "$@"
+    fi
+    ;;
+  *) exit 99 ;;
+esac
+STAND_IN
+  # What GitHub has: MADE/github holds the answer to each thing asked, by a word in it.
+  cat > "$made/bin/gh" << 'STAND_IN'
+#!/usr/bin/env bash
+echo "gh $*" >> "$MADE/asked"
+case "$*" in
+  *commits/*) cat "$MADE/github/commit" ;;
+  *artifacts/*/zip*) cat "$MADE/github/zip" ;;
+  *actions/artifacts*) cat "$MADE/github/artifact" ;;
+  *runs/*/artifacts*) cut -d ' ' -f 1 "$MADE/github/artifact" ;;
+  *'.path, '*) cat "$MADE/github/run" ;;
+  *head_sha) cat "$MADE/github/commit" ;;
+  *runs?*) echo "The iOS workflow, pull_request: queued" ;;
+  *) exit 99 ;;
+esac
+STAND_IN
+  printf '#!/bin/sh\necho Avail\ncat "$MADE/disk"\n' > "$made/bin/df"
+  echo 195 > "$made/disk"
+  chmod +x "$made"/bin/*
+  built() { # TREE
+    mkdir -p "$made/github"
+    echo "$1" > "$made/source-tree.txt"
+    rm -f "$made/github/zip"
+    (cd "$made" && zip -qj - app/Corncob-simulator.zip source-tree.txt > github/zip)
+    echo "$commit" > "$made/github/commit"
+    echo "77 5" > "$made/github/artifact"
+    printf '.github/workflows/ios.yml\tfalse\n' > "$made/github/run"
+  }
+  built "$tree"
+  passes='mkdir -p "$MADE/work/out" && cd "$MADE/work/out" && echo still > a.png && echo 0 > status.txt'
+  echo "$passes" > "$made/in-container"
+  host_does() {
+    rm -rf "${made:?}/work" "$made/results"
+    fresh
+    MACHINE=$machine CORNCOB_SIMULATORS_HOME=$made/home "$repository/ports/ios/x86sim/x86sim.sh" "$@" > "$made/said" 2>&1 < /dev/null
+  }
+  left() { [[ ! -f $made/running ]] && ! compgen -G "$made/home/work.*" > /dev/null && echo nothing; }
+
+  host_does run "$commit"
+  check "run: with no simulators made, it says how to make them" "$? $(tail -n 1 "$made/said")" is "1 The simulators that $commit wants aren't made here. Run: x86sim.sh setup"
+  touch "$made/volumes/others"
+  echo a-container > "$made/using"
+  host_does setup --copy-from others
+  check "setup: a volume in use isn't copied" "$? $(tail -n 1 "$made/said") $(left)" is "1 A container is using others: run this again once it has ended. nothing"
+  rm "$made/using"
+  echo '[[ $* != *cp* ]]' > "$made/in-container"
+  host_does setup --copy-from others
+  check "setup: nor is one that changes meanwhile kept" "$? $(cat "$made/home/volume") $(left)" is "1 copying nothing"
+  echo 'exit 0' > "$made/in-container"
+  host_does setup --copy-from others
+  check "setup: a copy that was cut short is begun again, and then the simulators are made" "$? $(cut -d ' ' -f 1 "$made/home/volume") $(asked | grep -c 'volume rm corncob-simulators$') $(left)" is "0 ready 1 nothing"
+  check "setup: the volume copied from is only read, and mounted once" "$(asked | grep -o -- '--volume others[^ ]*')" is "--volume others:/from:ro"
+  check "setup: with a copy, no container has a network" "$(asked | grep '^podman run' | grep -vc -- '--network none')" is 0
+  mv "$made/volumes/corncob-simulators" "$made/kept" && mv "$made/home/volume" "$made/kept-state"
+  setsid -w env MACHINE="$machine" CORNCOB_SIMULATORS_HOME="$made/home" "$repository/ports/ios/x86sim/x86sim.sh" setup > "$made/said" 2>&1 < /dev/null
+  check "setup: with no copy, nothing is downloaded unless a person says so" "$? $(tail -n 1 "$made/said") $(ls "$made/volumes")" is "1 A person has to run this, at a terminal. others"
+  mv "$made/kept" "$made/volumes/corncob-simulators" && mv "$made/kept-state" "$made/home/volume"
+
+  echo "$passes" > "$made/in-container"
+  host_does run "$commit" --out "$made/results"
+  check "run: runs that pass end with 0, their files in the folder asked for" "$? $(cat "$made/results/a.png") $(left)" is "0 still nothing"
+  check "run: the results name the commit and the run that built its app" "$(cat "$made/results/run.txt")" has "Commit $commit, its app from https://github.com/horststaley/corncob-redux/actions/runs/5"
+  local started
+  started=$(asked | grep '^podman run')
+  check "run: the container has no network, capability or way to one" "$started" has "--network none --cap-drop all --security-opt no-new-privileges "
+  check "run: none is added" "$started" lacks "--cap-add"
+  check "run: it is of the user sim, with caps on processors and memory" "$started" has "--user sim --cpus 12 --cpu-shares 128 --memory 24g --memory-swap 24g"
+  check "run: nothing of the machine's can be written from it" "$(grep -oE -- '--volume [^ ]+' <<< "$started" | grep -vE ':ro$')" is "--volume corncob-simulators:/sim:O"
+  check "run: another's volume is never named" "$(asked)" lacks others
+  host_does run --run 5 --only duo --out "$made/results"
+  check "run: a run of the workflow's can be named, and parts" "$? $(asked | grep -o 'inside.sh run.*')" is "0 inside.sh run duo"
+
+  host_does run "$commit" --out "$repository"
+  check "run: a folder with files in it is refused" "$?" is 2
+  echo 'mkdir -p "$MADE/work/out"; echo still > "$MADE/work/out/a.png"' > "$made/in-container"
+  host_does run "$commit" --out "$made/results"
+  check "run: runs that end with 0 but never said they passed fail" "$? $(left)" is "1 nothing"
+  echo "$passes; exit 1" > "$made/in-container"
+  host_does run "$commit" --out "$made/results"
+  check "run: runs that fail end with 1, their files kept" "$? $(cat "$made/results/a.png") $(left)" is "1 still nothing"
+  echo 'mkdir -p "$MADE/work/jobs"; echo flying > "$MADE/work/jobs/a.log"; touch "$MADE/begun"; sleep 30' > "$made/in-container"
+  rm -rf "${made:?}/work" "$made/results"
+  # Not host_does, whose own shell would get the signal.
+  MACHINE=$machine CORNCOB_SIMULATORS_HOME=$made/home "$repository/ports/ios/x86sim/x86sim.sh" run "$commit" --out "$made/results" > "$made/said" 2>&1 < /dev/null &
+  local running=$! waited
+  for (( waited = 0; waited < 100; ++waited )); do [[ -f $made/begun ]] && break; sleep 0.1; done
+  echo "$passes" > "$made/in-container"
+  MACHINE=$machine CORNCOB_SIMULATORS_HOME=$made/home "$repository/ports/ios/x86sim/x86sim.sh" run "$commit" --out "$made/second" > "$made/said-second" 2>&1 < /dev/null &
+  local second=$!
+  sleep 1
+  check "run: a second one waits for the first" "$(cat "$made/said-second") $(ls "$made/second")" is "== waiting for another of these to end "
+  kill -TERM "$running"
+  wait "$running"
+  check "run: one that is stopped leaves nothing running, and what it had" "$? $(cat "$made/results/jobs/a.log")" is "143 flying"
+  wait "$second"
+  check "run: the second then passes" "$? $(left)" is "0 nothing"
+
+  room 39 1.5
+  host_does run "$commit" --wait 0 --out "$made/results"
+  check "run: too little memory ends with 4, and nothing begun" "$? $(tail -n 1 "$made/said") $(asked | grep -c '^podman run')" is "4 There was no room in 0 minutes: 39 GB of memory are free, of the 40 wanted: 24 for this and 16 for the rest. 0"
+  room 60 18.2
+  host_does run "$commit" --wait 0 --out "$made/results"
+  check "run: so does a busy machine" "$? $(tail -n 1 "$made/said")" is "4 There was no room in 0 minutes: the machine is busy, with a load of 18.2 on 24 processors."
+  room 60 1.5
+  echo 39 > "$made/disk"
+  host_does run "$commit" --wait 0 --out "$made/results"
+  check "run: and a full disk" "$? $(tail -n 1 "$made/said")" is "4 There was no room in 0 minutes: 39 GB of podman's disk are free, of the 40 wanted."
+  echo 195 > "$made/disk"
+
+  : > "$made/github/artifact"
+  host_does run "$commit"
+  check "run: no app of the commit ends with 3, and says how its build is doing" "$? $(cat "$made/said")" has "3 The iOS workflow, pull_request: queued
+GitHub has no simulator app of $commit: it isn't built yet"
+  built 0123456789012345678901234567890123456789
+  host_does run "$commit"
+  check "run: an app built of other files is refused" "$? $(cat "$made/said") $(asked | grep -c '^podman run')" has "3 Run 5 built its app of other files than $commit's"
+  built "$tree"
+  printf '.github/workflows/ios.yml\ttrue\n' > "$made/github/run"
+  host_does run "$commit"
+  check "run: so is a fork's" "$? $(cat "$made/said")" is "3 Run 5 is not one of this repository's own iOS workflow."
+  printf '.github/workflows/other.yml\tfalse\n' > "$made/github/run"
+  host_does run --run 5
+  check "run: and another workflow's" "$?" is 3
+  host_does run master
+  check "run: a branch's name is no commit" "$?" is 2
+  host_does run "$commit" --only
+  check "run: an option without its value is refused" "$?" is 2
+
+  host_does remove
+  check "remove: its own volume and image alone are deleted" "$? $(ls "$made/volumes") $(asked | grep -E ' (rm|remove|prune)' | sort -u | tr '\n' ';')" is "0 others podman image rm --ignore localhost/corncob-simulators;podman rm --force --time 5 --ignore corncob-simulators;podman volume rm corncob-simulators;"
+}
+
+"$1"
+exit "$problems"

@@ -1,0 +1,187 @@
+#!/usr/bin/env bash
+# What x86sim.sh runs in its container, as a user with no way to more: makes the simulators once, and runs
+# simulator-run.sh on them, on copies that go with the container.
+#
+#   inside.sh missing              the iOS builds they need that aren't here
+#   inside.sh fetch                downloads those from Apple
+#   inside.sh make                 makes the simulators, each started once to its home screen and kept as a saved state
+#   inside.sh run [PART...]        runs these of the parts that simulator-run.sh --parts lists, or all, on the app in APP_ZIP
+set -uo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd) || exit 1
+runner=$here/../simulator-run.sh
+work=${WORK:-/sim/work}
+machine=${MACHINE:-}                                                  # A folder in place of the container's /, for checks.sh.
+
+# Each role's simulator: a model that GitHub's Macs have for it, and the iOS build x86Sim runs it on, 27.2, of which the
+# iPhone Duo has one of its own.
+devices=$(cat "$here/devices.tsv") || exit 1
+
+# The runs, each line a job on a simulator of its own, its parts in order: the first alone, as its flights are timed, then
+# the rest at the same time, but those of one lane one after another.
+jobs="\
+alone	flights	iphone:flights iphone:shaky
+one	hands	iphone:walking iphone:landing iphone:session
+two	menus	iphone:menus iphone:crash iphone:controls
+three	sending	iphone:home iphone:sending
+four	duo	duo
+five	ipad	ipad
+five	small	small"
+
+say() { echo "== $*"; }
+die() { echo "$*" >&2; exit 1; }
+
+model_of() { awk -F '\t' -v role="$1" '$1 == role { print $2 }' <<< "$devices"; }
+
+missing() {
+  local build
+  for build in $(cut -f 3 <<< "$devices" | sort -u); do
+    compgen -G "$X86SIM_DATA/runtimes/*-$build-arm64/RuntimeRoot" > /dev/null || echo "$build"
+  done
+}
+
+fetch() {
+  local build
+  for build in $(missing); do
+    say "downloading iOS build $build from Apple"
+    x86sim runtime fetch "$build" || return 1
+  done
+}
+
+make() {
+  local role model build new
+  [[ -z $(missing) ]] || die "These iOS builds aren't here: $(missing)"
+  # What simulators that aren't here left in the iOS builds, where those were copied.
+  x86sim device prune
+  while IFS=$'\t' read -r -u 3 role model build; do
+    new=new-$role
+    x86sim device delete "$new" --stop > /dev/null 2>&1
+    if [[ -f $X86SIM_DATA/var/saved/corncob-$role/saved.json && $(cat "$X86SIM_DATA/var/saved/corncob-$role.model" 2> /dev/null) == "$model $build" ]]; then
+      say "the $model is made already"
+      continue
+    fi
+    say "making the $model"
+    x86sim device create --model "$model" "$new" &&
+      x86sim aot --device "$new" update &&
+      x86sim gpu "$new" set nvidia &&
+      x86sim start "$new" --wait 600 &&
+      x86sim --phone "$new" wait home 900 &&
+      x86sim stop "$new" &&
+      x86sim saved save "$new" "corncob-$role" --replace &&
+      x86sim device delete "$new" &&
+      echo "$model $build" > "$X86SIM_DATA/var/saved/corncob-$role.model" || die "The $model could not be made"
+  done 3<<< "$devices"
+}
+
+# One job, NAME, of these PARTS, which are all of one role: its own copy of that role's simulator, and simulator-run.sh on it.
+job() {
+  local name=$1 role=${2%%:*} began=$SECONDS status=0 parts=
+  shift
+  [[ $role != iphone ]] || parts=${*#iphone:}
+  {
+    x86sim saved restore "corncob-$role" "run-$name" && x86sim gpu "run-$name" set nvidia &&
+      SIMULATORS="$role"$'\t'"device-a64-run-$name"$'\t'"$(model_of "$role")" IPHONE_PARTS=$parts DEVICEHUBCTL=devicehubctl \
+        "$runner" "$app" "$work/jobs/$name"
+  } > "$work/logs/$name.log" 2>&1 || status=$?
+  # What a phone that failed still had running tells why.
+  (( status == 0 )) || { x86sim --phone "run-$name" ps; x86sim limits; free -m; } > "$work/logs/$name-after.log" 2>&1
+  x86sim device delete "run-$name" --stop >> "$work/logs/$name.log" 2>&1
+  echo "$status" > "$work/status/$name"
+  say "$name: $( (( status == 0 )) && echo passed || echo "FAILED, with $status") in $(( (SECONDS - began) / 60 )) min $(( (SECONDS - began) % 60 )) s"
+}
+
+# Those of a job's parts, "$2", that are among the parts asked for, "$1".
+chosen() {
+  local part
+  for part in $2; do
+    [[ $'\n'$1$'\n' != *$'\n'"$part"$'\n'* ]] || printf '%s ' "$part"
+  done
+}
+
+# The jobs' files, put into one folder, laid out as simulator-run.sh leaves it where it makes every part. A file that two
+# jobs have, such as each one's warm-up, keeps the job's name too.
+gather() {
+  local name file to
+  while IFS=$'\t' read -r _ name _; do
+    [[ -d $work/jobs/$name ]] || continue
+    while IFS= read -r file; do
+      to=$work/out/simulator/$file
+      [[ ! -e $to ]] || to=${to%.*}-$name.${file##*.}
+      mkdir -p "$(dirname "$to")" && mv "$work/jobs/$name/$file" "$to" || return 1
+    done < <(cd "$work/jobs/$name" && find . -type f ! -name parts.txt | sed 's|^\./||' | sort)
+  done <<< "$jobs"
+}
+
+run() {
+  local all asked part lane name parts began=$SECONDS failed=0 lanes made
+  [[ $(grep -cE '^(Cap(Inh|Prm|Eff|Bnd|Amb):\s+0+|NoNewPrivs:\s+1)$' "$machine/proc/self/status") == 6 ]] ||
+    die "The container leaves its user a way to more than it needs."
+  [[ $(ls "$machine/sys/class/net") == lo ]] || die "The container has a network, which a run is not to have."
+  all=$("$runner" --parts) || exit 1
+  # Every part there is has to be in one job, whatever is run.
+  [[ $(cut -f 3 <<< "$jobs" | tr ' ' '\n' | sort) == "$(sort <<< "$all")" ]] || die "The jobs here are not simulator-run.sh's parts."
+  asked=$all
+  if (( $# )); then
+    asked=
+    for name in "$@"; do
+      # The iPhone's parts by their own names, or all of them as iphone.
+      part=$(grep -xE "$name|iphone:$name|$name:.*" <<< "$all") || die "There is no part $name. They are:"$'\n'"$all"
+      asked+=$part$'\n'
+    done
+    asked=$(sort -u <<< "$asked" | sed '/^$/d')
+  fi
+  rm -rf "${work:?}"/{app,jobs,logs,status,out}
+  mkdir -p "$work"/{app,jobs,status,out/simulator,out/logs} && ln -s out/logs "$work/logs" || exit 1
+  # GitHub zips what the workflow keeps, in which the app is a zip already.
+  unzip -q "${APP_ZIP:?}" Corncob-simulator.zip -d "$work/app" && unzip -q "$work/app/Corncob-simulator.zip" -d "$work/app" || exit 1
+  app=$work/app/Corncob.app
+  [[ -f $app/Info.plist ]] || die "There is no Corncob.app in what GitHub kept."
+  PATH=$here/bin:$PATH
+  export PATH
+
+  mapfile -t lanes < <(cut -f 1 <<< "$jobs" | uniq)
+  for lane in "${lanes[@]}"; do
+    {
+      while IFS=$'\t' read -r _ name parts; do
+        parts=$(chosen "$asked" "$parts")
+        # shellcheck disable=SC2086 # The parts, a word each.
+        [[ -z $parts ]] || { say "$name: begun"; job "$name" $parts < /dev/null; }
+      done < <(grep "^$lane"$'\t' <<< "$jobs")
+    } &
+    # The timed flights have the machine to themselves, as far as this run goes.
+    [[ $lane != alone ]] || wait
+  done
+  wait
+
+  # A job that never came to its end left no status, and a part that was never made is in no list.
+  while IFS=$'\t' read -r _ name parts; do
+    [[ -n $(chosen "$asked" "$parts") ]] || continue
+    [[ $(cat "$work/status/$name" 2> /dev/null) == 0 ]] || failed=1
+  done <<< "$jobs"
+  made=$(cat "$work"/jobs/*/parts.txt 2> /dev/null | sort)
+  if [[ $made != "$(sort <<< "$asked")" ]]; then
+    say "Parts asked for that were not made:"
+    comm -13 <(echo "$made") <(sort <<< "$asked")
+    failed=1
+  fi
+  gather || { say "What the runs left could not all be gathered"; failed=1; }
+  {
+    grep -HE '^::(error|warning)::' "$work"/logs/*.log | sed "s|^$work/logs/||"
+    echo
+    echo "Parts made: $(tr '\n' ' ' <<< "$made")"
+    [[ $asked == "$all" || $(sort <<< "$asked") == "$(sort <<< "$all")" ]] || echo "Only some of the parts were asked for."
+    echo "$( (( failed )) && echo FAILED || echo Passed) in $(( (SECONDS - began) / 60 )) min $(( (SECONDS - began) % 60 )) s"
+  } | tee "$work/out/results.txt"
+  # Closed by the last line alone, so that what was cut short can't pass for whole.
+  echo "$failed" > "$work/out/status.txt"
+  exit "$failed"
+}
+
+command=${1:-}
+(( $# )) && shift
+case $command in
+  missing) missing ;;
+  fetch | make) mkdir -p "$HOME" "$work" && "$command" ;;
+  run) run "$@" ;;
+  *) die "inside.sh: missing, fetch, make or run" ;;
+esac

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Stands in for macOS's ditto on Linux, as ports/ios's scripts use it: a folder copied to a place where nothing is yet.
+[[ $# == 2 && $1 != -* && ! -e $2 ]] || { echo "The stand-in for ditto has no: $*" >&2; exit 64; }
+exec cp -a -- "$1" "$2"

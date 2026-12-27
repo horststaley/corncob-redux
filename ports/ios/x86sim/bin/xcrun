@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Stands in for Xcode's xcrun on Linux: the simctl commands that ports/ios's scripts use, done by x86Sim. Any other is
+# refused, with 64, so that no step passes for one that was done. A simulator's UDID is its x86Sim folder's name,
+# device-a64-NAME, which is in the path of its apps' processes, as the UDID is on a Mac.
+set -uo pipefail
+
+refuse() {
+  echo "x86Sim's stand-in for simctl has no: $*" >&2
+  exit 64
+}
+
+given=("$@")
+[[ ${1:-} == simctl ]] || refuse "${given[@]}"
+command=${2:-}
+shift 2
+# launch has its options before the device.
+options=()
+while [[ $command == launch && ${1:-} == --* ]]; do
+  options+=("$1")
+  shift
+done
+device=${1:-}
+[[ $device == device-a64-* ]] || refuse "${given[@]}"
+shift
+phone=(x86sim --phone "$device")
+name=${device#device-a64-}
+case $command in
+  # At a limit of the machine's, x86Sim waits for room; simulator-steps.sh gives a boot 600 s, and 120 after a shutdown.
+  boot) exec x86sim start "$name" --wait 590 ;;
+  bootstatus) exec "${phone[@]}" wait home 590 ;;
+  shutdown) exec x86sim stop "$name" ;;
+  install) exec "${phone[@]}" install "$@" ;;
+  get_app_container) exec "${phone[@]}" get_app_container "$@" ;;
+  spawn) exec "${phone[@]}" spawn "$@" ;;
+  terminate) exec "${phone[@]}" terminate "$@" ;;
+  launch)
+    # The home screen, which simctl shows by launching the app that draws it.
+    [[ $1 == com.apple.springboard ]] && exec "${phone[@]}" home
+    exec "${phone[@]}" launch ${options[@]+"${options[@]}"} "$@"
+    ;;
+  io)
+    [[ ${1:-} == screenshot ]] || refuse "${given[@]}"
+    shift
+    if [[ $1 == --display=* ]]; then
+      # x86Sim takes the screen in use, so that has to be the one asked for: 3 is the iPhone Duo's inner one.
+      case ${1#*=} in
+        primary) wanted=outer ;;
+        3) wanted=inner ;;
+        *) refuse "${given[@]}" ;;
+      esac
+      shift
+      used=$(devicehubctl "$device" screen) || exit 1
+      [[ $used == "$wanted" ]] || { echo "The iPhone Duo's $used screen is in use, not its $wanted one" >&2; exit 1; }
+    fi
+    (( $# == 1 )) && [[ $1 != -* ]] || refuse "${given[@]}"
+    # A frame drawn since, where one is: a still screen draws none, and is as it was.
+    exec "${phone[@]}" screenshot "$1" --fresh=1500
+    ;;
+  *) refuse "${given[@]}" ;;
+esac

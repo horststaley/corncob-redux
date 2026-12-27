@@ -22,8 +22,21 @@
 # The output directory is made, or must be empty, so that nothing in it is from another run.
 #
 # Needs Xcode and an iOS simulator runtime. Each simulator is booted if it is not already, and shut down after its runs.
+#
+# x86sim/inside.sh runs it on simulators of its own, several at once, each with some of the runs. SIMULATORS names those to
+# run on, a line each: role, UDID and name, a tab between; and IPHONE_PARTS the parts of the iPhone's runs to make. The
+# parts made are listed in OUTPUT_DIRECTORY/parts.txt at the end, and all there are by:
+#
+#   ports/ios/simulator-run.sh --parts
 set -uo pipefail
 
+roles=(iphone duo ipad small)
+iphone_parts=(flights shaky walking landing session menus crash controls home sending)
+if [[ ${1:-} == --parts ]]; then
+  printf 'iphone:%s\n' "${iphone_parts[@]}"
+  printf '%s\n' "${roles[@]:1}"
+  exit
+fi
 app=${1:?the app to run, such as build-ios/Release-iphonesimulator/Corncob.app}
 out=${2:?the folder for logs, screenshots and stills}
 mkdir -p "$out" || exit 1
@@ -31,14 +44,15 @@ listing=$(ls -A "$out") || exit 1
 [[ -z $listing ]] || { echo "$out has files in it already: give an empty or new folder for this run's" >&2; exit 1; }
 mkdir -p "$out/telemetry" || exit 1
 reader="$(dirname "$0")/read-telemetry.py"
-bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist") || exit 1
+bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist") || exit 1
 source "$(dirname "$0")/simulator-steps.sh" || exit 1
 
 # The devices to run on, of the kinds some iOS runtime has: a standard iPhone, the newest iPhone Pro, or else the newest
 # other iPhone; the iPhone Duo, Apple's foldable; an iPad; and a small iPhone. Each is a device of that kind there is
 # already, on the newest runtime that has one, or else one made for the run on the newest runtime that takes it. One line
 # each: its role, its UDID and its name.
-devices=$(python3 -c '
+devices=${SIMULATORS:-}
+[[ -n $devices ]] || devices=$(python3 -c '
 import json, re, subprocess, sys
 # Asked again if it has not answered in its time, as a slow simulator may yet.
 def simctl(*arguments):
@@ -94,17 +108,23 @@ for role, kind in roles.items():
         print(role + "\t" + udid + "\t" + kind["name"])
 ') || { echo "::error::The simulators could not be listed or made, each step given two tries of 600 s"; exit 1; }
 echo "$devices"
-[[ $devices == iphone* ]] || { echo "No iPhone simulator is available" >&2; exit 1; }
+[[ -n ${SIMULATORS:-} || $devices == iphone* ]] || { echo "No iPhone simulator is available" >&2; exit 1; }
 
 failed=0
 # A kind of device with no simulator to be had has no runs, which fails, as its stills are wanted.
-for role in duo ipad small; do
-  grep -q "^$role"$'\t' <<< "$devices" || { echo "::error::No $role simulator could be had, so it has no runs"; failed=1; }
+for role in "${roles[@]:1}"; do
+  [[ -n ${SIMULATORS:-} ]] || grep -q "^$role"$'\t' <<< "$devices" || { echo "::error::No $role simulator could be had, so it has no runs"; failed=1; }
 done
 device=
 documents=
 display=                                                                       # The screen to take, where the device has more than one.
 crashing=0                                                                     # 1 while the run is meant to crash.
+made=()                                                                        # The parts made, as --parts lists them.
+
+# Whether this device is the iPhone and PART of its runs is to be made, which is then noted as made.
+part() {
+  [[ $role == iphone && " ${IPHONE_PARTS:-${iphone_parts[*]}} " == *" $1 "* ]] && made+=("iphone:$1")
+}
 
 # Reads a run's session with the reader, strictly, into NAME.txt and NAME-csv beside it, and prints the summary; what
 # goes wrong goes to stderr, which a caller that silences the summary still shows.
@@ -281,7 +301,7 @@ while IFS=$'\t' read -r -u 3 role udid name; do
   [[ $role == duo ]] && display=primary
   # The first launch on a device just booted is slow: this one is for that alone.
   take "warm-up-$role" 180 0 --seconds=8 --no-sound --no-music
-  if [[ $role == iphone ]]; then
+  if part flights; then
     for renderer in cpu gpu; do
       # A flight with each renderer that isn't measured first: a renderer's first launch sets up what it draws with, and
       # the simulator can still be busy from the boot for many seconds; neither is any setting's.
@@ -356,9 +376,13 @@ for (renderer, label), flights in pooled.items():
     print(f"| {renderer} | {label} | {cell(statistics.median(frames) if frames else None)} | {cell(mean)} | {shown:.2f} |")
 PYTHON
     cat "$out/telemetry/overhead.md"
+  fi
+  if part shaky; then
     # The shaky hand's flight, as before GEN-144, raw, and steadied: how much the tilt shakes the stick and the aircraft.
     fly_shaky raw
     fly_shaky steadied
+  fi
+  if part walking; then
     # The walking hand, its pilot stepping out of an aircraft with the screen held left side down and tilted back less
     # than it flew, then level. Then stills of it, each from a walk of its own, taken by the app once the pilot has walked
     # to its moment, whatever pauses and slow frames came first: on starting to walk, turning left, turning right, back
@@ -373,6 +397,8 @@ PYTHON
         --capture-at="${moment#*@}" --no-sound --no-music --no-controls
       fetch "$still" "$still.png" "$still.png"
     done
+  fi
+  if part landing; then
     # The landing, held at a moment of the scene's flight and captured at the 3D view's 1920x1080.
     for renderer in cpu gpu; do
       for at in 0 12 24; do
@@ -382,8 +408,10 @@ PYTHON
         fetch "$still" "$still.png" "$still.png"
       done
     done
+  fi
+  if part session; then
     # A short session, played as the read-telemetry.py check wants: free flight by the made-up tilt, Escape to the menu
-    # and Escape back, as the MENU button does; then a run that crashes. Each is recorded, and read.
+    # and Escape back, as the MENU button does. It is recorded, and read, as the run that crashes is.
     take session 120 0 --telemetry=on --theatre=white_sands --renderer=gpu --throttle-up=20 --simulate-tilt=wave --press=escape@20,escape@25 --seconds=35 \
       --no-sound --no-music
     read_session session
@@ -396,7 +424,11 @@ PYTHON
     recorded session 'layout screen=[0-9]+x[0-9]+ '
     recorded session 'storage backed_up=0$'
     recorded session 'end$'
+  fi
+  if part menus; then
     tap_menus tapped-menus
+  fi
+  if part crash; then
     crashing=1
     # Late enough for a slow simulator to have shown a second of frames, which the reader wants of a session.
     take crash 90 0 --telemetry=on --theatre=white_sands --simulate-tilt=wave --crash-at=30 --seconds=60 --no-sound --no-music
@@ -408,10 +440,14 @@ PYTHON
   fi
   if [[ $role == duo ]]; then
     duo
-  else
+    made+=(duo)
+  elif [[ $role != iphone ]]; then
+    controls "controls-$role"
+    made+=("$role")
+  elif part controls; then
     controls "controls-$role"
   fi
-  if [[ $role == iphone ]]; then
+  if part home; then
     # The home screen, with the app's icon and name among the simulator's own apps, once the app has ended: an app the
     # simulator installs goes on its first page while there is room.
     within 60 xcrun simctl terminate "$device" "$bundle" 2> /dev/null
@@ -420,10 +456,13 @@ PYTHON
     within 300 xcrun simctl io "$device" screenshot "$out/home-screen.png" > /dev/null 2>&1 ||
       within 300 xcrun simctl io "$device" screenshot "$out/home-screen.png" > /dev/null 2>&1 ||
       { echo "::error::No screenshot of the home screen in two tries of 300 s"; failed=1; }
+  fi
+  if part sending; then
     # Last on this device, as it leaves a copy of the app there that sends its sessions.
     "$(dirname "$0")/simulator-send.sh" "$device" "$app" "$out/sending" || failed=1
   fi
   within 120 xcrun simctl shutdown "$device" 2> /dev/null
 done 3<<< "$devices"
+printf '%s\n' ${made[@]+"${made[@]}"} > "$out/parts.txt" || { echo "::error::The parts made could not be kept"; failed=1; }
 slow_steps | tee "$out/slow-steps.txt" || { echo "::error::The slow steps could not be kept"; failed=1; }
 exit "$failed"
