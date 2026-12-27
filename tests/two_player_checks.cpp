@@ -736,7 +736,8 @@ void check_no_room(corncob::resources::geometry_bank const &geometry) {
 }
 
 void check_late(corncob::resources::geometry_bank const &geometry) {
-  /// Somebody can join however long the first player has flown, or since they lost the aircraft they left, but not beside a wreck
+  /// Somebody can join however long the first player has flown, or since they lost the aircraft they left, but not once it
+  /// was blown up and something else stands in its slot
   for(bool const walking : {false, true}) {
     game::session session{geometry, world::theatre{}};
     session.start_in_aircraft({0, 0, 50}, {});
@@ -762,7 +763,7 @@ void check_late(corncob::resources::geometry_bank const &geometry) {
     } catch(std::logic_error const &) {
       refused = true;
     }
-    require(refused && !session.two_players(), "a player joined one whose aircraft was a wreck");
+    require(refused && !session.two_players(), "a player joined one whose aircraft was blown up");
     session.start_in_aircraft({0, 0, 50}, {});
     session.add_second_player({100'000, 0, 50}, {});
   }

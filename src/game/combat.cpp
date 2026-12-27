@@ -122,9 +122,6 @@ std::optional<unsigned int> combat::owner(unsigned int const index) const noexce
   if(index >= firers.size() || firers[index] == 0 || theatre.objects[index].flags == 0) return std::nullopt;
   return firers[index] - 1u;
 }
-std::optional<unsigned int> combat::hold_slot(std::optional<unsigned int> const index) noexcept {
-  return std::exchange(held_slots[selected], index);
-}
 void combat::clear_effects() noexcept {
   for(unsigned int i{scenery_count}; i != theatre.objects.size(); ++i) theatre.objects[i].flags = 0;
 }
@@ -166,6 +163,9 @@ std::optional<unsigned int> combat::spawn(world::object_type const type, maths::
     .collision_extents{maths::fixed_vector{definition.collision_extents}},
   };
   return index;
+}
+std::optional<unsigned int> combat::hold_slot(std::optional<unsigned int> const index) noexcept {
+  return std::exchange(held_slots[selected], index);
 }
 void combat::explosion(maths::world_position const &position, uint16_t const damaging_flags) {
   /// STRTBOOM uses a five-frame white/yellow/red model sequence with cause-specific attack flags

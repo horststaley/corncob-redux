@@ -275,7 +275,8 @@ void check_tower(geometry_bank const &geometry) {
 }
 
 void check_tower_again(geometry_bank const &geometry) {
-  /// The player who has such an aircraft starts again in its slot if that is the only one, and keeps it from a second player
+  /// The player who has such an aircraft starts again, or a scripted flight, in its slot if that is the only one,
+  /// and keeps it from a second player
   auto fill{[](sortie &one){
     auto &world{const_cast<world::theatre &>(one.session.world())};
     for(unsigned int slot{static_cast<unsigned int>(world.objects.size()) - game::combat::bullet_capacity - game::combat::effect_capacity}; slot != world.objects.size() - game::combat::bullet_capacity; ++slot) {
@@ -284,12 +285,18 @@ void check_tower_again(geometry_bank const &geometry) {
       world.mark_slot(slot, false);
     }
   }};
-  sortie alone{geometry, tower_base(geometry), true};
-  visit_tower(alone);
-  board(alone);
-  fill(alone);
-  alone.session.start_in_aircraft({0, 10'000, 720}, {});
-  require(alone.session.craft().position.y == 10'000 && alone.aircraft().type == world::object_type::aircraft && alone.aircraft().flags != 0, "a player could not start again in their own aircraft's slot");
+  for(bool const scripted : {false, true}) {
+    sortie alone{geometry, tower_base(geometry), true};
+    visit_tower(alone);
+    board(alone);
+    fill(alone);
+    if(scripted) {
+      alone.session.begin_scripted_flight({0, 10'000, 720}, {}, 5000, 200, false, 1, false);
+    } else {
+      alone.session.start_in_aircraft({0, 10'000, 720}, {});
+    }
+    require(alone.session.craft().position.y == 10'000 && alone.aircraft().type == world::object_type::aircraft && alone.aircraft().flags != 0, "a player could not start again in their own aircraft's slot");
+  }
   sortie both{geometry, tower_base(geometry), true};
   auto &session{both.session};
   visit_tower(both);
