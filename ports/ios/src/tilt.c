@@ -101,12 +101,12 @@ int16_t tilt_shape_axis(double const deflection_rad, double const sensitivity) {
   return deflection_rad < 0.0 ? (int16_t)-magnitude : magnitude;
 }
 
-/* How far an angle in radians is beyond the dead zone, in degrees, with its sign: 0 within it or for NaN. */
-static double beyond_dead_zone(double const angle_rad) {
+/* How far an angle in radians is beyond a zone either way, in degrees, with its sign: 0 within it or for NaN. */
+static double beyond_zone(double const angle_rad, double const zone) {
   if(isnan(angle_rad)) return 0.0;
   double const degrees = fabs(angle_rad) * 180.0 / pi;
-  if(degrees <= TILT_DEAD_ZONE_DEGREES) return 0.0;
-  double const beyond = degrees - TILT_DEAD_ZONE_DEGREES;
+  if(degrees <= zone) return 0.0;
+  double const beyond = degrees - zone;
   return angle_rad < 0.0 ? -beyond : beyond;
 }
 
@@ -118,14 +118,14 @@ static double within(double const value, double const limit) {
 }
 
 double tilt_walk_turn(double const roll_rad, double const sensitivity) {
-  double const share = within(beyond_dead_zone(roll_rad) / (TILT_FULL_DEGREES / effective_sensitivity(sensitivity)), 1.0);
+  double const share = within(beyond_zone(roll_rad, TILT_WALK_TURN_ZONE_DEGREES) / (TILT_WALK_TURN_RANGE_DEGREES / effective_sensitivity(sensitivity)), 1.0);
   double const left = 1.0 - fabs(share);
   double const rate = TILT_WALK_TURN_RATE * (1.0 - left * left * left);
   return share < 0.0 ? -rate : rate;
 }
 
 double tilt_walk_look(double const pitch_rad, double const sensitivity) {
-  double const degrees = beyond_dead_zone(pitch_rad) * TILT_WALK_LOOK_GAIN * effective_sensitivity(sensitivity);
+  double const degrees = beyond_zone(pitch_rad, TILT_DEAD_ZONE_DEGREES) * TILT_WALK_LOOK_GAIN * effective_sensitivity(sensitivity);
   return within(degrees, TILT_WALK_LOOK_LIMIT_DEGREES);
 }
 

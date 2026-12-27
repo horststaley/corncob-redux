@@ -44,6 +44,21 @@ control_binding binding(control_id const id, std::string name, control_context c
   };
 }
 
+// A control newer than the settings file, which has no line for it, gives up those of its keys that the file has for
+// another control acting at the same time, as binding them now would take them from it.
+void yield_saved_keys(std::vector<control_binding> &bindings, std::vector<bool> const &saved) {
+  for(size_t i{0}; i < bindings.size(); ++i) {
+    if(saved[i]) continue;
+    auto &newer{bindings[i]};
+    for(size_t other{0}; other < bindings.size(); ++other) {
+      if(!saved[other] || !newer.meets(bindings[other])) continue;
+      if(bindings[other].matches_key(newer.key)) newer.key = keys::unbound;
+      if(bindings[other].matches_key(newer.alternate)) newer.alternate = keys::unbound;
+      if(bindings[other].mouse == newer.mouse) newer.mouse = -1;
+    }
+  }
+}
+
 } // anonymous namespace
 
 std::vector<control_binding> default_bindings() {
@@ -73,6 +88,8 @@ std::vector<control_binding> default_bindings() {
     binding(fast_forward, "Fast forward (hold)", both, 'T'),
     binding(first_person, "Cockpit / first person", both, keys::first_function + 5),
     binding(third_person, "Third person", both, keys::first_function + 6),
+    binding(turn_left, "Turn left", walking, keys::left, keys::keypad_4), binding(turn_right, "Turn right", walking, keys::right, keys::keypad_6),
+    binding(look_up, "Look up", walking, keys::up, keys::keypad_8), binding(look_down, "Look down", walking, keys::down, keys::keypad_2),
   };
 }
 std::string binding_name(control_binding const &binding) {
@@ -126,6 +143,7 @@ preferences preferences::load(std::filesystem::path const &path) {
   preferences result;
   std::ifstream input{path};
   std::string line;
+  std::vector<bool> saved_bindings(result.bindings.size());
   while(std::getline(input, line)) {
     if(line.ends_with('\r')) line.pop_back();
     std::istringstream row{line};
@@ -224,9 +242,11 @@ preferences preferences::load(std::filesystem::path const &path) {
         binding.key = key;
         binding.alternate = alternate;
         binding.mouse = mouse;
+        saved_bindings[index] = true;
       }
     }
   }
+  yield_saved_keys(result.bindings, saved_bindings);
   result.resolve_looks();
   return result;
 }

@@ -274,7 +274,13 @@ def summarise(session):
     walks = collections.defaultdict(list)
     for _, fields in session.kind("walk"):
         walks[fields.get("source", "?")].append(fields)
+    # Since GEN-237 each says which of a key and the tilt turned the pilot, the tilt's swivel included.
+    turners = collections.Counter(fields["by"] for samples in walks.values() for fields in samples if "by" in fields)
+    if turners:
+        print("  turned on foot, in seconds sampled: " + ", ".join(f"by {by.replace('+', ' and ')} {count}" for by, count in sorted(turners.items())))
     for source, samples in walks.items():
+        if source == "none":
+            continue  # A key alone, with no tilt to sum up.
         turns = [number(sample.get("turn")) for sample in samples]
         looks = [number(sample.get("look")) for sample in samples]
         print(f"  on foot by the {'made-up ' if source == 'made_up' else ''}tilt: {len(samples)} seconds sampled, turning {sum(1 for turn in turns if turn != 0)} of them, "

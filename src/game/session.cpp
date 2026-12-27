@@ -823,8 +823,10 @@ void session::update_person(input_state const &input, flight::time_step const st
     person.tumble.x = maths::word(static_cast<int32_t>(person.tumble.x) * 9500 / 10'100);
     person.tumble.y = maths::word(static_cast<int32_t>(person.tumble.y) * 9500 / 10'100);
     // the original adds tumble.x to AX after copying yaw into CX; only the second component actually changes the view
-    int16_t const yaw{maths::word(-input.stick.roll)};
-    int16_t const pitch{maths::word(-input.stick.pitch + person.tumble.y)};
+    // fast forward's steps come ten times as often, but turn the pilot and look up and down no faster than without it
+    int const slower{input.accelerated_walking ? static_cast<int>(timing::fast_forward_multiplier) : 1};
+    int16_t const yaw{maths::word(-input.stick.roll / slower)};
+    int16_t const pitch{maths::word(-input.stick.pitch / slower + person.tumble.y)};
     person.attitude.heading += static_cast<maths::angle>(timed_word(static_cast<int16_t>(yaw >> 1), step) * 2);
     person.attitude.pitch += static_cast<maths::angle>(timed_word(static_cast<int16_t>(pitch >> 1), step) * 2);
     int16_t const roll{std::bit_cast<int16_t>(person.attitude.roll)};

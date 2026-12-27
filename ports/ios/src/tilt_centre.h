@@ -86,6 +86,7 @@ private:
   bool returned{false};                                                        // and whether a time without that has ended with no sample since.
   bool flying{false};
   double last_used{0};                                                         // When a frame in flight was last shown, or LEVEL pressed.
+  unsigned int centres{0};                                                     // How many centres were taken.
   double away{0};                                                              // How long the last long pause was that a centre was due for.
   bool only_radio{true};                                                       // Whether the pause so far has been radio messages alone.
   std::vector<std::string> notes;

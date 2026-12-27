@@ -104,6 +104,10 @@ std::array<std::pair<control_id, std::string_view>, corncob::game::control_count
   {control_id::fast_forward, "fast_forward"},
   {control_id::first_person, "first_person"},
   {control_id::third_person, "third_person"},
+  {control_id::turn_left, "turn_left"},
+  {control_id::turn_right, "turn_right"},
+  {control_id::look_up, "look_up"},
+  {control_id::look_down, "look_down"},
 }};
 static_assert([]{
   for(std::size_t at{0}; at < control_names.size(); ++at) {

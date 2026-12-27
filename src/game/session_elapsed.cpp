@@ -46,8 +46,10 @@ void session::update_person_elapsed(input_state const &input, flight::time_step 
       person.tumble[axis] = static_cast<int16_t>(std::trunc(value));
       tumble_fraction[axis] = value - person.tumble[axis];
     }
-    maths::turn(person.attitude.heading, -input.stick.roll * ratio + input.look_yaw, person_fraction.angles.x);
-    maths::turn(person.attitude.pitch, (-input.stick.pitch + person.tumble.y) * ratio + input.look_pitch, person_fraction.angles.y);
+    // Fast forward walks the pilot faster, but turns them and looks up and down no faster than without it.
+    double const turning{input.accelerated_walking ? ratio / timing::fast_forward_multiplier : ratio};
+    maths::turn(person.attitude.heading, -input.stick.roll * turning + input.look_yaw, person_fraction.angles.x);
+    maths::turn(person.attitude.pitch, -input.stick.pitch * turning + person.tumble.y * ratio + input.look_pitch, person_fraction.angles.y);
     person.attitude.pitch = static_cast<maths::angle>(std::clamp<int>(maths::word(person.attitude.pitch), -16000, 16000));
     maths::turn(person.attitude.roll, -maths::word(person.attitude.roll) * (1 - maths::decay(63.0 / 64.0, ratio)), person_fraction.angles.z);
     if(person.swing_frames > 0) {

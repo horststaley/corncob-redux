@@ -1,11 +1,14 @@
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
 #include <string>
 #include "game/front_end.h"
+#include "game/key_input.h"
 #include "game/preferences.h"
 #include "game/session.h"
 #include "game/timing.h"
@@ -677,6 +680,107 @@ void walking_checks() {
   require(!forward.pilot().standing && forward.pilot().velocity.z > 0, "Space did not jump immediately");
 }
 
+void walking_key_checks(std::filesystem::path const &scratch) {
+  /// The arrow keys turn the pilot and look up and down at a steady rate, as fast in fast forward, and share their keys with
+  /// flight's; Ctrl looks around instead; and settings saved before them keep every key the player chose
+  namespace game = corncob::game;
+  namespace keys = corncob::platform::key;
+  using enum game::control_id;
+  corncob::resources::geometry_bank geometry{corncob::resources::engine_data_asset()};
+  corncob::world::theatre field;
+  field.start = corncob::maths::world_position{0, 3000, 720};
+  // Which controls a key holds down, as the apps ask it of the bindings.
+  auto held{[](std::vector<game::control_binding> const &bindings, std::initializer_list<int> const codes, bool const walking = true){
+    return game::held_walking_keys([&](game::control_id const id){
+      auto const &found{bindings.at(static_cast<size_t>(id))};
+      return found.id == id && game::applies(found, walking) && std::ranges::any_of(codes, [&](int const code){return found.matches_key(code);});
+    });
+  }};
+  auto const bindings{game::default_bindings()};
+  struct walk {
+    double right;
+    double up;
+    double metres;
+  };
+  // A second of real time, at so many frames a second.
+  auto run{[&](std::initializer_list<int> const codes, bool const fast, int const rate, bool const control = false){
+    game::session session{geometry, field};
+    auto const start{session.pilot()};
+    session.update_frame(0, {});
+    for(int frame{1}; frame <= rate; ++frame) {
+      game::input_state input{.walk_forward{true}};
+      input.view = {.left{std::ranges::contains(codes, static_cast<int>(keys::left))}, .modifier{control}};
+      game::walk_by_keys(input, held(bindings, codes));
+      session.update_frame(static_cast<double>(frame) / rate, input, fast);
+    }
+    auto const &end{session.pilot()};
+    auto degrees{[](corncob::maths::angle const angle){return corncob::maths::word(angle) * 360.0 / 65'536.0;}};
+    if(control) require(corncob::maths::word(session.camera().attitude.heading - end.attitude.heading) > 16'000, "Ctrl and an arrow don't look around on foot");
+    return walk{-degrees(static_cast<corncob::maths::angle>(end.attitude.heading - start.attitude.heading)), -degrees(static_cast<corncob::maths::angle>(end.attitude.pitch - start.attitude.pitch)),
+                std::hypot(end.position.x - start.position.x, end.position.y - start.position.y) / 100.0};
+  }};
+  auto const near{[](double const value, double const meant){return std::abs(value - meant) < 1.0;}};
+  double const straight{run({}, false, 60).metres};
+  require(straight > 20 && std::abs(run({}, true, 60).metres / straight - 25.2) < 0.3, "fast forward doesn't walk as fast as it did");
+  for(bool const fast : {false, true}) {
+    for(int const rate : {30, 60, 144}) {
+      auto const right{run({keys::right}, fast, rate)};
+      auto const left{run({keys::keypad_4}, fast, rate)};
+      auto const up{run({keys::up}, fast, rate)};
+      auto const down{run({keys::keypad_2}, fast, rate)};
+      auto const about{std::format(" at {} frames a second{}", rate, fast ? " in fast forward" : "")};
+      require(near(right.right, game::key_turn_rate) && near(left.right, -game::key_turn_rate) && near(right.up, 0), std::format("the arrows turned {:+.1f} and {:+.1f} degrees{}", right.right, left.right, about).c_str());
+      require(near(up.up, game::key_look_rate) && near(down.up, -game::key_look_rate) && near(up.right, 0), std::format("the arrows looked {:+.1f} and {:+.1f} degrees up{}", up.up, down.up, about).c_str());
+      auto const both{run({keys::left, keys::right}, fast, rate)};
+      require(near(both.right, 0), "left and right together turn the pilot");
+      require(near(run({keys::left}, fast, rate, true).right, 0), ("Ctrl and an arrow turn the pilot" + about).c_str());
+    }
+  }
+  // As fast by the fixed steps of the capture tool.
+  auto stepped{[&](bool const fast){
+    game::session session{geometry, field};
+    auto const from{session.pilot().attitude};
+    for(int step{0}; step != (fast ? 100 : 10); ++step) {
+      game::input_state input{.accelerated_walking{fast}};
+      game::walk_by_keys(input, {.right{true}, .up{true}});
+      session.advance(input);
+    }
+    auto const to{session.pilot().attitude};
+    return std::pair{corncob::maths::word(from.heading - to.heading), corncob::maths::word(from.pitch - to.pitch)};
+  }};
+  auto const [turned, looked]{stepped(false)};
+  auto const [turned_fast, looked_fast]{stepped(true)};
+  require(turned > 5000 && std::abs(turned - turned_fast) < 100 && looked > 3000 && std::abs(looked - looked_fast) < 100, "fixed steps turn faster in fast forward");
+  // In flight the same keys fly.
+  require(!held(bindings, {keys::left, keys::up}, false).turning() && !held(bindings, {keys::left, keys::up}, false).looking(), "the walking keys act in flight");
+  require(bindings.at(static_cast<size_t>(roll_left)).matches_key(keys::left) && !bindings.at(static_cast<size_t>(roll_left)).meets(bindings.at(static_cast<size_t>(turn_left))),
+          "flight and walking can't share a key");
+  // A file of the forty controls there were before, the arrows chosen for walking and strafing.
+  std::filesystem::create_directories(scratch);
+  {
+    std::ofstream older{scratch / "older.cfg"};
+    for(size_t i{0}; i != 40; ++i) {
+      auto b{bindings.at(i)};
+      if(b.id == forward) b.key = keys::up;
+      if(b.id == strafe_left) b.key = keys::left;
+      if(b.id == strafe_right) b.alternate = keys::keypad_6;
+      older << "bind " << i << ' ' << b.key << ' ' << b.alternate << ' ' << b.mouse << '\n';
+    }
+  }
+  auto const older{game::preferences::load(scratch / "older.cfg")};
+  auto const &chosen{older.bindings};
+  auto of{[&](game::control_id const id) -> game::control_binding const & {return chosen.at(static_cast<size_t>(id));}};
+  require(chosen.size() == game::control_count && of(forward).key == keys::up && of(strafe_left).key == keys::left && of(strafe_right).alternate == keys::keypad_6 &&
+          of(roll_left).key == keys::left, "older settings lost a key");
+  require(of(turn_left).key == keys::unbound && of(turn_left).alternate == keys::keypad_4 && of(turn_right).key == keys::right && of(turn_right).alternate == keys::unbound &&
+          of(look_up).key == keys::unbound && of(look_down).key == keys::down, "the new controls took keys the older settings had for others on foot");
+  require(!held(chosen, {keys::left}).turning() && held(chosen, {keys::right}).right, "a key acts for two controls on foot");
+  older.save(scratch / "older.cfg");
+  auto const again{game::preferences::load(scratch / "older.cfg")};
+  require(std::ranges::equal(again.bindings, chosen, [](auto const &a, auto const &b){return a.id == b.id && a.key == b.key && a.alternate == b.alternate && a.mouse == b.mouse;}),
+          "the new controls aren't saved as they were loaded");
+}
+
 void fast_forward_checks() {
   namespace game = corncob::game;
   namespace timing = game::timing;
@@ -979,6 +1083,7 @@ int main(int argc, char const *const argv[]) {
   ground_tracking_checks();
   aircraft_exit_checks();
   walking_checks();
+  walking_key_checks(scratch);
   fast_forward_checks();
   proximity_and_crater_checks();
   gunsight_checks();

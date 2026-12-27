@@ -1,11 +1,13 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include "tilt.h"
 
 namespace corncob::game {
 struct input_state;
 struct person_state;
+struct walking_keys;
 }
 
 namespace corncob::ios {
@@ -21,6 +23,7 @@ struct tilt_reading {
   double swivelled{0};                                                         // How far the device swivelled since the last reading,
   double swivel{0};                                                            // and how far that turns the pilot, less tremor and
                                                                                // drift: in degrees, positive right.
+  unsigned int centre{0};                                                      // How many centres were taken up to this one.
 };
 
 // The furthest the session lets the pilot look up or down, in its angle's units.
@@ -40,7 +43,31 @@ int16_t walking_strafe(bool left, bool right);
 // any sensitivity, and holds the view at a pitch set by its pitch, rather than moving the pitch at a rate, so that a
 // device held level gives a level view however long it is held. The view's pitch is left to the session while the pilot
 // tumbles from an ejection, and while the pilot swings under a parachute just opened, as the original's is, until the
-// tilt moves the stick.
-void walk_by_tilt(game::input_state &input, tilt_reading const &tilt, game::person_state const &pilot);
+// tilt moves the stick. Keys that looked up or down leave the view raised by so many degrees from where the tilt holds it.
+void walk_by_tilt(game::input_state &input, tilt_reading const &tilt, game::person_state const &pilot, double raised = 0);
+
+// What turned the pilot in a frame on foot.
+struct walking_turned {
+  bool by_key{false};
+  bool by_tilt{false};
+  double swivel{0};                                                            // In degrees, by the device's swivel, positive right.
+};
+
+// On foot, the keys held and the tilt together. While a key turns the pilot, and for a moment after, the tilt and the
+// swivel don't. A key that looks up or down moves the view on from where it is, and the tilt then holds it from there,
+// until the next centre, which LEVEL takes too, levels it again.
+class walking_steering {
+public:
+  // Seconds after a turning key is let go before the tilt turns the pilot again.
+  static double constexpr rest{0.5};
+  // Steers a frame of so many seconds; without a tilt, by the keys alone.
+  walking_turned steer(game::input_state &input, game::walking_keys const &keys, std::optional<tilt_reading> const &tilt, game::person_state const &pilot, double seconds);
+
+private:
+  double resting{0};                                                           // The seconds left before the tilt turns the pilot again.
+  bool looked{false};                                                          // Whether keys have looked up or down since the tilt last held the view,
+  double raised{0};                                                            // and the degrees they left it raised by, from where the tilt holds it.
+  unsigned int centre{0};                                                      // The centre that is from.
+};
 
 } // namespace corncob::ios

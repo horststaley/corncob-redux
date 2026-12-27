@@ -59,9 +59,13 @@ enum class control_id {
   fast_forward,
   first_person,
   third_person,
+  turn_left,
+  turn_right,
+  look_up,
+  look_down,
 };
-// How many controls there are: third_person is the last.
-inline constexpr std::size_t control_count{static_cast<std::size_t>(control_id::third_person) + 1};
+// How many controls there are: look_down is the last.
+inline constexpr std::size_t control_count{static_cast<std::size_t>(control_id::look_down) + 1};
 struct control_binding {
   control_id id;
   std::string name;
@@ -72,6 +76,10 @@ struct control_binding {
 
   bool matches_key(int const code) const noexcept {
     return code >= 0 && (key == code || alternate == code);
+  }
+  // Whether both can act at once, so that a key can't be for each: one for flight and one for walking can share it.
+  bool meets(control_binding const &other) const noexcept {
+    return context == other.context || context == control_context::both || other.context == control_context::both;
   }
 };
 std::vector<control_binding> default_bindings();

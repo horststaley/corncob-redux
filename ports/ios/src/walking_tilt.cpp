@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include "game/key_input.h"
 #include "game/session.h"
 
 namespace corncob::ios {
@@ -11,6 +12,11 @@ namespace {
 double constexpr units_per_degree{65'536.0 / 360.0};
 // The least deflection of the stick, its roll and pitch together, that ends the swing under a parachute in the session.
 int constexpr swing_ending{33};
+
+// The pilot's view, in degrees, positive up.
+double view_of(game::person_state const &pilot) {
+  return -std::bit_cast<int16_t>(pilot.attitude.pitch) / units_per_degree;
+}
 
 } // anonymous namespace
 
@@ -27,7 +33,7 @@ int16_t walking_strafe(bool const left, bool const right) {
   return static_cast<int16_t>(left - right);
 }
 
-void walk_by_tilt(game::input_state &input, tilt_reading const &tilt, game::person_state const &pilot) {
+void walk_by_tilt(game::input_state &input, tilt_reading const &tilt, game::person_state const &pilot, double const raised) {
   input.stick.roll = walking_turn(tilt_walk_turn(tilt.deflection.roll, tilt.sensitivity));
   // The session's yaw is positive left, as its headings are, and like them goes round: more than half a turn is the rest of
   // one the other way.
@@ -40,7 +46,31 @@ void walk_by_tilt(game::input_state &input, tilt_reading const &tilt, game::pers
   }
   // Ejected, the pilot tumbles until it dies away, as the original's does.
   if(pilot.tumble.y != 0) return;
-  input.look_pitch = static_cast<int16_t>(walking_pitch(look) - std::bit_cast<int16_t>(pilot.attitude.pitch));
+  input.look_pitch = static_cast<int16_t>(walking_pitch(look + raised) - std::bit_cast<int16_t>(pilot.attitude.pitch));
+}
+
+walking_turned walking_steering::steer(game::input_state &input, game::walking_keys const &keys, std::optional<tilt_reading> const &tilt, game::person_state const &pilot,
+                                       double const seconds) {
+  walking_turned turned{.by_key{keys.left != keys.right}};
+  resting = keys.turning() ? rest : std::max(resting - seconds, 0.0);
+  if(tilt) {
+    if(tilt->centre != centre) {
+      centre = tilt->centre;
+      looked = false;
+      raised = 0;
+    }
+    auto steady{*tilt};
+    if(resting > 0) steady.deflection.roll = steady.swivel = 0;
+    if(looked) raised = view_of(pilot) - tilt_walk_look(tilt->deflection.pitch, tilt->sensitivity);
+    looked = false;
+    walk_by_tilt(input, steady, pilot, raised);
+    turned.by_tilt = input.stick.roll != 0 || input.look_yaw != 0;
+    turned.swivel = steady.swivel;
+    if(keys.looking()) input.look_pitch = 0;
+  }
+  looked = looked || keys.looking();
+  game::walk_by_keys(input, keys);
+  return turned;
 }
 
 } // namespace corncob::ios

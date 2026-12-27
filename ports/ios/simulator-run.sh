@@ -141,17 +141,19 @@ controls() {
 }
 
 # The walking hand as NAME: it steps out of an aircraft with the screen held left side down for half a second more, holds it
-# level, turns the pilot left, then right, looks up, then down, back to level after each, swivels right about the vertical,
-# then left, and strafes by the buttons, held level, and says of each of its stretches whether the pilot did as meant. Then it tilts the screen from 30 degrees back to 45 and strafes the pilot back
+# level, turns the pilot left, then right, resting a few degrees to that side after each, looks up, then down, back to level
+# after each, swivels right about the vertical, then left, turns right and left by the arrow keys and strafes by the buttons,
+# held level, and says of each of its stretches whether the pilot did as meant. Then it tilts the screen from 30 degrees back to 45 and strafes the pilot back
 # into the aircraft. Its session says the centre was taken on a screen QUARTERS quarter turns from the body: as the flight
 # started, on stepping out, and on climbing back in, that last one from the screen tilted back 45 degrees again.
 walk_by_hand() {
   local name=$1 quarters=$2 meant
-  take "$name" 180 0 --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt=walk --seconds=120 --no-sound --no-music
+  take "$name" 180 0 --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt=walk --seconds=130 --no-sound --no-music
   # The console's lines end in a carriage return, so the line's end isn't matched.
   meant=$(grep -c '^walking hand, .*: as meant' "$out/$name.log")
-  (( meant == 14 )) || { echo "::error::$name: ${meant:-0} of the walking hand's 14 stretches went as meant"; failed=1; }
-  recorded "$name" 'walk source=made_up .* swivel=[1-9][0-9.]* swivel_turn=[1-9]'
+  (( meant == 16 )) || { echo "::error::$name: ${meant:-0} of the walking hand's 16 stretches went as meant"; failed=1; }
+  recorded "$name" 'walk source=made_up .* swivel=[1-9][0-9.]* swivel_turn=[1-9][0-9.]* by=tilt'
+  recorded "$name" 'walk source=made_up .* by=key'
   recorded "$name" 'pilot heading=[0-9.]+$'
   recorded "$name" "tilt event=centre cause=flight .* quarters=$quarters x="
   recorded "$name" "tilt event=centre cause=stepped_out .* quarters=$quarters x="
