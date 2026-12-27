@@ -143,8 +143,8 @@ controls() {
 # The walking hand as NAME: it steps out of an aircraft with the screen held left side down for half a second more, holds it
 # level, turns the pilot left, then right, resting a few degrees to that side after each, looks up, then down, back to level
 # after each, swivels right about the vertical, then left, turns right and left by the arrow keys and strafes by the buttons,
-# held level, and says of each of its stretches whether the pilot did as meant. Then it tilts the screen from 30 degrees back to 45 and strafes the pilot back
-# into the aircraft. Its session says the centre was taken on a screen QUARTERS quarter turns from the body: as the flight
+# held level, and says of each of its stretches whether the pilot did as meant. Then it tilts the screen from 30 degrees
+# back to 45 and strafes the pilot back into the aircraft. Its session says the centre was taken on a screen QUARTERS quarter turns from the body: as the flight
 # started, on stepping out, and on climbing back in, that last one from the screen tilted back 45 degrees again.
 walk_by_hand() {
   local name=$1 quarters=$2 meant

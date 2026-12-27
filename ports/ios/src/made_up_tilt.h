@@ -43,8 +43,9 @@ struct shaky_hand {
 // back 45, and for half a second as the pilot steps out of it, tilted back 30. Then, in stretches from when the pilot is
 // first seen walking, it is level, turns the pilot left, then right, resting a few degrees to that side after each, which
 // turns nothing, looks up, then down, coming back level after each, swivels right about the vertical, then left as far,
-// and, held level, holds the keys that turn right, then left as far, and the pad's buttons to strafe left, then right: so level walks straight only if left and right are measured from true level, and looks level only if stepping
-// out took the centre. Last, tilted back 45 again, it strafes the pilot back into the aircraft, which ends the walk.
+// and, held level, holds the keys that turn right, then left as far, and the pad's buttons to strafe left, then right: so
+// level walks straight only if left and right are measured from true level, and looks level only if stepping out took the
+// centre. Last, tilted back 45 again, it strafes the pilot back into the aircraft, which ends the walk.
 struct walking_stretch {
   enum class meant {level, left, right, up, down, strafe_left, strafe_right, climb_in};
   char const *name;

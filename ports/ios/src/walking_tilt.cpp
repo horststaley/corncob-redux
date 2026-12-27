@@ -49,8 +49,9 @@ void walk_by_tilt(game::input_state &input, tilt_reading const &tilt, game::pers
   input.look_pitch = static_cast<int16_t>(walking_pitch(look + raised) - std::bit_cast<int16_t>(pilot.attitude.pitch));
 }
 
-walking_turned walking_steering::steer(game::input_state &input, game::walking_keys const &keys, std::optional<tilt_reading> const &tilt, unsigned int const centres,
-                                       game::person_state const &pilot, double const now) {
+walking_turned walking_steering::steer(game::input_state &input, game::walking_keys const &held, std::optional<tilt_reading> const &tilt, unsigned int const centres,
+                                       game::person_state const &pilot, double const now, bool const looking_around) {
+  auto const keys{looking_around ? game::walking_keys{} : held};
   walking_turned turned{.by_key{keys.left != keys.right}};
   if(keys.turning()) key_turned = now;
   bool const centred{centres != centre};
@@ -65,7 +66,7 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
     if(looked) raised = view_of(pilot) - tilt_walk_look(tilt->deflection.pitch, tilt->sensitivity);
     looked = false;
     walk_by_tilt(input, steady, pilot, raised);
-    turned.by_tilt = input.stick.roll != 0 || input.look_yaw != 0;
+    turned.by_tilt = (input.stick.roll != 0 && !looking_around) || input.look_yaw != 0;
     turned.swivel = steady.swivel;
     // A key moves the view on from where it is, but from level where a centre was just taken.
     if(keys.looking() && !centred) input.look_pitch = 0;

@@ -60,8 +60,10 @@ public:
   // Seconds after a turning key is let go before the tilt turns the pilot again.
   static double constexpr rest{0.5};
   // Steers a frame on foot at now, in seconds, with so many centres taken by then, whether or not the tilt walked meanwhile;
-  // without a tilt, by the keys alone.
-  walking_turned steer(game::input_state &input, game::walking_keys const &keys, std::optional<tilt_reading> const &tilt, unsigned int centres, game::person_state const &pilot, double now);
+  // without a tilt, by the keys alone. Looking around, as with Ctrl held, the session takes no turn or look from the stick:
+  // the keys then do nothing, and of the tilt only a swivel turns the pilot.
+  walking_turned steer(game::input_state &input, game::walking_keys const &keys, std::optional<tilt_reading> const &tilt, unsigned int centres, game::person_state const &pilot, double now,
+                       bool looking_around = false);
 
 private:
   std::optional<double> key_turned;                                            // When a turning key was last held.

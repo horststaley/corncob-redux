@@ -1192,14 +1192,13 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       // does: pulled back, it looks up, as it raises an aircraft's nose, the session turning the pilot against the stick's
       // pitch. The tilt turns the pilot as it is held to the side, and looks up or down as far as it is held forward or
       // back, coming back level with the device. While Ctrl is held the arrow keys look around, and no key turns the pilot.
-      bool const looking_around{input.view.modifier || s.game->looking_around()};
       if(stick && input.stick.roll == 0 && input.stick.pitch == 0) {
         input.stick.roll = game::joystick_axis(stick->axes.x);
         input.stick.pitch = game::joystick_axis(stick->axes.y);
       }
       if(afoot) {
-        auto const turning_keys{looking_around ? game::walking_keys{} : game::held_walking_keys(down)};
-        auto const turned{s.steering.steer(input, turning_keys, walking_by_tilt ? tilt : std::nullopt, held.centres, s.game->pilot(), now)};
+        bool const looking_around{input.view.modifier || s.game->looking_around()};
+        auto const turned{s.steering.steer(input, game::held_walking_keys(down), walking_by_tilt ? tilt : std::nullopt, held.centres, s.game->pilot(), now, looking_around)};
         if(!s.halted()) {
           s.turned_by_key = s.turned_by_key || turned.by_key;
           s.turned_by_tilt = s.turned_by_tilt || turned.by_tilt;

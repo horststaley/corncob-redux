@@ -602,6 +602,7 @@ struct steered_walk {
   double clock{0};
   bool by_key{false};
   bool by_tilt{false};
+  bool looking_around{false};                                                  // By Ctrl.
 
   steered_walk(made_up_device made, resources::geometry_bank const &geometry) : device{std::move(made)}, walk{geometry, world::theatre{}} {
     walk.update_frame(clock, {});
@@ -618,8 +619,8 @@ struct steered_walk {
       auto const gravity{hand(frame / 60.0)};
       double const rate{radians(swivel)};
       auto const tilt{device.frame(gravity, {.flying{true}}, sensitivity, {gravity.x * rate, gravity.y * rate, gravity.z * rate})};
-      game::input_state input;
-      auto const what{steering.steer(input, keys, tilt && tilt->measured ? tilt : std::nullopt, device.centre.taken(), walk.pilot(), clock)};
+      game::input_state input{.view{.modifier{looking_around}}};
+      auto const what{steering.steer(input, keys, tilt && tilt->measured ? tilt : std::nullopt, device.centre.taken(), walk.pilot(), clock, looking_around)};
       by_key = by_key || what.by_key;
       by_tilt = by_tilt || what.by_tilt;
       auto const before{walk.pilot().attitude.heading};
@@ -718,6 +719,14 @@ void key_checks() {
     pilot.hold_for(0.1, -20, 40, {}, fast);
     double const again{pilot.hold_for(1, -20, 40, {}, fast)};
     require(again < -60 && pilot.by_tilt, std::format("a moment after a key, the tilt turned only {:+.1f} degrees in a second", again));
+    // Looking around, as with Ctrl held, neither a key nor the tilt turns the pilot, nor is said to, but a swivel does.
+    for(double const swivel : {0.0, 40.0}) {
+      pilot.looking_around = true;
+      double const aside{pilot.hold_for(1, [](double){return held(-20, 40);}, right, fast, swivel)};
+      pilot.looking_around = false;
+      require((swivel == 0 ? std::abs(aside) < 0.01 : aside > 36 && aside < 40.5) && !pilot.by_key && pilot.by_tilt == (swivel != 0),
+              std::format("looking around, a swivel of {:.0f} degrees turned {:+.1f}, by key {}, by tilt {}", swivel, aside, pilot.by_key, pilot.by_tilt));
+    }
     // Both keys together hold still, the tilt too.
     require(std::abs(pilot.hold_for(1, -20, 40, {.left{true}, .right{true}}, fast)) < 0.01 && !pilot.by_key, "left and right together turn the pilot");
     // The view, raised by a key, stays, and the tilt moves it from there.

@@ -121,8 +121,8 @@ response, and its view stays where the stick leaves it.
 **TILT**, at the top left of the main menu, which is the paused menu too, steps
 the sensitivity through ×0.5, ×0.75, ×1, ×1.5 and ×2 (full deflection at 62,
 42, 32, 22 and 17 degrees, and on foot the full turn at 46.5, 33, 26.5, 20 and
-16.5), and shows the new one across the screen for a moment. At ×2 it asks for a second tap to turn tilt off,
-which counts for the 4 seconds that the request shows; off, the device's motion
+16.5), and shows the new one across the screen for a moment. At ×2 it asks for a
+second tap to turn tilt off, which counts for the 4 seconds that the request shows; off, the device's motion
 is ignored, for flying with a controller or a keyboard. The setting is kept,
 but one made in a build before these safeguards is not: the tilt starts again
 at ×1.
@@ -310,11 +310,11 @@ sent either.
   view's pitch it holds, how far the device swivelled about the vertical since
   the last, how far that turned the pilot, and, as `by`, what has turned the
   pilot since the last: `key`, `tilt`, the swivel included, `key+tilt` or `none`,
-  but for the part of a second in which a walk ends; where a key turned the
-  pilot while no tilt walks them, as with tilt off or a controller connected,
-  `source=none by=key` alone, what the tilt turned them since its last line
-  waiting for its next; on foot, once a second, the way the pilot faces, in
-  degrees by the compass; the tilt's sensitivity; controllers connecting and
+  but for the part of a second in which a walk ends, and a capture, which turns
+  the pilot by itself; where a key turned the pilot while no tilt walks them, as
+  with tilt off or a controller connected, `source=none by=key` alone, what the
+  tilt turned them since its last line waiting for its next; on foot, once a
+  second, the way the pilot faces, in degrees by the compass; the tilt's sensitivity; controllers connecting and
   disconnecting, by their kind;
 - the aircraft once a second: airspeed in mph and altitude in feet, as the
   dials read, heading, pitch (positive nose down) and roll in degrees, as the
