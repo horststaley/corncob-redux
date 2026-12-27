@@ -83,6 +83,17 @@ void activate_control(key_state &state, control_id const id) {
   }
 }
 
+void handle_button(key_state &state, int const button, key_action const change) {
+  auto const index{static_cast<unsigned int>(button)};
+  bool const consumed{state.consumed_button_releases.test(index)};
+  state.consumed_button_releases.reset(index);
+  if(change != key_action::release || consumed) return;
+  bool const walking{state.game->player() == player_mode::on_foot && !state.game->remote_control()};
+  for(auto const &binding : state.front.options().bindings) {
+    if(applies(binding, walking) && binding.mouse == button) activate_control(state, binding.id);
+  }
+}
+
 void handle_key(key_state &state, int const key, key_action const change, int const modifiers) {
   // A scene's flight, settings and saves stay as they are: no menu, control or window shortcut reaches them.
   if(state.scripted) {
