@@ -1642,7 +1642,10 @@ void check_long_notice(std::filesystem::path const &scratch) {
   /// A notice's lines, a long path wrapped among them, stand one under the other as far as there is room for what to do next
   using graphics::page_canvas;
   size_t constexpr columns{74};
-  menus shown{fresh(scratch / std::string(150, 'x'))};
+  // Wherever the scratch directory is, no two of its lines are alike.
+  std::string name;
+  for(char letter{'a'}; name.size() != 150; letter = letter == 'z' ? 'a' : static_cast<char>(letter + 1)) name += letter;
+  menus shown{fresh(scratch / name)};
   std::string const path{std::filesystem::absolute(shown.career.save_directory() / "documentation").lexically_normal().string()};
   std::vector<std::string> lines{"PDF manuals saved to:"};
   for(size_t start{0}; start < path.size(); start += columns) lines.push_back(path.substr(start, columns));
