@@ -314,6 +314,7 @@ public:
     return look_mode;
   }
   bool looking_around() const noexcept;
+  bool being_captured() const noexcept;
   bool chasing() const noexcept;
   bool in_map() const noexcept;
   bool in_builder() const noexcept;

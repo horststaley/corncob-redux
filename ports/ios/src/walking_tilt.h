@@ -50,6 +50,9 @@ struct walking_turned {
   bool by_key{false};
   bool by_tilt{false};
   double swivel{0};                                                            // In degrees, by the device's swivel, positive right.
+
+  // The same in a frame in which a vehicle captured the pilot, which drops the stick, and with it all but the swivel.
+  walking_turned captured() const noexcept {return {.by_tilt{swivel != 0}, .swivel{swivel}};}
 };
 
 // On foot, the keys held and the tilt together. While a key turns the pilot, and for a moment after, the tilt and the

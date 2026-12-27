@@ -604,7 +604,7 @@ struct steered_walk {
   bool by_tilt{false};
   bool looking_around{false};                                                  // By Ctrl.
 
-  steered_walk(made_up_device made, resources::geometry_bank const &geometry) : device{std::move(made)}, walk{geometry, world::theatre{}} {
+  steered_walk(made_up_device made, resources::geometry_bank const &geometry, world::theatre const &around = {}) : device{std::move(made)}, walk{geometry, around} {
     walk.update_frame(clock, {});
   }
   double view() const {
@@ -620,12 +620,13 @@ struct steered_walk {
       double const rate{radians(swivel)};
       auto const tilt{device.frame(gravity, {.flying{true}}, sensitivity, {gravity.x * rate, gravity.y * rate, gravity.z * rate})};
       game::input_state input{.view{.modifier{looking_around}}};
-      auto const what{steering.steer(input, keys, tilt && tilt->measured ? tilt : std::nullopt, device.centre.taken(), walk.pilot(), clock, looking_around)};
-      by_key = by_key || what.by_key;
-      by_tilt = by_tilt || what.by_tilt;
+      auto what{steering.steer(input, keys, tilt && tilt->measured ? tilt : std::nullopt, device.centre.taken(), walk.pilot(), clock, looking_around)};
       auto const before{walk.pilot().attitude.heading};
       clock += 1.0 / 60;
       walk.update_frame(clock, input, fast);
+      if(walk.being_captured()) what = what.captured();
+      by_key = by_key || what.by_key;
+      by_tilt = by_tilt || what.by_tilt;
       turned -= degrees(static_cast<maths::angle>(walk.pilot().attitude.heading - before));
     }
     return turned - from;
@@ -727,6 +728,21 @@ void key_checks() {
       require((swivel == 0 ? std::abs(aside) < 0.01 : aside > 36 && aside < 40.5) && !pilot.by_key && pilot.by_tilt == (swivel != 0),
               std::format("looking around, a swivel of {:.0f} degrees turned {:+.1f}, by key {}, by tilt {}", swivel, aside, pilot.by_key, pilot.by_tilt));
     }
+    // A vehicle beside the pilot captures them, and then neither a key nor the tilt turns them, nor is said to.
+    world::theatre hostile;
+    hostile.start = maths::world_position{0, 0, 720};
+    hostile.objects.push_back({.position{3000, 0, 0}, .attitude{}, .type{world::object_type::ground_vehicle},
+                               .flags{static_cast<uint16_t>(geometry.definition(world::object_type::ground_vehicle).flags | std::to_underlying(world::object_flag::present))}});
+    double by_capture[2]{};
+    for(bool const steered : {false, true}) {
+      steered_walk taken{duo(TILT_LANDSCAPE_RIGHT), geometry, hostile};
+      taken.step_out(0, 40);
+      for(int frame{0}; frame != 60 * 60 && !taken.walk.being_captured(); ++frame) taken.hold_for(1 / 60.0, 0, 40);
+      require(taken.walk.being_captured(), "no vehicle captured the pilot");
+      by_capture[steered] = steered ? taken.hold_for(0.25, -20, 40, right, fast) : taken.hold_for(0.25, 0, 40, {}, fast);
+      require(taken.walk.being_captured() && !taken.by_key && !taken.by_tilt, "a key or the tilt is said to turn a pilot being captured");
+    }
+    require(std::abs(by_capture[0] - by_capture[1]) < 0.01, std::format("captured, the pilot turned {:+.2f} degrees, and {:+.2f} with a key held", by_capture[0], by_capture[1]));
     // Both keys together hold still, the tilt too.
     require(std::abs(pilot.hold_for(1, -20, 40, {.left{true}, .right{true}}, fast)) < 0.01 && !pilot.by_key, "left and right together turn the pilot");
     // The view, raised by a key, stays, and the tilt moves it from there.
@@ -742,7 +758,7 @@ void key_checks() {
     // A key while tilted takes it from there without a jump.
     pilot.hold_for(1 / 60.0, 0, 30, {.down{true}}, fast);
     pilot.hold_for(1, 0, 30, {}, fast);
-    require(std::abs(pilot.view() - raised - 16) < 1.5, std::format("a tap of a key moved the view to {:+.1f}", pilot.view()));
+    require(std::abs(pilot.view() - raised - 15) < 0.3, std::format("a tap of a key moved the view to {:+.1f}", pilot.view()));
     pilot.device.centre.level(pilot.device.now);
     pilot.hold_for(1, 0, 30, {}, fast);
     require(std::abs(pilot.view()) < 0.05, std::format("LEVEL left the view at {:+.1f}", pilot.view()));

@@ -1176,6 +1176,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     // reading not measured steers nothing.
     bool const afoot{walking && !s.game->in_builder() && !s.game->in_map()};
     bool const walking_by_tilt{afoot && tilt && tilt->measured && !by_controller};
+    walking_turned turned;
     if(by_controller) {
       stick = game::joystick_sample{.axes{axis(held.stick_x), axis(held.stick_y)}};
     } else if(tilt && !walking_by_tilt && (!walking || tilt->measured)) {
@@ -1197,13 +1198,13 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
         input.stick.pitch = game::joystick_axis(stick->axes.y);
       }
       if(afoot) {
-        bool const looking_around{input.view.modifier || s.game->looking_around()};
-        auto const turned{s.steering.steer(input, game::held_walking_keys(down), walking_by_tilt ? tilt : std::nullopt, held.centres, s.game->pilot(), now, looking_around)};
-        if(!s.halted()) {
-          s.turned_by_key = s.turned_by_key || turned.by_key;
-          s.turned_by_tilt = s.turned_by_tilt || turned.by_tilt;
+        // As the session's step to come has it, rather than its last.
+        bool const looking_around{input.view.modifier || s.game->look_mode_on()};
+        turned = s.steering.steer(input, game::held_walking_keys(down), walking_by_tilt ? tilt : std::nullopt, held.centres, s.game->pilot(), now, looking_around);
+        if(s.halted()) {
+          turned = {};
+        } else {
           s.swivelled += walking_by_tilt ? tilt->swivelled : 0;
-          s.swivel_turned += turned.swivel;
         }
       }
       input.weapons.gun = input.weapons.gun || held.gun;
@@ -1225,6 +1226,10 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       // fast-forward is held, which the simulator's runs never do.
       bool const walked_live{s.walked >= 0 && s.walking_live()};
       double const simulated{s.game->update_frame(now, input, fast_forwarding)};
+      if(s.game->being_captured()) turned = turned.captured();
+      s.turned_by_key = s.turned_by_key || turned.by_key;
+      s.turned_by_tilt = s.turned_by_tilt || turned.by_tilt;
+      s.swivel_turned += turned.swivel;
       if(walked_live) {
         s.walked += simulated;
         s.hand_time += simulated - elapsed;                                    // As fast as the hand moves, fast forward too.

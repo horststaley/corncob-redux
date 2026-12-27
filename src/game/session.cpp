@@ -1608,6 +1608,10 @@ bool session::looking_around() const noexcept {
   /// Num Lock or held Control directs the keypad at the pilot's view instead of the aircraft's control surfaces
   return looking;
 }
+bool session::being_captured() const noexcept {
+  /// Whether a vehicle draws the pilot on foot to it, which leaves them no turn, look or step of their own
+  return mode == player_mode::on_foot && enemies.felt(selected).capture_pending;
+}
 bool session::chasing() const noexcept {
   /// Whether the view is from outside, behind the aircraft or the pilot, rather than the cockpit or the pilot's eyes
   return chase_view;

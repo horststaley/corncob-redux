@@ -310,11 +310,11 @@ sent either.
   view's pitch it holds, how far the device swivelled about the vertical since
   the last, how far that turned the pilot, and, as `by`, what has turned the
   pilot since the last: `key`, `tilt`, the swivel included, `key+tilt` or `none`,
-  but for the part of a second in which a walk ends, and a capture, which turns
-  the pilot by itself; where a key turned the pilot while no tilt walks them, as
-  with tilt off or a controller connected, `source=none by=key` alone, what the
-  tilt turned them since its last line waiting for its next; on foot, once a
-  second, the way the pilot faces, in degrees by the compass; the tilt's sensitivity; controllers connecting and
+  but for the part of a second in which a walk ends; where a key turned the pilot
+  while no tilt walks them, as with tilt off or a controller connected,
+  `source=none by=key` alone, what the tilt turned them since its last line
+  waiting for its next; on foot, once a second, the way the pilot faces, in
+  degrees by the compass; the tilt's sensitivity; controllers connecting and
   disconnecting, by their kind;
 - the aircraft once a second: airspeed in mph and altitude in feet, as the
   dials read, heading, pitch (positive nose down) and roll in degrees, as the
