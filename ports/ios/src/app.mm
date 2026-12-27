@@ -1143,6 +1143,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     }
     double const read_at{[self clock]};
     held.tilt = centre.read([self gravity], [self tiltScreen], [self sensitivity], read_at);
+    held.centres = centre.taken();
     [self controller:held flying:was_flying];
     corncob::ios::shown_frame shown;
     double const now{CACurrentMediaTime()};

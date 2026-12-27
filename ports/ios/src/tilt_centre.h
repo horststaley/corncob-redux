@@ -59,6 +59,8 @@ public:
   // The tilt from the centre, steadied, taking the centre first if one is due; not measured until it can be taken. None
   // without gravity, or with tilt off, a sensitivity of 0.
   std::optional<tilt_reading> read(std::optional<motion_sample> const &sample, tilt_screen const &screen, double sensitivity, double now);
+  // How many centres were taken, with tilt off too.
+  unsigned int taken() const noexcept {return centres;}
   // Why the centre was taken or kept, and that the screen turned over, since last asked: each a tilt line for the session.
   std::vector<std::string> take_notes();
   // The centre in force, and why it was taken, as a tilt line for a session begun now; none while one is due, or after a

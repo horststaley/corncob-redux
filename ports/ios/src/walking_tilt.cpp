@@ -49,18 +49,18 @@ void walk_by_tilt(game::input_state &input, tilt_reading const &tilt, game::pers
   input.look_pitch = static_cast<int16_t>(walking_pitch(look + raised) - std::bit_cast<int16_t>(pilot.attitude.pitch));
 }
 
-walking_turned walking_steering::steer(game::input_state &input, game::walking_keys const &keys, std::optional<tilt_reading> const &tilt, game::person_state const &pilot,
-                                       double const seconds) {
+walking_turned walking_steering::steer(game::input_state &input, game::walking_keys const &keys, std::optional<tilt_reading> const &tilt, unsigned int const centres,
+                                       game::person_state const &pilot, double const now) {
   walking_turned turned{.by_key{keys.left != keys.right}};
-  resting = keys.turning() ? rest : std::max(resting - seconds, 0.0);
+  if(keys.turning()) key_turned = now;
+  if(centres != centre) {
+    centre = centres;
+    looked = false;
+    raised = 0;
+  }
   if(tilt) {
-    if(tilt->centre != centre) {
-      centre = tilt->centre;
-      looked = false;
-      raised = 0;
-    }
     auto steady{*tilt};
-    if(resting > 0) steady.deflection.roll = steady.swivel = 0;
+    if(key_turned && now - *key_turned < rest) steady.deflection.roll = steady.swivel = 0;
     if(looked) raised = view_of(pilot) - tilt_walk_look(tilt->deflection.pitch, tilt->sensitivity);
     looked = false;
     walk_by_tilt(input, steady, pilot, raised);

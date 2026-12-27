@@ -184,7 +184,7 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   }
   auto const measured{tilt_deflection(held, screen.orientation, reference)};
   auto const steadied{tilt_steady_step(&steady, measured, since)};
-  tilt_reading reading{.deflection{steadied}, .sensitivity{sensitivity}, .centre{centres}};
+  tilt_reading reading{.deflection{steadied}, .sensitivity{sensitivity}};
   swivel(reading, *sample, since);
   return reading;
 }

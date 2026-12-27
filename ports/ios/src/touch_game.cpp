@@ -1188,19 +1188,18 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       stick->missile = held.missile;
       game::apply_joystick(input, *stick, input.view.modifier || s.game->looking_around());
     } else {
-      // On foot the controller's stick turns the pilot and looks up and down, as the desktop's mouse does, where no keys
-      // do: pulled back, it looks up, as it raises an aircraft's nose, the session turning the pilot against the stick's
+      // On foot the controller's stick turns the pilot and looks up and down, as the desktop's mouse does, each where no key
+      // does: pulled back, it looks up, as it raises an aircraft's nose, the session turning the pilot against the stick's
       // pitch. The tilt turns the pilot as it is held to the side, and looks up or down as far as it is held forward or
-      // back, coming back level with the device. The keys that turn the pilot look around instead while Ctrl is held.
+      // back, coming back level with the device. While Ctrl is held the arrow keys look around, and no key turns the pilot.
       bool const looking_around{input.view.modifier || s.game->looking_around()};
-      auto const turning_keys{afoot && !looking_around ? game::held_walking_keys(down) : game::walking_keys{}};
-      if(stick && !turning_keys.turning() && !turning_keys.looking()) {
-        if(input.stick.roll == 0 && input.stick.pitch == 0) {
-          input.stick.roll = game::joystick_axis(stick->axes.x);
-          input.stick.pitch = game::joystick_axis(stick->axes.y);
-        }
-      } else if(afoot) {
-        auto const turned{s.steering.steer(input, turning_keys, walking_by_tilt ? tilt : std::nullopt, s.game->pilot(), elapsed)};
+      if(stick && input.stick.roll == 0 && input.stick.pitch == 0) {
+        input.stick.roll = game::joystick_axis(stick->axes.x);
+        input.stick.pitch = game::joystick_axis(stick->axes.y);
+      }
+      if(afoot) {
+        auto const turning_keys{looking_around ? game::walking_keys{} : game::held_walking_keys(down)};
+        auto const turned{s.steering.steer(input, turning_keys, walking_by_tilt ? tilt : std::nullopt, held.centres, s.game->pilot(), now)};
         if(!s.halted()) {
           s.turned_by_key = s.turned_by_key || turned.by_key;
           s.turned_by_tilt = s.turned_by_tilt || turned.by_tilt;

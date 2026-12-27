@@ -619,7 +619,7 @@ struct steered_walk {
       double const rate{radians(swivel)};
       auto const tilt{device.frame(gravity, {.flying{true}}, sensitivity, {gravity.x * rate, gravity.y * rate, gravity.z * rate})};
       game::input_state input;
-      auto const what{steering.steer(input, keys, tilt && tilt->measured ? tilt : std::nullopt, walk.pilot(), 1.0 / 60)};
+      auto const what{steering.steer(input, keys, tilt && tilt->measured ? tilt : std::nullopt, device.centre.taken(), walk.pilot(), clock)};
       by_key = by_key || what.by_key;
       by_tilt = by_tilt || what.by_tilt;
       auto const before{walk.pilot().attitude.heading};
@@ -633,11 +633,11 @@ struct steered_walk {
     return hold_for(seconds, [&](double){return held(roll, back);}, keys, fast);
   }
   // Out of an aircraft in a bank, held back so, as after an ejection.
-  void step_out(double const bank, double const back) {
+  void step_out(double const bank, double const back, double const sensitivity = 1) {
     device.start(0, back);
     device.fly(bank, back);
-    device.frame(held(bank, back), {.flying{true}, .stepped_out{true}});
-    device.frame(held(bank, back), {.flying{true}});
+    device.frame(held(bank, back), {.flying{true}, .stepped_out{true}}, sensitivity);
+    device.frame(held(bank, back), {.flying{true}}, sensitivity);
   }
 };
 
@@ -743,6 +743,17 @@ void key_checks() {
     require(std::abs(alone - game::key_turn_rate) < 1 && std::abs(lowered + game::key_look_rate) < 1 && pilot.by_key && !pilot.by_tilt, "keys don't steer with tilt off");
     pilot.hold_for(1, 0, 30, {}, fast);
     require(std::abs(pilot.view() - lowered) < 0.05, "tilt turned on again moved the view");
+    // Time away from steering, as in a menu, counts towards the moment after a key.
+    pilot.hold_for(0.5, -20, 40, right, fast);
+    pilot.clock += 1;
+    require(pilot.hold_for(0.4, -20, 40, {}, fast) < -20 && pilot.by_tilt, "the moment after a key outlasted a time away");
+    // Stepping out with tilt off takes a centre too, which levels nothing the keys raise afterwards.
+    steered_walk off{duo(TILT_LANDSCAPE_RIGHT), geometry};
+    off.step_out(0, 40, 0);
+    off.hold_for(0.5, [](double){return held(0, 40);}, up, fast, 0, 0);
+    double const left_at{off.view()};
+    off.hold_for(1, 0, 40, {}, fast);
+    require(left_at > 25 && std::abs(off.view() - left_at) < 0.05, std::format("tilt turned on moved a view keys had raised from {:+.1f} to {:+.1f}", left_at, off.view()));
   }
 }
 
@@ -1452,7 +1463,7 @@ void walking_hand_checks() {
     game::input_state input;
     auto const *const hand{ios::walking_stretch_at(seconds)};
     int const key{hand ? hand->key : platform::key::unbound};
-    steering.steer(input, {.left{key == platform::key::left}, .right{key == platform::key::right}}, tilt, walk.pilot(), 1.0 / 60);
+    steering.steer(input, {.left{key == platform::key::left}, .right{key == platform::key::right}}, tilt, device.centre.taken(), walk.pilot(), seconds);
     if(auto const *const stretch{ios::walking_stretch_at(seconds)}) {
       std::string const button{stretch->button ? stretch->button : ""};
       input.strafe = ios::walking_strafe(button == "\u25C0", button == "\u25B6");

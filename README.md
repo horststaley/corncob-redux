@@ -256,9 +256,10 @@ What Redux improves over the original:
 - WASD movement and mouse look outside the aircraft; Space jumps and Q opens the
   parachute. The arrow keys, or the keypad's 4, 6, 8 and 2, which fly the
   aircraft, turn you there too, left and right, and look up and down; with Ctrl
-  held they look around instead. In the list of bindings the two are apart:
-  **Roll left** is for flight, and **Turn left** for walking. Stepping out places you just behind the wing. Keyboard and mouse
-  bindings are configurable in the menu.
+  held the arrow keys look around instead. In the list of bindings the two are
+  apart: **Roll left** is for flight, and **Turn left** for walking. Stepping out
+  places you just behind the wing. Keyboard and mouse bindings are configurable in
+  the menu.
 - F7 follows behind your aircraft or on-foot character; F6 returns to the cockpit
   or first-person view. Both keys can be rebound. The cockpit's rear display
   now acts as a mirror.

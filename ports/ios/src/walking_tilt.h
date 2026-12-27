@@ -23,7 +23,6 @@ struct tilt_reading {
   double swivelled{0};                                                         // How far the device swivelled since the last reading,
   double swivel{0};                                                            // and how far that turns the pilot, less tremor and
                                                                                // drift: in degrees, positive right.
-  unsigned int centre{0};                                                      // How many centres were taken up to this one.
 };
 
 // The furthest the session lets the pilot look up or down, in its angle's units.
@@ -60,14 +59,15 @@ class walking_steering {
 public:
   // Seconds after a turning key is let go before the tilt turns the pilot again.
   static double constexpr rest{0.5};
-  // Steers a frame of so many seconds; without a tilt, by the keys alone.
-  walking_turned steer(game::input_state &input, game::walking_keys const &keys, std::optional<tilt_reading> const &tilt, game::person_state const &pilot, double seconds);
+  // Steers a frame on foot at now, in seconds, with so many centres taken by then, whether or not the tilt walked meanwhile;
+  // without a tilt, by the keys alone.
+  walking_turned steer(game::input_state &input, game::walking_keys const &keys, std::optional<tilt_reading> const &tilt, unsigned int centres, game::person_state const &pilot, double now);
 
 private:
-  double resting{0};                                                           // The seconds left before the tilt turns the pilot again.
+  std::optional<double> key_turned;                                            // When a turning key was last held.
   bool looked{false};                                                          // Whether keys have looked up or down since the tilt last held the view,
   double raised{0};                                                            // and the degrees they left it raised by, from where the tilt holds it.
-  unsigned int centre{0};                                                      // The centre that is from.
+  unsigned int centre{0};                                                      // The centres taken when that was last so.
 };
 
 } // namespace corncob::ios
