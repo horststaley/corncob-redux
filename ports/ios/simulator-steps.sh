@@ -22,6 +22,7 @@ rebooted=                                                             # The UDID
 out_of_time=0                                                         # 1 once a run failed for want of time for lost takes.
 takes=3                                                               # The times a run may be taken.
 lost_left=1200                                                        # The seconds that takes lost, and taken again, may still cost.
+sessions=0                                                            # How many sessions the last take recorded; the last is kept.
 shaky=                                                                # raw or steadied while the run is that flight of the shaky hand.
 shaky_seconds=42                                                      # The seconds it is flown.
 shaky_stretches=('near centre' 'rolling into a bank')                 # What the app measures of it, as its shaky_windows names them.
@@ -447,8 +448,10 @@ run() {
     failed=1
   fi
   local session
+  sessions=0
   for session in "$documents"/telemetry/session-*.log; do
     [[ -f $session ]] || continue
+    (( sessions += 1 ))
     mv "$session" "$out/telemetry/$name.log" || { echo "::error::The session of $name could not be kept"; failed=1; late=0; }
   done
   # simctl may end with 0 though the app crashed or was killed, so its session, where it recorded one, is asked too: the
@@ -488,7 +491,8 @@ END { exit !(contexts == 1 && seconds && !astray) }
 '
 
 # Notes that the shaky hand's flight NAME is lost if a pause is all that kept it from being measured. The app says the
-# same where it left the flight, or the aircraft came down in the paused stretch too, so its session must rule those out;
+# same where it left the flight, or the aircraft came down in the paused stretch too, so its session must rule those
+# out, and be its only one, as the app begins another where it was left for long or its recording was turned off and on;
 # and that it flew to its end, but for 2 seconds, is told by the seconds it logs of its tilt as it flies, once each.
 lose_paused() {
   local name=$1 stretch flown paused=
@@ -499,7 +503,7 @@ lose_paused() {
   done
   flown=$(sed -n 's/^tilt at \([0-9]*\) s: .*/\1/p' "$out/$name.log" | tail -n 1)
   [[ -n $paused ]] && (( ${flown:-0} >= shaky_seconds - 2 )) || return
-  awk "$only_flown" "$out/telemetry/$name.log" 2> /dev/null || return
+  (( sessions == 1 )) && awk "$only_flown" "$out/telemetry/$name.log" 2> /dev/null || return
   lose "$name" "a pause in its flight $paused"
 }
 

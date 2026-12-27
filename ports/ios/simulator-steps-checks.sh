@@ -1250,6 +1250,16 @@ unmeasured() {
   fly_shaky steadied > "$stand_in/out"
   check "shaky: nor does one whose session doesn't say how high it was pass for one" "$(calls launch) $failed" is "1 1"
 
+  # The app begins another session once back from a long absence: the last, which is kept, says nothing of the menu.
+  flight paused measured "9.000 context ${in_flight/page=flight/page=menu}" "20.000 left part=1"
+  flight paused measured
+  flight measured measured
+  flying_shaky
+  launching "cat \"\$STAND_IN/flight-1.log\"; for part in 1 2; do cp \"\$STAND_IN/flight-\$part.session\" \"\$documents/telemetry/session-\$part.log\"; done" \
+    "cat \"\$STAND_IN/flight-3.log\"; cp \"\$STAND_IN/flight-3.session\" \"\$documents/telemetry/session-1.log\""
+  fly_shaky steadied > "$stand_in/out"
+  check "shaky: one paused that recorded a second session fails at once" "$(calls launch) $failed" is "1 1"
+
   flight paused measured
   flight measured measured
   flying_shaky
