@@ -4,10 +4,10 @@ Your aircraft's propeller shows as a translucent, blurred disc, ringed by its
 blades' yellow tips, and in hard, high-g turns faint vapour streams from its
 wingtips and fades within a second and a half. Only the GPU renderer draws
 them; the CPU renderer never does, and draws exactly as before with them on.
-Toggle them in Options and controls, on the **Propellers and vapour (GPU)** row,
+Toggle them in Options, on the **Propellers and vapour** row under Graphics,
 where they are saved, or with `--prop-vapour on|off`. Like every modern look,
 they start on while the GPU renderer draws, unless you turned them off, and
-Options shows them as "On (GPU default)" until you choose. They change only what is
+Options shows them as "On", marked "GPU default", until you choose. They change only what is
 drawn: flight, collisions, enemies, the simulation's random numbers,
 recordings and saved missions are the same with them on or off.
 

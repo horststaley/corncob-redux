@@ -193,7 +193,7 @@ private:
   maths::world_position observer_of(player_state const &state) const;
   unsigned int nearer_player(maths::world_position const &position) const;
   void feel_enemies(actor_effects const &effects, flight::time_step step);
-  void meet_world(flight::time_step step);
+  void meet_world();
   void move_player(input_state const &input, actor_effects const &effects, flight::time_step step);
   void fire_weapons(input_state const &input, flight::time_step step);
   void report(input_state const &input, unsigned int previous_objectives, flight::time_step step);
@@ -268,7 +268,6 @@ public:
   // The second player's controls for the steps that follow; those given to the steps are the first's, whoever is selected.
   void set_second_input(input_state const &input) {
     second_input = input;
-    second_input.accelerated_walking = false;                                  // Two players' time never runs fast, so neither walks fast.
   }
   session(session const &) = delete;
   session &operator=(session const &) = delete;

@@ -28,4 +28,13 @@ viewport fit_viewport(int const width, int const height, int const source_width,
   };
 }
 
+frame_point point_in_frame(double const x, double const y, double const left, double const top, double const width, double const height, video_size const frame) noexcept {
+  /// Nothing is shown in an empty rectangle, so no point of it is in the frame
+  if(width <= 0 || height <= 0) return {.x{-1}, .y{-1}};
+  return {
+    .x{(x - left) * frame.width / width},
+    .y{(y - top) * frame.height / height},
+  };
+}
+
 } // namespace corncob::render

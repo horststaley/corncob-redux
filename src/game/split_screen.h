@@ -13,9 +13,9 @@
 
 namespace corncob::game {
 
-// What a player's flight instruments read, for the renderer to show.
 // A line of readings, two spaces between them, as rows of at most so many letters each.
 std::vector<std::string_view> reading_rows(std::string_view text, size_t longest);
+// What a player's flight instruments read, for the renderer to show.
 graphics::instrument_telemetry flight_readings(session const &game, flight::control_input const &controls);
 
 // Two players' views of one game, the first's above the second's with a dark line between, each half drawn by a renderer
