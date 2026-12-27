@@ -169,6 +169,7 @@ run() {
     grep -HE '^::(error|warning)::' "$work"/logs/*.log | sed "s|^$work/logs/||"
     echo
     echo "Parts made: $(tr '\n' ' ' <<< "$made")"
+    [[ ! -r /sys/fs/cgroup/memory.peak ]] || echo "Memory used at most, files kept in memory too: $(( $(< /sys/fs/cgroup/memory.peak) / 1048576 )) MB"
     [[ $asked == "$all" || $(sort <<< "$asked") == "$(sort <<< "$all")" ]] || echo "Only some of the parts were asked for."
     echo "$( (( failed )) && echo FAILED || echo Passed) in $(( (SECONDS - began) / 60 )) min $(( (SECONDS - began) % 60 )) s"
   } | tee "$work/out/results.txt"

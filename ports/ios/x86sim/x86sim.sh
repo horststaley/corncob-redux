@@ -152,10 +152,11 @@ copy() {
   within sh -euc '
     mkdir -p /sim/data /sim/cache
     touch /sim/began
-    set -- data/runtimes
-    [ ! -d /from/cache/jitcache ] || set -- "$@" cache/jitcache
-    for folder; do cp -a "/from/$folder" "/sim/${folder%/*}/"; done
     cd /from
+    set -- data/runtimes
+    # The code translated of each build is in a folder of its own.
+    for folder in cache/jc-*; do [ ! -d "$folder" ] || set -- "$@" "$folder"; done
+    for folder; do cp -a "$folder" "/sim/${folder%/*}/"; done
     [ -z "$(find "$@" -newerc /sim/began -print -quit)" ]' ||
     die "The iOS builds could not be copied whole, or changed meanwhile: run this again."
   podman rm --force --time 5 "$NAME" > /dev/null

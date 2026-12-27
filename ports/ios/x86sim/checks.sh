@@ -355,9 +355,18 @@ STAND_IN
   echo '[[ $* != *cp* ]]' > "$made/in-container"
   host_does setup --copy-from others
   check "setup: nor is one that changes meanwhile kept" "$? $(cat "$made/home/volume") $(left)" is "1 copying nothing"
-  echo 'exit 0' > "$made/in-container"
+  # The copying itself, on folders in place of the two volumes.
+  mkdir -p "$made"/from/{data/{runtimes/a-build,var/saved},cache/{jc-a-build,other}} "$made/sim"
+  touch "$made/from/data/runtimes/a-build/system" "$made/from/cache/jc-a-build/code"
+  cat > "$made/in-container" << 'STAND_IN'
+[[ $1 == sh ]] || exit 0
+script=${3//\/from/$MADE/from}
+sh -euc "${script//\/sim/$MADE/sim}"
+STAND_IN
   host_does setup --copy-from others
-  check "setup: a copy that was cut short is begun again, and then the simulators are made" "$? $(cut -d ' ' -f 1 "$made/home/volume") $(asked | grep -c 'volume rm corncob-simulators$') $(left)" is "0 ready 1 nothing"
+  local copied=$?
+  check "setup: the iOS builds and their translated code alone are copied" "$(cd "$made/sim" && find . -type f | sort | tr '\n' ' ')" is "./began ./cache/jc-a-build/code ./data/runtimes/a-build/system "
+  check "setup: a copy that was cut short is begun again, and then the simulators are made" "$copied $(cut -d ' ' -f 1 "$made/home/volume") $(asked | grep -c 'volume rm corncob-simulators$') $(left)" is "0 ready 1 nothing"
   check "setup: the volume copied from is only read, and mounted once" "$(asked | grep -o -- '--volume others[^ ]*')" is "--volume others:/from:ro"
   check "setup: with a copy, no container has a network" "$(asked | grep '^podman run' | grep -vc -- '--network none')" is 0
   mv "$made/volumes/corncob-simulators" "$made/kept" && mv "$made/home/volume" "$made/kept-state"
