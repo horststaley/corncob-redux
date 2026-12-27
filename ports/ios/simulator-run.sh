@@ -141,8 +141,8 @@ controls() {
 }
 
 # The walking hand as NAME: it steps out of an aircraft with the screen held left side down for half a second more, holds it
-# level, turns the pilot left, then right, looks up, then down, back to level after each, and strafes by the buttons, held
-# level, and says of each of its stretches whether the pilot did as meant. Then it tilts the screen from 30 degrees back to 45 and strafes the pilot back
+# level, turns the pilot left, then right, looks up, then down, back to level after each, swivels right about the vertical,
+# then left, and strafes by the buttons, held level, and says of each of its stretches whether the pilot did as meant. Then it tilts the screen from 30 degrees back to 45 and strafes the pilot back
 # into the aircraft. Its session says the centre was taken on a screen QUARTERS quarter turns from the body: as the flight
 # started, on stepping out, and on climbing back in, that last one from the screen tilted back 45 degrees again.
 walk_by_hand() {
@@ -150,7 +150,9 @@ walk_by_hand() {
   take "$name" 180 0 --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt=walk --seconds=120 --no-sound --no-music
   # The console's lines end in a carriage return, so the line's end isn't matched.
   meant=$(grep -c '^walking hand, .*: as meant' "$out/$name.log")
-  (( meant == 12 )) || { echo "::error::$name: ${meant:-0} of the walking hand's 12 stretches went as meant"; failed=1; }
+  (( meant == 14 )) || { echo "::error::$name: ${meant:-0} of the walking hand's 14 stretches went as meant"; failed=1; }
+  recorded "$name" 'walk source=made_up .* swivel=[1-9][0-9.]* swivel_turn=[1-9]'
+  recorded "$name" 'pilot heading=[0-9.]+$'
   recorded "$name" "tilt event=centre cause=flight .* quarters=$quarters x="
   recorded "$name" "tilt event=centre cause=stepped_out .* quarters=$quarters x="
   recorded "$name" "tilt event=centre cause=boarded .* quarters=$quarters x=.* z=-0\\.7"
@@ -365,13 +367,15 @@ PYTHON
     done
     # The walking hand, its pilot stepping out of an aircraft with the screen held left side down and tilted back less
     # than it flew, then level. Then stills of it, each from a walk of its own, taken by the app once the pilot has walked
-    # to its moment, whatever pauses and slow frames came first: on starting to walk, turning left, turning right, and back
-    # level after looking up and down.
+    # to its moment, whatever pauses and slow frames came first: on starting to walk, turning left, turning right, back
+    # level after looking up and down, and swivelled right; and the first two drawn by the CPU too, to set beside the GPU's.
     walk_by_hand walking-tilt 0
     recorded walking-tilt 'walk source=made_up roll=-?[0-9.]+ pitch=-?[0-9.]+ turn=-[1-9][0-9.]* look='
-    for moment in start@2 turning-left@10 turning-right@20 level@45; do
+    for moment in start@2 turning-left@10 turning-right@20 level@45 swivelled@50 start-cpu@2 turning-left-cpu@10; do
       still="walking-${moment%@*}"
-      take "$still" 150 0 --theatre=white_sands --renderer=gpu --simulate-tilt=walk --capture="$still.png" \
+      renderer=gpu
+      [[ $still == *-cpu ]] && renderer=cpu
+      take "$still" 150 0 --theatre=white_sands --renderer="$renderer" --simulate-tilt=walk --capture="$still.png" \
         --capture-at="${moment#*@}" --no-sound --no-music --no-controls
       fetch "$still" "$still.png" "$still.png"
     done

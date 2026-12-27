@@ -9,10 +9,12 @@
 
 namespace corncob::ios {
 
-// Gravity in the device's axes, and when Core Motion measured it, in seconds of its own clock.
+// Gravity in the device's axes, when Core Motion measured it, in seconds of its own clock, and how fast the device then
+// turned about each of those axes, in radians a second.
 struct motion_sample {
   tilt_vec3 gravity;
   double at;
+  tilt_vec3 rotation{};
 };
 
 // The screen the game is on: the way up it is, and whether that is known yet; the quarter turns it is mounted at from the
@@ -39,7 +41,8 @@ struct tilt_moment {
 // of an aircraft, climbing into one, a pause of a minute or more, or another screen, as when a foldable folds, takes it as
 // a flight's start does. LEVEL makes the whole attitude held the centre, side to side too, until the next is taken; and a
 // lean of more than 12 degrees that it took, as when lying down, is kept as the level of the centres after it, until the
-// next flight, a pause of a minute or more, or LEVEL again.
+// next flight, a pause of a minute or more, or LEVEL again. A swivel has no centre: it is how far the device turned from one
+// reading to the next, none across a new centre, the screen turning over or a time without readings.
 class tilt_centre {
 public:
   // Seconds out of flight after which the hold has most likely changed.
@@ -73,6 +76,11 @@ private:
   int quarters{0};                                                             // The quarter turns of the screen it was taken on.
   std::optional<tilt_screen> last_screen;
   tilt_steady steady{};
+  std::optional<double> swivel_rate;                                           // The last sample's, in degrees a second; none to start afresh.
+  tilt_vec3 swivel_gravity[2]{};                                               // Gravity steadied once and twice, for how flat the screen lies.
+  tilt_steady swivel_steady{};                                                 // The swivel's steadying, on the roll's angle,
+  double swivel_waiting{0};                                                    // what that hasn't yet let through, in radians,
+  double swivel_behind{0};                                                     // and what the play holds, as tilt_swivel_step has it.
   double sampled_at{0};                                                        // When the last sample read was measured.
   double last_read{0};                                                         // When the tilt was last asked for,
   bool returned{false};                                                        // and whether a time without that has ended with no sample since.
@@ -86,6 +94,10 @@ private:
   bool stale(double now) const;
   // Whether this is another screen than the last the tilt was read on.
   bool on_another(tilt_screen const &screen) const;
+  // Forgets the samples the tilt and the swivel go on from.
+  void start_afresh();
+  // Adds to the reading how far the device swivelled since the last sample, since seconds before this one.
+  void swivel(tilt_reading &reading, motion_sample const &sample, double since);
   // Takes the centre due from the attitude held, in the axes of the screen as mounted.
   void take(tilt_vec3 const &held, tilt_screen const &screen);
   // A cause as a session's lines name it.

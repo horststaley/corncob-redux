@@ -118,13 +118,62 @@ static double within(double const value, double const limit) {
 }
 
 double tilt_walk_turn(double const roll_rad, double const sensitivity) {
-  double const share = beyond_dead_zone(roll_rad) / (TILT_FULL_DEGREES / effective_sensitivity(sensitivity));
-  return TILT_WALK_TURN_RATE * within(share, 1.0);
+  double const share = within(beyond_dead_zone(roll_rad) / (TILT_FULL_DEGREES / effective_sensitivity(sensitivity)), 1.0);
+  double const left = 1.0 - fabs(share);
+  double const rate = TILT_WALK_TURN_RATE * (1.0 - left * left * left);
+  return share < 0.0 ? -rate : rate;
 }
 
 double tilt_walk_look(double const pitch_rad, double const sensitivity) {
   double const degrees = beyond_dead_zone(pitch_rad) * TILT_WALK_LOOK_GAIN * effective_sensitivity(sensitivity);
   return within(degrees, TILT_WALK_LOOK_LIMIT_DEGREES);
+}
+
+/* A usable gravity's direction. */
+static tilt_vec3 direction(tilt_vec3 const g) {
+  double const scale = largest(fabs(g.x), fabs(g.y), fabs(g.z));
+  tilt_vec3 const scaled = {g.x / scale, g.y / scale, g.z / scale};
+  double const length = sqrt(scaled.x * scaled.x + scaled.y * scaled.y + scaled.z * scaled.z);
+  tilt_vec3 const down = {scaled.x / length, scaled.y / length, scaled.z / length};
+  return down;
+}
+
+double tilt_swivel_rate_held(tilt_vec3 const g, tilt_vec3 const steadied, tilt_vec3 const rotation) {
+  if(!usable(g) || !usable(steadied) || !isfinite(rotation.x) || !isfinite(rotation.y) || !isfinite(rotation.z)) return 0.0;
+  tilt_vec3 const down = direction(g);
+  tilt_vec3 const hold = direction(steadied);
+  /* No faster about an axis than can be measured, which also keeps the sums below from overflowing. */
+  double const fastest = TILT_SWIVEL_FASTEST * pi / 180.0;
+  tilt_vec3 const turn = {within(rotation.x, fastest), within(rotation.y, fastest), within(rotation.z, fastest)};
+  /* How flat the screen lies, by the square of gravity's share along it, as steadied; but a screen laid flat faster than
+     that follows is at most twice as far from flat as it is now, which keeps what follows from nearing a division by 0. */
+  double const along = down.x * down.x + down.y * down.y;
+  double const steady = hold.x * hold.x + hold.y * hold.y;
+  double const ratio = steady < 2.0 * along ? steady / along : 2.0;
+  double const flat = steady < 2.0 * along ? steady : 2.0 * along;
+  /* How much the wheel's turn counts, clockwise to the right as the player sees it: none but nearly flat, and all of it flat. */
+  double const wheel = flat < TILT_SWIVEL_FLAT ? 1.0 - flat / TILT_SWIVEL_FLAT : 0.0;
+  double const facing = wheel > 0.0 ? sqrt(1.0 - flat) : 0.0;
+  /* The turn of the way the screen faces about the vertical, and the wheel's own turn, each counted by the steadied hold
+     alone. Each comes back to where it was over a tremor, so the two add up to next to none, however they shake together.
+     Where the hold is the steadied one, ratio is 1 and this is the turn about down less the wheel's part. */
+  double const swivel = ((turn.x * down.x + turn.y * down.y) * ratio - wheel * facing * turn.z) / (wheel + (1.0 - wheel) * flat);
+  return within(swivel * 180.0 / pi, TILT_SWIVEL_FASTEST);
+}
+
+double tilt_swivel_rate(tilt_vec3 const g, tilt_vec3 const rotation) {
+  return tilt_swivel_rate_held(g, g, rotation);
+}
+
+double tilt_swivel_step(double *const behind, double const turned, double const seconds) {
+  double const kept = *behind >= -TILT_SWIVEL_PLAY && *behind <= TILT_SWIVEL_PLAY ? *behind : 0.0;
+  *behind = 0.0;
+  if(!isfinite(turned) || !isfinite(seconds) || seconds < 0.0) return 0.0;
+  double const leak = TILT_SWIVEL_LEAK * seconds;
+  double const sum = kept + turned;
+  double const left = sum > leak ? sum - leak : sum < -leak ? sum + leak : 0.0;
+  *behind = within(left, TILT_SWIVEL_PLAY);
+  return left - *behind;
 }
 
 tilt_angles tilt_deflection(tilt_vec3 const gravity, tilt_orientation const orientation, tilt_vec3 const reference) {
