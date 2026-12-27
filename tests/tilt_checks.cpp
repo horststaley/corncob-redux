@@ -1,7 +1,10 @@
+#include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <format>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -250,17 +253,29 @@ walked walk_for(game::session &walk, tilt_angles const deflection, int const fra
 }
 
 void walk_shape_checks() {
-  /// On foot, side-to-side tilt turns at a rate in proportion to it beyond the dead zone, and forward or back tilt sets
-  /// the view's pitch by how far it is held, each with no squared curve, and nothing for NaN
+  /// On foot, side-to-side tilt beyond the dead zone turns at a rate that rises quickly at first and then ever more slowly,
+  /// never slower than in proportion to it, and forward or back tilt sets the view's pitch by how far it is held, and
+  /// nothing for NaN
   double const nan{std::numeric_limits<double>::quiet_NaN()};
   double const infinity{std::numeric_limits<double>::infinity()};
   auto const near{[](double const value, double const meant){return std::abs(value - meant) < 1e-9;}};
   require(tilt_walk_turn(radians(1.9), 1) == 0 && tilt_walk_turn(radians(-2), 1) == 0 && tilt_walk_turn(nan, 1) == 0, "the dead zone turns the pilot");
-  require(near(tilt_walk_turn(radians(5), 1), 9) && near(tilt_walk_turn(radians(10), 1), 24) && near(tilt_walk_turn(radians(20), 1), 54) &&
-          near(tilt_walk_turn(radians(30), 1), 84) && near(tilt_walk_turn(radians(-10), 1), -24), "the turn isn't in proportion to the tilt");
+  require(near(tilt_walk_turn(radians(5), 1), 24.39) && near(tilt_walk_turn(radians(8), 1), 43.92) && near(tilt_walk_turn(radians(17), 1), 78.75) &&
+          near(tilt_walk_turn(radians(-5), 1), -24.39), "the turn isn't by its curve");
+  std::string curve;
+  double before{0};
+  for(double const tilt : {2.5, 3.0, 3.4, 4.4, 5.0, 7.0, 10.0, 20.0, 30.0}) {
+    double const rate{tilt_walk_turn(radians(tilt), 1)};
+    double const proportional{(tilt - TILT_DEAD_ZONE_DEGREES) * 3};
+    require(rate > before && rate > proportional, "more tilt doesn't turn faster, or no faster than in proportion");
+    before = rate;
+    curve += std::format("{}{:g}: {:.1f} ({:.1f})", curve.empty() ? "" : ", ", tilt, rate, proportional);
+  }
+  std::cout << "on foot, degrees a second turned for degrees of tilt, and as before GEN-203 in brackets: " << curve << '\n';
   require(tilt_walk_turn(radians(32.5), 1) == TILT_WALK_TURN_RATE && tilt_walk_turn(radians(80), 1) == TILT_WALK_TURN_RATE &&
           tilt_walk_turn(infinity, 1) == TILT_WALK_TURN_RATE && tilt_walk_turn(-infinity, 1) == -TILT_WALK_TURN_RATE, "the turn isn't full beyond full tilt");
-  require(near(tilt_walk_turn(radians(10), 2), 48) && near(tilt_walk_turn(radians(10), 0.5), 12) && near(tilt_walk_turn(radians(10), nan), 24),
+  require(near(tilt_walk_turn(radians(5), 2), tilt_walk_turn(radians(8), 1)) && near(tilt_walk_turn(radians(8), 0.5), tilt_walk_turn(radians(5), 1)) &&
+          near(tilt_walk_turn(radians(5), nan), tilt_walk_turn(radians(5), 1)),
           "sensitivity doesn't scale the turn");
   require(tilt_walk_look(radians(1.9), 1) == 0 && tilt_walk_look(radians(-2), 1) == 0 && tilt_walk_look(nan, 1) == 0, "the dead zone looks up or down");
   require(near(tilt_walk_look(radians(10), 1), 16) && near(tilt_walk_look(radians(-10), 1), -16) && near(tilt_walk_look(radians(10), 2), 32),
@@ -445,9 +460,9 @@ struct made_up_device {
   double now{100};
   std::vector<std::string> notes{};
 
-  std::optional<ios::tilt_reading> frame(tilt_vec3 const &held, ios::tilt_moment const &moment, double const sensitivity = 1) {
+  std::optional<ios::tilt_reading> frame(tilt_vec3 const &held, ios::tilt_moment const &moment, double const sensitivity = 1, tilt_vec3 const &rotation = {}) {
     now += 1.0 / 60;
-    auto const reading{centre.read(ios::motion_sample{ios::as_measured(held, screen.orientation, quarters), now}, screen, sensitivity, now)};
+    auto const reading{centre.read(ios::motion_sample{ios::as_measured(held, screen.orientation, quarters), now, ios::as_measured(rotation, screen.orientation, quarters)}, screen, sensitivity, now)};
     centre.shown(moment, now);
     for(auto const &note : centre.take_notes()) notes.push_back(note);
     return reading;
@@ -484,6 +499,304 @@ struct made_up_device {
 made_up_device duo(tilt_orientation const orientation) {
   // Its body measures gravity three quarter turns from its inner screen, as the owner's play sessions have it.
   return {.screen{.orientation{orientation}, .settled{true}, .quarters{ios::duo_quarters}, .width{2007}, .height{2853}}, .quarters{3}};
+}
+
+// How a player holds the device, in degrees: facing to the right of where they began, tilted back from upright, and the
+// screen turned like a wheel, clockwise.
+struct hold {
+  double facing;
+  double back;
+  double roll;
+};
+
+using axes = std::array<vec3<double>, 3>;
+
+// The screen's axes in the room, x to the player's right as they began, y ahead and z up: its right, its top and out of it.
+axes axes_of(hold const &held) {
+  double const f{radians(held.facing)};
+  double const b{radians(held.back)};
+  double const r{radians(held.roll)};
+  vec3<double> const across{std::cos(f), -std::sin(f), 0};
+  vec3<double> const ahead{std::sin(f), std::cos(f), 0};
+  vec3<double> const up{0, 0, 1};
+  auto const top{up * std::cos(b) + ahead * std::sin(b)};
+  return {across * std::cos(r) - top * std::sin(r), across * std::sin(r) + top * std::cos(r),
+          up * std::sin(b) - ahead * std::cos(b)};
+}
+
+double dot(vec3<double> const &a, vec3<double> const &b) {
+  return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+// Where a hand holds the device, by the seconds since it began.
+using motion = std::function<hold(double)>;
+
+// The gravity and the rotation a device held so measures at a moment, in the axes held() gives them in, worked out from the
+// screen's axes in the room alone, a moment either side.
+std::pair<tilt_vec3, tilt_vec3> measured(motion const &hand, double const seconds) {
+  double constexpr moment{1e-5};
+  auto const start{axes_of(hand(seconds - moment))};
+  auto const end{axes_of(hand(seconds + moment))};
+  auto const now{axes_of(hand(seconds))};
+  // How far each axis moved along another is the turn about the third.
+  auto const about{[&](std::size_t const moving, std::size_t const towards){return dot(end[moving] - start[moving], now[towards]) / (2 * moment);}};
+  auto const in_held{[](double const x, double const y, double const z){return tilt_vec3{y, -x, z};}};
+  return {in_held(-now[0].z, -now[1].z, -now[2].z), in_held(about(1, 2), about(2, 0), about(0, 1))};
+}
+
+// A move by so much over seconds, starting and stopping gently, as a hand does, then held.
+motion moving(hold const &from, hold const &change, double const over) {
+  return [=](double const seconds){
+    double const share{(1 - std::cos(pi * std::clamp(seconds / over, 0.0, 1.0))) / 2};
+    return hold{from.facing + change.facing * share, from.back + change.back * share, from.roll + change.roll * share};
+  };
+}
+
+// A pilot on foot turned by a device in a player's hands, 60 frames a second.
+struct swivelling {
+  made_up_device device;
+  game::session walk;
+  double turned{0};                                                            // How far the pilot turned, in degrees, positive right,
+  double swivelled{0};                                                         // and the device, as it measured.
+  double furthest{0};                                                          // The furthest the pilot was turned from the start.
+
+  swivelling(made_up_device made, hold const &start, resources::geometry_bank const &geometry) : device{std::move(made)}, walk{geometry, world::theatre{}} {
+    auto const still{moving(start, {}, 1)};
+    frame(still, 0, {.started{true}, .flying{true}});
+    // Lying on their side, the player presses LEVEL.
+    if(start.roll != 0) device.centre.level(device.now);
+    frame(still, 0);
+  }
+  void frame(motion const &hand, double const seconds, ios::tilt_moment const &moment = {.flying{true}}, double const sensitivity = 1) {
+    auto const [gravity, rotation]{measured(hand, seconds)};
+    auto const reading{device.frame(gravity, moment, sensitivity, rotation)};
+    if(!reading || !reading->measured) return;
+    game::input_state input;
+    ios::walk_by_tilt(input, *reading, walk.pilot());
+    auto const before{walk.pilot().attitude.heading};
+    walk.advance_time(input, 1.0 / 60);
+    turned -= degrees(static_cast<maths::angle>(walk.pilot().attitude.heading - before));
+    swivelled += reading->swivelled;
+    furthest = std::max(furthest, std::abs(turned));
+  }
+  // How far the pilot turned as the hand moved so for seconds.
+  double follow(motion const &hand, double const seconds, double const sensitivity = 1) {
+    double const from{turned};
+    for(int count{1}; count <= std::lround(seconds * 60); ++count) frame(hand, count / 60.0, {.flying{true}}, sensitivity);
+    return turned - from;
+  }
+};
+
+void swivel_checks() {
+  /// Swivelling the device about the vertical turns the pilot as far, the way it turned, whichever way up its screen is and
+  /// however it is held, but nearly flat over the face, where that fades and turns round, as the owner chose; it adds to the
+  /// turn its roll gives; turning it like a wheel is no swivel but nearly flat, and clockwise on the screen is right in every
+  /// hold; a hand's tremor and a gyroscope's drift turn nothing; and a new centre, a pause or the screen turning over makes
+  /// no jump
+  double const nan{std::numeric_limits<double>::quiet_NaN()};
+  resources::geometry_bank const geometry{resources::engine_data_asset()};
+  double most_shaken{0};
+  double most_in_time{0};
+  // Upright, reclined, nearly and quite flat on a table, over the face of a player lying down, and lying on their side; with
+  // how much of a swivel and of a wheel's turn counts there, clockwise on the screen to the right.
+  struct counted {
+    hold start;
+    double swivel;
+    double wheel;
+  };
+  counted const holds[]{{{0, 0, 0}, 1, 0}, {{0, 40, 0}, 1, 0}, {{0, 60, 0}, 1, 0}, {{0, 66, 0}, 1, 0}, {{0, 69, 0}, 1, 0.5291}, {{0, 80, 0}, 1, 0.9774}, {{0, 90, 0}, 1, 1},
+                        {{0, -50, 0}, 1, 0}, {{0, -66, 0}, 1, 0}, {{0, -68, 0}, 0.4338, 0.3053}, {{0, -69, 0}, 0.0121, 0.5291}, {{0, -70, 0}, -0.2486, 0.6644},
+                        {{0, -75, 0}, -0.7703, 0.9164}, {{0, -80, 0}, -0.9251, 0.9774}, {{0, -90, 0}, -1, 1}, {{0, 20, 85}, 1, 0}};
+  for(auto const orientation : {TILT_LANDSCAPE_RIGHT, TILT_LANDSCAPE_LEFT}) {
+    for(bool const unfolded : {false, true}) {
+      auto const device{unfolded ? duo(orientation) : made_up_device{.screen{.orientation{orientation}, .settled{true}, .width{1206}, .height{2622}}}};
+      for(auto const &[start, swivel_share, wheel_share] : holds) {
+        for(double const side : {1.0, -1.0}) {
+          auto const what{std::format("held {:.0f} back and {:.0f} round, {}, {}: ", start.back, start.roll, orientation == TILT_LANDSCAPE_LEFT ? "left" : "right", unfolded)};
+          swivelling hand{device, start, geometry};
+          hand.turned = 0;
+          auto const swivel{moving(start, {side * 40, 0, 0}, 1)};
+          double const there{hand.follow(swivel, 1.5)};
+          double const meant{side * 40 * swivel_share};
+          // Less the play and what leaks from it.
+          double const short_of{(meant < 0 ? -1 : 1) * (meant - there)};
+          require(std::abs(hand.swivelled - meant) < 0.1 && short_of > -0.01 && short_of < 3 && there * meant >= 0,
+                  what + std::format("a swivel of {:.0f} measured {:.2f} and turned the pilot {:.2f}", side * 40, hand.swivelled, there));
+          double const after{hand.follow([&](double){return swivel(2);}, 5)};
+          require(std::abs(after) < 0.1, what + std::format("held still after a swivel, the pilot turned {:.2f}", after));
+          if(start.roll != 0) continue;
+          // Like a wheel, it turns the pilot by the roll, and by as much of a swivel as it counts as; and swivelled in the same
+          // moments, by both, less the play once or twice.
+          swivelling wheel{device, start, geometry};
+          double const by_roll{wheel.follow(moving(start, {0, 0, side * 12}, 1), 1.5)};
+          require(std::abs(wheel.swivelled - side * 12 * wheel_share) < 0.1 && by_roll * side > 5, what + std::format("a wheel's turn swivelled {:.2f} and turned {:.2f}", wheel.swivelled, by_roll));
+          for(double const other : {1.0, -1.0}) {
+            swivelling both{device, start, geometry};
+            double const together{both.follow(moving(start, {other * side * 40, 0, side * 12}, 1), 1.5)};
+            require(std::abs(both.swivelled - wheel.swivelled - other * hand.swivelled) < 0.25,
+                    what + std::format("rolled the device swivelled {:.2f}, swivelled {:.2f}, and both at once {:.2f}", wheel.swivelled, other * hand.swivelled, both.swivelled));
+            require(std::abs(together - by_roll - other * there) < (wheel_share == 0 ? 0.5 : 4.5),
+                    what + std::format("rolled the pilot turned {:.2f}, swivelled {:.2f}, and both at once {:.2f}", by_roll, other * there, together));
+          }
+        }
+        // Tremor of about a degree about every axis at once, as the shaky hand's, with drift under it, half a minute each.
+        for(double const phase : {0.0, 0.9, 2.0, 3.7}) {
+          swivelling shaky{device, start, geometry};
+          auto const shake{[](double const seconds, double const hertz, double const at){
+            return 0.6 * std::sin(2 * pi * hertz * seconds + at) + 0.5 * std::sin(2 * pi * (hertz + 2.1) * seconds + 2 * at);
+          }};
+          shaky.turned = shaky.furthest = 0;
+          shaky.follow([&](double const seconds){
+            return hold{start.facing + shake(seconds, 9.1, phase) + 0.3 * seconds, start.back + shake(seconds, 8.7, 1.2), start.roll + shake(seconds, 8.3, 2.1 * phase)};
+          }, 30);
+          most_shaken = std::max(most_shaken, shaky.furthest);
+        }
+        // Tremor of a degree back and forth in time with one round, either way, which could add up to a turn where the hold
+        // changes how much counts.
+        for(double const hertz : {5.0, 7.0, 9.0, 12.0, 14.0}) {
+          for(bool const wheel : {false, true}) {
+            for(double phase{0}; phase < 2 * pi; phase += pi / 4) {
+              swivelling shaky{device, start, geometry};
+              shaky.turned = shaky.furthest = 0;
+              shaky.follow([&](double const seconds){
+                double const round{std::sin(2 * pi * hertz * seconds)};
+                return hold{wheel ? 0 : round, start.back + std::sin(2 * pi * hertz * seconds + phase), start.roll + (wheel ? round : 0)};
+              }, 10);
+              most_in_time = std::max(most_in_time, shaky.furthest / 10);
+            }
+          }
+        }
+        swivelling drifting{device, start, geometry};
+        drifting.turned = drifting.furthest = 0;
+        drifting.follow([&](double const seconds){return hold{0.5 * seconds, start.back, start.roll};}, 60);
+        require(drifting.furthest == 0, std::format("held {:.0f} back, drift turned the pilot {:.2f} degrees", start.back, drifting.furthest));
+      }
+      // Tilted back from leaning over the face to flat over it as it swivels, 5 and 40 degrees a second: how much counts
+      // changes with no jump from one frame to the next, and turns round.
+      for(double const side : {1.0, -1.0}) {
+        swivelling hand{device, {0, -50, 0}, geometry};
+        double last{0};
+        for(int frame{1}; frame <= 480; ++frame) {
+          double const before{hand.swivelled};
+          hand.frame([&](double const seconds){return hold{side * 40 * seconds, -50 - 5 * seconds, 0};}, frame / 60.0);
+          double const step{hand.swivelled - before};
+          // The first frame is half still, as the hold before it was.
+          require(frame <= 2 || std::abs(step - last) < 0.1, std::format("a swivel tilted back over the face jumped from {:.3f} to {:.3f} degrees a frame", last, step));
+          last = step;
+        }
+        require(last * side < -0.6, std::format("flat over the face, a swivel of {:.3f} degrees a frame measured {:.3f}", side * 40 / 60, last));
+      }
+      // The same at any sensitivity but off.
+      for(double const sensitivity : {0.5, 2.0, 0.0}) {
+        swivelling hand{device, {0, 40, 0}, geometry};
+        double const turned{hand.follow(moving({0, 40, 0}, {40, 0, 0}, 1), 1.5, sensitivity)};
+        require(sensitivity == 0 ? turned == 0 : turned > 37 && turned < 40.01, std::format("at a sensitivity of {} a swivel of 40 turned {:.2f}", sensitivity, turned));
+      }
+      // LEVEL, stepping out, the screen turning over or a pause, all while the device swivels 3 degrees a frame: nothing
+      // swivelled across it turns the pilot, who then follows on from where they were.
+      for(std::string const what : {"LEVEL", "stepping out", "the screen turning over", "a pause"}) {
+        swivelling hand{device, {0, 40, 0}, geometry};
+        motion const swivel{[](double const seconds){return hold{180 * seconds, 40, 0};}};
+        hand.follow(swivel, 0.5);
+        if(what == "LEVEL") hand.device.centre.level(hand.device.now);
+        if(what == "stepping out") hand.frame(swivel, 0, {.flying{true}, .stepped_out{true}});
+        if(what == "the screen turning over") hand.device.screen.orientation = orientation == TILT_LANDSCAPE_LEFT ? TILT_LANDSCAPE_RIGHT : TILT_LANDSCAPE_LEFT;
+        if(what == "a pause") {
+          hand.frame(swivel, 0, {});
+          hand.device.now += 30;
+        }
+        double const before{hand.turned};
+        require(before > 75, "the pilot didn't follow a swivel before " + what);
+        hand.frame(swivel, 0);
+        require(hand.turned == before, std::format("{} turned the pilot {:.2f}", what, hand.turned - before));
+        double const after{hand.follow(swivel, 1)};
+        require(after > 170 && after < 180.01, std::format("after {}, a swivel of 180 turned {:.2f}", what, after));
+      }
+    }
+  }
+  std::cout << std::format("a tremor of a degree with drift under it turns the pilot {:.2f} degrees at most", most_shaken) << std::endl;
+  require(most_shaken < 0.5, "a tremor turned the pilot");
+  std::cout << std::format("a tremor of a degree back and forth in time with one round turns the pilot {:.2f} degrees a second at most", most_in_time) << std::endl;
+  require(most_in_time < 0.1, "a tremor in time turned the pilot");
+  // A frame's swivel of more than half a turn goes round, as headings do.
+  for(double const swivel : {40.0, -170.0, 250.0, -498.75}) {
+    game::session walk{geometry, world::theatre{}};
+    game::input_state input;
+    ios::walk_by_tilt(input, {.swivel{swivel}}, walk.pilot());
+    auto const before{walk.pilot().attitude.heading};
+    walk.advance_time(input, 1.0 / 60);
+    double const off{std::remainder(-degrees(static_cast<maths::angle>(walk.pilot().attitude.heading - before)) - swivel, 360.0)};
+    require(std::abs(off) < 0.01, std::format("a swivel of {} in a frame turned {:.2f} from it", swivel, off));
+  }
+  // A sample that measures no rotation or no gravity, a phone exactly on its side, or a fifth of a second with no sample is
+  // no swivel, nor is there one across it.
+  for(std::string const what : {"no rotation", "no gravity", "on its side", "no sample"}) {
+    made_up_device device{.screen{.orientation{TILT_LANDSCAPE_RIGHT}, .settled{true}, .width{1206}, .height{2622}}};
+    device.start(0, 0);
+    tilt_vec3 const spin{held(0, 0).x * 4, 0, 0};
+    for(int frame{0}; frame != 30; ++frame) device.frame(held(0, 0), {.flying{true}}, 1, spin);
+    require(device.frame(held(0, 0), {.flying{true}}, 1, spin)->swivel > 3, "the device wasn't swivelling");
+    if(what == "no sample") {
+      for(int frame{0}; frame != 12; ++frame) {
+        device.now += 1.0 / 60;
+        require(!device.centre.read(std::nullopt, device.screen, 1, device.now), "a tilt was read from no sample");
+      }
+    } else {
+      auto const gravity{what == "on its side" ? tilt_vec3{0, -1, 0} : what == "no gravity" ? tilt_vec3{nan, 0, 0} : held(0, 0)};
+      auto const gap{device.frame(gravity, {.flying{true}}, 1, what == "no rotation" ? tilt_vec3{nan, 0, 0} : spin)};
+      require(gap->swivelled == 0 && gap->swivel == 0, "a swivel was made up of " + what);
+    }
+    auto const after{device.frame(held(0, 0), {.flying{true}})};
+    require(after->measured && after->swivelled == 0 && after->swivel == 0, "a swivel was made up across " + what);
+  }
+  // Lifted from flat over the face to where a swivel turns the pilot its own way again, in a fifth of a second and swivelling
+  // right all along: it goes the other way for less than half a second after.
+  for(auto const orientation : {TILT_LANDSCAPE_RIGHT, TILT_LANDSCAPE_LEFT}) {
+    swivelling lifted{{.screen{.orientation{orientation}, .settled{true}, .width{1206}, .height{2622}}}, {0, -90, 0}, geometry};
+    motion const lift{[](double const seconds){return hold{40 * seconds, -90 + 23 * std::min(5 * seconds, 1.0), 0};}};
+    double wrong{0};
+    for(int frame{1}; frame <= 120; ++frame) {
+      double const before{lifted.swivelled};
+      lifted.frame(lift, frame / 60.0);
+      if(lifted.swivelled < before) wrong = frame / 60.0;
+    }
+    require(wrong > 0.1 && wrong < 0.7 && lifted.turned > 30, std::format("lifted from over the face, a swivel went the other way for {:.2f} s and turned {:.2f} in two", wrong, lifted.turned));
+  }
+  // Brought in a tenth of a second from upright to where a swivel over the face turns nothing, and then swivelled 60 degrees a
+  // second: it turns the pilot for about half a second only.
+  {
+    swivelling brought{{.screen{.orientation{TILT_LANDSCAPE_RIGHT}, .settled{true}, .width{1206}, .height{2622}}}, {0, 0, 0}, geometry};
+    brought.follow([](double const seconds){return hold{60 * std::max(seconds - 0.1, 0.0), -69 * std::min(10 * seconds, 1.0), 0};}, 4);
+    require(brought.furthest < 40, std::format("brought over the face, a swivel that turns nothing there turned the pilot {:.2f}", brought.furthest));
+  }
+  // Laid flat from upright in a third of a second with a small tremor, or from one sample to the next, face up or down, faster
+  // than the hold steadied follows: no more is turned than the tremor could.
+  for(double const over : {1.0, -1.0}) {
+    made_up_device const device{.screen{.orientation{TILT_LANDSCAPE_RIGHT}, .settled{true}, .width{1206}, .height{2622}}};
+    for(double phase{0}; phase < 2 * pi; phase += pi / 4) {
+      swivelling hand{device, {0, 0, 0}, geometry};
+      hand.follow([&](double const seconds){
+        double const shake{0.5 * std::sin(2 * pi * 9 * seconds + phase)};
+        return hold{shake, over * 90 * std::min(3 * seconds, 1.0) + shake, shake};
+      }, 2);
+      require(std::abs(hand.swivelled) < 3 && hand.furthest < 2, std::format("laid flat, a tremor measured {:.2f} and turned the pilot {:.2f}", hand.swivelled, hand.furthest));
+    }
+    made_up_device laid{device};
+    laid.start(0, 0);
+    for(int frame{0}; frame != 30; ++frame) laid.frame(held(0, 0), {.flying{true}});
+    auto const flat{laid.frame({0, 0, -over}, {.flying{true}}, 1, {2, 1, 0})};
+    require(flat->measured && flat->swivelled == 0 && flat->swivel == 0, "laid exactly flat at once, the pilot turned");
+  }
+  // What isn't measured turns nothing.
+  for(double const odd : {nan, std::numeric_limits<double>::infinity()}) {
+    require(tilt_swivel_rate({0, 0, -1}, {0, odd, 0}) == 0 && tilt_swivel_rate({odd, 0, 0}, {1, 1, 1}) == 0, "a swivel is made of no measurement");
+    double behind{0.5};
+    require(tilt_swivel_step(&behind, odd, 0.01) == 0 && behind == 0, "a swivel that is no number turned the pilot");
+    behind = odd;
+    require(tilt_swivel_step(&behind, 0.5, 0) == 0 && behind == 0.5, "a play that is no number is kept");
+  }
+  require(tilt_swivel_rate({0, 0, 0}, {1, 1, 1}) == 0, "a swivel is made of no gravity");
+  require(std::abs(tilt_swivel_rate({-1, 0, 0}, {-1e300, 1e300, 1e300}) - TILT_SWIVEL_FASTEST) < 1e-9, "the fastest swivel isn't kept to");
 }
 
 void centre_checks() {
@@ -969,9 +1282,9 @@ void walking_hand_checks() {
   // The frame the pilot steps out in steers nothing, as in the game.
   device.frame(ios::walking_gravity(-1), {.flying{true}, .stepped_out{true}});
   double seconds{0};
-  for(int frame{0}; frame != 62 * 60 && walk.player() == game::player_mode::on_foot; ++frame) {
+  for(int frame{0}; frame != 70 * 60 && walk.player() == game::player_mode::on_foot; ++frame) {
     seconds = frame / 60.0;
-    auto const tilt{device.frame(ios::walking_gravity(seconds), {.flying{true}})};
+    auto const tilt{device.frame(ios::walking_gravity(seconds), {.flying{true}}, 1, ios::walking_rotation(seconds))};
     game::input_state input;
     ios::walk_by_tilt(input, *tilt, walk.pilot());
     if(auto const *const stretch{ios::walking_stretch_at(seconds)}) {
@@ -1021,6 +1334,7 @@ int main() {
   walk_shape_checks();
   walking_checks();
   centre_checks();
+  swivel_checks();
   unfolded_sign_checks();
   walking_hand_checks();
   std::cout << "tilt maps to the stick and flies the aircraft" << std::endl;

@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include "game/preferences.h"
+#include "graphics/menu_screen.h"
 #include "launch_options.h"
 #include "platform/key_codes.h"
 #include "render/framebuffer.h"
@@ -52,6 +53,7 @@ struct shown_frame {
   bool flight_started{false};                                                  // This is a flight's first frame.
   bool radio{false};                                                           // Out of flight for a radio message.
   bool menu_text{false};                                                       // A page asking for typing, such as a pilot's name.
+  bool back{true};                                                             // BACK does something on the page.
   bool settings{false};                                                        // The main menu, a paused flight's too, where settings may be changed.
   bool naming{false};                                                          // Typing a name or number, rather than keys of a page.
   bool stepped_out{false};                                                     // The pilot left an aircraft since the last frame,
@@ -63,9 +65,11 @@ struct shown_frame {
   std::bitset<game::control_count> lit;
   bool chasing{false};
   bool pages{false};
-  // Where the gauges are in the frame shown, in its pixels, while flying an aircraft; the frame is size.
+  // Where the gauges are in the frame shown, in its pixels, while flying an aircraft.
   std::optional<frame_area> gauges;
-  render::video_size size{0, 0};
+  render::video_size size{0, 0};                                               // The frame's, in the menus too.
+  bool fills{false};                                                           // A menu that has the whole screen's shape,
+  render::video_size places{0, 0};                                             // and in what places on a menu are given.
 };
 
 // The game, flown by touch, tilt, keyboard and controller, a frame at a time from the display's refresh, as
@@ -84,6 +88,8 @@ public:
 
   // The 3D view's size, the screen's area clear of its rounded corners and notch in pixels, unless --resolution says.
   void set_view_size(render::video_size pixels);
+  // The screen that the menus' newer pages fill.
+  void set_menu_screen(graphics::menu_screen const &screen);
   // A key of a hardware keyboard, or an on-screen button standing for one, by its GLFW code.
   void key(int code, platform::key_action change, int modifiers);
   // A character typed, on the hardware or the on-screen keyboard, by the key with this code where known.
@@ -92,6 +98,16 @@ public:
   void control(game::control_id id);
   // Whether the view is from outside, however it was chosen.
   bool chasing() const noexcept;
+  // A finger on the menus, off the pad's buttons, in the pixels of the frame shown, at a time of frame()'s clock: a tap
+  // chooses what it lifts on, and a drag scrolls. In flight they do nothing.
+  void touch_menu(render::frame_point at, double now);
+  void move_on_menu(render::frame_point at);
+  void lift_from_menu(render::frame_point at, double held);
+  void cancel_menu_touch();
+  // The frame just made, of the menus or of flight, is on the screen, at a time of frame()'s clock.
+  void frame_seen(double now);
+  // Or it could not be shown, so nothing on it can be tapped.
+  void menu_unseen();
   // Leaving the screen, for the home screen or a call: flight pauses into the menu, as when the desktop window loses focus.
   void leave();
   // Advances to now, in seconds of a steady clock, and draws; false once the game has ended. A flight frame's timing ends
@@ -106,6 +122,10 @@ public:
   // The made-up hand's gravity now, for a run whose tilt the app reads as it does the device's: in the device's axes, its
   // screen in landscape right and mounted as its body. None for other runs.
   std::optional<tilt_vec3> hand_gravity() const;
+  // How fast that hand turns now, in radians a second about each of the same axes.
+  tilt_vec3 hand_rotation() const;
+  // When, in seconds of that hand's own clock.
+  double hand_time() const noexcept;
   // The label of the pad's button the walking hand holds, or null for none.
   char const *hand_button() const;
   // Whether the frame shown, at seconds from the start, is the one the launch options asked a capture of: once the

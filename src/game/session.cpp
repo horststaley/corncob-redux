@@ -7,6 +7,7 @@
 #include <numbers>
 #include <span>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 #include "maths/continuous.h"
 #include "maths/integer.h"
@@ -20,6 +21,8 @@
 namespace corncob::game {
 
 namespace {
+
+std::string_view constexpr boarded_notice{"Aircraft boarded - +/- throttle, arrows fly, Z/X rudder, F flaps, E exits"};
 
 bool has(resources::object_definition const &definition, world::object_property const property) noexcept {
   /// Keep original type properties distinct from each placed object's changing live flags
@@ -552,9 +555,9 @@ void session::enter_aircraft(unsigned int const index) {
     notice = "Aircraft re-entered";
     return;
   }
-  weapons.rearm();
   if(controlled_aircraft) theatre.objects[*controlled_aircraft].aircraft_parking_flags |= aircraft_parking::keep_pose;
   controlled_aircraft = index;
+  weapons.rearm();
   aircraft = flight::aircraft_state{};
   rocket_timer = {
     .previous_tick{static_cast<uint16_t>(fast_ticks >> 6)},
@@ -585,7 +588,7 @@ void session::enter_aircraft(unsigned int const index) {
   mode = player_mode::in_aircraft;
   remote = false;
   cockpit = true;
-  notice = "Aircraft boarded - +/- throttle, arrows fly, Z/X rudder, F flaps, E exits";
+  notice = boarded_notice;
 }
 
 void session::check_aircraft_entry() {
@@ -860,6 +863,9 @@ void session::advance(input_state const &input, std::optional<std::function_ref<
 }
 void session::advance_step(input_state const &requested, flight::time_step const step, std::optional<std::function_ref<void()>> const draw_frame) {
   std::array<input_state, 2> inputs{requested, second_input};
+  if(other) {
+    for(auto &each : inputs) each.accelerated_walking = false;                 // Two players' time never runs fast, so neither walks fast.
+  }
   auto &input{inputs.front()};
   if(course) input.weapons = {};
   if(recording && !paused && !visiting_tower) {
@@ -922,9 +928,9 @@ void session::advance_step(input_state const &requested, flight::time_step const
   // out takes no part from the step after.
   std::array<bool, 2> const playing{!out(state_of(0)), other && !out(state_of(1))};
   unsigned int const chosen{selected};
-  // The one selected goes first, so that a stage begins with the player the last ended with: choosing one costs the N64
-  // more than some stages do. Each step makes an even number of them before its picture and after it, so a stage's order is
-  // the same every step.
+  // The step begins with the first player, whoever is chosen, and each later stage with the player the last ended with, as
+  // changing player costs the N64 more than some stages do. A stage's order is the same every step.
+  select(0);
   auto each_player{[&](auto &&stage){
     for(unsigned int const player : {selected, selected ^ 1u}) {
       if(!playing[player]) continue;
@@ -1004,8 +1010,11 @@ void session::advance_step(input_state const &requested, flight::time_step const
   });
   weapons.collisions(observer);
   update_scenery();
-  select(chosen);
-  if(draw_frame) (*draw_frame)();
+  if(draw_frame) {
+    select(chosen);
+    (*draw_frame)();
+  }
+  select(0);                                                                   // Whoever the picture or the scenery's handlers left selected.
   each_player([&](input_state const &){
     meet_world(step);
   });
@@ -1217,8 +1226,10 @@ void session::each_state(std::function_ref<void(player_state &)> const change) {
 }
 void session::add_second_player(maths::world_position const &position, maths::angles const attitude) {
   /// The first player keeps their own state; the second begins aboard, and neither hears the radio, whose notices stop the game
-  if(other || course || recording || builder || map || visiting_tower) throw std::logic_error{"A second player cannot join this game"};
-  maths::world_position const start{position};                                  // The place may be one of the objects', which the pool moves.
+  // One player's aircraft can run out of time, even flown, and its slot be free or another's: then it is too late to join.
+  bool const kept{!controlled_aircraft || (theatre.objects[*controlled_aircraft].type == world::object_type::aircraft && theatre.objects[*controlled_aircraft].flags != 0)};
+  if(other || course || recording || builder || map || visiting_tower || !kept) throw std::logic_error{"A second player cannot join this game"};
+  maths::world_position const start{position};                                  // The place may be one of the objects', which the pool moves, or the first player's own, which choosing the second puts away.
   weapons.second_pool(true);
   other.emplace();
   select(1);
@@ -1238,20 +1249,22 @@ void session::add_second_player(maths::world_position const &position, maths::an
 void session::start_in_aircraft(maths::world_position const &position, maths::angles const attitude) {
   /// All the player had is new but how they like their view; the aircraft they had is gone, its slot free for the new one
   /// Looking around ends too, as on leaving an aircraft: it takes the stick from the aircraft
+  // What can run out of memory comes first; boarding then tells them the same in the room this has taken.
+  player_state fresh;
+  fresh.notice = boarded_notice;
   auto const flags{controlled_aircraft ? std::exchange(theatre.objects[*controlled_aircraft].flags, uint16_t{0}) : uint16_t{0}};
   auto const index{weapons.spawn(world::object_type::aircraft, position)};
   if(!index) {
     if(controlled_aircraft) theatre.objects[*controlled_aircraft].flags = flags;
     throw std::runtime_error{"No free aircraft slot"};
   }
-  player_state fresh;
   fresh.rear = rear;
   fresh.chase_view = chase_view;
   fresh.ground_detail = ground_detail;
+  fresh.person.position = maths::world_position{position};
   enemies.release(selected);                                                   // A rescue or a capture was the last life's.
   bool const cockpit_kept{cockpit};
   static_cast<player_state &>(*this) = std::move(fresh);
-  person.position = maths::world_position{position};
   theatre.objects[*index].attitude = attitude;
   enter_aircraft(*index);
   cockpit = cockpit_kept;
@@ -1754,16 +1767,23 @@ void session::set_experimental_clearance(bool const permitted) noexcept {
 void session::begin_scripted_flight(maths::world_position const &position, maths::angles const attitude, int16_t const speed,
                                     uint16_t const throttle, bool const flaps, uint32_t const seed, bool const experimental) {
   /// A new aircraft flying from here for a scripted flight: seeded, invulnerable and without radio messages
+  // One of two players starts again for it, first, as that changes nothing if there is no room.
+  if(other) start_in_aircraft(position, attitude);
   random = maths::random_source{seed};
   messages = false;
   set_invincible(true);
   set_experimental_clearance(true);
-  auto const index{weapons.spawn(world::object_type::aircraft, position)};
-  if(!index) throw std::runtime_error{"No free aircraft slot"};
-  auto &object{theatre.objects[*index]};
-  object.flags &= static_cast<uint16_t>(~0x104u);
-  if(experimental) object.flags |= 0x2000;
-  enter_aircraft(*index);
+  if(!other) {
+    auto const index{weapons.spawn(world::object_type::aircraft, position)};
+    if(!index) throw std::runtime_error{"No free aircraft slot"};
+    auto &object{theatre.objects[*index]};
+    object.flags &= static_cast<uint16_t>(~0x104u);
+    if(experimental) object.flags |= 0x2000;
+    enter_aircraft(*index);
+  } else if(experimental) {
+    theatre.objects[*controlled_aircraft].flags |= 0x2000;
+    aircraft.variant = flight::aircraft_variant::experimental;
+  }
   aircraft.position = position;
   aircraft.attitude = attitude;
   aircraft.world_to_body = maths::make_rotation(attitude);
@@ -1777,7 +1797,7 @@ void session::begin_scripted_flight(maths::world_position const &position, maths
   landing.stopped = false;
   left_ground = !aircraft.on_ground;
   retain_aircraft();
-  enemies.refresh_census(position);
+  refresh_enemies();
 }
 void session::refresh_enemies() {
   /// The enemies about the players still in the game are counted afresh, the selected one having come from elsewhere

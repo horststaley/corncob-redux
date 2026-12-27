@@ -16,8 +16,8 @@ namespace corncob::ios {
 // Gravity in the device's frame for the screen held in landscape right, turned clockwise by roll and tilted back from
 // upright by back, in degrees: what Core Motion measures, made up for the simulator, which measures none.
 tilt_vec3 held_at(double roll, double back);
-// That gravity as a device measures it in its own axes, its screen the way up given and mounted quarters quarter turns from
-// its body.
+// That gravity, or a rotation in the same axes, as a device measures it in its own axes, its screen the way up given and
+// mounted quarters quarter turns from its body.
 tilt_vec3 as_measured(tilt_vec3 held, tilt_orientation orientation, int quarters);
 
 // Core Motion's samples, 60 a second, as the app takes them.
@@ -41,9 +41,9 @@ struct shaky_hand {
 // A made-up hand for walking. Aboard an aircraft on the ground the screen is held 8.5 degrees left side down and tilted
 // back 45, and for half a second as the pilot steps out of it, tilted back 30. Then, in stretches from when the pilot is
 // first seen walking, it is level, turns the pilot left, then right, looks up, then down, coming back level after each,
-// and, held level, presses the pad's buttons to strafe left, then right: so level walks straight only if left and right
-// are measured from true level, and looks level only if stepping out took the centre. Last, tilted back 45 again, it
-// strafes the pilot back into the aircraft, which ends the walk.
+// swivels right about the vertical, then left as far, and, held level, presses the pad's buttons to strafe left, then
+// right: so level walks straight only if left and right are measured from true level, and looks level only if stepping
+// out took the centre. Last, tilted back 45 again, it strafes the pilot back into the aircraft, which ends the walk.
 struct walking_stretch {
   enum class meant {level, left, right, up, down, strafe_left, strafe_right, climb_in};
   char const *name;
@@ -53,29 +53,35 @@ struct walking_stretch {
   double back;
   meant what;
   char const *button{nullptr};                                                 // The pad's button held, by its label.
+  double swivel{0};                                                            // How fast the hold turns to the right about the vertical,
+                                                                               // in degrees a second.
 };
 // How long after stepping out the hand still holds the screen left side down.
 double constexpr stepping_out_seconds{0.5};
 inline constexpr walking_stretch walking_stretches[]{
   {"level", 0, 5, 0, 30, walking_stretch::meant::level},
-  {"turn left", 5, 11, -10, 30, walking_stretch::meant::left},
+  {"turn left", 5, 11, -5, 30, walking_stretch::meant::left},
   {"level after turning left", 11, 15, 0, 30, walking_stretch::meant::level},
-  {"turn right", 15, 21, 20, 30, walking_stretch::meant::right},
+  {"turn right", 15, 21, 10, 30, walking_stretch::meant::right},
   {"level after turning right", 21, 25, 0, 30, walking_stretch::meant::level},
   {"look up", 25, 30, 0, 20, walking_stretch::meant::up},
   {"level after looking up", 30, 36, 0, 30, walking_stretch::meant::level},
   {"look down", 36, 41, 0, 45, walking_stretch::meant::down},
   {"level after looking down", 41, 47, 0, 30, walking_stretch::meant::level},
+  {"swivel right", 47, 51, 0, 30, walking_stretch::meant::right, nullptr, 15},
+  {"swivel left", 51, 55, 0, 30, walking_stretch::meant::left, nullptr, -15},
   // The pilot faces so that this goes past the aircraft and on, by more than the 40 metres after which nearing it boards it.
-  {"strafe left", 47, 51, 0, 30, walking_stretch::meant::strafe_left, "\u25C0"},
+  {"strafe left", 55, 59, 0, 30, walking_stretch::meant::strafe_left, "\u25C0"},
   // Shorter, to stop more than the 20 metres short of the aircraft at which the pilot climbs in.
-  {"strafe right", 51, 53, 0, 30, walking_stretch::meant::strafe_right, "\u25B6"},
-  {"level after strafing", 53, 57, 0, 30, walking_stretch::meant::level},
-  {"climb in", 57, 62, 0, 45, walking_stretch::meant::climb_in, "\u25B6"},
+  {"strafe right", 59, 61, 0, 30, walking_stretch::meant::strafe_right, "\u25B6"},
+  {"level after strafing", 61, 65, 0, 30, walking_stretch::meant::level},
+  {"climb in", 65, 70, 0, 45, walking_stretch::meant::climb_in, "\u25B6"},
 };
 
 // The walking hand's gravity, seconds after walking began: negative before it has, and level after the last stretch.
 tilt_vec3 walking_gravity(double seconds);
+// How fast the walking hand turns then, in radians a second about each of the axes of that gravity.
+tilt_vec3 walking_rotation(double seconds);
 // The stretch the walking hand is in, seconds after walking began; none before or after them.
 walking_stretch const *walking_stretch_at(double seconds);
 
