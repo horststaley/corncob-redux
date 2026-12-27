@@ -41,7 +41,10 @@ stop() {
   [[ -z $running ]] || out=$running collect || true
   podman rm --force --time 5 --ignore "$NAME" > /dev/null 2>&1 || true
   [[ -z ${work:-} ]] || rm -rf "${work:?}"
-  ! podman container exists "$NAME" || die "The container $NAME could not be removed: it is still running."
+  # podman says 1 of one that isn't there, and more of what it can't tell.
+  local there=0
+  podman container exists "$NAME" || there=$?
+  (( there == 1 )) || die "The container $NAME could not be removed, or podman could not tell: it may still be running."
 }
 
 # One command at a time, as a run takes all the room it may have: another waits for this one.
@@ -66,15 +69,17 @@ free_disk() { df --output=avail --block-size=1G "$(podman info --format '{{.Stor
 
 # Waits up to MINUTES until the machine has room for a run, with its other work's share left. Prints why it waits.
 await_room() {
-  local minutes=$1 why='' last='' memory load
+  local minutes=$1 why='' last='' memory load disk
   local until=$(( SECONDS + minutes * 60 ))
   while :; do
     memory=$(awk '/^MemAvailable:/ { print int($2 / 1048576) }' "$machine/proc/meminfo")
     load=$(cut -d ' ' -f 1 "$machine/proc/loadavg")
+    disk=$(free_disk) || disk=
+    [[ $memory =~ ^[0-9]+$ && $load =~ ^[0-9]+\.[0-9]+$ && $disk =~ ^[0-9]+$ ]] || die "This machine's free memory, load or disk could not be read."
     if (( memory < MEMORY + SPARE )); then
       why="$memory GB of memory are free, of the $(( MEMORY + SPARE )) wanted: $MEMORY for this and $SPARE for the rest"
-    elif (( $(free_disk) < 40 )); then
-      why="$(free_disk) GB of podman's disk are free, of the 40 wanted"
+    elif (( disk < 40 )); then
+      why="$disk GB of podman's disk are free, of the 40 wanted"
     elif (( ${load%.*} >= $(nproc) - CPUS / 2 )); then
       why="the machine is busy, with a load of $load on $(nproc) processors"
     else
@@ -136,14 +141,17 @@ within() {
 made_by() { cat "$here/Containerfile" "$1" | sha256sum | cut -d ' ' -f 1; }
 
 # Whether no container that runs has VOLUME.
-idle() { [[ -z $(podman ps --quiet --filter "volume=$1") ]]; }
+idle() {
+  local using
+  using=$(podman ps --quiet --filter "volume=$1") && [[ -z $using ]]
+}
 
 # Copies the iOS builds, and what x86Sim translated of them, from the volume FROM: no simulator, nor what is on one. It is
 # only read, and nothing in it may have changed meanwhile.
 copy() {
   local from=$1
   podman volume exists "$from" || die "There is no volume $from."
-  idle "$from" || die "A container is using $from: run this again once it has ended."
+  idle "$from" || die "A container is using $from, or podman could not tell: run this again once it has ended."
   say "copying the iOS builds from $from"
   echo copying > "$home/volume"
   podman volume create "$NAME" > /dev/null
@@ -157,7 +165,9 @@ copy() {
     # The code translated of each build is in a folder of its own.
     for folder in cache/jc-*; do [ ! -d "$folder" ] || set -- "$@" "$folder"; done
     for folder; do cp -a "$folder" "/sim/${folder%/*}/"; done
-    [ -z "$(find "$@" -newerc /sim/began -print -quit)" ]' ||
+    # Apart from the test of it, so that a find that fails fails the copy.
+    changed=$(find "$@" -newercc /sim/began -print -quit)
+    [ -z "$changed" ]' ||
     die "The iOS builds could not be copied whole, or changed meanwhile: run this again."
   podman rm --force --time 5 "$NAME" > /dev/null
   echo here > "$home/volume"
@@ -178,8 +188,8 @@ download() {
     --network slirp4netns:allow_host_loopback=false,enable_ipv6=false --dns 1.1.1.1 \
     --cap-drop all --cap-add NET_ADMIN,SETUID,SETGID,SETPCAP --security-opt "seccomp=$work/seccomp.json" \
     --cpus "$CPUS" --cpu-shares 128 --memory "${MEMORY}g" --memory-swap "${MEMORY}g" --pids-limit 4000 \
-    --volume "$NAME:/sim" --volume "$here:/opt/x86sim:ro" --entrypoint /opt/x86sim/enter.sh "localhost/$NAME" \
-    /opt/x86sim/inside.sh fetch < /dev/null 9>&- &
+    --volume "$NAME:/sim" --volume "$here:/opt/corncob:ro" --entrypoint /opt/corncob/enter.sh "localhost/$NAME" \
+    /opt/corncob/inside.sh fetch < /dev/null 9>&- &
   wait $!
 }
 
@@ -206,8 +216,8 @@ setup() {
   [[ -z $from ]] || podman volume exists "$NAME" || copy "$from"
   missing=$(cut -f 3 "$here/devices.tsv" | sort -u)
   if podman volume exists "$NAME"; then
-    contain 10 --volume "$NAME:/sim" --volume "$here:/opt/x86sim:ro"
-    missing=$(podman exec "$NAME" /opt/x86sim/inside.sh missing)
+    contain 10 --volume "$NAME:/sim" --volume "$here:/opt/corncob:ro"
+    missing=$(podman exec "$NAME" /opt/corncob/inside.sh missing)
     podman rm --force --time 5 "$NAME" > /dev/null
   fi
   [[ -z $missing ]] || download "$missing"
@@ -215,8 +225,8 @@ setup() {
   echo here > "$home/volume"
   await_room 60
   graphics_card
-  contain 180 "${card[@]}" --volume "$NAME:/sim" --volume "$here:/opt/x86sim:ro"
-  within /opt/x86sim/inside.sh make
+  contain 180 "${card[@]}" --volume "$NAME:/sim" --volume "$here:/opt/corncob:ro"
+  within /opt/corncob/inside.sh make
   echo "ready $(made_by "$here/devices.tsv")" > "$home/volume"
   say "ready"
 }

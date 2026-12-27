@@ -287,16 +287,29 @@ case "$1 $2" in
   "volume rm") rm "$volumes/$3" ;;
   "image exists") [[ -f $MADE/image ]] ;;
   "image rm") rm -f "$MADE/image" ;;
-  "build "*) touch "$MADE/image" ;;
+  # What the image has in places of its own: the folder x86Sim is moved to, and the command that starts it.
+  "build "*) sed -nE 's|.*mv squashfs-root (\w+) .*|/opt/\1|p; s|.*> (/usr/\S+) .*|\1|p' "${@: -1}/Containerfile" > "$MADE/image" ;;
   "info "*) echo "$MADE" ;;
-  "ps "*) cat "$MADE/using" 2> /dev/null; exit 0 ;;
-  "container exists") [[ -f $container ]] ;;
+  "ps "*) [[ ! -f $MADE/podman-fails ]] || exit 125; cat "$MADE/using" 2> /dev/null; exit 0 ;;
+  "container exists") [[ ! -f $MADE/podman-fails ]] || exit 125; [[ -f $container ]] ;;
   "rm "*)
     # What runs in it ends with it.
     [[ ! -s $container ]] || kill -KILL -- "-$(cat "$container")" 2> /dev/null
     rm -f "$container"
     ;;
-  "run "*) [[ ! -f $container ]] && touch "$container" ;;
+  "run "*)
+    [[ ! -f $container ]] || exit 125
+    # A mount hides what the image has at its place: that may be only the empty /sim, made for one.
+    for (( i = 1; i < $#; ++i )); do
+      [[ ${!i} == --volume ]] || continue
+      j=$(( i + 1 ))
+      place=${!j#*:}
+      for held in $(cat "$MADE/image"); do
+        [[ $held/ != "${place%%:*}"/* && ${place%%:*}/ != "$held"/* ]] || { echo "${!j} covers the image's $held" >&2; exit 98; }
+      done
+    done
+    [[ " $* " != *" --detach "* ]] || touch "$container"
+    ;;
   "exec "*)
     shift 2
     if [[ $1 == sh && $3 == *tar* ]]; then
@@ -350,19 +363,33 @@ STAND_IN
   touch "$made/volumes/others"
   echo a-container > "$made/using"
   host_does setup --copy-from others
-  check "setup: a volume in use isn't copied" "$? $(tail -n 1 "$made/said") $(left)" is "1 A container is using others: run this again once it has ended. nothing"
+  check "setup: a volume in use isn't copied" "$? $(tail -n 1 "$made/said") $(left)" is "1 A container is using others, or podman could not tell: run this again once it has ended. nothing"
   rm "$made/using"
-  echo '[[ $* != *cp* ]]' > "$made/in-container"
+  check "setup: the image's own places are known here, for its mounts to be held against" "$(tr '\n' ' ' < "$made/image")" is "/opt/x86sim /usr/local/bin/x86sim "
+  touch "$made/podman-fails"
   host_does setup --copy-from others
-  check "setup: nor is one that changes meanwhile kept" "$? $(cat "$made/home/volume") $(left)" is "1 copying nothing"
+  check "setup: nor is one that podman can't tell of" "$? $(grep -c '^A container is using others' "$made/said")" is "1 1"
+  check "stop: a container that podman can't tell of is said to be left" "$(tail -n 1 "$made/said")" has "it may still be running"
+  rm "$made/podman-fails"
   # The copying itself, on folders in place of the two volumes.
   mkdir -p "$made"/from/{data/{runtimes/a-build,var/saved},cache/{jc-a-build,other}} "$made/sim"
   touch "$made/from/data/runtimes/a-build/system" "$made/from/cache/jc-a-build/code"
   cat > "$made/in-container" << 'STAND_IN'
 [[ $1 == sh ]] || exit 0
 script=${3//\/from/$MADE/from}
-sh -euc "${script//\/sim/$MADE/sim}"
+PATH=$MADE/meanwhile:$PATH sh -euc "${script//\/sim/$MADE/sim}"
 STAND_IN
+  mkdir "$made/meanwhile"
+  printf '#!/bin/sh\n/bin/cp "$@"; sleep 0.1; touch "$MADE/from/data/runtimes/a-build/system"\n' > "$made/meanwhile/cp"
+  chmod +x "$made/meanwhile/cp"
+  host_does setup --copy-from others
+  check "setup: nor is one kept that changed meanwhile" "$? $(tail -n 1 "$made/said") $(cat "$made/home/volume") $(left)" is "1 The iOS builds could not be copied whole, or changed meanwhile: run this again. copying nothing"
+  rm "$made/meanwhile/cp"
+  printf '#!/bin/sh\nexit 1\n' > "$made/meanwhile/find"
+  chmod +x "$made/meanwhile/find"
+  host_does setup --copy-from others
+  check "setup: nor one whose changes could not be looked for" "$? $(cat "$made/home/volume")" is "1 copying"
+  rm "$made/meanwhile/find"
   host_does setup --copy-from others
   local copied=$?
   check "setup: the iOS builds and their translated code alone are copied" "$(cd "$made/sim" && find . -type f | sort | tr '\n' ' ')" is "./began ./cache/jc-a-build/code ./data/runtimes/a-build/system "
@@ -372,6 +399,13 @@ STAND_IN
   mv "$made/volumes/corncob-simulators" "$made/kept" && mv "$made/home/volume" "$made/kept-state"
   setsid -w env MACHINE="$machine" CORNCOB_SIMULATORS_HOME="$made/home" "$repository/ports/ios/x86sim/x86sim.sh" setup > "$made/said" 2>&1 < /dev/null
   check "setup: with no copy, nothing is downloaded unless a person says so" "$? $(tail -n 1 "$made/said") $(ls "$made/volumes")" is "1 A person has to run this, at a terminal. others"
+  # A terminal of its own, on which a person says yes.
+  fresh
+  MACHINE=$machine CORNCOB_SIMULATORS_HOME=$made/home script --quiet --return --command "'$repository/ports/ios/x86sim/x86sim.sh' setup" /dev/null <<< yes > "$made/said" 2>&1
+  check "setup: once one does, iOS is downloaded and the simulators are made" "$? $(cut -d ' ' -f 1 "$made/home/volume") $(asked | grep -oE 'inside.sh [a-z]+' | tr '\n' ' ')$(left)" is "0 ready inside.sh fetch inside.sh make nothing"
+  check "setup: the download alone has a network, which enter.sh closes the private ones of" "$(asked | grep '^podman run' | grep -v -- '--network none' | grep -oE -- '--(network|cap-add|entrypoint) [^ ]+' | tr '\n' ' ')" \
+    is "--network slirp4netns:allow_host_loopback=false,enable_ipv6=false --cap-add NET_ADMIN,SETUID,SETGID,SETPCAP --entrypoint /opt/corncob/enter.sh "
+  rm "$made/volumes/corncob-simulators"
   mv "$made/kept" "$made/volumes/corncob-simulators" && mv "$made/kept-state" "$made/home/volume"
 
   echo "$passes" > "$made/in-container"
@@ -423,6 +457,9 @@ STAND_IN
   echo 39 > "$made/disk"
   host_does run "$commit" --wait 0 --out "$made/results"
   check "run: and a full disk" "$? $(tail -n 1 "$made/said")" is "4 There was no room in 0 minutes: 39 GB of podman's disk are free, of the 40 wanted."
+  echo > "$made/disk"
+  host_does run "$commit" --wait 0 --out "$made/results"
+  check "run: a disk that can't be read is not taken for room" "$? $(tail -n 1 "$made/said") $(asked | grep -c '^podman run')" is "1 This machine's free memory, load or disk could not be read. 0"
   echo 195 > "$made/disk"
 
   : > "$made/github/artifact"

@@ -52,7 +52,7 @@ make() {
   local role model build new
   [[ -z $(missing) ]] || die "These iOS builds aren't here: $(missing)"
   # What simulators that aren't here left in the iOS builds, where those were copied.
-  x86sim device prune
+  x86sim device prune || die "x86Sim could not look through its simulators"
   while IFS=$'\t' read -r -u 3 role model build; do
     new=new-$role
     x86sim device delete "$new" --stop > /dev/null 2>&1
