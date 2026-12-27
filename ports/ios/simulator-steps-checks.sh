@@ -1132,7 +1132,7 @@ pauses() {
   check "shaky: and so are its words for a pause" "$(cat "$(dirname "$0")/src/touch_game.cpp")" has \
     '"shaky hand, " << window.name << ": a pause, or time out of flight, fell in it'
   for flown in raw steadied; do
-    options="--theatre=white_sands --renderer=gpu --simulate-tilt=shaky"
+    options="--telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt=shaky"
     [[ $flown == raw ]] && options+=" --raw-tilt"
     flight measured measured
     flying_shaky

@@ -555,12 +555,14 @@ take() {
   (( time == 1 )) || (( lost_left -= SECONDS - began ))
 }
 
-# The shaky hand's flight, raw or steadied as FLOWN says, which must be measured over each of its stretches.
+# The shaky hand's flight, raw or steadied as FLOWN says, which must be measured over each of its stretches. It records its
+# session whatever the simulator's setting, since lose_paused reads it.
 fly_shaky() {
   local name=shaky-$1 stretch raw_tilt=
   shaky=$1
   [[ $shaky == raw ]] && raw_tilt=--raw-tilt
-  take "$name" 150 0 --theatre=white_sands --renderer=gpu --simulate-tilt=shaky ${raw_tilt:+"$raw_tilt"} --seconds="$shaky_seconds" --no-sound --no-music
+  take "$name" 150 0 --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt=shaky ${raw_tilt:+"$raw_tilt"} \
+    --seconds="$shaky_seconds" --no-sound --no-music
   for stretch in "${shaky_stretches[@]}"; do
     measured "$name" "$stretch" || { echo "::error::$name measured no flight $stretch"; failed=1; }
   done
