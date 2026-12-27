@@ -253,6 +253,10 @@ void check_vehicles(geometry_bank const &geometry) {
     attacker.type = world::object_type::flotsam_1;                             // Which such a van turns from, unharmed.
     attacker.flags = 9;
     weapons.damage(0, attacker);
+    for(unsigned int const nobody : {2u, 3u, ~0u}) {
+      auto const none{weapons.take_vehicle_effects(nobody)};
+      require(!none.capture_pending && !none.rescued, "a vehicle went for a player there isn't");
+    }
     auto const felt{weapons.take_vehicle_effects(near)};
     auto const spared{weapons.take_vehicle_effects(1 - near)};
     require((felt.capture_pending || felt.rescued) && !spared.capture_pending && !spared.rescued, "a vehicle did not go for the nearest player");

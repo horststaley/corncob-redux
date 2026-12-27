@@ -131,6 +131,7 @@ public:
   // Adds a pool of rounds for the second player after every other object, or takes it away again.
   void second_pool(bool wanted);
   void impact_sound() noexcept;
+  // What a vehicle met since last asked does to the player, 0 or 1; any other number has nothing, and changes nothing.
   vehicle_effects take_vehicle_effects(unsigned int player = 0);
   void observe_vehicle_site(uint16_t rest) noexcept;
   unsigned int scatter(world::placed_object const &source, unsigned int count, fragment_pattern pattern, flight::time_step step, uint8_t collision_group = 0);
