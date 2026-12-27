@@ -736,7 +736,15 @@ void walking_key_checks(std::filesystem::path const &scratch) {
       require(near(run({keys::left}, fast, rate, true).right, 0), ("Ctrl and an arrow turn the pilot" + about).c_str());
     }
   }
-  // As fast by the fixed steps of the capture tool.
+  // A glance to the side with Ctrl gets there no sooner in fast forward, part of the way there as at the end.
+  auto glance{[&](bool const fast){
+    game::session session{geometry, field};
+    session.update_frame(0, {});
+    for(int frame{1}; frame <= 3; ++frame) session.update_frame(frame / 60.0, {.view{.left{true}, .modifier{true}}}, fast);
+    return corncob::maths::word(session.camera().attitude.heading - session.pilot().attitude.heading) * 360.0 / 65'536.0;
+  }};
+  require(glance(false) > 40 && glance(false) < 70 && near(glance(true), glance(false)), std::format("a glance went {:.1f} degrees, and {:.1f} in fast forward", glance(false), glance(true)).c_str());
+  // As fast by the original's fixed steps.
   auto stepped{[&](bool const fast){
     game::session session{geometry, field};
     auto const from{session.pilot().attitude};
@@ -746,11 +754,14 @@ void walking_key_checks(std::filesystem::path const &scratch) {
       session.advance(input);
     }
     auto const to{session.pilot().attitude};
-    return std::pair{corncob::maths::word(from.heading - to.heading), corncob::maths::word(from.pitch - to.pitch)};
+    // One step of a glance goes about half the way.
+    for(int step{0}; step != (fast ? 10 : 1); ++step) session.advance({.accelerated_walking{fast}, .view{.left{true}, .modifier{true}}});
+    return std::array{corncob::maths::word(from.heading - to.heading), corncob::maths::word(from.pitch - to.pitch), corncob::maths::word(session.camera().attitude.heading - to.heading)};
   }};
-  auto const [turned, looked]{stepped(false)};
-  auto const [turned_fast, looked_fast]{stepped(true)};
+  auto const [turned, looked, glanced]{stepped(false)};
+  auto const [turned_fast, looked_fast, glanced_fast]{stepped(true)};
   require(turned > 5000 && std::abs(turned - turned_fast) < 100 && looked > 3000 && std::abs(looked - looked_fast) < 100, "fixed steps turn faster in fast forward");
+  require(glanced > 8000 && glanced < 10'000 && std::abs(glanced - glanced_fast) < 200, std::format("a glance by fixed steps went {}, and {} in fast forward", glanced, glanced_fast).c_str());
   // In flight the same keys fly.
   require(!held(bindings, {keys::left, keys::up}, false).turning() && !held(bindings, {keys::left, keys::up}, false).looking(), "the walking keys act in flight");
   require(bindings.at(static_cast<size_t>(roll_left)).matches_key(keys::left) && !bindings.at(static_cast<size_t>(roll_left)).meets(bindings.at(static_cast<size_t>(turn_left))),
@@ -1062,7 +1073,7 @@ void menu_checks(std::filesystem::path const &scratch) {
   auto const hints{corncob::resources::documentation_text(true, "hints.txt")};
   require(hints.find("toasting") == std::string_view::npos && hints.find("toasted") != std::string_view::npos, "hint typo was not corrected");
   auto const manual{corncob::resources::documentation_text(false, "corncob.doc")};
-  require(manual.find("T (hold): tenfold fast-forward") != std::string_view::npos && hints.find("Holding T advances everything") != std::string_view::npos, "manuals omitted restored fast-forward or the production fix");
+  require(manual.find("T (hold): tenfold fast-forward") != std::string_view::npos && hints.find("Holding T advances the world") != std::string_view::npos, "manuals omitted restored fast-forward or the production fix");
   require(manual.find("F9: toggle special flag") != std::string_view::npos && manual.find("Space: jump immediately") != std::string_view::npos, "manual omitted editor or walking keys");
 }
 

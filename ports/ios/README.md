@@ -80,8 +80,11 @@ slow turn you mean fade away.
 The arrow keys of a keyboard turn you too, at 90 degrees a second, and look up and
 down, at 60. While one turns you, and for half a second after, neither the tilt nor
 a swivel does. A view the keys raised or lowered stays so, and the tilt moves it
-from there, until **LEVEL** or the next centre levels it. Fast forward walks you
-faster, but turns you and looks up and down no faster.
+from there, until **LEVEL** or the next centre levels it. With tilt off or a
+controller connected, **LEVEL** leaves the view where the keys or the stick put it.
+Once the tilt walks you again, it goes on from there if a key has moved the view
+since the last centre, and otherwise levels it. Fast forward walks you faster, but
+turns you and looks about no faster.
 
 Swivelling the phone about the vertical, as when you turn on the spot with it,
 turns you as far as the phone turned, upright, leaning back or flat on a table:
@@ -106,10 +109,10 @@ straight for the tilt, and leaves you facing the way you then face.
 Tilting the top towards you looks up and away from you looks down, as far as
 you hold it: 2 degrees of view for each degree of tilt beyond the 2 that do
 nothing, up to the game's limit of nearly straight up or down. The view stays
-where it is while you hold the phone still, and comes back level when you
-bring the phone back to level. **▲** and **▼** walk forward and back. The
-sensitivity below scales the tilt's turn and look as it does the stick; a swivel
-turns you as far at any of them, but not with tilt off.
+where it is while you hold the phone still, and comes back level, or to where
+the keys left it, when you bring the phone back to level. **▲** and **▼** walk
+forward and back. The sensitivity below scales the tilt's turn and look as it does
+the stick; a swivel turns you as far at any of them, but not with tilt off.
 
 A controller's left stick on foot works as before, as a mouse does on the PC:
 it turns you, and looks up and down at a rate, through the original's joystick
@@ -148,7 +151,8 @@ iPhone Duo in a row below it.
 ### Buttons
 
 Every control in the game's key bindings is on the screen but the stick's pitch
-and roll, which the tilt flies, and so are the mission, score and help pages.
+and roll, which the tilt flies, and turning and looking up and down on foot,
+which the tilt does too; so are the mission, score and help pages.
 They are laid out for flying and for walking: the buttons change when you leave
 the aircraft or climb into one, and show only the controls that work there. The
 ones used most are on the screen; **MORE** opens a pop-out of the rest, which

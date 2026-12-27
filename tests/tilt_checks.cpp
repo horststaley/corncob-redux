@@ -737,6 +737,14 @@ void key_checks() {
     pilot.device.centre.level(pilot.device.now);
     pilot.hold_for(1, 0, 30, {}, fast);
     require(std::abs(pilot.view()) < 0.05, std::format("LEVEL left the view at {:+.1f}", pilot.view()));
+    // So it does with a key held as it is taken, which then looks on from level.
+    pilot.hold_for(0.5, 0, 30, up, fast);
+    pilot.device.centre.level(pilot.device.now);
+    pilot.hold_for(1 / 60.0, 0, 30, up, fast);
+    pilot.hold_for(1, 0, 30, {}, fast);
+    require(pilot.view() > 0.5 && pilot.view() < 1.5, std::format("LEVEL with a key held left the view at {:+.1f}", pilot.view()));
+    pilot.device.centre.level(pilot.device.now);
+    pilot.hold_for(1, 0, 30, {}, fast);
     // With tilt off the keys steer alone, and once it is on again the view goes on from where they left it.
     double const alone{pilot.hold_for(1, [](double){return held(-20, 30);}, {.right{true}, .down{true}}, fast, 0, 0)};
     double const lowered{pilot.view()};

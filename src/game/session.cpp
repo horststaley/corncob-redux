@@ -1164,9 +1164,11 @@ void session::move_player(input_state const &input, actor_effects const &effects
       }
     }
     if(input.view.below && mode == player_mode::in_aircraft) desired.pitch = 16'383;
-    int const divisor{std::max(2, 2 * step.normal / step.elapsed)};
+    // fast forward on foot looks around no faster than without it: ten of its steps go about as far as one of its usual ones
+    int const divisor{input.accelerated_walking ? 15 : std::max(2, 2 * step.normal / step.elapsed)};
     if(step.seconds > 0) {
-      double const gain{1 - maths::decay(0.5, step.seconds / timing::seconds_per_step)};
+      double const seconds{input.accelerated_walking ? step.seconds / timing::fast_forward_multiplier : step.seconds};
+      double const gain{1 - maths::decay(0.5, seconds / timing::seconds_per_step)};
       maths::turn(head_angles.heading, maths::word(desired.heading - head_angles.heading) * gain, head_fraction.x);
       maths::turn(head_angles.pitch, maths::word(desired.pitch - head_angles.pitch) * gain, head_fraction.y);
     } else {

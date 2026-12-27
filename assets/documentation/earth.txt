@@ -989,7 +989,8 @@ default brake binding is Period or keypad 0.
 
 Hold T to run the whole simulation ten times faster, on foot or in
 flight. Enemies, projectiles and production advance at the same rate;
-they no longer sleep while you travel. Release T for normal speed.
+they no longer sleep while you travel. On foot you still turn and look
+at your usual speed. Release T for normal speed.
 
 
 >  Why does using the rudder in flight just make me stall?

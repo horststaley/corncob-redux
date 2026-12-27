@@ -191,9 +191,9 @@ frame but the GPU renderer's, which shows each frame a frame late when
 Each integration step is at most 1/60 second. Long foreground intervals are capped
 at 100 ms of wall time before fast-forward is applied; suspension resets the
 host timestamp, so menus, lost focus and hidden tabs have no catch-up burst.
-Fast-forward turns the pilot on foot and looks up and down no faster than
-without it: the walking controls' stick is taken by the time that passes for the
-player, as the mouse is.
+Fast-forward turns the pilot on foot, looks up and down and glances aside with
+Ctrl no faster than without it: the walking controls are taken by the time that
+passes for the player, as the mouse is.
 
 Flight evaluates the original force and control laws using the current state,
 with elapsed-time integration, exponential inertia and retained fractional

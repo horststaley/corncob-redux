@@ -53,7 +53,8 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
                                        game::person_state const &pilot, double const now) {
   walking_turned turned{.by_key{keys.left != keys.right}};
   if(keys.turning()) key_turned = now;
-  if(centres != centre) {
+  bool const centred{centres != centre};
+  if(centred) {
     centre = centres;
     looked = false;
     raised = 0;
@@ -66,7 +67,8 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
     walk_by_tilt(input, steady, pilot, raised);
     turned.by_tilt = input.stick.roll != 0 || input.look_yaw != 0;
     turned.swivel = steady.swivel;
-    if(keys.looking()) input.look_pitch = 0;
+    // A key moves the view on from where it is, but from level where a centre was just taken.
+    if(keys.looking() && !centred) input.look_pitch = 0;
   }
   looked = looked || keys.looking();
   game::walk_by_keys(input, keys);
