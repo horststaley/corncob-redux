@@ -280,6 +280,27 @@ def summarise(session):
         print(f"  on foot by the {'made-up ' if source == 'made_up' else ''}tilt: {len(samples)} seconds sampled, turning {sum(1 for turn in turns if turn != 0)} of them, "
               f"mean turn {sum(abs(turn) for turn in turns) / len(turns):.1f} deg/s, fastest {max(abs(turn) for turn in turns):.1f}; "
               f"looking {min(looks):+.1f} to {max(looks):+.1f} degrees")
+        # Builds before GEN-203 measured no swivel.
+        swivels = [(number(sample.get("swivel")), number(sample.get("swivel_turn"))) for sample in samples if "swivel" in sample]
+        if swivels:
+            print(f"    the device swivelled {sum(abs(swivel) for swivel, _ in swivels):.0f} degrees in all, a second at a time, at most {max(abs(swivel) for swivel, _ in swivels):.0f} in one, "
+                  f"which turned the pilot {sum(abs(turn) for _, turn in swivels):.0f}")
+    # The pilot's own turning, from any cause, between one second and the next on foot, with no change of context between
+    # them. Half a turn or more in a second reads as less, so it is the least there was.
+    facing = 0
+    turned = []
+    before = None
+    for seconds, kind, fields in session.lines:
+        if kind == "context":
+            before = None
+        elif kind == "pilot":
+            heading = number(fields.get("heading"))
+            if before and seconds - before[0] < 1.5:
+                turned.append(abs((heading - before[1] + 180) % 360 - 180))
+            before = seconds, heading
+            facing += 1
+    if facing:
+        print(f"  on foot {facing} seconds sampled, the pilot turning at least {sum(turned):.0f} degrees in all, {sum(1 for turn in turned if turn >= 1)} of the seconds by a degree or more")
     for seconds, fields in session.kind("controller"):
         print(f"  {seconds:9.1f} s  controller {fields.get('state')}: {fields.get('category')}")
 
