@@ -97,7 +97,7 @@ std::optional<unsigned int> combat::allocate(bool const bullet) {
   for(unsigned int n{0}; n != count; ++n) {
     unsigned int const index{begin + cursor};
     cursor = (cursor + 1) % count;
-    if(theatre.objects[index].flags == 0) {
+    if(theatre.objects[index].flags == 0 && index != held_slot) {
       std::erase_if(contact_pairs, [index](uint64_t pair){return static_cast<uint32_t>(pair >> 32) == index || static_cast<uint32_t>(pair) == index;});
       firers[index] = 0;
       theatre.mark_slot(index, false);
@@ -121,6 +121,9 @@ std::optional<unsigned int> combat::owner(unsigned int const index) const noexce
   /// An empty slot is nobody's, whoever last fired from it
   if(index >= firers.size() || firers[index] == 0 || theatre.objects[index].flags == 0) return std::nullopt;
   return firers[index] - 1u;
+}
+void combat::hold_slot(std::optional<unsigned int> const index) noexcept {
+  held_slot = index;
 }
 void combat::clear_effects() noexcept {
   for(unsigned int i{scenery_count}; i != theatre.objects.size(); ++i) theatre.objects[i].flags = 0;

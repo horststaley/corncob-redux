@@ -1,0 +1,362 @@
+#include <algorithm>
+#include <cstdlib>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include "game/session.h"
+#include "resources/assets.h"
+#include "world/training.h"
+
+namespace {
+
+namespace game = corncob::game;
+namespace maths = corncob::maths;
+namespace world = corncob::world;
+using corncob::resources::geometry_bank;
+
+unsigned int constexpr lifetime{32'000};                                       // The steps a placed aircraft lasts.
+
+void require(bool const condition, std::string const &message) {
+  if(!condition) throw std::runtime_error{message};
+}
+
+world::theatre training(geometry_bank const &geometry) {
+  /// The practice field without its defences, whose fire would decide what is left standing
+  return world::generate_training(geometry, {.kla{.count{0}}, .vehicles{.count{0}}, .aaa{.count{0}}}, 1);
+}
+
+// One player who begins aboard a placed aircraft, and its place among the world's objects.
+struct sortie {
+  game::session session;
+  unsigned int slot;
+
+  sortie(geometry_bank const &geometry, world::theatre theatre, bool const reserve = false) :
+    session{geometry, std::move(theatre), reserve},
+    slot{static_cast<unsigned int>(std::ranges::find_if(session.world().objects, [this](auto const &object){
+      return object.type == world::object_type::aircraft && object.flags != 0 && object.position == session.craft().position;
+    }) - session.world().objects.begin())} {
+    require(session.player() == game::player_mode::in_aircraft && slot != session.world().objects.size(), "the player did not begin aboard");
+    session.press(game::action::toggle_messages);
+  }
+  world::placed_object &aircraft() {
+    return const_cast<world::theatre &>(session.world()).objects[slot];
+  }
+  void wait(unsigned int const steps, game::input_state const &input = {}) {
+    for(unsigned int step{0}; step != steps; ++step) session.advance(input);
+  }
+  void leave() {
+    session.press(game::action::eject);
+    require(session.player() == game::player_mode::on_foot, "the pilot did not step out");
+  }
+  void leave_high() {
+    // By parachute, the aircraft diving into the ground on its side without them.
+    session.relocate({.title{}, .position{session.world().start.x, session.world().start.y + 200'000, 20'000}});
+    const_cast<corncob::flight::aircraft_state &>(session.craft()).attitude = {.heading{0}, .pitch{2000}, .roll{16'000}};
+    leave();
+    session.press(game::action::parachute);
+  }
+  void expire() {
+    require(aircraft().flags != 0, "the aircraft left was gone before its time");
+    aircraft().timer = 1;
+    wait(3);
+    require(aircraft().flags == 0, "an aircraft left behind outlasted its time");
+  }
+  // The pilot sees from where they are, and walks and turns.
+  void require_pilots_own(std::string const &when) {
+    auto own{[&]{
+      auto const camera{session.camera()};
+      auto const drawn{session.render_camera()};
+      return session.viewing_on_foot() && camera.position == session.pilot().position && drawn.position == camera.position
+        && camera.attitude.heading == session.pilot().attitude.heading && !camera.cockpit && !camera.rear_view && camera.player->on_foot;
+    }};
+    require(session.player() == game::player_mode::on_foot && own(), "the pilot lost their own view " + when);
+    auto const before{session.camera()};
+    wait(20, {.stick{.roll{-400}}, .walk_forward{true}});
+    auto const after{session.camera()};
+    require(own() && after.position != before.position && after.attitude.heading != before.attitude.heading, "the pilot could not walk and turn " + when);
+  }
+};
+
+void check_left(geometry_bank const &geometry) {
+  /// Left at once, the aircraft's time runs out with the pilot on foot; from then on it is no longer theirs
+  sortie one{geometry, training(geometry)};
+  auto &session{one.session};
+  one.leave();
+  one.require_pilots_own("on stepping out");
+  one.wait(lifetime + 10);
+  require(one.aircraft().flags == 0, "an aircraft left behind outlasted its time");
+  one.require_pilots_own("once the aircraft ran out of time");
+  auto const old{session.craft().position};
+  session.press(game::action::toggle_remote);
+  session.press(game::action::throttle_up);
+  one.wait(20, {.throttle_up{true}});
+  require(!session.remote_control() && session.craft().position == old, "an aircraft that is gone was flown by remote control");
+  // Away from where it stood and back, nobody boards it.
+  const_cast<game::person_state &>(session.pilot()).position.y += 10'000;
+  one.wait(5);
+  const_cast<game::person_state &>(session.pilot()).position = maths::world_position{old};
+  one.wait(5);
+  one.require_pilots_own("where the aircraft was");
+}
+
+void check_fast_forward(geometry_bank const &geometry) {
+  /// The owner's own steps: out, S for 4 seconds, then T held down
+  sortie one{geometry, training(geometry)};
+  auto &session{one.session};
+  one.leave();
+  double now{0};
+  for(unsigned int frame{0}; frame != 4 * 60; ++frame) session.update_frame(now += 1.0 / 60, {.walk_backward{true}});
+  for(unsigned int frame{0}; frame != 115 * 60; ++frame) session.update_frame(now += 1.0 / 60, {}, true);
+  require(one.aircraft().flags == 0, "115 seconds of fast forward were not the aircraft's time");
+  one.require_pilots_own("in fast forward");
+}
+
+void check_flown(geometry_bank const &geometry) {
+  /// An aircraft lasts as long as it is flown, and long enough after for its pilot to come back to it
+  sortie one{geometry, training(geometry)};
+  auto &session{one.session};
+  one.wait(lifetime + 1000);
+  require(session.player() == game::player_mode::in_aircraft && one.aircraft().flags != 0 && one.aircraft().type == world::object_type::aircraft, "an aircraft ran out of time under its pilot");
+  one.leave();
+  one.require_pilots_own("on stepping out late");
+  require(one.aircraft().has(world::object_flag::present), "the aircraft was not there on stepping out late");
+  one.wait(lifetime / 4);
+  require(one.aircraft().has(world::object_flag::present), "an aircraft flown for long was gone soon after it was left");
+  const_cast<game::person_state &>(session.pilot()).position.y += 10'000;
+  one.wait(5);
+  const_cast<game::person_state &>(session.pilot()).position = maths::world_position{session.craft().position};
+  one.wait(5);
+  require(session.player() == game::player_mode::in_aircraft, "the pilot could not board their aircraft again");
+}
+
+void check_just_left(geometry_bank const &geometry) {
+  /// Left with next to no time to go, whichever step that is, the aircraft does not go at once
+  for(uint16_t const time : {uint16_t{0}, uint16_t{1}, uint16_t{2}}) {
+    for(unsigned int const aboard : {1u, 2u, 3u}) {
+      sortie one{geometry, training(geometry)};
+      one.aircraft().timer = time;
+      one.wait(aboard);
+      one.leave();
+      one.wait(1000);
+      require(one.aircraft().has(world::object_flag::present), "an aircraft was gone as soon as it was left");
+      one.require_pilots_own("after leaving an aircraft at the end of its time");
+    }
+  }
+}
+
+void check_remote(geometry_bank const &geometry) {
+  /// Flown from the ground the aircraft does not run out of time either, and the view stays with the pilot
+  sortie one{geometry, training(geometry)};
+  auto &session{one.session};
+  one.leave();
+  session.press(game::action::toggle_remote);
+  one.aircraft().timer = 1;
+  one.wait(100);
+  require(session.remote_control() && one.aircraft().has(world::object_flag::present), "an aircraft flown by remote control ran out of time");
+  require(session.viewing_on_foot() && session.camera().position == session.pilot().position, "remote control took the pilot's view");
+  auto const throttle{session.craft().throttle};
+  one.wait(5, {.throttle_up{true}});
+  require(session.craft().throttle > throttle, "remote control stopped working");
+  session.press(game::action::toggle_remote);
+  one.expire();
+  one.require_pilots_own("once an aircraft flown by remote control ran out of time");
+}
+
+void check_destroyed(geometry_bank const &geometry) {
+  /// Crashed after its pilot left it, or blown up where it stood, the aircraft takes nothing of the pilot's with it
+  for(bool const remote : {false, true}) {
+    sortie one{geometry, training(geometry)};
+    auto &session{one.session};
+    one.leave_high();
+    if(remote) session.press(game::action::toggle_remote);
+    for(unsigned int step{0}; step != 20'000 && session.results().aircraft_lost == 0; ++step) session.advance({});
+    require(session.results().aircraft_lost == 1, "the aircraft left in the air did not crash");
+    for(unsigned int step{0}; step != 20'000 && !session.pilot().standing; ++step) session.advance({});
+    one.require_pilots_own("once the aircraft crashed");
+    session.press(game::action::toggle_remote);
+    one.require_pilots_own("with nothing left to fly by remote control");
+    one.expire();
+    one.require_pilots_own("once the wreck was gone");
+  }
+  for(bool const remote : {false, true}) {
+    sortie one{geometry, training(geometry)};
+    auto &session{one.session};
+    one.leave();
+    if(remote) session.press(game::action::toggle_remote);
+    const_cast<game::person_state &>(session.pilot()).position = maths::world_position{session.craft().position};
+    session.press(game::action::plant_charge);
+    const_cast<game::person_state &>(session.pilot()).position.y += 30'000;
+    session.press(game::action::arm_charges);
+    one.wait(20);
+    require(one.aircraft().type != world::object_type::aircraft, "the charge did not destroy the aircraft");
+    one.require_pilots_own("once the aircraft was blown up");
+    session.press(game::action::toggle_remote);
+    one.require_pilots_own("with a wreck to fly by remote control");
+    one.aircraft().flags = 0;                                                  // As anything else that takes it away.
+    one.require_pilots_own("once nothing was left of the aircraft");
+  }
+}
+
+void check_slot(geometry_bank const &geometry) {
+  /// What takes the slot of an aircraft that is gone is not the player's to move, fly, board or save
+  sortie one{geometry, training(geometry)};
+  auto &session{one.session};
+  one.leave();
+  one.expire();
+  auto &taken{one.aircraft()};
+  taken = {
+    .position{session.pilot().position.x + 30'000, session.pilot().position.y, 720},
+    .attitude{},
+    .type{world::object_type::aircraft},
+    .flags{geometry.definition(world::object_type::aircraft).flags},
+    .timer{20'000},
+    .aircraft_parking_flags{game::aircraft_parking::keep_pose},                // Not to be put in its row at the airfield.
+  };
+  const_cast<world::theatre &>(session.world()).mark_slot(one.slot, false);
+  auto const place{taken.position};
+  session.press(game::action::toggle_remote);
+  one.wait(50, {.throttle_up{true}});
+  require(!session.remote_control() && taken.position == place, "another aircraft in the slot was taken for the one left");
+  one.require_pilots_own("once the slot was another's");
+  // Another aircraft it is, so that boarding it begins afresh.
+  const_cast<game::person_state &>(session.pilot()).position = maths::world_position{place};
+  one.wait(3);
+  require(session.player() == game::player_mode::in_aircraft && session.craft().position == place && session.craft().throttle == 20, "the pilot boarded the aircraft that is gone");
+}
+
+void check_tower(geometry_bank const &geometry) {
+  /// A visit to the tower leaves the aircraft few flags, and boarded again none, but its slot is still taken
+  world::theatre base;
+  base.start = maths::world_position{0, 0, 720};
+  base.objects.push_back({
+    .position{30'000, 0, 0},
+    .attitude{},
+    .type{world::object_type::tower_doorway},
+    .flags{geometry.definition(world::object_type::tower_doorway).flags},
+    .timer{32'000},
+  });
+  sortie one{geometry, std::move(base), true};
+  auto &session{one.session};
+  one.leave();
+  auto &person{const_cast<game::person_state &>(session.pilot())};
+  person.position = {30'000, 0, 720};
+  one.wait(2);
+  require(session.take_tower(), "the pilot did not reach the tower");
+  session.resume_from_tower();
+  one.wait(2);
+  person.position = maths::world_position{session.craft().position};
+  one.wait(3);
+  require(session.player() == game::player_mode::in_aircraft, "the pilot did not board again after the tower");
+  // More shots than there are slots, whose blasts and bits go round all of them.
+  for(unsigned int step{0}; step != 6000; ++step) {
+    session.advance({.weapons{.missile{true}}});
+    require(one.aircraft().type == world::object_type::aircraft && !one.aircraft().has(world::object_flag::present), "something took the slot of an aircraft being flown");
+  }
+  one.leave();
+  one.wait(100);
+  require(one.aircraft().has(world::object_flag::present), "the aircraft was not there after the tower");
+  one.require_pilots_own("after the tower");
+  one.expire();
+  one.require_pilots_own("once the aircraft ran out of time after the tower");
+}
+
+void check_worlds_own(geometry_bank const &geometry) {
+  /// An aircraft of the world's own does not run out of time, though one saved when it still could in flight has none left
+  world::theatre saved;
+  saved.objects.push_back({
+    .position{0, 0, 720},
+    .attitude{},
+    .type{world::object_type::aircraft},
+    .flags{std::to_underlying(world::object_flag::present)},
+    .timer{0},
+  });
+  saved.start = {0, 0, 720};
+  game::session session{geometry, world::decode_theatre(world::encode_theatre(saved))};
+  auto &person{const_cast<game::person_state &>(session.pilot())};
+  auto &aircraft{const_cast<world::theatre &>(session.world()).objects.front()};
+  person.position = {0, 0, 720};
+  for(unsigned int step{0}; step != 3; ++step) session.advance({});
+  require(session.player() == game::player_mode::in_aircraft, "the pilot did not board the saved aircraft");
+  aircraft.timer = 0;
+  for(unsigned int step{0}; step != 10; ++step) session.advance({});
+  require(aircraft.timer == 0, "flying an aircraft of the world's own changed its time");
+  session.press(game::action::eject);
+  for(unsigned int step{0}; step != 10; ++step) session.advance({});
+  session.press(game::action::toggle_remote);
+  require(session.remote_control() && aircraft.has(world::object_flag::present), "an aircraft of the world's own stopped being the player's");
+}
+
+void check_ends(geometry_bank const &geometry) {
+  /// Whoever dies on foot looks on from there, with the aircraft they left or without it, and whoever dies aboard from it
+  for(bool const gone : {false, true}) {
+    sortie one{geometry, training(geometry)};
+    auto &session{one.session};
+    one.leave_high();
+    if(gone) one.expire();
+    auto &person{const_cast<game::person_state &>(session.pilot())};
+    person.parachute = false;
+    person.position.z = 60'000;
+    for(unsigned int step{0}; step != 4000 && !session.finished(); ++step) session.advance({});
+    require(session.player() == game::player_mode::dead && session.viewing_on_foot() && session.camera().position == session.pilot().position, "the view left a pilot who died on foot");
+  }
+  sortie one{geometry, training(geometry)};
+  auto &session{one.session};
+  session.relocate({.title{}, .position{session.world().start.x, session.world().start.y + 200'000, 100}});
+  one.aircraft().timer = 1;
+  one.wait(2);
+  require(session.player() == game::player_mode::dead && !session.viewing_on_foot() && session.camera().position == session.craft().position, "the view left the aircraft its pilot died in");
+}
+
+void check_saved(geometry_bank const &geometry) {
+  /// A sortie's end saves the aircraft flown, however long that was, or left standing, and not one that is gone
+  auto aircraft{[](game::session const &session){
+    auto const saved{world::decode_theatre(world::encode_theatre(session.snapshot()))};
+    return std::ranges::count_if(saved.objects, [&](auto const &object){
+      return object.type == world::object_type::aircraft && object.has(world::object_flag::present) && object.has(world::object_flag::player_contact) && object.timer != 0;
+    });
+  }};
+  sortie one{geometry, training(geometry)};
+  auto const others{std::ranges::count_if(one.session.snapshot().objects, [](auto const &object){return object.type == world::object_type::aircraft;}) - 1};
+  require(aircraft(one.session) == others + 1, "the aircraft flown was not saved");
+  one.aircraft().timer = 1;
+  one.wait(10);
+  require(aircraft(one.session) == others + 1, "an aircraft flown past its time was not saved");
+  one.leave();
+  one.wait(10);
+  require(aircraft(one.session) == others + 1, "the aircraft left standing was not saved");
+  one.expire();
+  require(std::ranges::count_if(one.session.snapshot().objects, [](auto const &object){return object.type == world::object_type::aircraft;}) == others, "an aircraft that is gone was saved");
+}
+
+} // anonymous namespace
+
+int main() {
+  /// The pilot who leaves an aircraft keeps their own view, place and controls, whatever becomes of it
+  geometry_bank const geometry{corncob::resources::engine_data_asset()};
+  std::pair<char const *, void(*)(geometry_bank const &)> constexpr checks[]{
+    {"left", check_left},
+    {"fast forward", check_fast_forward},
+    {"flown", check_flown},
+    {"just left", check_just_left},
+    {"remote", check_remote},
+    {"destroyed", check_destroyed},
+    {"slot", check_slot},
+    {"tower", check_tower},
+    {"world's own", check_worlds_own},
+    {"ends", check_ends},
+    {"saved", check_saved},
+  };
+  bool passed{true};
+  for(auto const &[name, check] : checks) {
+    try {
+      check(geometry);
+    } catch(std::exception const &error) {
+      std::cerr << name << ": " << error.what() << std::endl;
+      passed = false;
+    }
+  }
+  if(!passed) return EXIT_FAILURE;
+  std::cout << "Pilots keep their own view, place and controls" << std::endl;
+  return EXIT_SUCCESS;
+}

@@ -39,6 +39,7 @@ void exchange(player_values &a, player_values &b) noexcept {
   }
 }
 
+std::string_view constexpr remote_off_notice{"Remote flight controls off"};
 std::string_view constexpr boarded_notice{"Aircraft boarded - +/- throttle, arrows fly, Z/X rudder, F flaps, E exits"};
 
 bool has(resources::object_definition const &definition, world::object_property const property) noexcept {
@@ -322,9 +323,9 @@ void session::press(action const command) {
     }
     break;
   case action::toggle_remote:
-    if(mode == player_mode::on_foot && controlled_aircraft && !match) {
+    if(mode == player_mode::on_foot && remotely_flyable(*this) && !match) {
       remote = !remote;
-      notice = remote ? "Remote flight controls on" : "Remote flight controls off";
+      notice = remote ? "Remote flight controls on" : remote_off_notice;
     }
     break;
   default:
@@ -576,8 +577,11 @@ void session::enter_aircraft(unsigned int const index) {
   aircraft_contacts.clear();
   /// Entering a parked aircraft adopts its pose and variant and resets the original flight state
   auto &object{theatre.objects.at(index)};
+  // One that has been repaired at the tower has no flags left once boarded, as a free slot has none.
+  auto hold_slot{[&]{ weapons.hold_slot(object.flags == 0 ? std::optional{index} : std::nullopt); }};
   if(controlled_aircraft == index) {
     object.flags &= static_cast<uint16_t>(~std::to_underlying(world::object_flag::present));
+    hold_slot();
     mode = player_mode::in_aircraft;
     remote = false;
     cockpit = true;
@@ -614,6 +618,7 @@ void session::enter_aircraft(unsigned int const index) {
     damage.maximum_throttle = 0;
   }
   object.flags &= static_cast<uint16_t>(~std::to_underlying(world::object_flag::present));
+  hold_slot();
   mode = player_mode::in_aircraft;
   remote = false;
   cockpit = true;
@@ -678,6 +683,7 @@ void session::leave_aircraft() {
   retain_aircraft();
   theatre.objects.at(*controlled_aircraft).flags |= std::to_underlying(world::object_flag::present);
   theatre.mark_slot(*controlled_aircraft, false);
+  weapons.hold_slot(std::nullopt);
   reentry_allowed = false;
   mode = player_mode::on_foot;
   remote = false;
@@ -970,16 +976,9 @@ void session::advance_step(input_state const &requested, flight::time_step const
   }};
   advance_clock();
   if(step.clock_tick) frame = advance_frame(frame);
-  // A placed aircraft's time runs out in the end. With two players one lasts as long as it is flown, or looked on from by
-  // the one who died in it; left on foot, it is its pilot's no more once its time is up: its slot may be another's next.
-  if(other) {
-    each_state([&](player_state &state){
-      if(!state.controlled_aircraft) return;
-      auto &timer{theatre.objects[*state.controlled_aircraft].timer};
-      if((state.remote && !out(state)) || !on_foot_view(state)) timer = 32'000;
-      else if(timer == 0) state.controlled_aircraft.reset();
-    });
-  }
+  each_state([&](player_state &state){
+    keep_or_lose_aircraft(state);
+  });
   each_player([&](input_state const &input){
     walking = input.walk_forward || input.walk_backward || input.strafe != 0;
     if(!step.clock_tick) return;
@@ -1073,6 +1072,30 @@ void session::advance_step(input_state const &requested, flight::time_step const
   });
   judge(step);
   select(chosen);
+}
+void session::keep_or_lose_aircraft(player_state &state) {
+  /// A placed aircraft's time runs out in the end, though not the world's own aircraft's. One lasts as long as it is flown,
+  /// or looked on from by the one who died in it; left on foot, it is its pilot's no more once its time is up: its slot may
+  /// be another's next.
+  if(!state.controlled_aircraft) return;
+  if(state.remote && state.mode == player_mode::on_foot && !remotely_flyable(state)) {
+    state.remote = false;
+    state.notice = remote_off_notice;
+  }
+  if(*state.controlled_aircraft < weapons.stored_objects()) return;
+  uint16_t constexpr full_time{32'000};
+  auto &timer{theatre.objects[*state.controlled_aircraft].timer};
+  if((state.remote && !out(state)) || !on_foot_view(state)) {
+    // One player's is left alone until half is gone, so that it counts down as it always has in all but the longest flights.
+    if(other || timer < full_time / 2) timer = full_time;
+  } else if(timer == 0) {
+    state.controlled_aircraft.reset();
+    state.aircraft.velocity = maths::fixed_vector{0, 0, 0};                    // The enemies, who now aim at the pilot, lead their aim by it.
+  }
+}
+bool session::remotely_flyable(player_state const &state) const {
+  /// Whether a player has an aircraft that remote control can fly: not crashed, nor made a wreck by others
+  return state.controlled_aircraft && !state.airframe_destroyed && theatre.objects[*state.controlled_aircraft].type == world::object_type::aircraft;
 }
 void session::feel_enemies(actor_effects const &effects, flight::time_step const step) {
   /// What the actors' pass did to the player's view, course and freedom
@@ -1239,7 +1262,9 @@ bool session::viewing_on_foot() const {
   return on_foot_view(*this);
 }
 bool session::on_foot_view(player_state const &state) const {
-  /// The camera follows the pilot rather than the aircraft
+  /// The camera follows the pilot rather than the aircraft: always on foot, and once out if they weren't aboard, when the
+  /// aircraft is still there to be seen
+  if(state.mode == player_mode::on_foot) return true;
   return state.mode != player_mode::in_aircraft && (!state.controlled_aircraft || theatre.objects[*state.controlled_aircraft].has(world::object_flag::present));
 }
 maths::world_position session::observer_of(player_state const &state) const {
@@ -1271,7 +1296,7 @@ void session::each_state(std::function_ref<void(player_state &)> const change) {
 }
 void session::add_second_player(maths::world_position const &position, maths::angles const attitude) {
   /// The first player keeps their own state; the second begins aboard, and neither hears the radio, whose notices stop the game
-  // One player's aircraft can run out of time, even flown, and its slot be free or another's: then it is too late to join.
+  // One player's aircraft can be a wreck, or have no flags left after the tower: then it is too late to join.
   bool const kept{!controlled_aircraft || (theatre.objects[*controlled_aircraft].type == world::object_type::aircraft && theatre.objects[*controlled_aircraft].flags != 0)};
   if(other || course || recording || builder || map || visiting_tower || !kept) throw std::logic_error{"A second player cannot join this game"};
   maths::world_position const start{position};                                  // The place may be one of the objects', which the pool moves, or the first player's own, which choosing the second puts away.
