@@ -103,16 +103,27 @@ start_phone() {
 
 # One job, NAME, of these PARTS, which are all of one role: its own copy of that role's simulator, and simulator-run.sh on it.
 job() {
-  local name=$1 role=${2%%:*} began=$SECONDS status=0 parts='' before
+  local name=$1 role=${2%%:*} began=$SECONDS status=0 parts='' before watching=
   before=$(processors)
   shift
   [[ $role != iphone ]] || parts=${*#iphone:}
   local -x BOOT_LOG=$work/logs/$name-boot.log
+  # What the timed flights have of the machine, to tell what held them up where they froze.
+  if [[ $name == flights ]]; then
+    "$here/watch.py" record "$work/logs/flights-machine.csv" "$work/jobs/flights" "${WATCH_EVERY:-1}" 2> "$work/logs/flights-machine.err" &
+    watching=$!
+  fi
   {
     x86sim saved restore "corncob-$role" "run-$name" && x86sim gpu "run-$name" set nvidia && start_phone "$name" "$(model_of "$role")" &&
       SIMULATORS="$role"$'\t'"device-a64-run-$name"$'\t'"$(model_of "$role")" IPHONE_PARTS=$parts DEVICEHUBCTL=devicehubctl \
         "$runner" "$app" "$work/jobs/$name"
   } > "$work/logs/$name.log" 2>&1 || status=$?
+  if [[ -n $watching ]]; then
+    kill "$watching" 2> /dev/null || echo "::warning::What the machine did during the flights was not all recorded: $(tail -n 1 "$work/logs/flights-machine.err")" >> "$work/logs/$name.log"
+    wait "$watching" 2> /dev/null
+    "$here/watch.py" tell "$work/logs/flights-machine.csv" "$work/jobs/flights" > "$work/logs/flights-machine.md" 2>> "$work/logs/flights-machine.err" ||
+      echo "::warning::The flights could not be set beside what the machine did: $(tail -n 1 "$work/logs/flights-machine.err")" >> "$work/logs/$name.log"
+  fi
   # x86Sim's own log of the phone's boot, after what it said as it was asked for it.
   cat "$X86SIM_CACHE"/launcher-boot-*"run-$name".log >> "$BOOT_LOG" 2>&1
   # What a phone that failed still had running tells why.
@@ -202,6 +213,12 @@ run() {
     grep -HE '^::(error|warning)::' "$work"/logs/*.log | sed "s|^$work/logs/||"
     echo
     cat "$work"/status/*.txt
+    if [[ -s $work/logs/flights-machine.md ]]; then
+      echo
+      echo "The flights' speeds here follow what else the machine does, so they are no measure of the app's: GitHub's Macs give that."
+      cat "$work/logs/flights-machine.md"
+      echo
+    fi
     echo "Parts made: $(tr '\n' ' ' <<< "$made")"
     [[ ! -r /sys/fs/cgroup/memory.peak ]] || echo "Memory used at most, files kept in memory too: $(( $(< /sys/fs/cgroup/memory.peak) / 1048576 )) MB"
     [[ $asked == "$all" || $(sort <<< "$asked") == "$(sort <<< "$all")" ]] || echo "Only some of the parts were asked for."

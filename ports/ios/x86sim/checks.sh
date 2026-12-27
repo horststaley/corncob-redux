@@ -8,7 +8,7 @@
 set -uo pipefail
 export LC_ALL=C
 
-groups=(mac_tools simulators runs host)
+groups=(mac_tools simulators watch runs host)
 if (( $# == 0 )); then
   logs=$(mktemp -d) || exit 1
   problems=0 running=()
@@ -206,10 +206,33 @@ x86sim --phone device-a64-run-hands swipe 232 872 747 872 500"
   check "devicehubctl: so does one that isn't there" "$?" is 1
 }
 
+# watch.py, on counters that change while it looks.
+watch() {
+  local machine=$made/machine group=$made/machine/sys/fs/cgroup counted
+  mkdir -p "$group" "$machine/proc/pressure" "$made/runs"
+  touch "$made/runs/flight-cpu.log"
+  count() { # processors' seconds, the cap's ms, the disk's ms for all of it
+    printf 'usage_usec %d\nthrottled_usec %d\n' $(( $1 * 1000000 )) $(( $2 * 1000 )) > "$group/cpu.stat"
+    printf 'some avg10=0.00 total=%d\nfull avg10=0.00 total=%d\n' $(( $3 * 2000 )) $(( $3 * 1000 )) > "$group/io.pressure"
+  }
+  count 10 0 0
+  echo "cpu 0 0 0 0 0 0 0 0 0 0" > "$machine/proc/stat"
+  MACHINE=$machine timeout 1.6 "$here/watch.py" record "$made/watched.csv" "$made/runs" &
+  sleep 0.5
+  count 13 250 400
+  echo "cpu 800 0 0 1500 100 0 0 0 0 0" > "$machine/proc/stat"
+  wait
+  counted=$(python3 -I -c 'import csv, sys
+row = list(csv.DictReader(open(sys.argv[1])))[0]
+print(row["run"], *(round(float(row[name] or -1)) for name in sys.argv[2:]))' "$made/watched.csv" cpus held_back_ms io_some_% io_full_% machine_cpus)
+  check "watch: what grew in a second is told by its run" "$counted" is "flight-cpu 3 250 80 40 8"
+  check "watch: what there is no telling of is left out" "$(python3 -I -c 'import csv, sys; print(list(csv.DictReader(open(sys.argv[1])))[0]["memory_full_%"] or "none")' "$made/watched.csv")" is none
+}
+
 # The runs in the container, on a copy of the scripts whose simulator-run.sh is a stand-in with the same parts.
 runs() {
   local tree=$made/tree/ports/ios machine=$made/container
-  mkdir -p "$tree" "$machine/proc/self" "$machine/sys/class/net/lo" "$machine/sys/fs/cgroup" "$made/cache" "$made/app/Corncob.app"
+  mkdir -p "$tree" "$machine/proc/self" "$machine/sys/class/net/lo" "$machine/sys/fs/cgroup" "$machine/proc/pressure" "$made/cache" "$made/app/Corncob.app"
   cp -r "$here" "$tree/"
   sed -n '/^roles=/,/^fi$/p' "$ios/simulator-run.sh" > "$tree/simulator-run.sh"
   # It notes when it began and ended; it fails, ends early or leaves a part out as MADE/runs-PART says.
@@ -224,9 +247,15 @@ echo "begun $name" >> "$MADE/order"
 # While the flights are made, 8 of 24 processors are busy for ten seconds, 3 of them with the container's own work.
 if [[ $name == flights ]]; then
   sed -i -E 's/^cpu .*/cpu 5000 1000 1000 90000 70000 500 500 0 0 0/' "$MACHINE/proc/stat"
-  echo "usage_usec 40000000" > "$MACHINE/sys/fs/cgroup/cpu.stat"
+  printf 'usage_usec 40000000\nthrottled_usec 0\n' > "$MACHINE/sys/fs/cgroup/cpu.stat"
 fi
 sleep 0.3
+if [[ $name == flights ]]; then
+  # A flight of 3 s with a freeze of 1.5 s after its first second, and its log, the newest while it is recorded.
+  printf '# shown\nframe,start_s,total_ms\n0,0.0,900\n1,0.9,200\n2,1.1,16\n3,2.6,16\n' > "$2/flight-gpu-frame-times.log"
+  touch "$2/flight-gpu.log"
+  sleep 0.5
+fi
 echo "ended $name" >> "$MADE/order"
 echo "$name" | tee "$2/warm-up-$role.log" "$2/telemetry/$name.log" > "$2/$name.png"
 status=0
@@ -247,9 +276,11 @@ STAND_IN
   inside() {
     rm -f "$made/runs" "$made/order"
     { echo "cpu 0 0 0 80000 64000 0 0 0 0 0"; printf 'cpu%d 0 0 0 0 0 0 0 0 0 0\n' {0..23}; } > "$machine/proc/stat"
-    echo "usage_usec 10000000" > "$machine/sys/fs/cgroup/cpu.stat"
+    printf 'usage_usec 10000000\nthrottled_usec 0\n' > "$machine/sys/fs/cgroup/cpu.stat"
+    printf 'some avg10=0.00 avg60=0.00 avg300=0.00 total=0\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n' |
+      tee "$machine"/sys/fs/cgroup/{cpu,io,memory}.pressure "$machine"/proc/pressure/{cpu,io,memory} > /dev/null
     fresh
-    MACHINE=$machine WORK=$made/work APP_ZIP=$made/app.zip X86SIM_DATA=$made/data X86SIM_CACHE=$made/cache "$tree/x86sim/inside.sh" run "$@" > "$made/said" 2>&1
+    MACHINE=$machine WORK=$made/work APP_ZIP=$made/app.zip X86SIM_DATA=$made/data X86SIM_CACHE=$made/cache WATCH_EVERY=0.1 "$tree/x86sim/inside.sh" run "$@" > "$made/said" 2>&1
   }
 
   inside
@@ -266,9 +297,12 @@ small on device-a64-run-small, iPhone 17e"
   check "inside: where that can't be told, they say so" "$(grep '^duo: ' "$made/work/out/results.txt")" has " s, how busy the machine was could not be told"
   check "inside: others are made at the same time" "$(sed -n '3,6p' "$made/order" | grep -c begun)" is 4
   check "inside: what they leave is in one folder, with files of the same name kept apart" "$(cd "$made/work/out/simulator" && find . -type f | sort | tr '\n' ' ')" \
-    is "./duo.png ./flights.png ./hands.png ./ipad.png ./menus.png ./sending.png ./small.png ./telemetry/duo.log ./telemetry/flights.log ./telemetry/hands.log ./telemetry/ipad.log ./telemetry/menus.log ./telemetry/sending.log ./telemetry/small.log ./warm-up-duo.log ./warm-up-ipad.log ./warm-up-iphone-hands.log ./warm-up-iphone-menus.log ./warm-up-iphone-sending.log ./warm-up-iphone.log ./warm-up-small.log "
+    is "./duo.png ./flight-gpu-frame-times.log ./flight-gpu.log ./flights.png ./hands.png ./ipad.png ./menus.png ./sending.png ./small.png ./telemetry/duo.log ./telemetry/flights.log ./telemetry/hands.log ./telemetry/ipad.log ./telemetry/menus.log ./telemetry/sending.log ./telemetry/small.log ./warm-up-duo.log ./warm-up-ipad.log ./warm-up-iphone-hands.log ./warm-up-iphone-menus.log ./warm-up-iphone-sending.log ./warm-up-iphone.log ./warm-up-small.log "
   check "inside: every simulator is deleted" "$(asked | grep -c 'device delete run-.* --stop')" is 7
 
+  check "inside: the timed flights' freezes are in the results, beside what they had of the machine" "$(grep '^| flight-gpu ' "$made/work/out/results.txt")" has "| flight-gpu | 1 | 1.5 | 1.5 | 0 | 0 / 0 | 0 / 0 | 0 / 0 |"
+  check "inside: which say that they measure no speed" "$(cat "$made/work/out/results.txt")" has "no measure of the app's: GitHub's Macs give that."
+  check "inside: nothing goes on recording" "$(pgrep -fc "$tree/x86sim/watch.py")" is 0
   check "inside: each boot's own log is kept" "$(cat "$made/work/out/logs/duo-boot.log")" is "booting (pid 1)
 SpringBoard is up"
   touch "$made/refuses"

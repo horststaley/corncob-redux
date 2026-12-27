@@ -679,8 +679,15 @@ processors, and leaves the rest to the machine's other work. It waits until that
 memory and disk and 6 processors are free, an hour unless `--wait` says
 otherwise, and for another run of its own to end. Its timed flights run first,
 with no other simulator of its own beside them; the rest then run at the same
-time, on five simulators. The machine's other work can slow the flights, so
-`results.txt` says how many processors it kept busy during each job.
+time, on five simulators.
+
+A run here tells whether the flights work, not how fast the app is: GitHub's Macs
+are what tells that. The machine's other work slows the flights, and has frozen
+them for seconds at a time. One that is frozen as its 50 seconds end fails, as it
+should, and wants another run, by `--only flights`. `results.txt` has how many
+processors the other work kept busy during each job, and for each timed flight its
+freezes beside what the container then had of the processors, the disk, memory and
+the graphics card; `logs/flights-machine.csv` has that second by second.
 
 It tests only an app that GitHub built of that very commit: the build keeps the
 id of the files it was made from, `source-tree.txt`, and any other is refused. A
