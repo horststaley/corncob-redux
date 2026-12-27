@@ -762,7 +762,22 @@ void key_checks() {
     pilot.device.centre.level(pilot.device.now);
     pilot.hold_for(1, 0, 30, {}, fast);
     require(std::abs(pilot.view()) < 0.05, std::format("LEVEL left the view at {:+.1f}", pilot.view()));
-    // So it does with a key held as it is taken, which then looks on from level.
+    // As far down or up as the view goes, a key that would move it further leaves it as it was, also raised by keys before.
+    for(double const lift : {0.0, 0.5}) {
+      for(double const side : {1.0, -1.0}) {
+        game::walking_keys const further{.up{side > 0}, .down{side < 0}};
+        if(lift != 0) pilot.hold_for(lift, 0, 30, further, fast);
+        double const from{pilot.view()};
+        pilot.hold_for(2, 0, 30 - side * 55, {}, fast);
+        require(std::abs(pilot.view() - side * 87.89) < 0.01, std::format("tilted all the way the view was {:+.2f}", pilot.view()));
+        pilot.hold_for(0.1, 0, 30 - side * 55, further, fast);
+        pilot.hold_for(2, 0, 30, {}, fast);
+        require(std::abs(pilot.view() - from) < 0.05, std::format("a key at the limit moved the view from {:+.2f} to {:+.2f}", from, pilot.view()));
+        pilot.device.centre.level(pilot.device.now);
+        pilot.hold_for(1, 0, 30, {}, fast);
+      }
+    }
+    // LEVEL levels the view with a key held as it is taken too, which then looks on from level.
     pilot.hold_for(0.5, 0, 30, up, fast);
     pilot.device.centre.level(pilot.device.now);
     pilot.hold_for(1 / 60.0, 0, 30, up, fast);

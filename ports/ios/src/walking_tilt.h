@@ -71,6 +71,7 @@ public:
 private:
   std::optional<double> key_turned;                                            // When a turning key was last held.
   bool looked{false};                                                          // Whether keys have looked up or down since the tilt last held the view,
+  std::optional<double> looked_from;                                           // where the tilt then held it, in degrees, if it did,
   double raised{0};                                                            // and the degrees they left it raised by, from where the tilt holds it.
   unsigned int centre{0};                                                      // The centres taken when that was last so.
 };

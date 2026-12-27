@@ -13,6 +13,12 @@ double constexpr units_per_degree{65'536.0 / 360.0};
 // The least deflection of the stick, its roll and pitch together, that ends the swing under a parachute in the session.
 int constexpr swing_ending{33};
 
+// Where the tilt holds the view, in degrees, positive up: no further than the session lets the pilot look.
+double look_of(tilt_reading const &tilt) {
+  double constexpr limit{walking_look_limit / units_per_degree};
+  return std::clamp(tilt_walk_look(tilt.deflection.pitch, tilt.sensitivity), -limit, limit);
+}
+
 // The pilot's view, in degrees, positive up.
 double view_of(game::person_state const &pilot) {
   return -std::bit_cast<int16_t>(pilot.attitude.pitch) / units_per_degree;
@@ -38,7 +44,7 @@ void walk_by_tilt(game::input_state &input, tilt_reading const &tilt, game::pers
   // The session's yaw is positive left, as its headings are, and like them goes round: more than half a turn is the rest of
   // one the other way.
   input.look_yaw = static_cast<int16_t>(std::lround(-tilt.swivel * units_per_degree));
-  double const look{tilt_walk_look(tilt.deflection.pitch, tilt.sensitivity)};
+  double const look{look_of(tilt)};
   if(pilot.swing_frames > 0) {
     // Tilted forward or back past the dead zone, the stick moves enough to end the swing, as the original's does.
     if(look != 0 && std::abs(input.stick.roll) < swing_ending) input.stick.pitch = static_cast<int16_t>(look > 0 ? swing_ending : -swing_ending);
@@ -63,7 +69,12 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
   if(tilt) {
     auto steady{*tilt};
     if(key_turned && now - *key_turned < rest) steady.deflection.roll = steady.swivel = 0;
-    if(looked) raised = view_of(pilot) - tilt_walk_look(tilt->deflection.pitch, tilt->sensitivity);
+    if(looked) {
+      // From where the tilt held it as the key moved it, so that the tilt's move since then moves the view too. A key that
+      // couldn't move it, already as far up or down as it goes, leaves it raised as it was.
+      double const from{looked_from.value_or(look_of(*tilt))};
+      if(std::bit_cast<int16_t>(pilot.attitude.pitch) != walking_pitch(from + raised)) raised = view_of(pilot) - from;
+    }
     looked = false;
     walk_by_tilt(input, steady, pilot, raised);
     turned.by_tilt = (input.stick.roll != 0 && !looking_around) || input.look_yaw != 0;
@@ -72,6 +83,7 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
     if(keys.looking() && !centred) input.look_pitch = 0;
   }
   looked = looked || keys.looking();
+  looked_from = tilt && keys.looking() ? std::optional{look_of(*tilt)} : std::nullopt;
   game::walk_by_keys(input, keys);
   return turned;
 }
