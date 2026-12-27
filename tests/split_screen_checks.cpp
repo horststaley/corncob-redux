@@ -9,9 +9,11 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 #include "game/campaign.h"
 #include "game/front_end.h"
+#include "game/key_input.h"
 #include "game/session.h"
 #include "game/split_screen.h"
 #include "game/two_players.h"
@@ -153,8 +155,7 @@ void check_pads(corncob::resources::geometry_bank const &geometry) {
   hold(1, {});
   require(of(1, view)[0], "Back on foot changes only the panel, which isn't seen there");
   of(1, [](game::session &game){game.press(game::action::toggle_remote); return true;});
-  auto const remote{hold(1, {.stick{0, -32'767}, .a{true}})};
-  require(!remote[1].walk_forward && !remote[1].jump && remote[1].throttle_up && remote[1].stick.pitch < 0, "a controller does not fly by remote control");
+  require(!of(1, [](game::session const &game){return game.remote_control();}), "one who has left their aircraft in a dogfight flies it by remote control");
 }
 
 void check_start(corncob::resources::geometry_bank const &geometry) {
@@ -329,21 +330,22 @@ void check_readings(corncob::resources::geometry_bank &geometry, corncob::resour
   session.select(0);
   session.advance({});
   session.select(1);
-  require(session.player() == game::player_mode::dead && game::flight_line(session) == "OUT", "one who is out is not told so");
+  require(session.player() == game::player_mode::dead && game::flight_line(session) == "WINS 0-1  AIRCRAFT LOST", "one who is out is not told so");
   session.press(game::action::pause);
-  require(game::flight_line(session) == "OUT  PAUSED", "one who is out is not told that the game is paused");
+  require(game::flight_line(session) == "WINS 0-1  AIRCRAFT LOST  PAUSED", "one who is out is not told that the game is paused");
   session.press(game::action::pause);
   session.select(0);
   session.press(game::action::eject);
-  require(game::flight_line(session) == "ON FOOT", "one on foot is not told so");
+  require(game::flight_line(session) == "WINS 1-0  AIRCRAFT LOST", "one on foot is not told so");
   session.press(game::action::pause);
-  require(game::flight_line(session) == "ON FOOT  PAUSED", "one on foot is not told that the game is paused");
+  require(game::flight_line(session) == "WINS 1-0  AIRCRAFT LOST  PAUSED", "one on foot is not told that the game is paused");
 }
 
 void check_other(corncob::resources::geometry_bank const &geometry) {
   /// A player on foot is seen by the other until they die
   game::session session{geometry, world::load_theatre(game::two_player_world)};
-  game::begin_two_players(session);
+  session.start_in_aircraft({session.world().start.x, session.world().start.y, 1000}, {});
+  session.add_second_player({session.world().start.x + 20'000, session.world().start.y, 1000}, {});
   auto seen{[&]{
     auto const rival{session.render_camera(false).rival};
     return rival ? std::optional{rival->type} : std::nullopt;
@@ -474,6 +476,55 @@ void check_menu(corncob::resources::collection const &assets, std::filesystem::p
   require(again && again->training && !again->two_players, "the main menu does not fly the mission before a game for two again");
 }
 
+void check_end_keys(corncob::resources::geometry_bank const &geometry, corncob::resources::collection const &assets, std::filesystem::path const &scratch) {
+  /// At a match's end the keyboard's P begins another and Escape leaves; before it both show the menu
+  namespace keys = corncob::platform::key;
+  using enum game::interface_page;
+  game::campaign_store career{scratch};
+  auto session{std::make_unique<game::session>(geometry, world::load_theatre(game::two_player_world))};
+  game::begin_two_players(*session);
+  auto const front{std::make_unique<game::front_end>(assets, career, true)};
+  bool sound{false};
+  game::key_state state{session, *front, sound};
+  auto press{[&](int const key){
+    front->begin_flight();
+    game::handle_key(state, key, corncob::platform::key_action::release, 0);
+  }};
+  for(int const key : {static_cast<int>(keys::escape), static_cast<int>(keys::letter('P'))}) {
+    press(key);
+    require(front->current_page() == menu && !front->take_finish() && !session->is_paused(), "a key ended or paused a match that goes on");
+  }
+  auto lose{[&]{
+    for(unsigned int round{0}; round != game::dogfight::wins_needed; ++round) {
+      session->press(game::action::eject);
+      for(unsigned int step{0}; step <= game::dogfight::wait; ++step) session->advance({});
+    }
+  }};
+  lose();
+  require(session->contest()->over(), "five losses did not end the match");
+  press(keys::escape);
+  require(front->take_finish(), "Escape does not leave once a match is over");
+  // A mouse button held since before the end does nothing when it is let go; pressed again, it does what it is bound to.
+  auto &controls{front->options().bindings};
+  auto const pause{std::ranges::find(controls, game::control_id::pause, &game::control_binding::id)};
+  int const bound{std::exchange(pause->mouse, 3)};
+  auto button{[&](corncob::platform::key_action const change){
+    front->begin_flight();
+    game::handle_button(state, 3, change);
+  }};
+  state.consumed_button_releases.set(3);
+  button(corncob::platform::key_action::release);
+  require(session->contest()->over(), "a mouse button held as a match ended began another");
+  button(corncob::platform::key_action::press);
+  require(session->contest()->over(), "a mouse button acts before it is let go");
+  button(corncob::platform::key_action::release);
+  require(!session->contest()->over(), "a mouse button does not begin another match");
+  pause->mouse = bound;
+  lose();
+  press(keys::letter('P'));
+  require(front->current_page() == flight && !session->contest()->over() && !session->is_paused(), "P does not begin another match");
+}
+
 } // anonymous namespace
 
 int main(int const argc, char const *const argv[]) {
@@ -491,6 +542,7 @@ int main(int const argc, char const *const argv[]) {
   check_parachute(geometry, assets);
   check_menu(assets, scratch, false);
   check_menu(assets, scratch, true);
+  check_end_keys(geometry, assets, scratch);
   std::cout << "Two players share one screen, each with their own controller, view and readings" << std::endl;
   return EXIT_SUCCESS;
 }

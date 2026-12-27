@@ -29,6 +29,7 @@ int main(int const argc, char const *const argv[]) {
     for(unsigned int n{0}; n != 320; ++n) weapons.spawn(world::object_type::aircraft, {0, 0, 0});
     for(auto &object : theatre.objects) object.flags = full ? 1 : 0;
     theatre.objects[0] = initial;
+    theatre.empty_slots.clear();
     corncob::maths::fixed_vector const velocity{0, 0, 0};
     actors.advance({observer, observer, velocity, false, 0}, {data.signed_word(offset + 86), 5});
     corncob::tests::compare_actor(theatre.objects[0], corncob::tests::read_actor(data, offset + 93), i, "mortar");

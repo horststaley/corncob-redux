@@ -86,6 +86,7 @@ struct scene_settings {
   static double constexpr maximum_gunsight_size{3.0};
   double gunsight_size{1.0};                                                   // Multiplier after scaling from the original 640x350 display.
   double ground_range{8.0};                                                    // Ground-field spread relative to the original altitude-scaled range.
+  double simple_models{0};                                                     // N64 only: what reaches fewer pixels than this from its middle shows the original's model for middle distances.
   bool runway_detail{false};                                                   // Presentation only: runway joints, side stripes and edge lines.
   bool haze{false};                                                            // Presentation only: full-colour 3D view with distance haze and a sky gradient.
   bool sun_lighting{false};                                                    // Presentation only: polygon faces shaded by the sun.
@@ -146,6 +147,9 @@ private:
   // The frame's posed models, whose corners the RSP reads from memory after the frame is recorded: kept until the next
   // frame's scene starts, which the N64 starts only once the RSP has read them (rdp_backend::settle).
   std::vector<std::vector<resources::primitive>> posed_kept;
+  std::unordered_map<resources::model_address, double> model_radii;            // How far each model drawn so far reaches from its origin.
+  double model_radius(resources::model_address address);
+  static bool out_of_view(double radius, view_point const &origin, std::span<view_parameters const> views) noexcept;
 #endif
   std::vector<instrument_mark> panel_marks;                                    // The needles and marks the last frame's panel showed.
   std::shared_ptr<sharp_instruments const> sharp_dials;                       // Painted for the last frame size; shared by copies.

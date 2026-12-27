@@ -1,13 +1,17 @@
 #pragma once
 
+#include <array>
 #include <functional>
 #include <optional>
 #include <string>
+#include <type_traits>
+#include <vector>
 #include "flight/continuous.h"
 #include "flight/damage.h"
 #include "flight/landing.h"
 #include "game/actors.h"
 #include "game/combat.h"
+#include "game/dogfight.h"
 #include "game/map_view.h"
 #include "game/mission_builder.h"
 #include "game/pilot_motion.h"
@@ -88,12 +92,12 @@ struct input_state {
   map_input map{};
 };
 
-// One player: their person, aircraft, damage and view.
-struct player_state {
+// One player: their person, aircraft, damage and view. What can be copied as plain memory is kept together, as the player
+// selected changes several times a step, which costs the N64 far more a member at a time.
+struct player_values {
   flight::aircraft_state aircraft;
   flight::damage_state damage;
   uint32_t last_wall_damage{0};
-  std::vector<unsigned int> aircraft_contacts;
   std::optional<uint32_t> last_solid_damage;
   uint16_t sortie_flags{0};
   uint16_t aircraft_losses{0};
@@ -127,8 +131,18 @@ struct player_state {
   rocket_charge rocket_timer;
   portal_transfer pending_portal{portal_transfer::none};
   bool rocket_requested{false};
-  std::string notice;
   bool low_altitude{false};
+};
+static_assert(std::is_trivially_copyable_v<player_values>);
+struct player_state : player_values {
+  alignas(player_values) std::vector<unsigned int> aircraft_contacts;          // So that none of it lies in the padding the values end with, which select swaps too.
+  std::string notice;
+};
+
+// Where a player's aircraft starts.
+struct start_place {
+  maths::world_position position{0, 0, 0};
+  maths::angles attitude{};
 };
 
 // The world and its player, whose own state it inherits, so that the two stay apart. With two players it holds the state of
@@ -174,6 +188,8 @@ private:
   std::optional<player_state> other;                                           // With two players, the one not selected; the selected one's is this.
   unsigned int selected{0};
   input_state second_input;
+  std::optional<dogfight> match;
+  std::array<start_place, 2> places;                                           // Where the match's players start.
 
   static bool out(player_state const &state) noexcept;
   player_state const &state_of(unsigned int player) const noexcept;
@@ -183,7 +199,7 @@ private:
   maths::world_position observer_of(player_state const &state) const;
   unsigned int nearer_player(maths::world_position const &position) const;
   void feel_enemies(actor_effects const &effects, flight::time_step step);
-  void meet_world(flight::time_step step);
+  void meet_world();
   void move_player(input_state const &input, actor_effects const &effects, flight::time_step step);
   void fire_weapons(input_state const &input, flight::time_step step);
   void report(input_state const &input, unsigned int previous_objectives, flight::time_step step);
@@ -195,6 +211,28 @@ private:
   void find_surfaces();
   void check_aircraft_entry();
   void check_aircraft_collisions(flight::time_step step);
+  bool touches_aircraft(player_state const &state, unsigned int index) const;
+  void meet_object(unsigned int index, world::placed_object const &attacker, std::vector<unsigned int> &contacts, flight::time_step step);
+  // What hits one of two players in a step: objects their aircraft touches and the other's rounds, each as it was when
+  // found, and the other's aircraft (session_duel.cpp).
+  struct blow {
+    unsigned int index;
+    world::placed_object object;
+  };
+  struct blows {
+    std::vector<blow> contacts;
+    std::vector<blow> rounds;
+    std::optional<world::placed_object> target;                                // What of the player the rounds hit.
+    bool rammed{false};
+  };
+  std::optional<uint32_t> last_ram;                                            // When the two aircraft last met.
+  std::optional<world::placed_object> target(player_state const &state) const;
+  std::array<blows, 2> find_blows();
+  void suffer(blows const &found, flight::time_step step);
+  static bool lost(player_state const &state) noexcept;
+  bool may_fire(unsigned int player) const noexcept;
+  void judge(flight::time_step step);
+  void start_again(unsigned int player, start_place const &place);
   void keep_aircraft_out_of_solids(maths::world_position const &before, flight::time_step step);
   void keep_person_out_of_solids(maths::world_position const &before);
   void enter_portal(world::placed_object &portal, flight::time_step step);
@@ -228,6 +266,11 @@ public:
   // The selected player starts again, unhurt, aboard a new standard aircraft standing at this place with its engine off.
   // Throws if no aircraft can be placed.
   void start_in_aircraft(maths::world_position const &position, maths::angles attitude);
+  // Has the two players fight, each in a new aircraft at their own place. Whoever loses theirs starts again, at the place
+  // farther from the other. Once it is over the game is paused, and going on begins another.
+  void begin_dogfight(std::array<start_place, 2> const &starts);
+  dogfight const *contest() const noexcept;                                    // None unless they fight.
+  bool lost_aircraft() const noexcept;                                         // Whether the selected player has lost theirs in it, and not started again.
   // The second player's controls for the steps that follow; those given to the steps are the first's, whoever is selected.
   void set_second_input(input_state const &input) {
     second_input = input;
