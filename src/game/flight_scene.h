@@ -46,7 +46,8 @@ private:
 
 public:
   explicit approach_pilot(flight_scene const &scene) : scene{scene} {}
-  flight::control_input operator()(session &game);
+  // Called for each update of the game, so many a second.
+  flight::control_input operator()(session &game, double updates_per_second = 60);
 };
 
 // A scene flown in the game's window: its aircraft placed and its lead-in flown at the start, then the wall clock's

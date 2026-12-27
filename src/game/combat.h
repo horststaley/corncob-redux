@@ -90,6 +90,7 @@ private:
   std::array<weapon_supply, 2> supplies;
   std::array<unsigned int, 2> bullet_cursors{0, 0};
   unsigned int selected{0};
+  bool two_players{false};                                                     // Whether the second has joined.
   std::vector<uint8_t> firers;                                                 // Over the objects: the player who fired each, counted from 1, or 0.
   sortie_statistics statistics;
   sound_cues cues;

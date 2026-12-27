@@ -298,7 +298,8 @@ of the main menu with **Classic menus** on, puts two aircraft at the two ends
 of White Sands' runway, the first player's view above the second's. It needs a
 controller: with one, the second player has it and the first the keyboard;
 with two, each has one, and the first can use the keyboard as well. The iPhone
-app doesn't have it.
+app doesn't have it; the [N64 port](ports/n64/README.md#two-players) has its
+own.
 
 ![Two players over White Sands' runway: above, the first behind the second's aircraft; below, the second's from behind](docs/two-players/gpu.jpg)
 
@@ -323,12 +324,13 @@ The two fight: whoever loses their aircraft gives the other a win, and starts
 again three seconds later at the end of the runway farther from the other. An
 aircraft is lost when it is shot down, at a damage of 20 (the line shows
 11/20), when it crashes, and when its pilot leaves it, whatever caused it: the
-other player, White Sands' own defences, or the ground. Both losing theirs at
-the same moment win one each. The first to five wins has won, but at five all
-the next loss decides. Then Start or P begins another match, and Back or
-Escape leaves; before that, the Escape menu leaves. Either way the menus go
-back to where the game was chosen; **Fly again** still flies the last mission
-of your own.
+other player, White Sands' own defences, or the ground. A player's own blasts
+hurt them too: a missile fired while standing on the runway falls just ahead,
+and costs 5 or 6 of the 20. Both losing theirs at the same moment win one each.
+The first to five wins has won, but at five all the next loss decides. Then
+Start or P begins another match, and Back or Escape leaves; before that, the
+Escape menu leaves. Either way the menus go back to where the game was chosen;
+**Fly again** still flies the last mission of your own.
 
 | Option | Purpose |
 | --- | --- |
