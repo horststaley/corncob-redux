@@ -23,6 +23,7 @@ out_of_time=0                                                         # 1 once a
 takes=3                                                               # The times a run may be taken.
 lost_left=1200                                                        # The seconds that takes lost, and taken again, may still cost.
 shaky=                                                                # raw or steadied while the run is that flight of the shaky hand.
+shaky_seconds=42                                                      # The seconds it is flown.
 shaky_stretches=('near centre' 'rolling into a bank')                 # What the app measures of it, as its shaky_windows names them.
 
 # COMMAND, killed after SECONDS with all it started, with 142 then; 127 if it can't be run. The time is kept outside
@@ -475,17 +476,26 @@ measured() {
   grep -q "^shaky hand, $2, $shaky: " "$out/$1.log" 2> /dev/null
 }
 
+# For awk: whether a session is of one flight, flown to its end: in one context, an aircraft in flight, its game not
+# paused; each second in the air and 100 metres up, 328 feet, as the app's flying_clear wants it; and ended no sooner than
+# the seconds in least.
+flown_whole='
+$2 == "context" { ++contexts; if (!/ page=flight / || !/ player=flying / || !/ paused=0 /) astray = 1 }
+$2 == "flight" { ++seconds; height = -1; for (i = 3; i <= NF; ++i) if ($i ~ /^alt=/) height = substr($i, 5) + 0; if (height < 328 || !/ ground=0 /) astray = 1 }
+{ at = $1 + 0 }
+END { exit !(contexts == 1 && seconds && !astray && at >= least + 0) }
+'
+
 # Notes that the shaky hand's flight NAME is lost if a pause is all that kept it from being measured. The app says the
-# same of time out of flight, which is its own doing, so its session must also say that it never left the flight.
+# same where it left the flight, or the aircraft came down in the paused stretch too, so its session must rule those out.
 lose_paused() {
-  local name=$1 session=$out/telemetry/$1.log stretch paused=
+  local name=$1 stretch paused=
   for stretch in "${shaky_stretches[@]}"; do
     measured "$name" "$stretch" && continue
     grep -q "^shaky hand, $stretch: a pause, or time out of flight, fell in it" "$out/$name.log" || return
     paused+="${paused:+ and }$stretch"
   done
-  [[ -n $paused && $(grep -Ec '^[0-9.]+ context ' "$session" 2> /dev/null) == 1 ]] || return
-  grep -Eq '^[0-9.]+ context .* page=flight .* player=flying .* paused=0 ' "$session" || return
+  [[ -n $paused ]] && awk -v least="$shaky_seconds" "$flown_whole" "$out/telemetry/$name.log" 2> /dev/null || return
   lose "$name" "a pause in its flight $paused"
 }
 
@@ -546,7 +556,7 @@ fly_shaky() {
   local name=shaky-$1 stretch raw_tilt=
   shaky=$1
   [[ $shaky == raw ]] && raw_tilt=--raw-tilt
-  take "$name" 150 0 --theatre=white_sands --renderer=gpu --simulate-tilt=shaky ${raw_tilt:+"$raw_tilt"} --seconds=42 --no-sound --no-music
+  take "$name" 150 0 --theatre=white_sands --renderer=gpu --simulate-tilt=shaky ${raw_tilt:+"$raw_tilt"} --seconds="$shaky_seconds" --no-sound --no-music
   for stretch in "${shaky_stretches[@]}"; do
     measured "$name" "$stretch" || { echo "::error::$name measured no flight $stretch"; failed=1; }
   done

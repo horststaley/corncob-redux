@@ -1095,9 +1095,10 @@ flight() {
   local near=$1 bank=$2 more=${3:-} ends=${4-"42.510 end"}
   (( flights += 1 ))
   { echo "presented: the first frame"; of_stretch 'near centre' "$near"; of_stretch 'rolling into a bank' "$bank"; } > "$stand_in/flight-$flights.log"
-  printf '%s\n' "0.046 app state=foreground" "0.717 context $in_flight" ${more:+"$more"} ${ends:+"$ends"} > "$stand_in/flight-$flights.session"
+  printf '%s\n' "0.046 app state=foreground" "0.717 context $in_flight" "0.717 flight $in_air" ${more:+"$more"} ${ends:+"$ends"} > "$stand_in/flight-$flights.session"
 }
 in_flight="scene=white_sands:flying:cockpit:gpu page=flight kind=free_flight world=white_sands aircraft=standard player=flying remote=0 view=cockpit paused=0 renderer=gpu drawing=gpu"
+in_air="speed=136 alt=968 heading=316 pitch=-4.1 roll=0.0 throttle=160 flaps=0 ground=0 stalled=0 autopilot=0"
 # Flies the flights made since the last, as the takes of the shaky hand's flight FLOWN.
 flying_shaky() {
   local number scripts=()
@@ -1122,8 +1123,7 @@ at_once() {
 
 # The shaky hand's flight taken again where a pause kept it from being measured.
 pauses() {
-  local flown stretch options
-  local -A near=(['near centre']=paused ['rolling into a bank']=measured) bank=(['near centre']=measured ['rolling into a bank']=paused)
+  local flown stretch near bank options
   check "shaky: its stretches are the app's" \
     "$(grep 'shaky_windows\[\]' "$(dirname "$0")/src/made_up_tilt.h" | grep -o '"[^"]*"' | tr '\n' ,)" is '"near centre","rolling into a bank",'
   check "shaky: and so are its words for a pause" "$(cat "$(dirname "$0")/src/touch_game.cpp")" has \
@@ -1138,8 +1138,8 @@ pauses() {
     check "shaky, $flown: it is flown as asked" "$(commands)" is \
       "launch --console-pty --terminate-running-process $device com.example.app $options --seconds=42 --no-sound --no-music"
 
-    for stretch in 'near centre' 'rolling into a bank'; do
-      flight "${near[$stretch]}" "${bank[$stretch]}"
+    while IFS=: read -r -u 4 stretch near bank; do
+      flight "$near" "$bank"
       flight measured measured
       flying_shaky
       fly_shaky "$flown" > "$stand_in/out"
@@ -1148,7 +1148,7 @@ pauses() {
         "::warning::shaky-$flown is taken again: take 1, logged as shaky-$flown-take1.log, was lost to a pause in its flight $stretch"
       check "shaky, $flown: the paused take's log and session are kept" \
         "$(cmp "$stand_in/flight-1.log" "$out/shaky-$flown-take1.log" 2>&1)$(cmp "$stand_in/flight-1.session" "$out/telemetry/shaky-$flown-take1.log" 2>&1)" is ""
-    done
+    done 4<<< $'near centre:paused:measured\nrolling into a bank:measured:paused'
   done
 
   flown=steadied
@@ -1205,12 +1205,15 @@ unmeasured() {
   at_once "one whose game was paused" paused measured "9.000 context ${in_flight/paused=0/paused=1}"
   at_once "one whose aircraft came down" "the aircraft came down in it" measured
   at_once "one paused that also came down" paused "the aircraft came down in it"
+  at_once "one that came down in the stretch it was paused in" paused measured "9.000 flight ${in_air/alt=968/alt=12}"
+  at_once "one on the ground in it" paused measured "9.000 flight ${in_air/ground=0/ground=1}"
   at_once "one with too few frames" measured "too few frames"
   at_once "one that says nothing of a stretch" measured ""
   at_once "one steadied that was measured raw" measured raw
   at_once "one paused that says nothing of the other stretch" paused ""
   at_once "one paused that crashed" paused measured "" "42.000 crash signal=SIGSEGV"
   at_once "one paused that didn't close its session" paused measured "" ""
+  at_once "one paused that ended early" paused measured "" "31.000 end"
 
   # In the wrong context from its first frame to its last.
   for wrong in "${in_flight/player=flying/player=on_foot}" "${in_flight/page=flight/page=menu}" "${in_flight/paused=0/paused=1}"; do
@@ -1220,9 +1223,16 @@ unmeasured() {
   flight paused measured
   flight measured measured
   flying_shaky
-  sed -i '/ context /d' "$stand_in/flight-1.session"
+  printf '%s\n' "0.717 flight $in_air" "42.510 end" > "$stand_in/flight-1.session"
   fly_shaky steadied > "$stand_in/out"
   check "shaky: one whose session doesn't say where it was fails at once" "$(calls launch) $failed" is "1 1"
+
+  flight paused measured
+  flight measured measured
+  flying_shaky
+  printf '%s\n' "0.717 context $in_flight" "42.510 end" > "$stand_in/flight-1.session"
+  fly_shaky steadied > "$stand_in/out"
+  check "shaky: nor does one whose session doesn't say how high it was pass for one" "$(calls launch) $failed" is "1 1"
 
   flight paused measured
   flight measured measured
