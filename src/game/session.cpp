@@ -991,7 +991,14 @@ void session::advance_step(input_state const &requested, flight::time_step const
   auto const previous_objectives{weapons.stats().objectives_completed};
   // the original proximity channels consume the previous object pass before rebuilding their distances
   audible_proximity = enemies.proximity();
-  weapons.move(observer, step, contexts.front().on_foot, fast_ticks, contexts.front().player);
+  if(other) {
+    auto viewer{[&](unsigned int const player){
+      return combat_viewer{observer_of(state_of(player)), state_of(player).mode == player_mode::on_foot, playing[player]};
+    }};
+    weapons.move({viewer(0), viewer(1)}, step, fast_ticks);
+  } else {
+    weapons.move(observer, step, contexts.front().on_foot, fast_ticks);
+  }
   // Two players keep the airfield they began at, whichever tower one of them nears.
   enemies.advance(std::span{contexts}.first(playing[0] && playing[1] ? 2 : 1), step, other.has_value());
   if(auto const reset{enemies.felt(0).parking}; step.clock_tick && reset != parking_reset::unchanged) {
@@ -1211,6 +1218,7 @@ void session::select(unsigned int const player) noexcept {
   if(!other || player > 1 || player == selected) return;
   std::swap(static_cast<player_state &>(*this), *other);
   selected = player;
+  weapons.select_player(player);
 }
 void session::each_state(std::function_ref<void(player_state &)> const change) {
   change(*this);
@@ -1221,13 +1229,16 @@ void session::add_second_player(maths::world_position const &position, maths::an
   // One player's aircraft can run out of time, even flown, and its slot be free or another's: then it is too late to join.
   bool const kept{!controlled_aircraft || (theatre.objects[*controlled_aircraft].type == world::object_type::aircraft && theatre.objects[*controlled_aircraft].flags != 0)};
   if(other || course || recording || builder || map || visiting_tower || !kept) throw std::logic_error{"A second player cannot join this game"};
-  maths::world_position const start{position};                                  // The place may be the first player's own, which choosing the second puts away.
+  maths::world_position const start{position};                                  // The place may be one of the objects', which the pool moves, or the first player's own, which choosing the second puts away.
+  weapons.second_pool(true);
   other.emplace();
   select(1);
   try {
     start_in_aircraft(start, attitude);
   } catch(...) {
+    if(controlled_aircraft) theatre.objects[*controlled_aircraft].flags = 0;
     select(0);
+    weapons.second_pool(false);
     other.reset();
     throw;
   }
