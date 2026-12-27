@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <numeric>
 #include <span>
 
 namespace corncob::graphics {
@@ -58,6 +59,7 @@ struct flake_nature {
 };
 std::vector<flake_nature> natures() {
   std::vector<flake_nature> result;
+  result.reserve(std::accumulate(boxes.begin(), boxes.end(), size_t{0}, [](size_t const sum, snow_box const &box){return sum + box.flakes;}));
   uint32_t number{0};
   for(auto const &box : boxes) {
     for(unsigned int i{0}; i != box.flakes; ++i, ++number) {

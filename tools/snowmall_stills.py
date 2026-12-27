@@ -15,7 +15,7 @@ import tempfile
 from PIL import Image
 
 from cobworks_stills import COMMON, RENDERERS, SIZE, caption, capture
-from make_snowmall import ORIGIN, RUNWAY_WEST, RUNWAY_Y, SCALE, objects
+from make_snowmall import ORIGIN, SCALE, objects
 from readme_screenshots import save
 
 WORLD = 'other_worlds/snowmall'

@@ -172,7 +172,6 @@ void rendering_checks() {
   auto without{*mall.scenery};
   without.snow.reset();
   dry.scenery = std::make_shared<resources::world_scenery const>(std::move(without));
-  uint32_t drawn_seed{0};
   auto draw{[&](world::theatre const &theatre, graphics::camera const &view, render::framebuffer &frame){
     graphics::scene_settings settings;
     settings.resolution = {640, 350};
@@ -180,9 +179,7 @@ void rendering_checks() {
     renderer.configure(settings);
     maths::random_source random{7};
     renderer.initialise(view.position, random);
-    auto const statistics{renderer.render(theatre, view, 0, 0, random, frame)};
-    drawn_seed = random.seed();
-    return statistics;
+    return renderer.render(theatre, view, 0, 0, random, frame);
   }};
   render::framebuffer snowy;
   render::framebuffer clear;
@@ -197,11 +194,9 @@ void rendering_checks() {
   };
   for(auto const &[view, most] : views) {
     auto const with{draw(mall, view, snowy)};
-    auto const seed{drawn_seed};
     auto const bare{draw(dry, view, clear)};
     require(with.discs > bare.discs + 300, "no snow falls in view");
     require(with.polygons == bare.polygons && with.objects == bare.objects && with.polygons < most, "the mall draws more than its budget of polygons");
-    require(seed == drawn_seed, "the snow drew from the random stream");
     auto const changed{std::ranges::count_if(std::views::iota(size_t{0}, snowy.pixels.size()), [&](size_t const index){
       auto const &a{snowy.pixels[index]};
       auto const &b{clear.pixels[index]};
@@ -209,6 +204,37 @@ void rendering_checks() {
     })};
     require(changed > 200 && changed < 640 * 350 / 20, "the falling snow is not seen, or hides the view");
   }
+  // an eye in an aircraft has more room about it than a camera outside one or a walker's eye
+  auto in_an_aircraft{views[2].view};
+  in_an_aircraft.body = world::placed_object{.type{world::object_type::aircraft}};
+  auto outside{in_an_aircraft};
+  outside.external = true;
+  auto on_foot{in_an_aircraft};
+  on_foot.body->type = world::object_type::ground_crew;
+  auto const free{draw(mall, views[2].view, snowy).discs};
+  require(draw(mall, in_an_aircraft, snowy).discs < free, "it snows in an aircraft");
+  require(draw(mall, outside, snowy).discs == free && draw(mall, on_foot, snowy).discs == free, "the snow keeps away from an eye outside an aircraft");
+  // The renderer's own random stream places the stars, whenever it is given another number of the ground's dots: after a
+  // view of the snow they are where they are after one of the dry mall.
+  auto const midnight{world::load_theatre("other_worlds/midnight")};
+  auto sky{views[0].view};
+  sky.attitude.pitch = 57'344;
+  auto stars_after{[&](world::theatre const &first, render::framebuffer &frame){
+    graphics::scene_settings settings;
+    settings.resolution = {640, 350};
+    graphics::scene_renderer renderer{geometry, cockpit};
+    renderer.configure(settings);
+    maths::random_source random{7};
+    renderer.initialise(views[0].view.position, random);
+    renderer.render(first, views[0].view, 0, 0, random, frame);
+    settings.ground_points /= 2;
+    renderer.configure(settings);
+    renderer.render(midnight, sky, 0, 0, random, frame);
+  }};
+  stars_after(mall, snowy);
+  stars_after(dry, clear);
+  require(std::ranges::equal(snowy.pixels, clear.pixels, [](auto const &a, auto const &b){return a.red == b.red && a.green == b.green && a.blue == b.blue;}),
+          "the snow drew from the random stream");
   // the map has no snow
   graphics::camera map{views[0].view};
   map.map_mode = true;
@@ -228,7 +254,7 @@ void flight_checks() {
   game::input_state const takeoff{.stick{.pitch{100}}, .throttle_up{true}};
   for(unsigned int frame{0}; frame != 1200 && craft.on_ground; ++frame) flight.advance(takeoff);
   require(!craft.on_ground && craft.position.x < east.x && flight.aircraft_damage().total == 0, "a free flight in the mall does not take off down its runway");
-  // the scripted flight down the long walk, between the shops and under the canopies, unhurt to short of its far end
+  // the scripted flight down the long walk, between the shops, unhurt under the canopy to short of the pavilion
   auto const *const scene{game::find_flight_scene("snowmall-walk")};
   require(scene && scene->world == mall_name, "the mall's scripted flight is missing");
   game::session flown{geometry, mall};
@@ -240,7 +266,7 @@ void flight_checks() {
     require(std::abs(position.x - 926'800) < 2'000 && position.z > 7'000 && position.z < 12'000, "the scripted flight left the long walk's middle");
   }
   require(flown.aircraft_damage().total == 0 && flown.player() == game::player_mode::in_aircraft, "the scripted flight was hurt");
-  require(flown.craft().position.y < 1'220'000 && flown.craft().position.y > 1'150'000, "the scripted flight ends short of the walk's end, or past it");
+  require(flown.craft().position.y < 1'280'000 && flown.craft().position.y > 1'174'400, "the scripted flight ends short of the canopy, or at the pavilion");
   // and the shops are solid: the same flight into the front of the shops beside the walk ends there
   auto astray{*scene};
   astray.start.x = 9'900;

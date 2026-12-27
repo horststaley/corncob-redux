@@ -50,8 +50,8 @@ std::array constexpr scenes{
     .duration{31},
     .hold_height{150},
   },
-  // Stanfrost Shopping Center, south down its long walk at 90 m, X 9268, under its canopies' roofs, in the falling snow: from over
-  // the car park, in between the shops and past Santa's pavilion to short of the shops that close its far end.
+  // Stanfrost Shopping Center, south down its long walk at 90 m, X 9268, in the falling snow: from over the car park, under the
+  // mall's sign, in between the shops and under the canopy over the walk, to short of the pavilion.
   flight_scene{
     .name{"snowmall-walk"},
     .world{"other_worlds/snowmall"},

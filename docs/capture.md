@@ -324,7 +324,7 @@ the stick alone, the throttle at half, and never flares.
 
 `snowmall-walk` flies south down the long walk of [Stanfrost Shopping Center](snowmall) in
 the falling snow, holding 90 m: from over the car park, in between the shops and
-under the canopies, for 19 seconds.
+under the canopy, to about 200 m short of the pavilion after 19 seconds.
 
 The landing in stock Redux and with the modern looks (haze, sun lighting, smooth
 edges and glow), at 1920x1080 and 30 fps, 32 seconds long, encoded with ffmpeg:

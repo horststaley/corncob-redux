@@ -37,7 +37,7 @@ Two things are changed from the real place:
   boxes](../world-scenery.md#solid-boxes-and-camera-blocks) must, and an aircraft
   that brushes a wall flying down a walkway bounces off its flat face.
 - **It is bigger.** A real metre is 16 world units, and each building stands back
-  4 real metres from its outline. An aircraft here is about 40 units long, so at
+  4 real metres from its outline. An aircraft here is about 52 units long, so at
   a unit to the metre most walkways would be narrower than it is long. At this
   scale the long walk is about 250 units across, as COBWORKS's aisles are. One-storey
   shops are 136 tall, two-storey ones 192. The whole site still fits in the 21,000
@@ -88,10 +88,9 @@ walkways have plainer models from afar.
 ## The scripted flight
 
 `snowmall-walk` flies by itself south down the long walk at 90 for 19 seconds,
-from over the car park, under the mall's sign, in between the shops and under a
-canopy and the pavilion, to just short of the shops at the far end, through the
-snow. It flies the same path in either renderer and at any frame rate, as
-`cobworks-aisle` does.
+from over the car park, under the mall's sign, in between the shops and under the
+canopy, to short of the pavilion, through the snow. It flies the same path in
+either renderer and at any frame rate, as `cobworks-aisle` does.
 
 ```sh
 corncob_capture --scene=snowmall-walk --frames=570 --size=1920x1080 --output=frames/%04d.png
