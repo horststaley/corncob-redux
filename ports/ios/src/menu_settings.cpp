@@ -1,5 +1,6 @@
 #include "menu_settings.h"
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace corncob::ios {
@@ -8,19 +9,72 @@ namespace {
 
 // The sensitivities TILT steps through; 0 turns tilt off.
 std::array<double, 6> constexpr sensitivities{0.0, 0.5, 0.75, 1.0, 1.5, 2.0};
+double constexpr thumb{44.0};                                                  // The least anything to tap may measure.
 
 } // anonymous namespace
 
-std::array<settings_place, 3> settings_places(double const left, double const top, double const size) {
-  /// Lower than the other buttons, so that the three end above the arrows, and wider, for their labels
-  double const gap{size * 0.2};
-  double const height{size * 0.8};
-  std::array<settings_place, 3> places{};
-  for(double y{top + gap}; auto &place : places) {
-    place = {left + gap, y, size * 1.2, height};
-    y += height + gap;
+menu_layout lay_out_menus(menu_place const &area) {
+  /// Columns while they leave the menu wide enough for its words to be read
+  double constexpr narrowest{0.75};
+  double const size{std::clamp(area.height / 6.0, thumb, 76.0)};
+  double const across{area.width - 2.6 * size};
+  double const right{area.left + area.width};
+  double const foot{area.top + area.height};
+  if(std::min(across / 640.0, area.height / 400.0) >= narrowest) {
+    double const gap{size * 0.2};
+    double const step{size + gap};
+    double const near{area.left + gap};
+    double const far{right - step};
+    auto rising{[&](double const x, int const n){return menu_place{x, foot - (n + 1) * step, size, size};}};
+    // The settings are lower than the other buttons, so that the three end above the arrows.
+    auto setting{[&](int const n){return menu_place{near, area.top + gap + n * step, size, size * 0.8};}};
+    return {
+      .menu{area.left + 1.3 * size, area.top, across, area.height},
+      .up{rising(near, 1)},
+      .down{rising(near, 0)},
+      .left{rising(near, 3)},
+      .right{rising(near, 2)},
+      .accept{rising(far, 0)},
+      .back{rising(far, 1)},
+      .keyboard{far, area.top + gap, size, size},
+      .settings{setting(0), setting(1), setting(2)},
+    };
   }
-  return places;
+  double const gap{thumb * 0.2};
+  double const step{thumb + gap};
+  auto along{[&](double const x){return menu_place{x, foot - step, thumb, thumb};}};
+  auto from_left{[&](int const n){return along(area.left + gap + n * step);}};
+  auto from_right{[&](int const n){return along(right - (n + 1) * step);}};
+  return {
+    .menu{area.left, area.top, area.width, area.height - step - gap},
+    .up{from_left(0)},
+    .down{from_left(1)},
+    .left{from_left(2)},
+    .right{from_left(3)},
+    .accept{from_right(0)},
+    .back{from_right(1)},
+    .keyboard{from_right(2)},
+    .settings{from_left(2), from_left(3), from_left(4)},
+  };
+}
+
+double unit_of(menu_place const &menu) {
+  return std::min(menu.width / 640.0, menu.height / 400.0);
+}
+
+graphics::menu_screen fill_screen(double const width, double const height, menu_place const &area) {
+  auto const menu{lay_out_menus(area).menu};
+  double const unit{unit_of(menu)};
+  if(unit <= 0.0) return {};                                                   // The app's view has no size yet.
+  auto units{[&](double const points){return static_cast<int>(std::lround(points / unit));}};
+  return {
+    .height{static_cast<int>(menu.height / unit)},
+    .left{units(menu.left + menu.width / 2) - 320},
+    .top{units(menu.top)},
+    .across{units(width)},
+    .down{units(height)},
+    .thumb{static_cast<int>(std::ceil(thumb / unit))},
+  };
 }
 
 void settings_guard::shown(double const now) {

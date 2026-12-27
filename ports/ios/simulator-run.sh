@@ -156,26 +156,12 @@ walk_by_hand() {
   recorded "$name" "tilt event=centre cause=boarded .* quarters=$quarters x=.* z=-0\\.7"
 }
 
-# Where the menus' Options and a drag up their list are, for devicehubctl: x and y of each as fractions of the screenshot
-# WIDTH by HEIGHT, the simulator's own, from the line the app logs of its screen. The menu, 640 by 400, is as large as
-# fits the screen clear of its notch, in its middle. A screenshot taller than wide stands in portrait: turned upright, as
-# shoot turns it, its right edge is the top.
-menu_places='
-import re, sys
-line, width, height = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
-across, down, top, left, bottom, right = map(float, re.match(r"screen: (\d+)x(\d+) points .*? insets top (\d+) left (\d+) bottom (\d+) right (\d+)", line).groups())
-scale = min((across - left - right) / 640, (down - top - bottom) / 400)
-def place(x, y):
-    u = (left + (across - left - right - 640 * scale) / 2 + x * scale) / across
-    v = (top + (down - top - bottom - 400 * scale) / 2 + y * scale) / down
-    return (1 - v, u) if height > width else (u, v)
-print(" ".join(f"{part:.4f}" for at in ((420, 216), (420, 330), (420, 200)) for part in place(*at)))
-'
 # A finger on the menus of the run NAME, once it is up: it taps Options, then drags their list up. What it does shows in
-# the session's record; what goes wrong is said here. It leaves NAME.touched once both are done, and begins nothing more
-# once NAME.over says that the run has ended.
+# the session's record; what goes wrong is said here, and where it touches. The screenshot it goes by is kept as NAME.png,
+# as the simulator saved it, not turned. It leaves NAME.touched once both are done, and begins nothing more once NAME.over
+# says that the run has ended.
 finger() {
-  local name=$1 log=$out/$1.log width height places
+  local name=$1 log=$out/$1.log screen width height places
   until up "$log"; do
     [[ -f $out/$name.over ]] && return
     sleep 1
@@ -183,11 +169,13 @@ finger() {
   sleep 3
   within 60 xcrun simctl io "$device" screenshot "$out/$name.png" > /dev/null 2>&1
   read -r width height < <(sips -g pixelWidth -g pixelHeight "$out/$name.png" | awk '/pixelWidth/ {w = $2} /pixelHeight/ {h = $2} END {print w, h}')
-  rm -f "${out:?}/${name:?}.png"
-  places=$(python3 -I -c "$menu_places" "$(grep '^screen: ' "$log" | tail -n 1)" "$width" "$height") ||
-    { echo "::warning::$name: no screenshot came to tell the menu's place on the screen by"; return; }
+  screen=$(grep '^screen: ' "$log" | tail -n 1)
+  # shellcheck disable=SC2046
+  places=$(python3 -I -c "$touch_places" "$screen" "$width" "$height" $(python3 -I -c "$menu_places" "$screen")) ||
+    { echo "::warning::$name: no telling where to touch: the screenshot is ${width:-?}x${height:-?}, and the app says '$screen'"; return; }
   # shellcheck disable=SC2086
   set -- $places
+  echo "$name: the screenshot is ${width}x$height, the app $(grep -o 'landscape [a-z]*' <<< "$screen"): touching $1 $2, then dragging from $3 $4 to $5 $6"
   [[ -f $out/$name.over ]] && return
   within 60 "$DEVICEHUBCTL" "$device" touch "$1" "$2" || { echo "::warning::$name: devicehubctl could not touch the screen"; return; }
   sleep 2
@@ -220,7 +208,7 @@ tap_menus() {
     rm "$out/$name.touched" 2> /dev/null && worked=1 && [[ ! -f $out/$name-take1.log ]] && break
   done
   [[ -n $worked ]] || { echo "::error::$name: the finger didn't get to tap and drag the menus, as the warnings above say"; failed=1; return; }
-  recorded "$name" 'touch control=item held=[0-9.]+ page=menu item=5$'
+  recorded "$name" 'touch control=item held=[0-9.]+ page=menu item=3$'
   recorded "$name" 'context scene=menu:control_setup '
   recorded "$name" 'scroll page=control_setup rows=[1-9][0-9]*$'
 }

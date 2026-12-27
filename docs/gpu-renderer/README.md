@@ -23,7 +23,7 @@ original renderer. It changes only what is drawn. It has been tested only with M
 (llvmpipe), in CI and in development: none of its looks has been seen on a
 real graphics card, whose rounding may move a few edge pixels, and its frame
 times say nothing about one; [frame times](../frame-times.md) says how to
-measure them on yours. Choose it in Options and controls,
+measure them on yours. Choose it in Options, under Graphics,
 where it is saved and takes effect at once, or with `--renderer gpu`. While
 it draws, every modern look starts on: runway detail, haze and the sky
 gradient, sun lighting, smooth edges, glow, living people, the aircraft and
@@ -32,10 +32,10 @@ building shadows, sharp instruments, the replacement models, and the
 [propeller discs and vapour](../prop-vapour), [dust and smoke](../dust-smoke)
 and the [ground texture](../ground-texture), which it alone draws; a new look
 starts on with it when it comes; [every look on together](../every-look) shows
-them so at the key scenes. A look you turn off in Options and controls stays off,
+them so at the key scenes. A look you turn off there stays off,
 and one you turn on stays on with either renderer, saved as your choice; a flag
 such as `--glow off` chooses for that run. Options shows a look the GPU turns
-on by itself as "On (GPU default)". Settings saved before this keep each look saved as on, while one
+on by itself as "On", marked "GPU default". Settings saved before this keep each look saved as on, while one
 saved as off counts as never chosen, since they saved every look whether you
 chose it or not; replacement models saved as off, which were on by default
 then, stay off as your choice. With the CPU renderer, looks you never chose stay off, as
