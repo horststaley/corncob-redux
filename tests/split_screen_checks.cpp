@@ -421,7 +421,6 @@ void check_menu(corncob::resources::collection const &assets, std::filesystem::p
   require(front->current_page() == page, "the notice does not go back to where the game for two was chosen");
   front->offer_two_players(true);
   auto play{[&](bool const pausing){
-    front->command(end);
     front->command(next);                                                      // Nothing is beside it.
     front->command(accept);
     auto const launch{front->take_launch()};
@@ -441,6 +440,7 @@ void check_menu(corncob::resources::collection const &assets, std::filesystem::p
     front->finish_two_players();
     require(front->current_page() == page && !front->take_finish() && !front->in_flight(), "leaving a game for two did not return to where it was chosen");
   }};
+  front->command(end);
   play(false);
   play(true);                                                                  // Its choice is still the one shown.
   require(!front->options().last_mission && !game::preferences::load(scratch / "redux.cfg").last_mission, "a game for two is kept to fly again");
@@ -461,10 +461,11 @@ void check_menu(corncob::resources::collection const &assets, std::filesystem::p
   require(last && last->training(), "the training mission is not kept to fly again");
   front->character('r');
   front->command(home);
-  front->command(next);
+  for(int n{0}; n != 3; ++n) front->command(next);
   front->command(accept);
-  require(front->current_page() == game::interface_page::documentation, "the right arrow does not go from the high scores to the manual beside them");
+  require(front->current_page() == game::interface_page::documentation, "the right arrow does not go between the high scores and the manual beside them");
   front->command(cancel);
+  front->command(end);
   play(true);
   require(front->options().last_mission == last && game::preferences::load(scratch / "redux.cfg").last_mission == last, "a game for two changed what flies again");
   front->command(cancel);
