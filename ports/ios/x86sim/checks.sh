@@ -247,6 +247,8 @@ watch() {
   local machine=$made/machine group=$made/machine/sys/fs/cgroup counted watching
   mkdir -p "$group" "$machine/proc/pressure" "$made/runs"
   touch "$made/runs/flight-cpu.log" "$made/watched.csv"
+  # As a log that is renamed between being listed and being looked at.
+  ln -s gone "$made/runs/renamed.log"
   count() { # processors' seconds, the cap's ms, the disk's ms for all of it, the machine's hundredths; each file whole at once
     printf 'usage_usec %d\nthrottled_usec %d\n' $(( $1 * 1000000 )) $(( $2 * 1000 )) > "$made/new" && mv "$made/new" "$group/cpu.stat"
     printf 'some avg10=0.00 total=%d\nfull avg10=0.00 total=%d\n' $(( $3 * 2000 )) $(( $3 * 1000 )) > "$made/new" && mv "$made/new" "$group/io.pressure"

@@ -329,7 +329,7 @@ run() {
       echo
     fi
     echo "Parts made: $(tr '\n' ' ' <<< "$made")"
-    [[ ! -r /sys/fs/cgroup/memory.peak ]] || echo "Memory used at most, files kept in memory too: $(( $(< /sys/fs/cgroup/memory.peak) / 1048576 )) MB"
+    [[ ! -r /sys/fs/cgroup/memory.peak ]] || echo "Memory used at most, files kept in memory too: $(( $(< /sys/fs/cgroup/memory.peak) / 1048576 )) MiB"
     [[ ! -s $work/status/afresh ]] || echo "::warning::Made afresh, as the phone stopped answering launches: $(sort "$work/status/afresh" | tr '\n' ' ')"
     [[ $asked == "$all" || $(sort <<< "$asked") == "$(sort <<< "$all")" ]] || echo "Only some of the parts were asked for."
     echo "$( (( failed )) && echo FAILED || echo Passed) in $(( (SECONDS - began) / 60 )) min $(( (SECONDS - began) % 60 )) s"

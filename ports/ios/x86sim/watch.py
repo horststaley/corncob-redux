@@ -93,7 +93,13 @@ class Card:
 
 def in_progress(runs):
     """The run whose log was written last: a flight's frame times are only put there after it."""
-    logs = [(log.stat().st_mtime, log.stem) for log in runs.glob("*.log") if not log.stem.endswith("-frame-times")]
+    logs = []
+    for log in runs.glob("*.log"):
+        try:
+            if not log.stem.endswith("-frame-times"):
+                logs.append((log.stat().st_mtime, log.stem))
+        except FileNotFoundError:
+            pass  # A run that is taken again has its log renamed.
     return max(logs)[1] if logs else ""
 
 
