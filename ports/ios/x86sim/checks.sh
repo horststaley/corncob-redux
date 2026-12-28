@@ -48,7 +48,7 @@ fresh() { rm -f "$made/asked"; }
 
 # x86Sim, whose screenshot is of the size in MADE/size, or of the app's icon, blank while the process in MADE/blank runs.
 # Its iPhone Duo's screen in use, the angle in MADE/shown, is the one that goes with its hinge's in MADE/angle, but later
-# where MADE/slow is, and not at all where MADE/missed is, until the hinge next passes the middle.
+# where MADE/slow is. The inner one is blank until backboardd has been restarted as often as MADE/dark says.
 cat > "$made/bin/x86sim" << 'STAND_IN'
 #!/usr/bin/env python3
 import json, os, pathlib, sys
@@ -59,11 +59,17 @@ with open(made / "asked", "a") as asked:
 if "screenshot" in arguments:
     from PIL import Image, ImageDraw
     size = (made / "size").read_text() if (made / "size").exists() else "1206 2622"
-    if "device-a64-duo" in arguments:
-        size = "2853 2007" if float((made / "shown").read_text()) > 85 else "1398 2034"
+    dark = False
+    if arguments[1].endswith("-duo"):
+        inner = (made / "shown").exists() and float((made / "shown").read_text()) > 85
+        size = "2853 2007" if inner else "1398 2034"
+        dark = inner and (made / "dark").exists()
         if (made / "late").exists():
             (made / "late").rename(made / "shown")
     picture = Image.new("RGB", tuple(map(int, size.split())))
+    if not dark:
+        across = Image.linear_gradient("L").resize(picture.size)
+        picture = Image.merge("RGB", (across, across.rotate(180), Image.linear_gradient("L").rotate(90).resize(picture.size)))
     if "--target" in arguments:
         # Blank, its glass is as the wallpaper behind it, blue here.
         picture = Image.new("RGB", (90, 90), (60, 120, 240))
@@ -93,6 +99,9 @@ if arguments[-2:-1] == ["ps"]:
     # Of a number that no process can have.
     print(f"     7  9999999      1     10.0      5.0     0    S      10  Another (com.apple.Another.{label})")
     print(f"     8  {(made / label).read_text().strip()}      1     10.0      5.0     0    S      10  One ({label})")
+if arguments[:1] == ["recover"] and "backboardd" in arguments and (made / "dark").exists():
+    times = int((made / "dark").read_text()) - 1
+    (made / "dark").write_text(str(times)) if times else (made / "dark").unlink()
 if arguments[:1] == ["start"]:
     if (made / "refuses").exists():
         print("no room: load 44.5, a boot needs it under 24.0")
@@ -112,11 +121,9 @@ if arguments == ["mcp"]:
             angle.write_text(str(after))
             if not shown.exists():
                 shown.write_text(str(before))
-            if (made / "missed").exists():
-                (made / "missed").unlink()
-            elif (before > 85) != (after > 85):
+            if (before > 85) != (after > 85):
                 (made / "late" if (made / "slow").exists() else shown).write_text(str(after))
-            if wanted["phone"] != "device-a64-duo":
+            if not wanted["phone"].endswith("-duo"):
                 print(json.dumps({"id": message["id"], "result": {"isError": True}}), flush=True)
                 continue
             # What it says of the screen goes by the hinge alone.
@@ -265,14 +272,15 @@ hinge() {
   check "simctl: a screenshot of the outer screen leaves the phone shut" "$? $(cat "$made/angle") $(find "$made" -name outer.png -printf '%f')" is "0 0.0 outer.png"
   xcrun simctl io $on screenshot --display=3 "$made/other.png" 2> /dev/null
   check "simctl: and there is none of the inner one then" "$? $(find "$made" -name other.png)" is "1 "
-  touch "$made/missed"
+  local -x HINGE_WAIT=1
+  echo 1 > "$made/dark"
   devicehubctl $on hinge 180 2> "$made/said"
-  check "devicehubctl: a phone that stayed on its outer screen, whatever x86Sim says, is shut and opened again" \
-    "$? $(cat "$made/shown") $(cat "$made/said")" is "0 180.0 The hinge was moved to 180.0 degrees, but the outer screen is in use"
+  check "devicehubctl: an inner screen that stays blank fails, whatever x86Sim says" "$? $(cat "$made/said")" is "1 The hinge was moved to 180.0 degrees, but the screen in use, of 2853x2007, is blank"
+  rm "$made/dark"
   devicehubctl $on hinge 0
   touch "$made/stuck"
-  devicehubctl $on hinge 180 2> /dev/null
-  check "devicehubctl: a hinge that doesn't move fails" "$?" is 1
+  devicehubctl $on hinge 180 2> "$made/said"
+  check "devicehubctl: a hinge that doesn't move fails" "$? $(cat "$made/said")" is "1 The hinge was moved to 180.0 degrees, but the screen in use, of 1398x2034, is not the one for that"
   rm "$made/stuck"
   devicehubctl device-a64-run-hands hinge 180 2> /dev/null
   check "devicehubctl: so does one that isn't there" "$?" is 1
@@ -409,6 +417,18 @@ SpringBoard is up"
   inside duo crash
   check "inside: parts can be made alone, and the results say so" "$? $(sort "$made/runs" | tr '\n' ';') $(grep -c '^Only some' "$made/work/out/results.txt")" \
     is "0 duo on device-a64-run-duo, iPhone Duo;iphone on device-a64-run-menus, iPhone 18 Pro: crash; 1"
+  # An iPhone Duo whose inner screen iOS leaves blank until backboardd has been restarted, or for good.
+  local -x HINGE_WAIT=1
+  echo 1 > "$made/dark"
+  inside duo
+  check "inside: a Duo whose inner screen stays blank has backboardd restarted before its run, shut, and the results say so" \
+    "$? $(grep -c '^duo.log:::warning::The iPhone Duo could not be unfolded' "$made/work/out/results.txt") $(asked | grep -c 'recover run-duo --service backboardd --wait 120') $(cat "$made/shown") $(cat "$made/runs")" \
+    is "0 1 1 0.0 duo on device-a64-run-duo, iPhone Duo"
+  echo 9 > "$made/dark"
+  inside duo
+  check "inside: one that stays so with that done twice fails, and has no run" \
+    "$? $(grep -c '^duo.log:::warning::' "$made/work/out/results.txt") $(grep -c '^duo.log:::error::The iPhone Duo could not be unfolded' "$made/work/out/results.txt") $(ls "$made/runs" 2> /dev/null)" is "1 2 1 "
+  rm "$made/dark"
   printf '#!/bin/sh\ncase "$*" in */results.txt) cat; exit 1 ;; esac\nexec %s "$@"\n' "$(type -P tee)" > "$made/bin/tee"
   chmod +x "$made/bin/tee"
   inside small

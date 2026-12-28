@@ -740,6 +740,12 @@ whose very last launch it is can end before that is seen, and then fails by that
 step's own error. Run it again: if that happens each time, the app may be what
 brings the phone to a stop.
 
+On about one freshly started iPhone Duo in seven, iOS never draws on the inner
+screen, and apps stay on the outer one. So the Duo is unfolded and folded once
+before anything is installed, and where the inner screen stays blank for 20 s its
+`backboardd`, which has the screens, is restarted, at most twice, each time with a
+warning in `results.txt`. One that can't be unfolded even then fails the job.
+
 It tests only an app that GitHub built of that commit's own files: the build keeps
 the id of what it was made from, `source-tree.txt`, and any other is refused. With
 no app of the commit itself, it takes the newest of an earlier commit on its

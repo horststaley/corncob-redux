@@ -101,6 +101,23 @@ start_phone() {
   fi
 }
 
+# Opens the iPhone Duo NAME once and shuts it again, before anything is installed. On some freshly started, iOS never draws
+# on the inner screen, and apps stay on the outer one; where it has once, it goes on to. A restart of backboardd, which has
+# the screens, has mended the others. It takes with it what runs on the phone.
+try_hinge() {
+  local phone=device-a64-run-$1 try
+  x86sim --phone "$phone" wait home 590 || { echo "::error::The iPhone Duo never came to its home screen"; return 1; }
+  for try in 1 2 3; do
+    devicehubctl "$phone" hinge 180 && devicehubctl "$phone" hinge 0 && return
+    (( try < 3 )) || break
+    echo "::warning::The iPhone Duo could not be unfolded and folded, so its backboardd is restarted"
+    x86sim recover "run-$1" --service backboardd --wait 120
+    devicehubctl "$phone" hinge 0
+  done
+  echo "::error::The iPhone Duo could not be unfolded and folded, though its backboardd was restarted twice"
+  return 1
+}
+
 # What x86Sim's launch says, alone, where the phone itself didn't answer it: no app was begun, so this is no fault of one.
 unanswered='^x86sim launch: FrontBoard did not answer in [0-9]+ s; [A-Za-z0-9.]+ is not running \(x86sim logs [A-Za-z0-9.]+\)$'
 
@@ -159,7 +176,8 @@ job() {
       watching=$!
     fi
     # 75 is watched's alone.
-    x86sim saved restore "corncob-$role" "run-$name" && x86sim gpu "run-$name" set nvidia && start_phone "$name" "$(model_of "$role")" || status=1
+    x86sim saved restore "corncob-$role" "run-$name" && x86sim gpu "run-$name" set nvidia && start_phone "$name" "$(model_of "$role")" &&
+      { [[ $role != duo ]] || try_hinge "$name"; } || status=1
     (( status )) ||
       SIMULATORS="$role"$'\t'"device-a64-run-$name"$'\t'"$(model_of "$role")" IPHONE_PARTS=$parts DEVICEHUBCTL=devicehubctl \
         watched "$name" "$app" "$work/jobs/$name" || status=$?
