@@ -206,6 +206,15 @@ std::vector<solid_box> solid_boxes(world_scenery const &scenery) {
   return result;
 }
 
+bool in_solid(world_scenery const &scenery, maths::world_position const &position) {
+  return std::ranges::any_of(scenery.pieces, [&](scenery_piece const &piece){
+    return std::ranges::any_of(scenery.models[piece.model].boxes, [&](scenery_box const &box){
+      auto const [low, high, camera_only]{standing(box, piece)};
+      return !camera_only && std::ranges::all_of(std::array{0u, 1u, 2u}, [&](unsigned int const axis){return position[axis] > low[axis] && position[axis] < high[axis];});
+    });
+  });
+}
+
 step_path::step_path(maths::world_position const &before, maths::world_position const &after) noexcept : start{before.x, before.y, before.z} {
   for(unsigned int axis{0}; axis != 3; ++axis) {
     travel[axis] = maths::dword(static_cast<int64_t>(after[axis]) - before[axis]);

@@ -70,6 +70,8 @@ world_scenery parse_world_scenery(std::string_view text);
 
 // Every placed box, in the order the pieces are placed.
 std::vector<solid_box> solid_boxes(world_scenery const &scenery);
+// Whether a position is within a placed solid box, as a pilot is who came down through a building's roof.
+bool in_solid(world_scenery const &scenery, maths::world_position const &position);
 // Where in a step, from 0 at its start to 1 at its end, and through which face its path first comes into a box.
 struct path_entry {
   double time{0};

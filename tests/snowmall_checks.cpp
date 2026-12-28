@@ -35,6 +35,7 @@ namespace resources = corncob::resources;
 namespace world = corncob::world;
 
 std::string_view constexpr mall_name{"other_worlds/snowmall"};
+int32_t constexpr on_foot_height{720};                                            // of a walking pilot's eye over the ground
 
 void require(bool const value, char const *message) {
   if(!value) throw std::runtime_error{message};
@@ -148,6 +149,50 @@ void snowfall_checks() {
           "snow sways into a shelter past its reach");
 }
 
+// An awning or a canopy as it is drawn: a wide strip that slopes down from a wall and is seen from both sides.
+struct awning {
+  std::array<maths::world_position, 4> corners;
+  int32_t lowest;
+
+  double within(double const x, double const y) const {
+    /// How far a place is inside the strip's sides, seen from above, whichever way round its corners go
+    double least{std::numeric_limits<double>::infinity()};
+    double most{-least};
+    for(size_t i{0}; i != 4; ++i) {
+      auto const &from{corners[i]};
+      auto const &to{corners[(i + 1) % 4]};
+      double const along_x{static_cast<double>(to.x) - from.x};
+      double const along_y{static_cast<double>(to.y) - from.y};
+      double const across{(along_x * (y - from.y) - along_y * (x - from.x)) / std::hypot(along_x, along_y)};
+      least = std::min(least, across);
+      most = std::max(most, across);
+    }
+    return std::max(least, -most);
+  }
+  maths::world_position under(int32_t const height) const {
+    return {std::midpoint(corners[0].x, corners[2].x), std::midpoint(corners[0].y, corners[2].y), height};
+  }
+};
+std::vector<awning> awnings(world::theatre const &mall) {
+  std::vector<awning> result;
+  for(auto const &piece : mall.scenery->pieces) {
+    auto const &model{mall.scenery->models[piece.model]};
+    for(auto const &[shape, face] : std::views::zip(model.shapes, model.faces)) {
+      auto const *const strip{std::get_if<resources::polygon>(&shape)};
+      if(!strip || face || strip->vertices.size() != 4 || piece.attitude.heading != 0) continue;
+      awning found{};
+      for(auto const &[corner, vertex] : std::views::zip(found.corners, strip->vertices)) {
+        corner = {piece.position.x + vertex.x * 2, piece.position.y + vertex.y * 2, piece.position.z + vertex.z * 2};
+      }
+      auto const [lowest, highest]{std::ranges::minmax(found.corners | std::views::transform(&maths::world_position::z))};
+      found.lowest = lowest;
+      auto const middle{found.under(0)};
+      if(lowest >= 4'000 && highest <= 8'000 && highest - lowest >= 300 && found.within(middle.x, middle.y) >= 800) result.push_back(found);
+    }
+  }
+  return result;
+}
+
 void world_checks() {
   // The mall: a runway, its tower and four aircraft, nothing to fight, and all of it in the start's neighbourhood.
   auto const mall{world::load_theatre(mall_name)};
@@ -189,44 +234,15 @@ void world_checks() {
               || std::abs(flake.offset.z) * 2 >= middle.z - shelter.low.z, "it snows under the mall's roofs");
     }
   }
-  // nor does it snow under any awning or canopy that is drawn, whatever its shelter: a wide strip that slopes down from a wall and is seen from both sides
-  unsigned int awnings{0};
-  for(auto const &piece : mall.scenery->pieces) {
-    auto const &model{mall.scenery->models[piece.model]};
-    for(auto const &[shape, face] : std::views::zip(model.shapes, model.faces)) {
-      auto const *const strip{std::get_if<resources::polygon>(&shape)};
-      if(!strip || face || strip->vertices.size() != 4 || piece.attitude.heading != 0) continue;
-      std::array<maths::world_position, 4> corners;
-      for(auto const &[corner, vertex] : std::views::zip(corners, strip->vertices)) {
-        corner = {piece.position.x + vertex.x * 2, piece.position.y + vertex.y * 2, piece.position.z + vertex.z * 2};
-      }
-      auto const [lowest, highest]{std::ranges::minmax(corners | std::views::transform(&maths::world_position::z))};
-      // how far a place is within each side, whichever way round the corners go
-      auto within{[&](double const x, double const y){
-        double least{std::numeric_limits<double>::infinity()};
-        double most{-least};
-        for(size_t i{0}; i != 4; ++i) {
-          auto const &from{corners[i]};
-          auto const &to{corners[(i + 1) % 4]};
-          double const along_x{static_cast<double>(to.x) - from.x};
-          double const along_y{static_cast<double>(to.y) - from.y};
-          double const across{(along_x * (y - from.y) - along_y * (x - from.x)) / std::hypot(along_x, along_y)};
-          least = std::min(least, across);
-          most = std::max(most, across);
-        }
-        return std::max(least, -most);
-      }};
-      double const middle_x{(static_cast<double>(corners[0].x) + corners[2].x) / 2};
-      double const middle_y{(static_cast<double>(corners[0].y) + corners[2].y) / 2};
-      if(lowest < 4'000 || highest > 8'000 || highest - lowest < 300 || within(middle_x, middle_y) < 800) continue;
-      ++awnings;
-      maths::world_position const under{static_cast<int32_t>(middle_x), static_cast<int32_t>(middle_y), 1'100};
-      for(auto const &flake : graphics::falling_snow(*mall.scenery->snow, under, 5, 0)) {
-        require(within(under.x + flake.offset.x * 2, under.y + flake.offset.y * 2) < 10 || under.z + flake.offset.z * 2 > lowest, "it snows under an awning in the mall");
-      }
+  // nor does it snow under any awning or canopy that is drawn, whatever its shelter
+  auto const strips{awnings(mall)};
+  require(strips.size() > 100, "the mall's awnings weren't found");
+  for(auto const &strip : strips) {
+    maths::world_position const under{strip.under(on_foot_height)};
+    for(auto const &flake : graphics::falling_snow(*mall.scenery->snow, under, 5, 0)) {
+      require(strip.within(under.x + flake.offset.x * 2, under.y + flake.offset.y * 2) < 10 || under.z + flake.offset.z * 2 > strip.lowest, "it snows under an awning in the mall");
     }
   }
-  require(awnings > 100, "the mall's awnings weren't found");
 }
 
 void hidden_checks() {
@@ -279,7 +295,7 @@ void hidden_checks() {
     for(int32_t y{760'000}; y <= 1'560'000; y += 100'000) {
       auto const number{static_cast<int32_t>(++places)};
       graphics::camera const view{
-        .position{x + number * 7'919 % 60'000, y + number * 6'007 % 60'000, std::array{1'100, 9'000, 14'000, 40'000, 120'000}[static_cast<size_t>(number % 5)]},
+        .position{x + number * 7'919 % 60'000, y + number * 6'007 % 60'000, std::array{on_foot_height, 9'000, 14'000, 40'000, 120'000}[static_cast<size_t>(number % 5)]},
         .attitude{.heading{static_cast<maths::angle>(number * 23'456)}, .pitch{static_cast<maths::angle>(number % 5 == 4 ? 4'500 : 0)}},
         .cockpit{number % 3 == 0},
         .rear_view{number % 3 == 0},
@@ -297,13 +313,33 @@ void hidden_checks() {
       edges += strays;
     }
   }
-  // from under the shops' awnings, at a walker's height, each hanging edge is seen from behind
-  for(auto const heading : {0, 16'384, 32'768, 49'152}) {
-    graphics::camera const view{.position{937'200, 1'177'565, 1'100}, .attitude{.heading{static_cast<maths::angle>(heading)}}, .cockpit{false}};
+  // on foot under the awnings, looking up and out, each hanging edge is seen from behind; and past the corners of buildings, what stands off their walls
+  std::vector<graphics::camera> on_foot{
+    {.position{1'083'870, 960'140, on_foot_height}, .attitude{.heading{32'768}}, .cockpit{false}},
+    {.position{1'024'410, 948'070, on_foot_height}, .cockpit{false}},
+    {.position{1'356'070, 838'010, on_foot_height}, .attitude{.heading{32'768}}, .cockpit{false}},
+    {.position{953'045, 1'449'623, on_foot_height}, .cockpit{false}},
+  };
+  for(auto const &strip : awnings(mall) | std::views::stride(7)) {
+    for(auto const heading : {0, 16'384, 32'768, 49'152}) {
+      on_foot.push_back({.position{strip.under(on_foot_height)}, .attitude{.heading{static_cast<maths::angle>(heading)}, .pitch{static_cast<maths::angle>(-8'192)}}, .cockpit{false}});
+    }
+  }
+  for(auto const &view : on_foot) {
     draw(mall, view, as_built);
     draw(two_sided, view, other);
-    require(differing(as_built, other) < 640 * 350 / 700, "an awning in the mall is not seen from under it");
+    require(differing(as_built, other) < 640 * 350 / 700, "what stands off a wall in the mall is not seen from behind");
   }
+  // a pilot who comes down through a roof stands inside a building: its walls show from there, no screen hides anything, and it doesn't snow
+  graphics::camera const inside{.position{1'046'000, 1'505'000, on_foot_height}, .attitude{.heading{8'192}}, .cockpit{false}};
+  require(resources::in_solid(*mall.scenery, inside.position) && !resources::in_solid(*mall.scenery, on_foot[0].position), "the inside of a building is misjudged");
+  auto const flakes{draw(mall, inside, as_built).discs};
+  for(auto const &theatre : {two_sided, unscreened}) {
+    draw(theatre, inside, other);
+    require(differing(as_built, other) == 0, "the inside of a building in the mall isn't whole");
+  }
+  auto const dry{changed([](resources::world_scenery &scenery){scenery.snow.reset();})};
+  require(draw(dry, inside, other).discs == flakes, "it snows inside a building in the mall");
   // inside whatever stops nothing, such as a parked car, its faces are seen from behind
   std::set<unsigned int> entered;
   for(auto const &piece : mall.scenery->pieces) {
@@ -319,7 +355,7 @@ void hidden_checks() {
   }
   require(entered.size() > 10, "the mall has nothing to be inside of");
   require(edges < size_t{640} * 350 * views / 5'000, "the mall's faces are seen from behind");
-  require(polygons * 10 < without_screens * 9 && polygons * 10 < without_faces * 8, "the mall's screens and faces leave out almost nothing");
+  require(polygons * 10 < without_screens * 9 && polygons * 10 < without_faces * 9, "the mall's screens and faces leave out almost nothing");
 }
 
 void rendering_checks() {
@@ -347,9 +383,9 @@ void rendering_checks() {
     graphics::camera view;
     unsigned int most;
   } const views[]{
-    {{.position{926'800, 1'504'000, 9'000}, .attitude{.heading{49'152}}, .cockpit{false}}, 1'500},
-    {{.position{646'000, 752'000, 260'000}, .attitude{.heading{9'400}, .pitch{3'700}}, .cockpit{false}}, 2'400},
-    {{.position{982'000, 1'016'000, 12'000}, .attitude{.heading{59'500}}, .cockpit{false}}, 1'000},
+    {{.position{926'800, 1'504'000, 9'000}, .attitude{.heading{49'152}}, .cockpit{false}}, 1'600},
+    {{.position{646'000, 752'000, 260'000}, .attitude{.heading{9'400}, .pitch{3'700}}, .cockpit{false}}, 2'500},
+    {{.position{982'000, 1'016'000, 12'000}, .attitude{.heading{59'500}}, .cockpit{false}}, 1'150},
   };
   for(auto const &[view, most] : views) {
     auto const with{draw(mall, view, snowy)};

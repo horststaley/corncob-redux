@@ -146,7 +146,8 @@ def area(points):
 
 
 def inset(points, distance):
-    """An outline moved in by `distance`, its corners where its moved sides meet, anticlockwise."""
+    """An outline moved in by `distance`, its corners where its moved sides meet, anticlockwise. A side too short for
+    that, which would turn round, goes, and those beside it meet."""
     if area(points) < 0:
         points = points[::-1]
     sides = []
@@ -154,15 +155,20 @@ def inset(points, distance):
         length = math.dist(a, b)
         dx, dy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
         sides.append(((a[0] - dy * distance, a[1] + dx * distance), (dx, dy)))
-    result = []
-    for (p, d), (q, e) in zip(sides[-1:] + sides[:-1], sides):
-        cross = d[0] * e[1] - d[1] * e[0]
-        if abs(cross) < 1e-6:
-            result.append(q)
-            continue
-        t = ((q[0] - p[0]) * e[1] - (q[1] - p[1]) * e[0]) / cross
-        result.append((p[0] + d[0] * t, p[1] + d[1] * t))
-    return result
+    while True:
+        result = []
+        for (p, d), (q, e) in zip(sides[-1:] + sides[:-1], sides):
+            cross = d[0] * e[1] - d[1] * e[0]
+            if abs(cross) < 1e-6:
+                result.append(q)
+                continue
+            t = ((q[0] - p[0]) * e[1] - (q[1] - p[1]) * e[0]) / cross
+            result.append((p[0] + d[0] * t, p[1] + d[1] * t))
+        kept = [side for side, a, b in zip(sides, result, result[1:] + result[:1])
+                if (b[0] - a[0]) * side[1][0] + (b[1] - a[1]) * side[1][1] > 0]
+        if len(kept) == len(sides):
+            return result
+        sides = kept
 
 
 def spans(points, y):
@@ -328,13 +334,14 @@ def building(site, name):
             return at((min(parts - 1, math.floor(u * parts / length)) + 0.5) * length / parts, 0)[:2]
 
         def panel(colour, u0, u1, z0, z1, depth, far=True, near=True, distant=None):
-            # Those that hang well out from the wall are seen from under them too.
+            # One that stands off the wall is seen from behind too, past a corner or from under it.
             site.polygon(name, colour, [at(u0, z0, depth), at(u1, z0, depth), at(u1, z1, depth), at(u0, z1, depth)], near, far, distant,
-                         by=wall((u0 + u1) / 2), front=(*out, 0) if depth < 2 else None)
+                         by=wall((u0 + u1) / 2), front=None if depth else (*out, 0))
         for part in range(parts):
             u0, u1 = length * part / parts, length * (part + 1) / parts
             panel(colour, u0, u1, 0, top, 0)
-            panel(WHITE, u0, u1, top - 6 - ROOF_SNOW, top, 1.0, distant=False)
+            # The snow over the roof's edge leans out from the wall, so that no sky shows between them from below.
+            site.polygon(name, WHITE, [at(u0, top - 6 - ROOF_SNOW, 0.1), at(u1, top - 6 - ROOF_SNOW, 0.1), at(u1, top, 1), at(u0, top, 1)], distant=False, by=wall((u0 + u1) / 2))
             if shops:                     # From far off, the lit shopfronts as one strip.
                 panel(YELLOW, u0, u1, 8, 46, 0.6, near=False, far=False, distant=True)
             if garage:                    # Three open decks, dark between their parapets.
@@ -400,7 +407,7 @@ def building(site, name):
             y0, y1 = min(p[1] for p in points), max(p[1] for p in points)
             x, y = x0 + (x1 - x0) * (0.2 + 0.6 * scatter(number, 1, round(x0))), y0 + (y1 - y0) * (0.2 + 0.6 * scatter(number, 2, round(y0)))
             wide, deep, high = (30 + 40 * scatter(number, which, round(x0 + y0)) for which in (3, 4, 5))
-            if any(west < x - wide and x + wide < east for west, east in spans(points, y)):
+            if all(any(west < x - wide and x + wide < east for west, east in spans(points, y + deep * row / 4)) for row in range(-4, 5)):
                 for far in (True, False):
                     model = site.cell(name, x, y)[1 if far else 0]
                     model.box((x - wide, y - deep, top), (x + wide, y + deep, top + high * 0.6), SHADE, top=WHITE, closed=True)
@@ -619,7 +626,7 @@ def conifer(site, tall):
             model.polygon(FIR, [a, b, tip])
             snow = [tuple(p[k] + (tip[k] - p[k]) * 0.6 for k in range(3)) for p in (a, b)]
             snow = [(p[0] * 1.06, p[1] * 1.06, p[2] + 0.8) for p in snow]
-            model.face(WHITE if i % 2 else SHADE, [*snow, (0, 0, z1 + 1.5)], (a[0] + b[0], a[1] + b[1], half))
+            model.polygon(WHITE if i % 2 else SHADE, [*snow, (0, 0, z1 + 1.5)])
 
     def near(model):
         model.box((-4, -4, 0), (4, 4, tall * 0.18), BRICK, closed=True)

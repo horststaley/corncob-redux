@@ -92,6 +92,10 @@ its edges, in sight or not. So three things are left out before a view is drawn:
   model units of it. So a thing that stops nothing, such as a parked car, looks
   the same from inside.
 
+An eye in a solid box is inside a building, where a pilot can come down through
+the roof by parachute. The walls are hollow, so for that eye every face is drawn
+and no screen hides anything.
+
 A screen changes no picture, on either renderer, as long as what the world draws
 round it is closed. So that it is, in a world with screens the pieces of a wall
 meet to the pixel: a piece that isn't turned takes the view's own rotation, not
@@ -161,8 +165,8 @@ at a wall.
 No flake is drawn below the ground, over the snow's top, or in a shelter. None
 is within 40 units of an eye that near the aircraft its player is in, so that
 none falls inside the cockpit, or within 4 of any other eye. Solid boxes shelter
-nothing: a building's walls hide the snow drawn in it, and no player's eye gets
-in where its boxes reach its walls, as the mall's do. Flakes are white discs,
+nothing, as a building's walls hide the snow drawn in it, but none at all is drawn
+for an eye in one. Flakes are white discs,
 each drawn as the original draws a disc, and the depth buffer hides those behind
 anything. In a world with snow the ground's dots are grey by day, not black.
 

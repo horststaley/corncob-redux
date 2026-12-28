@@ -84,21 +84,23 @@ eye, takes about 0.7 ms of that, in either renderer. The rest is drawing them. T
 other work moves these figures by several milliseconds from run to run, more than
 the snow costs the long walk with the looks on.
 
-The CPU renderer draws about 1,350 polygons here in one view down the long walk and
-2,150 in one over the whole mall, and the checks hold them under 1,500 and 2,400.
+The CPU renderer draws about 1,370 polygons for the long-walk still and 2,220 for the
+overview, and the checks hold views much like them under 1,600 and 2,500.
 The cockpit's mirror draws the view behind as well: the scripted flight below
-draws 3,550 to 4,030 a frame in all at 640x350, where COBWORKS's draws up to 7,200.
+draws 3,970 to 4,630 a frame in all at 640x350, where COBWORKS's draws up to 7,200.
 Three things keep that down:
 
 - Buildings, trees, cars and the snow on the walkways have plainer models from afar.
 - Each building has [screens](../world-scenery.md#what-is-left-out) within its walls,
   so that what is wholly behind it isn't drawn.
 - Walls, roofs, signs and cars are drawn from their front alone, unless the eye is
-  among them, as in a car, and the ground is in slabs as large as a model can be.
+  in a building or among them, as in a car, and the ground is in slabs as large as
+  a model can be. What stands off a wall, such as an awning or a window, is drawn
+  from both sides, as it can be seen past a corner.
 
 With the GPU renderer's looks on, most of the work outside the graphics card is
 finding the pixels along every edge, for smooth edges. Over the scripted flight at
-1920x1080 the mall has about 255,000 a frame, falling snow and all, and COBWORKS
+1920x1080 the mall has about 280,000 a frame, falling snow and all, and COBWORKS
 about 345,000.
 
 ## The scripted flight

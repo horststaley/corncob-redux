@@ -472,7 +472,9 @@ void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camer
   // As wide a margin round what a screen hides, in the view that shows a pixel the widest.
   double spread{0};
   for(auto const &view : views) spread = std::max(spread, 8 * std::max(1.0, view.pixel_scale) / std::min(view.focal_x, view.focal_y));
-  screened_view const screened{scenery.screens, observer.position, spread};
+  // To an eye that has got into a building, whose walls are hollow, every face shows and no screen hides anything.
+  bool const indoors{!scenery.screens.empty() && in_solid(scenery, observer.position)};
+  screened_view const screened{indoors ? std::span<resources::solid_box const>{} : scenery.screens, observer.position, spread};
   std::vector<resources::primitive const *> seen;                              // a piece's shapes that face the eye
   for(auto const &piece : scenery.pieces) {
     // the short way from the eye, across the world's ends where they lie between, as a piece's boxes are met
@@ -516,8 +518,8 @@ void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camer
     bool const as_viewed{!scenery.screens.empty() && piece.attitude.heading == 0};
     double constexpr margin{4};
     auto const &[low, high]{model->bounds};
-    bool const among{eye.x > low.x - margin && eye.x < high.x + margin && eye.y > low.y - margin && eye.y < high.y + margin
-                     && eye.z > low.z - margin && eye.z < high.z + margin};
+    bool const among{indoors || (eye.x > low.x - margin && eye.x < high.x + margin && eye.y > low.y - margin && eye.y < high.y + margin
+                                 && eye.z > low.z - margin && eye.z < high.z + margin)};
     seen.clear();
     for(auto const &[shape, face] : std::views::zip(model->shapes, model->faces)) {
       if(among || !face || face->normal.x * eye.x + face->normal.y * eye.y + face->normal.z * eye.z > face->offset) seen.push_back(&shape);
@@ -1672,7 +1674,8 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
       draw_model(item->model, model_octant(item->relative, inverse), matrix, origin, views.first(1));
     }
   }
-  if(theatre.scenery && theatre.scenery->snow && !observer.map_mode) draw_snow(*theatre.scenery->snow, observer, rotation, views);
+  // nor does it snow round an eye that has got into a building
+  if(theatre.scenery && theatre.scenery->snow && !observer.map_mode && !in_solid(*theatre.scenery, observer.position)) draw_snow(*theatre.scenery->snow, observer, rotation, views);
   auto const plan{shadowed ? plan_shadows(theatre, observer, casters, gpu) : shadow_plan{}};
   // Clouds are the GPU renderer's alone: the CPU renderer never draws them. They are shown through the palette's
   // effects, a fade or colour cycling, in the original colours as in full colour, where they are hazed as the view is.
