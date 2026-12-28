@@ -282,7 +282,9 @@ void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera
   if(!observer.ground_detail) return;
   bool const dark{dark_sky()};
   // On snow the dots are its grey dimples; elsewhere they are black by day.
-  colour_index const dot{static_cast<colour_index>(dark ? 14 : theatre.scenery && theatre.scenery->snow ? 7 : 0)};
+  bool const on_snow{theatre.scenery && theatre.scenery->snow};
+  colour_index const by_day{static_cast<colour_index>(on_snow ? 7 : 0)};
+  colour_index const dot{dark ? colour_index{14} : by_day};
   // These are procedural motion cues: their field shrinks and expands with height, from a metre up.
   // Their footprint does too, a metre across at 200 metres up, so that they look the same from the runway as from altitude:
   // only the few within three heights or so are wider than the far dots.

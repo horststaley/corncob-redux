@@ -36,7 +36,7 @@ TITLE = 'Stanfrost Shopping Center'       # The mall's name in the menus, which 
 SCALE = 16                                # World units to the real mall's metre.
 INSET = 4                                 # Metres each building stands back from its real outline, to widen the walkways.
 ORIGIN = (9500, 12800)                    # The mall's middle in the world: the whole site is in one neighbourhood.
-SNOW_TOP = 4000                           # How high the snow falls from, in world units.
+SNOW_TOP = 4000                           # How high the snow falls from, in this script's units, each a hundred of the file's.
 
 # EGA palette indices the world gives its own colours: fir green, as green itself is the tiles' snow, warm stone and brick
 # walls, and the blue shade of snow.

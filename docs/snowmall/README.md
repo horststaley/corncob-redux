@@ -36,7 +36,7 @@ Two things are changed from the real place:
   share one grid. Turned so, their walls lie along the world's axes, as [solid
   boxes](../world-scenery.md#solid-boxes-and-camera-blocks) must, and an aircraft
   that brushes a wall flying down a walkway bounces off its flat face.
-- **It is bigger.** A real metre is 16 world units, and each building stands back
+- **It is bigger.** A real metre is 16 units, each a hundred of the world's own, and each building stands back
   4 real metres from its outline. An aircraft here is about 52 units long, so at
   a unit to the metre most walkways would be narrower than it is long. At this
   scale the long walk is about 300 to 380 units across between its shops' walls. One-storey

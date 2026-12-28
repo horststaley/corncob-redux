@@ -52,7 +52,7 @@ place lamp 830000 950000 0 0
 | --- | --- |
 | `scenery 1` | The first statement: the format's version. |
 | `colour INDEX RED GREEN BLUE` | Sets palette colour `INDEX`, 0 to 15, to this red, green and blue, 0 to 63 each, as a theatre's own sky and ground colours are given, for this world. Colours 2 and 11 are each tile's ground and sky and cannot be set. Each colour is set at most once. |
-| `snow TOP` | Snow falls over the whole world, from `TOP` world units above the ground down to it. Given at most once; see [falling snow](#falling-snow). |
+| `snow TOP` | Snow falls over the whole world, from `TOP` above the ground down to it, in the world's units as a position's height is: `snow 400000` falls from 4,000 of the units that the text below gives distances in. Given at most once; see [falling snow](#falling-snow). |
 | `model NAME` | Starts a model. The shape statements that follow it, up to the next `model` or `place`, are its shapes, drawn in that order. Each name is given once, and each model has at least one shape or box. |
 | `polygon`, `line`, `point`, `disc` | A shape of the model, as in a [replacement model](replacement-models.md#file-format): coordinates in model units, two centimetres each, from -32768 to 32767, around the piece's position, +x and +y along the world's x and y and +z up before its heading turns it. A shape's colour is 0 to 255; scenery takes none of the original's colour variables, which are set as each object is drawn, after the scenery. |
 | `solid X0 Y0 Z0 X1 Y1 Z1` | A solid box of the model, from its lowest corner to its highest, in model units around the piece's position, as a shape's coordinates are. Boxes are never drawn, so their coordinates may go beyond a shape's, up to ±2<sup>30</sup>, but a box is at most 2<sup>30</sup> model units, half the world, across. |
@@ -122,9 +122,10 @@ stream, and is the same at the same moment of a flight on every machine. A
 flake stands in the world, falling and drifting with the wind, so one flown
 past goes by at the aircraft's own speed.
 
-The flakes are in three boxes centred on the eye, 328, 1,311 and 5,243 world
-units a side as distances are given in [docs/capture.md](capture.md), with 9,000,
-42,000 and 26,000, larger the further out so that they still show. That makes the
+Distances here are in units of a hundred of the world's own, as
+[docs/capture.md](capture.md) gives them. The flakes are in three boxes centred
+on the eye, 328, 1,311 and 5,243 units a side, with 9,000, 42,000 and 26,000,
+larger the further out so that they still show. That makes the
 snow densest near the eye. Each box repeats through the world, and its side
 divides the world's, so the snow has no edge where coordinates wrap. Each flake
 shows from its own distance in, so that the snow thins out rather than ending
@@ -133,9 +134,10 @@ at a wall.
 No flake is drawn below the ground, over the snow's top, or in a shelter. None
 is within 40 units of an eye that near the aircraft its player is in, so that
 none falls inside the cockpit, or within 4 of any other eye. Solid boxes shelter
-nothing: a building's walls hide the snow drawn in it, and no player's eye gets in. Flakes are white discs, each drawn as
-the original draws a disc, and the depth buffer hides those behind anything. In
-a world with snow the ground's dots are grey by day, not black.
+nothing: a building's walls hide the snow drawn in it, and no player's eye gets
+in where its boxes reach its walls, as the mall's do. Flakes are white discs,
+each drawn as the original draws a disc, and the depth buffer hides those behind
+anything. In a world with snow the ground's dots are grey by day, not black.
 
 ## Drawing and reading
 

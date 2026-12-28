@@ -221,6 +221,12 @@ void rendering_checks() {
     })};
     require(changed > 200 && changed < 640 * 350 / 20, "the falling snow is not seen, or hides the view");
   }
+  // in the cockpit's view, and more of it in its mirror
+  graphics::camera ahead{.position{926'800, 1'504'000, 9'000}, .attitude{.heading{49'152}}, .rear_view{false}};
+  auto flakes_in{[&](graphics::camera const &view){return draw(mall, view, snowy).discs - draw(dry, view, clear).discs;}};
+  auto const without_mirror{flakes_in(ahead)};
+  ahead.rear_view = true;
+  require(without_mirror > 300 && flakes_in(ahead) > without_mirror + 50, "no snow falls in the cockpit's view, or in its mirror");
   // an eye in an aircraft has more room about it than a camera outside one or a walker's eye
   auto in_an_aircraft{views[2].view};
   in_an_aircraft.body = world::placed_object{.type{world::object_type::aircraft}};

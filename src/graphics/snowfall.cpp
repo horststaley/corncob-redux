@@ -10,7 +10,8 @@ namespace corncob::graphics {
 
 namespace {
 
-uint32_t scramble(uint32_t value) noexcept {
+uint32_t scramble(uint32_t const number) noexcept {
+  uint32_t value{number};
   value ^= value >> 16;
   value *= 0x7feb352du;
   value ^= value >> 15;
@@ -33,7 +34,9 @@ struct snow_box {
   unsigned int flakes;
   double diameter;
 
-  constexpr double side() const noexcept {return static_cast<double>(1u << side_bits);}
+  constexpr double side() const noexcept {
+    return static_cast<double>(1u << side_bits);
+  }
 };
 std::array<snow_box, 3> constexpr boxes{
   snow_box{.side_bits{15}, .flakes{9'000}, .diameter{44}},

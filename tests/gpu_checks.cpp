@@ -28,6 +28,7 @@
 #include "graphics/world_backend.h"
 #include "render/palette.h"
 #include "resources/assets.h"
+#include "resources/world_scenery.h"
 #include "world/theatre_catalog.h"
 #ifdef CORNCOB_HEADLESS_GPU
 #include "gpu/egl_context.h"
@@ -884,6 +885,30 @@ void look_checks(corncob::gpu::world_renderer &gpu) {
       require(difference.view < 1280 * 700 / 1000, "the gpu's look differs from the cpu's in more than 0.1% of view pixels");
       require(difference.beyond <= edges.beyond + 1280 * 700 / 10'000, "the gpu's look differs from the cpu's by more than two levels away from its edges");
     }
+  }
+}
+
+void snow_checks(corncob::gpu::world_renderer &gpu) {
+  /// The GPU draws the mall's falling snow where the CPU does, in the forward view and the mirror, without the modern looks and with them. Thousands of
+  /// flakes have so many edges that smooth ones differ by a level or two in more pixels than elsewhere, so only greater differences count.
+  auto const mall{world::load_theatre("other_worlds/snowmall")};
+  auto dry{mall};
+  auto without{*mall.scenery};
+  without.snow.reset();
+  dry.scenery = std::make_shared<resources::world_scenery const>(std::move(without));
+  graphics::camera const eye{.position{926'800, 1'504'000, 9'000}, .attitude{.heading{49'152}}};
+  auto const ega{render::video_mode::ega};
+  for(modern_look const &settings : {modern_look{}, modern_look{.haze = true, .sun_lighting = true, .smooth_edges = true, .glow = true}}) {
+    auto const cpu{render_with(mall, eye, nullptr, graphics::renderer_kind::cpu, ega, false, false, settings)};
+    auto const drawn{render_with(mall, eye, &gpu, graphics::renderer_kind::gpu, ega, false, false, settings)};
+    auto const clear{render_with(dry, eye, &gpu, graphics::renderer_kind::gpu, ega, false, false, settings)};
+    require(gpu.failure().empty(), "the gpu renderer failed to draw the snow");
+    require(same_counts(cpu.statistics, drawn.statistics) && drawn.statistics.discs > clear.statistics.discs + 300, "the gpu renderer drew other snow than the cpu's");
+    auto const difference{compare_frames(cpu.output, drawn.output)};
+    auto const snow{compare_frames(clear.output, drawn.output)};
+    std::cout << "The mall in the snow: " << difference.beyond << " view pixels differ from the cpu's by more than two levels; the snow changes " << snow.beyond << '\n';
+    require(difference.panel == 0 && difference.beyond < 1280 * 700 / 1000, "the gpu's snow differs from the cpu's in more than 0.1% of view pixels");
+    require(snow.beyond > 2'000, "the gpu's snow is not seen");
   }
 }
 
@@ -2240,6 +2265,7 @@ int main(int argc, char const *const argv[]) try {
   std::cout << "GPU renderer: " << gpu->device() << '\n';
   scene_checks(*gpu);
   look_checks(*gpu);
+  snow_checks(*gpu);
   shadow_checks(*gpu);
   building_shadow_checks(*gpu);
   lit_ball_checks(*gpu);
