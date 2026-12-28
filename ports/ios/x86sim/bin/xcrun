@@ -36,7 +36,16 @@ case $command in
     ;;
   bootstatus) exec "${phone[@]}" wait home 590 ;;
   shutdown) exec x86sim stop "$name" ;;
-  install) exec "${phone[@]}" install "$@" ;;
+  install)
+    # x86Sim says that an app has ended, or is installed, once iOS's own services have it so, which its home screen may not
+    # have yet. A phone whose app was installed anew just after it had run, and launched at once, was seen to answer no launch
+    # from then on. So the home screen has to answer first, before and after.
+    settled() { timeout -k 5 130 "${phone[@]}" wait home 120 > /dev/null || echo "The home screen did not answer $1 the install" >&2; }
+    settled before
+    "${phone[@]}" install "$@" || exit
+    settled after
+    exit 0
+    ;;
   get_app_container) exec "${phone[@]}" get_app_container "$@" ;;
   spawn) exec "${phone[@]}" spawn "$@" ;;
   terminate) exec "${phone[@]}" terminate "$@" ;;

@@ -8,7 +8,7 @@
 set -uo pipefail
 export LC_ALL=C
 
-groups=(mac_tools simulators watch runs host)
+groups=(mac_tools simulators watch runs stuck unsent host)
 if (( $# == 0 )); then
   logs=$(mktemp -d) || exit 1
   problems=0 running=()
@@ -60,6 +60,21 @@ if "screenshot" in arguments:
     if "device-a64-duo" in arguments:
         size = "2853 2007" if float((made / "angle").read_text()) > 85 else "1398 2034"
     Image.new("RGB", tuple(map(int, size.split()))).save(arguments[arguments.index("screenshot") + 1], format="PNG")
+# A launch that the phone doesn't answer: of any app where MADE/hung is, and of the game alone where MADE/unanswered is.
+if "launch" in arguments and ((made / "hung").exists() or (made / "unanswered").exists() and "com.apple.Preferences" not in arguments):
+    app = next(word for word in arguments if word.startswith("com.") or word == "a.game")
+    print(f"x86sim launch: FrontBoard did not answer in 30 s; {app} is not running (x86sim logs {app})", file=sys.stderr)
+    (made / "launched").touch()
+    sys.exit(1)
+if "get_app_container" in arguments:
+    print(made / "data")
+if arguments[2:4] == ["wait", "home"] and (made / "unsettled").exists():
+    sys.exit(1)
+# A new copy of a phone answers again, but where MADE/hung says always.
+if arguments[:2] == ["saved", "restore"] and (made / "hung").exists() and (made / "hung").read_text() != "always":
+    if (made / "copied").exists():
+        (made / "hung").unlink()
+    (made / "copied").touch()
 if arguments[-1:] == ["ps"]:
     print("some processes" if (made / "started").exists() else f"x86sim: {arguments[1]} is not running (no launchd_sim of it)")
     sys.exit()
@@ -129,7 +144,7 @@ simulators() {
   xcrun simctl boot $on > "$made/boot.log"
   xcrun simctl bootstatus $on -b
   xcrun simctl install $on an.app
-  xcrun simctl get_app_container $on a.game data
+  xcrun simctl get_app_container $on a.game data > /dev/null
   xcrun simctl spawn $on launchctl list
   xcrun simctl launch --console-pty --terminate-running-process $on a.game --seconds=8
   xcrun simctl launch $on com.apple.springboard
@@ -138,7 +153,9 @@ simulators() {
   check "simctl: each command is x86Sim's own" "$(asked)" is "x86sim --phone $on ps
 x86sim start run-duo --wait 590
 x86sim --phone $on wait home 590
+x86sim --phone $on wait home 120
 x86sim --phone $on install an.app
+x86sim --phone $on wait home 120
 x86sim --phone $on get_app_container a.game data
 x86sim --phone $on spawn launchctl list
 x86sim --phone $on launch --console-pty --terminate-running-process a.game --seconds=8
@@ -157,6 +174,11 @@ x86sim stop run-duo"
   fresh
   BOOT_WAIT=2400 BOOT_LOG=$made/boots.log xcrun simctl boot $on
   check "simctl: what x86Sim says of a boot is kept, and it waits as long as it is told" "$? $(cat "$made/boots.log") $(asked | tail -n 1)" is "0 booting (pid 1) x86sim start run-duo --wait 2400"
+  touch "$made/unsettled"
+  check "simctl: an install whose home screen doesn't answer is made, and says so" "$(xcrun simctl install $on an.app 2>&1; echo $?)" is "The home screen did not answer before the install
+The home screen did not answer after the install
+0"
+  rm "$made/unsettled"
   touch "$made/started"
   fresh
   xcrun simctl boot $on 2> /dev/null
@@ -236,12 +258,13 @@ print(rows[0]["run"], *(round(sum(float(row[name] or -1) * (1 if name == "held_b
   check "watch: what there is no telling of is left out" "$(python3 -I -c 'import csv, sys; print(list(csv.DictReader(open(sys.argv[1])))[0]["memory_full_%"] or "none")' "$made/watched.csv")" is none
 }
 
-# The runs in the container, on a copy of the scripts whose simulator-run.sh is a stand-in with the same parts.
-runs() {
-  local tree=$made/tree/ports/ios machine=$made/container
+# What the runs in the container are checked with: a copy of the scripts whose simulator-run.sh is a stand-in with the same
+# parts, and inside, which runs them.
+container() {
+  tree=$made/tree/ports/ios machine=$made/container
   mkdir -p "$tree" "$machine/proc/self" "$machine/sys/class/net/lo" "$machine/sys/fs/cgroup" "$machine/proc/pressure" "$made/cache" "$made/app/Corncob.app"
   cp -r "$here" "$tree/"
-  sed -n '/^roles=/,/^fi$/p' "$ios/simulator-run.sh" > "$tree/simulator-run.sh"
+  { echo '#!/usr/bin/env bash'; sed -n '/^roles=/,/^fi$/p' "$ios/simulator-run.sh"; } > "$tree/simulator-run.sh"
   # It notes when it began and ended; it fails, ends early or leaves a part out as MADE/runs-PART says.
   cat >> "$tree/simulator-run.sh" << 'STAND_IN'
 mkdir -p "$2/telemetry"
@@ -263,9 +286,16 @@ if [[ $name == flights ]]; then
   touch "$2/flight-gpu.log"
   sleep 0.5
 fi
+if [[ $name == "$(cat "$MADE/launches" 2> /dev/null)" ]]; then
+  x86sim --phone "$udid" launch --console-pty a.game > "$2/first.log" 2>&1 || { echo "::error::the run first ended with $?"; failed=1; }
+  # What an app says as it begins, before a launch of its that isn't answered.
+  [[ ! -e $MADE/began ]] || { echo "the app began" | cat - "$2/first.log" > "$2/new" && mv "$2/new" "$2/first.log"; }
+  # The steps that would follow, each of which would wait: a child's too.
+  [[ -z ${failed:-} ]] || sleep "$(cat "$MADE/goes-on")" || exit
+fi
 echo "ended $name" >> "$MADE/order"
 echo "$name" | tee "$2/warm-up-$role.log" "$2/telemetry/$name.log" > "$2/$name.png"
-status=0
+status=${failed:-0}
 for part in $parts; do
   case $(cat "$MADE/part-$part" 2> /dev/null) in
     fails) echo "::error::$part went wrong"; status=1 ;;
@@ -289,6 +319,12 @@ STAND_IN
     fresh
     MACHINE=$machine WORK=$made/work APP_ZIP=$made/app.zip X86SIM_DATA=$made/data X86SIM_CACHE=$made/cache WATCH_EVERY=0.1 "$tree/x86sim/inside.sh" run "$@" > "$made/said" 2>&1
   }
+}
+
+# The runs in the container.
+runs() {
+  local tree machine
+  container
 
   inside
   check "inside: every part passes" "$? $(cat "$made/work/out/status.txt") $(tail -n 1 "$made/work/out/results.txt" | cut -d ' ' -f 1)" is "0 0 Passed"
@@ -346,6 +382,71 @@ SpringBoard is up"
   sed -i '/^CapBnd/s/0$/1/' "$machine/proc/self/status"
   inside
   check "inside: so is one with a capability left" "$? $(cat "$made/said")" is "1 The container leaves its user a way to more than it needs."
+}
+
+# The runs in the container on a phone that stops answering launches.
+stuck() {
+  local tree machine
+  container
+
+  # A phone that answers no launch, in the job sending, whose run would go on for a minute.
+  local results=$made/work/out/results.txt first=$made/work/out/logs/sending-first
+  echo sending > "$made/launches"
+  echo 60 > "$made/goes-on"
+  touch "$made/hung"
+  SECONDS=0
+  inside sending
+  check "inside: a job whose phone stopped answering is ended early and passes on a new copy" \
+    "$? $(grep -c 'begun' "$made/order") $(grep -c 'ended' "$made/order") $(asked | grep -c 'saved restore') $(asked | grep -c 'device delete run-sending --stop') $(( SECONDS < 40 ))" is "0 2 1 2 2 1"
+  check "inside: which the results warn of" "$(cat "$results")" has "sending.log:::warning::The phone stopped answering launches, "
+  check "inside: they have none of the first try's errors, as the second passed" "$(cat "$results")" lacks "::error::"
+  check "inside: the first try's output and logs are kept" "$(grep '^::error::' "$first/output.txt"; cat "$first/runs/first.log")" is "::error::the run first ended with 1
+x86sim launch: FrontBoard did not answer in 30 s; a.game is not running (x86sim logs a.game)"
+  check "inside: x86Sim is asked what became of that phone before it is deleted" "$(asked | grep -A 1 'recover run-sending' | cut -d ' ' -f 1-3)" has "x86sim recover run-sending
+x86sim limits"
+  check "inside: nothing of the ended try goes on" "$(pgrep -fc "$tree/simulator-run.sh")" is 0
+  rm "$made/copied"
+  echo -n always > "$made/hung"
+  inside sending
+  check "inside: a job is made afresh once only" "$? $(asked | grep -c 'saved restore') $(cat "$results")" has "1 2 "
+  check "inside: a second phone that stops answering is an error, and FAILED" "$(cat "$results")" has "sending.log:::error::The phone stopped answering launches, "
+  rm "$made/hung"
+  echo 3 > "$made/goes-on"
+  touch "$made/unanswered"
+  inside sending
+  check "inside: a launch of the game that isn't answered, on a phone that answers others, fails and isn't made again" \
+    "$? $(asked | grep -c 'saved restore') $(asked | grep -c 'launch com.apple.Preferences') $(grep -c '::warning::' "$results")" is "1 1 1 0"
+  mv "$made/unanswered" "$made/hung"
+  touch "$made/began"
+  inside sending
+  check "inside: nor is an app that began, whatever the phone does then" "$? $(asked | grep -c 'saved restore') $(asked | grep -c 'launch com.apple.Preferences') $(grep -c '::warning::' "$results")" is "1 1 0 0"
+  rm "$made"/{hung,began}
+  rm "$made/launches"
+  echo fails > "$made/part-iphone:sending"
+  inside sending
+  check "inside: nor is a job that fails otherwise" "$? $(asked | grep -c 'saved restore')" is "1 1"
+  rm "$made/part-iphone:sending"
+}
+
+# simulator-send.sh itself, on a phone that answers no launch from the first on: what it expects to have been sent must not
+# pass for what was.
+unsent() {
+  local PATH=$here/bin:$PATH out=$made/sending status
+  mkdir -p "$made/Corncob.app" "$made/data/Documents/telemetry"
+  python3 -c 'import plistlib, sys; plistlib.dump({"CFBundleIdentifier": "com.corncobredux.game", "CorncobSessionReceiver": ""}, open(sys.argv[1], "wb"))' "$made/Corncob.app/Info.plist"
+  # Its waits pass at once from the first launch on, when the receiver is up.
+  printf '#!/bin/sh\n[ ! -e "$MADE/launched" ] || set -- 0.01\nexec /bin/sleep "$@"\n' > "$made/bin/sleep"
+  chmod +x "$made/bin/sleep"
+  echo "2622 1206" > "$made/size"
+  echo -n always > "$made/hung"
+  "$ios/simulator-send.sh" device-a64-unsent "$made/Corncob.app" "$out" > "$made/said" 2>&1
+  status=$?
+  check "sending: with no launch answered it fails, and never says that sessions were sent" "$status $(grep -c 'each was sent once' "$made/said")" is "1 0"
+  check "sending: the receiver was sent nothing" "$(cat "$out/requests.txt")$(ls "$out/kept")" is ""
+  check "sending: every run of the app is an error of its own" \
+    "$(grep -oE '^::error::Sending sessions: the run [a-z-]+ (ended with 1|never showed its screen)' "$made/said" | cut -d ' ' -f 5 | tr '\n' ' ')" \
+    is "first second failing again crash send-off log-off last left crash-back left-send-off left-log-off after-off left-failing after-failing menu "
+  check "sending: so is each thing that should have been sent" "$(grep -c 'the receiver should have been sent' "$made/said")" is "$(grep -cE '^ *expect .*"\$[a-z_]+ (200|503)"' "$ios/simulator-send.sh")"
 }
 
 # x86sim.sh, with podman and gh stood in for, on a repository of its own.

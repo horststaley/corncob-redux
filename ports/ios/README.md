@@ -689,6 +689,12 @@ processors the other work kept busy during each job, and for each timed flight i
 freezes beside what the container then had of the processors, the disk, memory and
 the graphics card; `logs/flights-machine.csv` has that second by second.
 
+x86Sim's phone has been seen to stop answering launches altogether. A job whose phone
+does, by x86Sim's own message for the app and then for iOS's Settings too, is
+ended at once and made afresh, once, on a new copy of the phone. `results.txt`
+warns of it, and `logs/JOB-first` keeps what the first try left. An app that
+began and then failed is never tried again.
+
 It tests only an app that GitHub built of that very commit: the build keeps the
 id of the files it was made from, `source-tree.txt`, and any other is refused. A
 pull request's build is of its last commit merged with `master`, so it is refused
