@@ -437,8 +437,8 @@ def store_signs(site):
         widths = [kit.text_rectangles(line, cell)[1] for line in lines]
         width = max(widths)
         assert width + cell * 4 < length, (text, side, width, length)
-        base = BUILDINGS[name][1] * SCALE * 0.5
         high = cell * (9 * len(lines) + 2)
+        base = min(BUILDINGS[name][1] * SCALE * 0.5, BUILDINGS[name][1] * SCALE - high - 10)   # Its snowy top stays below the roof's edge.
         title = ' '.join(lines)
 
         def at(u, z, depth):
@@ -458,7 +458,7 @@ def store_signs(site):
 def dusting(site):
     """Snow left lying on the walkways, in ragged patches: thin pale ones, and white ones over and between them."""
     walls = [inset(b[0], INSET) for b in BUILDINGS.values()]
-    roofs = [outline for outline, _ in PAVILIONS.values()]
+    roofs = [[(corner(p[axis] for p in outline) * SCALE) for corner in (min, max) for axis in (0, 1)] for outline, _ in PAVILIONS.values()]
     pitch = 6.5                           # Metres between the patches' middles, before each is moved aside.
     for number, points in enumerate(PAVING):
         xs, ys = [p[0] for p in points], [p[1] for p in points]
@@ -467,7 +467,7 @@ def dusting(site):
                 def share(which, key=(number, row, column)):
                     return scatter(*key, which)
                 x, y = min(xs) + (column + 0.2 + 0.6 * share(0)) * pitch, min(ys) + (row + 0.2 + 0.6 * share(1)) * pitch
-                if not inside_any([points], x, y, -2) or inside_any(walls, x, y, -1) or inside_any(roofs, x, y, 1):
+                if not inside_any([points], x, y, -2) or inside_any(walls, x, y, -1):
                     continue
                 white = share(2) < 0.6
                 long, wide, lean = 2 + 3.5 * share(3), 1 + 2 * share(4), math.pi * share(5)
@@ -477,6 +477,9 @@ def dusting(site):
                     u, v = long * math.cos(angle), wide * math.sin(angle)
                     ring.append(((x + u * math.cos(lean) - v * math.sin(lean)) * SCALE, (y + u * math.sin(lean) + v * math.cos(lean)) * SCALE,
                                  0.5 if white else 0.4))
+                west, south, east, north = (corner(p[axis] for p in ring) for corner in (min, max) for axis in (0, 1))
+                if any(west < x1 and east > x0 and south < y1 and north > y0 for x0, y0, x1, y1 in roofs):
+                    continue              # It is dry under the roofs over the walkways.
                 site.polygon('paving', WHITE if white else SHADE, ring, distant=white and long > 2.5)
 
 

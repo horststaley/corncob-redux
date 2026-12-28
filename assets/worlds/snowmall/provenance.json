@@ -26,8 +26,8 @@
     {
       "path": "snowmall.scenery",
       "source": "the mall's shops, walkways, car parks, roads, trees and cars, under falling snow; its layout is from OpenStreetMap's data",
-      "bytes": 1189597,
-      "sha256": "47755edc4edf0be4b7cb8bc64d5c28b9748e48fce3d3b28b04ce584cc7c8b66e"
+      "bytes": 1183550,
+      "sha256": "c55423e9e58d79779c4390ef11590f6dc1cd0c441245cf5f4a4caec48585f081"
     }
   ]
 }

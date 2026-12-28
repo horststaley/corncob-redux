@@ -39,7 +39,7 @@ Two things are changed from the real place:
 - **It is bigger.** A real metre is 16 world units, and each building stands back
   4 real metres from its outline. An aircraft here is about 52 units long, so at
   a unit to the metre most walkways would be narrower than it is long. At this
-  scale the long walk is about 250 units across, as COBWORKS's aisles are. One-storey
+  scale the long walk is about 300 to 380 units across between its shops' walls. One-storey
   shops are 136 tall, two-storey ones 192. The whole site still fits in the 21,000
   or so units of one of the world's neighbourhoods, so that all of it is awake at
   once. The aircraft and the pilot keep their own size, so the mall is vast on
@@ -81,9 +81,9 @@ eye, takes about 0.35 ms of that, in either renderer. The rest is drawing them.
 
 The CPU renderer draws up to about 3,650 polygons here in one view, in the long
 walk, and the checks hold it under 3,800. The cockpit's mirror draws the view
-behind as well: the scripted flight below draws 8,400 to 9,600 a frame in all,
-where COBWORKS's draws up to 6,800. Buildings, trees, cars and the snow on the
-walkways have plainer models from afar.
+behind as well: the scripted flight below draws 8,270 to 9,590 a frame in all at
+640x350, where COBWORKS's draws up to 7,200. Buildings, trees, cars and the snow
+on the walkways have plainer models from afar.
 
 ## The scripted flight
 
