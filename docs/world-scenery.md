@@ -88,11 +88,12 @@ its edges, in sight or not. So three things are left out before a view is drawn:
   a few pixels in from their sides, so that no smooth edge or thin line of it is
   missed. A screen the eye is in, or within 4 model units of, hides nothing.
 - **A face seen from behind**, such as the far walls of a building or its roof
-  from below.
+  from below, unless the eye is in the box round its model's shapes, or within 4
+  model units of it. So a thing that stops nothing, such as a parked car, looks
+  the same from inside.
 
 A screen changes no picture, on either renderer, as long as what the world draws round it is
-closed. A box of faces needs no inside, but an eye inside it sees out through
-its walls. [src/graphics/screens.cpp](../src/graphics/screens.cpp) works out what
+closed. [src/graphics/screens.cpp](../src/graphics/screens.cpp) works out what
 is behind the screens.
 
 ## Solid boxes and camera blocks

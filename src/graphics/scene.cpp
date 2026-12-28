@@ -505,15 +505,19 @@ void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camer
       view_point const size{across(0), across(1), across(2)};
       if(screened.hides({view_point{middle - size}, view_point{middle + size}})) continue;
     }
-    // A face is drawn only to an eye in front of it, placed here in the model's own axes.
+    // A face is drawn only to an eye in front of it, placed here in the model's own axes, or to one among the shapes, as in a parked car.
     view_point eye{0, 0, 0};
     for(unsigned int axis{0}; axis != 3; ++axis) {
       auto const &row{upright.rows[axis]};
       eye -= view_point{static_cast<double>(row.x), static_cast<double>(row.y), static_cast<double>(row.z)} * (relative[axis] / 32768.0);
     }
+    double constexpr margin{4};
+    auto const &[low, high]{model->bounds};
+    bool const among{eye.x > low.x - margin && eye.x < high.x + margin && eye.y > low.y - margin && eye.y < high.y + margin
+                     && eye.z > low.z - margin && eye.z < high.z + margin};
     seen.clear();
     for(auto const &[shape, face] : std::views::zip(model->shapes, model->faces)) {
-      if(!face || face->normal.x * eye.x + face->normal.y * eye.y + face->normal.z * eye.z > face->offset) seen.push_back(&shape);
+      if(among || !face || face->normal.x * eye.x + face->normal.y * eye.y + face->normal.z * eye.z > face->offset) seen.push_back(&shape);
     }
     draw_shapes(seen | std::views::transform([](resources::primitive const *const shape)->resources::primitive const &{return *shape;}),
                 maths::compose(rotation, upright), origin, views);

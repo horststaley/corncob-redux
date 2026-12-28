@@ -8,6 +8,7 @@
 #include <memory>
 #include <numeric>
 #include <ranges>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -227,6 +228,11 @@ void hidden_checks() {
   size_t without_faces{0};
   size_t edges{0};
   auto const walls{resources::solid_boxes(*mall.scenery)};
+  auto indoors{[&](maths::world_position const &eye){
+    return std::ranges::any_of(walls, [&](resources::solid_box const &wall){
+      return std::ranges::all_of(std::array{0u, 1u, 2u}, [&](unsigned int const axis){return eye[axis] > wall.low[axis] && eye[axis] < wall.high[axis];});
+    });
+  }};
   unsigned int places{0};
   unsigned int views{0};
   // over the whole mall, from a walker's height to well above the roofs, looking every way, in both the cockpit's view and its mirror
@@ -240,9 +246,7 @@ void hidden_checks() {
         .rear_view{number % 3 == 0},
       };
       // no eye gets into a building, where none of its walls faces it
-      if(std::ranges::any_of(walls, [&](resources::solid_box const &wall){
-        return std::ranges::all_of(std::array{0u, 1u, 2u}, [&](unsigned int const axis){return view.position[axis] > wall.low[axis] && view.position[axis] < wall.high[axis];});
-      })) continue;
+      if(indoors(view.position)) continue;
       ++views;
       polygons += draw(mall, view, as_built).polygons;
       without_screens += draw(unscreened, view, other).polygons;
@@ -255,6 +259,20 @@ void hidden_checks() {
       edges += strays;
     }
   }
+  // inside whatever stops nothing, such as a parked car, its faces are seen from behind
+  std::set<unsigned int> entered;
+  for(auto const &piece : mall.scenery->pieces) {
+    auto const &model{mall.scenery->models[piece.model]};
+    auto const &[low, high]{model.bounds};
+    // half-way up it, over the piece's own place; the ground is too flat to be in
+    graphics::camera const view{.position{piece.position.x, piece.position.y, piece.position.z + static_cast<int32_t>(low.z + high.z)}, .cockpit{false}};
+    if(high.z - low.z < 100 || std::ranges::none_of(model.faces, [](auto const &face){return face.has_value();}) || indoors(view.position)) continue;
+    if(!entered.insert(piece.model).second) continue;
+    draw(mall, view, as_built);
+    draw(two_sided, view, other);
+    require(differing(as_built, other) < 640 * 350 / 400, "a thing in the mall vanishes for an eye inside it");
+  }
+  require(entered.size() > 10, "the mall has nothing to be inside of");
   require(edges < size_t{640} * 350 * views / 5'000, "the mall's faces are seen from behind");
   require(polygons * 10 < without_screens * 9 && polygons * 10 < without_faces * 8, "the mall's screens and faces leave out almost nothing");
 }
