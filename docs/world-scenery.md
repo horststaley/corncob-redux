@@ -131,8 +131,9 @@ shows from its own distance in, so that the snow thins out rather than ending
 at a wall.
 
 No flake is drawn below the ground, over the snow's top, or in a shelter. None
-is within 40 units of the eye in the cockpit, so that none falls inside the
-aircraft, or within 4 of any other eye. Flakes are white discs, each drawn as
+is within 40 units of an eye that near the aircraft its player is in, so that
+none falls inside the cockpit, or within 4 of any other eye. Solid boxes shelter
+nothing: a building's walls hide the snow drawn in it, and no player's eye gets in. Flakes are white discs, each drawn as
 the original draws a disc, and the depth buffer hides those behind anything. In
 a world with snow the ground's dots are grey by day, not black.
 

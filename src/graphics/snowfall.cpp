@@ -98,7 +98,8 @@ std::vector<snowflake> falling_snow(resources::snowfall const &snow, maths::worl
   std::vector<snowflake> result;
   double constexpr furthest{boxes.back().side() / 2};
   if(eye.z - furthest > snow.top) return result;
-  // The shelters within the snow's reach, from the eye, the short way round where the world's coordinates wrap.
+  // The shelters within the snow's reach, its sway included, from the eye, the short way round where the world's coordinates wrap.
+  double constexpr reach{furthest + sway + 1};
   struct shelter {
     vec3<double> low;
     vec3<double> high;
@@ -110,7 +111,7 @@ std::vector<snowflake> falling_snow(resources::snowfall const &snow, maths::worl
     }};
     vec3<double> const low{from_eye(0), from_eye(1), static_cast<double>(box.low.z) - eye.z};
     vec3<double> const high{low + vec3<double>{box.high} - vec3<double>{box.low}};
-    if(low.x < furthest && high.x > -furthest && low.y < furthest && high.y > -furthest) near.push_back({vec3<double>{low}, vec3<double>{high}});
+    if(low.x < reach && high.x > -reach && low.y < reach && high.y > -reach) near.push_back({vec3<double>{low}, vec3<double>{high}});
   }
   struct placed_flake {
     flake_nature const *nature;

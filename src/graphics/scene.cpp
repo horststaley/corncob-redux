@@ -491,10 +491,14 @@ void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camer
 void scene_renderer::draw_snow(resources::snowfall const &snow, camera const &observer, maths::rotation const &rotation,
                                std::span<view_parameters const> const views) {
   /// Flakes as plain white discs, which take nothing from any random stream; the depth buffer hides those behind anything
-  // None shows inside the aircraft for an eye in it, or against any other eye.
-  bool const seated{observer.body && observer.body->type == world::object_type::aircraft && !observer.external};
+  // None shows inside the aircraft for an eye in it, or against any other eye: a camera may be anywhere while the player sits in one.
+  double constexpr cabin{4'000};
+  auto from_eye{[&](unsigned int const axis){
+    return static_cast<double>(maths::dword(static_cast<int64_t>(observer.body->position[axis]) - observer.position[axis]));
+  }};
+  bool const seated{observer.body && observer.body->type == world::object_type::aircraft && std::hypot(from_eye(0), from_eye(1), from_eye(2)) < cabin};
   drawing.set_glow(0);
-  for(auto const &flake : falling_snow(snow, observer.position, observer.elapsed, seated ? 4'000 : 400)) {
+  for(auto const &flake : falling_snow(snow, observer.position, observer.elapsed, seated ? cabin : 400)) {
     auto const centre{rotate(rotation, flake.offset)};
     for(auto const &view : views) {
       double const ahead{view.rear ? -centre.x : centre.x};

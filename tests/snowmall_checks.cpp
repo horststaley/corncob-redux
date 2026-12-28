@@ -139,6 +139,12 @@ void snowfall_checks() {
   }};
   auto const seam{graphics::falling_snow(beyond, {std::numeric_limits<int32_t>::max() - 100, 0, 200'000}, 10, 0)};
   require(std::ranges::any_of(ends, across) && std::ranges::none_of(seam, across), "snow falls in a shelter across the world's end");
+  // nor does any sway into one that begins just past where the furthest flakes hang
+  maths::world_position constexpr far_off{399'712, 149'374, 334'226};
+  resources::snowfall const past{.top{400'000}, .shelters{{.low{far_off.x + 262'200, -400'000, 0}, .high{far_off.x + 300'000, 700'000, 400'000}}}};
+  auto swept{[](graphics::snowflake const &flake){return flake.offset.x * 2 > 262'200;}};
+  require(std::ranges::any_of(graphics::falling_snow(open, far_off, 0, 0), swept) && std::ranges::none_of(graphics::falling_snow(past, far_off, 0, 0), swept),
+          "snow sways into a shelter past its reach");
 }
 
 void world_checks() {
@@ -207,8 +213,9 @@ void rendering_checks() {
   // an eye in an aircraft has more room about it than a camera outside one or a walker's eye
   auto in_an_aircraft{views[2].view};
   in_an_aircraft.body = world::placed_object{.type{world::object_type::aircraft}};
+  in_an_aircraft.body->position = in_an_aircraft.position;
   auto outside{in_an_aircraft};
-  outside.external = true;
+  outside.body->position.x += 5'000;
   auto on_foot{in_an_aircraft};
   on_foot.body->type = world::object_type::ground_crew;
   auto const free{draw(mall, views[2].view, snowy).discs};
