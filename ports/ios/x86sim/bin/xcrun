@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Stands in for Xcode's xcrun on Linux: the simctl commands that ports/ios's scripts use, done by x86Sim. Any other is
+# refused, with 64, so that no step passes for one that was done. A simulator's UDID is its x86Sim folder's name,
+# device-a64-NAME, which is in the path of its apps' processes, as the UDID is on a Mac.
+set -uo pipefail
+
+refuse() {
+  echo "x86Sim's stand-in for simctl has no: $*" >&2
+  exit 64
+}
+
+# Whether the app's icon is in this picture: its corn is yellow and its sky blue, and no wallpaper behind a blank one is both.
+drawn() {
+  python3 -c '
+import sys
+from PIL import Image
+pixels = list(Image.open(sys.argv[1]).convert("RGB").getdata())
+yellow = sum(red > 180 and green > 130 and blue < 100 for red, green, blue in pixels)
+sky = sum(red < 130 and blue > 200 for red, green, blue in pixels)
+sys.exit(not (yellow > len(pixels) / 100 and sky > len(pixels) / 20))' "$1" 2> /dev/null
+}
+
+given=("$@")
+[[ ${1:-} == simctl ]] || refuse "${given[@]}"
+command=${2:-}
+shift 2
+# launch has its options before the device.
+options=()
+while [[ $command == launch && ${1:-} == --* ]]; do
+  options+=("$1")
+  shift
+done
+device=${1:-}
+[[ $device == device-a64-* ]] || refuse "${given[@]}"
+shift
+phone=(x86sim --phone "$device")
+name=${device#device-a64-}
+case $command in
+  boot)
+    # One that runs is refused, as by simctl.
+    state=$("${phone[@]}" ps 2>&1)
+    [[ $state == *"is not running"* ]] || { echo "Unable to boot device in current state: Booted" >&2; exit 149; }
+    # simulator-steps.sh drops what simctl says of a boot, so it goes to a log.
+    [[ -z ${BOOT_LOG:-} ]] || exec >> "$BOOT_LOG" 2>&1
+    # At a limit of the machine's, x86Sim waits for room; simulator-steps.sh gives a boot 600 s, and 120 after a shutdown.
+    exec x86sim start "$name" --wait "${BOOT_WAIT:-590}"
+    ;;
+  bootstatus) exec "${phone[@]}" wait home 590 ;;
+  shutdown) exec x86sim stop "$name" ;;
+  install)
+    "${phone[@]}" install "$@" || exit
+    # Some phones never draw the icon: PosterBoard, which has the wallpaper, answers nobody any more, iconservicesagent waits
+    # for it, and sooner or later a launch waits for that for good. So the icon is looked at before anything is launched, and
+    # where it stays blank those two are ended, one after the other: iOS starts them again.
+    log=${BOOT_LOG:-${TMPDIR:-/tmp}/$name-boot.log}
+    picture=${log%-boot.log}-icon.png
+    for label in com.apple.PosterBoard com.apple.iconservices.iconservicesagent ''; do
+      until=$(( SECONDS + ${ICON_WAIT:-60} ))
+      while :; do
+        rm -f "$picture"
+        said=$("${phone[@]}" screenshot "$picture" --target Corncob --populated=60 2>&1)
+        ! drawn "$picture" || exit 0
+        (( SECONDS < until )) || break
+        sleep 2
+      done
+      [[ -n $label ]] || break
+      echo "::warning::The app's icon stayed blank after the install, so $label is ended, for iOS to start it again: ${said//$'\n'/ }" >&2
+      kill -KILL "$("${phone[@]}" ps "$label" | awk -v label="($label)" '$NF == label { print $2 }')"
+    done
+    echo "::error::The app's icon stayed blank after the install, so the phone is not to be trusted with a launch: ${said//$'\n'/ }" >&2
+    exit 1
+    ;;
+  get_app_container) exec "${phone[@]}" get_app_container "$@" ;;
+  spawn) exec "${phone[@]}" spawn "$@" ;;
+  terminate) exec "${phone[@]}" terminate "$@" ;;
+  launch)
+    # The home screen, which simctl shows by launching the app that draws it.
+    [[ $1 == com.apple.springboard ]] && exec "${phone[@]}" home
+    exec "${phone[@]}" launch ${options[@]+"${options[@]}"} "$@"
+    ;;
+  io)
+    [[ ${1:-} == screenshot ]] || refuse "${given[@]}"
+    shift
+    wanted=
+    if [[ $1 == --display=* ]]; then
+      # 3 is the iPhone Duo's inner one.
+      case ${1#*=} in
+        primary) wanted=outer ;;
+        3) wanted=inner ;;
+        *) refuse "${given[@]}" ;;
+      esac
+      shift
+    fi
+    (( $# == 1 )) && [[ $1 != -* ]] || refuse "${given[@]}"
+    # A frame drawn since, where one is: a still screen draws none, and is as it was.
+    "${phone[@]}" screenshot "$1" --fresh=1500 || exit
+    [[ -n $wanted ]] || exit 0
+    # x86Sim takes the screen in use, which has to be the one asked for: the inner one alone is over 1600 pixels both ways.
+    read -r width height < <(od --address-radix=n --format=u4 --endian=big --skip-bytes=16 --read-bytes=8 "$1")
+    used=outer
+    (( width <= 1600 || height <= 1600 )) || used=inner
+    [[ $used == "$wanted" ]] || { rm -f "$1"; echo "The iPhone Duo's $used screen is in use, not its $wanted one" >&2; exit 1; }
+    ;;
+  *) refuse "${given[@]}" ;;
+esac

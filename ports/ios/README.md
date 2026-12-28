@@ -472,9 +472,15 @@ The [iOS workflow](../../.github/workflows/ios.yml) builds the app for the
 simulator and for devices, unsigned, on every change to `master`, and keeps both
 for 7 days as `corncob-redux-ios-simulator` and
 `corncob-redux-ios-device-unsigned`. A pull request's pushes build the simulator
-app alone; `gh workflow run ios.yml --ref BRANCH` builds both, archives the
-device's as for TestFlight but without signing or uploading it, and runs the game
-in the simulator, once, on its final head.
+app alone; `gh workflow run ios.yml --ref BRANCH`, once, on its final head, builds
+both, and archives the device's as for TestFlight but without signing or
+uploading it.
+
+No push runs the game in GitHub's simulator, as that takes a scarce Mac some 90
+minutes: the same runs are made [on a Linux machine](#on-a-linux-machine), by
+hand. Where there is none, or for the flights' speeds, which only a Mac tells,
+add `-f simulator=true` to that command. The scripts that make the runs are
+checked on stand-ins each time the workflow runs.
 
 The jobs that build or run the app, the TestFlight upload's among them, run on
 GitHub's `xcode-27` image with Xcode 27.1 and its iOS 27.1 SDK, the Xcode with
@@ -663,15 +669,104 @@ the cause. A shaky hand's flight not measured for any other reason than a pause
 fails at once too. Each failure's error line names the run and, if it was lost,
 what to: the step that was slow, with its time, or the pause.
 [simulator-steps-checks.sh](simulator-steps-checks.sh) tries all this on a
-stand-in for `simctl` that stalls, on any machine, as CI does before the runs.
-Its `touches` group checks, in under a second, that the finger is sent where the
-menus' Options is, whichever way up the iPhone is held and its screenshot saved.
+stand-in for `simctl` that stalls, on any machine, as CI does each time the
+workflow runs. Its `touches` group checks, in under a second, that the finger is
+sent where the menus' Options is, whichever way up the iPhone is held and its
+screenshot saved.
 
 A session sent as the app is left can end with no answer, as when iOS gives the
 app no more time for it. simulator-send.sh warns of that, rather than fails,
 only where the stand-in receiver was to fail the session anyway, had nothing of
 it, and gets it once at the app's next start. simulator-steps-checks.sh tries
 that too.
+
+### On a Linux machine
+
+[x86sim/x86sim.sh](x86sim/x86sim.sh) runs the same simulator-run.sh on a Linux
+machine with an NVIDIA card, in [x86Sim](https://github.com/x86sim/x86sim), which
+runs Apple's simulators without a Mac. It takes the app that GitHub built of a
+commit and that commit's own scripts, and leaves the same logs, stills and
+recorded sessions as CI, but that a file which several of its jobs make, such as
+`slow-steps.txt`, has the job's name in all but the first:
+
+```sh
+ports/ios/x86sim/x86sim.sh setup            # once
+ports/ios/x86sim/x86sim.sh run COMMIT       # or --run ID, a run of the iOS workflow
+ports/ios/x86sim/x86sim.sh run COMMIT --only duo --only crash
+ports/ios/x86sim/x86sim.sh remove
+```
+
+**Before you set it up:** Apple's terms allow its simulators and systems only on
+Apple's own computers. Whether to use them on another is for whoever sets it up
+to decide, so `setup` asks a person at the terminal before it downloads anything
+of Apple's. Before that it makes the container's image, for which it downloads
+Ubuntu and x86Sim without asking. Nothing of Apple's is in this repository or in
+the container's image: it is all in a podman volume on that machine, which
+`remove` deletes. `setup --copy-from VOLUME` takes Apple's systems from a podman
+volume that has them for x86Sim already, which it only reads, instead of
+downloading them. That is for the first time: once the volume here is made,
+`remove` has to come first.
+
+It needs podman, `gh` signed in, git, jq, unzip, 110 GiB of free disk to set up
+and 40 for a run, and 40 GiB of free memory, of which a run uses at most 24, with
+12 processors, and leaves the rest to the machine's other work. It waits until
+that memory and disk and 6 processors are free, for an hour, or as long as `--wait`
+gives a run, and for another run of its own to end. Its timed flights and the
+shaky hand's run first, with no other simulator of its own beside them; the rest
+then run at the same time, on five simulators.
+
+A run here tells whether the flights work, not how fast the app is: GitHub's Macs
+are what tells that. The machine's other work slows the flights, and has frozen
+them for seconds at a time. One that is frozen as its 50 seconds end fails, as it
+should, and wants another run, by `--only flights`. `results.txt` has how many
+processors the other work kept busy during each job, and for each timed flight its
+freezes beside what the container then had of the processors, the disk, memory and
+the graphics card; `logs/flights-machine.csv` has that second by second.
+
+x86Sim's phone can stop answering launches altogether. Where that was seen, iOS's
+PosterBoard, which has the wallpaper, had answered nobody since soon after the
+boot, the process that draws the icons waited for it, and the app's icon was still
+blank. So an install looks at the icon, and where it stays blank ends first the
+one and then the other, for iOS to start them again; `results.txt` has a warning
+each time, and an install whose icon is blank even then fails. `logs/JOB-icon.png`
+is the icon as last seen. Ending PosterBoard alone has brought such a phone back;
+why it stops isn't known. Another of iOS's wallpapers crashes minutes later, and
+its dumps are kept from the disk; they weren't the cause, as a phone stopped in
+the same way without them. A job whose phone still stops answering, by x86Sim's
+own message for the app and then for iOS's Settings too, is ended at once and
+fails. Its error in `results.txt` says so, with the `--only` that runs it again,
+and `logs/JOB-stuck*` and `logs/JOB-after.log` tell of the phone then. A job
+whose very last launch it is can end before that is seen, and then fails by that
+step's own error. Run it again: if that happens each time, the app may be what
+brings the phone to a stop.
+
+On about one freshly started iPhone Duo in seven, iOS never draws on the inner
+screen, and apps stay on the outer one. So the Duo is unfolded and folded once
+before anything is installed, and where the inner screen stays blank for 20 s its
+`backboardd`, which has the screens, is restarted, at most twice, each time with a
+warning in `results.txt`. One that can't be unfolded even then fails the job.
+
+It tests only an app that GitHub built of that commit's own files: the build keeps
+the id of what it was made from, `source-tree.txt`, and any other is refused. With
+no app of the commit itself, it takes the newest of an earlier commit on its
+branch, or on `master`, from which it differs only in files that never go into the
+app: this folder's test scripts, the session receiver and documents, listed in
+x86sim.sh's `outside_app`. `run.txt` then names that commit and those files. A
+pull request's build is of its last commit merged with `master`, so it is refused
+once `master` has moved on, until that is merged too or `gh workflow run ios.yml
+--ref BRANCH` has built the commit itself.
+
+The container that runs the app has no network at all, no capabilities and no
+way to gain any, and works on a layer over the volume that goes with it. Only the
+download from Apple has a network, with private addresses and the machine's own
+closed. `gh` and its sign-in stay outside.
+
+In place of the Mac's tools, [x86sim/bin](x86sim/bin) has small ones of the same
+names that do what the scripts ask of them, `simctl` and devicehubctl by x86Sim,
+and refuse anything else, so that no step is passed over in silence. A part that
+is asked for and not made fails the run.
+[x86sim/checks.sh](x86sim/checks.sh) checks all this on stand-ins, without
+podman, a simulator or a graphics card.
 
 ### How it is built
 

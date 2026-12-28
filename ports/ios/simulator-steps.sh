@@ -308,9 +308,10 @@ for x, y in zip(places[::2], places[1::2]):
     glass = (1 - y, x) if right else (y, 1 - x)
     print("{:.4f} {:.4f}".format(*((1 - glass[1], glass[0]) if wide else glass)), end=" ")
 '
-# Whether the app whose log is LOG is up, which it says once it has presented its first frame.
+# Whether the app whose log is LOG is up, which it says once it has presented its first frame: maybe in the middle of what
+# another of its threads says.
 up() {
-  grep -q '^presented: ' "$1" 2> /dev/null
+  grep -q 'presented: ' "$1" 2> /dev/null
 }
 
 # Whether the app whose log is LOG has begun, though it may have ended since: what comes after is its own doing. Its
@@ -580,7 +581,7 @@ on_screen() {
   local name=$1 where=$2 log
   for log in "$out/$name.log" "$out/$name"-take[0-9].log; do
     [[ -f $log ]] || continue
-    [[ $log == "$out/$name.log" ]] || grep -Eq '^(screen|presented): ' "$log" || continue
+    [[ $log == "$out/$name.log" ]] || grep -Eq '^screen: |presented: ' "$log" || continue
     grep '^screen: ' "$log" | tail -n 1 | grep -qF "$where" && continue
     echo "::error::$name was not on the screen it was for, as $(basename "$log") says: its still is removed"
     rm -f "${out:?}/${name:?}.png"

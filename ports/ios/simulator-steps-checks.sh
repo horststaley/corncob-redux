@@ -487,6 +487,11 @@ launches() {
   check "run: a slow launch takes none of the run's own time" "$(went)" is "1 0 0"
   check "run: the seconds from its launch to its end are kept" "$(( ran >= 6 ))" is 1
 
+  # As an app said it once, of a session it had tried to send at that moment.
+  launching 'printf "session sending: an-earlier failed, status presented: the first frame\n503\n"; sleep 2; exit'
+  take mixed 5 0 > "$stand_in/out"
+  check "run: an app whose first frame is told amid what another thread says is seen" "$(went)" is "1 0 0"
+
   launching '' '' 'echo "presented: the first frame"; echo picture > "$documents/no-launch.png"'
   printf '%s\n' 60 60 > "$stand_in/launch-stalls"
   launch_limit=2
@@ -836,6 +841,10 @@ wrongs() {
   echo 'presented: the first frame' > "$out/screens-take1.log"
   on_screen screens 'the inner one' > /dev/null
   check "on_screen: one whose earlier take was shown, but named no screen, fails" "$failed" is 1
+  failed=0
+  printf 'session sending: an-earlier failed, status presented: the first frame\n503\n' > "$out/screens-take1.log"
+  on_screen screens 'the inner one' > /dev/null
+  check "on_screen: so does one that said so amid what another thread says" "$failed" is 1
   failed=0
   : > "$out/screens-take1.log"
   on_screen screens 'the inner one' > /dev/null
@@ -1340,6 +1349,14 @@ unanswered() {
   failed=0
   await left-failing left 200 > "$stand_in/out"
   check "await: nor is one with no answer" "$failed" is 1
+  # Its two ways to run the app, where that says at the same moment that it shows its first frame and that a try failed.
+  eval "$(sed -n '/^play() {$/,/^}$/p; /^start() {$/,/^}$/p' "$send")"
+  within() { printf 'session sending: left failed, status presented: the first frame\n503\n'; }
+  took() { :; }
+  failed=0
+  play again 8 > "$stand_in/out"
+  start left >> "$stand_in/out"
+  check "simulator-send.sh: a first frame told amid what another thread says is seen" "$failed $(grep -c 'never showed' "$stand_in/out")" is "0 0"
   check "simulator-send.sh: only the step with the receiver failing takes a try with no answer" "$(grep -c '^ *await .*|0' "$send")" is 1
 }
 

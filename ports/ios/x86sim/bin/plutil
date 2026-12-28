@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Stands in for macOS's plutil on Linux, as ports/ios's scripts use it: one key of an app's Info.plist, read or set.
+
+    plutil -extract KEY raw FILE
+    plutil -replace KEY -string VALUE FILE
+    plutil -insert KEY -json VALUE FILE
+"""
+
+import json
+import pathlib
+import plistlib
+import sys
+
+arguments = sys.argv[1:]
+file = pathlib.Path(arguments[-1]) if arguments else None
+match arguments[:-1]:
+    case ["-extract", key, "raw"]:
+        value = plistlib.loads(file.read_bytes()).get(key)
+        if not isinstance(value, str):
+            sys.exit(f"{file}: no text at {key}")
+        print(value)
+    case ["-replace", key, "-string", value]:
+        file.write_bytes(plistlib.dumps(plistlib.loads(file.read_bytes()) | {key: value}))
+    case ["-insert", key, "-json", value]:
+        held = plistlib.loads(file.read_bytes())
+        if key in held:
+            sys.exit(f"{file}: {key} is there already")
+        file.write_bytes(plistlib.dumps(held | {key: json.loads(value)}))
+    case _:
+        print("The stand-in for plutil has no: " + " ".join(arguments), file=sys.stderr)
+        sys.exit(64)
