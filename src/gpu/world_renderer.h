@@ -10,6 +10,7 @@
 #include "graphics/world_backend.h"
 #include "gpu/frame_finisher.h"
 #include "gpu/gl_api.h"
+#include "gpu/view_geometry.h"
 
 namespace corncob::gpu {
 
@@ -130,6 +131,8 @@ private:
   std::array<program, shader_count> programs{};
   std::array<GLuint, shader_count> arrays{};
   std::array<GLuint, shader_count> buffers{};
+  // What the view being drawn draws, uploaded before the next is gathered: kept only for its room, until the size changes.
+  view_geometry geometry;
   // The full-colour look's tables: the palette effects', haze's weights, the sky's colours, where the horizon splits
   // each of the view's rows, and each sRGB level in linear light and back. The blending target's colours are read from
   // the unit after them, the depth output from the one after that, the order output from the next, and the smoke layer

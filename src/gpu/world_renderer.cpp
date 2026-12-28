@@ -1392,6 +1392,7 @@ void world_renderer::resize(render::video_size const size) {
   if(api.CheckFramebufferStatus(gl::framebuffer) != gl::framebuffer_complete) throw std::runtime_error{"the GPU renderer's offscreen target is incomplete on " + description};
   check_gl(api, "sizing the GPU renderer's target");
   target = size;
+  geometry = {};
   // A target whose attachments differ in size draws only where they all reach, so the outputs made size with it.
   for(unsigned int kind{glow_output}; kind != output_count; ++kind) {
     if(outputs[kind] != 0) prepare_output(static_cast<output_kind>(kind));
@@ -1622,7 +1623,6 @@ std::vector<bool> world_renderer::draw_views(graphics::world_frame const &frame,
       api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::rgba8), 1024, static_cast<GLsizei>(sky.size() / 1024), 0, gl::rgba, gl::unsigned_byte_type, sky.data());
     }
   }
-  view_geometry geometry;
   std::vector<cloud_vertex> puffs;
   std::vector<unsigned int> fringed;
   std::vector<vapour_vertex> vapour;
