@@ -35,6 +35,7 @@ struct launch_options {
   bool raw_tilt{false};                                                        // The wave or the shaky hand flown unsteadied, as before GEN-144.
   // Whether the run flies by a made-up tilt.
   bool made_up_tilt() const noexcept {return tilt_wave || tilt_shaky || tilt_walk || tilt_roll.has_value();}
+  bool parked{false};                                                          // Free flight starts in an aircraft on the ground, its engine idling.
   double throttle_seconds{0};                                                  // Seconds to hold the throttle open from the start, to take off.
   // Keys pressed and released at set times, by GLFW code, for runs without hands, such as dismissing the first radio call.
   struct timed_key {

@@ -129,6 +129,8 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
         auto const later{std::ranges::upper_bound(options.presses, seconds, {}, &launch_options::timed_key::at)};
         options.presses.insert(later, {code, seconds});
       }
+    } else if(name == "parked") {
+      options.parked = true;
     } else if(name == "throttle-up") {
       needs_value();
       options.throttle_seconds = number(name, value);
@@ -167,6 +169,7 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
   if(options.hold_at >= 0 && options.scene.empty()) throw std::invalid_argument{"--hold-at holds a scene; it needs --scene"};
   if(options.capture.empty() != (options.capture_at < 0)) throw std::invalid_argument{"--capture and --capture-at go together"};
   if(options.tilt_walk && !options.scene.empty()) throw std::invalid_argument{"--simulate-tilt=walk walks free flight's pilot; it can't fly a --scene"};
+  if(options.parked && (options.made_up_tilt() || !options.scene.empty())) throw std::invalid_argument{"--parked starts free flight on the ground; it can't go with --simulate-tilt or --scene"};
   if(options.raw_tilt && !options.tilt_wave && !options.tilt_shaky) throw std::invalid_argument{"--raw-tilt needs --simulate-tilt=wave or shaky"};
   return options;
 }

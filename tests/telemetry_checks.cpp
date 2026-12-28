@@ -120,6 +120,12 @@ void recorder_checks(fs::path const &root) {
     session.set_scene("menu:menu");
     session.line("touch", "control=item held=0.120 page=menu item=5");
     session.line("scroll", "page=control_setup rows=7");
+    // The sliders', as flight_controls.h describes them, for the reader to sum up.
+    session.line("controls", "names=throttle,brakes,rudder,gun,item more=");
+    session.write("slide", "control=throttle from=160 to=70 held=0.500");
+    session.write("slide", "control=throttle from=70 to=20 held=2.000");
+    session.write("slide", "control=brakes held=1.250 steer=-0.50");
+    session.write("slide", "control=throttle from=20 to=20 held=0.300");
     session.frame(0.080, 0.030, 1.0 / 60);
     session.flush();
     auto const flushed{read(file)};
@@ -272,8 +278,8 @@ void cost_checks(fs::path const &root) {
     session.set_scene(frame % 2 == 0 ? "white_sands:flying:cockpit:cpu" : "white_sands:flying:chase:cpu");
     session.frame(0.0167 + (frame % 7) * 0.0003, 0.012, 1.0 / 60);
     session.line("stick", "source={} x={} y={}", "tilt", frame % 128, -40);
-    session.line("flight", "speed={:.0f} alt={:.0f} heading={:.0f} pitch={:.1f} roll={:.1f} throttle={} flaps={:d} ground={:d} stalled={:d} autopilot={:d}",
-                 212.0, 3400.0, 271.0, -3.5, 12.25, 150, 0, false, false, false);
+    session.line("flight", "speed={:.0f} alt={:.0f} heading={:.0f} pitch={:.1f} roll={:.1f} throttle={} flaps={:d} ground={:d} stalled={:d} autopilot={:d} brakes={:d} rudder={}",
+                 212.0, 3400.0, 271.0, -3.5, 12.25, 150, 0, false, false, false, false, -512);
   }
   double const each{std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count() / frames};
   std::cout << std::format("the recorder takes at most {:.1f} us a frame, {:.3f}% of a 60 Hz frame", each * 1e6, each * 60 * 100) << std::endl;

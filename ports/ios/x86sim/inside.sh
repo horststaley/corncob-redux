@@ -22,7 +22,7 @@ devices=$(cat "$here/devices.tsv") || exit 1
 jobs="\
 alone	flights	iphone:flights iphone:shaky
 one	hands	iphone:walking iphone:landing iphone:session
-two	menus	iphone:menus iphone:crash iphone:controls
+two	menus	iphone:menus iphone:slides iphone:crash iphone:controls
 three	sending	iphone:home iphone:sending
 four	duo	duo
 five	ipad	ipad

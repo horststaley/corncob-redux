@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <functional>
 #include <optional>
@@ -353,6 +354,17 @@ public:
   sortie_statistics results(bool aborted = false) const;
   world::theatre snapshot() const;
   bool finished() const noexcept;
+  // For a throttle that slides, as the iOS app's does: sets it outright, where the throttle's own actions would move it.
+  // Only that app uses these two, which are here in the header so that the other ports' programs don't change.
+  void set_throttle(unsigned int const setting) {
+    unsigned int const before{aircraft.throttle};
+    if(setting == before) return;
+    press(setting > before ? action::throttle_up : action::throttle_down);
+    if(aircraft.throttle == before) return;
+    aircraft.throttle = static_cast<uint16_t>(setting > before ? std::min<unsigned int>(setting, damage.maximum_throttle) : std::max(setting, 20u));
+  }
+  // How hot the selected player's weapons are, and the bombs left.
+  weapon_supply const &supply() const noexcept {return weapons.supply();}
 };
 
 } // namespace corncob::game

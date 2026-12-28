@@ -1,0 +1,505 @@
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdlib>
+#include <format>
+#include <initializer_list>
+#include <iostream>
+#include <limits>
+#include <memory>
+#include <optional>
+#include <random>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+#include "game/session.h"
+#include "ports/ios/src/flight_controls.h"
+#include "resources/assets.h"
+#include "resources/geometry_bank.h"
+#include "world/theatre_catalog.h"
+#include "world/world.h"
+
+namespace {
+
+namespace game = corncob::game;
+namespace ios = corncob::ios;
+using slider = ios::throttle_slider;
+
+unsigned int failures{0};
+
+void check(bool const passed, std::string_view const what) {
+  if(passed) return;
+  std::cerr << "FAILED: " << what << '\n';
+  ++failures;
+}
+
+double constexpr travel{180.0};                                                // A point for each of the throttle's settings.
+
+// A slider and an engine that does as it asks, unless it refuses, a frame at a time.
+struct flown {
+  slider throttle;
+  unsigned int engine{100};
+  unsigned int most{200};
+  bool refuses{false};
+  double now{0};
+  unsigned int asked{0};                                                       // How many times the slider asked for a setting.
+  std::optional<ios::throttle_drag> ended;
+
+  flown() {throttle.measure(travel);}
+  void frame() {
+    now += 1.0 / 60.0;
+    auto const result{throttle.frame(engine, most, now)};
+    if(result.setting) {
+      ++asked;
+      if(!refuses) engine = *result.setting;
+    }
+    if(result.ended) ended = result.ended;
+  }
+  void down(double const y, double const x = 40.0) {
+    check(throttle.touch(x, y, now), "a finger isn't taken");
+    frame();
+  }
+  void to(double const y, double const x = 40.0) {
+    throttle.move(x, y, now);
+    frame();
+  }
+};
+
+void check_touch() {
+  /// Wherever a finger goes down, and however long it rests there, the throttle stays
+  for(double const y : {0.0, 50.0, 180.0, 230.0, 400.0}) {
+    flown hand;
+    hand.down(y);
+    for(double const trembling : {1.0, -2.0, 5.0, -6.0, 6.0}) hand.to(y + trembling);
+    check(hand.engine == 100 && hand.asked == 0 && !hand.throttle.braking(), "a touch alone moves the throttle or brakes");
+    hand.throttle.lift(40, y, hand.now);
+    hand.frame();
+    check(hand.engine == 100 && hand.ended && hand.ended->from == 100 && hand.ended->to == 100, "a touch that lifts moves the throttle");
+  }
+}
+
+void check_mapping() {
+  /// The throttle moves as far as the finger does, from wherever it went down, and stays where it is left
+  for(double const y : {10.0, 90.0, 300.0}) {
+    flown hand;
+    hand.down(y);
+    hand.to(y - slider::slop - 1);
+    check(hand.engine == 101, "the first point past the slop moves the throttle by more or less than itself");
+    hand.to(y - slider::slop - 50);
+    check(hand.engine == 150, "50 points up aren't 50 settings");
+    hand.to(y - slider::slop + 20);
+    check(hand.engine == 80, "and back down past the start");
+    hand.throttle.lift(40, y - slider::slop + 10, hand.now);
+    hand.frame();
+    check(hand.engine == 90 && !hand.throttle.touched(), "the last movement, made as the finger lifts, is lost");
+    check(hand.ended && hand.ended->from == 100 && hand.ended->to == 90 && hand.ended->braked == 0, "the drag is told of wrongly");
+    for(int frame{0}; frame < 60; ++frame) hand.frame();
+    check(hand.engine == 90, "the throttle doesn't stay where it was left");
+  }
+  // From idle to full, over the whole travel, however small the steps.
+  flown hand;
+  hand.engine = 20;
+  hand.down(200);
+  for(double y{200 - slider::slop}; y > 200 - slider::slop - travel; y -= 0.3) hand.to(y);
+  hand.to(200 - slider::slop - travel);
+  check(hand.engine == 200, "the whole travel isn't idle to full");
+  // What goes past full is dropped, so that turning back acts at once.
+  hand.to(-300);
+  hand.to(-290);
+  check(hand.engine == 190, "a finger past full has to come all the way back");
+}
+
+void check_brakes() {
+  flown hand;
+  hand.engine = 60;
+  hand.down(100);
+  hand.to(100 + slider::slop + 40);
+  check(hand.engine == 20 && !hand.throttle.braking(), "closing the throttle to idle brakes");
+  hand.to(100 + slider::slop + 40 + slider::brakes_on - 1);
+  check(!hand.throttle.braking(), "the brakes go on too soon");
+  hand.to(100 + slider::slop + 40 + slider::brakes_on);
+  check(hand.throttle.braking() && hand.engine == 20, "pulling below idle doesn't brake");
+  hand.to(100 + slider::slop + 40 + slider::brakes_off + 1);
+  check(hand.throttle.braking(), "a thumb that eases a little lets the brakes go");
+  for(int frame{0}; frame < 60; ++frame) hand.frame();
+  check(hand.throttle.braking(), "the brakes don't stay on while held");
+  // To the throttle and back leaves nothing on.
+  hand.to(100 + slider::slop + 40 - 30);
+  check(!hand.throttle.braking() && hand.engine == 50, "sliding back up to the throttle leaves the brakes on");
+  hand.to(400);
+  check(hand.throttle.braking() && hand.engine == 20 && hand.throttle.pulled() == slider::deepest, "sliding down again doesn't brake");
+  hand.to(400 - slider::deepest - 10);
+  check(!hand.throttle.braking() && hand.engine == 30, "a finger past the deepest pull has to come all the way back");
+  hand.to(400);
+  hand.throttle.lift(40, 400, hand.now);
+  check(!hand.throttle.braking() && hand.throttle.pulled() == 0, "letting go leaves the brakes on until the next frame");
+  hand.frame();
+  check(!hand.throttle.braking() && hand.engine == 20, "letting go leaves the brakes on, or the throttle off idle");
+  check(hand.ended && hand.ended->braked > 1.0 && hand.ended->braked < hand.ended->held, "the time braked is told of wrongly");
+}
+
+void check_steering() {
+  /// One thumb brakes and steers
+  flown hand;
+  hand.engine = 20;
+  hand.down(100, 40);
+  hand.to(130, 90);
+  check(hand.throttle.braking() && hand.throttle.steering() == 0, "going on to the brakes askew steers");
+  hand.to(130, 90 + slider::steer_slack);
+  check(hand.throttle.steering() == 0, "a thumb a little to the side steers");
+  hand.to(130, 90 + (slider::steer_slack + slider::steer_reach) / 2);
+  check(std::abs(hand.throttle.steering() - 0.5) < 1e-9, "half way over isn't half the rudder");
+  hand.to(130, 0);
+  check(hand.throttle.steering() == -1, "all the way over to the left isn't all of the rudder");
+  hand.to(100, 0);
+  check(!hand.throttle.braking() && hand.throttle.steering() == 0, "off the brakes the thumb still steers");
+  hand.throttle.cancel(hand.now);
+  check(hand.throttle.steering() == 0, "a cancelled touch still steers");
+}
+
+void check_lost() {
+  /// A touch lost or cancelled, at any moment, lets go of everything, and the next begins afresh
+  for(double const y : {100.0, 60.0, 200.0, 500.0}) {
+    flown hand;
+    hand.down(100);
+    hand.to(y);
+    auto const before{hand.engine};
+    hand.throttle.move(40, y - 60, hand.now);
+    auto const ended{hand.throttle.cancel(hand.now)};
+    check(ended && ended->to == before, "a cancelled touch isn't told of");
+    check(!hand.throttle.touched() && !hand.throttle.braking() && hand.throttle.pulled() == 0, "a cancelled touch keeps hold");
+    hand.frame();
+    check(hand.engine == before, "a cancelled touch still moves the throttle");
+    hand.throttle.move(40, 0, hand.now);
+    hand.frame();
+    check(hand.engine == before && !hand.throttle.cancel(hand.now), "a finger already let go of moves the throttle");
+    hand.down(300);
+    hand.to(290);
+    check(hand.engine == std::min(before + 4, 200u) && !hand.throttle.braking(), "the touch after a cancelled one doesn't begin afresh");
+  }
+  // Cancelled between lifting and the frame after it.
+  flown hand;
+  hand.down(100);
+  hand.throttle.lift(40, 50, hand.now);
+  check(hand.throttle.cancel(hand.now).has_value(), "a touch cancelled as it lifts isn't told of");
+  hand.frame();
+  check(hand.engine == 100, "a touch cancelled as it lifts moves the throttle");
+  // A finger that drags keeps hold, and one that rests, as a palm may, gives way.
+  hand.down(100);
+  hand.down(300);
+  hand.to(284);
+  check(hand.engine == 110, "a palm at rest keeps a thumb from the slider");
+  check(!hand.throttle.touch(40, 0, hand.now), "a second finger takes the slider from the first");
+  hand.to(274);
+  check(hand.engine == 120, "a second finger moves the throttle");
+  // A place that is none is as if the finger hadn't moved, and the drag goes on after it.
+  for(double const odd : {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()}) {
+    hand.to(odd);
+    hand.to(274, odd);
+    check(hand.engine == 120, "a finger nowhere moves the throttle");
+  }
+  hand.to(264);
+  check(hand.engine == 130, "a drag ends at a finger nowhere");
+}
+
+void check_record() {
+  /// The lines the session keeps
+  auto const plain{ios::describe(ios::throttle_drag{.from{160}, .to{60}, .held{0.5}, .braked{0}, .steered{0}})};
+  check(plain == std::vector<std::string>{"control=throttle from=160 to=60 held=0.500"}, "a drag's line is wrong");
+  auto const braked{ios::describe(ios::throttle_drag{.from{60}, .to{20}, .held{2}, .braked{1.25}, .steered{-0.5}})};
+  check(braked == std::vector<std::string>{"control=throttle from=60 to=20 held=2.000", "control=brakes held=1.250 steer=-0.50"}, "a pull's lines are wrong");
+  check(ios::describe(ios::rudder_drag{.left{0.25}, .right{1}, .held{0.75}}) == "control=rudder left=0.25 right=1.00 held=0.750", "the rudder's line is wrong");
+}
+
+void check_others() {
+  /// What else changes the throttle under a finger wins until the finger moves, which then goes on from there
+  flown hand;
+  hand.down(100);
+  hand.to(74);
+  check(hand.engine == 120, "a drag before a key is wrong");
+  auto const asked{hand.asked};
+  for(unsigned int const key : {140u, 160u, 180u, 60u}) {
+    hand.engine = key;
+    for(int frame{0}; frame < 5; ++frame) hand.frame();
+    check(hand.engine == key && hand.asked == asked, "a resting finger fights a key");
+  }
+  hand.to(64);
+  check(hand.engine == 70, "a finger that moves after a key doesn't go on from what the key left");
+  // Damage takes the most down.
+  hand.most = 90;
+  hand.to(14);
+  check(hand.engine == 90, "a drag goes over a damaged engine's most");
+  hand.engine = hand.most = 85;
+  hand.frame();
+  check(hand.engine == 85, "a resting finger fights damage");
+  hand.to(24);
+  check(hand.engine == 75, "a drag after damage doesn't go on from it");
+  // An engine that refuses, as in a crash landing, isn't fought, and is taken up from where it is once it takes the slider.
+  hand.refuses = true;
+  hand.engine = 20;
+  hand.to(-50);
+  check(hand.engine == 20, "a refusing engine moved");
+  hand.refuses = false;
+  hand.frame();
+  check(hand.engine == 20, "what a refusing engine was asked for is given to it later");
+  hand.to(-60);
+  check(hand.engine == 30, "a drag after a refusal doesn't begin from idle");
+  // An aircraft whose engine is gone has a most of 0.
+  hand.engine = 20;
+  hand.most = 0;
+  hand.to(-200);
+  check(hand.engine == 20, "an engine that is gone is opened");
+  // A key opens the throttle while the thumb brakes: the brakes stay on until the thumb lets them go.
+  hand.most = 200;
+  hand.to(100);
+  check(hand.throttle.braking(), "the thumb doesn't brake");
+  hand.engine = 100;
+  hand.frame();
+  check(hand.throttle.braking() && hand.engine == 100, "a key lets go of the thumb's brakes");
+}
+
+void check_rudder() {
+  ios::rudder_slider rudder;
+  rudder.measure(86);
+  check(rudder.value() == 0 && !rudder.release(0), "a rudder nobody touches is over");
+  for(double const at : {0.0, 80.0, 170.0}) {
+    check(rudder.touch(at, 1) && rudder.value() == 0, "a touch alone puts the rudder over");
+    rudder.move(at + 40);
+    check(!rudder.touch(at + 50, 1), "a second finger takes the rudder from the first");
+    rudder.move(std::numeric_limits<double>::quiet_NaN());
+    check(rudder.value() > 0, "a finger nowhere moves the rudder");
+    rudder.move(at + ios::rudder_slider::slack);
+    check(rudder.value() == 0, "a trembling thumb puts the rudder over");
+    double before{-2};
+    for(double x{-120}; x <= 120; x += 0.5) {
+      rudder.move(at + x);
+      double const value{rudder.value()};
+      check(value >= before && value >= -1 && value <= 1, "the rudder doesn't follow the finger");
+      rudder.move(at - x);
+      check(std::abs(rudder.value() + value) < 1e-12, "the rudder goes further one way than the other");
+      before = value;
+    }
+    rudder.move(at + 46);
+    check(std::abs(rudder.value() - 0.5) < 1e-9, "half way over isn't half the rudder");
+    auto const ended{rudder.release(3)};
+    check(rudder.value() == 0 && !rudder.touched(), "the rudder isn't centred when let go");
+    check(ended && ended->held == 2 && ended->left == 1 && ended->right == 1, "the rudder's drag is told of wrongly");
+  }
+}
+
+void check_fuzz() {
+  /// Fingers anywhere, keys, damage and lost touches, in any order, never take the throttle out of range or leave the brakes on
+  std::mt19937 random{262};
+  auto below{[&](unsigned int const count){return static_cast<unsigned int>(random() % count);}};
+  for(unsigned int run{0}; run < 400; ++run) {
+    flown hand;
+    hand.throttle.measure(1.0 + below(400));
+    hand.engine = 20 + below(181);
+    double y{static_cast<double>(below(400))};
+    for(unsigned int step{0}; step < 200; ++step) {
+      double const odd{below(50) == 0 ? (below(2) == 0 ? std::numeric_limits<double>::quiet_NaN() : std::numeric_limits<double>::infinity()) : 0.0};
+      y += static_cast<double>(below(81)) - 40.0;
+      double const x{static_cast<double>(below(400))};
+      switch(below(12)) {
+      case 0:
+        hand.throttle.touch(x, y + odd, hand.now);
+        break;
+      case 1:
+        hand.throttle.lift(x, y + odd, hand.now);
+        check(!hand.throttle.braking() && hand.throttle.steering() == 0, "the brakes are on with the finger lifted");
+        break;
+      case 2:
+        hand.throttle.cancel(hand.now);
+        check(!hand.throttle.braking() && hand.throttle.steering() == 0, "the brakes are on with the touch cancelled");
+        break;
+      case 3:
+        hand.engine = std::min(hand.engine + 20, hand.most);
+        break;
+      case 4:
+        hand.engine = std::max(hand.engine, 40u) - 20;
+        break;
+      case 5:
+        if(hand.most > 40) hand.most = hand.most * 95 / 100;
+        hand.engine = std::min(hand.engine, hand.most);
+        break;
+      default:
+        hand.throttle.move(x, y + odd, hand.now);
+        break;
+      }
+      auto const before{hand.engine};
+      auto const asked{hand.asked};
+      hand.frame();
+      check(hand.engine >= 20 && hand.engine <= hand.most, "the throttle is out of range");
+      check(hand.asked == asked || hand.engine != before, "the slider asks for what the engine has");
+      check(!hand.throttle.braking() || hand.throttle.touched(), "the brakes are on with no finger");
+      check(std::abs(hand.throttle.steering()) <= 1 && (hand.throttle.braking() || hand.throttle.steering() == 0), "a finger steers off the brakes, or too far");
+      check(hand.throttle.pulled() >= 0 && hand.throttle.pulled() <= slider::deepest, "the knob is off its track");
+    }
+  }
+}
+
+// A screen, and the part of it clear of its notch and corners, in points, with how many pixels each point is.
+struct screen {
+  std::string_view name;
+  double across;
+  double down;
+  double left;
+  double top;
+  double width;
+  double height;
+  double scale;
+};
+std::array<screen, 10> constexpr screens{{{"iPhone", 874, 402, 62, 0, 750, 381, 3}, {"largest iPhone", 956, 440, 62, 0, 832, 419, 3}, {"iPhone Duo", 594, 432, 0, 0, 594, 432, 3},
+                                          {"iPhone Duo, landscape", 678, 466, 84, 0, 594, 432, 3}, {"unfolded iPhone Duo", 951, 669, 0, 0, 951, 635, 3}, {"iPad", 1210, 834, 0, 24, 1210, 790, 2},
+                                          {"small iPad", 1133, 744, 0, 24, 1133, 700, 2}, {"large iPad", 1376, 1032, 0, 24, 1376, 988, 2}, {"small iPhone", 844, 390, 47, 0, 750, 369, 3},
+                                          {"smallest iPhone", 667, 375, 0, 0, 667, 375, 2}}};
+
+// Where the cockpit's gauges are, as the app places the frame, at most 1920 across, and the panel in it by whole steps.
+ios::menu_place gauges_on(screen const &each) {
+  double const shrink{std::min(1.0, 1920.0 / (each.width * each.scale))};
+  double const width{std::floor(each.width * each.scale * shrink)};
+  double const height{std::floor(each.height * each.scale * shrink)};
+  double const fits{std::min(width / 640.0, height / 350.0)};
+  double const panel{fits >= 1.0 ? std::floor(fits) : fits};
+  double const point{std::min(each.width / width, each.height / height)};
+  return {each.left + (width - 640 * panel) / 2 * point, each.top + (height - 150 * panel) * point, 640 * panel * point, 150 * panel * point};
+}
+
+double gap_between(ios::menu_place const &one, ios::menu_place const &other, bool const round) {
+  if(round) return std::hypot(one.left + one.width / 2 - other.left - other.width / 2, one.top + one.height / 2 - other.top - other.height / 2) - (one.width + other.width) / 2;
+  return std::max({other.left - one.left - one.width, one.left - other.left - other.width, other.top - one.top - one.height, one.top - other.top - other.height});
+}
+
+void check_layouts() {
+  /// On each kind of screen, with the gauges and without, every control is on it, big enough for a thumb, and clear of the
+  /// gauges and of the others
+  std::array<std::string_view, 7> constexpr row{"LEVEL", "FLAPS", "AUTO", "FAST", "MORE", "VIEW", "MENU"};
+  for(auto const &each : screens) {
+    ios::menu_place const area{each.left, each.top, each.width, each.height};
+    for(bool const panel : {true, false}) {
+      std::string const on{std::format(" on the {}{}", each.name, panel ? "" : " without the gauges")};
+      auto const gauges{gauges_on(each)};
+      auto const places{ios::lay_out_flight(area, panel ? std::optional{gauges} : std::nullopt)};
+      std::vector<std::pair<std::string_view, ios::menu_place>> shown{{"the guns", places.guns}, {"the missile", places.missile}, {"the cannon", places.cannon}, {"the bomb", places.bomb},
+                                                                      {"the throttle", places.throttle}, {"the rudder", places.rudder}};
+      for(std::size_t index{0}; index < row.size(); ++index) shown.emplace_back(row[index], places.row[index]);
+      for(std::size_t index{0}; index < shown.size(); ++index) {
+        auto const &[name, place]{shown[index]};
+        check(place.left >= area.left && place.top >= area.top && place.left + place.width <= area.left + area.width && place.top + place.height <= area.top + area.height,
+              std::format("{} is off the screen{}", name, on));
+        check(place.width >= 44 && place.height >= 44, std::format("{} is too small for a thumb{}", name, on));
+        if(panel) check(gap_between(place, gauges, false) >= 0, std::format("{} is over the gauges{}", name, on));
+        for(std::size_t other{index + 1}; other < shown.size(); ++other) {
+          double const gap{gap_between(place, shown[other].second, index < 4 && other < 4)};
+          check(gap >= 7.99, std::format("{} and {} are {:.1f} points apart{}", name, shown[other].first, gap, on));
+        }
+      }
+      check(places.travel >= 110, std::format("the throttle has {:.0f} points to move in{}", places.travel, on));
+      double const top{places.idle - places.travel - places.knob / 2};
+      double const foot{places.idle + slider::deepest + places.knob / 2};
+      check(top >= places.throttle.top && foot <= places.throttle.top + places.throttle.height, "the throttle's knob leaves its track" + on);
+      check(places.rudder.width >= 120, std::format("the rudder is {:.0f} points across{}", places.rudder.width, on));
+      check(gap_between(places.between, places.throttle, false) >= 0 && gap_between(places.between, places.guns, false) >= 0 && (!panel || gap_between(places.between, gauges, false) >= 0),
+            "the pop-out's place is over something" + on);
+      // MORE's fourteen.
+      auto const more{ios::lay_out_grid(places.between, 14, places.cell, 8)};
+      auto const whole{more.whole()};
+      check(more.cell >= 44 && more.across * more.down >= 14, std::format("the pop-out's buttons are {:.0f} points{}", more.cell, on));
+      check(whole.left >= places.between.left && whole.top >= places.between.top && whole.left + whole.width <= places.between.left + places.between.width + 1e-9
+              && whole.top + whole.height <= places.between.top + places.between.height + 1e-9, "the pop-out leaves its place" + on);
+      std::cout << std::format("{}{}: the throttle moves {:.0f} points, the rudder is {:.0f} across, the row's buttons {:.0f}, the guns {:.0f} and the rest {:.0f}\n", each.name,
+                               panel ? "" : " without the gauges", places.travel, places.rudder.width, places.row[0].width, places.guns.width, places.missile.width);
+    }
+  }
+  for(double const size : {0.0, 1.0, 50.0}) {
+    auto const places{ios::lay_out_flight({0, 0, size, size}, ios::menu_place{0, 0, size, size})};
+    check(places.travel >= 1 && places.rudder.width >= 0 && places.throttle.height >= 0 && places.between.width >= 0 && places.between.height >= 0, "a view of no size has places of less than none");
+  }
+}
+
+void check_session() {
+  /// The game's own throttle takes the slider's settings by the rules of its keys, and its weapons fire as many as are said
+  /// to be ready
+  corncob::resources::geometry_bank const geometry{corncob::resources::engine_data_asset(), false};
+  auto fly{[&](uint16_t const throttle){
+    auto flight{std::make_unique<game::session>(geometry, corncob::world::load_theatre("white_sands"))};
+    corncob::maths::world_position aloft{flight->world().start};
+    aloft.z += 300'000;
+    flight->begin_scripted_flight(aloft, {.heading{0}, .pitch{0}, .roll{0}}, 5000, throttle, false, 7);
+    return flight;
+  }};
+  auto const flown{fly(100)};
+  auto &flight{*flown};
+  for(unsigned int const setting : {101u, 137u, 200u, 199u, 63u, 21u, 20u, 200u}) {
+    flight.set_throttle(setting);
+    check(flight.craft().throttle == setting, std::format("the engine is at {}, not the slider's {}", flight.craft().throttle, setting));
+  }
+  flight.set_throttle(5);
+  check(flight.craft().throttle == 20, "the slider takes the engine below idle");
+  flight.set_throttle(4000);
+  check(flight.craft().throttle == 200, "the slider takes the engine over full");
+  flight.press(game::action::pause);
+  flight.set_throttle(50);
+  check(flight.craft().throttle == 200, "the slider moves a paused game's engine");
+  flight.press(game::action::pause);
+  flight.press(game::action::toggle_map);
+  flight.set_throttle(50);
+  check(flight.craft().throttle == 200, "the slider moves the engine under the map");
+  game::session walking{geometry, corncob::world::load_theatre("white_sands")};
+  auto const parked{walking.craft().throttle};
+  walking.set_throttle(150);
+  check(walking.craft().throttle == parked, "the slider moves the engine of an aircraft nobody flies");
+
+  // Fired as fast as the game lets them go: as many as were ready before the first wait.
+  struct weapon {
+    std::string_view name;
+    game::input_state input;
+    unsigned int (*ready)(unsigned int);
+    unsigned int game::weapon_supply::*heat;
+    unsigned int cold;
+    uint32_t game::sound_cues::*fired;
+  };
+  std::array<weapon, 2> const weapons{{{"missiles", {.weapons{.missile{true}}}, &ios::missiles_ready, &game::weapon_supply::missile_average, 5, &game::sound_cues::missiles},
+                                       {"cannon rounds", {.weapons{.cannon{true}}}, &ios::rounds_ready, &game::weapon_supply::gun_average, 33, &game::sound_cues::gunshots}}};
+  for(auto const &each : weapons) {
+    auto const flying{fly(150)};
+    auto &firing{*flying};
+    double const step{1.0 / 60.0};
+    double now{0};
+    auto ready{[&]{return each.ready(firing.supply().*each.heat);}};
+    check(ready() == each.cold, std::format("{} {} are ready from cold", ready(), each.name));
+    unsigned int left{ready()};
+    uint32_t shots{firing.sounds().*each.fired};
+    uint32_t const before{shots};
+    while(ready() != 0 && now < 30) {
+      now += step;
+      firing.update_frame(now, each.input, false);
+      uint32_t const fired{firing.sounds().*each.fired - shots};
+      shots += fired;
+      left -= std::min(left, fired);
+      check(ready() == left, std::format("{} {} are ready after {} fired, not {}", ready(), each.name, shots - before, left));
+    }
+    check(shots - before == each.cold, std::format("{} {} were fired, not the {} ready", shots - before, each.name, each.cold));
+  }
+  check(ios::missiles_ready(17) == 1 && ios::missiles_ready(18) == 0 && ios::missiles_ready(~0u) == 0 && ios::rounds_ready(33) == 1 && ios::rounds_ready(34) == 0 && ios::rounds_ready(~0u) == 0,
+        "a weapon too hot is ready");
+}
+
+} // anonymous namespace
+
+int main() {
+  check_touch();
+  check_mapping();
+  check_brakes();
+  check_steering();
+  check_lost();
+  check_record();
+  check_others();
+  check_rudder();
+  check_fuzz();
+  check_layouts();
+  check_session();
+  if(failures == 0) std::cout << "the flight controls: all checks passed\n";
+  return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+}

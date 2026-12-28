@@ -1,0 +1,41 @@
+#pragma once
+
+#import <UIKit/UIKit.h>
+#include <optional>
+#include "flight_controls.h"
+
+namespace corncob::ios {
+
+enum class weapon_drawing {
+  guns,
+  missile,
+  cannon,
+  bomb,
+};
+
+} // namespace corncob::ios
+
+// The flight controls as drawn, each a view of its own over the pad, which has their touches: what moves with a finger or
+// the engine is a view that is moved, so that neither the pad nor the control is drawn again for it. They are plain colours
+// rather than the system's blurred materials, which would be worked out again over every frame of the game.
+
+// The throttle's track, with idle and full marked and the brakes' part at its foot, and its knob.
+@interface CorncobThrottleView : UIView
+- (void)place:(corncob::ios::flight_layout const &)layout;
+// The engine's setting and the most it may have now, and how far below idle a finger pulls the knob, braking or not.
+- (void)showSetting:(unsigned int)setting most:(unsigned int)most pulled:(double)pulled braking:(bool)braking held:(bool)held;
+@end
+
+// The rudder's track and its knob, -1 to 1 across it.
+@interface CorncobRudderView : UIView
+- (void)place:(corncob::ios::menu_place const &)place;
+- (void)showValue:(double)value held:(bool)held;
+@end
+
+
+// A weapon's round button: its drawing, its name, and, where they are counted, how many are ready.
+@interface CorncobWeaponView : UIView
+- (instancetype)initWithDrawing:(corncob::ios::weapon_drawing)drawing name:(NSString *)name;
+- (void)showHeld:(bool)held;
+- (void)showReady:(std::optional<unsigned int>)ready;
+@end

@@ -1,0 +1,261 @@
+#include "flight_controls.h"
+#include <algorithm>
+#include <cmath>
+#include <format>
+
+namespace corncob::ios {
+
+namespace {
+
+// How far a movement is over, -1 to 1, from nothing within the slack to all of it at the reach.
+double over(double const moved, double const slack, double const reach) {
+  double const beyond{std::max(std::abs(moved) - slack, 0.0)};
+  return std::copysign(std::min(beyond / (reach - slack), 1.0), moved);
+}
+
+bool overlap_across(menu_place const &one, menu_place const &other) {
+  return one.left < other.left + other.width && other.left < one.left + one.width;
+}
+
+} // anonymous namespace
+
+std::vector<std::string> describe(throttle_drag const &drag) {
+  std::vector<std::string> lines{std::format("control=throttle from={} to={} held={:.3f}", drag.from, drag.to, drag.held)};
+  if(drag.braked > 0) lines.push_back(std::format("control=brakes held={:.3f} steer={:.2f}", drag.braked, drag.steered));
+  return lines;
+}
+
+std::string describe(rudder_drag const &drag) {
+  return std::format("control=rudder left={:.2f} right={:.2f} held={:.3f}", drag.left, drag.right, drag.held);
+}
+
+void throttle_slider::measure(double const points) {
+  travel = points >= 1.0 ? points : 1.0;
+}
+
+bool throttle_slider::touch(double const x, double const y, double const now) {
+  if((held && held->dragging) || !std::isfinite(x) || !std::isfinite(y)) return false;
+  held = grip{.x{x}, .y{y}, .from_y{y}, .began{now}};
+  return true;
+}
+
+void throttle_slider::move(double const x, double const y, double const) {
+  if(!touched() || !std::isfinite(x) || !std::isfinite(y)) return;
+  held->x = x;
+  held->y = y;
+}
+
+void throttle_slider::lift(double const x, double const y, double const now) {
+  if(!touched()) return;
+  move(x, y, now);
+  brake(*held, false, now);
+  held->lifted = true;
+  held->lifted_at = now;
+}
+
+std::optional<throttle_drag> throttle_slider::cancel(double const now) {
+  if(!held) return std::nullopt;
+  if(!held->lifted) brake(*held, false, now);
+  auto const ended{summary(*held, held->lifted ? held->lifted_at : now)};
+  held.reset();
+  return ended;
+}
+
+double throttle_slider::steer_of(grip const &finger) const {
+  return finger.braking ? over(finger.x - finger.steer_x, steer_slack, steer_reach) : 0.0;
+}
+
+void throttle_slider::brake(grip &finger, bool const on, double const now) {
+  if(on == finger.braking) return;
+  finger.braking = on;
+  if(on) {
+    finger.brakes_since = now;
+    finger.steer_x = finger.x;
+  } else {
+    finger.braked += now - finger.brakes_since;
+  }
+}
+
+throttle_drag throttle_slider::summary(grip const &finger, double const now) const {
+  return {.from{finger.from.value_or(setting)}, .to{setting}, .held{now - finger.began}, .braked{finger.braked}, .steered{finger.steered}};
+}
+
+throttle_slider::outcome throttle_slider::frame(unsigned int const engine, unsigned int const most, double const now) {
+  setting = engine;
+  if(!held) return {};
+  auto &finger{*held};
+  if(!finger.from) finger.from = engine;
+  double const idle{idle_throttle};
+  double const highest{std::max<double>(most, idle)};
+  if(!finger.dragging && std::abs(finger.y - finger.from_y) > slop) {
+    finger.dragging = true;
+    finger.from_y += std::copysign(slop, finger.y - finger.from_y);            // It moves from nothing, rather than by the slop at once.
+    finger.level = finger.asked = engine;
+  }
+  outcome result;
+  if(finger.dragging) {
+    // Changed by something else since, or never taken up: the drag goes on from what the engine has.
+    if(engine != finger.asked) finger.level = finger.asked = engine;
+    double const unit{(full_throttle - idle) / travel};
+    double const up{finger.from_y - finger.y};
+    finger.from_y = finger.y;
+    // Up lets the brakes go before it opens the throttle, and down closes that before it pulls on them. What is left over at
+    // either end is dropped, so that turning back acts at once.
+    if(up > 0) {
+      double const released{std::min(up, finger.pull)};
+      finger.pull -= released;
+      finger.level = std::min(finger.level + (up - released) * unit, highest);
+    } else if(up < 0) {
+      double const closed{finger.pull > 0 ? 0.0 : std::min(-up, std::max(finger.level - idle, 0.0) / unit)};
+      finger.level = std::max(finger.level - closed * unit, idle);
+      finger.pull = std::min(finger.pull - up - closed, deepest);
+    }
+    if(up != 0) {
+      auto const wanted{static_cast<unsigned int>(std::lround(std::clamp(finger.level, idle, highest)))};
+      if(wanted != engine) result.setting = finger.asked = setting = wanted;
+    }
+    if(!finger.lifted) brake(finger, finger.pull >= (finger.braking ? brakes_off : brakes_on), now);
+    if(double const steer{steer_of(finger)}; std::abs(steer) > std::abs(finger.steered)) finger.steered = steer;
+  }
+  if(finger.lifted) {
+    result.ended = summary(finger, finger.lifted_at);
+    held.reset();
+  }
+  return result;
+}
+
+double throttle_slider::steering() const {
+  return touched() ? steer_of(*held) : 0.0;
+}
+
+void rudder_slider::measure(double const points) {
+  reach = points >= slack + 1.0 ? points : slack + 1.0;
+}
+
+bool rudder_slider::touch(double const x, double const now) {
+  if((held && value() != 0) || !std::isfinite(x)) return false;
+  held = grip{.from{x}, .x{x}, .began{now}};
+  return true;
+}
+
+void rudder_slider::move(double const x) {
+  if(!held || !std::isfinite(x)) return;
+  held->x = x;
+  double const now{value()};
+  held->left = std::max(held->left, -now);
+  held->right = std::max(held->right, now);
+}
+
+std::optional<rudder_drag> rudder_slider::release(double const now) {
+  if(!held) return std::nullopt;
+  rudder_drag const ended{.left{held->left}, .right{held->right}, .held{now - held->began}};
+  held.reset();
+  return ended;
+}
+
+double rudder_slider::value() const {
+  return held ? over(held->x - held->from, slack, reach) : 0.0;
+}
+
+unsigned int missiles_ready(unsigned int const heat) {
+  /// Each adds 5, and 1 is taken away between them, before the next may go at 16 or less
+  unsigned int const cooled{heat == 0 ? 0 : heat - 1};
+  return cooled > 16 ? 0 : (16 - cooled) / 4 + 1;
+}
+
+unsigned int rounds_ready(unsigned int const heat) {
+  /// Each adds 2, and 1 is taken away between them, before the next may go at 32 or less
+  unsigned int const cooled{heat == 0 ? 0 : heat - 1};
+  return cooled > 32 ? 0 : 32 - cooled + 1;
+}
+
+menu_place button_grid::place(std::size_t const index) const {
+  return {left + static_cast<double>(index % across) * (cell + gap), top + static_cast<double>(index / across) * (cell + gap), cell, cell};
+}
+
+menu_place button_grid::whole() const {
+  return {left, top, static_cast<double>(across) * (cell + gap) - gap, static_cast<double>(down) * (cell + gap) - gap};
+}
+
+button_grid lay_out_grid(menu_place const &place, std::size_t const count, double const size, double const gap) {
+  double const width{std::max(place.width, size)};
+  double const height{std::max(place.height, size)};
+  std::size_t const most_across{std::max<std::size_t>(1, static_cast<std::size_t>((width + gap) / (size + gap)))};
+  std::size_t const down{std::max<std::size_t>(1, (count + most_across - 1) / most_across)};
+  std::size_t const across{std::max<std::size_t>(1, (count + down - 1) / down)};
+  double const cell{std::min(size, (height + gap) / static_cast<double>(down) - gap)};
+  button_grid grid{.left{0}, .top{0}, .cell{cell}, .gap{gap}, .across{across}, .down{down}};
+  auto const whole{grid.whole()};
+  grid.left = place.left + (width - whole.width) / 2;
+  grid.top = place.top + (height - whole.height) / 2;
+  return grid;
+}
+
+flight_layout lay_out_flight(menu_place const &area, std::optional<menu_place> const &gauges) {
+  double const right{area.left + area.width};
+  double const foot{area.top + area.height};
+  double const margin{8.0};
+  // How far down a place may reach: to the gauges, where it is over them, or else the area's foot.
+  auto floor_of{[&](double const left, double const width){
+    bool const over_gauges{gauges && overlap_across({left, 0, width, 0}, *gauges)};
+    return (over_gauges ? std::clamp(gauges->top, area.top, foot) : foot) - margin;
+  }};
+  // On an iPad, or the unfolded Duo, there is room for all of it to be larger.
+  bool const roomy{area.height >= 600.0};
+  flight_layout places;
+  double const row_height{44.0};
+  double const track{roomy ? 76.0 : 60.0};
+  double const track_left{area.left + margin};
+  double const track_foot{floor_of(track_left, track)};
+  // The row is along the top, over everything, but beside the throttle where the gauges leave little height, as on the
+  // smallest iPhones.
+  double const below_row{area.top + margin + row_height + margin};
+  bool const beside{track_foot - below_row < 240.0};
+  double const row_left{beside ? track_left + track : area.left};
+  double const row_width{right - row_left};
+  double const gap{8.0};
+  double const button{std::clamp((row_width / 2 - 44.0) / 4, 44.0, 88.0)};
+  auto along{[&](double const x){return menu_place{x, area.top + margin, button, row_height};}};
+  double const middle{row_left + row_width / 2};
+  double const step{button + gap};
+  places.row = {along(row_left + gap), along(row_left + gap + step), along(row_left + gap + 2 * step), along(middle - gap / 2 - button), along(middle + gap / 2),
+                along(right - gap - step - button), along(right - gap - button)};
+
+  double const track_top{std::max(beside ? area.top + margin : below_row, track_foot - 360.0)};
+  places.throttle = {track_left, track_top, track, std::max(track_foot - track_top, 0.0)};
+  double const inset{3.0};
+  places.knob = roomy ? 44.0 : 34.0;
+  places.idle = track_foot - inset - throttle_slider::deepest - places.knob / 2;
+  places.travel = std::max(places.idle - (track_top + inset + places.knob / 2), 1.0);
+
+  // The guns in the corner, and round them the missile to the left, the bomb above and the cannon between, all raised
+  // until none is over the gauges.
+  double const guns{roomy ? 132.0 : beside ? 84.0 : 92.0};
+  double const small{roomy ? 80.0 : beside ? 52.0 : 58.0};
+  // Far enough out that each is clear of the guns and of the next, an eighth of a turn on.
+  double const out{std::max((guns + small) / 2 + gap, (small + gap) / (2 * std::sin(std::acos(-1.0) / 8)))};
+  double const slant{out * std::sqrt(0.5)};
+  double const centre_x{right - margin - guns / 2};
+  double const centre_y{std::min({floor_of(centre_x - guns / 2, guns) - guns / 2, floor_of(centre_x - out - small / 2, small) - small / 2,
+                                  floor_of(centre_x - slant - small / 2, small) - small / 2 + slant})};
+  auto round{[](double const x, double const y, double const size){return menu_place{x - size / 2, y - size / 2, size, size};}};
+  places.guns = round(centre_x, centre_y, guns);
+  places.missile = round(centre_x - out, centre_y, small);
+  places.cannon = round(centre_x - slant, centre_y - slant, small);
+  places.bomb = round(centre_x, centre_y - out, small);
+
+  // The rudder beside the throttle, its foot level with the throttle's where the gauges let it be.
+  double const rudder_left{track_left + track + 2 * gap};
+  double const rudder_width{std::clamp(places.missile.left - rudder_left - 2 * gap, 0.0, roomy ? 240.0 : 180.0)};
+  double const rudder_height{roomy ? 60.0 : 52.0};
+  places.rudder = {rudder_left, std::min(track_foot, floor_of(rudder_left, rudder_width)) - rudder_height, rudder_width, rudder_height};
+
+  double const between_left{track_left + track + gap};
+  double const between_width{std::max(places.guns.left - gap - between_left, 0.0)};
+  double const between_foot{floor_of(between_left, between_width)};
+  places.between = {between_left, below_row, between_width, std::max(between_foot - below_row, 0.0)};
+  places.cell = roomy ? 76.0 : 56.0;
+  return places;
+}
+
+} // namespace corncob::ios

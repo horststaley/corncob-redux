@@ -1407,6 +1407,14 @@ touches() {
   check "touches: nor is one whose screenshot didn't come" "$(( $? != 0 ))" is 1
   python3 -I -c "$touch_places" "$screen" 2622 1206 > /dev/null 2>&1
   check "touches: nor is one whose menus have no known place" "$(( $? != 0 ))" is 1
+  # Flight's controls, as the app logs them on that iPhone, in points: the rudder's middle and to its right, the guns' middle,
+  # and up and down the throttle's track.
+  local controls='flight controls: of 874x402 points, throttle 70.0 60.0 60.0 313.0, idle at 309.0, full 229.0 above, rudder 146.0 203.7 180.0 52.0, guns 712.0 180.7 92.0 92.0'
+  check "touches: flight's controls are dragged and touched where the app says they are" \
+    "$(python3 -I -c "$flight_places" "$controls" | awk '{for(i = 1; i <= NF; ++i) printf "%.0f ", $i * (i % 2 ? 874 : 402)}')" \
+    is "236 230 299 230 758 227 100 194 100 265 100 309 100 172 "
+  python3 -I -c "$flight_places" "$screen" > /dev/null 2>&1
+  check "touches: and not at all by another line" "$(( $? != 0 ))" is 1
 }
 
 "$1"

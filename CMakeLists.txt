@@ -673,6 +673,10 @@ if(BUILD_TESTING)
   # The iOS menus' buttons that change a setting: where they are, and which touches count.
   corncob_check(menu_settings_checks ios_menu_settings "${PROJECT_BINARY_DIR}/menu-settings-checks")
   target_sources(menu_settings_checks PRIVATE ports/ios/src/menu_settings.cpp ports/ios/src/menu_settings.h)
+  # The iOS game's controls at the thumbs in flight: how they are dragged, and where they are on each screen.
+  corncob_check(flight_controls_checks ios_flight_controls)
+  target_sources(flight_controls_checks PRIVATE ports/ios/src/flight_controls.cpp ports/ios/src/flight_controls.h)
+  set_source_files_properties(ports/ios/src/flight_controls.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
   # The iOS game's record of a play session, in C++ and POSIX, checked where there is POSIX; and its reader, on a session
   # the check leaves, where there is Python.
   if(NOT WIN32)
@@ -688,6 +692,10 @@ if(BUILD_TESTING)
       add_test(NAME ios_telemetry_reader_parts COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/ports/ios/read-telemetry.py" --strict
                "${PROJECT_BINARY_DIR}/telemetry-checks/parts/session-20261223-042840.log" "${PROJECT_BINARY_DIR}/telemetry-checks/parts/session-20261223-042740.log")
       set_tests_properties(ios_telemetry_reader ios_telemetry_reader_parts PROPERTIES FIXTURES_REQUIRED telemetry_session)
+      # With no exit status to go by then, a failure is told by what it says.
+      set_tests_properties(ios_telemetry_reader PROPERTIES PASS_REGULAR_EXPRESSION
+                           "throttle slid 2 times, 0 up and 2 down, by 39% of its travel at a time; touched 3 times, 2.8 s in all\n  brakes pulled 1 times, 1.2 s in all, the longest 1.2 s; steering with them 1 times\n  never used: rudder, gun\n"
+                           FAIL_REGULAR_EXPRESSION "FAILED:")
       set_tests_properties(ios_telemetry_reader_parts PROPERTIES PASS_REGULAR_EXPRESSION "long, ended\n  parts 1, 2 of the play that began as session-20261223-042740\n"
                            FAIL_REGULAR_EXPRESSION "FAILED:")
     endif()

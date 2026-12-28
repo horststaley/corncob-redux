@@ -1,12 +1,16 @@
 #include "touch_pad.h"
+#include "flight_views.h"
 #include "menu_settings.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <format>
 #include <map>
 #include <utility>
 
 using corncob::game::control_id;
 using corncob::ios::control_set;
+using corncob::ios::menu_place;
 using corncob::ios::pad_button;
 using corncob::ios::pad_context;
 using corncob::ios::pad_key;
@@ -90,8 +94,8 @@ struct column {
   std::vector<item> bottom;                                                    // From the bottom up.
 };
 
-// The buttons for flight or walking: columns from the left and right edges inwards, a row across the middle of the top,
-// and the pop-out's.
+// The buttons for walking: columns from the left and right edges inwards, a row across the middle of the top, and the
+// pop-out's.
 struct layout {
   std::vector<column> left;
   std::vector<column> right;
@@ -99,26 +103,33 @@ struct layout {
   std::vector<item> more;
 };
 
-layout flight_layout() {
-  /// The throttle and brakes at the left thumb, the weapons at the right, flaps, autopilot, the rudder, bombs and the view
-  /// within reach above them, and the rest in the pop-out, with the pages F2, F3 and F4 show: the mission, the score and
-  /// help
+// Flight's buttons along the top, in the order lay_out_flight has their places, and its pop-out: the controls used less,
+// with the pages F2, F3 and F4 show, the mission, the score and help.
+std::vector<item> flight_row() {
   using enum control_id;
-  return {
-    .left{
-      {.top{button(pad_button::recentre, "LEVEL")}, .bottom{control(brakes, "BRK"), control(throttle_down, "THR -"), control(throttle_up, "THR +")}},
-      {.top{control(flaps, "FLAPS"), control(autopilot, "AUTO"), control(rudder_left, "\u25C0RUD")}},
-    },
-    .right{
-      {.top{button(pad_button::menu, "MENU")}, .bottom{control(gun, "FIRE", true), control(missile, "MSL"), control(cannon, "CAN")}},
-      {.top{button(pad_button::view, "VIEW"), control(bomb, "BOMB"), control(rudder_right, "RUD\u25B6")}},
-    },
-    .middle{control(fast_forward, "FAST"), button(pad_button::more, "MORE")},
-    .more{control(rocket, "ROCKET"), control(eject, "EJECT"), control(parachute, "CHUTE"), control(look, "LOOK"), control(rear, "REAR"),
-          control(cockpit, "PANEL"), control(map, "MAP"), control(messages, "RADIO"), control(ground, "GROUND"), control(remote, "REMOTE"),
-          control(sound, "SOUND"), button(pad_button::mission, "MISSION"), button(pad_button::score, "SCORE"), button(pad_button::help, "HELP")},
-  };
+  return {button(pad_button::recentre, "LEVEL"), control(flaps, "FLAPS"), control(autopilot, "AUTO"), control(fast_forward, "FAST"), button(pad_button::more, "MORE"),
+          button(pad_button::view, "VIEW"), button(pad_button::menu, "MENU")};
 }
+std::vector<item> flight_more() {
+  using enum control_id;
+  return {control(rocket, "ROCKET"), control(eject, "EJECT"), control(parachute, "CHUTE"), control(look, "LOOK"), control(rear, "REAR"),
+          control(cockpit, "PANEL"), control(map, "MAP"), control(messages, "RADIO"), control(ground, "GROUND"), control(remote, "REMOTE"),
+          control(sound, "SOUND"), button(pad_button::mission, "MISSION"), button(pad_button::score, "SCORE"), button(pad_button::help, "HELP")};
+}
+
+// The weapons at the right thumb, by their views.
+struct weapon {
+  control_id id;
+  corncob::ios::weapon_drawing drawing;
+  char const *label;
+  menu_place corncob::ios::flight_layout::*place;
+};
+std::array<weapon, 4> constexpr weapons{{
+  {control_id::gun, corncob::ios::weapon_drawing::guns, "GUNS", &corncob::ios::flight_layout::guns},
+  {control_id::missile, corncob::ios::weapon_drawing::missile, "MISSILE", &corncob::ios::flight_layout::missile},
+  {control_id::cannon, corncob::ios::weapon_drawing::cannon, "CANNON", &corncob::ios::flight_layout::cannon},
+  {control_id::bomb, corncob::ios::weapon_drawing::bomb, "BOMB", &corncob::ios::flight_layout::bomb},
+}};
 
 layout walking_layout() {
   /// Walking and strafing under the left thumb, the pistol, jumping and the charges under the right
@@ -139,25 +150,27 @@ layout walking_layout() {
   };
 }
 
-// The layout with the controls that don't apply now left out, VIEW with both views', the pages with pages unset, and MORE
-// too if the pop-out would be empty.
+// Whether a button applies now: a control among those that do, VIEW with either view, and the pages where they show.
+bool available(item const &each, control_set const &applies, bool const pages) {
+  auto has{[&](control_id const id){return applies.test(static_cast<std::size_t>(id));}};
+  switch(each.id.button) {
+  case pad_button::control:
+    return has(each.id.control);
+  case pad_button::view:
+    return has(control_id::first_person) || has(control_id::third_person);
+  case pad_button::mission:
+  case pad_button::score:
+  case pad_button::help:
+    return pages;
+  default:
+    return true;
+  }
+}
+
+// The layout with the buttons that don't apply now left out, and MORE too if the pop-out would be empty.
 layout available(layout chosen, control_set const &applies, bool const pages) {
-  bool const views{applies.test(static_cast<std::size_t>(control_id::first_person)) || applies.test(static_cast<std::size_t>(control_id::third_person))};
   auto keep{[&](std::vector<item> &items){
-    std::erase_if(items, [&](item const &each){
-      switch(each.id.button) {
-      case pad_button::control:
-        return !applies.test(static_cast<std::size_t>(each.id.control));
-      case pad_button::view:
-        return !views;
-      case pad_button::mission:
-      case pad_button::score:
-      case pad_button::help:
-        return !pages;
-      default:
-        return false;
-      }
-    });
+    std::erase_if(items, [&](item const &each){return !available(each, applies, pages);});
   }};
   for(auto *const side : {&chosen.left, &chosen.right}) {
     for(auto &each : *side) {
@@ -169,6 +182,45 @@ layout available(layout chosen, control_set const &applies, bool const pages) {
   keep(chosen.middle);
   if(chosen.more.empty()) std::erase_if(chosen.middle, [](item const &each){return each.id.button == pad_button::more;});
   return chosen;
+}
+
+CGRect rectangle(menu_place const &place) {
+  return CGRectMake(place.left, place.top, place.width, place.height);
+}
+
+// What VoiceOver says for a button: its label, or more where that is a sign or cut short.
+NSString *spoken(pad_key const &key) {
+  switch(key.id.button) {
+  case pad_button::recentre: return @"Level the tilt";
+  case pad_button::up: return @"Up";
+  case pad_button::down: return @"Down";
+  case pad_button::left: return @"Left";
+  case pad_button::right: return @"Right";
+  case pad_button::keyboard: return @"Keyboard";
+  case pad_button::control: break;
+  default: return [NSString stringWithUTF8String:key.label.c_str()].localizedCapitalizedString;
+  }
+  switch(key.id.control) {
+  case control_id::gun: return @"Guns";
+  case control_id::missile: return @"Missile";
+  case control_id::cannon: return @"Cannon";
+  case control_id::bomb: return @"Bomb";
+  case control_id::autopilot: return @"Autopilot";
+  case control_id::fast_forward: return @"Fast forward";
+  case control_id::parachute: return @"Parachute";
+  case control_id::look: return @"Look around";
+  case control_id::rear: return @"Rear-view mirror";
+  case control_id::messages: return @"Radio messages";
+  case control_id::ground: return @"Ground detail";
+  case control_id::remote: return @"Remote control";
+  case control_id::forward: return @"Walk forward";
+  case control_id::backward: return @"Walk back";
+  case control_id::strafe_left: return @"Step left";
+  case control_id::strafe_right: return @"Step right";
+  case control_id::charge: return @"Plant a charge";
+  case control_id::detonate: return @"Detonate the charges";
+  default: return [NSString stringWithUTF8String:key.label.c_str()].localizedCapitalizedString;
+  }
 }
 
 double heights(std::vector<item> const &items) {
@@ -186,26 +238,48 @@ pad_buttons every_pad_button(bool const sends) {
   auto note{[](std::vector<pad_tap> &into, pad_tap const tap){
     if(std::ranges::find(into, tap) == into.end()) into.push_back(tap);
   }};
-  for(layout const &chosen : {flight_layout(), walking_layout()}) {
-    for(auto const *const side : {&chosen.left, &chosen.right}) {
-      for(column const &each : *side) {
-        for(item const &one : each.top) note(found.every, one.id);
-        for(item const &one : each.bottom) note(found.every, one.id);
-      }
+  using enum pad_button;
+  for(pad_tap const slid : {pad_tap{throttle}, pad_tap{control, control_id::brakes}, pad_tap{rudder}}) note(found.every, slid);
+  for(weapon const &each : weapons) note(found.every, {control, each.id});
+  for(item const &one : flight_row()) note(found.every, one.id);
+  layout const walked{walking_layout()};
+  for(auto const *const side : {&walked.left, &walked.right}) {
+    for(column const &each : *side) {
+      for(item const &one : each.top) note(found.every, one.id);
+      for(item const &one : each.bottom) note(found.every, one.id);
     }
-    for(item const &one : chosen.middle) note(found.every, one.id);
-    for(item const &one : chosen.more) {
+  }
+  for(item const &one : walked.middle) note(found.every, one.id);
+  for(auto const &more : {flight_more(), walked.more}) {
+    for(item const &one : more) {
       note(found.every, one.id);
       note(found.popped, one.id);
     }
   }
-  using enum pad_button;
   for(pad_button const which : {up, down, left, right, accept, back, keyboard, sensitivity, telemetry}) note(found.every, {which});
   if(sends) note(found.every, {sending});
   return found;
 }
 
 } // namespace corncob::ios
+
+// What VoiceOver finds of the pad, which draws its buttons itself: what it says, and for the throttle, what steps it.
+@interface CorncobPadElement : UIAccessibilityElement
+@property(nonatomic, copy) NSString *(^said)(void);
+@property(nonatomic, copy) void (^stepped)(int steps);
+@end
+
+@implementation CorncobPadElement
+- (NSString *)accessibilityValue {
+  return self.said ? self.said() : nil;
+}
+- (void)accessibilityIncrement {
+  if(self.stepped) self.stepped(1);
+}
+- (void)accessibilityDecrement {
+  if(self.stepped) self.stepped(-1);
+}
+@end
 
 @implementation CorncobTouchPad {
   std::vector<pad_key> keys;
@@ -217,6 +291,22 @@ pad_buttons every_pad_button(bool const sends) {
   CGRect tray;                                                                 // Behind the pop-out's buttons; null when shut.
   corncob::ios::settings_guard guard;                                          // Of the buttons that change a setting.
   UILabel *notice;                                                             // What announce: says, over everything.
+  // The flight controls: each slider with its finger and the place it is at, null where it isn't shown.
+  corncob::ios::flight_readings readings;
+  corncob::ios::throttle_slider throttle;
+  corncob::ios::rudder_slider rudder;
+  UITouch *on_throttle;
+  UITouch *on_rudder;
+  CGRect throttle_place;
+  CGRect rudder_place;
+  int steps_asked;                                                             // Of the throttle, by VoiceOver.
+  CorncobThrottleView *throttle_view;
+  CorncobRudderView *rudder_view;
+  std::array<CorncobWeaponView *, weapons.size()> weapon_views;
+  // Taps felt on an iPhone, nil on an iPad, which has none.
+  UIImpactFeedbackGenerator *thud;
+  UISelectionFeedbackGenerator *click;
+  bool felt_braking;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -227,6 +317,21 @@ pad_buttons every_pad_button(bool const sends) {
     self.contentMode = UIViewContentModeRedraw;
     tray = CGRectNull;
     played = pad_context::menus;
+    throttle_place = rudder_place = CGRectNull;
+    throttle_view = [[CorncobThrottleView alloc] initWithFrame:CGRectZero];
+    rudder_view = [[CorncobRudderView alloc] initWithFrame:CGRectZero];
+    throttle_view.hidden = rudder_view.hidden = YES;
+    [self addSubview:throttle_view];
+    [self addSubview:rudder_view];
+    for(std::size_t index{0}; index < weapons.size(); ++index) {
+      weapon_views[index] = [[CorncobWeaponView alloc] initWithDrawing:weapons[index].drawing name:[NSString stringWithUTF8String:weapons[index].label]];
+      weapon_views[index].hidden = YES;
+      [self addSubview:weapon_views[index]];
+    }
+    if(UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) {
+      thud = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+      click = [UISelectionFeedbackGenerator new];
+    }
   }
   return self;
 }
@@ -273,6 +378,7 @@ pad_buttons every_pad_button(bool const sends) {
       | UIViewAutoresizingFlexibleBottomMargin;
     [self addSubview:notice];
   }
+  [self bringSubviewToFront:notice];
   notice.text = text;
   CGSize const wanted{[notice sizeThatFits:CGSizeZero]};
   notice.bounds = CGRectMake(0, 0, wanted.width + 40.0, wanted.height + 28.0);
@@ -295,11 +401,27 @@ pad_buttons every_pad_button(bool const sends) {
   /// Within the safe area, each button a comfortable thumb's width, smaller where a column would otherwise not fit
   keys.clear();
   tray = CGRectNull;
+  CGRect const throttle_was{std::exchange(throttle_place, CGRectNull)};
+  CGRect const rudder_was{std::exchange(rudder_place, CGRectNull)};
   CGRect const area{UIEdgeInsetsInsetRect(self.bounds, self.safeAreaInsets)};
-  if(scene.context == pad_context::menus) {
+  switch(scene.context) {
+  case pad_context::menus:
     [self layoutMenus:area];
-  } else {
-    [self layoutPlay:area];
+    break;
+  case pad_context::flight:
+    [self layoutFlight:area];
+    break;
+  case pad_context::walking:
+    [self layoutWalking:area];
+    break;
+  }
+  // A slider that has gone, or moved, lets go of its finger, and so of the brakes.
+  if(!CGRectEqualToRect(throttle_was, throttle_place)) [self dropThrottle];
+  if(!CGRectEqualToRect(rudder_was, rudder_place)) [self dropRudder];
+  throttle_view.hidden = CGRectIsNull(throttle_place);
+  rudder_view.hidden = CGRectIsNull(rudder_place);
+  for(std::size_t index{0}; index < weapons.size(); ++index) {
+    weapon_views[index].hidden = std::ranges::none_of(keys, [&](pad_key const &key){return key.label.empty() && key.id == pad_tap{pad_button::control, weapons[index].id};});
   }
   // A finger on a button that is gone acts no more, and one its button moved from under lets go of it until it slides
   // back, as if it had slid off. Touches are timed by the system's uptime.
@@ -316,6 +438,8 @@ pad_buttons every_pad_button(bool const sends) {
     if(!on && held.on) held.held += now - held.on_since;
     held.on = on;
   }
+  [self showFlight];
+  [self listElements];
   [self setNeedsDisplay];
 }
 
@@ -324,7 +448,7 @@ pad_buttons every_pad_button(bool const sends) {
   /// buttons in place of the arrows left and right
   auto const places{corncob::ios::lay_out_menus({CGRectGetMinX(area), CGRectGetMinY(area), area.size.width, area.size.height})};
   auto add{[&](pad_button const which, std::string const &label, corncob::ios::menu_place const &place){
-    keys.push_back({{which}, label, CGRectMake(place.left, place.top, place.width, place.height), false, false});
+    keys.push_back({{which}, label, rectangle(place), false, false});
   }};
   add(pad_button::up, "\u25B2", places.up);
   add(pad_button::down, "\u25BC", places.down);
@@ -342,11 +466,64 @@ pad_buttons every_pad_button(bool const sends) {
   if(scene.typing) add(pad_button::keyboard, "ABC", places.keyboard);
 }
 
-- (void)layoutPlay:(CGRect)area {
+- (void)add:(item const &)each at:(CGRect)frame {
+  bool const lit{each.id.button == pad_button::control ? scene.lit.test(static_cast<std::size_t>(each.id.control))
+                 : each.id.button == pad_button::view ? scene.chasing : each.id.button == pad_button::more && !CGRectIsNull(tray)};
+  bool const held{each.id.button == pad_button::control && corncob::ios::held_control(each.id.control)};
+  keys.push_back({each.id, each.label, frame, held, lit});
+}
+
+// The pop-out's buttons in a place, on their tray.
+- (void)layoutMore:(std::vector<item> const &)items in:(menu_place const &)place size:(CGFloat)size gap:(CGFloat)gap {
+  auto const grid{corncob::ios::lay_out_grid(place, items.size(), size, gap)};
+  tray = CGRectInset(rectangle(grid.whole()), -gap / 2, -gap / 2);
+  for(std::size_t index{0}; index < items.size(); ++index) [self add:items[index] at:rectangle(grid.place(index))];
+}
+
+- (void)layoutFlight:(CGRect)area {
+  /// The throttle and the rudder at the left thumb, the weapons at the right, and the rest along the top; while it is open,
+  /// the pop-out between the throttle and the guns in place of the rudder and the other weapons
+  std::optional<menu_place> gauges;
+  if(!CGRectIsNull(scene.gauges)) gauges = menu_place{scene.gauges.origin.x, scene.gauges.origin.y, scene.gauges.size.width, scene.gauges.size.height};
+  auto const places{corncob::ios::lay_out_flight({area.origin.x, area.origin.y, area.size.width, area.size.height}, gauges)};
+  auto applies{[&](item const &each){return available(each, scene.available, scene.pages);}};
+  auto items{flight_more()};
+  std::erase_if(items, [&](item const &each){return !applies(each);});
+  bool const popped{more && !items.empty()};
+  if(popped) [self layoutMore:items in:places.between size:places.cell gap:8.0];
+  auto const row{flight_row()};
+  for(std::size_t index{0}; index < row.size(); ++index) {
+    if(!applies(row[index]) || (row[index].id.button == pad_button::more && items.empty())) continue;
+    [self add:row[index] at:rectangle(places.row[index])];
+    keys.back().quiet = true;
+  }
+  for(std::size_t index{0}; index < weapons.size(); ++index) {
+    auto const &each{weapons[index]};
+    if(!applies(control(each.id, "")) || (popped && each.id != control_id::gun)) continue;
+    [self add:control(each.id, "") at:rectangle(places.*each.place)];
+    weapon_views[index].frame = keys.back().frame;
+  }
+  if(applies(control(control_id::throttle_up, ""))) {
+    throttle_place = rectangle(places.throttle);
+    throttle.measure(places.travel);
+    [throttle_view place:places];
+  }
+  if(applies(control(control_id::rudder_left, "")) && !popped) {
+    rudder_place = rectangle(places.rudder);
+    rudder.measure(places.rudder.width / 2);
+    [rudder_view place:places.rudder];
+  }
+  if(!self.placed) return;
+  auto say{[](menu_place const &each){return std::format("{:.1f} {:.1f} {:.1f} {:.1f}", each.left, each.top, each.width, each.height);}};
+  self.placed(std::format("of {:.0f}x{:.0f} points, throttle {}, idle at {:.1f}, full {:.1f} above, rudder {}, guns {}", self.bounds.size.width, self.bounds.size.height,
+                          say(places.throttle), places.idle, places.travel, say(places.rudder), say(places.guns)));
+}
+
+- (void)layoutWalking:(CGRect)area {
   /// Columns in from each edge, each stacking from the top down and from the bottom up, standing on the gauges where it
   /// is over them; a row across the middle of the top; and, while it is open, the pop-out between the outer columns in
   /// place of the inner ones
-  layout const chosen{available(scene.context == pad_context::walking ? walking_layout() : flight_layout(), scene.available, scene.pages)};
+  layout const chosen{available(walking_layout(), scene.available, scene.pages)};
   bool const popped{more && !chosen.more.empty()};
   std::size_t const columns{popped ? std::size_t{1} : std::max(chosen.left.size(), chosen.right.size())};
   bool const gauges{!CGRectIsNull(scene.gauges)};
@@ -382,11 +559,16 @@ pad_buttons every_pad_button(bool const sends) {
   CGFloat const gap{size * 0.2};
   CGFloat const top{CGRectGetMinY(area) + gap};
   auto add{[&](item const &each, CGFloat const x, CGFloat const y, CGFloat const side){
-    bool const lit{each.id.button == pad_button::control ? scene.lit.test(static_cast<std::size_t>(each.id.control))
-                   : each.id.button == pad_button::view ? scene.chasing : each.id.button == pad_button::more && popped};
-    bool const held{each.id.button == pad_button::control && corncob::ios::held_control(each.id.control)};
-    keys.push_back({each.id, each.label, CGRectMake(x, y, side, each.tall ? side * 1.4 : side), held, lit});
+    [self add:each at:CGRectMake(x, y, side, each.tall ? side * 1.4 : side)];
   }};
+  // The pop-out: a grid as even as it can be, between the outer columns, below the top row and above the gauges.
+  if(popped) {
+    CGFloat const inner_left{column_x(false, 0, size) + size + gap};
+    CGFloat const inner_right{column_x(true, 0, size) - gap};
+    CGFloat const ceiling{top + size + gap};
+    CGFloat const foot{(gauges ? std::max(CGRectGetMinY(scene.gauges), ceiling) : CGRectGetMaxY(area)) - gap};
+    [self layoutMore:chosen.more in:{inner_left, ceiling, inner_right - inner_left, foot - ceiling} size:size gap:gap];
+  }
   // The edges' columns, and how far in from each edge those with buttons at the top reach.
   CGFloat top_left{CGRectGetMinX(area)};
   CGFloat top_right{CGRectGetMaxX(area)};
@@ -419,27 +601,6 @@ pad_buttons every_pad_button(bool const sends) {
     add(each, x, top, size);
     x += size + gap;
   }
-  if(!popped) return;
-  // The pop-out: a grid as even as it can be, between the outer columns, below the top row and above the gauges.
-  CGFloat const inner_left{column_x(false, 0, size) + size + gap};
-  CGFloat const inner_right{column_x(true, 0, size) - gap};
-  CGFloat const ceiling{top + size + gap};
-  CGFloat const foot{(gauges ? std::max(CGRectGetMinY(scene.gauges), ceiling) : CGRectGetMaxY(area)) - gap};
-  CGFloat const width{std::max<CGFloat>(inner_right - inner_left, size)};
-  CGFloat const height{std::max<CGFloat>(foot - ceiling, size)};
-  std::size_t const count{chosen.more.size()};
-  std::size_t const most_across{std::max<std::size_t>(1, static_cast<std::size_t>((width + gap) / (size + gap)))};
-  std::size_t const rows{(count + most_across - 1) / most_across};
-  std::size_t const across{(count + rows - 1) / rows};
-  CGFloat const cell{std::min(size, (height + gap) / static_cast<CGFloat>(rows) - gap)};
-  CGFloat const grid_width{static_cast<CGFloat>(across) * (cell + gap) - gap};
-  CGFloat const grid_height{static_cast<CGFloat>(rows) * (cell + gap) - gap};
-  CGFloat const grid_left{inner_left + (width - grid_width) / 2};
-  CGFloat const grid_top{ceiling + (height - grid_height) / 2};
-  tray = CGRectInset(CGRectMake(grid_left, grid_top, grid_width, grid_height), -gap / 2, -gap / 2);
-  for(std::size_t index{0}; index < count; ++index) {
-    add(chosen.more[index], grid_left + static_cast<CGFloat>(index % across) * (cell + gap), grid_top + static_cast<CGFloat>(index / across) * (cell + gap), cell);
-  }
 }
 
 - (pad_key const *)keyAt:(CGPoint)point {
@@ -453,7 +614,9 @@ pad_buttons every_pad_button(bool const sends) {
     if(!CGRectContainsPoint(CGRectInset(key.frame, -slack, -slack), point)) continue;
     CGFloat const across{std::max({CGRectGetMinX(key.frame) - point.x, CGFloat{0}, point.x - CGRectGetMaxX(key.frame)})};
     CGFloat const down{std::max({CGRectGetMinY(key.frame) - point.y, CGFloat{0}, point.y - CGRectGetMaxY(key.frame)})};
-    CGFloat const distance{across * across + down * down};
+    // A weapon is round, and the corners of its frame are over its neighbours'.
+    CGFloat const distance{key.label.empty() ? std::max(std::hypot(point.x - CGRectGetMidX(key.frame), point.y - CGRectGetMidY(key.frame)) - key.frame.size.width / 2, CGFloat{0}) : std::hypot(across, down)};
+    if(distance > slack) continue;
     if(!nearest || distance < nearest_distance) {
       nearest = &key;
       nearest_distance = distance;
@@ -462,16 +625,152 @@ pad_buttons every_pad_button(bool const sends) {
   return nearest;
 }
 
+// The slider under a point: on it, or, with no button there, near it. The throttle's reaches to the screen's edge, as a
+// thumb there may be off its track.
+- (bool)on:(CGRect)place at:(CGPoint)point toEdge:(bool)to_edge {
+  if(CGRectIsNull(place)) return false;
+  if(CGRectContainsPoint(place, point)) return true;
+  CGRect reach{CGRectInset(place, -8, -8)};
+  if(to_edge) reach = CGRectMake(0, reach.origin.y, CGRectGetMaxX(reach), reach.size.height);
+  return CGRectContainsPoint(reach, point) && ![self keyAt:point];
+}
+- (bool)onThrottle:(CGPoint)point {
+  return [self on:throttle_place at:point toEdge:true];
+}
+- (bool)onRudder:(CGPoint)point {
+  return [self on:rudder_place at:point toEdge:false];
+}
+
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
   // Touches off the buttons pass through to the game's view beneath.
-  return [self keyAt:point] != nullptr;
+  return [self keyAt:point] != nullptr || [self onThrottle:point] || [self onRudder:point];
+}
+
+- (void)record:(std::string const &)fields {
+  if(self.slid) self.slid(fields);
+}
+
+- (void)dropThrottle {
+  on_throttle = nil;
+  auto const ended{throttle.cancel(NSProcessInfo.processInfo.systemUptime)};
+  if(!ended) return;
+  for(auto const &line : corncob::ios::describe(*ended)) [self record:line];
+}
+
+- (void)dropRudder {
+  on_rudder = nil;
+  if(auto const ended{rudder.release(NSProcessInfo.processInfo.systemUptime)}) [self record:corncob::ios::describe(*ended)];
+}
+
+- (void)letGo {
+  [self dropThrottle];
+  [self dropRudder];
+  NSTimeInterval const now{NSProcessInfo.processInfo.systemUptime};
+  for(auto const &entry : std::exchange(fingers, {})) {
+    if(self.pressed) self.pressed(entry.second.id, entry.second.held_until(now));
+  }
+  [self showFlight];
+  [self setNeedsDisplay];
+}
+
+- (corncob::ios::pad_slides)slides {
+  if(CGRectIsNull(throttle_place)) steps_asked = 0;
+  auto const moved{throttle.frame(readings.throttle, readings.most, NSProcessInfo.processInfo.systemUptime)};
+  if(moved.ended) {
+    for(auto const &line : corncob::ios::describe(*moved.ended)) [self record:line];
+  }
+  corncob::ios::pad_slides asked{.throttle{moved.setting}, .brakes{throttle.braking()}, .rudder{rudder.value() != 0 ? rudder.value() : throttle.steering()}};
+  if(int const steps{std::exchange(steps_asked, 0)}; steps != 0) {
+    asked.throttle = static_cast<unsigned int>(std::clamp(static_cast<int>(readings.throttle) + steps * 20, static_cast<int>(corncob::ios::idle_throttle), static_cast<int>(corncob::ios::full_throttle)));
+  }
+  // Felt at each tenth of the throttle, and as the brakes go on and off under a thumb.
+  if(moved.setting && *moved.setting / 20 != readings.throttle / 20) [click selectionChanged];
+  if(asked.brakes != felt_braking && (asked.brakes || throttle.touched())) [thud impactOccurred];
+  felt_braking = asked.brakes;
+  return asked;
+}
+
+- (void)read:(corncob::ios::flight_readings const &)now {
+  readings = now;
+  [self showFlight];
+}
+
+- (void)showFlight {
+  /// Each view moves or colours only what has changed
+  if(!throttle_view.hidden) {
+    [throttle_view showSetting:readings.throttle most:readings.most pulled:throttle.pulled() braking:throttle.braking() held:throttle.touched()];
+  }
+  if(!rudder_view.hidden) [rudder_view showValue:rudder.value() != 0 ? rudder.value() : throttle.steering() held:rudder.touched()];
+  for(std::size_t index{0}; index < weapons.size(); ++index) {
+    if(weapon_views[index].hidden) continue;
+    [weapon_views[index] showHeld:[self holding:{pad_button::control, weapons[index].id}]];
+    [weapon_views[index] showReady:[self ready:weapons[index].id]];
+  }
+}
+
+// How many of a weapon are ready, where they are counted.
+- (std::optional<unsigned int>)ready:(control_id)id {
+  return id == control_id::missile ? readings.missiles : id == control_id::cannon ? readings.rounds : id == control_id::bomb ? readings.bombs : std::nullopt;
+}
+
+- (void)listElements {
+  /// For VoiceOver, whose double tap touches a button's middle, as a finger would
+  NSMutableArray *const elements{[NSMutableArray new]};
+  __weak CorncobTouchPad *const weak{self};
+  auto add{[&](NSString *const label, CGRect const place, UIAccessibilityTraits const traits){
+    CorncobPadElement *const element{[[CorncobPadElement alloc] initWithAccessibilityContainer:self]};
+    element.accessibilityLabel = label;
+    element.accessibilityTraits = traits;
+    element.accessibilityFrameInContainerSpace = place;
+    [elements addObject:element];
+    return element;
+  }};
+  if(!CGRectIsNull(throttle_place)) {
+    CorncobPadElement *const element{add(@"Throttle", throttle_place, UIAccessibilityTraitAdjustable)};
+    element.accessibilityHint = @"Pull down past idle and hold to brake";
+    element.said = ^NSString *{
+      CorncobTouchPad *const pad{weak};
+      if(!pad) return nil;
+      auto const open{std::max(pad->readings.throttle, corncob::ios::idle_throttle) - corncob::ios::idle_throttle};
+      return [NSString stringWithFormat:@"%u percent", open * 100 / (corncob::ios::full_throttle - corncob::ios::idle_throttle)];
+    };
+    element.stepped = ^(int const steps) {
+      if(CorncobTouchPad *const pad{weak}) pad->steps_asked += steps;
+    };
+  }
+  if(!CGRectIsNull(rudder_place)) {
+    CorncobPadElement *const element{add(@"Rudder", rudder_place, UIAccessibilityTraitAllowsDirectInteraction)};
+    element.accessibilityHint = @"Slide left or right and hold";
+  }
+  for(auto const &key : keys) {
+    CorncobPadElement *const element{add(spoken(key), key.frame, UIAccessibilityTraitButton | (key.lit ? UIAccessibilityTraitSelected : UIAccessibilityTraitNone))};
+    if(!key.label.empty()) continue;
+    control_id const id{key.id.control};
+    element.said = ^NSString *{
+      auto const ready{[weak ready:id]};
+      return ready ? [NSString stringWithFormat:@"%u ready", *ready] : nil;
+    };
+  }
+  self.accessibilityElements = elements;
 }
 
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+  bool redrawn{false};
   for(UITouch *touch in touches) {
-    if(auto const *const key{[self keyAt:[touch locationInView:self]]}) fingers[touch] = {key->id, true, touch.timestamp, touch.timestamp};
+    CGPoint const at{[touch locationInView:self]};
+    if([self onThrottle:at]) {
+      if(throttle.touch(at.x, at.y, touch.timestamp)) on_throttle = touch;
+      [click prepare];
+    } else if([self onRudder:at]) {
+      if(rudder.touch(at.x, touch.timestamp)) on_rudder = touch;
+    } else if(auto const *const key{[self keyAt:at]}) {
+      fingers[touch] = {key->id, true, touch.timestamp, touch.timestamp};
+      redrawn = redrawn || !key->label.empty();
+      if(key->label.empty()) [thud impactOccurred];
+    }
   }
-  [self setNeedsDisplay];
+  // The weapons and the sliders show their own fingers, with the next frame.
+  if(redrawn) [self setNeedsDisplay];
 }
 
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
@@ -479,6 +778,9 @@ pad_buttons every_pad_button(bool const sends) {
   // when a button is let go or taken, as a thumb resting on one moves a little all the time.
   bool changed{false};
   for(UITouch *touch in touches) {
+    CGPoint const at{[touch locationInView:self]};
+    if(touch == on_throttle) throttle.move(at.x, at.y, touch.timestamp);
+    if(touch == on_rudder) rudder.move(at.x);
     auto const found{fingers.find(touch)};
     if(found == fingers.end()) continue;
     auto const *const key{[self keyAt:[touch locationInView:self]]};
@@ -493,7 +795,14 @@ pad_buttons every_pad_button(bool const sends) {
 
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
   bool toggled{false};
+  bool redrawn{false};
   for(UITouch *touch in touches) {
+    if(touch == on_throttle) {
+      CGPoint const at{[touch locationInView:self]};
+      throttle.lift(at.x, at.y, touch.timestamp);
+      on_throttle = nil;
+    }
+    if(touch == on_rudder) [self dropRudder];
     auto const found{fingers.find(touch)};
     if(found == fingers.end()) continue;
     // A tap acts where the finger lifts on the button it went down on, if it was meant where it changes a setting; MORE
@@ -505,13 +814,16 @@ pad_buttons every_pad_button(bool const sends) {
     }
     if(self.pressed) self.pressed(found->second.id, found->second.held_until(touch.timestamp));
     fingers.erase(found);
+    redrawn = true;
   }
   if(toggled) [self showMore:!more];
-  [self setNeedsDisplay];
+  if(redrawn) [self setNeedsDisplay];
 }
 
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
   for(UITouch *touch in touches) {
+    if(touch == on_throttle) [self dropThrottle];
+    if(touch == on_rudder) [self dropRudder];
     auto const found{fingers.find(touch)};
     if(found == fingers.end()) continue;
     if(self.pressed) self.pressed(found->second.id, found->second.held_until(touch.timestamp));
@@ -551,8 +863,9 @@ pad_buttons every_pad_button(bool const sends) {
     [[UIBezierPath bezierPathWithRoundedRect:tray cornerRadius:12.0] fill];
   }
   for(auto const &key : keys) {
+    if(key.label.empty()) continue;                                            // A weapon's, whose view draws it.
     BOOL const down{[self holding:key.id]};
-    UIBezierPath *const shape{[UIBezierPath bezierPathWithRoundedRect:key.frame cornerRadius:std::min(key.frame.size.width, key.frame.size.height) * 0.25]};
+    UIBezierPath *const shape{[UIBezierPath bezierPathWithRoundedRect:key.frame cornerRadius:std::min(key.frame.size.width, key.frame.size.height) * (key.quiet ? 0.5 : 0.25)]};
     // Held, light; on, such as the flaps down, amber; otherwise dark.
     UIColor *const fill{down ? [UIColor colorWithWhite:0.85 alpha:0.55] : key.lit ? [UIColor colorWithRed:0.95 green:0.6 blue:0.1 alpha:0.6] : [UIColor colorWithWhite:0.15 alpha:0.35]};
     [fill setFill];
@@ -562,7 +875,7 @@ pad_buttons every_pad_button(bool const sends) {
     [shape stroke];
     NSString *const label{[NSString stringWithUTF8String:key.label.c_str()]};
     CGFloat const side{std::min(key.frame.size.width, key.frame.size.height)};
-    UIFont *font{[UIFont monospacedSystemFontOfSize:std::max<CGFloat>(10.0, side * 0.24) weight:UIFontWeightBold]};
+    UIFont *font{[UIFont monospacedSystemFontOfSize:std::max<CGFloat>(10.0, side * (key.quiet ? 0.3 : 0.24)) weight:UIFontWeightBold]};
     // A long label shrinks to fit its button.
     CGFloat const room{key.frame.size.width - 6.0};
     CGFloat const wide{[label sizeWithAttributes:@{NSFontAttributeName: font}].width};
