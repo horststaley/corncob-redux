@@ -77,8 +77,14 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
     raised = 0;
     unheld = true;
   }
+  // With no tilt to hold it, a view that keys raised is where a stick or a swing has since moved it: the tilt goes on from
+  // there, rather than raise it from its own place again.
+  if(!tilt && raised != 0) {
+    moved = true;
+    raised = 0;
+  }
   // The session moves the view of a pilot who tumbles or swings, and a key's part in that is soon gone. So is a view that keys
-  // raised with no tilt to hold it, which the swing levels: the tilt doesn't raise it again.
+  // raised with no tilt to hold it, which the swing levels.
   bool const thrown{pilot.swing_frames > 0 || pilot.tumble.y != 0};
   if(thrown) moved = false;
   if(thrown || !tilt) unheld = true;
