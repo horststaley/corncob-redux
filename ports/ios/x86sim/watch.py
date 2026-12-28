@@ -101,8 +101,9 @@ def record(path, runs, seconds):
     card = Card()
     with open(path, "w", newline="") as out:
         lines = csv.DictWriter(out, COLUMNS, restval="")
-        lines.writeheader()
         before, then = counters(), time.monotonic()
+        lines.writeheader()
+        out.flush()
         due = then
         while True:
             due += seconds

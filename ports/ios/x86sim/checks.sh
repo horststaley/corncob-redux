@@ -208,23 +208,30 @@ x86sim --phone device-a64-run-hands swipe 232 872 747 872 500"
 
 # watch.py, on counters that change while it looks.
 watch() {
-  local machine=$made/machine group=$made/machine/sys/fs/cgroup counted
+  local machine=$made/machine group=$made/machine/sys/fs/cgroup counted watching
   mkdir -p "$group" "$machine/proc/pressure" "$made/runs"
-  touch "$made/runs/flight-cpu.log"
-  count() { # processors' seconds, the cap's ms, the disk's ms for all of it
-    printf 'usage_usec %d\nthrottled_usec %d\n' $(( $1 * 1000000 )) $(( $2 * 1000 )) > "$group/cpu.stat"
-    printf 'some avg10=0.00 total=%d\nfull avg10=0.00 total=%d\n' $(( $3 * 2000 )) $(( $3 * 1000 )) > "$group/io.pressure"
+  touch "$made/runs/flight-cpu.log" "$made/watched.csv"
+  count() { # processors' seconds, the cap's ms, the disk's ms for all of it, the machine's hundredths; each file whole at once
+    printf 'usage_usec %d\nthrottled_usec %d\n' $(( $1 * 1000000 )) $(( $2 * 1000 )) > "$made/new" && mv "$made/new" "$group/cpu.stat"
+    printf 'some avg10=0.00 total=%d\nfull avg10=0.00 total=%d\n' $(( $3 * 2000 )) $(( $3 * 1000 )) > "$made/new" && mv "$made/new" "$group/io.pressure"
+    echo "cpu $4 0 0 $(( 2400 - $4 )) 0 0 0 0 0 0" > "$made/new" && mv "$made/new" "$machine/proc/stat"
   }
-  count 10 0 0
-  echo "cpu 0 0 0 0 0 0 0 0 0 0" > "$machine/proc/stat"
-  MACHINE=$machine timeout 1.6 "$here/watch.py" record "$made/watched.csv" "$made/runs" &
-  sleep 0.5
-  count 13 250 400
-  echo "cpu 800 0 0 1500 100 0 0 0 0 0" > "$machine/proc/stat"
-  wait
+  lines() { # Waits until the record has more than so many.
+    for (( i = 0; i < 300; ++i )); do (( $(wc -l 2> /dev/null < "$made/watched.csv") > $1 )) && return; sleep 0.1; done
+  }
+  count 10 0 0 0
+  MACHINE=$machine "$here/watch.py" record "$made/watched.csv" "$made/runs" &
+  watching=$!
+  # It has looked once by the time its first line, the columns' names, is there.
+  lines 0
+  count 13 250 400 800
+  lines 3
+  kill "$watching"
+  # Over all its lines, each for as long as it was, however late a busy machine made it.
   counted=$(python3 -I -c 'import csv, sys
-row = list(csv.DictReader(open(sys.argv[1])))[0]
-print(row["run"], *(round(float(row[name] or -1)) for name in sys.argv[2:]))' "$made/watched.csv" cpus held_back_ms io_some_% io_full_% machine_cpus)
+rows = [row for row in csv.DictReader(open(sys.argv[1])) if row["card_mhz"] is not None]
+print(rows[0]["run"], *(round(sum(float(row[name] or -1) * (1 if name == "held_back_ms" else 1 + float(row["late_ms"]) / 1000) for row in rows)) for name in sys.argv[2:]))' \
+    "$made/watched.csv" cpus held_back_ms io_some_% io_full_% machine_cpus)
   check "watch: what grew in a second is told by its run" "$counted" is "flight-cpu 3 250 80 40 8"
   check "watch: what there is no telling of is left out" "$(python3 -I -c 'import csv, sys; print(list(csv.DictReader(open(sys.argv[1])))[0]["memory_full_%"] or "none")' "$made/watched.csv")" is none
 }
