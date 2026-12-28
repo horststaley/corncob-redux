@@ -159,15 +159,24 @@ void world_checks() {
   for(std::string_view const store : {"spaceys", "neiman_martians", "zoomingdales", "snowstrom", "restoration_spaceware"}) {
     require(std::ranges::any_of(mall.scenery->models, [&](auto const &model){return model.name.starts_with(store);}), "a big store is missing");
   }
-  // a roof over a walkway is solid up to its ridge, the top of its shelter, and a slanting wall where it is drawn
+  // a roof over a walkway is solid down its slopes, and a slanting wall where it is drawn
   auto const solid{resources::solid_boxes(*mall.scenery)};
   auto stopped{[&](maths::world_position const &at){
     return std::ranges::any_of(solid, [&](resources::solid_box const &box){
       return !box.camera_only && at.x > box.low.x && at.x < box.high.x && at.y > box.low.y && at.y < box.high.y && at.z > box.low.z && at.z < box.high.z;
     });
   }};
-  for(auto const &shelter : mall.scenery->snow->shelters) {
-    require(stopped({std::midpoint(shelter.low.x, shelter.high.x), std::midpoint(shelter.low.y, shelter.high.y), shelter.high.z - 50}), "a roof isn't solid at its ridge");
+  struct {
+    maths::world_position ridge;
+    int32_t eaves;                                                             // from the ridge, eastward
+    int32_t rise;
+  } const roofs[]{{{939'600, 1'159'200, 21'600}, 21'600, 4'000}, {{926'800, 1'300'800, 17'400}, 10'400, 1'400}, {{1'042'800, 1'370'400, 22'200}, 9'600, 1'400}};
+  for(auto const &[ridge, eaves, rise] : roofs) {
+    for(int32_t const tenths : {0, 3, 6, 9}) {
+      maths::world_position const slope{ridge.x + eaves * tenths / 10, ridge.y, ridge.z - rise * tenths / 10};
+      require(stopped({slope.x, slope.y, slope.z - 20}), "a roof over a walkway isn't solid where it is drawn");
+      require(!stopped({slope.x + 1'300, slope.y, slope.z - 1}), "a roof over a walkway is solid beside where it is drawn");
+    }
   }
   require(stopped({617'480, 1'387'000, 1'000}) && !stopped({616'100, 1'387'000, 1'000}), "a slanting wall isn't solid where it is drawn");
   // every shelter is dry: the snow round an eye in the middle of each never falls into it

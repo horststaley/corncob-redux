@@ -53,7 +53,7 @@ place lamp 830000 950000 0 0
 | `scenery 1` | The first statement: the format's version. |
 | `colour INDEX RED GREEN BLUE` | Sets palette colour `INDEX`, 0 to 15, to this red, green and blue, 0 to 63 each, as a theatre's own sky and ground colours are given, for this world. Colours 2 and 11 are each tile's ground and sky and cannot be set. Each colour is set at most once. |
 | `snow TOP` | Snow falls over the whole world, from `TOP` above the ground down to it, in the world's units as a position's height is: `snow 400000` falls from 4,000 of the units that the text below gives distances in. Given at most once; see [falling snow](#falling-snow). |
-| `model NAME` | Starts a model. The shape statements that follow it, up to the next `model` or `place`, are its shapes, drawn in that order. Each name is given once, and each model has at least one shape or box. |
+| `model NAME` | Starts a model. The shape statements that follow it, up to the next `model` or `place`, are its shapes, drawn in that order. Each name is given once, and each model has at least one shape, or one box of any kind. |
 | `polygon`, `line`, `point`, `disc` | A shape of the model, as in a [replacement model](replacement-models.md#file-format): coordinates in model units, two centimetres each, from -32768 to 32767, around the piece's position, +x and +y along the world's x and y and +z up before its heading turns it. A shape's colour is 0 to 255; scenery takes none of the original's colour variables, which are set as each object is drawn, after the scenery. |
 | `solid X0 Y0 Z0 X1 Y1 Z1` | A solid box of the model, from its lowest corner to its highest, in model units around the piece's position, as a shape's coordinates are. Boxes are never drawn, so their coordinates may go beyond a shape's, up to ±2<sup>30</sup>, but a box is at most 2<sup>30</sup> model units, half the world, across. |
 | `far NAME DISTANCE` | The model's far model: the model named `NAME`, which comes before it and has no boxes, is drawn in its place once the eye is `DISTANCE` world units beyond the furthest the model reaches. The far model can have a far model of its own. A model has one far model at most. |
@@ -66,11 +66,12 @@ objects have far models the same way, simpler models for when they are seen from
 its own model's, and the draw distance is measured from the furthest its own model reaches, whatever stands in its
 place from afar. A piece just across the world's ends from the eye is drawn as near as it is.
 
-A model has at least one shape or box. A model with boxes turns by whole
-quarter turns alone, so that its boxes keep their sides along the world's
-axes, as the original's collision boxes do. Where a piece is placed, each of its
-boxes must lie within the world's coordinates, never reaching past the ends of
-the world, where they wrap.
+A model has at least one shape, or one box: solid, a camera block or a shelter.
+A model with a box of any kind turns by whole quarter turns alone, so that its
+boxes keep their sides along the world's axes, as the original's collision
+boxes do. Where a piece is placed, each of its boxes must lie within the
+world's coordinates, never reaching past the ends of the world, where they
+wrap.
 
 ## Solid boxes and camera blocks
 

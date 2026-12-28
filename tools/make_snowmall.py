@@ -389,11 +389,11 @@ def pavilion(site, name):
         for light in range(count):
             t = (light + 0.5) / count
             model.disc((RED, YELLOW, LIGHT_BLUE)[light % 3], 6, (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, top - 4))
-    steps = math.ceil(ridge / 7)          # The roof's slopes, solid in steps that cover them.
+    steps = math.ceil(max(x1 - x, y1 - y) / 12)   # The roof's slopes, solid in steps that cover them and reach 12 past them at most.
     for step in range(steps):
         share = step / steps
         model.solid((x0 + (x - x0) * share, y0 + (y - y0) * share, top + ridge * share), (x1 + (x - x1) * share, y1 + (y - y1) * share, top + ridge * (step + 1) / steps))
-    model.shelter((x0, y0, 0), (x1, y1, top + ridge))
+    model.shelter((x0, y0, 0), (x1, y1, top))
     models = site.scenery.models          # the far model is written before the one it stands in for
     models[name] = models.pop(name)
     model.far(far, FAR_SMALL)
