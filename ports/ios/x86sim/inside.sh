@@ -29,7 +29,7 @@ five	ipad	ipad
 five	small	small"
 
 say() { echo "== $*"; }
-die() { echo "$*" >&2; exit 1; }
+die() { echo "$*" >&2; exit "${code:-1}"; }
 
 model_of() { awk -F '\t' -v role="$1" '$1 == role { print $2 }' <<< "$devices"; }
 
@@ -104,28 +104,24 @@ start_phone() {
 # What x86Sim's launch says, alone, where the phone itself didn't answer it: no app was begun, so this is no fault of one.
 unanswered='^x86sim launch: FrontBoard did not answer in [0-9]+ s; [A-Za-z0-9.]+ is not running \(x86sim logs [A-Za-z0-9.]+\)$'
 
-# Whether NAME's phone has stopped answering: a run's log, newer than the file SINCE, has that and nothing else, and then
-# iOS's own Settings can't be launched either. An app that began, whatever became of it, is not looked into.
-stuck() {
-  local name=$1 since=$2 log said
+# The log, newer than the file SINCE, of a launch by the job NAME that the phone didn't answer: it has that and nothing else.
+# An app that began, whatever became of it, is not looked into.
+unanswered_launch() {
+  local name=$1 since=$2 log
   [[ -d $work/jobs/$name ]] || return 1
   while IFS= read -r log; do
     [[ $(< "$log") =~ $unanswered ]] || continue
-    touch "$since"
-    echo "$log: $(< "$log")"
-    said=$(timeout -k 5 150 x86sim --phone "device-a64-run-$name" launch com.apple.Preferences 2>&1 < /dev/null)
-    echo "Then Settings: $said"
-    [[ $said =~ $unanswered ]]
+    echo "$log"
     return
   done < <(find "$work/jobs/$name" -name '*.log' -newer "$since" -exec grep -l '^x86sim launch: FrontBoard did not answer' {} +)
   return 1
 }
 
-# simulator-run.sh with these arguments for the job NAME, ended at once with 75 where its phone has stopped answering: none
-# of its steps could pass any more, and each would wait for its time to be up. Sets gone to when that was, and errors to how
-# many the job had before the launch that wasn't answered.
+# simulator-run.sh with these arguments for the job NAME, ended at once with 75 where its phone has stopped answering, as
+# iOS's own Settings can't be launched either: none of its steps could pass any more, and each would wait for its time to be
+# up. Sets gone to when that was, and errors to whether the job had failed before the launch that wasn't answered.
 watched() {
-  local name=$1 since=$work/status/$1.since runs now
+  local name=$1 since=$work/status/$1.since runs now looked=$SECONDS log said
   shift
   touch "$since"
   # In a session of its own, so that all it started can be ended.
@@ -135,13 +131,25 @@ watched() {
   while kill -0 "$runs" 2> /dev/null; do
     # Counted before the launches are looked at, as the one that isn't answered is itself an error a moment later.
     now=$(grep -c '^::error::' "$work/logs/$name.log")
-    if stuck "$name" "$since" >> "$work/logs/$name-stuck.txt" 2>&1; then
-      gone=$SECONDS
-      pkill -KILL -s "$runs"
-      wait "$runs" 2> /dev/null
-      return 75
+    if log=$(unanswered_launch "$name" "$since"); then
+      # x86Sim waits 30 s for an answer, so the count of the look before is of errors before that launch: if it was no
+      # longer ago. Where it was, there may have been others.
+      (( SECONDS - looked < 20 )) || errors=1
+      touch "$since"
+      said=$(timeout -k 5 150 x86sim --phone "device-a64-run-$name" launch com.apple.Preferences 2>&1 < /dev/null)
+      printf '%s: %s\nThen Settings: %s\n' "$log" "$(< "$log")" "$said" >> "$work/logs/$name-stuck.txt"
+      if [[ $said =~ $unanswered ]]; then
+        gone=$SECONDS
+        pkill -KILL -s "$runs"
+        wait "$runs" 2> /dev/null
+        return 75
+      fi
+      # The phone answers, so that launch failed the job.
+      errors=1
+    elif (( errors == 0 )); then
+      errors=$now
     fi
-    errors=$now
+    looked=$SECONDS
     sleep 1
   done
   wait "$runs"
@@ -203,7 +211,7 @@ job() {
         try "$name" "$role" "$parts" >> "$log" 2>&1 || status=$?
       }
   fi
-  (( status != 75 )) || echo "::error::The phone stopped answering launches, $(( gone - began )) s into the job, which was not made again$( (( errors == 0 )) || echo ", as it had failed before that")" >> "$log"
+  (( status != 75 )) || echo "::error::The phone stopped answering launches, $(( gone - began )) s into the job, which was not made again$( (( errors == 0 )) || echo ", as it had failed by then, or may have")" >> "$log"
   if [[ -n $watching ]]; then
     kill "$watching" 2> /dev/null || echo "::warning::What the machine did during the flights was not all recorded: $(tail -n 1 "$work/logs/flights-machine.err")" >> "$log"
     wait "$watching" 2> /dev/null
@@ -250,7 +258,10 @@ run() {
     asked=
     for name in "$@"; do
       # The iPhone's parts by their own names, or all of them as iphone.
-      part=$(grep -xE "$name|iphone:$name|$name:.*" <<< "$all") || die "There is no part $name. They are:"$'\n'"$all"
+      part=$(while IFS= read -r part; do
+        [[ $part != "$name" && $part != "iphone:$name" && $part != "$name":* ]] || echo "$part"
+      done <<< "$all")
+      [[ -n $part ]] || code=2 die "There is no part $name. They are:"$'\n'"$all"
       asked+=$part$'\n'
     done
     asked=$(sort -u <<< "$asked" | sed '/^$/d')

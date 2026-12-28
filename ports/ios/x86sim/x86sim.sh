@@ -221,6 +221,7 @@ setup() {
     free=$(free_disk)
     (( free >= 110 )) || code=4 die "This needs 110 GB of podman's disk to be free, and $free are."
   fi
+  await_room 60
   say "making the container's image"
   podman build --quiet --tag "localhost/$NAME" "$here" > /dev/null
   filter
@@ -234,6 +235,7 @@ setup() {
   [[ -z $missing ]] || download "$missing"
   # Not ready while they are being made.
   echo here > "$home/volume"
+  # Again, as a download can take hours.
   await_room 60
   graphics_card
   contain 180 "${card[@]}" --volume "$NAME:/sim" --volume "$here:/opt/corncob:ro"
@@ -339,11 +341,12 @@ run() {
     esac
   done
   [[ -n $commit && -z $run || -z $commit && $run =~ ^[0-9]+$ ]] && [[ $minutes =~ ^[0-9]+$ ]] || { usage >&2; exit 2; }
+  begin
+  # Only now, as another of these that had to end first may have filled it.
   if [[ -n $out ]]; then
     mkdir -p "$out"
     [[ -z $(ls -A "$out") ]] || code=2 die "$out has files in it already: give an empty or new folder."
   fi
-  begin
   find_app
   mkdir "$work/repository"
   git -C "$root" archive "$commit" -- ports/ios tools/session-receiver | tar --extract --directory "$work/repository"
@@ -351,7 +354,7 @@ run() {
   [[ -f $work/repository/ports/ios/x86sim/devices.tsv ]] || code=3 die "$commit is from before its scripts ran in x86Sim."
   podman volume exists "$NAME" && podman image exists "localhost/$NAME" &&
     [[ $(cat "$home/volume" 2> /dev/null) == "ready $(made_by "$work/repository/ports/ios/x86sim/devices.tsv")" ]] ||
-    die "The simulators that $commit wants aren't made here. Run: x86sim.sh setup"
+    die "The simulators that $commit wants aren't made here. Run x86sim.sh setup, of a checkout whose devices.tsv is that commit's"
   out=${out:-$home/results/$(date -u +%Y%m%d-%H%M%S)-${commit:0:10}}
   mkdir -p "$out"
   await_room "$minutes"
@@ -373,6 +376,8 @@ run() {
     --env APP_ZIP=/app.zip
   running=$out
   within timeout --kill-after=10 7200 /repository/ports/ios/x86sim/inside.sh run ${only[@]+"${only[@]}"} || status=$?
+  # A part it doesn't know, which it says: nothing was run.
+  (( status != 2 )) || { running=; exit 2; }
   collect || { say "What the runs left could not all be copied"; status=1; }
   running=
   # 0 is not taken from the command's end alone: the runs' own last file has to say it.

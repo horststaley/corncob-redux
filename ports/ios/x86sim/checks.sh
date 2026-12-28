@@ -8,7 +8,7 @@
 set -uo pipefail
 export LC_ALL=C
 
-groups=(mac_tools simulators watch runs stuck unsent receiver host)
+groups=(mac_tools simulators watch runs stuck unsent receiver making host)
 if (( $# == 0 )); then
   logs=$(mktemp -d) || exit 1
   problems=0 running=()
@@ -68,6 +68,9 @@ if "launch" in arguments and ((made / "hung").exists() or (made / "unanswered").
     sys.exit(1)
 if "get_app_container" in arguments:
     print(made / "data")
+# One that answers Settings, and nothing after.
+if "com.apple.Preferences" in arguments and (made / "answers-once").exists():
+    (made / "hung").write_text("always")
 if arguments[2:4] == ["wait", "home"] and (made / "homeless").exists():
     sys.exit(1)
 if "--populated=180" in arguments and (made / "undrawn").exists():
@@ -295,6 +298,7 @@ if [[ $name == "$(cat "$MADE/launches" 2> /dev/null)" ]]; then
   x86sim --phone "$udid" launch --console-pty a.game > "$2/first.log" 2>&1 || { echo "::error::the run first ended with $?"; failed=1; }
   # What an app says as it begins, before a launch of its that isn't answered.
   [[ ! -e $MADE/began ]] || { echo "the app began" | cat - "$2/first.log" > "$2/new" && mv "$2/new" "$2/first.log"; }
+  [[ ! -e $MADE/answers-once ]] || { sleep 3; x86sim --phone "$udid" launch --console-pty a.game > "$2/second.log" 2>&1; }
   # The steps that would follow, each of which would wait: a child's too.
   [[ -z ${failed:-} ]] || sleep "$(cat "$MADE/goes-on")" || exit
 fi
@@ -355,8 +359,8 @@ small on device-a64-run-small, iPhone 17e"
 SpringBoard is up"
   touch "$made/refuses"
   inside small
-  check "inside: a phone that x86Sim doesn't start fails, and the results say why" "$? $(ls "$made/runs" 2> /dev/null) $(cat "$made/work/out/results.txt")" \
-    has "1  small.log:::error::x86Sim did not start the iPhone 17e in 0 s: no room: load 44.5, a boot needs it under 24.0"
+  check "inside: a phone that x86Sim doesn't start fails, and the results say why" "$? $(ls "$made/runs" 2> /dev/null) $(sed -E 's/ in [0-9]+ s:/ in N s:/' "$made/work/out/results.txt")" \
+    has "1  small.log:::error::x86Sim did not start the iPhone 17e in N s: no room: load 44.5, a boot needs it under 24.0"
   rm "$made/refuses"
 
   inside duo crash
@@ -364,8 +368,10 @@ SpringBoard is up"
     is "0 duo on device-a64-run-duo, iPhone Duo;iphone on device-a64-run-menus, iPhone 18 Pro: crash; 1"
   inside iphone
   check "inside: iphone is all of the iPhone's parts" "$? $(grep -c '^iphone' "$made/runs") $(grep -vc '^iphone' "$made/runs")" is "0 4 0"
+  inside '.*'
+  check "inside: a part's name is no pattern" "$? $(ls "$made/runs" 2> /dev/null)" is "2 "
   inside nonsense
-  check "inside: a part there isn't is refused" "$? $(cat "$made/said" "$made/runs" 2> /dev/null | head -n 1)" is "1 There is no part nonsense. They are:"
+  check "inside: a part there isn't is refused" "$? $(cat "$made/said" "$made/runs" 2> /dev/null | head -n 1)" is "2 There is no part nonsense. They are:"
 
   echo fails > "$made/part-ipad"
   inside
@@ -421,9 +427,14 @@ x86sim limits"
   touch "$made/failed-before"
   inside sending
   check "inside: a job that had failed before its phone stopped answering is not made again" "$? $(asked | grep -c 'saved restore') $(grep -c 'Made afresh' "$results")" is "1 1 0"
-  check "inside: which its error says" "$(grep 'sending.log:::error::The phone' "$results")" has " s into the job, which was not made again, as it had failed before that"
+  check "inside: which its error says" "$(grep 'sending.log:::error::The phone' "$results")" has " s into the job, which was not made again, as it had failed by then, or may have"
   check "inside: beside the failure" "$(cat "$results")" has "sending.log:::error::a check went wrong"
   rm "$made"/{hung,failed-before}
+  touch "$made"/{unanswered,answers-once}
+  inside sending
+  check "inside: nor is one whose phone answered Settings at first, as that launch had failed it" \
+    "$? $(asked | grep -c 'saved restore') $(asked | grep -c 'launch com.apple.Preferences') $(grep -c 'not made again, as it had failed by then' "$results")" is "1 1 2 1"
+  rm "$made"/{hung,unanswered,answers-once}
   echo 3 > "$made/goes-on"
   touch "$made/unanswered"
   inside sending
@@ -478,6 +489,57 @@ print(connection.getresponse().status)
 ASKS
 ) $(ls "$made/kept" | wc -l) $(( SECONDS - began < 4 ))" is "200 1 1"
   kill "$standing"
+}
+
+# What setup has done in the container: enter.sh, and inside.sh's missing, fetch and make.
+making() {
+  local saved=$made/data/var/saved
+  printf '#!/bin/sh\necho "ip $*" >> "$MADE/asked"\n[ "$1" != -6 ] || cat "$MADE/route" 2> /dev/null\n[ "$*" != "$(cat "$MADE/route-fails" 2> /dev/null)" ]\n' > "$made/bin/ip"
+  printf '#!/bin/sh\necho "setpriv $*" >> "$MADE/asked"\n' > "$made/bin/setpriv"
+  chmod +x "$made/bin/ip" "$made/bin/setpriv"
+  fresh
+  "$here/enter.sh" a command
+  check "enter: the private networks are closed, and root given up, before the command" "$? $(asked)" is "0 ip route add blackhole 10.0.0.0/8
+ip route add blackhole 172.16.0.0/12
+ip route add blackhole 192.168.0.0/16
+ip route add blackhole 100.64.0.0/10
+ip route add blackhole 169.254.0.0/16
+ip route add blackhole 10.0.2.3/32
+ip -6 route show default
+setpriv --reuid sim --regid sim --init-groups --inh-caps=-all --bounding-set=-all --no-new-privs a command"
+  fresh
+  echo "route add blackhole 100.64.0.0/10" > "$made/route-fails"
+  "$here/enter.sh" a command
+  check "enter: with one that can't be closed, nothing is run" "$(( $? != 0 )) $(asked | grep -c setpriv)" is "1 0"
+  rm "$made/route-fails"
+  fresh
+  echo "default via fe80::1" > "$made/route"
+  "$here/enter.sh" a command 2> /dev/null
+  check "enter: nor with a way out by IPv6" "$? $(asked | grep -c setpriv)" is "1 0"
+
+  within_it() { HOME=$made/home WORK=$made/work X86SIM_DATA=$made/data X86SIM_CACHE=$made/cache "$here/inside.sh" "$@" > "$made/said" 2>&1; }
+  mkdir -p "$made/cache" "$saved" "$made/data/runtimes/ios-27.2-24B8117-arm64/RuntimeRoot"
+  within_it missing
+  check "inside: the iOS builds that aren't here are named" "$? $(cat "$made/said")" is "0 24B91016s"
+  fresh
+  within_it make
+  check "inside: no simulator is made without its build" "$? $(cat "$made/said")$(asked)" is "1 These iOS builds aren't here: 24B91016s"
+  within_it fetch
+  check "inside: those alone are downloaded" "$? $(asked)" is "0 x86sim runtime fetch 24B91016s"
+  mkdir -p "$made/data/runtimes/ios-27.2-24B91016s-arm64/RuntimeRoot"
+  # One is made already.
+  mkdir "$saved/corncob-ipad" && touch "$saved/corncob-ipad/saved.json"
+  awk -F '\t' '$1 == "ipad" { print $2, $3 }' "$here/devices.tsv" > "$saved/corncob-ipad.model"
+  fresh
+  within_it make
+  check "inside: each simulator that isn't there yet is made, and kept as it is at its home screen" \
+    "$? $(asked | grep -oE '(wait home|saved save).*' | tr '\n' ';') $(ls "$saved" | tr '\n' ' ')" \
+    is "0 wait home 900;saved save new-iphone corncob-iphone --replace;wait home 900;saved save new-duo corncob-duo --replace;wait home 900;saved save new-small corncob-small --replace; corncob-duo.model corncob-ipad corncob-ipad.model corncob-iphone.model corncob-small.model "
+  touch "$made/homeless"
+  rm "$saved/corncob-duo.model"
+  within_it make
+  check "inside: one that never gets there fails, and isn't kept" "$? $(tail -n 1 "$made/said") $(ls "$saved" | grep -c duo)" is "1 The iPhone 18 Pro could not be made 0"
+  rm "$made/homeless"
 }
 
 # x86sim.sh, with podman and gh stood in for, on a repository of its own.
@@ -592,7 +654,7 @@ STAND_IN
   left() { [[ ! -f $made/running ]] && ! compgen -G "$made/home/work.*" > /dev/null && echo nothing; }
 
   host_does run "$commit"
-  check "run: with no simulators made, it says how to make them" "$? $(tail -n 1 "$made/said")" is "1 The simulators that $commit wants aren't made here. Run: x86sim.sh setup"
+  check "run: with no simulators made, it says how to make them" "$? $(tail -n 1 "$made/said")" is "1 The simulators that $commit wants aren't made here. Run x86sim.sh setup, of a checkout whose devices.tsv is that commit's"
   touch "$made/volumes/others"
   echo a-container > "$made/using"
   host_does setup --copy-from others
@@ -631,12 +693,12 @@ STAND_IN
   check "setup: with a copy, no container has a network" "$(asked | grep '^podman run' | grep -vc -- '--network none')" is 0
   mv "$made/volumes/corncob-simulators" "$made/kept" && mv "$made/home/volume" "$made/kept-state"
   setsid -w env MACHINE="$machine" CORNCOB_SIMULATORS_HOME="$made/home" "$repository/ports/ios/x86sim/x86sim.sh" setup > "$made/said" 2>&1 < /dev/null
-  check "setup: with no copy, nothing is downloaded unless a person says so" "$? $(tail -n 1 "$made/said") $(ls "$made/volumes")" is "1 A person has to run this, at a terminal. others"
+  check "setup: with no copy, nothing is downloaded of Apple's unless a person says so" "$? $(tail -n 1 "$made/said") $(ls "$made/volumes")" is "1 A person has to run this, at a terminal. others"
   # A terminal of its own, on which a person says yes.
   fresh
   MACHINE=$machine CORNCOB_SIMULATORS_HOME=$made/home script --quiet --return --command "'$repository/ports/ios/x86sim/x86sim.sh' setup" /dev/null <<< yes > "$made/said" 2>&1
-  check "setup: once one does, iOS is downloaded and the simulators are made" "$? $(cut -d ' ' -f 1 "$made/home/volume") $(asked | grep -oE 'inside.sh [a-z]+' | tr '\n' ' ')$(left)" is "0 ready inside.sh fetch inside.sh make nothing"
-  check "setup: the download alone has a network, which enter.sh closes the private ones of" "$(asked | grep '^podman run' | grep -v -- '--network none' | grep -oE -- '--(network|cap-add|entrypoint) [^ ]+' | tr '\n' ' ')" \
+  check "setup: once one does, the container is told to fetch iOS, and then to make the simulators" "$? $(cut -d ' ' -f 1 "$made/home/volume") $(asked | grep -oE 'inside.sh [a-z]+' | tr '\n' ' ')$(left)" is "0 ready inside.sh fetch inside.sh make nothing"
+  check "setup: the download alone has a network, and enter.sh for its first process" "$(asked | grep '^podman run' | grep -v -- '--network none' | grep -oE -- '--(network|cap-add|entrypoint) [^ ]+' | tr '\n' ' ')" \
     is "--network slirp4netns:allow_host_loopback=false,enable_ipv6=false --cap-add NET_ADMIN,SETUID,SETGID,SETPCAP --entrypoint /opt/corncob/enter.sh "
   rm "$made/volumes/corncob-simulators"
   mv "$made/kept" "$made/volumes/corncob-simulators" && mv "$made/kept-state" "$made/home/volume"
@@ -662,6 +724,10 @@ STAND_IN
   host_does run --run 5 --only duo --out "$made/results"
   check "run: a run of the workflow's can be named, and parts" "$? $(asked | grep -o 'inside.sh run.*')" is "0 inside.sh run duo"
 
+  echo 'echo "There is no part nonsense." >&2; exit 2' > "$made/in-container"
+  host_does run "$commit" --only nonsense --out "$made/results"
+  check "run: a part there isn't ends with 2, and says so" "$? $(tail -n 1 "$made/said") $(left)" is "2 There is no part nonsense. nothing"
+  echo "$passes" > "$made/in-container"
   host_does run "$commit" --out "$repository"
   check "run: a folder with files in it is refused" "$?" is 2
   echo 'mkdir -p "$MADE/work/out"; echo still > "$MADE/work/out/a.png"' > "$made/in-container"
@@ -680,14 +746,32 @@ STAND_IN
   MACHINE=$machine CORNCOB_SIMULATORS_HOME=$made/home "$repository/ports/ios/x86sim/x86sim.sh" run "$commit" --out "$made/second" > "$made/said-second" 2>&1 < /dev/null &
   local second=$!
   sleep 1
-  check "run: a second one waits for the first" "$(cat "$made/said-second") $(ls "$made/second")" is "== waiting for another of these to end "
+  check "run: a second one waits for the first" "$(cat "$made/said-second") $(ls "$made/second" 2> /dev/null)" is "== waiting for another of these to end "
   kill -TERM "$running"
   wait "$running"
   check "run: one that is stopped leaves nothing running, and what it had" "$? $(cat "$made/results/jobs/a.log")" is "143 flying"
   wait "$second"
   check "run: the second then passes" "$? $(left)" is "0 nothing"
+  # Another that waited, for a folder that is filled meanwhile.
+  exec 8> "$made/home/lock"
+  flock 8
+  mkdir "$made/shared"
+  MACHINE=$machine CORNCOB_SIMULATORS_HOME=$made/home "$repository/ports/ios/x86sim/x86sim.sh" run "$commit" --out "$made/shared" > "$made/said-second" 2>&1 < /dev/null 8>&- &
+  second=$!
+  sleep 1
+  touch "$made/shared/results.txt"
+  exec 8>&-
+  wait "$second"
+  check "run: a folder that another filled while this waited is refused" "$? $(ls "$made/shared")" is "2 results.txt"
 
   room 39 6
+  mv "$made/volumes/corncob-simulators" "$made/kept"
+  # Its wait is for an hour: the first look is enough here.
+  fresh
+  MACHINE=$machine CORNCOB_SIMULATORS_HOME=$made/home timeout 6 "$repository/ports/ios/x86sim/x86sim.sh" setup --copy-from others > "$made/said" 2>&1 < /dev/null
+  check "setup: it waits for room before it starts any container" "$(grep '^== waiting, up to 60 minutes' "$made/said") $(asked | grep -cE '^podman (run|build|volume create)')" \
+    is "== waiting, up to 60 minutes: 39 GB of memory are free, of the 40 wanted: 24 for this and 16 for the rest 0"
+  mv "$made/kept" "$made/volumes/corncob-simulators"
   host_does run "$commit" --wait 0 --out "$made/results"
   check "run: too little memory ends with 4, and nothing begun" "$? $(tail -n 1 "$made/said") $(asked | grep -c '^podman run')" is "4 There was no room in 0 minutes: 39 GB of memory are free, of the 40 wanted: 24 for this and 16 for the rest. 0"
   room 60 5

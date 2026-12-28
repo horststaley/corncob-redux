@@ -449,15 +449,15 @@ The [iOS workflow](../../.github/workflows/ios.yml) builds the app for the
 simulator and for devices, unsigned, on every change to `master`, and keeps both
 for 7 days as `corncob-redux-ios-simulator` and
 `corncob-redux-ios-device-unsigned`. A pull request's pushes build the simulator
-app alone; `gh workflow run ios.yml --ref BRANCH` builds both, archives the
-device's as for TestFlight but without signing or uploading it, once, on its final
-head.
+app alone; `gh workflow run ios.yml --ref BRANCH`, once, on its final head, builds
+both, and archives the device's as for TestFlight but without signing or
+uploading it.
 
 No push runs the game in GitHub's simulator, as that takes a scarce Mac some 90
 minutes: the same runs are made [on a Linux machine](#on-a-linux-machine), by
 hand. Where there is none, or for the flights' speeds, which only a Mac tells,
 add `-f simulator=true` to that command. The scripts that make the runs are
-checked on stand-ins at every push.
+checked on stand-ins each time the workflow runs.
 
 The jobs that build or run the app, the TestFlight upload's among them, run on
 GitHub's `xcode-27` image with Xcode 27.1 and its iOS 27.1 SDK, the Xcode with
@@ -646,7 +646,7 @@ the cause. A shaky hand's flight not measured for any other reason than a pause
 fails at once too. Each failure's error line names the run and, if it was lost,
 what to: the step that was slow, with its time, or the pause.
 [simulator-steps-checks.sh](simulator-steps-checks.sh) tries all this on a
-stand-in for `simctl` that stalls, on any machine, as CI does at every push.
+stand-in for `simctl` that stalls, on any machine, as CI does each time the workflow runs.
 Its `touches` group checks, in under a second, that the finger is sent where the
 menus' Options is, whichever way up the iPhone is held and its screenshot saved.
 
@@ -662,7 +662,8 @@ that too.
 machine with an NVIDIA card, in [x86Sim](https://github.com/x86sim/x86sim), which
 runs Apple's simulators without a Mac. It takes the app that GitHub built of a
 commit and that commit's own scripts, and leaves the same logs, stills and
-recorded sessions as CI:
+recorded sessions as CI, but that a file which several of its jobs make, such as
+`slow-steps.txt`, has the job's name in all but the first:
 
 ```sh
 ports/ios/x86sim/x86sim.sh setup            # once
@@ -673,7 +674,9 @@ ports/ios/x86sim/x86sim.sh remove
 
 **Before you set it up:** Apple's terms allow its simulators and systems only on
 Apple's own computers. Whether to use them on another is for whoever sets it up
-to decide, so `setup` asks a person at the terminal before it downloads anything.
+to decide, so `setup` asks a person at the terminal before it downloads anything
+of Apple's. Before that it makes the container's image, for which it downloads
+Ubuntu and x86Sim without asking.
 Nothing of Apple's is in this repository or in the container's image: it is all
 in a podman volume on that machine, which `remove` deletes. `setup --copy-from
 VOLUME` takes Apple's systems from a podman volume that has them for x86Sim
@@ -682,8 +685,8 @@ already, which it only reads, instead of downloading them.
 It needs podman, `gh` signed in, git, jq, unzip, 110 GB of free disk to set up and
 40 for a run, and 40 GB of free memory, of which a run uses at most 24, with 12
 processors, and leaves the rest to the machine's other work. It waits until that
-memory and disk and 6 processors are free, an hour unless `--wait` says
-otherwise, and for another run of its own to end. Its timed flights run first,
+memory and disk and 6 processors are free, for an hour, or as long as `--wait`
+gives a run, and for another run of its own to end. Its timed flights run first,
 with no other simulator of its own beside them; the rest then run at the same
 time, on five simulators.
 
