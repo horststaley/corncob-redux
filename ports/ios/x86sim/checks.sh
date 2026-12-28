@@ -8,7 +8,7 @@
 set -uo pipefail
 export LC_ALL=C
 
-groups=(mac_tools simulators watch runs stuck unsent host)
+groups=(mac_tools simulators watch runs stuck unsent receiver host)
 if (( $# == 0 )); then
   logs=$(mktemp -d) || exit 1
   problems=0 running=()
@@ -56,7 +56,7 @@ with open(made / "asked", "a") as asked:
     print("x86sim", *arguments, file=asked)
 if "screenshot" in arguments:
     from PIL import Image
-    size = (made / "size").read_text()
+    size = (made / "size").read_text() if (made / "size").exists() else "1206 2622"
     if "device-a64-duo" in arguments:
         size = "2853 2007" if float((made / "angle").read_text()) > 85 else "1398 2034"
     Image.new("RGB", tuple(map(int, size.split()))).save(arguments[arguments.index("screenshot") + 1], format="PNG")
@@ -68,8 +68,10 @@ if "launch" in arguments and ((made / "hung").exists() or (made / "unanswered").
     sys.exit(1)
 if "get_app_container" in arguments:
     print(made / "data")
-if arguments[2:4] == ["wait", "home"] and (made / "unsettled").exists():
+if arguments[2:4] == ["wait", "home"] and (made / "homeless").exists():
     sys.exit(1)
+if "--populated=180" in arguments and (made / "undrawn").exists():
+    sys.exit(3)
 # A new copy of a phone answers again, but where MADE/hung says always.
 if arguments[:2] == ["saved", "restore"] and (made / "hung").exists() and (made / "hung").read_text() != "always":
     if (made / "copied").exists():
@@ -142,7 +144,7 @@ simulators() {
 
   fresh
   xcrun simctl boot $on > "$made/boot.log"
-  xcrun simctl bootstatus $on -b
+  BOOT_LOG=$made/status.log xcrun simctl bootstatus $on -b
   xcrun simctl install $on an.app
   xcrun simctl get_app_container $on a.game data > /dev/null
   xcrun simctl spawn $on launchctl list
@@ -150,12 +152,11 @@ simulators() {
   xcrun simctl launch $on com.apple.springboard
   xcrun simctl terminate $on a.game
   xcrun simctl shutdown $on
-  check "simctl: each command is x86Sim's own" "$(asked)" is "x86sim --phone $on ps
+  check "simctl: each command is x86Sim's own" "$(asked | sed 's|/[^ ]*\.png|A.png|')" is "x86sim --phone $on ps
 x86sim start run-duo --wait 590
-x86sim --phone $on wait home 590
-x86sim --phone $on wait home 120
+x86sim --phone $on wait home 400
+x86sim --phone $on screenshot A.png --populated=180
 x86sim --phone $on install an.app
-x86sim --phone $on wait home 120
 x86sim --phone $on get_app_container a.game data
 x86sim --phone $on spawn launchctl list
 x86sim --phone $on launch --console-pty --terminate-running-process a.game --seconds=8
@@ -174,11 +175,14 @@ x86sim stop run-duo"
   fresh
   BOOT_WAIT=2400 BOOT_LOG=$made/boots.log xcrun simctl boot $on
   check "simctl: what x86Sim says of a boot is kept, and it waits as long as it is told" "$? $(cat "$made/boots.log") $(asked | tail -n 1)" is "0 booting (pid 1) x86sim start run-duo --wait 2400"
-  touch "$made/unsettled"
-  check "simctl: an install whose home screen doesn't answer is made, and says so" "$(xcrun simctl install $on an.app 2>&1; echo $?)" is "The home screen did not answer before the install
-The home screen did not answer after the install
-0"
-  rm "$made/unsettled"
+  touch "$made/undrawn"
+  BOOT_LOG=$made/drawing.log xcrun simctl bootstatus $on -b
+  check "simctl: a home screen that isn't all drawn in time is noted in the boot's log, and no failure" "$? $(cat "$made/drawing.log")" is "0 The home screen was not all drawn: screenshot ended with 3"
+  rm "$made/undrawn"
+  touch "$made/homeless"
+  xcrun simctl bootstatus $on -b
+  check "simctl: one that never comes is" "$?" is 1
+  rm "$made/homeless"
   touch "$made/started"
   fresh
   xcrun simctl boot $on 2> /dev/null
@@ -447,6 +451,24 @@ unsent() {
     "$(grep -oE '^::error::Sending sessions: the run [a-z-]+ (ended with 1|never showed its screen)' "$made/said" | cut -d ' ' -f 5 | tr '\n' ' ')" \
     is "first second failing again crash send-off log-off last left crash-back left-send-off left-log-off after-off left-failing after-failing menu "
   check "sending: so is each thing that should have been sent" "$(grep -c 'the receiver should have been sent' "$made/said")" is "$(grep -cE '^ *expect .*"\$[a-z_]+ (200|503)"' "$ios/simulator-send.sh")"
+}
+
+# The stand-in receiver, on a disk that takes 5 s to have anything safely.
+receiver() {
+  local began standing
+  printf 'import os, time\nos.fsync = lambda descriptor: time.sleep(5)\n' > "$made/tools/sitecustomize.py"
+  PYTHONPATH=$made/tools python3 "$ios/stand-in-receiver.py" "$made/kept" "$made/requests" "$made/failing" "$made/port" 2> /dev/null &
+  standing=$!
+  until [[ -f $made/port ]]; do sleep 0.1; kill -0 "$standing" 2> /dev/null || break; done
+  began=$SECONDS
+  check "receiver: a session is kept and answered at once, however slow the disk" "$(python3 - "$(cat "$made/port")" << 'ASKS'
+import http.client, sys
+connection = http.client.HTTPConnection("127.0.0.1", int(sys.argv[1]), timeout=30)
+connection.request("POST", "/session", b"0.000 session format=1 began=2026-12-28T02:02:23Z\n", {"X-Corncob-Session": "session-20261228-020223"})
+print(connection.getresponse().status)
+ASKS
+) $(ls "$made/kept" | wc -l) $(( SECONDS - began < 4 ))" is "200 1 1"
+  kill "$standing"
 }
 
 # x86sim.sh, with podman and gh stood in for, on a repository of its own.

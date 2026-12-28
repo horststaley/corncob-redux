@@ -108,6 +108,7 @@ unanswered='^x86sim launch: FrontBoard did not answer in [0-9]+ s; [A-Za-z0-9.]+
 # iOS's own Settings can't be launched either. An app that began, whatever became of it, is not looked into.
 stuck() {
   local name=$1 since=$2 log said
+  [[ -d $work/jobs/$name ]] || return 1
   while IFS= read -r log; do
     [[ $(< "$log") =~ $unanswered ]] || continue
     touch "$since"
@@ -131,6 +132,7 @@ watched() {
   runs=$!
   while kill -0 "$runs" 2> /dev/null; do
     if stuck "$name" "$since" >> "$work/logs/$name-stuck.txt" 2>&1; then
+      gone=$SECONDS
       pkill -KILL -s "$runs"
       wait "$runs" 2> /dev/null
       return 75
@@ -156,8 +158,11 @@ try() {
     {
       timeout -k 5 60 x86sim --phone "run-$name" ps
       if (( status == 75 )); then
-        timeout -k 5 60 x86sim --phone "run-$name" logs com.x86sim.openurl
-        timeout -k 5 60 x86sim --phone "run-$name" logs com.apple.springboard --lines 300
+        timeout -k 5 60 x86sim --phone "run-$name" screenshot "$work/logs/$name-stuck.png"
+        # What x86Sim asked of the phone, and what those who draw its home screen and start its apps said.
+        tail -n 200 "$X86SIM_DATA/var/device-a64-run-$name"/data/var/log/*openurl*.log
+        timeout -k 5 120 x86sim --phone "run-$name" spawn log show --last 15m --style compact --predicate \
+          'process IN {"SpringBoard", "iconservicesagent", "runningboardd", "splashboardd"}' | gzip > "$work/logs/$name-stuck-log.gz"
         timeout -k 5 150 x86sim recover "run-$name" --wait 120
       fi
       x86sim limits
@@ -171,7 +176,7 @@ try() {
 # One job, NAME, of these PARTS, which are all of one role. Where the phone stopped answering, and only then, the job is
 # made afresh, once, on a new copy of it, and the results say so; what the first try left is kept.
 job() {
-  local name=$1 role=${2%%:*} began=$SECONDS status=0 parts='' log=$work/logs/$1.log before watching=
+  local name=$1 role=${2%%:*} began=$SECONDS status=0 parts='' log=$work/logs/$1.log gone=0 before watching=
   before=$(processors)
   shift
   [[ $role != iphone ]] || parts=${*#iphone:}
@@ -185,11 +190,11 @@ job() {
   if (( status == 75 )); then
     # Not as a .log there, whose errors are the results'.
     mkdir "$work/logs/$name-first" && mv "$log" "$work/logs/$name-first/output.txt" && mv "$work/jobs/$name" "$work/logs/$name-first/runs" &&
-      echo "::warning::The phone stopped answering launches, $(( SECONDS - began )) s into the job, which was made afresh on a new copy of it: $name-first has what the first try left" > "$log" && {
+      echo "::warning::The phone stopped answering launches, $(( gone - began )) s into the job, which was made afresh on a new copy of it: $name-first has what the first try left" > "$log" && {
         status=0
         try "$name" "$role" "$parts" >> "$log" 2>&1 || status=$?
       }
-    (( status != 75 )) || echo "::error::The phone stopped answering launches, $(( SECONDS - began )) s into the job, which was not made again" >> "$log"
+    (( status != 75 )) || echo "::error::The phone stopped answering launches, $(( gone - began )) s into the job, which was not made again" >> "$log"
   fi
   if [[ -n $watching ]]; then
     kill "$watching" 2> /dev/null || echo "::warning::What the machine did during the flights was not all recorded: $(tail -n 1 "$work/logs/flights-machine.err")" >> "$log"

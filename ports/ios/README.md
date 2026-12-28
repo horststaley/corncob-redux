@@ -692,7 +692,8 @@ the graphics card; `logs/flights-machine.csv` has that second by second.
 x86Sim's phone has been seen to stop answering launches altogether. A job whose phone
 does, by x86Sim's own message for the app and then for iOS's Settings too, is
 ended at once and made afresh, once, on a new copy of the phone. `results.txt`
-warns of it, and `logs/JOB-first` keeps what the first try left. An app that
+warns of it, `logs/JOB-first` keeps what the first try left, and `logs/JOB-stuck*`
+and `logs/JOB-after.log` tell of the phone then. An app that
 began and then failed is never tried again.
 
 It tests only an app that GitHub built of that very commit: the build keeps the
