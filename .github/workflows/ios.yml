@@ -1,7 +1,7 @@
 name: iOS
 
-# The iOS app, ports/ios, built with Xcode from the game's own sources: for the simulator, which it then runs in, and
-# for devices unsigned, both kept as artifacts; and, on pushes to master, signed and uploaded to TestFlight for internal
+# The iOS app, ports/ios, built with Xcode from the game's own sources: for the simulator and for devices unsigned, both
+# kept as artifacts; run in the simulator only if a run started by hand asks for that; and, on pushes to master, signed and uploaded to TestFlight for internal
 # testers once the owner has set up the apple-testflight environment (see ports/ios/README.md), skipped until then.
 on:
   push:
@@ -16,6 +16,11 @@ on:
   pull_request:
     paths: *build_paths
   workflow_dispatch:
+    inputs:
+      simulator:
+        description: Also run the app in the simulator, for some 90 minutes of a Mac
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,6 +36,8 @@ concurrency:
 
 # Mac runners are scarce, and GitHub cancels a job that waits too long for one. So a pull request's own runs build the
 # simulator app alone, and the other jobs wait for a run started by hand on the final head: see ports/ios/README.md's From CI.
+# The app's runs in the simulator are made on a Linux machine instead, by ports/ios/x86sim, which no job here starts or
+# waits for.
 jobs:
   simulator-app:
     name: ios / simulator app
@@ -108,6 +115,25 @@ jobs:
           cmake -S . -B build-ios -DCORNCOB_IOS_RECEIVER=
           ports/ios/archive.sh build-ios "$RUNNER_TEMP/Corncob.xcarchive" com.corncobredux.game ${{ github.run_number }}
 
+  # The scripts that run the app in the simulator, here or on a Linux machine, tried on stand-ins: no Mac, app or simulator.
+  simulator-scripts:
+    name: ios / simulator scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install what the checks need
+        run: |
+          .github/scripts/retry.sh sudo apt-get -o Acquire::Retries=3 update -qq
+          .github/scripts/retry.sh sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends jq python3-pil unzip zip
+      - name: Check the steps a slow simulator stalls
+        run: ports/ios/simulator-steps-checks.sh
+      - name: Check the runs on a Linux machine
+        if: ${{ !cancelled() }}
+        run: ports/ios/x86sim/checks.sh
+
   # By simulator-app's own steps; a job of its own, not a matrix, so that it keeps its name when skipped.
   device-app:
     name: ios / unsigned device app
@@ -127,7 +153,9 @@ jobs:
   # The simulator app booted in an iPhone simulator: free flight in White Sands with each renderer, flown by a made-up
   # tilt, with the session's record on and off; a shaky hand's flight raw and steadied; a walking hand on foot; stills
   # of the White Sands landing; a short session and a crash, each read by read-telemetry.py; and a finger on the menus.
-  # Logs, frame times, screenshots, stills and the recorded sessions with their summaries are kept.
+  # Logs, frame times, screenshots, stills and the recorded sessions with their summaries are kept. Only where a run started
+  # by hand asks for it: gh workflow run ios.yml --ref BRANCH -f simulator=true. The same is run on a Linux machine by
+  # ports/ios/x86sim, but for the flights' speeds, which only a Mac tells.
   simulator:
     name: ios / simulator runs
     runs-on: xcode-27
@@ -138,7 +166,7 @@ jobs:
     # Nothing but the receiver's address check waits for it.
     timeout-minutes: 145
     needs: simulator-app
-    if: ${{ github.event_name != 'pull_request' }}
+    if: ${{ inputs.simulator }}
     defaults:
       run:
         shell: bash
