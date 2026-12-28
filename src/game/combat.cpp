@@ -97,7 +97,7 @@ std::optional<unsigned int> combat::allocate(bool const bullet) {
   for(unsigned int n{0}; n != count; ++n) {
     unsigned int const index{begin + cursor};
     cursor = (cursor + 1) % count;
-    if(theatre.objects[index].flags == 0) {
+    if(theatre.objects[index].flags == 0 && index != held_slots[0] && index != held_slots[1]) {
       std::erase_if(contact_pairs, [index](uint64_t pair){return static_cast<uint32_t>(pair >> 32) == index || static_cast<uint32_t>(pair) == index;});
       firers[index] = 0;
       theatre.mark_slot(index, false);
@@ -163,6 +163,9 @@ std::optional<unsigned int> combat::spawn(world::object_type const type, maths::
     .collision_extents{maths::fixed_vector{definition.collision_extents}},
   };
   return index;
+}
+std::optional<unsigned int> combat::hold_slot(std::optional<unsigned int> const index) noexcept {
+  return std::exchange(held_slots[selected], index);
 }
 void combat::explosion(maths::world_position const &position, uint16_t const damaging_flags) {
   /// STRTBOOM uses a five-frame white/yellow/red model sequence with cause-specific attack flags
