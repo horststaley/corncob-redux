@@ -84,8 +84,8 @@ from there, until **LEVEL** or the next centre levels it. Looking up or down by 
 as you tumble after ejecting, or swing below the parachute, doesn't last beyond it.
 With tilt off or a controller connected, **LEVEL** leaves the view where the keys or
 the stick put it. Once the tilt walks you again, it goes on from there if a key has
-moved the view since the last centre, and otherwise levels it. Fast forward walks
-you faster, but turns you and looks about no faster.
+moved the view since the last centre, tumble or swing, and otherwise levels it. Fast
+forward walks you faster, but turns you and looks about no faster.
 
 Swivelling the phone about the vertical, as when you turn on the spot with it,
 turns you as far as the phone turned, upright, leaning back or flat on a table:

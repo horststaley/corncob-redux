@@ -926,6 +926,22 @@ void key_checks() {
     falling.hold_for(1 / 60.0, 0, 40, up);
     falling.hold_for(0.5, 0, 40);
     require(std::abs(falling.view() - high) < 1.1, std::format("a swing left a view raised by {:+.1f} degrees at {:+.1f}", high, falling.view()));
+    // With tilt off the swing brings that view level, where the tilt then leaves it rather than raise it at once.
+    steered_walk floating{duo(TILT_LANDSCAPE_RIGHT), geometry};
+    auto const alone_for{[&](double const seconds, game::walking_keys const &keys){floating.hold_for(seconds, [](double){return held(0, 40);}, keys, fast, 0, 0);}};
+    floating.walk.start_in_aircraft({0, 0, 720}, {});
+    floating.walk.relocate({.title{}, .position{0, 0, 200'000}});
+    floating.walk.press(game::action::eject);
+    floating.step_out(0, 40);
+    for(int wait{0}; wait != 100 && floating.walk.pilot().tumble.y != 0; ++wait) floating.hold_for(0.1, 0, 40);
+    alone_for(0.5, up);
+    require(std::abs(floating.view() - 30) < 1.1, std::format("falling with tilt off, half a second of a key looked {:+.1f} degrees up", floating.view()));
+    floating.walk.press(game::action::parachute);
+    for(int wait{0}; wait != 300 && floating.walk.pilot().swing_frames > 0; ++wait) alone_for(0.1, {});
+    double const swung{floating.view()};
+    require(floating.walk.pilot().swing_frames == 0 && std::abs(swung) < 1, std::format("with tilt off a swing left the view at {:+.1f}", swung));
+    floating.hold_for(0.5, 0, 40);
+    require(std::abs(floating.view()) < 1, std::format("after a swing with tilt off, the tilt moved the view from {:+.1f} to {:+.1f}", swung, floating.view()));
     // Stepping out with tilt off takes a centre too, which levels nothing the keys raise afterwards.
     steered_walk off{duo(TILT_LANDSCAPE_RIGHT), geometry};
     off.step_out(0, 40, 0);
