@@ -24,6 +24,7 @@
 #include "graphics/homing.h"
 #include "graphics/radar.h"
 #include "graphics/runway_detail.h"
+#include "graphics/screens.h"
 #include "graphics/time_of_day.h"
 #include "maths/integer.h"
 #include "render/frame_timing.h"
@@ -468,6 +469,11 @@ void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camer
       && top * oriented.x - view.focal_y * oriented.z >= -radius * std::hypot(top, upright)
       && bottom * oriented.x + view.focal_y * oriented.z >= -radius * std::hypot(bottom, upright);
   }};
+  // As wide a margin round what a screen hides, in the view that shows a pixel the widest.
+  double spread{0};
+  for(auto const &view : views) spread = std::max(spread, 8 * std::max(1.0, view.pixel_scale) / std::min(view.focal_x, view.focal_y));
+  screened_view const screened{scenery.screens, observer.position, spread};
+  std::vector<resources::primitive const *> seen;                              // a piece's shapes that face the eye
   for(auto const &piece : scenery.pieces) {
     // the short way from the eye, across the world's ends where they lie between, as a piece's boxes are met
     view_point const offset{static_cast<double>(maths::dword(static_cast<int64_t>(piece.position.x) - observer.position.x)),
@@ -486,7 +492,31 @@ void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camer
     auto const origin{rotate(rotation, relative)};
     // A piece out of every view draws nothing; one in any is offered to them all, each recording in its own.
     if(std::ranges::none_of(views, [&](view_parameters const &view){return reaches(view, origin, model->reach);})) continue;
-    draw_shapes(std::span{model->shapes}, maths::compose(rotation, maths::make_inverse_rotation(piece.attitude)), origin, views);
+    auto const upright{maths::make_inverse_rotation(piece.attitude)};
+    // Nor does one wholly behind the world's screens, by a box around its shapes along the world's axes.
+    if(!scenery.screens.empty()) {
+      auto const &[low, high]{model->bounds};
+      view_point const middle{rotate(upright, view_point{(low.x + high.x) * 0.5, (low.y + high.y) * 0.5, (low.z + high.z) * 0.5}) + relative};
+      view_point const half{(high.x - low.x) * 0.5, (high.y - low.y) * 0.5, (high.z - low.z) * 0.5};
+      auto across{[&](unsigned int const axis){
+        auto const &row{upright.rows[axis]};
+        return (std::abs(row.x * half.x) + std::abs(row.y * half.y) + std::abs(row.z * half.z)) / 32768.0 + 1;
+      }};
+      view_point const size{across(0), across(1), across(2)};
+      if(screened.hides({view_point{middle - size}, view_point{middle + size}})) continue;
+    }
+    // A face is drawn only to an eye in front of it, placed here in the model's own axes.
+    view_point eye{0, 0, 0};
+    for(unsigned int axis{0}; axis != 3; ++axis) {
+      auto const &row{upright.rows[axis]};
+      eye -= view_point{static_cast<double>(row.x), static_cast<double>(row.y), static_cast<double>(row.z)} * (relative[axis] / 32768.0);
+    }
+    seen.clear();
+    for(auto const &[shape, face] : std::views::zip(model->shapes, model->faces)) {
+      if(!face || face->normal.x * eye.x + face->normal.y * eye.y + face->normal.z * eye.z > face->offset) seen.push_back(&shape);
+    }
+    draw_shapes(seen | std::views::transform([](resources::primitive const *const shape)->resources::primitive const &{return *shape;}),
+                maths::compose(rotation, upright), origin, views);
   }
 }
 

@@ -246,6 +246,8 @@ add_library(corncob_core STATIC
   src/graphics/map_projection.h
   src/graphics/clouds.cpp
   src/graphics/clouds.h
+  src/graphics/screens.cpp
+  src/graphics/screens.h
   src/graphics/snowfall.cpp
   src/graphics/snowfall.h
   src/graphics/time_of_day.cpp
@@ -547,6 +549,7 @@ if(BUILD_TESTING)
   corncob_check(living_people_checks living_people "${PROJECT_BINARY_DIR}/living-people-checks")
   corncob_check(replacement_model_checks replacement_models)
   corncob_check(world_scenery_checks world_scenery)
+  corncob_check(screens_checks screens)
   corncob_check(snowmall_checks snowmall)
   corncob_check(forcefield_rule_checks forcefield_rules)
   corncob_check(gpu_checks gpu_renderer_settings settings "${PROJECT_BINARY_DIR}/gpu-checks")

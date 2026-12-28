@@ -27,6 +27,19 @@ double shape_reach(std::vector<primitive> const &shapes) {
   return result;
 }
 
+face_plane plane_of(polygon const &face) {
+  /// By the area of its shadow along each axis, which is the plane's own for a face whose corners stray from it by their rounding
+  vec3<double> normal{0, 0, 0};
+  vec3<double> middle{0, 0, 0};
+  for(size_t i{0}; i != face.vertices.size(); ++i) {
+    vec3<double> const a{face.vertices[i]};
+    vec3<double> const b{face.vertices[(i + 1) % face.vertices.size()]};
+    normal += vec3<double>{(a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)};
+    middle += a;
+  }
+  return {.normal{vec3<double>{normal}}, .offset{(normal.x * middle.x + normal.y * middle.y + normal.z * middle.z) / static_cast<double>(face.vertices.size())}};
+}
+
 step_path::bounds placed(scenery_box const &box, scenery_piece const &piece) {
   /// Model units are two world units; a quarter turn takes x to y and y to minus x, as the renderer turns a piece
   auto const quarters{static_cast<unsigned int>((static_cast<uint16_t>(piece.attitude.heading) + 8192u) / 16384u % 4)};
@@ -61,15 +74,17 @@ solid_box standing(scenery_box const &box, scenery_piece const &piece) {
 world_scenery parse_world_scenery(std::string_view const text) {
   /// Statements one to a line: palette colours, then models, each followed by its shapes, and the pieces that place them
   world_scenery result;
+  auto unboxed{[](scenery_model const &model){return model.boxes.empty() && model.shelters.empty() && model.screens.empty();}};
   std::optional<size_t> open_model;                                            // the model that shape statements add to
   unsigned int open_model_line{0};
   auto finish_model{[&]{
     if(!open_model) return;
     auto &model{result.models[*open_model]};
-    if(model.shapes.empty() && model.boxes.empty() && model.shelters.empty()) {
+    if(model.shapes.empty() && unboxed(model)) {
       throw std::invalid_argument{std::format("scenery line {}: model \"{}\" has no shapes or boxes", open_model_line, model.name)};
     }
     model.reach = shape_reach(model.shapes);
+    model.bounds = shape_bounds(model.shapes);
   }};
   model_text::for_each_statement(text, "scenery", "scenery", "scenery", [&](model_text::statement const &statement){
     auto const line{statement.words};
@@ -107,14 +122,14 @@ world_scenery parse_world_scenery(std::string_view const text) {
       }};
       auto const degrees{statement.value(5, -360, 360, "a heading in degrees")};
       // a box keeps its sides along the world's axes, as the original's collision boxes do
-      if((!model->boxes.empty() || !model->shelters.empty()) && degrees % 90 != 0) throw statement.fail("a model with boxes turns by whole quarter turns alone");
+      if(!unboxed(*model) && degrees % 90 != 0) throw statement.fail("a model with boxes turns by whole quarter turns alone");
       scenery_piece const piece{
         .model{static_cast<unsigned int>(model - result.models.begin())},
         .position{coordinate(2), coordinate(3), coordinate(4)},
         .attitude{.heading{static_cast<maths::angle>(std::lround(static_cast<double>(degrees) * 65536.0 / 360.0))}},
       };
       // a box is whole where it stands, never split by the world's ends nor cut short at them
-      for(auto const &box : std::array{std::span<scenery_box const>{model->boxes}, std::span<scenery_box const>{model->shelters}} | std::views::join) {
+      for(auto const &box : std::array{std::span<scenery_box const>{model->boxes}, std::span<scenery_box const>{model->shelters}, std::span<scenery_box const>{model->screens}} | std::views::join) {
         auto const [low, high]{placed(box, piece)};
         auto const within{[](int64_t const value){return std::in_range<int32_t>(value);}};
         if(!std::ranges::all_of(low, within) || !std::ranges::all_of(high, within)) throw statement.fail("the model's boxes reach past the world's ends from here");
@@ -130,10 +145,10 @@ world_scenery parse_world_scenery(std::string_view const text) {
         throw statement.fail(std::format("no model is named \"{}\" before this one", line[1]));
       }
       // a piece's boxes are its own model's, wherever it is seen from
-      if(!far->boxes.empty() || !far->shelters.empty()) throw statement.fail("a far model has no boxes");
+      if(!unboxed(*far)) throw statement.fail("a far model has no boxes");
       model.far_model = static_cast<unsigned int>(far - result.models.begin());
       model.far_distance = static_cast<double>(statement.value(2, 1, 1 << 30, "a distance in world units"));
-    } else if(keyword == "solid" || keyword == "camera_block" || keyword == "shelter") {
+    } else if(keyword == "solid" || keyword == "camera_block" || keyword == "shelter" || keyword == "screen") {
       if(line.size() != 7) throw statement.fail(std::format("{} takes its lowest corner x y z and its highest", keyword));
       if(!open_model) throw statement.fail("a box follows the model it belongs to");
       scenery_box box{.camera_only{keyword == "camera_block"}};
@@ -146,22 +161,39 @@ world_scenery parse_world_scenery(std::string_view const text) {
         if(static_cast<int64_t>(box.high[axis]) - box.low[axis] > 1 << 30) throw statement.fail("a box is half the world across at most");
       }
       auto &model{result.models[*open_model]};
-      (keyword == "shelter" ? model.shelters : model.boxes).push_back(box);
-    } else if(!model_text::is_shape(keyword)) {
+      if(keyword == "shelter") {
+        model.shelters.push_back(box);
+      } else if(keyword == "screen") {
+        model.screens.push_back(box);
+      } else {
+        model.boxes.push_back(box);
+      }
+    } else if(keyword != "face" && !model_text::is_shape(keyword)) {
       throw statement.fail(std::format("unknown statement \"{}\"", keyword));
     } else if(!open_model) {
       throw statement.fail("a shape follows the model it belongs to");
     } else {
-      model_text::read_shape(statement, result.models[*open_model].shapes);
+      auto &model{result.models[*open_model]};
+      // a face is written as a polygon is
+      std::vector<std::string_view> words{line.begin(), line.end()};
+      if(keyword == "face") words.front() = "polygon";
+      model_text::read_shape({.words{words}, .source{statement.source}, .line{statement.line}}, model.shapes);
+      auto &plane{model.faces.emplace_back()};
+      if(keyword == "face") {
+        plane = plane_of(std::get<polygon>(model.shapes.back()));
+        if(plane->normal == vec3<double>{0, 0, 0}) throw statement.fail("a face's corners are not all on one line");
+      }
       // the original's colour variables are set as each object is drawn, so scenery, drawn before the objects, takes none
       if(*model_text::number(line[1]) > 255) throw statement.fail("scenery's colours are 0 to 255, never a colour variable");
     }
   });
   finish_model();
-  if(result.snow) {
-    for(auto const &piece : result.pieces) {
-      for(auto const &box : result.models[piece.model].shelters) result.snow->shelters.push_back(standing(box, piece));
+  for(auto const &piece : result.pieces) {
+    auto const &model{result.models[piece.model]};
+    if(result.snow) {
+      for(auto const &box : model.shelters) result.snow->shelters.push_back(standing(box, piece));
     }
+    for(auto const &box : model.screens) result.screens.push_back(standing(box, piece));
   }
   return result;
 }

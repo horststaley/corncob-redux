@@ -178,7 +178,7 @@ void world_checks() {
       require(!stopped({slope.x + 1'300, slope.y, slope.z - 1}), "a roof over a walkway is solid beside where it is drawn");
     }
   }
-  require(stopped({646'400, 1'411'200, 31'500}) && !stopped({646'400, 1'411'200, 31'650}), "the roof garden isn't solid up to its ridge");
+  require(stopped({646'400, 1'411'200, 31'800}) && !stopped({646'400, 1'411'200, 31'950}), "the roof garden isn't solid up to its ridge");
   require(stopped({617'480, 1'387'000, 1'000}) && !stopped({616'100, 1'387'000, 1'000}), "a slanting wall isn't solid where it is drawn");
   // every shelter is dry: the snow round an eye in the middle of each never falls into it
   for(auto const &shelter : mall.scenery->snow->shelters) {
@@ -188,6 +188,75 @@ void world_checks() {
               || std::abs(flake.offset.z) * 2 >= middle.z - shelter.low.z, "it snows under the mall's roofs");
     }
   }
+}
+
+void hidden_checks() {
+  /// What the mall's screens and faces leave out is out of sight: the picture is the same without them, but for a stray pixel along an edge
+  resources::geometry_bank geometry{resources::engine_data_asset()};
+  auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
+  auto const mall{world::load_theatre(mall_name)};
+  auto changed{[&](auto const &change){
+    auto result{mall};
+    auto scenery{*mall.scenery};
+    change(scenery);
+    result.scenery = std::make_shared<resources::world_scenery const>(std::move(scenery));
+    return result;
+  }};
+  auto const unscreened{changed([](resources::world_scenery &scenery){scenery.screens.clear();})};
+  auto const two_sided{changed([](resources::world_scenery &scenery){
+    for(auto &model : scenery.models) std::ranges::fill(model.faces, std::nullopt);
+  })};
+  graphics::scene_settings settings;
+  settings.resolution = {640, 350};
+  graphics::scene_renderer renderer{geometry, cockpit};
+  renderer.configure(settings);
+  auto draw{[&](world::theatre const &theatre, graphics::camera const &view, render::framebuffer &frame){
+    maths::random_source random{7};
+    renderer.initialise(view.position, random);
+    return renderer.render(theatre, view, 0, 0, random, frame);
+  }};
+  auto differing{[](render::framebuffer const &left, render::framebuffer const &right){
+    size_t count{0};
+    for(auto const &[a, b] : std::views::zip(left.pixels, right.pixels)) count += a.red != b.red || a.green != b.green || a.blue != b.blue ? 1 : 0;
+    return count;
+  }};
+  render::framebuffer as_built;
+  render::framebuffer other;
+  size_t polygons{0};
+  size_t without_screens{0};
+  size_t without_faces{0};
+  size_t edges{0};
+  auto const walls{resources::solid_boxes(*mall.scenery)};
+  unsigned int places{0};
+  unsigned int views{0};
+  // over the whole mall, from a walker's height to well above the roofs, looking every way, in both the cockpit's view and its mirror
+  for(int32_t x{640'000}; x <= 1'240'000; x += 120'000) {
+    for(int32_t y{760'000}; y <= 1'560'000; y += 100'000) {
+      auto const number{static_cast<int32_t>(++places)};
+      graphics::camera const view{
+        .position{x + number * 7'919 % 60'000, y + number * 6'007 % 60'000, std::array{9'000, 14'000, 40'000, 120'000}[static_cast<size_t>(number % 4)]},
+        .attitude{.heading{static_cast<maths::angle>(number * 23'456)}, .pitch{static_cast<maths::angle>(number % 4 == 3 ? 4'500 : 0)}},
+        .cockpit{number % 3 == 0},
+        .rear_view{number % 3 == 0},
+      };
+      // no eye gets into a building, where none of its walls faces it
+      if(std::ranges::any_of(walls, [&](resources::solid_box const &wall){
+        return std::ranges::all_of(std::array{0u, 1u, 2u}, [&](unsigned int const axis){return view.position[axis] > wall.low[axis] && view.position[axis] < wall.high[axis];});
+      })) continue;
+      ++views;
+      polygons += draw(mall, view, as_built).polygons;
+      without_screens += draw(unscreened, view, other).polygons;
+      // a hair's gap where two pieces of a wall meet can show a pixel of what is behind them, but for the screens
+      require(differing(as_built, other) <= 2, "a screen in the mall hides something in sight");
+      without_faces += draw(two_sided, view, other).polygons;
+      auto const strays{differing(as_built, other)};
+      // an edge between a face in sight and one behind it can fall a pixel to either side
+      require(strays < 640 * 350 / 400, "a face in the mall is seen from behind");
+      edges += strays;
+    }
+  }
+  require(edges < size_t{640} * 350 * views / 5'000, "the mall's faces are seen from behind");
+  require(polygons * 10 < without_screens * 9 && polygons * 10 < without_faces * 8, "the mall's screens and faces leave out almost nothing");
 }
 
 void rendering_checks() {
@@ -215,9 +284,9 @@ void rendering_checks() {
     graphics::camera view;
     unsigned int most;
   } const views[]{
-    {{.position{926'800, 1'504'000, 9'000}, .attitude{.heading{49'152}}, .cockpit{false}}, 3'800},
-    {{.position{646'000, 752'000, 260'000}, .attitude{.heading{9'400}, .pitch{61'800}}, .cockpit{false}}, 3'000},
-    {{.position{982'000, 1'016'000, 12'000}, .attitude{.heading{59'500}}, .cockpit{false}}, 3'200},
+    {{.position{926'800, 1'504'000, 9'000}, .attitude{.heading{49'152}}, .cockpit{false}}, 1'500},
+    {{.position{646'000, 752'000, 260'000}, .attitude{.heading{9'400}, .pitch{3'700}}, .cockpit{false}}, 2'400},
+    {{.position{982'000, 1'016'000, 12'000}, .attitude{.heading{59'500}}, .cockpit{false}}, 1'000},
   };
   for(auto const &[view, most] : views) {
     auto const with{draw(mall, view, snowy)};
@@ -317,6 +386,7 @@ int main() try {
   format_checks();
   snowfall_checks();
   world_checks();
+  hidden_checks();
   rendering_checks();
   flight_checks();
   std::cout << "The mall, its falling snow and its flights checked" << std::endl;

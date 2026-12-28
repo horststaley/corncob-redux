@@ -20,11 +20,19 @@ struct scenery_box {
   vec3<int32_t> high{0, 0, 0};
   bool camera_only{false};                                                     // keeps the chase camera out, and nothing else
 };
+// The plane of a polygon that is seen from one side alone: by an eye whose dot product with the normal is over the offset.
+struct face_plane {
+  vec3<double> normal{0, 0, 0};
+  double offset{0};
+};
 struct scenery_model {
   std::string name;
   std::vector<primitive> shapes;                                               // in paint order, in model units around the piece's position
+  std::vector<std::optional<face_plane>> faces;                                // of each shape: none where it is seen from anywhere
   std::vector<scenery_box> boxes;
   std::vector<scenery_box> shelters;                                           // where no snow falls, and nothing else
+  std::vector<scenery_box> screens;                                            // which nothing is seen through: what is wholly behind them isn't drawn
+  model_bounds bounds;                                                         // around its shapes, in model units
   double reach{0};                                                             // the furthest any shape reaches from the piece's position, in model units
   // The simpler model drawn in its place once the eye is far_distance world units beyond the model's reach, as the
   // original's objects have far models.
@@ -54,6 +62,7 @@ struct world_scenery {
   // the tiles' own ground and sky, are never set.
   std::array<std::optional<std::array<uint8_t, 3>>, 16> colours;
   std::optional<snowfall> snow;
+  std::vector<solid_box> screens;                                              // every placed screen
 };
 
 // Reads a world's scenery; throws std::invalid_argument naming the line and what is wrong with it.

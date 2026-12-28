@@ -47,6 +47,7 @@ GROUND = (57, 59, 63)                     # Snow, a little under the roofs' whit
 
 # Heights in metres.
 ONE_STOREY, TWO_STOREYS, STORE, GARAGE = 8.5, 12, 18, 11
+ROOF_SNOW = 3                             # How thick the snow lies on a roof, in world units.
 # The buildings: outline, height, the colours of the walls that face north and south and of those that face east and west,
 # and whether shopfronts line them. The five big stores have a name on their fronts: see SIGNS.
 BUILDINGS = {
@@ -193,6 +194,52 @@ def trapezoids(points, tallest, steepest=None):
     return result
 
 
+def rectangles(points, least=0.08, most=4):
+    """Level rectangles within an outline, (west, south, east, north), each the one that adds the most to those before it, while it adds `least` of the outline."""
+    low, high = min(y for _, y in points), max(y for _, y in points)
+    hair = (high - low) * 1e-6
+    levels = sorted({low + (high - low) * part / 24 for part in range(25)} | {y for _, y in points})
+    rows = [[spans(points, y0 + hair), spans(points, y1 - hair)] for y0, y1 in zip(levels, levels[1:])]
+    candidates = []
+    for first in range(len(rows)):
+        for start in rows[first][0]:
+            west, east = start
+            for last in range(first, len(rows)):
+                for row in rows[last]:
+                    # the part of this row that the rectangle so far reaches the most of
+                    west, east = max(((max(west, a), min(east, b)) for a, b in row), key=lambda part: part[1] - part[0], default=(0, 0))
+                    if east <= west:
+                        break
+                if east <= west:
+                    break
+                candidates.append((west, levels[first], east, levels[last + 1]))
+    grid = [(x, y) for y in (low + (high - low) * (part + 0.5) / 40 for part in range(40)) for a, b in spans(points, y)
+            for x in (a + (b - a) * (part + 0.5) / 40 for part in range(40))]
+    result = []
+    while len(result) < most:
+        def adds(box):
+            return sum(box[0] < x < box[2] and box[1] < y < box[3] for x, y in left)
+        left = [(x, y) for x, y in grid if not any(a < x < c and b < y < d for a, b, c, d in result)]
+        best = max(candidates, key=adds)
+        if adds(best) < least * len(grid):
+            break
+        result.append(best)
+    return result
+
+
+def level(points, piece, z, steepest=None):
+    """A level surface over an outline, cut into convex pieces no more than `piece` across, but for their lean if `steepest` isn't given: see `trapezoids`."""
+    for y0, a, b, y1, c, d in trapezoids(points, piece, steepest):
+        lean = max(abs(a - c), abs(b - d)) if steepest else 0
+        parts = max(1, math.ceil(max(b - a, d - c) / (piece - lean)))
+        for part in range(parts):
+            s, t = part / parts, (part + 1) / parts
+            corners = [(a + (b - a) * s, y0, z), (a + (b - a) * t, y0, z), (c + (d - c) * t, y1, z), (c + (d - c) * s, y1, z)]
+            corners = [p for i, p in enumerate(corners) if math.dist(p, corners[i - 1]) > 0.05]
+            if len(corners) >= 3:
+                yield corners
+
+
 def scaled(points):
     return [(x * SCALE, y * SCALE) for x, y in points]
 
@@ -200,6 +247,7 @@ def scaled(points):
 class Site:
     """The mall's scenery, its larger pieces cut to a model's reach and gathered into models by where they stand."""
     CELL, PIECE = 600, 440                # World units: a piece stays within a cell's middle by a model's reach.
+    SLAB, LEAN = 1300, 300                # The ground's pieces, each a model of its own: the fewer the edges between them, the less smooth edges cost.
 
     def __init__(self):
         self.scenery = kit.Scenery(ORIGIN, PALETTE, 'tools/make_snowmall.py', 'docs/snowmall')
@@ -216,27 +264,30 @@ class Site:
             self.order.append(key)
         return self.cells[key]
 
-    def polygon(self, group, colour, points, near=True, far=True, distant=None, by=None):
-        """A shape of the group's, in the models round it, or round `by`, the wall it is on."""
+    def polygon(self, group, colour, points, near=True, far=True, distant=None, by=None, front=None):
+        """A shape of the group's, in the models round it, or round `by`, the wall it is on; seen only from the side `front` points to, if given."""
         x, y = by or (sum(p[axis] for p in points) / len(points) for axis in (0, 1))
         models = self.cell(group, x, y)
         for model, wanted in zip(models, (near, far, far if distant is None else distant)):
-            if wanted:
+            if wanted and front:
+                model.face(colour, points, front)
+            elif wanted:
                 model.polygon(colour, points)
 
     def solid(self, group, low, high):
         self.cell(group, (low[0] + high[0]) / 2, (low[1] + high[1]) / 2)[0].solid(low, high)
 
     def flat(self, group, colour, points, z, far=True):
-        """A level surface over an outline in world units."""
-        for y0, a, b, y1, c, d in trapezoids(points, self.PIECE):
-            parts = max(1, math.ceil(max(b - a, d - c) / self.PIECE))
-            for part in range(parts):
-                s, t = part / parts, (part + 1) / parts
-                corners = [(a + (b - a) * s, y0, z), (a + (b - a) * t, y0, z), (c + (d - c) * t, y1, z), (c + (d - c) * s, y1, z)]
-                corners = [p for i, p in enumerate(corners) if math.dist(p, corners[i - 1]) > 0.05]
-                if len(corners) >= 3:
-                    self.polygon(group, colour, corners, far=far)
+        """A level surface over an outline in world units, seen from above."""
+        for corners in level(points, self.PIECE, z):
+            self.polygon(group, colour, corners, far=far, front=(0, 0, 1))
+
+    def ground(self, group, colour, points, z):
+        """A level stretch of ground over an outline in world units, in slabs as large as a model can be."""
+        for number, corners in enumerate(level(points, self.SLAB, z, self.LEAN)):
+            slab, _ = self.scenery.model(f'{group}_{number}', group.replace('_', ' ').rstrip('0123456789 '))
+            slab.face(colour, corners, (0, 0, 1))
+            self.scenery.place(slab.name, (0, 0, 0))
 
     def finish(self):
         """The gathered models, written into the scenery and placed where they stand."""
@@ -257,7 +308,7 @@ def building(site, name):
     """A building: walls under a lip of snow, a snowy roof with its plant, solid boxes, and shopfronts if it has them."""
     outline, tall, (north_south, east_west), shops = BUILDINGS[name]
     points = scaled(inset(outline, INSET))
-    top = tall * SCALE
+    top = tall * SCALE + ROOF_SNOW
     garage = name.startswith('garage')
     for index, (a, b) in enumerate(zip(points, points[1:] + points[:1])):
         length = math.dist(a, b)
@@ -278,11 +329,11 @@ def building(site, name):
 
         def panel(colour, u0, u1, z0, z1, depth, far=True, near=True, distant=None):
             site.polygon(name, colour, [at(u0, z0, depth), at(u1, z0, depth), at(u1, z1, depth), at(u0, z1, depth)], near, far, distant,
-                         by=wall((u0 + u1) / 2))
+                         by=wall((u0 + u1) / 2), front=(*out, 0))
         for part in range(parts):
             u0, u1 = length * part / parts, length * (part + 1) / parts
             panel(colour, u0, u1, 0, top, 0)
-            panel(WHITE, u0, u1, top - 6, top + 3, 1.0, distant=False)
+            panel(WHITE, u0, u1, top - 6 - ROOF_SNOW, top, 1.0, distant=False)
             if shops:                     # From far off, the lit shopfronts as one strip.
                 panel(YELLOW, u0, u1, 8, 46, 0.6, near=False, far=False, distant=True)
             if garage:                    # Three open decks, dark between their parapets.
@@ -290,13 +341,13 @@ def building(site, name):
                     panel(BLACK, u0, u1, 14 + deck * 56, 38 + deck * 56, 0.6)
             else:                         # Snow drifted along the wall's foot, wider here and narrower there.
                 site.polygon(name, WHITE, [at(u0, 0.9, 20), at(u1, 0.9, 20), at(u1, 6, 0.5), at(u0, 6, 0.5)], near=False, distant=False,
-                             by=wall((u0 + u1) / 2))
+                             by=wall((u0 + u1) / 2), front=(0, 0, 1))
                 drifts = max(1, round((u1 - u0) / 110))
                 edges = [(u0 + (u1 - u0) * drift / drifts, 10 + 26 * scatter(index, part, drift % drifts, len(name), round(a[1])))
                          for drift in range(drifts + 1)]
                 for (s, narrow), (t, broad) in zip(edges, edges[1:]):
                     site.polygon(name, WHITE, [at(s, 0.9, narrow), at(t, 0.9, broad), at(t, 6, 0.5), at(s, 6, 0.5)], far=False,
-                                 by=wall((u0 + u1) / 2))
+                                 by=wall((u0 + u1) / 2), front=(0, 0, 1))
         if shops:
             bays = max(1, round(length / 170))
             for bay in range(bays):
@@ -327,12 +378,18 @@ def building(site, name):
                 site.polygon(name, WHITE, [at(middle - 64, 70, 40), at(middle + 64, 70, 40), at(middle + 64, 76, 0.8), at(middle - 64, 76, 0.8)],
                              distant=False, by=wall(middle))
                 panel(east_west, middle - 64, middle + 64, 62, 70, 40, far=False)
-    site.flat(name, WHITE, points, top)
+    site.flat(name, WHITE, scaled(inset(outline, INSET - 1 / SCALE)), top)   # As far as its snow's edge, a unit out from the walls.
     # The solid boxes, in slices as wide as their widest, so that nobody gets into a slanting wall, or is stopped more than 12 from it.
     for y0, a, b, y1, c, d in trapezoids(points, site.PIECE * 2, 12):
         west, east = min(a, c), max(b, d)
         if east - west > 1:
             site.solid(name, (west, y0, 0), (east, y1, top))
+    # Nothing is seen through the building: what is wholly behind a screen within its walls isn't drawn.
+    screens, new = site.scenery.model('screens', 'the buildings, which hide what is behind them')
+    if new:
+        site.scenery.place('screens', (0, 0, 0))
+    for west, south, east, north in rectangles(points):
+        screens.screen((west + 1, south + 1, -50), (east - 1, north - 1, top - 1))
     # On the roof, the plant every mall's roof carries, each box with its own snow.
     if not garage:
         for number in range(max(2, round(abs(area(points)) / 160000))):
@@ -343,7 +400,7 @@ def building(site, name):
             if any(west < x - wide and x + wide < east for west, east in spans(points, y)):
                 for far in (True, False):
                     model = site.cell(name, x, y)[1 if far else 0]
-                    model.box((x - wide, y - deep, top), (x + wide, y + deep, top + high * 0.6), SHADE, top=WHITE)
+                    model.box((x - wide, y - deep, top), (x + wide, y + deep, top + high * 0.6), SHADE, top=WHITE, closed=True)
                 model.solid((x - wide, y - deep, top), (x + wide, y + deep, top + high * 0.6))
 
 
@@ -359,16 +416,16 @@ def roof_garden(site):
     """The rooftop restaurant on Restoration Spaceware: a glass house with a snowy roof, trees in tubs and lit tables."""
     name = 'restoration_spaceware'
     points = scaled(inset(BUILDINGS[name][0], INSET))
-    top = BUILDINGS[name][1] * SCALE
+    top = BUILDINGS[name][1] * SCALE + ROOF_SNOW
     x, y = sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points)
     for model in site.cell(name, x, y):
-        model.box((x - 130, y - 90, top), (x + 130, y + 90, top + 60), LIGHT_BLUE, top=WHITE)
+        model.box((x - 130, y - 90, top), (x + 130, y + 90, top + 60), LIGHT_BLUE, top=WHITE, closed=True)
         for side in (-1, 1):
             model.polygon(WHITE, [(x - 136, y + side * 96, top + 60), (x + 136, y + side * 96, top + 60), (x + 136, y, top + 92), (x - 136, y, top + 92)])
     for number in range(6):
         for side in (-1, 1):
             px, py = x - 200 + number * 80, y + side * 170
-            site.cell(name, px, py)[0].box((px - 10, py - 10, top), (px + 10, py + 10, top + 12), YELLOW, top=WHITE)
+            site.cell(name, px, py)[0].box((px - 10, py - 10, top), (px + 10, py + 10, top + 12), YELLOW, top=WHITE, closed=True)
     model = site.cell(name, x, y)[0]
     model.solid((x - 130, y - 90, top), (x + 130, y + 90, top + 60))
     solid_roof(model, (x - 136, y - 96, x + 136, y + 96), (x - 136, y, x + 136, y), top + 60, top + 92)
@@ -386,9 +443,9 @@ def pavilion(site, name):
     x, y = (x0 + x1) / 2, (y0 + y1) / 2
     corners = [(x0, y0, top), (x1, y0, top), (x1, y1, top), (x0, y1, top)]
     for each in (model, far):
-        each.polygon(BRICK, corners)
+        each.face(BRICK, corners, (0, 0, -1))
         for a, b in zip(corners, corners[1:] + corners[:1]):
-            each.polygon(WHITE if a[1] == b[1] else SHADE, [a, b, (x, y, top + ridge)])
+            each.face(WHITE if a[1] == b[1] else SHADE, [a, b, (x, y, top + ridge)], (0, 0, 1))
         for px in (x0 + 8, x1 - 8):
             for py in (y0 + 8, y1 - 8):
                 each.polygon(DARK_GREY, [(px - 5, py, 0), (px + 5, py, 0), (px + 5, py, top), (px - 5, py, top)])
@@ -415,14 +472,15 @@ def entrance(site):
     model, _ = site.scenery.model('entrance', f'the arch "{TITLE}"')
     for each in (far, model):
         for post in (west, east):
-            each.box((post - 8, y - 8, 0), (post + 8, y + 8, high), BRICK)
-        each.box((west - 20, y - 6, low), (east + 20, y + 6, high), FIR, top=WHITE)
+            each.box((post - 8, y - 8, 0), (post + 8, y + 8, high), BRICK, closed=True)
+        each.box((west - 20, y - 6, low), (east + 20, y + 6, high), FIR, top=WHITE, closed=True)
+        each.face(FIR, [(west - 20, y - 6, low), (east + 20, y - 6, low), (east + 20, y + 6, low), (west - 20, y + 6, low)], (0, 0, -1))
         for side in (-1, 1):
             each.polygon(WHITE, [(west - 20, y + side * 14, high), (east + 20, y + side * 14, high), (east + 20, y, high + 12), (west - 20, y, high + 12)])
     for line, cell, up in lines:
         across = kit.text_rectangles(line, cell)[1]
-        model.text(line, WHITE, ((west + east + across) / 2, y + 7, low + up), (-1, 0), cell)
-        model.text(line, WHITE, ((west + east - across) / 2, y - 7, low + up), (1, 0), cell)
+        model.text(line, WHITE, ((west + east + across) / 2, y + 7, low + up), (-1, 0), cell, one_sided=True)
+        model.text(line, WHITE, ((west + east - across) / 2, y - 7, low + up), (1, 0), cell, one_sided=True)
     model.solid((west - 20, y - 6, low), (east + 20, y + 6, high))
     solid_roof(model, (west - 20, y - 14, east + 20, y + 14), (west - 20, y, east + 20, y), high, high + 12)
     model.far(far, lines[0][1] * kit.FAR_SIGN_CELLS)
@@ -457,10 +515,10 @@ def store_signs(site):
         model, _ = site.scenery.model(f'sign_{number}', f'the sign "{title}"')
         for each in (far, model):
             half = width / 2 + cell * 2
-            each.polygon(board, [at(-half, 0, 2), at(half, 0, 2), at(half, high, 2), at(-half, high, 2)])
+            each.face(board, [at(-half, 0, 2), at(half, 0, 2), at(half, high, 2), at(-half, high, 2)], (*facing, 0))
             each.polygon(WHITE, [at(-half, high, 7), at(half, high, 7), at(half, high + 5, 2), at(-half, high + 5, 2)])
         for row, (line, across) in enumerate(zip(lines, widths)):
-            model.text(line, colour, at(-across / 2, high - cell * (2 + 9 * row), 3), along, cell)
+            model.text(line, colour, at(-across / 2, high - cell * (2 + 9 * row), 3), along, cell, one_sided=True)
         model.far(far, cell * kit.FAR_SIGN_CELLS)
         site.scenery.place(f'sign_{number}', (0, 0, 0))
 
@@ -490,16 +548,16 @@ def dusting(site):
                 west, south, east, north = (corner(p[axis] for p in ring) for corner in (min, max) for axis in (0, 1))
                 if any(west < x1 and east > x0 and south < y1 and north > y0 for x0, y0, x1, y1 in roofs):
                     continue              # It is dry under the roofs over the walkways.
-                site.polygon('paving', WHITE if white else SHADE, ring, distant=white and long > 2.5)
+                site.polygon('dusting', WHITE if white else SHADE, ring, distant=white and long > 2.5)
 
 
 def grounds(site):
     """Paving under its dusting of snow, car parks and roads, each a little over the last, and the snow ploughed up beside the roads."""
-    for points in PAVING:
-        site.flat('paving', LIGHT_GREY, scaled(points), 0.3)
+    for number, points in enumerate(PAVING):
+        site.ground(f'paving_{number}', LIGHT_GREY, scaled(points), 0.3)
     dusting(site)
-    for points in CAR_PARKS.values():
-        site.flat('car_park', SHADE, scaled(points), 0.5)
+    for name, points in CAR_PARKS.items():
+        site.ground(f'car_park_{name}', SHADE, scaled(points), 0.5)
     for points, wide in ROADS:
         half = wide * SCALE / 2
         line = scaled(points)
@@ -537,12 +595,12 @@ def small(site, name, title, near, far, distant=None):
 
 def car(site, colour):
     def near(model):
-        model.box((-15, -36, 4), (15, 36, 14), colour)
-        model.box((-13, -20, 14), (13, 18, 23), LIGHT_BLUE, top=WHITE)
-        model.polygon(WHITE, [(-13, 19, 14.6), (13, 19, 14.6), (13, 34, 14.6), (-13, 34, 14.6)])
+        model.box((-15, -36, 4), (15, 36, 14), colour, closed=True)
+        model.box((-13, -20, 14), (13, 18, 23), LIGHT_BLUE, top=WHITE, closed=True)
+        model.face(WHITE, [(-13, 19, 14.6), (13, 19, 14.6), (13, 34, 14.6), (-13, 34, 14.6)], (0, 0, 1))
 
     def far(model):
-        model.box((-15, -36, 4), (15, 36, 20), colour, top=WHITE)
+        model.box((-15, -36, 4), (15, 36, 20), colour, top=WHITE, closed=True)
 
     def distant(model):
         model.polygon(colour, [(-15, -36, 12), (15, -36, 12), (15, 36, 12), (-15, 36, 12)])
@@ -558,10 +616,10 @@ def conifer(site, tall):
             model.polygon(FIR, [a, b, tip])
             snow = [tuple(p[k] + (tip[k] - p[k]) * 0.6 for k in range(3)) for p in (a, b)]
             snow = [(p[0] * 1.06, p[1] * 1.06, p[2] + 0.8) for p in snow]
-            model.polygon(WHITE if i % 2 else SHADE, [*snow, (0, 0, z1 + 1.5)])
+            model.face(WHITE if i % 2 else SHADE, [*snow, (0, 0, z1 + 1.5)], (a[0] + b[0], a[1] + b[1], half))
 
     def near(model):
-        model.box((-4, -4, 0), (4, 4, tall * 0.18), BRICK)
+        model.box((-4, -4, 0), (4, 4, tall * 0.18), BRICK, closed=True)
         for z0, z1, half in ((0.15, 0.6, 0.3), (0.4, 0.82, 0.23), (0.62, 1, 0.16)):
             skirt(model, tall * z0, tall * z1, tall * half, 5)
 
@@ -577,8 +635,9 @@ def conifer(site, tall):
 
 def lamp(site):
     def near(model):
-        model.box((-2, -2, 0), (2, 2, 92), DARK_GREY)
-        model.box((-7, -7, 92), (7, 7, 106), YELLOW, top=WHITE)
+        model.box((-2, -2, 0), (2, 2, 92), DARK_GREY, closed=True)
+        model.box((-7, -7, 92), (7, 7, 106), YELLOW, top=WHITE, closed=True)
+        model.face(YELLOW, [(-7, -7, 92), (7, -7, 92), (7, 7, 92), (-7, 7, 92)], (0, 0, -1))
 
     def far(model):
         model.polygon(DARK_GREY, [(-2, 0, 0), (2, 0, 0), (2, 0, 92), (-2, 0, 92)])

@@ -40,7 +40,7 @@ Two things are changed from the real place:
   4 real metres from its outline. An aircraft here is about 52 units long, so at
   a unit to the metre most walkways would be narrower than it is long. At this
   scale the long walk is about 300 to 380 units across between its shops' walls. One-storey
-  shops are 136 tall, two-storey ones 192. The whole site still fits in the 21,000
+  shops are 136 tall, two-storey ones 192, each under 3 of snow. The whole site still fits in the 21,000
   or so units of one of the world's neighbourhoods, so that all of it is awake at
   once. The aircraft and the pilot keep their own size, so the mall is vast on
   foot, its doors many times a walker's height, as COBWORKS's shelves are.
@@ -68,24 +68,37 @@ They fall in this world alone, whatever the settings.
 
 What they cost, from this script's long-walk and overview cameras at 1920x1080, on
 a 24-core x86-64 Linux machine busy with other work. Each figure is the middle of
-five runs' median frames, with the snow and with it taken out of the scenery. The
+ten runs' median frames, with the snow and with it taken out of the scenery. The
 GPU renderer drew through Mesa's software OpenGL, which a real graphics card would
 be far faster than:
 
 | Renderer | Long walk, without | with | Overview, without | with |
 | --- | --- | --- | --- | --- |
-| CPU | 4.1 ms | 5.2 ms | 2.1 ms | 3.3 ms |
-| GPU | 14.1 ms | 17.5 ms | 12.8 ms | 15.7 ms |
-| GPU with haze, sun lighting, smooth edges and glow | 141 ms | 156 ms | 88 ms | 102 ms |
+| CPU | 3.2 ms | 5.8 ms | 2.7 ms | 6.3 ms |
+| GPU | 15 ms | 19 ms | 17 ms | 23 ms |
+| GPU with haze, sun lighting, smooth edges and glow | 122 ms | 120 ms | 90 ms | 106 ms |
 
 Working out where the 77,000 flakes are, and which 14,000 or so show round the
-eye, takes about 0.35 ms of that, in either renderer. The rest is drawing them.
+eye, takes about 0.35 ms of that, in either renderer. The rest is drawing them. The
+other work moves these figures by several milliseconds from run to run, more than
+the snow costs the long walk with the looks on.
 
-The CPU renderer draws up to about 3,650 polygons here in one view, in the long
-walk, and the checks hold it under 3,800. The cockpit's mirror draws the view
-behind as well: the scripted flight below draws 8,270 to 9,590 a frame in all at
-640x350, where COBWORKS's draws up to 7,200. Buildings, trees, cars and the snow
-on the walkways have plainer models from afar.
+The CPU renderer draws about 1,300 polygons here in one view down the long walk and
+2,150 in one over the whole mall, and the checks hold them under 1,500 and 2,400.
+The cockpit's mirror draws the view behind as well: the scripted flight below
+draws 3,270 to 3,750 a frame in all at 640x350, where COBWORKS's draws up to 7,200.
+Three things keep that down:
+
+- Buildings, trees, cars and the snow on the walkways have plainer models from afar.
+- Each building has [screens](../world-scenery.md#what-is-left-out) within its walls,
+  so that what is wholly behind it isn't drawn.
+- Walls, roofs, signs and cars are drawn from their front alone, and the ground is
+  in slabs as large as a model can be.
+
+With the GPU renderer's looks on, most of the work outside the graphics card is
+finding the pixels along every edge, for smooth edges. Over the scripted flight at
+1920x1080 the mall has about 240,000 a frame, falling snow and all, and COBWORKS
+about 345,000.
 
 ## The scripted flight
 

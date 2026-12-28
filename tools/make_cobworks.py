@@ -195,8 +195,17 @@ class Model:
         """A box that no snow falls in, in a world that has snow."""
         self.boxes.append(('shelter', low, high))
 
+    def screen(self, low, high):
+        """A box within walls that nothing is seen through, so that what is wholly behind it isn't drawn."""
+        self.boxes.append(('screen', low, high))
+
     def polygon(self, colour, points):
         self.shapes.append(('polygon', colour, None, points))
+
+    def face(self, colour, points, front):
+        """A polygon that only an eye in front of it sees: `front` points out of it, roughly."""
+        normal = [sum((a[i] - b[i]) * (a[j] + b[j]) for a, b in zip(points, points[1:] + points[:1])) for i, j in ((1, 2), (2, 0), (0, 1))]
+        self.shapes.append(('face', colour, None, points if sum(n * f for n, f in zip(normal, front)) > 0 else points[::-1]))
 
     def line(self, colour, points):
         self.shapes.append(('line', colour, None, points))
@@ -204,8 +213,8 @@ class Model:
     def disc(self, colour, diameter, centre):
         self.shapes.append(('disc', colour, round(diameter * 50), [centre]))
 
-    def box(self, low, high, colour, top=None, sides=None):
-        """A box from `low` to `high`: its four sides, by default in `colour`, and its top, but no bottom."""
+    def box(self, low, high, colour, top=None, sides=None, closed=False):
+        """A box from `low` to `high`: its four sides, by default in `colour`, and its top, but no bottom. A `closed` one is only ever seen from outside."""
         (x0, y0, z0), (x1, y1, z1) = low, high
         faces = {
             'south': [(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)],
@@ -213,18 +222,27 @@ class Model:
             'west': [(x0, y0, z0), (x0, y1, z0), (x0, y1, z1), (x0, y0, z1)],
             'east': [(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)],
         }
+        fronts = {'south': (0, -1, 0), 'north': (0, 1, 0), 'west': (-1, 0, 0), 'east': (1, 0, 0), 'top': (0, 0, 1)}
+        colours = {side: colour for side in faces} | (sides or {}) | {'top': colour if top is None else top}
+        faces['top'] = [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]
         for side, corners in faces.items():
-            self.polygon((sides or {}).get(side, colour), corners)
-        self.polygon(colour if top is None else top, [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)])
+            if closed:
+                self.face(colours[side], corners, fronts[side])
+            else:
+                self.polygon(colours[side], corners)
 
-    def text(self, text, colour, origin, across, cell):
+    def text(self, text, colour, origin, across, cell, one_sided=False):
         """Block letters on a vertical plane: `origin` is the text's top left, `across` the unit vector along it."""
         rectangles, width = text_rectangles(text, cell)
         ox, oy, oz = origin
         ax, ay = across
         for left, right, top, bottom in rectangles:
-            self.polygon(colour, [(ox + ax * left, oy + ay * left, oz - top), (ox + ax * right, oy + ay * right, oz - top),
-                                  (ox + ax * right, oy + ay * right, oz - bottom), (ox + ax * left, oy + ay * left, oz - bottom)])
+            corners = [(ox + ax * left, oy + ay * left, oz - top), (ox + ax * right, oy + ay * right, oz - top),
+                       (ox + ax * right, oy + ay * right, oz - bottom), (ox + ax * left, oy + ay * left, oz - bottom)]
+            if one_sided:
+                self.face(colour, corners, (ay, -ax, 0))
+            else:
+                self.polygon(colour, corners)
         return width
 
     def centre(self):
