@@ -63,13 +63,30 @@ aircraft makes how far back you hold the phone then the centre, so you can tilt
 it back however suits walking; **LEVEL** centres it again. Climbing into an
 aircraft takes the centre afresh in the same way, for flying. Turning the
 screen like a wheel turns you, clockwise to the right, for as long as you hold
-it there, beyond the same 2 degrees that do nothing. The rate rises quickly for
-the first few degrees, so a small tilt already turns you, and then more and more
-slowly:
+it there. The first 6.5 degrees do nothing, so that a device resting a few
+degrees off level doesn't keep you turning. Beyond them the rate rises quickly
+for the first few degrees, and then more and more slowly:
 
-| Tilt | 3° | 3.4° | 5° | 7° | 10° | 20° | 32° or more |
+| Tilt | 6.5° or less | 7° | 8° | 10° | 15° | 20° | 26.5° or more |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Turn, degrees a second | 9 | 12 | 24 | 38 | 55 | 84 | 90 |
+| Turn, degrees a second | 0 | 7 | 19 | 39 | 73 | 87 | 90 |
+
+The tilt is how far the device leans to a side. Held further back it leans less
+for the same turn of the wheel, so it takes more of one to begin: 8.5 degrees held
+40 back from upright, and 13 held 60 back. You turn at the same rate for as long as
+you hold the tilt, as the centre doesn't follow a hold: one that did would let a
+slow turn you mean fade away.
+
+The arrow keys of a keyboard turn you too, at 90 degrees a second, and look up and
+down, at 60. While one turns you, and for half a second after, neither the tilt
+nor a swivel does. A view the keys raised or lowered stays so, and the tilt moves
+it from there, until **LEVEL** or the next centre levels it. What the keys do to
+it as you tumble after ejecting, or swing below the parachute, the tilt undoes
+once that is over; with no tilt to walk you, the view stays where that left it.
+With tilt off or a controller connected, **LEVEL** leaves the view where the keys
+or the stick put it. Once the tilt walks you again, it goes on from there if a key
+has moved the view since the last centre, tumble or swing, and otherwise levels
+it. Fast forward walks you faster, but turns you and looks about no faster.
 
 Swivelling the phone about the vertical, as when you turn on the spot with it,
 turns you as far as the phone turned, upright, leaning back or flat on a table:
@@ -94,20 +111,20 @@ straight for the tilt, and leaves you facing the way you then face.
 Tilting the top towards you looks up and away from you looks down, as far as
 you hold it: 2 degrees of view for each degree of tilt beyond the 2 that do
 nothing, up to the game's limit of nearly straight up or down. The view stays
-where it is while you hold the phone still, and comes back level when you
-bring the phone back to level. **▲** and **▼** walk forward and back. The
-sensitivity below scales the tilt's turn and look as it does the stick; a swivel
-turns you as far at any of them, but not with tilt off.
+where it is while you hold the phone still, and comes back level, or to where
+the keys left it, when you bring the phone back to level. **▲** and **▼** walk
+forward and back. The sensitivity below scales the tilt's turn and look as it does
+the stick; a swivel turns you as far at any of them, but not with tilt off.
 
 A controller's left stick on foot works as before, as a mouse does on the PC:
 it turns you, and looks up and down at a rate, through the original's joystick
 response, and its view stays where the stick leaves it.
 
 **TILT**, at the top left of the main menu, which is the paused menu too, steps
-the sensitivity through ×0.5, ×0.75, ×1, ×1.5 and ×2 (full deflection, and on
-foot the full turn, at 62, 42, 32, 22 and 17 degrees), and shows the new one
-across the screen for a moment. At ×2 it asks for a second tap to turn tilt off,
-which counts for the 4 seconds that the request shows; off, the device's motion
+the sensitivity through ×0.5, ×0.75, ×1, ×1.5 and ×2 (full deflection at 62,
+42, 32, 22 and 17 degrees, and on foot the full turn at 46.5, 33, 26.5, 20 and
+16.5), and shows the new one across the screen for a moment. At ×2 it asks for a
+second tap to turn tilt off, which counts for the 4 seconds that the request shows; off, the device's motion
 is ignored, for flying with a controller or a keyboard. The setting is kept,
 but one made in a build before these safeguards is not: the tilt starts again
 at ×1.
@@ -136,7 +153,8 @@ iPhone Duo in a row below it.
 ### Buttons
 
 Every control in the game's key bindings is on the screen but the stick's pitch
-and roll, which the tilt flies, and so are the mission, score and help pages.
+and roll, which the tilt flies, and turning and looking up and down on foot,
+which the tilt does too; so are the mission, score and help pages.
 They are laid out for flying and for walking: the buttons change when you leave
 the aircraft or climb into one, and show only the controls that work there. The
 ones used most are on the screen; **MORE** opens a pop-out of the rest, which
@@ -189,7 +207,7 @@ On foot:
 | BOOM | above PLANT | detonates the charges |
 | VIEW | top right | your own eyes or the camera behind you |
 | MENU | top right | the game's menu, which pauses |
-| FAST | top, middle | fast forward while held: you walk quicker |
+| FAST | top, middle | fast forward while held: you walk quicker, but turn and look no faster |
 | MORE | top, middle | opens and closes the pop-out |
 
 On foot's pop-out: **RESCUE** (calls rescue), **CHUTE**, **MAP**, **RADIO**,
@@ -208,7 +226,8 @@ here. On the main menu, **LOG ON**, below **TILT**, turns the
 record of play sessions off, and **LOG OFF** on again; **SEND ON** and **SEND
 OFF**, below it, do so for sending them, in a build that can (see [Play sessions](#play-sessions)).
 
-A hardware keyboard works as on the PC, every key binding included. A game
+A hardware keyboard works as on the PC, every key binding included: the arrow
+keys fly the aircraft, and on foot turn you and look up and down. A game
 controller flies with its left stick, the right stick's sideways movement as
 the rudder, the triggers as the throttle, A to fire the guns, B for a missile,
 X for the brakes, Y to change the view and Menu for the menu; in the menus, the
@@ -291,10 +310,14 @@ sent either.
   the tilt walks rather than flies, once a second instead, the tilt held to the
   side and forward or back, the turn it asks for in degrees a second, the
   view's pitch it holds, how far the device swivelled about the vertical since
-  the last, and how far that turned the pilot, but for the part of a second in
-  which a walk ends; on foot, once a second, the way
-  the pilot faces, in degrees by the compass; the
-  tilt's sensitivity; controllers connecting and disconnecting, by their kind;
+  the last, how far that turned the pilot, and, as `by`, what has turned the
+  pilot since the last: `key`, `tilt`, the swivel included, `key+tilt` or `none`,
+  but for the part of a second in which a walk ends; where a key turned the pilot
+  while no tilt walks them, as with tilt off or a controller connected,
+  `source=none by=key` alone, what the tilt turned them since its last line
+  waiting for its next; on foot, once a second, the way the pilot faces, in
+  degrees by the compass; the tilt's sensitivity; controllers connecting and
+  disconnecting, by their kind;
 - the aircraft once a second: airspeed in mph and altitude in feet, as the
   dials read, heading, pitch (positive nose down) and roll in degrees, as the
   game keeps them, throttle (0 to 200), flaps, on the ground, stalled and the
@@ -577,7 +600,7 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 | `--capture-at=SECONDS` | when `--capture` saves, which needs it: `--capture=still.png --capture-at=10`; with `--simulate-tilt=walk`, in a session the walking hand walks, once the pilot has walked that long |
 | `--frame-times=FILE` | logs each flight frame's time, as the PC game's option does |
 | `--seconds=N` | ends the app after N seconds |
-| `--simulate-tilt=ROLL,BACK`, `wave`, `shaky` or `walk` | a made-up tilt, sampled 60 times a second and steadied as the device's is: the screen turned ROLL degrees and tilted BACK from upright, or rolling and pitching to and fro, or a shaky hand, holding near the centre and then rolling into a bank, with a hand's tremor and the sensor's noise; free flight then starts in an aircraft 300 metres up rather than on foot, and it prints what the tilt does to the aircraft once a second, and for the shaky hand, whose hold and turn are timed from launch, as the wave is, how much the stick and the aircraft shook in its first flight and how far the steadying trails the tilt. A set hold starts at 0,40 and is made half a second into the flight. `walk` walks only a free flight, whose pilot it first seats in an aircraft on the ground: in training, a demonstration, the builder or a flight from the reserve's aircraft it holds no tilt that steers, and a controller connected flies as it does without a made-up tilt. The app reads it and a set hold as it reads the device's, on the unfolded iPhone Duo as a body a quarter turn from the screen measures them. It holds the screen 8.5 degrees left side down, tilted back 45 as the flight starts and 30 for half a second as the pilot steps out a second later, then level, runs by the seconds the game has walked the pilot, which a pause holds, turns left, then right, looks up, then down, back to level after each, swivels right about the vertical, then left, and, held level, presses the buttons to strafe left, then right; last, tilted back 45 again, it strafes the pilot back into the aircraft, which ends the walk; it prints the tilt, the turn, the heading and the view's pitch once a second, and for each stretch whether the pilot turned, looked and strafed as meant |
+| `--simulate-tilt=ROLL,BACK`, `wave`, `shaky` or `walk` | a made-up tilt, sampled 60 times a second and steadied as the device's is: the screen turned ROLL degrees and tilted BACK from upright, or rolling and pitching to and fro, or a shaky hand, holding near the centre and then rolling into a bank, with a hand's tremor and the sensor's noise; free flight then starts in an aircraft 300 metres up rather than on foot, and it prints what the tilt does to the aircraft once a second, and for the shaky hand, whose hold and turn are timed from launch, as the wave is, how much the stick and the aircraft shook in its first flight and how far the steadying trails the tilt. A set hold starts at 0,40 and is made half a second into the flight. `walk` walks only a free flight, whose pilot it first seats in an aircraft on the ground: in training, a demonstration, the builder or a flight from the reserve's aircraft it holds no tilt that steers, and a controller connected flies as it does without a made-up tilt. The app reads it and a set hold as it reads the device's, on the unfolded iPhone Duo as a body a quarter turn from the screen measures them. It holds the screen 8.5 degrees left side down, tilted back 45 as the flight starts and 30 for half a second as the pilot steps out a second later, then level, runs by the seconds the game has walked the pilot, which a pause holds, turns left, then right, resting a few degrees to that side after each, looks up, then down, back to level after each, swivels right about the vertical, then left, and, held level, holds the arrow keys to turn right, then left, and presses the buttons to strafe left, then right; last, tilted back 45 again, it strafes the pilot back into the aircraft, which ends the walk; it prints the tilt, the turn, the heading and the view's pitch once a second, and for each stretch whether the pilot turned, looked and strafed as meant |
 | `--raw-tilt` | flies the wave's or the shaky hand's samples unsteadied, mapped to the stick as before GEN-144, to compare |
 | `--throttle-up=SECONDS` | holds the throttle open from the start |
 | `--press=KEY@SECONDS,…` | presses keys at set times, 0 seconds or more: `enter`, `escape`, `space`, the arrows or a letter |

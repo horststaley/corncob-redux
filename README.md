@@ -254,8 +254,12 @@ What Redux improves over the original:
 - Unlimited draw distance by default, with full-detail models and depth testing
   that fixes the tower door showing through walls and other overlapping objects.
 - WASD movement and mouse look outside the aircraft; Space jumps and Q opens the
-  parachute. Stepping out places you just behind the wing. Keyboard and mouse
-  bindings are configurable in the menu.
+  parachute. The arrow keys, or the keypad's 4, 6, 8 and 2, which fly the
+  aircraft, turn you there too, left and right, and look up and down; with Ctrl
+  held the arrow keys look around instead. In the list of bindings the two are
+  apart: **Roll left** is for flight, and **Turn left** for walking. Stepping out
+  places you just behind the wing. Keyboard and mouse bindings are configurable in
+  the menu.
 - F7 follows behind your aircraft or on-foot character; F6 returns to the cockpit
   or first-person view. Both keys can be rebound. The cockpit's rear display
   now acts as a mirror.
@@ -270,7 +274,8 @@ What Redux improves over the original:
   Nearby dots and lines scale with resolution, becoming fine single-pixel details
   in the distance.
 - Hold T for tenfold fast-forward while flying or walking. Enemies, projectiles
-  and production keep pace, and distant enemies remain active.
+  and production keep pace, and distant enemies remain active. On foot, turning
+  and looking stay at their usual speed.
 - Lingering bomb craters no longer damage the player or their aircraft. Explosions
   and debris still do.
 - Menus work with the mouse: click an item to choose it, and drag or turn the
@@ -297,7 +302,8 @@ Losing window focus releases the mouse and pauses play.
 of the main menu with **Classic menus** on, puts two aircraft at the two ends
 of White Sands' runway, the first player's view above the second's. It needs a
 controller: with one, the second player has it and the first the keyboard;
-with two, each has one, and the first can use the keyboard as well. The iPhone
+with two, each has one, and the first can use the keyboard as well, but on foot
+turns with the mouse, not the arrow keys. The iPhone
 app doesn't have it; the [N64 port](ports/n64/README.md#two-players) has its
 own.
 

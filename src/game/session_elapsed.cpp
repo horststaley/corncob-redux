@@ -8,13 +8,14 @@ namespace corncob::game {
 double session::update_frame(double const timestamp, input_state const &requested, bool const accelerated) {
   bool const fast{accelerated && !map && !builder && !paused && !other};
   auto input{requested};
-  input.accelerated_walking = fast && mode == player_mode::on_foot && !remote;
+  input.accelerated_walking = fast;
   double const seconds{host_clock.advance(timestamp, !paused && !visiting_tower && !finished(), fast)};
   advance_time(input, seconds);
   return seconds;
 }
 
 void session::advance_time(input_state const &requested, double seconds) {
+  free_on_foot = false;
   if(!std::isfinite(seconds) || seconds <= 0 || paused || visiting_tower || finished()) return;
   input_state input{requested};
   double longest{timing::maximum_step};
@@ -22,6 +23,7 @@ void session::advance_time(input_state const &requested, double seconds) {
   // Two players' steps cost the N64 nearly twice one's, so theirs are as few as the original's own step allows.
   if(other) longest = seconds / std::ceil(seconds / timing::seconds_per_step);
 #endif // N64
+  bool const walked{walks()};
   while(seconds > 1e-12 && !paused && !visiting_tower && !finished()) {
     double const duration{std::min(seconds, longest)};
     elapsed_phase += duration;
@@ -33,6 +35,7 @@ void session::advance_time(input_state const &requested, double seconds) {
     }, std::nullopt);
     input.look_yaw = input.look_pitch = 0;
     second_input.look_yaw = second_input.look_pitch = 0;
+    if(!other && walks() != walked) drop_stick(input);                         // For the frame's other steps too.
     seconds -= duration;
   }
 }
@@ -46,8 +49,10 @@ void session::update_person_elapsed(input_state const &input, flight::time_step 
       person.tumble[axis] = static_cast<int16_t>(std::trunc(value));
       tumble_fraction[axis] = value - person.tumble[axis];
     }
-    maths::turn(person.attitude.heading, -input.stick.roll * ratio + input.look_yaw, person_fraction.angles.x);
-    maths::turn(person.attitude.pitch, (-input.stick.pitch + person.tumble.y) * ratio + input.look_pitch, person_fraction.angles.y);
+    // Fast forward walks the pilot faster, but turns them and looks up and down no faster than without it.
+    double const turning{input.accelerated_walking ? ratio / timing::fast_forward_multiplier : ratio};
+    maths::turn(person.attitude.heading, -input.stick.roll * turning + input.look_yaw, person_fraction.angles.x);
+    maths::turn(person.attitude.pitch, -input.stick.pitch * turning + person.tumble.y * ratio + input.look_pitch, person_fraction.angles.y);
     person.attitude.pitch = static_cast<maths::angle>(std::clamp<int>(maths::word(person.attitude.pitch), -16000, 16000));
     maths::turn(person.attitude.roll, -maths::word(person.attitude.roll) * (1 - maths::decay(63.0 / 64.0, ratio)), person_fraction.angles.z);
     if(person.swing_frames > 0) {

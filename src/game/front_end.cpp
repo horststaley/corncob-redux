@@ -1472,7 +1472,7 @@ bool front_end::bind_input(int const key, int const mouse) {
   bool const clear{key == 259 || key == 261};
   if(!clear) {
     for(auto &other : settings.bindings) {
-      if(other.id == binding.id || (other.context != binding.context && other.context != control_context::both && binding.context != control_context::both)) continue;
+      if(other.id == binding.id || !other.meets(binding)) continue;
       if(key >= 0) {
         if(other.key == key) other.key = -1;
         if(other.alternate == key) other.alternate = -1;
