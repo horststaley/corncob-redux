@@ -112,6 +112,7 @@ void tilt_centre::take(tilt_vec3 const &held, tilt_screen const &screen) {
   taken_in = screen.orientation;
   start_afresh();
   taken_for = *due;
+  ++centres;
   notes.push_back(line("centre") + (taken_for == cause::long_pause ? std::format(" away={:.1f}", away) : ""));
   due.reset();
 }
@@ -183,7 +184,7 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   }
   auto const measured{tilt_deflection(held, screen.orientation, reference)};
   auto const steadied{tilt_steady_step(&steady, measured, since)};
-  tilt_reading reading{steadied, sensitivity};
+  tilt_reading reading{.deflection{steadied}, .sensitivity{sensitivity}};
   swivel(reading, *sample, since);
   return reading;
 }

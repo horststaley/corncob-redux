@@ -43,9 +43,12 @@ typedef struct {
 #define TILT_LOWEST_SENSITIVITY 0.5
 #define TILT_HIGHEST_SENSITIVITY 2.0
 
-/* On foot, the turn's rate in degrees a second at full deflection, which side-to-side tilt reaches where the stick's does;
+/* On foot, the degrees of side-to-side tilt that turn nothing, more than the stick's as a device at rest is often held a
+   few degrees off level; those beyond them that give the full turn at sensitivity 1, and its rate in degrees a second;
    and the degrees the view looks up or down for each degree of forward or back tilt beyond the dead zone at sensitivity
    1, as far as the limit. */
+#define TILT_WALK_TURN_ZONE_DEGREES 6.5
+#define TILT_WALK_TURN_RANGE_DEGREES 20.0
 #define TILT_WALK_TURN_RATE 90.0
 #define TILT_WALK_LOOK_GAIN 2.0
 #define TILT_WALK_LOOK_LIMIT_DEGREES 90.0
@@ -124,8 +127,9 @@ tilt_angles tilt_deflection(tilt_vec3 gravity, tilt_orientation orientation, til
 tilt_axes tilt_shape(tilt_angles deflection, double sensitivity);
 
 /* On foot, the turn for a roll from tilt_deflection, or steadied from it, in degrees a second, positive turning right:
-   none within the dead zone or for NaN, then rising quickly for a small roll beyond it and ever more slowly for a larger,
-   reaching TILT_WALK_TURN_RATE where tilt_shape_axis reaches full deflection, and no more beyond. */
+   none within TILT_WALK_TURN_ZONE_DEGREES or for NaN, then rising quickly for a small roll beyond it and ever more slowly
+   for a larger, reaching TILT_WALK_TURN_RATE at TILT_WALK_TURN_RANGE_DEGREES, over the sensitivity, beyond it, and no more
+   further on. */
 double tilt_walk_turn(double roll_rad, double sensitivity);
 
 /* On foot, the view's pitch for a pitch from tilt_deflection, or steadied from it, in degrees, positive looking up: none
