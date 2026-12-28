@@ -419,7 +419,7 @@ std::vector<scenario> scenarios() {
     {"options' end", "pilots", dragged("o", 100), control_setup, numbers(19, 15), true},
     {"controls, dragged", "pilots", dragged("o\n", 12), bindings, numbers(12, 12) + " +2", true},
     {"controls, dragged again", "pilots", dragged("o\n", 24), bindings, numbers(12, 24) + " +2", true},
-    {"controls' end", "pilots", dragged("o\n", 100), bindings, numbers(12, 28) + " +2", true},
+    {"controls' end", "pilots", dragged("o\n", 100), bindings, numbers(12, 32) + " +2", true},
     {"DOS", "pilots", flying([](auto &front){front.show_boss();}), boss, ""},
   };
   for(auto &each : all) {

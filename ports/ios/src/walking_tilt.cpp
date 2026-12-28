@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <utility>
+#include "game/key_input.h"
 #include "game/session.h"
 
 namespace corncob::ios {
@@ -11,6 +13,17 @@ namespace {
 double constexpr units_per_degree{65'536.0 / 360.0};
 // The least deflection of the stick, its roll and pitch together, that ends the swing under a parachute in the session.
 int constexpr swing_ending{33};
+
+// Where the tilt holds the view, in degrees, positive up: no further than the session lets the pilot look.
+double look_of(tilt_reading const &tilt) {
+  double constexpr limit{walking_look_limit / units_per_degree};
+  return std::clamp(tilt_walk_look(tilt.deflection.pitch, tilt.sensitivity), -limit, limit);
+}
+
+// The pilot's view, in degrees, positive up.
+double view_of(game::person_state const &pilot) {
+  return -std::bit_cast<int16_t>(pilot.attitude.pitch) / units_per_degree;
+}
 
 } // anonymous namespace
 
@@ -27,12 +40,12 @@ int16_t walking_strafe(bool const left, bool const right) {
   return static_cast<int16_t>(left - right);
 }
 
-void walk_by_tilt(game::input_state &input, tilt_reading const &tilt, game::person_state const &pilot) {
+void walk_by_tilt(game::input_state &input, tilt_reading const &tilt, game::person_state const &pilot, double const raised) {
   input.stick.roll = walking_turn(tilt_walk_turn(tilt.deflection.roll, tilt.sensitivity));
   // The session's yaw is positive left, as its headings are, and like them goes round: more than half a turn is the rest of
   // one the other way.
   input.look_yaw = static_cast<int16_t>(std::lround(-tilt.swivel * units_per_degree));
-  double const look{tilt_walk_look(tilt.deflection.pitch, tilt.sensitivity)};
+  double const look{look_of(tilt)};
   if(pilot.swing_frames > 0) {
     // Tilted forward or back past the dead zone, the stick moves enough to end the swing, as the original's does.
     if(look != 0 && std::abs(input.stick.roll) < swing_ending) input.stick.pitch = static_cast<int16_t>(look > 0 ? swing_ending : -swing_ending);
@@ -40,7 +53,69 @@ void walk_by_tilt(game::input_state &input, tilt_reading const &tilt, game::pers
   }
   // Ejected, the pilot tumbles until it dies away, as the original's does.
   if(pilot.tumble.y != 0) return;
-  input.look_pitch = static_cast<int16_t>(walking_pitch(look) - std::bit_cast<int16_t>(pilot.attitude.pitch));
+  input.look_pitch = static_cast<int16_t>(walking_pitch(look + raised) - std::bit_cast<int16_t>(pilot.attitude.pitch));
+}
+
+walking_turned walking_steering::steer(game::input_state &input, game::walking_keys const &held, std::optional<tilt_reading> const &tilt, unsigned int const centres,
+                                       game::person_state const &pilot, double const now, bool const looking_around) {
+  auto const keys{looking_around ? game::walking_keys{} : held};
+  walking_turned turned{.by_key{keys.left != keys.right}};
+  if(keys.turning()) key_turned = now;
+  // What a look key did in the last frame it was held in: the view stays where the key held it, however the device moved
+  // meanwhile. Where the tilt alone would hold it there too, as far up or down as it goes, it stays raised as it was.
+  int const pitch{std::bit_cast<int16_t>(pilot.attitude.pitch)};
+  if(looked_from) {
+    if(pitch != walking_pitch(*looked_from + raised)) raised = view_of(pilot) - *looked_from;
+  } else if(looked_at && pitch != *looked_at) {
+    moved = true;
+  }
+  looked_from.reset();
+  looked_at.reset();
+  if(centres != centre) {
+    centre = centres;
+    moved = false;
+    raised = 0;
+    unheld = true;
+  }
+  // With no tilt to hold it, a view that keys raised is where a stick or a swing has since moved it: the tilt goes on from
+  // there, rather than raise it from its own place again.
+  if(!tilt && raised != 0) {
+    moved = true;
+    raised = 0;
+  }
+  // The session moves the view of a pilot who tumbles or swings, and a key's part in that is soon gone. So is a view that keys
+  // raised with no tilt to hold it, which the swing levels.
+  bool const thrown{pilot.swing_frames > 0 || pilot.tumble.y != 0};
+  if(thrown) moved = false;
+  if(thrown || !tilt) unheld = true;
+  if(tilt) {
+    auto steady{*tilt};
+    if(key_turned && now - *key_turned < rest) steady.deflection.roll = steady.swivel = 0;
+    if(std::exchange(moved, false)) raised = view_of(pilot) - look_of(*tilt);
+    walk_by_tilt(input, steady, pilot, raised);
+    turned.by_tilt = (input.stick.roll != 0 && !looking_around) || input.look_yaw != 0;
+    turned.swivel = steady.swivel;
+    // A key moves the view on from where the tilt held it, which it does first after a centre, a tumble or a swing.
+    if(keys.looking() && !unheld) input.look_pitch = 0;
+  }
+  if(keys.looking() && !thrown) {
+    if(tilt) looked_from = look_of(*tilt);
+    else looked_at = pitch;
+  }
+  holding = tilt && !thrown;
+  game::walk_by_keys(input, keys);
+  return turned;
+}
+
+walking_turned walking_steering::took(walking_turned const &asked, double const seconds, bool const freely) noexcept {
+  if(seconds <= 0) {
+    looked_from.reset();
+    looked_at.reset();
+    return {};
+  }
+  if(holding) unheld = false;
+  // A capture drops the stick, and with it all but the swivel.
+  return freely ? asked : walking_turned{.by_tilt{asked.swivel != 0}, .swivel{asked.swivel}};
 }
 
 } // namespace corncob::ios

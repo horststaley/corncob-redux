@@ -193,6 +193,8 @@ drop bomb.
 On foot
   W / A / S / D: forward / left / backward / right.
   Mouse: look around. Space: jump immediately.
+  Left / Right or keypad 4 / 6: turn. Up / Down or keypad 8 / 2: look.
+  Hold Ctrl with arrow keys to look around without turning.
   Left Ctrl: drop through a supporting platform.
   Left mouse button: pistol. Q: open parachute.
   Semicolon: plant assassin charge. B: arm/detonate charges.
@@ -200,6 +202,7 @@ On foot
 
 Shared controls
   T (hold): tenfold fast-forward while flying or walking.
+  Fast-forward does not speed up turning or looking on foot.
   M: map. O: toggle radio messages. G: ground detail.
   P / Escape: pause menu. F1: boss screen.
   F2: intelligence. F3: current score. F4: control bindings.
@@ -1628,7 +1631,7 @@ have to land in enemy territory and continue on foot. You carry a pistol
 with twenty rounds and one assassin charge; boarding a plane resupplies
 you, including a crashed plane.
 
-Move with WASD and look with the mouse. Space jumps immediately; you can
+Move with WASD and look with the mouse or the arrow keys. Space jumps immediately; you can
 steer in the air. Q opens the parachute, even during a jump, and Left
 Ctrl
 lets you drop through a platform. Horizontal force fields, fuel dumps,
@@ -1906,7 +1909,8 @@ binding is Period or keypad 0.
 
 Hold T to run the whole simulation ten times faster, on foot or in
 flight. Enemies, projectiles and production advance at the same rate;
-they no longer sleep while you travel. Release T for normal speed.
+they no longer sleep while you travel. On foot you still turn and look
+at your usual speed. Release T for normal speed.
 
 
 
@@ -2249,7 +2253,7 @@ KLA production and time (Redux):
 
 Production follows fixed simulation time, rather than displayed frames.
 Low frame rates or different rendering resolutions do not slow a site's
-countdown. Holding T advances everything ten times faster, including
+countdown. Holding T advances the world ten times faster, including
 KLA production and enemies, so it speeds travel without putting them
 to sleep. Damaging sites still delays production, and the local
 population cap still applies.

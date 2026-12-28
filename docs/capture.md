@@ -107,7 +107,8 @@ aircraft shows them on its
 [control surfaces](replacement-models.md#control-surfaces), once the simulation
 has advanced and taken the stick. `--walk`
 holds the walk-forward control throughout the simulation and `--walk-fast`
-holds it with accelerated walking, for the pilot on foot.
+holds it with accelerated walking, for the pilot on foot, whom `--stick` then
+turns a tenth as fast, since a second simulated is a tenth of fast forward's.
 `--instrument-readings` prints, after the counts line or after each frame's
 line, an `instruments` line naming each needle, horizon line and control mark the
 panel drew, with its ends in the 640x350 panel's pixels: whole pixels as the
