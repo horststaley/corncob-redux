@@ -16,6 +16,10 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tools" / "session-receiver"))
 import session_receiver
 
+# What it keeps need not outlast a power cut. The receiver answers once a session is safely on the disk, which took longer
+# on a busy one than the 3 seconds an app that ends gives its last session: that is then sent again at the next start.
+os.fsync = lambda descriptor: None
+
 LOGIN = "pilot@example.com"
 kept, requests, failing, port = sys.argv[1:]
 
