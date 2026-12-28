@@ -584,14 +584,15 @@ void polygon_fringe(perspective_view const &view, std::span<projected_point cons
     if(filled(column)) return sample{0.0, 0.0};
     double nearest{std::numeric_limits<double>::infinity()};
     double depth{0};
-    for(auto const &[p, ex, ey, depth_change, length_squared, upper, lower] : reaching) {
-      double const t{length_squared > 0 ? std::clamp(((x - p.x) * ex + (y - p.y) * ey) / length_squared, 0.0, 1.0) : 0.0};
-      double const ox{x - p.x - ex * t};
-      double const oy{y - p.y - ey * t};
+    for(auto const &run : reaching) {
+      auto const &p{run.from};
+      double const t{run.length_squared > 0 ? std::clamp(((x - p.x) * run.dx + (y - p.y) * run.dy) / run.length_squared, 0.0, 1.0) : 0.0};
+      double const ox{x - p.x - run.dx * t};
+      double const oy{y - p.y - run.dy * t};
       double const squared{ox * ox + oy * oy};
       if(squared < nearest) {
         nearest = squared;
-        depth = p.depth + depth_change * t;
+        depth = p.depth + run.depth_change * t;
       }
     }
     // Most pixels are out of reach, and take no root.

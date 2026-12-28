@@ -215,8 +215,12 @@ private:
   std::mt19937_64 bits{254};
 
 public:
-  double between(double const low, double const high) {return low + (high - low) * (static_cast<double>(bits() >> 11) * 0x1p-53);}
-  unsigned int below(unsigned int const count) {return static_cast<unsigned int>(bits() % count);}
+  double between(double const low, double const high) {
+    return low + (high - low) * (static_cast<double>(bits() >> 11) * 0x1p-53);
+  }
+  unsigned int below(unsigned int const count) {
+    return static_cast<unsigned int>(bits() % count);
+  }
 };
 
 graphics::perspective_view view_of(graphics::clip_rectangle const &bounds, bool const rear = false) {
