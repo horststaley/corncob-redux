@@ -196,6 +196,9 @@ private:
   player_state const *flown_by(unsigned int index) const noexcept;
   void each_state(std::function_ref<void(player_state &)> change);               // What holds for the whole game, for both players.
   bool on_foot_view(player_state const &state) const;
+  void keep_or_lose_aircraft(player_state &state);
+  bool remotely_flyable(player_state const &state) const;
+  std::optional<unsigned int> place_aircraft(maths::world_position const &position);
   maths::world_position observer_of(player_state const &state) const;
   unsigned int nearer_player(maths::world_position const &position) const;
   void feel_enemies(actor_effects const &effects, flight::time_step step);
