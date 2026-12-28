@@ -178,6 +178,7 @@ void world_checks() {
       require(!stopped({slope.x + 1'300, slope.y, slope.z - 1}), "a roof over a walkway is solid beside where it is drawn");
     }
   }
+  require(stopped({646'400, 1'411'200, 31'500}) && !stopped({646'400, 1'411'200, 31'650}), "the roof garden isn't solid up to its ridge");
   require(stopped({617'480, 1'387'000, 1'000}) && !stopped({616'100, 1'387'000, 1'000}), "a slanting wall isn't solid where it is drawn");
   // every shelter is dry: the snow round an eye in the middle of each never falls into it
   for(auto const &shelter : mall.scenery->snow->shelters) {

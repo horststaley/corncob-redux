@@ -344,6 +344,15 @@ def building(site, name):
                 for far in (True, False):
                     model = site.cell(name, x, y)[1 if far else 0]
                     model.box((x - wide, y - deep, top), (x + wide, y + deep, top + high * 0.6), SHADE, top=WHITE)
+                model.solid((x - wide, y - deep, top), (x + wide, y + deep, top + high * 0.6))
+
+
+def solid_roof(model, eaves, ridge, low, high):
+    """A sloping roof, solid in steps that cover it and reach 12 past it at most: from its eaves, (west, south, east, north), at `low` to its ridge at `high`."""
+    steps = math.ceil(max(abs(a - b) for a, b in zip(eaves, ridge)) / 12)
+    for step in range(steps):
+        west, south, east, north = (a + (b - a) * step / steps for a, b in zip(eaves, ridge))
+        model.solid((west, south, low + (high - low) * step / steps), (east, north, low + (high - low) * (step + 1) / steps))
 
 
 def roof_garden(site):
@@ -361,7 +370,8 @@ def roof_garden(site):
             px, py = x - 200 + number * 80, y + side * 170
             site.cell(name, px, py)[0].box((px - 10, py - 10, top), (px + 10, py + 10, top + 12), YELLOW, top=WHITE)
     model = site.cell(name, x, y)[0]
-    model.solid((x - 130, y - 90, top), (x + 130, y + 90, top + 90))
+    model.solid((x - 130, y - 90, top), (x + 130, y + 90, top + 60))
+    solid_roof(model, (x - 136, y - 96, x + 136, y + 96), (x - 136, y, x + 136, y), top + 60, top + 92)
 
 
 def pavilion(site, name):
@@ -389,10 +399,7 @@ def pavilion(site, name):
         for light in range(count):
             t = (light + 0.5) / count
             model.disc((RED, YELLOW, LIGHT_BLUE)[light % 3], 6, (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, top - 4))
-    steps = math.ceil(max(x1 - x, y1 - y) / 12)   # The roof's slopes, solid in steps that cover them and reach 12 past them at most.
-    for step in range(steps):
-        share = step / steps
-        model.solid((x0 + (x - x0) * share, y0 + (y - y0) * share, top + ridge * share), (x1 + (x - x1) * share, y1 + (y - y1) * share, top + ridge * (step + 1) / steps))
+    solid_roof(model, (x0, y0, x1, y1), (x, y, x, y), top, top + ridge)
     model.shelter((x0, y0, 0), (x1, y1, top))
     models = site.scenery.models          # the far model is written before the one it stands in for
     models[name] = models.pop(name)
@@ -417,6 +424,7 @@ def entrance(site):
         model.text(line, WHITE, ((west + east + across) / 2, y + 7, low + up), (-1, 0), cell)
         model.text(line, WHITE, ((west + east - across) / 2, y - 7, low + up), (1, 0), cell)
     model.solid((west - 20, y - 6, low), (east + 20, y + 6, high))
+    solid_roof(model, (west - 20, y - 14, east + 20, y + 14), (west - 20, y, east + 20, y), high, high + 12)
     model.far(far, lines[0][1] * kit.FAR_SIGN_CELLS)
     site.scenery.place('entrance', (0, 0, 0))
 

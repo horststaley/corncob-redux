@@ -45,8 +45,10 @@ Two things are changed from the real place:
   once. The aircraft and the pilot keep their own size, so the mall is vast on
   foot, its doors many times a walker's height, as COBWORKS's shelves are.
 
-Every building is solid. The pavilion and the two canopies over the walkways are
-solid roofs on posts: an aircraft can fly under them, and no snow falls there.
+Every building is solid, with the plant and the glass house on the roofs. The
+pavilion and the two canopies over the walkways are solid roofs on posts: an
+aircraft can fly under them, and no snow falls there. Posts, awnings, lanterns,
+trees and parked cars stop nothing.
 
 ## The snow
 

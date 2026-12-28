@@ -262,7 +262,7 @@ class Scenery:
     """A world's scenery: its models and the pieces that place them, from an origin in the world, with its own colours."""
 
     def __init__(self, origin=(STORE_X, STORE_Y), palette=None, made_by='tools/make_cobworks.py', described='docs/cobworks'):
-        self.origin, self.palette, self.made_by, self.described = origin, palette or PALETTE, made_by, described
+        self.origin, self.palette, self.made_by, self.described = origin, PALETTE if palette is None else palette, made_by, described
         self.models = {}
         self.pieces = []
 
