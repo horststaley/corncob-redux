@@ -57,24 +57,30 @@ void format_checks() {
     "scenery 1\n"
     "snow 400000\n"
     "model hall\n"
-    "shelter  -10 0 0  30 50 100\n"                                            // a model of shelters alone draws nothing
+    "shelter  -10 0 100  30 0 100  30 50 80  -10 50 80\n"                      // a model of shelters alone draws nothing
     "place hall 1000 2000 300 0\n"
     "place hall 1000 2000 300 90\n")};
   require(scenery.snow && scenery.snow->top == 400'000 && scenery.snow->shelters.size() == 2, "the snow was misread");
   auto const &shelters{scenery.snow->shelters};
-  require(shelters[0].low == maths::world_position{980, 2000, 300} && shelters[0].high == maths::world_position{1060, 2100, 500}, "a shelter was misplaced");
-  require(shelters[1].low == maths::world_position{900, 1980, 300} && shelters[1].high == maths::world_position{1000, 2060, 500}, "a turned shelter was misplaced");
+  using corners = std::array<maths::world_position, 4>;
+  require(shelters[0].corners == corners{{{980, 2000, 500}, {1060, 2000, 500}, {1060, 2100, 460}, {980, 2100, 460}}}, "a shelter was misplaced");
+  require(shelters[1].corners == corners{{{1000, 1980, 500}, {1000, 2060, 500}, {900, 2060, 460}, {900, 1980, 460}}}, "a turned shelter was misplaced");
   require(resources::solid_boxes(scenery).empty(), "a shelter is solid");
-  require(!resources::parse_world_scenery("scenery 1\nmodel hall\nshelter 0 0 0 1 1 1\nplace hall 0 0 0 0\n").snow, "a shelter alone brought snow");
+  require(!resources::parse_world_scenery("scenery 1\nmodel hall\nshelter 0 0 9 1 0 9 1 1 9 0 1 9\nplace hall 0 0 0 0\n").snow, "a shelter alone brought snow");
 
   refused("scenery 1\nsnow\n", "scenery line 2: snow takes the height it falls from");
   refused("scenery 1\nsnow 0\n", "a height in world units must be a whole number from 1");
   refused("scenery 1\nsnow 5\nsnow 5\n", "scenery line 3: the snow is set twice");
-  refused("scenery 1\nshelter 0 0 0 1 1 1\n", "a box follows the model it belongs to");
-  refused("scenery 1\nmodel hall\nshelter 0 0 0 1 1\n", "shelter takes its lowest corner x y z and its highest");
-  refused("scenery 1\nmodel hall\nshelter 0 0 0 1 1 1\nplace hall 0 0 0 45\n", "a model with boxes turns by whole quarter turns alone");
-  refused("scenery 1\nmodel hall\nshelter 0 0 0 9 9 9\nplace hall 2147483647 0 0 0\n", "the model's boxes reach past the world's ends");
-  refused("scenery 1\nmodel hall\nshelter 0 0 0 1 1 1\nmodel wall\npoint 1  0 0 0\nfar hall 100\n", "a far model has no boxes");
+  std::string const hall{"scenery 1\nmodel hall\nshelter 0 0 9 1 0 9 1 1 9 0 1 9\n"};
+  refused("scenery 1\nshelter 0 0 9 1 0 9 1 1 9 0 1 9\n", "a shelter follows the model it belongs to");
+  refused("scenery 1\nmodel hall\nshelter 0 0 0 1 1 1\n", "shelter takes the four corners of a roof");
+  refused("scenery 1\nmodel hall\nshelter 0 0 9 1 1 9 1 0 9 0 1 9\n", "a shelter's corners go round a convex shape");
+  refused("scenery 1\nmodel hall\nshelter 0 0 9 1 0 9 2 0 9 0 1 9\n", "a shelter's corners go round a convex shape");
+  refused("scenery 1\nmodel hall\nshelter 0 0 0 0 1 0 0 1 9 0 0 9\n", "a shelter's corners go round a convex shape");
+  refused("scenery 1\nmodel hall\nshelter -1000000000 0 9 1000000000 0 9 1000000000 1 9 -1000000000 1 9\n", "a shelter is half the world across at most");
+  refused(hall + "place hall 0 0 0 45\n", "a model with boxes or shelters turns by whole quarter turns alone");
+  refused(hall + "place hall 2147483647 0 0 0\n", "the model's boxes or shelters reach past the world's ends");
+  refused(hall + "model wall\npoint 1  0 0 0\nfar hall 100\n", "a far model has no boxes or shelters");
 }
 
 void snowfall_checks() {
@@ -121,32 +127,47 @@ void snowfall_checks() {
   for(auto const &flake : graphics::falling_snow(open, {0, 0, 1'000}, 3, 0)) require(1'000 + flake.offset.z * 2 > 0, "snow falls below the ground");
   for(auto const &flake : graphics::falling_snow(open, {0, 0, 399'000}, 3, 0)) require(399'000 + flake.offset.z * 2 < 400'000, "snow falls from over its top");
   require(graphics::falling_snow(open, {0, 0, 5'000'000}, 3, 0).empty(), "snow falls round an eye far over it");
-  // none in a shelter, and as much as ever outside it
-  resources::snowfall const sheltered{.top{400'000}, .shelters{{.low{980'000, 1'480'000, 0}, .high{1'020'000, 1'520'000, 300'000}}}};
+  // none under a shelter, and as much as ever outside it
+  auto level{[](maths::world_position const &low, maths::world_position const &high){
+    return resources::snow_shelter{.corners{{{low.x, low.y, high.z}, {high.x, low.y, high.z}, {high.x, high.y, high.z}, {low.x, high.y, high.z}}}};
+  }};
+  resources::snowfall const sheltered{.top{400'000}, .shelters{level({980'000, 1'480'000, 0}, {1'020'000, 1'520'000, 300'000})}};
   auto const round{graphics::falling_snow(sheltered, eye, 10, 0)};
   auto inside{[](graphics::snowflake const &flake){
     return std::abs(flake.offset.x) < 10'000 && std::abs(flake.offset.y) < 10'000 && flake.offset.z < 50'000;
   }};
-  require(std::ranges::none_of(round, inside), "snow falls in a shelter");
+  require(std::ranges::none_of(round, inside), "snow falls under a shelter");
   require(std::ssize(round) == std::ssize(flakes) - std::ranges::count_if(flakes, inside), "a shelter keeps the snow off the world outside it");
+  // one that slopes, on a wall that slants, is no higher nor wider than its corners, whichever way round they go: a square stood on its
+  // corner, 40,000 from its middle to each, rising from 150,000 at its west to 250,000 at its east
+  resources::snow_shelter slanting{.corners{{{960'000, 1'500'000, 150'000}, {1'000'000, 1'460'000, 200'000}, {1'040'000, 1'500'000, 250'000}, {1'000'000, 1'540'000, 200'000}}}};
+  auto beneath{[](graphics::snowflake const &flake){
+    return std::abs(flake.offset.x) + std::abs(flake.offset.y) < 20'000 && flake.offset.z < flake.offset.x * 1.25;
+  }};
+  for(unsigned int way{0}; way != 2; ++way) {
+    auto const dry{graphics::falling_snow({.top{400'000}, .shelters{slanting}}, eye, 10, 0)};
+    require(std::ranges::any_of(flakes, beneath) && std::ranges::none_of(dry, beneath), "snow falls under a sloping shelter");
+    require(std::ssize(dry) == std::ssize(flakes) - std::ranges::count_if(flakes, beneath), "a sloping shelter keeps the snow off the world outside it");
+    std::ranges::reverse(slanting.corners);
+  }
   // across the world's ends the snow is whole: about as much round an eye there as elsewhere
   auto const ends{graphics::falling_snow(open, {std::numeric_limits<int32_t>::max() - 100, 0, 200'000}, 10, 0)};
   auto const east{std::ranges::count_if(ends, [](auto const &flake){return flake.offset.x > 0;})};
   require(east * 10 > std::ssize(ends) * 4 && east * 10 < std::ssize(ends) * 6, "the snow stops at the world's end");
   // and a shelter just across them keeps it out: from the world's west end to 40,000 east of it, seen from its east end
   int32_t constexpr west_end{std::numeric_limits<int32_t>::min()};
-  resources::snowfall const beyond{.top{400'000}, .shelters{{.low{west_end, -20'000, 0}, .high{west_end + 40'000, 20'000, 400'000}}}};
+  resources::snowfall const beyond{.top{400'000}, .shelters{level({west_end, -20'000, 0}, {west_end + 40'000, 20'000, 400'000})}};
   auto across{[](graphics::snowflake const &flake){
     return flake.offset.x * 2 > 102 && flake.offset.x * 2 < 40'100 && std::abs(flake.offset.y * 2) < 20'000;
   }};
   auto const seam{graphics::falling_snow(beyond, {std::numeric_limits<int32_t>::max() - 100, 0, 200'000}, 10, 0)};
-  require(std::ranges::any_of(ends, across) && std::ranges::none_of(seam, across), "snow falls in a shelter across the world's end");
+  require(std::ranges::any_of(ends, across) && std::ranges::none_of(seam, across), "snow falls under a shelter across the world's end");
   // nor does any sway into one that begins just past where the furthest flakes hang
   maths::world_position constexpr far_off{399'712, 149'374, 334'226};
-  resources::snowfall const past{.top{400'000}, .shelters{{.low{far_off.x + 262'200, -400'000, 0}, .high{far_off.x + 300'000, 700'000, 400'000}}}};
+  resources::snowfall const past{.top{400'000}, .shelters{level({far_off.x + 262'200, -400'000, 0}, {far_off.x + 300'000, 700'000, 400'000})}};
   auto swept{[](graphics::snowflake const &flake){return flake.offset.x * 2 > 262'200;}};
   require(std::ranges::any_of(graphics::falling_snow(open, far_off, 0, 0), swept) && std::ranges::none_of(graphics::falling_snow(past, far_off, 0, 0), swept),
-          "snow sways into a shelter past its reach");
+          "snow sways under a shelter past its reach");
 }
 
 // An awning or a canopy as it is drawn: a wide strip that slopes down from a wall and is seen from both sides.
@@ -168,6 +189,16 @@ struct awning {
       most = std::max(most, across);
     }
     return std::max(least, -most);
+  }
+  double height(double const x, double const y) const {
+    /// Its own height at a place, on the plane of three of its corners
+    vec3<double> const from{corners[0]};
+    vec3<double> const along{vec3<double>{corners[1]} - from};
+    vec3<double> const up{vec3<double>{corners[3]} - from};
+    double const across{along.x * up.y - along.y * up.x};
+    double const s{((x - from.x) * up.y - (y - from.y) * up.x) / across};
+    double const t{(along.x * (y - from.y) - along.y * (x - from.x)) / across};
+    return from.z + along.z * s + up.z * t;
   }
   maths::world_position under(int32_t const height) const {
     return {std::midpoint(corners[0].x, corners[2].x), std::midpoint(corners[0].y, corners[2].y), height};
@@ -226,22 +257,32 @@ void world_checks() {
   }
   require(stopped({646'400, 1'411'200, 31'800}) && !stopped({646'400, 1'411'200, 31'950}), "the roof garden isn't solid up to its ridge");
   require(stopped({617'480, 1'387'000, 1'000}) && !stopped({616'100, 1'387'000, 1'000}), "a slanting wall isn't solid where it is drawn");
-  // every shelter is dry: the snow round an eye in the middle of each never falls into it
-  for(auto const &shelter : mall.scenery->snow->shelters) {
-    maths::world_position const middle{std::midpoint(shelter.low.x, shelter.high.x), std::midpoint(shelter.low.y, shelter.high.y), std::midpoint(shelter.low.z, shelter.high.z)};
-    for(auto const &flake : graphics::falling_snow(*mall.scenery->snow, middle, 5, 0)) {
-      require(std::abs(flake.offset.x) * 2 >= middle.x - shelter.low.x || std::abs(flake.offset.y) * 2 >= middle.y - shelter.low.y
-              || std::abs(flake.offset.z) * 2 >= middle.z - shelter.low.z, "it snows under the mall's roofs");
+  // it snows under no roof over a walkway, nor any awning or canopy that is drawn, whatever its shelter, and everywhere else as it would with none
+  auto covers{awnings(mall)};
+  require(covers.size() > 100, "the mall's awnings weren't found");
+  auto level{[](resources::snow_shelter const &shelter){
+    return std::ranges::all_of(shelter.corners, [&](maths::world_position const &corner){return corner.z == shelter.corners[0].z;});
+  }};
+  for(auto const &shelter : mall.scenery->snow->shelters | std::views::filter(level)) covers.push_back({.corners{shelter.corners}, .lowest{shelter.corners[0].z}});
+  auto open{*mall.scenery->snow};
+  open.shelters.clear();
+  for(auto const &roof : covers | std::views::stride(3)) {
+    maths::world_position const eye{roof.under(on_foot_height)};
+    auto const falling{graphics::falling_snow(*mall.scenery->snow, eye, 5, 0)};
+    auto next{falling.begin()};
+    // those left are in the order of all of them
+    for(auto const &flake : graphics::falling_snow(open, eye, 5, 0)) {
+      vec3<double> const at{eye.x + flake.offset.x * 2, eye.y + flake.offset.y * 2, eye.z + flake.offset.z * 2};
+      // how far under a roof, or past its sides or over it, whichever is furthest; an awning's shelter goes on to its wall, 80 further than is drawn
+      auto depth{[&](awning const &over){return std::min(over.within(at.x, at.y), over.height(at.x, at.y) - at.z);}};
+      if(next != falling.end() && next->offset == flake.offset) {
+        ++next;
+        require(depth(roof) < 10, "it snows under a roof in the mall");
+      } else {
+        require(std::ranges::any_of(covers, [&](awning const &over){return depth(over) > -90;}), "snow is missing where the mall has no roof");
+      }
     }
-  }
-  // nor does it snow under any awning or canopy that is drawn, whatever its shelter
-  auto const strips{awnings(mall)};
-  require(strips.size() > 100, "the mall's awnings weren't found");
-  for(auto const &strip : strips) {
-    maths::world_position const under{strip.under(on_foot_height)};
-    for(auto const &flake : graphics::falling_snow(*mall.scenery->snow, under, 5, 0)) {
-      require(strip.within(under.x + flake.offset.x * 2, under.y + flake.offset.y * 2) < 10 || under.z + flake.offset.z * 2 > strip.lowest, "it snows under an awning in the mall");
-    }
+    require(next == falling.end(), "the mall's roofs change the snow outside them");
   }
 }
 
@@ -332,6 +373,13 @@ void hidden_checks() {
   }
   // a pilot who comes down through a roof stands inside a building: its walls show from there, no screen hides anything, and it doesn't snow
   graphics::camera const inside{.position{1'046'000, 1'505'000, on_foot_height}, .attitude{.heading{8'192}}, .cockpit{false}};
+  // whose boxes meet all through it, and so does standing just where two do
+  for(auto const &wall : walls) {
+    if(wall.camera_only || wall.high.z < 10'000 || wall.low.z > 0) continue;
+    maths::world_position const side{std::midpoint(wall.low.x, wall.high.x), wall.high.y, on_foot_height};
+    bool const met{std::ranges::any_of(walls, [&](resources::solid_box const &other){return !other.camera_only && other.low.y == side.y && other.low.x < side.x && other.high.x > side.x;})};
+    if(met) require(resources::in_solid(*mall.scenery, side), "the inside of a building is outside where its boxes meet");
+  }
   require(resources::in_solid(*mall.scenery, inside.position) && !resources::in_solid(*mall.scenery, on_foot[0].position), "the inside of a building is misjudged");
   auto const flakes{draw(mall, inside, as_built).discs};
   for(auto const &theatre : {two_sided, unscreened}) {

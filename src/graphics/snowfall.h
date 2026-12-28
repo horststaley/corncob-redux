@@ -14,7 +14,7 @@ struct snowflake {
   view_point offset;                                                           // from the eye, in model units along the world's axes
   double diameter;                                                             // model units
 };
-// The flakes round `eye`, `seconds` into the session: none below the ground, over the snow's top, in a shelter or
+// The flakes round `eye`, `seconds` into the session: none below the ground, over the snow's top, under a shelter or
 // within `clear` world units of the eye.
 std::vector<snowflake> falling_snow(resources::snowfall const &snow, maths::world_position const &eye, double seconds, double clear);
 

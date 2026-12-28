@@ -20,6 +20,10 @@ struct scenery_box {
   vec3<int32_t> high{0, 0, 0};
   bool camera_only{false};                                                     // keeps the chase camera out, and nothing else
 };
+// A flat roof that no snow falls under, down to the ground: its corners in order round it, a convex shape seen from above.
+struct snow_shelter {
+  std::array<vec3<int32_t>, 4> corners;                                        // a model's in model units, as a box's; one placed in world units
+};
 // The plane of a polygon that is seen from one side alone: by an eye whose dot product with the normal is over the offset.
 struct face_plane {
   vec3<double> normal{0, 0, 0};
@@ -30,7 +34,7 @@ struct scenery_model {
   std::vector<primitive> shapes;                                               // in paint order, in model units around the piece's position
   std::vector<std::optional<face_plane>> faces;                                // of each shape: none where it is seen from anywhere
   std::vector<scenery_box> boxes;
-  std::vector<scenery_box> shelters;                                           // where no snow falls, and nothing else
+  std::vector<snow_shelter> shelters;
   std::vector<scenery_box> screens;                                            // which nothing is seen through: what is wholly behind them isn't drawn
   model_bounds bounds;                                                         // around its shapes, in model units
   double reach{0};                                                             // the furthest any shape reaches from the piece's position, in model units
@@ -53,7 +57,7 @@ struct solid_box {
 // Snow falling over the whole world, all the time.
 struct snowfall {
   int32_t top{0};                                                              // the height it falls from, in world units
-  std::vector<solid_box> shelters;                                             // where none falls, as under a roof
+  std::vector<snow_shelter> shelters;                                          // every placed shelter
 };
 struct world_scenery {
   std::vector<scenery_model> models;
@@ -70,7 +74,7 @@ world_scenery parse_world_scenery(std::string_view text);
 
 // Every placed box, in the order the pieces are placed.
 std::vector<solid_box> solid_boxes(world_scenery const &scenery);
-// Whether a position is within a placed solid box, as a pilot is who came down through a building's roof.
+// Whether a position is within a placed solid box or on its sides, where a building's boxes meet, as a pilot is who came down through a building's roof.
 bool in_solid(world_scenery const &scenery, maths::world_position const &position);
 // Where in a step, from 0 at its start to 1 at its end, and through which face its path first comes into a box.
 struct path_entry {

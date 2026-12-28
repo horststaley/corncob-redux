@@ -191,19 +191,9 @@ class Model:
         """A box that keeps the chase camera out, and nothing else."""
         self.boxes.append(('camera_block', low, high))
 
-    def shelter(self, low, high):
-        """A box that no snow falls in, in a world that has snow."""
-        self.boxes.append(('shelter', low, high))
-
-    def shelter_along(self, at, u0, u1, deep, high):
-        """Keeps the snow out from under an awning, `deep` out from a wall and `high` over the ground, from `u0` to `u1`
-        along it, where `at` places a point by its `u`, height and depth. A slanting wall takes it in slices, as boxes
-        stand along the axes."""
-        (ax, ay, _), (bx, by, _) = at(u0, 0, 0), at(u1, 0, 0)
-        slices = max(1, math.ceil(min(abs(bx - ax), abs(by - ay)) / 10))
-        for number in range(slices):
-            corners = [at(u0 + (u1 - u0) * (number + end) / slices, 0, depth) for end in (0, 1) for depth in (0, deep)]
-            self.shelter((min(c[0] for c in corners), min(c[1] for c in corners), 0), (max(c[0] for c in corners), max(c[1] for c in corners), high))
+    def shelter(self, corners):
+        """A flat roof by its four corners in order, sloping or level, that no snow falls under in a world that has snow."""
+        self.boxes.append(('shelter', *corners))
 
     def screen(self, low, high):
         """A box within walls that nothing is seen through, so that what is wholly behind it isn't drawn."""
@@ -270,9 +260,9 @@ class Model:
         for kind, colour, diameter, points in self.shapes:
             corners = '  '.join(vertex((x - cx, y - cy, z - cz)) for x, y, z in points)
             lines.append(f'{kind} {colour} {diameter}  {corners}' if diameter else f'{kind} {colour}  {corners}')
-        for kind, low, high in self.boxes:
-            # boxes are never drawn, so they may reach further than a shape
-            corners = '  '.join(' '.join(str(round((c - o) * 50)) for c, o in zip(p, (cx, cy, cz))) for p in (low, high))
+        for kind, *points in self.boxes:
+            # boxes and shelters are never drawn, so they may reach further than a shape
+            corners = '  '.join(' '.join(str(round((c - o) * 50)) for c, o in zip(p, (cx, cy, cz))) for p in points)
             lines.append(f'{kind}  {corners}')
         if self.distant:
             model, distance = self.distant

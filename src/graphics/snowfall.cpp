@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <numeric>
 #include <ranges>
 #include <span>
@@ -95,6 +96,57 @@ double swayed(uint32_t const phase) noexcept {
   return 4 * along * (1 - std::abs(along));
 }
 
+// A shelter's roof as it is seen from the eye, in world units.
+struct roof {
+  // A line over the ground, which a place's x and y put over 0 on one side of it.
+  struct side {
+    double x;
+    double y;
+    double offset;
+  };
+  vec3<double> low;                                                            // around its corners
+  vec3<double> high;
+  std::array<side, 4> sides;                                                   // over 0 on the roof's own side of each
+  side slope;                                                                  // how high it is anywhere
+
+  bool covers(vec3<double> const &place) const noexcept {
+    auto at{[&](side const &line){return line.x * place.x + line.y * place.y + line.offset;}};
+    return place.z < at(slope) && std::ranges::all_of(sides, [&](side const &line){return at(line) > 0;});
+  }
+};
+roof over(resources::snow_shelter const &shelter, maths::world_position const &eye) {
+  /// Its first corner the short way round from the eye where the world's coordinates wrap, and the rest from there
+  auto const &first{shelter.corners.front()};
+  auto short_way{[&](unsigned int const axis){return static_cast<double>(static_cast<int32_t>(static_cast<uint32_t>(first[axis]) - static_cast<uint32_t>(eye[axis])));}};
+  vec3<double> const start{short_way(0), short_way(1), static_cast<double>(first.z) - eye.z};
+  std::array<vec3<double>, 4> corners;
+  std::ranges::transform(shelter.corners, corners.begin(), [&](vec3<int32_t> const &corner){return start + vec3<double>{corner} - vec3<double>{first};});
+  roof result{.low{vec3<double>{start}}, .high{vec3<double>{start}}, .sides{}, .slope{}};
+  vec3<double> normal{0, 0, 0};
+  vec3<double> middle{0, 0, 0};
+  for(size_t i{0}; i != corners.size(); ++i) {
+    auto const &a{corners[i]};
+    auto const &b{corners[(i + 1) % corners.size()]};
+    for(unsigned int axis{0}; axis != 3; ++axis) {
+      result.low[axis] = std::min(result.low[axis], a[axis]);
+      result.high[axis] = std::max(result.high[axis], a[axis]);
+    }
+    result.sides[i] = {.x{a.y - b.y}, .y{b.x - a.x}, .offset{a.x * b.y - a.y * b.x}};
+    normal += vec3<double>{(a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)};
+    middle += a * 0.25;
+  }
+  // The roof is to the left of each side if its corners go round to the left, and to the right if they go the other way.
+  if(normal.z < 0) {
+    for(auto &[x, y, offset] : result.sides) {
+      x = -x;
+      y = -y;
+      offset = -offset;
+    }
+  }
+  result.slope = {.x{-normal.x / normal.z}, .y{-normal.y / normal.z}, .offset{(normal.x * middle.x + normal.y * middle.y) / normal.z + middle.z}};
+  return result;
+}
+
 } // anonymous namespace
 
 std::vector<snowflake> falling_snow(resources::snowfall const &snow, maths::world_position const &eye, double const seconds, double const clear) {
@@ -103,11 +155,14 @@ std::vector<snowflake> falling_snow(resources::snowfall const &snow, maths::worl
   std::vector<snowflake> result;
   double constexpr furthest{boxes.back().side() / 2};
   if(eye.z - furthest > snow.top) return result;
-  struct shelter {
-    vec3<double> low;
-    vec3<double> high;
-  };
-  std::vector<shelter> near;
+  // The shelters within the furthest flakes' reach, the tallest first, so that a flake over the rest needn't be tried in them.
+  auto within_reach{[](roof const &item, double const reach){return item.low.x < reach && item.high.x > -reach && item.low.y < reach && item.high.y > -reach;}};
+  std::vector<roof> roofs;
+  for(auto const &shelter : snow.shelters) {
+    if(auto const item{over(shelter, eye)}; within_reach(item, furthest + sway + 1)) roofs.push_back(item);
+  }
+  std::ranges::sort(roofs, std::greater{}, [](roof const &item){return item.high.z;});
+  std::vector<roof> near;
   struct placed_flake {
     flake_nature const *nature;
     float x;
@@ -119,19 +174,9 @@ std::vector<snowflake> falling_snow(resources::snowfall const &snow, maths::worl
   for(auto const &box : boxes) {
     double const side{box.side()};
     auto const unit{static_cast<float>(side / turn)};
-    // The shelters within these flakes' reach, their sway included, from the eye, the short way round where the world's
-    // coordinates wrap; the tallest first, so that a flake over the rest needn't be tried in them.
-    double const reach{side / 2 + sway + 1};
+    // Those within these flakes' own reach, their sway included.
     near.clear();
-    for(auto const &standing : snow.shelters) {
-      auto from_eye{[&](unsigned int const axis){
-        return static_cast<double>(static_cast<int32_t>(static_cast<uint32_t>(standing.low[axis]) - static_cast<uint32_t>(eye[axis])));
-      }};
-      vec3<double> const low{from_eye(0), from_eye(1), static_cast<double>(standing.low.z) - eye.z};
-      vec3<double> const high{low + vec3<double>{standing.high} - vec3<double>{standing.low}};
-      if(low.x < reach && high.x > -reach && low.y < reach && high.y > -reach) near.push_back({vec3<double>{low}, vec3<double>{high}});
-    }
-    std::ranges::sort(near, std::greater{}, [](shelter const &item){return item.high.z;});
+    std::ranges::copy_if(roofs, std::back_inserter(near), [&](roof const &item){return within_reach(item, side / 2 + sway + 1);});
     // The eye's own place in the box, less how far the wind has carried the snow.
     auto placed{[&](int32_t const coordinate){return static_cast<uint32_t>(coordinate) << (32 - box.side_bits);}};
     vec3<uint32_t> const from{placed(eye.x) - turned(wind_x * seconds, side), placed(eye.y) - turned(wind_y * seconds, side), placed(eye.z)};
@@ -153,8 +198,8 @@ std::vector<snowflake> falling_snow(resources::snowfall const &snow, maths::worl
       vec3<double> const swung{x + sway * swayed(phase), y + sway * swayed(phase + (1u << 30)), z};
       double const height{eye.z + swung.z};
       if(height <= 0 || height >= snow.top || swung.length_sq() < clear * clear) continue;
-      bool const sheltered{std::ranges::any_of(near | std::views::take_while([&](shelter const &item){return item.high.z > swung.z;}), [&](shelter const &item){
-        return swung.x > item.low.x && swung.x < item.high.x && swung.y > item.low.y && swung.y < item.high.y && swung.z > item.low.z;
+      bool const sheltered{std::ranges::any_of(near | std::views::take_while([&](roof const &item){return item.high.z > swung.z;}), [&](roof const &item){
+        return swung.x > item.low.x && swung.x < item.high.x && swung.y > item.low.y && swung.y < item.high.y && item.covers(swung);
       })};
       if(sheltered) continue;
       result.push_back({view_point{swung * 0.5}, flake.diameter});

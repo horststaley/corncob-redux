@@ -337,6 +337,14 @@ def building(site, name):
             # One that stands off the wall is seen from behind too, past a corner or from under it.
             site.polygon(name, colour, [at(u0, z0, depth), at(u1, z0, depth), at(u1, z1, depth), at(u0, z1, depth)], near, far, distant,
                          by=wall((u0 + u1) / 2), front=None if depth else (*out, 0))
+
+        def slope(colour, u0, u1, high, low, deep):
+            """An awning or a canopy, from the wall at `high` down to `low`, `deep` out, and dry under it, right up to the wall."""
+            middle, gap = wall((u0 + u1) / 2), 0.8
+            outer = [at(u0, low, deep), at(u1, low, deep)]
+            site.polygon(name, colour, [*outer, at(u1, high, gap), at(u0, high, gap)], distant=False, by=middle)
+            foot = high + (high - low) * gap / (deep - gap)
+            site.cell(name, *middle)[0].shelter([*outer, at(u1, foot, 0), at(u0, foot, 0)])
         for part in range(parts):
             u0, u1 = length * part / parts, length * (part + 1) / parts
             panel(colour, u0, u1, 0, top, 0)
@@ -368,10 +376,8 @@ def building(site, name):
                 for post in (1, 2):
                     middle = u0 + (u1 - 34 - u0) * post / 3
                     panel(DARK_GREY, middle - 1.5, middle + 1.5, 8, 46, 1.0, far=False)
-                site.polygon(name, awning, [at(u0 - 4, 50, 22), at(u1 + 4, 50, 22), at(u1 + 4, 64, 0.8), at(u0 - 4, 64, 0.8)],
-                             distant=False, by=wall((u0 + u1) / 2))
+                slope(awning, u0 - 4, u1 + 4, 64, 50, 22)
                 panel(awning, u0 - 4, u1 + 4, 44, 50, 22, far=False)
-                site.cell(name, *wall((u0 + u1) / 2))[0].shelter_along(at, u0 - 4, u1 + 4, 22, 64)
         elif not garage:                  # A big store: tall windows, lit, and doors under a snowy canopy in the middle.
             windows = int(length // 150)
             for window in range(windows):
@@ -384,10 +390,8 @@ def building(site, name):
                 panel(BLACK, middle - 50, middle + 50, 0, 62, 0.8)
                 panel(YELLOW, middle - 44, middle - 3, 0, 56, 1.2, far=False)
                 panel(YELLOW, middle + 3, middle + 44, 0, 56, 1.2, far=False)
-                site.polygon(name, WHITE, [at(middle - 64, 70, 40), at(middle + 64, 70, 40), at(middle + 64, 76, 0.8), at(middle - 64, 76, 0.8)],
-                             distant=False, by=wall(middle))
+                slope(WHITE, middle - 64, middle + 64, 76, 70, 40)
                 panel(east_west, middle - 64, middle + 64, 62, 70, 40, far=False)
-                site.cell(name, *wall(middle))[0].shelter_along(at, middle - 64, middle + 64, 40, 76)
     site.flat(name, WHITE, scaled(inset(outline, INSET - 1 / SCALE)), top)   # As far as its snow's edge, a unit out from the walls.
     # The solid boxes, in slices as wide as their widest, so that nobody gets into a slanting wall, or is stopped more than 12 from it.
     for y0, a, b, y1, c, d in trapezoids(points, site.PIECE * 2, 12):
@@ -467,7 +471,7 @@ def pavilion(site, name):
             t = (light + 0.5) / count
             model.disc((RED, YELLOW, LIGHT_BLUE)[light % 3], 6, (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, top - 4))
     solid_roof(model, (x0, y0, x1, y1), (x, y, x, y), top, top + ridge)
-    model.shelter((x0, y0, 0), (x1, y1, top))
+    model.shelter(corners)
     models = site.scenery.models          # the far model is written before the one it stands in for
     models[name] = models.pop(name)
     model.far(far, FAR_SMALL)
