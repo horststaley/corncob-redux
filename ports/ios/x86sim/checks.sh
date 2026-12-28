@@ -267,7 +267,7 @@ watch() {
   kill "$watching"
   # Over all its lines, each for as long as it was, however late a busy machine made it.
   counted=$(python3 -I -c 'import csv, sys
-rows = [row for row in csv.DictReader(open(sys.argv[1])) if row["card_mhz"] is not None]
+rows = list(csv.DictReader(open(sys.argv[1])))
 print(rows[0]["run"], *(round(sum(float(row[name] or -1) * (1 if name == "held_back_ms" else 1 + float(row["late_ms"]) / 1000) for row in rows)) for name in sys.argv[2:]))' \
     "$made/watched.csv" cpus held_back_ms io_some_% io_full_% machine_cpus)
   check "watch: what grew in a second is told by its run" "$counted" is "flight-cpu 3 250 80 40 8"
@@ -588,7 +588,7 @@ host() {
   mkdir -p "$machine"/{proc,dev,sys/class/drm,usr/share/{containers,vulkan/icd.d,glvnd/egl_vendor.d}} "$repository/ports/ios" "$repository/tools/session-receiver"
   touch "$machine"/dev/nvidia{0,ctl,-uvm,-modeset} "$machine/usr/share/vulkan/icd.d/nvidia_icd.json" "$machine/usr/share/glvnd/egl_vendor.d/10_nvidia.json"
   echo '{"syscalls": []}' > "$machine/usr/share/containers/seccomp.json"
-  room() { # GB of free memory, and how many of 24 processors have nothing to do
+  room() { # GiB of free memory, and how many of 24 processors have nothing to do
     echo "MemAvailable: $(( $1 * 1048576 )) kB" > "$machine/proc/meminfo"
     { echo "cpu 1 2 3 4 5 6 7 8 0 0"; printf 'cpu%d 0 0 0 0 0 0 0 0 0 0\n' {0..23}; } > "$machine/proc/stat"
     echo "$2" > "$made/free"
@@ -758,6 +758,8 @@ STAND_IN
   fresh
   MACHINE=$machine CORNCOB_SIMULATORS_HOME=$made/home script --quiet --return --command "'$repository/ports/ios/x86sim/x86sim.sh' setup" /dev/null <<< yes > "$made/said" 2>&1
   check "setup: once one does, the container is told to fetch iOS, and then to make the simulators" "$? $(cut -d ' ' -f 1 "$made/home/volume") $(asked | grep -oE 'inside.sh [a-z]+' | tr '\n' ' ')$(left)" is "0 ready inside.sh fetch inside.sh make nothing"
+  # Room is waited for by a look at podman's disk, among others, which podman info tells of.
+  check "setup: it waits for room before the image and each container" "$(asked | grep -oE '^podman (info|build|run)' | uniq | cut -d ' ' -f 2 | tr '\n' ' ')$(asked | grep -c '^podman run')" is "info build info run info run 2"
   check "setup: the download alone has a network, and enter.sh for its first process" "$(asked | grep '^podman run' | grep -v -- '--network none' | grep -oE -- '--(network|cap-add|entrypoint) [^ ]+' | tr '\n' ' ')" \
     is "--network slirp4netns:allow_host_loopback=false,enable_ipv6=false --cap-add NET_ADMIN,SETUID,SETGID,SETPCAP --entrypoint /opt/corncob/enter.sh "
   rm "$made/volumes/corncob-simulators"
@@ -830,10 +832,10 @@ STAND_IN
   fresh
   MACHINE=$machine CORNCOB_SIMULATORS_HOME=$made/home timeout 6 "$repository/ports/ios/x86sim/x86sim.sh" setup --copy-from others > "$made/said" 2>&1 < /dev/null
   check "setup: it waits for room before it starts any container" "$(grep '^== waiting, up to 60 minutes' "$made/said") $(asked | grep -cE '^podman (run|build|volume create)')" \
-    is "== waiting, up to 60 minutes: 39 GB of memory are free, of the 40 wanted: 24 for this and 16 for the rest 0"
+    is "== waiting, up to 60 minutes: 39 GiB of memory are free, of the 40 wanted: 24 for this and 16 for the rest 0"
   mv "$made/kept" "$made/volumes/corncob-simulators"
   host_does run "$commit" --wait 0 --out "$made/results"
-  check "run: too little memory ends with 4, and nothing begun" "$? $(tail -n 1 "$made/said") $(asked | grep -c '^podman run')" is "4 There was no room in 0 minutes: 39 GB of memory are free, of the 40 wanted: 24 for this and 16 for the rest. 0"
+  check "run: too little memory ends with 4, and nothing begun" "$? $(tail -n 1 "$made/said") $(asked | grep -c '^podman run')" is "4 There was no room in 0 minutes: 39 GiB of memory are free, of the 40 wanted: 24 for this and 16 for the rest. 0"
   room 60 5
   host_does run "$commit" --wait 0 --out "$made/results"
   check "run: so does a busy machine" "$? $(tail -n 1 "$made/said")" is "4 There was no room in 0 minutes: 5 of the machine's processors are free, of the 6 wanted."
@@ -843,7 +845,7 @@ STAND_IN
   room 60 6
   echo 39 > "$made/disk"
   host_does run "$commit" --wait 0 --out "$made/results"
-  check "run: and a full disk" "$? $(tail -n 1 "$made/said")" is "4 There was no room in 0 minutes: 39 GB of podman's disk are free, of the 40 wanted."
+  check "run: and a full disk" "$? $(tail -n 1 "$made/said")" is "4 There was no room in 0 minutes: 39 GiB of podman's disk are free, of the 40 wanted."
   echo > "$made/disk"
   host_does run "$commit" --wait 0 --out "$made/results"
   check "run: a disk that can't be read is not taken for room" "$? $(tail -n 1 "$made/said") $(asked | grep -c '^podman run')" is "1 This machine's free memory, processors or disk could not be read. 0"
@@ -918,11 +920,19 @@ Parts: all"
   git -C "$repository" mv src/text.md docs/text.md
   after moved
   check "run: nor where one of the sources became a document" "$?" is 3
+  # A clone without the commits before, which can't tell.
+  built "$tree"
+  echo "$after" > "$made/github/commit"
+  git -c advice.detachedHead=false clone --quiet --depth 1 "file://$repository" "$made/shallow"
+  MACHINE=$machine CORNCOB_SIMULATORS_HOME=$made/home "$made/shallow/ports/ios/x86sim/x86sim.sh" run "$after" > "$made/said" 2>&1 < /dev/null
+  check "run: a clone that doesn't know the earlier commits says so" "$? $(cat "$made/said")" has "3 == this clone is shallow, so what came before $after isn't known here"
   # One that is no earlier commit of its own.
   local aside=$after
   git -C "$repository" checkout --quiet --detach "$first"
   echo more >> "$repository/ports/ios/README.md"
   after beside
+  # Built of that commit's own files, so that only its place refuses it.
+  built_of "$aside"
   sed -i "s/ [0-9a-f]*$/ $aside/" "$made/github/artifact"
   host_does run "$after"
   check "run: nor the app of a commit on another branch" "$?" is 3

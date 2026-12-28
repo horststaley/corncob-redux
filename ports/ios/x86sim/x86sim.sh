@@ -22,8 +22,8 @@ trap 'exit 1' ERR
 REPO=horststaley/corncob-redux
 NAME=corncob-simulators                                               # The container, its image and its volume.
 CPUS=12
-MEMORY=24                                                             # GB the container may use.
-SPARE=16                                                              # GB of memory left for the machine's other work.
+MEMORY=24                                                             # GiB the container may use.
+SPARE=16                                                              # GiB of memory left for the machine's other work.
 
 here=$(dirname "$(realpath "$0")")
 root=$(git -C "$here" rev-parse --show-toplevel)
@@ -90,9 +90,9 @@ await_room() {
     disk=$(free_disk) || disk=
     [[ $memory =~ ^[0-9]+$ && $processors =~ ^[0-9]+$ && $disk =~ ^[0-9]+$ ]] || die "This machine's free memory, processors or disk could not be read."
     if (( memory < MEMORY + SPARE )); then
-      why="$memory GB of memory are free, of the $(( MEMORY + SPARE )) wanted: $MEMORY for this and $SPARE for the rest"
+      why="$memory GiB of memory are free, of the $(( MEMORY + SPARE )) wanted: $MEMORY for this and $SPARE for the rest"
     elif (( disk < 40 )); then
-      why="$disk GB of podman's disk are free, of the 40 wanted"
+      why="$disk GiB of podman's disk are free, of the 40 wanted"
     elif (( processors < CPUS / 2 )); then
       # Half of what a run may use, as it gives way to the machine's other work.
       why="$processors of the machine's processors are free, of the $(( CPUS / 2 )) wanted"
@@ -169,6 +169,7 @@ copy() {
   say "copying the iOS builds from $from"
   echo copying > "$home/volume"
   podman volume create "$NAME" > /dev/null
+  await_room 60
   contain 60 --volume "$from:/from:ro" --volume "$NAME:/sim"
   # shellcheck disable=SC2016 # The container's shell expands these.
   within sh -euc '
@@ -198,6 +199,8 @@ download() {
   [[ $answer == yes ]] || die "Nothing was downloaded."
   podman volume exists "$NAME" || podman volume create "$NAME" > /dev/null
   echo here > "$home/volume"
+  # Again before each container, as the one before, or the answer, can have taken long.
+  await_room 60
   podman run --rm --init --name "$NAME" --timeout 14400 \
     --network slirp4netns:allow_host_loopback=false,enable_ipv6=false --dns 1.1.1.1 \
     --cap-drop all --cap-add NET_ADMIN,SETUID,SETGID,SETPCAP --security-opt "seccomp=$work/seccomp.json" \
@@ -222,7 +225,7 @@ setup() {
   fi
   if ! podman volume exists "$NAME"; then
     free=$(free_disk)
-    (( free >= 110 )) || code=4 die "This needs 110 GB of podman's disk to be free, and $free are."
+    (( free >= 110 )) || code=4 die "This needs 110 GiB of podman's disk to be free, and $free are."
   fi
   await_room 60
   say "making the container's image"
@@ -232,6 +235,7 @@ setup() {
   [[ -z $from ]] || (( had )) || copy "$from"
   missing=$(cut -f 3 "$here/devices.tsv" | sort -u)
   if podman volume exists "$NAME"; then
+    await_room 60
     contain 10 --volume "$NAME:/sim" --volume "$here:/opt/corncob:ro"
     missing=$(podman exec "$NAME" /opt/corncob/inside.sh missing)
     podman rm --force --time 5 "$NAME" > /dev/null
@@ -241,7 +245,6 @@ setup() {
   [[ -z $missing ]] || download "$missing"
   # Not ready while they are being made.
   echo here > "$home/volume"
-  # Again, as a download can take hours.
   await_room 60
   graphics_card
   contain 180 "${card[@]}" --volume "$NAME:/sim" --volume "$here:/opt/corncob:ro"
@@ -318,6 +321,8 @@ find_app() {
     fi
     say "not the app of ${of:0:10}: $reason"
   done <<< "$apps"
+  [[ $(git -C "$root" rev-parse --is-shallow-repository) == false ]] ||
+    say "this clone is shallow, so what came before $commit isn't known here, nor whether an app of that would do: git fetch --unshallow"
   [[ -z $why ]] || code=3 die "$why"
   gh api "repos/$REPO/actions/runs?head_sha=$commit&per_page=20" \
     --jq '.workflow_runs[] | select(.path == ".github/workflows/ios.yml") | "The iOS workflow, \(.event): \(.status) \(.conclusion // "") \(.html_url)"' >&2 || true

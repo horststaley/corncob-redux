@@ -684,13 +684,13 @@ volume that has them for x86Sim already, which it only reads, instead of
 downloading them. That is for the first time: once the volume here is made,
 `remove` has to come first.
 
-It needs podman, `gh` signed in, git, jq, unzip, 110 GB of free disk to set up and
-40 for a run, and 40 GB of free memory, of which a run uses at most 24, with 12
-processors, and leaves the rest to the machine's other work. It waits until that
-memory and disk and 6 processors are free, for an hour, or as long as `--wait`
-gives a run, and for another run of its own to end. Its timed flights run first,
-with no other simulator of its own beside them; the rest then run at the same
-time, on five simulators.
+It needs podman, `gh` signed in, git, jq, unzip, 110 GiB of free disk to set up
+and 40 for a run, and 40 GiB of free memory, of which a run uses at most 24, with
+12 processors, and leaves the rest to the machine's other work. It waits until
+that memory and disk and 6 processors are free, for an hour, or as long as `--wait`
+gives a run, and for another run of its own to end. Its timed flights and the
+shaky hand's run first, with no other simulator of its own beside them; the rest
+then run at the same time, on five simulators.
 
 A run here tells whether the flights work, not how fast the app is: GitHub's Macs
 are what tells that. The machine's other work slows the flights, and has frozen

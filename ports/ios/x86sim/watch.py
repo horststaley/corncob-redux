@@ -22,7 +22,7 @@ import time
 machine = pathlib.Path(os.environ.get("MACHINE") or "/")
 FREEZE = 0.15                                                         # Seconds between two frames that count as a freeze.
 WAITS = [f"{of}{what}_{how}_%" for of in ("", "machine_") for what in ("cpu", "io", "memory") for how in ("some", "full")]
-COLUMNS = ["time", "run", "late_ms", "cpus", "held_back_ms", *WAITS, "pages_read", "machine_cpus", "card_%", "card_mb", "card_mhz"]
+COLUMNS = ["time", "run", "late_ms", "cpus", "held_back_ms", *WAITS, "pages_read", "machine_cpus", "card_%", "card_mib", "card_mhz"]
 
 
 def numbers(path):
@@ -85,7 +85,7 @@ class Card:
         if self.library.nvmlDeviceGetUtilizationRates(self.device, busy) == 0:
             found["card_%"] = busy[0]
         if self.library.nvmlDeviceGetMemoryInfo(self.device, memory) == 0:
-            found["card_mb"] = memory[2] >> 20
+            found["card_mib"] = memory[2] >> 20
         if self.library.nvmlDeviceGetClockInfo(self.device, 0, ctypes.byref(clock)) == 0:
             found["card_mhz"] = clock.value
         return found
