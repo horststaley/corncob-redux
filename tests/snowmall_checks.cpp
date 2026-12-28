@@ -159,6 +159,17 @@ void world_checks() {
   for(std::string_view const store : {"spaceys", "neiman_martians", "zoomingdales", "snowstrom", "restoration_spaceware"}) {
     require(std::ranges::any_of(mall.scenery->models, [&](auto const &model){return model.name.starts_with(store);}), "a big store is missing");
   }
+  // a roof over a walkway is solid up to its ridge, the top of its shelter, and a slanting wall where it is drawn
+  auto const solid{resources::solid_boxes(*mall.scenery)};
+  auto stopped{[&](maths::world_position const &at){
+    return std::ranges::any_of(solid, [&](resources::solid_box const &box){
+      return !box.camera_only && at.x > box.low.x && at.x < box.high.x && at.y > box.low.y && at.y < box.high.y && at.z > box.low.z && at.z < box.high.z;
+    });
+  }};
+  for(auto const &shelter : mall.scenery->snow->shelters) {
+    require(stopped({std::midpoint(shelter.low.x, shelter.high.x), std::midpoint(shelter.low.y, shelter.high.y), shelter.high.z - 50}), "a roof isn't solid at its ridge");
+  }
+  require(stopped({617'480, 1'387'000, 1'000}) && !stopped({616'100, 1'387'000, 1'000}), "a slanting wall isn't solid where it is drawn");
   // every shelter is dry: the snow round an eye in the middle of each never falls into it
   for(auto const &shelter : mall.scenery->snow->shelters) {
     maths::world_position const middle{std::midpoint(shelter.low.x, shelter.high.x), std::midpoint(shelter.low.y, shelter.high.y), std::midpoint(shelter.low.z, shelter.high.z)};

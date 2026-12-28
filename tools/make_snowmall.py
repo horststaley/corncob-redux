@@ -174,9 +174,9 @@ def spans(points, y):
     return list(zip(crossings[::2], crossings[1::2]))
 
 
-def trapezoids(points, tallest):
-    """An outline cut into convex pieces with level tops and bottoms, none taller than `tallest` nor leaning by more than half that: (y0, west, east at y0,
-    y1, west, east at y1)."""
+def trapezoids(points, tallest, steepest=None):
+    """An outline cut into convex pieces with level tops and bottoms, none taller than `tallest` nor leaning by more than `steepest`, half that if not given:
+    (y0, west, east at y0, y1, west, east at y1)."""
     levels = sorted({round(y, 6) for _, y in points})
     result = []
     for low, high in zip(levels, levels[1:]):
@@ -185,7 +185,7 @@ def trapezoids(points, tallest):
         hair = (high - low) * 1e-6
         lean = max((abs(a - b) for low_span, high_span in zip(spans(points, low + hair), spans(points, high - hair))
                     for a, b in zip(low_span, high_span)), default=0)
-        parts = max(1, math.ceil((high - low) / tallest), math.ceil(lean * 2 / tallest))
+        parts = max(1, math.ceil((high - low) / tallest), math.ceil(lean / (steepest or tallest / 2)))
         for part in range(parts):
             y0, y1 = low + (high - low) * part / parts, low + (high - low) * (part + 1) / parts
             for (a, b), (c, d) in zip(spans(points, y0 + hair), spans(points, y1 - hair)):
@@ -328,10 +328,9 @@ def building(site, name):
                              distant=False, by=wall(middle))
                 panel(east_west, middle - 64, middle + 64, 62, 70, 40, far=False)
     site.flat(name, WHITE, points, top)
-    # The solid boxes, in slices thin enough for a slanting wall, just inside the walls drawn.
-    slanted = any(abs(a[0] - b[0]) > 40 and abs(a[1] - b[1]) > 40 for a, b in zip(points, points[1:] + points[:1]))
-    for y0, a, b, y1, c, d in trapezoids(points, 30 if slanted else site.PIECE * 2):
-        west, east = (a + c) / 2, (b + d) / 2
+    # The solid boxes, in slices as wide as their widest, so that nobody gets into a slanting wall, or is stopped more than 12 from it.
+    for y0, a, b, y1, c, d in trapezoids(points, site.PIECE * 2, 12):
+        west, east = min(a, c), max(b, d)
         if east - west > 1:
             site.solid(name, (west, y0, 0), (east, y1, top))
     # On the roof, the plant every mall's roof carries, each box with its own snow.
@@ -390,7 +389,10 @@ def pavilion(site, name):
         for light in range(count):
             t = (light + 0.5) / count
             model.disc((RED, YELLOW, LIGHT_BLUE)[light % 3], 6, (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, top - 4))
-    model.solid((x0, y0, top), (x1, y1, top + ridge * 0.5))
+    steps = math.ceil(ridge / 7)          # The roof's slopes, solid in steps that cover them.
+    for step in range(steps):
+        share = step / steps
+        model.solid((x0 + (x - x0) * share, y0 + (y - y0) * share, top + ridge * share), (x1 + (x - x1) * share, y1 + (y - y1) * share, top + ridge * (step + 1) / steps))
     model.shelter((x0, y0, 0), (x1, y1, top + ridge))
     models = site.scenery.models          # the far model is written before the one it stands in for
     models[name] = models.pop(name)
