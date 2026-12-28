@@ -59,9 +59,21 @@ struct snowfall {
   int32_t top{0};                                                              // the height it falls from, in world units
   std::vector<snow_shelter> shelters;                                          // every placed shelter
 };
+// Something that moves by itself, such as a shopper: it goes round a loop of points at one speed, facing the way it goes,
+// and shows its frames in turn. With one point or no speed it stays where it is and only its frames change. The reader
+// holds each number to the bounds given here, which the arithmetic of graphics::stroll relies on.
+struct scenery_stroller {
+  std::vector<maths::world_position> loop;                                     // 1 to 64, neighbours, the last and first among them, within 1,000,000 on each axis
+  double speed{0};                                                             // world units a second, 0 to 100,000
+  double start{0};                                                             // how far into its round it is at first, in seconds, 0 to 1,000,000
+  double frame_time{1};                                                        // seconds each frame shows for, 0.01 to 1,000
+  std::vector<unsigned int> frames;                                            // 1 to 16 models, by index; none has a box
+  maths::angle heading{0};                                                     // while it stands
+};
 struct world_scenery {
   std::vector<scenery_model> models;
   std::vector<scenery_piece> pieces;                                           // in the order they are drawn
+  std::vector<scenery_stroller> strollers;                                     // drawn after the pieces
   // Palette colours the world sets for itself, as six-bit red, green and blue as a theatre's tile colours are; 2 and 11,
   // the tiles' own ground and sky, are never set.
   std::array<std::optional<std::array<uint8_t, 3>>, 16> colours;

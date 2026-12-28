@@ -18,6 +18,7 @@
 #include "game/session.h"
 #include "graphics/scene.h"
 #include "graphics/snowfall.h"
+#include "graphics/strollers.h"
 #include "maths/random.h"
 #include "resources/assets.h"
 #include "resources/cockpit_mask.h"
@@ -168,6 +169,31 @@ void snowfall_checks() {
   auto swept{[](graphics::snowflake const &flake){return flake.offset.x * 2 > 262'200;}};
   require(std::ranges::any_of(graphics::falling_snow(open, far_off, 0, 0), swept) && std::ranges::none_of(graphics::falling_snow(past, far_off, 0, 0), swept),
           "snow sways under a shelter past its reach");
+  // one whose corners aren't quite in one plane is the plane between them, which rises over its highest corner, by 249 here
+  maths::world_position constexpr high_up{0, 0, 100'000};
+  resources::snow_shelter const twisted{.corners{{{8'490, -8'867, 93'586}, {9'490, -8'867, 93'585}, {9'490, -7'867, 92'586}, {8'490, -7'867, 93'585}}}};
+  auto below{[](graphics::snowflake const &flake){
+    double const x{flake.offset.x * 2 - 8'990};
+    double const y{flake.offset.y * 2 + 8'367};
+    return std::abs(x) < 500 && std::abs(y) < 500 && 100'000 + flake.offset.z * 2 < 93'335.5 - (x + y) / 2;
+  }};
+  require(std::ranges::any_of(graphics::falling_snow(open, high_up, 0, 0), [&](graphics::snowflake const &flake){return below(flake) && 100'000 + flake.offset.z * 2 >= 93'586;}),
+          "no flake tries the top of a twisted shelter");
+  require(std::ranges::none_of(graphics::falling_snow({.top{400'000}, .shelters{twisted}}, high_up, 0, 0), below), "snow falls under a twisted shelter's highest corner");
+  // and one half the world wide keeps the snow out up to each end, whichever corner comes first and whichever way round they go
+  int32_t constexpr quarter{1 << 30};
+  auto wide{level({-quarter, -50'000, 0}, {quarter, 50'000, 400'000})};
+  for(int32_t const side : {-1, 1}) {
+    maths::world_position const past_end{side * (quarter + 1'000), 0, 200'000};
+    auto within{[side](graphics::snowflake const &flake){return side * flake.offset.x * 2 < -1'000 && std::abs(flake.offset.y * 2) < 50'000;}};
+    auto const all{graphics::falling_snow(open, past_end, 10, 0)};
+    for(unsigned int way{0}; way != 8; ++way) {
+      auto const kept{graphics::falling_snow({.top{400'000}, .shelters{wide}}, past_end, 10, 0)};
+      require(std::ranges::none_of(kept, within) && std::ssize(kept) == std::ssize(all) - std::ranges::count_if(all, within), "a shelter half the world wide stands elsewhere");
+      std::ranges::rotate(wide.corners, wide.corners.begin() + 1);
+      if(way == 3) std::ranges::reverse(wide.corners);
+    }
+  }
 }
 
 // An awning or a canopy as it is drawn: a wide strip that slopes down from a wall and is seen from both sides.
@@ -218,7 +244,7 @@ std::vector<awning> awnings(world::theatre const &mall) {
       auto const [lowest, highest]{std::ranges::minmax(found.corners | std::views::transform(&maths::world_position::z))};
       found.lowest = lowest;
       auto const middle{found.under(0)};
-      if(lowest >= 4'000 && highest <= 8'000 && highest - lowest >= 300 && found.within(middle.x, middle.y) >= 800) result.push_back(found);
+      if(lowest >= 4'000 && highest <= 9'000 && highest - lowest >= 300 && found.within(middle.x, middle.y) >= 500) result.push_back(found);
     }
   }
   return result;
@@ -273,17 +299,45 @@ void world_checks() {
     // those left are in the order of all of them
     for(auto const &flake : graphics::falling_snow(open, eye, 5, 0)) {
       vec3<double> const at{eye.x + flake.offset.x * 2, eye.y + flake.offset.y * 2, eye.z + flake.offset.z * 2};
-      // how far under a roof, or past its sides or over it, whichever is furthest; an awning's shelter goes on to its wall, 80 further than is drawn
+      // how far under a roof, or past its sides or over it, whichever is furthest; an awning's shelter goes on to its wall, up to 200 further than is drawn
       auto depth{[&](awning const &over){return std::min(over.within(at.x, at.y), over.height(at.x, at.y) - at.z);}};
       if(next != falling.end() && next->offset == flake.offset) {
         ++next;
         require(depth(roof) < 10, "it snows under a roof in the mall");
       } else {
-        require(std::ranges::any_of(covers, [&](awning const &over){return depth(over) > -90;}), "snow is missing where the mall has no roof");
+        require(std::ranges::any_of(covers, [&](awning const &over){return depth(over) > -210;}), "snow is missing where the mall has no roof");
       }
     }
     require(next == falling.end(), "the mall's roofs change the snow outside them");
   }
+}
+
+void christmas_checks() {
+  /// The shops, Santa, the children, the tree and the shoppers are there, and those who walk never come into anything solid
+  auto const mall{world::load_theatre(mall_name)};
+  auto const &scenery{*mall.scenery};
+  auto shown_by{[&](resources::scenery_stroller const &stroller, std::string_view const name){
+    return std::ranges::any_of(stroller.frames, [&](unsigned int const frame){return scenery.models[frame].name.starts_with(name);});
+  }};
+  auto how_many{[&](std::string_view const name){
+    return std::ranges::count_if(scenery.pieces, [&](auto const &piece){return scenery.models[piece.model].name.starts_with(name);})
+      + std::ranges::count_if(scenery.strollers, [&](auto const &stroller){return shown_by(stroller, name);});
+  }};
+  require(how_many("santa_sign") == 1 && std::ranges::count_if(scenery.strollers, [&](auto const &stroller){return shown_by(stroller, "santa");}) == 1, "there isn't one Santa");
+  require(how_many("child_") > 16 && how_many("shopper_") > 40 && how_many("tree_tiers") == 1, "there is no line for Santa, no crowd or no tree");
+  auto const solid{resources::solid_boxes(scenery)};
+  unsigned int walkers{0};
+  for(auto const &stroller : scenery.strollers) {
+    if(stroller.loop.size() == 1) continue;
+    ++walkers;
+    for(unsigned int second{0}; second != 400; ++second) {
+      auto const at{graphics::stroll(stroller, second).position};
+      require(std::ranges::none_of(solid, [&](resources::solid_box const &box){
+        return !box.camera_only && at.x + 30 > box.low.x && at.x - 30 < box.high.x && at.y + 30 > box.low.y && at.y - 30 < box.high.y && at.z + 100 > box.low.z && at.z < box.high.z;
+      }), "someone walks into a wall");
+    }
+  }
+  require(walkers > 20, "nobody walks about");
 }
 
 void hidden_checks() {
@@ -324,11 +378,6 @@ void hidden_checks() {
   size_t without_faces{0};
   size_t edges{0};
   auto const walls{resources::solid_boxes(*mall.scenery)};
-  auto indoors{[&](maths::world_position const &eye){
-    return std::ranges::any_of(walls, [&](resources::solid_box const &wall){
-      return std::ranges::all_of(std::array{0u, 1u, 2u}, [&](unsigned int const axis){return eye[axis] >= wall.low[axis] && eye[axis] <= wall.high[axis];});
-    });
-  }};
   unsigned int places{0};
   unsigned int views{0};
   // over the whole mall, from a walker's height to well above the roofs, looking every way, in both the cockpit's view and its mirror
@@ -341,8 +390,8 @@ void hidden_checks() {
         .cockpit{number % 3 == 0},
         .rear_view{number % 3 == 0},
       };
-      // no eye gets into a building, where none of its walls faces it
-      if(indoors(view.position)) continue;
+      // inside a building everything is drawn, which is checked below
+      if(resources::in_solid(*mall.scenery, view.position)) continue;
       ++views;
       polygons += draw(mall, view, as_built).polygons;
       without_screens += draw(unscreened, view, other).polygons;
@@ -371,16 +420,16 @@ void hidden_checks() {
     draw(two_sided, view, other);
     require(differing(as_built, other) < 640 * 350 / 700, "what stands off a wall in the mall is not seen from behind");
   }
-  // a pilot who comes down through a roof stands inside a building: its walls show from there, no screen hides anything, and it doesn't snow
-  graphics::camera const inside{.position{1'046'000, 1'505'000, on_foot_height}, .attitude{.heading{8'192}}, .cockpit{false}};
-  // whose boxes meet all through it, and so does standing just where two do
+  // a building is solid right through, and just where two of its boxes meet
   for(auto const &wall : walls) {
     if(wall.camera_only || wall.high.z < 10'000 || wall.low.z > 0) continue;
     maths::world_position const side{std::midpoint(wall.low.x, wall.high.x), wall.high.y, on_foot_height};
     bool const met{std::ranges::any_of(walls, [&](resources::solid_box const &other){return !other.camera_only && other.low.y == side.y && other.low.x < side.x && other.high.x > side.x;})};
     if(met) require(resources::in_solid(*mall.scenery, side), "the inside of a building is outside where its boxes meet");
   }
-  require(resources::in_solid(*mall.scenery, inside.position) && !resources::in_solid(*mall.scenery, on_foot[0].position), "the inside of a building is misjudged");
+  // a pilot who comes down through a roof stands inside it: its walls show from there, no screen hides anything, and it doesn't snow
+  graphics::camera const inside{.position{1'046'000, 1'505'000, on_foot_height}, .attitude{.heading{8'192}}, .cockpit{false}};
+  require(resources::in_solid(*mall.scenery, inside.position) && !resources::in_solid(*mall.scenery, on_foot[1].position), "the inside of a building is misjudged");
   auto const flakes{draw(mall, inside, as_built).discs};
   for(auto const &theatre : {two_sided, unscreened}) {
     draw(theatre, inside, other);
@@ -395,7 +444,7 @@ void hidden_checks() {
     auto const &[low, high]{model.bounds};
     // half-way up it, over the piece's own place; the ground is too flat to be in
     graphics::camera const view{.position{piece.position.x, piece.position.y, piece.position.z + static_cast<int32_t>(low.z + high.z)}, .cockpit{false}};
-    if(high.z - low.z < 100 || std::ranges::none_of(model.faces, [](auto const &face){return face.has_value();}) || indoors(view.position)) continue;
+    if(high.z - low.z < 100 || std::ranges::none_of(model.faces, [](auto const &face){return face.has_value();}) || resources::in_solid(*mall.scenery, view.position)) continue;
     if(!entered.insert(piece.model).second) continue;
     draw(mall, view, as_built);
     draw(two_sided, view, other);
@@ -431,9 +480,9 @@ void rendering_checks() {
     graphics::camera view;
     unsigned int most;
   } const views[]{
-    {{.position{926'800, 1'504'000, 9'000}, .attitude{.heading{49'152}}, .cockpit{false}}, 1'600},
-    {{.position{646'000, 752'000, 260'000}, .attitude{.heading{9'400}, .pitch{3'700}}, .cockpit{false}}, 2'500},
-    {{.position{982'000, 1'016'000, 12'000}, .attitude{.heading{59'500}}, .cockpit{false}}, 1'150},
+    {{.position{926'800, 1'504'000, 9'000}, .attitude{.heading{49'152}}, .cockpit{false}}, 2'100},
+    {{.position{646'000, 752'000, 260'000}, .attitude{.heading{9'400}, .pitch{3'700}}, .cockpit{false}}, 2'900},
+    {{.position{982'000, 1'016'000, 12'000}, .attitude{.heading{59'500}}, .cockpit{false}}, 1'700},
   };
   for(auto const &[view, most] : views) {
     auto const with{draw(mall, view, snowy)};
@@ -464,6 +513,20 @@ void rendering_checks() {
   auto const free{draw(mall, views[2].view, snowy).discs};
   require(draw(mall, in_an_aircraft, snowy).discs < free, "it snows in an aircraft");
   require(draw(mall, outside, snowy).discs == free && draw(mall, on_foot, snowy).discs == free, "the snow keeps away from an eye outside an aircraft");
+  // Santa's hand, as the session's clock goes on, and the same again at the same time; seen from in front, without the snow.
+  graphics::camera santa{.position{948'400, 1'168'000, 3'800}, .attitude{.heading{49'152}}, .cockpit{false}};
+  auto drawn_at{[&](double const elapsed, render::framebuffer &frame){
+    santa.elapsed = elapsed;
+    draw(dry, santa, frame);
+  }};
+  auto same{[&]{
+    return std::ranges::equal(snowy.pixels, clear.pixels, [](auto const &a, auto const &b){return a.red == b.red && a.green == b.green && a.blue == b.blue;});
+  }};
+  drawn_at(0.1, snowy);
+  drawn_at(0.55, clear);
+  require(!same(), "Santa doesn't wave");
+  drawn_at(0.1, clear);
+  require(same(), "the mall's people are elsewhere at the same time");
   // The renderer's own random stream places the stars, whenever it is given another number of the ground's dots: after a
   // view of the snow they are where they are after one of the dry mall.
   auto const midnight{world::load_theatre("other_worlds/midnight")};
@@ -533,6 +596,7 @@ int main() try {
   format_checks();
   snowfall_checks();
   world_checks();
+  christmas_checks();
   hidden_checks();
   rendering_checks();
   flight_checks();

@@ -4,11 +4,10 @@ GEN-245 adds a new Other Worlds theatre: an open-air shopping centre at
 Christmas, under snow, with more snow falling. You take off from a runway in
 its north car park and fly down its walkways, over its roofs, or land and walk.
 
-This is its first part: the layout, the mall's own sign, the big stores, the
-walkways and plazas, the runway, the snow on the ground and roofs, and the falling snow. The other shops
-and their signs, the tree and its lights, Santa and the children waiting to see
-Santa, the people and the missions are still to come, so for now nothing here can
-be attacked and nothing attacks.
+It has five big stores, some sixty shops with made-up names, a tall tree with
+twinkling lights in the plaza, Santa in a pavilion with a line of alien children
+waiting, and shoppers walking about. It has no missions: nothing here can be
+attacked and nothing attacks.
 
 It is the world `other_worlds/snowmall`, last in the Other Worlds menu, with its
 own career files like any other world's; it is not one that completing the
@@ -51,6 +50,42 @@ aircraft can fly under them. No snow falls there, or under the shops' awnings an
 the big stores' canopies. Posts, awnings, canopies over doors, lanterns, trees
 and parked cars stop nothing.
 
+## The shops
+
+Thirteen shops have fronts of their own, each with something on its roof to know
+it by: C's Candies, with a peppermint, a gingerbread house and a gumball machine
+in its windows, and twelve more. Forty-nine others have a sign and what they sell
+in the window. They stand along the walkways about where shops of their kind
+stand in the real mall. [tools/snowmall_shops.py](../../tools/snowmall_shops.py)
+has every name and front. From further off a shop loses its goods, then its
+sign's letters, then its awning.
+
+![The thirteen shops with fronts of their own](shops.jpg)
+
+## Christmas
+
+[tools/snowmall_people.py](../../tools/snowmall_people.py) draws the people and
+the tree. All of what moves is [strollers](../world-scenery.md#strollers): it goes
+by the session's clock alone, so a recording played again shows the same, and
+nothing here can be hurt, hit or aimed at.
+
+- **Santa** sits on a stage in the pavilion, facing the long walk, with presents,
+  candy canes and two small trees, and waves twice every three seconds.
+- **The line** of sixteen alien children goes from the stage's step out along the
+  shops. Every other one can't keep still, and hops now and then.
+- **The tree** stands in the plaza in front of Hermits. Half its lights are on at a
+  time, changing every 0.8 seconds, and three children run round it. Its lower
+  branches are solid.
+- **The shoppers** stand at the windows, chat in twos, look at the tree, or walk up
+  and down the walkways, some with a child after them. The script refuses a walk
+  that goes through a wall, a lantern or someone standing.
+- **The tables** stand two outside each of seven places to eat, each under an
+  umbrella with two people at it.
+
+A shopper is about 28 units tall, 1.75 of the real mall's metres at this scale, so
+that people fit the shops' doors and windows. That is about three times the
+walking pilot, who keeps their own size.
+
 ## The snow
 
 The ground, the roofs and the trees are white or the pale blue of snow in shade.
@@ -75,19 +110,18 @@ be far faster than:
 
 | Renderer | Long walk, without | with | Overview, without | with |
 | --- | --- | --- | --- | --- |
-| CPU | 3.2 ms | 5.8 ms | 2.7 ms | 6.3 ms |
-| GPU | 15 ms | 19 ms | 17 ms | 23 ms |
-| GPU with haze, sun lighting, smooth edges and glow | 122 ms | 120 ms | 90 ms | 106 ms |
+| CPU | 3.1 ms | 4.1 ms | 2.5 ms | 4.0 ms |
+| GPU | 11 ms | 14 ms | 11 ms | 16 ms |
+| GPU with haze, sun lighting, smooth edges and glow | 90 ms | 117 ms | 65 ms | 95 ms |
 
 Working out where the 77,000 flakes are, and which 14,000 or so show round the
 eye, takes about 0.7 ms of that, in either renderer. The rest is drawing them. The
-other work moves these figures by several milliseconds from run to run, more than
-the snow costs the long walk with the looks on.
+other work moves these figures from run to run by more than the snow costs.
 
-The CPU renderer draws about 1,370 polygons for the long-walk still and 2,220 for the
-overview, and the checks hold views much like them under 1,600 and 2,500.
+The CPU renderer draws about 1,830 polygons for the long-walk still and 2,560 for the
+overview, and the checks hold views much like them under 2,100 and 2,900.
 The cockpit's mirror draws the view behind as well: the scripted flight below
-draws 3,970 to 4,630 a frame in all at 640x350, where COBWORKS's draws up to 7,200.
+draws 4,650 to 6,760 a frame in all at 640x350, where COBWORKS's draws up to 7,200.
 Three things keep that down:
 
 - Buildings, trees, cars and the snow on the walkways have plainer models from afar.
@@ -100,7 +134,7 @@ Three things keep that down:
 
 With the GPU renderer's looks on, most of the work outside the graphics card is
 finding the pixels along every edge, for smooth edges. Over the scripted flight at
-1920x1080 the mall has about 280,000 a frame, falling snow and all, and COBWORKS
+1920x1080 the mall has about 315,000 a frame, falling snow and all, and COBWORKS
 about 345,000.
 
 ## The scripted flight
@@ -149,13 +183,37 @@ The east walkway from its north end, 90 up:
 
 ![The east walkway from its north end, 90 up](east-walk.jpg)
 
-The pavilion where Santa will sit, from the walkway north of it, 40 up:
+Santa's pavilion and the line of children, from the walkway north of it, 40 up:
 
-![The pavilion where Santa will sit, from the walkway north of it, 40 up](pavilion.jpg)
+![Santa's pavilion and the line of children, from the walkway north of it, 40 up](pavilion.jpg)
 
-The plaza where the tree will stand, and Neiman Martians, 120 up:
+Santa waving:
 
-![The plaza where the tree will stand, and Neiman Martians, 120 up](plaza.jpg)
+![Santa waving](santa.jpg)
+
+Alien children in line, and one hopping:
+
+![Alien children in line, and one hopping](children.jpg)
+
+The plaza, its tree and Neiman Martians, 120 up:
+
+![The plaza, its tree and Neiman Martians, 120 up](plaza.jpg)
+
+The tree with half its lights on, and children running round it:
+
+![The tree with half its lights on, and children running round it](tree.jpg)
+
+C's Candies among its neighbours:
+
+![C's Candies among its neighbours](candies.jpg)
+
+People at a table outside Pizza the Moon, under an umbrella:
+
+![People at a table outside Pizza the Moon, under an umbrella](cafe.jpg)
+
+Shoppers on the long walk:
+
+![Shoppers on the long walk](shoppers.jpg)
 
 Spacey's and its sign, from the walkway north of it:
 
