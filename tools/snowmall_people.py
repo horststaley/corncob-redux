@@ -101,6 +101,19 @@ def cafe_table(model, look, near=True):
         model.polygon(WHITE, [corner(number, 11, 42.2), corner(number + 1, 11, 42.2), (0, 0, 47.4)])
 
 
+def umbrella_roofs():
+    """The umbrella's eight sides as roofs that keep the snow out, each going on a little past the pole, so that they leave no gap round it."""
+    result = []
+    out = 24 * math.cos(math.pi / 8)
+    for side in range(8):
+        turn = (side + 1) * math.pi / 4
+        def corner(away, across, turn=turn):
+            return (away * math.cos(turn) - across * math.sin(turn), away * math.sin(turn) + across * math.cos(turn), 46 - 10 * away / out)
+        half = 24 * math.sin(math.pi / 8)
+        result.append([corner(out, -half), corner(out, half), corner(-1, 1), corner(-1, -1)])
+    return result
+
+
 def cafe_table_distant(model, look):
     model.disc((RED, FIR, BLUE)[look % 3], 30, (0, 0, 38))
 

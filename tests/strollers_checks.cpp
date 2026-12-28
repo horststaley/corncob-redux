@@ -197,7 +197,8 @@ void property_checks() {
 }
 
 void refused(std::string_view const text, std::string_view const reason) {
-  std::string const whole{"scenery 1\nmodel left\npoint 1  0 0 0\nmodel right\npoint 2  0 0 0\nmodel hut\nsolid 0 0 0  1 1 1\n" + std::string{text}};
+  std::string const whole{"scenery 1\nmodel left\npoint 1  0 0 0\nmodel right\npoint 2  0 0 0\nmodel hut\nsolid 0 0 0  1 1 1\n"
+    "model blind\nscreen 0 0 0  1 1 1\nmodel tent\nshelter 0 0 1  1 0 1  1 1 1  0 1 1\n" + std::string{text}};
   try {
     resources::parse_world_scenery(whole);
   } catch(std::invalid_argument const &error) {
@@ -237,7 +238,7 @@ void format_checks() {
   refused("stroll 0 1 0 100001  left\n", "frame's time");
   refused("stroll 361 1 0 1  left\n", "heading");
   refused("stroll 0 1 0 1  nobody\n", "no model is named");
-  refused("stroll 0 1 0 1  hut\nthrough 0 0 0\n", "no boxes");
+  for(std::string const model : {"hut", "blind", "tent"}) refused("stroll 0 1 0 1  " + model + "\nthrough 0 0 0\n", "no boxes");
   refused("stroll 0 1 0 1  left\n", "no point");
   refused("stroll 0 1 0 1  left\nplace left 0 0 0 0\n", "no point");
   refused("through 0 0 0\n", "follows the stroller");

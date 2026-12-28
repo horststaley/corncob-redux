@@ -193,7 +193,7 @@ world_scenery parse_world_scenery(std::string_view const text) {
         auto const model{named(name)};
         if(model == result.models.end()) throw statement.fail(std::format("no model is named \"{}\" before it strolls", name));
         // boxes stand where the world is read, and nothing in the game would see one move
-        if(!model->boxes.empty() || !model->shelters.empty()) throw statement.fail("a stroller's models have no boxes or shelters");
+        if(!unboxed(*model)) throw statement.fail("a stroller's models have no boxes or shelters");
         stroller.frames.push_back(static_cast<unsigned int>(model - result.models.begin()));
       }
       result.strollers.push_back(std::move(stroller));

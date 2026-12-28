@@ -44,11 +44,12 @@ Two things are changed from the real place:
   once. The aircraft and the pilot keep their own size, so the mall is vast on
   foot, its doors many times a walker's height, as COBWORKS's shelves are.
 
-Every building is solid, with the plant and the glass house on the roofs. The
+Every building is solid, with the plant and the glass house on the roofs, and so
+are Santa's stage and the lower branches of the Christmas tree. The
 pavilion and the two canopies over the walkways are solid roofs on posts: an
 aircraft can fly under them. No snow falls there, or under the shops' awnings and
-the big stores' canopies. Posts, awnings, canopies over doors, lanterns, trees
-and parked cars stop nothing.
+the big stores' canopies. Posts, awnings, canopies over doors, lanterns, other
+trees, tables, people and parked cars stop nothing.
 
 ## The shops
 
@@ -78,7 +79,8 @@ nothing here can be hurt, hit or aimed at.
   branches are solid.
 - **The shoppers** stand at the windows, chat in twos, look at the tree, or walk up
   and down the walkways, some with a child after them. The script refuses a walk
-  that goes through a wall, a lantern or someone standing.
+  that goes through a wall, a lantern or someone standing, and anyone who stands or
+  sits in a wall.
 - **The tables** stand two outside each of seven places to eat, each under an
   umbrella with two people at it.
 

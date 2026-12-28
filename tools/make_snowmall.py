@@ -126,8 +126,8 @@ FAR_FIGURE = 420                          # And how far off a person's legs, arm
 # Santa's place in the pavilion, the line of children, and the tree in the plaza, in metres.
 SANTA, LINE_X, IN_LINE, TREE = (-1, -80), -8, 16, (64, -200)
 SHOPPERS, CHILDREN = 14, 6                # How many different ones there are.
-CHATTING = [(-18.5, 70), (-10, 35), (-18, -12), (55, 85), (62, 20), (55, -40), (-40, 59), (20, 56), (20, 4), (75, 4), (-30, -73), (30, -70.5), (-15, -120), (0, -150),
-            (25, -168), (84, -180), (2, -112)]
+CHATTING = [(-18.5, 70), (-10, 35), (-18, -12), (55, 85), (62, 20), (55, -40), (-40, 59), (20, 56), (20, 4), (75, 4), (-30, -73), (30, -70.5), (-8, -120), (0, -150),
+            (25, -168), (101, -180), (2, -112)]
 CAFES = ('pizza', 'sparkles', 'lava', 'flamingo', 'shuttle', 'fangs', 'hummus')     # Where there are tables outside.
 # The ways people walk, each a round in metres, and how many are on it.
 WALKS = [([(-13.6, -40), (-13.6, 112), (-15.2, 112), (-15.2, -40)], 8), ([(57.6, -60), (57.6, 105), (59.2, 105), (59.2, -60)], 4),
@@ -980,10 +980,24 @@ def cafes(site):
                 table = figure(site, f'cafe_table_{look}', 'two people at a table under an umbrella', partial(people.cafe_table, look=look),
                                partial(people.cafe_table, look=look, near=False), FAR_FIGURE, partial(people.cafe_table_distant, look=look))
                 if number < 3:
-                    site.scenery.models[table].shelter([(-18, -18, 44), (18, -18, 44), (18, 18, 44), (-18, 18, 44)])
+                    for roof in people.umbrella_roofs():
+                        site.scenery.models[table].shelter(roof)
                 site.sat.append(at)
                 stand(site, table, at, 90 * (number % 2))
                 number += 1
+
+
+def walls_on_the_ground(site):
+    """Every solid box that someone on the ground could walk into, as its west, south, east and north sides in metres."""
+    result = []
+    for name, (x, y, z), heading in site.scenery.pieces:
+        cos, sin = (round(turned(math.radians(heading))) for turned in (math.cos, math.sin))
+        for kind, *corners in site.scenery.models[name].boxes:
+            if kind == 'solid' and corners[0][2] + z < 28 and corners[1][2] + z > 0:
+                xs = [(x + east * cos - north * sin) / SCALE for east, north, _ in corners]
+                ys = [(y + east * sin + north * cos) / SCALE for east, north, _ in corners]
+                result.append((min(xs), min(ys), max(xs), max(ys)))
+    return result
 
 
 def walkers(site):
@@ -995,16 +1009,23 @@ def walkers(site):
             crowded.append(((x / SCALE, y / SCALE), 0.7))
     for points, _ in PAVILIONS.values():
         crowded += [((x, y), 1.2) for x, y in points]
-    buildings = [b[0] for b in BUILDINGS.values()]
+    walls = walls_on_the_ground(site)
 
-    def check(points):
+    def walled(at, room):
+        return any(west - room < at[0] < east + room and south - room < at[1] < north + room for west, south, east, north in walls)
+    for at in site.standing:
+        assert not walled(at, 0.5), f'someone at {at} stands in a wall'
+    for at in site.sat:
+        assert not walled(at, 1.6), f'a table at {at} stands in a wall'
+
+    def check(points, clear=0.5):
         for a, b in zip(points, points[1:] + points[:1]):
             for step in range(int(math.dist(a, b) * 2) + 1):
                 t = step / (int(math.dist(a, b) * 2) + 1)
                 at = tuple(a[axis] + (b[axis] - a[axis]) * t for axis in (0, 1))
                 for other, room in crowded:
                     assert math.dist(at, other) >= room, f'a walker at {at} walks into what stands at {other}'
-                assert not inside_any(buildings, *at, -INSET + 0.5), f'a walker at {at} walks into a wall'
+                assert not walled(at, clear), f'a walker at {at} walks into a wall'
     number = 0
     for points, how_many in WALKS:
         check(points)
@@ -1019,7 +1040,7 @@ def walkers(site):
                 site.scenery.stroll([child_model(site, number), child_model(site, number, 2)], way, speed=pace * SCALE, start=start - 1.3, time=0.2)
             number += 1
     ring = [(TREE[0] + 7.6 * math.cos(turn * math.pi / 6), TREE[1] + 7.6 * math.sin(turn * math.pi / 6)) for turn in range(12)]
-    check(ring)
+    check(ring, 0.15)                     # Children are small, and the tree's own corners are bare air.
     for runner in range(3):
         site.scenery.stroll([child_model(site, runner * 2), child_model(site, runner * 2, 2)], [(x * SCALE, y * SCALE, 0) for x, y in ring],
                             speed=2.4 * SCALE, start=runner * 0.9, time=0.14)

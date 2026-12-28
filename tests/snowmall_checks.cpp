@@ -250,6 +250,32 @@ std::vector<awning> awnings(world::theatre const &mall) {
   return result;
 }
 
+// The sides of the café tables' umbrellas as they are drawn near, each cut a little short of the pole, round which they meet.
+std::vector<awning> umbrellas(world::theatre const &mall) {
+  std::vector<awning> result;
+  for(auto const &piece : mall.scenery->pieces) {
+    auto const &model{mall.scenery->models[piece.model]};
+    if(!model.name.starts_with("cafe_table_")) continue;
+    // a quarter turn anticlockwise at most
+    bool const turned{piece.attitude.heading != 0};
+    for(auto const &shape : model.shapes) {
+      auto const *const side{std::get_if<resources::polygon>(&shape)};
+      if(!side || side->vertices.size() != 3 || side->vertices[0].z >= 2'000) continue;
+      auto placed{[&](double const x, double const y, double const z){
+        return maths::world_position{piece.position.x + static_cast<int32_t>((turned ? -y : x) * 2), piece.position.y + static_cast<int32_t>((turned ? x : y) * 2),
+                                     piece.position.z + static_cast<int32_t>(z * 2)};
+      }};
+      auto between{[&](size_t const corner, double const share){
+        auto const &rim{side->vertices[corner]};
+        auto const &pole{side->vertices[2]};
+        return placed(std::lerp(pole.x, rim.x, share), std::lerp(pole.y, rim.y, share), std::lerp(pole.z, rim.z, share));
+      }};
+      result.push_back({.corners{between(0, 1), between(1, 1), between(1, 0.02), between(0, 0.02)}, .lowest{between(0, 1).z}});
+    }
+  }
+  return result;
+}
+
 void world_checks() {
   // The mall: a runway, its tower and four aircraft, nothing to fight, and all of it in the start's neighbourhood.
   auto const mall{world::load_theatre(mall_name)};
@@ -290,6 +316,9 @@ void world_checks() {
     return std::ranges::all_of(shelter.corners, [&](maths::world_position const &corner){return corner.z == shelter.corners[0].z;});
   }};
   for(auto const &shelter : mall.scenery->snow->shelters | std::views::filter(level)) covers.push_back({.corners{shelter.corners}, .lowest{shelter.corners[0].z}});
+  auto const sides{umbrellas(mall)};
+  require(sides.size() == 14 * 8, "the mall's umbrellas weren't found");
+  covers.append_range(sides);
   auto open{*mall.scenery->snow};
   open.shelters.clear();
   for(auto const &roof : covers | std::views::stride(3)) {
@@ -310,6 +339,20 @@ void world_checks() {
     }
     require(next == falling.end(), "the mall's roofs change the snow outside them");
   }
+  // an umbrella is small, so several times are tried under each, right out to its rim
+  unsigned int kept_out{0};
+  for(auto const &umbrella : sides | std::views::chunk(8)) {
+    maths::world_position const eye{umbrella[0].corners[2].x, umbrella[0].corners[2].y, on_foot_height};
+    for(double const seconds : {2.0, 12.0, 18.0, 31.0}) {
+      auto under{[&](graphics::snowflake const &flake){
+        vec3<double> const at{eye.x + flake.offset.x * 2, eye.y + flake.offset.y * 2, eye.z + flake.offset.z * 2};
+        return std::ranges::any_of(umbrella, [&](awning const &side){return side.within(at.x, at.y) > 10 && side.height(at.x, at.y) - at.z > 10;});
+      }};
+      kept_out += static_cast<unsigned int>(std::ranges::count_if(graphics::falling_snow(open, eye, seconds, 0), under));
+      require(std::ranges::none_of(graphics::falling_snow(*mall.scenery->snow, eye, seconds, 0), under), "it snows under an umbrella in the mall");
+    }
+  }
+  require(kept_out > 100, "too few flakes try the mall's umbrellas");
 }
 
 void christmas_checks() {
@@ -325,10 +368,20 @@ void christmas_checks() {
   }};
   require(how_many("santa_sign") == 1 && std::ranges::count_if(scenery.strollers, [&](auto const &stroller){return shown_by(stroller, "santa");}) == 1, "there isn't one Santa");
   require(how_many("child_") > 16 && how_many("shopper_") > 40 && how_many("tree_tiers") == 1, "there is no line for Santa, no crowd or no tree");
+  // whoever stands or sits does so clear of the walls
+  for(auto const &piece : scenery.pieces) {
+    auto const &name{scenery.models[piece.model].name};
+    if(!name.starts_with("child_") && !name.starts_with("shopper_") && !name.starts_with("cafe_table_")) continue;
+    require(!resources::in_solid(scenery, {piece.position.x, piece.position.y, piece.position.z + 100}), "someone stands in a wall");
+  }
   auto const solid{resources::solid_boxes(scenery)};
   unsigned int walkers{0};
   for(auto const &stroller : scenery.strollers) {
-    if(stroller.loop.size() == 1) continue;
+    if(stroller.loop.size() == 1) {
+      auto const &at{stroller.loop[0]};
+      require(shown_by(stroller, "tree_") || !resources::in_solid(scenery, {at.x, at.y, at.z + 100}), "someone waits in a wall");
+      continue;
+    }
     ++walkers;
     for(unsigned int second{0}; second != 400; ++second) {
       auto const at{graphics::stroll(stroller, second).position};
