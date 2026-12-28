@@ -1,9 +1,12 @@
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
+#include <format>
 #include <iostream>
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include "game/key_input.h"
 #include "game/session.h"
 #include "resources/assets.h"
 #include "world/training.h"
@@ -82,8 +85,10 @@ void check_left(geometry_bank const &geometry) {
   /// Left at once, the aircraft's time runs out with the pilot on foot; from then on it is no longer theirs
   sortie one{geometry, training(geometry)};
   auto &session{one.session};
+  require(!session.walked_freely(), "a pilot aboard is said to walk");
   one.leave();
   one.require_pilots_own("on stepping out");
+  require(session.walked_freely(), "a pilot on foot is not said to walk");
   one.wait(lifetime + 10);
   require(one.aircraft().flags == 0, "an aircraft left behind outlasted its time");
   one.require_pilots_own("once the aircraft ran out of time");
@@ -128,6 +133,7 @@ void check_flown(geometry_bank const &geometry) {
   const_cast<game::person_state &>(session.pilot()).position = maths::world_position{session.craft().position};
   one.wait(5);
   require(session.player() == game::player_mode::in_aircraft, "the pilot could not board their aircraft again");
+  require(!session.walked_freely(), "a pilot who boarded again is still said to walk");
 }
 
 void check_time_left(geometry_bank const &geometry) {
@@ -194,6 +200,60 @@ void check_destroyed(geometry_bank const &geometry) {
     one.require_pilots_own("with a wreck to fly by remote control");
     one.aircraft().flags = 0;                                                  // as anything else that takes it away
     one.require_pilots_own("once nothing was left of the aircraft");
+  }
+}
+
+void check_keys(geometry_bank const &geometry) {
+  /// The keys and the tilt turn the pilot, and their view, as fast with the aircraft gone as beside it, in fast forward too
+  auto degrees{[](maths::angle const angle){return maths::word(angle) * 360.0 / 65'536.0;}};
+  for(bool const gone : {false, true}) {
+    for(bool const fast : {false, true}) {
+      sortie one{geometry, training(geometry)};
+      auto &session{one.session};
+      one.leave();
+      if(gone) one.expire();
+      double now{0};
+      session.update_frame(now, {});
+      // A second of each: right and up by key, then a swivel to the left and a tilt back, a degree and half a degree a frame.
+      for(bool const tilting : {false, true}) {
+        auto const before{session.camera().attitude};
+        for(unsigned int frame{0}; frame != 60; ++frame) {
+          game::input_state input;
+          if(tilting) {
+            input.look_yaw = 182;
+            input.look_pitch = 91;
+          } else {
+            game::walk_by_keys(input, {.right{true}, .up{true}});
+          }
+          session.update_frame(now += 1.0 / 60, input, fast);
+        }
+        auto const after{session.camera().attitude};
+        double const turned{degrees(static_cast<maths::angle>(after.heading - before.heading))};
+        double const looked{degrees(static_cast<maths::angle>(before.pitch - after.pitch))};
+        require(std::abs(turned - (tilting ? 60 : -game::key_turn_rate)) < 1.5 && std::abs(looked - (tilting ? -30 : game::key_look_rate)) < 1.5,
+                std::format("{} turned the view {:+.1f} and {:+.1f} degrees{}{}", tilting ? "the tilt" : "keys", turned, looked, gone ? " with the aircraft gone" : "", fast ? " in fast forward" : ""));
+        require(session.viewing_on_foot() && session.camera().attitude.heading == session.pilot().attitude.heading && session.walked_freely(), "the view isn't the pilot's own");
+      }
+    }
+  }
+}
+
+void check_stick(geometry_bank const &geometry) {
+  /// The stick that flew the aircraft by remote control doesn't turn the pilot in the frame it is destroyed in, but does after
+  for(double const seconds : {1.0 / 60, 0.2}) {
+    sortie one{geometry, training(geometry)};
+    auto &session{one.session};
+    one.leave();
+    session.press(game::action::toggle_remote);
+    one.wait(3);
+    require(session.remote_control() && !session.walked_freely(), "the aircraft is not flown by remote control, or its pilot is said to walk");
+    auto const before{session.pilot().attitude};
+    one.aircraft().type = world::object_type::destroyed_fuel_dump;
+    game::input_state const input{.stick{.roll{512}, .pitch{512}}};
+    session.advance_time(input, seconds);
+    require(!session.remote_control() && session.pilot().attitude.heading == before.heading && session.pilot().attitude.pitch == before.pitch, "the stick that flew the aircraft turned the pilot as it was destroyed");
+    session.advance_time(input, seconds);
+    require(session.pilot().attitude.heading != before.heading && session.walked_freely(), "the stick doesn't turn the pilot once the aircraft is gone");
   }
 }
 
@@ -390,6 +450,8 @@ int main() {
     {"time left", check_time_left},
     {"remote", check_remote},
     {"destroyed", check_destroyed},
+    {"keys", check_keys},
+    {"stick", check_stick},
     {"slot", check_slot},
     {"tower", check_tower},
     {"tower again", check_tower_again},

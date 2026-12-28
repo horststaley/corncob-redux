@@ -623,8 +623,8 @@ struct steered_walk {
       auto what{steering.steer(input, keys, tilt && tilt->measured ? tilt : std::nullopt, device.centre.taken(), walk.pilot(), clock, looking_around)};
       auto const before{walk.pilot().attitude.heading};
       clock += 1.0 / 60;
-      steering.took(walk.update_frame(clock, input, fast));
-      if(!walk.walked_freely()) what = what.captured();
+      double const seconds{walk.update_frame(clock, input, fast)};
+      what = steering.took(what, seconds, walk.walked_freely());
       by_key = by_key || what.by_key;
       by_tilt = by_tilt || what.by_tilt;
       turned -= degrees(static_cast<maths::angle>(walk.pilot().attitude.heading - before));
@@ -849,8 +849,8 @@ void key_checks() {
       for(int frame{0}; frame != still; ++frame) {
         auto const tilt{paused.device.frame(held(0, 40), {.flying{true}}, 1)};
         game::input_state input;
-        paused.steering.steer(input, up, tilt, paused.device.centre.taken(), paused.walk.pilot(), paused.clock);
-        paused.steering.took(paused.walk.update_frame(paused.clock, input, fast));
+        auto const asked{paused.steering.steer(input, up, tilt, paused.device.centre.taken(), paused.walk.pilot(), paused.clock)};
+        paused.steering.took(asked, paused.walk.update_frame(paused.clock, input, fast), paused.walk.walked_freely());
       }
       paused.hold_for(0.1, 0, 40, up, fast);
       paused.hold_for(0.5, 0, 40, {}, fast);
@@ -869,11 +869,63 @@ void key_checks() {
     for(int frame{0}; frame != 60; ++frame) {
       auto const tilt{even.device.frame(held(0, 30), {.flying{true}}, 1)};
       game::input_state input;
-      even.steering.steer(input, up, tilt, even.device.centre.taken(), even.walk.pilot(), even.clock);
-      even.steering.took(even.walk.update_frame(even.clock, input, fast));
+      auto const asked{even.steering.steer(input, up, tilt, even.device.centre.taken(), even.walk.pilot(), even.clock)};
+      even.steering.took(asked, even.walk.update_frame(even.clock, input, fast), even.walk.walked_freely());
     }
+    // Nor does a key or a swivel turn the pilot in them, nor is said to.
+    auto swivelling{even.device.frame(held(0, 30), {.flying{true}}, 1)};
+    swivelling->swivel = 10;
+    game::input_state idle;
+    auto const asked{even.steering.steer(idle, {}, swivelling, even.device.centre.taken(), even.walk.pilot(), even.clock)};
+    auto const none{even.steering.took(asked, even.walk.update_frame(even.clock, idle, fast), even.walk.walked_freely())};
+    require(asked.by_tilt && !none.by_tilt && !none.by_key && none.swivel == 0, "a swivel is said to turn the pilot while paused");
     even.hold_for(0.5, 0, 30, {}, fast);
     require(std::abs(even.view() - before - tilt_walk_look(radians(10), 1)) < 0.1, std::format("a key held while paused left the view at {:+.2f} from {:+.2f}", even.view(), before));
+    // Thrown out high up, the pilot tumbles, and swings below a parachute, which moves the view meanwhile. A key pressed in
+    // that leaves nothing of it, the tilt then holding the view level; with tilt off, nothing but a key moves it after.
+    for(bool const parachute : {false, true}) {
+      for(double const seconds : {1 / 60.0, 1.0}) {
+        for(bool const tilting : {true, false}) {
+          steered_walk thrown{duo(TILT_LANDSCAPE_RIGHT), geometry};
+          thrown.walk.start_in_aircraft({0, 0, 720}, {});
+          thrown.walk.relocate({.title{}, .position{0, 0, 200'000}});
+          thrown.walk.press(game::action::eject);
+          if(parachute) thrown.walk.press(game::action::parachute);
+          thrown.step_out(0, 40);
+          auto const flat{[](double){return held(0, 40);}};
+          thrown.hold_for(parachute ? 2 : 0.5, flat, {}, false, 0, tilting);
+          auto const &pilot_now{thrown.walk.pilot()};
+          require(parachute ? pilot_now.swing_frames > 0 : pilot_now.tumble.y != 0, std::format("the pilot of case {} neither tumbles nor swings", parachute));
+          require(std::abs(thrown.view()) > 3, std::format("tumbling or swinging, the view was {:+.1f}", thrown.view()));
+          thrown.hold_for(seconds, flat, up, fast, 0, tilting);
+          // The rest of a key's second, once the swing it ends or in fast forward the tumble is over, raises the view from level.
+          double const most{seconds > 0.5 ? game::key_look_rate + 1 : 1.1};
+          for(int wait{0}; wait != 60 && (pilot_now.tumble.y != 0 || pilot_now.swing_frames > 0); ++wait) thrown.hold_for(1, flat, {}, false, 0, tilting);
+          thrown.hold_for(0.5, 0, 40);
+          if(tilting || seconds < 0.5) {
+            require(thrown.view() > -0.05 && thrown.view() < (parachute || fast ? most : 0.05),
+                    std::format("a key held {:.2f} s in a {} left the view at {:+.2f}", seconds, parachute ? "swing" : "tumble", thrown.view()));
+          }
+        }
+      }
+    }
+    // A key pressed before the parachute opened raises the view after the swing as it did before.
+    steered_walk falling{duo(TILT_LANDSCAPE_RIGHT), geometry};
+    falling.walk.start_in_aircraft({0, 0, 720}, {});
+    falling.walk.relocate({.title{}, .position{0, 0, 200'000}});
+    falling.walk.press(game::action::eject);
+    falling.step_out(0, 40);
+    for(int wait{0}; wait != 100 && falling.walk.pilot().tumble.y != 0; ++wait) falling.hold_for(0.1, 0, 40);
+    falling.hold_for(0.5, 0, 40, up, fast);
+    falling.hold_for(0.1, 0, 40);
+    double const high{falling.view()};
+    require(std::abs(high - 30) < 1.1 && !falling.walk.pilot().standing, std::format("falling, half a second of a key looked {:+.1f} degrees up", high));
+    falling.walk.press(game::action::parachute);
+    falling.hold_for(1, 0, 40);
+    require(falling.walk.pilot().swing_frames > 0 && std::abs(falling.view() - high) > 3, "the pilot doesn't swing");
+    falling.hold_for(1 / 60.0, 0, 40, up);
+    falling.hold_for(0.5, 0, 40);
+    require(std::abs(falling.view() - high) < 1.1, std::format("a swing left a view raised by {:+.1f} degrees at {:+.1f}", high, falling.view()));
     // Stepping out with tilt off takes a centre too, which levels nothing the keys raise afterwards.
     steered_walk off{duo(TILT_LANDSCAPE_RIGHT), geometry};
     off.step_out(0, 40, 0);

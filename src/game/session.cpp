@@ -622,8 +622,13 @@ void session::enter_aircraft(unsigned int const index) {
   notice = boarded_notice;
 }
 
-void session::drop_walking_stick(input_state &input) {
-  /// What turned the pilot doesn't fly the aircraft they have just climbed into
+bool session::walks() const noexcept {
+  /// Whether the stick turns the pilot on foot, rather than flies an aircraft from inside it or by remote control
+  return mode == player_mode::on_foot && !remote;
+}
+void session::drop_stick(input_state &input) {
+  /// What turned the pilot doesn't fly the aircraft they have just climbed into, nor what flew one by remote control turn the
+  /// pilot once it is gone
   input.stick.roll = input.stick.pitch = 0;
   input.accelerated_walking = false;
 }
@@ -907,6 +912,7 @@ void session::update_person(input_state const &input, flight::time_step const st
 }
 
 void session::advance(input_state const &input, std::optional<std::function_ref<void()>> const draw_frame) {
+  free_on_foot = false;
   advance_step(input, {}, draw_frame);
 }
 void session::advance_step(input_state const &requested, flight::time_step const step, std::optional<std::function_ref<void()>> const draw_frame) {
@@ -979,12 +985,12 @@ void session::advance_step(input_state const &requested, flight::time_step const
   // The step begins with the first player, whoever is chosen, and each later stage with the player the last ended with, as
   // changing player costs the N64 more than some stages do. A stage's order is the same every step.
   select(0);
-  bool const walked{!other && mode == player_mode::on_foot && !remote};
+  bool const walked{walks()};
   auto each_player{[&](auto &&stage){
     for(unsigned int const player : {selected, selected ^ 1u}) {
       if(!playing[player]) continue;
       select(player);
-      if(walked && mode == player_mode::in_aircraft) drop_walking_stick(inputs[player]);
+      if(!other && walks() != walked) drop_stick(inputs[player]);
       stage(inputs[player]);
     }
   }};
@@ -1143,7 +1149,7 @@ void session::move_player(input_state const &input, actor_effects const &effects
   looking = look_mode || input.view.modifier;
   auto flight_input{input};
   auto const person_before{person.position};                                   // before a capture's approach moves the pilot too
-  free_on_foot = free_on_foot || (mode == player_mode::on_foot && !effects.capture_pending);
+  free_on_foot = free_on_foot || (walks() && !effects.capture_pending);
   if(mode == player_mode::on_foot && effects.capture_pending) {
     remote = false;
     auto const delta{effects.approach_target - person.position};

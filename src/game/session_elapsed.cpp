@@ -23,7 +23,7 @@ void session::advance_time(input_state const &requested, double seconds) {
   // Two players' steps cost the N64 nearly twice one's, so theirs are as few as the original's own step allows.
   if(other) longest = seconds / std::ceil(seconds / timing::seconds_per_step);
 #endif // N64
-  bool const walked{mode == player_mode::on_foot && !remote && !other};
+  bool const walked{walks()};
   while(seconds > 1e-12 && !paused && !visiting_tower && !finished()) {
     double const duration{std::min(seconds, longest)};
     elapsed_phase += duration;
@@ -35,7 +35,7 @@ void session::advance_time(input_state const &requested, double seconds) {
     }, std::nullopt);
     input.look_yaw = input.look_pitch = 0;
     second_input.look_yaw = second_input.look_pitch = 0;
-    if(walked && mode == player_mode::in_aircraft) drop_walking_stick(input);  // For the frame's other steps too.
+    if(!other && walks() != walked) drop_stick(input);                         // For the frame's other steps too.
     seconds -= duration;
   }
 }

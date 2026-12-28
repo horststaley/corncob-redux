@@ -1202,11 +1202,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
         // As the session's step to come has it, rather than its last.
         bool const looking_around{input.view.modifier || s.game->look_mode_on()};
         turned = s.steering.steer(input, game::held_walking_keys(down), walking_by_tilt ? tilt : std::nullopt, held.centres, s.game->pilot(), now, looking_around);
-        if(s.halted()) {
-          turned = {};
-        } else {
-          s.swivelled += walking_by_tilt ? tilt->swivelled : 0;
-        }
+        if(walking_by_tilt && !s.halted()) s.swivelled += tilt->swivelled;
       }
       input.weapons.gun = input.weapons.gun || held.gun;
       input.weapons.missile = input.weapons.missile || held.missile;
@@ -1227,8 +1223,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       // fast-forward is held, which the simulator's runs never do.
       bool const walked_live{s.walked >= 0 && s.walking_live()};
       double const simulated{s.game->update_frame(now, input, fast_forwarding)};
-      s.steering.took(simulated);
-      if(!s.game->walked_freely()) turned = turned.captured();
+      if(afoot) turned = s.steering.took(turned, simulated, s.game->walked_freely());
       s.turned_by_key = s.turned_by_key || turned.by_key;
       s.turned_by_tilt = s.turned_by_tilt || turned.by_tilt;
       s.swivel_turned += turned.swivel;

@@ -71,12 +71,16 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
   }
   looked_from.reset();
   looked_at.reset();
-  bool const centred{centres != centre || levelling};
-  if(centred) {
+  if(centres != centre) {
     centre = centres;
     moved = false;
     raised = 0;
+    unheld = true;
   }
+  // The session moves the view of a pilot who tumbles or swings, and a key's part in that is soon gone.
+  bool const thrown{pilot.swing_frames > 0 || pilot.tumble.y != 0};
+  if(thrown) moved = false;
+  if(thrown || !tilt) unheld = true;
   if(tilt) {
     auto steady{*tilt};
     if(key_turned && now - *key_turned < rest) steady.deflection.roll = steady.swivel = 0;
@@ -84,25 +88,27 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
     walk_by_tilt(input, steady, pilot, raised);
     turned.by_tilt = (input.stick.roll != 0 && !looking_around) || input.look_yaw != 0;
     turned.swivel = steady.swivel;
-    // A key moves the view on from where it is, but from level where a centre was just taken.
-    if(keys.looking() && !centred) input.look_pitch = 0;
+    // A key moves the view on from where the tilt held it, which it does first after a centre, a tumble or a swing.
+    if(keys.looking() && !unheld) input.look_pitch = 0;
   }
-  if(keys.looking()) {
+  if(keys.looking() && !thrown) {
     if(tilt) looked_from = look_of(*tilt);
     else looked_at = pitch;
   }
-  levelling = centred && tilt && keys.looking();
+  holding = tilt && !thrown;
   game::walk_by_keys(input, keys);
   return turned;
 }
 
-void walking_steering::took(double const seconds) noexcept {
-  if(seconds > 0) {
-    levelling = false;
-  } else {
+walking_turned walking_steering::took(walking_turned const &asked, double const seconds, bool const freely) noexcept {
+  if(seconds <= 0) {
     looked_from.reset();
     looked_at.reset();
+    return {};
   }
+  if(holding) unheld = false;
+  // A capture drops the stick, and with it all but the swivel.
+  return freely ? asked : walking_turned{.by_tilt{asked.swivel != 0}, .swivel{asked.swivel}};
 }
 
 } // namespace corncob::ios
