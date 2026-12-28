@@ -364,6 +364,7 @@ def building(site, name):
                 site.polygon(name, awning, [at(u0 - 4, 50, 22), at(u1 + 4, 50, 22), at(u1 + 4, 64, 0.8), at(u0 - 4, 64, 0.8)],
                              distant=False, by=wall((u0 + u1) / 2))
                 panel(awning, u0 - 4, u1 + 4, 44, 50, 22, far=False)
+                site.cell(name, *wall((u0 + u1) / 2))[0].shelter_along(at, u0 - 4, u1 + 4, 22, 64)
         elif not garage:                  # A big store: tall windows, lit, and doors under a snowy canopy in the middle.
             windows = int(length // 150)
             for window in range(windows):
@@ -379,6 +380,7 @@ def building(site, name):
                 site.polygon(name, WHITE, [at(middle - 64, 70, 40), at(middle + 64, 70, 40), at(middle + 64, 76, 0.8), at(middle - 64, 76, 0.8)],
                              distant=False, by=wall(middle))
                 panel(east_west, middle - 64, middle + 64, 62, 70, 40, far=False)
+                site.cell(name, *wall(middle))[0].shelter_along(at, middle - 64, middle + 64, 40, 76)
     site.flat(name, WHITE, scaled(inset(outline, INSET - 1 / SCALE)), top)   # As far as its snow's edge, a unit out from the walls.
     # The solid boxes, in slices as wide as their widest, so that nobody gets into a slanting wall, or is stopped more than 12 from it.
     for y0, a, b, y1, c, d in trapezoids(points, site.PIECE * 2, 12):

@@ -195,6 +195,16 @@ class Model:
         """A box that no snow falls in, in a world that has snow."""
         self.boxes.append(('shelter', low, high))
 
+    def shelter_along(self, at, u0, u1, deep, high):
+        """Keeps the snow out from under an awning, `deep` out from a wall and `high` over the ground, from `u0` to `u1`
+        along it, where `at` places a point by its `u`, height and depth. A slanting wall takes it in slices, as boxes
+        stand along the axes."""
+        (ax, ay, _), (bx, by, _) = at(u0, 0, 0), at(u1, 0, 0)
+        slices = max(1, math.ceil(min(abs(bx - ax), abs(by - ay)) / 10))
+        for number in range(slices):
+            corners = [at(u0 + (u1 - u0) * (number + end) / slices, 0, depth) for end in (0, 1) for depth in (0, deep)]
+            self.shelter((min(c[0] for c in corners), min(c[1] for c in corners), 0), (max(c[0] for c in corners), max(c[1] for c in corners), high))
+
     def screen(self, low, high):
         """A box within walls that nothing is seen through, so that what is wholly behind it isn't drawn."""
         self.boxes.append(('screen', low, high))

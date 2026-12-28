@@ -47,8 +47,9 @@ Two things are changed from the real place:
 
 Every building is solid, with the plant and the glass house on the roofs. The
 pavilion and the two canopies over the walkways are solid roofs on posts: an
-aircraft can fly under them, and no snow falls there. Posts, awnings, lanterns,
-trees and parked cars stop nothing.
+aircraft can fly under them. No snow falls there, or under the shops' awnings and
+the big stores' canopies. Posts, awnings, canopies over doors, lanterns, trees
+and parked cars stop nothing.
 
 ## The snow
 
@@ -79,7 +80,7 @@ be far faster than:
 | GPU with haze, sun lighting, smooth edges and glow | 122 ms | 120 ms | 90 ms | 106 ms |
 
 Working out where the 77,000 flakes are, and which 14,000 or so show round the
-eye, takes about 0.35 ms of that, in either renderer. The rest is drawing them. The
+eye, takes about 0.7 ms of that, in either renderer. The rest is drawing them. The
 other work moves these figures by several milliseconds from run to run, more than
 the snow costs the long walk with the looks on.
 

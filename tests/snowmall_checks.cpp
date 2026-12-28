@@ -189,6 +189,44 @@ void world_checks() {
               || std::abs(flake.offset.z) * 2 >= middle.z - shelter.low.z, "it snows under the mall's roofs");
     }
   }
+  // nor does it snow under any awning or canopy that is drawn, whatever its shelter: a wide strip that slopes down from a wall and is seen from both sides
+  unsigned int awnings{0};
+  for(auto const &piece : mall.scenery->pieces) {
+    auto const &model{mall.scenery->models[piece.model]};
+    for(auto const &[shape, face] : std::views::zip(model.shapes, model.faces)) {
+      auto const *const strip{std::get_if<resources::polygon>(&shape)};
+      if(!strip || face || strip->vertices.size() != 4 || piece.attitude.heading != 0) continue;
+      std::array<maths::world_position, 4> corners;
+      for(auto const &[corner, vertex] : std::views::zip(corners, strip->vertices)) {
+        corner = {piece.position.x + vertex.x * 2, piece.position.y + vertex.y * 2, piece.position.z + vertex.z * 2};
+      }
+      auto const [lowest, highest]{std::ranges::minmax(corners | std::views::transform(&maths::world_position::z))};
+      // how far a place is within each side, whichever way round the corners go
+      auto within{[&](double const x, double const y){
+        double least{std::numeric_limits<double>::infinity()};
+        double most{-least};
+        for(size_t i{0}; i != 4; ++i) {
+          auto const &from{corners[i]};
+          auto const &to{corners[(i + 1) % 4]};
+          double const along_x{static_cast<double>(to.x) - from.x};
+          double const along_y{static_cast<double>(to.y) - from.y};
+          double const across{(along_x * (y - from.y) - along_y * (x - from.x)) / std::hypot(along_x, along_y)};
+          least = std::min(least, across);
+          most = std::max(most, across);
+        }
+        return std::max(least, -most);
+      }};
+      double const middle_x{(static_cast<double>(corners[0].x) + corners[2].x) / 2};
+      double const middle_y{(static_cast<double>(corners[0].y) + corners[2].y) / 2};
+      if(lowest < 4'000 || highest > 8'000 || highest - lowest < 300 || within(middle_x, middle_y) < 800) continue;
+      ++awnings;
+      maths::world_position const under{static_cast<int32_t>(middle_x), static_cast<int32_t>(middle_y), 1'100};
+      for(auto const &flake : graphics::falling_snow(*mall.scenery->snow, under, 5, 0)) {
+        require(within(under.x + flake.offset.x * 2, under.y + flake.offset.y * 2) < 10 || under.z + flake.offset.z * 2 > lowest, "it snows under an awning in the mall");
+      }
+    }
+  }
+  require(awnings > 100, "the mall's awnings weren't found");
 }
 
 void hidden_checks() {
