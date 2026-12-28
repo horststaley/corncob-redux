@@ -82,7 +82,7 @@ play() {
     kill_app
   elif (( ended != 0 )) && [[ $name != crash ]]; then
     complain "the run $name ended with $ended"
-  elif ! grep -q '^presented: ' "$out/$name.log"; then
+  elif ! up "$out/$name.log"; then
     complain "the run $name never showed its screen"
   else
     return 0
@@ -162,7 +162,7 @@ start() {
   within 600 xcrun simctl launch --console-pty --terminate-running-process "$device" "$bundle" --skip-intro --no-sound --no-music "$@" > "$out/$name.log" 2>&1 &
   launched=$!
   local began=$SECONDS
-  until grep -q '^presented: ' "$out/$name.log"; do
+  until up "$out/$name.log"; do
     if (( SECONDS - began >= 240 )) || ! kill -0 "$launched" 2> /dev/null; then
       complain "the run $name never showed its screen"
       break
