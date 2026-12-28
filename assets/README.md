@@ -83,3 +83,27 @@ where it has one, such as the orb.
 file and its SHA-256; `python3 tools/make_cobworks.py --check` confirms that
 each holds what the script writes. [docs/cobworks](../docs/cobworks) shows the
 store.
+
+# Stanfrost Shopping Center, GEN-245's mall
+
+`worlds/snowmall/` holds GEN-245's open-air shopping centre at Christmas, under
+falling snow: its objects (`snowmall.cct`), its briefing (`snowmall.twr`), and
+its shops, walkways, car parks, roads, trees and cars, and the snow, as [world
+scenery](../docs/world-scenery.md) (`snowmall.scenery`). It is written for this
+fork by `tools/make_snowmall.py`.
+
+Its layout, where the buildings, walkways, car parks and roads are, follows a
+real open-air mall's, from OpenStreetMap's data, simplified, turned and scaled:
+© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under
+the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+The outlines in `tools/make_snowmall.py` and the layout in `snowmall.scenery` are
+derived from that data and are under the same licence. Everything else is
+original work: the names and signs are made up, and no real mall's, shop's or
+city's name, logo or sign is used. The briefing's first line, the sun, gravity,
+air, stars and atmosphere, is Morning's, from the original's `morning.twr`, but
+for a smaller, paler sun. Its objects place the original game's own object types
+as COBWORKS's do.
+[worlds/snowmall/provenance.json](worlds/snowmall/provenance.json) lists every
+file and its SHA-256; `python3 tools/make_snowmall.py --check` confirms that
+each holds what the script writes. [docs/snowmall](../docs/snowmall) shows the
+mall.

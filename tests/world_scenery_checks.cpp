@@ -106,6 +106,74 @@ void format_checks() {
   refused("scenery 1\nmodel a\npoint 1  0 0 0\nplace a 0 0 0 0\npoint 2  0 0 0\n", "scenery line 5: a shape follows the model it belongs to");
 }
 
+void face_checks() {
+  /// Faces and screens as they are read, and what of them is drawn: a face to an eye in front of it, however its piece is turned, and nothing wholly behind a screen
+  auto const read{resources::parse_world_scenery(
+    "scenery 1\n"
+    "model sign\n"
+    "line 0  0 0 0  0 0 100\n"
+    "face 6  0 0 0  0 100 0  0 100 100  0 0 100\n"                             // anticlockwise to an eye in the east
+    "model wall\n"
+    "polygon 7  0 -500 0  0 500 0  0 500 500  0 -500 500\n"
+    "screen -20 -490 0  -10 490 490\n"
+    "place sign 10000 20000 300 0\n"
+    "place wall 10000 20000 300 90\n")};
+  auto const &sign{read.models[0]};
+  require(sign.shapes.size() == 2 && sign.faces.size() == 2 && !sign.faces[0] && sign.faces[1], "a face was misread");
+  require(sign.faces[1]->normal.x > 0 && sign.faces[1]->normal.y == 0 && sign.faces[1]->normal.z == 0 && sign.faces[1]->offset == 0, "a face's front was misread");
+  require(sign.bounds.low.x == 0 && sign.bounds.high.y == 100 && sign.bounds.high.z == 100, "a model's box was misread");
+  require(read.screens.size() == 1 && read.screens[0].low == maths::world_position{9'020, 19'960, 300} && read.screens[0].high == maths::world_position{10'980, 19'980, 1'280},
+          "a turned screen was misplaced");
+  require(resources::solid_boxes(read).empty(), "a screen is solid");
+  require(resources::parse_world_scenery("scenery 1\nmodel wall\nscreen 0 0 0 1 1 1\nplace wall 0 0 0 0\n").screens.size() == 1, "a model of screens alone was misread");
+  refused("scenery 1\nface 6  0 0 0  1 0 0  1 1 0\n", "a shape follows the model it belongs to");
+  refused("scenery 1\nmodel a\nface 6  0 0 0  1 0 0  2 0 0\n", "a face's corners are not all on one line");
+  refused("scenery 1\nmodel a\nface 6  0 0 0  1 0 0\n", "polygon needs at least 3 corners");
+  refused("scenery 1\nmodel a\nface 0x44ce  0 0 0  1 0 0  0 1 0\n", "never a colour variable");
+  refused("scenery 1\nscreen 0 0 0 1 1 1\n", "a box follows the model it belongs to");
+  refused("scenery 1\nmodel a\nscreen 0 0 0 1 1\n", "screen takes its lowest corner x y z and its highest");
+  refused("scenery 1\nmodel a\nscreen 0 0 0 1 1 1\nplace a 0 0 0 45\n", "a model with boxes or shelters turns by whole quarter turns alone");
+  refused("scenery 1\nmodel a\nscreen 0 0 0 9 9 9\nplace a 2147483647 0 0 0\n", "the model's boxes or shelters reach past the world's ends");
+  refused("scenery 1\nmodel a\nscreen 0 0 0 1 1 1\nmodel b\npoint 1  0 0 0\nfar a 100\n", "a far model has no boxes or shelters");
+
+  resources::geometry_bank geometry{resources::engine_data_asset()};
+  auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
+  auto world{world::load_theatre("morning")};
+  graphics::scene_settings settings;
+  settings.resolution = {640, 350};
+  graphics::scene_renderer renderer{geometry, cockpit};
+  renderer.configure(settings);
+  // the polygons that scenery adds to a view from `side` world units east and `aside` north of the pieces, looking at them along the world's axis
+  maths::world_position constexpr middle{3'000'000, 3'000'000, 20'000};
+  auto added{[&](std::string const &scenery, int32_t const side, int32_t const aside, maths::angle const heading){
+    graphics::camera const eye{.position{middle.x + side, middle.y + aside, middle.z}, .attitude{.heading{heading}}, .cockpit{false}};
+    auto count{[&]{
+      maths::random_source random{7};
+      renderer.initialise(eye.position, random);
+      render::framebuffer frame;
+      return renderer.render(world, eye, 0, 0, random, frame).polygons;
+    }};
+    world.scenery.reset();
+    auto const without{count()};
+    world.scenery = std::make_shared<resources::world_scenery const>(resources::parse_world_scenery(scenery));
+    return count() - without;
+  }};
+  maths::angle constexpr west{32'768};
+  maths::angle constexpr north{16'384};
+  auto card{[](std::string_view const shape, int const heading){
+    return std::string{"scenery 1\nmodel card\n"} + std::string{shape} + " 6  0 -100 -100  0 100 -100  0 100 100  0 -100 100\nplace card 3000000 3000000 20000 " + std::to_string(heading) + "\n";
+  }};
+  require(added(card("face", 0), 2'000, 0, west) == 1 && added(card("face", 0), -2'000, 0, 0) == 0, "a face is not drawn from its front alone");
+  require(added(card("face", 180), 2'000, 0, west) == 0 && added(card("face", 180), -2'000, 0, 0) == 1, "a turned face is not drawn from its front alone");
+  require(added(card("face", 45), 2'000, 0, west) == 1 && added(card("face", 45), 0, -2'000, north) == 0 && added(card("face", -45), 0, -2'000, north) == 1,
+          "a face turned part way is not drawn from its front alone");
+  require(added(card("polygon", 0), 2'000, 0, west) == 1 && added(card("polygon", 0), -2'000, 0, 0) == 1, "a polygon is not drawn from both sides");
+  // a screen before the card, seen from the east, and beside it
+  std::string const wall{"model wall\nscreen 200 -200 -200  210 200 200\nplace wall 3000000 3000000 20000 0\n"};
+  require(added(card("polygon", 0) + wall, 2'000, 0, west) == 0 && added(card("polygon", 0) + wall, -2'000, 0, 0) == 1, "a screen does not hide what is behind it alone");
+  require(added(card("polygon", 0) + wall, 2'000, 2'000, west) == added(card("polygon", 0), 2'000, 2'000, west), "a screen hides what is beside it");
+}
+
 void box_checks() {
   /// Solid boxes and the camera's blocks: read in model units, placed in world units, turned by whole quarter turns
   auto const scenery{resources::parse_world_scenery(
@@ -135,8 +203,8 @@ void box_checks() {
   require(placed(3, {1000, 1940, 300}, {1100, 2020, 200'300}), "a box turned back a quarter was misplaced");
   require(placed(4, {-10, -10, -10}, {10, 10, 10}) && boxes[4].camera_only, "the camera's block was misplaced");
   // a box is whole where it stands: one that would reach past the world's ends is refused, not cut short there
-  refused("scenery 1\nmodel wall\nsolid -10 0 0 10 10 10\nplace wall 2147483647 0 0 0\n", "line 4: the model's boxes reach past the world's ends");
-  refused("scenery 1\nmodel wall\nsolid 0 0 0 10 10 10\nplace wall -2147483648 0 0 90\n", "line 4: the model's boxes reach past the world's ends");
+  refused("scenery 1\nmodel wall\nsolid -10 0 0 10 10 10\nplace wall 2147483647 0 0 0\n", "line 4: the model's boxes or shelters reach past the world's ends");
+  refused("scenery 1\nmodel wall\nsolid 0 0 0 10 10 10\nplace wall -2147483648 0 0 90\n", "line 4: the model's boxes or shelters reach past the world's ends");
   require(resources::solid_boxes(resources::parse_world_scenery("scenery 1\nmodel wall\nsolid -10 0 0 10 10 10\nplace wall 2147483627 0 0 0\n"))[0].high.x
             == std::numeric_limits<int32_t>::max(), "a box reaching just to the world's end was misplaced");
   // a walker stops 3 units (300) off a solid box's sides, but one already in it, as after coming down on it, walks on
@@ -175,7 +243,7 @@ void box_checks() {
   refused("scenery 1\nmodel a\nsolid  0 0 0  1 1\n", "solid takes its lowest corner x y z and its highest");
   refused("scenery 1\nmodel a\ncamera_block  0 0 0  1 1 1 1\n", "camera_block takes its lowest corner");
   refused("scenery 1\nmodel a\nsolid  0 0 1  1 1 1\n", "scenery line 3: a box's highest corner is above its lowest on every axis");
-  refused("scenery 1\nmodel a\nsolid  0 0 0  1 1 1\nplace a 0 0 0 45\n", "scenery line 4: a model with boxes turns by whole quarter turns alone");
+  refused("scenery 1\nmodel a\nsolid  0 0 0  1 1 1\nplace a 0 0 0 45\n", "scenery line 4: a model with boxes or shelters turns by whole quarter turns alone");
   refused("scenery 1\nmodel a\nsolid  0 0 0  1073741825 1 1\n", "a box's corner must be a whole number");
   refused("scenery 1\nmodel a\nsolid  -1073741824 0 0  1 1 1\n", "scenery line 3: a box is half the world across at most");
   require(resources::parse_world_scenery("scenery 1\nmodel a\nsolid  -536870912 0 0  536870912 1 1\n").models[0].boxes.size() == 1,
@@ -199,7 +267,7 @@ void far_checks() {
   refused("scenery 1\nmodel a\npoint 1  0 0 0\nfar b 100\n", "scenery line 4: no model is named \"b\" before this one");
   refused("scenery 1\nmodel a\npoint 1  0 0 0\nfar a 100\n", "no model is named \"a\" before this one");
   refused("scenery 1\nmodel a\npoint 1  0 0 0\nmodel b\npoint 1  0 0 0\nfar a 100\nfar a 200\n", "scenery line 7: the model has a far model already");
-  refused("scenery 1\nmodel a\npoint 1  0 0 0\nsolid  0 0 0  1 1 1\nmodel b\npoint 1  0 0 0\nfar a 100\n", "scenery line 7: a far model has no boxes");
+  refused("scenery 1\nmodel a\npoint 1  0 0 0\nsolid  0 0 0  1 1 1\nmodel b\npoint 1  0 0 0\nfar a 100\n", "scenery line 7: a far model has no boxes or shelters");
   refused("scenery 1\nmodel a\npoint 1  0 0 0\nmodel b\npoint 1  0 0 0\nfar a 0\n", "a distance in world units must be a whole number from 1");
   refused("scenery 1\nmodel a\npoint 1  0 0 0\nmodel b\npoint 1  0 0 0\nfar a\n", "far takes the name of the model drawn from afar");
 
@@ -513,7 +581,8 @@ void embedded_checks() {
       auto const forks_own{std::ranges::contains(world::fork_worlds_catalog, definition.name, &world::theatre_definition::name)};
       auto const loaded{world::load_theatre(definition.name)};
       require(!loaded.scenery == !forks_own, "an original world has scenery, or the fork's has none");
-      require(!loaded.models == !forks_own, "an original world has models of its own, or the fork's has none");
+      require(!loaded.models == (definition.name != "other_worlds/cobworks"), "a world other than COBWORKS has models of its own, or COBWORKS has none");
+      require(!loaded.scenery || !loaded.scenery->snow == (definition.name != "other_worlds/snowmall"), "it snows in a world other than the mall, or not in the mall");
     }
   }
   auto const store{world::load_theatre("other_worlds/cobworks")};
@@ -773,6 +842,7 @@ void rendering_checks() {
 
 int main() try {
   format_checks();
+  face_checks();
   box_checks();
   far_checks();
   solid_checks();

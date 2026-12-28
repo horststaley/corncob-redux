@@ -20,10 +20,23 @@ struct scenery_box {
   vec3<int32_t> high{0, 0, 0};
   bool camera_only{false};                                                     // keeps the chase camera out, and nothing else
 };
+// A flat roof that no snow falls under, down to the ground: its corners in order round it, a convex shape seen from above.
+struct snow_shelter {
+  std::array<vec3<int32_t>, 4> corners;                                        // a model's in model units, as a box's; one placed in world units
+};
+// The plane of a polygon that is seen from one side alone: by an eye whose dot product with the normal is over the offset.
+struct face_plane {
+  vec3<double> normal{0, 0, 0};
+  double offset{0};
+};
 struct scenery_model {
   std::string name;
   std::vector<primitive> shapes;                                               // in paint order, in model units around the piece's position
+  std::vector<std::optional<face_plane>> faces;                                // of each shape: none where it is seen from anywhere
   std::vector<scenery_box> boxes;
+  std::vector<snow_shelter> shelters;
+  std::vector<scenery_box> screens;                                            // which nothing is seen through: what is wholly behind them isn't drawn
+  model_bounds bounds;                                                         // around its shapes, in model units
   double reach{0};                                                             // the furthest any shape reaches from the piece's position, in model units
   // The simpler model drawn in its place once the eye is far_distance world units beyond the model's reach, as the
   // original's objects have far models.
@@ -35,25 +48,34 @@ struct scenery_piece {
   maths::world_position position{0, 0, 0};                                     // world units, as objects' positions
   maths::angles attitude;                                                      // turned by its heading alone
 };
-struct world_scenery {
-  std::vector<scenery_model> models;
-  std::vector<scenery_piece> pieces;                                           // in the order they are drawn
-  // Palette colours the world sets for itself, as six-bit red, green and blue as a theatre's tile colours are; 2 and 11,
-  // the tiles' own ground and sky, are never set.
-  std::array<std::optional<std::array<uint8_t, 3>>, 16> colours;
-};
-
-// Reads a world's scenery; throws std::invalid_argument naming the line and what is wrong with it.
-world_scenery parse_world_scenery(std::string_view text);
-
 // A piece's box where it stands in the world, in world units, its sides along the world's axes.
 struct solid_box {
   maths::world_position low{0, 0, 0};
   maths::world_position high{0, 0, 0};
   bool camera_only{false};
 };
+// Snow falling over the whole world, all the time.
+struct snowfall {
+  int32_t top{0};                                                              // the height it falls from, in world units
+  std::vector<snow_shelter> shelters;                                          // every placed shelter
+};
+struct world_scenery {
+  std::vector<scenery_model> models;
+  std::vector<scenery_piece> pieces;                                           // in the order they are drawn
+  // Palette colours the world sets for itself, as six-bit red, green and blue as a theatre's tile colours are; 2 and 11,
+  // the tiles' own ground and sky, are never set.
+  std::array<std::optional<std::array<uint8_t, 3>>, 16> colours;
+  std::optional<snowfall> snow;
+  std::vector<solid_box> screens;                                              // every placed screen
+};
+
+// Reads a world's scenery; throws std::invalid_argument naming the line and what is wrong with it.
+world_scenery parse_world_scenery(std::string_view text);
+
 // Every placed box, in the order the pieces are placed.
 std::vector<solid_box> solid_boxes(world_scenery const &scenery);
+// Whether a position is within a placed solid box or on its sides, where a building's boxes meet, as a pilot is who came down through a building's roof.
+bool in_solid(world_scenery const &scenery, maths::world_position const &position);
 // Where in a step, from 0 at its start to 1 at its end, and through which face its path first comes into a box.
 struct path_entry {
   double time{0};

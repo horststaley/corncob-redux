@@ -24,6 +24,7 @@
 #include "graphics/homing.h"
 #include "graphics/radar.h"
 #include "graphics/runway_detail.h"
+#include "graphics/screens.h"
 #include "graphics/time_of_day.h"
 #include "maths/integer.h"
 #include "render/frame_timing.h"
@@ -281,6 +282,10 @@ void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera
   detail.update(observer.position, random, observer.ground_detail);
   if(!observer.ground_detail) return;
   bool const dark{dark_sky()};
+  // On snow the dots are its grey dimples; elsewhere they are black by day.
+  bool const on_snow{theatre.scenery && theatre.scenery->snow};
+  colour_index const by_day{static_cast<colour_index>(on_snow ? 7 : 0)};
+  colour_index const dot{dark ? colour_index{14} : by_day};
   // These are procedural motion cues: their field shrinks and expands with height, from a metre up.
   // Their footprint does too, a metre across at 200 metres up, so that they look the same from the runway as from altitude:
   // only the few within three heights or so are wider than the far dots.
@@ -315,7 +320,7 @@ void scene_renderer::draw_ground_and_stars(world::theatre const &theatre, camera
       } else {
         // At night the ground's points are lights.
         if(indexed.colour) drawing.set_glow(dark ? night_light_glow : 0);
-        drawing.in(view).point(transformed, dark ? 14 : 0, std::max(ground_footprint, detail_footprint(view, point.x, far_width)));
+        drawing.in(view).point(transformed, dot, std::max(ground_footprint, detail_footprint(view, point.x, far_width)));
         if(indexed.colour) drawing.set_glow(0);
       }
     }
@@ -464,6 +469,13 @@ void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camer
       && top * oriented.x - view.focal_y * oriented.z >= -radius * std::hypot(top, upright)
       && bottom * oriented.x + view.focal_y * oriented.z >= -radius * std::hypot(bottom, upright);
   }};
+  // As wide a margin round what a screen hides, in the view that shows a pixel the widest.
+  double spread{0};
+  for(auto const &view : views) spread = std::max(spread, 8 * std::max(1.0, view.pixel_scale) / std::min(view.focal_x, view.focal_y));
+  // To an eye that has got into a building, whose walls are hollow, every face shows and no screen hides anything.
+  bool const indoors{!scenery.screens.empty() && in_solid(scenery, observer.position)};
+  screened_view const screened{indoors ? std::span<resources::solid_box const>{} : scenery.screens, observer.position, spread};
+  std::vector<resources::primitive const *> seen;                              // a piece's shapes that face the eye
   for(auto const &piece : scenery.pieces) {
     // the short way from the eye, across the world's ends where they lie between, as a piece's boxes are met
     view_point const offset{static_cast<double>(maths::dword(static_cast<int64_t>(piece.position.x) - observer.position.x)),
@@ -482,7 +494,62 @@ void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camer
     auto const origin{rotate(rotation, relative)};
     // A piece out of every view draws nothing; one in any is offered to them all, each recording in its own.
     if(std::ranges::none_of(views, [&](view_parameters const &view){return reaches(view, origin, model->reach);})) continue;
-    draw_shapes(std::span{model->shapes}, maths::compose(rotation, maths::make_inverse_rotation(piece.attitude)), origin, views);
+    auto const upright{maths::make_inverse_rotation(piece.attitude)};
+    // Nor does one wholly behind the world's screens, by a box around its shapes along the world's axes.
+    if(!scenery.screens.empty()) {
+      auto const &[low, high]{model->bounds};
+      view_point const middle{rotate(upright, view_point{(low.x + high.x) * 0.5, (low.y + high.y) * 0.5, (low.z + high.z) * 0.5}) + relative};
+      view_point const half{(high.x - low.x) * 0.5, (high.y - low.y) * 0.5, (high.z - low.z) * 0.5};
+      auto across{[&](unsigned int const axis){
+        auto const &row{upright.rows[axis]};
+        return (std::abs(row.x * half.x) + std::abs(row.y * half.y) + std::abs(row.z * half.z)) / 32768.0 + 1;
+      }};
+      view_point const size{across(0), across(1), across(2)};
+      if(screened.hides({view_point{middle - size}, view_point{middle + size}})) continue;
+    }
+    // A face is drawn only to an eye in front of it, placed here in the model's own axes, or to one among the shapes, as in a parked car.
+    view_point eye{0, 0, 0};
+    for(unsigned int axis{0}; axis != 3; ++axis) {
+      auto const &row{upright.rows[axis]};
+      eye -= view_point{static_cast<double>(row.x), static_cast<double>(row.y), static_cast<double>(row.z)} * (relative[axis] / 32768.0);
+    }
+    // Turning a piece rounds its rotation, which opens gaps a pixel or two wide between a wall's pieces, and what is behind
+    // a screen isn't there to fill them. So an unturned piece takes the view's own rotation where there are screens.
+    bool const as_viewed{!scenery.screens.empty() && piece.attitude.heading == 0};
+    double constexpr margin{4};
+    auto const &[low, high]{model->bounds};
+    bool const among{indoors || (eye.x > low.x - margin && eye.x < high.x + margin && eye.y > low.y - margin && eye.y < high.y + margin
+                                 && eye.z > low.z - margin && eye.z < high.z + margin)};
+    seen.clear();
+    for(auto const &[shape, face] : std::views::zip(model->shapes, model->faces)) {
+      if(among || !face || face->normal.x * eye.x + face->normal.y * eye.y + face->normal.z * eye.z > face->offset) seen.push_back(&shape);
+    }
+    draw_shapes(seen | std::views::transform([](resources::primitive const *const shape)->resources::primitive const &{return *shape;}),
+                as_viewed ? rotation : maths::compose(rotation, upright), origin, views);
+  }
+}
+
+void scene_renderer::draw_snow(resources::snowfall const &snow, camera const &observer, maths::rotation const &rotation,
+                               std::span<view_parameters const> const views) {
+  /// Flakes as plain white discs, which take nothing from any random stream; the depth buffer hides those behind anything
+  // None shows inside the aircraft for an eye in it, or against any other eye: a camera may be anywhere while the player sits in one.
+  double constexpr cabin{4'000};
+  auto from_eye{[&](unsigned int const axis){
+    return static_cast<double>(maths::dword(static_cast<int64_t>(observer.body->position[axis]) - observer.position[axis]));
+  }};
+  bool const seated{observer.body && observer.body->type == world::object_type::aircraft && std::hypot(from_eye(0), from_eye(1), from_eye(2)) < cabin};
+  drawing.set_glow(0);
+  for(auto const &flake : falling_snow(snow, observer.position, observer.elapsed, seated ? cabin : 400)) {
+    auto const centre{rotate(rotation, flake.offset)};
+    for(auto const &view : views) {
+      double const ahead{view.rear ? -centre.x : centre.x};
+      // Those well outside the view, by its whole width and height either side of its middle, are left out.
+      bool const beside{std::abs(centre.y) * view.focal_x > (view.bounds.right - view.bounds.left) * ahead};
+      bool const above_or_below{std::abs(centre.z) * view.focal_y > (view.bounds.bottom - view.bounds.top) * ahead};
+      if(ahead < 1 || beside || above_or_below) continue;
+      drawing.in(view).disc(view_point{centre}, flake.diameter, 15);
+      ++statistics.discs;
+    }
   }
 }
 
@@ -1607,6 +1674,8 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
       draw_model(item->model, model_octant(item->relative, inverse), matrix, origin, views.first(1));
     }
   }
+  // nor does it snow round an eye that has got into a building
+  if(theatre.scenery && theatre.scenery->snow && !observer.map_mode && !in_solid(*theatre.scenery, observer.position)) draw_snow(*theatre.scenery->snow, observer, rotation, views);
   auto const plan{shadowed ? plan_shadows(theatre, observer, casters, gpu) : shadow_plan{}};
   // Clouds are the GPU renderer's alone: the CPU renderer never draws them. They are shown through the palette's
   // effects, a fade or colour cycling, in the original colours as in full colour, where they are hazed as the view is.

@@ -19,6 +19,7 @@
 #include "graphics/prop_vapour.h"
 #include "graphics/raster.h"
 #include "graphics/sharp_instruments.h"
+#include "graphics/snowfall.h"
 #include "graphics/view_drawing.h"
 #include "graphics/world_backend.h"
 #include "render/framebuffer.h"
@@ -188,6 +189,8 @@ private:
   // A world's own buildings and fittings, by both renderers.
   void draw_scenery(resources::world_scenery const &scenery, camera const &observer, maths::rotation const &rotation,
                     std::span<view_parameters const> views);
+  // The snow of a world that has it, by both renderers.
+  void draw_snow(resources::snowfall const &snow, camera const &observer, maths::rotation const &rotation, std::span<view_parameters const> views);
   void draw_runway(auto const &shapes, maths::rotation const &matrix, view_point const &origin, std::span<view_parameters const> views);
   void draw_figure(figure_shapes const &shapes, maths::rotation const &rotation, view_point const &origin,
                    std::span<view_parameters const> views);

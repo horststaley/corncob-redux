@@ -191,8 +191,21 @@ class Model:
         """A box that keeps the chase camera out, and nothing else."""
         self.boxes.append(('camera_block', low, high))
 
+    def shelter(self, corners):
+        """A flat roof by its four corners in order, sloping or level, that no snow falls under in a world that has snow."""
+        self.boxes.append(('shelter', *corners))
+
+    def screen(self, low, high):
+        """A box within walls that nothing is seen through, so that what is wholly behind it isn't drawn."""
+        self.boxes.append(('screen', low, high))
+
     def polygon(self, colour, points):
         self.shapes.append(('polygon', colour, None, points))
+
+    def face(self, colour, points, front):
+        """A polygon that only an eye in front of it sees: `front` points out of it, roughly."""
+        normal = [sum((a[i] - b[i]) * (a[j] + b[j]) for a, b in zip(points, points[1:] + points[:1])) for i, j in ((1, 2), (2, 0), (0, 1))]
+        self.shapes.append(('face', colour, None, points if sum(n * f for n, f in zip(normal, front)) > 0 else points[::-1]))
 
     def line(self, colour, points):
         self.shapes.append(('line', colour, None, points))
@@ -200,8 +213,8 @@ class Model:
     def disc(self, colour, diameter, centre):
         self.shapes.append(('disc', colour, round(diameter * 50), [centre]))
 
-    def box(self, low, high, colour, top=None, sides=None):
-        """A box from `low` to `high`: its four sides, by default in `colour`, and its top, but no bottom."""
+    def box(self, low, high, colour, top=None, sides=None, closed=False):
+        """A box from `low` to `high`: its four sides, by default in `colour`, and its top, but no bottom. A `closed` one is only ever seen from outside."""
         (x0, y0, z0), (x1, y1, z1) = low, high
         faces = {
             'south': [(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)],
@@ -209,18 +222,27 @@ class Model:
             'west': [(x0, y0, z0), (x0, y1, z0), (x0, y1, z1), (x0, y0, z1)],
             'east': [(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)],
         }
+        fronts = {'south': (0, -1, 0), 'north': (0, 1, 0), 'west': (-1, 0, 0), 'east': (1, 0, 0), 'top': (0, 0, 1)}
+        colours = {side: colour for side in faces} | (sides or {}) | {'top': colour if top is None else top}
+        faces['top'] = [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]
         for side, corners in faces.items():
-            self.polygon((sides or {}).get(side, colour), corners)
-        self.polygon(colour if top is None else top, [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)])
+            if closed:
+                self.face(colours[side], corners, fronts[side])
+            else:
+                self.polygon(colours[side], corners)
 
-    def text(self, text, colour, origin, across, cell):
+    def text(self, text, colour, origin, across, cell, one_sided=False):
         """Block letters on a vertical plane: `origin` is the text's top left, `across` the unit vector along it."""
         rectangles, width = text_rectangles(text, cell)
         ox, oy, oz = origin
         ax, ay = across
         for left, right, top, bottom in rectangles:
-            self.polygon(colour, [(ox + ax * left, oy + ay * left, oz - top), (ox + ax * right, oy + ay * right, oz - top),
-                                  (ox + ax * right, oy + ay * right, oz - bottom), (ox + ax * left, oy + ay * left, oz - bottom)])
+            corners = [(ox + ax * left, oy + ay * left, oz - top), (ox + ax * right, oy + ay * right, oz - top),
+                       (ox + ax * right, oy + ay * right, oz - bottom), (ox + ax * left, oy + ay * left, oz - bottom)]
+            if one_sided:
+                self.face(colour, corners, (ay, -ax, 0))
+            else:
+                self.polygon(colour, corners)
         return width
 
     def centre(self):
@@ -238,9 +260,9 @@ class Model:
         for kind, colour, diameter, points in self.shapes:
             corners = '  '.join(vertex((x - cx, y - cy, z - cz)) for x, y, z in points)
             lines.append(f'{kind} {colour} {diameter}  {corners}' if diameter else f'{kind} {colour}  {corners}')
-        for kind, low, high in self.boxes:
-            # boxes are never drawn, so they may reach further than a shape
-            corners = '  '.join(' '.join(str(round((c - o) * 50)) for c, o in zip(p, (cx, cy, cz))) for p in (low, high))
+        for kind, *points in self.boxes:
+            # boxes and shelters are never drawn, so they may reach further than a shape
+            corners = '  '.join(' '.join(str(round((c - o) * 50)) for c, o in zip(p, (cx, cy, cz))) for p in points)
             lines.append(f'{kind}  {corners}')
         if self.distant:
             model, distance = self.distant
@@ -255,7 +277,10 @@ def vertex(point):
 
 
 class Scenery:
-    def __init__(self):
+    """A world's scenery: its models and the pieces that place them, from an origin in the world, with its own colours."""
+
+    def __init__(self, origin=(STORE_X, STORE_Y), palette=None, made_by='tools/make_cobworks.py', described='docs/cobworks'):
+        self.origin, self.palette, self.made_by, self.described = origin, PALETTE if palette is None else palette, made_by, described
         self.models = {}
         self.pieces = []
 
@@ -271,9 +296,9 @@ class Scenery:
 
     def written(self, title):
         lines = [f'# {title}',
-                 '# Made for Corncob Redux by tools/make_cobworks.py; see docs/cobworks and docs/world-scenery.md.',
+                 f'# Made for Corncob Redux by {self.made_by}; see {self.described} and docs/world-scenery.md.',
                  'scenery 1']
-        lines += [f'colour {index} {r} {g} {b}' for index, (r, g, b) in sorted(PALETTE.items())]
+        lines += [f'colour {index} {r} {g} {b}' for index, (r, g, b) in sorted(self.palette.items())]
         # from the last model back, so that a far model's own far model takes the middle it was given
         for model in reversed(self.models.values()):
             if model.distant:
@@ -286,7 +311,7 @@ class Scenery:
         lines.append('')
         for name, (x, y, z) in self.pieces:
             cx, cy, cz = self.models[name].centre()
-            lines.append(f'place {name} {round((STORE_X + x + cx) * 100)} {round((STORE_Y + y + cy) * 100)} {round((z + cz) * 100)} 0')
+            lines.append(f'place {name} {round((self.origin[0] + x + cx) * 100)} {round((self.origin[1] + y + cy) * 100)} {round((z + cz) * 100)} 0')
         return '\n'.join(lines) + '\n'
 
 
@@ -1171,12 +1196,11 @@ def objects():
     return result, start
 
 
-def theatre():
+def theatre(placed, start, sky=SKY, ground=GROUND):
     """The objects as the original's 64-tile CCT stream, with XOR type words as the base game's files have them."""
     origin, tile = -128 * 65536, 32 * 65536
-    sky_ground = (SKY[0] << 32) | (SKY[1] << 26) | (SKY[2] << 20) | (GROUND[0] << 14) | (GROUND[1] << 8) | (GROUND[2] << 2)
+    sky_ground = (sky[0] << 32) | (sky[1] << 26) | (sky[2] << 20) | (ground[0] << 14) | (ground[1] << 8) | (ground[2] << 2)
     colours = sky_ground.to_bytes(5, 'big')
-    placed, start = objects()
     stored = []
     for item in placed:
         position = tuple(round(v * 100) for v in item['position'])
@@ -1322,7 +1346,7 @@ def files():
     scenery = Scenery()
     store(scenery)
     return {
-        'cobworks.cct': theatre(),
+        'cobworks.cct': theatre(*objects()),
         'cobworks.twr': BRIEFING.replace('\n', '\r\n').encode('ascii'),
         'cobworks.scenery': scenery.written('COBWORKS, Home & Yard: the store\'s buildings, under its roof of forcefields').encode('ascii'),
         'alien.model': alien_model().written().encode('ascii'),

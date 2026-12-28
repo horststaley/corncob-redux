@@ -35,7 +35,7 @@ struct fork_world {
   std::span<embedded_asset const> models;
   forcefield_rule forcefields;
 };
-std::array<fork_world, 1> constexpr fork_worlds{
+std::array<fork_world, 2> constexpr fork_worlds{
   fork_world{
     .dos_name{"cobworks"},
     .objects{resources::cobworks_world_asset},
@@ -44,6 +44,14 @@ std::array<fork_world, 1> constexpr fork_worlds{
     .models{cobworks_models},
     // each of its missions has an orb; only tool rental's, whose goal is its own destruction, holds up the roof
     .forcefields{forcefield_rule::target_orbs},
+  },
+  fork_world{
+    .dos_name{"snowmall"},
+    .objects{resources::snowmall_world_asset},
+    .briefing{resources::snowmall_briefing_asset},
+    .scenery{resources::snowmall_scenery_asset},
+    .models{},
+    .forcefields{forcefield_rule::any_orb},
   },
 };
 static_assert(fork_worlds.size() == fork_worlds_catalog.size());
@@ -154,7 +162,7 @@ theatre load_theatre(std::string_view const name) {
     result.scenery = scenery;
     static std::array<std::shared_ptr<resources::replacement_bank const>, fork_worlds.size()> banks;
     auto &models{banks[static_cast<size_t>(fork - fork_worlds.data())]};
-    if(!models) {
+    if(!models && !fork->models.empty()) {
       std::vector<resources::replacement_model> parsed_models;
       for(auto const asset : fork->models) {
         auto const text{asset()};

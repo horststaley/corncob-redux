@@ -1,0 +1,192 @@
+# Stanfrost Shopping Center
+
+GEN-245 adds a new Other Worlds theatre: an open-air shopping centre at
+Christmas, under snow, with more snow falling. You take off from a runway in
+its north car park and fly down its walkways, over its roofs, or land and walk.
+
+This is its first part: the layout, the mall's own sign, the big stores, the
+walkways and plazas, the runway, the snow on the ground and roofs, and the falling snow. The other shops
+and their signs, the tree and its lights, Santa and the children waiting to see
+Santa, the people and the missions are still to come, so for now nothing here can
+be attacked and nothing attacks.
+
+It is the world `other_worlds/snowmall`, last in the Other Worlds menu, with its
+own career files like any other world's; it is not one that completing the
+campaign needs. [tools/make_snowmall.py](../../tools/make_snowmall.py) writes it,
+in the same formats as [COBWORKS](../cobworks): its objects in a CCT, its
+briefing in a TWR, and its shops and snow as [world
+scenery](../world-scenery.md). [assets/worlds/snowmall/provenance.json](../../assets/worlds/snowmall/provenance.json)
+lists each file.
+
+## The layout
+
+![The mall's plan: the big stores in red, other shops in tan, car parks in blue-grey, garages in green-grey, walkways in light grey](map.png)
+
+Buildings, walkways, car parks and roads are where a real open-air mall's are,
+from OpenStreetMap's data: © [OpenStreetMap
+contributors](https://www.openstreetmap.org/copyright), under the [Open Database
+License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The outlines in the
+script, the layout in `snowmall.scenery` and the plan above are derived from that
+data and are under the same licence. Everything else is original: the names and
+signs are made up, and no real mall's, shop's or city's name, logo or sign is used.
+
+Two things are changed from the real place:
+
+- **It is turned 43 degrees anticlockwise.** Nearly all of the real buildings
+  share one grid. Turned so, their walls lie along the world's axes, as [solid
+  boxes](../world-scenery.md#solid-boxes-and-camera-blocks) must, and an aircraft
+  that brushes a wall flying down a walkway bounces off its flat face.
+- **It is bigger.** A real metre is 16 units, each a hundred of the world's own, and each building stands back
+  4 real metres from its outline. An aircraft here is about 52 units long, so at
+  a unit to the metre most walkways would be narrower than it is long. At this
+  scale the long walk is about 300 to 380 units across between its shops' walls. One-storey
+  shops are 136 tall, two-storey ones 192, each under 3 of snow. The whole site still fits in the 21,000
+  or so units of one of the world's neighbourhoods, so that all of it is awake at
+  once. The aircraft and the pilot keep their own size, so the mall is vast on
+  foot, its doors many times a walker's height, as COBWORKS's shelves are.
+
+Every building is solid, with the plant and the glass house on the roofs. The
+pavilion and the two canopies over the walkways are solid roofs on posts: an
+aircraft can fly under them. No snow falls there, or under the shops' awnings and
+the big stores' canopies. Posts, awnings, canopies over doors, lanterns, trees
+and parked cars stop nothing.
+
+## The snow
+
+The ground, the roofs and the trees are white or the pale blue of snow in shade.
+The walkways are dusted: snow has drifted along the feet of the shops' walls and
+lies in ragged patches between them, with the paving's grey showing through, so
+that a walkway still reads as one from the air. The sky is a grey-blue well below
+the snow's white, so that roofs, signs and the runway stand out against it in the
+CPU renderer too, which has no haze or lighting to part them. The ground's dots,
+black by day elsewhere, are grey here. The briefing's first line, with the sun,
+gravity, air, stars and atmosphere, is Morning's, from the original's
+`morning.twr`, but for a smaller and paler sun, so that the aircraft flies as it
+does there.
+
+[Falling snow](../world-scenery.md#falling-snow) says how the flakes are made.
+They fall in this world alone, whatever the settings.
+
+What they cost, from this script's long-walk and overview cameras at 1920x1080, on
+a 24-core x86-64 Linux machine busy with other work. Each figure is the middle of
+ten runs' median frames, with the snow and with it taken out of the scenery. The
+GPU renderer drew through Mesa's software OpenGL, which a real graphics card would
+be far faster than:
+
+| Renderer | Long walk, without | with | Overview, without | with |
+| --- | --- | --- | --- | --- |
+| CPU | 3.2 ms | 5.8 ms | 2.7 ms | 6.3 ms |
+| GPU | 15 ms | 19 ms | 17 ms | 23 ms |
+| GPU with haze, sun lighting, smooth edges and glow | 122 ms | 120 ms | 90 ms | 106 ms |
+
+Working out where the 77,000 flakes are, and which 14,000 or so show round the
+eye, takes about 0.7 ms of that, in either renderer. The rest is drawing them. The
+other work moves these figures by several milliseconds from run to run, more than
+the snow costs the long walk with the looks on.
+
+The CPU renderer draws about 1,370 polygons for the long-walk still and 2,220 for the
+overview, and the checks hold views much like them under 1,600 and 2,500.
+The cockpit's mirror draws the view behind as well: the scripted flight below
+draws 3,970 to 4,630 a frame in all at 640x350, where COBWORKS's draws up to 7,200.
+Three things keep that down:
+
+- Buildings, trees, cars and the snow on the walkways have plainer models from afar.
+- Each building has [screens](../world-scenery.md#what-is-left-out) within its walls,
+  so that what is wholly behind it isn't drawn.
+- Walls, roofs, signs and cars are drawn from their front alone, unless the eye is
+  in a building or among them, as in a car, and the ground is in slabs as large as
+  a model can be. What stands off a wall, such as an awning or a window, is drawn
+  from both sides, as it can be seen past a corner.
+
+With the GPU renderer's looks on, most of the work outside the graphics card is
+finding the pixels along every edge, for smooth edges. Over the scripted flight at
+1920x1080 the mall has about 280,000 a frame, falling snow and all, and COBWORKS
+about 345,000.
+
+## The scripted flight
+
+`snowmall-walk` flies by itself south down the long walk at 90 for 19 seconds,
+from over the car park, under the mall's sign, in between the shops and under the
+canopy, to short of the pavilion, through the snow. It flies the same path in
+either renderer and at any frame rate, as `cobworks-aisle` does.
+
+```sh
+corncob_capture --scene=snowmall-walk --frames=570 --size=1920x1080 --output=frames/%04d.png
+Corncob --scene snowmall-walk --frame-times mall.csv
+```
+
+[tests/snowmall_checks.cpp](../../tests/snowmall_checks.cpp) checks that it stays
+in the middle of the walk, unhurt, and that a flight into the shops beside it is
+stopped by them. CI's `snowmall` job flies it with both renderers and compares
+their paths.
+
+## The Nintendo 64
+
+The [N64 port](../../ports/n64) flies White Sands alone, so the mall can't be
+chosen there. Its files are on the cartridge with the other worlds'.
+
+## Pictures
+
+GPU mode with the modern looks on the left, the CPU renderer on the right:
+
+A free flight's start on the runway, from the chase camera:
+
+![A free flight's start on the runway, from the chase camera](start.jpg)
+
+The whole mall from the south-west, 2,600 up:
+
+![The whole mall from the south-west, 2,600 up](overview.jpg)
+
+The mall from over the north road:
+
+![The mall from over the north road](north.jpg)
+
+The mall's sign over the north end of the long walk, 90 up:
+
+![The mall's sign over the north end of the long walk, 90 up](long-walk.jpg)
+
+The east walkway from its north end, 90 up:
+
+![The east walkway from its north end, 90 up](east-walk.jpg)
+
+The pavilion where Santa will sit, from the walkway north of it, 40 up:
+
+![The pavilion where Santa will sit, from the walkway north of it, 40 up](pavilion.jpg)
+
+The plaza where the tree will stand, and Neiman Martians, 120 up:
+
+![The plaza where the tree will stand, and Neiman Martians, 120 up](plaza.jpg)
+
+Spacey's and its sign, from the walkway north of it:
+
+![Spacey's and its sign, from the walkway north of it](spaceys.jpg)
+
+Zoomingdale's from its south:
+
+![Zoomingdale's from its south](zoomingdales.jpg)
+
+Restoration Spaceware and its roof garden, from the south-east:
+
+![Restoration Spaceware and its roof garden, from the south-east](spaceware.jpg)
+
+Snowstrom across the south road:
+
+![Snowstrom across the south road](snowstrom.jpg)
+
+The plaza at a walking pilot's height:
+
+![The plaza at a walking pilot's height](on-foot.jpg)
+
+Over the north car park and its runway, 150 up:
+
+![Over the north car park and its runway, 150 up](car-park.jpg)
+
+## How the pictures are made
+
+```sh
+python3 tools/snowmall_stills.py build/corncob_capture docs/snowmall
+python3 tools/make_snowmall.py --pictures docs/snowmall
+```
+
+The first needs the [capture tool](../capture.md), and both need Pillow. The views
+are listed in [tools/snowmall_stills.py](../../tools/snowmall_stills.py).

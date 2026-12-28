@@ -409,7 +409,7 @@ std::vector<scenario> scenarios() {
     {"pilots to activate, dragged", "pilots", dragged("da", 3), interface_page::pilots, numbers(14, 3) + " enter", true},
     {"pilots to delete, dragged", "pilots", dragged("dl", 100), interface_page::pilots, numbers(14, 6) + " enter", true},
     {"other worlds, dragged", "pilots", dragged("so", 3), new_theatre, numbers(6, 3) + " enter escape left right b", true},
-    {"other worlds' end", "pilots", dragged("so", 100), new_theatre, numbers(6, 8) + " enter escape left right b", true},
+    {"other worlds' end", "pilots", dragged("so", 100), new_theatre, numbers(6, 9) + " enter escape left right b", true},
     {"open worlds, dragged", "pilots", dragged("ca", 2), open_theatre, numbers(6, 2) + " enter", true},
     {"open worlds' end", "pilots", dragged("ca", 100), open_theatre, numbers(6, 3) + " enter", true},
     {"worlds to delete, dragged", "pilots", dragged("cd", 3), theatre_delete, numbers(6, 3) + " enter", true},
@@ -463,8 +463,8 @@ std::vector<scenario> scenarios() {
     {"the training mission's buttons", "pilots", typed("mt\n"), mission, "t e o p 0 f m escape"},
     {"missions, one finished", "complete", typed("m"), missions, "t e o p " + numbers(4) + " f a m escape"},
     {"missions without planes", "bare", typed("m"), missions, "t e o p " + numbers(4) + " f a m escape"},
-    {"missions in other worlds, dragged", "pilots", dragged("mo", 5), missions, "t e o p " + numbers(12, 2) + " f a m escape", true},
-    {"a far mission's buttons, dragged", "pilots", [](menus &shown){shown.type("mo"); shown.front.command(end); shown.type("\n"); shown.front.drag(-1);}, missions, "t e o p " + numbers(12, 1) + " f a m escape", true},
+    {"missions in other worlds, dragged", "pilots", dragged("mo", 5), missions, "t e o p " + numbers(12, 3) + " f a m escape", true},
+    {"a far mission's buttons, dragged", "pilots", [](menus &shown){shown.type("mo"); shown.front.command(end); shown.type("\n"); shown.front.drag(-1);}, missions, "t e o p " + numbers(12, 2) + " f a m escape", true},
   });
   return all;
 }
@@ -582,7 +582,7 @@ unsigned int first_row(menus &shown) {
 void check_scrolling(workshop const &shop) {
   auto const all{scenarios()};
   auto named{[&](std::string_view const name)->scenario const& {return *std::ranges::find(all, name, &scenario::name);}};
-  for(auto const &[name, last] : {std::pair{"options", 15u}, {"controls", ~0u}, {"other worlds", ~0u}, {"pilots to activate", 6u}, {"open worlds", 3u}, {"missions in other worlds", 8u}}) {
+  for(auto const &[name, last] : {std::pair{"options", 15u}, {"controls", ~0u}, {"other worlds", ~0u}, {"pilots to activate", 6u}, {"open worlds", 3u}, {"missions in other worlds", 9u}}) {
     auto const shown{shop.open(named(name), "one")};
     shown->front.use_screen({.thumb{44}});                                     // A phone's rows leave more of the missions to scroll to.
     std::string const about{std::string{" of "} + name};
@@ -1221,7 +1221,7 @@ void check_mission_drag(workshop const &shop) {
   shown->draw();
   unsigned int const last{first_row(*shown)};
   auto const back{dragged(300)};
-  check(last == 2 && back && back->rows == 2 && first_row(*shown) == 0 && front.current_page() == interface_page::missions, "a drag from a mission's buttons doesn't scroll the list to its start");
+  check(last == 3 && back && back->rows == 3 && first_row(*shown) == 0 && front.current_page() == interface_page::missions, "a drag from a mission's buttons doesn't scroll the list to its start");
   shown->type("\n");
   shown->draw();
   check(front.current_page() == interface_page::mission && !dragged(300) && front.current_page() == interface_page::mission, "a drag that scrolls nothing leaves a mission's buttons");

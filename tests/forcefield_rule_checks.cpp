@@ -72,20 +72,13 @@ void rule_checks(resources::geometry_bank const &geometry) {
 }
 
 void catalog_checks() {
-  // Every original world keeps the original's rule; the fork's worlds choose theirs.
-  unsigned int fork_rules{0};
+  // Every original world keeps the original's rule, as the mall does, which has no orb; COBWORKS chooses its own.
   for(auto const group : {world::theatre_group::earth, world::theatre_group::other_worlds, world::theatre_group::practice}) {
     for(auto const &definition : world::theatres(group)) {
-      bool const forks_own{std::ranges::contains(world::fork_worlds_catalog, definition.name, &world::theatre_definition::name)};
-      auto const rule{world::load_theatre(definition.name).forcefields};
-      if(forks_own) {
-        fork_rules += rule == world::forcefield_rule::target_orbs;
-      } else {
-        require(rule == world::forcefield_rule::any_orb, std::string{"an original world doesn't keep the original forcefield rule: "} + std::string{definition.name});
-      }
+      auto const expected{definition.name == "other_worlds/cobworks" ? world::forcefield_rule::target_orbs : world::forcefield_rule::any_orb};
+      require(world::load_theatre(definition.name).forcefields == expected, std::string{"a world has another's forcefield rule: "} + std::string{definition.name});
     }
   }
-  require(fork_rules == world::fork_worlds_catalog.size(), "COBWORKS doesn't choose its own forcefield rule");
 }
 
 void store_checks(resources::geometry_bank const &geometry) {
