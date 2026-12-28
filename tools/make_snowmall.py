@@ -328,8 +328,9 @@ def building(site, name):
             return at((min(parts - 1, math.floor(u * parts / length)) + 0.5) * length / parts, 0)[:2]
 
         def panel(colour, u0, u1, z0, z1, depth, far=True, near=True, distant=None):
+            # Those that hang well out from the wall are seen from under them too.
             site.polygon(name, colour, [at(u0, z0, depth), at(u1, z0, depth), at(u1, z1, depth), at(u0, z1, depth)], near, far, distant,
-                         by=wall((u0 + u1) / 2), front=(*out, 0))
+                         by=wall((u0 + u1) / 2), front=(*out, 0) if depth < 2 else None)
         for part in range(parts):
             u0, u1 = length * part / parts, length * (part + 1) / parts
             panel(colour, u0, u1, 0, top, 0)
@@ -339,15 +340,15 @@ def building(site, name):
             if garage:                    # Three open decks, dark between their parapets.
                 for deck in range(3):
                     panel(BLACK, u0, u1, 14 + deck * 56, 38 + deck * 56, 0.6)
-            else:                         # Snow drifted along the wall's foot, wider here and narrower there.
+            else:                         # Snow drifted along the wall's foot, wider here and narrower there, its back seen past a corner.
                 site.polygon(name, WHITE, [at(u0, 0.9, 20), at(u1, 0.9, 20), at(u1, 6, 0.5), at(u0, 6, 0.5)], near=False, distant=False,
-                             by=wall((u0 + u1) / 2), front=(0, 0, 1))
+                             by=wall((u0 + u1) / 2))
                 drifts = max(1, round((u1 - u0) / 110))
                 edges = [(u0 + (u1 - u0) * drift / drifts, 10 + 26 * scatter(index, part, drift % drifts, len(name), round(a[1])))
                          for drift in range(drifts + 1)]
                 for (s, narrow), (t, broad) in zip(edges, edges[1:]):
                     site.polygon(name, WHITE, [at(s, 0.9, narrow), at(t, 0.9, broad), at(t, 6, 0.5), at(s, 6, 0.5)], far=False,
-                                 by=wall((u0 + u1) / 2), front=(0, 0, 1))
+                                 by=wall((u0 + u1) / 2))
         if shops:
             bays = max(1, round(length / 170))
             for bay in range(bays):

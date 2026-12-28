@@ -192,7 +192,7 @@ void world_checks() {
 }
 
 void hidden_checks() {
-  /// What the mall's screens and faces leave out is out of sight: the picture is the same without them, but for a stray pixel along an edge
+  /// What the mall's screens and faces leave out is out of sight: the picture is the same without them, but for a stray pixel along a face's edge
   resources::geometry_bank geometry{resources::engine_data_asset()};
   auto const cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())};
   auto const mall{world::load_theatre(mall_name)};
@@ -203,7 +203,8 @@ void hidden_checks() {
     result.scenery = std::make_shared<resources::world_scenery const>(std::move(scenery));
     return result;
   }};
-  auto const unscreened{changed([](resources::world_scenery &scenery){scenery.screens.clear();})};
+  // one deep under the ground hides nothing, and leaves the rest of the drawing as it is where there are screens
+  auto const unscreened{changed([](resources::world_scenery &scenery){scenery.screens.assign(1, {.low{0, 0, -20'000}, .high{100, 100, -19'900}});})};
   auto const two_sided{changed([](resources::world_scenery &scenery){
     for(auto &model : scenery.models) std::ranges::fill(model.faces, std::nullopt);
   })};
@@ -230,7 +231,7 @@ void hidden_checks() {
   auto const walls{resources::solid_boxes(*mall.scenery)};
   auto indoors{[&](maths::world_position const &eye){
     return std::ranges::any_of(walls, [&](resources::solid_box const &wall){
-      return std::ranges::all_of(std::array{0u, 1u, 2u}, [&](unsigned int const axis){return eye[axis] > wall.low[axis] && eye[axis] < wall.high[axis];});
+      return std::ranges::all_of(std::array{0u, 1u, 2u}, [&](unsigned int const axis){return eye[axis] >= wall.low[axis] && eye[axis] <= wall.high[axis];});
     });
   }};
   unsigned int places{0};
@@ -240,8 +241,8 @@ void hidden_checks() {
     for(int32_t y{760'000}; y <= 1'560'000; y += 100'000) {
       auto const number{static_cast<int32_t>(++places)};
       graphics::camera const view{
-        .position{x + number * 7'919 % 60'000, y + number * 6'007 % 60'000, std::array{9'000, 14'000, 40'000, 120'000}[static_cast<size_t>(number % 4)]},
-        .attitude{.heading{static_cast<maths::angle>(number * 23'456)}, .pitch{static_cast<maths::angle>(number % 4 == 3 ? 4'500 : 0)}},
+        .position{x + number * 7'919 % 60'000, y + number * 6'007 % 60'000, std::array{1'100, 9'000, 14'000, 40'000, 120'000}[static_cast<size_t>(number % 5)]},
+        .attitude{.heading{static_cast<maths::angle>(number * 23'456)}, .pitch{static_cast<maths::angle>(number % 5 == 4 ? 4'500 : 0)}},
         .cockpit{number % 3 == 0},
         .rear_view{number % 3 == 0},
       };
@@ -250,14 +251,20 @@ void hidden_checks() {
       ++views;
       polygons += draw(mall, view, as_built).polygons;
       without_screens += draw(unscreened, view, other).polygons;
-      // a hair's gap where two pieces of a wall meet can show a pixel of what is behind them, but for the screens
-      require(differing(as_built, other) <= 2, "a screen in the mall hides something in sight");
+      require(differing(as_built, other) == 0, "a screen in the mall hides something in sight");
       without_faces += draw(two_sided, view, other).polygons;
       auto const strays{differing(as_built, other)};
       // an edge between a face in sight and one behind it can fall a pixel to either side
-      require(strays < 640 * 350 / 400, "a face in the mall is seen from behind");
+      require(strays < 640 * 350 / 700, "a face in the mall is seen from behind");
       edges += strays;
     }
+  }
+  // from under the shops' awnings, at a walker's height, each hanging edge is seen from behind
+  for(auto const heading : {0, 16'384, 32'768, 49'152}) {
+    graphics::camera const view{.position{937'200, 1'177'565, 1'100}, .attitude{.heading{static_cast<maths::angle>(heading)}}, .cockpit{false}};
+    draw(mall, view, as_built);
+    draw(two_sided, view, other);
+    require(differing(as_built, other) < 640 * 350 / 700, "an awning in the mall is not seen from under it");
   }
   // inside whatever stops nothing, such as a parked car, its faces are seen from behind
   std::set<unsigned int> entered;
@@ -270,7 +277,7 @@ void hidden_checks() {
     if(!entered.insert(piece.model).second) continue;
     draw(mall, view, as_built);
     draw(two_sided, view, other);
-    require(differing(as_built, other) < 640 * 350 / 400, "a thing in the mall vanishes for an eye inside it");
+    require(differing(as_built, other) < 640 * 350 / 700, "a thing in the mall vanishes for an eye inside it");
   }
   require(entered.size() > 10, "the mall has nothing to be inside of");
   require(edges < size_t{640} * 350 * views / 5'000, "the mall's faces are seen from behind");

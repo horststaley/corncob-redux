@@ -92,9 +92,12 @@ its edges, in sight or not. So three things are left out before a view is drawn:
   model units of it. So a thing that stops nothing, such as a parked car, looks
   the same from inside.
 
-A screen changes no picture, on either renderer, as long as what the world draws round it is
-closed. [src/graphics/screens.cpp](../src/graphics/screens.cpp) works out what
-is behind the screens.
+A screen changes no picture, on either renderer, as long as what the world draws
+round it is closed. So that it is, in a world with screens the pieces of a wall
+meet to the pixel: a piece that isn't turned takes the view's own rotation, not
+one rounded again for the piece.
+[src/graphics/screens.cpp](../src/graphics/screens.cpp) works out what is behind
+the screens.
 
 ## Solid boxes and camera blocks
 

@@ -511,6 +511,9 @@ void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camer
       auto const &row{upright.rows[axis]};
       eye -= view_point{static_cast<double>(row.x), static_cast<double>(row.y), static_cast<double>(row.z)} * (relative[axis] / 32768.0);
     }
+    // Turning a piece rounds its rotation, which opens gaps a pixel or two wide between a wall's pieces, and what is behind
+    // a screen isn't there to fill them. So an unturned piece takes the view's own rotation where there are screens.
+    bool const as_viewed{!scenery.screens.empty() && piece.attitude.heading == 0};
     double constexpr margin{4};
     auto const &[low, high]{model->bounds};
     bool const among{eye.x > low.x - margin && eye.x < high.x + margin && eye.y > low.y - margin && eye.y < high.y + margin
@@ -520,7 +523,7 @@ void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camer
       if(among || !face || face->normal.x * eye.x + face->normal.y * eye.y + face->normal.z * eye.z > face->offset) seen.push_back(&shape);
     }
     draw_shapes(seen | std::views::transform([](resources::primitive const *const shape)->resources::primitive const &{return *shape;}),
-                maths::compose(rotation, upright), origin, views);
+                as_viewed ? rotation : maths::compose(rotation, upright), origin, views);
   }
 }
 
