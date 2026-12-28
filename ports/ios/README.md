@@ -729,12 +729,14 @@ boot, the process that draws the icons waited for it, and the app's icon was sti
 blank. So an install looks at the icon, and where it stays blank ends first the
 one and then the other, for iOS to start them again; `results.txt` has a warning
 each time, and an install whose icon is blank even then fails. `logs/JOB-icon.png`
-is the icon as last seen. That this was the only cause isn't certain. A job whose
-phone still stops answering, by x86Sim's own message for the app and then for
-iOS's Settings too, is ended at once and fails. Its error in `results.txt` says
-so, with the `--only` that runs it again, and `logs/JOB-stuck*` and
-`logs/JOB-after.log` tell of the phone then. Run it again: if that happens each
-time, the app may be what brings the phone to a stop.
+is the icon as last seen. Ending PosterBoard alone has brought such a phone back;
+why it stops isn't known. Another of iOS's wallpapers crashes minutes later, and
+its dumps are kept from the disk; they weren't the cause, as a phone stopped in
+the same way without them. A job whose phone still stops answering, by x86Sim's
+own message for the app and then for iOS's Settings too, is ended at once and
+fails. Its error in `results.txt` says so, with the `--only` that runs it again,
+and `logs/JOB-stuck*` and `logs/JOB-after.log` tell of the phone then. Run it
+again: if that happens each time, the app may be what brings the phone to a stop.
 
 It tests only an app that GitHub built of that commit's own files: the build keeps
 the id of what it was made from, `source-tree.txt`, and any other is refused. With
