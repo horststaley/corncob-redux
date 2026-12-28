@@ -193,7 +193,7 @@ KLA production and time (Redux):
 
 Production follows fixed simulation time, rather than displayed frames.
 Low frame rates or different rendering resolutions do not slow a site's
-countdown. Holding T advances everything ten times faster, including
+countdown. Holding T advances the world ten times faster, including
 KLA production and enemies, so it speeds travel without putting them
 to sleep. Damaging sites still delays production, and the local
 population cap still applies.

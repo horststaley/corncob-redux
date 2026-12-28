@@ -185,6 +185,7 @@ private:
   bool visiting_tower{false};
   bool steering_warned{false};
   std::optional<resources::radio_notice> radio;
+  bool free_on_foot{false};                                                    // Whether a pilot has walked in a step of this frame, not captured.
   std::optional<player_state> other;                                           // With two players, the one not selected; the selected one's is this.
   unsigned int selected{0};
   input_state second_input;
@@ -241,6 +242,8 @@ private:
   void enter_portal(world::placed_object &portal, flight::time_step step);
   bool at_home(uint16_t maximum_distance = 4200) const;
   void enter_aircraft(unsigned int index);
+  bool walks() const noexcept;
+  static void drop_stick(input_state &input);
   void leave_aircraft();
   void retain_aircraft();
   void refresh_enemies();
@@ -317,6 +320,7 @@ public:
     return look_mode;
   }
   bool looking_around() const noexcept;
+  bool walked_freely() const noexcept;
   bool chasing() const noexcept;
   bool in_map() const noexcept;
   bool in_builder() const noexcept;

@@ -1,4 +1,6 @@
 #include "game/key_input.h"
+#include <cmath>
+#include "game/timing.h"
 #include "world/airfields.h"
 
 namespace corncob::game {
@@ -12,6 +14,19 @@ bool match_over(key_state const &state) noexcept {
 
 bool applies(control_binding const &binding, bool const walking) {
   return binding.context == control_context::both || binding.context == (walking ? control_context::walking : control_context::flight);
+}
+
+walking_keys held_walking_keys(std::function_ref<bool(control_id)> const down) {
+  return {.left{down(control_id::turn_left)}, .right{down(control_id::turn_right)}, .up{down(control_id::look_up)}, .down{down(control_id::look_down)}};
+}
+
+void walk_by_keys(input_state &input, walking_keys const &held) noexcept {
+  /// The session turns by the stick each of its steps: right for its roll, and up for its pitch
+  auto deflection{[](double const degrees_per_second){
+    return static_cast<int16_t>(std::lround(degrees_per_second * 65'536.0 / 360.0 * timing::seconds_per_step));
+  }};
+  if(held.turning()) input.stick.roll = static_cast<int16_t>((held.right - held.left) * deflection(key_turn_rate));
+  if(held.looking()) input.stick.pitch = static_cast<int16_t>((held.up - held.down) * deflection(key_look_rate));
 }
 
 void activate_control(key_state &state, control_id const id) {

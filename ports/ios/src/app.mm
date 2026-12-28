@@ -104,6 +104,10 @@ std::array<std::pair<control_id, std::string_view>, corncob::game::control_count
   {control_id::fast_forward, "fast_forward"},
   {control_id::first_person, "first_person"},
   {control_id::third_person, "third_person"},
+  {control_id::turn_left, "turn_left"},
+  {control_id::turn_right, "turn_right"},
+  {control_id::look_up, "look_up"},
+  {control_id::look_down, "look_down"},
 }};
 static_assert([]{
   for(std::size_t at{0}; at < control_names.size(); ++at) {
@@ -1139,6 +1143,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     }
     double const read_at{[self clock]};
     held.tilt = centre.read([self gravity], [self tiltScreen], [self sensitivity], read_at);
+    held.centres = centre.taken();
     [self controller:held flying:was_flying];
     corncob::ios::shown_frame shown;
     double const now{CACurrentMediaTime()};

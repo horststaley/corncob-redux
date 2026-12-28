@@ -622,6 +622,16 @@ void session::enter_aircraft(unsigned int const index) {
   notice = boarded_notice;
 }
 
+bool session::walks() const noexcept {
+  /// Whether the stick turns the pilot on foot, rather than flies an aircraft from inside it or by remote control
+  return mode == player_mode::on_foot && !remote;
+}
+void session::drop_stick(input_state &input) {
+  /// What turned the pilot doesn't fly the aircraft they have just climbed into, nor what flew one by remote control turn the
+  /// pilot once it is gone
+  input.stick.roll = input.stick.pitch = 0;
+}
+
 void session::check_aircraft_entry() {
   /// The retained aircraft needs a four-thousand-centimetre departure before a two-thousand-centimetre re-entry
   if(mode != player_mode::on_foot || match) return;                             // Two who fight start again in a new one instead.
@@ -826,10 +836,19 @@ void session::update_person(input_state const &input, flight::time_step const st
     person.tumble.x = maths::word(static_cast<int32_t>(person.tumble.x) * 9500 / 10'100);
     person.tumble.y = maths::word(static_cast<int32_t>(person.tumble.y) * 9500 / 10'100);
     // the original adds tumble.x to AX after copying yaw into CX; only the second component actually changes the view
-    int16_t const yaw{maths::word(-input.stick.roll)};
-    int16_t const pitch{maths::word(-input.stick.pitch + person.tumble.y)};
-    person.attitude.heading += static_cast<maths::angle>(timed_word(static_cast<int16_t>(yaw >> 1), step) * 2);
-    person.attitude.pitch += static_cast<maths::angle>(timed_word(static_cast<int16_t>(pitch >> 1), step) * 2);
+    auto turned{[&](int const by){
+      return timed_word(static_cast<int16_t>(maths::word(by) >> 1), step) * 2;
+    }};
+    if(input.accelerated_walking) {
+      // fast forward's steps come ten times as often, but turn the pilot and look up and down no faster than without it
+      double constexpr each{1.0 / timing::fast_forward_multiplier};
+      maths::turn(person.attitude.heading, turned(-input.stick.roll) * each, person_fraction.angles.x);
+      maths::turn(person.attitude.pitch, turned(-input.stick.pitch) * each, person_fraction.angles.y);
+      person.attitude.pitch += static_cast<maths::angle>(turned(person.tumble.y));
+    } else {
+      person.attitude.heading += static_cast<maths::angle>(turned(-input.stick.roll));
+      person.attitude.pitch += static_cast<maths::angle>(turned(-input.stick.pitch + person.tumble.y));
+    }
     int16_t const roll{std::bit_cast<int16_t>(person.attitude.roll)};
     person.attitude.roll += static_cast<maths::angle>(timed_word(static_cast<int16_t>(maths::negate(roll) >> 6), step));
     swing_parachute(person, input.stick);
@@ -892,6 +911,7 @@ void session::update_person(input_state const &input, flight::time_step const st
 }
 
 void session::advance(input_state const &input, std::optional<std::function_ref<void()>> const draw_frame) {
+  free_on_foot = false;
   advance_step(input, {}, draw_frame);
 }
 void session::advance_step(input_state const &requested, flight::time_step const step, std::optional<std::function_ref<void()>> const draw_frame) {
@@ -964,10 +984,15 @@ void session::advance_step(input_state const &requested, flight::time_step const
   // The step begins with the first player, whoever is chosen, and each later stage with the player the last ended with, as
   // changing player costs the N64 more than some stages do. A stage's order is the same every step.
   select(0);
+  bool const walked{walks()};
+  // Fast forward holds for whoever walks at each stage: they walk faster, but turn and look about no faster.
+  bool const fast{input.accelerated_walking};
   auto each_player{[&](auto &&stage){
     for(unsigned int const player : {selected, selected ^ 1u}) {
       if(!playing[player]) continue;
       select(player);
+      if(!other && walks() != walked) drop_stick(inputs[player]);
+      inputs[player].accelerated_walking = fast && walks();
       stage(inputs[player]);
     }
   }};
@@ -1126,6 +1151,7 @@ void session::move_player(input_state const &input, actor_effects const &effects
   looking = look_mode || input.view.modifier;
   auto flight_input{input};
   auto const person_before{person.position};                                   // before a capture's approach moves the pilot too
+  free_on_foot = free_on_foot || (walks() && !effects.capture_pending);
   if(mode == player_mode::on_foot && effects.capture_pending) {
     remote = false;
     auto const delta{effects.approach_target - person.position};
@@ -1158,9 +1184,11 @@ void session::move_player(input_state const &input, actor_effects const &effects
       }
     }
     if(input.view.below && mode == player_mode::in_aircraft) desired.pitch = 16'383;
-    int const divisor{std::max(2, 2 * step.normal / step.elapsed)};
+    // fast forward on foot looks around no faster than without it: ten of its steps go about as far as one of its usual ones
+    int const divisor{input.accelerated_walking ? 15 : std::max(2, 2 * step.normal / step.elapsed)};
     if(step.seconds > 0) {
-      double const gain{1 - maths::decay(0.5, step.seconds / timing::seconds_per_step)};
+      double const seconds{input.accelerated_walking ? step.seconds / timing::fast_forward_multiplier : step.seconds};
+      double const gain{1 - maths::decay(0.5, seconds / timing::seconds_per_step)};
       maths::turn(head_angles.heading, maths::word(desired.heading - head_angles.heading) * gain, head_fraction.x);
       maths::turn(head_angles.pitch, maths::word(desired.pitch - head_angles.pitch) * gain, head_fraction.y);
     } else {
@@ -1633,6 +1661,11 @@ bool session::in_map() const noexcept {
 bool session::looking_around() const noexcept {
   /// Num Lock or held Control directs the keypad at the pilot's view instead of the aircraft's control surfaces
   return looking;
+}
+bool session::walked_freely() const noexcept {
+  /// Whether the pilot was on foot in any of the last frame's steps without a vehicle drawing them to it, which leaves them no
+  /// turn, look or step of their own
+  return free_on_foot;
 }
 bool session::chasing() const noexcept {
   /// Whether the view is from outside, behind the aircraft or the pilot, rather than the cockpit or the pilot's eyes

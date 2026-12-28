@@ -941,6 +941,7 @@ auto main(int const argc, char const *const argv[])->int {
         input.stick.roll = static_cast<int16_t>((down(roll_right) - down(roll_left)) * 512);
         input.stick.pitch = static_cast<int16_t>((down(pitch_up) - down(pitch_down)) * 512);
         input.stick.rudder = static_cast<int16_t>((down(rudder_left) - down(rudder_right)) * 512);
+        if(!split) corncob::game::walk_by_keys(input, corncob::game::held_walking_keys(down));   // Two players' keys stay as they were.
         input.stick.brakes = down(brakes);
         input.throttle_up = down(throttle_up);
         input.throttle_down = down(throttle_down);
