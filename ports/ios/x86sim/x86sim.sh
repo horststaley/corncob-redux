@@ -47,7 +47,7 @@ stop() {
   # podman says 1 of one that isn't there, and more of what it can't tell.
   local there=0
   podman container exists "$NAME" || there=$?
-  (( there == 1 )) || die "The container $NAME could not be removed, or podman could not tell: it may still be running."
+  (( there == 1 )) || code=1 die "The container $NAME could not be removed, or podman could not tell: it may still be running."
 }
 
 # One command at a time, as a run takes all the room it may have: another waits for this one.
@@ -383,8 +383,8 @@ run() {
     --env APP_ZIP=/app.zip
   running=$out
   within timeout --kill-after=10 7200 /repository/ports/ios/x86sim/inside.sh run ${only[@]+"${only[@]}"} || status=$?
-  # A part it doesn't know, which it says: nothing was run.
-  (( status != 2 )) || { running=; exit 2; }
+  # A part it doesn't know, which it says: nothing was run, so nothing is left.
+  (( status != 2 )) || { running=; rm "$out/run.txt"; exit 2; }
   collect || { say "What the runs left could not all be copied"; status=1; }
   running=
   # 0 is not taken from the command's end alone: the runs' own last file has to say it.

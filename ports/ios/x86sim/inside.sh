@@ -126,12 +126,23 @@ answered_since() {
   return 1
 }
 
+# Whether the job NAME has an error of anything but launches that its phone didn't answer, whose own errors name their run.
+# One of a run that was taken again may be of an earlier launch, so it counts.
+failed_otherwise() {
+  local log run own=' '
+  while IFS= read -r log; do
+    [[ $(< "$log") =~ $unanswered && ! -e ${log%.log}-take1.log ]] || continue
+    run=$(basename "$log" .log)
+    own+="|${run}[ :]|.* of $run( |\$)|Sending sessions: the run $run "
+  done < <(find "$work/jobs/$1" -name '*.log' -size +0)
+  grep '^::error::' "$work/logs/$1.log" | grep -qvE "^::error::($own)"
+}
+
 # simulator-run.sh with these arguments for the job NAME, ended at once with 75 where its phone has stopped answering, as
 # iOS's own Settings can't be launched either: none of its steps could pass any more, and each would wait for its time to be
-# up. Sets gone to when that was, and errors to whether the job had failed before the launch that wasn't answered, or may
-# have since.
+# up. Sets gone to when that was, and errors to whether anything else failed the job by then, or may have.
 watched() {
-  local name=$1 since=$work/status/$1.since runs now looked=$SECONDS log said
+  local name=$1 since=$work/status/$1.since runs log said
   shift
   touch "$since"
   # In a session of its own, so that all it started can be ended.
@@ -139,12 +150,7 @@ watched() {
   runs=$!
   errors=0
   while kill -0 "$runs" 2> /dev/null; do
-    # Counted before the launches are looked at, as the one that isn't answered is itself an error a moment later.
-    now=$(grep -c '^::error::' "$work/logs/$name.log")
     if log=$(unanswered_launch "$name" "$since"); then
-      # x86Sim waits 30 s for an answer, so the count of the look before is of errors before that launch: if it was no
-      # longer ago. Where it was, there may have been others.
-      (( SECONDS - looked < 20 )) || errors=1
       # As old as that launch's last words, so that whatever is said later is seen, also while Settings is waited for.
       touch -r "$log" "$since"
       said=$(timeout -k 5 150 x86sim --phone "device-a64-run-$name" launch com.apple.Preferences 2>&1 < /dev/null)
@@ -153,16 +159,13 @@ watched() {
         gone=$SECONDS
         pkill -KILL -s "$runs"
         wait "$runs" 2> /dev/null
-        # The job went on until now: an app that it began meanwhile may have failed.
-        ! answered_since "$name" "$since" || errors=1
+        # The job went on until now. An app that it began meanwhile may have failed without an error yet.
+        if failed_otherwise "$name" || answered_since "$name" "$since"; then errors=1; fi
         return 75
       fi
       # The phone answers, so that launch failed the job.
       errors=1
-    elif (( errors == 0 )); then
-      errors=$now
     fi
-    looked=$SECONDS
     sleep 1
   done
   wait "$runs"
@@ -170,12 +173,23 @@ watched() {
 
 # One try at the job NAME, of ROLE and its PARTS: its own copy of that role's simulator, and simulator-run.sh on it.
 try() {
-  local name=$1 role=$2 parts=$3 status=0
+  local name=$1 role=$2 parts=$3 status=0 watching=
+  # What the timed flights have of the machine, to tell what held them up where they froze.
+  if [[ $name == flights ]]; then
+    "$here/watch.py" record "$work/logs/flights-machine.csv" "$work/jobs/flights" "${WATCH_EVERY:-1}" 2> "$work/logs/flights-machine.err" &
+    watching=$!
+  fi
   # 75 is watched's alone.
   x86sim saved restore "corncob-$role" "run-$name" && x86sim gpu "run-$name" set nvidia && start_phone "$name" "$(model_of "$role")" || status=1
   (( status )) ||
     SIMULATORS="$role"$'\t'"device-a64-run-$name"$'\t'"$(model_of "$role")" IPHONE_PARTS=$parts DEVICEHUBCTL=devicehubctl \
       watched "$name" "$app" "$work/jobs/$name" || status=$?
+  if [[ -n $watching ]]; then
+    kill "$watching" 2> /dev/null || echo "::warning::What the machine did during the flights was not all recorded: $(tail -n 1 "$work/logs/flights-machine.err")"
+    wait "$watching" 2> /dev/null
+    "$here/watch.py" tell "$work/logs/flights-machine.csv" "$work/jobs/flights" > "$work/logs/flights-machine.md" 2>> "$work/logs/flights-machine.err" ||
+      echo "::warning::The flights could not be set beside what the machine did: $(tail -n 1 "$work/logs/flights-machine.err")"
+  fi
   # x86Sim's own log of the phone's boot, after what it said as it was asked for it.
   cat "$X86SIM_CACHE"/launcher-boot-*"run-$name".log >> "$BOOT_LOG" 2>&1
   # What a phone that failed still had running tells why; of one that stopped answering, also what it was last asked, and
@@ -200,23 +214,19 @@ try() {
 }
 
 # One job, NAME, of these PARTS, which are all of one role. Where the phone stopped answering, and only then, the job is
-# made afresh, once, on a new copy of it, and the results say so; what the first try left is kept. Not one that had failed
-# by then, which a second try could hide.
+# made afresh, once, on a new copy of it, and the results say so; what the first try left is kept. Not one that anything else
+# had failed by then, which a second try could hide.
 job() {
-  local name=$1 role=${2%%:*} began=$SECONDS status=0 parts='' log=$work/logs/$1.log gone=0 errors=0 afresh='' before watching=
+  local name=$1 role=${2%%:*} began=$SECONDS status=0 parts='' log=$work/logs/$1.log gone=0 errors=0 afresh='' before
   before=$(processors)
   shift
   [[ $role != iphone ]] || parts=${*#iphone:}
   local -x BOOT_LOG=$work/logs/$name-boot.log
-  # What the timed flights have of the machine, to tell what held them up where they froze.
-  if [[ $name == flights ]]; then
-    "$here/watch.py" record "$work/logs/flights-machine.csv" "$work/jobs/flights" "${WATCH_EVERY:-1}" 2> "$work/logs/flights-machine.err" &
-    watching=$!
-  fi
   try "$name" "$role" "$parts" > "$log" 2>&1 || status=$?
   if (( status == 75 && errors == 0 )); then
     # Not as a .log there, whose errors are the results'.
     mkdir "$work/logs/$name-first" && mv "$log" "$work/logs/$name-first/output.txt" && mv "$work/jobs/$name" "$work/logs/$name-first/runs" &&
+      { [[ $name != flights ]] || mv "$work"/logs/flights-machine.* "$work/logs/$name-first/"; } &&
       echo "::warning::The phone stopped answering launches, $(( gone - began )) s into the job, which was made afresh on a new copy of it: $name-first has what the first try left" > "$log" && {
         status=0
         afresh=", made afresh as its phone stopped answering launches after $(( gone - began )) s,"
@@ -225,12 +235,6 @@ job() {
       }
   fi
   (( status != 75 )) || echo "::error::The phone stopped answering launches, $(( gone - began )) s into the job, which was not made again$( (( errors == 0 )) || echo ", as it had failed by then, or may have")" >> "$log"
-  if [[ -n $watching ]]; then
-    kill "$watching" 2> /dev/null || echo "::warning::What the machine did during the flights was not all recorded: $(tail -n 1 "$work/logs/flights-machine.err")" >> "$log"
-    wait "$watching" 2> /dev/null
-    "$here/watch.py" tell "$work/logs/flights-machine.csv" "$work/jobs/flights" > "$work/logs/flights-machine.md" 2>> "$work/logs/flights-machine.err" ||
-      echo "::warning::The flights could not be set beside what the machine did: $(tail -n 1 "$work/logs/flights-machine.err")" >> "$log"
-  fi
   echo "$status" > "$work/status/$name"
   echo "$name: $( (( status == 0 )) && echo passed || echo "FAILED, with $status")$afresh in $(( (SECONDS - began) / 60 )) min $(( (SECONDS - began) % 60 )) s, $(beside "$before")" > "$work/status/$name.txt"
   say "$(< "$work/status/$name.txt")"
@@ -329,7 +333,7 @@ run() {
     [[ ! -s $work/status/afresh ]] || echo "::warning::Made afresh, as the phone stopped answering launches: $(sort "$work/status/afresh" | tr '\n' ' ')"
     [[ $asked == "$all" || $(sort <<< "$asked") == "$(sort <<< "$all")" ]] || echo "Only some of the parts were asked for."
     echo "$( (( failed )) && echo FAILED || echo Passed) in $(( (SECONDS - began) / 60 )) min $(( (SECONDS - began) % 60 )) s"
-  } | tee "$work/out/results.txt"
+  } | tee "$work/out/results.txt" || { say "The results could not be kept"; failed=1; }
   # Closed by the last line alone, so that what was cut short can't pass for whole.
   echo "$failed" > "$work/out/status.txt"
   exit "$failed"

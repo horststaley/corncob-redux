@@ -705,12 +705,12 @@ app was started before the home screen had drawn its icon, for which an install
 now waits; that this was the only cause isn't certain. A job whose phone still
 does, by x86Sim's own message for the app and then for iOS's Settings too, is
 ended at once and made afresh, once, on a new copy of the phone, unless it had
-failed a check before that, or may have, or began another app after it. The job's
-line in `results.txt` and the run's last lines say so, `logs/JOB-first` keeps
-what the first try left, and `logs/JOB-stuck*` and `logs/JOB-after.log` tell of
-the phone then. An app that began and then failed is never tried again. An app
-that itself brings the phone to a stop would look the same, so a run that was
-made afresh is worth a look.
+failed otherwise by then, or may have. The job's line in `results.txt` and the
+run's last lines say so, `logs/JOB-first` keeps what the first try left, and
+`logs/JOB-stuck*` and `logs/JOB-after.log` tell of the phone then. A job whose
+very last launch it is can end before that is seen, and then fails. An app that
+began and then failed is never tried again. An app that itself brings the phone
+to a stop would look the same, so a run that was made afresh is worth a look.
 
 It tests only an app that GitHub built of that commit's own files: the build keeps
 the id of what it was made from, `source-tree.txt`, and any other is refused. With

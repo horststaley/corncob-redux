@@ -302,13 +302,17 @@ if [[ $name == flights ]]; then
 fi
 if [[ $name == "$(cat "$MADE/launches" 2> /dev/null)" ]]; then
   [[ ! -e $MADE/failed-before ]] || { echo "::error::a check went wrong"; failed=1; sleep 2.5; }
-  x86sim --phone "$udid" launch --console-pty a.game > "$2/first.log" 2>&1 || { echo "::error::the run first ended with $?"; failed=1; }
+  x86sim --phone "$udid" launch --console-pty a.game > "$2/first.log" 2>&1 || { echo "::error::Sending sessions: the run first ended with $?"; failed=1; }
   # What an app says as it begins, before a launch of its that isn't answered.
   [[ ! -e $MADE/began ]] || { echo "the app began" | cat - "$2/first.log" > "$2/new" && mv "$2/new" "$2/first.log"; }
   [[ ! -e $MADE/answers-once ]] || { sleep 3; x86sim --phone "$udid" launch --console-pty a.game > "$2/second.log" 2>&1; }
-  # The next launch has said nothing yet, or, where MADE/another is, begins its app while Settings is waited for.
+  # The next launch has said nothing yet. While Settings is waited for, its app begins, or a check of an earlier run fails,
+  # as MADE/another says.
   [[ -z ${failed:-} ]] || : > "$2/next.log"
-  [[ ! -e $MADE/another ]] || { sleep 2; echo "a.game: 49400" > "$2/next.log"; echo "::error::the next run ended with 1"; }
+  case $(cat "$MADE/another" 2> /dev/null) in
+    app) sleep 2; echo "a.game: 49400" > "$2/next.log" ;;
+    check) sleep 2; echo "::error::first-still was not on the screen it was for" ;;
+  esac
   # The steps that would follow, each of which would wait: a child's too.
   [[ -z ${failed:-} ]] || sleep "$(cat "$MADE/goes-on")" || exit
 fi
@@ -376,6 +380,11 @@ SpringBoard is up"
   inside duo crash
   check "inside: parts can be made alone, and the results say so" "$? $(sort "$made/runs" | tr '\n' ';') $(grep -c '^Only some' "$made/work/out/results.txt")" \
     is "0 duo on device-a64-run-duo, iPhone Duo;iphone on device-a64-run-menus, iPhone 18 Pro: crash; 1"
+  printf '#!/bin/sh\ncase "$*" in */results.txt) cat; exit 1 ;; esac\nexec %s "$@"\n' "$(type -P tee)" > "$made/bin/tee"
+  chmod +x "$made/bin/tee"
+  inside small
+  check "inside: results that can't be kept fail runs that passed" "$? $(cat "$made/work/out/status.txt") $(tail -n 2 "$made/said" | sed 's/ in .*//' | tr '\n' ';')" is "1 1 Passed;== The results could not be kept;"
+  rm "$made/bin/tee"
   inside iphone
   check "inside: iphone is all of the iPhone's parts" "$? $(grep -c '^iphone' "$made/runs") $(grep -vc '^iphone' "$made/runs")" is "0 4 0"
   inside '.*'
@@ -424,10 +433,10 @@ stuck() {
   check "inside: by the job's name" "$(tail -n 3 "$results" | head -n 2)" is "::warning::Made afresh, as the phone stopped answering launches: sending 
 Only some of the parts were asked for."
   check "inside: they have none of the first try's errors, as the second passed" "$(cat "$results")" lacks "::error::"
-  check "inside: the first try's output and logs are kept" "$(grep '^::error::' "$first/output.txt"; cat "$first/runs/first.log")" is "::error::the run first ended with 1
+  check "inside: the first try's output and logs are kept" "$(grep '^::error::' "$first/output.txt"; cat "$first/runs/first.log")" is "::error::Sending sessions: the run first ended with 1
 x86sim launch: FrontBoard did not answer in 30 s; a.game is not running (x86sim logs a.game)"
-  check "inside: x86Sim is asked what became of that phone before it is deleted" "$(asked | grep -A 1 'recover run-sending' | cut -d ' ' -f 1-3)" has "x86sim recover run-sending
-x86sim limits"
+  check "inside: x86Sim is asked what became of that phone before it is deleted" "$(asked | grep -E '(recover|device delete) run-sending ' | head -n 2)" is "x86sim recover run-sending --wait 120
+x86sim device delete run-sending --stop"
   check "inside: nothing of the ended try goes on" "$(pgrep -fc "$tree/simulator-run.sh")" is 0
   rm "$made/copied"
   echo -n always > "$made/hung"
@@ -440,11 +449,24 @@ x86sim limits"
   check "inside: which its error says" "$(grep 'sending.log:::error::The phone' "$results")" has " s into the job, which was not made again, as it had failed by then, or may have"
   check "inside: beside the failure" "$(cat "$results")" has "sending.log:::error::a check went wrong"
   rm "$made/failed-before"
-  touch "$made/another"
+  echo app > "$made/another"
   inside sending
   check "inside: nor is one that began another app while Settings was waited for" \
-    "$? $(asked | grep -c 'saved restore') $(grep -c 'not made again, as it had failed by then, or may have' "$results") $(grep -c 'the next run ended with 1' "$results")" is "1 1 1 1"
+    "$? $(asked | grep -c 'saved restore') $(grep -c 'not made again, as it had failed by then, or may have' "$results")" is "1 1 1"
+  echo check > "$made/another"
+  inside sending
+  check "inside: nor one that a check of another run failed meanwhile" \
+    "$? $(asked | grep -c 'saved restore') $(grep -c 'not made again, as it had failed by then, or may have' "$results") $(grep -c 'first-still was not' "$results")" is "1 1 1 1"
   rm "$made"/{hung,another}
+  # The timed flights, whose first try leaves its own record of the machine.
+  echo flights > "$made/launches"
+  touch "$made/hung"
+  inside flights
+  check "inside: what the machine did is recorded of each try by itself" \
+    "$? $(wc -l < "$made/work/out/logs/flights-first/runs/first.log") $(ls "$made/work/out/logs/flights-first" | tr '\n' ' ')$(grep -c '^time' "$made/work/out/logs/flights-machine.csv") $(grep -c '^| flight-gpu ' "$results")" \
+    is "0 1 flights-machine.csv flights-machine.err flights-machine.md output.txt runs 1 1"
+  rm "$made/copied"
+  echo sending > "$made/launches"
   touch "$made"/{unanswered,answers-once}
   inside sending
   check "inside: nor is one whose phone answered Settings at first, as that launch had failed it" \
@@ -688,6 +710,8 @@ STAND_IN
   host_does setup --copy-from others
   check "setup: nor is one that podman can't tell of" "$? $(grep -c '^A container is using others' "$made/said")" is "1 1"
   check "stop: a container that podman can't tell of is said to be left" "$(tail -n 1 "$made/said")" has "it may still be running"
+  host_does run master
+  check "stop: which ends it with 1, whatever else went wrong" "$? $(tail -n 1 "$made/said")" has "1 The container corncob-simulators could not be removed"
   rm "$made/podman-fails"
   # The copying itself, on folders in place of the two volumes.
   mkdir -p "$made"/from/{data/{runtimes/a-build,var/saved},cache/{jc-a-build,other}} "$made/sim"
@@ -760,7 +784,7 @@ STAND_IN
 
   echo 'echo "There is no part nonsense." >&2; exit 2' > "$made/in-container"
   host_does run "$commit" --only nonsense --out "$made/results"
-  check "run: a part there isn't ends with 2, and says so" "$? $(tail -n 1 "$made/said") $(left)" is "2 There is no part nonsense. nothing"
+  check "run: a part there isn't ends with 2, and says so" "$? $(tail -n 1 "$made/said") $(left)$(ls "$made/results")" is "2 There is no part nonsense. nothing"
   echo "$passes" > "$made/in-container"
   host_does run "$commit" --out "$repository"
   check "run: a folder with files in it is refused" "$?" is 2
