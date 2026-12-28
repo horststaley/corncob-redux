@@ -339,6 +339,11 @@ if [[ $name == flights ]]; then
   sed -i -E 's/^cpu .*/cpu 5000 1000 1000 90000 70000 500 500 0 0 0/' "$MACHINE/proc/stat"
   printf 'usage_usec 40000000\nthrottled_usec 0\n' > "$MACHINE/sys/fs/cgroup/cpu.stat"
 fi
+# Those after the flights wait until as many as MADE/together says have begun, which only comes if they are made at once.
+for (( waited = 0; waited < 200; ++waited )); do
+  [[ $name != flights ]] && (( $(grep -c '^begun [^f]' "$MADE/order") < $(cat "$MADE/together" 2> /dev/null || echo 0) )) || break
+  sleep 0.1
+done
 sleep 0.3
 if [[ $name == flights ]]; then
   # A flight of 3 s with a freeze of 1.5 s after its first second, and its log, the newest while it is recorded.
@@ -386,8 +391,10 @@ runs() {
   local tree machine
   container
 
+  echo 5 > "$made/together"
   inside
   check "inside: every part passes" "$? $(cat "$made/work/out/status.txt") $(tail -n 1 "$made/work/out/results.txt" | cut -d ' ' -f 1)" is "0 0 Passed"
+  rm "$made/together"
   check "inside: each part is made once, by its role's simulator" "$(sort "$made/runs")" is "duo on device-a64-run-duo, iPhone Duo
 ipad on device-a64-run-ipad, iPad Pro 11-inch (M5) (16GB)
 iphone on device-a64-run-flights, iPhone 18 Pro: flights shaky
@@ -398,7 +405,7 @@ small on device-a64-run-small, iPhone 17e"
   check "inside: the timed flights are alone" "$(head -n 2 "$made/order" | tr '\n' ' ')" is "begun flights ended flights "
   check "inside: how busy the machine's other work was meanwhile is in the results" "$(grep '^flights: ' "$made/work/out/results.txt")" has " s, beside other work on 5.0 of the machine's 24 processors"
   check "inside: where that can't be told, they say so" "$(grep '^duo: ' "$made/work/out/results.txt")" has " s, how busy the machine was could not be told"
-  check "inside: others are made at the same time" "$(sed -n '3,6p' "$made/order" | grep -c begun)" is 4
+  check "inside: others are made at the same time" "$(sed -n '3,7p' "$made/order" | grep -c begun)" is 5
   check "inside: what they leave is in one folder, with files of the same name kept apart" "$(cd "$made/work/out/simulator" && find . -type f | sort | tr '\n' ' ')" \
     is "./duo.png ./flight-gpu-frame-times.log ./flight-gpu.log ./flights.png ./hands.png ./ipad.png ./menus.png ./sending.png ./small.png ./telemetry/duo.log ./telemetry/flights.log ./telemetry/hands.log ./telemetry/ipad.log ./telemetry/menus.log ./telemetry/sending.log ./telemetry/small.log ./warm-up-duo.log ./warm-up-ipad.log ./warm-up-iphone-hands.log ./warm-up-iphone-menus.log ./warm-up-iphone-sending.log ./warm-up-iphone.log ./warm-up-small.log "
   check "inside: every simulator is deleted" "$(asked | grep -c 'device delete run-.* --stop')" is 7
