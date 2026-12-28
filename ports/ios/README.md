@@ -450,8 +450,14 @@ simulator and for devices, unsigned, on every change to `master`, and keeps both
 for 7 days as `corncob-redux-ios-simulator` and
 `corncob-redux-ios-device-unsigned`. A pull request's pushes build the simulator
 app alone; `gh workflow run ios.yml --ref BRANCH` builds both, archives the
-device's as for TestFlight but without signing or uploading it, and runs the game
-in the simulator, once, on its final head.
+device's as for TestFlight but without signing or uploading it, once, on its final
+head.
+
+No push runs the game in GitHub's simulator, as that takes a scarce Mac some 90
+minutes: the same runs are made [on a Linux machine](#on-a-linux-machine), by
+hand. Where there is none, or for the flights' speeds, which only a Mac tells,
+add `-f simulator=true` to that command. The scripts that make the runs are
+checked on stand-ins at every push.
 
 The jobs that build or run the app, the TestFlight upload's among them, run on
 GitHub's `xcode-27` image with Xcode 27.1 and its iOS 27.1 SDK, the Xcode with
@@ -640,7 +646,7 @@ the cause. A shaky hand's flight not measured for any other reason than a pause
 fails at once too. Each failure's error line names the run and, if it was lost,
 what to: the step that was slow, with its time, or the pause.
 [simulator-steps-checks.sh](simulator-steps-checks.sh) tries all this on a
-stand-in for `simctl` that stalls, on any machine, as CI does before the runs.
+stand-in for `simctl` that stalls, on any machine, as CI does at every push.
 Its `touches` group checks, in under a second, that the finger is sent where the
 menus' Options is, whichever way up the iPhone is held and its screenshot saved.
 
@@ -689,12 +695,16 @@ processors the other work kept busy during each job, and for each timed flight i
 freezes beside what the container then had of the processors, the disk, memory and
 the graphics card; `logs/flights-machine.csv` has that second by second.
 
-x86Sim's phone has been seen to stop answering launches altogether. A job whose phone
+x86Sim's phone can stop answering launches altogether. It was seen to where the
+app was started before the home screen had drawn its icon, for which an install
+now waits; that this was the only cause isn't certain. A job whose phone still
 does, by x86Sim's own message for the app and then for iOS's Settings too, is
-ended at once and made afresh, once, on a new copy of the phone. `results.txt`
-warns of it, `logs/JOB-first` keeps what the first try left, and `logs/JOB-stuck*`
+ended at once and made afresh, once, on a new copy of the phone, unless it had
+failed a check before that. The job's line in `results.txt` and the run's last lines
+say so, `logs/JOB-first` keeps what the first try left, and `logs/JOB-stuck*`
 and `logs/JOB-after.log` tell of the phone then. An app that
-began and then failed is never tried again.
+began and then failed is never tried again. An app that itself brings the phone
+to a stop would look the same, so a run that was made afresh is worth a look.
 
 It tests only an app that GitHub built of that commit's own files: the build keeps
 the id of what it was made from, `source-tree.txt`, and any other is refused. With

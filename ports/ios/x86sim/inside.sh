@@ -122,21 +122,26 @@ stuck() {
 }
 
 # simulator-run.sh with these arguments for the job NAME, ended at once with 75 where its phone has stopped answering: none
-# of its steps could pass any more, and each would wait for its time to be up.
+# of its steps could pass any more, and each would wait for its time to be up. Sets gone to when that was, and errors to how
+# many the job had before the launch that wasn't answered.
 watched() {
-  local name=$1 since=$work/status/$1.since runs
+  local name=$1 since=$work/status/$1.since runs now
   shift
   touch "$since"
   # In a session of its own, so that all it started can be ended.
   setsid "$runner" "$@" &
   runs=$!
+  errors=0
   while kill -0 "$runs" 2> /dev/null; do
+    # Counted before the launches are looked at, as the one that isn't answered is itself an error a moment later.
+    now=$(grep -c '^::error::' "$work/logs/$name.log")
     if stuck "$name" "$since" >> "$work/logs/$name-stuck.txt" 2>&1; then
       gone=$SECONDS
       pkill -KILL -s "$runs"
       wait "$runs" 2> /dev/null
       return 75
     fi
+    errors=$now
     sleep 1
   done
   wait "$runs"
@@ -174,9 +179,10 @@ try() {
 }
 
 # One job, NAME, of these PARTS, which are all of one role. Where the phone stopped answering, and only then, the job is
-# made afresh, once, on a new copy of it, and the results say so; what the first try left is kept.
+# made afresh, once, on a new copy of it, and the results say so; what the first try left is kept. Not one that had failed
+# by then, which a second try could hide.
 job() {
-  local name=$1 role=${2%%:*} began=$SECONDS status=0 parts='' log=$work/logs/$1.log gone=0 before watching=
+  local name=$1 role=${2%%:*} began=$SECONDS status=0 parts='' log=$work/logs/$1.log gone=0 errors=0 afresh='' before watching=
   before=$(processors)
   shift
   [[ $role != iphone ]] || parts=${*#iphone:}
@@ -187,15 +193,17 @@ job() {
     watching=$!
   fi
   try "$name" "$role" "$parts" > "$log" 2>&1 || status=$?
-  if (( status == 75 )); then
+  if (( status == 75 && errors == 0 )); then
     # Not as a .log there, whose errors are the results'.
     mkdir "$work/logs/$name-first" && mv "$log" "$work/logs/$name-first/output.txt" && mv "$work/jobs/$name" "$work/logs/$name-first/runs" &&
       echo "::warning::The phone stopped answering launches, $(( gone - began )) s into the job, which was made afresh on a new copy of it: $name-first has what the first try left" > "$log" && {
         status=0
+        afresh=", made afresh as its phone stopped answering launches after $(( gone - began )) s,"
+        echo "$name" >> "$work/status/afresh"
         try "$name" "$role" "$parts" >> "$log" 2>&1 || status=$?
       }
-    (( status != 75 )) || echo "::error::The phone stopped answering launches, $(( gone - began )) s into the job, which was not made again" >> "$log"
   fi
+  (( status != 75 )) || echo "::error::The phone stopped answering launches, $(( gone - began )) s into the job, which was not made again$( (( errors == 0 )) || echo ", as it had failed before that")" >> "$log"
   if [[ -n $watching ]]; then
     kill "$watching" 2> /dev/null || echo "::warning::What the machine did during the flights was not all recorded: $(tail -n 1 "$work/logs/flights-machine.err")" >> "$log"
     wait "$watching" 2> /dev/null
@@ -203,7 +211,7 @@ job() {
       echo "::warning::The flights could not be set beside what the machine did: $(tail -n 1 "$work/logs/flights-machine.err")" >> "$log"
   fi
   echo "$status" > "$work/status/$name"
-  echo "$name: $( (( status == 0 )) && echo passed || echo "FAILED, with $status") in $(( (SECONDS - began) / 60 )) min $(( (SECONDS - began) % 60 )) s, $(beside "$before")" > "$work/status/$name.txt"
+  echo "$name: $( (( status == 0 )) && echo passed || echo "FAILED, with $status")$afresh in $(( (SECONDS - began) / 60 )) min $(( (SECONDS - began) % 60 )) s, $(beside "$before")" > "$work/status/$name.txt"
   say "$(< "$work/status/$name.txt")"
 }
 
@@ -294,6 +302,7 @@ run() {
     fi
     echo "Parts made: $(tr '\n' ' ' <<< "$made")"
     [[ ! -r /sys/fs/cgroup/memory.peak ]] || echo "Memory used at most, files kept in memory too: $(( $(< /sys/fs/cgroup/memory.peak) / 1048576 )) MB"
+    [[ ! -s $work/status/afresh ]] || echo "::warning::Made afresh, as the phone stopped answering launches: $(sort "$work/status/afresh" | tr '\n' ' ')"
     [[ $asked == "$all" || $(sort <<< "$asked") == "$(sort <<< "$all")" ]] || echo "Only some of the parts were asked for."
     echo "$( (( failed )) && echo FAILED || echo Passed) in $(( (SECONDS - began) / 60 )) min $(( (SECONDS - began) % 60 )) s"
   } | tee "$work/out/results.txt"

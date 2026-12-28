@@ -34,19 +34,17 @@ case $command in
     # At a limit of the machine's, x86Sim waits for room; simulator-steps.sh gives a boot 600 s, and 120 after a shutdown.
     exec x86sim start "$name" --wait "${BOOT_WAIT:-590}"
     ;;
-  bootstatus)
-    # simulator-steps.sh drops what is said here too, and gives this 600 s.
-    [[ -z ${BOOT_LOG:-} ]] || exec >> "$BOOT_LOG" 2>&1
-    "${phone[@]}" wait home 400 || exit
-    # x86Sim has the home screen as soon as its icons have names. Where they were still blank as the first app ended, the
-    # phone answered no launch any more, so they are waited for, until the screen stands still.
+  bootstatus) exec "${phone[@]}" wait home 590 ;;
+  shutdown) exec x86sim stop "$name" ;;
+  install)
+    "${phone[@]}" install "$@" || exit
+    # x86Sim has an app installed before the home screen has drawn its icon. One launched in between had the home screen
+    # ask for the icon itself, wait for it for good, and answer no launch any more: so all icons are waited for here.
     picture=$(mktemp --suffix=.png) || exit
-    "${phone[@]}" screenshot "$picture" --populated=180 || echo "The home screen was not all drawn: screenshot ended with $?"
+    "${phone[@]}" screenshot "$picture" --populated=180 > /dev/null || echo "The home screen was not all drawn after the install: screenshot ended with $?" >&2
     rm -f "$picture"
     exit 0
     ;;
-  shutdown) exec x86sim stop "$name" ;;
-  install) exec "${phone[@]}" install "$@" ;;
   get_app_container) exec "${phone[@]}" get_app_container "$@" ;;
   spawn) exec "${phone[@]}" spawn "$@" ;;
   terminate) exec "${phone[@]}" terminate "$@" ;;

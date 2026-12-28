@@ -377,6 +377,8 @@ run() {
   running=
   # 0 is not taken from the command's end alone: the runs' own last file has to say it.
   [[ $(cat "$out/status.txt" 2> /dev/null) == 0 ]] || (( status )) || status=1
+  # What the results say of a job made twice, in the last lines here too.
+  grep '^::warning::Made afresh' "$out/results.txt" >&2 || true
   say "$( (( status == 0 )) && echo Passed || echo FAILED) in $(( (SECONDS - began) / 60 )) min $(( (SECONDS - began) % 60 )) s: $out"
   (( status == 0 )) || exit 1
 }

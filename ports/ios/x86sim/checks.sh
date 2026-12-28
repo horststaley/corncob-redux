@@ -144,7 +144,7 @@ simulators() {
 
   fresh
   xcrun simctl boot $on > "$made/boot.log"
-  BOOT_LOG=$made/status.log xcrun simctl bootstatus $on -b
+  xcrun simctl bootstatus $on -b
   xcrun simctl install $on an.app
   xcrun simctl get_app_container $on a.game data > /dev/null
   xcrun simctl spawn $on launchctl list
@@ -154,9 +154,9 @@ simulators() {
   xcrun simctl shutdown $on
   check "simctl: each command is x86Sim's own" "$(asked | sed 's|/[^ ]*\.png|A.png|')" is "x86sim --phone $on ps
 x86sim start run-duo --wait 590
-x86sim --phone $on wait home 400
-x86sim --phone $on screenshot A.png --populated=180
+x86sim --phone $on wait home 590
 x86sim --phone $on install an.app
+x86sim --phone $on screenshot A.png --populated=180
 x86sim --phone $on get_app_container a.game data
 x86sim --phone $on spawn launchctl list
 x86sim --phone $on launch --console-pty --terminate-running-process a.game --seconds=8
@@ -176,8 +176,8 @@ x86sim stop run-duo"
   BOOT_WAIT=2400 BOOT_LOG=$made/boots.log xcrun simctl boot $on
   check "simctl: what x86Sim says of a boot is kept, and it waits as long as it is told" "$? $(cat "$made/boots.log") $(asked | tail -n 1)" is "0 booting (pid 1) x86sim start run-duo --wait 2400"
   touch "$made/undrawn"
-  BOOT_LOG=$made/drawing.log xcrun simctl bootstatus $on -b
-  check "simctl: a home screen that isn't all drawn in time is noted in the boot's log, and no failure" "$? $(cat "$made/drawing.log")" is "0 The home screen was not all drawn: screenshot ended with 3"
+  check "simctl: an install whose icon isn't drawn in time is made, and says so" "$(xcrun simctl install $on an.app 2>&1; echo $?)" is "The home screen was not all drawn after the install: screenshot ended with 3
+0"
   rm "$made/undrawn"
   touch "$made/homeless"
   xcrun simctl bootstatus $on -b
@@ -291,6 +291,7 @@ if [[ $name == flights ]]; then
   sleep 0.5
 fi
 if [[ $name == "$(cat "$MADE/launches" 2> /dev/null)" ]]; then
+  [[ ! -e $MADE/failed-before ]] || { echo "::error::a check went wrong"; failed=1; sleep 2.5; }
   x86sim --phone "$udid" launch --console-pty a.game > "$2/first.log" 2>&1 || { echo "::error::the run first ended with $?"; failed=1; }
   # What an app says as it begins, before a launch of its that isn't answered.
   [[ ! -e $MADE/began ]] || { echo "the app began" | cat - "$2/first.log" > "$2/new" && mv "$2/new" "$2/first.log"; }
@@ -403,6 +404,9 @@ stuck() {
   check "inside: a job whose phone stopped answering is ended early and passes on a new copy" \
     "$? $(grep -c 'begun' "$made/order") $(grep -c 'ended' "$made/order") $(asked | grep -c 'saved restore') $(asked | grep -c 'device delete run-sending --stop') $(( SECONDS < 40 ))" is "0 2 1 2 2 1"
   check "inside: which the results warn of" "$(cat "$results")" has "sending.log:::warning::The phone stopped answering launches, "
+  check "inside: so do the job's own line and the last two" "$(grep '^sending: ' "$results"; tail -n 3 "$results")" has "sending: passed, made afresh as its phone stopped answering launches after "
+  check "inside: by the job's name" "$(tail -n 3 "$results" | head -n 2)" is "::warning::Made afresh, as the phone stopped answering launches: sending 
+Only some of the parts were asked for."
   check "inside: they have none of the first try's errors, as the second passed" "$(cat "$results")" lacks "::error::"
   check "inside: the first try's output and logs are kept" "$(grep '^::error::' "$first/output.txt"; cat "$first/runs/first.log")" is "::error::the run first ended with 1
 x86sim launch: FrontBoard did not answer in 30 s; a.game is not running (x86sim logs a.game)"
@@ -414,7 +418,12 @@ x86sim limits"
   inside sending
   check "inside: a job is made afresh once only" "$? $(asked | grep -c 'saved restore') $(cat "$results")" has "1 2 "
   check "inside: a second phone that stops answering is an error, and FAILED" "$(cat "$results")" has "sending.log:::error::The phone stopped answering launches, "
-  rm "$made/hung"
+  touch "$made/failed-before"
+  inside sending
+  check "inside: a job that had failed before its phone stopped answering is not made again" "$? $(asked | grep -c 'saved restore') $(grep -c 'Made afresh' "$results")" is "1 1 0"
+  check "inside: which its error says" "$(grep 'sending.log:::error::The phone' "$results")" has " s into the job, which was not made again, as it had failed before that"
+  check "inside: beside the failure" "$(cat "$results")" has "sending.log:::error::a check went wrong"
+  rm "$made"/{hung,failed-before}
   echo 3 > "$made/goes-on"
   touch "$made/unanswered"
   inside sending
@@ -635,6 +644,13 @@ STAND_IN
   echo "$passes" > "$made/in-container"
   host_does run "$commit" --out "$made/results"
   check "run: runs that pass end with 0, their files in the folder asked for" "$? $(cat "$made/results/a.png") $(left)" is "0 still nothing"
+  check "run: nothing is said of a job made twice where none was" "$(cat "$made/said")" lacks "Made afresh"
+  echo "$passes; echo '::warning::Made afresh, as the phone stopped answering launches: menus' > results.txt" > "$made/in-container"
+  host_does run "$commit" --out "$made/results"
+  check "run: a job made twice is told of in its last lines" "$? $(tail -n 2 "$made/said" | sed 's/ in 0 min.*//')" is "0 ::warning::Made afresh, as the phone stopped answering launches: menus
+== Passed"
+  echo "$passes" > "$made/in-container"
+  host_does run "$commit" --out "$made/results"
   check "run: the results name the commit and the run that built its app" "$(cat "$made/results/run.txt")" has "Commit $commit, its app from https://github.com/horststaley/corncob-redux/actions/runs/5"
   local started
   started=$(asked | grep '^podman run')
