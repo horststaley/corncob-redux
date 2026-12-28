@@ -881,8 +881,8 @@ void key_checks() {
     require(asked.by_tilt && !none.by_tilt && !none.by_key && none.swivel == 0, "a swivel is said to turn the pilot while paused");
     even.hold_for(0.5, 0, 30, {}, fast);
     require(std::abs(even.view() - before - tilt_walk_look(radians(10), 1)) < 0.1, std::format("a key held while paused left the view at {:+.2f} from {:+.2f}", even.view(), before));
-    // Thrown out high up, the pilot tumbles, and swings below a parachute, which moves the view meanwhile. A key pressed in
-    // that leaves nothing of it, the tilt then holding the view level; with tilt off, nothing but a key moves it after.
+    // Thrown out high up, the pilot tumbles, and swings below a parachute, which moves the view meanwhile. What a key
+    // does in that, once it is over, the tilt undoes, also when it is turned on only then, unless the key went on after it.
     for(bool const parachute : {false, true}) {
       for(double const seconds : {1 / 60.0, 1.0}) {
         for(bool const tilting : {true, false}) {

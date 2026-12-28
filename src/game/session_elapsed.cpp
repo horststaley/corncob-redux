@@ -8,7 +8,7 @@ namespace corncob::game {
 double session::update_frame(double const timestamp, input_state const &requested, bool const accelerated) {
   bool const fast{accelerated && !map && !builder && !paused && !other};
   auto input{requested};
-  input.accelerated_walking = fast && mode == player_mode::on_foot && !remote;
+  input.accelerated_walking = fast;
   double const seconds{host_clock.advance(timestamp, !paused && !visiting_tower && !finished(), fast)};
   advance_time(input, seconds);
   return seconds;

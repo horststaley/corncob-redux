@@ -630,7 +630,6 @@ void session::drop_stick(input_state &input) {
   /// What turned the pilot doesn't fly the aircraft they have just climbed into, nor what flew one by remote control turn the
   /// pilot once it is gone
   input.stick.roll = input.stick.pitch = 0;
-  input.accelerated_walking = false;
 }
 
 void session::check_aircraft_entry() {
@@ -986,11 +985,14 @@ void session::advance_step(input_state const &requested, flight::time_step const
   // changing player costs the N64 more than some stages do. A stage's order is the same every step.
   select(0);
   bool const walked{walks()};
+  // Fast forward holds for whoever walks at each stage: they walk faster, but turn and look about no faster.
+  bool const fast{input.accelerated_walking};
   auto each_player{[&](auto &&stage){
     for(unsigned int const player : {selected, selected ^ 1u}) {
       if(!playing[player]) continue;
       select(player);
       if(!other && walks() != walked) drop_stick(inputs[player]);
+      inputs[player].accelerated_walking = fast && walks();
       stage(inputs[player]);
     }
   }};

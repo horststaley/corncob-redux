@@ -257,6 +257,24 @@ void check_stick(geometry_bank const &geometry) {
   }
 }
 
+void check_glance(geometry_bank const &geometry) {
+  /// A glance by Ctrl goes as far in fast forward in the frame the aircraft flown by remote control is destroyed in
+  auto glance{[&](bool const fast){
+    sortie one{geometry, training(geometry)};
+    auto &session{one.session};
+    one.leave();
+    session.press(game::action::toggle_remote);
+    one.wait(3);
+    require(session.remote_control(), "the aircraft is not flown by remote control");
+    session.update_frame(0, {});
+    one.aircraft().type = world::object_type::destroyed_fuel_dump;
+    session.update_frame(1.0 / 60, {.view{.left{true}, .modifier{true}}}, fast);
+    require(!session.remote_control(), "a destroyed aircraft is still flown");
+    return maths::word(session.camera().attitude.heading - session.pilot().attitude.heading) * 360.0 / 65'536.0;
+  }};
+  require(glance(false) > 20 && glance(false) < 35 && std::abs(glance(true) - glance(false)) < 1, std::format("a glance went {:.1f} degrees, and {:.1f} in fast forward", glance(false), glance(true)));
+}
+
 void check_slot(geometry_bank const &geometry) {
   /// What takes the slot of an aircraft that is gone is not the player's to move, fly, board or save
   sortie one{geometry, training(geometry)};
@@ -452,6 +470,7 @@ int main() {
     {"destroyed", check_destroyed},
     {"keys", check_keys},
     {"stick", check_stick},
+    {"glance", check_glance},
     {"slot", check_slot},
     {"tower", check_tower},
     {"tower again", check_tower_again},
