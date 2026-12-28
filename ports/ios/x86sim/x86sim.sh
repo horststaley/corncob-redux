@@ -321,13 +321,11 @@ find_app() {
     fi
     say "not the app of ${of:0:10}: $reason"
   done <<< "$apps"
-  [[ $(git -C "$root" rev-parse --is-shallow-repository) == false ]] ||
-    say "this clone is shallow, so what came before $commit isn't known here, nor whether an app of that would do: git fetch --unshallow"
   [[ -z $why ]] || code=3 die "$why"
   gh api "repos/$REPO/actions/runs?head_sha=$commit&per_page=20" \
     --jq '.workflow_runs[] | select(.path == ".github/workflows/ios.yml") | "The iOS workflow, \(.event): \(.status) \(.conclusion // "") \(.html_url)"' >&2 || true
   code=3 die "GitHub has no simulator app of $commit: it isn't built yet, or was over 7 days ago. Nor has it one of a commit before
-it that differs in nothing the app is built from. To have it built:
+it, as far as this clone's history goes, that differs in nothing the app is built from. To have it built:
 gh workflow run ios.yml --ref BRANCH, on a branch whose last commit it is."
 }
 
@@ -394,8 +392,6 @@ run() {
   running=
   # 0 is not taken from the command's end alone: the runs' own last file has to say it.
   [[ $(cat "$out/status.txt" 2> /dev/null) == 0 ]] || (( status )) || status=1
-  # What the results say of a job made twice, in the last lines here too.
-  grep '^::warning::Made afresh' "$out/results.txt" >&2 || true
   say "$( (( status == 0 )) && echo Passed || echo FAILED) in $(( (SECONDS - began) / 60 )) min $(( (SECONDS - began) % 60 )) s: $out"
   (( status == 0 )) || exit 1
 }

@@ -117,30 +117,9 @@ unanswered_launch() {
   return 1
 }
 
-# Whether a log of the job NAME, newer than the file SINCE, says anything but that, as that of an app that began does.
-answered_since() {
-  local log
-  while IFS= read -r log; do
-    [[ $(< "$log") =~ $unanswered ]] || return 0
-  done < <(find "$work/jobs/$1" -name '*.log' -size +0 -newer "$2")
-  return 1
-}
-
-# Whether the job NAME has an error of anything but launches that its phone didn't answer, whose own errors name their run.
-# One of a run that was taken again may be of an earlier launch, so it counts.
-failed_otherwise() {
-  local log run own=' '
-  while IFS= read -r log; do
-    [[ $(< "$log") =~ $unanswered && ! -e ${log%.log}-take1.log ]] || continue
-    run=$(basename "$log" .log)
-    own+="|${run}[ :]|.* of $run( |\$)|Sending sessions: the run $run "
-  done < <(find "$work/jobs/$1" -name '*.log' -size +0)
-  grep '^::error::' "$work/logs/$1.log" | grep -qvE "^::error::($own)"
-}
-
 # simulator-run.sh with these arguments for the job NAME, ended at once with 75 where its phone has stopped answering, as
 # iOS's own Settings can't be launched either: none of its steps could pass any more, and each would wait for its time to be
-# up. Sets gone to when that was, and errors to whether anything else failed the job by then, or may have.
+# up.
 watched() {
   local name=$1 since=$work/status/$1.since runs log said
   shift
@@ -148,95 +127,73 @@ watched() {
   # In a session of its own, so that all it started can be ended.
   setsid "$runner" "$@" &
   runs=$!
-  errors=0
   while kill -0 "$runs" 2> /dev/null; do
     if log=$(unanswered_launch "$name" "$since"); then
-      # As old as that launch's last words, so that whatever is said later is seen, also while Settings is waited for.
+      # As old as that launch's last words, so that each is asked about once.
       touch -r "$log" "$since"
       said=$(timeout -k 5 150 x86sim --phone "device-a64-run-$name" launch com.apple.Preferences 2>&1 < /dev/null)
       printf '%s: %s\nThen Settings: %s\n' "$log" "$(< "$log")" "$said" >> "$work/logs/$name-stuck.txt"
       if [[ $said =~ $unanswered ]]; then
-        gone=$SECONDS
         pkill -KILL -s "$runs"
         wait "$runs" 2> /dev/null
-        # The job went on until now. An app that it began meanwhile may have failed without an error yet.
-        if failed_otherwise "$name" || answered_since "$name" "$since"; then errors=1; fi
         return 75
       fi
-      # The phone answers, so that launch failed the job.
-      errors=1
     fi
     sleep 1
   done
   wait "$runs"
 }
 
-# One try at the job NAME, of ROLE and its PARTS: its own copy of that role's simulator, and simulator-run.sh on it.
-try() {
-  local name=$1 role=$2 parts=$3 status=0 watching=
-  # What the timed flights have of the machine, to tell what held them up where they froze.
-  if [[ $name == flights ]]; then
-    "$here/watch.py" record "$work/logs/flights-machine.csv" "$work/jobs/flights" "${WATCH_EVERY:-1}" 2> "$work/logs/flights-machine.err" &
-    watching=$!
-  fi
-  # 75 is watched's alone.
-  x86sim saved restore "corncob-$role" "run-$name" && x86sim gpu "run-$name" set nvidia && start_phone "$name" "$(model_of "$role")" || status=1
-  (( status )) ||
-    SIMULATORS="$role"$'\t'"device-a64-run-$name"$'\t'"$(model_of "$role")" IPHONE_PARTS=$parts DEVICEHUBCTL=devicehubctl \
-      watched "$name" "$app" "$work/jobs/$name" || status=$?
-  if [[ -n $watching ]]; then
-    kill "$watching" 2> /dev/null || echo "::warning::What the machine did during the flights was not all recorded: $(tail -n 1 "$work/logs/flights-machine.err")"
-    wait "$watching" 2> /dev/null
-    "$here/watch.py" tell "$work/logs/flights-machine.csv" "$work/jobs/flights" > "$work/logs/flights-machine.md" 2>> "$work/logs/flights-machine.err" ||
-      echo "::warning::The flights could not be set beside what the machine did: $(tail -n 1 "$work/logs/flights-machine.err")"
-  fi
-  # x86Sim's own log of the phone's boot, after what it said as it was asked for it.
-  cat "$X86SIM_CACHE"/launcher-boot-*"run-$name".log >> "$BOOT_LOG" 2>&1
-  # What a phone that failed still had running tells why; of one that stopped answering, also what it was last asked, and
-  # whether x86Sim can bring it back.
-  if (( status )); then
-    {
-      timeout -k 5 60 x86sim --phone "run-$name" ps
-      if (( status == 75 )); then
-        timeout -k 5 60 x86sim --phone "run-$name" screenshot "$work/logs/$name-stuck.png"
-        # What x86Sim asked of the phone, and what those who draw its home screen and start its apps said.
-        tail -n 200 "$X86SIM_DATA/var/device-a64-run-$name"/data/var/log/*openurl*.log
-        timeout -k 5 120 x86sim --phone "run-$name" spawn log show --last 15m --style compact --predicate \
-          'process IN {"SpringBoard", "iconservicesagent", "runningboardd", "splashboardd"}' | gzip > "$work/logs/$name-stuck-log.gz"
-        timeout -k 5 150 x86sim recover "run-$name" --wait 120
-      fi
-      x86sim limits
-      free -m
-    } >> "$work/logs/$name-after.log" 2>&1 < /dev/null
-  fi
-  x86sim device delete "run-$name" --stop 2>&1
-  return "$status"
-}
-
-# One job, NAME, of these PARTS, which are all of one role. Where the phone stopped answering, and only then, the job is
-# made afresh, once, on a new copy of it, and the results say so; what the first try left is kept. Not one that anything else
-# had failed by then, which a second try could hide.
+# One job, NAME, of these PARTS, which are all of one role: its own copy of that role's simulator, and simulator-run.sh on it.
 job() {
-  local name=$1 role=${2%%:*} began=$SECONDS status=0 parts='' log=$work/logs/$1.log gone=0 errors=0 afresh='' before
+  local name=$1 role=${2%%:*} began=$SECONDS status=0 parts='' again before watching=
   before=$(processors)
   shift
+  again=$(printf ' --only %s' "${@#iphone:}")
   [[ $role != iphone ]] || parts=${*#iphone:}
   local -x BOOT_LOG=$work/logs/$name-boot.log
-  try "$name" "$role" "$parts" > "$log" 2>&1 || status=$?
-  if (( status == 75 && errors == 0 )); then
-    # Not as a .log there, whose errors are the results'.
-    mkdir "$work/logs/$name-first" && mv "$log" "$work/logs/$name-first/output.txt" && mv "$work/jobs/$name" "$work/logs/$name-first/runs" &&
-      { [[ $name != flights ]] || mv "$work"/logs/flights-machine.* "$work/logs/$name-first/"; } &&
-      echo "::warning::The phone stopped answering launches, $(( gone - began )) s into the job, which was made afresh on a new copy of it: $name-first has what the first try left" > "$log" && {
-        status=0
-        afresh=", made afresh as its phone stopped answering launches after $(( gone - began )) s,"
-        echo "$name" >> "$work/status/afresh"
-        try "$name" "$role" "$parts" >> "$log" 2>&1 || status=$?
-      }
-  fi
-  (( status != 75 )) || echo "::error::The phone stopped answering launches, $(( gone - began )) s into the job, which was not made again$( (( errors == 0 )) || echo ", as it had failed by then, or may have")" >> "$log"
+  {
+    # What the timed flights have of the machine, to tell what held them up where they froze.
+    if [[ $name == flights ]]; then
+      "$here/watch.py" record "$work/logs/flights-machine.csv" "$work/jobs/flights" "${WATCH_EVERY:-1}" 2> "$work/logs/flights-machine.err" &
+      watching=$!
+    fi
+    # 75 is watched's alone.
+    x86sim saved restore "corncob-$role" "run-$name" && x86sim gpu "run-$name" set nvidia && start_phone "$name" "$(model_of "$role")" || status=1
+    (( status )) ||
+      SIMULATORS="$role"$'\t'"device-a64-run-$name"$'\t'"$(model_of "$role")" IPHONE_PARTS=$parts DEVICEHUBCTL=devicehubctl \
+        watched "$name" "$app" "$work/jobs/$name" || status=$?
+    (( status != 75 )) ||
+      echo "::error::The phone stopped answering launches, iOS's own Settings' too, so the job was ended $(( SECONDS - began )) s after it began. To run it again: x86sim.sh run COMMIT$again"
+    if [[ -n $watching ]]; then
+      kill "$watching" 2> /dev/null || echo "::warning::What the machine did during the flights was not all recorded: $(tail -n 1 "$work/logs/flights-machine.err")"
+      wait "$watching" 2> /dev/null
+      "$here/watch.py" tell "$work/logs/flights-machine.csv" "$work/jobs/flights" > "$work/logs/flights-machine.md" 2>> "$work/logs/flights-machine.err" ||
+        echo "::warning::The flights could not be set beside what the machine did: $(tail -n 1 "$work/logs/flights-machine.err")"
+    fi
+    # x86Sim's own log of the phone's boot, after what it said as it was asked for it.
+    cat "$X86SIM_CACHE"/launcher-boot-*"run-$name".log >> "$BOOT_LOG" 2>&1
+    # What a phone that failed still had running tells why; of one that stopped answering, also what it was last asked, and
+    # whether x86Sim can bring it back.
+    if (( status )); then
+      {
+        timeout -k 5 60 x86sim --phone "run-$name" ps
+        if (( status == 75 )); then
+          timeout -k 5 60 x86sim --phone "run-$name" screenshot "$work/logs/$name-stuck.png"
+          # What x86Sim asked of the phone, and what those who draw its home screen and start its apps said.
+          tail -n 200 "$X86SIM_DATA/var/device-a64-run-$name"/data/var/log/*openurl*.log
+          timeout -k 5 120 x86sim --phone "run-$name" spawn log show --last 15m --style compact --predicate \
+            'process IN {"SpringBoard", "iconservicesagent", "runningboardd", "splashboardd"}' | gzip > "$work/logs/$name-stuck-log.gz"
+          timeout -k 5 150 x86sim recover "run-$name" --wait 120
+        fi
+        x86sim limits
+        free -m
+      } >> "$work/logs/$name-after.log" 2>&1 < /dev/null
+    fi
+    x86sim device delete "run-$name" --stop
+  } > "$work/logs/$name.log" 2>&1
   echo "$status" > "$work/status/$name"
-  echo "$name: $( (( status == 0 )) && echo passed || echo "FAILED, with $status")$afresh in $(( (SECONDS - began) / 60 )) min $(( (SECONDS - began) % 60 )) s, $(beside "$before")" > "$work/status/$name.txt"
+  echo "$name: $( (( status == 0 )) && echo passed || echo "FAILED, with $status") in $(( (SECONDS - began) / 60 )) min $(( (SECONDS - began) % 60 )) s, $(beside "$before")" > "$work/status/$name.txt"
   say "$(< "$work/status/$name.txt")"
 }
 
@@ -330,7 +287,6 @@ run() {
     fi
     echo "Parts made: $(tr '\n' ' ' <<< "$made")"
     [[ ! -r /sys/fs/cgroup/memory.peak ]] || echo "Memory used at most, files kept in memory too: $(( $(< /sys/fs/cgroup/memory.peak) / 1048576 )) MiB"
-    [[ ! -s $work/status/afresh ]] || echo "::warning::Made afresh, as the phone stopped answering launches: $(sort "$work/status/afresh" | tr '\n' ' ')"
     [[ $asked == "$all" || $(sort <<< "$asked") == "$(sort <<< "$all")" ]] || echo "Only some of the parts were asked for."
     echo "$( (( failed )) && echo FAILED || echo Passed) in $(( (SECONDS - began) / 60 )) min $(( (SECONDS - began) % 60 )) s"
   } | tee "$work/out/results.txt" || { say "The results could not be kept"; failed=1; }

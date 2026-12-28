@@ -49,7 +49,7 @@ fresh() { rm -f "$made/asked"; }
 # x86Sim, whose screenshot is of the size in MADE/size, and whose iPhone Duo is as its hinge was last moved.
 cat > "$made/bin/x86sim" << 'STAND_IN'
 #!/usr/bin/env python3
-import json, os, pathlib, sys, time
+import json, os, pathlib, sys
 made = pathlib.Path(os.environ["MADE"])
 arguments = sys.argv[1:]
 with open(made / "asked", "a") as asked:
@@ -60,9 +60,6 @@ if "screenshot" in arguments:
     if "device-a64-duo" in arguments:
         size = "2853 2007" if float((made / "angle").read_text()) > 85 else "1398 2034"
     Image.new("RGB", tuple(map(int, size.split()))).save(arguments[arguments.index("screenshot") + 1], format="PNG")
-# Time for the job to go on in, before Settings isn't answered.
-if "com.apple.Preferences" in arguments and (made / "another").exists():
-    time.sleep(4)
 # A launch that the phone doesn't answer: of any app where MADE/hung is, and of the game alone where MADE/unanswered is.
 if "launch" in arguments and ((made / "hung").exists() or (made / "unanswered").exists() and "com.apple.Preferences" not in arguments):
     app = next(word for word in arguments if word.startswith("com.") or word == "a.game")
@@ -71,18 +68,10 @@ if "launch" in arguments and ((made / "hung").exists() or (made / "unanswered").
     sys.exit(1)
 if "get_app_container" in arguments:
     print(made / "data")
-# One that answers Settings, and nothing after.
-if "com.apple.Preferences" in arguments and (made / "answers-once").exists():
-    (made / "hung").write_text("always")
 if arguments[2:4] == ["wait", "home"] and (made / "homeless").exists():
     sys.exit(1)
 if "--populated=180" in arguments and (made / "undrawn").exists():
     sys.exit(3)
-# A new copy of a phone answers again, but where MADE/hung says always.
-if arguments[:2] == ["saved", "restore"] and (made / "hung").exists() and (made / "hung").read_text() != "always":
-    if (made / "copied").exists():
-        (made / "hung").unlink()
-    (made / "copied").touch()
 if arguments[:2] == ["saved", "save"]:
     saved = pathlib.Path(os.environ["X86SIM_DATA"], "var/saved", arguments[3])
     saved.mkdir(exist_ok=True)
@@ -303,18 +292,9 @@ if [[ $name == flights ]]; then
   sleep 0.5
 fi
 if [[ $name == "$(cat "$MADE/launches" 2> /dev/null)" ]]; then
-  [[ ! -e $MADE/failed-before ]] || { echo "::error::a check went wrong"; failed=1; sleep 2.5; }
   x86sim --phone "$udid" launch --console-pty a.game > "$2/first.log" 2>&1 || { echo "::error::Sending sessions: the run first ended with $?"; failed=1; }
   # What an app says as it begins, before a launch of its that isn't answered.
   [[ ! -e $MADE/began ]] || { echo "the app began" | cat - "$2/first.log" > "$2/new" && mv "$2/new" "$2/first.log"; }
-  [[ ! -e $MADE/answers-once ]] || { sleep 3; x86sim --phone "$udid" launch --console-pty a.game > "$2/second.log" 2>&1; }
-  # The next launch has said nothing yet. While Settings is waited for, its app begins, or a check of an earlier run fails,
-  # as MADE/another says.
-  [[ -z ${failed:-} ]] || : > "$2/next.log"
-  case $(cat "$MADE/another" 2> /dev/null) in
-    app) sleep 2; echo "a.game: 49400" > "$2/next.log" ;;
-    check) sleep 2; echo "::error::first-still was not on the screen it was for" ;;
-  esac
   # The steps that would follow, each of which would wait: a child's too.
   [[ -z ${failed:-} ]] || sleep "$(cat "$MADE/goes-on")" || exit
 fi
@@ -422,73 +402,30 @@ stuck() {
   container
 
   # A phone that answers no launch, in the job sending, whose run would go on for a minute.
-  local results=$made/work/out/results.txt first=$made/work/out/logs/sending-first
+  local results=$made/work/out/results.txt logs=$made/work/out/logs
   echo sending > "$made/launches"
   echo 60 > "$made/goes-on"
   touch "$made/hung"
   SECONDS=0
-  inside sending
-  check "inside: a job whose phone stopped answering is ended early and passes on a new copy" \
-    "$? $(grep -c 'begun' "$made/order") $(grep -c 'ended' "$made/order") $(asked | grep -c 'saved restore') $(asked | grep -c 'device delete run-sending --stop') $(( SECONDS < 40 ))" is "0 2 1 2 2 1"
-  check "inside: which the results warn of" "$(cat "$results")" has "sending.log:::warning::The phone stopped answering launches, "
-  check "inside: so do the job's own line and the last two" "$(grep '^sending: ' "$results"; tail -n 3 "$results")" has "sending: passed, made afresh as its phone stopped answering launches after "
-  check "inside: by the job's name" "$(tail -n 3 "$results" | head -n 2)" is "::warning::Made afresh, as the phone stopped answering launches: sending 
-Only some of the parts were asked for."
-  check "inside: they have none of the first try's errors, as the second passed" "$(cat "$results")" lacks "::error::"
-  check "inside: the first try's output and logs are kept" "$(grep '^::error::' "$first/output.txt"; cat "$first/runs/first.log")" is "::error::Sending sessions: the run first ended with 1
-x86sim launch: FrontBoard did not answer in 30 s; a.game is not running (x86sim logs a.game)"
+  inside home sending
+  check "inside: a job whose phone stopped answering is ended early, and fails" \
+    "$? $(grep -c 'begun' "$made/order") $(grep -c 'ended' "$made/order") $(( SECONDS < 40 )) $(grep '^sending: ' "$results")" has "1 1 0 1 sending: FAILED, with 75 in "
+  check "inside: its error says that it was the phone, and how to run it again" "$(grep 'sending.log:::error::The phone' "$results" | sed -E 's/ [0-9]+ s / N s /')" \
+    is "sending.log:::error::The phone stopped answering launches, iOS's own Settings' too, so the job was ended N s after it began. To run it again: x86sim.sh run COMMIT --only home --only sending"
+  check "inside: what the phone said is kept" "$(grep -c 'FrontBoard did not answer' "$logs/sending-stuck.txt") $(ls "$logs" | grep -c '^sending-\(stuck.png\|stuck-log.gz\|after.log\)$')" is "2 3"
   check "inside: x86Sim is asked what became of that phone before it is deleted" "$(asked | grep -E '(recover|device delete) run-sending ' | head -n 2)" is "x86sim recover run-sending --wait 120
 x86sim device delete run-sending --stop"
-  check "inside: nothing of the ended try goes on" "$(pgrep -fc "$tree/simulator-run.sh")" is 0
-  rm "$made/copied"
-  echo -n always > "$made/hung"
-  inside sending
-  check "inside: a job is made afresh once only" "$? $(asked | grep -c 'saved restore') $(cat "$results")" has "1 2 "
-  check "inside: a second phone that stops answering is an error, and FAILED" "$(cat "$results")" has "sending.log:::error::The phone stopped answering launches, "
-  touch "$made/failed-before"
-  inside sending
-  check "inside: a job that had failed before its phone stopped answering is not made again" "$? $(asked | grep -c 'saved restore') $(grep -c 'Made afresh' "$results")" is "1 1 0"
-  check "inside: which its error says" "$(grep 'sending.log:::error::The phone' "$results")" has " s into the job, which was not made again, as it had failed by then, or may have"
-  check "inside: beside the failure" "$(cat "$results")" has "sending.log:::error::a check went wrong"
-  rm "$made/failed-before"
-  echo app > "$made/another"
-  inside sending
-  check "inside: nor is one that began another app while Settings was waited for" \
-    "$? $(asked | grep -c 'saved restore') $(grep -c 'not made again, as it had failed by then, or may have' "$results")" is "1 1 1"
-  echo check > "$made/another"
-  inside sending
-  check "inside: nor one that a check of another run failed meanwhile" \
-    "$? $(asked | grep -c 'saved restore') $(grep -c 'not made again, as it had failed by then, or may have' "$results") $(grep -c 'first-still was not' "$results")" is "1 1 1 1"
-  rm "$made"/{hung,another}
-  # The timed flights, whose first try leaves its own record of the machine.
-  echo flights > "$made/launches"
-  touch "$made/hung"
-  inside flights
-  check "inside: what the machine did is recorded of each try by itself" \
-    "$? $(wc -l < "$made/work/out/logs/flights-first/runs/first.log") $(ls "$made/work/out/logs/flights-first" | tr '\n' ' ')$(grep -c '^time' "$made/work/out/logs/flights-machine.csv") $(grep -c '^| flight-gpu ' "$results")" \
-    is "0 1 flights-machine.csv flights-machine.err flights-machine.md output.txt runs 1 1"
-  rm "$made/copied"
-  echo sending > "$made/launches"
-  touch "$made"/{unanswered,answers-once}
-  inside sending
-  check "inside: nor is one whose phone answered Settings at first, as that launch had failed it" \
-    "$? $(asked | grep -c 'saved restore') $(asked | grep -c 'launch com.apple.Preferences') $(grep -c 'not made again, as it had failed by then' "$results")" is "1 1 2 1"
-  rm "$made"/{hung,unanswered,answers-once}
+  check "inside: nothing of the ended job goes on" "$(pgrep -fc "$tree/simulator-run.sh")" is 0
   echo 3 > "$made/goes-on"
-  touch "$made/unanswered"
+  mv "$made/hung" "$made/unanswered"
   inside sending
-  check "inside: a launch of the game that isn't answered, on a phone that answers others, fails and isn't made again" \
-    "$? $(asked | grep -c 'saved restore') $(asked | grep -c 'launch com.apple.Preferences') $(grep -c '::warning::' "$results")" is "1 1 1 0"
+  check "inside: a launch of the game that isn't answered, on a phone that answers others, is asked about once, and the job goes on" \
+    "$? $(grep -c 'ended' "$made/order") $(asked | grep -c 'launch com.apple.Preferences') $(grep -c '::The phone stopped' "$results")" is "1 1 1 0"
   mv "$made/unanswered" "$made/hung"
   touch "$made/began"
   inside sending
-  check "inside: nor is an app that began, whatever the phone does then" "$? $(asked | grep -c 'saved restore') $(asked | grep -c 'launch com.apple.Preferences') $(grep -c '::warning::' "$results")" is "1 1 0 0"
-  rm "$made"/{hung,began}
-  rm "$made/launches"
-  echo fails > "$made/part-iphone:sending"
-  inside sending
-  check "inside: nor is a job that fails otherwise" "$? $(asked | grep -c 'saved restore')" is "1 1"
-  rm "$made/part-iphone:sending"
+  check "inside: an app that began isn't asked about, whatever the phone does then" "$? $(grep -c 'ended' "$made/order") $(asked | grep -c 'launch com.apple.Preferences')" is "1 1 0"
+  rm "$made"/{hung,began,launches}
 }
 
 # simulator-send.sh itself, on a phone that answers no launch from the first on: what it expects to have been sent must not
@@ -501,7 +438,7 @@ unsent() {
   printf '#!/bin/sh\n[ ! -e "$MADE/launched" ] || set -- 0.01\nexec /bin/sleep "$@"\n' > "$made/bin/sleep"
   chmod +x "$made/bin/sleep"
   echo "2622 1206" > "$made/size"
-  echo -n always > "$made/hung"
+  touch "$made/hung"
   "$ios/simulator-send.sh" device-a64-unsent "$made/Corncob.app" "$out" > "$made/said" 2>&1
   status=$?
   check "sending: with no launch answered it fails, and never says that sessions were sent" "$status $(grep -c 'each was sent once' "$made/said")" is "1 0"
@@ -768,13 +705,6 @@ STAND_IN
   echo "$passes" > "$made/in-container"
   host_does run "$commit" --out "$made/results"
   check "run: runs that pass end with 0, their files in the folder asked for" "$? $(cat "$made/results/a.png") $(left)" is "0 still nothing"
-  check "run: nothing is said of a job made twice where none was" "$(cat "$made/said")" lacks "Made afresh"
-  echo "$passes; echo '::warning::Made afresh, as the phone stopped answering launches: menus' > results.txt" > "$made/in-container"
-  host_does run "$commit" --out "$made/results"
-  check "run: a job made twice is told of in its last lines" "$? $(tail -n 2 "$made/said" | sed 's/ in 0 min.*//')" is "0 ::warning::Made afresh, as the phone stopped answering launches: menus
-== Passed"
-  echo "$passes" > "$made/in-container"
-  host_does run "$commit" --out "$made/results"
   check "run: the results name the commit and the run that built its app" "$(cat "$made/results/run.txt")" has "Commit $commit, its app from https://github.com/horststaley/corncob-redux/actions/runs/5"
   local started
   started=$(asked | grep '^podman run')
@@ -920,12 +850,6 @@ Parts: all"
   git -C "$repository" mv src/text.md docs/text.md
   after moved
   check "run: nor where one of the sources became a document" "$?" is 3
-  # A clone without the commits before, which can't tell.
-  built "$tree"
-  echo "$after" > "$made/github/commit"
-  git -c advice.detachedHead=false clone --quiet --depth 1 "file://$repository" "$made/shallow"
-  MACHINE=$machine CORNCOB_SIMULATORS_HOME=$made/home "$made/shallow/ports/ios/x86sim/x86sim.sh" run "$after" > "$made/said" 2>&1 < /dev/null
-  check "run: a clone that doesn't know the earlier commits says so" "$? $(cat "$made/said")" has "3 == this clone is shallow, so what came before $after isn't known here"
   # One that is no earlier commit of its own.
   local aside=$after
   git -C "$repository" checkout --quiet --detach "$first"
