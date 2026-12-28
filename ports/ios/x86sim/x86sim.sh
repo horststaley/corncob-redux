@@ -110,7 +110,16 @@ await_room() {
 # podman's own filter, and personality(ADDR_NO_RANDOMIZE): without that each simulated process keeps its own copy of the
 # translated code, and memory runs out.
 filter() {
-  jq '.syscalls += [{names: ["personality"], action: "SCMP_ACT_ALLOW", args: [{index: 0, value: 262144, op: "SCMP_CMP_EQ"}]}]' \
+  # What crashes is not to be dumped, 700 MB at a time: the core limit stays at the 1 that contain gives, at which the kernel
+  # hands no dump to a program such as systemd-coredump. The simulated launchd sets it to 0, at which it does, so setting it
+  # is answered as if it had been done.
+  jq '.syscalls[].names -= ["prlimit64", "setrlimit"] | .syscalls += [
+      {names: ["personality"], action: "SCMP_ACT_ALLOW", args: [{index: 0, value: 262144, op: "SCMP_CMP_EQ"}]},
+      {names: ["prlimit64"], action: "SCMP_ACT_ALLOW", args: [{index: 1, value: 4, op: "SCMP_CMP_NE"}]},
+      {names: ["prlimit64"], action: "SCMP_ACT_ALLOW", args: [{index: 1, value: 4, op: "SCMP_CMP_EQ"}, {index: 2, value: 0, op: "SCMP_CMP_EQ"}]},
+      {names: ["prlimit64"], action: "SCMP_ACT_ERRNO", errnoRet: 0, args: [{index: 1, value: 4, op: "SCMP_CMP_EQ"}, {index: 2, value: 0, op: "SCMP_CMP_NE"}]},
+      {names: ["setrlimit"], action: "SCMP_ACT_ALLOW", args: [{index: 0, value: 4, op: "SCMP_CMP_NE"}]},
+      {names: ["setrlimit"], action: "SCMP_ACT_ERRNO", errnoRet: 0, args: [{index: 0, value: 4, op: "SCMP_CMP_EQ"}]}]' \
     "$machine/usr/share/containers/seccomp.json" > "$work/seccomp.json"
 }
 
@@ -138,7 +147,7 @@ graphics_card() {
 contain() {
   local minutes=$1
   shift
-  podman run --detach --rm --init --name "$NAME" --timeout $(( minutes * 60 )) \
+  podman run --detach --rm --init --name "$NAME" --ulimit core=1:1 --timeout $(( minutes * 60 )) \
     --network none --cap-drop all --security-opt no-new-privileges --security-opt "seccomp=$work/seccomp.json" --user sim \
     --cpus "$CPUS" --cpu-shares 128 --memory "${MEMORY}g" --memory-swap "${MEMORY}g" --pids-limit 16000 --shm-size 8g \
     "$@" --entrypoint sleep "localhost/$NAME" infinity > /dev/null

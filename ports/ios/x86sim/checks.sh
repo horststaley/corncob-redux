@@ -571,7 +571,8 @@ host() {
   local machine=$made/machine repository=$made/repository commit tree
   mkdir -p "$machine"/{proc,dev,sys/class/drm,usr/share/{containers,vulkan/icd.d,glvnd/egl_vendor.d}} "$repository/ports/ios" "$repository/tools/session-receiver"
   touch "$machine"/dev/nvidia{0,ctl,-uvm,-modeset} "$machine/usr/share/vulkan/icd.d/nvidia_icd.json" "$machine/usr/share/glvnd/egl_vendor.d/10_nvidia.json"
-  echo '{"syscalls": []}' > "$machine/usr/share/containers/seccomp.json"
+  echo '{"defaultAction": "SCMP_ACT_ERRNO", "syscalls": [{"names": ["read", "getrlimit", "prlimit64", "setrlimit"], "action": "SCMP_ACT_ALLOW", "args": []}]}' \
+    > "$machine/usr/share/containers/seccomp.json"
   room() { # GiB of free memory, and how many of 24 processors have nothing to do
     echo "MemAvailable: $(( $1 * 1048576 )) kB" > "$machine/proc/meminfo"
     { echo "cpu 1 2 3 4 5 6 7 8 0 0"; printf 'cpu%d 0 0 0 0 0 0 0 0 0 0\n' {0..23}; } > "$machine/proc/stat"
@@ -618,6 +619,7 @@ case "$1 $2" in
     ;;
   "run "*)
     [[ ! -f $container ]] || exit 125
+    filter=$(grep -oE 'seccomp=[^ ]+' <<< "$*") && cp "${filter#*=}" "$MADE/filter.json"
     # A mount hides what the image has at its place: that may be only the empty /sim, made for one.
     for (( i = 1; i < $#; ++i )); do
       [[ ${!i} == --volume ]] || continue
@@ -757,6 +759,15 @@ STAND_IN
   started=$(asked | grep '^podman run')
   check "run: the container has no network, capability or way to one" "$started" has "--network none --cap-drop all --security-opt no-new-privileges "
   check "run: none is added" "$started" lacks "--cap-add"
+  # What the filter answers to calls, by every rule that fits each: a core limit, 4, is asked for as ever, but never set.
+  local answers='import json, sys
+filter = json.load(open(sys.argv[1]))
+fits = {"SCMP_CMP_EQ": int.__eq__, "SCMP_CMP_NE": int.__ne__}
+for name, *given in ("prlimit64", 0, 4, 0), ("prlimit64", 0, 4, 9), ("prlimit64", 0, 7, 9), ("setrlimit", 4, 9), ("setrlimit", 7, 9), ("getrlimit", 4, 9), ("personality", 262144), ("personality", 1):
+    rules = [rule for rule in filter["syscalls"] if name in rule["names"] and all(fits[one["op"]](given[one["index"]], one["value"]) for one in rule["args"])]
+    print(*[rule["action"][9:] + str(rule.get("errnoRet", "")) for rule in rules] or ["none"], end=" ")'
+  check "run: what crashes is not dumped: the core limit of 1 can't be changed, and any other can" "$(grep -o -- '--ulimit [^ ]*' <<< "$started") $(python3 -I -c "$answers" "$made/filter.json")" \
+    is "--ulimit core=1:1 ALLOW ERRNO0 ALLOW ERRNO0 ALLOW ALLOW ALLOW none "
   check "run: it is of the user sim, with caps on processors and memory" "$started" has "--user sim --cpus 12 --cpu-shares 128 --memory 24g --memory-swap 24g"
   check "run: nothing of the machine's can be written from it" "$(grep -oE -- '--volume [^ ]+' <<< "$started" | grep -vE ':ro$')" is "--volume corncob-simulators:/sim:O"
   check "run: another's volume is never named" "$(asked)" lacks others
