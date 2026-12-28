@@ -1,5 +1,6 @@
 #include "depth_raster.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <numbers>
@@ -500,12 +501,15 @@ unsigned int fringe_weight(colour_index const colour, double coverage) {
 void polygon_fringe(perspective_view const &view, std::span<projected_point const> const points, fringe_visit const fringe) {
   /// Pixels whose centres lie outside the filled polygon but within a pixel of it take coverage by their distance
   size_t const count{points.size()};
-  // The polygon fills as a fan of triangles from its first point, skipping those too thin to fill, as triangle() does.
-  bool fills{false};
+  // The polygon fills as a fan of triangles from its first point, skipping those too thin to fill and turning the rest
+  // one way, as scan() does.
+  std::vector<std::array<projected_point const *, 3>> triangles;
   for(size_t i{1}; i + 1 < count; ++i) {
-    fills = fills || std::abs(edge(points[0].x, points[0].y, points[i].x, points[i].y, points[i + 1].x, points[i + 1].y)) >= 1e-12;
+    double const area{triangle_area(points[0], points[i], points[i + 1])};
+    if(std::abs(area) < 1e-12) continue;
+    triangles.push_back({&points[0], &points[area < 0 ? i + 1 : i], &points[area < 0 ? i : i + 1]});
   }
-  if(!fills) return;
+  if(triangles.empty()) return;
   double twice_area{0};
   for(size_t i{0}; i != count; ++i) twice_area += points[i].x * points[(i + 1) % count].y - points[(i + 1) % count].x * points[i].y;
   double const winding{twice_area > 0 ? 1.0 : -1.0};
@@ -540,35 +544,28 @@ void polygon_fringe(perspective_view const &view, std::span<projected_point cons
     return k < count ? std::pair<projected_point const &, projected_point const &>{points[k], points[(k + 1) % count]}
                      : std::pair<projected_point const &, projected_point const &>{points[0], points[k - count + 2]};
   }};
-  // Whether the fan filled a pixel, decided as triangle() decides it, row crossings and all: a centre exactly on an
-  // edge may be left to neither side, and must then take the fringe.
-  auto filled{[&](int const x, int const y){
-    double const row{y + 0.5};
-    for(size_t i{1}; i + 1 < count; ++i) {
-      auto const &a{points[0]};
-      auto b{points[i]};
-      auto c{points[i + 1]};
-      double const area{edge(a.x, a.y, b.x, b.y, c.x, c.y)};
-      if(std::abs(area) < 1e-12) continue;
-      if(area < 0) std::swap(b, c);
-      double left{static_cast<double>(view.bounds.right)};
-      double right{static_cast<double>(view.bounds.left)};
-      auto intersect{[&](projected_point const &first, projected_point const &last){
-        if((first.y <= row && last.y > row) || (last.y <= row && first.y > row)) {
-          double const crossing{first.x + (last.x - first.x) * (row - first.y) / (last.y - first.y)};
-          left = std::min(left, crossing);
-          right = std::max(right, crossing);
-        }
-      }};
-      intersect(a, b);
-      intersect(b, c);
-      intersect(c, a);
-      int const first{static_cast<int>(std::ceil(std::clamp(left - 0.5, static_cast<double>(view.bounds.left), static_cast<double>(view.bounds.right))))};
-      int const last{static_cast<int>(std::floor(std::clamp(right - 0.5, static_cast<double>(view.bounds.left - 1), static_cast<double>(view.bounds.right - 1))))};
-      if(first <= x && x <= last) return true;
-    }
-    return false;
+  // Whether the fan filled a pixel of the row being visited, by the spans its triangles fill there, which the row's
+  // pixels share: a centre exactly on an edge may be left to neither side, and must then take the fringe.
+  std::vector<std::pair<int, int>> spans;
+  auto filled{[&](int const x){
+    return std::ranges::any_of(spans, [x](auto const &span){return span.first <= x && x <= span.second;});
   }};
+  // The fan's edges as measure() takes them, and those near enough to the row being visited to reach its pixels.
+  struct run {
+    projected_point from;
+    double dx;
+    double dy;
+    double depth_change;
+    double length_squared;
+  };
+  std::vector<run> runs;
+  for(size_t k{0}; k != fan_edges; ++k) {
+    auto const [p, q]{ends(k)};
+    double const dx{q.x - p.x};
+    double const dy{q.y - p.y};
+    runs.push_back({p, dx, dy, q.depth - p.depth, dx * dx + dy * dy});
+  }
+  std::vector<run> reaching;
   struct sample {
     double coverage;
     double reciprocal_depth;
@@ -579,22 +576,21 @@ void polygon_fringe(perspective_view const &view, std::span<projected_point cons
     // Exact distance to the fill from outside: the nearest of its edges, or of its triangles' edges, whose union it is.
     // The fringe takes the depth of that nearest point, which reciprocal depth reaches linearly along the edge, rather
     // than extending the polygon's plane.
-    if(filled(column, line)) return sample{0.0, 0.0};
+    if(filled(column)) return sample{0.0, 0.0};
     double nearest{std::numeric_limits<double>::infinity()};
     double depth{0};
-    for(size_t k{0}; k != fan_edges; ++k) {
-      auto const [p, q]{ends(k)};
-      double const ex{q.x - p.x};
-      double const ey{q.y - p.y};
-      double const length_squared{ex * ex + ey * ey};
+    for(auto const &[p, ex, ey, depth_change, length_squared] : reaching) {
       double const t{length_squared > 0 ? std::clamp(((x - p.x) * ex + (y - p.y) * ey) / length_squared, 0.0, 1.0) : 0.0};
       double const ox{x - p.x - ex * t};
       double const oy{y - p.y - ey * t};
-      if(ox * ox + oy * oy < nearest) {
-        nearest = ox * ox + oy * oy;
-        depth = p.depth + (q.depth - p.depth) * t;
+      double const squared{ox * ox + oy * oy};
+      if(squared < nearest) {
+        nearest = squared;
+        depth = p.depth + depth_change * t;
       }
     }
+    // Most pixels are out of reach, and take no root.
+    if(nearest >= 1.0) return sample{0.0, 0.0};
     return sample{1.0 - std::sqrt(nearest), depth};
   }};
   double top{std::numeric_limits<double>::infinity()};
@@ -635,6 +631,17 @@ void polygon_fringe(perspective_view const &view, std::span<projected_point cons
     if(low > high) continue;
     int const left{std::max(view.bounds.left, static_cast<int>(std::floor(low - 1.5)))};
     int const right{std::min(view.bounds.right, static_cast<int>(std::ceil(high + 1.0)))};
+    spans.clear();
+    for(auto const &[a, b, c] : triangles) {
+      auto const span{triangle_row(view, *a, *b, *c, y)};
+      if(span.first <= span.second) spans.push_back(span);
+    }
+    // An edge a pixel or more above or below the row reaches none of it; half a pixel more keeps rounding out of it.
+    reaching.clear();
+    for(auto const &run : runs) {
+      double const to{run.from.y + run.dy};
+      if(std::max(run.from.y, to) >= row - 1.5 && std::min(run.from.y, to) <= row + 1.5) reaching.push_back(run);
+    }
     auto visit{[&](int const from, int const to){
       for(int x{from}; x < to; ++x) {
         auto const point{measure(x, y)};
@@ -647,7 +654,7 @@ void polygon_fringe(perspective_view const &view, std::span<projected_point cons
     bool const chord{convex && enter <= leave};
     int const inner_left{chord ? static_cast<int>(std::ceil(enter + 0.5)) : right};
     int const inner_right{chord ? static_cast<int>(std::floor(leave - 1.5)) : left};
-    if(inner_left < inner_right && filled(inner_left, y) && filled(inner_right - 1, y)) {
+    if(inner_left < inner_right && filled(inner_left) && filled(inner_right - 1)) {
       visit(left, std::min(right, inner_left));
       // The diagonals fan out from one point, so a row crosses them in order and a pixel two cross is crossed in turn.
       int previous{inner_left - 1};

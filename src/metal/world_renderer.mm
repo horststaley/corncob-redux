@@ -159,6 +159,8 @@ struct world_renderer::state {
   std::map<pipeline_key, id<MTLRenderPipelineState>> pipelines;
   std::array<id<MTLDepthStencilState>, 4> depth_states{};
   upload_arena arena;
+  // What the view being drawn draws, uploaded before the next is gathered: kept only for its room, until the size changes.
+  gpu::view_geometry geometry;
   failure_note failures;
   // The static tables: haze's weights, each sRGB level in linear light, and back.
   id<MTLBuffer> haze_weights;
@@ -195,8 +197,8 @@ struct world_renderer::state {
   }
   void resize(render::video_size size);
   id<MTLTexture> output(attachment kind);
-  void draw_layered_fringes(id<MTLCommandBuffer> commands, gpu::view_geometry const &geometry, std::span<unsigned int const> fringed,
-                            graphics::clip_rectangle const &bounds, id<MTLTexture> drawn, bool glow,
+  void draw_layered_fringes(id<MTLCommandBuffer> commands, std::span<unsigned int const> fringed, graphics::clip_rectangle const &bounds,
+                            id<MTLTexture> drawn, bool glow,
                             std::function_ref<void(id<MTLRenderCommandEncoder>)> prepare);
   std::vector<bool> draw_views(id<MTLCommandBuffer> commands, graphics::world_frame const &frame, graphics::view_drawing const &drawing);
   template<typename encoder> encoder opened(encoder const begun) {
@@ -327,6 +329,7 @@ void world_renderer::state::resize(render::video_size const size) {
     throw std::runtime_error{std::format("the Metal renderer cannot draw {}x{}: {} allows at most {} pixels across", size.width, size.height, description, limit)};
   }
   target = size;
+  geometry = {};
   colour = make_texture(device, MTLPixelFormatRGBA8Unorm, size, MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead);
   depth = make_texture(device, MTLPixelFormatDepth32Float, size, MTLTextureUsageRenderTarget);
   // The outputs are made again at the new size when next needed.
@@ -402,7 +405,7 @@ MTLScissorRect scissor(graphics::clip_rectangle const &bounds) {
 
 } // anonymous namespace
 
-void world_renderer::state::draw_layered_fringes(id<MTLCommandBuffer> const commands, gpu::view_geometry const &geometry, std::span<unsigned int const> const fringed,
+void world_renderer::state::draw_layered_fringes(id<MTLCommandBuffer> const commands, std::span<unsigned int const> const fringed,
                                                   graphics::clip_rectangle const &bounds, id<MTLTexture> const drawn, bool const glow,
                                                   std::function_ref<void(id<MTLRenderCommandEncoder>)> const prepare) {
   /// A pass's fringes where a fragment may not read its target: in layers, a fringe's layer being how many of the pass's
@@ -593,7 +596,6 @@ std::vector<bool> world_renderer::state::draw_views(id<MTLCommandBuffer> const c
     result.ground = static_cast<float>(ground_height);
     return result;
   }};
-  gpu::view_geometry geometry;
   std::vector<gpu::cloud_vertex> puffs;
   std::vector<gpu::smoke_vertex> motes;
   std::vector<bool> glowing(frame.views.size());
@@ -705,7 +707,7 @@ std::vector<bool> world_renderer::state::draw_views(id<MTLCommandBuffer> const c
         // The pass's fringes, each blended over what is there, tested against the depth output, in order.
         if(!fringed.empty() && !fetch) {
           ended(encoder);
-          draw_layered_fringes(commands, geometry, fringed, bounds, drawn, frame.glow != nullptr, [&](id<MTLRenderCommandEncoder> const layer){
+          draw_layered_fringes(commands, fringed, bounds, drawn, frame.glow != nullptr, [&](id<MTLRenderCommandEncoder> const layer){
             bind_tables(layer, values, split_table);
             [layer setScissorRect:scissor(bounds)];
           });
