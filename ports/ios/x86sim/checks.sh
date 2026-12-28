@@ -569,7 +569,7 @@ STAND_IN
     rm -f "$made/github/zip"
     (cd "$made" && zip -qj - app/Corncob-simulator.zip source-tree.txt > github/zip)
     echo "$commit" > "$made/github/commit"
-    echo "77 5" > "$made/github/artifact"
+    echo "77 5 $commit" > "$made/github/artifact"
     printf '.github/workflows/ios.yml\tfalse\n' > "$made/github/run"
   }
   built "$tree"
@@ -707,6 +707,66 @@ GitHub has no simulator app of $commit: it isn't built yet"
   check "run: a branch's name is no commit" "$?" is 2
   host_does run "$commit" --only
   check "run: an option without its value is refused" "$?" is 2
+
+  # Commits after it, which GitHub has no app of: by what each changes, whether that one's app will do.
+  built "$tree"
+  local first=$commit after
+  after() { # MESSAGE, with the change made in the repository's folder
+    git -C "$repository" add . && git -C "$repository" -c user.name=checks -c user.email=checks@example.com commit --quiet --message "$1"
+    after=$(git -C "$repository" rev-parse HEAD)
+    echo "$after" > "$made/github/commit"
+    host_does run "$after" --out "$made/results"
+  }
+  echo passes >> "$repository/ports/ios/README.md"
+  echo '#' >> "$repository/ports/ios/simulator-run.sh"
+  after scripts
+  check "run: with no app of its own, an earlier commit's will do where only the tests and documents differ" "$? $(cat "$made/results/run.txt")" \
+    is "0 Commit $after, with the app of $first, from https://github.com/horststaley/corncob-redux/actions/runs/5
+That is the same app but for its build number and id, as nothing it is built from differs between the two, only:
+  ports/ios/README.md
+  ports/ios/simulator-run.sh
+Parts: all"
+  check "run: the scripts are then the commit's own" "$(asked | grep -c 'artifacts/77/zip') $(git -C "$repository" show "$after:ports/ios/simulator-run.sh" | tail -n 1)" is "1 #"
+  built_of() { built "$(git -C "$repository" rev-parse "$1^{tree}")"; echo "$after" > "$made/github/commit"; }
+  built_of "$after"
+  printf '88 6 %s\n77 5 %s\n' "$after" "$first" > "$made/github/artifact"
+  host_does run "$after" --out "$made/results"
+  check "run: its own is taken where there is one" "$? $(asked | grep -o 'artifacts/[0-9]*/zip') $(head -n 1 "$made/results/run.txt")" is "0 artifacts/88/zip Commit $after, its app from https://github.com/horststaley/corncob-redux/actions/runs/6"
+  built 0123456789012345678901234567890123456789
+  echo "$after" > "$made/github/commit"
+  host_does run "$after"
+  check "run: an earlier one's, built of other files than that commit's, is refused" "$? $(asked | grep -c '^podman run') $(cat "$made/said")" has "3 0 == not the app of ${first:0:10}: Run 5 built its app of other files"
+  built "$tree"
+  local change refused=''
+  for change in src/game.cpp .github/workflows/ios.yml ports/ios/CMakeLists.txt ports/ios/src/app.mm ports/ios/new-script.sh docs/picture.png assets/README.md 'docs/a "name".md'; do
+    git -C "$repository" checkout --quiet --detach "$first"
+    mkdir -p "$(dirname "$repository/$change")" && echo changed > "$repository/$change"
+    after "$change"
+    refused+="$? "
+  done
+  check "run: not where anything else differs, or a path it doesn't know" "$refused$(asked | grep -c '/zip')" is "3 3 3 3 3 3 3 3 0"
+  # A source that moves to the documents is gone from the app.
+  git -C "$repository" checkout --quiet --detach "$first"
+  mkdir -p "$repository/src" "$repository/docs" && seq 50 > "$repository/src/text.md"
+  after source
+  built_of "$after"
+  sed -i "s/ [0-9a-f]*$/ $after/" "$made/github/artifact"
+  git -C "$repository" mv src/text.md docs/text.md
+  after moved
+  check "run: nor where one of the sources became a document" "$?" is 3
+  # One that is no earlier commit of its own.
+  local aside=$after
+  git -C "$repository" checkout --quiet --detach "$first"
+  echo more >> "$repository/ports/ios/README.md"
+  after beside
+  sed -i "s/ [0-9a-f]*$/ $aside/" "$made/github/artifact"
+  host_does run "$after"
+  check "run: nor the app of a commit on another branch" "$?" is 3
+  # The list itself, held against what the app is built by.
+  local cmake=$ios/../../CMakeLists.txt
+  check "run: nothing that the app is built by names a file that is taken not to be in it" \
+    "$(grep -hvE '^ *(#|add_test\()' "$cmake" "$ios/../../cmake"/* "$ios"/{CMakeLists.txt,Info.plist.in} |
+      grep -E 'x86sim/|simulator-(run|send|steps)|stand-in-receiver|read-telemetry\.py|session-receiver/|\.md\b')$([[ -s $cmake ]] || echo "no CMakeLists.txt")" is ""
 
   host_does remove
   check "remove: its own volume and image alone are deleted" "$? $(ls "$made/volumes") $(asked | grep -E ' (rm|remove|prune)' | sort -u | tr '\n' ';')" is "0 others podman image rm --ignore localhost/corncob-simulators;podman rm --force --time 5 --ignore corncob-simulators;podman volume rm corncob-simulators;"

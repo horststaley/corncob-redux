@@ -6,14 +6,15 @@
 #       makes the simulators, once: with Apple's iOS downloaded, which it asks a person about first, or copied from a podman
 #       volume that holds x86Sim's data and cache folders, which is only read
 #   ports/ios/x86sim/x86sim.sh run COMMIT|--run ID [--only PART]... [--out DIRECTORY] [--wait MINUTES]
-#       tests the app that GitHub built of COMMIT, or in the workflow's run ID, by that commit's own scripts. PART is iphone,
-#       duo, ipad or small, or one of the iPhone's parts, as simulator-run.sh --parts lists them. DIRECTORY, a new or empty
-#       one, gets the logs, stills and results
+#       tests the app that GitHub built of COMMIT, or in the workflow's run ID, by that commit's own scripts. With no app of
+#       COMMIT, it takes one of an earlier commit from which it differs in nothing that goes into the app, and says so. PART
+#       is iphone, duo, ipad or small, or one of the iPhone's parts, as simulator-run.sh --parts lists them. DIRECTORY, a
+#       new or empty one, gets the logs, stills and results
 #   ports/ios/x86sim/x86sim.sh remove
 #       deletes the simulators, Apple's iOS and the container's image, but no results
 #
 # Ends with 0 if every run asked for passed, 1 if not, 2 if asked for something it doesn't know, 3 if GitHub has no app of
-# that very commit, and 4 if the machine had no room in time.
+# that commit's files, and 4 if the machine had no room in time.
 set -euo pipefail
 
 REPO=horststaley/corncob-redux
@@ -241,39 +242,79 @@ setup() {
   say "ready"
 }
 
-# Sets commit, or checks it, by the run of the iOS workflow that built its app, which it downloads.
+# The files that differ between the commits or trees A and B, if none of them goes into the app; fails if any may, or if git
+# can't tell. Any that isn't named here may: add none that the app is built from or by, such as the workflow.
+outside_app() {
+  local changed file
+  # Without renames, a file moved out of the sources is one of theirs that has gone.
+  changed=$(git -C "$root" diff-tree -r --no-renames --ignore-submodules=none --name-only "$1" "$2") || return
+  while IFS= read -r file; do
+    case $file in
+      '') ;;
+      ports/ios/x86sim/* | ports/ios/simulator-run.sh | ports/ios/simulator-send.sh | ports/ios/simulator-steps.sh) ;;
+      ports/ios/simulator-steps-checks.sh | ports/ios/stand-in-receiver.py | ports/ios/read-telemetry.py) ;;
+      tools/session-receiver/* | ports/ios/README.md | README.md | style-guide.md | docs/*.md) ;;
+      *) return 1 ;;
+    esac
+  done <<< "$changed"
+  echo "$changed"
+}
+
+# Downloads the app FOUND, which the run RUN of the iOS workflow built of the commit OF, or says why it can't be had.
+download_app() {
+  local found=$1 run=$2 of=$3 path fork built
+  # From this repository's own iOS workflow: a fork's run, or another workflow, can name an artifact anything.
+  IFS=$'\t' read -r path fork < <(gh api "repos/$REPO/actions/runs/$run" --jq '[.path, (.head_repository.id != .repository.id)] | @tsv')
+  [[ $path == .github/workflows/ios.yml && $fork == false ]] || { echo "Run $run is not one of this repository's own iOS workflow."; return 1; }
+  gh api "repos/$REPO/actions/artifacts/$found/zip" > "$work/app.zip" || { echo "Run $run's app could not be downloaded."; return 1; }
+  # What GitHub builds for a pull request is its last commit merged with master, which is that very commit only while it
+  # has all of master's. The build keeps the id of the files it was made from.
+  built=$(unzip -p "$work/app.zip" source-tree.txt 2> /dev/null) || { echo "Run $run is from before the app was kept with what it was built from."; return 1; }
+  [[ $built == "$(git -C "$root" rev-parse "$of^{tree}")" ]] || { echo "Run $run built its app of other files than $of's, as a pull request's run does once master has moved on.
+Merge master, or have that commit itself built: gh workflow run ios.yml --ref BRANCH"; return 1; }
+}
+
+# Sets commit, or checks it, by the run of the iOS workflow that built its app, which it downloads. Where there is none of
+# it, the newest app will do of a commit before it, on its branch or master's, that differs in nothing of the app's: that is
+# then app_commit, and app_same what does differ.
 find_app() {
-  local ours found path fork built
+  local ours apps='' found of why='' reason
   if [[ -n $run ]]; then
     commit=$(gh api "repos/$REPO/actions/runs/$run" --jq .head_sha) || code=3 die "GitHub has no run $run."
     found=$(gh api "repos/$REPO/actions/runs/$run/artifacts?name=corncob-redux-ios-simulator" \
       --jq '.artifacts[] | select(.expired | not) | .id' | sort --numeric-sort | tail -n 1)
+    [[ -z $found ]] || apps="$found $run $commit"
   else
     [[ $commit =~ ^[0-9a-f]{7,40}$ ]] || { code=2 die "Name a commit by its id, 7 to 40 letters and digits, not $commit."; }
     # GitHub knows a commit by its beginning too, and has to have it, or it has no app of it.
     ours=$commit
     commit=$(gh api "repos/$REPO/commits/$commit" --jq .sha) || code=3 die "GitHub has no commit $ours."
     [[ $commit == "$ours"* ]] || code=2 die "$ours is the name of something else on GitHub. Give the commit's whole id."
-    read -r found run < <(COMMIT=$commit gh api --paginate "repos/$REPO/actions/artifacts?name=corncob-redux-ios-simulator&per_page=100" \
-      --jq '.artifacts[] | select((.expired | not) and .workflow_run.head_sha == env.COMMIT) | "\(.id) \(.workflow_run.id)"' |
-      sort --numeric-sort | tail -n 1) || true
+    apps=$(gh api --paginate "repos/$REPO/actions/artifacts?name=corncob-redux-ios-simulator&per_page=100" \
+      --jq '.artifacts[] | select(.expired | not) | "\(.id) \(.workflow_run.id) \(.workflow_run.head_sha)"' | sort --numeric-sort --reverse)
   fi
-  if [[ -z $found ]]; then
-    gh api "repos/$REPO/actions/runs?head_sha=$commit&per_page=20" \
-      --jq '.workflow_runs[] | select(.path == ".github/workflows/ios.yml") | "The iOS workflow, \(.event): \(.status) \(.conclusion // "") \(.html_url)"' >&2 || true
-    code=3 die "GitHub has no simulator app of $commit: it isn't built yet, or was over 7 days ago. To have it built:
-gh workflow run ios.yml --ref BRANCH, on a branch whose last commit it is."
-  fi
-  # From this repository's own iOS workflow: a fork's run, or another workflow, can name an artifact anything.
-  IFS=$'\t' read -r path fork < <(gh api "repos/$REPO/actions/runs/$run" --jq '[.path, (.head_repository.id != .repository.id)] | @tsv')
-  [[ $path == .github/workflows/ios.yml && $fork == false ]] || code=3 die "Run $run is not one of this repository's own iOS workflow."
   git -C "$root" cat-file -e "$commit^{commit}" 2> /dev/null || git -C "$root" -c gc.auto=0 -c maintenance.auto=false fetch --quiet origin "$commit"
-  gh api "repos/$REPO/actions/artifacts/$found/zip" > "$work/app.zip"
-  # What GitHub builds for a pull request is its last commit merged with master, which is that very commit only while it
-  # has all of master's. The build keeps the id of the files it was made from.
-  built=$(unzip -p "$work/app.zip" source-tree.txt 2> /dev/null) || code=3 die "Run $run is from before the app was kept with what it was built from."
-  [[ $built == "$(git -C "$root" rev-parse "$commit^{tree}")" ]] || code=3 die "Run $run built its app of other files than $commit's, as a pull request's run does once master has moved on.
-Merge master, or have that commit itself built: gh workflow run ios.yml --ref BRANCH"
+  # The commit's own first.
+  app_commit=$commit app_same=
+  while read -r found run of; do
+    [[ $of == "$commit" ]] || continue
+    ! why=$(download_app "$found" "$run" "$of") || return 0
+  done <<< "$apps"
+  while read -r found run of; do
+    [[ -n $of && $of != "$commit" ]] && git -C "$root" merge-base --is-ancestor "$of" "$commit" 2> /dev/null &&
+      app_same=$(outside_app "$of" "$commit") || continue
+    if reason=$(download_app "$found" "$run" "$of"); then
+      app_commit=$of
+      return
+    fi
+    say "not the app of ${of:0:10}: $reason"
+  done <<< "$apps"
+  [[ -z $why ]] || code=3 die "$why"
+  gh api "repos/$REPO/actions/runs?head_sha=$commit&per_page=20" \
+    --jq '.workflow_runs[] | select(.path == ".github/workflows/ios.yml") | "The iOS workflow, \(.event): \(.status) \(.conclusion // "") \(.html_url)"' >&2 || true
+  code=3 die "GitHub has no simulator app of $commit: it isn't built yet, or was over 7 days ago. Nor has it one of a commit before
+it that differs in nothing the app is built from. To have it built:
+gh workflow run ios.yml --ref BRANCH, on a branch whose last commit it is."
 }
 
 # Copies what the runs have left so far out of the container: plain files alone.
@@ -285,7 +326,7 @@ collect() {
 }
 
 run() {
-  local commit='' run='' only=() out='' minutes=60 status=0 began
+  local commit='' run='' app_commit='' app_same='' only=() out='' minutes=60 status=0 began
   while (( $# )); do
     case $1 in
       --run | --only | --out | --wait) (( $# >= 2 )) || { usage >&2; exit 2; } ;;&
@@ -316,8 +357,16 @@ run() {
   await_room "$minutes"
   filter
   graphics_card
-  printf 'Commit %s, its app from https://github.com/%s/actions/runs/%s\nParts: %s\n' "$commit" "$REPO" "$run" "${only[*]:-all}" |
-    tee "$out/run.txt" >&2
+  {
+    if [[ $app_commit == "$commit" ]]; then
+      echo "Commit $commit, its app from https://github.com/$REPO/actions/runs/$run"
+    else
+      echo "Commit $commit, with the app of $app_commit, from https://github.com/$REPO/actions/runs/$run"
+      echo "That is the same app but for its build number and id, as nothing it is built from differs between the two, only:"
+      sed 's/^/  /' <<< "${app_same:-no file at all}"
+    fi
+    echo "Parts: ${only[*]:-all}"
+  } | tee "$out/run.txt" >&2
   began=$SECONDS
   # Over a layer that goes with the container, so that nothing a run does stays in the volume.
   contain 130 "${card[@]}" --volume "$NAME:/sim:O" --volume "$work/repository:/repository:ro" --volume "$work/app.zip:/app.zip:ro" \

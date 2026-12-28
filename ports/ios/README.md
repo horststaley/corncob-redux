@@ -696,8 +696,12 @@ warns of it, `logs/JOB-first` keeps what the first try left, and `logs/JOB-stuck
 and `logs/JOB-after.log` tell of the phone then. An app that
 began and then failed is never tried again.
 
-It tests only an app that GitHub built of that very commit: the build keeps the
-id of the files it was made from, `source-tree.txt`, and any other is refused. A
+It tests only an app that GitHub built of that commit's own files: the build keeps
+the id of what it was made from, `source-tree.txt`, and any other is refused. With
+no app of the commit itself, it takes the newest of an earlier commit on its
+branch, or on `master`, from which it differs only in files that never go into the
+app: this folder's test scripts, the session receiver and documents, listed in
+x86sim.sh's `outside_app`. `run.txt` then names that commit and those files. A
 pull request's build is of its last commit merged with `master`, so it is refused
 once `master` has moved on, until that is merged too or `gh workflow run ios.yml
 --ref BRANCH` has built the commit itself.
