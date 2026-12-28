@@ -8,7 +8,7 @@
 set -uo pipefail
 export LC_ALL=C
 
-groups=(mac_tools simulators watch runs stuck unsent receiver making host)
+groups=(mac_tools simulators hinge watch runs stuck unsent receiver making host)
 if (( $# == 0 )); then
   logs=$(mktemp -d) || exit 1
   problems=0 running=()
@@ -46,7 +46,9 @@ export MADE=$made
 asked() { cat "$made/asked" 2> /dev/null; }
 fresh() { rm -f "$made/asked"; }
 
-# x86Sim, whose screenshot is of the size in MADE/size, and whose iPhone Duo is as its hinge was last moved.
+# x86Sim, whose screenshot is of the size in MADE/size, or of the app's icon, blank while the process in MADE/blank runs.
+# Its iPhone Duo's screen in use, the angle in MADE/shown, is the one that goes with its hinge's in MADE/angle, but later
+# where MADE/slow is, and not at all where MADE/missed is, until the hinge next passes the middle.
 cat > "$made/bin/x86sim" << 'STAND_IN'
 #!/usr/bin/env python3
 import json, os, pathlib, sys
@@ -55,11 +57,19 @@ arguments = sys.argv[1:]
 with open(made / "asked", "a") as asked:
     print("x86sim", *arguments, file=asked)
 if "screenshot" in arguments:
-    from PIL import Image
+    from PIL import Image, ImageDraw
     size = (made / "size").read_text() if (made / "size").exists() else "1206 2622"
     if "device-a64-duo" in arguments:
-        size = "2853 2007" if float((made / "angle").read_text()) > 85 else "1398 2034"
-    Image.new("RGB", tuple(map(int, size.split()))).save(arguments[arguments.index("screenshot") + 1], format="PNG")
+        size = "2853 2007" if float((made / "shown").read_text()) > 85 else "1398 2034"
+        if (made / "late").exists():
+            (made / "late").rename(made / "shown")
+    picture = Image.new("RGB", tuple(map(int, size.split())))
+    if "--target" in arguments:
+        # Blank, its glass is as the wallpaper behind it, blue here.
+        picture = Image.new("RGB", (90, 90), (60, 120, 240))
+        if not (made / "blank").exists() or not pathlib.Path("/proc", (made / "blank").read_text()).exists():
+            ImageDraw.Draw(picture).rectangle((30, 40, 60, 55), (240, 180, 40))
+    picture.save(arguments[arguments.index("screenshot") + 1], format="PNG")
 # A launch that the phone doesn't answer: of any app where MADE/hung is, and of the game alone where MADE/unanswered is.
 if "launch" in arguments and ((made / "hung").exists() or (made / "unanswered").exists() and "com.apple.Preferences" not in arguments):
     app = next(word for word in arguments if word.startswith("com.") or word == "a.game")
@@ -70,8 +80,6 @@ if "get_app_container" in arguments:
     print(made / "data")
 if arguments[2:4] == ["wait", "home"] and (made / "homeless").exists():
     sys.exit(1)
-if "--populated=180" in arguments and (made / "undrawn").exists():
-    sys.exit(3)
 if arguments[:2] == ["saved", "save"]:
     saved = pathlib.Path(os.environ["X86SIM_DATA"], "var/saved", arguments[3])
     saved.mkdir(exist_ok=True)
@@ -79,6 +87,12 @@ if arguments[:2] == ["saved", "save"]:
 if arguments[-1:] == ["ps"]:
     print("some processes" if (made / "started").exists() else f"x86sim: {arguments[1]} is not running (no launchd_sim of it)")
     sys.exit()
+if arguments[-2:-1] == ["ps"]:
+    label = arguments[-1]
+    print("   PID  HOSTPID   PPID   RSS MB   PSS MB  CPU%   ST    UP s  NAME (LABEL)")
+    # Of a number that no process can have.
+    print(f"     7  9999999      1     10.0      5.0     0    S      10  Another (com.apple.Another.{label})")
+    print(f"     8  {(made / label).read_text().strip()}      1     10.0      5.0     0    S      10  One ({label})")
 if arguments[:1] == ["start"]:
     if (made / "refuses").exists():
         print("no room: load 44.5, a boot needs it under 24.0")
@@ -91,16 +105,22 @@ if arguments == ["mcp"]:
         message = json.loads(line)
         if message.get("method") == "tools/call":
             angle = made / "angle"
+            shown = made / "shown"
             wanted = message["params"]["arguments"]
-            before = angle.read_text() if angle.exists() else "0"
-            # As x86Sim's own does, it opens the phone if it is told no angle.
-            if not (made / "stuck").exists():
-                angle.write_text(str(wanted.get("angle", 180)))
+            before = float(angle.read_text()) if angle.exists() else 0
+            after = before if (made / "stuck").exists() else float(wanted["angle"])
+            angle.write_text(str(after))
+            if not shown.exists():
+                shown.write_text(str(before))
+            if (made / "missed").exists():
+                (made / "missed").unlink()
+            elif (before > 85) != (after > 85):
+                (made / "late" if (made / "slow").exists() else shown).write_text(str(after))
             if wanted["phone"] != "device-a64-duo":
                 print(json.dumps({"id": message["id"], "result": {"isError": True}}), flush=True)
                 continue
-            # The screens change some time after the hinge has moved, where that is slow.
-            screen = "inner" if float(before if (made / "slow").exists() else angle.read_text()) > 85 else "outer"
+            # What it says of the screen goes by the hinge alone.
+            screen = "inner" if after > 85 else "outer"
             print(json.dumps({"id": message["id"], "result": {"structuredContent": {"screen": screen}}}), flush=True)
         elif "id" in message:
             print(json.dumps({"id": message["id"], "result": {}}), flush=True)
@@ -137,7 +157,7 @@ mac_tools() {
   check "ditto: a folder is copied, but never into one that is there" "$? $(ls "$made/tools/b.app")" is "64 "
 }
 
-# simctl's stand-in, and devicehubctl's.
+# simctl's stand-in, and devicehubctl's finger.
 simulators() {
   local PATH=$here/bin:$PATH on=device-a64-run-duo places
 
@@ -155,7 +175,7 @@ simulators() {
 x86sim start run-duo --wait 590
 x86sim --phone $on wait home 590
 x86sim --phone $on install an.app
-x86sim --phone $on screenshot A.png --populated=180
+x86sim --phone $on screenshot A.png --target Corncob --populated=60
 x86sim --phone $on get_app_container a.game data
 x86sim --phone $on spawn launchctl list
 x86sim --phone $on launch --console-pty --terminate-running-process a.game --seconds=8
@@ -174,10 +194,26 @@ x86sim stop run-duo"
   fresh
   BOOT_WAIT=2400 BOOT_LOG=$made/boots.log xcrun simctl boot $on
   check "simctl: what x86Sim says of a boot is kept, and it waits as long as it is told" "$? $(cat "$made/boots.log") $(asked | tail -n 1)" is "0 booting (pid 1) x86sim start run-duo --wait 2400"
-  touch "$made/undrawn"
-  check "simctl: an install whose icon isn't drawn in time is made, and says so" "$(xcrun simctl install $on an.app 2>&1; echo $?)" is "The home screen was not all drawn after the install: screenshot ended with 3
-0"
-  rm "$made/undrawn"
+  # An app's icon that stays blank until one of the two that are ended is, or for good.
+  local label culprit ended
+  for culprit in com.apple.PosterBoard com.apple.iconservices.iconservicesagent none; do
+    for label in com.apple.PosterBoard com.apple.iconservices.iconservicesagent none; do
+      sleep 300 & echo $! > "$made/$label"
+      disown
+    done
+    tr -d '\n' < "$made/$culprit" > "$made/blank"
+    BOOT_LOG=$made/logs-boot.log ICON_WAIT=0 xcrun simctl install $on an.app 2> "$made/said"
+    ended="$? $(grep -c '^::warning::' "$made/said") $(grep -c '^::error::' "$made/said")"
+    for label in com.apple.PosterBoard com.apple.iconservices.iconservicesagent none; do
+      kill "$(cat "$made/$label")" 2> /dev/null && ended+=" kept" || ended+=" ended"
+    done
+    case $culprit in
+      *PosterBoard) check "simctl: an icon that stays blank has PosterBoard ended, which is said" "$ended" is "0 1 0 ended kept kept" ;;
+      *agent) check "simctl: and then the icons' own process" "$ended" is "0 2 0 ended ended kept" ;;
+      none) check "simctl: an install whose icon is blank after that fails, and the icon's picture is kept" "$ended $(find "$made" -name logs-icon.png -printf '%f')" is "1 2 1 ended ended kept logs-icon.png" ;;
+    esac
+  done
+  rm "$made/blank"
   touch "$made/homeless"
   xcrun simctl bootstatus $on -b
   check "simctl: one that never comes is" "$?" is 1
@@ -208,7 +244,12 @@ x86sim stop run-duo"
 x86sim --phone device-a64-run-hands swipe 232 872 747 872 500"
   done
 
-  on=device-a64-duo
+}
+
+# The iPhone Duo's hinge, and the screenshots of its two screens.
+hinge() {
+  local PATH=$here/bin:$PATH on=device-a64-duo
+
   devicehubctl $on hinge 180
   check "devicehubctl: the hinge is opened, and the inner screen is then in use" "$? $(cat "$made/angle")" is "0 180.0"
   xcrun simctl io $on screenshot --display=3 "$made/inner.png"
@@ -216,13 +257,19 @@ x86sim --phone device-a64-run-hands swipe 232 872 747 872 500"
   xcrun simctl io $on screenshot --display=primary "$made/outer.png" 2> /dev/null
   check "simctl: but none of the outer one, not in use" "$? $(find "$made" -name outer.png)" is "1 "
   touch "$made/slow"
+  fresh
   devicehubctl $on hinge 0
-  check "devicehubctl: a shut phone's outer screen is waited for" "$? $(cat "$made/angle")" is "0 0.0"
+  check "devicehubctl: a shut phone's outer screen is waited for" "$? $(cat "$made/shown") $(asked | grep -c mcp)" is "0 0.0 1"
   rm "$made/slow"
   xcrun simctl io $on screenshot --display=primary "$made/outer.png"
   check "simctl: a screenshot of the outer screen leaves the phone shut" "$? $(cat "$made/angle") $(find "$made" -name outer.png -printf '%f')" is "0 0.0 outer.png"
   xcrun simctl io $on screenshot --display=3 "$made/other.png" 2> /dev/null
   check "simctl: and there is none of the inner one then" "$? $(find "$made" -name other.png)" is "1 "
+  touch "$made/missed"
+  devicehubctl $on hinge 180 2> "$made/said"
+  check "devicehubctl: a phone that stayed on its outer screen, whatever x86Sim says, is shut and opened again" \
+    "$? $(cat "$made/shown") $(cat "$made/said")" is "0 180.0 The hinge was moved to 180.0 degrees, but the outer screen is in use"
+  devicehubctl $on hinge 0
   touch "$made/stuck"
   devicehubctl $on hinge 180 2> /dev/null
   check "devicehubctl: a hinge that doesn't move fails" "$?" is 1

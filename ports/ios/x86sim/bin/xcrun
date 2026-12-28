@@ -9,6 +9,17 @@ refuse() {
   exit 64
 }
 
+# Whether the app's icon is in this picture: its corn is yellow and its sky blue, and no wallpaper behind a blank one is both.
+drawn() {
+  python3 -c '
+import sys
+from PIL import Image
+pixels = list(Image.open(sys.argv[1]).convert("RGB").getdata())
+yellow = sum(red > 180 and green > 130 and blue < 100 for red, green, blue in pixels)
+sky = sum(red < 130 and blue > 200 for red, green, blue in pixels)
+sys.exit(not (yellow > len(pixels) / 100 and sky > len(pixels) / 20))' "$1" 2> /dev/null
+}
+
 given=("$@")
 [[ ${1:-} == simctl ]] || refuse "${given[@]}"
 command=${2:-}
@@ -38,12 +49,28 @@ case $command in
   shutdown) exec x86sim stop "$name" ;;
   install)
     "${phone[@]}" install "$@" || exit
-    # x86Sim has an app installed before the home screen has drawn its icon. One launched in between had the home screen
-    # ask for the icon itself, wait for it for good, and answer no launch any more: so all icons are waited for here.
-    picture=$(mktemp --suffix=.png) || exit
-    "${phone[@]}" screenshot "$picture" --populated=180 > /dev/null || echo "The home screen was not all drawn after the install: screenshot ended with $?" >&2
-    rm -f "$picture"
-    exit 0
+    # Some phones never draw the icon: PosterBoard, which has the wallpaper, answers nobody any more, iconservicesagent waits
+    # for it, and sooner or later a launch waits for that for good. So the icon is looked at before anything is launched, and
+    # where it stays blank those two are ended, one after the other: iOS starts them again.
+    log=${BOOT_LOG:-${TMPDIR:-/tmp}/$name-boot.log}
+    picture=${log%-boot.log}-icon.png
+    for label in com.apple.PosterBoard com.apple.iconservices.iconservicesagent ''; do
+      until=$(( SECONDS + ${ICON_WAIT:-60} ))
+      while
+        rm -f "$picture"
+        said=$("${phone[@]}" screenshot "$picture" --target Corncob --populated=60 2>&1)
+        ! drawn "$picture"
+      do
+        (( SECONDS < until )) || break
+        sleep 2
+      done
+      ! drawn "$picture" || exit 0
+      [[ -n $label ]] || break
+      echo "::warning::The app's icon stayed blank after the install, so $label is ended, for iOS to start it again: ${said//$'\n'/ }" >&2
+      kill -KILL "$("${phone[@]}" ps "$label" | awk -v label="($label)" '$NF == label { print $2 }')"
+    done
+    echo "::error::The app's icon stayed blank after the install, so the phone is not to be trusted with a launch: ${said//$'\n'/ }" >&2
+    exit 1
     ;;
   get_app_container) exec "${phone[@]}" get_app_container "$@" ;;
   spawn) exec "${phone[@]}" spawn "$@" ;;

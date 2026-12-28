@@ -723,14 +723,18 @@ processors the other work kept busy during each job, and for each timed flight i
 freezes beside what the container then had of the processors, the disk, memory and
 the graphics card; `logs/flights-machine.csv` has that second by second.
 
-x86Sim's phone can stop answering launches altogether. It was seen to where the
-app was started before the home screen had drawn its icon, for which an install
-now waits; that this was the only cause isn't certain. A job whose phone still
-does, by x86Sim's own message for the app and then for iOS's Settings too, is
-ended at once and fails. Its error in `results.txt` says so, with the `--only`
-that runs it again, and `logs/JOB-stuck*` and `logs/JOB-after.log` tell of the
-phone then. Run it again: if that happens each time, the app may be what brings
-the phone to a stop.
+x86Sim's phone can stop answering launches altogether. Where that was seen, iOS's
+PosterBoard, which has the wallpaper, had answered nobody since soon after the
+boot, the process that draws the icons waited for it, and the app's icon was still
+blank. So an install looks at the icon, and where it stays blank ends first the
+one and then the other, for iOS to start them again; `results.txt` has a warning
+each time, and an install whose icon is blank even then fails. `logs/JOB-icon.png`
+is the icon as last seen. That this was the only cause isn't certain. A job whose
+phone still stops answering, by x86Sim's own message for the app and then for
+iOS's Settings too, is ended at once and fails. Its error in `results.txt` says
+so, with the `--only` that runs it again, and `logs/JOB-stuck*` and
+`logs/JOB-after.log` tell of the phone then. Run it again: if that happens each
+time, the app may be what brings the phone to a stop.
 
 It tests only an app that GitHub built of that commit's own files: the build keeps
 the id of what it was made from, `source-tree.txt`, and any other is refused. With

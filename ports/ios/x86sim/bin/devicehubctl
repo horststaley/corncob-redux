@@ -20,8 +20,7 @@ def x86sim(device, *arguments):
 
 
 def fold(device, angle):
-    """x86Sim's sim_fold, which only its server for agents has: the hinge moved to ANGLE, and the screen then in use. It has
-    no way to ask that alone: with no angle it opens the phone."""
+    """x86Sim's sim_fold, which only its server for agents has: the hinge moved to ANGLE."""
     server = subprocess.Popen(["x86sim", "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
     def tell(**message):
@@ -44,18 +43,40 @@ def fold(device, angle):
         server.stdin.close()
         server.wait()
     result = answer.get("result", {})
-    if "structuredContent" not in result or result.get("isError"):
+    if not result or result.get("isError"):
         sys.exit("x86Sim could not move the hinge: " + json.dumps(answer))
-    return result["structuredContent"]["screen"]
+
+
+def hinge(device, degrees):
+    """The hinge moved to DEGREES, until a screenshot is of the screen that goes with it: the inner one over 85, which alone
+    is over 1600 pixels both ways. What sim_fold says of it isn't enough: apps have stayed on the outer one after it."""
+    opens = degrees > 85
+    for again in range(3):
+        if again:
+            # From the other side, as iOS changes screens when the hinge passes that angle.
+            fold(device, 0 if opens else 180)
+            time.sleep(2)
+        fold(device, degrees)
+        for _ in range(5):
+            time.sleep(1)
+            if (min(screenshot(device)) > 1600) == opens:
+                return
+        print(f"The hinge was moved to {degrees} degrees, but the {'outer' if opens else 'inner'} screen is in use", file=sys.stderr)
+    sys.exit(1)
+
+
+def screenshot(device):
+    """The width and height of the screen in use, in pixels."""
+    with tempfile.TemporaryDirectory() as folder:
+        shot = pathlib.Path(folder, "screen.png")
+        x86sim(device, "screenshot", str(shot))
+        return struct.unpack(">II", shot.read_bytes()[16:24])
 
 
 def pixels(device, places):
     """PLACES in the pixels of the glass as the device stands in portrait. As devicehubctl does, it takes a screenshot
     wider than tall for landscape left, whichever it is, and one taller than wide as the glass."""
-    with tempfile.TemporaryDirectory() as folder:
-        shot = pathlib.Path(folder, "screen.png")
-        x86sim(device, "screenshot", str(shot))
-        width, height = struct.unpack(">II", shot.read_bytes()[16:24])
+    width, height = screenshot(device)
     found = []
     for x, y in zip(places[::2], places[1::2]):
         across, down = (y, 1 - x) if width > height else (x, y)
@@ -69,15 +90,7 @@ match sys.argv[1:]:
     case [device, "drag", *places] if len(places) == 4:
         x86sim(device, "swipe", *pixels(device, list(map(float, places))), "500")
     case [device, "hinge", degrees]:
-        # The system changes screens at 85 degrees, and on a busy machine only some time after the hinge has moved.
-        wanted = "inner" if float(degrees) > 85 else "outer"
-        for wait in (1, 2, 3, None):
-            screen = fold(device, float(degrees))
-            if screen == wanted:
-                break
-            if wait is None:
-                sys.exit(f"The hinge was moved to {degrees} degrees, but the {screen} screen is in use")
-            time.sleep(wait)
+        hinge(device, float(degrees))
     case _:
         print("x86Sim's stand-in for devicehubctl has no: " + " ".join(sys.argv[1:]), file=sys.stderr)
         sys.exit(64)
