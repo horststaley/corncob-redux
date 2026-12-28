@@ -1,8 +1,9 @@
 name: iOS
 
 # The iOS app, ports/ios, built with Xcode from the game's own sources: for the simulator and for devices unsigned, both
-# kept as artifacts; run in the simulator only if a run started by hand asks for that; and, on pushes to master, signed and uploaded to TestFlight for internal
-# testers once the owner has set up the apple-testflight environment (see ports/ios/README.md), skipped until then.
+# kept as artifacts; run in the simulator only if a run started by hand asks for that; and, on pushes to master, signed
+# and uploaded to TestFlight for internal testers once the owner has set up the apple-testflight environment (see
+# ports/ios/README.md), skipped until then.
 on:
   push:
     branches: [master]

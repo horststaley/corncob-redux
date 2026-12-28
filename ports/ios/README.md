@@ -646,9 +646,10 @@ the cause. A shaky hand's flight not measured for any other reason than a pause
 fails at once too. Each failure's error line names the run and, if it was lost,
 what to: the step that was slow, with its time, or the pause.
 [simulator-steps-checks.sh](simulator-steps-checks.sh) tries all this on a
-stand-in for `simctl` that stalls, on any machine, as CI does each time the workflow runs.
-Its `touches` group checks, in under a second, that the finger is sent where the
-menus' Options is, whichever way up the iPhone is held and its screenshot saved.
+stand-in for `simctl` that stalls, on any machine, as CI does each time the
+workflow runs. Its `touches` group checks, in under a second, that the finger is
+sent where the menus' Options is, whichever way up the iPhone is held and its
+screenshot saved.
 
 A session sent as the app is left can end with no answer, as when iOS gives the
 app no more time for it. simulator-send.sh warns of that, rather than fails,
@@ -676,11 +677,12 @@ ports/ios/x86sim/x86sim.sh remove
 Apple's own computers. Whether to use them on another is for whoever sets it up
 to decide, so `setup` asks a person at the terminal before it downloads anything
 of Apple's. Before that it makes the container's image, for which it downloads
-Ubuntu and x86Sim without asking.
-Nothing of Apple's is in this repository or in the container's image: it is all
-in a podman volume on that machine, which `remove` deletes. `setup --copy-from
-VOLUME` takes Apple's systems from a podman volume that has them for x86Sim
-already, which it only reads, instead of downloading them.
+Ubuntu and x86Sim without asking. Nothing of Apple's is in this repository or in
+the container's image: it is all in a podman volume on that machine, which
+`remove` deletes. `setup --copy-from VOLUME` takes Apple's systems from a podman
+volume that has them for x86Sim already, which it only reads, instead of
+downloading them. That is for the first time: once the volume here is made,
+`remove` has to come first.
 
 It needs podman, `gh` signed in, git, jq, unzip, 110 GB of free disk to set up and
 40 for a run, and 40 GB of free memory, of which a run uses at most 24, with 12
@@ -703,11 +705,12 @@ app was started before the home screen had drawn its icon, for which an install
 now waits; that this was the only cause isn't certain. A job whose phone still
 does, by x86Sim's own message for the app and then for iOS's Settings too, is
 ended at once and made afresh, once, on a new copy of the phone, unless it had
-failed a check before that. The job's line in `results.txt` and the run's last lines
-say so, `logs/JOB-first` keeps what the first try left, and `logs/JOB-stuck*`
-and `logs/JOB-after.log` tell of the phone then. An app that
-began and then failed is never tried again. An app that itself brings the phone
-to a stop would look the same, so a run that was made afresh is worth a look.
+failed a check before that, or may have, or began another app after it. The job's
+line in `results.txt` and the run's last lines say so, `logs/JOB-first` keeps
+what the first try left, and `logs/JOB-stuck*` and `logs/JOB-after.log` tell of
+the phone then. An app that began and then failed is never tried again. An app
+that itself brings the phone to a stop would look the same, so a run that was
+made afresh is worth a look.
 
 It tests only an app that GitHub built of that commit's own files: the build keeps
 the id of what it was made from, `source-tree.txt`, and any other is refused. With

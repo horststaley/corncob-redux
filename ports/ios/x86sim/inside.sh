@@ -117,9 +117,19 @@ unanswered_launch() {
   return 1
 }
 
+# Whether a log of the job NAME, newer than the file SINCE, says anything but that, as that of an app that began does.
+answered_since() {
+  local log
+  while IFS= read -r log; do
+    [[ $(< "$log") =~ $unanswered ]] || return 0
+  done < <(find "$work/jobs/$1" -name '*.log' -size +0 -newer "$2")
+  return 1
+}
+
 # simulator-run.sh with these arguments for the job NAME, ended at once with 75 where its phone has stopped answering, as
 # iOS's own Settings can't be launched either: none of its steps could pass any more, and each would wait for its time to be
-# up. Sets gone to when that was, and errors to whether the job had failed before the launch that wasn't answered.
+# up. Sets gone to when that was, and errors to whether the job had failed before the launch that wasn't answered, or may
+# have since.
 watched() {
   local name=$1 since=$work/status/$1.since runs now looked=$SECONDS log said
   shift
@@ -135,13 +145,16 @@ watched() {
       # x86Sim waits 30 s for an answer, so the count of the look before is of errors before that launch: if it was no
       # longer ago. Where it was, there may have been others.
       (( SECONDS - looked < 20 )) || errors=1
-      touch "$since"
+      # As old as that launch's last words, so that whatever is said later is seen, also while Settings is waited for.
+      touch -r "$log" "$since"
       said=$(timeout -k 5 150 x86sim --phone "device-a64-run-$name" launch com.apple.Preferences 2>&1 < /dev/null)
       printf '%s: %s\nThen Settings: %s\n' "$log" "$(< "$log")" "$said" >> "$work/logs/$name-stuck.txt"
       if [[ $said =~ $unanswered ]]; then
         gone=$SECONDS
         pkill -KILL -s "$runs"
         wait "$runs" 2> /dev/null
+        # The job went on until now: an app that it began meanwhile may have failed.
+        ! answered_since "$name" "$since" || errors=1
         return 75
       fi
       # The phone answers, so that launch failed the job.

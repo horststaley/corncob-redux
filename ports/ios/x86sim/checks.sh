@@ -49,7 +49,7 @@ fresh() { rm -f "$made/asked"; }
 # x86Sim, whose screenshot is of the size in MADE/size, and whose iPhone Duo is as its hinge was last moved.
 cat > "$made/bin/x86sim" << 'STAND_IN'
 #!/usr/bin/env python3
-import json, os, pathlib, sys
+import json, os, pathlib, sys, time
 made = pathlib.Path(os.environ["MADE"])
 arguments = sys.argv[1:]
 with open(made / "asked", "a") as asked:
@@ -60,6 +60,9 @@ if "screenshot" in arguments:
     if "device-a64-duo" in arguments:
         size = "2853 2007" if float((made / "angle").read_text()) > 85 else "1398 2034"
     Image.new("RGB", tuple(map(int, size.split()))).save(arguments[arguments.index("screenshot") + 1], format="PNG")
+# Time for the job to go on in, before Settings isn't answered.
+if "com.apple.Preferences" in arguments and (made / "another").exists():
+    time.sleep(4)
 # A launch that the phone doesn't answer: of any app where MADE/hung is, and of the game alone where MADE/unanswered is.
 if "launch" in arguments and ((made / "hung").exists() or (made / "unanswered").exists() and "com.apple.Preferences" not in arguments):
     app = next(word for word in arguments if word.startswith("com.") or word == "a.game")
@@ -80,6 +83,10 @@ if arguments[:2] == ["saved", "restore"] and (made / "hung").exists() and (made 
     if (made / "copied").exists():
         (made / "hung").unlink()
     (made / "copied").touch()
+if arguments[:2] == ["saved", "save"]:
+    saved = pathlib.Path(os.environ["X86SIM_DATA"], "var/saved", arguments[3])
+    saved.mkdir(exist_ok=True)
+    (saved / "saved.json").touch()
 if arguments[-1:] == ["ps"]:
     print("some processes" if (made / "started").exists() else f"x86sim: {arguments[1]} is not running (no launchd_sim of it)")
     sys.exit()
@@ -299,6 +306,9 @@ if [[ $name == "$(cat "$MADE/launches" 2> /dev/null)" ]]; then
   # What an app says as it begins, before a launch of its that isn't answered.
   [[ ! -e $MADE/began ]] || { echo "the app began" | cat - "$2/first.log" > "$2/new" && mv "$2/new" "$2/first.log"; }
   [[ ! -e $MADE/answers-once ]] || { sleep 3; x86sim --phone "$udid" launch --console-pty a.game > "$2/second.log" 2>&1; }
+  # The next launch has said nothing yet, or, where MADE/another is, begins its app while Settings is waited for.
+  [[ -z ${failed:-} ]] || : > "$2/next.log"
+  [[ ! -e $MADE/another ]] || { sleep 2; echo "a.game: 49400" > "$2/next.log"; echo "::error::the next run ended with 1"; }
   # The steps that would follow, each of which would wait: a child's too.
   [[ -z ${failed:-} ]] || sleep "$(cat "$MADE/goes-on")" || exit
 fi
@@ -429,7 +439,12 @@ x86sim limits"
   check "inside: a job that had failed before its phone stopped answering is not made again" "$? $(asked | grep -c 'saved restore') $(grep -c 'Made afresh' "$results")" is "1 1 0"
   check "inside: which its error says" "$(grep 'sending.log:::error::The phone' "$results")" has " s into the job, which was not made again, as it had failed by then, or may have"
   check "inside: beside the failure" "$(cat "$results")" has "sending.log:::error::a check went wrong"
-  rm "$made"/{hung,failed-before}
+  rm "$made/failed-before"
+  touch "$made/another"
+  inside sending
+  check "inside: nor is one that began another app while Settings was waited for" \
+    "$? $(asked | grep -c 'saved restore') $(grep -c 'not made again, as it had failed by then, or may have' "$results") $(grep -c 'the next run ended with 1' "$results")" is "1 1 1 1"
+  rm "$made"/{hung,another}
   touch "$made"/{unanswered,answers-once}
   inside sending
   check "inside: nor is one whose phone answered Settings at first, as that launch had failed it" \
@@ -534,11 +549,12 @@ setpriv --reuid sim --regid sim --init-groups --inh-caps=-all --bounding-set=-al
   within_it make
   check "inside: each simulator that isn't there yet is made, and kept as it is at its home screen" \
     "$? $(asked | grep -oE '(wait home|saved save).*' | tr '\n' ';') $(ls "$saved" | tr '\n' ' ')" \
-    is "0 wait home 900;saved save new-iphone corncob-iphone --replace;wait home 900;saved save new-duo corncob-duo --replace;wait home 900;saved save new-small corncob-small --replace; corncob-duo.model corncob-ipad corncob-ipad.model corncob-iphone.model corncob-small.model "
+    is "0 wait home 900;saved save new-iphone corncob-iphone --replace;wait home 900;saved save new-duo corncob-duo --replace;wait home 900;saved save new-small corncob-small --replace; corncob-duo corncob-duo.model corncob-ipad corncob-ipad.model corncob-iphone corncob-iphone.model corncob-small corncob-small.model "
   touch "$made/homeless"
   rm "$saved/corncob-duo.model"
+  fresh
   within_it make
-  check "inside: one that never gets there fails, and isn't kept" "$? $(tail -n 1 "$made/said") $(ls "$saved" | grep -c duo)" is "1 The iPhone 18 Pro could not be made 0"
+  check "inside: one that never gets there fails, and isn't kept" "$? $(tail -n 1 "$made/said") $(asked | grep -c 'saved save') $(ls "$saved" | grep -c 'duo\.model')" is "1 The iPhone Duo could not be made 0 0"
   rm "$made/homeless"
 }
 
@@ -599,6 +615,8 @@ case "$1 $2" in
       [[ ${!i} == --volume ]] || continue
       j=$(( i + 1 ))
       place=${!j#*:}
+      # The scripts it is given, by the last line of one.
+      [[ $place != /repository:* ]] || tail -n 1 "${!j%%:*}/ports/ios/simulator-run.sh" > "$MADE/scripts"
       for held in $(cat "$MADE/image"); do
         [[ $held/ != "${place%%:*}"/* && ${place%%:*}/ != "$held"/* ]] || { echo "${!j} covers the image's $held" >&2; exit 98; }
       done
@@ -653,6 +671,11 @@ STAND_IN
   }
   left() { [[ ! -f $made/running ]] && ! compgen -G "$made/home/work.*" > /dev/null && echo nothing; }
 
+  mkdir "$made/few"
+  local tool
+  for tool in bash dirname realpath git; do ln -s "$(type -P "$tool")" "$made/few/"; done
+  PATH=$made/few CORNCOB_SIMULATORS_HOME=$made/home "$repository/ports/ios/x86sim/x86sim.sh" remove > "$made/said" 2>&1
+  check "without podman it says that it needs it" "$? $(cat "$made/said")" is "1 This needs podman, which isn't installed."
   host_does run "$commit"
   check "run: with no simulators made, it says how to make them" "$? $(tail -n 1 "$made/said")" is "1 The simulators that $commit wants aren't made here. Run x86sim.sh setup, of a checkout whose devices.tsv is that commit's"
   touch "$made/volumes/others"
@@ -694,6 +717,17 @@ STAND_IN
   mv "$made/volumes/corncob-simulators" "$made/kept" && mv "$made/home/volume" "$made/kept-state"
   setsid -w env MACHINE="$machine" CORNCOB_SIMULATORS_HOME="$made/home" "$repository/ports/ios/x86sim/x86sim.sh" setup > "$made/said" 2>&1 < /dev/null
   check "setup: with no copy, nothing is downloaded of Apple's unless a person says so" "$? $(tail -n 1 "$made/said") $(ls "$made/volumes")" is "1 A person has to run this, at a terminal. others"
+  # One made before, that has not all the builds.
+  touch "$made/volumes/corncob-simulators" && echo here > "$made/home/volume"
+  echo '[[ $2 != missing ]] || echo 24B8117' > "$made/in-container"
+  host_does setup --copy-from others
+  check "setup: where a volume without all builds is there already, it says so and downloads none" "$? $(tail -n 1 "$made/said") $(asked | grep -c 'inside.sh fetch')" \
+    is "1 There is a volume corncob-simulators already, without the iOS builds 24B8117. Run x86sim.sh remove first to have all copied from others, or setup alone to download those. 0"
+  echo 'exit 4' > "$made/in-container"
+  host_does setup
+  check "setup: what fails in the container ends it with 1, not with a status that means something else" "$? $(left)" is "1 nothing"
+  rm "$made/volumes/corncob-simulators" "$made/home/volume"
+  echo 'exit 0' > "$made/in-container"
   # A terminal of its own, on which a person says yes.
   fresh
   MACHINE=$machine CORNCOB_SIMULATORS_HOME=$made/home script --quiet --return --command "'$repository/ports/ios/x86sim/x86sim.sh' setup" /dev/null <<< yes > "$made/said" 2>&1
@@ -803,6 +837,10 @@ GitHub has no simulator app of $commit: it isn't built yet"
   printf '.github/workflows/other.yml\tfalse\n' > "$made/github/run"
   host_does run --run 5
   check "run: and another workflow's" "$?" is 3
+  echo 0123456789012345678901234567890123456789 > "$made/github/commit"
+  host_does run --run 5
+  check "run: one of a commit whose files can't be had ends with 3" "$? $(tail -n 1 "$made/said")" is "3 The files of 0123456789012345678901234567890123456789 could not be fetched, so no app can be held against them."
+  echo "$commit" > "$made/github/commit"
   host_does run master
   check "run: a branch's name is no commit" "$?" is 2
   host_does run "$commit" --only
@@ -826,7 +864,7 @@ That is the same app but for its build number and id, as nothing it is built fro
   ports/ios/README.md
   ports/ios/simulator-run.sh
 Parts: all"
-  check "run: the scripts are then the commit's own" "$(asked | grep -c 'artifacts/77/zip') $(git -C "$repository" show "$after:ports/ios/simulator-run.sh" | tail -n 1)" is "1 #"
+  check "run: the scripts are then the commit's own" "$(asked | grep -c 'artifacts/77/zip') $(cat "$made/scripts")" is "1 #"
   built_of() { built "$(git -C "$repository" rev-parse "$1^{tree}")"; echo "$after" > "$made/github/commit"; }
   built_of "$after"
   printf '88 6 %s\n77 5 %s\n' "$after" "$first" > "$made/github/artifact"

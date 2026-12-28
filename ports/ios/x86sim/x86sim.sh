@@ -15,7 +15,9 @@
 #
 # Ends with 0 if every run asked for passed, 1 if not, 2 if asked for something it doesn't know, 3 if GitHub has no app of
 # that commit's files, and 4 if the machine had no room in time.
-set -euo pipefail
+set -Eeuo pipefail
+# What fails unforeseen ends this with 1, not with a status of its own, which could be one of the above.
+trap 'exit 1' ERR
 
 REPO=horststaley/corncob-redux
 NAME=corncob-simulators                                               # The container, its image and its volume.
@@ -52,7 +54,8 @@ stop() {
 begin() {
   local tool
   for tool in podman git gh jq flock tar unzip; do
-    command -v "$tool" > /dev/null || die "This needs $tool, which isn't installed."
+    # As a file: podman is a function here too.
+    type -P "$tool" > /dev/null || die "This needs $tool, which isn't installed."
   done
   mkdir -p "$home"
   exec 9> "$home/lock"
@@ -205,7 +208,7 @@ download() {
 }
 
 setup() {
-  local from='' missing free state
+  local from='' missing free state had=1
   if (( $# )); then
     [[ $# == 2 && $1 == --copy-from ]] || { usage >&2; exit 2; }
     from=$2
@@ -225,13 +228,16 @@ setup() {
   say "making the container's image"
   podman build --quiet --tag "localhost/$NAME" "$here" > /dev/null
   filter
-  [[ -z $from ]] || podman volume exists "$NAME" || copy "$from"
+  podman volume exists "$NAME" || had=0
+  [[ -z $from ]] || (( had )) || copy "$from"
   missing=$(cut -f 3 "$here/devices.tsv" | sort -u)
   if podman volume exists "$NAME"; then
     contain 10 --volume "$NAME:/sim" --volume "$here:/opt/corncob:ro"
     missing=$(podman exec "$NAME" /opt/corncob/inside.sh missing)
     podman rm --force --time 5 "$NAME" > /dev/null
   fi
+  [[ -z $missing || -z $from ]] || (( ! had )) ||
+    die "There is a volume $NAME already, without the iOS builds ${missing//$'\n'/ }. Run x86sim.sh remove first to have all copied from $from, or setup alone to download those."
   [[ -z $missing ]] || download "$missing"
   # Not ready while they are being made.
   echo here > "$home/volume"
@@ -295,7 +301,8 @@ find_app() {
     apps=$(gh api --paginate "repos/$REPO/actions/artifacts?name=corncob-redux-ios-simulator&per_page=100" \
       --jq '.artifacts[] | select(.expired | not) | "\(.id) \(.workflow_run.id) \(.workflow_run.head_sha)"' | sort --numeric-sort --reverse)
   fi
-  git -C "$root" cat-file -e "$commit^{commit}" 2> /dev/null || git -C "$root" -c gc.auto=0 -c maintenance.auto=false fetch --quiet origin "$commit"
+  git -C "$root" cat-file -e "$commit^{commit}" 2> /dev/null || git -C "$root" -c gc.auto=0 -c maintenance.auto=false fetch --quiet origin "$commit" ||
+    code=3 die "The files of $commit could not be fetched, so no app can be held against them."
   # The commit's own first.
   app_commit=$commit app_same=
   while read -r found run of; do
@@ -348,10 +355,10 @@ run() {
     [[ -z $(ls -A "$out") ]] || code=2 die "$out has files in it already: give an empty or new folder."
   fi
   find_app
+  git -C "$root" cat-file -e "$commit:ports/ios/x86sim/devices.tsv" 2> /dev/null || code=3 die "$commit is from before its scripts ran in x86Sim."
   mkdir "$work/repository"
   git -C "$root" archive "$commit" -- ports/ios tools/session-receiver | tar --extract --directory "$work/repository"
   chmod -R a+rX "$work/repository" "$work/app.zip"
-  [[ -f $work/repository/ports/ios/x86sim/devices.tsv ]] || code=3 die "$commit is from before its scripts ran in x86Sim."
   podman volume exists "$NAME" && podman image exists "localhost/$NAME" &&
     [[ $(cat "$home/volume" 2> /dev/null) == "ready $(made_by "$work/repository/ports/ios/x86sim/devices.tsv")" ]] ||
     die "The simulators that $commit wants aren't made here. Run x86sim.sh setup, of a checkout whose devices.tsv is that commit's"
