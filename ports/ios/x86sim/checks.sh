@@ -451,7 +451,8 @@ stuck() {
   # A phone that answers no launch, in the job sending, whose run would go on for a minute.
   local results=$made/work/out/results.txt logs=$made/work/out/logs
   echo sending > "$made/launches"
-  echo 60 > "$made/goes-on"
+  # A time of its own, by which the step that waits is told from anything else that does.
+  echo "60.$$" > "$made/goes-on"
   touch "$made/hung"
   SECONDS=0
   inside home sending
@@ -462,7 +463,7 @@ stuck() {
   check "inside: what the phone said is kept" "$(grep -c 'FrontBoard did not answer' "$logs/sending-stuck.txt") $(ls "$logs" | grep -c '^sending-\(stuck.png\|stuck-log.gz\|after.log\)$')" is "2 3"
   check "inside: x86Sim is asked what became of that phone before it is deleted" "$(asked | grep -E '(recover|device delete) run-sending ' | head -n 2)" is "x86sim recover run-sending --wait 120
 x86sim device delete run-sending --stop"
-  check "inside: nothing of the ended job goes on" "$(pgrep -fc "$tree/simulator-run.sh")" is 0
+  check "inside: nothing of the ended job goes on" "$(pgrep -fc "$tree/simulator-run.sh|^sleep 60\.$$\$")" is 0
   echo 3 > "$made/goes-on"
   mv "$made/hung" "$made/unanswered"
   inside sending
@@ -786,27 +787,40 @@ for name, *given in ("prlimit64", 0, 4, 0), ("prlimit64", 0, 4, 9), ("prlimit64"
   echo "$passes; exit 1" > "$made/in-container"
   host_does run "$commit" --out "$made/results"
   check "run: runs that fail end with 1, their files kept" "$? $(cat "$made/results/a.png") $(left)" is "1 still nothing"
-  echo 'mkdir -p "$MADE/work/jobs"; echo flying > "$MADE/work/jobs/a.log"; touch "$MADE/begun"; sleep 30' > "$made/in-container"
-  rm -rf "${made:?}/work" "$made/results"
   # Not host_does, whose own shell would get the signal.
-  MACHINE=$machine CORNCOB_SIMULATORS_HOME=$made/home "$repository/ports/ios/x86sim/x86sim.sh" run "$commit" --out "$made/results" > "$made/said" 2>&1 < /dev/null &
-  local running=$! waited
-  for (( waited = 0; waited < 100; ++waited )); do [[ -f $made/begun ]] && break; sleep 0.1; done
+  begins() { # OUT
+    MACHINE=$machine CORNCOB_SIMULATORS_HOME=$made/home "$repository/ports/ios/x86sim/x86sim.sh" run "$commit" --out "$made/$1" > "$made/said-$1" 2>&1 < /dev/null &
+  }
+  # One that goes on for half a minute, once it is under way in the container.
+  goes_on() {
+    echo 'mkdir -p "$MADE/work/jobs"; echo flying > "$MADE/work/jobs/a.log"; touch "$MADE/begun"; sleep 30' > "$made/in-container"
+    rm -rf "${made:?}"/{work,results,begun}
+    begins results
+    local waited
+    for (( waited = 0; waited < 100; ++waited )); do [[ -f $made/begun ]] && break; sleep 0.1; done
+  }
+  local running second
+  goes_on
+  running=$!
+  kill -TERM "$running"
+  wait "$running"
+  check "run: one that is stopped leaves nothing running, and what it had" "$? $(cat "$made/results/jobs/a.log") $(left)" is "143 flying nothing"
+  goes_on
+  running=$!
   echo "$passes" > "$made/in-container"
-  MACHINE=$machine CORNCOB_SIMULATORS_HOME=$made/home "$repository/ports/ios/x86sim/x86sim.sh" run "$commit" --out "$made/second" > "$made/said-second" 2>&1 < /dev/null &
-  local second=$!
+  begins second
+  second=$!
   sleep 1
   check "run: a second one waits for the first" "$(cat "$made/said-second") $(ls "$made/second" 2> /dev/null)" is "== waiting for another of these to end "
   kill -TERM "$running"
   wait "$running"
-  check "run: one that is stopped leaves nothing running, and what it had" "$? $(cat "$made/results/jobs/a.log")" is "143 flying"
   wait "$second"
   check "run: the second then passes" "$? $(left)" is "0 nothing"
   # Another that waited, for a folder that is filled meanwhile.
   exec 8> "$made/home/lock"
   flock 8
   mkdir "$made/shared"
-  MACHINE=$machine CORNCOB_SIMULATORS_HOME=$made/home "$repository/ports/ios/x86sim/x86sim.sh" run "$commit" --out "$made/shared" > "$made/said-second" 2>&1 < /dev/null 8>&- &
+  begins shared 8>&-
   second=$!
   sleep 1
   touch "$made/shared/results.txt"

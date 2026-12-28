@@ -56,15 +56,13 @@ case $command in
     picture=${log%-boot.log}-icon.png
     for label in com.apple.PosterBoard com.apple.iconservices.iconservicesagent ''; do
       until=$(( SECONDS + ${ICON_WAIT:-60} ))
-      while
+      while :; do
         rm -f "$picture"
         said=$("${phone[@]}" screenshot "$picture" --target Corncob --populated=60 2>&1)
-        ! drawn "$picture"
-      do
+        ! drawn "$picture" || exit 0
         (( SECONDS < until )) || break
         sleep 2
       done
-      ! drawn "$picture" || exit 0
       [[ -n $label ]] || break
       echo "::warning::The app's icon stayed blank after the install, so $label is ended, for iOS to start it again: ${said//$'\n'/ }" >&2
       kill -KILL "$("${phone[@]}" ps "$label" | awk -v label="($label)" '$NF == label { print $2 }')"

@@ -735,8 +735,10 @@ its dumps are kept from the disk; they weren't the cause, as a phone stopped in
 the same way without them. A job whose phone still stops answering, by x86Sim's
 own message for the app and then for iOS's Settings too, is ended at once and
 fails. Its error in `results.txt` says so, with the `--only` that runs it again,
-and `logs/JOB-stuck*` and `logs/JOB-after.log` tell of the phone then. Run it
-again: if that happens each time, the app may be what brings the phone to a stop.
+and `logs/JOB-stuck*` and `logs/JOB-after.log` tell of the phone then. A job
+whose very last launch it is can end before that is seen, and then fails by that
+step's own error. Run it again: if that happens each time, the app may be what
+brings the phone to a stop.
 
 It tests only an app that GitHub built of that commit's own files: the build keeps
 the id of what it was made from, `source-tree.txt`, and any other is refused. With
