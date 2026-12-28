@@ -503,13 +503,16 @@ void polygon_fringe(perspective_view const &view, std::span<projected_point cons
   size_t const count{points.size()};
   // The polygon fills as a fan of triangles from its first point, skipping those too thin to fill and turning the rest
   // one way, as scan() does.
+  bool fills{false};
   std::vector<std::array<projected_point const *, 3>> triangles;
   for(size_t i{1}; i + 1 < count; ++i) {
     double const area{triangle_area(points[0], points[i], points[i + 1])};
     if(std::abs(area) < 1e-12) continue;
+    // An area that isn't a number is neither under the limit nor over it.
+    fills = fills || std::abs(area) >= 1e-12;
     triangles.push_back({&points[0], &points[area < 0 ? i + 1 : i], &points[area < 0 ? i : i + 1]});
   }
-  if(triangles.empty()) return;
+  if(!fills) return;
   double twice_area{0};
   for(size_t i{0}; i != count; ++i) twice_area += points[i].x * points[(i + 1) % count].y - points[(i + 1) % count].x * points[i].y;
   double const winding{twice_area > 0 ? 1.0 : -1.0};
@@ -557,13 +560,15 @@ void polygon_fringe(perspective_view const &view, std::span<projected_point cons
     double dy;
     double depth_change;
     double length_squared;
+    double upper;
+    double lower;
   };
   std::vector<run> runs;
   for(size_t k{0}; k != fan_edges; ++k) {
     auto const [p, q]{ends(k)};
     double const dx{q.x - p.x};
     double const dy{q.y - p.y};
-    runs.push_back({p, dx, dy, q.depth - p.depth, dx * dx + dy * dy});
+    runs.push_back({p, dx, dy, q.depth - p.depth, dx * dx + dy * dy, std::min(p.y, q.y), std::max(p.y, q.y)});
   }
   std::vector<run> reaching;
   struct sample {
@@ -579,7 +584,7 @@ void polygon_fringe(perspective_view const &view, std::span<projected_point cons
     if(filled(column)) return sample{0.0, 0.0};
     double nearest{std::numeric_limits<double>::infinity()};
     double depth{0};
-    for(auto const &[p, ex, ey, depth_change, length_squared] : reaching) {
+    for(auto const &[p, ex, ey, depth_change, length_squared, upper, lower] : reaching) {
       double const t{length_squared > 0 ? std::clamp(((x - p.x) * ex + (y - p.y) * ey) / length_squared, 0.0, 1.0) : 0.0};
       double const ox{x - p.x - ex * t};
       double const oy{y - p.y - ey * t};
@@ -639,8 +644,7 @@ void polygon_fringe(perspective_view const &view, std::span<projected_point cons
     // An edge a pixel or more above or below the row reaches none of it; half a pixel more keeps rounding out of it.
     reaching.clear();
     for(auto const &run : runs) {
-      double const to{run.from.y + run.dy};
-      if(std::max(run.from.y, to) >= row - 1.5 && std::min(run.from.y, to) <= row + 1.5) reaching.push_back(run);
+      if(run.lower >= row - 1.5 && run.upper <= row + 1.5) reaching.push_back(run);
     }
     auto visit{[&](int const from, int const to){
       for(int x{from}; x < to; ++x) {

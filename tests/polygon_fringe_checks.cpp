@@ -20,12 +20,12 @@ namespace {
 namespace graphics = corncob::graphics;
 using graphics::projected_point;
 
-double doubled_area(double ax, double ay, double bx, double by, double x, double y) {
+double doubled_area(double const ax, double const ay, double const bx, double const by, double const x, double const y) {
   return (bx - ax) * (y - ay) - (by - ay) * (x - ax);
 }
 
 void pixel_by_pixel(graphics::perspective_view const &view, std::span<projected_point const> const points, graphics::fringe_visit const fringe) {
-  /// polygon_fringe() as it first was, which worked out every triangle and edge again at each pixel
+  /// The old polygon_fringe(), which worked out every triangle and edge again at each pixel
   size_t const count{points.size()};
   bool fills{false};
   for(size_t i{1}; i + 1 < count; ++i) {
@@ -191,7 +191,7 @@ template<typename fringe_type> std::vector<fringe_call> calls(fringe_type const 
 struct tally {
   unsigned int polygons{0};
   unsigned int fringed{0};
-  std::size_t pixels{0};
+  size_t pixels{0};
 };
 
 void compare(graphics::perspective_view const &view, std::span<projected_point const> const points, char const *const what, tally &total) {
@@ -202,7 +202,7 @@ void compare(graphics::perspective_view const &view, std::span<projected_point c
   if(!expected.empty()) ++total.fringed;
   total.pixels += expected.size();
   if(found == expected) return;
-  auto const at{static_cast<std::size_t>(std::ranges::mismatch(expected, found).in1 - expected.begin())};
+  auto const at{static_cast<size_t>(std::ranges::mismatch(expected, found).in1 - expected.begin())};
   std::cerr << what << ", polygon " << total.polygons << ": " << expected.size() << " fringe pixels expected and " << found.size() << " found, the first to differ number " << at << '\n';
   std::cerr.precision(17);
   for(auto const &point : points) std::cerr << "  {" << point.x << ", " << point.y << ", " << point.depth << "}\n";
@@ -228,8 +228,8 @@ graphics::perspective_view view_of(graphics::clip_rectangle const &bounds, bool 
 void screen_checks(chance &random, tally &total) {
   /// Outlines of random corners on the screen, whatever their winding: concave, crossing themselves, or with no area
   std::array const views{view_of({0, 0, 64, 48}), view_of({17, 9, 78, 70}), view_of({5, 3, 6, 40}), view_of({0, 20, 90, 21})};
-  // How far corners spread, in pixels: under one, a few, the view's size, and far past it.
-  for(double const spread : {0.4, 3.0, 25.0, 70.0, 900.0}) {
+  // How far corners spread, in pixels: under one, a few, the view's size, far past it, and farther than clipping leaves any.
+  for(double const spread : {0.4, 3.0, 25.0, 70.0, 900.0, 1e7}) {
     // Corners anywhere, on quarter pixels, so on pixels' centres and edges and in line with each other, or on whole ones.
     for(double const grid : {0.0, 0.25, 0.5, 1.0}) {
       for(unsigned int n{0}; n != 700; ++n) {
@@ -319,6 +319,19 @@ void clipped_checks(chance &random, tally &total) {
   }
 }
 
+void broken_checks(chance &random, tally &total) {
+  /// Outlines with corners that aren't numbers, some or all of them, which no caller should pass
+  auto const view{view_of({0, 0, 64, 48})};
+  double constexpr nan{std::numeric_limits<double>::quiet_NaN()};
+  for(unsigned int n{0}; n != 3000; ++n) {
+    std::vector<projected_point> points;
+    unsigned int const corners{3 + random.below(5)};
+    for(unsigned int i{0}; i != corners; ++i) points.push_back({random.between(-10, 74), random.between(-10, 58), random.between(1e-5, 1.0)});
+    for(unsigned int i{0}; i != 1 + n % 2; ++i) (random.below(2) == 0 ? points[random.below(corners)].x : points[random.below(corners)].y) = nan;
+    compare(view, points, "an outline with broken corners", total);
+  }
+}
+
 } // anonymous namespace
 
 int main() {
@@ -327,6 +340,7 @@ int main() {
   screen_checks(random, total);
   convex_checks(random, total);
   clipped_checks(random, total);
+  broken_checks(random, total);
   if(total.fringed < total.polygons / 2) throw std::runtime_error{"most of the polygons had no fringe to compare"};
   std::cout << "Fringes unchanged round " << total.polygons << " polygons, " << total.fringed << " of them fringed, by " << total.pixels << " pixels\n";
   return EXIT_SUCCESS;
