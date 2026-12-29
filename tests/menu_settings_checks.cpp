@@ -432,9 +432,9 @@ void check_keyboard(std::filesystem::path const &folder) {
   check(front.in_flight(), "the controls don't lead back to the flight");
 }
 
-void check_pad_words(std::filesystem::path const &pad) {
+void check_pad_words(std::filesystem::path const &sources) {
   /// Every button that the pad has in flight or on foot is told of, by the name it bears
-  std::ifstream file{pad};
+  std::ifstream file{sources / "touch_pad.mm"};                                // Read here, not compiled.
   std::string const source{std::istreambuf_iterator<char>{file}, {}};
   auto const words{ios::pad_words()};
   auto told{[&](std::string const &name){
@@ -545,7 +545,7 @@ void check_folding(std::filesystem::path const &folder) {
 
 int main(int const count, char const *const *const arguments) {
   if(count != 3) {
-    std::cerr << "Usage: menu_settings_checks FOLDER TOUCH_PAD\n";
+    std::cerr << "Usage: menu_settings_checks FOLDER PAD_SOURCES\n";
     return EXIT_FAILURE;
   }
   check_guard();

@@ -678,7 +678,7 @@ if(BUILD_TESTING)
   # As the app builds it: no fused multiply-adds, which its spec assumes.
   set_source_files_properties(ports/ios/src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
   # The iOS menus' buttons that change a setting: where they are, and which touches count.
-  corncob_check(menu_settings_checks ios_menu_settings "${PROJECT_BINARY_DIR}/menu-settings-checks" "${PROJECT_SOURCE_DIR}/ports/ios/src/touch_pad.mm")
+  corncob_check(menu_settings_checks ios_menu_settings "${PROJECT_BINARY_DIR}/menu-settings-checks" "${PROJECT_SOURCE_DIR}/ports/ios/src")
   target_sources(menu_settings_checks PRIVATE ports/ios/src/menu_settings.cpp ports/ios/src/menu_settings.h ports/ios/src/pad_words.cpp ports/ios/src/pad_words.h)
   # The iOS game's controls at the thumbs in flight: how they are dragged, and where they are on each screen.
   corncob_check(flight_controls_checks ios_flight_controls)
