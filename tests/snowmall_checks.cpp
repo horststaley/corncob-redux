@@ -505,6 +505,13 @@ void hidden_checks() {
   require(!resources::in_solid(*mall.scenery, {1'068'262, 974'262, 15'000}), "the air in front of a shop's roof is solid");
   require(tree_solid(0, 15'000) && tree_solid(3'000, 3'000) && !tree_solid(1'600, 30'000), "the Christmas tree isn't solid within its branches alone");
   require(tree_solid(3'640, 500, -6'440) && !tree_solid(5'900, 2'000, 3'430), "the presents round the Christmas tree aren't what is solid there");
+  // a walking pilot, who stops 300 off what is solid, stays out of a window on a slanting wall right to its ends: Crabapple's, just within its glass
+  auto kept_out{[&](maths::world_position const &place){
+    return std::ranges::any_of(walls, [&](resources::solid_box const &box){
+      return !box.camera_only && std::ranges::all_of(std::array{0u, 1u, 2u}, [&](unsigned int const axis){return place[axis] > box.low[axis] - 300 && place[axis] < box.high[axis] + 300;});
+    });
+  }};
+  require(kept_out({1'014'632, 957'380, on_foot_height}) && kept_out({1'002'257, 969'755, on_foot_height}), "a walking pilot can step into the end of a shop's window");
   auto const flakes{draw(mall, inside, as_built).discs};
   for(auto const &theatre : {two_sided, unscreened}) {
     draw(theatre, inside, other);

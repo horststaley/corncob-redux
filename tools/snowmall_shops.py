@@ -62,17 +62,25 @@ class Front:
         self.model.text(text, colour, self.at(middle - half, top, depth), self.along, cell, one_sided=top <= self.tall)
 
     def solid(self, u0, u1, z0, z1, depth0, depth1):
-        """Makes a box on the wall solid. Solid boxes stand along the world's axes, so on a slanting wall it is in slices, each small enough that its own
-        box reaches no further out, nor past either end."""
-        slant = abs(self.along[0] * self.along[1])
-        slices = 1 if slant < 0.1 else math.ceil((u1 - u0) / 12)
-        wide = (u1 - u0) / slices
-        front = depth1 - wide * slant
-        side = (front - depth0) * slant
-        ends = [u0 + side + (u1 - u0 - side * 2) * number / slices for number in range(slices + 1)]
-        for a, b in zip(ends, ends[1:]):
-            corners = [self.at(u, z, depth) for u in (a, b) for z in (z0, z1) for depth in (depth0, front)]
-            self.model.solid(*(tuple(pick(p[axis] for p in corners) for axis in range(3)) for pick in (min, max)))
+        """Makes a box on the wall solid. Solid boxes stand along the world's axes, so on a slanting wall it is in strips across the axis nearest the wall's.
+        None reaches out of the box, and none leaves a corner of it further off than the 3 at which a walking pilot stops."""
+        corners = [self.at(u, 0, depth) for u, depth in ((u0, depth0), (u1, depth0), (u1, depth1), (u0, depth1))]
+        nearest = 0 if abs(self.along[0]) >= abs(self.along[1]) else 1
+        other = 1 - nearest
+
+        def across(place):
+            """From where to where the box is on the other axis, at a place on the nearest one."""
+            cuts = [a[other] + (b[other] - a[other]) * (place - a[nearest]) / (b[nearest] - a[nearest])
+                    for a, b in zip(corners, corners[1:] + corners[:1]) if a[nearest] != b[nearest] and min(a[nearest], b[nearest]) <= place <= max(a[nearest], b[nearest])]
+            return min(cuts), max(cuts)
+        # The strips begin a little in from its first corner and end as far from its last, where it has some width.
+        tip = min(2, (depth1 - depth0) * abs(self.along[other]))
+        first, last = min(corner[nearest] for corner in corners) + tip, max(corner[nearest] for corner in corners) - tip
+        strips = max(1, math.ceil((last - first) * abs(self.along[other] / self.along[nearest]) / 2.8))
+        places = [first + (last - first) * number / strips for number in range(strips)] + [last]
+        for a, b in zip(places, places[1:]):
+            low, high = [a, max(across(a)[0], across(b)[0])], [b, min(across(a)[1], across(b)[1])]
+            self.model.solid((low[nearest], low[other], z0), (high[nearest], high[other], z1))
 
 
 def window_box(front, u0, u1):
