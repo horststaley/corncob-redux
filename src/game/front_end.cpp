@@ -22,6 +22,8 @@ namespace corncob::game {
 
 namespace {
 
+int constexpr whole_text{1'000'000};                                           // Lines, more than any text has.
+
 render::rgba_pixel constexpr white{255, 255, 255}, grey{170, 170, 170}, yellow{255, 255, 85}, blue{0, 0, 170};
 
 } // anonymous namespace
@@ -117,6 +119,7 @@ void front_end::navigate(interface_page const destination) {
   selection = found == remembered_selection.end() ? first_choice(page) : found->second;
   if(page == interface_page::menu || page == interface_page::more || page == interface_page::missions) menu_before = page;
   if(page == interface_page::missions || grouped_options()) selection = std::min(selection, choice_count() - 1);
+  if(page == interface_page::bindings && !shows_keys()) scroll = selection = 0;
 }
 void front_end::sync_pilot() {
   /// Activating a different career restores that pilot's menu preferences
@@ -570,7 +573,9 @@ void front_end::accept() {
       }
       break;
     case interface_page::bindings:
-      if(selection < settings.bindings.size()) {
+      if(!shows_keys()) {
+        navigate(return_page);
+      } else if(selection < settings.bindings.size()) {
         binding_capture = true;
       } else if(selection == settings.bindings.size()) {
         settings.bindings = default_bindings();
@@ -751,7 +756,8 @@ void front_end::accept() {
       navigate(interface_page::starting_airfield);
       break;
     case interface_page::briefing:
-      pending_relocation = tower.selected_start();
+      if(!scrolls_text()) pending_relocation = tower.selected_start();
+      else if(selection < mission_starts.size()) pending_relocation = mission_starts[selection].to;
       page = interface_page::flight;
       break;
     case interface_page::high_score_menu:
@@ -838,28 +844,28 @@ void front_end::command(interface_command const command) {
     }
     switch(command) {
     case interface_command::up:
-      tower.move(-1);
+      move_briefing(-1);
       break;
     case interface_command::down:
-      tower.move(1);
+      move_briefing(1);
       break;
     case interface_command::previous:
-      tower.move(-1);
+      move_briefing(-1);
       break;
     case interface_command::next:
-      tower.move(1);
+      move_briefing(1);
       break;
     case interface_command::page_up:
-      tower.move(-tower_briefing::full_page);
+      move_briefing(-(scrolls_text() ? lay_out_text().rows - 1 : tower_briefing::full_page));
       break;
     case interface_command::page_down:
-      tower.move(tower_briefing::full_page);
+      move_briefing(scrolls_text() ? lay_out_text().rows - 1 : tower_briefing::full_page);
       break;
     case interface_command::home:
-      tower.home();
+      move_briefing(-whole_text);
       break;
     case interface_command::end:
-      tower.end();
+      move_briefing(whole_text);
       break;
     case interface_command::accept:
       accept();
@@ -906,7 +912,9 @@ void front_end::command(interface_command const command) {
     break;
   case interface_command::up:
   case interface_command::down:
-    if(reading) {
+    if(scrolls_text()) {
+      scroll_text(command == interface_command::up ? -1 : 1);
+    } else if(reading) {
       scroll_to(command == interface_command::up ? (scroll == 0 ? 0 : scroll - 1) : scroll + 1);
     } else if(page == interface_page::records || page == interface_page::medals) {
       unsigned int const count{static_cast<unsigned int>(campaign.pilots().size())};
@@ -1171,11 +1179,31 @@ void front_end::show_radio(resources::radio_notice const notice, render::framebu
   } else if(notice == resources::radio_notice::training) {
     radio->lines[1].text = "    F4: current control bindings";
   }
+  if(on_phone()) say_on_touch(notice);
 
   radio_backdrop = backdrop;
   map_after_radio = enter_map;
   ++radio_messages;
   page = interface_page::radio;
+}
+void front_end::say_on_touch(resources::radio_notice const notice) {
+  /// In the same box, with the names of what is on the screen and what goes on from it. The rows are the font's 14 lines high
+  int constexpr height{14};
+  auto &lines{radio->lines};
+  auto const &box{radio->background};
+  int const first{(box.top + height - 1) / height};
+  int const past{(box.top + box.height) / height};
+  int const column{lines.front().column};
+  if(auto const words{touch.radio.find(notice)}; words != touch.radio.end()) {
+    lines.clear();
+    for(auto const &line : words->second) lines.push_back({.column{column}, .row{first + static_cast<int>(lines.size())}, .text{line}});
+  }
+  std::string_view constexpr going_on{"Tap to continue"};
+  int const up{std::max(0, lines.back().row + 2 - past)};
+  for(auto &line : lines) line.row -= up;
+  int const spare{(past - 2 - lines.back().row) / 2};                          // Left over beneath, shared with above.
+  for(auto &line : lines) line.row += std::max(0, spare - (lines.front().row - first));
+  lines.push_back({.column{(box.left + box.width / 2) / 8 - static_cast<int>(going_on.size()) / 2}, .row{lines.back().row + 1}, .text{going_on}});
 }
 void front_end::leave_sortie() {
   /// The flight session has already applied the original one-time Escape warning rule
@@ -1236,8 +1264,9 @@ void front_end::begin_flight() {
   page = interface_page::flight;
   flight_before = menu_before;
 }
-void front_end::show_flight_help() {
+void front_end::show_flight_help(bool const walking) {
   if(page == interface_page::bindings) return;
+  if(controls_tab != touch_controls::keys) controls_tab = walking ? touch_controls::walking : touch_controls::flying;
   return_page = page;
   session_running = true;
   navigate(interface_page::bindings);
@@ -1283,12 +1312,14 @@ void front_end::draw_menu(graphics::interface_canvas &canvas, graphics::menu_can
 void front_end::render(render::framebuffer &target) const {
   /// Menus and helper-program artwork share the native window but retain their original video-mode pixel sizes
   shown_name.clear();
+  said.clear();
   spots.clear();
   letters.reset();
   drawn = acted;
   drawn_page = page;
   if(page == interface_page::radio) {
     target = radio_backdrop;
+    for(auto const &line : radio->lines) said += line.text + '\n';
     auto draw_message{[&](render::framebuffer &image){
       graphics::interface_canvas canvas{image, assets.file("font14.bin"), 14};
       auto fill{[&](resources::message_box const &box, render::rgba_pixel const colour){canvas.rectangle(box.left, box.top, box.left + box.width, box.top + box.height, colour);}};
@@ -1319,6 +1350,10 @@ void front_end::render(render::framebuffer &target) const {
   }
   if(page == interface_page::ending) {
     ending->render(target);
+    return;
+  }
+  if(page == interface_page::briefing && fills_screen()) {
+    render_briefing(target);
     return;
   }
   if(page == interface_page::briefing) {
@@ -1385,6 +1420,29 @@ void front_end::render(render::framebuffer &target) const {
     render_leaving(target);
   } else if(grouped_options()) {
     render_options(target);
+  } else if(fills_screen(page)) {
+    switch(page) {
+    case interface_page::bindings:
+      render_controls(target);
+      break;
+    case interface_page::current_score:
+      render_current_score(target);
+      break;
+    case interface_page::sortie_summary:
+      render_sortie_report(target);
+      break;
+    case interface_page::career_announcement:
+      render_announcement(target);
+      break;
+    case interface_page::post_mission_report:
+      render_career_report(target);
+      break;
+    case interface_page::campaign_victory:
+      render_victory(target);
+      break;
+    default:
+      std::unreachable();
+    }
   } else if(fills_screen()) {
     render_notice(target);
   } else {
@@ -1413,7 +1471,7 @@ unsigned int front_end::choice_count() const {
   case interface_page::control_setup:
     return settings.classic_menus ? 34 : static_cast<unsigned int>(options_in(options_group).size());
   case interface_page::bindings:
-    return static_cast<unsigned int>(settings.bindings.size()) + 2;
+    return shows_keys() ? static_cast<unsigned int>(settings.bindings.size()) + 2 : 1;
   case interface_page::training_counts:
   case interface_page::training_wickedness:
     return 4;
@@ -1652,7 +1710,7 @@ unsigned int front_end::visible_choices() const {
   case interface_page::pilots:
     return 14;
   case interface_page::bindings:
-    return 12;
+    return settings.classic_menus ? 12 : shows_keys() ? static_cast<unsigned int>(lay_out_keys().rows) : 1;
   case interface_page::new_theatre:
   case interface_page::open_theatre:
   case interface_page::theatre_delete:
@@ -1667,7 +1725,7 @@ unsigned int front_end::visible_choices() const {
 }
 unsigned int front_end::list_length() const {
   /// The controls' last two choices stand below their list
-  return page == interface_page::bindings ? static_cast<unsigned int>(settings.bindings.size())
+  return page == interface_page::bindings && shows_keys() ? static_cast<unsigned int>(settings.bindings.size())
     : page == interface_page::mission ? (training_tab ? 1 : static_cast<unsigned int>(mission_choices.size())) : choice_count();
 }
 unsigned int front_end::first_shown() const {
@@ -1821,7 +1879,11 @@ int front_end::drag(int const rows) {
   if(page == interface_page::theatre_records && detailed_records) return 0;    // The report covers the list.
   ++acted;
   auto moved{[](unsigned int const from, unsigned int const to){return std::abs(static_cast<int>(to) - static_cast<int>(from));}};
-  if(page == interface_page::briefing) {
+  if(scrolls_text()) {
+    auto const from{first_line()};
+    scroll_text(rows);
+    return moved(from, first_line());
+  } else if(page == interface_page::briefing) {
     auto const from{tower.first_line()};
     tower.move(rows);
     return moved(from, tower.first_line());
@@ -1849,7 +1911,11 @@ void front_end::wheel(int const steps) {
   ++acted;
   if(page == interface_page::mission) focus(interface_page::missions);
   if(page == interface_page::briefing) {
-    tower.move(steps * 3);
+    move_briefing(steps * 3);
+    return;
+  }
+  if(scrolls_text()) {
+    scroll_text(steps);
     return;
   }
   if(page == interface_page::documentation || page == interface_page::registration || page == interface_page::menu_information || page == interface_page::airfield_information) {
@@ -1884,12 +1950,20 @@ control_setup const &front_end::flight_controls() const noexcept {
   /// New sessions and platform polling consume the same settings shown by the front end
   return controls;
 }
-void front_end::show_intelligence(world::theatre const &world, unsigned int const airfield) {
+void front_end::show_intelligence(world::theatre const &world, unsigned int const airfield, bool const aboard) {
   /// F2 and walking into a tower run the same original helper, retaining its form-feed sections and visible mission selection
   tower = tower_briefing{world.briefing, airfield};
   pending_relocation.reset();
   session_running = true;
   page = interface_page::briefing;
+  scroll = 0;
+  may_start = aboard;
+  write_briefing();
+  choose_start();
+}
+void front_end::move_briefing(int const lines) {
+  if(scrolls_text()) scroll_text(lines);
+  else tower.move(lines);
 }
 void front_end::show_boss() {
   /// F1 retains the original deliberately uninteresting DOS prompt disguise
@@ -1918,6 +1992,11 @@ void front_end::character(uint32_t const codepoint) {
   if(grouped_options()) {
     auto const tab{codepoint < 128 ? option_tabs.find(static_cast<char>(std::tolower(static_cast<int>(codepoint)))) : std::string_view::npos};
     if(tab != std::string_view::npos) choose_options(static_cast<option_group>(tab));
+    return;
+  }
+  if(page == interface_page::bindings && fills_screen(page) && on_phone() && !binding_capture) {
+    auto const tab{codepoint < 128 ? control_tabs.find(static_cast<char>(std::tolower(static_cast<int>(codepoint)))) : std::string_view::npos};
+    if(tab != std::string_view::npos) choose_controls(static_cast<touch_controls>(tab));
     return;
   }
   if(page == interface_page::control_setup || page == interface_page::bindings) return;
@@ -1963,10 +2042,10 @@ void front_end::character(uint32_t const codepoint) {
       command(interface_command::page_down);
       break;
     case 'd':
-      tower.move(tower_briefing::half_page);
+      move_briefing(scrolls_text() ? lay_out_text().rows / 2 : tower_briefing::half_page);
       break;
     case 'u':
-      tower.move(-tower_briefing::half_page);
+      move_briefing(-(scrolls_text() ? lay_out_text().rows / 2 : tower_briefing::half_page));
       break;
     case 20:
     case 'g':
@@ -2247,11 +2326,20 @@ bool front_end::in_flight() const noexcept {
   /// Simulation and flight controls run only while the flight page owns input
   return page == interface_page::flight;
 }
+std::string_view front_end::page_words() const noexcept {
+  return said;
+}
 std::string_view front_end::screen_title() const noexcept {
   return shown_name;
 }
 bool front_end::goes_back() const noexcept {
   return page != interface_page::menu || session_running || !on_phone();
+}
+bool front_end::shows_picture() const noexcept {
+  return page == interface_page::outcome || page == interface_page::radio || skips();
+}
+bool front_end::skips() const noexcept {
+  return page == interface_page::story || page == interface_page::title || page == interface_page::ending;
 }
 bool front_end::quitting() const noexcept {
   /// Keep window-system shutdown outside the core menu state machine

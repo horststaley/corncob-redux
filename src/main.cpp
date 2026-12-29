@@ -1059,7 +1059,7 @@ auto main(int const argc, char const *const argv[])->int {
         front.begin_ending(renderer->indexed_frame(), renderer->colours());
       }
     }
-    if(front.in_flight() && !inspect && game->take_tower()) front.show_intelligence(game->world(), corncob::world::nearest_airfield(game->world(), game->camera().position));
+    if(front.in_flight() && !inspect && game->take_tower()) front.show_intelligence(game->world(), corncob::world::nearest_airfield(game->world(), game->camera().position), game->player() == corncob::game::player_mode::in_aircraft);
     if(front.in_flight() && !inspect) {
       if(auto const notice{game->take_radio()}) {
         // The message shows over the last frame, which the processor needs: read back, if it stayed on the card.

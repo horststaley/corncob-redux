@@ -225,11 +225,11 @@ void front_end::render_missions(render::framebuffer &target) const {
   using graphics::page_canvas;
   using enum page_canvas::size;
   using enum page_canvas::align;
-  page_canvas canvas{target, menu_font, page_area()};
+  page_canvas canvas{target, menu_font, page_area(), &said};
   auto const places{lay_out_list()};
   auto const [tabs_top, tabs_foot, top, pitch, rows, foot]{places};
   draw_heading(canvas, tabs_top / 2, "Missions", pilot_in_short());
-  draw_tabs(canvas, places, {"Training", "Earth", "Other Worlds", "Practice"}, mission_tabs, shown_tab());
+  draw_tabs(canvas, places, std::array<std::string_view, 4>{"Training", "Earth", "Other Worlds", "Practice"}, mission_tabs, shown_tab());
   // What a screen has over a window's width, the two share.
   int const width{page_area().width};
   int const panel{380 + (width - 640) / 2};

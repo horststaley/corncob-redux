@@ -686,6 +686,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     .context{!shown.flying ? pad_context::menus : shown.walking ? pad_context::walking : pad_context::flight},
     .typing{shown.menu_text},
     .own_buttons{shown.fills},
+    .picture{shown.picture},
     .back{shown.back},
     .settings{shown.settings},
     .sensitivity{[self sensitivityLabel].UTF8String},
@@ -1169,6 +1170,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     held.tilt = centre.read([self gravity], [self tiltScreen], [self sensitivity], read_at);
     held.centres = centre.taken();
     [self controller:held flying:was_flying];
+    held.keyboard = GCKeyboard.coalescedKeyboard != nil;
     corncob::ios::shown_frame shown;
     double const now{CACurrentMediaTime()};
     if(options.crash_at >= 0 && now - started >= options.crash_at) {

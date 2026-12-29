@@ -24,6 +24,7 @@
 #include "graphics/scene.h"
 #include "made_up_tilt.h"
 #include "metal/world_renderer.h"
+#include "pad_words.h"
 #include "platform/audio_output.h"
 #include "platform/storage.h"
 #include "render/frame_timing.h"
@@ -352,6 +353,7 @@ touch_game::state::state(launch_options chosen, std::filesystem::path const &doc
   renderer->initialise(game->camera().position, game->random_stream());
   front = std::make_unique<game::front_end>(interface_assets, *campaign, options.skip_intro, scene != nullptr || options.theatre_chosen, std::nullopt,
                                             options.no_music ? std::optional{false} : std::nullopt);
+  front->tell_touch(pad_words());
   keys.emplace(game::key_state{.game{game}, .front{*front}, .sound_enabled{sound_on}});
   menu.emplace(*front);
   keys->scripted = scripted.has_value();
@@ -1307,7 +1309,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     if(s.scripted) return false;                                               // Scenes never write into a named pilot's campaign.
     s.finish_sortie(input);
   }
-  if(front.in_flight() && s.game->take_tower()) front.show_intelligence(s.game->world(), world::nearest_airfield(s.game->world(), s.game->camera().position));
+  if(front.in_flight() && s.game->take_tower()) front.show_intelligence(s.game->world(), world::nearest_airfield(s.game->world(), s.game->camera().position), s.game->player() == game::player_mode::in_aircraft);
   if(front.in_flight()) {
     if(auto const notice{s.game->take_radio()}) {
       // The message shows over the last frame, which the processor needs: read back, if it stayed on the GPU.
@@ -1335,15 +1337,17 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     if(s.clock_was_flying) s.game->suspend_clock();
     s.clock_was_flying = false;
     front.set_joystick_found(held.controller || tilt.has_value());
+    front.set_keyboard_found(held.keyboard);
     front.render(s.frame);
     shown.pixels = &s.frame;
     shown.size = {s.frame.width, s.frame.height};
     shown.fills = front.fills_screen();
     shown.places = front.page_size();
     shown.naming = front.editing_name();
-    shown.back = front.goes_back();
+    shown.picture = front.shows_picture();
+    shown.back = shown.picture ? front.skips() : front.goes_back();
     shown.settings = front.current_page() == game::interface_page::menu;
-    shown.menu_text = shown.naming || front.asking_number() || front.current_page() == game::interface_page::briefing;
+    shown.menu_text = shown.naming || front.asking_number() || (front.current_page() == game::interface_page::briefing && !shown.fills);
     s.frame_timer.cancel();
     s.observe(now, held);
     return true;

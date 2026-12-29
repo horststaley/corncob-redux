@@ -849,14 +849,28 @@ void check_pictures(std::filesystem::path const &scratch) {
     auto const scenery{world::load_theatre(shown.launch("a flight to pause").theatre)};
     shown.front.show_menu(&scenery, {.objectives_completed{2}});
   }};
-  std::array<picture, 37> constexpr pictures{{
+  // A flight that makes a recruit a lieutenant.
+  auto constexpr promote{[](menus &shown){
+    shown.career.create_pilot("Avery");
+    shown.type("mef");
+    game::sortie_statistics result{.objectives_completed{4}, .maximum_damage{30}, .elapsed_seconds{1234}};
+    result.resource_kills = 40;
+    result.mark(game::sortie_status::home);
+    result.mark(game::sortie_status::landed);
+    game::pilot_record const before{*shown.career.active_pilot()};
+    auto const flown{shown.launch("a flight to be promoted for").theatre};
+    shown.career.finish_sortie(flown, world::load_theatre(flown), result);
+    shown.front.finish_sortie(result, &before);
+    shown.type("\n\n");
+  }};
+  std::array<picture, 42> constexpr pictures{{
     {"every mission", "m", 0, "", 0x28a1e9142f0f6160, 0x92b530dde8ee9eb8},
     {"a question about whoever flew last", "", 0, "", 0x4b97a17b01474a57, 0x4b97a17b01474a57},
     {"the main menu", "", 0, "", 0x556cd6863e79a1ac, 0xd58567109860c07},
     {"the main menu after a flight", "", 2, "", 0x6d8a8eb534085e82, 0xa400c2bb558b88e5},
     {"More", "r", 1, "", 0x28bf7065fbd9197e, 0x437b5068881b93f},
     {"the question before leaving", "rx", 0, "", 0x74568be365448274, 0xcd4fe1190085b92a},
-    {"the controls", "oc", 1, "", 0x1bc76ef6e213a10d, 0x40d5c2e240d28833},
+    {"the controls", "oc", 1, "", 0x1bc76ef6e213a10d, 0xd514911802f9852},
     {"the graphics", "og", 20, "", 0xcfd5fdbbb26e957e, 0xb8724c8d1109c380},
     {"the sound", "os", 0, "", 0x3e52b51f4426af6e, 0x8aa07f8d9827e3f2},
     {"the game's options", "oa", 1, "", 0xc6b5baacdda3e670, 0x69db63c3a53083fb},
@@ -865,7 +879,7 @@ void check_pictures(std::filesystem::path const &scratch) {
     {"a mission's buttons", "me", 0, "\n", 0x131aecc1507b2551, 0xbc55ed6f14fc0fdc},
     {"the training mission's buttons", "mt", 0, "\n", 0x23d7f4e20b470732, 0xcb8c9d44fdae8c0d},
     {"a finished mission", "me", 0, "", 0x75f692b58ad52410, 0xbb6d2ffc2578c710},
-    {"a flight's report", "m", 0, "\nf", 0xda0de052465ef96f, 0x343891dab12e3d52},
+    {"a flight's report", "m", 0, "\nf", 0xbd6bef797923f82a, 0x1d7486cf6bdc1797},
     {"the main menu after training", "", 0, "", 0xbc7e7eded829a7aa, 0x8665f7504ec38f97, [](menus &shown){shown.front.options().last_mission = game::flown_mission{.theatre{"training"}};}},
     {"what keeps Fly again from flying", "f", 0, "", 0xdd8e0a3073e633b0, 0xfcc9a6e7252acd81, [](menus &shown){
       shown.career.create_pilot("Avery");
@@ -892,8 +906,8 @@ void check_pictures(std::filesystem::path const &scratch) {
       options.scene.resolution = {.width{1280}, .height{720}};
       options.scene.draw_distance = 35;
     }},
-    {"the controls without a joystick", "oc", 0, "", 0x4b6dee1de9d32d8c, 0xba7ed0f52dc305b2, [](menus &shown){shown.front.set_joystick_found(false);}},
-    {"the controls for the keyboard alone", "oc", 1, "", 0xa5476546b39c6c53, 0xae50781990267bcd, [](menus &shown){
+    {"the controls without a joystick", "oc", 0, "", 0x4b6dee1de9d32d8c, 0x2214e28baf10642b, [](menus &shown){shown.front.set_joystick_found(false);}},
+    {"the controls for the keyboard alone", "oc", 1, "", 0xa5476546b39c6c53, 0x12dbb3dcb19ec8bc, [](menus &shown){
       shown.front.set_joystick_found(false);
       shown.type("oc");
       shown.front.command(down);
@@ -902,6 +916,22 @@ void check_pictures(std::filesystem::path const &scratch) {
     }},
     {"a paused flight", "", 0, "", 0xdf437700c787a2d7, 0xb2c872fc5e9bb52b, pause},
     {"the question before ending a flight", "e", 0, "", 0xa8fb126f2baba393, 0xc1ef20c43b0e564d, pause},
+    {"a promotion", "", 0, "", 0xd885540a003bbb52, 0x2b20d73c2e22ecb, promote},
+    {"the career after it", "\n\n", 0, "", 0xac38aef010480150, 0x86c44a65c70bceda, promote},
+    {"the score so far", "", 0, "", 0x3639d2fa1dca86d6, 0x294cc7528f359886, [](menus &shown){
+      shown.career.create_pilot("Avery");
+      shown.type("mef");
+      shown.launch("a flight to score");
+      shown.front.show_current_score({.objectives_completed{2}, .maximum_damage{5}});
+    }},
+    {"the tower's briefing", "", 0, "", 0xd493906782a0ae1f, 0xb360afe18de8d1bd, [](menus &shown){
+      shown.front.show_intelligence(world::load_theatre("morning"));
+    }},
+    {"the keys", "oc\n", 0, "", 0xbe294954ae08d424, 0xd9d69f20af0859f1, [](menus &shown){
+      shown.front.set_keyboard_found(true);
+      shown.front.show_flight_help();
+      shown.type("k~");
+    }},
     {"the original main menu", "", 0, "", 0x8284486af1cb5756, 0x8284486af1cb5756, [](menus &shown){shown.front.options().classic_menus = true;}},
     {"the roster", "p", 0, "", 0x5a91dd5c5a3727d9, 0x5a91dd5c5a3727d9},
     {"the campaigns", "rc", 0, "", 0x4c341f6a28a59ac4, 0x4c341f6a28a59ac4},
@@ -970,26 +1000,22 @@ void check_older_careers(std::filesystem::path const &scratch) {
 }
 
 void check_corner(std::filesystem::path const &scratch) {
-  /// On a report only the words themselves fly again: right beside them any key goes on
-  menus shown{fresh(scratch / "corner")};
-  shown.type("m\n\n");
-  shown.land(shown.launch("a flight").theatre, {game::sortie_status::home, game::sortie_status::landed});
-  shown.type("\n");
-  shown.front.render(shown.frame);
-  auto const spots{shown.front.tappable()};
-  if(spots.size() != 1 || spots.front().act != decltype(spots.front().act){'f'}) {
-    check(false, "a report has other than Fly again to tap");
-    return;
+  /// On a report a tap flies again only on its box: any other place goes on. For a finger both boxes are a thumb high
+  for(bool const phone : {false, true}) {
+    menus shown{fresh(scratch / "corner"), phone};
+    shown.type("m\n\n");
+    shown.land(shown.launch("a flight").theatre, {game::sortie_status::home, game::sortie_status::landed});
+    shown.type("\n");
+    shown.front.render(shown.frame);
+    std::vector<game::menu_spot> const spots{shown.front.tappable().begin(), shown.front.tappable().end()};
+    auto const again{std::ranges::find(spots, decltype(game::menu_spot::act){'f'}, &game::menu_spot::act)};
+    if(spots.size() != 2 || again == spots.end()) {
+      check(false, "a report has other than Go on and Fly again to tap");
+      return;
+    }
+    if(phone) check(std::ranges::all_of(spots, [](auto const &spot){return (spot.bottom - spot.top) * 0.914 >= 44;}), "what leads on from a report is too small for a thumb");
+    check(shown.front.tap(again->left + 24, again->top - 3) == "any" && !shown.front.take_launch(), "a tap beside Fly again flew");
   }
-  check(shown.front.tap(spots.front().left - 2, spots.front().top + 24) == "any" && !shown.front.take_launch(), "a tap beside Fly again flew");
-  // On a phone the words are a thumb high, the original pages being drawn at three quarters or more there.
-  menus phone{fresh(scratch / "corner"), true};
-  phone.type("m\n\n");
-  phone.land(phone.launch("a flight").theatre, {game::sortie_status::home, game::sortie_status::landed});
-  phone.type("\n");
-  phone.front.render(phone.frame);
-  auto const thumbs{phone.front.tappable()};
-  check(thumbs.size() == 1 && (thumbs.front().bottom - thumbs.front().top) * 0.75 >= 44, "Fly again on a report is too small for a thumb");
 }
 
 void check_ways_back(std::filesystem::path const &scratch) {

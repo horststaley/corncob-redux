@@ -123,6 +123,8 @@ void front_end::use_screen(graphics::menu_screen const &filled) {
   if(!fills_screen()) return;
   if(grouped_options()) selection = std::min(selection, choice_count() - 1);   // A phone has fewer options.
   list_top.reset();
+  if(page == interface_page::briefing) write_briefing();
+  if(scrolls_text()) scroll_text(0);
 }
 bool front_end::on_phone() const noexcept {
   return page_screen.thumb > 0;
@@ -147,6 +149,13 @@ bool front_end::fills_screen(interface_page const which) const noexcept {
   case interface_page::menu:
   case interface_page::control_setup:
   case interface_page::quit_confirmation:
+  case interface_page::bindings:
+  case interface_page::briefing:
+  case interface_page::current_score:
+  case interface_page::sortie_summary:
+  case interface_page::career_announcement:
+  case interface_page::post_mission_report:
+  case interface_page::campaign_victory:
     return !settings.classic_menus;
   default:
     return false;
@@ -171,7 +180,17 @@ graphics::menu_screen front_end::page_area() const noexcept {
 }
 bool front_end::shows_back() const noexcept {
   /// A finger's way back stands in the heading; keys and a mouse have one at the foot
-  return page_screen.thumb > 0 && page != interface_page::menu && page != interface_page::leaving && page != interface_page::quit_confirmation && page != interface_page::notice;
+  switch(page) {
+  case interface_page::missions:
+  case interface_page::mission:
+  case interface_page::more:
+  case interface_page::control_setup:
+  case interface_page::bindings:
+  case interface_page::briefing:
+    return page_screen.thumb > 0;
+  default:
+    return false;
+  }
 }
 int front_end::heading_height() const noexcept {
   return shows_back() ? std::max(36, page_screen.thumb + 2 * gap) : 36;
@@ -193,6 +212,8 @@ front_end::page_list front_end::lay_out_list() const noexcept {
   return {.tabs{heading + over}, .tabs_foot{top - gap}, .top{top}, .pitch{pitch}, .rows{rows}, .foot{top + rows * pitch - gap}};
 }
 double front_end::drag_row() const noexcept {
+  if(scrolls_text()) return lay_out_text().pitch;
+  if(page == interface_page::bindings && fills_screen(page)) return lay_out_keys().pitch;
   return page == interface_page::missions || page == interface_page::mission || grouped_options() ? lay_out_list().pitch : menu_pointer::row_height;
 }
 
@@ -241,8 +262,8 @@ void front_end::draw_frame(page_canvas &canvas, int const foot) const {
   canvas.outline({2, 2, width - 2, foot + 8}, page_canvas::yellow);
   canvas.outline({5, 5, width - 5, foot + 5}, page_canvas::yellow);
 }
-void front_end::draw_tabs(page_canvas &canvas, page_list const &places, std::array<std::string_view, 4> const &names, std::string_view const letters, unsigned int const chosen) const {
-  int const wide{(page_area().width - 12) / 4};
+void front_end::draw_tabs(page_canvas &canvas, page_list const &places, std::span<std::string_view const> const names, std::string_view const letters, unsigned int const chosen) const {
+  int const wide{(page_area().width - 12) / static_cast<int>(names.size())};
   for(unsigned int n{0}; n != names.size(); ++n) {
     int const at{8 + static_cast<int>(n) * wide};
     page_canvas::box const area{at, places.tabs, at + wide - gap, places.tabs_foot};
@@ -267,7 +288,7 @@ void front_end::draw_keys(page_canvas &canvas, std::string_view const keys, std:
   int const halfway{(top + page_screen.height) / 2};
   canvas.text(12, halfway, keys, small, page_canvas::grey);
   canvas.text(628, halfway, escape, small, page_canvas::grey, right);          // A window's page is always 640 wide.
-  spot({628 - static_cast<int>(escape.size()) * canvas.letter(small), top, 632, page_screen.height}, interface_command::cancel);
+  if(!escape.empty()) spot({628 - static_cast<int>(escape.size()) * canvas.letter(small), top, 632, page_screen.height}, interface_command::cancel);
 }
 std::string front_end::pilot_in_short() const {
   auto const *const pilot{campaign.active_pilot()};
@@ -284,7 +305,7 @@ std::string front_end::mission_name(std::string_view const theatre, std::optiona
 
 void front_end::render_home(render::framebuffer &target) const {
   /// The main menu: the last mission again in one press, and everything else a page away
-  page_canvas canvas{target, menu_font, page_area()};
+  page_canvas canvas{target, menu_font, page_area(), &said};
   int const foot{page_foot() - 8};
   draw_frame(canvas, foot);
   draw_heading(canvas, 25, "Corncob 3D", pilot_in_short());
@@ -316,7 +337,7 @@ std::string front_end::flight_name() const {
 }
 void front_end::render_paused(render::framebuffer &target) const {
   /// Back to the flight first and largest. Ending it stands between the thumbs, where neither rests, and asks before it does
-  page_canvas canvas{target, menu_font, page_area()};
+  page_canvas canvas{target, menu_font, page_area(), &said};
   int const foot{page_foot() - 8};
   int const width{page_area().width};
   draw_frame(canvas, foot);
@@ -330,7 +351,7 @@ void front_end::render_paused(render::framebuffer &target) const {
 }
 void front_end::render_ending_sortie(render::framebuffer &target) const {
   /// The way back covers where ending it stood on the paused menu, so that no second tap there ends it
-  page_canvas canvas{target, menu_font, page_area()};
+  page_canvas canvas{target, menu_font, page_area(), &said};
   int const width{page_area().width};
   int const foot{page_foot() - 8};
   draw_frame(canvas, foot);
@@ -353,7 +374,7 @@ unsigned int front_end::more_rows() const noexcept {
 void front_end::render_more(render::framebuffer &target) const {
   /// All else the original main menu and its campaign menu lead to
   static_assert(more_names.size() == more_choices);
-  page_canvas canvas{target, menu_font, page_area()};
+  page_canvas canvas{target, menu_font, page_area(), &said};
   int const width{page_area().width};
   draw_heading(canvas, (heading_height() + gap) / 2, "More", pilot_in_short());
   int const top{heading_height() + gap};
@@ -376,7 +397,7 @@ void front_end::render_more(render::framebuffer &target) const {
   draw_keys(canvas, "Click, or arrows and Enter   Letters work too", "Esc: back");
 }
 void front_end::render_leaving(render::framebuffer &target) const {
-  page_canvas canvas{target, menu_font, page_area()};
+  page_canvas canvas{target, menu_font, page_area(), &said};
   draw_heading(canvas, 20, "Leave the game?", "Careers and settings are saved");
   int const height{std::min(100, (page_foot() - 40 - gap) / 2)};
   std::array<std::string_view, 2> constexpr answers{"E\\xit game", "\\Stay"};
@@ -393,7 +414,7 @@ void front_end::render_leaving(render::framebuffer &target) const {
 
 void front_end::render_notice(render::framebuffer &target) const {
   /// What went wrong on one of these pages, which a key or a tap anywhere goes back to
-  page_canvas canvas{target, menu_font, page_area()};
+  page_canvas canvas{target, menu_font, page_area(), &said};
   draw_heading(canvas, 20, "Information", {});
   page_canvas::box const area{8, 40, page_area().width - 8, page_foot() - gap};
   int constexpr margin{16};
@@ -490,10 +511,10 @@ void front_end::choose_more() {
 }
 
 std::vector<unsigned int> front_end::options_in(option_group const group) const {
-  /// Without those that do nothing on a phone, which has no window and no mouse
+  /// Without those that do nothing on a phone, which has no window and no mouse, and flies by whatever moves
   std::vector<unsigned int> found;
   for(auto const &row : option_rows) {
-    bool const desktop{row.id == 7 || row.id == 8 || row.id == 13};
+    bool const desktop{row.id == 1 || row.id == 7 || row.id == 8 || row.id == 13};
     if(row.group == group && !(desktop && page_screen.thumb > 0)) found.push_back(row.id);
   }
   return found;
@@ -576,17 +597,18 @@ std::string front_end::option_value(unsigned int const option) const {
 std::string front_end::option_note(unsigned int const option, std::string_view const about) const {
   /// What an option does, unless something keeps it from doing it
   if(option == 31 && settings.scene.renderer == graphics::renderer_kind::gpu && !renderer_problem.empty()) return "The GPU is unavailable, so the CPU draws.";
+  if(on_phone() && option == 0) return "What each button does, and the tilt.";
   if(option == 1 && controls.joystick_device != -2 && !joystick_found) return "None is connected, so the keyboard flies.";
   if(needs_gpu(option) && settings.scene.renderer == graphics::renderer_kind::cpu) return "Shows only with the GPU renderer.";
   return std::string{about};
 }
 void front_end::render_options(render::framebuffer &target) const {
   /// Each option with a line on what it does, and its value between what steps it down and up
-  page_canvas canvas{target, menu_font, page_area()};
+  page_canvas canvas{target, menu_font, page_area(), &said};
   auto const places{lay_out_list()};
   int const width{page_area().width};
   draw_heading(canvas, places.tabs / 2, "Options", "Saved as you change them");
-  draw_tabs(canvas, places, {"Controls", "Graphics", "Sound", "Game"}, option_tabs, std::to_underlying(options_group));
+  draw_tabs(canvas, places, std::array<std::string_view, 4>{"Controls", "Graphics", "Sound", "Game"}, option_tabs, std::to_underlying(options_group));
   auto const shown{options_in(options_group)};
   unsigned int const length{static_cast<unsigned int>(shown.size())};
   unsigned int const first{first_shown()};
@@ -602,7 +624,7 @@ void front_end::render_options(render::framebuffer &target) const {
     int const upper{halfway - (page_screen.thumb > 0 ? 11 : 7)};
     int const lower{halfway + (page_screen.thumb > 0 ? 13 : 8)};
     canvas.card(area, chosen);
-    canvas.text(20, upper, row.name, label, colour);
+    canvas.text(20, upper, row.id == 0 && on_phone() ? "Controls and help" : row.name, label, colour);
     canvas.text(20, lower, option_note(row.id, row.about), small, page_canvas::cyan);
     if(row.id == 0) {
       canvas.text(width - 46, halfway, "\x10", label, page_canvas::yellow, middle);

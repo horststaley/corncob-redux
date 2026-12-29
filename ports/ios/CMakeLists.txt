@@ -31,6 +31,8 @@ add_executable(corncob_ios MACOSX_BUNDLE
   src/metal_presenter.mm
   src/outbox.cpp
   src/outbox.h
+  src/pad_words.cpp
+  src/pad_words.h
   src/screen_turn.cpp
   src/screen_turn.h
   src/session_sender.h

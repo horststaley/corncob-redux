@@ -155,6 +155,17 @@ void press_keys(menus &shown, game::menu_spot const &spot) {
   if(auto const *const choice{std::get_if<unsigned int>(&spot.act)}) {
     if(front.current_page() == interface_page::mission) front.command(cancel);
     front.command(home);
+    if(front.current_page() == interface_page::briefing) {
+      // Enter takes the first start that shows.
+      auto shows{[&]{
+        shown.draw();
+        for(auto const &each : front.tappable()) if(auto const *const start{std::get_if<unsigned int>(&each.act)}) return *start == *choice;
+        return false;
+      }};
+      for(int n{0}; n != 200 && !shows(); ++n) front.command(down);
+      front.command(accept);
+      return;
+    }
     if(front.current_page() == interface_page::menu && front.fills_screen()) {
       // Two rows of two under the first.
       for(unsigned int n{0}; n != (*choice + 1) / 2; ++n) front.command(down);
@@ -218,6 +229,12 @@ struct scenario {
   std::string items;
   bool scrolled{false};                                                        // By a drag, which the arrows scroll otherwise than.
 };
+
+// Whether a page is only read, so that a place beside what there is to tap goes on too.
+bool only_read(scenario const &chosen) {
+  using enum interface_page;
+  return std::set{sortie_summary, post_mission_report, career_announcement, campaign_victory, current_score}.contains(chosen.page) || chosen.name == "the new tower's briefing, empty";
+}
 
 std::function<void(menus &)> typed(std::string letters) {
   return [letters = std::move(letters)](menus &shown){shown.type(letters);};
@@ -453,8 +470,23 @@ std::vector<scenario> scenarios() {
     {"registration from more", "pilots", typed("rr"), registration, "enter escape"},
     {"manual from more", "pilots", typed("rm"), documentation, "enter escape"},
     {"information from more", "pilots", typed("ri"), menu_information, "enter escape"},
-    {"sortie's summary, to fly again", "pilots", flown(""), sortie_summary, "f"},
-    {"mission's report, to fly again", "pilots", flown("\n"), post_mission_report, "f"},
+    {"sortie's summary, to fly again", "pilots", flown(""), sortie_summary, "enter f"},
+    {"mission's report, to fly again", "pilots", flown("\n"), post_mission_report, "enter f"},
+    {"the new controls", "pilots", typed("oc\n"), bindings, numbers(12) + " +2 escape"},
+    {"the new controls' end", "pilots", dragged("oc\n", 100), bindings, numbers(12, 32) + " +2 escape", true},
+    {"the new score so far", "pilots", flying([](auto &front){front.show_current_score({});}), current_score, "enter"},
+    {"the new tower's briefing", "pilots", flying([](auto &front){front.show_intelligence(world::load_theatre("morning"));}), briefing, "0 escape"},
+    {"the new tower's briefing, on foot", "pilots", flying([](auto &front){front.show_intelligence(world::load_theatre("morning"), world::central_airfield, false);}), briefing, "escape"},
+    {"the new tower's briefing, dragged", "pilots", flying([](auto &front){front.show_intelligence(world::load_theatre("morning")); front.drag(24);}), briefing, "1 escape", true},
+    {"the new tower's briefing, empty", "pilots", flying([](auto &front){
+      auto scenery{world::load_theatre("morning")};
+      scenery.briefing.clear();
+      front.show_intelligence(scenery);
+    }), briefing, "escape"},
+    {"the new sortie's summary", "pilots", report, sortie_summary, "enter"},
+    {"the new promotion", "general", promoted(career_announcement), career_announcement, "enter"},
+    {"the new career report", "general", promoted(post_mission_report), post_mission_report, "enter"},
+    {"the campaign's new victory", "general", promoted(campaign_victory), campaign_victory, "enter"},
     {"missions on Earth", "pilots", typed("m"), missions, "t e o p " + numbers(4) + " f a m escape"},
     {"missions in other worlds", "pilots", typed("mo"), missions, "t e o p " + numbers(12) + " f a m escape"},
     {"practice missions", "pilots", typed("mp"), missions, "t e o p " + numbers(3) + " f a m escape"},
@@ -561,8 +593,8 @@ void check_page(workshop const &shop, scenario const &chosen, std::set<interface
   } else {
     auto const beside{shop.open(chosen, "one")};
     auto const still{shop.open(chosen, "two")};
-    // Beside the way to fly again, any place goes on.
-    bool const goes_on{chosen.page == interface_page::sortie_summary || chosen.page == interface_page::post_mission_report};
+    // Beside what leads on from a page that is only read, any place does.
+    bool const goes_on{only_read(chosen)};
     check(beside->front.tap(2, 2) == (goes_on ? std::optional<std::string>{"any"} : std::nullopt), "a tap beside everything" + about + " is named otherwise");
     if(goes_on) still->front.command(accept);
     auto const differs{difference(*beside, *still)};
@@ -771,8 +803,7 @@ void check_bars(workshop const &shop) {
   for(auto const &each : scenarios()) {
     for(auto const &[x, y] : {std::pair{-300, 200}, {940, 200}, {320, -300}, {320, 700}}) {
       auto const shown{shop.open(each, "one")};
-      bool const report{each.page == interface_page::sortie_summary || each.page == interface_page::post_mission_report};
-      bool const any{report || (shown->front.tappable().empty() && each.page != interface_page::training_value)};
+      bool const any{only_read(each) || (shown->front.tappable().empty() && each.page != interface_page::training_value)};
       auto const took{shown->front.tap(x, y)};
       check(took == (any ? std::optional<std::string>{"any"} : std::nullopt), std::format("a tap beside the picture at {}, {} on the page of {} takes {}", x, y, each.name, took.value_or("nothing")));
     }
@@ -1042,8 +1073,8 @@ void check_gaps(workshop const &shop) {
   /// Beside the buttons of the menus' newer pages, on a heading or in a gap, a tap does nothing
   unsigned int tried{0};
   for(auto const &each : scenarios()) {
-    std::set const pages{interface_page::missions, interface_page::mission, interface_page::menu, interface_page::more, interface_page::leaving, interface_page::control_setup};
-    if(!pages.contains(each.page) || std::string_view{each.name} == "paused menu") continue;
+    std::set const pages{interface_page::missions, interface_page::mission, interface_page::menu, interface_page::more, interface_page::leaving, interface_page::control_setup, interface_page::bindings, interface_page::briefing};
+    if(!pages.contains(each.page) || std::string_view{each.name} == "paused menu" || each.name == "the new tower's briefing, empty") continue;
     for(double const thumb : {0.0, 44.0}) {
       auto const shown{shop.open(each, "one")};
       if(shown->front.options().classic_menus) continue;

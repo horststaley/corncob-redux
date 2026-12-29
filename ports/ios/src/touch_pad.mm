@@ -22,7 +22,7 @@ using corncob::ios::pad_tap;
 namespace corncob::ios {
 
 bool pad_scene::operator==(pad_scene const &other) const {
-  return context == other.context && typing == other.typing && own_buttons == other.own_buttons && back == other.back && settings == other.settings && sensitivity == other.sensitivity
+  return context == other.context && typing == other.typing && own_buttons == other.own_buttons && picture == other.picture && back == other.back && settings == other.settings && sensitivity == other.sensitivity
     && available == other.available && lit == other.lit && chasing == other.chasing && pages == other.pages && CGRectEqualToRect(gauges, other.gauges);
 }
 
@@ -453,13 +453,17 @@ pad_buttons every_pad_button(bool const sends) {
 }
 
 - (void)layoutMenus:(CGRect)area {
-  /// The arrows at the left thumb and the choices at the right, off the menu, unless the page has its own to tap; where
-  /// settings may be changed, their buttons in place of the arrows left and right
+  /// The arrows at the left thumb and the choices at the right, off the menu, unless the page has its own to tap or is a
+  /// picture, with only what goes on from it; where settings may be changed, their buttons in place of the arrows left and
+  /// right
   auto const places{corncob::ios::lay_out_menus({CGRectGetMinX(area), CGRectGetMinY(area), area.size.width, area.size.height})};
   auto add{[&](pad_button const which, std::string const &label, corncob::ios::menu_place const &place){
     keys.push_back({{which}, label, rectangle(place), false, false});
   }};
-  if(!scene.own_buttons) {
+  if(scene.picture) {
+    add(pad_button::accept, "NEXT", places.accept);
+    if(scene.back) add(pad_button::back, "SKIP", places.back);
+  } else if(!scene.own_buttons) {
     add(pad_button::up, "\u25B2", places.up);
     add(pad_button::down, "\u25BC", places.down);
     if(!scene.settings) {

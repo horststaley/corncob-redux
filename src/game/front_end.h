@@ -136,6 +136,25 @@ struct menu_spot {
   tapped answer{tapped::acts};
 };
 
+// What a touch device has on its screen to fly and walk with, in the words of the app that draws it: its pages name no keys.
+struct touch_words {
+  enum class shape {
+    button,
+    round,
+    slider_up,
+    slider_across,
+    tilt,
+  };
+  struct control {
+    shape drawn;
+    std::string name;                                                          // As its button has it.
+    std::string does;
+  };
+  std::vector<control> flying;
+  std::vector<control> walking;
+  std::map<resources::radio_notice, std::vector<std::string>> radio;           // What the radio says where the original names keys.
+};
+
 // The groups the options stand in.
 enum class option_group {
   controls,
@@ -193,6 +212,15 @@ private:
   bool joystick_found{true};
   std::optional<bool> two_player_pad;                                          // Where two players are offered, whether a controller is connected.
   bool binding_capture{false};
+  touch_words touch;
+  enum class touch_controls {
+    flying,
+    walking,
+    keys,
+  };
+  static std::string_view constexpr control_tabs{"fwk"};
+  touch_controls controls_tab{touch_controls::flying};
+  bool keyboard_found{false};                                                  // Asked of a touch device alone.
   void adjust_setting(int direction);
   void choose_beside(int by);
   void toggle_music();
@@ -200,6 +228,14 @@ private:
   tower_briefing tower;
   interface_page boss_return{interface_page::flight};
   std::optional<world::mission_start> pending_relocation;
+  struct mission_box {
+    unsigned int line;                                                         // Where it begins, and how many it is high.
+    unsigned int lines;
+    world::mission_start to;
+  };
+  std::vector<std::string> tower_lines;                                     // The tower's words as the new page has them,
+  std::vector<mission_box> mission_starts;                                     // and the boxes among them, for whoever is in an aircraft.
+  bool may_start{true};
   std::optional<sortie_statistics> latest_result;
   struct career_announcement {
     std::vector<std::string> lines;
@@ -225,6 +261,7 @@ private:
   unsigned int acted{0};                                                       // which goes for nothing once anything has acted since:
   mutable std::optional<unsigned int> drawn;                                   // how often it had by that frame.
   mutable interface_page drawn_page{interface_page::title};                    // The page it showed, which not only those change.
+  mutable std::string said;                                                    // What a page that isn't the original's last said.
   mutable std::string shown_name;                                              // The heading or title the latest menu frame drew.
   unsigned int document_chapter{0};
   std::string numeric_input;
@@ -347,9 +384,33 @@ private:
   void draw_choice(graphics::page_canvas &canvas, graphics::page_canvas::box const &area, unsigned int index, std::string_view name, std::string_view about, bool first = false, menu_spot::tapped answer = menu_spot::tapped::acts) const;
   void draw_frame(graphics::page_canvas &canvas, int foot) const;
   std::array<graphics::page_canvas::box, 5> lay_out_boxes(int top, int foot, int apart) const noexcept;
-  void draw_tabs(graphics::page_canvas &canvas, page_list const &places, std::array<std::string_view, 4> const &names, std::string_view letters, unsigned int chosen) const;
+  void draw_tabs(graphics::page_canvas &canvas, page_list const &places, std::span<std::string_view const> names, std::string_view letters, unsigned int chosen) const;
   void draw_scrolling(graphics::page_canvas &canvas, int x, page_list const &places, unsigned int first, unsigned int end, unsigned int length) const;
   void draw_keys(graphics::page_canvas &canvas, std::string_view keys, std::string_view escape) const;
+  // A flight's pages: its controls, the tower's briefing and its reports.
+  bool shows_keys() const noexcept;                                            // The controls' page is that of the keys.
+  void choose_controls(touch_controls tab);
+  page_list lay_out_keys() const noexcept;
+  void render_controls(render::framebuffer &target) const;
+  void draw_touch_controls(graphics::page_canvas &canvas) const;
+  // Texts that a finger, the wheel or the arrows scroll by lines.
+  bool scrolls_text() const noexcept;
+  page_list lay_out_text() const noexcept;
+  unsigned int text_length() const;
+  unsigned int first_line() const;
+  void scroll_text(int lines);
+  void move_briefing(int lines);
+  void say_on_touch(resources::radio_notice notice);
+  void write_briefing();
+  void choose_start();
+  void render_briefing(render::framebuffer &target) const;
+  int draw_going_on(graphics::page_canvas &canvas, std::string_view words) const;
+  void draw_report(graphics::page_canvas &canvas, sortie_statistics const &result, pilot_record const &after, pilot_record const &before, score_context context, int from, int foot) const;
+  void render_current_score(render::framebuffer &target) const;
+  void render_sortie_report(render::framebuffer &target) const;
+  void render_career_report(render::framebuffer &target) const;
+  void render_announcement(render::framebuffer &target) const;
+  void render_victory(render::framebuffer &target) const;
   std::string pilot_in_short() const;
   std::string mission_name(std::string_view theatre, std::optional<unsigned int> airfield) const;
   void render_missions(render::framebuffer &target) const;
@@ -410,6 +471,9 @@ public:
   void set_renderer_problem(std::string reason);
   // Whether the chosen joystick is connected, so the menus name the input actually in use.
   void set_joystick_found(bool found) noexcept;
+  // What a touch device's own controls are called and do, and whether it has a keyboard too, for the pages about them.
+  void tell_touch(touch_words words);
+  void set_keyboard_found(bool found) noexcept;
   // Adds the game for two players on one screen to the main menu. It needs a controller, of which one may be connected.
   void offer_two_players(bool controller_connected) noexcept;
   void set_fullscreen(bool enabled);
@@ -463,11 +527,12 @@ public:
   void finish_two_players();
   // Pauses a flight in its menu, which tells what is left to do in its world and what ending it as it stands would score.
   void show_menu(world::theatre const *flown_over = nullptr, sortie_statistics const &so_far = {});
-  void show_intelligence(world::theatre const &world, unsigned int airfield = tower_briefing::central_airfield);
+  // The tower's briefing of an airfield. Only from an aircraft may one start at a mission.
+  void show_intelligence(world::theatre const &world, unsigned int airfield = tower_briefing::central_airfield, bool aboard = true);
   void show_current_score(sortie_statistics const &result, bool training = false);
   void show_boss();
   std::optional<world::mission_start> take_relocation();
-  void show_flight_help();
+  void show_flight_help(bool walking = false);
   void ask_to_end_sortie();
   void show_outcome(unsigned int index);
   void render(render::framebuffer &target) const;
@@ -475,9 +540,15 @@ public:
   bool in_flight() const noexcept;
   // The heading or title of the screen last drawn, for the window's title; empty on screens drawn without one.
   std::string_view screen_title() const noexcept;
+  // All that the page last drawn says, a line for each of its words, on those that aren't the original's and on the radio.
+  std::string_view page_words() const noexcept;
   bool quitting() const noexcept;
   // Whether Escape does anything on the page: a phone's main menu has nothing before it.
   bool goes_back() const noexcept;
+  // Whether the page is one of the original's pictures, which a tap anywhere goes on from, and one of several that Escape
+  // passes over at once.
+  bool shows_picture() const noexcept;
+  bool skips() const noexcept;
   interface_page current_page() const noexcept;
 };
 
