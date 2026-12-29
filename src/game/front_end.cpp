@@ -1230,14 +1230,16 @@ void front_end::show_menu(world::theatre const *const flown_over, sortie_statist
   if(flown_over && !(flown && (flown->editing || flown->two_players || !flown->recording.empty()))) {
     auto const left{resources::survey_airfield(*flown_over, world::airfield_count).objectives};
     flight_aim = left == 0 ? "No objectives left. Fly home and land." : flown_over->training ? "Destroy the flying saucer." : std::format("{} objective{} left", left, left == 1 ? "" : "s");
-    // The same flight brought home and landed scores up to 25 times as much, unless a crash or a capture has settled it.
+    // The same flight brought home and landed scores up to 25 times as much, in another aircraft too, unless its pilot's end
+    // has settled it.
     auto landed{so_far};
     landed.mark(sortie_status::home);
     landed.mark(sortie_status::landed);
     auto const now{calculate_score(so_far, score_context::campaign)};
     auto const then{calculate_score(landed, score_context::campaign)};
+    bool const over{so_far.has(sortie_status::killed) || so_far.has(sortie_status::captured) || so_far.has(sortie_status::rescued)};
     ending_score = so_far.has(sortie_status::invincible) ? "You fly invincible, so no score is kept."
-      : then > now ? std::format("It scores {} now. Landed at home first, it would score {}.", now, then) : std::format("It scores {}.", now);
+      : then > now && !over ? std::format("It scores {} now. Landed at home first, it would score {}.", now, then) : std::format("It scores {}.", now);
   }
   page = menu_before = interface_page::menu;
   selection = 0;

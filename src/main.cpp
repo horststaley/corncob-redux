@@ -568,7 +568,7 @@ auto main(int const argc, char const *const argv[])->int {
       if(action == GLFW_PRESS) {
         state.menu.press(place, glfwGetTime());
       } else {
-        state.menu.release(place);
+        state.menu.release(place, glfwGetTime());
       }
       return;
     }

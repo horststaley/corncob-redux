@@ -47,8 +47,8 @@ public:
   void press(render::frame_point at, double now);
   void move(render::frame_point at);
   // None if nothing was held, or it was a tap on a page that came too lately for one to be meant. A drag may begin at once,
-  // as it chooses nothing.
-  std::optional<menu_gesture> release(render::frame_point at);
+  // as it chooses nothing. Told when it lifted, it knows a press held too long for one even where no frame has shown since.
+  std::optional<menu_gesture> release(render::frame_point at, double now = 0);
   void cancel();
   // The frame just drawn never reached the screen: nothing it has can be meant, until it has shown long enough.
   void unseen();

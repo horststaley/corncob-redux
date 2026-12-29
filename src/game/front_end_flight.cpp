@@ -97,7 +97,9 @@ void front_end::tell_touch(touch_words words) {
 void front_end::set_keyboard_found(bool const found) noexcept {
   if(keyboard_found == found) return;
   keyboard_found = found;
-  if(found || !on_phone() || page != interface_page::bindings) return;
+  if(!on_phone() || page != interface_page::bindings) return;
+  ++acted;                                                                     // The tabs have moved under a finger held there.
+  if(found) return;
   binding_capture = false;                                                     // No key can end it.
   choose_controls(controls_tab);
 }
@@ -448,10 +450,18 @@ void front_end::render_sortie_report(render::framebuffer &target) const {
   draw_heading(canvas, 20, "Sortie report", pilot_in_short());
   auto const letters{roomy() ? label : small};
   int const first{roomy() ? 50 : 44};
-  canvas.text(16, first, how_it_ended(result), letters, page_canvas::white);
-  canvas.text(page_area().width - 16, first, std::format("{}:{:02}:{:02} in the air", result.elapsed_seconds / 3600, result.elapsed_seconds / 60 % 60, result.elapsed_seconds % 60), letters, page_canvas::white, right);
+  int const width{page_area().width};
+  auto const time{std::format("{}:{:02}:{:02} in the air", result.elapsed_seconds / 3600, result.elapsed_seconds / 60 % 60, result.elapsed_seconds % 60)};
+  canvas.text(width - 16, first, time, letters, page_canvas::white, right);
+  // A flight that ended in many ways takes another line for them.
+  int const line_height{roomy() ? 24 : 16};
+  int below{0};
+  for(auto const &line : wrapped(how_it_ended(result), static_cast<size_t>((width - 32) / canvas.letter(letters)) - time.size() - 2)) {
+    canvas.text(16, first + below, line, letters, page_canvas::white);
+    below += line_height;
+  }
   int const foot{draw_going_on(canvas, "Go on")};
-  draw_report(canvas, result, after, mission_prior, score_context::campaign, report_top(), foot - gap);
+  draw_report(canvas, result, after, mission_prior, score_context::campaign, report_top() + below - line_height, foot - gap);
 }
 void front_end::render_career_report(render::framebuffer &target) const {
   /// The pilot after the flight: the career so far, the flight's part in it, and the decorations worn

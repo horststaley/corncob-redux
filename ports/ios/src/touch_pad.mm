@@ -22,7 +22,7 @@ using corncob::ios::pad_tap;
 namespace corncob::ios {
 
 bool pad_scene::operator==(pad_scene const &other) const {
-  return context == other.context && typing == other.typing && own_buttons == other.own_buttons && picture == other.picture && back == other.back && settings == other.settings && sensitivity == other.sensitivity
+  return context == other.context && typing == other.typing && own_buttons == other.own_buttons && picture == other.picture && message == other.message && back == other.back && settings == other.settings && sensitivity == other.sensitivity
     && available == other.available && lit == other.lit && chasing == other.chasing && pages == other.pages && CGRectEqualToRect(gauges, other.gauges);
 }
 
@@ -350,7 +350,7 @@ pad_buttons every_pad_button(bool const sends) {
     played = next.context;
   }
   if(next.settings && !scene.settings) guard.shown(NSProcessInfo.processInfo.systemUptime);
-  if(next.picture && !scene.picture) next_guard.shown(NSProcessInfo.processInfo.systemUptime);
+  if(next.picture && (!scene.picture || next.message != scene.message)) next_guard.shown(NSProcessInfo.processInfo.systemUptime);
   scene = next;
   [self layoutKeys];
 }

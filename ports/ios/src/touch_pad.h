@@ -72,6 +72,7 @@ struct pad_scene {
   bool typing{false};                                                          // A page asking for typing: the keyboard's button.
   bool own_buttons{false};                                                     // The page has its own to tap: no arrows, OK or BACK show.
   bool picture{false};                                                         // One of the original's pictures: NEXT shows, and SKIP for BACK.
+  unsigned int message{0};                                                     // Which of the radio's messages that is, one of which may follow another.
   bool back{true};                                                             // The page has one before it: BACK shows.
   bool settings{false};                                                        // The menu whose TILT, LOG and SEND show.
   std::string sensitivity;                                                     // The tilt button's label.

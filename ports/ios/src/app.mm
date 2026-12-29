@@ -688,6 +688,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     .typing{shown.menu_text},
     .own_buttons{shown.fills},
     .picture{shown.picture},
+    .message{shown.message},
     .back{shown.back},
     .settings{shown.settings},
     .sensitivity{[self sensitivityLabel].UTF8String},
@@ -1003,7 +1004,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   on_menu = nil;
   if(!game) return;
   try {
-    game->lift_from_menu([self placeOf:lifted], lifted.timestamp - on_menu_since);
+    game->lift_from_menu([self placeOf:lifted], lifted.timestamp - on_menu_since, lifted.timestamp);
   } catch(std::exception const &error) {
     [self stopFor:error];
   }

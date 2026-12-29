@@ -17,6 +17,7 @@
 #include <utility>
 #include <vector>
 #include "game/front_end.h"
+#include "game/menu_touch.h"
 #include "graphics/page_canvas.h"
 #include "ports/ios/src/menu_settings.h"
 #include "ports/ios/src/pad_words.h"
@@ -235,9 +236,10 @@ void check_flight_pages(std::filesystem::path const &folder) {
   rich.resource_kills = 4;
   rich.aaa_kills[3] = 5;
   rich.peak_aaa[3] = 2;
-  auto report{[&](game::front_end &front, game::campaign_store &career, game::interface_page const last){
+  auto badly{rich};
+  for(auto const end : {game::sortie_status::killed, game::sortie_status::crashed_away, game::sortie_status::crashed_home, game::sortie_status::ejected, game::sortie_status::building_impact}) badly.mark(end);
+  auto report{[&](game::front_end &front, game::campaign_store &career, game::interface_page const last, game::sortie_statistics result){
     auto const world{fly(front)};
-    auto result{rich};
     result.mark(game::sortie_status::home);
     result.mark(game::sortie_status::landed);
     game::pilot_record const before{*career.active_pilot()};
@@ -253,9 +255,10 @@ void check_flight_pages(std::filesystem::path const &folder) {
     {"the controls on foot", bindings, [&](auto &front, auto &){fly(front); front.show_flight_help(true);}},
     {"the tower's briefing", briefing, [&](auto &front, auto &){front.show_intelligence(fly(front));}},
     {"the score so far", current_score, [&](auto &front, auto &){fly(front); front.show_current_score(rich);}},
-    {"the sortie's report", sortie_summary, [&](auto &front, auto &career){report(front, career, sortie_summary);}},
-    {"a promotion", career_announcement, [&](auto &front, auto &career){report(front, career, career_announcement);}},
-    {"the career's report", post_mission_report, [&](auto &front, auto &career){report(front, career, post_mission_report);}},
+    {"the sortie's report", sortie_summary, [&](auto &front, auto &career){report(front, career, sortie_summary, rich);}},
+    {"the report of a flight that ended in every way", sortie_summary, [&](auto &front, auto &career){report(front, career, sortie_summary, badly);}},
+    {"a promotion", career_announcement, [&](auto &front, auto &career){report(front, career, career_announcement, rich);}},
+    {"the career's report", post_mission_report, [&](auto &front, auto &career){report(front, career, post_mission_report, rich);}},
   };
   for(auto const group : {world::theatre_group::earth, world::theatre_group::other_worlds, world::theatre_group::practice}) {
     for(auto const &theatre : world::theatres(group)) {
@@ -302,6 +305,17 @@ void check_flight_pages(std::filesystem::path const &folder) {
         if(auto const key{named_key(front.page_words())}; !key.empty() && key != "<enter>") check(false, "the page names '" + key + "'" + at); // On a button in one world's story.
         moved = front.drag(4);
       }
+      if(shown.page != sortie_summary) continue;
+      // How the flight ended leaves the time beside it its place, in letters of either size.
+      std::string_view const words{front.page_words()};
+      auto line{[&](std::string_view const part){
+        auto const from{words.rfind('\n', words.find(part)) + 1};
+        return words.substr(from, words.find('\n', from) - from);
+      }};
+      auto const ended{line("home")};
+      auto const time{line(" in the air")};
+      int const letter{filled.width >= 740 && filled.height >= 480 ? 12 : 8};
+      check(ended.size() > 10 && time.contains("0:20:34") && static_cast<int>(ended.size() + time.size() + 1) * letter <= filled.width - 32, std::format("'{}' and '{}' overlap{}", ended, time, at));
     }
   }
 }
@@ -401,7 +415,9 @@ void check_keyboard(std::filesystem::path const &folder) {
   check(says("THROTTLE") && !says("Keyboard") && !says("Roll left"), "the controls show the keys with no keyboard");
   front.character('k');
   check(says("THROTTLE") && !says("Roll left"), "a letter shows the keys with no keyboard");
+  check(!front.tappable().empty(), "the controls have nothing to tap");
   front.set_keyboard_found(true);
+  check(front.tappable().empty(), "a tap held while the tabs moved takes another");
   check(says("Keyboard") && says("THROTTLE"), "a keyboard connected isn't offered, or changes what shows");
   front.character('k');
   check(says("Roll left") && !says("THROTTLE"), "the keys don't show with a keyboard");
@@ -433,6 +449,25 @@ void check_pad_words(std::filesystem::path const &pad) {
   check(found >= 35, std::format("only {} buttons were found in the pad", found));
 }
 
+void check_ending_score(std::filesystem::path const &folder) {
+  /// What the flight would score once landed is told only of a pilot who can still land
+  game::campaign_store career{folder};
+  resources::collection const assets{resources::front_end_asset()};
+  auto const world{world::load_theatre("morning")};
+  using enum game::sortie_status;
+  for(auto const &[end, offered] : {std::pair{ejected, true}, {captured, false}, {killed, false}, {rescued, false}}) {
+    game::front_end front{assets, career, true};
+    front.begin_flight();
+    game::sortie_statistics result{.objectives_completed{2}};
+    result.mark(end);
+    front.show_menu(&world, result);
+    front.character('e');
+    render::framebuffer frame;
+    front.render(frame);
+    check(front.page_words().contains("It scores ") && front.page_words().contains("it would score") == offered, std::format("a flight whose pilot's end is {} tells the wrong score", std::to_underlying(end)));
+  }
+}
+
 void check_ending(std::filesystem::path const &folder) {
   /// A thumb that rests on End sortie asks nothing, and one that taps there twice, or anywhere at all as it rests, keeps flying
   game::campaign_store career{folder};
@@ -454,6 +489,14 @@ void check_ending(std::filesystem::path const &folder) {
     double const y{(end.top + end.bottom) / 2.0};
     front.tap(x, y, 1.5);
     check(front.current_page() == game::interface_page::menu, "a thumb at rest asks to end the sortie" + on);
+    place(3);
+    game::menu_touch touch{front};
+    touch.frame(10);
+    touch.press({x, y}, 12);
+    touch.frame(12.9);
+    touch.release({x, y}, 13.1);
+    check(front.current_page() == game::interface_page::menu, "a thumb that rested since before the last frame asks to end the sortie" + on);
+    place(3);
     front.tap(x, y, 0.2);
     check(front.current_page() == game::interface_page::quit_confirmation, "a tap doesn't ask to end the sortie" + on);
     for(int const corner_x : {end.left, end.right - 1}) {
@@ -515,6 +558,7 @@ int main(int const count, char const *const *const arguments) {
   check_keyboard(arguments[1]);
   check_pad_words(arguments[2]);
   check_flight_pages(arguments[1]);
+  check_ending_score(arguments[1]);
   check_no_screen();
   check_folding(arguments[1]);
   if(failures == 0) std::cout << "the menus' settings buttons: all checks passed\n";

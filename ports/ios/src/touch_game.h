@@ -60,6 +60,7 @@ struct shown_frame {
   bool menu_text{false};                                                       // A page asking for typing, such as a pilot's name.
   bool back{true};                                                             // BACK does something on the page.
   bool picture{false};                                                         // One of the original's pictures, with only the next to go to.
+  unsigned int message{0};                                                     // Which of the radio's messages it is.
   bool settings{false};                                                        // The main menu, a paused flight's too, where settings may be changed.
   bool naming{false};                                                          // Typing a name or number, rather than keys of a page.
   bool stepped_out{false};                                                     // The pilot left an aircraft since the last frame,
@@ -109,7 +110,7 @@ public:
   // chooses what it lifts on, and a drag scrolls. In flight they do nothing.
   void touch_menu(render::frame_point at, double now);
   void move_on_menu(render::frame_point at);
-  void lift_from_menu(render::frame_point at, double held);
+  void lift_from_menu(render::frame_point at, double held, double now);
   void cancel_menu_touch();
   // The frame just made, of the menus or of flight, is on the screen, at a time of frame()'s clock.
   void frame_seen(double now);

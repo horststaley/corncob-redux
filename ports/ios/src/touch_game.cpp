@@ -943,10 +943,10 @@ void touch_game::move_on_menu(render::frame_point const at) {
   self->menu->move(at);
 }
 
-void touch_game::lift_from_menu(render::frame_point const at, double const held) {
+void touch_game::lift_from_menu(render::frame_point const at, double const held, double const now) {
   /// Taps are recorded beside the pad's buttons, which the same presses are counted with
   auto &s{*self};
-  auto const gesture{s.menu->release(at)};
+  auto const gesture{s.menu->release(at, now)};
   if(!gesture || !s.session_log) return;
   if(gesture->item) {
     s.session_log->line("touch", "control=item held={:.3f} page={} item={}", held, page_name(gesture->page), *gesture->item);
@@ -1345,6 +1345,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     shown.places = front.page_size();
     shown.naming = front.editing_name();
     shown.picture = front.shows_picture();
+    shown.message = shown.radio ? front.current_part() : 0;
     shown.back = shown.picture ? front.skips() : front.goes_back();
     shown.settings = front.current_page() == game::interface_page::menu;
     shown.menu_text = shown.naming || front.asking_number() || (front.current_page() == game::interface_page::briefing && !shown.fills);
