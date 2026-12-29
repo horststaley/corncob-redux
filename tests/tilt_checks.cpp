@@ -1063,6 +1063,17 @@ void two_ways_checks() {
       }
     }
   }
+  // Nor does a side pushed away, however far, but from a few degrees past upright to where the screen is over the face.
+  for(int back{-90}; back <= 90; back += 3) {
+    if(back > -24 && back < 0) continue;
+    for(int push{10}; push <= 80; push += 10) {
+      for(int const side : {1, -1}) {
+        tilting hand{phone(TILT_LANDSCAPE_RIGHT), {0, static_cast<double>(back), 0}, geometry};
+        double const turned{hand.follow(moving({0, static_cast<double>(back), 0}, {0, 0, 0, static_cast<double>(side * push)}, 0.5), 3) * side};
+        require(turned >= 0 && tilt_walk_turn(hand.last.tilt, 1) * side >= 0, std::format("held {} back, its side pushed {:+} degrees away, the pilot turned {:+.1f} degrees that way", back, side * push, turned));
+      }
+    }
+  }
   // Over the face, a side pushed away and held never turns the pilot the other way if the player then turns round, either way,
   // though it may stop; and back at its rest, the tilt starts afresh.
   for(double const back : {-50.0, -62.0, -75.0}) {

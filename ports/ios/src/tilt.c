@@ -191,6 +191,18 @@ static double between(double const value, double const low, double const high) {
   return value < low ? low : value > high ? high : value;
 }
 
+/* How far back the device is held, but for what a tilt to a side changes of that itself: a turn like a wheel carries gravity
+   from the screen's foot to its side, and a side pushed away from its face there. So it's as far back as the reference, where
+   either or both could have brought it here from that, and otherwise the nearest to that from where they could. */
+static double back_before(screen_gravity const down, double const lean, double const back) {
+  double const across = down.x * down.x - sin(lean) * sin(lean);
+  double const foot = sqrt(largest(down.y * down.y + across, 0.0, 0.0));
+  double const face = sqrt(largest(down.z * down.z + across, 0.0, 0.0));
+  double const by_wheel = atan2(-down.z, foot);
+  double const by_push = atan2(down.z > 0.0 ? -face : face, -down.y);
+  return by_wheel < by_push ? between(back, by_wheel, by_push) : between(back, by_push, by_wheel);
+}
+
 static tilt_walk_tilt no_tilt(tilt_swing *const swing) {
   tilt_swing const reset = {0.0, 0.0, 0, 0, 0, 0};
   tilt_walk_tilt const none = {0.0, 0.0};
@@ -213,10 +225,7 @@ tilt_walk_tilt tilt_walk_step(tilt_swing *const swing, tilt_angles const deflect
     tilt_walk_tilt const seen = {tilt, tilt};
     return seen;
   }
-  /* How far back it is held. A wide turn like a wheel carries gravity to the screen's side, where how far back that is says
-     ever less, so from there on the reference's counts. */
-  double const upright = between((TILT_WIDE_TO_DEGREES - fabs(deflection.roll) * to_degrees) / (TILT_WIDE_TO_DEGREES - TILT_WIDE_FROM_DEGREES), 0.0, 1.0);
-  double const back = reference_back - deflection.pitch * upright;
+  double const back = back_before(down_at(reference_lean + deflection.roll, reference_back - deflection.pitch), reference_lean, reference_back);
   /* The lean, by how much of it is a tilt to that side: all of it from upright to flat, and over the face less and less, and
      then the other way round. */
   double const lean = deflection.roll * to_degrees * between(sin(back) + cos(back), -1.0, 1.0);

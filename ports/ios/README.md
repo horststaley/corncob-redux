@@ -94,8 +94,9 @@ So these do little or nothing:
 - a side pushed away exactly about the vertical, so that the phone doesn't lean at
   all, as when it is held exactly upright, or a turn of the wheel with the phone
   exactly flat: let the phone lean a few degrees with it, as a hand does by itself;
-- a side pushed away with the phone tipped 5 to 20 degrees past upright, towards you:
-  turn it like a wheel there;
+- a side pushed away with the phone tipped 5 to 20 degrees past upright, towards you;
+  pushed 40 degrees or more there, it may even turn you the other way: turn it like a
+  wheel instead;
 - a turn of the wheel with the phone over your face, within about 10 degrees of flat,
   unless it is a wide one;
 - both at once with the phone over your face, about two degrees of the wheel for each
