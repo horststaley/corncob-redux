@@ -1358,6 +1358,51 @@ void check_touch(workshop const &shop) {
   check(tap(place(0), 0).has_value() && front.in_flight(), "a tap after a flight of no frame at all is refused");
 }
 
+void check_after_flight(workshop const &shop) {
+  /// Thumbs on the controls as a flight ends choose nothing on its outcome or its report, held or still tapping, whose first
+  /// choice for a key or a controller is to go on
+  auto const all{scenarios()};
+  auto const shown{shop.open(*std::ranges::find(all, std::string_view{"main menu"}, &scenario::name), "after a flight")};
+  auto &front{shown->front};
+  shown->type("mef");
+  check(front.take_launch().has_value(), "no mission was flown");
+  front.begin_flight();
+  game::menu_touch touch{front};
+  double now{100};
+  touch.frame(now);
+  game::sortie_statistics result;
+  result.mark(game::sortie_status::landed);
+  render::frame_point const corner{600, 380};
+  touch.press(corner, now);
+  front.finish_sortie(result);
+  shown->draw();
+  touch.frame(now += 0.1);
+  check(!touch.release(corner) && front.current_page() == interface_page::outcome, "a thumb held from the flight passed over its outcome");
+  touch.press(corner, now += 0.5);
+  check(!touch.release(corner) && front.current_page() == interface_page::outcome, "a tap still meant for the flight passed over its outcome");
+  touch.press(corner, now += 1);
+  front.command(accept);
+  check(front.current_page() == interface_page::sortie_summary, "Enter doesn't go on from the outcome");
+  shown->draw();
+  touch.frame(now);
+  auto place{[&](std::string_view const what){
+    for(auto const &spot : front.tappable()) {
+      auto const *const letter{std::get_if<char>(&spot.act)};
+      auto const *const given{std::get_if<game::interface_command>(&spot.act)};
+      if((letter && what == "again") || (given && *given == accept && what == "on")) return render::frame_point{(spot.left + spot.right) / 2.0, (spot.top + spot.bottom) / 2.0};
+    }
+    throw std::runtime_error{"the report has no way on"};
+  }};
+  for(auto const what : {"again", "on"}) {
+    auto const at{place(what)};
+    check(!touch.release(at) && front.current_page() == interface_page::sortie_summary && !front.take_launch(), "a thumb held from the outcome chose from the report");
+    touch.press(at, now + 0.6);
+    check(!touch.release(at) && front.current_page() == interface_page::sortie_summary && !front.take_launch(), "a quick tap after the outcome chose from the report");
+  }
+  front.command(accept);
+  check(front.current_page() != interface_page::sortie_summary && !front.take_launch(), "Enter on the report doesn't go on");
+}
+
 void check_two_players(workshop const &shop, std::string_view const from) {
   /// A press and its lift on the choice that starts a game for two, with a controller and without
   auto const all{scenarios()};
@@ -1441,6 +1486,7 @@ int main(int const argc, char const *const argv[]) {
   check_radio(shop);
   check_mission_drag(shop);
   check_touch(shop);
+  check_after_flight(shop);
   check_two_players(shop, "the original main menu");
   check_two_players(shop, "more");
   std::filesystem::remove_all(scratch);

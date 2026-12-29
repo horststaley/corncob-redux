@@ -58,6 +58,22 @@ menu_layout lay_out_menus(menu_place const &area) {
   };
 }
 
+menu_place lay_out_picture(menu_place const &area, double const width, double const height, double const scale) {
+  /// NEXT may stand over the last corner of it, where the pictures have nothing
+  auto const buttons{lay_out_menus(area)};
+  auto const &beside{buttons.menu};
+  double constexpr corner{0.06};                                               // How much of its width or height that may be.
+  if(width <= 0.0 || height <= 0.0 || scale <= 0.0) return beside;
+  auto middle{[&](double const room, double const taken){return std::floor((room - taken) * scale / 2.0) / scale;}};
+  for(double pixels{std::floor(std::min(area.width * scale / width, area.height * scale / height))}; pixels / scale > std::min(beside.width / width, beside.height / height); --pixels) {
+    double const across{pixels / scale * width};
+    double const down{pixels / scale * height};
+    menu_place const place{area.left + middle(area.width, across), area.top + middle(area.height, down), across, down};
+    if(place.left + across - buttons.accept.left <= corner * across || place.top + down - buttons.accept.top <= corner * down) return place;
+  }
+  return beside;
+}
+
 double unit_of(menu_place const &menu) {
   return std::min(menu.width / 640.0, menu.height / 400.0);
 }

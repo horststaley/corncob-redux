@@ -293,6 +293,7 @@ pad_buttons every_pad_button(bool const sends) {
   pad_context played;                                                          // Flight or walking, as last shown; menus before.
   CGRect tray;                                                                 // Behind the pop-out's buttons; null when shut.
   corncob::ios::settings_guard guard;                                          // Of the buttons that change a setting.
+  corncob::ios::settings_guard next_guard;                                     // Of NEXT and SKIP, which show where the weapons were.
   UILabel *notice;                                                             // What announce: says, over everything.
   // The flight controls: each slider with its finger and the place it is at, null where it isn't shown.
   corncob::ios::flight_readings readings;
@@ -349,6 +350,7 @@ pad_buttons every_pad_button(bool const sends) {
     played = next.context;
   }
   if(next.settings && !scene.settings) guard.shown(NSProcessInfo.processInfo.systemUptime);
+  if(next.picture && !scene.picture) next_guard.shown(NSProcessInfo.processInfo.systemUptime);
   scene = next;
   [self layoutKeys];
 }
@@ -863,7 +865,8 @@ pad_buttons every_pad_button(bool const sends) {
     auto const *const key{[self keyAt:[touch locationInView:self]]};
     if(key && key->id == found->second.id && !key->held) {
       if(key->id.button == pad_button::more) toggled = !toggled;
-      else if(!changes_setting(key->id.button) || guard.meant(found->second.began, touch.timestamp)) taps.push_back(found->second.id);
+      else if(auto const *const guarded{scene.picture ? &next_guard : changes_setting(key->id.button) ? &guard : nullptr};
+              !guarded || guarded->meant(found->second.began, touch.timestamp)) taps.push_back(found->second.id);
     }
     if(self.pressed) self.pressed(found->second.id, found->second.held_until(touch.timestamp));
     fingers.erase(found);

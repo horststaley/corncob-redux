@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <format>
@@ -305,6 +306,50 @@ void check_flight_pages(std::filesystem::path const &folder) {
   }
 }
 
+void check_pictures(std::filesystem::path const &folder) {
+  /// A flight's outcome is on the screen, no smaller than beside the buttons, and drawn evenly where it is larger. NEXT is over
+  /// none of what it shows
+  resources::collection const assets{resources::front_end_asset()};
+  bool larger{false};
+  for(auto const campaign : {world::campaign_id::earth, world::campaign_id::other_worlds}) {
+    game::campaign_store career{folder};
+    career.select_campaign(campaign);
+    game::front_end front{assets, career, true};
+    for(unsigned int n{0}; n != assets.outcomes().size(); ++n) {
+      front.show_outcome(n);
+      render::framebuffer frame;
+      front.render(frame);
+      check(front.shows_picture() && !front.skips(), std::format("outcome {} has more than NEXT", n));
+      for(auto const &each : screens) {
+        for(double const scale : {2.0, 3.0}) {
+          std::string const at{std::format(" of outcome {} on the {} at {}x", n, each.name, scale)};
+          ios::menu_place const area{each.left, each.top, each.width, each.height};
+          auto const buttons{ios::lay_out_menus(area)};
+          auto const place{ios::lay_out_picture(area, frame.width, frame.height, scale)};
+          check(place.left >= area.left && place.top >= area.top && place.left + place.width <= area.left + area.width + 1e-9 && place.top + place.height <= area.top + area.height + 1e-9, "a part is off the screen" + at);
+          double const size{std::min(place.width / frame.width, place.height / frame.height)};
+          double const beside{std::min(buttons.menu.width / frame.width, buttons.menu.height / frame.height)};
+          check(size >= beside - 1e-9, "the picture is smaller than beside the buttons" + at);
+          if(size <= beside + 1e-9) continue;
+          larger = true;
+          check(std::abs(size * scale - std::round(size * scale)) < 1e-6, "the picture's pixels are uneven" + at);
+          auto const &ground{frame.pixels[frame.pixels.size() - 1]};
+          auto pixel{[&](double const from, double const start, unsigned int const count){return static_cast<unsigned int>(std::clamp((from - start) / size, 0.0, static_cast<double>(count)));}};
+          bool covered{false};
+          for(unsigned int y{pixel(buttons.accept.top, place.top, frame.height)}; y < pixel(buttons.accept.top + buttons.accept.height, place.top, frame.height); ++y) {
+            for(unsigned int x{pixel(buttons.accept.left, place.left, frame.width)}; x < pixel(buttons.accept.left + buttons.accept.width, place.left, frame.width); ++x) {
+              auto const &under{frame.pixels[y * frame.width + x]};
+              covered = covered || under.red != ground.red || under.green != ground.green || under.blue != ground.blue;
+            }
+          }
+          check(!covered, "NEXT covers a part" + at);
+        }
+      }
+    }
+  }
+  check(larger, "no screen has room for a larger picture");
+}
+
 void check_radio(std::filesystem::path const &folder) {
   /// What the radio says on a device with only its screen: in its box, line under line, how to go on, and no key
   resources::collection const assets{resources::front_end_asset()};
@@ -366,7 +411,7 @@ void check_keyboard(std::filesystem::path const &folder) {
   check(!front.capturing_binding() && says("THROTTLE") && !says("Keyboard"), "the keys stay once their keyboard has gone");
   front.set_keyboard_found(true);
   front.character('w');
-  check(says("PLANT"), "the controls on foot don't show");
+  check(says("FIRE"), "the controls on foot don't show");
   front.command(game::interface_command::cancel);
   check(front.in_flight(), "the controls don't lead back to the flight");
 }
@@ -465,6 +510,7 @@ int main(int const count, char const *const *const arguments) {
   check_places();
   check_pages(arguments[1]);
   check_ending(arguments[1]);
+  check_pictures(arguments[1]);
   check_radio(arguments[1]);
   check_keyboard(arguments[1]);
   check_pad_words(arguments[2]);

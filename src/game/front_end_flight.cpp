@@ -20,6 +20,10 @@ using enum page_canvas::size;
 using enum page_canvas::align;
 
 int constexpr gap{4};                                                          // Between one box and the next.
+int constexpr narrow_words{142};                                               // Where what a control does begins, beside its name,
+int constexpr wide_words{174};                                                 // and beside one in larger letters.
+int constexpr small_line{17};                                                  // How high a line of text is,
+int constexpr large_line{25};                                                  // and one in larger letters.
 render::rgba_pixel constexpr red{255, 85, 85};
 
 int total(quality_counts const &counts) {
@@ -79,6 +83,11 @@ std::array<report_row, 9> constexpr report_rows{{
 unsigned int constexpr enemies{6};                                             // How many of the first are the enemy's.
 
 } // anonymous namespace
+
+bool front_end::roomy() const noexcept {
+  auto const area{page_area()};
+  return on_phone() && area.width >= 740 && area.height >= 480;
+}
 
 // The controls.
 
@@ -158,6 +167,9 @@ void front_end::draw_touch_controls(page_canvas &canvas) const {
   auto const &controls_shown{controls_tab == touch_controls::walking ? touch.walking : touch.flying};
   auto const places{lay_out_text()};
   int const width{page_area().width};
+  auto const letters{large_text() ? label : small};
+  int const line_height{letters == label ? 24 : 16};
+  int const words{letters == label ? wide_words : narrow_words};
   unsigned int const length{static_cast<unsigned int>(controls_shown.size())};
   unsigned int const first{first_line()};
   unsigned int const end{std::min(first + static_cast<unsigned int>(places.rows), length)};
@@ -188,13 +200,12 @@ void front_end::draw_touch_controls(page_canvas &canvas) const {
       canvas.text(x, halfway, "\x11\x10", small, page_canvas::yellow, middle);
       break;
     }
-    canvas.text(62, halfway, each.name, small, page_canvas::yellow);
-    int constexpr words{142};
-    auto const lines{wrapped(each.does, static_cast<size_t>((width - 24 - words) / canvas.letter(small)))};
-    int line{halfway - 8 * (static_cast<int>(lines.size()) - 1)};
+    canvas.text(62, halfway, each.name, letters, page_canvas::yellow);
+    auto const lines{wrapped(each.does, static_cast<size_t>((width - 24 - words) / canvas.letter(letters)))};
+    int line{halfway - line_height / 2 * (static_cast<int>(lines.size()) - 1)};
     for(auto const &one : lines) {
-      canvas.text(words, line, one, small, page_canvas::white);
-      line += 16;
+      canvas.text(words, line, one, letters, page_canvas::white);
+      line += line_height;
     }
   }
   draw_scrolling(canvas, width - 14, places, first, end, length);
@@ -205,12 +216,21 @@ void front_end::draw_touch_controls(page_canvas &canvas) const {
 bool front_end::scrolls_text() const noexcept {
   return fills_screen(page) && (page == interface_page::briefing || (page == interface_page::bindings && !shows_keys()));
 }
-front_end::page_list front_end::lay_out_text() const noexcept {
+bool front_end::large_text() const {
+  /// Where every line of it still fits, in two for what a control does
+  if(!roomy()) return false;
+  if(page != interface_page::bindings) return true;
+  size_t const columns{static_cast<size_t>((page_area().width - 24 - wide_words) / 12)};
+  return std::ranges::all_of(controls_tab == touch_controls::walking ? touch.walking : touch.flying, [&](auto const &each){return wrapped(each.does, columns).size() <= 2;});
+}
+front_end::page_list front_end::lay_out_text() const {
   /// As many whole lines as fit
-  int const line{page == interface_page::bindings ? 40 : 17};
+  bool const large{large_text()};
+  int const line{page == interface_page::bindings ? (large ? 56 : 40) : large ? large_line : small_line};
   int const top{page == interface_page::bindings ? lay_out_keys().top : heading_height() + 2 * gap};
   int const rows{std::max(1, (page_foot() - top) / line)};
-  return {.tabs{0}, .tabs_foot{0}, .top{top}, .pitch{line}, .rows{rows}, .foot{top + rows * line}};
+  int const pitch{page == interface_page::bindings ? (page_foot() - top) / rows : line};
+  return {.tabs{0}, .tabs_foot{0}, .top{top}, .pitch{pitch}, .rows{rows}, .foot{top + rows * pitch}};
 }
 unsigned int front_end::text_length() const {
   if(page != interface_page::bindings) return static_cast<unsigned int>(tower_lines.size());
@@ -232,10 +252,29 @@ void front_end::scroll_text(int const lines) {
 
 void front_end::write_briefing() {
   /// Its words as they are, without the rules and the empty lines between its missions, and a box to tap in place of each
-  /// line that says where one starts, as high as a thumb
+  /// line that says where one starts, as high as a thumb. In large letters its paragraphs are set anew, as they were for 72
+  /// letters a line
   tower_lines.clear();
   mission_starts.clear();
-  unsigned int const box_lines{static_cast<unsigned int>((page_screen.tall(34, 24) + 2 * gap + 16) / 17)};
+  bool const large{large_text()};
+  int const line_height{large ? large_line : small_line};
+  size_t const columns{static_cast<size_t>((page_area().width - 38) / 12)};
+  size_t constexpr full{58};                                                   // A line as long goes on in the next.
+  bool goes_on{false};
+  auto say{[&](std::string words){
+    bool const joins{large && goes_on && !words.empty() && words.front() != ' '};
+    goes_on = words.size() >= full;
+    if(joins) tower_lines.back() += ' ' + words;
+    else tower_lines.push_back(std::move(words));
+    while(large && tower_lines.back().size() > columns) {
+      auto rest{std::move(tower_lines.back())};
+      auto const space{rest.rfind(' ', columns)};
+      size_t const end{space == std::string::npos || space <= rest.find_first_not_of(' ') ? columns : space};
+      tower_lines.back() = rest.substr(0, end);
+      tower_lines.push_back(rest.substr(std::min(rest.size(), rest.find_first_not_of(' ', end))));
+    }
+  }};
+  unsigned int const box_lines{static_cast<unsigned int>((page_screen.tall(34, 24) + 2 * gap + line_height - 1) / line_height)};
   std::string title;
   bool blank{true};
   unsigned int number{0};
@@ -251,12 +290,13 @@ void front_end::write_briefing() {
     plain.erase(plain.ends_with("---") ? plain.find_last_not_of("- ") + 1 : plain.find_last_not_of(' ') + 1);
     if(auto const start{tower.start_on(at)}) {
       if(!may_start) {
-        tower_lines.emplace_back(" From an aircraft you can start there.");
+        say(" From an aircraft you can start there.");
         blank = false;
         continue;
       }
       mission_starts.push_back({.line{static_cast<unsigned int>(tower_lines.size())}, .lines{box_lines}, .to{*start}});
       tower_lines.insert(tower_lines.end(), box_lines, {});
+      goes_on = false;
       blank = true;
       continue;
     }
@@ -266,7 +306,7 @@ void front_end::write_briefing() {
     // The one place where the towers name a key, which a finger's page has a box for.
     std::string_view constexpr by_key{"by hitting <CR>"};
     if(auto const named{plain.find(by_key)}; named != std::string::npos && page_screen.thumb > 0) plain.replace(named, by_key.size(), "with that box,");
-    tower_lines.push_back(nothing ? std::string{} : std::move(plain));
+    say(nothing ? std::string{} : std::move(plain));
   }
   while(!tower_lines.empty() && blank && tower_lines.back().empty() && (mission_starts.empty() || mission_starts.back().line + box_lines < tower_lines.size())) tower_lines.pop_back();
 }
@@ -283,14 +323,15 @@ void front_end::render_briefing(render::framebuffer &target) const {
   int const width{page_area().width};
   draw_heading(canvas, (heading_height() + gap) / 2, "Tower's briefing", flight_name());
   auto const places{lay_out_text()};
+  auto const letters{large_text() ? label : small};
   unsigned int const length{text_length()};
-  if(length == 0) canvas.text(16, places.top + 20, "The tower has nothing to tell here.", small, page_canvas::white);
+  if(length == 0) canvas.text(16, places.top + 20, "The tower has nothing to tell here.", letters, page_canvas::white);
   unsigned int const first{first_line()};
   unsigned int const end{std::min(first + static_cast<unsigned int>(places.rows), length)};
   auto down{[&](unsigned int const line){return places.top + static_cast<int>(line - first) * places.pitch;}};
   for(unsigned int n{first}; n < end; ++n) {
     auto const &line{tower_lines[n]};
-    canvas.text(16, down(n) + places.pitch / 2, line, small, line.contains("Mission Code Name") ? page_canvas::yellow : page_canvas::white);
+    canvas.text(16, down(n) + places.pitch / 2, line, letters, line.contains("Mission Code Name") ? page_canvas::yellow : page_canvas::white);
   }
   for(unsigned int n{0}; n != mission_starts.size(); ++n) {
     auto const &start{mission_starts[n]};
@@ -298,7 +339,7 @@ void front_end::render_briefing(render::framebuffer &target) const {
     if(past <= first || start.line >= end) continue;
     if(start.line < first || past > end) {
       // Not whole: its words alone, until it is scrolled to.
-      if(start.line >= first) canvas.text(16, down(start.line) + places.pitch / 2, "...", small, page_canvas::yellow);
+      if(start.line >= first) canvas.text(16, down(start.line) + places.pitch / 2, "...", letters, page_canvas::yellow);
       continue;
     }
     page_canvas::box const area{8, down(start.line) + gap, width - 18, down(start.line) + static_cast<int>(start.lines) * places.pitch - gap};
@@ -307,7 +348,7 @@ void front_end::render_briefing(render::framebuffer &target) const {
     canvas.card(area, chosen);
     canvas.text(20, halfway, "\x10", label, page_canvas::yellow);
     canvas.text(44, halfway, "Start there", label, chosen ? page_canvas::yellow : page_canvas::white);
-    canvas.text(area.right - 12, halfway, start.to.title, small, page_canvas::cyan, right);
+    canvas.text(area.right - 12, halfway, start.to.title, letters, page_canvas::cyan, right);
     spot(area, n);
   }
   draw_scrolling(canvas, width - 14, places, first, end, length);
@@ -336,25 +377,34 @@ int front_end::draw_going_on(page_canvas &canvas, std::string_view const words) 
   draw_keys(canvas, again ? "Almost any key: go on   F or Right: fly again" : "Almost any key: go on", "");
   return top;
 }
+int front_end::report_top() const noexcept {
+  return roomy() ? 68 : 56;
+}
 void front_end::draw_report(page_canvas &canvas, sortie_statistics const &result, pilot_record const &after, pilot_record const &before, score_context const context, int const from, int const foot) const {
   /// A flight's score and what makes it, and all it counts beside the pilot's records. A heart marks one it broke
   int const width{page_area().width};
   auto const factors{calculate_score_factors(result, context)};
   auto const score{calculate_score(result, context)};
   auto const points{std::format("Score {}", score)};
-  int const upper{from + 12};
+  // Its lines stand further apart where they are larger.
+  bool const large{roomy()};
+  auto fitting{[&](std::string_view const words, int const room){return large && static_cast<int>(words.size()) * canvas.letter(label) <= room ? label : small;}};
+  int const upper{from + (large ? 22 : 12)};
+  int const beside{large ? 12 : 8};
+  auto const aside{large ? label : small};
   canvas.text(16, upper, points, page_canvas::size::title, page_canvas::yellow);
   if(score > before.best_sortie_score()) canvas.text(24 + static_cast<int>(points.size()) * canvas.letter(page_canvas::size::title), upper, "\x03", label, red);
-  canvas.text(width - 16, upper - 8, std::format("Best {}", after.best_sortie_score()), small, page_canvas::white, right);
-  canvas.text(width - 16, upper + 8, std::format("Career {}", after.career_score()), small, page_canvas::white, right);
+  canvas.text(width - 16, upper - beside, std::format("Best {}", after.best_sortie_score()), aside, page_canvas::white, right);
+  canvas.text(width - 16, upper + beside, std::format("Career {}", after.career_score()), aside, page_canvas::white, right);
   std::string sum{std::format("{} for targets, x {} for where it ended, x {} for the landing", factors.base, factors.present, factors.mission)};
   if(result.aircraft_lost != 0) sum += std::format(", / {} for planes", result.aircraft_lost + 1);
-  canvas.text(16, from + 34, sum, small, page_canvas::cyan);
+  canvas.text(16, from + (large ? 58 : 34), sum, fitting(sum, width - 32), page_canvas::cyan);
   std::array<std::pair<std::string_view, int>, 4> const columns{{{"This flight", width * 50 / 100}, {"Most ever", width * 66 / 100}, {"Best flight", width * 82 / 100}, {"Career", width - 20}}};
-  int const heads{from + 54};
+  int const heads{from + (large ? 86 : 54)};
   for(auto const &[words, x] : columns) canvas.text(x, heads, words, small, page_canvas::cyan, right);
   int const top{heads + 10};
-  int const pitch{std::min(26, (foot - top) / static_cast<int>(report_rows.size()))};
+  int const pitch{std::min(large ? 40 : 26, (foot - top) / static_cast<int>(report_rows.size()))};
+  auto const letters{on_phone() && pitch >= 26 && width >= 740 ? label : small};
   auto const peaks{after.individual_records()};
   auto const best{after.best_sortie()};
   auto const career{after.career()};
@@ -363,10 +413,10 @@ void front_end::draw_report(page_canvas &canvas, sortie_statistics const &result
     int const y{top + static_cast<int>(n) * pitch};
     int const halfway{y + pitch / 2};
     if(n % 2 == 0) canvas.fill({8, y, width - 8, y + pitch}, page_canvas::chosen_paper);
-    canvas.text(16, halfway, row.name, small, n < enemies ? page_canvas::white : page_canvas::grey);
+    canvas.text(16, halfway, row.name, letters, n < enemies ? page_canvas::white : page_canvas::grey);
     int const now{row.value(result)};
     std::array<int, 4> const values{now, row.value(peaks), row.value(best), row.value(career)};
-    for(unsigned int column{0}; column != values.size(); ++column) canvas.text(columns[column].second, halfway, std::to_string(values[column]), small, column == 0 ? page_canvas::yellow : page_canvas::white, right);
+    for(unsigned int column{0}; column != values.size(); ++column) canvas.text(columns[column].second, halfway, std::to_string(values[column]), letters, column == 0 ? page_canvas::yellow : page_canvas::white, right);
     if(n < enemies && now > row.value(before.individual_records())) canvas.text(columns[0].second + 4, halfway, "\x03", small, red);
   }
 }
@@ -386,9 +436,9 @@ void front_end::render_current_score(render::framebuffer &target) const {
   auto after{before};
   after.finish_sortie(result, score_context::flight_report);
   draw_heading(canvas, 20, "Score so far", about);
-  canvas.text(16, 44, "What this flight would score if you had just landed at home.", small, page_canvas::white);
+  canvas.text(16, roomy() ? 50 : 44, "What this flight would score if you had just landed at home.", roomy() ? label : small, page_canvas::white);
   int const foot{draw_going_on(canvas, "Keep flying")};
-  draw_report(canvas, result, after, before, score_context::flight_report, 56, foot - gap);
+  draw_report(canvas, result, after, before, score_context::flight_report, report_top(), foot - gap);
 }
 void front_end::render_sortie_report(render::framebuffer &target) const {
   page_canvas canvas{target, menu_font, page_area(), &said};
@@ -396,10 +446,12 @@ void front_end::render_sortie_report(render::framebuffer &target) const {
   auto after{mission_prior};
   after.finish_sortie(result);
   draw_heading(canvas, 20, "Sortie report", pilot_in_short());
-  canvas.text(16, 44, how_it_ended(result), small, page_canvas::white);
-  canvas.text(page_area().width - 16, 44, std::format("{}:{:02}:{:02} in the air", result.elapsed_seconds / 3600, result.elapsed_seconds / 60 % 60, result.elapsed_seconds % 60), small, page_canvas::white, right);
+  auto const letters{roomy() ? label : small};
+  int const first{roomy() ? 50 : 44};
+  canvas.text(16, first, how_it_ended(result), letters, page_canvas::white);
+  canvas.text(page_area().width - 16, first, std::format("{}:{:02}:{:02} in the air", result.elapsed_seconds / 3600, result.elapsed_seconds / 60 % 60, result.elapsed_seconds % 60), letters, page_canvas::white, right);
   int const foot{draw_going_on(canvas, "Go on")};
-  draw_report(canvas, result, after, mission_prior, score_context::campaign, 56, foot - gap);
+  draw_report(canvas, result, after, mission_prior, score_context::campaign, report_top(), foot - gap);
 }
 void front_end::render_career_report(render::framebuffer &target) const {
   /// The pilot after the flight: the career so far, the flight's part in it, and the decorations worn
@@ -409,15 +461,19 @@ void front_end::render_career_report(render::framebuffer &target) const {
   pilot_record const *const pilot{returned_pilot ? &*returned_pilot : nullptr};
   pilot_record const record{pilot ? *pilot : pilot_record{}};
   auto const career{record.career()};
+  bool const large{roomy()};
+  auto const letters{large ? label : small};
+  int const apart{large ? 26 : 18};
   bool const confined{pilot && pilot->condition(report_time()) == pilot_condition::stockade};
-  canvas.text(16, 46, "Status: " + duty_description(pilot) + (confined ? " until " + release_date(pilot->suspended_until()) : ""), small, page_canvas::white);
-  canvas.text(16, 64, std::format("{} mission{}, {}.{} hours in the air", record.sorties(), record.sorties() == 1 ? "" : "s", career.elapsed_seconds / 3600, career.elapsed_seconds / 360 % 10), small, page_canvas::white);
-  canvas.text(16, 82, std::format("Best score {}   Total score {}", record.best_sortie_score(), record.career_score()), small, page_canvas::yellow);
+  int const first{large ? 50 : 46};
+  canvas.text(16, first, "Status: " + duty_description(pilot) + (confined ? " until " + release_date(pilot->suspended_until()) : ""), letters, page_canvas::white);
+  canvas.text(16, first + apart, std::format("{} mission{}, {}.{} hours in the air", record.sorties(), record.sorties() == 1 ? "" : "s", career.elapsed_seconds / 3600, career.elapsed_seconds / 360 % 10), letters, page_canvas::white);
+  canvas.text(16, first + 2 * apart, std::format("Best score {}   Total score {}", record.best_sortie_score(), record.career_score()), letters, page_canvas::yellow);
   int const foot{draw_going_on(canvas, "Go on") - gap};
-  int const across{width / 2 - 4};
-  int const heads{102};
+  int const across{large ? width * 54 / 100 : width / 2 - 4};
+  int const heads{first + 2 * apart + (large ? 28 : 20)};
   int const top{heads + 10};
-  int const pitch{std::min(26, (foot - top) / static_cast<int>(medal_definitions.size()))};
+  int const pitch{std::min(large ? 36 : 26, (foot - top) / static_cast<int>(medal_definitions.size()))};
   canvas.text(across - 80, heads, "This flight", small, page_canvas::cyan, right);
   canvas.text(across - 8, heads, "Career", small, page_canvas::cyan, right);
   auto const flight{record.last_sortie()};
@@ -425,22 +481,27 @@ void front_end::render_career_report(render::framebuffer &target) const {
     int const y{top + static_cast<int>(n) * pitch};
     int const halfway{y + pitch / 2};
     if(n % 2 == 0) canvas.fill({8, y, across, y + pitch}, page_canvas::chosen_paper);
-    canvas.text(16, halfway, report_rows[n].name, small, n < enemies ? page_canvas::white : page_canvas::grey);
-    canvas.text(across - 80, halfway, std::to_string(report_rows[n].value(flight)), small, page_canvas::yellow, right);
-    canvas.text(across - 8, halfway, std::to_string(report_rows[n].value(career)), small, page_canvas::white, right);
+    canvas.text(16, halfway, report_rows[n].name, letters, n < enemies ? page_canvas::white : page_canvas::grey);
+    canvas.text(across - 80, halfway, std::to_string(report_rows[n].value(flight)), letters, page_canvas::yellow, right);
+    canvas.text(across - 8, halfway, std::to_string(report_rows[n].value(career)), letters, page_canvas::white, right);
   }
   int const medals{across + 16};
   canvas.text(medals, heads, "Decorations", small, page_canvas::cyan);
   int y{top + pitch / 2};
+  // All of one size, with room for how many of each.
+  bool const roomy_names{large && std::ranges::all_of(medal_definitions, [&](auto const &award){
+    return record.awards(award.kind) == 0 || medals + 30 + static_cast<int>(award.name.size() + 5) * canvas.letter(label) <= width - 16;
+  })};
+  auto const names{roomy_names ? label : small};
   for(auto const &award : medal_definitions) {
     unsigned int const worn{record.awards(award.kind)};
     if(worn == 0) continue;
-    canvas.text(medals, y, std::string_view{award.glyphs.data(), award.glyphs.size()}, small, render::ega_palette[award.colour]);
-    canvas.text(medals + 24, y, award.name, small, page_canvas::white);
-    if(worn > 1) canvas.text(width - 16, y, std::format("x {}", worn), small, page_canvas::yellow, right);
+    canvas.text(medals, y, std::string_view{award.glyphs.data(), award.glyphs.size()}, names, render::ega_palette[award.colour]);
+    canvas.text(medals + (large ? 30 : 24), y, award.name, names, page_canvas::white);
+    if(worn > 1) canvas.text(width - 16, y, std::format("x {}", worn), names, page_canvas::yellow, right);
     y += pitch;
   }
-  if(y == top + pitch / 2) canvas.text(medals, y, "None yet", small, page_canvas::grey);
+  if(y == top + pitch / 2) canvas.text(medals, y, "None yet", names, page_canvas::grey);
 }
 void front_end::render_announcement(render::framebuffer &target) const {
   page_canvas canvas{target, menu_font, page_area(), &said};

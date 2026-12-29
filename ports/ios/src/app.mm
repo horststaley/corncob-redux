@@ -294,7 +294,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   corncob::render::video_size shown_size;                                      // The frame last shown, which it touches,
   CGRect shown_area;                                                           // where on the screen it was placed,
   bool shown_beside;                                                           // whether beside the menus' buttons
-  bool shown_filling;                                                          // or over the whole screen, with them on it.
+  bool shown_filling;                                                          // or over the whole screen, with them on it,
+  corncob::render::video_size shown_picture;                                   // and how large one with only NEXT on it is.
   corncob::render::video_size shown_places;                                    // In what places on it are given.
   bool naming;                                                                 // Whether the last frame asked for a name.
   // The controller's buttons as last seen, to act on each press once.
@@ -768,13 +769,13 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   return {area.origin.x, area.origin.y, area.size.width, area.size.height};
 }
 
-// Where the frame goes: a menu made to fill the screen on all of it, the others clear of their buttons, and all else, or
-// one without buttons, in the whole of what is clear.
+// Where the frame goes: a menu made to fill the screen on all of it, a flight's outcome as large as it can be, the others
+// clear of their buttons, and all else, or one without buttons, in the whole of what is clear.
 - (CGRect)frameArea {
   if(!shown_beside || (options.no_controls && !shown_filling)) return [self safeArea];
   CGFloat const scale{[self scale]};
   if(shown_filling) return CGRectMake(0, 0, self.view.bounds.size.width * scale, self.view.bounds.size.height * scale);
-  auto const menu{corncob::ios::lay_out_menus([self menuArea]).menu};
+  auto const menu{shown_picture.width > 0 ? corncob::ios::lay_out_picture([self menuArea], shown_picture.width, shown_picture.height, scale) : corncob::ios::lay_out_menus([self menuArea]).menu};
   return CGRectMake(menu.left * scale, menu.top * scale, menu.width * scale, menu.height * scale);
 }
 
@@ -1193,6 +1194,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     was_flying = shown.flying;
     shown_beside = !shown.flying && !shown.radio;                              // A radio message shows over the flight's last frame.
     shown_filling = shown.fills;
+    shown_picture = shown.picture && !shown.back ? shown.size : corncob::render::video_size{};
     shown_places = shown.places;
     for(auto const &note : centre.take_notes()) {
       if(session) session->write("tilt", note);

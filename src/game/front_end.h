@@ -388,6 +388,7 @@ private:
   void draw_scrolling(graphics::page_canvas &canvas, int x, page_list const &places, unsigned int first, unsigned int end, unsigned int length) const;
   void draw_keys(graphics::page_canvas &canvas, std::string_view keys, std::string_view escape) const;
   // A flight's pages: its controls, the tower's briefing and its reports.
+  bool roomy() const noexcept;                                                 // A screen of touch large enough for large letters on every line.
   bool shows_keys() const noexcept;                                            // The controls' page is that of the keys.
   void choose_controls(touch_controls tab);
   page_list lay_out_keys() const noexcept;
@@ -395,7 +396,8 @@ private:
   void draw_touch_controls(graphics::page_canvas &canvas) const;
   // Texts that a finger, the wheel or the arrows scroll by lines.
   bool scrolls_text() const noexcept;
-  page_list lay_out_text() const noexcept;
+  bool large_text() const;                                                     // Whether the page's text has the larger letters.
+  page_list lay_out_text() const;
   unsigned int text_length() const;
   unsigned int first_line() const;
   void scroll_text(int lines);
@@ -405,6 +407,7 @@ private:
   void choose_start();
   void render_briefing(render::framebuffer &target) const;
   int draw_going_on(graphics::page_canvas &canvas, std::string_view words) const;
+  int report_top() const noexcept;                                             // Where a report's score begins, under its first line.
   void draw_report(graphics::page_canvas &canvas, sortie_statistics const &result, pilot_record const &after, pilot_record const &before, score_context context, int from, int foot) const;
   void render_current_score(render::framebuffer &target) const;
   void render_sortie_report(render::framebuffer &target) const;
@@ -487,7 +490,7 @@ public:
   bool fills_screen() const noexcept;
   render::video_size page_size() const noexcept;
   // How far a drag goes for each row of the page's list.
-  double drag_row() const noexcept;
+  double drag_row() const;
   // Moves a text, or a list longer than shows at once, by rows, as a drag does: positive towards its end.
   // Returns how many it moved, either way.
   int drag(int rows);

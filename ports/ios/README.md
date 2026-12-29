@@ -146,7 +146,8 @@ page opens too, takes one tap. Words that name a key, such as `<ESC> to exit`,
 can be tapped too, and pages that any key leaves, anywhere.
 A world to delete is taken only by its words, `<CR> to select`. A keyboard and
 a controller work as well. A page takes no tap in its first quarter second, or
-first second after flight.
+first second after flight, nor do **NEXT**, a flight's outcome and its report,
+so that thumbs still on the controls choose nothing there.
 
 The pages of large boxes have the whole screen, and their own **Back** at the
 top left. Beside the original pages are the arrows, **OK** and **BACK**, which

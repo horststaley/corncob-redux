@@ -211,7 +211,7 @@ front_end::page_list front_end::lay_out_list() const noexcept {
   int const top{heading + over + tab + gap};
   return {.tabs{heading + over}, .tabs_foot{top - gap}, .top{top}, .pitch{pitch}, .rows{rows}, .foot{top + rows * pitch - gap}};
 }
-double front_end::drag_row() const noexcept {
+double front_end::drag_row() const {
   if(scrolls_text()) return lay_out_text().pitch;
   if(page == interface_page::bindings && fills_screen(page)) return lay_out_keys().pitch;
   return page == interface_page::missions || page == interface_page::mission || grouped_options() ? lay_out_list().pitch : menu_pointer::row_height;
