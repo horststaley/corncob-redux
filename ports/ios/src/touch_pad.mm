@@ -652,6 +652,7 @@ pad_buttons every_pad_button(bool const sends) {
 
 - (void)dropThrottle {
   on_throttle = nil;
+  felt_braking = false;
   auto const ended{throttle.cancel(NSProcessInfo.processInfo.systemUptime)};
   if(!ended) return;
   for(auto const &line : corncob::ios::describe(*ended)) [self record:line];
@@ -683,9 +684,9 @@ pad_buttons every_pad_button(bool const sends) {
   if(int const steps{std::exchange(steps_asked, 0)}; steps != 0) {
     asked.throttle = static_cast<unsigned int>(std::clamp(static_cast<int>(readings.throttle) + steps * 20, static_cast<int>(corncob::ios::idle_throttle), static_cast<int>(corncob::ios::full_throttle)));
   }
-  // Felt at each tenth of the throttle, and as the brakes go on and off under a thumb.
+  // Felt at each tenth of the throttle, and as the brakes go on and off, unless the touch was lost.
   if(moved.setting && *moved.setting / 20 != readings.throttle / 20) [click selectionChanged];
-  if(asked.brakes != felt_braking && (asked.brakes || throttle.touched())) [thud impactOccurred];
+  if(asked.brakes != felt_braking) [thud impactOccurred];
   felt_braking = asked.brakes;
   return asked;
 }
@@ -710,7 +711,14 @@ pad_buttons every_pad_button(bool const sends) {
 
 // How many of a weapon are ready, where they are counted.
 - (std::optional<unsigned int>)ready:(control_id)id {
-  return id == control_id::missile ? readings.missiles : id == control_id::cannon ? readings.rounds : id == control_id::bomb ? readings.bombs : std::nullopt;
+  switch(id) {
+  case control_id::missile:
+    return readings.missiles;
+  case control_id::bomb:
+    return readings.bombs;
+  default:
+    return readings.rounds;                                                    // The guns' and the cannon's, which heat together.
+  }
 }
 
 - (void)listElements {

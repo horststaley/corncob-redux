@@ -241,8 +241,9 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
   [CATransaction commit];
   name.font = [UIFont systemFontOfSize:std::max<CGFloat>(9.0, side * (drawing == weapon_drawing::guns ? 0.13 : 0.15)) weight:UIFontWeightBold];
   name.frame = CGRectMake(side * 0.14, side * 0.66, side * 0.72, side * 0.2);
-  CGFloat const badge{std::max<CGFloat>(20.0, side * 0.3)};
-  count.frame = CGRectMake(-badge * 0.15, -badge * 0.15, badge, badge);      // At the left, clear of the next weapon.
+  CGFloat const badge{std::max<CGFloat>(20.0, side * (drawing == weapon_drawing::guns ? 0.24 : 0.3))};
+  // At the left, clear of the next weapon: at the top, but for the guns, whose top left is the cannon's.
+  count.frame = CGRectMake(-badge * 0.15, drawing == weapon_drawing::guns ? side - badge * 0.85 : -badge * 0.15, badge, badge);
   count.layer.cornerRadius = badge / 2;
 }
 

@@ -23,7 +23,7 @@ struct flight_readings {
   unsigned int most{full_throttle};                                            // The throttle's most, which damage lowers.
   // How many can be fired one after another, and the bombs left; none where nothing limits them.
   std::optional<unsigned int> missiles;
-  std::optional<unsigned int> rounds;
+  std::optional<unsigned int> rounds;                                          // The guns' too, which heat with the cannon.
   std::optional<unsigned int> bombs;
 };
 
@@ -47,7 +47,8 @@ std::string describe(rudder_drag const &drag);
 // The throttle's slider. It is dragged from anywhere on it, and moves the engine's own setting by as far as the finger
 // moves: a touch alone does nothing. Whoever moved the throttle last wins: where a key, damage or a restart has changed it
 // under the finger, the drag goes on from there, and a finger at rest asks for nothing. Pulled on below idle it brakes for
-// as long as it is held there, and the finger then steers by moving sideways, as one thumb can't be on the rudder too.
+// as long as it is held there, whatever a key does to the throttle meanwhile, and the finger then steers by moving
+// sideways, as one thumb can't be on the rudder too.
 class throttle_slider {
 public:
   static double constexpr slop{6.0};                                           // How far a finger moves before it drags.
@@ -64,11 +65,10 @@ private:
     double from_y;                                                             // and where its movement is counted from.
     double steer_x{0};                                                         // Where it was as the brakes went on.
     double level{0};                                                           // The throttle it holds, between whole settings,
-    unsigned int asked{0};                                                     // and what the engine was last asked for.
+    std::optional<unsigned int> asked{};                                       // and what the engine was last asked for, once it drags.
     double pull{0};                                                            // Points below idle.
     bool dragging{false};
     bool braking{false};
-    bool lifted{false};                                                        // The finger has gone, its last movement not yet counted.
     double began;
     double lifted_at{0};
     double brakes_since{0};
@@ -77,11 +77,13 @@ private:
     std::optional<unsigned int> from{};                                        // The engine's setting at the first frame.
   };
   std::optional<grip> held;
+  std::optional<grip> gone;                                                    // A finger that has lifted, its last movement not yet counted.
   double travel{1.0};
   unsigned int setting{idle_throttle};                                         // The engine's, as last seen.
 
   double steer_of(grip const &finger) const;
   void brake(grip &finger, bool on, double now);
+  void drag(grip &finger, unsigned int engine, unsigned int most);
   throttle_drag summary(grip const &finger, double now) const;
 
 public:
@@ -102,9 +104,9 @@ public:
   };
   outcome frame(unsigned int engine, unsigned int most, double now);
 
-  bool touched() const {return held && !held->lifted;}
-  bool braking() const {return touched() && held->braking;}
-  double pulled() const {return touched() ? held->pull : 0.0;}                 // Points below idle.
+  bool touched() const;
+  bool braking() const;
+  double pulled() const;                                                       // Points below idle.
   double steering() const;                                                     // -1, left, to 1, right.
 };
 
@@ -133,7 +135,7 @@ public:
   // The finger has lifted or is lost: the rudder is centred at once.
   std::optional<rudder_drag> release(double now);
 
-  bool touched() const {return held.has_value();}
+  bool touched() const;
   double value() const;                                                        // -1, left, to 1, right.
 };
 

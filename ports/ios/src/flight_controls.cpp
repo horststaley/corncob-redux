@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <utility>
 
 namespace corncob::ios {
 
@@ -30,7 +31,8 @@ std::string describe(rudder_drag const &drag) {
 }
 
 void throttle_slider::measure(double const points) {
-  travel = points >= 1.0 ? points : 1.0;
+  // No longer than what a setting's worth of can still be divided by.
+  travel = std::isfinite(points) ? std::clamp(points, 1.0, 1e300) : 1.0;
 }
 
 bool throttle_slider::touch(double const x, double const y, double const now) {
@@ -40,23 +42,32 @@ bool throttle_slider::touch(double const x, double const y, double const now) {
 }
 
 void throttle_slider::move(double const x, double const y, double const) {
-  if(!touched() || !std::isfinite(x) || !std::isfinite(y)) return;
+  if(!held || !std::isfinite(x) || !std::isfinite(y)) return;
   held->x = x;
   held->y = y;
+  // It drags from here on, even if it is back by the next frame.
+  if(double const moved{y - held->from_y}; !held->dragging && std::abs(moved) > slop) {
+    held->dragging = true;
+    held->from_y += std::copysign(slop, moved);                                // It moves from nothing, rather than by the slop at once.
+  }
 }
 
 void throttle_slider::lift(double const x, double const y, double const now) {
-  if(!touched()) return;
+  if(!held) return;
   move(x, y, now);
   brake(*held, false, now);
-  held->lifted = true;
   held->lifted_at = now;
+  gone = std::exchange(held, std::nullopt);
 }
 
 std::optional<throttle_drag> throttle_slider::cancel(double const now) {
-  if(!held) return std::nullopt;
-  if(!held->lifted) brake(*held, false, now);
-  auto const ended{summary(*held, held->lifted ? held->lifted_at : now)};
+  std::optional<throttle_drag> ended;
+  if(gone) ended = summary(*gone, gone->lifted_at);
+  if(held) {
+    brake(*held, false, now);
+    ended = summary(*held, now);
+  }
+  gone.reset();
   held.reset();
   return ended;
 }
@@ -80,56 +91,70 @@ throttle_drag throttle_slider::summary(grip const &finger, double const now) con
   return {.from{finger.from.value_or(setting)}, .to{setting}, .held{now - finger.began}, .braked{finger.braked}, .steered{finger.steered}};
 }
 
-throttle_slider::outcome throttle_slider::frame(unsigned int const engine, unsigned int const most, double const now) {
+void throttle_slider::drag(grip &finger, unsigned int const engine, unsigned int const most) {
+  /// Leaves the setting where the finger's movement since the last frame takes it
   setting = engine;
-  if(!held) return {};
-  auto &finger{*held};
   if(!finger.from) finger.from = engine;
+  if(!finger.dragging) return;
+  // Changed by something else since, never taken up, or only now dragged: the drag goes on from what the engine has.
+  if(!finger.asked || engine != *finger.asked) finger.level = engine;
   double const idle{idle_throttle};
   double const highest{std::max<double>(most, idle)};
-  if(!finger.dragging && std::abs(finger.y - finger.from_y) > slop) {
-    finger.dragging = true;
-    finger.from_y += std::copysign(slop, finger.y - finger.from_y);            // It moves from nothing, rather than by the slop at once.
-    finger.level = finger.asked = engine;
+  double const unit{(full_throttle - idle) / travel};
+  double const up{finger.from_y - finger.y};
+  double const before{finger.level};
+  finger.from_y = finger.y;
+  // Up lets the brakes go before it opens the throttle, and down closes that before it pulls on them. What is left over at
+  // either end is dropped, so that turning back acts at once.
+  if(up > 0) {
+    double const released{std::min(up, finger.pull)};
+    finger.pull -= released;
+    if(up > released) finger.level = std::min(finger.level + (up - released) * unit, highest);
+  } else if(up < 0) {
+    double const closed{finger.pull > 0 ? 0.0 : std::min(-up, std::max(finger.level - idle, 0.0) / unit)};
+    finger.level = std::max(finger.level - closed * unit, idle);
+    finger.pull = std::min(finger.pull - up - closed, deepest);
   }
+  if(finger.level != before) setting = static_cast<unsigned int>(std::lround(std::clamp(finger.level, idle, highest)));
+  finger.asked = setting;
+}
+
+throttle_slider::outcome throttle_slider::frame(unsigned int const engine, unsigned int const most, double const now) {
+  setting = engine;
   outcome result;
-  if(finger.dragging) {
-    // Changed by something else since, or never taken up: the drag goes on from what the engine has.
-    if(engine != finger.asked) finger.level = finger.asked = engine;
-    double const unit{(full_throttle - idle) / travel};
-    double const up{finger.from_y - finger.y};
-    finger.from_y = finger.y;
-    // Up lets the brakes go before it opens the throttle, and down closes that before it pulls on them. What is left over at
-    // either end is dropped, so that turning back acts at once.
-    if(up > 0) {
-      double const released{std::min(up, finger.pull)};
-      finger.pull -= released;
-      finger.level = std::min(finger.level + (up - released) * unit, highest);
-    } else if(up < 0) {
-      double const closed{finger.pull > 0 ? 0.0 : std::min(-up, std::max(finger.level - idle, 0.0) / unit)};
-      finger.level = std::max(finger.level - closed * unit, idle);
-      finger.pull = std::min(finger.pull - up - closed, deepest);
-    }
-    if(up != 0) {
-      auto const wanted{static_cast<unsigned int>(std::lround(std::clamp(finger.level, idle, highest)))};
-      if(wanted != engine) result.setting = finger.asked = setting = wanted;
-    }
-    if(!finger.lifted) brake(finger, finger.pull >= (finger.braking ? brakes_off : brakes_on), now);
-    if(double const steer{steer_of(finger)}; std::abs(steer) > std::abs(finger.steered)) finger.steered = steer;
+  // One finger may have lifted and the next gone down since the last frame.
+  if(gone) {
+    drag(*gone, setting, most);
+    result.ended = summary(*gone, gone->lifted_at);
+    gone.reset();
   }
-  if(finger.lifted) {
-    result.ended = summary(finger, finger.lifted_at);
-    held.reset();
+  if(held) {
+    drag(*held, setting, most);
+    if(held->dragging) brake(*held, held->pull >= (held->braking ? brakes_off : brakes_on), now);
+    if(double const steer{steer_of(*held)}; std::abs(steer) > std::abs(held->steered)) held->steered = steer;
   }
+  if(setting != engine) result.setting = setting;
   return result;
 }
 
+bool throttle_slider::touched() const {
+  return held.has_value();
+}
+
+bool throttle_slider::braking() const {
+  return held && held->braking;
+}
+
+double throttle_slider::pulled() const {
+  return held ? held->pull : 0.0;
+}
+
 double throttle_slider::steering() const {
-  return touched() ? steer_of(*held) : 0.0;
+  return held ? steer_of(*held) : 0.0;
 }
 
 void rudder_slider::measure(double const points) {
-  reach = points >= slack + 1.0 ? points : slack + 1.0;
+  reach = std::isfinite(points) ? std::max(points, slack + 1.0) : slack + 1.0;
 }
 
 bool rudder_slider::touch(double const x, double const now) {
@@ -151,6 +176,10 @@ std::optional<rudder_drag> rudder_slider::release(double const now) {
   rudder_drag const ended{.left{held->left}, .right{held->right}, .held{now - held->began}};
   held.reset();
   return ended;
+}
+
+bool rudder_slider::touched() const {
+  return held.has_value();
 }
 
 double rudder_slider::value() const {
@@ -198,7 +227,7 @@ flight_layout lay_out_flight(menu_place const &area, std::optional<menu_place> c
   // How far down a place may reach: to the gauges, where it is over them, or else the area's foot.
   auto floor_of{[&](double const left, double const width){
     bool const over_gauges{gauges && overlap_across({left, 0, width, 0}, *gauges)};
-    return (over_gauges ? std::clamp(gauges->top, area.top, foot) : foot) - margin;
+    return (over_gauges ? std::max(std::min(gauges->top, foot), area.top) : foot) - margin;
   }};
   // On an iPad, or the unfolded Duo, there is room for all of it to be larger.
   bool const roomy{area.height >= 600.0};

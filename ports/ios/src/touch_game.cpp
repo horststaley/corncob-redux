@@ -237,7 +237,7 @@ struct touch_game::state {
   double last_flight_frame{-1};
   bool timed_from_gpu{false};                                                  // Whether the frame being timed was shown from the GPU,
   double timed_at{0};                                                          // and when it began, in seconds of the steady clock.
-  int16_t rudder_given{0};                                                     // What the last frame gave the engine, for the record.
+  int16_t rudder_given{0};                                                     // The furthest since the record's last flight line, and whether the brakes were on.
   bool brakes_given{false};
   bool record_pending{false};                                                  // Whether a flight frame shown is still being timed.
   double tilt_reported{0};                                                     // When the made-up tilt was last reported.
@@ -856,6 +856,8 @@ void touch_game::state::observe(double const now, hands const &held) {
     log.line("flight", "speed={:.0f} alt={:.0f} heading={:.0f} pitch={:.1f} roll={:.1f} throttle={} flaps={:d} ground={:d} stalled={:d} autopilot={:d} brakes={:d} rudder={}", readings.airspeed,
              readings.altitude, compass_degrees(craft.attitude.heading), signed_degrees(craft.attitude.pitch), signed_degrees(craft.attitude.roll), craft.throttle,
              craft.flaps, craft.on_ground, craft.stalled, game->autopilot_engaged(), brakes_given, rudder_given);
+    rudder_given = 0;
+    brakes_given = false;
   } else if(here.player == game::player_mode::on_foot) {
     // Where the pilot faces, by the compass, which grows turning right.
     log.line("pilot", "heading={:.1f}", compass_degrees(static_cast<maths::angle>(-game->pilot().attitude.heading)));
@@ -1278,8 +1280,8 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
                                std::bit_cast<int16_t>(attitude.pitch) * 360.0 / 65'536.0,
                                std::bit_cast<int16_t>(attitude.roll) * 360.0 / 65'536.0) << std::flush;
     }
-    s.rudder_given = input.stick.rudder;
-    s.brakes_given = input.stick.brakes;
+    if(std::abs(input.stick.rudder) > std::abs(s.rudder_given)) s.rudder_given = input.stick.rudder;
+    s.brakes_given = s.brakes_given || input.stick.brakes;
     s.observer = s.game->camera();
   }
   // Another time on foot starts its own sums; a moment without a measured tilt in this one leaves them.

@@ -206,11 +206,11 @@ The **rudder** goes as far over as your finger moves from where you put it
 down, so there is no need to find its middle.
 
 The number on a weapon is how many it has ready. For bombs that is how many are
-left. The game doesn't count out missiles or cannon rounds, but a weapon fired
-too fast overheats and stops: theirs is how many you can fire one after another
-before that, and it grows again as the weapon cools. The cannon has no number
-with **Sustained gunfire** on, as nothing then limits it. At nought the button
-dims.
+left. The game doesn't count out the others' shots, but a weapon fired too fast
+overheats and stops: theirs is how many you can fire one after another before
+that, and it grows again as the weapon cools. The guns and the cannon heat
+together, so they have the same number, and none with **Sustained gunfire** on,
+as nothing then limits them. At nought the button dims.
 
 On an iPhone you feel a light tap at each tenth of the throttle, as the brakes
 go on and off, and as you press a weapon; iPads can't do that. VoiceOver names
@@ -363,8 +363,9 @@ sent either.
 - the aircraft once a second: airspeed in mph and altitude in feet, as the
   dials read, heading, pitch (positive nose down) and roll in degrees, as the
   game keeps them, throttle (0 to 200), flaps, on the ground, stalled, the
-  autopilot, the brakes and the rudder (-512, right, to 512, left), those two
-  whatever they were worked by;
+  autopilot; and, whatever they were worked by, whether the brakes were on and
+  the furthest the rudder went (-512, right, to 512, left) since the last such
+  line;
 - a crash: the signal, and each frame of the stack with its image, its address
   and where the image was loaded, so that `atos` can name the app's frames
   against the build's dSYM; an Objective-C exception's name; and an error that

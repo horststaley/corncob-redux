@@ -193,6 +193,37 @@ void check_lost() {
   check(!hand.throttle.touch(40, 0, hand.now), "a second finger takes the slider from the first");
   hand.to(274);
   check(hand.engine == 120, "a second finger moves the throttle");
+  // One finger lifts and the next goes down and drags before a frame: both count, and each is told of.
+  {
+    flown quick;
+    quick.down(100);
+    quick.to(100 - slider::slop - 20);
+    quick.throttle.lift(40, 100 - slider::slop - 30, quick.now);
+    check(quick.throttle.touch(40, 300, quick.now), "a finger that has lifted keeps the next from the slider");
+    quick.throttle.move(40, 300 + slider::slop + 5, quick.now);
+    quick.frame();
+    check(quick.engine == 125 && quick.asked == 2, "two fingers in a frame don't both count");
+    check(quick.ended && quick.ended->from == 100 && quick.ended->to == 130, "the first of two fingers in a frame is told of wrongly");
+    quick.to(300 + slider::slop + 15);
+    check(quick.engine == 115, "the second of two fingers in a frame doesn't go on");
+    quick.throttle.lift(40, 300, quick.now);
+    quick.throttle.touch(40, 100, quick.now);
+    check(quick.throttle.cancel(quick.now).has_value(), "neither of two cancelled fingers is told of");
+    quick.frame();
+    check(quick.engine == 115 && !quick.throttle.touched(), "one of two cancelled fingers moves the throttle");
+  }
+  // Out past the slop and back between two frames is a drag, and counts the way back.
+  {
+    flown quick;
+    quick.down(100);
+    quick.throttle.move(40, 100 - slider::slop - 10, quick.now);
+    check(!quick.throttle.touch(40, 300, quick.now), "a finger that drags gives way before the next frame");
+    quick.throttle.move(40, 100 - slider::slop, quick.now);
+    quick.frame();
+    check(quick.engine == 100, "a finger out and back moves the throttle");
+    quick.to(100 - slider::slop + 5);
+    check(quick.engine == 95, "a finger out and back before a frame doesn't drag");
+  }
   // A place that is none is as if the finger hadn't moved, and the drag goes on after it.
   for(double const odd : {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()}) {
     hand.to(odd);
@@ -226,6 +257,22 @@ void check_others() {
   }
   hand.to(64);
   check(hand.engine == 70, "a finger that moves after a key doesn't go on from what the key left");
+  // So a run-up: the brakes stay on as a key opens the throttle, and a thumb coming back lets them go first.
+  {
+    flown brakes;
+    brakes.engine = 20;
+    brakes.down(100);
+    brakes.to(200);
+    brakes.engine = 60;
+    for(int frame{0}; frame < 5; ++frame) brakes.frame();
+    check(brakes.engine == 60 && brakes.throttle.braking(), "a key lets go of brakes that are held");
+    brakes.most = 50;
+    brakes.to(200 - slider::deepest);
+    check(brakes.engine == 60 && !brakes.throttle.braking() && brakes.throttle.pulled() == 0, "coming off the brakes moves the throttle, or leaves them on");
+    brakes.most = 200;
+    brakes.to(200 - slider::deepest - 10);
+    check(brakes.engine == 70, "the drag doesn't go on from what a key left while braking");
+  }
   // Damage takes the most down.
   hand.most = 90;
   hand.to(14);
@@ -285,6 +332,28 @@ void check_rudder() {
     auto const ended{rudder.release(3)};
     check(rudder.value() == 0 && !rudder.touched(), "the rudder isn't centred when let go");
     check(ended && ended->held == 2 && ended->left == 1 && ended->right == 1, "the rudder's drag is told of wrongly");
+  }
+}
+
+void check_odd() {
+  /// No length of track, and no place, gives a setting, a pull or a rudder that is none
+  double constexpr inf{std::numeric_limits<double>::infinity()};
+  double constexpr huge{std::numeric_limits<double>::max()};
+  for(double const length : {std::numeric_limits<double>::quiet_NaN(), inf, -inf, -5.0, 0.0, 1e-300, huge}) {
+    ios::rudder_slider rudder;
+    rudder.measure(length);
+    flown hand;
+    hand.throttle.measure(length);
+    hand.down(0);
+    for(double const at : {7.0, -7.0, huge, -huge, 30.0, huge, huge, -huge, -30.0}) {
+      hand.to(at, -at);
+      check(hand.engine >= 20 && hand.engine <= 200, "an odd track takes the throttle out of range");
+      check(hand.throttle.pulled() >= 0 && hand.throttle.pulled() <= slider::deepest, "an odd track pulls the slider off its end");
+      check(std::abs(hand.throttle.steering()) <= 1, "an odd place steers too far");
+      rudder.touch(-at, 0);
+      rudder.move(at);
+      check(std::abs(rudder.value()) <= 1, "an odd rudder is over too far");
+    }
   }
 }
 
@@ -395,6 +464,12 @@ void check_layouts() {
           check(gap >= 7.99, std::format("{} and {} are {:.1f} points apart{}", name, shown[other].first, gap, on));
         }
       }
+      for(std::size_t index{0}; index < row.size(); ++index) {
+        check(gap_between(places.between, places.row[index], false) >= 0, std::format("the pop-out's place is over {}{}", row[index], on));
+      }
+      check(places.between.left >= area.left && places.between.top >= area.top && places.between.left + places.between.width <= area.left + area.width
+              && places.between.top + places.between.height <= area.top + area.height && places.between.width >= 0 && places.between.height >= 0,
+            "the pop-out's place is off the screen" + on);
       check(places.travel >= 110, std::format("the throttle has {:.0f} points to move in{}", places.travel, on));
       double const top{places.idle - places.travel - places.knob / 2};
       double const foot{places.idle + slider::deepest + places.knob / 2};
@@ -411,6 +486,11 @@ void check_layouts() {
       std::cout << std::format("{}{}: the throttle moves {:.0f} points, the rudder is {:.0f} across, the row's buttons {:.0f}, the guns {:.0f} and the rest {:.0f}\n", each.name,
                                panel ? "" : " without the gauges", places.travel, places.rudder.width, places.row[0].width, places.guns.width, places.missile.width);
     }
+  }
+  // An area that is none is laid out all the same, somehow.
+  for(double const odd : {-1.0, 1e300, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+    ios::lay_out_flight({odd, odd, odd, odd}, ios::menu_place{odd, odd, odd, odd});
+    ios::lay_out_flight({0, 0, odd, odd}, ios::menu_place{odd, 0, 50, odd});
   }
   for(double const size : {0.0, 1.0, 50.0}) {
     auto const places{ios::lay_out_flight({0, 0, size, size}, ios::menu_place{0, 0, size, size})};
@@ -497,6 +577,7 @@ int main() {
   check_record();
   check_others();
   check_rudder();
+  check_odd();
   check_fuzz();
   check_layouts();
   check_session();

@@ -251,8 +251,8 @@ tap_menus() {
 }
 
 # The flight controls, in an aircraft parked on the ground: the rudder dragged right, the guns touched, the brakes pulled,
-# and the throttle, still idling, dragged up. The game's own record must say that each did as much as it was dragged, and
-# that the engine stayed where it was left.
+# and the throttle, still idling, dragged up. The session's record must say that each was dragged as far as it was, and, in
+# the lines the game gives of the aircraft, that its rudder, positive to the left, its brakes and its engine had it.
 slide_controls() {
   by_finger "$1" 'flight controls: ' "$flight_places" 'drag touch drag drag' --theatre=white_sands --renderer=gpu --parked || return
   recorded "$worked" 'slide control=rudder left=0\.00 right=0\.6[0-9] held='
@@ -260,6 +260,8 @@ slide_controls() {
   recorded "$worked" 'slide control=brakes held=[0-9.]+ steer=0\.00$'
   recorded "$worked" 'slide control=throttle from=20 to=20 held='
   recorded "$worked" 'slide control=throttle from=20 to=1[12][0-9] held='
+  recorded "$worked" 'flight .* rudder=-3[0-9][0-9]$'
+  recorded "$worked" 'flight .* brakes=1 '
   recorded "$worked" 'flight .* throttle=1[12][0-9] '
 }
 
