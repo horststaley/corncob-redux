@@ -6,8 +6,8 @@ its north car park and fly down its walkways, over its roofs, or land and walk.
 
 It has five big stores, some sixty shops with made-up names, a tall tree with
 twinkling lights in the plaza, Santa in a pavilion with a line of alien children
-waiting, and shoppers walking about. It has no missions: nothing here can be
-attacked and nothing attacks.
+waiting, and shoppers walking about. It has [one mission](#the-mission), and
+nothing here attacks until you hit one of its flying saucers.
 
 It is the world `other_worlds/snowmall`, last in the Other Worlds menu, with its
 own career files like any other world's; it is not one that completing the
@@ -17,9 +17,72 @@ briefing in a TWR, and its shops and snow as [world
 scenery](../world-scenery.md). [assets/worlds/snowmall/provenance.json](../../assets/worlds/snowmall/provenance.json)
 lists each file.
 
+## The mission
+
+**Present Danger**: five flying saucers hover over the car parks. They are after
+the presents under the big tree. Shoot all five down and the mission is won, with
+the usual message, score and career record. F2 lists it with its briefing, and
+starts it in the air west of the runway; it can be flown from the runway or on
+foot just as well.
+
+**The mall can still be explored in peace.** The saucers doze at their posts, 450
+up, over every roof, and leave you alone until you hit one. The first hit on any
+of them, a stray shot or a collision included, wakes all that are left. The game's
+radio box says so. Then they fly as the original's saucers do, circling the runway,
+and send homing KLAs. They are of the original's strength 1, where 0 is the weakest
+and 7 the strongest.
+
+Nobody else is in it. The shoppers, Santa and the children are scenery, which
+nothing can hit or aim at, and the mission's text never says otherwise.
+
+**A saucer shot down bursts in the air.** The original's falls first, and breaks up
+near the ground. Over the mall it would come down through roofs and walkways.
+
+**No saucer brings itself down.** The original's also drop bombs near the runway and
+fire anti-aircraft shells, and the mall's do neither. The bombs would fall among the
+cars, or go off beside the saucer that dropped them. The shells burst at your height,
+so one from a saucer level with you would burst beside that saucer. With them, a
+pilot who woke the saucers and then only chased them, without firing again, still
+won 43 flights of 192.
+
+**On the next flight, the saucers you left are asleep again**, and whole. They take
+the first posts of these: the north car park, the north-east one, the west one, the
+one by the boulevard, and the one west of Snowstrom. Those shot down stay down. A
+mall career saved before the mission existed keeps its scores and all else it had,
+and is given the five saucers, once.
+
+[tests/saucer_posts_checks.cpp](../../tests/saucer_posts_checks.cpp) flies it by the
+player's own controls: flights that win it, flights that lose it, and one visitor on
+foot and one in the air who only look round and are left alone. It also checks the
+rule below, and that a career saved in any other world loads byte for byte as it
+was saved.
+
+![The mission's saucers over the north and north-east car parks](saucers.jpg)
+
+![A saucer dozing over the west car park](saucer.jpg)
+
+### The one rule the mall changes
+
+The original puts saucers to sleep too, in some of its worlds, but only at strength
+4 and up, and each wakes alone, once it has lost half its health. So a world can
+choose otherwise. `world::theatre` has a `saucers` setting:
+
+- `none` is the original's behaviour, exactly as before. Every other world keeps
+  it; no file sets it.
+- `asleep` is the mall's: objective saucers of any strength stay at their posts.
+- `awake` is what the first hit turns `asleep` into, for the rest of the flight.
+
+With either of the last two, saucers drop no bombs and fire no shells, and one shot
+down bursts at once.
+A saved career doesn't hold the setting; it is taken again from the world, as
+[COBWORKS's](../cobworks) forcefield rule is. What it does hold is the world's
+edition, in a byte of the original's file that nothing reads, the first tile's
+storage flags: 1 since the mission, 0 before. That is how a save from before is
+known, and why it gets the saucers only once.
+
 ## The layout
 
-![The mall's plan: the big stores in red, other shops in tan, car parks in blue-grey, garages in green-grey, walkways in light grey](map.png)
+![The mall's plan: the big stores in red, other shops in tan, car parks in blue-grey, garages in green-grey, walkways in light grey, the saucers' posts in green](map.png)
 
 Buildings, walkways, car parks and roads are where a real open-air mall's are,
 from OpenStreetMap's data: © [OpenStreetMap
@@ -122,8 +185,8 @@ Working out where the 77,000 flakes are, and which 14,000 or so show round the
 eye, takes about 0.7 ms of that, in either renderer. The rest is drawing them. The
 other work moves these figures from run to run by more than the snow costs.
 
-The CPU renderer draws about 1,900 polygons for the long-walk still and 2,560 for the
-overview, and the checks hold views much like them under 2,100 and 2,900.
+The CPU renderer draws about 1,970 polygons for the long-walk still and 2,620 for the
+overview, and the checks hold views much like them under 2,200 and 2,900.
 The cockpit's mirror draws the view behind as well: the scripted flight below
 draws 4,700 to 6,770 a frame in all at 640x350, where COBWORKS's draws up to 7,200.
 Three things keep that down:
@@ -161,7 +224,9 @@ their paths.
 ## The Nintendo 64
 
 The [N64 port](../../ports/n64) flies White Sands alone, so the mall can't be
-chosen there. Its files are on the cartridge with the other worlds'.
+chosen there. Its files are on the cartridge with the other worlds'. The saucers'
+setting is fixed at `none` when that port is compiled, so its program is the same
+with it as without.
 
 ## Pictures
 

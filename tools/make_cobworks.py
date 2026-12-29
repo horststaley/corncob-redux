@@ -1209,8 +1209,9 @@ def objects():
     return result, start
 
 
-def theatre(placed, start, sky=SKY, ground=GROUND):
-    """The objects as the original's 64-tile CCT stream, with XOR type words as the base game's files have them."""
+def theatre(placed, start, sky=SKY, ground=GROUND, edition=0):
+    """The objects as the original's 64-tile CCT stream, with XOR type words as the base game's files have them. The
+    edition, in the first tile's storage byte, which nothing else reads here, tells a world's saved copies apart from later ones."""
     origin, tile = -128 * 65536, 32 * 65536
     sky_ground = (sky[0] << 32) | (sky[1] << 26) | (sky[2] << 20) | (ground[0] << 14) | (ground[1] << 8) | (ground[2] << 2)
     colours = sky_ground.to_bytes(5, 'big')
@@ -1222,7 +1223,7 @@ def theatre(placed, start, sky=SKY, ground=GROUND):
     for row in range(8):
         for column in range(8):
             here = [(p, item) for p, item in stored if (p[0] - origin) // tile == column and (p[1] - origin) // tile == row]
-            output += struct.pack('<IHHHB', 0x00656950, column, row, len(here), 0) + colours
+            output += struct.pack('<IHHHB', 0x00656950, column, row, len(here), 0 if row or column else edition) + colours
             for (x, y, z), item in here:
                 low_x, low_y = x & 0xffff, y & 0xffff
                 packed = ((x >> 16) & 31) | (((y >> 16) & 31) << 5) | (((z >> 16) & 31) << 10)
@@ -1314,13 +1315,13 @@ def compass(dx, dy):
     return points[round(math.degrees(math.atan2(dy, dx)) / 22.5) % 16]
 
 
-def mission_briefing(mission, home):
+def mission_briefing(mission, home, origin=(STORE_X, STORE_Y)):
     """A mission as the original's tower briefings give one: its name, direction, distance and difficulty from the
-    airstrip, its start, and its story."""
+    airstrip, its start, and its story. Its places are from `origin`."""
     dx, dy = mission.orb[0] - home[0], mission.orb[1] - home[1]
     miles = max(1, round(math.hypot(dx, dy) / 1609))
     x, y, z, heading = mission.start
-    start = (round((STORE_X + x) * 100), round((STORE_Y + y) * 100), round(z * 100), round(heading * 65536 / 360) % 65536)
+    start = (round((origin[0] + x) * 100), round((origin[1] + y) * 100), round(z * 100), round(heading * 65536 / 360) % 65536)
     return f'''
  Mission Code Name : {mission.name}
  Direction         : {compass(dx, dy)}

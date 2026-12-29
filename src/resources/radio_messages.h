@@ -17,6 +17,8 @@ enum class radio_notice {
   leave_aircraft,
   leave_on_foot,
   ground_steering,
+  // The fork's own, for the mall: the original has no such message.
+  saucers_awake,
   count,
 };
 struct message_box {

@@ -53,6 +53,8 @@ VIEWS = [
     ('spaceware', 'Restoration Spaceware and its roof garden, from the south-east', camera((-160, 25, 420), (-190, 80, 200))),
     ('snowstrom', 'Snowstrom across the south road', camera((130, -370, 380), (165, -470, 100))),
     ('on-foot', 'the plaza at a walking pilot\'s height', camera((33, -178, 9), (68, -215, 50))),
+    ('saucers', 'the mission\'s saucers over the north and north-east car parks', camera((-125, 215, 150), (20, 200, 300))),
+    ('saucer', 'a saucer dozing over the west car park', camera((-215, -75, 330), (-180, -20, 430), 70)),
     ('car-park', 'over the north car park and its runway, 150 up', camera((-125, 215, 150), (20, 225, 20))),
 ]
 

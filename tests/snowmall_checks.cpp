@@ -277,19 +277,37 @@ std::vector<awning> umbrellas(world::theatre const &mall) {
 }
 
 void world_checks() {
-  // The mall: a runway, its tower and four aircraft, nothing to fight, and all of it in the start's neighbourhood.
+  // The mall: a runway, its tower and four aircraft, one mission's five saucers, and all of it in the start's neighbourhood.
   auto const mall{world::load_theatre(mall_name)};
   auto count{[&](world::object_type const type){return std::ranges::count(mall.objects, type, &world::placed_object::type);}};
   using type = world::object_type;
   require(mall.scenery && mall.scenery->snow && !mall.scenery->snow->shelters.empty(), "it doesn't snow in the mall");
-  require(count(type::aircraft) == 4 && count(type::control_tower) == 1 && count(type::generator_orb) == 0 && mall.missions.empty(), "the mall is not a runway and its shops alone");
+  require(count(type::aircraft) == 4 && count(type::control_tower) == 1 && count(type::generator_orb) == 0, "the mall is not a runway and its shops");
+  require(count(type::objective_saucer) == 5 && mall.objects.size() == 21 && mall.missions.size() == 1, "the mall has more to fight than its mission's five saucers");
   require(std::ranges::all_of(mall.objects, [&](auto const &object){return world::in_active_neighbourhood(object.position, mall.start);}), "an object is outside the mall's neighbourhood");
   require(world::load_theatre(mall_name).scenery == mall.scenery, "the mall's scenery is parsed again for every copy");
   for(std::string_view const store : {"spaceys", "neiman_martians", "zoomingdales", "snowstrom", "restoration_spaceware"}) {
     require(std::ranges::any_of(mall.scenery->models, [&](auto const &model){return model.name.starts_with(store);}), "a big store is missing");
   }
-  // a roof over a walkway is solid down its slopes, and a slanting wall where it is drawn
   auto const solid{resources::solid_boxes(*mall.scenery)};
+  // Each saucer waits over open ground, 100 above the highest roof and as far as two aircraft's lengths from any wall below,
+  // well away from Santa, and in the mission's own words nobody else is in it.
+  for(auto const &object : mall.objects | std::views::filter([](auto const &object){return object.type == type::objective_saucer;})) {
+    auto const &at{object.position};
+    require(std::hypot(at.x - 948'400.0, at.y - 1'152'000.0) > 250'000, "a saucer waits over Santa");
+    for(auto const &box : solid | std::views::filter([](auto const &box){return !box.camera_only;})) {
+      require(at.z > box.high.z + 10'000, "a saucer waits no higher than a roof");
+      require(at.x < box.low.x - 10'400 || at.x > box.high.x + 10'400 || at.y < box.low.y - 10'400 || at.y > box.high.y + 10'400, "a saucer waits over a building");
+    }
+  }
+  auto const &mission{mall.missions.front()};
+  require(mission.title.contains("Present Danger") && std::ranges::none_of(solid, [&](auto const &box){
+    return mission.position.x > box.low.x && mission.position.x < box.high.x && mission.position.y > box.low.y && mission.position.y < box.high.y;
+  }), "the mall's mission doesn't start in the open");
+  for(std::string_view const word : {"Santa", "child", "shopper", "people"}) {
+    require(!mall.briefing.contains(word), "the mall's briefing brings its people into the fight");
+  }
+  // a roof over a walkway is solid down its slopes, and a slanting wall where it is drawn
   auto stopped{[&](maths::world_position const &at){
     return std::ranges::any_of(solid, [&](resources::solid_box const &box){
       return !box.camera_only && at.x > box.low.x && at.x < box.high.x && at.y > box.low.y && at.y < box.high.y && at.z > box.low.z && at.z < box.high.z;
@@ -562,7 +580,7 @@ void rendering_checks() {
     graphics::camera view;
     unsigned int most;
   } const views[]{
-    {{.position{926'800, 1'504'000, 9'000}, .attitude{.heading{49'152}}, .cockpit{false}}, 2'100},
+    {{.position{926'800, 1'504'000, 9'000}, .attitude{.heading{49'152}}, .cockpit{false}}, 2'200},
     {{.position{646'000, 752'000, 260'000}, .attitude{.heading{9'400}, .pitch{3'700}}, .cockpit{false}}, 2'900},
     {{.position{982'000, 1'016'000, 12'000}, .attitude{.heading{59'500}}, .cockpit{false}}, 1'700},
   };

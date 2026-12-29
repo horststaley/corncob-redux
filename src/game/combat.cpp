@@ -445,6 +445,8 @@ contact_continuation combat::damage(unsigned int const index, world::placed_obje
   }
   if(!object.has(world::object_flag::collision_callback)) return original_partner;
   using enum world::object_type;
+  // One hit wakes every saucer at its post.
+  if(object.type == objective_saucer && theatre.saucers == world::saucer_posts::asleep) theatre.set_saucers(world::saucer_posts::awake);
   // Slalom changes these collision handlers as well as their geometry: trees are inert; BMRTIM calls GMDEST for the farm.
   if(theatre.slalom && (object.type == shell || object.type == mortar)) return original_partner;
   world::object_type const damage_handler{theatre.slalom && object.type == saucer ? fuel_dump : object.type};
@@ -622,6 +624,11 @@ contact_continuation combat::damage(unsigned int const index, world::placed_obje
     object.flags &= static_cast<uint16_t>(~8u);
     this->explosion(object.position);
     scatter(object, 9, fragment_pattern::outward, tick_step);
+    if(object.type == objective_saucer && theatre.saucers != world::saucer_posts::none) {
+      // One with a post is gone at once, rather than fall on whatever is below.
+      object.flags = 0;
+      break;
+    }
     object.motion.spin = maths::fixed_vector{static_cast<int16_t>(random.below(4000)), static_cast<int16_t>(random.below(4000)),
       static_cast<int16_t>(random.below(4000))};
     break;

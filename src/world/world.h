@@ -199,6 +199,17 @@ enum class forcefield_rule : uint8_t {
   target_orbs,
 };
 
+// What the world's objective saucers do, and what becomes of one shot down.
+enum class saucer_posts : uint8_t {
+  // The original's, for every original world: each sleeps or flies by its own strength and health, and falls when shot down.
+  none,
+  // A fork world's own choice: whatever their strength, all stay at their posts until one is hit, and one shot down bursts
+  // in the air.
+  asleep,
+  // One has been hit: all that are left fly, for the rest of the flight.
+  awake,
+};
+
 struct theatre {
   bool expansion{false};
   static unsigned int constexpr columns{8};
@@ -228,6 +239,14 @@ struct theatre {
   std::shared_ptr<resources::replacement_bank const> models;
   // Always any_orb for the original worlds.
   forcefield_rule forcefields{forcefield_rule::any_orb};
+  // Always none for the original worlds. The N64 flies no other, so it is fixed there, and its program has no code for more.
+#ifdef N64
+  static saucer_posts constexpr saucers{saucer_posts::none};
+  static void set_saucers(saucer_posts) noexcept {}
+#else
+  saucer_posts saucers{saucer_posts::none};
+  void set_saucers(saucer_posts const value) noexcept {saucers = value;}
+#endif
 
   // The first slot from this one on that may hold an object; the number of slots when none does.
   unsigned int next_object(unsigned int index) const noexcept;
