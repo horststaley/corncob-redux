@@ -120,9 +120,9 @@ void walking_checks() {
 
 void slow_checks() {
   /// Sides as long as an axis allows at the slowest whole speed, in a corner of the world: the clock's last second still moves it by one
-  constexpr int32_t east{std::numeric_limits<int32_t>::max()};
-  constexpr int32_t south{std::numeric_limits<int32_t>::min()};
-  constexpr int32_t most{1'000'000};
+  int32_t constexpr east{std::numeric_limits<int32_t>::max()};
+  int32_t constexpr south{std::numeric_limits<int32_t>::min()};
+  int32_t constexpr most{1'000'000};
   auto slow{walker({{east, south, 0}, {east - most, south, 0}, {east - most, south + most, 0}, {east, south + most, 0}}, 1)};
   follows(slow, {
     {0, {east, south, 0}, 32'768}, {1, {east - 1, south, 0}, 32'768}, {999'999, {east - most + 1, south, 0}, 32'768}, {1'000'000, {east - most, south, 0}, 16'384},
@@ -136,7 +136,7 @@ void slow_checks() {
 }
 
 void short_lap_checks() {
-  /// A lap of 0.4 milliseconds, at the greatest speed: each quarter of it is told apart, after 2,500,000,000 laps too
+  /// A lap of 0.4 milliseconds, at the greatest speed: the way out and the way back are told apart, after 2,500,000,000 laps too
   auto const quick{walker({{0, 0, 0}, {20, 0, 0}}, 100'000)};
   for(double const laps : {0.0, 0.4, 1'000.0, 1'000'000.0}) {
     follows(quick, {{laps + 0.00005, {5, 0, 0}, 0}, {laps + 0.0001, {10, 0, 0}, 0}, {laps + 0.00025, {15, 0, 0}, 32'768}, {laps + 0.0003, {10, 0, 0}, 32'768}});
@@ -204,7 +204,7 @@ resources::scenery_stroller any_stroller(std::mt19937_64 &random) {
   auto const reach{static_cast<int64_t>(spread(1, 500'000))};
   bool const uneven{whole(0, 1) == 0};                                         // each point with a reach of its own, for long sides beside short ones
   std::vector<point> loop;
-  constexpr int32_t furthest{std::numeric_limits<int32_t>::max() - 500'000};   // so that no point is past the world's edge
+  int32_t constexpr furthest{std::numeric_limits<int32_t>::max() - 500'000};   // so that no point is past the world's edge
   point const middle{static_cast<int32_t>(whole(-furthest, furthest)), static_cast<int32_t>(whole(-furthest, furthest)), 0};
   for(auto count{whole(1, 64)}; count != 0; --count) {
     if(!loop.empty() && whole(0, 5) == 0) {
