@@ -683,6 +683,12 @@ if(BUILD_TESTING)
   corncob_check(flight_controls_checks ios_flight_controls)
   target_sources(flight_controls_checks PRIVATE ports/ios/src/flight_controls.cpp ports/ios/src/flight_controls.h)
   set_source_files_properties(ports/ios/src/flight_controls.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
+  # The buttons over the iOS game and a game controller: where each is, and what a finger or a press on it does.
+  corncob_check(pad_checks ios_pad)
+  target_sources(pad_checks PRIVATE ports/ios/src/controller.cpp ports/ios/src/controller.h ports/ios/src/flight_controls.cpp ports/ios/src/flight_controls.h
+    ports/ios/src/menu_settings.cpp ports/ios/src/menu_settings.h ports/ios/src/pad.cpp ports/ios/src/pad.h ports/ios/src/touch_game.h ports/ios/src/launch_options.h
+    ports/ios/src/tilt.h ports/ios/src/walking_tilt.h ports/ios/src/weapon_outline.cpp ports/ios/src/weapon_outline.h)
+  set_source_files_properties(ports/ios/src/pad.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
   # The iOS game's record of a play session, in C++ and POSIX, checked where there is POSIX; and its reader, on a session
   # the check leaves, where there is Python.
   if(NOT WIN32)

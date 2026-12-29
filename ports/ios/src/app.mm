@@ -22,6 +22,7 @@
 #include <vector>
 #include <os/proc.h>
 #include <sys/sysctl.h>
+#include "controller.h"
 #include "game/front_end.h"
 #include "game/preferences.h"
 #include "hid_keys.h"
@@ -59,92 +60,6 @@ NSString *const sending_setting{@"sendSessions"};
 NSTimeInterval constexpr brief_absence{10};
 
 namespace telemetry = corncob::ios::telemetry;
-
-// Each on-screen button by the name the session's record gives it, every one of them in order, those for the game's
-// controls, MORE's pop-out's among them, by the control's name.
-using corncob::game::control_id;
-std::array<std::pair<control_id, std::string_view>, corncob::game::control_count> constexpr control_names{{
-  {control_id::roll_left, "roll_left"},
-  {control_id::roll_right, "roll_right"},
-  {control_id::pitch_up, "pitch_up"},
-  {control_id::pitch_down, "pitch_down"},
-  {control_id::rudder_left, "rudder_left"},
-  {control_id::rudder_right, "rudder_right"},
-  {control_id::brakes, "brakes"},
-  {control_id::throttle_up, "throttle_up"},
-  {control_id::throttle_down, "throttle_down"},
-  {control_id::forward, "forward"},
-  {control_id::backward, "backward"},
-  {control_id::strafe_left, "strafe_left"},
-  {control_id::strafe_right, "strafe_right"},
-  {control_id::jump, "jump"},
-  {control_id::drop_through, "drop_through"},
-  {control_id::gun, "gun"},
-  {control_id::pistol, "pistol"},
-  {control_id::cannon, "cannon"},
-  {control_id::missile, "missile"},
-  {control_id::autopilot, "autopilot"},
-  {control_id::flaps, "flaps"},
-  {control_id::rocket, "rocket"},
-  {control_id::eject, "eject"},
-  {control_id::parachute, "parachute"},
-  {control_id::remote, "remote"},
-  {control_id::rear, "rear"},
-  {control_id::cockpit, "cockpit"},
-  {control_id::ground, "ground"},
-  {control_id::look, "look"},
-  {control_id::map, "map"},
-  {control_id::rescue, "rescue"},
-  {control_id::messages, "messages"},
-  {control_id::pause, "pause"},
-  {control_id::bomb, "bomb"},
-  {control_id::charge, "charge"},
-  {control_id::detonate, "detonate"},
-  {control_id::sound, "sound"},
-  {control_id::fast_forward, "fast_forward"},
-  {control_id::first_person, "first_person"},
-  {control_id::third_person, "third_person"},
-  {control_id::turn_left, "turn_left"},
-  {control_id::turn_right, "turn_right"},
-  {control_id::look_up, "look_up"},
-  {control_id::look_down, "look_down"},
-}};
-static_assert([]{
-  for(std::size_t at{0}; at < control_names.size(); ++at) {
-    if(static_cast<std::size_t>(control_names[at].first) != at) return false;
-  }
-  return true;
-}(), "control_names has each control once, in order");
-std::array<std::pair<pad_button, std::string_view>, 19> constexpr button_names{{
-  {pad_button::view, "view"},
-  {pad_button::recentre, "level"},
-  {pad_button::menu, "menu"},
-  {pad_button::more, "more"},
-  {pad_button::mission, "mission"},
-  {pad_button::score, "score"},
-  {pad_button::help, "help"},
-  {pad_button::up, "up"},
-  {pad_button::down, "down"},
-  {pad_button::left, "left"},
-  {pad_button::right, "right"},
-  {pad_button::accept, "ok"},
-  {pad_button::back, "back"},
-  {pad_button::keyboard, "keyboard"},
-  {pad_button::sensitivity, "tilt"},
-  {pad_button::telemetry, "log"},
-  {pad_button::sending, "send"},
-  {pad_button::throttle, "throttle"},
-  {pad_button::rudder, "rudder"},
-}};
-
-std::string_view pad_name(corncob::ios::pad_tap const tap) {
-  if(tap.button == pad_button::control) {
-    auto const at{static_cast<std::size_t>(tap.control)};
-    return at < control_names.size() ? control_names[at].second : "unknown";
-  }
-  auto const found{std::ranges::find(button_names, tap.button, &std::pair<pad_button, std::string_view>::first)};
-  return found == button_names.end() ? "unknown" : found->second;
-}
 
 std::string text_of(NSString *const text) {
   return telemetry::token(text ? text.UTF8String : "");
@@ -297,18 +212,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   bool shown_filling;                                                          // or over the whole screen, with them on it.
   corncob::render::video_size shown_places;                                    // In what places on it are given.
   bool naming;                                                                 // Whether the last frame asked for a name.
-  // The controller's buttons as last seen, to act on each press once.
-  bool pad_menu;
-  bool pad_view;
-  bool pad_up;
-  bool pad_down;
-  bool pad_left;
-  bool pad_right;
-  bool pad_accept;
-  bool pad_back;
-  // A and B, pressed in the menus and still held: not the guns or a missile until let go.
-  bool accept_held_over;
-  bool back_held_over;
+  corncob::ios::controller gamepad;
   corncob::ios::tilt_steps stepper;
   bool captured;
   bool presented;                                                              // Whether a frame has been presented, which the log says
@@ -362,16 +266,10 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   pad.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
   pad.hidden = options.no_controls;
   if(options.show_more) [pad showMore:YES];
-  [pad showSlides:options.slides];
+  [pad model].pose(options.slides);
   __weak CorncobGameController *const weak{self};
-  pad.pressed = ^(corncob::ios::pad_tap const tap, NSTimeInterval const held) {
-    [weak notePress:tap held:held];
-  };
-  pad.slid = ^(std::string const &fields) {
-    [weak noteSlide:fields];
-  };
-  __block std::string said;
-  pad.placed = ^(std::string const &places) {
+  [pad model].record = [weak](std::string_view const kind, std::string const &fields){[weak note:kind of:fields];};
+  [pad model].placed = [said = std::string{}](std::string const &places) mutable {
     if(places == said) return;
     said = places;
     std::cout << "flight controls: " << places << std::endl;
@@ -390,7 +288,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   sender = [[CorncobSessionSender alloc] initWithFolder:[documents URLByAppendingPathComponent:@"telemetry" isDirectory:YES]];
   NSNumber *const recording{[NSUserDefaults.standardUserDefaults objectForKey:telemetry_setting]};
   if(options.telemetry.value_or(recording ? recording.boolValue : true)) [self startSession];
-  pad.recording = session ? @"LOG ON" : @"LOG OFF";
+  [pad labelRecording:session ? @"LOG ON" : @"LOG OFF"];
   [self updateSending];
   started = CACurrentMediaTime();
   link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
@@ -434,7 +332,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   auto const buttons{corncob::ios::every_pad_button(sender != nil)};
   auto listed{[](std::vector<corncob::ios::pad_tap> const &taps){
     std::string names;
-    for(auto const tap : taps) names += (names.empty() ? "" : ",") + std::string{pad_name(tap)};
+    for(auto const tap : taps) names += (names.empty() ? "" : ",") + std::string{corncob::ios::pad_name(tap)};
     return names;
   }};
   // With what the menus list, tapped itself.
@@ -474,16 +372,13 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 - (void)updateSending {
   if(!sender) return;
   bool const on{[self sendsSessions]};
-  pad.sending = on ? @"SEND ON" : @"SEND OFF";
+  [pad labelSending:on ? @"SEND ON" : @"SEND OFF"];
   [sender allow:logging && on];
 }
 
-- (void)notePress:(corncob::ios::pad_tap)tap held:(NSTimeInterval)held {
-  if(session) session->line("touch", "control={} held={:.3f}", pad_name(tap), held);
-}
-
-- (void)noteSlide:(std::string const &)fields {
-  if(session) session->write("slide", fields);
+// What the pad's fingers did, as it tells it.
+- (void)note:(std::string_view)kind of:(std::string const &)fields {
+  if(session) session->write(kind, fields);
 }
 
 - (void)noteThermal {
@@ -584,7 +479,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     [self startPart];
     if(!session) {
       logging = false;
-      pad.recording = @"LOG OFF";
+      [pad labelRecording:@"LOG OFF"];
       [self updateSending];
     }
   }
@@ -702,7 +597,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       CGFloat const scale{[self scale]};
       CGRect const gauges{CGRectMake((placed.origin.x + shown.gauges->left * across) / scale, (placed.origin.y + shown.gauges->top * down) / scale,
                                      shown.gauges->width * across / scale, shown.gauges->height * down / scale)};
-      scene.gauges = [pad convertRect:gauges fromView:self.view];
+      CGRect const on_pad{[pad convertRect:gauges fromView:self.view]};
+      scene.gauges = {on_pad.origin.x, on_pad.origin.y, on_pad.size.width, on_pad.size.height};
     }
   }
   return scene;
@@ -1012,50 +908,28 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   if(game) game->cancel_menu_touch();
 }
 
+// The first extended gamepad, as the player's hands.
 - (void)controller:(corncob::ios::hands &)held flying:(bool)flying {
-  /// The first extended gamepad: its left stick flies, its right stick's x steers on the ground and yaws, the triggers
-  /// work the throttle; A fires, B launches a missile, X brakes, Y changes the view and Menu opens the menu. In the
-  /// menus, the D-pad, A and B work the arrows, OK and Back
-  GCExtendedGamepad *const gamepad{GCController.current.extendedGamepad};
-  if(!gamepad) return;
-  auto edge{[](bool &was, bool const now){
-    bool const pressed{now && !was};
-    was = now;
-    return pressed;
-  }};
-  bool const menu{edge(pad_menu, gamepad.buttonMenu.pressed)};
-  bool const view{edge(pad_view, gamepad.buttonY.pressed)};
-  bool const up{edge(pad_up, gamepad.dpad.up.pressed)};
-  bool const down{edge(pad_down, gamepad.dpad.down.pressed)};
-  bool const left{edge(pad_left, gamepad.dpad.left.pressed)};
-  bool const right{edge(pad_right, gamepad.dpad.right.pressed)};
-  bool const accept{edge(pad_accept, gamepad.buttonA.pressed)};
-  bool const back{edge(pad_back, gamepad.buttonB.pressed)};
-  accept_held_over = accept_held_over && gamepad.buttonA.pressed;
-  back_held_over = back_held_over && gamepad.buttonB.pressed;
-  held.controller = true;
-  if(flying) {
-    held.stick_x = gamepad.leftThumbstick.xAxis.value;
-    held.stick_y = -gamepad.leftThumbstick.yAxis.value;
-    held.rudder = gamepad.rightThumbstick.xAxis.value;
-    held.throttle_up = held.throttle_up || gamepad.rightTrigger.pressed;
-    held.throttle_down = held.throttle_down || gamepad.leftTrigger.pressed;
-    held.gun = held.gun || (gamepad.buttonA.pressed && !accept_held_over);
-    held.missile = held.missile || (gamepad.buttonB.pressed && !back_held_over);
-    held.brakes = held.brakes || gamepad.buttonX.pressed;
-    if(menu) [self press:keys::escape];
-    if(view) [self changeView];
-  } else {
-    if(up) [self press:keys::up];
-    if(down) [self press:keys::down];
-    if(left) [self press:keys::left];
-    if(right) [self press:keys::right];
-    if(accept) [self press:keys::enter];
-    if(back || menu) [self press:keys::escape];
-    // Held in the menus, however they came to be held.
-    accept_held_over = gamepad.buttonA.pressed;
-    back_held_over = gamepad.buttonB.pressed;
-  }
+  GCExtendedGamepad *const now{GCController.current.extendedGamepad};
+  if(!now) return;
+  auto const pressed{gamepad.work({
+    .stick_x{now.leftThumbstick.xAxis.value},
+    .stick_y{-now.leftThumbstick.yAxis.value},
+    .rudder{now.rightThumbstick.xAxis.value},
+    .throttle_up{now.rightTrigger.pressed == YES},
+    .throttle_down{now.leftTrigger.pressed == YES},
+    .a{now.buttonA.pressed == YES},
+    .b{now.buttonB.pressed == YES},
+    .x{now.buttonX.pressed == YES},
+    .y{now.buttonY.pressed == YES},
+    .menu{now.buttonMenu.pressed == YES},
+    .up{now.dpad.up.pressed == YES},
+    .down{now.dpad.down.pressed == YES},
+    .left{now.dpad.left.pressed == YES},
+    .right{now.dpad.right.pressed == YES},
+  }, flying, held)};
+  for(int const key : pressed.keys) [self press:key];
+  if(pressed.view) [self changeView];
 }
 
 - (void)tick:(CADisplayLink *)sender {
@@ -1077,7 +951,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 - (void)advance {
   @autoreleasepool {
     corncob::ios::hands held;
-    for(auto const tap : [pad takeTaps]) {
+    for(auto const tap : [pad model].take_taps()) {
       switch(tap.button) {
       case pad_button::control:
         game->control(tap.control);
@@ -1087,25 +961,6 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
         break;
       case pad_button::recentre:
         centre.level([self clock]);
-        break;
-      case pad_button::menu:
-      case pad_button::back:
-        [self press:keys::escape];
-        break;
-      case pad_button::up:
-        [self press:keys::up];
-        break;
-      case pad_button::down:
-        [self press:keys::down];
-        break;
-      case pad_button::left:
-        [self press:keys::left];
-        break;
-      case pad_button::right:
-        [self press:keys::right];
-        break;
-      case pad_button::accept:
-        [self press:keys::enter];
         break;
       case pad_button::keyboard:
         if(typing.isFirstResponder) {
@@ -1126,15 +981,6 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
         [pad announce:[self sensitivityLabel] for:2.5];
         break;
       }
-      case pad_button::mission:
-        [self press:keys::function(2)];
-        break;
-      case pad_button::score:
-        [self press:keys::function(3)];
-        break;
-      case pad_button::help:
-        [self press:keys::function(4)];
-        break;
       case pad_button::telemetry:
         if(session) {
           [self stopSession];
@@ -1142,27 +988,26 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
           [self startSession];
         }
         [NSUserDefaults.standardUserDefaults setBool:session != nullptr forKey:telemetry_setting];
-        pad.recording = session ? @"LOG ON" : @"LOG OFF";
+        [pad labelRecording:session ? @"LOG ON" : @"LOG OFF"];
         [self updateSending];
         break;
       case pad_button::sending:
         [NSUserDefaults.standardUserDefaults setBool:![self sendsSessions] forKey:sending_setting];
         [self updateSending];
         break;
-      case pad_button::more:
-      case pad_button::throttle:
-      case pad_button::rudder:
+      default:
+        if(auto const key{corncob::ios::key_of(tap.button)}) [self press:*key];
         break;
       }
     }
-    held.touched = [pad heldControls];
+    held.touched = [pad model].held_controls();
     auto const slides{[pad slides]};
     held.throttle = slides.throttle;
     held.brakes = slides.brakes;
     held.slid_rudder = slides.rudder;
     // The walking hand holds the pad's buttons where a finger would.
     if(char const *const label{game->hand_button()}) {
-      if(auto const under{[pad controlUnder:label]}) held.touched.set(static_cast<std::size_t>(*under));
+      if(auto const under{[pad model].control_under(label)}) held.touched.set(static_cast<std::size_t>(*under));
     }
     double const read_at{[self clock]};
     held.tilt = centre.read([self gravity], [self tiltScreen], [self sensitivity], read_at);
