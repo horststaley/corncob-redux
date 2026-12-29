@@ -119,7 +119,7 @@ void walking_checks() {
 }
 
 void slow_checks() {
-  /// The longest sides at the slowest whole speed, in a corner of the world: the clock's last second still moves it by one
+  /// Sides as long as an axis allows at the slowest whole speed, in a corner of the world: the clock's last second still moves it by one
   constexpr int32_t east{std::numeric_limits<int32_t>::max()};
   constexpr int32_t south{std::numeric_limits<int32_t>::min()};
   constexpr int32_t most{1'000'000};
@@ -154,7 +154,7 @@ void short_lap_checks() {
 }
 
 void uneven_checks() {
-  /// Sides a million times apart in length: the short ones are neither passed over nor lengthened, on any lap
+  /// Sides a million times apart in length: the short ones are neither passed over nor lengthened, on the first lap or the second
   auto uneven{walker({{0, 0, 0}, {1, 0, 0}, {1, 1'000'000, 0}, {0, 1'000'000, 0}}, 1)};
   for(double const laps : {0.0, 2'000'002.0}) {
     follows(uneven, {
@@ -164,7 +164,10 @@ void uneven_checks() {
     });
   }
   uneven.speed = 100'000;
-  follows(uneven, {{0.000'007, {1, 0, 0}, 0}, {5.000'01, {1, 500'000, 0}, 16'384}, {10.000'018, {0, 1'000'000, 0}, 32'768}, {15.000'02, {0, 500'000, 0}, 49'152}});
+  follows(uneven, {
+    {0.000'007, {1, 0, 0}, 0}, {5.000'01, {1, 500'000, 0}, 16'384}, {10.000'018, {0, 1'000'000, 0}, 32'768}, {15.000'02, {0, 500'000, 0}, 49'152},
+    {20.000'027, {1, 0, 0}, 0}, {25.000'03, {1, 500'000, 0}, 16'384}, {30.000'038, {0, 1'000'000, 0}, 32'768},
+  });
 }
 
 void frame_checks() {
@@ -181,6 +184,7 @@ void frame_checks() {
   require(graphics::stroll(still, 999'999.75).frame == 7'999'999 % 16 && graphics::stroll(still, 1'000'000).frame == 0, "a stroller's frames lost count with a late start");
 
   // Of every length the reader takes to ten seconds and every count: the round's last moment never rounds up to a frame past the last.
+  // The round's own end is rounded to a clock that can be just short of it, so the clocks to each side of that one are tried.
   still.start = 0;
   for(unsigned int hundredths{1}; hundredths <= 1'000; ++hundredths) {
     still.frame_time = hundredths / 100.0;
@@ -188,7 +192,7 @@ void frame_checks() {
       still.frames.resize(count);
       double const round{still.frame_time * static_cast<double>(count)};
       require(graphics::stroll(still, std::nextafter(round, 0.0)).frame == count - 1, "a stroller's round ended out of its frames");
-      require(graphics::stroll(still, round).frame == 0, "a stroller's round didn't start again");
+      require(graphics::stroll(still, std::nextafter(round, std::numeric_limits<double>::infinity())).frame == 0, "a stroller's round didn't start again");
     }
   }
 }
@@ -200,7 +204,8 @@ resources::scenery_stroller any_stroller(std::mt19937_64 &random) {
   auto const reach{static_cast<int64_t>(spread(1, 500'000))};
   bool const uneven{whole(0, 1) == 0};                                         // each point with a reach of its own, for long sides beside short ones
   std::vector<point> loop;
-  point const middle{static_cast<int32_t>(whole(-2'147'000'000, 2'147'000'000)), static_cast<int32_t>(whole(-2'147'000'000, 2'147'000'000)), 0};
+  constexpr int32_t furthest{std::numeric_limits<int32_t>::max() - 500'000};   // so that no point is past the world's edge
+  point const middle{static_cast<int32_t>(whole(-furthest, furthest)), static_cast<int32_t>(whole(-furthest, furthest)), 0};
   for(auto count{whole(1, 64)}; count != 0; --count) {
     if(!loop.empty() && whole(0, 5) == 0) {
       loop.push_back(point{loop.back()});
