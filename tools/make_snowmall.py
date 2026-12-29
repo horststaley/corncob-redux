@@ -25,9 +25,12 @@ import json
 import math
 import pathlib
 import sys
+from functools import partial
 
 import make_cobworks as kit
+import snowmall_people as people
 from make_cobworks import BLACK, BLUE, DARK_GREY, LIGHT_BLUE, LIGHT_GREY, LIGHT_RED, RED, WHITE, YELLOW
+from snowmall_shops import NEIGHBOURS, SHOPS, Front, neighbour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FOLDER = ROOT / 'assets' / 'worlds' / 'snowmall'
@@ -82,7 +85,7 @@ BUILDINGS = {
     'electric_cars': ([(113, -344), (97, -303), (113, -293), (133, -337)], ONE_STOREY, (LIGHT_GREY, DARK_GREY), False),
     'kitchens': ([(244, -490), (287, -471), (254, -398), (236, -406), (207, -431)], TWO_STOREYS, (STONE, BRICK), False),
 }
-# Roofs over the walkways, on posts, that no snow falls under: the pavilion where Santa will sit, and two canopies. Each
+# Roofs over the walkways, on posts, that no snow falls under: the pavilion where Santa sits, and two canopies. Each
 # is its outline and its height in metres.
 PAVILIONS = {'pavilion': ([(-20, -85), (-20, -66), (7, -66), (7, -85)], 11), 'canopy_west': ([(-21, 0), (-8, 0), (-8, 26), (-21, 26)], 10),
              'canopy_east': ([(52, 47), (64, 47), (64, 66), (52, 66)], 13)}
@@ -116,8 +119,21 @@ ROADS = [
 # The runway lies along the north edge of the north car park, clear of every building beyond its ends.
 RUNWAY_WEST, RUNWAY_Y, RUNWAY_PIECES = -108, 233, 10
 CLEAR_OF_RUNWAY = 15                      # Metres either side of its middle that no car, tree or lamp stands in.
-FAR_FRONTS, FAR_SMALL = 1400, 1200        # How far off shopfronts and small things give way to plainer models, ...
+FAR_FRONTS, FAR_SMALL = 1000, 700         # How far off shopfronts and small things give way to plainer models, ...
 DISTANT_FRONTS, DISTANT_SMALL = 3200, 2400   # ... and those to the plainest.
+SHOP_GOODS, SHOP_SIGNS = 350, 900         # How far off a shop's goods, and the letters of its sign, can still be told.
+FAR_FIGURE = 420                          # And how far off a person's legs, arms and shopping can.
+# Santa's place in the pavilion, the line of children, and the tree in the plaza, in metres.
+SANTA, LINE_X, IN_LINE, TREE = (-1, -80), -8, 16, (64, -200)
+SHOPPERS, CHILDREN = 14, 6                # How many different ones there are.
+CHATTING = [(-18.5, 70), (-10, 35), (-18, -12), (55, 85), (62, 20), (55, -40), (-40, 59), (20, 56), (20, 4), (75, 4), (-30, -73), (30, -70.5), (-8, -120), (0, -150),
+            (25, -168), (101, -180), (2, -112)]
+CAFES = ('pizza', 'sparkles', 'lava', 'flamingo', 'shuttle', 'fangs', 'hummus')     # Where there are tables outside.
+# The ways people walk, each a round in metres, and how many are on it.
+WALKS = [([(-13.6, -40), (-13.6, 112), (-15.2, 112), (-15.2, -40)], 8), ([(57.6, -60), (57.6, 105), (59.2, 105), (59.2, -60)], 4),
+         ([(-5, 58), (48, 58), (48, 59.4), (-5, 59.4)], 3), ([(14, -73), (98, -73), (98, -74.4), (14, -74.4)], 3),
+         ([(102.6, -150), (102.6, 110), (104.2, 110), (104.2, -150)], 4),
+         ([(34, -180), (50.5, -203), (60, -215.5), (84, -215.5), (84, -217), (59, -217), (49, -204), (32.6, -181)], 5)]
 CAR_COLOURS = [RED, BLUE, DARK_GREY, FIR, LIGHT_GREY, BRICK]
 AWNINGS = [RED, FIR, BLUE, LIGHT_RED]
 # The names on the big stores: the building, the side it is on, the letters' colour, the board's, and the letters' cell in world units.
@@ -129,7 +145,6 @@ SIGNS = [
     ('restoration_spaceware', 'RESTORATION\nSPACEWARE', 'south', WHITE, DARK_GREY, 7),
     ('restoration_spaceware', 'RESTORATION\nSPACEWARE', 'east', WHITE, DARK_GREY, 7),
 ]
-kit.FONT.setdefault('\'', ['00100', '00100', '01000', '00000', '00000', '00000', '00000'])
 
 
 def scatter(*numbers):
@@ -259,6 +274,8 @@ class Site:
         self.scenery = kit.Scenery(ORIGIN, PALETTE, 'tools/make_snowmall.py', 'docs/snowmall')
         self.cells = {}
         self.order = []
+        self.standing = []                    # where people stand, in metres
+        self.sat = []                         # and where their tables are
 
     def cell(self, group, x, y):
         """The group's models round here, near, far and distant, in the world's axes."""
@@ -310,7 +327,108 @@ class Site:
         return self.scenery
 
 
-def building(site, name):
+def walls(name):
+    """A building's walls: each one's length, its first end, and its directions along and out."""
+    points = scaled(inset(BUILDINGS[name][0], INSET))
+    result = []
+    for a, b in zip(points, points[1:] + points[:1]):
+        length = math.dist(a, b)
+        along = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
+        result.append((length, a, along, (along[1], -along[0])))
+    return result
+
+
+def longest_wall(name, side):
+    """The longest wall of a building that faces that way."""
+    way = {'north': (0, 1), 'south': (0, -1), 'east': (1, 0), 'west': (-1, 0)}[side]
+    return max(wall for wall in walls(name) if wall[3][0] * way[0] + wall[3][1] * way[1] > 0.7)
+
+
+def nearest_wall(at, shortest):
+    """The wall of a building with shops nearest a place in metres, of those at least so long, and how far along it that is: its building, its number, how
+    far along it, and how far off."""
+    x, y = at[0] * SCALE, at[1] * SCALE
+    found = []
+    for name, (_, _, _, shops) in BUILDINGS.items():
+        for index, (length, a, along, out) in enumerate(walls(name) if shops else ()):
+            if length >= shortest:
+                u = max(0, min(length, (x - a[0]) * along[0] + (y - a[1]) * along[1]))
+                found.append((math.dist((x, y), (a[0] + along[0] * u, a[1] + along[1] * u)), name, index, u))
+    away, name, index, u = min(found)
+    return name, index, u, away
+
+
+def shop_stretches():
+    """Where the shops with a front of their own stand: for each wall, by its building and number, their first and last ends along it and their keys."""
+    result = {}
+    for key, shop in SHOPS.items():
+        name, index, u, away = nearest_wall(shop['at'], shop['width'] * SCALE)
+        half = shop['width'] * SCALE / 2
+        assert away < SCALE * 2 and half <= u <= walls(name)[index][0] - half, (key, away, u, walls(name)[index][0])
+        result.setdefault((name, index), []).append((u - half, u + half, key))
+    for stretches in result.values():
+        stretches.sort()
+        assert all(a[1] <= b[0] for a, b in zip(stretches, stretches[1:])), stretches
+    return result
+
+
+def shopfronts():
+    """The plain shopfronts on each wall, by its building and number: their first and last ends along it, and the number in NEIGHBOURS of the shop whose sign
+    each has, or None."""
+    own, wanted = shop_stretches(), {}
+    for number, (_, _, at) in enumerate(NEIGHBOURS):
+        name, index, u, away = nearest_wall(at, 110)
+        assert away < SCALE * 20, NEIGHBOURS[number]
+        wanted.setdefault((name, index), []).append((u, number))
+    result = {}
+    for name, (_, _, _, shops) in BUILDINGS.items():
+        for index, (length, *_) in enumerate(walls(name) if shops else ()):
+            ends = [0, *(end for u0, u1, _ in own.get((name, index), ()) for end in (u0, u1)), length]
+            fronts = []
+            for begin, end in zip(ends[::2], ends[1::2]):
+                count = max(1, round((end - begin) / 170))
+                fronts += [(begin + (end - begin) * bay / count + 12, begin + (end - begin) * (bay + 1) / count - 12) for bay in range(count)]
+            fronts = [front for front in fronts if front[1] - front[0] >= 50]
+            signs = [None] * len(fronts)
+            for u, number in sorted(wanted.get((name, index), ())):
+                free = [n for n, front in enumerate(fronts) if signs[n] is None and front[1] - front[0] >= 90]
+                assert free, (NEIGHBOURS[number][0], name, index, len(fronts))
+                signs[min(free, key=lambda n: abs(sum(fronts[n]) / 2 - u))] = number
+            result[name, index] = [(*front, sign) for front, sign in zip(fronts, signs)]
+    return result
+
+
+def shop(site, key, title, stretch, wall, tall, looks):
+    """A shop's front in the middle of its stretch of a wall: `looks` draw it near, from afar and from far off, each giving way to the next."""
+    _, a, along, out = wall
+    middle = tuple(a[axis] + along[axis] * sum(stretch) / 2 for axis in (0, 1))
+    models = [site.scenery.model(f'shop_{key}{end}', f'the shop "{title}"{how}')[0]
+              for end, how in (('_distant', ', from far off'), ('_far', ', from afar'), ('', ''))][::-1]
+    for model, look in zip(models, looks):
+        look(Front(model, middle, along, out, tall), (stretch[1] - stretch[0]) / 2)
+    for model, plainer, distance in zip(models, models[1:], (SHOP_GOODS, SHOP_SIGNS)):
+        plainer.boxes.clear()             # The near model's stand for it at any distance.
+        model.far(plainer, distance)
+    site.scenery.place(f'shop_{key}', (0, 0, 0))
+
+
+def open_shops(site):
+    """Every shop with a name: those with fronts of their own, then the signs and goods of those on plain shopfronts."""
+    for (name, index), stretches in shop_stretches().items():
+        for u0, u1, key in stretches:
+            its = SHOPS[key]
+            near, far = its['front'], its['far']
+            shop(site, key, its['name'], (u0, u1), walls(name)[index], BUILDINGS[name][1] * SCALE,
+                 [partial(near, shop=its), partial(near, shop=its, goods=False), partial(far, shop=its)])
+    for (name, index), fronts in shopfronts().items():
+        for u0, u1, number in fronts:
+            if number is not None:
+                shop(site, number, NEIGHBOURS[number][0], (u0, u1), walls(name)[index], BUILDINGS[name][1] * SCALE,
+                     [partial(neighbour, number=number), partial(neighbour, number=number, goods=False),
+                      partial(neighbour, number=number, goods=False, written=False)])
+
+
+def building(site, name, fronts):
     """A building: walls under a lip of snow, a snowy roof with its plant, solid boxes, and shopfronts if it has them."""
     outline, tall, (north_south, east_west), shops = BUILDINGS[name]
     points = scaled(inset(outline, INSET))
@@ -345,6 +463,7 @@ def building(site, name):
             site.polygon(name, colour, [*outer, at(u1, high, gap), at(u0, high, gap)], distant=False, by=middle)
             foot = high + (high - low) * gap / (deep - gap)
             site.cell(name, *middle)[0].shelter([*outer, at(u1, foot, 0), at(u0, foot, 0)])
+
         for part in range(parts):
             u0, u1 = length * part / parts, length * (part + 1) / parts
             panel(colour, u0, u1, 0, top, 0)
@@ -365,11 +484,7 @@ def building(site, name):
                     site.polygon(name, WHITE, [at(s, 0.9, narrow), at(t, 0.9, broad), at(t, 6, 0.5), at(s, 6, 0.5)], far=False,
                                  by=wall((u0 + u1) / 2))
         if shops:
-            bays = max(1, round(length / 170))
-            for bay in range(bays):
-                u0, u1 = length * bay / bays + 12, length * (bay + 1) / bays - 12
-                if u1 - u0 < 50:
-                    continue
+            for bay, (u0, u1, _) in enumerate(fronts[name, index]):
                 awning = AWNINGS[int(scatter(index, bay, len(name), round(a[0])) * len(AWNINGS))]
                 panel(YELLOW, u0, u1 - 34, 8, 46, 0.6, distant=False)
                 panel(BLACK, u1 - 26, u1, 0, 46, 0.6, far=False)
@@ -504,17 +619,7 @@ def entrance(site):
 def store_signs(site):
     """The big stores' names, on boards over their doors."""
     for number, (name, text, side, colour, board, cell) in enumerate(SIGNS):
-        points = scaled(inset(BUILDINGS[name][0], INSET))
-        out = {'north': (0, 1), 'south': (0, -1), 'east': (1, 0), 'west': (-1, 0)}[side]
-        # The longest wall that faces that way.
-        walls = []
-        for a, b in zip(points, points[1:] + points[:1]):
-            length = math.dist(a, b)
-            facing = ((b[1] - a[1]) / length, -(b[0] - a[0]) / length)
-            if facing[0] * out[0] + facing[1] * out[1] > 0.7:
-                walls.append((length, a, b, facing))
-        length, a, b, facing = max(walls)
-        along = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
+        length, a, along, facing = longest_wall(name, side)
         lines = text.split('\n')
         widths = [kit.text_rectangles(line, cell)[1] for line in lines]
         width = max(widths)
@@ -673,6 +778,17 @@ def near_road(x, y, room):
     return False
 
 
+def before_shop(x, y):
+    """Whether a lantern here, in metres, would stand before a shop's own front."""
+    for (name, index), stretches in shop_stretches().items():
+        _, a, along, out = walls(name)[index]
+        dx, dy = x * SCALE - a[0], y * SCALE - a[1]
+        u, depth = dx * along[0] + dy * along[1], dx * out[0] + dy * out[1]
+        if 0 < depth < 10 * SCALE and any(u0 < u < u1 for u0, u1, _ in stretches):
+            return True
+    return False
+
+
 def furnish(site):
     """Cars in the car parks, conifers beside the roads and lanterns down the walkways."""
     buildings = [b[0] for b in BUILDINGS.values()]
@@ -711,22 +827,241 @@ def furnish(site):
                 site.scenery.place(lamp(site), ((x + 4.5) * SCALE, y * SCALE, 0.3))
     for y, xs in ((59.5, range(-74, 100, 24)), (4, range(-60, 100, 24)), (-73.5, range(-70, 100, 24))):
         for x in xs:
-            if not inside_any([p[0] for p in PAVILIONS.values()], x, y, 2) and not inside_any(buildings, x, y, -3):
+            if not inside_any([p[0] for p in PAVILIONS.values()], x, y, 2) and not inside_any(buildings, x, y, -3) and not before_shop(x, y + 2):
                 site.scenery.place(lamp(site), (x * SCALE, (y + 2) * SCALE, 0.3))
+
+
+def figure(site, name, title, near, far, distance, distant=None, pose=''):
+    """A figure's model and its plainer ones for afar and far off, once each: `near`, `far` and `distant` draw them around where it stands, facing along x.
+    Its poses share the plainer ones."""
+    if name + pose not in site.scenery.models:
+        if distant:
+            plainest, new = site.scenery.model(f'{name}_distant', f'{title}, from far off')
+            if new:
+                distant(plainest)
+        plain, new = site.scenery.model(f'{name}_far', f'{title}, from afar')
+        if new:
+            far(plain)
+            if distant:
+                plain.far(plainest, distance * 3)
+        model, _ = site.scenery.model(name + pose, title)
+        near(model)
+        model.far(plain, distance)
+        model.anchor = (0, 0, 0)
+    return name + pose
+
+
+def facing(at, to):
+    """The heading, in whole degrees, from one place to another."""
+    return round(math.degrees(math.atan2(to[1] - at[1], to[0] - at[0])))
+
+
+def stand(site, name, at, heading, z=0.0):
+    site.scenery.place(name, (at[0] * SCALE, at[1] * SCALE, z), heading)
+
+
+def shopper_model(site, look, step=0):
+    """A shopper's model, standing or a step either way."""
+    look %= SHOPPERS
+    return figure(site, f'shopper_{look}', 'a shopper in a winter coat', partial(people.shopper, look=look, step=step), partial(people.shopper_far, look=look),
+                  FAR_FIGURE, partial(people.shopper_distant, look=look), {0: '', -1: '_left', 1: '_right'}[step])
+
+
+def child_model(site, look, hop=0):
+    """An alien child's model, on the ground or `hop` off it."""
+    look %= CHILDREN
+    return figure(site, f'child_{look}', 'an alien child in a bobble hat', partial(people.alien_child, look=look, hop=hop), partial(people.alien_child_far, look=look),
+                  FAR_FIGURE, partial(people.alien_child_distant, look=look), f'_hop{hop}' if hop else '')
+
+
+def shopper(site, look, at, to):
+    """Someone standing about, looking at a place."""
+    site.standing.append(at)
+    stand(site, shopper_model(site, look), at, facing(at, to))
+
+
+def child(site, look, at, to):
+    """A child waiting; every other one can't keep still, and hops twice every few seconds, each in its own time."""
+    site.standing.append(at)
+    if len(site.standing) % 2:
+        stand(site, child_model(site, look), at, facing(at, to))
+        return
+    down, up = child_model(site, look), child_model(site, look, 3)
+    quiet = 7 + len(site.standing) % 5
+    site.scenery.stroll([up, down, up] + [down] * quiet, [(at[0] * SCALE, at[1] * SCALE, 0)], facing(at, to), start=scatter(len(site.standing), 11) * 4, time=0.24)
+
+
+def santas_pavilion(site):
+    """Santa on a stage in the pavilion, facing the long walk, and the alien children in line down it, a candy cane post beside every second one."""
+    figure(site, 'grotto', 'the stage round Santa\'s chair', people.grotto, partial(people.grotto, near=False), 700)
+    for low, high in (people.STAGE, people.DAIS, people.STEP):
+        site.scenery.models['grotto'].solid(low, high)
+    stand(site, 'grotto', SANTA, 90)
+    # He waves twice, then rests the hand.
+    rest, up, down = (figure(site, 'santa', 'Santa on his chair', partial(people.santa, wave=wave), people.santa_far, FAR_FIGURE * 2, pose=pose)
+                      for wave, pose in ((0, ''), (1, '_up'), (-1, '_down')))
+    site.scenery.stroll([up, rest, down, rest] * 2 + [rest] * 6, [(SANTA[0] * SCALE, SANTA[1] * SCALE, 14)], 90, time=0.22)
+    # The line, from beside the stage's step, out from under the roof and up the long walk along the shops.
+    left = 0.0
+    for number in range(IN_LINE):
+        points = [(SANTA[0], SANTA[1] + 6), (LINE_X, SANTA[1] + 10.5), (LINE_X, 0)]
+        at, ahead, along = points[0], SANTA, number * 2.3
+        for a, b in zip(points, points[1:]):
+            length = math.dist(a, b)
+            if along <= length:
+                at, ahead = tuple(a[axis] + (b[axis] - a[axis]) * along / length for axis in (0, 1)), a if number else SANTA
+                break
+            along -= length
+        child(site, number * 5 + number // 6, at, ahead)
+        if number % 2 and at[0] == LINE_X:
+            stand(site, figure(site, 'candy_post', 'a striped post beside the line', people.candy_post, people.candy_post_far, 300), (LINE_X - 1.1, at[1]), 90)
+    # Over the roof's north edge, so that it is read coming down the long walk.
+    tall = PAVILIONS['pavilion'][1]
+    text, cell = 'VISIT SANTA', 4
+    sign, _ = site.scenery.model('santa_sign', f'the sign "{text}"')
+    middle, y, top = -6.5 * SCALE, -65.8 * SCALE, tall * SCALE
+    wide = kit.text_rectangles(text, cell)[1]
+    sign.box((middle - wide / 2 - 10, y - 4, top - 4), (middle + wide / 2 + 10, y, top + 36), RED, top=WHITE)
+    sign.text(text, WHITE, (middle + wide / 2, y + 1, top + 30), (-1, 0), cell)
+    site.scenery.place('santa_sign', (0, 0, 0))
+
+
+def christmas_tree(site):
+    """The tree in the plaza in front of Hermits, half its lights on and then the other half, solid within its branches."""
+    solid, _ = site.scenery.model('tree_tiers', 'what of the Christmas tree is solid')
+    for low, high in people.tree_boxes():
+        solid.solid(low, high)
+    solid.anchor = (0, 0, 0)
+    stand(site, 'tree_tiers', TREE, 0)
+    lit = [figure(site, f'tree_{lit}', 'the Christmas tree', partial(people.big_tree, lit=lit), partial(people.big_tree, lit=lit, sides=8, near=False), 1100)
+           for lit in (0, 1)]
+    site.scenery.stroll(lit, [(TREE[0] * SCALE, TREE[1] * SCALE, 0)], time=0.8)
+
+
+def crowd(site):
+    """People standing about: looking in the windows of the shops with fronts of their own, round the tree, by the line to Santa, and in twos on the walkways."""
+    number = 0
+    for (name, index), stretches in shop_stretches().items():
+        _, a, along, out = walls(name)[index]
+        for u0, u1, _ in stretches:
+            for person in range(1 + number % 2):
+                u, depth = u0 + (u1 - u0) * (0.25 + 0.3 * person + 0.1 * scatter(number, 1)), 52 + 26 * scatter(number, person, 2)
+                at = tuple((a[axis] + along[axis] * u + out[axis] * depth) / SCALE for axis in (0, 1))
+                shopper(site, number * 5 + person * 3, at, (at[0] - out[0], at[1] - out[1]))
+            number += 1
+    for person in range(9):
+        turn = person * 2 * math.pi / 9 + 0.5 * scatter(person, 3)
+        away = 8.5 + 3 * scatter(person, 4)
+        at = (TREE[0] + away * math.cos(turn), TREE[1] + away * math.sin(turn))
+        (child if person % 3 == 2 else shopper)(site, person * 7 + 1, at, TREE)
+    for person, y in enumerate((-70, -62, -52, -43)):
+        shopper(site, person * 3 + 2, (LINE_X - 3.2 - person % 2, y), (LINE_X, y - 1))
+    for pair, (x, y) in enumerate(CHATTING):
+        turn = math.pi * scatter(pair, 5)
+        ends = [(x + side * 1.1 * math.cos(turn), y + side * 1.1 * math.sin(turn)) for side in (-1, 1)]
+        shopper(site, pair * 5 + 3, ends[0], ends[1])
+        (child if pair % 4 == 3 else shopper)(site, pair * 7 + 6, ends[1], ends[0])
+
+
+def cafes(site):
+    """Tables outside the places to eat, two people at each, in out of the snow under an umbrella."""
+    number = 0
+    for (name, index), stretches in shop_stretches().items():
+        _, a, along, out = walls(name)[index]
+        for u0, u1, shop in stretches:
+            if shop not in CAFES:
+                continue
+            for share in (0.12, 0.88):
+                at = tuple((a[axis] + along[axis] * (u0 + (u1 - u0) * share) + out[axis] * 104) / SCALE for axis in (0, 1))
+                look = number % 3
+                table = figure(site, f'cafe_table_{look}', 'two people at a table under an umbrella', partial(people.cafe_table, look=look),
+                               partial(people.cafe_table, look=look, near=False), FAR_FIGURE, partial(people.cafe_table_distant, look=look))
+                if number < 3:
+                    for roof in people.umbrella_roofs():
+                        site.scenery.models[table].shelter(roof)
+                site.sat.append(at)
+                stand(site, table, at, 90 * (number % 2))
+                number += 1
+
+
+def walls_on_the_ground(site):
+    """Every solid box that someone on the ground could walk into, as its west, south, east and north sides in metres."""
+    result = []
+    for name, (x, y, z), heading in site.scenery.pieces:
+        cos, sin = (round(turned(math.radians(heading))) for turned in (math.cos, math.sin))
+        for kind, *corners in site.scenery.models[name].boxes:
+            if kind == 'solid' and corners[0][2] + z < 28 and corners[1][2] + z > 0:
+                xs = [(x + east * cos - north * sin) / SCALE for east, north, _ in corners]
+                ys = [(y + east * sin + north * cos) / SCALE for east, north, _ in corners]
+                result.append((min(xs), min(ys), max(xs), max(ys)))
+    return result
+
+
+def walkers(site):
+    """Shoppers and children on the move: down the walkways and back, some with a child after them, and children running round the tree."""
+    crowded = [(at, 0.8) for at in site.standing] + [(at, 2.2) for at in site.sat]
+    assert all(math.dist(at, table) > 1.8 for at in site.standing for table in site.sat), 'someone stands in a table'
+    for name, (x, y, _), _ in site.scenery.pieces:
+        if name in ('lamp', 'candy_post'):
+            crowded.append(((x / SCALE, y / SCALE), 0.7))
+    for points, _ in PAVILIONS.values():
+        crowded += [((x, y), 1.2) for x, y in points]
+    walls = walls_on_the_ground(site)
+
+    def walled(at, room):
+        return any(west - room < at[0] < east + room and south - room < at[1] < north + room for west, south, east, north in walls)
+    for at in site.standing:
+        assert not walled(at, 0.5), f'someone at {at} stands in a wall'
+    for at in site.sat:
+        assert not walled(at, 1.6), f'a table at {at} stands in a wall'
+
+    def check(points):
+        for a, b in zip(points, points[1:] + points[:1]):
+            for step in range(int(math.dist(a, b) * 2) + 1):
+                t = step / (int(math.dist(a, b) * 2) + 1)
+                at = tuple(a[axis] + (b[axis] - a[axis]) * t for axis in (0, 1))
+                for other, room in crowded:
+                    assert math.dist(at, other) >= room, f'a walker at {at} walks into what stands at {other}'
+                assert not walled(at, 0.5), f'a walker at {at} walks into a wall'
+    number = 0
+    for points, how_many in WALKS:
+        check(points)
+        length = sum(math.dist(a, b) for a, b in zip(points, points[1:] + points[:1]))
+        for walker in range(how_many):
+            pace = 1.1
+            start = (walker + 0.4 * scatter(number, 21)) * length / how_many / pace + 3
+            way = [(x * SCALE, y * SCALE, 0) for x, y in points]
+            look = number * 5 + 1
+            site.scenery.stroll([shopper_model(site, look, step) for step in (-1, 0, 1, 0)], way, speed=pace * SCALE, start=start, time=0.23)
+            if number % 3 == 1:           # A child skips along behind.
+                site.scenery.stroll([child_model(site, number), child_model(site, number, 2)], way, speed=pace * SCALE, start=start - 1.3, time=0.2)
+            number += 1
+    ring = [(TREE[0] + 7.6 * math.cos(turn * math.pi / 6), TREE[1] + 7.6 * math.sin(turn * math.pi / 6)) for turn in range(12)]
+    check(ring)
+    for runner in range(3):
+        site.scenery.stroll([child_model(site, runner * 2), child_model(site, runner * 2, 2)], [(x * SCALE, y * SCALE, 0) for x, y in ring],
+                            speed=2.4 * SCALE, start=runner * 0.9, time=0.14)
 
 
 def mall():
     site = Site()
+    fronts = shopfronts()
     grounds(site)
     for name in BUILDINGS:
-        building(site, name)
+        building(site, name, fronts)
     roof_garden(site)
     site.finish()
     for name in PAVILIONS:
         pavilion(site, name)
     store_signs(site)
     entrance(site)
+    open_shops(site)
+    santas_pavilion(site)
+    christmas_tree(site)
+    crowd(site)
+    cafes(site)
     furnish(site)
+    walkers(site)
     return site.scenery
 
 
@@ -785,7 +1120,7 @@ def files():
 SOURCES = {
     'snowmall.cct': 'the mall\'s objects: the runway in the north car park, its control tower and the aircraft',
     'snowmall.twr': 'the mall\'s sky, atmosphere and briefing',
-    'snowmall.scenery': 'the mall\'s shops, walkways, car parks, roads, trees and cars, under falling snow; its layout is from OpenStreetMap\'s data',
+    'snowmall.scenery': 'the mall\'s shops, walkways, car parks, roads, trees, cars, people and Christmas tree, under falling snow; its layout is from OpenStreetMap\'s data',
 }
 
 

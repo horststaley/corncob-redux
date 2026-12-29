@@ -9,13 +9,14 @@ right. docs/snowmall lists the views. Run from the repository root:
 
 import argparse
 import concurrent.futures
+import math
 import pathlib
 import tempfile
 
 from PIL import Image
 
 from cobworks_stills import COMMON, RENDERERS, SIZE, caption, capture
-from make_snowmall import ORIGIN, SCALE, objects
+from make_snowmall import ORIGIN, SCALE, objects, shop_stretches, walls
 from readme_screenshots import save
 
 WORLD = 'other_worlds/snowmall'
@@ -39,8 +40,14 @@ VIEWS = [
     ('north', 'the mall from over the north road', camera((40, 330, 900), (10, 60, 0))),
     ('long-walk', 'the mall\'s sign over the north end of the long walk, 90 up', camera((-14.5, 140, 90), (-14.5, 0, 70))),
     ('east-walk', 'the east walkway from its north end, 90 up', camera((57.5, 108, 90), (57.5, 0, 70))),
-    ('pavilion', 'the pavilion where Santa will sit, from the walkway north of it, 40 up', camera((-13, -40, 40), (-6, -80, 60), 70)),
-    ('plaza', 'the plaza where the tree will stand, and Neiman Martians, 120 up', camera((20, -165, 120), (66, -215, 60))),
+    ('pavilion', 'Santa\'s pavilion and the line of children, from the walkway north of it, 40 up', camera((-13, -40, 40), (-6, -80, 60), 70)),
+    ('santa', 'Santa waving', camera((-3, -70.5, 38), (-1, -80, 34), 70, 21.7)),
+    ('children', 'alien children in line, and one hopping', camera((-10.6, -60, 24), (-7.6, -64, 12), 60, 21.2)),
+    ('plaza', 'the plaza, its tree and Neiman Martians, 120 up', camera((20, -165, 120), (66, -215, 60))),
+    ('tree', 'the tree with half its lights on, and children running round it', camera((44, -184, 60), (66, -201, 130), 80)),
+    ('candies', 'C\'s Candies among its neighbours', camera((-22, -79, 60), (-56, -64, 66), 80, 20.6)),
+    ('cafe', 'people at a table outside Pizza the Moon, under an umbrella', camera((-67.6, -75.2, 40), (-72.4, -69.4, 34), 75)),
+    ('shoppers', 'shoppers on the long walk', camera((-11.6, 31, 26), (-14.6, 40, 13), 65, 21)),
     ('spaceys', 'Spacey\'s and its sign, from the walkway north of it', camera((30, -45, 330), (52, -90, 200))),
     ('zoomingdales', 'Zoomingdale\'s from its south', camera((62, 82, 230), (59, 113, 150))),
     ('spaceware', 'Restoration Spaceware and its roof garden, from the south-east', camera((-160, 25, 420), (-190, 80, 200))),
@@ -48,6 +55,19 @@ VIEWS = [
     ('on-foot', 'the plaza at a walking pilot\'s height', camera((33, -178, 9), (68, -215, 50))),
     ('car-park', 'over the north car park and its runway, 150 up', camera((-125, 215, 150), (20, 225, 20))),
 ]
+
+
+def shop_cameras():
+    """A camera square on to each shop that has a front of its own, a little to one side."""
+    cameras = {}
+    for (name, index), stretches in shop_stretches().items():
+        _, corner, along, out = walls(name)[index]
+        for left, right, shop in stretches:
+            def place(depth, z, aside=0, middle=(left + right) / 2):
+                return (*((corner[axis] + along[axis] * (middle + aside) + out[axis] * depth) / SCALE for axis in (0, 1)), z)
+            # Hermits looks out on the tree, which is in the way from further back.
+            cameras[shop] = camera(place(125 if shop == 'hermits' else 230, 60, 20), place(0, 100), 100 if shop == 'hermits' else 75)
+    return cameras
 
 
 def main():
@@ -66,6 +86,15 @@ def main():
         wanted = [view for view in VIEWS if not args.views or view[0] in args.views]
         frames = {(view, renderer): workers.submit(take, view, renderer, [*(start[0] if start else STANDING), *arguments])
                   for view, _, arguments, *start in wanted for renderer in RENDERERS}
+        if not args.views or 'shops' in args.views:
+            across, shape = 3, (640, 360)
+            shops = list(workers.map(lambda shop: capture(args.capture, [f'--world={WORLD}', *STANDING, *shop[1], *RENDERERS['GPU']],
+                                                          pathlib.Path(scratch) / f'shop-{shop[0]}.png').resize(shape, Image.Resampling.LANCZOS),
+                                     shop_cameras().items()))
+            sheet = Image.new('RGB', (across * shape[0], math.ceil(len(shops) / across) * shape[1]), 'white')
+            for index, picture in enumerate(shops):
+                sheet.paste(picture, (index % across * shape[0], index // across * shape[1]))
+            save(sheet, args.output / 'shops.jpg')
         for view, *_ in wanted:
             pair = Image.new('RGB', (SIZE[0], SIZE[1] // 2))
             for index, renderer in enumerate(RENDERERS):

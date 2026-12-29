@@ -283,6 +283,7 @@ class Scenery:
         self.origin, self.palette, self.made_by, self.described = origin, PALETTE if palette is None else palette, made_by, described
         self.models = {}
         self.pieces = []
+        self.strollers = []
 
     def model(self, name, title):
         if name not in self.models:
@@ -290,9 +291,15 @@ class Scenery:
             return self.models[name], True
         return self.models[name], False
 
-    def place(self, name, position):
-        """A piece of a model, the model's own origin at this position in store coordinates."""
-        self.pieces.append((name, position))
+    def place(self, name, position, heading=0):
+        """A piece of a model, the model's own origin at this position in store coordinates, turned by `heading` degrees anticlockwise."""
+        self.pieces.append((name, position, heading))
+
+    def stroll(self, names, points, heading=0, speed=0.0, start=0.0, time=1.0):
+        """Something that shows these models in turn, `time` seconds each, and goes round these points at `speed` world units a second, from `start` seconds
+        into its round. It stands and turns on its models' own origin."""
+        assert all(self.models[name].centre() == (0, 0, 0) for name in names), names
+        self.strollers.append((names, points, heading, speed, start, time))
 
     def written(self, title):
         lines = [f'# {title}',
@@ -309,9 +316,15 @@ class Scenery:
         for model in self.models.values():
             lines += [''] + model.written()
         lines.append('')
-        for name, (x, y, z) in self.pieces:
+        for name, (x, y, z), heading in self.pieces:
             cx, cy, cz = self.models[name].centre()
-            lines.append(f'place {name} {round((self.origin[0] + x + cx) * 100)} {round((self.origin[1] + y + cy) * 100)} {round((z + cz) * 100)} 0')
+            if heading:
+                turn = math.radians(heading)
+                cx, cy = cx * math.cos(turn) - cy * math.sin(turn), cx * math.sin(turn) + cy * math.cos(turn)
+            lines.append(f'place {name} {round((self.origin[0] + x + cx) * 100)} {round((self.origin[1] + y + cy) * 100)} {round((z + cz) * 100)} {heading:g}')
+        for names, points, heading, speed, start, time in self.strollers:
+            lines.append(f'stroll {heading:g} {round(speed * 100)} {round(start * 100)} {round(time * 100)}  {" ".join(names)}')
+            lines += [f'through {round((self.origin[0] + x) * 100)} {round((self.origin[1] + y) * 100)} {round(z * 100)}' for x, y, z in points]
         return '\n'.join(lines) + '\n'
 
 

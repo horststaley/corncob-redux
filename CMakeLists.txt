@@ -250,6 +250,8 @@ add_library(corncob_core STATIC
   src/graphics/screens.h
   src/graphics/snowfall.cpp
   src/graphics/snowfall.h
+  src/graphics/strollers.cpp
+  src/graphics/strollers.h
   src/graphics/time_of_day.cpp
   src/graphics/time_of_day.h
   src/graphics/control_surfaces.cpp
@@ -552,6 +554,7 @@ if(BUILD_TESTING)
   corncob_check(world_scenery_checks world_scenery)
   corncob_check(screens_checks screens)
   corncob_check(snowmall_checks snowmall)
+  corncob_check(strollers_checks strollers)
   corncob_check(forcefield_rule_checks forcefield_rules)
   corncob_check(gpu_checks gpu_renderer_settings settings "${PROJECT_BINARY_DIR}/gpu-checks")
   target_link_libraries(gpu_checks PRIVATE corncob_gpu)

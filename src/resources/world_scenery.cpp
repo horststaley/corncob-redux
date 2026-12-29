@@ -108,12 +108,33 @@ world_scenery parse_world_scenery(std::string_view const text) {
     model.reach = shape_reach(model.shapes);
     model.bounds = shape_bounds(model.shapes);
   }};
+  bool open_stroller{false};                                                   // the last stroller takes more points
+  unsigned int open_stroller_line{0};
+  auto near_enough{[](maths::world_position const &a, maths::world_position const &b){
+    return std::ranges::all_of(std::array{0u, 1u, 2u}, [&](unsigned int const axis){return std::abs(static_cast<int64_t>(a[axis]) - b[axis]) <= 1'000'000;});
+  }};
+  auto finish_stroller{[&]{
+    if(!open_stroller) return;
+    open_stroller = false;
+    auto const &loop{result.strollers.back().loop};
+    if(loop.empty()) throw std::invalid_argument{std::format("scenery line {}: the stroller goes through no point", open_stroller_line)};
+    if(!near_enough(loop.back(), loop.front())) {
+      throw std::invalid_argument{std::format("scenery line {}: the stroller's last point is over 1000000 from its first", open_stroller_line)};
+    }
+  }};
   model_text::for_each_statement(text, "scenery", "scenery", "scenery", [&](model_text::statement const &statement){
     auto const line{statement.words};
     auto const keyword{line.front()};
     auto named{[&](std::string_view const name){
       return std::ranges::find(result.models, name, &scenery_model::name);
     }};
+    auto coordinate{[&](size_t const index){
+      return static_cast<int32_t>(statement.value(index, std::numeric_limits<int32_t>::min(), std::numeric_limits<int32_t>::max(), "a position"));
+    }};
+    auto heading{[&](size_t const index){
+      return static_cast<maths::angle>(std::lround(static_cast<double>(statement.value(index, -360, 360, "a heading in degrees")) * 65536.0 / 360.0));
+    }};
+    if(keyword != "through") finish_stroller();
     if(keyword == "colour") {
       if(line.size() != 5) throw statement.fail("colour takes a palette colour and its red, green and blue, 0 to 63 each");
       auto const index{static_cast<size_t>(statement.value(1, 0, 15, "a palette colour"))};
@@ -139,16 +160,13 @@ world_scenery parse_world_scenery(std::string_view const text) {
       if(model == result.models.end()) throw statement.fail(std::format("no model is named \"{}\" before it is placed", line[1]));
       finish_model();
       open_model.reset();
-      auto coordinate{[&](size_t const index){
-        return static_cast<int32_t>(statement.value(index, std::numeric_limits<int32_t>::min(), std::numeric_limits<int32_t>::max(), "a position"));
-      }};
       auto const degrees{statement.value(5, -360, 360, "a heading in degrees")};
       // a box keeps its sides along the world's axes, as the original's collision boxes do
       if(!unboxed(*model) && degrees % 90 != 0) throw statement.fail("a model with boxes or shelters turns by whole quarter turns alone");
       scenery_piece const piece{
         .model{static_cast<unsigned int>(model - result.models.begin())},
         .position{coordinate(2), coordinate(3), coordinate(4)},
-        .attitude{.heading{static_cast<maths::angle>(std::lround(static_cast<double>(degrees) * 65536.0 / 360.0))}},
+        .attitude{.heading{heading(5)}},
       };
       // a box is whole where it stands, never split by the world's ends nor cut short at them
       auto fits{[&](vec3<int32_t> const &corner){return within_world(placed(corner, piece));}};
@@ -158,6 +176,37 @@ world_scenery parse_world_scenery(std::string_view const text) {
         throw statement.fail("the model's boxes or shelters reach past the world's ends from here");
       }
       result.pieces.push_back(piece);
+    } else if(keyword == "stroll") {
+      if(line.size() < 6) throw statement.fail("stroll takes a heading, a speed, a start, a frame's time and the models of its frames");
+      if(line.size() > 5 + 16) throw statement.fail("a stroller has 16 frames at most");
+      finish_model();
+      open_model.reset();
+      scenery_stroller stroller{
+        .loop{},
+        .speed{static_cast<double>(statement.value(2, 0, 100'000, "a speed in world units a second"))},
+        .start{static_cast<double>(statement.value(3, 0, 100'000'000, "a start in hundredths of a second")) / 100},
+        .frame_time{static_cast<double>(statement.value(4, 1, 100'000, "a frame's time in hundredths of a second")) / 100},
+        .frames{},
+        .heading{heading(1)},
+      };
+      for(auto const &name : line.subspan(5)) {
+        auto const model{named(name)};
+        if(model == result.models.end()) throw statement.fail(std::format("no model is named \"{}\" before it strolls", name));
+        // boxes stand where the world is read, and nothing in the game would see one move
+        if(!unboxed(*model)) throw statement.fail("a stroller's models have no boxes or shelters");
+        stroller.frames.push_back(static_cast<unsigned int>(model - result.models.begin()));
+      }
+      result.strollers.push_back(std::move(stroller));
+      open_stroller = true;
+      open_stroller_line = statement.line;
+    } else if(keyword == "through") {
+      if(!open_stroller) throw statement.fail("through follows the stroller it belongs to");
+      if(line.size() != 4) throw statement.fail("through takes a position x y z");
+      auto &loop{result.strollers.back().loop};
+      if(loop.size() == 64) throw statement.fail("a stroller goes through 64 points at most");
+      maths::world_position const point{coordinate(1), coordinate(2), coordinate(3)};
+      if(!loop.empty() && !near_enough(loop.back(), point)) throw statement.fail("a stroller's points are at most 1000000 apart on each axis");
+      loop.push_back(point);
     } else if(keyword == "far") {
       if(line.size() != 3) throw statement.fail("far takes the name of the model drawn from afar and the distance it is drawn from");
       if(!open_model) throw statement.fail("far follows the model it belongs to");
@@ -223,6 +272,7 @@ world_scenery parse_world_scenery(std::string_view const text) {
     }
   });
   finish_model();
+  finish_stroller();
   for(auto const &piece : result.pieces) {
     auto const &model{result.models[piece.model]};
     if(result.snow) {

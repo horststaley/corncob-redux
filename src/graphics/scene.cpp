@@ -25,6 +25,7 @@
 #include "graphics/radar.h"
 #include "graphics/runway_detail.h"
 #include "graphics/screens.h"
+#include "graphics/strollers.h"
 #include "graphics/time_of_day.h"
 #include "maths/integer.h"
 #include "render/frame_timing.h"
@@ -476,25 +477,25 @@ void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camer
   bool const indoors{!scenery.screens.empty() && in_solid(scenery, observer.position)};
   screened_view const screened{indoors ? std::span<resources::solid_box const>{} : scenery.screens, observer.position, spread};
   std::vector<resources::primitive const *> seen;                              // a piece's shapes that face the eye
-  for(auto const &piece : scenery.pieces) {
+  auto draw_piece{[&](unsigned int const index, maths::world_position const &position, maths::angles const &attitude){
     // the short way from the eye, across the world's ends where they lie between, as a piece's boxes are met
-    view_point const offset{static_cast<double>(maths::dword(static_cast<int64_t>(piece.position.x) - observer.position.x)),
-                            static_cast<double>(maths::dword(static_cast<int64_t>(piece.position.y) - observer.position.y)),
-                            static_cast<double>(maths::dword(static_cast<int64_t>(piece.position.z) - observer.position.z))};
+    view_point const offset{static_cast<double>(maths::dword(static_cast<int64_t>(position.x) - observer.position.x)),
+                            static_cast<double>(maths::dword(static_cast<int64_t>(position.y) - observer.position.y)),
+                            static_cast<double>(maths::dword(static_cast<int64_t>(position.z) - observer.position.z))};
     auto const relative{offset * 0.5};
     // model units are two world units; a piece whose nearest shape can be no nearer than its model's far distance draws
     // the far model, and that model's own from further
     double const distance{relative.length()};
-    auto const *model{&scenery.models[piece.model]};
+    auto const *model{&scenery.models[index]};
     // the draw distance is in kilometres, 50,000 model units each, and holds the piece's own model, whatever stands in
     // its place from afar
-    if(settings.draw_distance > 0 && distance - model->reach > settings.draw_distance * 50'000) continue;
+    if(settings.draw_distance > 0 && distance - model->reach > settings.draw_distance * 50'000) return;
     while(model->far_model && (distance - model->reach) * 2 >= model->far_distance) model = &scenery.models[*model->far_model];
-    if(model->shapes.empty()) continue;
+    if(model->shapes.empty()) return;
     auto const origin{rotate(rotation, relative)};
     // A piece out of every view draws nothing; one in any is offered to them all, each recording in its own.
-    if(std::ranges::none_of(views, [&](view_parameters const &view){return reaches(view, origin, model->reach);})) continue;
-    auto const upright{maths::make_inverse_rotation(piece.attitude)};
+    if(std::ranges::none_of(views, [&](view_parameters const &view){return reaches(view, origin, model->reach);})) return;
+    auto const upright{maths::make_inverse_rotation(attitude)};
     // Nor does one wholly behind the world's screens, by a box around its shapes along the world's axes.
     if(!scenery.screens.empty()) {
       auto const &[low, high]{model->bounds};
@@ -505,7 +506,7 @@ void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camer
         return (std::abs(row.x * half.x) + std::abs(row.y * half.y) + std::abs(row.z * half.z)) / 32768.0 + 1;
       }};
       view_point const size{across(0), across(1), across(2)};
-      if(screened.hides({view_point{middle - size}, view_point{middle + size}})) continue;
+      if(screened.hides({view_point{middle - size}, view_point{middle + size}})) return;
     }
     // A face is drawn only to an eye in front of it, placed here in the model's own axes, or to one among the shapes, as in a parked car.
     view_point eye{0, 0, 0};
@@ -515,7 +516,7 @@ void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camer
     }
     // Turning a piece rounds its rotation, which opens gaps a pixel or two wide between a wall's pieces, and what is behind
     // a screen isn't there to fill them. So an unturned piece takes the view's own rotation where there are screens.
-    bool const as_viewed{!scenery.screens.empty() && piece.attitude.heading == 0};
+    bool const as_viewed{!scenery.screens.empty() && attitude.heading == 0};
     double constexpr margin{4};
     auto const &[low, high]{model->bounds};
     bool const among{indoors || (eye.x > low.x - margin && eye.x < high.x + margin && eye.y > low.y - margin && eye.y < high.y + margin
@@ -526,6 +527,11 @@ void scene_renderer::draw_scenery(resources::world_scenery const &scenery, camer
     }
     draw_shapes(seen | std::views::transform([](resources::primitive const *const shape)->resources::primitive const &{return *shape;}),
                 as_viewed ? rotation : maths::compose(rotation, upright), origin, views);
+  }};
+  for(auto const &piece : scenery.pieces) draw_piece(piece.model, piece.position, piece.attitude);
+  for(auto const &stroller : scenery.strollers) {
+    auto const now{stroll(stroller, observer.elapsed)};
+    draw_piece(stroller.frames[now.frame], now.position, {.heading{now.heading}});
   }
 }
 

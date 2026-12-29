@@ -53,7 +53,7 @@ place lamp 830000 950000 0 0
 | `scenery 1` | The first statement: the format's version. |
 | `colour INDEX RED GREEN BLUE` | Sets palette colour `INDEX`, 0 to 15, to this red, green and blue, 0 to 63 each, as a theatre's own sky and ground colours are given, for this world. Colours 2 and 11 are each tile's ground and sky and cannot be set. Each colour is set at most once. |
 | `snow TOP` | Snow falls over the whole world, from `TOP` above the ground down to it, in the world's units as a position's height is: `snow 400000` falls from 4,000 of the units that the text below gives distances in. Given at most once; see [falling snow](#falling-snow). |
-| `model NAME` | Starts a model. The shape statements that follow it, up to the next `model` or `place`, are its shapes, drawn in that order. Each name is given once, and each model has at least one shape, or one box of any kind or shelter. |
+| `model NAME` | Starts a model. The shape statements that follow it, up to the next `model`, `place` or `stroll`, are its shapes, drawn in that order. Each name is given once, and each model has at least one shape, or one box of any kind or shelter. |
 | `polygon`, `line`, `point`, `disc` | A shape of the model, as in a [replacement model](replacement-models.md#file-format): coordinates in model units, two centimetres each, from -32768 to 32767, around the piece's position, +x and +y along the world's x and y and +z up before its heading turns it. A shape's colour is 0 to 255; scenery takes none of the original's colour variables, which are set as each object is drawn, after the scenery. |
 | `face COLOUR X Y Z X Y Z X Y Z ...` | A polygon that is drawn only for an eye in front of it, the side from which its corners go round anticlockwise. Its corners must not all be on one line. A `polygon` is drawn from both sides. |
 | `solid X0 Y0 Z0 X1 Y1 Z1` | A solid box of the model, from its lowest corner to its highest, in model units around the piece's position, as a shape's coordinates are. Boxes are never drawn, so their coordinates may go beyond a shape's, up to ±2<sup>30</sup>, but a box is at most 2<sup>30</sup> model units, half the world, across. |
@@ -61,6 +61,8 @@ place lamp 830000 950000 0 0
 | `camera_block X0 Y0 Z0 X1 Y1 Z1` | A box of the model that keeps the chase camera out and nothing else, given as a solid box is. |
 | `screen X0 Y0 Z0 X1 Y1 Z1` | A box of the model that nothing is seen through, given as a solid box is: a piece wholly behind it isn't drawn. |
 | `shelter X Y Z X Y Z X Y Z X Y Z` | A flat roof of the model, sloping or level, that no snow falls under, right down to the ground, and nothing else. Its four corners go round a convex shape as seen from above, either way, and are given as a solid box's are, no further across. |
+| `stroll HEADING SPEED START TIME NAME...` | Something that moves by itself: a stroller, which shows the models named, 1 to 16 of them, one after another for `TIME` hundredths of a second each, 1 to 100,000. It goes round the points that follow it at `SPEED` world units a second, 0 to 100,000, and is `START` hundredths of a second, 0 to 100,000,000, into its round when the session starts. `HEADING` is the way it faces while it stands, in degrees as a piece's is. Its models come before it and have no boxes or shelters. See [strollers](#strollers). |
+| `through X Y Z` | The stroller's next point, a world position as a piece's is. A stroller has 1 to 64 points, each at most 1,000,000 world units from the next on each axis, as the last is from the first. |
 | `place NAME X Y Z HEADING` | A piece of scenery: the model named `NAME`, which comes before it, at world position `X Y Z`, in the world's units as objects' positions are, turned by `HEADING` degrees, -360 to 360. |
 
 A far model is drawn as if it were the model itself: at the same piece's position and heading. The original's
@@ -137,6 +139,28 @@ box or a camera block, 2 units short of it, so that no wall comes between the
 camera and the aircraft. A box around the aircraft is left alone. In a world
 with scenery, the line across the ends of the world is the short one there,
 and the objects that keep the camera out are measured along it.
+
+## Strollers
+
+```
+stroll 0 140 250 45  step_left step_right    # two models, 0.45 s each, at 1.4 m a second
+through 820000 950000 0
+through 823000 950000 0
+stroll 270 0 0 60  wave_low wave_high        # stands where it is, and waves
+through 821000 951000 0
+```
+
+A stroller goes from each of its points to the next in a straight line, and from
+the last back to the first, facing the way it goes; on a side that only climbs
+it keeps its own `HEADING`. With one point, a speed of 0 or every point in the
+same place it stands still, facing its own `HEADING`, and only its models change.
+Where it is depends on its statement and the session's clock alone, so that a
+flight played again shows the same: nothing is saved for it, and it takes no
+random number. It's scenery: nothing can hit it, aim at it or be stopped by it,
+and it walks through walls if its points lead there.
+`src/graphics/strollers.cpp` works it out for each frame, and
+[Aristotle's spec](../src/graphics/aristotle-spec.md) lists what must always
+hold of it.
 
 ## Falling snow
 
