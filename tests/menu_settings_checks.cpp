@@ -469,6 +469,11 @@ void check_typing(std::filesystem::path const &folder) {
   check(!front.take_typing(), "a new pilot's name asks for keys twice");
   open("Bl");
   check(!front.take_typing(), "a letter asks for the keys again");
+  render::framebuffer frame;
+  front.render(frame);
+  auto const spots{front.tappable()};
+  auto const name{std::ranges::find_if(spots, [](auto const &spot){return spot.act == decltype(spot.act){game::interface_command::any_key};})};
+  check(name != spots.end() && front.tap((name->left + name->right) / 2, (name->top + name->bottom) / 2) == "any" && front.take_typing(), "a tap on the name doesn't bring its keys back");
   front.command(game::interface_command::cancel);
   check(front.current_page() != game::interface_page::pilot_name && !front.take_typing(), "leaving the name asks for keys");
   open("n\n");

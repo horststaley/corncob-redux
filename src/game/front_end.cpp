@@ -917,6 +917,7 @@ void front_end::command(interface_command const command) {
   }};
   switch(command) {
   case interface_command::any_key:
+    if(page == interface_page::pilot_name) wants_typing = true;                // A tap on the name, whose keys may have been put away.
     break;
   case interface_command::accept:
     accept();
