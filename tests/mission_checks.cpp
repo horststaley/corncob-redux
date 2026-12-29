@@ -844,7 +844,7 @@ void check_pictures(std::filesystem::path const &scratch) {
     void (*prepare)(menus &shown){nullptr};
   };
   std::array<picture, 35> constexpr pictures{{
-    {"every mission", "m", 0, "", 0x97dc6a47d2122ac9, 0x85ee1d08ac943222},
+    {"every mission", "m", 0, "", 0x28a1e9142f0f6160, 0x8a1f4aeb6ad3c446},
     {"a question about whoever flew last", "", 0, "", 0x4b97a17b01474a57, 0x4b97a17b01474a57},
     {"the main menu", "", 0, "", 0x556cd6863e79a1ac, 0xd58567109860c07},
     {"the main menu after a flight", "", 2, "", 0x6d8a8eb534085e82, 0xa400c2bb558b88e5},

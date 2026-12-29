@@ -13,15 +13,15 @@
   "files": [
     {
       "path": "snowmall.cct",
-      "source": "the mall's objects: the runway in the north car park, its control tower and the aircraft",
-      "bytes": 1404,
-      "sha256": "cd366aa8941a1078d46125dc391dc8d515a52ea8b7e105a1ed6cea09e35969d2"
+      "source": "the mall's objects: the runway in the north car park, its control tower, the aircraft and the five saucers of its mission",
+      "bytes": 1519,
+      "sha256": "7d0bd3bc0b21469133e2f85c0283004ab4523c8603c05a66f63edfc71cc0a9c6"
     },
     {
       "path": "snowmall.twr",
-      "source": "the mall's sky, atmosphere and briefing",
-      "bytes": 514,
-      "sha256": "0db1f032e3fa11afd6662489947e47381da615f090adb61ec209e77d7ff4a96e"
+      "source": "the mall's sky, atmosphere and briefing, with its mission",
+      "bytes": 1413,
+      "sha256": "e958b6696de7f6b0911b4eec15cf26e172aafb3697cfcd98204291a9f9e35c05"
     },
     {
       "path": "snowmall.scenery",

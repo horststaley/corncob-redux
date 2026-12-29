@@ -7,6 +7,7 @@
 #include "maths/integer.h"
 #include "platform/storage.h"
 #include "resources/binary_reader.h"
+#include "world/saucer_posts.h"
 #include "world/theatre_catalog.h"
 
 namespace corncob::game {
@@ -83,6 +84,13 @@ unsigned int remaining_objectives(world::theatre const &theatre) {
       || (object.type == ground_crew && object.has(world::object_flag::special))
       || (object.type == portal && (object.quality() == 4 || object.quality() == 7));
   }));
+}
+
+world::theatre saved_world(std::span<uint8_t const> const data, world::theatre const &original) {
+  /// The live world after a THT file's header, with its saucers, if they have posts, back at them
+  auto result{world::decode_theatre(data.subspan(theatre_header_bytes))};
+  world::settle_saucers(result, original);
+  return result;
 }
 
 } // anonymous namespace
@@ -322,6 +330,11 @@ std::vector<saved_theatre> campaign_store::theatres() const {
       if(definition == "whtsands") definition = "white_sands";
     }
     unsigned int const reserve{resources::binary_reader{bytes}.word(stored_aircraft_offset)};
+    int16_t remaining{resources::binary_reader{bytes}.signed_word(remaining_objectives_offset)};
+    if(world::saucers_of(definition) != world::saucer_posts::none) {
+      // a save from before the world had its saucers is given them when it is loaded, which its header doesn't know
+      remaining = maths::word(remaining_objectives(saved_world(bytes, world::load_theatre(definition))));
+    }
     // A known world shows its catalogue title, so a header saved under an older, cut-off title reads as it does now.
     auto const worlds{world::campaign_theatres(edition)};
     auto const known{std::ranges::find(worlds, definition, &world::theatre_definition::name)};
@@ -329,7 +342,7 @@ std::vector<saved_theatre> campaign_store::theatres() const {
       .number{path.parent_path() == state().directory / "THT" ? static_cast<uint8_t>(std::stoul(path.stem().string())) : uint8_t{0}},
       .definition{std::move(definition)},
       .title{known == worlds.end() ? stored_text(std::span{bytes}.first(28)) : std::string{known->title}},
-      .objectives_remaining{resources::binary_reader{bytes}.signed_word(remaining_objectives_offset)},
+      .objectives_remaining{remaining},
       .pilot{std::span{bytes}.subspan(embedded_pilot_offset, 623)},
       .stored_aircraft{reserve},
     });
@@ -437,7 +450,11 @@ std::optional<world::theatre> campaign_store::load_world(std::string_view const 
   /// THT keeps the original 671-byte header and compact live world rather than resetting destroyed scenery each sortie
   if(world::find_theatre(theatre).campaign != edition) throw std::invalid_argument{"select the world's campaign before loading its saved theatre"};
   if(!state().selected) {
-    if(state().trainee_active_theatre && state().trainee_theatres[*state().trainee_active_theatre].definition == theatre) return world::theatre{state().trainee_theatres[*state().trainee_active_theatre].state};
+    if(state().trainee_active_theatre && state().trainee_theatres[*state().trainee_active_theatre].definition == theatre) {
+      auto result{state().trainee_theatres[*state().trainee_active_theatre].state};
+      if(result.saucers != world::saucer_posts::none) world::settle_saucers(result, world::load_theatre(theatre));
+      return result;
+    }
     return std::nullopt;
   }
   auto const path{theatre_path(theatre)};
@@ -446,8 +463,8 @@ std::optional<world::theatre> campaign_store::load_world(std::string_view const 
   if(data.size() < theatre_header_bytes) throw std::invalid_argument{"saved theatre header is truncated: " + path.string()};
   std::string const expected{definition_name(theatre)};
   if(stored_definition(data) != expected) throw std::invalid_argument{"saved theatre refers to a different definition: " + path.string()};
-  auto result{world::decode_theatre(std::span{data}.subspan(theatre_header_bytes))};
   auto original{world::load_theatre(theatre)};
+  auto result{saved_world(data, original)};
   result.expansion = original.expansion;
   result.sky = original.sky;
   result.environment = original.environment;
