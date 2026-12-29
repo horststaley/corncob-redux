@@ -1,6 +1,7 @@
 #include "menu_settings.h"
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <utility>
 
 namespace corncob::ios {
@@ -97,6 +98,12 @@ graphics::menu_screen fill_screen(double const width, double const height, menu_
     .aside{static_cast<int>(std::ceil((menu.left - area.left) / unit))},
     .below{static_cast<int>(std::ceil((area.height - menu.height) / unit))},
   };
+}
+
+std::string tell_taps(std::string_view const page, double const width, double const height, std::span<tap_target const> const targets) {
+  auto told{std::format("on {} of {:.0f}x{:.0f} points", page, width, height)};
+  for(auto const &[name, x, y] : targets) told += std::format("; {} {:.1f} {:.1f}", name, x, y);
+  return told;
 }
 
 void settings_guard::shown(double const now) {

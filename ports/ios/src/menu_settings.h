@@ -2,6 +2,9 @@
 
 #include <array>
 #include <optional>
+#include <span>
+#include <string>
+#include <string_view>
 #include "graphics/menu_screen.h"
 
 namespace corncob::ios {
@@ -43,6 +46,16 @@ menu_place lay_out_picture(menu_place const &area, double width, double height, 
 graphics::menu_screen fill_screen(double width, double height, menu_place const &area);
 // How many points each of its units is.
 double unit_of(menu_place const &menu);
+
+// Something to tap: its name, and its middle in points of the screen.
+struct tap_target {
+  std::string name;
+  double x;
+  double y;
+};
+// A page, and all that it and the pad have to tap on a screen of so many points, in a line for the simulator's runs to touch
+// them by.
+std::string tell_taps(std::string_view page, double width, double height, std::span<tap_target const> targets);
 
 // Tells a tap meant for a settings button from a stray touch, as of a thumb at rest or one still tapping where a button
 // was in flight.

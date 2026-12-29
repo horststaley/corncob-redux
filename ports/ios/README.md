@@ -678,6 +678,7 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 | `--no-sound`, `--no-music` | silence |
 | `--no-controls` | hides the buttons |
 | `--show-more` | opens the buttons' pop-out from the start |
+| `--tell-taps` | prints the page shown and all there is to tap, each with its place in points, whenever that changes |
 | `--show-slides=open` or `brakes` | holds flight's sliders without a finger: the throttle about half open and the rudder fully right, or the brakes on |
 | `--save-dir=PATH` | keeps saves and settings there |
 | `--telemetry=on` or `off` | records the session, or doesn't, for this run alone, whatever the setting |
@@ -694,7 +695,9 @@ read-telemetry.py; a finger, by the devicehubctl below, that taps **Options** on
 the main menu and drags their list, and another, in an aircraft on the ground,
 that drags the rudder, touches the guns, pulls the brakes and drags the throttle
 up, where the app's log says they are, all of which the session's record must
-show;
+show; a third, there too, that pauses the flight, opens its controls, asks for
+its score, ends it and goes on through the outcome and the reports to the main
+menu, each by the page's own buttons, which `--tell-taps` places;
 sessions sent to a stand-in for the receiver, by
 [simulator-send.sh](simulator-send.sh);
 and on a standard iPhone, the iPhone Duo, an iPad and a small iPhone,

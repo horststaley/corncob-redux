@@ -297,6 +297,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   bool shown_filling;                                                          // or over the whole screen, with them on it,
   corncob::render::video_size shown_picture;                                   // and how large one with only NEXT on it is.
   corncob::render::video_size shown_places;                                    // In what places on it are given.
+  std::string taps_told;                                                       // What --tell-taps last printed.
   bool naming;                                                                 // Whether the last frame asked for a name.
   // The controller's buttons as last seen, to act on each press once.
   bool pad_menu;
@@ -975,6 +976,23 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
                                          shown_places);
 }
 
+// Prints what the frame shown has to tap, and where, whenever that has changed.
+- (void)tellTaps {
+  auto targets{[pad targets]};
+  CGRect const placed{corncob::ios::frame_placement(shown_area, shown_size, shown_filling)};
+  if(!CGRectIsNull(placed)) {
+    CGFloat const scale{[self scale]};
+    for(auto const &[name, middle] : game->to_tap()) {
+      auto const at{corncob::render::point_on_screen(middle, placed.origin.x, placed.origin.y, placed.size.width, placed.size.height, shown_places)};
+      targets.push_back({"item " + name, at.x / scale, at.y / scale});
+    }
+  }
+  auto told{corncob::ios::tell_taps(game->page(), self.view.bounds.size.width, self.view.bounds.size.height, targets)};
+  if(told == taps_told) return;
+  std::cout << "to tap: " << told << std::endl;
+  taps_told = std::move(told);
+}
+
 // Lets go of a finger once the screen has changed under it, as when a phone unfolds: it is over another place of the page.
 // So is one that went down since, until a frame shows that was made for the screen as it is now.
 - (void)dropMovedFinger {
@@ -1218,6 +1236,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       shown_area = area;
       if(!presented) std::cout << "presented: the first frame" << std::endl;
       presented = true;
+      if(options.tell_taps) [self tellTaps];
     }
     if(!options.capture.empty() && !captured && game->ready_to_capture(now - started)) {
       captured = true;

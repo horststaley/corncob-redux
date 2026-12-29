@@ -83,6 +83,9 @@ void check_places() {
       for(auto const &[x, y] : {std::pair{0.0, 0.0}, {320.0, 200.0}, {640.0, 400.0}, {112.0, 316.5}}) {
         auto const back{render::point_in_frame(placed.x + x * placed.width / 640.0, placed.y + y * placed.height / 400.0, placed.x, placed.y, placed.width, placed.height, menu)};
         check(std::abs(back.x - x) < 1e-9 && std::abs(back.y - y) < 1e-9, std::format("{},{} of the menu isn't found again in a window of {}x{}", x, y, width, height));
+        auto const there{render::point_on_screen({x, y}, placed.x, placed.y, placed.width, placed.height, menu)};
+        check(std::abs(there.x - (placed.x + x * placed.width / 640.0)) < 1e-9 && std::abs(there.y - (placed.y + y * placed.height / 400.0)) < 1e-9,
+              std::format("{},{} of the menu is told elsewhere in a window of {}x{}", x, y, width, height));
       }
     }
   }

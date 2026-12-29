@@ -671,6 +671,13 @@ void check_folding(std::filesystem::path const &folder) {
   check(unfolded > folded, std::format("unfolding shows {} missions after {}", unfolded, folded));
 }
 
+void check_told_taps() {
+  /// The line by which the simulator's runs find what to touch, as simulator-steps.sh reads it
+  std::array const targets{ios::tap_target{"item 3", 437, 301.46}, ios::tap_target{"MENU", 844, 30}};
+  check(ios::tell_taps("menu", 874, 402, targets) == "on menu of 874x402 points; item 3 437.0 301.5; MENU 844.0 30.0", "what there is to tap is told otherwise");
+  check(ios::tell_taps("outcome", 874, 402, {}) == "on outcome of 874x402 points", "a page with nothing to tap is told otherwise");
+}
+
 } // anonymous namespace
 
 int main(int const count, char const *const *const arguments) {
@@ -680,6 +687,7 @@ int main(int const count, char const *const *const arguments) {
   }
   check_guard();
   check_steps();
+  check_told_taps();
   check_places();
   check_pages(arguments[1]);
   check_ending(arguments[1]);

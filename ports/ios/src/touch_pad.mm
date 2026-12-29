@@ -909,6 +909,12 @@ pad_buttons every_pad_button(bool const sends) {
   return under && under->id.button == pad_button::control ? std::optional{under->id.control} : std::nullopt;
 }
 
+- (std::vector<corncob::ios::tap_target>)targets {
+  std::vector<corncob::ios::tap_target> found;
+  for(auto const &key : keys) found.push_back({key.label, CGRectGetMidX(key.frame), CGRectGetMidY(key.frame)});
+  return found;
+}
+
 - (std::vector<pad_tap>)takeTaps {
   return std::exchange(taps, {});
 }

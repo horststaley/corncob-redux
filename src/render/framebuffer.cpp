@@ -37,4 +37,11 @@ frame_point point_in_frame(double const x, double const y, double const left, do
   };
 }
 
+frame_point point_on_screen(frame_point const place, double const left, double const top, double const width, double const height, video_size const frame) noexcept {
+  return {
+    .x{left + place.x * width / std::max(frame.width, 1u)},
+    .y{top + place.y * height / std::max(frame.height, 1u)},
+  };
+}
+
 } // namespace corncob::render

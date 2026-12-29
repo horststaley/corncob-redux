@@ -136,6 +136,9 @@ struct menu_spot {
   tapped answer{tapped::acts};
 };
 
+// What the session's record calls it: a choice's number, with + or - for a step of its value, or a key's name.
+std::string name_of(menu_spot const &spot);
+
 // What a touch device has on its screen to fly and walk with, in the words of the app that draws it: its pages name no keys.
 struct touch_words {
   enum class shape {

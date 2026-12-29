@@ -7,6 +7,7 @@
 #include <vector>
 #include "flight_controls.h"
 #include "game/preferences.h"
+#include "menu_settings.h"
 
 namespace corncob::ios {
 
@@ -137,6 +138,8 @@ pad_buttons every_pad_button(bool sends);
 - (corncob::ios::control_set)heldControls;
 // The control under the middle of the button with this label, as a finger there would hold it; none if none is laid out.
 - (std::optional<corncob::game::control_id>)controlUnder:(std::string const &)label;
+// The buttons laid out, each by its label and its middle in the pad's points.
+- (std::vector<corncob::ios::tap_target>)targets;
 // The tapped buttons since the last call, in the order they were tapped.
 - (std::vector<corncob::ios::pad_tap>)takeTaps;
 @end

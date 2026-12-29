@@ -4,6 +4,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <vector>
 #include "flight_controls.h"
 #include "game/preferences.h"
 #include "graphics/menu_screen.h"
@@ -113,6 +115,14 @@ public:
   void move_on_menu(render::frame_point at);
   void lift_from_menu(render::frame_point at, double held, double now);
   void cancel_menu_touch();
+  // What the page last drawn has to tap, by the session's record's names, its middle in the frame's own places; none in flight.
+  struct menu_item {
+    std::string name;
+    render::frame_point middle;
+  };
+  std::vector<menu_item> to_tap() const;
+  // The page shown, as the record names it.
+  std::string_view page() const;
   // The frame just made, of the menus or of flight, is on the screen, at a time of frame()'s clock.
   void frame_seen(double now);
   // Or it could not be shown, so nothing on it can be tapped.

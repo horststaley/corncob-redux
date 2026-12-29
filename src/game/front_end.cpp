@@ -1787,6 +1787,27 @@ bool front_end::any_key_continues() const {
     return false;
   }
 }
+std::string name_of(menu_spot const &spot) {
+  if(auto const *const choice{std::get_if<unsigned int>(&spot.act)}) return std::to_string(*choice);
+  if(auto const *const letter{std::get_if<char>(&spot.act)}) return *letter == ' ' ? "space" : std::string{*letter};
+  if(auto const *const step{std::get_if<menu_step>(&spot.act)}) return std::to_string(step->choice) + (step->by < 0 ? "-" : "+");
+  switch(std::get<interface_command>(spot.act)) {
+  case interface_command::accept:
+    return "enter";
+  case interface_command::cancel:
+    return "escape";
+  case interface_command::details:
+    return "insert";
+  case interface_command::up:
+    return "up";
+  case interface_command::down:
+    return "down";
+  case interface_command::previous:
+    return "left";
+  default:
+    return "right";
+  }
+}
 std::optional<std::string> front_end::tap(double const x, double const y, double const held) {
   /// On an original page a place between things to tap goes to the nearest, if that is near, and one where two meet to the one
   /// it starts. Other words beside one do nothing, so that a tap on a question isn't its answer. A page of buttons, which has no
@@ -1814,6 +1835,7 @@ std::optional<std::string> front_end::tap(double const x, double const y, double
   }
   auto const [act, answer]{std::pair{nearest->act, nearest->answer}};
   if(answer == menu_spot::tapped::acts_if_brief && held > longest_tap) return std::nullopt;
+  auto const name{name_of(*nearest)};
   ++acted;
   if(auto const *const choice{std::get_if<unsigned int>(&act)}) {
     if(page == interface_page::mission) focus(interface_page::missions);
@@ -1821,36 +1843,16 @@ std::optional<std::string> front_end::tap(double const x, double const y, double
     list_top = first_shown();
     selection = *choice;
     if(answer == menu_spot::tapped::acts || answer == menu_spot::tapped::acts_if_brief || (answer == menu_spot::tapped::shows_first && shown)) accept();
-    return std::to_string(*choice);
-  }
-  if(auto const *const letter{std::get_if<char>(&act)}) {
+  } else if(auto const *const letter{std::get_if<char>(&act)}) {
     character(static_cast<unsigned char>(*letter));
-    return *letter == ' ' ? "space" : std::string{*letter};
-  }
-  if(auto const *const step{std::get_if<menu_step>(&act)}) {
+  } else if(auto const *const step{std::get_if<menu_step>(&act)}) {
     list_top = first_shown();
     selection = step->choice;
     attempt([&]{adjust_setting(step->by);});
-    return std::to_string(step->choice) + (step->by < 0 ? "-" : "+");
+  } else {
+    command(std::get<interface_command>(act));
   }
-  auto const given{std::get<interface_command>(act)};
-  command(given);
-  switch(given) {
-  case interface_command::accept:
-    return "enter";
-  case interface_command::cancel:
-    return "escape";
-  case interface_command::details:
-    return "insert";
-  case interface_command::up:
-    return "up";
-  case interface_command::down:
-    return "down";
-  case interface_command::previous:
-    return "left";
-  default:
-    return "right";
-  }
+  return name;
 }
 std::span<menu_spot const> front_end::tappable() const noexcept {
   return shown_as_drawn() ? std::span<menu_spot const>{spots} : std::span<menu_spot const>{};

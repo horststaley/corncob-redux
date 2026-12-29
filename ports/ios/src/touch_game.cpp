@@ -955,6 +955,19 @@ void touch_game::cancel_menu_touch() {
   self->menu->cancel();
 }
 
+std::vector<touch_game::menu_item> touch_game::to_tap() const {
+  std::vector<menu_item> items;
+  if(self->front->in_flight()) return items;
+  for(auto const &spot : self->front->tappable()) {
+    items.push_back({.name{name_of(spot)}, .middle{.x{(spot.left + spot.right) / 2.0}, .y{(spot.top + spot.bottom) / 2.0}}});
+  }
+  return items;
+}
+
+std::string_view touch_game::page() const {
+  return page_name(self->front->current_page());
+}
+
 void touch_game::frame_seen(double const now) {
   self->menu->frame(now);
 }
