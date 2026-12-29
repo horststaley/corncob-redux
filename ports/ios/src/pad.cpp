@@ -88,7 +88,6 @@ std::array<std::pair<pad_button, std::string_view>, 19> constexpr button_names{{
   {pad_button::rudder, "rudder"},
 }};
 
-
 // Whether the button changes a setting, which a stray touch mustn't.
 bool changes_setting(pad_button const which) {
   return which == pad_button::sensitivity || which == pad_button::telemetry || which == pad_button::sending;
@@ -579,8 +578,13 @@ void pad::note_slide(std::string const &fields) const {
   if(record) record("slide", fields);
 }
 
+void pad::feel(feeling const what) const {
+  if(felt) felt(what);
+}
+
 void pad::drop_throttle(double const now) {
   on_throttle.reset();
+  felt_braking = false;                                                        // The brakes' end isn't felt when the finger was taken away.
   auto const ended{throttle.cancel(now)};
   if(!ended) return;
   for(auto const &line : describe(*ended)) note_slide(line);
@@ -598,26 +602,27 @@ void pad::let_go(double const now) {
   dirty = true;
 }
 
-pad::touched pad::touch(finger_id const which, double const x, double const y, double const at, double const now) {
+bool pad::touch(finger_id const which, double const x, double const y, double const at, double const now) {
   // One whose end never came.
   cancel(which, at, now);
   if(on_slider(throttle_at, x, y, true)) {
     if(throttle.touch(x, y, now)) on_throttle = which;
-    return touched::slider;
+    feel(feeling::soon);
+    return false;
   }
   if(on_slider(rudder_at, x, y, false)) {
-    if(rudder.value() != 0) return touched::nothing;                           // A finger that has it over keeps it; one that hasn't gives way.
+    if(rudder.value() != 0) return false;                                      // A finger that has it over keeps it; one that hasn't gives way.
     drop_rudder(now);
     if(rudder.touch(x, now)) on_rudder = which;
-    return touched::nothing;
+    return false;
   }
   auto const *const key{key_at(x, y)};
-  if(!key) return touched::nothing;
+  if(!key) return false;
   fingers[which] = {.id{key->id}, .x{x}, .y{y}, .on{true}, .on_since{at}, .began{at}};
   // The weapons and the sliders show their own fingers, with the next frame.
-  if(key->label.empty()) return touched::weapon;
-  dirty = true;
-  return touched::button;
+  if(key->label.empty()) feel(feeling::thud);
+  else dirty = true;
+  return true;
 }
 
 void pad::move(finger_id const which, double const x, double const y, double const at, double const now) {
@@ -708,10 +713,14 @@ pad_slides pad::slides(double const now) {
     steps_asked = 0;
     for(auto const &line : describe(throttle_drag{.from{readings.throttle}, .to{*asked.throttle}, .held{0}, .braked{0}, .steered{0}})) note_slide(line);
   }
+  asked_throttle = asked.throttle.has_value();
+  if(asked.brakes != felt_braking) feel(feeling::thud);
+  felt_braking = asked.brakes;
   return asked;
 }
 
 void pad::read(flight_readings const &now) {
+  if(asked_throttle && throttle_at && now.throttle / 20 != readings.throttle / 20) feel(feeling::click);
   readings = now;
 }
 

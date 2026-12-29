@@ -44,6 +44,8 @@ struct frame_area {
   double top;
   double width;
   double height;
+
+  bool operator==(frame_area const &) const = default;
 };
 
 // What a frame shows: the processor's frame, or the GPU's finished frame, with the frame times' readout to go over it.

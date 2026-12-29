@@ -36,6 +36,8 @@ add_executable(corncob_ios MACOSX_BUNDLE
   src/outbox.h
   src/pad.cpp
   src/pad.h
+  src/phone_app.cpp
+  src/phone_app.h
   src/screen_turn.cpp
   src/screen_turn.h
   src/session_sender.h

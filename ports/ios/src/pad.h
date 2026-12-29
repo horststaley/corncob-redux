@@ -137,6 +137,13 @@ public:
   std::function<void(std::string_view kind, std::string const &fields)> record;
   // Told where the flight controls are, each time they are laid out, for the runs in a simulator.
   std::function<void(std::string const &)> placed;
+  // Told of what a finger is to feel, where the phone can make it felt.
+  enum class feeling {
+    thud,                                                                      // A weapon taken, or the brakes going on or off.
+    click,                                                                     // A ninth of the throttle that the engine took: it refuses some.
+    soon,                                                                      // A slider taken, whose clicks may come next.
+  };
+  std::function<void(feeling)> felt;
 
 private:
   // A finger that went down on a button, where it is, whether that is still on it, and how long it has been on it.
@@ -178,6 +185,8 @@ private:
   std::optional<menu_place> rudder_at;
   slides_shown posed{slides_shown::none};
   int steps_asked{0};                                                          // Of the throttle, by step_throttle().
+  bool asked_throttle{false};                                                  // By a finger or step_throttle(), in the last frame.
+  bool felt_braking{false};
   unsigned int layouts_made{0};
   bool dirty{true};
 
@@ -197,6 +206,7 @@ private:
   bool on_slider(std::optional<menu_place> const &place, double x, double y, bool to_edge) const;
   void note_press(finger const &gone, double now) const;
   void note_slide(std::string const &fields) const;
+  void feel(feeling what) const;
   void drop_throttle(double now);
   void drop_rudder(double now);
 
@@ -219,16 +229,10 @@ public:
 
   // Whether a finger at a place is the pad's, on a button or a slider, rather than the game's beneath.
   bool takes(double x, double y) const;
-  // What a finger that goes down is on.
-  enum class touched {
-    nothing,
-    button,
-    weapon,
-    slider,
-  };
   // A finger goes down, moves, lifts or is taken away, as by a call or a gesture of the system's: where, when it did as the
   // system has it, and the time now, by which the sliders' frames go.
-  touched touch(finger_id which, double x, double y, double at, double now);
+  // Whether one that goes down has a button to hold, rather than a slider or nothing.
+  bool touch(finger_id which, double x, double y, double at, double now);
   void move(finger_id which, double x, double y, double at, double now);
   void lift(finger_id which, double x, double y, double at, double now);
   void cancel(finger_id which, double at, double now);

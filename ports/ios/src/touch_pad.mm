@@ -27,11 +27,6 @@ NSTimeInterval uptime() {
   return NSProcessInfo.processInfo.systemUptime;
 }
 
-// A touch's number, for as long as UIKit keeps it.
-corncob::ios::pad::finger_id number(UITouch *const touch) {
-  return reinterpret_cast<corncob::ios::pad::finger_id>((__bridge void *)touch);
-}
-
 // What VoiceOver says for a button: its label, or more where that is a sign or cut short.
 NSString *spoken(pad_key const &key) {
   switch(key.id.button) {
@@ -94,11 +89,6 @@ NSString *spoken(pad_key const &key) {
   CorncobThrottleView *throttle_view;
   CorncobRudderView *rudder_view;
   std::array<CorncobWeaponView *, pad_weapons.size()> weapon_views;
-  // Taps felt on an iPhone, nil on an iPad, which has none.
-  UIImpactFeedbackGenerator *thud;
-  UISelectionFeedbackGenerator *click;
-  bool asked_throttle;                                                         // By a finger or VoiceOver, this frame.
-  bool felt_braking;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -118,8 +108,22 @@ NSString *spoken(pad_key const &key) {
       [self addSubview:weapon_views[index]];
     }
     if(UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) {
-      thud = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
-      click = [UISelectionFeedbackGenerator new];
+      // Taps are felt on an iPhone; an iPad has none.
+      UIImpactFeedbackGenerator *const thud{[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight]};
+      UISelectionFeedbackGenerator *const click{[UISelectionFeedbackGenerator new]};
+      model.felt = [thud, click](corncob::ios::pad::feeling const what){
+        switch(what) {
+        case corncob::ios::pad::feeling::thud:
+          [thud impactOccurred];
+          break;
+        case corncob::ios::pad::feeling::click:
+          [click selectionChanged];
+          break;
+        case corncob::ios::pad::feeling::soon:
+          [click prepare];
+          break;
+        }
+      };
     }
   }
   return self;
@@ -127,26 +131,6 @@ NSString *spoken(pad_key const &key) {
 
 - (corncob::ios::pad &)model {
   return model;
-}
-
-- (void)show:(corncob::ios::pad_scene const &)scene {
-  model.show(scene, uptime());
-  [self refresh];
-}
-
-- (void)showMore:(BOOL)open {
-  model.show_more(open, uptime());
-  [self refresh];
-}
-
-- (void)labelRecording:(NSString *)label {
-  model.label_recording(label.UTF8String, uptime());
-  [self refresh];
-}
-
-- (void)labelSending:(NSString *)label {
-  model.label_sending(label.UTF8String, uptime());
-  [self refresh];
 }
 
 - (void)announce:(NSString *)text for:(NSTimeInterval)seconds {
@@ -185,7 +169,6 @@ NSString *spoken(pad_key const &key) {
 // Brings what is drawn up to the pad: after a new layout, the views of the flight controls and VoiceOver's elements too.
 - (void)refresh {
   if(std::exchange(layouts_seen, model.layouts()) != model.layouts()) {
-    if(!model.throttle_held()) felt_braking = false;                           // A new layout may have let go of the brakes.
     throttle_view.hidden = !model.throttle_shown();
     rudder_view.hidden = !model.rudder_shown();
     if(model.throttle_shown()) [throttle_view place:*model.flying()];
@@ -203,32 +186,15 @@ NSString *spoken(pad_key const &key) {
   if(model.take_dirty()) [self setNeedsDisplay];
 }
 
+// What a frame changed: the buttons, and what the flight controls show.
+- (void)drawPad {
+  [self refresh];
+  [self showFlight];
+}
+
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
   // Touches off the buttons pass through to the game's view beneath.
   return model.takes(point.x, point.y);
-}
-
-- (void)letGo {
-  model.let_go(uptime());
-  felt_braking = false;
-  [self showFlight];
-  [self refresh];
-}
-
-- (corncob::ios::pad_slides)slides {
-  auto const asked{model.slides(uptime())};
-  asked_throttle = asked.throttle.has_value();
-  // Felt as the brakes go on and off, unless the touch was lost.
-  if(asked.brakes != felt_braking) [thud impactOccurred];
-  felt_braking = asked.brakes;
-  return asked;
-}
-
-- (void)read:(corncob::ios::flight_readings const &)now {
-  // Felt at each ninth of the throttle that the engine takes: it refuses some.
-  if(asked_throttle && model.throttle_shown() && now.throttle / 20 != model.engine().throttle / 20) [click selectionChanged];
-  model.read(now);
-  [self showFlight];
 }
 
 - (void)showFlight {
@@ -293,16 +259,7 @@ NSString *spoken(pad_key const &key) {
   NSTimeInterval const now{uptime()};
   for(UITouch *touch in touches) {
     CGPoint const at{[touch locationInView:self]};
-    switch(model.touch(number(touch), at.x, at.y, touch.timestamp, now)) {
-    case corncob::ios::pad::touched::weapon:
-      [thud impactOccurred];
-      break;
-    case corncob::ios::pad::touched::slider:
-      [click prepare];
-      break;
-    default:
-      break;
-    }
+    model.touch(number_of(touch), at.x, at.y, touch.timestamp, now);
   }
   [self refresh];
 }
@@ -310,7 +267,7 @@ NSString *spoken(pad_key const &key) {
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
   for(UITouch *touch in touches) {
     CGPoint const at{[touch locationInView:self]};
-    model.move(number(touch), at.x, at.y, touch.timestamp, uptime());
+    model.move(number_of(touch), at.x, at.y, touch.timestamp, uptime());
   }
   [self refresh];
 }
@@ -318,14 +275,13 @@ NSString *spoken(pad_key const &key) {
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
   for(UITouch *touch in touches) {
     CGPoint const at{[touch locationInView:self]};
-    model.lift(number(touch), at.x, at.y, touch.timestamp, uptime());
+    model.lift(number_of(touch), at.x, at.y, touch.timestamp, uptime());
   }
   [self refresh];
 }
 
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-  for(UITouch *touch in touches) model.cancel(number(touch), touch.timestamp, uptime());
-  if(!model.throttle_held()) felt_braking = false;
+  for(UITouch *touch in touches) model.cancel(number_of(touch), touch.timestamp, uptime());
   [self refresh];
 }
 

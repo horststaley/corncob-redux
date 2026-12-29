@@ -325,18 +325,30 @@ void check_sliders() {
   auto const &places{*held.pad.flying()};
   double const x{places.throttle.left + places.throttle.width / 2};
   double const foot{places.throttle.top + places.throttle.height};
-  check(held.pad.touch(1, x, foot - 100, held.now, held.now) == ios::pad::touched::slider, "a finger is on the throttle");
+  std::vector<ios::pad::feeling> felt;
+  held.pad.felt = [&](ios::pad::feeling const what){felt.push_back(what);};
+  held.pad.touch(1, x, foot - 100, held.now, held.now);
+  check(felt == std::vector{ios::pad::feeling::soon}, "a finger is on the throttle");
   check(!held.pad.slides(held.now).throttle, "which a touch alone doesn't move");
   held.to(1, x, foot - 150);
   auto const up{held.pad.slides(held.now)};
   check(up.throttle && *up.throttle > 100 && !up.brakes, "up opens it");
+  engine.throttle = 120;
+  held.pad.read(engine);
+  check(felt.size() == 2 && felt.back() == ios::pad::feeling::click, "a ninth that the engine takes is felt");
+  held.pad.slides(held.now);
+  held.pad.read(engine);
+  check(felt.size() == 2, "and none that it doesn't");
   engine.throttle = 20;
   held.pad.read(engine);
+  felt.clear();
   held.to(1, x, foot + 100);
   check(held.pad.slides(held.now).brakes, "below idle it brakes");
+  check(felt == std::vector{ios::pad::feeling::thud}, "which is felt");
   held.now += 0.5;
   held.pad.let_go(held.now);
   check(!held.pad.slides(held.now).brakes && !held.pad.throttle_held(), "the brakes come off as the app is left");
+  check(felt.size() == 1, "which isn't felt");
   auto const &rudder{places.rudder};
   held.pad.touch(2, rudder.left + rudder.width / 2, rudder.top + 10, held.now, held.now);
   held.to(2, rudder.left + rudder.width, rudder.top + 10);
@@ -397,12 +409,10 @@ void check_any_fingers() {
       y = frame.top + frame.height / 2;
     }
     switch(pick(0, 12)) {
-    case 0: case 1: case 2: case 3: {
-      auto const on{held.pad.touch(which, x, y, held.now, held.now)};
-      if(on == ios::pad::touched::button || on == ios::pad::touched::weapon) ++begun;
+    case 0: case 1: case 2: case 3:
+      if(held.pad.touch(which, x, y, held.now, held.now)) ++begun;
       down.insert(which);
       break;
-    }
     case 4: case 5: case 6: case 7:
       held.pad.move(which, x, y, held.now, held.now);
       break;
