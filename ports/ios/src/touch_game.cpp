@@ -208,6 +208,7 @@ struct touch_game::state {
   std::optional<game::key_state> keys;                                         // Made with the front end,
   std::optional<game::menu_touch> menu;                                        // as is this.
   std::bitset<keys::last + 1> held_keys{};
+  bool keyboard{false};                                                        // One was connected in the last frame.
   audio::effects sound;
   audio::music music;
   struct audio_mix {
@@ -1068,6 +1069,12 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   render::active_frame_timer = s.frame_log.is_open() || s.keys->frame_times_shown ? &s.frame_timer : nullptr;
   if(render::active_frame_timer) s.frame_timer.begin();
   if(s.keys->close_requested) return false;
+  if(std::exchange(s.keyboard, held.keyboard) && !held.keyboard) {
+    // Keys held as their keyboard went are let go of, as no release may come.
+    s.held_keys.reset();
+    s.keys->bound_keys.reset();
+    s.keys->consumed_key_releases.reset();
+  }
   // Keys the launch options press, each once its time has come.
   for(auto const &timed : s.options.presses) {
     if(timed.at <= now - s.started && timed.at > s.pressed_until) {
@@ -1348,7 +1355,6 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     s.clock_was_flying = false;
     front.set_joystick_found(held.controller || tilt.has_value());
     front.set_keyboard_found(held.keyboard);
-    if(!held.keyboard) s.keys->bound_keys.reset();                             // Let go of or not, no release may come.
     front.render(s.frame);
     shown.pixels = &s.frame;
     shown.size = {s.frame.width, s.frame.height};

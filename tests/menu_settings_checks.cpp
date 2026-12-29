@@ -471,6 +471,8 @@ void check_keyboard(std::filesystem::path const &folder) {
   strike('x');
   game::handle_key(keys, held, corncob::platform::key_action::press, 0);
   game::handle_letter(keys, 'w', held);
+  // A computer gives the letters of its repeats without their key.
+  game::handle_letter(keys, 'w', corncob::platform::key::unbound);
   check(!front.capturing_binding() && says("Roll left"), "a key held since it was bound chooses a tab after another was pressed");
   game::handle_key(keys, held, corncob::platform::key_action::release, 0);
   strike('w');
@@ -631,9 +633,11 @@ void check_ending_score(std::filesystem::path const &folder) {
   render::framebuffer frame;
   front.render(frame);
   check(front.page_words().contains("as you have built it") && front.page_words().contains("No score is kept."), "ending the building of a world doesn't say what is kept");
-  // A demonstration isn't taken for training, nor for a flight in the world that is active.
+  // A demonstration isn't taken for training, nor for a flight in the world that is active, which is in the other worlds as it is.
+  std::string const other{world::theatres(world::theatre_group::other_worlds).front().name};
+  career.select_campaign(world::campaign_id::other_worlds);
   if(career.pilots().empty()) career.create_pilot("Avery");
-  career.open_theatre("morning", world::load_theatre("morning"));
+  career.open_theatre(other, world::load_theatre(other));
   game::front_end watched{assets, career, true};
   for(char const letter : {'r', 'd', '1'}) watched.character(static_cast<unsigned char>(letter));
   auto const recorded{watched.take_launch()};
@@ -642,6 +646,15 @@ void check_ending_score(std::filesystem::path const &folder) {
   watched.show_current_score({});
   watched.render(frame);
   check(watched.page_words().contains("Demonstration") && !watched.page_words().contains("Training mission"), "a demonstration's score is told as training's");
+  auto const worlds{career.theatres()};
+  check(!worlds.empty() && career.active_theatre().has_value(), "no world is active during the demonstration");
+  if(worlds.empty()) return;
+  // One that the command line starts, which no menu launched, is for the world that is active, as its report is.
+  game::front_end started{assets, career, true, true};
+  started.begin_flight();
+  started.show_current_score({});
+  started.render(frame);
+  check(started.page_words().contains(worlds[*career.active_theatre()].title), "a flight from the command line isn't told of as in the active world");
 }
 
 void check_ending(std::filesystem::path const &folder) {

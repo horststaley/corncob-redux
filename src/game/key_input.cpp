@@ -99,7 +99,8 @@ void activate_control(key_state &state, control_id const id) {
 }
 
 void handle_letter(key_state &state, uint32_t const codepoint, int const key) {
-  if(state.scripted || (key >= 0 && state.bound_keys.test(static_cast<unsigned int>(key)))) return;
+  // One that comes without its key may be the repeat of any that is held.
+  if(state.scripted || (key >= 0 ? state.bound_keys.test(static_cast<unsigned int>(key)) : state.bound_keys.any())) return;
   // The briefing scrolls by the keypad's arrows as keys, and not again by the digits they type.
   if(state.front.current_page() == interface_page::briefing && (key == keys::keypad_2 || key == keys::keypad_4 || key == keys::keypad_6 || key == keys::keypad_8)) return;
   state.front.character(codepoint);
