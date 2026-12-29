@@ -34,19 +34,12 @@ void log_standard_output() {
   // Each line as it is written, rather than once much has been.
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
   std::thread{[from = ends[0]]{
-    std::string line;
+    line_buffer lines{log_line};
     std::array<char, 1024> read_now{};
     for(;;) {
       auto const count{read(from, read_now.data(), read_now.size())};
       if(count <= 0) return;
-      for(char const each : std::string_view{read_now.data(), static_cast<std::size_t>(count)}) {
-        if(each != '\n') {
-          line += each;
-          continue;
-        }
-        log_line(line);
-        line.clear();
-      }
+      lines.sputn(read_now.data(), count);
     }
   }}.detach();
 }

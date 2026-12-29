@@ -8,8 +8,12 @@ them does are one and the same, in plain C++, in [ports/ios/src](../ios/src).
 What is Android's own is in [src/](src) and [java/](java).
 
 It needs Android 11 or later, OpenGL ES 3 and a 64-bit processor, ARM as nearly
-every phone's is, or x86. The picture is drawn by the processor so far, in the
-original's look; the GPU's modern looks come later.
+every phone's is, or x86. Like the PC game, it starts in the original's look,
+drawn by the processor. The graphics menu changes to the GPU, and there every
+modern look is on until you turn it off. Any OpenGL ES from 3.0 up can draw them
+all, if it can draw into textures of floating-point numbers
+(`GL_EXT_color_buffer_float`). On a device whose GPU can't, or whose GPU mode
+fails, the processor goes on drawing: the menu says so, and the log says why.
 
 The app asks for no permission, not even the internet's: nothing about you or
 your play leaves the device.
@@ -110,12 +114,26 @@ ANDROID_HOME=~/Android/Sdk ports/android/emulator-test.py build-android/Corncob.
 
 | Part | What is played |
 | --- | --- |
-| `flight` | A flight by a made-up tilt, with sound; its session is read by [read-telemetry.py](../ios/read-telemetry.py). Android was answered within four seconds throughout: it ends an app that keeps it waiting for five. |
+| `flight` | A flight by a made-up tilt, with sound, drawn by the GPU; its session is read by [read-telemetry.py](../ios/read-telemetry.py). Android was answered within four seconds throughout: it ends an app that keeps it waiting for five. |
+| `classic` | The same as the app starts, drawn by the processor. |
 | `menus` | A finger, a keyboard and Back in the menus, and a career begun there, which is kept when Android ends the app. |
 | `controls` | MORE at its upper edge, tapped and swiped down from, the rudder, the guns, the brakes and the throttle under a finger, Back, and the page about the controls as a keyboard is unplugged and plugged in. |
 | `tilt` | The device's own sensors, in both landscapes: turned clockwise, the stick goes right. |
 | `away` | The home screen and back, a call that ends after the player has come back to the game, everything on the screen made smaller, and Android ending the app in the background. |
 | `hole` | A camera's hole that Android puts into the screen in flight. |
+| `pictures` | Five fixed scenes with every look on, the runway, the buildings and a banked horizon among them, drawn by the emulator's GPU and held to the desktop's, square by square. |
+
+The last needs the program that draws the scenes, which build-apk.sh leaves in
+`build-android/tests`, and the same scenes as the desktop build draws them:
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+cmake --build build --target gpu_pictures
+build/gpu_pictures desktop
+ANDROID_HOME=~/Android/Sdk ports/android/emulator-test.py build-android/Corncob.apk played --pictures build-android/tests/gpu_pictures desktop
+```
+
+Without `--pictures` it is left out.
 
 The phone has Android 15, or another with `--android 31`, by the number of its
 system image: 31 is Android 12, and 30 is Android 11. It needs the emulator,
@@ -146,6 +164,10 @@ it is the first on a new surface. The log and the session's record say so, in a
 `wait` line, `what=screen late=0.25`, and how long it took once it is over,
 `what=screen took=1.52`. `what=game` is a frame of the game's own, or anything
 else it does, that took over a second.
+In GPU mode the game stays at most two frames ahead of the GPU, and skips a
+refresh rather than go further (`what=gpu`). Should Android take the graphics
+away, as when it resets the GPU, the screen is drawn on with new ones, and the
+processor draws the game until the app is next started.
 
 The game's picture and the buttons over it are two surfaces, which Android puts
 on the screen each when it is ready. So where a flight begins or a menu opens,

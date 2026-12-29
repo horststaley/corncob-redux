@@ -36,10 +36,10 @@ public:
   };
 
   // Whether a context of this version can finish frames exactly as the processor does: it must fuse multiply-adds
-  // where the processor does, which needs OpenGL 4.0.
-  static bool possible(GLint major) noexcept;
+  // where the processor does, which needs OpenGL 4.0 or OpenGL ES 3.2.
+  static bool possible(gl_dialect const &dialect) noexcept;
   // Compiles its shaders in the current context, which must be current whenever it is used, and when it is destroyed.
-  frame_finisher(gl_api const &api, GLint major);
+  frame_finisher(gl_api const &api, gl_dialect const &dialect);
   ~frame_finisher();
   frame_finisher(frame_finisher const &) = delete;
   frame_finisher &operator=(frame_finisher const &) = delete;

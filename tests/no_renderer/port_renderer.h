@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -17,13 +18,13 @@ private:
   std::string const none;
 
 public:
-  port_renderer(void *, void *, metal::chip_watch *) {throw std::runtime_error{"checks have no GPU"};}
   bool take_dropped() noexcept {return false;}
   std::string const &device() const noexcept {return none;}
   std::string const &finishing_failure() const noexcept {return none;}
   void *finished_texture() const noexcept {return nullptr;}
   render::video_size finished_size() const noexcept {return {0, 0};}
 };
+[[noreturn]] inline std::unique_ptr<port_renderer> make_port_renderer(void *, void *, metal::chip_watch *) {throw std::runtime_error{"checks have no GPU"};}
 inline std::string_view constexpr port_name{"checks"};
 
 } // namespace corncob::ios

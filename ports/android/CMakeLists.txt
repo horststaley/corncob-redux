@@ -15,10 +15,14 @@ add_library(corncob_android SHARED
   src/fingers.h
   src/frame_pacer.cpp
   src/frame_pacer.h
+  src/frame_queue.cpp
+  src/frame_queue.h
   src/game_thread.cpp
   src/game_thread.h
   src/gamepad.cpp
   src/gamepad.h
+  src/gpu_frames.cpp
+  src/gpu_frames.h
   src/line_buffer.h
   src/log_lines.cpp
   src/log_lines.h
@@ -26,6 +30,7 @@ add_library(corncob_android SHARED
   src/pad_drawing.h
   src/pad_record.cpp
   src/pad_record.h
+  src/port_renderer.cpp
   src/scene_gate.cpp
   src/scene_gate.h
   src/screen_area.cpp
@@ -73,7 +78,17 @@ add_library(corncob_android SHARED
 )
 configure_first_party(corncob_android)
 target_include_directories(corncob_android PRIVATE include src "${shared}")
-target_link_libraries(corncob_android PRIVATE corncob_core corncob_audio corncob_pcm android log EGL GLESv3)
+target_link_libraries(corncob_android PRIVATE corncob_core corncob_gpu corncob_audio corncob_pcm android log EGL GLESv3)
 # The app loads it by name, and finds JNI_OnLoad in it and nothing else. Memory pages are 16 KB on newer phones.
 target_link_options(corncob_android PRIVATE -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=16384 -Wl,--build-id=sha1)
 set_target_properties(corncob_android PROPERTIES OUTPUT_NAME corncob CXX_VISIBILITY_PRESET hidden C_VISIBILITY_PRESET hidden)
+
+# Fixed scenes drawn by the GPU renderer, saved as pictures: a program for an emulator, run from adb's shell, whose
+# pictures are held to those of the same program on the desktop. Built when asked for by name.
+add_executable(corncob_gpu_pictures EXCLUDE_FROM_ALL
+  "${PROJECT_SOURCE_DIR}/src/gpu/egl_context.cpp"
+  "${PROJECT_SOURCE_DIR}/src/gpu/egl_context.h"
+  "${PROJECT_SOURCE_DIR}/tests/gpu_pictures.cpp"
+)
+configure_first_party(corncob_gpu_pictures)
+target_link_libraries(corncob_gpu_pictures PRIVATE corncob_core corncob_gpu EGL)

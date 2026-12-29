@@ -404,7 +404,7 @@ void touch_game::state::choose_renderer() {
   auto &settings{preferences()};
   if(settings.scene.renderer == graphics::renderer_kind::gpu && !gpu_renderer && gpu_problem.empty()) {
     try {
-      gpu_renderer = std::make_unique<port_renderer>(device, queue, watch);
+      gpu_renderer = make_port_renderer(device, queue, watch);
       std::cout << "GPU renderer: " << gpu_renderer->device() << '\n';
       if(!gpu_renderer->finishing_failure().empty()) {
         std::cerr << "Frames are read back for the processor to finish, rather than shown from the GPU: " << gpu_renderer->finishing_failure() << '\n';

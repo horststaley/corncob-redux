@@ -4,7 +4,6 @@
 // must wait for it, as the app is left, do so with a limit.
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -194,8 +193,6 @@ private:
   std::vector<jint> kept_off;                                                  // Of the back gesture: see android_app::exclusions.
 
 public:
-  std::atomic<bool> runs{true};                                                // The game hasn't ended or failed.
-
   void set(std::shared_ptr<pad_record const> drawing, std::vector<jint> edges) {
     std::lock_guard const lock{guard};
     pad = std::move(drawing);
@@ -239,7 +236,7 @@ private:
 
   // What the screen, the buttons' drawing and the sound have kept the game waiting for, or would have: said in the log and the session's record.
   void note_waits() {
-    for(auto const &note : {presenter.note(), sound_note(), gate.note(time())}) {
+    for(auto const &note : {presenter.note(), presenter.gpu_note(time()), sound_note(), gate.note(time())}) {
       if(!note) continue;
       std::cerr << "WARNING: the system is slow: " << *note << std::endl;
       if(auto *const session{app ? app->session() : nullptr}) session->write("wait", *note);
@@ -281,7 +278,7 @@ public:
       env->CallVoidMethod(activity, on_activity.feel, static_cast<jint>(what));
       returned();
     };
-    app.emplace(*this, pad, std::move(options), documents, nullptr, nullptr);
+    app.emplace(*this, pad, std::move(options), documents, &presenter, nullptr);
     touched.emplace(pad, *app);
   }
   ~android_app() override {
@@ -369,7 +366,7 @@ public:
   void leave(int const status) override {
     // The test waits for this line.
     std::cout << "ended with status " << status << std::endl;
-    env->CallVoidMethod(activity, on_activity.leave, static_cast<jint>(status));
+    env->CallVoidMethod(activity, on_activity.leave);
     returned();
   }
 
@@ -396,8 +393,11 @@ public:
   }
   void refresh(double const at) {
     note_waits();
-    if(presenter.shows() && pacer.due(at)) app->refresh(at, pacer.interval());
-    to_show->runs = app->runs();
+    // While the GPU is behind, the game waits a refresh, and not for the GPU.
+    if(presenter.shows() && pacer.due(at) && presenter.takes(time())) {
+      app->refresh(at, pacer.interval());
+      presenter.give(time());
+    }
   }
   void pad_shown(int const number) {gate.shown(number, time());}
   device_motion &motions() {return moved;}
@@ -507,7 +507,6 @@ void create(JNIEnv *const env, jclass, jobject const activity, jstring const sav
       running = std::make_unique<android_app>(activity, state, about, std::move(options), folder);
     } catch(std::exception const &error) {
       std::cerr << "ERROR: " << error.what() << std::endl;
-      state->runs = false;
       auto *const env{java_here()};
       with_text(env, error.what(), [&](jstring const why){env->CallVoidMethod(activity.get(), on_activity.failed, why);});
     }
@@ -570,15 +569,13 @@ jintArray exclusions(JNIEnv *const env, jclass) {
   return given;
 }
 
-// Whether the game runs on, as far as is known.
-jboolean frame(JNIEnv *, jclass, jlong const nanoseconds) {
+void frame(JNIEnv *, jclass, jlong const nanoseconds) {
   if(auto const note{game_side().note()}) {
     std::cerr << "WARNING: the system is slow: " << *note << std::endl;
     have_game([note = *note](android_app &game){game.note_wait(note);});
   }
   wait_left = longest_wait;
   game_side().refresh(static_cast<double>(nanoseconds) * 1e-9);
-  return shown && shown->runs;
 }
 
 void draw(JNIEnv *const env, jclass, jobject const view) {
@@ -711,7 +708,7 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM *const loader, void *) {
     native("setSurface", "(Landroid/view/Surface;)V", &set_surface),
     native("setScreen", "(IIF[I[I[IIFII)V", &set_screen),
     native("exclusions", "()[I", &exclusions),
-    native("frame", "(J)Z", &frame),
+    native("frame", "(J)V", &frame),
     native("draw", "(Lio/github/horststaley/corncobredux/PadView;)V", &draw),
     native("padShown", "(I)V", &pad_shown),
     native("touch", "(IIFFD)V", &touch),
@@ -740,7 +737,7 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM *const loader, void *) {
     .write_still{env->GetMethodID(activity, "writeStill", "(Ljava/nio/ByteBuffer;IILjava/lang/String;)Z")},
     .failed{env->GetMethodID(activity, "failed", "(Ljava/lang/String;)V")},
     .stopped{env->GetMethodID(activity, "stopped", "(Ljava/lang/String;)V")},
-    .leave{env->GetMethodID(activity, "leave", "(I)V")},
+    .leave{env->GetMethodID(activity, "leave", "()V")},
   };
   on_canvas = {
     .box{env->GetMethodID(view, "box", "(FFFFFIIF)V")},

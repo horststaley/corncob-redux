@@ -391,6 +391,8 @@ embed_resource(snowmall_scenery worlds/snowmall/snowmall.scenery)
 add_library(corncob_gpu STATIC
   src/gpu/gl_api.cpp
   src/gpu/gl_api.h
+  src/gpu/gl_dialect.cpp
+  src/gpu/gl_dialect.h
   src/gpu/view_geometry.cpp
   src/gpu/view_geometry.h
   src/gpu/frame_finisher.cpp
@@ -573,15 +575,25 @@ if(BUILD_TESTING)
   corncob_check(forcefield_rule_checks forcefield_rules)
   corncob_check(saucer_posts_checks saucer_posts "${PROJECT_BINARY_DIR}/saucer-posts-checks" rules)
   add_test(NAME saucer_posts_flights COMMAND saucer_posts_checks "${PROJECT_BINARY_DIR}/saucer-posts-checks" flights)
+  corncob_check(gl_dialect_checks gl_dialect)
+  target_link_libraries(gl_dialect_checks PRIVATE corncob_gpu)
   corncob_check(gpu_checks gpu_renderer_settings settings "${PROJECT_BINARY_DIR}/gpu-checks")
   target_link_libraries(gpu_checks PRIVATE corncob_gpu)
   if(TARGET corncob_gpu_headless)
     target_link_libraries(gpu_checks PRIVATE corncob_gpu_headless)
     target_compile_definitions(gpu_checks PRIVATE CORNCOB_HEADLESS_GPU)
+    add_executable(gpu_pictures tests/gpu_pictures.cpp)
+    configure_first_party(gpu_pictures)
+    target_link_libraries(gpu_pictures PRIVATE corncob_core corncob_gpu_headless)
   endif()
   # Skipped where no headless OpenGL 3.3 context can be made.
   add_test(NAME gpu_renderer COMMAND gpu_checks rendering "${PROJECT_BINARY_DIR}/gpu-checks")
   set_tests_properties(gpu_renderer PROPERTIES SKIP_RETURN_CODE 77)
+  # The same on a phone's OpenGL: the newest ES there is, and, where the driver is Mesa's, as little as ES 3.0 must give.
+  add_test(NAME gpu_renderer_es COMMAND gpu_checks rendering "${PROJECT_BINARY_DIR}/gpu-checks-es")
+  add_test(NAME gpu_renderer_es_least COMMAND gpu_checks rendering "${PROJECT_BINARY_DIR}/gpu-checks-es-least")
+  set_tests_properties(gpu_renderer_es gpu_renderer_es_least PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "CORNCOB_HEADLESS_GL=es")
+  set_property(TEST gpu_renderer_es_least APPEND PROPERTY ENVIRONMENT "MESA_GLES_VERSION_OVERRIDE=3.0" "MESA_EXTENSION_OVERRIDE=-GL_EXT_float_blend")
   corncob_check(ground_shadow_checks aircraft_shadows "${PROJECT_BINARY_DIR}/aircraft-shadow-checks")
   corncob_check(chase_hud_checks chase_hud_settings settings "${PROJECT_BINARY_DIR}/chase-hud-checks")
   add_test(NAME chase_hud_rendering COMMAND chase_hud_checks rendering)
@@ -708,7 +720,8 @@ if(BUILD_TESTING)
   corncob_check(android_checks android_parts)
   target_sources(android_checks PRIVATE ports/android/src/android_keys.cpp ports/android/src/android_keys.h ports/android/src/gamepad.cpp ports/android/src/gamepad.h
     ports/android/src/line_buffer.h ports/android/src/pad_drawing.cpp ports/android/src/pad_drawing.h ports/ios/src/controller.h ports/ios/src/flight_controls.cpp ports/ios/src/menu_settings.cpp
-    ports/ios/src/pad.cpp ports/ios/src/weapon_outline.cpp ports/android/src/scene_gate.cpp ports/android/src/scene_gate.h
+    ports/ios/src/pad.cpp ports/ios/src/weapon_outline.cpp ports/android/src/frame_queue.cpp ports/android/src/frame_queue.h
+    ports/android/src/scene_gate.cpp ports/android/src/scene_gate.h
     ports/android/src/game_thread.cpp ports/android/src/game_thread.h ports/android/src/pad_record.cpp ports/android/src/pad_record.h
     ports/android/src/side_thread.cpp ports/android/src/side_thread.h)
   target_include_directories(android_checks PRIVATE ports/ios/src)

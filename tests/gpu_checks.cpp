@@ -649,6 +649,13 @@ void fail(std::string const &failure) {
 
 void CORNCOB_GL_CALL checked_draw_arrays(gl::GLenum const mode, gl::GLint const first, gl::GLsizei const count) {
   ++draws;
+  gl::GLint minor{0};
+  loaded.get_integer(gl::gl::minor_version, &minor);
+  if(minor == 0) {
+    // OpenGL ES 3.0 can't be asked what a texture holds.
+    loaded.draw_arrays(mode, first, count);
+    return;
+  }
   gl::GLint program{0};
   loaded.get_integer(0x8B8D, &program);  // CURRENT_PROGRAM
   gl::GLint active{0};
@@ -788,7 +795,7 @@ void scene_checks(corncob::gpu::world_renderer &gpu) {
     for(auto eye : {final_approach, graphics::camera{.position{-150'000, -8'000, 80'000}, .attitude{.heading{32'768}, .pitch{2'000}, .roll{3'000}}}}) {
       auto const cpu{render_with(theatre, eye, nullptr, graphics::renderer_kind::cpu, render::video_mode::ega, runway_detail)};
       auto const drawn{render_with(theatre, eye, &gpu, graphics::renderer_kind::gpu, render::video_mode::ega, runway_detail)};
-      require(gpu.failure().empty(), "the gpu renderer failed on White Sands");
+      require(gpu.failure().empty(), ("the gpu renderer failed on White Sands: " + gpu.failure()).c_str());
       unsigned int view_changes{0};
       unsigned int panel_changes{0};
       for(unsigned int y{0}; y != 700; ++y) {
@@ -2258,7 +2265,7 @@ int main(int argc, char const *const argv[]) try {
   try {
     context = std::make_unique<sampling::checked_context>(corncob::gpu::make_headless_context());
   } catch(std::exception const &error) {
-    std::cout << "Skipped: no headless OpenGL 3.3 context: " << error.what() << '\n';
+    std::cout << "Skipped: no headless OpenGL context: " << error.what() << '\n';
     return 77;
   }
   auto const gpu{std::make_unique<corncob::gpu::world_renderer>(*context)};

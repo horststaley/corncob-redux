@@ -44,7 +44,7 @@ void main() {
 char const *const fragment_source{R"(#version 330 core
 uniform sampler2D shown;
 in vec2 along;
-out vec4 result;
+layout(location = 0) out vec4 result;
 void main() {
   result = texture(shown, along);
 }
@@ -90,7 +90,6 @@ framebuffer_presenter::framebuffer_presenter(GLFWwindow &window, render::display
     drawing->program = api.CreateProgram();
     api.AttachShader(drawing->program, vertex);
     api.AttachShader(drawing->program, fragment);
-    api.BindFragDataLocation(drawing->program, 0, "result");
     api.LinkProgram(drawing->program);
     api.DeleteShader(vertex);
     api.DeleteShader(fragment);

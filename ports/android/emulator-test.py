@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Plays the Android app on an emulated phone and checks what it did, by its own log and the session it records.
 
-    ports/android/emulator-test.py Corncob.apk OUTPUT_FOLDER [--parts flight,menus] [--android 35]
+    ports/android/emulator-test.py Corncob.apk OUTPUT_FOLDER [--parts flight,menus] [--android 35] [--pictures PROGRAM DESKTOPS_FOLDER]
 
 The app is worked as a player would: by Android's own touches, keys, sensors and Home button. The output folder, which must
 be new or empty, gets each run's log, session and stills, the emulator's own log, and results.json. It needs Android's SDK
@@ -39,6 +39,15 @@ ROOT = ("su", "0")
 BROKEN = rf"^(ERROR: .*|FATAL EXCEPTION.*\nProcess: {re.escape(PACKAGE)},.*|Fatal signal .*\(\S*corncobredux\).*)$"
 HERE = Path(__file__).resolve().parent
 READER = HERE.parent / "ios" / "read-telemetry.py"
+
+# The most squares of a picture that speckled() may count: 39 in the one broken picture seen, none in some 270 right ones.
+SPECKLED = 20
+
+# The fixed scenes that tests/gpu_pictures.cpp draws; how far a pixel of one may be from the desktop's, in levels of 255; and
+# how many of a square's 40 by 40 pixels may be further: 12 are at the most in a right picture, 46 where a far radar's dome
+# was left out, and 85 where the runway's end was.
+SCENES = ("runway", "approach", "buildings", "departure", "horizon")
+NEAR, SQUARE, STRAYS = 32, 40, 25
 
 GAME_FAILED, UNUSABLE, EMULATOR_FAILED = 1, 2, 3
 
@@ -82,6 +91,23 @@ def outdoors(picture):
 GUNS_GLASS, GUNS_SHARE = (0.8 * 255, 0.1 * 255, 0.15 * 255), 0.6
 
 
+def speckled(picture):
+    """In how many of 60 squares across, and as many down as fit, white comes and goes from one pixel to the next, as a broken surface shows. The game's own lettering does it in a quarter of a square at the most."""
+    white = ImageChops.darker(ImageChops.darker(*picture.split()[:2]), picture.split()[2]).point(lambda level: 255 if level >= 249 else 0)
+    changes = ImageChops.difference(white, ImageChops.offset(white, 1, 0))
+    side = max(1, round(picture.width / 60))
+    return sum(changes.crop((left, top, left + side, top + side)).histogram()[255] > 0.3 * side * side
+               for top in range(0, picture.height - side, side) for left in range(0, picture.width - side, side))
+
+
+def strays(picture, wanted):
+    """The square of a picture that is least like the one wanted: how many of its pixels are far off, and where it is."""
+    red, green, blue = ImageChops.difference(picture, wanted).split()
+    far = ImageChops.lighter(ImageChops.lighter(red, green), blue).point(lambda level: 255 if level > NEAR else 0)
+    return max((far.crop((left, top, left + SQUARE, top + SQUARE)).histogram()[255], left, top)
+               for top in range(0, picture.height, SQUARE) for left in range(0, picture.width, SQUARE))
+
+
 def reddened(picture, left, top, side):
     """How much of a round button can be the guns' red glass, whatever colour is behind it: 0.9 of the guns', for its drawing and its word are white, and none of a dark one."""
     radius = side * 0.45
@@ -100,6 +126,8 @@ class Emulator:
     def __init__(self, out, sdk):
         self.sdk, self.out, self.process = sdk, out, None
         self.android = 0
+        # The program that draws the fixed scenes, and the folder of the desktop's, where they were given.
+        self.scenes = None
         self.home = out / "device"
         self.port = self.free_port()
         self.serial = f"emulator-{self.port}"
@@ -409,6 +437,13 @@ class Run:
             if own := self.phone.own_fault(20):
                 raise EmulatorFailure(f"{self.name}: the game's picture is {wrong} in {name}, but Android's own Settings are {own} too")
             raise GameFailure(f"{self.name}: the app says that it draws, but its picture is {wrong} in {name}, where Android's own Settings show")
+        if (speckles := speckled(picture)) > SPECKLED:
+            # Seen once in some 1,500 pictures, and not told yet whether by the game or by the emulator's graphics, so a passing one is said and no more.
+            time.sleep(1)
+            again = self.phone.picture()
+            again.save(self.out / f"{name}-speckled.png")
+            self.check(speckled(again) <= SPECKLED, f"{name} has no speckled patch that stays: white comes and goes from pixel to pixel in {speckles} squares of it")
+            print(f"::warning::{self.name}: a speckled patch showed in {name} for a moment, in {speckles} squares of it", flush=True)
         self.check(flying is None or right, f"{name} has {'flight' if flying else 'a menu'}'s buttons over it")
         if flying:
             # All of the test's flights are there: 0.76 of the middle and more in every right picture so far, and the rest scenery and clouds.
@@ -468,16 +503,19 @@ def hold(phone, turned, roll, back):
 # The parts of the test, each by itself.
 
 
-def flight(phone, out):
-    """A flight by a made-up tilt, with sound: drawn, recorded and read, and the app ends by itself."""
-    run = Run(phone, out, "flight", "--theatre=white_sands", "--skip-intro", "--throttle-up=25", "--simulate-tilt=wave", "--telemetry=on", "--seconds=30")
+def flight(phone, out, name="flight", drawing="gpu"):
+    """A flight by a made-up tilt, with sound: drawn, recorded and read, and the app ends by itself. By the GPU, as a player may choose in the menus."""
+    run = Run(phone, out, name, "--theatre=white_sands", "--skip-intro", "--throttle-up=25", "--simulate-tilt=wave", "--telemetry=on", "--seconds=30", *(["--renderer=gpu"] if drawing == "gpu" else []))
     try:
         run.recorded(r"flight speed=[1-9]", "that the aircraft flies")
-        run.moves("flight")
+        run.moves(name)
         run.ended(60)
         run.answered()
         session = run.session()
-        run.recorded(r"context scene=white_sands:flying:cockpit:cpu ", "a flight drawn by the processor")
+        run.recorded(rf"context scene=white_sands:flying:cockpit:{drawing} ", f"a flight drawn by the {drawing}")
+        if drawing == "gpu":
+            say(f"{name}: drawn by {run.wait(r'^GPU renderer: (.*)', 1, 'the GPU renderer').group(1)}")
+            run.check(not (gone := re.search(r"^The GPU renderer (?:is unavailable|failed).*", run.log(), re.MULTILINE)), f"the GPU drew to the end: {gone and gone.group()}")
         run.recorded(r"stick source=made_up ", "the tilt it is flown by")
         run.recorded(r"device model=\S+ kind=Android ", "the device")
         run.recorded(r"layout screen=\d+x\d+ ", "the screen")
@@ -494,6 +532,11 @@ def flight(phone, out):
         return run.checks
     finally:
         run.close()
+
+
+def classic(phone, out):
+    """The same flight drawn by the processor, as the app starts."""
+    return flight(phone, out, "classic", "cpu")
 
 
 def menus(phone, out):
@@ -809,23 +852,61 @@ def hole(phone, out):
         run.close()
 
 
-PARTS = {part.__name__: part for part in (flight, menus, controls, tilt, away, hole)}
+def pictures(phone, out):
+    """Fixed scenes with every look on, drawn by the emulator's GPU as the app draws, held to the same ones drawn on the desktop: square by square, for a sky and ground that look right say nothing of what stands on them."""
+    program, desktops = phone.scenes
+    there = "/data/local/tmp/corncob"
+    phone.adb("shell", "rm", "-rf", there)
+    phone.adb("push", str(program), f"{there}/gpu_pictures", timeout=120)
+    phone.adb("shell", "chmod", "755", f"{there}/gpu_pictures")
+    try:
+        done = subprocess.run(phone.command("shell", f"{there}/gpu_pictures {there}/drawn"), capture_output=True, text=True, errors="replace", timeout=300)
+    except subprocess.TimeoutExpired:
+        raise (GameFailure if phone.answers() else EmulatorFailure)("the fixed scenes took over 300 s to draw") from None
+    said = (done.stdout + done.stderr).strip()
+    if done.returncode != 0:
+        raise (GameFailure if phone.answers() else EmulatorFailure)(f"the fixed scenes aren't drawn: status {done.returncode}: {said[-500:]}")
+    say(f"pictures: {said[:300]}")
+    folder = out / "pictures"
+    folder.mkdir()
+    failures = []
+    for name in SCENES:
+        picture = Image.open(io.BytesIO(phone.adb("exec-out", "cat", f"{there}/drawn/{name}.ppm", timeout=60, binary=True))).convert("RGB")
+        picture.save(folder / f"{name}.png")
+        wanted = Image.open(desktops / f"{name}.ppm").convert("RGB")
+        if picture.size != wanted.size:
+            failures.append(f"{name} is {picture.size}, not {wanted.size}")
+            continue
+        far, left, top = strays(picture, wanted)
+        say(f"pictures: {name} has {far} pixels at most that are far from the desktop's, in the square at {left},{top}")
+        if far > STRAYS:
+            wanted.save(folder / f"{name}-desktop.png")
+            failures.append(f"{name} isn't as on the desktop: {far} pixels are far from it in the square at {left},{top}, where {STRAYS} may be")
+    if failures:
+        raise GameFailure("; ".join(failures))
+    return len(SCENES)
+
+
+PARTS = {part.__name__: part for part in (flight, classic, menus, controls, tilt, away, pictures, hole)}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("apk", type=Path)
     parser.add_argument("out", type=Path)
-    parser.add_argument("--parts", default=",".join(PARTS), help=f"which to play, of {', '.join(PARTS)}")
+    parser.add_argument("--parts", help=f"which to play, of {', '.join(PARTS)}: all of them if not said, but for pictures without --pictures")
+    parser.add_argument("--pictures", type=Path, nargs=2, metavar=("PROGRAM", "DESKTOPS"), help="what draws the fixed scenes on the emulator, and the folder of the desktop's")
     parser.add_argument("--screen", default="1080x2400@420", help="the phone's screen, as mounted: its pixels, and how many of them there are to an inch")
     parser.add_argument("--android", type=int, default=35, help="which Android the phone has, by the number of its system image: 30 is Android 11")
     given = parser.parse_args()
-    parts = given.parts.split(",")
+    parts = given.parts.split(",") if given.parts else [part for part in PARTS if part != "pictures" or given.pictures]
     screen = re.fullmatch(r"(\d+)x(\d+)@(\d+)", given.screen)
     sdk = Path(os.environ.get("ANDROID_HOME", ""))
     problem = (f"there is no part {', '.join(set(parts) - set(PARTS))}" if set(parts) - set(PARTS) else "--screen is WIDTHxHEIGHT@DENSITY" if not screen
                else f"there is no {given.apk}" if not given.apk.is_file() else "ANDROID_HOME names no SDK with an emulator" if not (sdk / "emulator" / "emulator").is_file()
                else "ANDROID_HOME names no SDK with adb" if not (sdk / "platform-tools" / "adb").is_file()
+               else "the pictures need --pictures" if "pictures" in parts and not given.pictures
+               else f"there is no {missing[0]}" if (missing := [each for each in (given.pictures or [])[:1] + [given.pictures[1] / f"{name}.ppm" for name in SCENES if given.pictures] if not each.is_file()])
                else f"{given.out} has files in it already" if given.out.exists() and any(given.out.iterdir()) else "")
     if problem:
         print(problem, file=sys.stderr)
@@ -845,6 +926,7 @@ def main():
             say(f"{trouble}: tried once more")
             phone.stop()
             phone.boot()
+        phone.scenes = given.pictures
         phone.install(given.apk)
         for part in parts:
             began = time.monotonic()

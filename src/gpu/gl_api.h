@@ -3,8 +3,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include "gl_dialect.h"
 
-// The OpenGL 3.3 core entry points and constants the GPU renderer uses, loaded at run time from its context.
+// The entry points and constants the GPU renderer uses, loaded at run time from its context: those that OpenGL 3.3 core and
+// OpenGL ES 3.0 both have.
 #if defined(_WIN32) && !defined(_WIN64)
 #define CORNCOB_GL_CALL __stdcall
 #else
@@ -20,7 +22,6 @@ using GLint = int;
 using GLuint = unsigned int;
 using GLsizei = int;
 using GLfloat = float;
-using GLdouble = double;
 using GLchar = char;
 using GLubyte = unsigned char;
 using GLsizeiptr = std::ptrdiff_t;
@@ -33,12 +34,17 @@ inline GLenum constexpr renderer{0x1F01};
 inline GLenum constexpr version{0x1F02};
 inline GLenum constexpr major_version{0x821B};
 inline GLenum constexpr minor_version{0x821C};
+inline GLenum constexpr extensions{0x1F03};
+inline GLenum constexpr extension_count{0x821D};
+inline GLenum constexpr max_draw_buffers{0x8824};
+inline GLenum constexpr readable_format{0x8B9B};
+inline GLenum constexpr readable_type{0x8B9A};
+inline GLenum constexpr rgba16f{0x881A};
 inline GLenum constexpr depth_test{0x0B71};
 inline GLenum constexpr scissor_test{0x0C11};
 inline GLenum constexpr dither{0x0BD0};
 inline GLenum constexpr gequal{0x0206};
 inline GLenum constexpr always{0x0207};
-inline GLbitfield constexpr depth_buffer_bit{0x00000100};
 inline GLbitfield constexpr colour_buffer_bit{0x00004000};
 inline GLenum constexpr triangles{0x0004};
 inline GLenum constexpr points{0x0000};
@@ -82,7 +88,6 @@ inline GLenum constexpr rgba32f{0x8814};
 inline GLenum constexpr red{0x1903};
 inline GLenum constexpr colour_attachment1{0x8CE1};
 inline GLenum constexpr r32f{0x822E};
-inline GLenum constexpr r32ui{0x8236};
 inline GLenum constexpr colour{0x1800};
 inline GLenum constexpr none{0};
 inline GLenum constexpr blend{0x0BE2};
@@ -109,16 +114,15 @@ inline GLenum constexpr triangle_strip{0x0005};
 #define CORNCOB_GL_FUNCTIONS(X) \
   X(GLenum, GetError, void) \
   X(GLubyte const *, GetString, GLenum) \
+  X(GLubyte const *, GetStringi, GLenum, GLuint) \
   X(void, GetIntegerv, GLenum, GLint *) \
   X(void, Enable, GLenum) \
   X(void, Disable, GLenum) \
   X(void, Viewport, GLint, GLint, GLsizei, GLsizei) \
   X(void, Scissor, GLint, GLint, GLsizei, GLsizei) \
   X(void, ClearColor, GLfloat, GLfloat, GLfloat, GLfloat) \
-  X(void, ClearDepth, GLdouble) \
   X(void, Clear, GLbitfield) \
   X(void, ClearBufferfv, GLenum, GLint, GLfloat const *) \
-  X(void, ClearBufferuiv, GLenum, GLint, GLuint const *) \
   X(void, DepthFunc, GLenum) \
   X(void, BlendFunc, GLenum, GLenum) \
   X(void, BlendFuncSeparate, GLenum, GLenum, GLenum, GLenum) \
@@ -148,7 +152,6 @@ inline GLenum constexpr triangle_strip{0x0005};
   X(GLuint, CreateProgram, void) \
   X(void, AttachShader, GLuint, GLuint) \
   X(void, BindAttribLocation, GLuint, GLuint, GLchar const *) \
-  X(void, BindFragDataLocation, GLuint, GLuint, GLchar const *) \
   X(void, LinkProgram, GLuint) \
   X(void, GetProgramiv, GLuint, GLenum, GLint *) \
   X(void, GetProgramInfoLog, GLuint, GLsizei, GLsizei *, GLchar *) \
@@ -178,6 +181,7 @@ inline GLenum constexpr triangle_strip{0x0005};
   X(void, DeleteBuffers, GLsizei, GLuint const *) \
   X(void, BindBuffer, GLenum, GLuint) \
   X(void, BufferData, GLenum, GLsizeiptr, void const *, GLenum) \
+  X(void, BufferSubData, GLenum, GLintptr, GLsizeiptr, void const *) \
   X(void, EnableVertexAttribArray, GLuint) \
   X(void, VertexAttribPointer, GLuint, GLint, GLenum, GLboolean, GLsizei, void const *) \
   X(void, VertexAttribIPointer, GLuint, GLint, GLenum, GLsizei, void const *) \
@@ -196,7 +200,14 @@ struct gl_api {
 // Load every entry point, or say which one the context lacks.
 gl_api load_gl(gl_loader loader);
 
-// An OpenGL 3.3 core context the GPU renderer draws in, made current only while it draws.
+// The context's renderer and version, for reports.
+std::string describe_context(gl_api const &api);
+// What the context says it is and can do. Throws std::runtime_error, saying why, where the GPU renderer can't use it.
+gl_dialect dialect_of(gl_api const &api);
+// What each shader starts with: its language's version, and in OpenGL ES the precision the desktop always has.
+std::string shader_start(gl_dialect const &dialect);
+
+// An OpenGL 3.3 core or OpenGL ES 3.0 context the GPU renderer draws in, made current only while it draws.
 class gl_context {
 public:
   virtual ~gl_context() = default;
@@ -204,6 +215,9 @@ public:
   // Restore whatever context was current before make_current.
   virtual void release() noexcept = 0;
   virtual gl_loader loader() const noexcept = 0;
+  // Before anything drawn is read back, which waits until it is drawn, for as long as that takes. A context that may not
+  // wait so long waits here first, and throws std::runtime_error once it has waited long enough.
+  virtual void wait_until_drawn() {}
 };
 
 // Throws std::runtime_error naming the failure.

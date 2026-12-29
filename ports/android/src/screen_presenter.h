@@ -1,8 +1,10 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include "gpu/gl_api.h"
 #include "side_thread.h"
 #include "touch_game.h"
 
@@ -10,10 +12,10 @@ struct ANativeWindow;
 
 namespace corncob::android {
 
-// Shows each frame on the app's surface with OpenGL ES: the processor's frame, uploaded, and the frame times' readout over
-// it, square pixels, the rest black. All of OpenGL's work is done on a thread of its own, as the GPU and the display may
-// make it wait for as long as they like: a frame is handed over as a copy, and one that comes while the last is still on
-// its way is waited for a moment and then dropped, and the game goes on.
+// Shows each frame on the app's surface with OpenGL ES: the processor's frame, uploaded, or the one the GPU finished, and the
+// frame times' readout over it, square pixels, the rest black. All of OpenGL's work is done on a thread of its own, as the
+// GPU and the display may make it wait for as long as they like: a frame is handed over as a copy, and one that comes while
+// the last is still on its way is waited for a moment and then dropped, and the game goes on.
 class screen_presenter {
 private:
   struct drawing;
@@ -39,6 +41,17 @@ public:
   std::string const &device() const noexcept;
   // That the screen is late, and how late it was, once each.
   std::optional<std::string> note() {return side.note();}
+
+  // The game's own OpenGL ES, for its GPU renderer, on the thread that draws the game. Work that takes long, as compiling
+  // shaders does, is done by it on the thread beside, and waited for with a limit: what it throws is thrown here, and
+  // std::runtime_error once the limit runs out, when the work may still be going on.
+  void prepare(std::function<void(gpu::gl_context &)> work);
+  // Whether the GPU is not too far behind for the game to begin another frame.
+  bool takes(double now);
+  // The game has given the GPU all of a frame.
+  void give(double now);
+  // That the GPU is late, and how late it was, once each.
+  std::optional<std::string> gpu_note(double now);
 };
 
 } // namespace corncob::android

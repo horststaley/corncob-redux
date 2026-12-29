@@ -7,6 +7,7 @@
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
 #include <android/native_window.h>
+#include "gpu_frames.h"
 #include "phone_app.h"
 #include "render/frame_timing.h"
 #include "render/framebuffer.h"
@@ -20,6 +21,8 @@ namespace {
 double constexpr start_limit{8};
 double constexpr surface_limit{1};
 double constexpr frame_limit{0.25};
+// And for the renderer's shaders, which a phone compiles anew once an app is installed or updated.
+double constexpr prepare_limit{8};
 
 // A picture on a rectangle of the screen, both with their first row at the top.
 char constexpr vertex_source[]{R"(#version 300 es
@@ -76,6 +79,8 @@ struct screen_presenter::drawing {
   };
   picture frame;
   picture readout;
+  std::unique_ptr<gpu_frames> game;                                            // The game's own, whose thread uses it but for its start and its end.
+  finished_picture *finished{nullptr};                                         // The frame, if the GPU finished it, rather than `frame`.
   bool reads{false};                                                           // The readout shows.
   ios::frame_area place{};                                                     // Where the frame goes, in the surface's pixels.
   bool failure_reported{false};
@@ -84,9 +89,12 @@ struct screen_presenter::drawing {
   std::exception_ptr problem;                                                  // Why nothing can be drawn.
 
   void start();
+  void prepare();
+  void renew();
+  bool be_current();
   void show_on(ANativeWindow *window);
   void upload(picture &into);
-  void draw(picture const &shown, ios::frame_area const &at, int across, int down);
+  void draw(GLuint texture, ios::frame_area const &at, int across, int down);
   bool dropped(char const *what);
   bool present();
   void forget();
@@ -99,39 +107,67 @@ void screen_presenter::drawing::start() {
                                           EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 0, EGL_DEPTH_SIZE, 0, EGL_NONE};
   EGLint found{0};
   if(!eglChooseConfig(display, wanted.data(), &config, 1, &found) || found == 0) fail("this device has no OpenGL ES 3 to draw with");
-  std::array<EGLint, 3> constexpr version{EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
-  context = eglCreateContext(display, config, EGL_NO_CONTEXT, version.data());
+  context = newest_context(display, config, EGL_NO_CONTEXT);
   std::array<EGLint, 5> constexpr smallest{EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE};
   nowhere = eglCreatePbufferSurface(display, config, smallest.data());
   try {
-    if(context == EGL_NO_CONTEXT || nowhere == EGL_NO_SURFACE || !eglMakeCurrent(display, nowhere, nowhere, context)) fail("OpenGL ES 3 cannot be used");
-    GLuint const vertex{compiled(GL_VERTEX_SHADER, vertex_source)};
-    GLuint const fragment{compiled(GL_FRAGMENT_SHADER, fragment_source)};
-    program = glCreateProgram();
-    glAttachShader(program, vertex);
-    glAttachShader(program, fragment);
-    glLinkProgram(program);
-    glDeleteShader(vertex);
-    glDeleteShader(fragment);
-    GLint good{0};
-    glGetProgramiv(program, GL_LINK_STATUS, &good);
-    if(!good) throw std::runtime_error{"the screen's shaders do not link"};
-    rectangle = glGetUniformLocation(program, "rectangle");
+    prepare();
     auto text{[](GLenum const which){
       auto const *const given{glGetString(which)};
       return std::string{given ? reinterpret_cast<char const *>(given) : "unknown"};
     }};
     described = text(GL_RENDERER) + ", " + text(GL_VERSION);
-    glDisable(GL_DITHER);
-    for(picture *const each : {&frame, &readout}) {
-      glGenTextures(1, &each->texture);
-      glBindTexture(GL_TEXTURE_2D, each->texture);
-      for(GLint const filter : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(GL_TEXTURE_2D, static_cast<GLenum>(filter), GL_NEAREST);
-      for(GLint const wrap : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, static_cast<GLenum>(wrap), GL_CLAMP_TO_EDGE);
-    }
+    game = std::make_unique<gpu_frames>(display, config, context);
   } catch(...) {
     forget();
     throw;
+  }
+}
+
+// Makes a new context ready to draw with.
+void screen_presenter::drawing::prepare() {
+  EGLSurface const onto{surface != EGL_NO_SURFACE ? surface : nowhere};
+  if(context == EGL_NO_CONTEXT || onto == EGL_NO_SURFACE || !eglMakeCurrent(display, onto, onto, context)) fail("OpenGL ES 3 cannot be used");
+  GLuint const vertex{compiled(GL_VERTEX_SHADER, vertex_source)};
+  GLuint const fragment{compiled(GL_FRAGMENT_SHADER, fragment_source)};
+  program = glCreateProgram();
+  glAttachShader(program, vertex);
+  glAttachShader(program, fragment);
+  glLinkProgram(program);
+  glDeleteShader(vertex);
+  glDeleteShader(fragment);
+  GLint good{0};
+  glGetProgramiv(program, GL_LINK_STATUS, &good);
+  if(!good) throw std::runtime_error{"the screen's shaders do not link"};
+  rectangle = glGetUniformLocation(program, "rectangle");
+  glDisable(GL_DITHER);
+  for(picture *const each : {&frame, &readout}) {
+    each->size = {0, 0};
+    glGenTextures(1, &each->texture);
+    glBindTexture(GL_TEXTURE_2D, each->texture);
+    for(GLint const filter : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) glTexParameteri(GL_TEXTURE_2D, static_cast<GLenum>(filter), GL_NEAREST);
+    for(GLint const wrap : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T}) glTexParameteri(GL_TEXTURE_2D, static_cast<GLenum>(wrap), GL_CLAMP_TO_EDGE);
+  }
+}
+
+// Android takes the graphics away when it resets the GPU: the screen is drawn on with new ones, and the game's renderer, which
+// had its own there, gives way to the processor's.
+void screen_presenter::drawing::renew() {
+  std::cerr << "WARNING: Android took the app's graphics away, so the screen is drawn on with new ones" << std::endl;
+  if(game) game->lose();
+  finished = nullptr;
+  eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+  if(context != EGL_NO_CONTEXT) eglDestroyContext(display, context);
+  context = newest_context(display, config, EGL_NO_CONTEXT);
+  try {
+    prepare();
+    if(surface != EGL_NO_SURFACE) eglSwapInterval(display, 1);
+  } catch(std::exception const &error) {
+    // Asked again at the next frame.
+    if(!failure_reported) std::cerr << "ERROR: the screen can't be drawn on: " << error.what() << std::endl;
+    failure_reported = true;
+    if(context != EGL_NO_CONTEXT) eglDestroyContext(display, context);
+    context = EGL_NO_CONTEXT;
   }
 }
 
@@ -139,6 +175,7 @@ void screen_presenter::drawing::forget() {
   // The context takes its textures and program with it.
   if(display == EGL_NO_DISPLAY) return;
   eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+  game.reset();
   if(surface != EGL_NO_SURFACE) eglDestroySurface(display, surface);
   if(nowhere != EGL_NO_SURFACE) eglDestroySurface(display, nowhere);
   if(context != EGL_NO_CONTEXT) eglDestroyContext(display, context);
@@ -163,8 +200,20 @@ void screen_presenter::drawing::show_on(ANativeWindow *const window) {
   eglSwapInterval(display, 1);
 }
 
+bool screen_presenter::drawing::be_current() {
+  // The renderer is made on this thread too, in the game's context.
+  if(eglGetCurrentContext() == context) return true;
+  EGLSurface const onto{surface != EGL_NO_SURFACE ? surface : nowhere};
+  return eglMakeCurrent(display, onto, onto, context) == EGL_TRUE;
+}
+
 bool screen_presenter::drawing::dropped(char const *const what) {
-  if(!failure_reported) std::cerr << std::format("WARNING: {} (EGL error {:#x}), so frames were dropped\n", what, eglGetError()) << std::flush;
+  EGLint const error{eglGetError()};
+  if(error == EGL_CONTEXT_LOST) {
+    renew();
+    return false;
+  }
+  if(!failure_reported) std::cerr << std::format("WARNING: {} (EGL error {:#x}), so frames were dropped\n", what, error) << std::flush;
   failure_reported = true;
   return false;
 }
@@ -183,17 +232,25 @@ void screen_presenter::drawing::upload(picture &into) {
   }
 }
 
-void screen_presenter::drawing::draw(picture const &shown, ios::frame_area const &at, int const across, int const down) {
+void screen_presenter::drawing::draw(GLuint const texture, ios::frame_area const &at, int const across, int const down) {
   // From the surface's pixels, down from its top left, to OpenGL's -1 to 1, up from its bottom left.
   glUniform4f(rectangle, static_cast<GLfloat>(at.left * 2 / across - 1), static_cast<GLfloat>(1 - at.top * 2 / down), static_cast<GLfloat>(at.width * 2 / across),
               static_cast<GLfloat>(-at.height * 2 / down));
-  glBindTexture(GL_TEXTURE_2D, shown.texture);
+  glBindTexture(GL_TEXTURE_2D, texture);
   glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
 
 bool screen_presenter::drawing::present() {
+  if(context == EGL_NO_CONTEXT) renew();
+  if(context == EGL_NO_CONTEXT) return false;
+  if(!be_current()) return dropped("the screen's graphics could not be used");
+  if(finished) {
+    glWaitSync(finished->copied, 0, GL_TIMEOUT_IGNORED);
+    glDeleteSync(finished->copied);
+    finished->copied = nullptr;
+  }
   if(surface == EGL_NO_SURFACE) return false;
-  upload(frame);
+  if(!finished) upload(frame);
   if(reads) upload(readout);
   EGLint across{0};
   EGLint down{0};
@@ -208,14 +265,16 @@ bool screen_presenter::drawing::present() {
   // The screen stays opaque, whatever a picture's own alpha is.
   glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
   glUseProgram(program);
-  draw(frame, place, across, down);
+  draw(finished ? finished->texture : frame.texture, place, across, down);
   if(reads) {
     // The readout at its own size against the frame's, from the frame's top left, as the desktop draws it.
-    double const scale{place.width / frame.pixels.width};
+    double const scale{place.width / (finished ? finished->size.width : frame.pixels.width)};
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    draw(readout, {place.left, place.top, readout.pixels.width * scale, readout.pixels.height * scale}, across, down);
+    draw(readout.texture, {place.left, place.top, readout.pixels.width * scale, readout.pixels.height * scale}, across, down);
   }
+  if(finished) finished->read = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+  // Swapped, the fence is flushed too.
   return eglSwapBuffers(display, surface) == EGL_TRUE || dropped("the screen took no frame");
 }
 
@@ -234,6 +293,7 @@ screen_presenter::screen_presenter() :
 }
 
 screen_presenter::~screen_presenter() {
+  drawn->game->leave_thread();
   side.give(surface_limit, [drawn = drawn]{drawn->forget();});
 }
 
@@ -254,15 +314,49 @@ void screen_presenter::show_on(ANativeWindow *const window) {
   if(!window) side.wait(surface_limit);
 }
 
+void screen_presenter::prepare(std::function<void(gpu::gl_context &)> work) {
+  auto const problem{std::make_shared<std::exception_ptr>()};
+  side.give(prepare_limit, [drawn = drawn, problem, work = std::move(work)]{
+    try {
+      drawn->game->make_current();
+      work(*drawn->game);
+    } catch(...) {
+      *problem = std::current_exception();
+    }
+    drawn->game->leave_thread();
+    drawn->be_current();
+  });
+  if(!side.wait(prepare_limit)) throw std::runtime_error{std::format("it was not ready after {:.0f} seconds", prepare_limit)};
+  if(*problem) std::rethrow_exception(*problem);
+}
+
+bool screen_presenter::takes(double const now) {
+  return drawn->game->takes(now);
+}
+
+void screen_presenter::give(double const now) {
+  drawn->game->give(now);
+}
+
+std::optional<std::string> screen_presenter::gpu_note(double const now) {
+  return drawn->game->note(now);
+}
+
 bool screen_presenter::present(ios::shown_frame const &shown, ios::frame_area const &area) {
-  if(!shows() || !shown.pixels || shown.pixels->pixels.empty()) return false;
-  auto const placed{ios::place_frame(area, {shown.pixels->width, shown.pixels->height}, shown.fills)};
+  if(!shows() || (!shown.texture && (!shown.pixels || shown.pixels->pixels.empty()))) return false;
+  auto const placed{ios::place_frame(area, shown.texture ? shown.texture_size : render::video_size{shown.pixels->width, shown.pixels->height}, shown.fills)};
   if(!placed) return false;
   // Late already, it is waited for no more.
   bool const ready{side.done() || (!side.late() && side.wait(frame_limit))};
   render::mark_frame(render::frame_part::swap);
   if(!ready) return false;
-  drawn->frame.pixels = *shown.pixels;
+  drawn->finished = nullptr;
+  if(shown.texture) {
+    drawn->finished = drawn->game->copy(static_cast<GLuint>(reinterpret_cast<std::uintptr_t>(shown.texture)), shown.texture_size);
+    if(!drawn->finished) return false;
+  } else {
+    drawn->frame.pixels = *shown.pixels;
+  }
   drawn->place = *placed;
   drawn->reads = shown.readout && !shown.readout->pixels.empty();
   if(drawn->reads) drawn->readout.pixels = *shown.readout;

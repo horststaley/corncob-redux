@@ -358,7 +358,7 @@ public final class GameActivity extends Activity
 
   @Override public void doFrame(long nanoseconds) {
     framed = false;
-    if (runs && !Game.frame(nanoseconds)) end();
+    if (runs) Game.frame(nanoseconds);
     nextFrame();
   }
 
@@ -557,11 +557,17 @@ public final class GameActivity extends Activity
   }
 
   void stopped(String reason) {
-    handler.post(() -> showProblem("Corncob Redux has stopped", reason));
+    handler.post(() -> {
+      end();
+      showProblem("Corncob Redux has stopped", reason);
+    });
   }
 
-  void leave(int status) {
-    handler.post(this::finishAndRemoveTask);
+  void leave() {
+    handler.post(() -> {
+      end();
+      finishAndRemoveTask();
+    });
   }
 
   private void showProblem(String heading, String what) {
