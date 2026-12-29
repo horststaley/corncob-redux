@@ -126,6 +126,8 @@ void recorder_checks(fs::path const &root) {
     session.write("slide", "control=throttle from=70 to=20 held=2.000");
     session.write("slide", "control=brakes held=1.250 steer=-0.50");
     session.write("slide", "control=throttle from=20 to=20 held=0.300");
+    session.write("slide", "control=rudder left=0.00 right=0.50 held=0.400");
+    session.write("slide", "control=rudder left=0.00 right=0.00 held=0.500");
     session.frame(0.080, 0.030, 1.0 / 60);
     session.flush();
     auto const flushed{read(file)};

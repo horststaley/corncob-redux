@@ -704,9 +704,11 @@ pad_buttons every_pad_button(bool const sends) {
   if(steps_asked != 0) {
     asked.throttle = [self stepped];
     steps_asked = 0;
+    corncob::ios::throttle_drag const step{.from{readings.throttle}, .to{*asked.throttle}, .held{0}, .braked{0}, .steered{0}};
+    for(auto const &line : corncob::ios::describe(step)) [self record:line];
   }
   // Felt at each ninth of the throttle, and as the brakes go on and off, unless the touch was lost.
-  if(moved.setting && *moved.setting / 20 != readings.throttle / 20) [click selectionChanged];
+  if(asked.throttle && *asked.throttle / 20 != readings.throttle / 20) [click selectionChanged];
   if(asked.brakes != felt_braking) [thud impactOccurred];
   felt_braking = asked.brakes;
   return asked;

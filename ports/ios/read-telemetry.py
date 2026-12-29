@@ -249,8 +249,8 @@ def summarise(session):
     if turns:
         furthest = [max(number(fields.get("left")), number(fields.get("right"))) for fields in turns]
         moved = [far for far in furthest if far > 0]
-        print(f"  rudder slid {len(moved)} times, {sum(number(fields.get('held')) for fields in turns):.1f} s in all, "
-              f"{sum(moved) / max(len(moved), 1):.0%} of the way over at a time, at full {sum(far >= 0.99 for far in moved)} times")
+        print(f"  rudder slid {len(moved)} times, {sum(moved) / max(len(moved), 1):.0%} of the way over at a time, at full "
+              f"{sum(far >= 0.99 for far in moved)} times; touched {len(turns)} times, {sum(number(fields.get('held')) for fields in turns):.1f} s in all")
     print("  never used: " + (", ".join(name for name in every if name not in presses and not slides[name]) or "none"))
     if popped:
         print(f"  MORE pressed {len(presses.get('more', []))} times; in its pop-out, "

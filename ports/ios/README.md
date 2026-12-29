@@ -334,7 +334,8 @@ sent either.
   `throttle`'s setting as it came and as it went and how long it was there, in
   seconds; if it pulled the `brakes`, how long they were on, and the furthest
   it steered with them, from -1, left, to 1, right; and the `rudder`'s furthest
-  to the left and right, 0 to 1, and how long it was held. Builds before
+  to the left and right, 0 to 1, and how long it was held. VoiceOver's swipes
+  on the throttle are written the same way, as held for no time. Builds before
   GEN-262 had buttons there, and recorded their presses as `throttle_up`,
   `throttle_down`, `brakes`, `rudder_left` and `rudder_right`;
 - the tilt's centre each time it is taken,
