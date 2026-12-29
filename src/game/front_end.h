@@ -227,6 +227,7 @@ private:
   void save_settings();
   tower_briefing tower;
   interface_page boss_return{interface_page::flight};
+  void leave_boss();
   std::optional<world::mission_start> pending_relocation;
   struct mission_box {
     unsigned int line;                                                         // Where it begins, and how many it is high.

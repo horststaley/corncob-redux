@@ -18,7 +18,7 @@ struct key_state {
   bool &sound_enabled;
   std::bitset<platform::key::last + 1> consumed_key_releases{};
   std::bitset<8> consumed_button_releases{};                                   // The same of the mouse's buttons, by GLFW's numbers.
-  int bound_key{platform::key::unbound};                                       // The key last pressed, if a control took it, whose letter is for nothing else.
+  int bound_key{platform::key::unbound};                                       // The key a control just took, which does nothing else until it is let go.
   bool frame_times_shown{false};                                               // Alt+F's frame-time readout.
   bool scripted{false};                                                        // A scene flies: only Alt+F and Escape, which ends it, reach the game.
   bool close_requested{false};                                                 // Escape ended the scene.

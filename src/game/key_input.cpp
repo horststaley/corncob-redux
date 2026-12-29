@@ -126,6 +126,11 @@ void handle_key(key_state &state, int const key, key_action const change, int co
   }
   auto &game{state.game};
   auto &front{state.front};
+  if(state.bound_key != keys::unbound) {
+    // Held, it comes again as pressed where the platform tells no repeat from a press.
+    if(key == state.bound_key && change != key_action::release) return;
+    state.bound_key = keys::unbound;
+  }
   if(key >= 0 && change == key_action::release && state.consumed_key_releases.test(static_cast<unsigned int>(key))) {
     state.consumed_key_releases.reset(static_cast<unsigned int>(key));
     return;
@@ -137,7 +142,6 @@ void handle_key(key_state &state, int const key, key_action const change, int co
     }
     return;
   }
-  if(change == key_action::press) state.bound_key = keys::unbound;
   if(front.capturing_binding()) {
     if(change == key_action::press) {
       front.bind_input(key);

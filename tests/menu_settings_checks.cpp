@@ -444,10 +444,13 @@ void check_keyboard(std::filesystem::path const &folder) {
   std::unique_ptr<game::session> none;
   bool sound{true};
   game::key_state keys{.game{none}, .front{front}, .sound_enabled{sound}};
+  // Held a while, as UIKit has it: each repeat another press.
   auto strike{[&](char const letter){
     int const code{corncob::platform::key::letter(static_cast<char>(letter - 'a' + 'A'))};
-    game::handle_key(keys, code, corncob::platform::key_action::press, 0);
-    game::handle_letter(keys, static_cast<uint32_t>(letter), code);
+    for(int n{0}; n != 3; ++n) {
+      game::handle_key(keys, code, corncob::platform::key_action::press, 0);
+      game::handle_letter(keys, static_cast<uint32_t>(letter), code);
+    }
     game::handle_key(keys, code, corncob::platform::key_action::release, 0);
   }};
   for(char const letter : {'w', 'f', 'k'}) {
@@ -457,6 +460,10 @@ void check_keyboard(std::filesystem::path const &folder) {
     strike(letter);
     check(!front.capturing_binding() && says("Roll left") && !says("FIRE") && !says("THROTTLE"), "a key's own letter chooses a tab once it is bound");
   }
+  front.command(game::interface_command::accept);
+  for(int n{0}; n != 2; ++n) game::handle_key(keys, corncob::platform::key::enter, corncob::platform::key_action::press, 0);
+  check(!front.capturing_binding(), "a key held as it is bound changes the next too");
+  game::handle_key(keys, corncob::platform::key::enter, corncob::platform::key_action::release, 0);
   strike('w');
   check(says("FIRE"), "a letter chooses no tab after a key was bound");
   // A controller goes from one to the next, and round.
@@ -486,6 +493,50 @@ void check_keyboard(std::filesystem::path const &folder) {
   front.command(game::interface_command::cancel);
   front.show_flight_help();
   check(says("THROTTLE"), "the controls in flight don't show once a keyboard has gone");
+}
+
+void check_hidden_briefing(std::filesystem::path const &folder) {
+  /// A device folded or unfolded while the page that hides the game is over the briefing has it in the new screen's shape, and
+  /// on foot it tells of no box that isn't there
+  game::campaign_store career{folder};
+  resources::collection const assets{resources::front_end_asset()};
+  auto const world{world::load_theatre("morning")};
+  std::array const shapes{ios::fill_screen(594, 432, {0, 0, 594, 432}), ios::fill_screen(951, 669, {0, 0, 951, 635})};
+  for(size_t from{0}; from != shapes.size(); ++from) {
+    std::array<std::string, 2> told;
+    for(bool const hidden : {false, true}) {
+      game::front_end front{assets, career, true};
+      front.tell_touch(ios::pad_words());
+      front.use_screen(shapes[hidden ? from : 1 - from]);
+      front.begin_flight();
+      front.show_intelligence(world);
+      if(hidden) {
+        front.show_boss();
+        front.use_screen(shapes[1 - from]);
+        front.command(game::interface_command::cancel);
+      }
+      check(front.current_page() == game::interface_page::briefing, "the briefing isn't back");
+      render::framebuffer frame;
+      front.render(frame);
+      told[hidden] = front.page_words();
+      for(auto const &spot : front.tappable()) told[hidden] += std::format("{} {} {} {}\n", spot.left, spot.top, spot.right, spot.bottom);
+    }
+    check(told[0] == told[1], "a briefing hidden as the screen changed keeps the old one's shape");
+  }
+  for(bool const aboard : {true, false}) {
+    game::front_end front{assets, career, true};
+    front.tell_touch(ios::pad_words());
+    front.use_screen(shapes[0]);
+    front.begin_flight();
+    front.show_intelligence(world, game::tower_briefing::central_airfield, aboard);
+    std::string words;
+    render::framebuffer frame;
+    do {
+      front.render(frame);
+      words += front.page_words();
+    } while(front.drag(4) != 0);
+    check(words.contains("with that box") == aboard && words.contains("once in an aircraft") != aboard, "the briefing tells wrongly how to start");
+  }
 }
 
 void check_pad_words(std::filesystem::path const &sources) {
@@ -633,6 +684,7 @@ int main(int const count, char const *const *const arguments) {
   check_pictures(arguments[1]);
   check_radio(arguments[1]);
   check_keyboard(arguments[1]);
+  check_hidden_briefing(arguments[1]);
   check_pad_words(arguments[2]);
   check_flight_pages(arguments[1]);
   check_ending_score(arguments[1]);

@@ -320,7 +320,7 @@ void front_end::write_briefing() {
     blank = nothing;
     // The one place where the towers name a key, which a finger's page has a box for.
     std::string_view constexpr by_key{"by hitting <CR>"};
-    if(auto const named{plain.find(by_key)}; named != std::string::npos && page_screen.thumb > 0) plain.replace(named, by_key.size(), "with that box,");
+    if(auto const named{plain.find(by_key)}; named != std::string::npos && page_screen.thumb > 0) plain.replace(named, by_key.size(), may_start ? "with that box," : "once in an aircraft,");
     say(nothing ? std::string{} : std::move(plain));
   }
   while(!tower_lines.empty() && blank && tower_lines.back().empty() && (mission_starts.empty() || mission_starts.back().line + box_lines < tower_lines.size())) tower_lines.pop_back();

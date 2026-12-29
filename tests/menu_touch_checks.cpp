@@ -1395,6 +1395,14 @@ void check_after_flight(workshop const &shop) {
   }};
   for(auto const what : {"again", "on"}) {
     auto const at{place(what)};
+    // Held where the report has a choice since the outcome, which would take it.
+    front.show_outcome(0);
+    shown->draw();
+    touch.frame(now += 5);
+    touch.press(at, now += 2);
+    front.command(accept);
+    shown->draw();
+    touch.frame(now);
     check(!touch.release(at) && front.current_page() == interface_page::sortie_summary && !front.take_launch(), "a thumb held from the outcome chose from the report");
     touch.press(at, now + 0.6);
     check(!touch.release(at) && front.current_page() == interface_page::sortie_summary && !front.take_launch(), "a quick tap after the outcome chose from the report");

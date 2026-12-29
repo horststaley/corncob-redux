@@ -541,7 +541,7 @@ void front_end::accept() {
       navigate(interface_page::roster);
       break;
     case interface_page::boss:
-      page = boss_return;
+      leave_boss();
       break;
     case interface_page::current_score:
       page = interface_page::flight;
@@ -1112,7 +1112,7 @@ void front_end::command(interface_command const command) {
       navigate(std::exchange(title_before, interface_page::menu));
       break;
     case interface_page::boss:
-      page = boss_return;
+      leave_boss();
       break;
     case interface_page::current_score:
     case interface_page::quit_confirmation:
@@ -1978,6 +1978,13 @@ void front_end::show_boss() {
   session_running = true;
   boss_return = page == interface_page::briefing ? interface_page::briefing : interface_page::flight;
   page = interface_page::boss;
+}
+void front_end::leave_boss() {
+  /// The screen may have changed since the briefing beneath was written for it
+  page = boss_return;
+  if(page != interface_page::briefing || !fills_screen(page)) return;
+  write_briefing();
+  scroll_text(0);
 }
 void front_end::show_current_score(sortie_statistics const &result, bool const training) {
   /// F3 inspects this sortie without finalizing or saving it
