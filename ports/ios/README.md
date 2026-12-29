@@ -158,9 +158,9 @@ which the tilt does too; so are the mission, score and help pages.
 They are laid out for flying and for walking: the buttons change when you leave
 the aircraft or climb into one, and show only the controls that work there. The
 ones used most are on the screen; **MORE** opens a pop-out of the rest, which
-takes the place of the inner buttons, or in flight of the rudder and the
-smaller weapons, while it is open, and closes it again, as does
-leaving the aircraft or climbing into one. Over the map the only control left
+on foot takes the place of the inner buttons while it is open, and closes it
+again, as does leaving the aircraft or climbing into one. In flight it opens
+between the controls, which all still work. Over the map the only control left
 is **MAP**, in the pop-out, which closes it, as only its key does there;
 **MENU** there is the Escape key, which closes the map too. The buttons
 stay off the gauges, standing above them where the panel is as wide as the
@@ -658,6 +658,7 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 | `--no-sound`, `--no-music` | silence |
 | `--no-controls` | hides the buttons |
 | `--show-more` | opens the buttons' pop-out from the start |
+| `--show-slides=open` or `brakes` | holds flight's sliders without a finger: the throttle about half open and the rudder fully right, or the brakes on |
 | `--save-dir=PATH` | keeps saves and settings there |
 | `--telemetry=on` or `off` | records the session, or doesn't, for this run alone, whatever the setting |
 | `--crash-at=SECONDS` | crashes the app that far in, to check that the session records the crash |
@@ -678,7 +679,8 @@ sessions sent to a stand-in for the receiver, by
 [simulator-send.sh](simulator-send.sh);
 and on a standard iPhone, the iPhone Duo, an iPad and a small iPhone,
 screenshots of the buttons in the main menu, before a flight and with one
-paused, in flight and on foot. The Duo's are taken folded,
+paused, in flight and on foot, and on the iPhone and the iPad with the flight
+sliders in use. The Duo's are taken folded,
 and again unfolded by [devicehubctl](https://github.com/ChrisThoma/devicehubctl),
 which `DEVICEHUBCTL` names, as `simctl` has no way to unfold it. CI builds it
 from one pinned commit in the simulator job alone.

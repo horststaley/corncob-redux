@@ -279,11 +279,10 @@ flight_layout lay_out_flight(menu_place const &area, std::optional<menu_place> c
   double const rudder_height{roomy ? 60.0 : 52.0};
   places.rudder = {rudder_left, std::min(track_foot, floor_of(rudder_left, rudder_width)) - rudder_height, rudder_width, rudder_height};
 
+  // The pop-out clear of them all, so that everything can still be worked while it is open.
   double const between_left{track_left + track + gap};
-  double const between_width{std::max(places.guns.left - gap - between_left, 0.0)};
-  double const between_foot{floor_of(between_left, between_width)};
-  places.between = {between_left, below_row, between_width, std::max(between_foot - below_row, 0.0)};
-  places.cell = roomy ? 76.0 : 56.0;
+  places.between = {between_left, below_row, std::max(places.missile.left - gap - between_left, 0.0), std::max(places.rudder.top - gap - below_row, 0.0)};
+  places.cell = roomy ? 76.0 : beside ? 44.0 : 56.0;
   return places;
 }
 

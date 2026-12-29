@@ -122,6 +122,8 @@ pad_buttons every_pad_button(bool sends);
 - (void)announce:(NSString *)text for:(NSTimeInterval)seconds;
 // Opens or closes the pop-out.
 - (void)showMore:(BOOL)open;
+// Holds the sliders so whenever they show.
+- (void)showSlides:(corncob::ios::slides_shown)which;
 // What the aircraft's engine and weapons are at now, for the flight controls to show; kept until told again.
 - (void)read:(corncob::ios::flight_readings const &)now;
 // What the sliders ask for: once a frame, before the game's.

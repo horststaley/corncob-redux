@@ -159,6 +159,14 @@ struct button_grid {
 // For so many buttons of a size, smaller where the rows would otherwise not fit.
 button_grid lay_out_grid(menu_place const &place, std::size_t count, double size, double gap);
 
+// What the sliders are held at, without a finger, for stills of them: the throttle about half open and the rudder fully
+// right, or the brakes on.
+enum class slides_shown {
+  none,
+  open,
+  brakes,
+};
+
 // Where the flight controls are.
 struct flight_layout {
   menu_place throttle;                                                         // The slider's whole track, the brakes' part at its foot,
@@ -171,7 +179,7 @@ struct flight_layout {
   menu_place cannon;
   menu_place bomb;
   std::array<menu_place, 7> row;                                               // Along the top: LEVEL, FLAPS, AUTO, FAST, MORE, VIEW and MENU.
-  menu_place between;                                                          // What the pop-out may fill, once the rudder and the three have gone,
+  menu_place between;                                                          // What the pop-out may fill,
   double cell;                                                                 // and the size of its buttons.
 };
 

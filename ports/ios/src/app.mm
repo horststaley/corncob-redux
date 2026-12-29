@@ -362,6 +362,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   pad.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
   pad.hidden = options.no_controls;
   if(options.show_more) [pad showMore:YES];
+  [pad showSlides:options.slides];
   __weak CorncobGameController *const weak{self};
   pad.pressed = ^(corncob::ios::pad_tap const tap, NSTimeInterval const held) {
     [weak notePress:tap held:held];

@@ -299,6 +299,7 @@ pad_buttons every_pad_button(bool const sends) {
   UITouch *on_rudder;
   CGRect throttle_place;
   CGRect rudder_place;
+  corncob::ios::slides_shown posed;
   int steps_asked;                                                             // Of the throttle, by VoiceOver.
   CorncobThrottleView *throttle_view;
   CorncobRudderView *rudder_view;
@@ -351,6 +352,10 @@ pad_buttons every_pad_button(bool const sends) {
 - (void)showMore:(BOOL)open {
   more = open;
   [self layoutKeys];
+}
+
+- (void)showSlides:(corncob::ios::slides_shown)which {
+  posed = which;
 }
 
 - (void)setRecording:(NSString *)label {
@@ -482,15 +487,14 @@ pad_buttons every_pad_button(bool const sends) {
 
 - (void)layoutFlight:(CGRect)area {
   /// The throttle and the rudder at the left thumb, the weapons at the right, and the rest along the top; while it is open,
-  /// the pop-out between the throttle and the guns in place of the rudder and the other weapons
+  /// the pop-out between them
   std::optional<menu_place> gauges;
   if(!CGRectIsNull(scene.gauges)) gauges = menu_place{scene.gauges.origin.x, scene.gauges.origin.y, scene.gauges.size.width, scene.gauges.size.height};
   auto const places{corncob::ios::lay_out_flight({area.origin.x, area.origin.y, area.size.width, area.size.height}, gauges)};
   auto applies{[&](item const &each){return available(each, scene.available, scene.pages);}};
   auto items{flight_more()};
   std::erase_if(items, [&](item const &each){return !applies(each);});
-  bool const popped{more && !items.empty()};
-  if(popped) [self layoutMore:items in:places.between size:places.cell gap:8.0];
+  if(more && !items.empty()) [self layoutMore:items in:places.between size:places.cell gap:8.0];
   auto const row{flight_row()};
   for(std::size_t index{0}; index < row.size(); ++index) {
     if(!applies(row[index]) || (row[index].id.button == pad_button::more && items.empty())) continue;
@@ -499,7 +503,7 @@ pad_buttons every_pad_button(bool const sends) {
   }
   for(std::size_t index{0}; index < weapons.size(); ++index) {
     auto const &each{weapons[index]};
-    if(!applies(control(each.id, "")) || (popped && each.id != control_id::gun)) continue;
+    if(!applies(control(each.id, ""))) continue;
     [self add:control(each.id, "") at:rectangle(places.*each.place)];
     weapon_views[index].frame = keys.back().frame;
   }
@@ -508,7 +512,7 @@ pad_buttons every_pad_button(bool const sends) {
     throttle.measure(places.travel);
     [throttle_view place:places];
   }
-  if(applies(control(control_id::rudder_left, "")) && !popped) {
+  if(applies(control(control_id::rudder_left, ""))) {
     rudder_place = rectangle(places.rudder);
     rudder.measure(places.rudder.width / 2);
     [rudder_view place:places.rudder];
@@ -676,6 +680,14 @@ pad_buttons every_pad_button(bool const sends) {
 
 - (corncob::ios::pad_slides)slides {
   if(CGRectIsNull(throttle_place)) steps_asked = 0;
+  if(posed != corncob::ios::slides_shown::none && !throttle_view.hidden && !rudder_view.hidden && !throttle.touched()) {
+    // As fingers that went down, moved and stay there.
+    NSTimeInterval const now{NSProcessInfo.processInfo.systemUptime};
+    bool const brakes{posed == corncob::ios::slides_shown::brakes};
+    throttle.touch(0, 0, now);
+    throttle.move(0, brakes ? throttle_place.size.height : throttle_place.size.height * -0.4, now);
+    if(!brakes && rudder.touch(0, now)) rudder.move(rudder_place.size.width);
+  }
   auto const moved{throttle.frame(readings.throttle, readings.most, NSProcessInfo.processInfo.systemUptime)};
   if(moved.ended) {
     for(auto const &line : corncob::ios::describe(*moved.ended)) [self record:line];

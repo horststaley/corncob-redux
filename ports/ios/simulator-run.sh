@@ -10,7 +10,7 @@
 # throttle and touches the guns; the home screen with the app's icon; and simulator-send.sh's sending of sessions. On that
 # iPhone, the iPhone Duo, an iPad and a small iPhone: screenshots of the buttons in the main menu, before a flight and with
 # one paused, and in flight and on foot, with their pop-out shut and open, and the screen each gives the app in each run's
-# log. The Duo's are taken folded, on its outer screen, and then unfolded, on its inner one, by the devicehubctl that DEVICEHUBCTL names (github.com/ChrisThoma/devicehubctl), as simctl has no way to unfold it; with
+# log; on the iPhone and the iPad, also of the flight sliders in use. The Duo's are taken folded, on its outer screen, and then unfolded, on its inner one, by the devicehubctl that DEVICEHUBCTL names (github.com/ChrisThoma/devicehubctl), as simctl has no way to unfold it; with
 # no DEVICEHUBCTL the Duo stays folded and no finger taps, and a devicehubctl that can't unfold it, or can't tap, fails the
 # unfolded runs, or the finger's, alone.
 # Unfolded, the walking hand walks there too, and a hold to each side rolls the aircraft. Each run's
@@ -156,6 +156,15 @@ controls() {
     take "$1-flight$more" 300 13 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=1200 --no-sound \
       --no-music ${more:+--show-more}
     take "$1-walking$more" 300 11 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=1200 --no-sound --no-music ${more:+--show-more}
+  done
+}
+
+# Stills as PREFIX of flight's sliders in use, in an aircraft parked on the ground: the throttle about half open with the
+# rudder over, and the brakes pulled.
+sliders() {
+  local held
+  for held in open brakes; do
+    take "$1-sliders-$held" 300 5 --theatre=white_sands --renderer=gpu --parked --show-slides="$held" --seconds=1200 --no-sound --no-music
   done
 }
 
@@ -460,6 +469,7 @@ PYTHON
   fi
   if part slides; then
     slide_controls slid-controls
+    sliders controls-iphone
   fi
   if part crash; then
     crashing=1
@@ -476,6 +486,7 @@ PYTHON
     made+=(duo)
   elif [[ $role != iphone ]]; then
     controls "controls-$role"
+    [[ $role != ipad ]] || sliders "controls-$role"
     made+=("$role")
   elif part controls; then
     controls "controls-$role"

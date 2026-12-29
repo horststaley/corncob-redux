@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "flight_controls.h"
 #include "graphics/scene.h"
 #include "render/video_mode.h"
 
@@ -51,6 +52,7 @@ struct launch_options {
   bool no_music{false};
   bool no_controls{false};                                                     // No on-screen buttons, for stills of the game alone.
   bool show_more{false};                                                       // The buttons' pop-out open from the start, for stills of it.
+  slides_shown slides{slides_shown::none};                                     // The flight sliders held so from the start, for stills of them.
   std::optional<std::filesystem::path> save_directory;
   std::optional<bool> telemetry;                                               // Whether to record the session, this run only, whatever the setting.
   double crash_at{-1};                                                         // Seconds after which the app crashes, to check the crash is recorded.

@@ -16,12 +16,14 @@ UIColor *amber(CGFloat const alpha) {
   return [UIColor colorWithRed:0.95 green:0.6 blue:0.1 alpha:alpha];
 }
 
-// A control's track or button: dark enough for its white to be read over the snow and the sky.
-void edge(UIView *const view, CGFloat const corner) {
-  view.backgroundColor = [UIColor colorWithWhite:0.1 alpha:0.45];
-  view.layer.cornerRadius = corner;
-  view.layer.borderWidth = 1.5;
-  view.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.75].CGColor;
+// A control's track or button: dark enough for its white to be read over sand and snow.
+UIColor *shade() {
+  return [UIColor colorWithWhite:0.1 alpha:0.6];
+}
+
+void edge(CALayer *const layer) {
+  layer.borderWidth = 1.5;
+  layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.75].CGColor;
 }
 
 UILabel *words(NSString *const text, CGFloat const size, UIColor *const colour) {
@@ -66,7 +68,8 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
 - (instancetype)initWithFrame:(CGRect)frame {
   if((self = [super initWithFrame:frame])) {
     self.userInteractionEnabled = NO;
-    edge(self, 0);
+    self.backgroundColor = shade();
+    edge(self.layer);
     fill = [UIView new];
     fill.backgroundColor = [UIColor colorWithRed:0.45 green:0.75 blue:1.0 alpha:0.6];
     lost = [UIView new];
@@ -75,8 +78,12 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
     mark.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.8];
     knob = [UIView new];
     knob.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.92];
-    full = words(@"FULL", 11, [UIColor colorWithWhite:1.0 alpha:0.9]);
+    full = words(@"FULL", 11, UIColor.whiteColor);
     brake = words(@"BRAKE", 12, amber(1.0));
+    // Its part of the track is darker still, as amber is hard to read on grey.
+    brake.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.6];
+    brake.layer.maskedCorners = kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
+    brake.clipsToBounds = YES;
     reading = words(@"", 15, [UIColor colorWithRed:0.05 green:0.1 blue:0.25 alpha:1.0]);
     [knob addSubview:reading];
     for(UIView *part in @[fill, lost, mark, full, brake, knob]) [self addSubview:part];
@@ -96,14 +103,16 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
   self.frame = rectangle(layout.throttle);
   CGFloat const width{layout.throttle.width};
   CGFloat const height{layout.throttle.height};
-  self.layer.cornerRadius = std::min(width, height) * 0.3;
+  CGFloat const corner{std::min(width, height) * 0.3};
+  self.layer.cornerRadius = corner;
   knob.bounds = CGRectMake(0, 0, width - 6, layout.knob);
   knob.layer.cornerRadius = layout.knob * 0.4;
   reading.frame = CGRectInset(knob.bounds, 3, 0);
   full.frame = CGRectMake(3, 3, width - 6, layout.knob);
   CGFloat const idle{[self heightOf:corncob::ios::idle_throttle] + layout.knob / 2 + 2};
   mark.frame = CGRectMake(6, idle, width - 12, 2);
-  brake.frame = CGRectMake(3, idle + 2, width - 6, std::max<CGFloat>(height - idle - 4, 0));
+  brake.frame = CGRectMake(3, idle + 2, width - 6, std::max<CGFloat>(height - idle - 5, 0));
+  brake.layer.cornerRadius = std::max<CGFloat>(corner - 3, 0);
   [self arrange:false];
 }
 
@@ -151,12 +160,13 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
 - (instancetype)initWithFrame:(CGRect)frame {
   if((self = [super initWithFrame:frame])) {
     self.userInteractionEnabled = NO;
-    edge(self, 0);
+    self.backgroundColor = shade();
+    edge(self.layer);
     UIImageSymbolConfiguration *const bold{[UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightBold]};
     left = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.left" withConfiguration:bold]];
     right = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right" withConfiguration:bold]];
     for(UIImageView *arrow in @[left, right]) {
-      arrow.tintColor = [UIColor colorWithWhite:1.0 alpha:0.9];
+      arrow.tintColor = UIColor.whiteColor;
       arrow.contentMode = UIViewContentModeCenter;
       [self addSubview:arrow];
     }
@@ -199,6 +209,7 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
 
 @implementation CorncobWeaponView {
   weapon_drawing drawing;
+  CALayer *ring;                                                               // Its edge, not the view's own, which would be drawn over the count.
   CAShapeLayer *picture;
   UILabel *name;
   UILabel *count;
@@ -210,7 +221,9 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
   if((self = [super initWithFrame:CGRectZero])) {
     drawing = which;
     self.userInteractionEnabled = NO;
-    edge(self, 0);
+    ring = [CALayer layer];
+    edge(ring);
+    [self.layer addSublayer:ring];
     picture = [CAShapeLayer layer];
     bool const lines{drawing == weapon_drawing::guns};
     picture.fillColor = lines ? nil : UIColor.whiteColor.CGColor;
@@ -221,6 +234,8 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
     count = words(@"", 12, UIColor.blackColor);
     count.backgroundColor = amber(1.0);
     count.clipsToBounds = YES;
+    count.layer.borderWidth = 1.5;
+    count.layer.borderColor = UIColor.blackColor.CGColor;
     count.hidden = YES;
     [self addSubview:count];
     [self colour];
@@ -232,16 +247,18 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
   [super layoutSubviews];
   CGFloat const side{self.bounds.size.width};
   self.layer.cornerRadius = side / 2;
-  self.layer.borderWidth = drawing == weapon_drawing::guns ? 2.5 : 1.5;
   [CATransaction begin];
   CATransaction.disableActions = YES;
+  ring.frame = self.bounds;
+  ring.cornerRadius = side / 2;
+  if(drawing == weapon_drawing::guns) ring.borderWidth = 2.5;
   picture.frame = self.bounds;
   picture.lineWidth = side * 0.03;
   picture.path = [self outline:side].CGPath;
   [CATransaction commit];
   name.font = [UIFont systemFontOfSize:std::max<CGFloat>(9.0, side * (drawing == weapon_drawing::guns ? 0.13 : 0.15)) weight:UIFontWeightBold];
   name.frame = CGRectMake(side * 0.14, side * 0.66, side * 0.72, side * 0.2);
-  CGFloat const badge{std::max<CGFloat>(20.0, side * (drawing == weapon_drawing::guns ? 0.24 : 0.3))};
+  CGFloat const badge{std::max<CGFloat>(22.0, side * (drawing == weapon_drawing::guns ? 0.24 : 0.3))};
   // At the left, clear of the next weapon: at the top, but for the guns, whose top left is the cannon's.
   count.frame = CGRectMake(-badge * 0.15, drawing == weapon_drawing::guns ? side - badge * 0.85 : -badge * 0.15, badge, badge);
   count.layer.cornerRadius = badge / 2;
@@ -249,7 +266,7 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
 
 - (void)colour {
   bool const guns{drawing == weapon_drawing::guns};
-  self.backgroundColor = shown_held ? [UIColor colorWithWhite:0.9 alpha:0.6] : guns ? [UIColor colorWithRed:0.8 green:0.1 blue:0.15 alpha:0.5] : [UIColor colorWithWhite:0.1 alpha:0.45];
+  self.backgroundColor = shown_held ? [UIColor colorWithWhite:0.9 alpha:0.6] : guns ? [UIColor colorWithRed:0.8 green:0.1 blue:0.15 alpha:0.6] : shade();
 }
 
 - (void)showHeld:(bool)held {

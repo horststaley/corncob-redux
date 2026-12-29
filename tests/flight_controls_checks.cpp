@@ -475,8 +475,10 @@ void check_layouts() {
       double const foot{places.idle + slider::deepest + places.knob / 2};
       check(top >= places.throttle.top && foot <= places.throttle.top + places.throttle.height, "the throttle's knob leaves its track" + on);
       check(places.rudder.width >= 120, std::format("the rudder is {:.0f} points across{}", places.rudder.width, on));
-      check(gap_between(places.between, places.throttle, false) >= 0 && gap_between(places.between, places.guns, false) >= 0 && (!panel || gap_between(places.between, gauges, false) >= 0),
-            "the pop-out's place is over something" + on);
+      for(std::size_t index{0}; index < 6; ++index) {
+        check(gap_between(places.between, shown[index].second, false) >= 4, std::format("the pop-out's place is over {}{}", shown[index].first, on));
+      }
+      if(panel) check(gap_between(places.between, gauges, false) >= 0, "the pop-out's place is over the gauges" + on);
       // MORE's fourteen.
       auto const more{ios::lay_out_grid(places.between, 14, places.cell, 8)};
       auto const whole{more.whole()};
