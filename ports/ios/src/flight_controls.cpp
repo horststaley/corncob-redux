@@ -214,9 +214,15 @@ button_grid lay_out_grid(menu_place const &place, std::size_t const count, doubl
   // No more than there are buttons, and one where the width is no number.
   double const fit{(width + gap) / (size + gap)};
   std::size_t const most_across{fit >= 1 ? static_cast<std::size_t>(std::min(fit, static_cast<double>(std::max<std::size_t>(count, 1)))) : 1};
-  std::size_t const down{std::max<std::size_t>(1, (count + most_across - 1) / most_across)};
-  std::size_t const across{std::max<std::size_t>(1, (count + down - 1) / down)};
-  double const cell{std::min(size, (height + gap) / static_cast<double>(down) - gap)};
+  auto across_in{[&](std::size_t const down){return std::max<std::size_t>(1, (count + down - 1) / down);}};
+  auto cell_in{[&](std::size_t const down){
+    return std::min({size, (width + gap) / static_cast<double>(across_in(down)) - gap, (height + gap) / static_cast<double>(down) - gap});
+  }};
+  std::size_t down{std::max<std::size_t>(1, (count + most_across - 1) / most_across)};
+  // Where the height is what they lack, fewer rows of more may leave them larger.
+  while(down > 1 && cell_in(down - 1) > cell_in(down)) --down;
+  std::size_t const across{across_in(down)};
+  double const cell{cell_in(down)};
   button_grid grid{.left{0}, .top{0}, .cell{cell}, .gap{gap}, .across{across}, .down{down}};
   auto const whole{grid.whole()};
   grid.left = place.left + (width - whole.width) / 2;
@@ -263,14 +269,28 @@ flight_layout lay_out_flight(menu_place const &area, std::optional<menu_place> c
 
   // The guns in the corner, and round them the missile to the left, the bomb above and the cannon between, all raised
   // until none is over the gauges.
-  double const guns{roomy ? 132.0 : beside ? 84.0 : 92.0};
-  double const small{roomy ? 80.0 : beside ? 52.0 : 58.0};
-  // Far enough out that each is clear of the guns and of the next, an eighth of a turn on.
-  double const out{std::max((guns + small) / 2 + gap, (small + gap) / (2 * std::sin(std::acos(-1.0) / 8)))};
-  double const slant{out * std::sqrt(0.5)};
-  double const centre_x{right - margin - guns / 2};
-  double const centre_y{std::min({floor_of(centre_x - guns / 2, guns) - guns / 2, floor_of(centre_x - out - small / 2, small) - small / 2,
-                                  floor_of(centre_x - slant - small / 2, small) - small / 2 + slant})};
+  double guns{roomy ? 132.0 : beside ? 84.0 : 92.0};
+  double small{roomy ? 80.0 : beside ? 52.0 : 58.0};
+  double out{0.0};
+  double slant{0.0};
+  double centre_x{0.0};
+  double centre_y{0.0};
+  auto settle{[&]{
+    // Far enough out that each is clear of the guns and of the next, an eighth of a turn on.
+    out = std::max((guns + small) / 2 + gap, (small + gap) / (2 * std::sin(std::acos(-1.0) / 8)));
+    slant = out * std::sqrt(0.5);
+    centre_x = right - margin - guns / 2;
+    centre_y = std::min({floor_of(centre_x - guns / 2, guns) - guns / 2, floor_of(centre_x - out - small / 2, small) - small / 2,
+                         floor_of(centre_x - slant - small / 2, small) - small / 2 + slant});
+  }};
+  settle();
+  // Smaller, to a thumb's width at least, where the gauges leave too little height for them under the row, as with
+  // Display Zoom.
+  while(centre_y - out - small / 2 < below_row && guns > 60.0) {
+    guns -= 2.0;
+    small = std::max(small - 1.0, 44.0);
+    settle();
+  }
   auto round{[](double const x, double const y, double const size){return menu_place{x - size / 2, y - size / 2, size, size};}};
   places.guns = round(centre_x, centre_y, guns);
   places.missile = round(centre_x - out, centre_y, small);
@@ -280,8 +300,10 @@ flight_layout lay_out_flight(menu_place const &area, std::optional<menu_place> c
   // The rudder beside the throttle, its foot level with the throttle's where the gauges let it be.
   double const rudder_left{track_left + track + 2 * gap};
   double const rudder_width{std::clamp(places.missile.left - rudder_left - 2 * gap, 0.0, roomy ? 240.0 : 180.0)};
-  double const rudder_height{roomy ? 60.0 : 52.0};
-  places.rudder = {rudder_left, std::min(track_foot, floor_of(rudder_left, rudder_width)) - rudder_height, rudder_width, rudder_height};
+  double const rudder_foot{std::min(track_foot, floor_of(rudder_left, rudder_width))};
+  // Lower where the pop-out over it would otherwise have too little height for two rows of buttons.
+  double const rudder_height{std::clamp(rudder_foot - below_row - 2 * (44.0 + gap), 44.0, roomy ? 60.0 : 52.0)};
+  places.rudder = {rudder_left, rudder_foot - rudder_height, rudder_width, rudder_height};
 
   // The pop-out clear of them all, so that everything can still be worked while it is open.
   double const between_left{track_left + track + gap};

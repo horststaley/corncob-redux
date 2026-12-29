@@ -840,7 +840,9 @@ size of screen, are plain C++ in
 [src/flight_controls.cpp](src/flight_controls.cpp), checked on every platform by
 the `ios_flight_controls` test: the drags, the brakes, lost and cancelled
 touches, the throttle changed by something else under a finger, and that no
-control is over another or over the gauges on any of ten screens.
+control is over another or over the gauges on any iPhone or iPad that can have
+the app, with Display Zoom or without. With it, the smallest iPhones have
+smaller weapons and smaller buttons in MORE's pop-out.
 [src/flight_views.mm](src/flight_views.mm) draws them, each a view of its own
 that is moved rather than drawn again. They are plain translucent colours: the
 system's blur would be worked out again over every frame of the game. So would

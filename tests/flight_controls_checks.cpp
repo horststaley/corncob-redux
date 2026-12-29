@@ -446,7 +446,7 @@ void check_fuzz() {
 
 // A screen, and the part of it clear of its notch and corners, in points, with how many pixels each point is.
 struct screen {
-  std::string_view name;
+  std::string name;
   double across;
   double down;
   double left;
@@ -455,10 +455,34 @@ struct screen {
   double height;
   double scale;
 };
-std::array<screen, 10> constexpr screens{{{"iPhone", 874, 402, 62, 0, 750, 381, 3}, {"largest iPhone", 956, 440, 62, 0, 832, 419, 3}, {"iPhone Duo", 594, 432, 0, 0, 594, 432, 3},
-                                          {"iPhone Duo, landscape", 678, 466, 84, 0, 594, 432, 3}, {"unfolded iPhone Duo", 951, 669, 0, 0, 951, 635, 3}, {"iPad", 1210, 834, 0, 24, 1210, 790, 2},
-                                          {"small iPad", 1133, 744, 0, 24, 1133, 700, 2}, {"large iPad", 1376, 1032, 0, 24, 1376, 988, 2}, {"small iPhone", 844, 390, 47, 0, 750, 369, 3},
-                                          {"smallest iPhone", 667, 375, 0, 0, 667, 375, 2}}};
+std::array<screen, 10> const screens{{{"iPhone", 874, 402, 62, 0, 750, 381, 3}, {"largest iPhone", 956, 440, 62, 0, 832, 419, 3}, {"iPhone Duo", 594, 432, 0, 0, 594, 432, 3},
+                                      {"iPhone Duo, landscape", 678, 466, 84, 0, 594, 432, 3}, {"unfolded iPhone Duo", 951, 669, 0, 0, 951, 635, 3}, {"iPad", 1210, 834, 0, 24, 1210, 790, 2},
+                                      {"small iPad", 1133, 744, 0, 24, 1133, 700, 2}, {"large iPad", 1376, 1032, 0, 24, 1376, 988, 2}, {"small iPhone", 844, 390, 47, 0, 750, 369, 3},
+                                      {"smallest iPhone", 667, 375, 0, 0, 667, 375, 2}}};
+
+// Every size of iPhone and iPad that runs iOS 17 or later, those of Display Zoom among them, turned on its side: how
+// many points across and down, and pixels to a point. What a phone keeps clear for its notch isn't published for each,
+// least of all with Display Zoom, so each has a range of it.
+std::vector<screen> every_screen() {
+  std::vector<screen> all{screens.begin(), screens.end()};
+  auto add{[&](double const across, double const down, double const scale, double const side, double const top, double const foot){
+    all.push_back({std::format("{:.0f}x{:.0f} at {:.3f}, {:.0f} clear at the sides and {:.0f} at the foot", across, down, scale, side, foot),
+                   across, down, side, top, across - 2 * side, down - top - foot, scale});
+  }};
+  add(568, 320, 750 / 320.0, 0, 0, 0);
+  for(auto const &[across, down, pixels] : {std::array{693, 320, 1080}, {693, 320, 1125}, {693, 320, 1170}, {693, 320, 1179}, {693, 320, 1206}, {812, 375, 828}, {812, 375, 1080},
+                                            {812, 375, 1125}, {812, 375, 1242}, {812, 375, 1260}, {812, 375, 1284}, {812, 375, 1290}, {812, 375, 1320}, {844, 390, 1170},
+                                            {852, 393, 1179}, {874, 402, 1206}, {896, 414, 828}, {896, 414, 1242}, {912, 420, 1260}, {926, 428, 1284}, {932, 430, 1290}, {956, 440, 1320}}) {
+    // The iPhone Air keeps most clear, 68 at the sides, and those that zoom to 693x320 at most 62.
+    for(double side{36}; side <= (down == 320 ? 64 : 72); side += 4) {
+      for(double const foot : {16, 21}) add(across, down, static_cast<double>(pixels) / down, side, 0, foot);
+    }
+  }
+  for(auto const &[across, down] : {std::array{1024, 768}, {1080, 810}, {1112, 834}, {1133, 744}, {1180, 820}, {1194, 834}, {1210, 834}, {1366, 1024}, {1376, 1032}}) {
+    for(double const foot : {0, 20}) add(across, down, 2, 0, 24, foot);
+  }
+  return all;
+}
 
 // Where the cockpit's gauges are, as the app places the frame, at most 1920 across, and the panel in it by whole steps.
 ios::menu_place gauges_on(screen const &each) {
@@ -477,10 +501,14 @@ double gap_between(ios::menu_place const &one, ios::menu_place const &other, boo
 }
 
 void check_layouts() {
-  /// On each kind of screen, with the gauges and without, every control is on it, big enough for a thumb, and clear of the
-  /// gauges and of the others
+  /// On every screen, with the gauges and without, each control is on it, big enough for a thumb, and clear of the gauges
+  /// and of the others
   std::array<std::string_view, 7> constexpr row{"LEVEL", "FLAPS", "AUTO", "FAST", "MORE", "VIEW", "MENU"};
-  for(auto const &each : screens) {
+  auto const all{every_screen()};
+  for(auto const &each : all) {
+    // Only an iPhone with Display Zoom is so low, and then the pop-out's buttons, and an iPhone SE's throttle, are smaller.
+    bool const low{each.down <= 320};
+    double const least_cell{!low ? 44.0 : each.across < 600 ? 32.0 : 36.0};
     ios::menu_place const area{each.left, each.top, each.width, each.height};
     for(bool const panel : {true, false}) {
       std::string const on{std::format(" on the {}{}", each.name, panel ? "" : " without the gauges")};
@@ -506,7 +534,7 @@ void check_layouts() {
       check(places.between.left >= area.left && places.between.top >= area.top && places.between.left + places.between.width <= area.left + area.width
               && places.between.top + places.between.height <= area.top + area.height && places.between.width >= 0 && places.between.height >= 0,
             "the pop-out's place is off the screen" + on);
-      check(places.travel >= 110, std::format("the throttle has {:.0f} points to move in{}", places.travel, on));
+      check(places.travel >= (low ? 90 : 110), std::format("the throttle has {:.0f} points to move in{}", places.travel, on));
       double const top{places.idle - places.travel - places.knob / 2};
       double const foot{places.idle + slider::deepest + places.knob / 2};
       check(top >= places.throttle.top && foot <= places.throttle.top + places.throttle.height, "the throttle's knob leaves its track" + on);
@@ -518,9 +546,10 @@ void check_layouts() {
       // MORE's fourteen.
       auto const more{ios::lay_out_grid(places.between, 14, places.cell, 8)};
       auto const whole{more.whole()};
-      check(more.cell >= 44 && more.across * more.down >= 14, std::format("the pop-out's buttons are {:.0f} points{}", more.cell, on));
+      check(more.cell >= least_cell && more.across * more.down >= 14, std::format("the pop-out's buttons are {:.0f} points{}", more.cell, on));
       check(whole.left >= places.between.left && whole.top >= places.between.top && whole.left + whole.width <= places.between.left + places.between.width + 1e-9
               && whole.top + whole.height <= places.between.top + places.between.height + 1e-9, "the pop-out leaves its place" + on);
+      if(&each - all.data() >= std::ssize(screens)) continue;
       std::cout << std::format("{}{}: the throttle moves {:.0f} points, the rudder is {:.0f} across, the row's buttons {:.0f}, the guns {:.0f} and the rest {:.0f}\n", each.name,
                                panel ? "" : " without the gauges", places.travel, places.rudder.width, places.row[0].width, places.guns.width, places.missile.width);
     }
