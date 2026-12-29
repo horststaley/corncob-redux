@@ -98,6 +98,7 @@ void tilt_centre::walk(tilt_reading &reading, motion_sample const &sample, doubl
   }
   walked_at = now;
   reading.walk = tilt_walk_step(&swing, reading.deflection, reference, taken_in, through * degrees, std::max(since, 0.0));
+  reading.kept = swing.swung;
 }
 
 void tilt_centre::take(tilt_vec3 const &held, tilt_screen const &screen) {

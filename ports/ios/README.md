@@ -89,7 +89,9 @@ as you hold the tilt, and stop when you bring the phone back to level. Let a wid
 part of the way back, and you go on turning as for a push that far; but only the first 50
 degrees of a swing count, so from wider than that you may stop. Once the tilt no longer
 turns you, the swing is forgotten within a second or so, unless over your face a lean the
-other way only holds it in check.
+other way only holds it in check. Pushed back and forth dozens of times with only 3
+degrees of lean, one side may come to turn you up to a quarter slower, until you hold the
+phone level a moment.
 
 A swing that doesn't lean the phone is you turning round with it, and does nothing:
 on a chair, in a car's bend or walking about, you go on facing the way you faced.
@@ -104,10 +106,11 @@ So these do little or nothing:
   **LEVEL** with it held 20 degrees or more past upright;
 - a turn of the wheel with the phone over your face, within about 10 degrees of flat,
   unless it is a wide one;
-- a tilt made very slowly where the lean alone does little: over more than 3 seconds
-  nearly upright, or more than 1 or 2 over your face, where the lean may even turn you the
-  other way: by a degree or two a second, or at up to some 50 for a turn of the wheel by
-  90 degrees over 10 seconds;
+- a tilt made very slowly where the lean alone does little: nearly upright, over
+  more than 3 seconds, or for a push of only 15 degrees more than about 1; over your
+  face, over more than 1 or 2, where the lean may even turn you the other way: by a
+  degree or two a second, or at up to some 50 for a turn of the wheel by 90 degrees
+  over 10 seconds;
 - both at once with the phone over your face, where they lean the phone to opposite
   sides and may cancel: about as much of the one as of the other some 45 degrees past
   upright, twice as much of the wheel at 60, and more of it nearer flat. Do one or the
@@ -405,7 +408,12 @@ sent either.
   but for the part of a second in which a walk ends; where a key turned the pilot
   while no tilt walks them, as with tilt off or a controller connected,
   `source=none by=key` alone, what the tilt turned them since its last line
-  waiting for its next; on foot, once a second, the way the pilot faces, in
+  waiting for its next; each time the tilt starts or stops turning the pilot on
+  foot, or turns them to the other side, a `turn` line, a quarter of a second or
+  more after the last: the `side`, `left`, `right` or `none`, the `rate` in
+  degrees a second and the `lean` in degrees, both positive to the right, the
+  `swing` still kept, in degrees, positive clockwise from above, and `peak`, how
+  fast at most the turn before it was; on foot, once a second, the way the pilot faces, in
   degrees by the compass; the tilt's sensitivity; controllers connecting and
   disconnecting, by their kind;
 - the aircraft once a second: airspeed in mph and altitude in feet, as the

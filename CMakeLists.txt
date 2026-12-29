@@ -701,7 +701,7 @@ if(BUILD_TESTING)
       # With no exit status to go by then, a failure is told by what it says. A semicolon would part the expression in
       # two, of which one would do, so a dot is in place of each.
       set_tests_properties(ios_telemetry_reader PROPERTIES PASS_REGULAR_EXPRESSION
-                           "throttle slid 2 times, 0 up and 2 down, by 39% of its travel at a time. touched 3 times, 2.8 s in all\n  brakes pulled 1 times, 1.2 s in all, the longest 1.2 s. steering with them 1 times\n  rudder slid 1 times, 50% of the way over at a time, at full 0 times. touched 2 times, 0.9 s in all\n  never used: gun\n"
+                           "throttle slid 2 times, 0 up and 2 down, by 39% of its travel at a time. touched 3 times, 2.8 s in all\n  brakes pulled 1 times, 1.2 s in all, the longest 1.2 s. steering with them 1 times\n  rudder slid 1 times, 50% of the way over at a time, at full 0 times. touched 2 times, 0.9 s in all\n  never used: gun\n.*the tilt began to turn the pilot 1 times to the left and 2 to the right, 2 of them within a second of a turn to the other side\n"
                            FAIL_REGULAR_EXPRESSION "FAILED:")
       set_tests_properties(ios_telemetry_reader_parts PROPERTIES PASS_REGULAR_EXPRESSION "long, ended\n  parts 1, 2 of the play that began as session-20261223-042740\n"
                            FAIL_REGULAR_EXPRESSION "FAILED:")

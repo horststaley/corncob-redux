@@ -292,7 +292,8 @@ struct touch_game::state {
   // Whether a key and the tilt have turned the pilot since then.
   bool turned_by_key{false};
   bool turned_by_tilt{false};
-  walking_steering steering;                                                   // The keys and the tilt together, on foot.
+  walking_steering steering;                                                   // The keys and the tilt together, on foot,
+  walking_turn_notes turn_notes;                                               // and the record's lines of when the tilt turns the pilot.
 
   state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue);
   ~state();
@@ -1010,6 +1011,7 @@ void touch_game::record(telemetry::recorder *const session) {
   s.last_seen.reset();
   s.sampled = -1;
   s.forget_turns();
+  s.turn_notes = {};
   s.forget_slides();
   // What happened before it isn't its to tell.
   s.on_ground_seen.reset();
@@ -1265,6 +1267,10 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       s.turned_by_tilt = s.turned_by_tilt || turned.by_tilt;
       s.lean_turned += turned.by_lean * elapsed;
       s.swing_turned += turned.by_swing * elapsed;
+      if(afoot && s.session_log) {
+        auto const line{s.turn_notes.frame(now, turned.by_tilt ? turned.by_lean + turned.by_swing : 0, s.steered.walking.value_or(tilt_reading{}))};
+        if(line) s.session_log->write("turn", *line);
+      }
       if(walked_live) {
         s.walked += simulated;
         s.hand_time += simulated - elapsed;                                    // As fast as the hand moves, fast forward too.
@@ -1300,7 +1306,10 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     s.observer = s.game->camera();
   }
   // Another time on foot starts its own sums; a moment without a measured tilt in this one leaves them.
-  if(!front.in_flight() || !s.on_foot()) s.forget_turns();
+  if(!front.in_flight() || !s.on_foot()) {
+    s.forget_turns();
+    s.turn_notes = {};
+  }
   if(!front.in_flight() || s.on_foot()) s.forget_slides();
   // Audio.
   s.music.select(s.audio_unavailable ? audio::music_cue::silent : front.music());

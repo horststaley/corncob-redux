@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include "tilt.h"
 
 namespace corncob::game {
@@ -22,7 +23,8 @@ struct tilt_reading {
                                                                                // centred stick, on foot nothing to walk by.
   tilt_walk_tilt walk{};                                                       // On foot, the tilt to a side that turns the pilot.
   double swung{0};                                                             // How far the device swung about the vertical since
-                                                                               // the last reading, in degrees, positive clockwise from above.
+                                                                               // the last reading, in degrees, positive clockwise from above,
+  double kept{0};                                                              // and how much of its swings strengthens a lean still.
 };
 
 // The furthest the session lets the pilot look up or down, in its angle's units.
@@ -80,6 +82,21 @@ private:
   bool moved{false};                                                           // Whether keys have moved the view while no tilt held it,
   double raised{0};                                                            // and the degrees they left it raised by, from where a tilt holds it.
   unsigned int centre{0};                                                      // The centres taken when those were last so.
+};
+
+// The session's turn lines: one each time the tilt starts or stops turning the pilot, or turns them to the other side, so that
+// a turn nobody meant shows between the walk lines of two seconds.
+class walking_turn_notes {
+public:
+  // Seconds between two lines at least: of what changes sooner, only what is still so by then is told, then.
+  static double constexpr apart{0.25};
+  // A frame on foot at now, in seconds, in which the tilt turned the pilot at degrees a second, positive right.
+  std::optional<std::string> frame(double now, double degrees_per_second, tilt_reading const &tilt);
+
+private:
+  int side{0};                                                                 // As last told: 1 right, -1 left, 0 not turning;
+  std::optional<double> told;                                                  // when,
+  double fastest{0};                                                           // and how fast the tilt has turned the pilot to that side since.
 };
 
 } // namespace corncob::ios

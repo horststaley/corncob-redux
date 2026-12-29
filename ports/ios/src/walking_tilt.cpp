@@ -2,6 +2,9 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <format>
+#include <numbers>
+#include <string_view>
 #include <utility>
 #include "game/key_input.h"
 #include "game/session.h"
@@ -116,6 +119,18 @@ walking_turned walking_steering::took(walking_turned const &asked, double const 
   if(holding) unheld = false;
   // A capture drops the stick, and with it the turn.
   return freely ? asked : walking_turned{};
+}
+
+std::optional<std::string> walking_turn_notes::frame(double const now, double const degrees_per_second, tilt_reading const &tilt) {
+  int const turning{(degrees_per_second > 0) - (degrees_per_second < 0)};
+  if(turning == side) fastest = std::max(fastest, std::abs(degrees_per_second));
+  if(turning == side || (told && now - *told < apart)) return std::nullopt;
+  std::string_view const name{turning > 0 ? "right" : turning < 0 ? "left" : "none"};
+  auto line{std::format("side={} rate={:.1f} lean={:.1f} swing={:.1f} peak={:.1f}", name, degrees_per_second, tilt.walk.lean * 180.0 / std::numbers::pi, tilt.kept, fastest)};
+  side = turning;
+  told = now;
+  fastest = std::abs(degrees_per_second);
+  return line;
 }
 
 } // namespace corncob::ios

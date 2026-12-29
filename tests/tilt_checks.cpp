@@ -1890,6 +1890,8 @@ void walking_hand_checks(std::vector<double> const &pace) {
   ios::walking_record record;
   std::vector<std::string> lines;
   ios::walking_steering steering;
+  ios::walking_turn_notes turn_notes;
+  std::vector<std::string> sides;
   double turned{0};
   double strafed{0};
   // The frame the pilot steps out in steers nothing, as in the game.
@@ -1905,7 +1907,10 @@ void walking_hand_checks(std::vector<double> const &pace) {
     game::input_state input;
     auto const *const hand{ios::walking_stretch_at(seconds)};
     int const key{hand ? hand->key : platform::key::unbound};
-    steering.steer(input, {.left{key == platform::key::left}, .right{key == platform::key::right}}, tilt, device.centre.taken(), walk.pilot(), seconds);
+    auto const steered{steering.steer(input, {.left{key == platform::key::left}, .right{key == platform::key::right}}, tilt, device.centre.taken(), walk.pilot(), seconds)};
+    if(auto const note{turn_notes.frame(device.now, steered.by_tilt ? steered.by_lean + steered.by_swing : 0, tilt.value_or(ios::tilt_reading{}))}) {
+      sides.push_back(note->substr(0, note->find(' ')));
+    }
     if(auto const *const stretch{ios::walking_stretch_at(seconds)}) {
       std::string const button{stretch->button ? stretch->button : ""};
       input.strafe = ios::walking_strafe(button == "\u25C0", button == "\u25B6");
@@ -1929,6 +1934,9 @@ void walking_hand_checks(std::vector<double> const &pace) {
     std::cout << line << '\n';
     require(line.ends_with(": as meant"), line);
   }
+  // The record says when the tilt turned the pilot, and to which side: first by the hold stepped out with.
+  std::vector<std::string> const told{"side=left", "side=none", "side=left", "side=none", "side=right", "side=none", "side=right", "side=none", "side=left", "side=none"};
+  require(sides == told, std::format("the record tells of {} starts and stops of turning", sides.size()));
   // A turn that also carries the pilot sideways isn't as meant.
   for(auto const &stretch : ios::walking_stretches) {
     bool const left{stretch.what == ios::walking_stretch::meant::left};
@@ -2014,6 +2022,21 @@ void nothing_carried_over_checks() {
   }
 }
 
+void turn_note_checks() {
+  /// The record hears of each start, stop and change of side of the tilt's turning, no more often than four times a second, and
+  /// then of what is still so
+  ios::walking_turn_notes notes;
+  ios::tilt_reading const tilt{.walk{.tilt{radians(12)}, .lean{radians(3)}}, .kept{-14.5}};
+  require(!notes.frame(10, 0, tilt), "a walk that begins without a turn is told of as one");
+  require(notes.frame(10.1, 20, tilt) == "side=right rate=20.0 lean=3.0 swing=-14.5 peak=0.0", "a turn's start isn't told");
+  require(!notes.frame(10.5, 51.9, tilt) && !notes.frame(11, 30, tilt), "a turn that goes on is told again");
+  require(notes.frame(11.5, 0, tilt) == "side=none rate=0.0 lean=3.0 swing=-14.5 peak=51.9", "a turn's end isn't told with how fast it was");
+  // Soon after a line, a flicker isn't told, and what lasts is, once it may be.
+  require(!notes.frame(11.6, -5, tilt) && !notes.frame(11.65, 0, tilt) && !notes.frame(11.9, 0, tilt), "a flicker of a turn is told");
+  require(notes.frame(12, -5, tilt)->starts_with("side=left ") && !notes.frame(12.1, 7, tilt), "a change of side is told too soon");
+  require(notes.frame(12.3, 8, tilt)->starts_with("side=right rate=8.0 "), "a change of side isn't told");
+}
+
 void slept_through_checks() {
   /// A time away in which the device slept, so that its samples' clock hardly moved on, forgets how it swung before: a small
   /// lean held after it turns nobody, even if the first readings after it are still from before
@@ -2062,6 +2085,7 @@ int main() {
   one_way_then_other_checks();
   nothing_carried_over_checks();
   slept_through_checks();
+  turn_note_checks();
   std::cout << "tilt maps to the stick and flies the aircraft" << std::endl;
   return EXIT_SUCCESS;
 }

@@ -104,6 +104,11 @@ void recorder_checks(fs::path const &root) {
     // And since GEN-237, by a key while the tilt rests, and with tilt off.
     session.line("walk", "source=tilt roll=8.0 pitch=0.5 turn=18.7 look=0.0 swivel=0.0 swivel_turn=0.0 by=key");
     session.line("walk", "source=none by=key");
+    // Each time the tilt starts or stops turning the pilot, or turns them to the other side.
+    session.write("turn", "side=right rate=9.1 lean=3.0 swing=-12.0 peak=0.0");
+    session.write("turn", "side=none rate=0.0 lean=0.5 swing=-4.0 peak=51.9");
+    session.write("turn", "side=left rate=-8.0 lean=-3.1 swing=5.5 peak=0.0");
+    session.write("turn", "side=right rate=20.0 lean=6.0 swing=0.0 peak=12.0");
     session.line("pilot", "heading=355.0");
     session.line("pilot", "heading=6.0");
     // Aboard an aircraft and back, which is no turn on foot.
