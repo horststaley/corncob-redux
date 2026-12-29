@@ -113,14 +113,15 @@ the push already turns you may slow or stop that turn, but doesn't turn you the 
 Pressing **LEVEL** as you lie on your side works best with the screen facing you. With
 the phone on its side but leaning back 40 degrees or more, a turn of the wheel may do
 nothing, or turn you the other way; and with it leaning 30 to 50 degrees to a side, a
-side pushed away may do little.
+side pushed away may do little. Leaning about 55 to 70 degrees, looking up or down by
+more than some 10 degrees turns you too.
 
 If the phone rests well off level and turns you when you mean nothing, press **LEVEL**.
 
-[aristotle-spec.md](src/aristotle-spec.md) still describes the turn as it was until
-GEN-273, by a swivel, one degree for one: all it says of `tilt_swivel_rate` and
-`tilt_swivel_step`, which are gone, and the zone, its edge and the curve of
-`tilt_walk_turn`, no longer hold, as the wish changed.
+[aristotle-spec.md](src/aristotle-spec.md) states what this turn should keep to, under
+`gen273/`, some of it more strictly than was meant. What it says of a swivel, one degree for one, in `tilt_swivel_rate` and
+`tilt_swivel_step`, and of a zone of 6.5 degrees in `tilt_walk_turn`, is of the turn as
+it was until then.
 
 The arrow keys of a keyboard turn you too, at 90 degrees a second, and look up and
 down, at 60. While one turns you, and for half a second after, the tilt doesn't.
