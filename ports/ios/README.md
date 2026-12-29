@@ -83,9 +83,9 @@ degrees held 40 back from upright. Held nearly upright, a side pushed away
 hardly leans the phone but swings it about the vertical, and nearly flat a turn
 of the wheel does. So that swing strengthens the lean, by up to 2.8 degrees for
 each degree the phone leans beyond the first, which over your face tells a turn
-of the wheel from a push: with a wide swing, 3 degrees of lean turn you at about
-30 degrees a second, 4 at 55 and 5 at 70. You turn at the same rate for as long
-as you hold the tilt, and stop when you bring the phone back to level.
+of the wheel from a push: with a wide swing, 3 degrees of lean turn you at 25 to
+30 degrees a second, 4 at about 50 and 5 at about 70. You turn at the same rate for
+as long as you hold the tilt, and stop when you bring the phone back to level.
 
 A swing that doesn't lean the phone is you turning round with it, and does nothing:
 on a chair, in a car's bend or walking about, you go on facing the way you faced.
@@ -99,16 +99,18 @@ So these do little or nothing:
   wheel instead;
 - a turn of the wheel with the phone over your face, within about 10 degrees of flat,
   unless it is a wide one;
-- both at once with the phone over your face, about two degrees of the wheel for each
-  of the push: there they lean the phone to opposite sides, and it swings as when you
-  turn round. Do one or the other.
+- both at once with the phone over your face, where they lean the phone to opposite
+  sides and may cancel: about as much of the one as of the other some 45 degrees past
+  upright, twice as much of the wheel at 60, and more of it nearer flat. Do one or the
+  other.
 
-Turning round by 20 to 60 degrees while also leaning the phone 3 or 4 degrees to the
-side a push would is the same motion as a push, and turns you until you level it. Over
-your face, pushing the right side away while also turning round clockwise, as seen from
-above, by some 20 degrees or more is the same motion as a turn of the wheel to the left,
-and turns you left; so it is with the left side, the other way round. Turning round once
-the push already turns you may slow or stop that turn, but doesn't turn you the other way.
+Turning round quickly, by up to some 60 degrees, while leaning the phone 3 or 4 degrees
+to the side a push would is the same motion as a push, and turns you until you level it;
+leaning it a moment after you turned round doesn't. Over your face, pushing the right
+side away while also turning round clockwise, as seen from above, by some 20 degrees or
+more is the same motion as a turn of the wheel to the left, and turns you left; so it is
+with the left side, the other way round. Turning round once the push already turns you
+may slow or stop that turn, but doesn't turn you the other way.
 
 Pressing **LEVEL** as you lie on your side works best with the screen facing you. With
 the phone on its side but leaning back 40 degrees or more, a turn of the wheel may do
@@ -119,9 +121,9 @@ more than some 10 degrees turns you too.
 If the phone rests well off level and turns you when you mean nothing, press **LEVEL**.
 
 [aristotle-spec.md](src/aristotle-spec.md) states what this turn should keep to, under
-`gen273/`, some of it more strictly than was meant. What it says of a swivel, one degree for one, in `tilt_swivel_rate` and
-`tilt_swivel_step`, and of a zone of 6.5 degrees in `tilt_walk_turn`, is of the turn as
-it was until then.
+`gen273/`, some of it more strictly than was meant. What it says of a swivel, one degree
+for one, in `tilt_swivel_rate` and `tilt_swivel_step`, and of a zone of 6.5 degrees in
+`tilt_walk_turn`, is of the turn as it was until then.
 
 The arrow keys of a keyboard turn you too, at 90 degrees a second, and look up and
 down, at 60. While one turns you, and for half a second after, the tilt doesn't.
@@ -380,10 +382,11 @@ sent either.
   device rolls and pitches from the centre; `tilt`, the tilt to a side that
   makes, and `lean`, the part of it the lean gives alone; the turn it asks for in
   degrees a second and the view's pitch it holds; and since the last, `swing`,
-  how far the device swung about the vertical, `lean_turn` and `swing_turn`, how
-  far the pilot turned by the lean and by what the swing added to it, all
-  positive to the right, and, as `by`, what has turned the pilot: `key`, `tilt`,
-  `key+tilt` or `none`,
+  how far the device swung about the vertical, positive clockwise from above, so
+  that the right side pushed away is negative, and `lean_turn` and `swing_turn`,
+  how far the pilot turned by the lean and by what the swing added to it, positive
+  to the right; and, as `by`, what has turned the pilot: `key`, `tilt`, `key+tilt`
+  or `none`,
   but for the part of a second in which a walk ends; where a key turned the pilot
   while no tilt walks them, as with tilt off or a controller connected,
   `source=none by=key` alone, what the tilt turned them since its last line

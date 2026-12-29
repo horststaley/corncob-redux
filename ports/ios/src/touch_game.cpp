@@ -284,8 +284,8 @@ struct touch_game::state {
     bool by_controller{false};
     std::optional<tilt_reading> walking;
   } steered;
-  // How far the device swung about the vertical on foot since the record's last walk line, and the tilt turned the pilot by its
-  // lean and by what the swing added, in degrees.
+  // How far the device swung about the vertical on foot since the record's last walk line, positive clockwise from above, and the
+  // tilt turned the pilot by its lean and by what the swing added, positive right, in degrees.
   double swung{0};
   double lean_turned{0};
   double swing_turned{0};
@@ -843,8 +843,8 @@ void touch_game::state::observe(double const now, hands const &held) {
     // On foot the tilt, steadied as it always is, held to the side and forward or back of its centre in degrees, the
     // tilt to the side that makes, with the part of it that is lean, and the turn it asks for in degrees a second, positive
     // right, and the view's pitch it holds in degrees, positive up; and since the last such line, how far the device swung
-    // about the vertical, and how far the pilot turned by the lean and by what the swing added to it, in degrees, positive
-    // right; and which of a key and the tilt has turned the pilot.
+    // about the vertical, positive clockwise from above, and how far the pilot turned by the lean and by what the swing added
+    // to it, positive right, in degrees; and which of a key and the tilt has turned the pilot.
     auto const &tilt{*steered.walking};
     std::string_view const turned_by{turned_by_key && turned_by_tilt ? "key+tilt" : turned_by_key ? "key" : turned_by_tilt ? "tilt" : "none"};
     log.line("walk", "source={} roll={:.1f} pitch={:.1f} tilt={:.1f} lean={:.1f} turn={:.1f} look={:.1f} swing={:.1f} lean_turn={:.1f} swing_turn={:.1f} by={}", source,

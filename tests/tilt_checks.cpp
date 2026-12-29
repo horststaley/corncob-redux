@@ -1169,15 +1169,26 @@ void turning_round_checks() {
         most_shaken = std::max(most_shaken, shaky.furthest);
       }
     }
-    // A side pushed away with less and more lean, nearly upright: 2 degrees of lean turn nothing and 3 gently.
+    // A side pushed away with less and more lean, upright: 2 degrees of lean turn nothing and 3 gently, however far it is pushed.
     for(double const side : {1.0, -1.0}) {
-      double before{-1};
-      for(auto const &[lean, fastest] : {std::pair{0.0, 0.0}, {2.0, 0.0}, {3.0, 30.0}, {4.0, 55.0}, {5.0, 73.0}}) {
-        tilting hand{device, {0, 0, 0}, geometry};
-        hand.follow(moving({0, 0, 0}, {-side * 32, 0, side * lean}, 0.5), 2);
-        double const rate{hand.follow(moving({-side * 32, 0, side * lean}, {}, 1), 1) * side};
-        require(rate <= fastest && rate >= before && (fastest == 0 || rate > fastest * 0.8), std::format("a lean of {:.0f} with a wide swing turned the pilot {:+.1f} degrees a second", lean, rate));
-        before = rate;
+      for(double const push : {20.0, 32.0, 45.0, 55.0}) {
+        double before{-1};
+        for(auto const &[lean, slowest, fastest] : {std::array{0.0, 0.0, 0.0}, {2.0, 0.0, 0.0}, {3.0, 24.0, 30.0}, {4.0, 47.0, 55.0}, {5.0, 66.0, 73.0}}) {
+          tilting hand{device, {0, 0, 0}, geometry};
+          hand.follow(moving({0, 0, 0}, {-side * push, 0, side * lean}, 0.5), 2);
+          double const rate{hand.follow(moving({-side * push, 0, side * lean}, {}, 1), 1) * side};
+          require(rate >= slowest && rate <= fastest && rate >= before, std::format("a lean of {:.0f} with a swing of {:.0f} turned the pilot {:+.1f} degrees a second", lean, push, rate));
+          before = rate;
+        }
+      }
+      // Turned round, by little or much, either way, and a moment later held with a lean that alone turns nothing.
+      for(double const turn : {-90.0, -40.0, -25.0, -19.0, -15.0, -10.0, 10.0, 15.0, 19.0, 25.0, 40.0, 90.0}) {
+        for(double const lean : {2.5, 3.5, 4.5}) {
+          tilting hand{device, {0, 10, 0}, geometry};
+          hand.follow(moving({0, 10, 0}, {turn, 0, 0}, 0.5), 1);
+          hand.follow(moving({turn, 10, 0}, {0, 0, side * lean}, 0.3), 4);
+          require(hand.turned == 0, std::format("turned round by {:+.0f}, then leaning {:+.1f}, the pilot turned {:+.1f}", turn, side * lean, hand.turned));
+        }
       }
     }
   }
@@ -1260,11 +1271,11 @@ void swing_checks() {
     };
     for(auto const &step : {odd_step{{odd, 0}, upright, 1, 0.01}, odd_step{{0.3, odd}, upright, 1, 0.01}, odd_step{{0.3, 0}, {odd, 0, 0}, 1, 0.01}, odd_step{{0.3, 0}, upright, odd, 0.01},
                             odd_step{{0.3, 0}, upright, 1, odd}, odd_step{{0.3, 0}, upright, 1, -0.01}, odd_step{{0.3, 0}, {0, 0, 0}, 1, 0.01}}) {
-      tilt_swing swing{.swung{30}, .rest{0.1}, .rested{1}, .turned_round{1}, .way{1}, .leant{1}};
+      tilt_swing swing{.swung{30}, .rest{0.1}, .rested{1}, .beyond{0.2}, .followed{9}, .turned_round{1}, .way{1}, .leant{1}};
       auto const none{tilt_walk_step(&swing, step.deflection, step.reference, TILT_LANDSCAPE_RIGHT, step.swung, step.seconds)};
-      require(none.tilt == 0 && none.lean == 0 && swing.swung == 0 && swing.rest == 0 && swing.rested == 0 && swing.turned_round == 0 && swing.way == 0 && swing.leant == 0, "a tilt is made of no measurement");
+      require(none.tilt == 0 && none.lean == 0 && swing.swung == 0 && swing.rest == 0 && swing.rested == 0 && swing.beyond == 0 && swing.followed == 0 && swing.turned_round == 0 && swing.way == 0 && swing.leant == 0, "a tilt is made of no measurement");
     }
-    tilt_swing broken{.swung{odd}, .rest{0}, .rested{1}, .turned_round{0}, .way{0}, .leant{0}};
+    tilt_swing broken{.swung{odd}, .rest{0}, .rested{1}, .beyond{0}, .followed{0}, .turned_round{0}, .way{0}, .leant{0}};
     require(tilt_walk_step(&broken, {0.3, 0}, upright, TILT_LANDSCAPE_RIGHT, 0, 0.01).tilt == 0 && broken.swung == 0, "a swing that is no number is kept");
   }
   require(tilt_swing_rate({0, 0, 0}, {1, 1, 1}) == 0, "a swing is made of no gravity");
@@ -1290,11 +1301,17 @@ void swing_checks() {
       auto const other{tilt_walk_step(&mirror, {-to.roll, to.pitch}, mirrored, TILT_LANDSCAPE_RIGHT, -swung, 0.1)};
       require(std::isfinite(now.tilt) && std::isfinite(now.lean) && std::isfinite(swing.swung), "a tilt isn't finite");
       require(std::abs(now.tilt + other.tilt) < 1e-9 && std::abs(now.lean + other.lean) < 1e-9, std::format("{:+.3f} to the right is {:+.3f} to the left", now.tilt, other.tilt));
-      if(std::abs(now.tilt) <= radians(TILT_WALK_TURN_ZONE_DEGREES) || swing.turned_round) continue;
+      // Once the swing's centre has followed what the lean doesn't account for.
       auto held_on{swing};
-      auto later{now};
+      auto settled{now};
+      for(int frame{0}; frame != 50; ++frame) {
+        settled = tilt_walk_step(&held_on, to, reference, TILT_LANDSCAPE_RIGHT, 0, 0.1);
+        require(tilt_walk_turn(settled.tilt, 1) * tilt_walk_turn(now.tilt, 1) >= 0, std::format("a tilt of {:+.3f} held became {:+.3f}", now.tilt, settled.tilt));
+      }
+      if(std::abs(settled.tilt) <= radians(TILT_WALK_TURN_ZONE_DEGREES)) continue;
+      auto later{settled};
       for(int frame{0}; frame != 60; ++frame) later = tilt_walk_step(&held_on, to, reference, TILT_LANDSCAPE_RIGHT, 0, 1);
-      require(std::abs(later.tilt - now.tilt) < 1e-9, std::format("a tilt of {:+.3f} held for a minute became {:+.3f}", now.tilt, later.tilt));
+      require(std::abs(later.tilt - settled.tilt) < 1e-9, std::format("a tilt of {:+.3f} held for a minute became {:+.3f}", settled.tilt, later.tilt));
     }
   }
 }

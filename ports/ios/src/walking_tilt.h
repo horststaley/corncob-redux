@@ -22,7 +22,7 @@ struct tilt_reading {
                                                                                // centred stick, on foot nothing to walk by.
   tilt_walk_tilt walk{};                                                       // On foot, the tilt to a side that turns the pilot.
   double swung{0};                                                             // How far the device swung about the vertical since
-                                                                               // the last reading, in degrees, positive right.
+                                                                               // the last reading, in degrees, positive clockwise from above.
 };
 
 // The furthest the session lets the pilot look up or down, in its angle's units.

@@ -68,11 +68,13 @@ typedef struct {
 /* Its centre follows the device at this many degrees a second while the tilt turns nothing, and is held still while it
    turns the pilot, so that a tilt held never fades. */
 #define TILT_SWING_FOLLOW 4.0
-/* A swing of more than so many degrees with less than this share of them in lean is the player turning round: until its
-   centre has caught up, at so many degrees a second, it does nothing. */
-#define TILT_SWING_ROUND_DEGREES 20.0
+/* A tilt leans the device by at least this share of its swing, if a moment later. A swing beyond that for longer than so many
+   seconds is the player turning round, and the centre follows what is beyond it, at so many degrees a second. Once it has
+   followed more than so many degrees, the swing does nothing until the centre has caught up with all of it. */
 #define TILT_SWING_ROUND_SHARE 0.08
+#define TILT_SWING_ROUND_SECONDS 0.3
 #define TILT_SWING_ROUND_FOLLOW 120.0
+#define TILT_SWING_ROUND_DEGREES 20.0
 /* Over a gap between samples of up to so many seconds, as when a frame comes late, the swing is taken to have stayed as it was,
    so that a tilt held through it goes on. */
 #define TILT_SWING_GAP_SECONDS 1.0
@@ -102,7 +104,9 @@ typedef struct {
   double swung;     /* From the swing's centre, in degrees, positive clockwise from above. */
   double rest;      /* The roll the device rested at when it last was at that centre, in radians, */
   int rested;       /* and whether it has. */
-  int turned_round; /* Whether the swing is the player turning round. */
+  double beyond;    /* For how many seconds the swing has been more than the lean accounts for, */
+  double followed;  /* how many degrees of that the centre has followed, */
+  int turned_round; /* and whether all of the swing is the player turning round. */
   int way;          /* Over the face, the way the tilt turns the pilot, 1 right and -1 left, or 0, */
   int leant;        /* and to which side of its rest the device leaned as that began. */
 } tilt_swing;
